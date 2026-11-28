@@ -22,6 +22,7 @@ import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, TreeDocumentStore, type OoxmlPart } from '@docx-editor.dev/core/store';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import { createLayoutSession } from '../layout-session.ts';
+import { keepNextGroupNeed, keepNextTailLines } from '../pagination-keeps.ts';
 import { caretAt } from '../semantic-interaction.ts';
 import type { PageGeometry, PageRecord } from '../semantic-records.ts';
 
@@ -187,29 +188,6 @@ describe('mode 15: a chain that starts the page', () => {
       names('B', 1, 3),
     ]);
   });
-
-  test('in two columns the lines go to the next column', () => {
-    const cols = '<w:sectPr><w:cols w:num="2" w:space="200"/></w:sectPr>';
-    const layout = lay(load(singles('K', 6, KEEP) + chainOfThree() + cols));
-    expect(layout.pages).toHaveLength(1);
-    const columns = new Map<number, string[]>();
-    for (const fragment of layout.pages[0]!.fragments) {
-      if (fragment.kind !== 'paragraph') continue;
-      const column = columns.get(fragment.box.x) ?? [];
-      for (const line of fragment.lines)
-        column.push(
-          line.spans
-            .map((span) => span.text)
-            .join('')
-            .trim()
-        );
-      columns.set(fragment.box.x, column);
-    }
-    expect([...columns.values()]).toEqual([
-      [...names('K', 1, 6), ...names('A', 1, 3)],
-      [...names('A', 4, 5), 'M1', ...names('B', 1, 3)],
-    ]);
-  });
 });
 
 describe('the part of a paragraph that continues at the top of a page', () => {
@@ -240,6 +218,114 @@ describe('the part of a paragraph that continues at the top of a page', () => {
       names('A', 4, 5),
       ['A6', ...names('M', 1, 8), ...names('B', 1, 3)],
     ]);
+  });
+});
+
+describe('a paragraph that continues after a page with a wrapping frame', () => {
+  // The frame wraps text on page 1, so the rest of A is broken again on the next page.
+  const FRAME = '<w:framePr w:w="2000" w:x="400" w:y="600" w:wrap="around"/>';
+  const above = (fillers: number) => singles('F', fillers) + para('R', 1, FRAME) + para('P', 1);
+
+  test('the continued part gives two lines, as on a page without a frame', () => {
+    const chain = para('A', 7, KEEP) + singles('M', 7, KEEP) + para('B', 3);
+    const expected = [
+      names('A', 4, 5),
+      [...names('A', 6, 7), ...names('M', 1, 7), ...names('B', 1, 3)],
+    ];
+    expect(pagesOf(above(8) + chain).slice(1)).toEqual(expected);
+    expect(pagesOf(singles('F', 8) + para('P', 1) + chain).slice(1)).toEqual(expected);
+  });
+
+  test('a three-line part on a later page stays whole with the chain after it', () => {
+    // A places 4 + 12 + 3 lines. Its last part cannot give two lines under widow control.
+    const body = above(7) + para('A', 19, KEEP) + singles('M', 8, KEEP) + para('B', 3);
+    expect(pagesOf(body).slice(2)).toEqual([
+      [...names('A', 17, 19), ...names('M', 1, 8)],
+      names('B', 1, 3),
+    ]);
+  });
+});
+
+describe('a section with columns', () => {
+  const COLUMNS = '<w:sectPr><w:cols w:num="2" w:space="200"/></w:sectPr>';
+  /** The line texts of each column of each page, by the left edge of the column. */
+  const columnsOf = (body: string, mode: number) =>
+    lay(load(body + COLUMNS), mode).pages.map((page) => {
+      const columns = new Map<number, string[]>();
+      for (const fragment of page.fragments) {
+        if (fragment.kind !== 'paragraph') continue;
+        const column = columns.get(fragment.box.x) ?? [];
+        for (const line of fragment.lines)
+          column.push(
+            line.spans
+              .map((span) => span.text)
+              .join('')
+              .trim()
+          );
+        columns.set(fragment.box.x, column);
+      }
+      return [...columns.values()];
+    });
+
+  test('a chain that fits a column gives its lines to the next column', () => {
+    expect(columnsOf(singles('K', 6, KEEP) + chainOfThree(), 15)).toEqual([
+      [
+        [...names('K', 1, 6), ...names('A', 1, 3)],
+        [...names('A', 4, 5), 'M1', ...names('B', 1, 3)],
+      ],
+    ]);
+  });
+
+  for (const mode of [14, 15]) {
+    test(`mode ${mode}: a chain taller than a column is not moved and gives no lines`, () => {
+      // Where such a chain goes between columns and pages is not modeled: it flows in place.
+      const body = singles('F', 4) + para('A', 5, KEEP) + singles('M', 30, KEEP) + para('B', 3);
+      const pages = columnsOf(body, mode);
+      expect(pages[0]![0]).toEqual([...names('F', 1, 4), ...names('A', 1, 5), ...names('M', 1, 3)]);
+      expect(pages[0]![1]).toEqual(names('M', 4, 15));
+    });
+  }
+});
+
+describe('the rule for a chain taller than a column, as pure functions', () => {
+  const block = (keepNext: boolean) => ({
+    kind: 'paragraph',
+    spacing: { before: 0, after: 0 },
+    keeps: { keepNext, keepLines: false, widowControl: true },
+  });
+  const heights = (count: number) => Array.from({ length: count }, () => ({ height: 14 }));
+  // A five-line kept paragraph, fourteen kept one-line paragraphs, and a three-line end.
+  const blocks = [block(true), ...Array.from({ length: 14 }, () => block(true)), block(false)];
+  const lines = [heights(5), ...Array.from({ length: 14 }, () => heights(1)), heights(3)];
+  const look = { blocks, start: 0, carry: 0, linesFor: (at: number) => lines[at]! };
+  // The head sits on line 5 of a 12-line page: 8 lines of room.
+  const at = { cursorY: 14 * 4, contentHeight: 14 * 12, lead: 0, pricedLead: 0, topExtent: 0 };
+
+  test('in one column the head moves in mode 14 and stays to split in mode 15', () => {
+    expect(keepNextGroupNeed(look, { ...at, compatibilityMode: 14 })).toBeGreaterThan(14 * 8);
+    expect(keepNextGroupNeed(look, { ...at, compatibilityMode: 15 })).toBeNull();
+    expect(keepNextTailLines({ ...look, headLead: 0 }, 14 * 8, 14 * 12, 15)).toBe(2);
+  });
+
+  test('with columns the head reserves nothing and no paragraph gives lines', () => {
+    const columns = { ...look, multiColumn: true };
+    expect(keepNextGroupNeed(columns, { ...at, compatibilityMode: 14 })).toBeNull();
+    expect(keepNextGroupNeed(columns, { ...at, compatibilityMode: 15 })).toBeNull();
+    expect(keepNextTailLines({ ...columns, headLead: 0 }, 14 * 8, 14 * 12, 15)).toBe(0);
+  });
+
+  test('with columns a chain that fits an empty column follows the common rule', () => {
+    // Five lines, three one-line paragraphs, and the three-line end: 11 lines.
+    const short = {
+      blocks: [...blocks.slice(0, 4), blocks[15]!],
+      start: 0,
+      carry: 0,
+      linesFor: (index: number) => [...lines.slice(0, 4), lines[15]!][index]!,
+      multiColumn: true,
+    };
+    expect(keepNextGroupNeed(short, { ...at, compatibilityMode: 14 })).toBe(14 * 11);
+    expect(keepNextGroupNeed(short, { ...at, compatibilityMode: 15 })).toBeNull();
+    expect(keepNextTailLines({ ...short, headLead: 0 }, 14 * 8, 14 * 12, 15)).toBe(2);
   });
 });
 

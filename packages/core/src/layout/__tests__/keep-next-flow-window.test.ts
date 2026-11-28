@@ -5,7 +5,6 @@
 // edit to a member far down a long chain resumes after a block whose decision it changed.
 //
 // The page is 350pt by 210pt with 20pt margins: the body holds twelve exact 14pt lines.
-// The frame does not wrap text, so the lines of a member do not depend on where it is priced.
 
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, TreeDocumentStore, type OoxmlPart } from '@docx-editor.dev/core/store';
@@ -33,7 +32,7 @@ const GEOMETRY: PageGeometry = {
 };
 const SPACING = '<w:spacing w:before="0" w:after="0" w:line="280" w:lineRule="exact"/>';
 const KEEP_NEXT = '<w:keepNext/>';
-const FRAME = '<w:framePr w:w="2000" w:x="400" w:y="600" w:wrap="none"/>';
+const FRAME = '<w:framePr w:w="2000" w:x="400" w:y="600"/>';
 
 /** One paragraph of `count` lines named `${name}1` to `${name}N`, via hard breaks. */
 const para = (name: string, count: number, pPr = '') => {
@@ -50,8 +49,8 @@ const words = (chars: number) => {
 /**
  * One line of filler, then twelve kept members K0 to K11 and a one-line tail. K3 has four
  * lines and K6 wraps; the others have one line. K6 opens on line 11 of 12: with three lines
- * it cannot open there, and with eleven lines it splits there. `frameAfter` puts a positioned frame after
- * that member, inside the chain.
+ * it cannot open there, and with eleven lines it splits there. `frameAfter` puts a
+ * positioned frame after that member, inside the chain.
  */
 const longChain = (k6Chars: number, frameAfter?: number) => {
   const members = Array.from({ length: 12 }, (_, i) => {

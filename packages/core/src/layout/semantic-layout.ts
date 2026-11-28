@@ -71,11 +71,11 @@ import {
 } from './paragraph-style.ts';
 import {
   adjustedBreakIndex,
-  keepNextChains,
   markJoinFlowKeys,
   paragraphKeeps,
   KEEP_BREAK_RETRY_ALLOWANCE,
 } from './pagination-keeps.ts';
+import { keepNextChains } from './pagination-keep-chains.ts';
 import { positionedTableDeps } from './table-pinned-break.ts';
 import {
   prepareParagraphBreakInputs,
@@ -1879,6 +1879,7 @@ function* layoutBlocksPass(
         prepared[at]?.kind === 'paragraph' && (!!prepared[at].frame || !!emptySectionMarkAt(at)),
       breaksBefore: (at) => prepared[at]?.kind === 'paragraph' && breaksBeforeAt(at, prepared[at]),
       sumAdjacentSpacing: styleCascade?.fixedParagraphSpacing,
+      multiColumn: columns.count > 1,
       noteClosing: () => keepNoteClosing(noteReserveHere(), pageFragments, options),
       tableOpening: (at) =>
         keptTables.opening(prepared[at], columnWidth(), contentHeight(), tableDeps),
@@ -2242,7 +2243,7 @@ function* layoutBlocksPass(
         !!lines[0] && pageFit.crosses(lines[0], lines.length <= 1, ownY, cursorY, lead + topExtent);
       // `w:keepNext` (§17.3.1.15): a chain reserves at its head (`keepNextGroupNeed`).
       if (keeps.keepNext && !keepsNext[index - 1]) {
-        const need = keepChains.need(index, previousSpaceAfter, {
+        needed = keepChains.reserve(needed, index, previousSpaceAfter, {
           cursorY,
           contentHeight: contentHeight(),
           lead,
@@ -2251,7 +2252,6 @@ function* layoutBlocksPass(
             ? 0
             : collapsedSpaceBefore(authoredSpacing.before, previousSpaceAfter),
         });
-        if (need !== null) needed = Math.max(needed, need);
       }
       markPastBottom = !collapsedMark && cursorY + needed > contentHeight() && holdsSheet();
       const overflows = cursorY + needed > contentHeight() || anchorMoves;
@@ -2664,6 +2664,7 @@ function* layoutBlocksPass(
           // column width is unchanged. Old wrap advances and vertical skips are
           // placement-specific and cannot travel with a pre-broken line.
           rebreakInCurrentColumn(nextOffset, cursorY);
+          keepTailAt = keepChains.tailFrom(index, lines, 0, cursorY, contentHeight());
           appliedSkipByLineIndex.clear();
           maxRetreats = Math.max(maxRetreats, lines.length + KEEP_BREAK_RETRY_ALLOWANCE);
           fragmentFirstLine = 0;
@@ -2673,7 +2674,7 @@ function* layoutBlocksPass(
         }
         fragmentFirstLine = breakAt;
         fragmentParagraphStartY = cursorY;
-        keepTailAt = keepChains.tailBreak(index, lines.length, cursorY, contentHeight(), breakAt);
+        keepTailAt = keepChains.tailFrom(index, lines, breakAt, cursorY, contentHeight());
         if (retreated || (columnRegionTop > 0 && cursorY + lineExtent > contentHeight())) {
           if (retreated) retreats += 1;
           lineIndex = breakAt - 1;

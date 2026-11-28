@@ -77,6 +77,44 @@ A `w:keepNext` paragraph, a chain of them, or a kept row before a `w:cantSplit` 
 - **WHEN** layout paginates the body
 - **THEN** the paragraph stays on its page and the row starts on the next page
 
+### Requirement: A keep-with-next chain that must leave its page
+
+A `w:keepNext` paragraph (ECMA-376 Part 1 §17.3.1.15) SHALL hold its last line where the next block opens. When that block cannot open on the page, the nearest whole kept paragraph that may split SHALL give its last lines to the next page in compatibility mode 15. Otherwise the chain SHALL move from its head. In a section with one column, the height of the chain SHALL NOT change this. A chain that starts its page or column SHALL stay.
+
+#### Scenario: A chain of three in mode 15
+
+- **GIVEN** a five-line `w:keepNext` paragraph, a one-line `w:keepNext` paragraph, and a paragraph that cannot open on the page
+- **WHEN** layout paginates the body in compatibility mode 15
+- **THEN** the first paragraph keeps its first three lines on the page
+- **AND** its last two lines open the next page, followed by the other two paragraphs
+
+#### Scenario: Which paragraph may split
+
+- **GIVEN** a `w:keepNext` chain that must leave its page in compatibility mode 15
+- **WHEN** layout reads the kept paragraphs from the overflow back to the top of the page
+- **THEN** a paragraph with `w:keepLines` (§17.3.1.14) moves whole
+- **AND** a paragraph under `w:widowControl` (§17.3.1.44) gives two lines only when it has four or more
+- **AND** a paragraph without widow control gives one line when it has two or more
+- **AND** the part of a paragraph that continues at the top of a page counts its own lines
+
+#### Scenario: Modes before 15
+
+- **GIVEN** the same chain of three in compatibility mode 12 or 14
+- **WHEN** layout paginates the body
+- **THEN** no paragraph gives lines and the chain moves whole from its head
+
+#### Scenario: A chain that starts the page with no paragraph that may split
+
+- **GIVEN** one-line `w:keepNext` paragraphs that fill a page from its top, before a paragraph that cannot open there
+- **WHEN** layout paginates the body
+- **THEN** every kept paragraph stays and the last paragraph opens the next page
+
+#### Scenario: A chain taller than a page below other content
+
+- **GIVEN** content, then a chain of one-line `w:keepNext` paragraphs that is taller than a page, in a section with one column
+- **WHEN** layout paginates the body in compatibility mode 14 or 15
+- **THEN** the chain starts the next page and flows from there
+
 ### Requirement: Header rows above a row taller than a page
 
 Authored header rows SHALL NOT hold a `w:cantSplit` body row taller than a page on their page, even at the page top. Only repeated header rows SHALL hold it. In compatibility mode 15 and later, authored header rows below other content SHALL first move to the next page by themselves, together with a kept group that opens the body. A header row group taller than a page SHALL place and keep as body rows.

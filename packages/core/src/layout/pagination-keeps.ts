@@ -20,12 +20,13 @@
 // by `w:cantSplit`. A body keep-next chain ends at a table, priced by the table's opening
 // (`tableKeepOpening` in `table-row-keeps.ts`) when the caller supplies one. When the table's
 // kept rows run to its end, the chain goes on through them into the content after the table.
+// `pagination-keep-chains.ts` binds these decisions to the blocks of one layout pass.
 
 import type { OoxmlProperty } from '@docx-editor.dev/core/store';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { framedTokenJoin } from './layout-cache.ts';
 import { sha256FontBytes } from '../store/package/sha256.ts';
-import { createKeepRangeIndex, type KeepRange } from './pagination-keep-index.ts';
+import type { createKeepRangeIndex } from './pagination-keep-index.ts';
 import { extendedFlowKey } from './flow-key-intern.ts';
 
 /** Extra retries for line retreat; this does not limit keep-chain membership. */
@@ -198,6 +199,12 @@ export interface KeepNextLookahead {
   readonly dynamicBlock?: (index: number) => boolean;
   /** Stop once even the smallest later ending exceeds both page admission heights. */
   readonly maxHeight?: number;
+  /**
+   * The section has two or more columns (`w:cols`, CT_Columns, §17.6.4). A group taller than
+   * a column then stays where it is, and no member gives lines for it: where such a group
+   * goes between columns and pages is not modeled.
+   */
+  readonly multiColumn?: boolean;
   /**
    * Set when this page has a note area. A member that ends here then keeps its space after
    * below its last line once the page cites a footnote, as placement charges it. Without it,
@@ -394,7 +401,7 @@ export function keepNextGroupHeight(
 }
 
 /** Height of the first `count` lines as placement fits them: the last may drop its trailing spacing. */
-function fitExtent(lines: readonly KeepNextLine[], count: number): number {
+export function fitExtent(lines: readonly KeepNextLine[], count: number): number {
   let extent = 0;
   for (let line = 0; line < count; line += 1) extent += lines[line]?.height ?? 0;
   const last = lines[count - 1];
@@ -435,20 +442,30 @@ export interface KeepNextPlacement {
  * - Otherwise the head moves whole, and the group goes with it.
  *
  * The height of the group does not change the decision. A group taller than a page still
- * moves from content above it, and then flows from the top of the next page (§17.3.1.15:
- * "the set of keep with next paragraphs shall start on a new page, with page breaks as
- * needed afterwards"). The caller ignores the reserve for a head that starts its page or
- * column, so a group never moves twice.
+ * moves from content above it, and then flows from the top of the next page. §17.3.1.15
+ * states that such a set of paragraphs "shall start on a new page, with page breaks as
+ * needed afterwards". The caller ignores the reserve for a head that starts its page, so a
+ * group never moves twice.
+ *
+ * {@link KeepNextLookahead.multiColumn} is the exception: there, a group that cannot fit an
+ * empty column is not moved and the head places by its own fit. A group ending at a table
+ * still moves, and table placement then releases the keep.
  */
 export function keepNextGroupNeed(look: KeepNextLookahead, at: KeepNextPlacement): number | null {
   const here = at.contentHeight - at.cursorY - at.lead - at.topExtent;
   const room = here + at.pricedLead;
+  const fresh = at.contentHeight - at.topExtent + at.pricedLead;
   // Pricing stops once the group exceeds both this room and a whole page.
-  const maxHeight = Math.max(room, at.contentHeight - at.topExtent + at.pricedLead);
-  const group = keepNextPlan({ ...look, maxHeight, closingSpaceAfter: at.closingSpaceAfter }, room);
+  look = { ...look, maxHeight: Math.max(room, fresh) };
+  const group = keepNextPlan({ ...look, closingSpaceAfter: at.closingSpaceAfter }, room);
   if (group === null) return null;
   const need = group.height - at.pricedLead + at.lead + at.topExtent;
   if (at.cursorY + need <= at.contentHeight) return need;
+  if (look.multiColumn) {
+    const column = keepNextPlan(look, fresh);
+    if (column === null) return null;
+    if (column.height > fresh) return column.endsAtTable ? need : null;
+  }
   const splits = hasCompatibilityRule(at.compatibilityMode, 'keepNextGivesTailLines');
   return splits && group.lastSplit >= 0 ? null : need;
 }
@@ -458,7 +475,8 @@ export function keepNextGroupNeed(look: KeepNextLookahead, at: KeepNextPlacement
  *
  * Asked where the first line of the paragraph, or of the part of it that continues on a new
  * page, is placed. `look.headLead` is 0, `look.linesFor` answers the lines of that part for
- * the paragraph itself, and `room` runs from that line to the bottom of the column.
+ * the paragraph itself, and `room` runs from that line to the bottom of the column of
+ * `pageHeight`.
  *
  * The paragraph gives lines when all of these hold: it fits whole here, the chain after it
  * does not, it may split, and no later member that fits whole here may split. Two lines go
@@ -468,7 +486,8 @@ export function keepNextGroupNeed(look: KeepNextLookahead, at: KeepNextPlacement
  * part with too few lines stays, and the page always keeps content.
  *
  * A member placed after a paragraph that split is asked too, so the chain is priced again
- * from where the split left it.
+ * from where the split left it. With {@link KeepNextLookahead.multiColumn}, the chain from
+ * this paragraph must also fit an empty column of `pageHeight`.
  */
 export function keepNextTailLines(
   look: KeepNextLookahead,
@@ -477,8 +496,14 @@ export function keepNextTailLines(
   compatibilityMode: number | undefined
 ): number {
   if (!hasCompatibilityRule(compatibilityMode, 'keepNextGivesTailLines')) return 0;
-  const plan = keepNextPlan({ ...look, maxHeight: Math.max(room, pageHeight) }, room);
+  look = { ...look, maxHeight: Math.max(room, pageHeight) };
+  const plan = keepNextPlan(look, room);
   if (plan === null || plan.height <= room || plan.lastSplit !== look.start) return 0;
+  if (look.multiColumn) {
+    // The chain from this paragraph must fit an empty column.
+    const column = keepNextPlan({ ...look, closingSpaceAfter: undefined }, pageHeight);
+    if (column === null || column.height > pageHeight) return 0;
+  }
   return look.blocks[look.start]!.keeps!.widowControl ? MIN_LINES_EITHER_SIDE : 1;
 }
 
@@ -490,121 +515,6 @@ export type KeepNextSource = Omit<
   /** The current page's note area, asked at each decision ({@link KeepNoteClosing}). */
   readonly noteClosing?: () => KeepNoteClosing | undefined;
 };
-
-/** A pass's `w:keepNext` decisions, bound to its blocks and its layout mode. */
-export interface KeepNextChains {
-  /** {@link keepNextGroupNeed} for the chain head at `start`. */
-  need(
-    start: number,
-    carry: number,
-    at: Omit<KeepNextPlacement, 'compatibilityMode' | 'closingSpaceAfter'>
-  ): number | null;
-  /**
-   * Line index the paragraph at `start` breaks before when it splits early
-   * ({@link keepNextTailLines}), or `lineCount` when it does not. `cursorY` is where the
-   * line at `fromLine` goes: the first line after its space before, or the first line of
-   * the part that continues on a new page.
-   */
-  tailBreak(
-    start: number,
-    lineCount: number,
-    cursorY: number,
-    contentHeight: number,
-    fromLine?: number
-  ): number;
-  /** {@link followingKeepOpening} of the block at `start`, with `room` left beside it. */
-  opening(start: number, room: number): number | null | undefined;
-}
-
-/** Build lazy summaries only within consecutive paragraph chains. */
-function indexedKeepSource(source: KeepNextSource, end: readonly number[]): KeepNextSource {
-  const empty: KeepRange = {
-    before: 0,
-    after: 0,
-    advance: 0,
-    maxWhole: -Infinity,
-    maxSplit: -Infinity,
-    last: -1,
-    lastSplit: -1,
-  };
-  const rangeIndex = createKeepRangeIndex(
-    source.blocks.length,
-    (at) => {
-      if (source.dynamicBlock?.(at)) return null;
-      if (source.skipBlock?.(at)) return empty;
-      const block = source.blocks[at]!;
-      if (
-        block.kind !== 'paragraph' ||
-        !block.keeps?.keepNext ||
-        !block.spacing ||
-        source.breaksBefore?.(at) ||
-        at + 1 === source.blocks.length
-      )
-        return null;
-      const lines = source.linesFor(at);
-      if (lines.some((line) => line.pageBreakAfter || line.columnBreakAfter)) return null;
-      const whole = fitExtent(lines, lines.length);
-      const advance = lines.reduce((sum, line) => sum + line.height, 0) + block.spacing.after;
-      const splits = shortestOpeningLines(lines.length, lines.length, block.keeps) < lines.length;
-      return {
-        before: block.spacing.before,
-        after: block.spacing.after,
-        advance,
-        maxWhole: whole,
-        maxSplit: splits ? whole : -Infinity,
-        last: at,
-        lastSplit: splits ? at : -1,
-      };
-    },
-    source.sumAdjacentSpacing === true
-  );
-  return { ...source, rangeIndex, chainEnd: (start) => end[start]! };
-}
-
-/** Bind the keep-next lookahead of one layout pass. */
-export function keepNextChains(
-  source: KeepNextSource,
-  compatibilityMode: number | undefined
-): KeepNextChains {
-  const end: number[] = new Array(source.blocks.length);
-  for (let at = source.blocks.length - 1; at >= 0; at -= 1) {
-    const block = source.blocks[at]!;
-    end[at] =
-      at + 1 < end.length &&
-      (source.skipBlock?.(at) || (block.kind === 'paragraph' && block.keeps?.keepNext))
-        ? end[at + 1]!
-        : at;
-  }
-  let context: string | undefined;
-  let indexed: KeepNextSource;
-  const current = () => {
-    const key = source.contextKey?.() ?? '';
-    if (!indexed || key !== context) {
-      context = key;
-      indexed = indexedKeepSource(source, end);
-    }
-    return indexed;
-  };
-  return {
-    need: (start, carry, at) =>
-      keepNextGroupNeed(
-        { ...current(), start, carry },
-        { ...at, compatibilityMode, closingSpaceAfter: source.noteClosing?.() }
-      ),
-    tailBreak: (start, lineCount, cursorY, contentHeight, fromLine = 0) => {
-      if (!source.blocks[start]?.keeps?.keepNext || source.skipBlock?.(start)) return lineCount;
-      const indexed = current();
-      // The paragraph is priced by the lines this page still has to hold.
-      const linesFor = (at: number) =>
-        at === start && fromLine > 0 ? indexed.linesFor(at).slice(fromLine) : indexed.linesFor(at);
-      const closingSpaceAfter = source.noteClosing?.();
-      const look = { ...indexed, linesFor, start, carry: 0, headLead: 0, closingSpaceAfter };
-      const room = contentHeight - cursorY;
-      return lineCount - keepNextTailLines(look, room, contentHeight, compatibilityMode);
-    },
-    opening: (start, room) => followingKeepOpening(current(), start, room),
-  };
-}
 
 /**
  * Height the block at `start` needs where it opens after a table, with its own keep chain:
@@ -630,7 +540,7 @@ export function followingKeepOpening(
  * `openingLength` stops at an authored page or column break. Under widow control a
  * paragraph with fewer than four lines cannot split, so its whole opening is returned.
  */
-function shortestOpeningLines(
+export function shortestOpeningLines(
   lineCount: number,
   openingLength: number,
   keeps: ParagraphKeeps

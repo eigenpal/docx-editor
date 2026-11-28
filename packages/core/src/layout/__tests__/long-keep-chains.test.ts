@@ -3,8 +3,8 @@ import { readOoxmlPart, TreeDocumentStore } from '@docx-editor.dev/core/store';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import { createLayoutSession } from '../layout-session.ts';
 import { buildStyleCascadeTable } from '../style-cascade.ts';
+import { keepNextChains } from '../pagination-keep-chains.ts';
 import {
-  keepNextChains,
   keepNextGroupNeed,
   keepNextTailLines,
   type KeepNextSource,
@@ -138,7 +138,6 @@ const placement = {
   contentHeight: 170,
   lead: 0,
   pricedLead: 0,
-  freshLead: 0,
   topExtent: 0,
 };
 
