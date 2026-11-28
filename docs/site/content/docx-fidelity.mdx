@@ -67,7 +67,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 <FeatureMatrix category="paragraphs" />
 
 - `w:keepNext` paragraphs form one group, of any length. Explicit page breaks and section boundaries end the group.
-- A group that cannot fit its page leaves it, also when the group is taller than a page. Paragraphs with `w:keepLines`, or with too few lines to split, move whole. A group taller than its column stays in place in a section with columns, or after or beside floating content.
+- A group that cannot fit its page leaves it, also when the group is taller than a page. Paragraphs with `w:keepLines`, or with too few lines to split, move whole. A group taller than its column stays in place with columns, beside floating content, or after it before mode 15.
 - In left-to-right text, an opening word wraps within the space after one leading left tab, without a blank line. With more leading tabs, the last tab moves to the next line with a word that overflows after it.
 - In left-to-right text, a left tab moves to the next line with a word that overflows after it. The word starts at the stop there and breaks at the right edge. At a center, right, or decimal stop, the tab moves only when the word fits after it.
 - The word cannot break after the stop when the page has a floating object or the paragraph has an anchor. It also cannot break when it holds a field or mark that cannot break. The tab then moves only when the word fits after the stop.

@@ -6,8 +6,8 @@
 // without moving the paragraph. The chain is priced only to that member's shortest legal
 // opening. A member that fits whole still needs its successor's opening beside it.
 //
-// The page shape is that of the probes this rule was captured from: 350pt by 210pt with
-// 20pt margins, so the body is 170pt and holds twelve exact 14pt lines.
+// The page is 350pt by 210pt with 20pt margins, so the body is 170pt and holds twelve exact
+// 14pt lines.
 
 import { describe, expect, test } from 'bun:test';
 import {

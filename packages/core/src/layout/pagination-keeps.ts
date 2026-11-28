@@ -218,7 +218,8 @@ export interface KeepNextLookahead {
   readonly outOfFlow?: (index: number) => boolean;
   /**
    * The paragraph at `index` anchors a floating object that wraps text (`wp:anchor`,
-   * CT_Anchor, §20.4.2.3). Its lines are priced with the room of that object below them.
+   * CT_Anchor, §20.4.2.3). A chain with such a member keeps the earlier rule, also when the
+   * object does not raise its lines (a page-relative, hidden, or `simplePos` anchor).
    */
   readonly anchorsFloat?: (index: number) => boolean;
   /**
