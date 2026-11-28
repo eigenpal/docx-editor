@@ -335,10 +335,15 @@ test('text after a center tab is placed against its stop, not compressed', () =>
       '<w:sectPr><w:pgSz w:w="2840" w:h="6000"/>' +
       '<w:pgMar w:left="500" w:right="500" w:top="500" w:bottom="500"/></w:sectPr>'
   );
-  // Centred at 60, `bb cc dd` would end at 94, past the 92pt measure.
-  expect(
-    content(layoutSemanticDocument(body, 1, { measurer, compatibilityMode: 15 }))
-  ).toHaveLength(2);
+  // Centred at 60, `bb cc dd` would end at 94, past the 92pt measure. The text moves back
+  // until it ends at the edge; its spaces keep their natural width.
+  const layout = layoutSemanticDocument(body, 1, { measurer, compatibilityMode: 15 });
+  expect(content(layout)).toEqual(['aa\tbb cc dd']);
+  const spans = linesOf(layout)[0]!.spans;
+  const first = spans[0]!.box.x;
+  const last = spans.at(-1)!;
+  expect(spans.find((span) => span.text.startsWith('bb'))!.box.x - first).toBeCloseTo(24, 6);
+  expect(last.box.x + last.box.width - first).toBeCloseTo(92, 6);
 });
 
 const justifiedLines = (text: string, width: number) =>

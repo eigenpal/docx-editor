@@ -178,6 +178,69 @@ export function measureWordAfterTab(
   return result();
 }
 
+/** The part of the text after a tab that stays on the tab's line. */
+export interface TabSegmentOnLine {
+  /** The advance from the segment start to the end of the last visible character on the line. */
+  readonly width: number;
+  /** Whether the line ends inside the segment: a later word opens the next line. */
+  readonly wraps: boolean;
+}
+
+/**
+ * The part of the text after a tab that fits in `room`, as the line breaker fills a line: whole
+ * words, at the breaks it takes (`breaks`), where the spaces that end a line hang and need no
+ * room. The segment ends at the next tab or break.
+ *
+ * Returns null where this walk cannot tell what the line keeps: no visible text fits before the
+ * word that wraps, or the segment holds a picture, an equation, or an optional hyphen.
+ */
+export function measureTabSegmentOnLine(
+  pieces: readonly Piece[],
+  pieceIndex: number,
+  offsetInPiece: number,
+  measurer: TextMeasurer,
+  breaks: TabWordBreaks,
+  room: number,
+  pageBreaksIgnored = false
+): TabSegmentOnLine | null {
+  let pen = 0;
+  let ink = 0;
+  // The ink before the open word: where the line ends when that word does not fit.
+  let inkBeforeWord: number | undefined;
+  let last = '\t';
+  for (let index = pieceIndex; index < pieces.length; index += 1) {
+    const piece = pieces[index]!;
+    if (piece.unsupported || piece.inlineDrawing || piece.equation) return null;
+    if (isOptionalHyphenPiece(piece)) return null;
+    if (piece.text === PAGE_BREAK_CHAR && pageBreaksIgnored) continue;
+    const style = styleForFontSlot(piece.style, piece.fontSlot);
+    const measure = (text: string) => measurer.measure(displayText(text, style), style);
+    let consumed = index === pieceIndex ? offsetInPiece : 0;
+    for (const boundary of breaks.boundaries(piece)) {
+      if (boundary <= consumed) continue;
+      const candidate = piece.text.slice(consumed, boundary);
+      const first = candidate[0]!;
+      if (first === '\t' || first === '\n' || first === PAGE_BREAK_CHAR)
+        return { width: ink, wraps: false };
+      if (last !== '\t' && breaks.opensAt(piece, consumed, last)) inkBeforeWord = ink;
+      const visible = lineEndSpaces.wordInkWidth(candidate, measure);
+      const width = measure(piece.measureText ?? candidate);
+      const spaces = lineEndSpaces.isCollapsibleLineEndWhitespace(candidate);
+      const inkWidth = spaces ? 0 : (visible ?? width);
+      if (pen + inkWidth > room + 0.001)
+        // No visible text stays before the wrap: the stop has nothing to align on this line.
+        return inkBeforeWord !== undefined && inkBeforeWord > 0
+          ? { width: inkBeforeWord, wraps: true }
+          : null;
+      pen += width;
+      if (!spaces) ink = pen - (width - inkWidth);
+      last = candidate;
+      consumed = boundary;
+    }
+  }
+  return { width: ink, wraps: false };
+}
+
 /**
  * The text after a tab, up to the next tab or break: its width, and where a decimal stop
  * aligns it. An ignored page break adds no width and does not end the segment.

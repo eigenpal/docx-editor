@@ -280,6 +280,10 @@ function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly P
         styleCascade?.typography
       ),
       leftTabsPastMargin: hasCompatibilityRule(request.compatibilityMode, 'leftTabStopsPastMargin'),
+      alignedTabsPastIndent: hasCompatibilityRule(
+        request.compatibilityMode,
+        'alignedTabStopsPastIndent'
+      ),
       edgeStopKeepsTrailingTabs: hasCompatibilityRule(
         request.compatibilityMode,
         'edgeStopKeepsTrailingTabs'
@@ -294,6 +298,7 @@ function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly P
         'koreanHangingLineFills'
       ),
       cjkPunctuationFit: paragraphAlignment(formatting.props) === 'both',
+      justified: paragraphAlignment(formatting.props) === 'both',
       lineSpacing:
         formatting.lineSpacing.rule === 'auto' &&
         formatting.lineSpacing.value > 240 &&

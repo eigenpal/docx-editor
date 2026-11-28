@@ -172,8 +172,12 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §20.4.2.3 anchor'
   ),
   leftTabStopsPastMargin: legacy(
-    'A custom left tab stop past the margin is honoured, and the text after it may run past the margin. In modern modes the stop reaches the margin and its text wraps there',
+    'A custom left tab stop past the margin is honoured, the text after it may run past the margin, and later tabs stay on that line. In modern modes the stop reaches the margin and its text wraps there',
     'ECMA-376 Part 1 §17.3.1.37 tabs'
+  ),
+  alignedTabStopsPastIndent: legacy(
+    'A center, right, or decimal tab stop at or past the right indent keeps its position, and the text aligned at it runs past the margin without a wrap. In modern modes the stop reaches the margin at most, and its text ends at the margin for a stop up to the margin, or at the right indent for a stop past it',
+    'ECMA-376 Part 1 §17.3.1.37 tab'
   ),
   edgeStopKeepsTrailingTabs: legacy(
     'Outside a table cell, a tab after text that ends on a custom stop at the right edge stays on that line when no stop lies past it. In modern modes, and in table cells in every mode, the tab opens the next line',

@@ -1193,7 +1193,8 @@ export function breakParagraph(
             lineOrigin() + line.width,
             rightEdge,
             line.width >= lineAvailable(),
-            placeableSuffixes[pieceIndex]![boundary] === 1
+            placeableSuffixes[pieceIndex]![boundary] === 1,
+            alignedTabRight === Number.POSITIVE_INFINITY
           )
         )
           closeLine();
@@ -1205,15 +1206,15 @@ export function breakParagraph(
           pieceIndex,
           boundary,
           measurer,
+          breaks: tabWordBreaks,
+          flow,
           pageBreaksIgnored,
           positionalTab: piece.positionalTab,
           tabs: tabStops,
           indentLeft,
           rightEdge,
           stopRight,
-          marginExtent: flow?.marginExtent,
           zonesActive: activeExclusionZones().length > 0,
-          pastMargin: flow?.leftTabsPastMargin,
           rtl: paragraphRtl,
         });
         const penX = () => lineOrigin() + line.width;

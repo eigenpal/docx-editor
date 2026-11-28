@@ -23,6 +23,11 @@ export interface ParagraphFlowOptions {
   /** A left tab stop past the margin is honoured, and its text may run past the margin. */
   readonly leftTabsPastMargin?: boolean;
   /**
+   * A center, right, or decimal tab stop at or past the right indent keeps its position, and
+   * the text aligned at it may run past the margin without a wrap.
+   */
+  readonly alignedTabsPastIndent?: boolean;
+  /**
    * A tab after text that ends on a custom stop at the right edge stays on the line when no
    * stop lies past it. Table cells ignore it: there the tab opens the next line.
    */
@@ -46,6 +51,11 @@ export interface ParagraphFlowOptions {
    * (`w:compatSetting` `compatibilityMode` 14 or earlier, or none).
    */
   readonly cjkPunctuationFit?: boolean;
+  /**
+   * The paragraph is justified (`w:jc`, `CT_Jc`, 17.3.1.13: `both`, `distribute`, and the
+   * values that set like them): a line that wraps takes its slack as stretch.
+   */
+  readonly justified?: boolean;
   readonly typography?: CjkParagraphTypography;
   readonly lineSpacing?: ParagraphLineSpacing;
   /** First-line offset from the paragraph indent: `w:firstLine` right, `w:hanging` left. */
