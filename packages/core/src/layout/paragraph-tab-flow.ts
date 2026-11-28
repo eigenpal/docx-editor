@@ -465,6 +465,7 @@ export function tabWordBreaksFor(cjkBreaks: CjkParagraphBreaks | null): TabWordB
     opensAt: (piece, offset, before) =>
       fittedLineOpenDecision(piece, offset, before, piece.text.slice(offset), cjkBreaks) ===
       'opens',
+    joinedAt: (piece, offset) => cjkBreaks?.joinedAt(piece, offset) === true,
   };
 }
 

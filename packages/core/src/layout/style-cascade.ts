@@ -489,6 +489,8 @@ export function buildStyleCascadeTable(
     typography = Object.freeze({ ...typography, legacyLineEndPunctuation: true as const });
   if (compatibility.has('alternateLineEndFit'))
     typography = Object.freeze({ ...typography, alternateLineEndFit: true as const });
+  if (compatibility.has('noBreakSpaceJoinsSpaces'))
+    typography = Object.freeze({ ...typography, noBreakSpaceJoinsSpaces: true as const });
   if (typography.balancedWidths && compatibility.has('balancedSpaceShrink'))
     typography = Object.freeze({ ...typography, balancedSpaceShrink: true as const });
   const ligaturesEnabled = compatibility.has('optionalLigatures');

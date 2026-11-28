@@ -56,6 +56,13 @@ export interface CjkTypographySettings {
    */
   readonly balancedSpaceShrink?: true;
   /**
+   * The compatibility rule `noBreakSpaceJoinsSpaces` (compatibility mode 14 and later): a
+   * space beside a no-break space (U+00A0) offers no line-break opportunity
+   * (`no-break-space-joins.ts`).
+   * @internal
+   */
+  readonly noBreakSpaceJoinsSpaces?: true;
+  /**
    * The compatibility setting `w:useWord97LineBreakRules`. With `balancedWidths`, lines in a
    * legacy mode keep natural inter-word spaces in proportional faces.
    * @internal

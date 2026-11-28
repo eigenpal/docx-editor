@@ -128,20 +128,6 @@ export function anchorLineStartsByModelOffset(input: {
               measurer
             )
           : 0;
-      let width =
-        piece.fieldAtom?.formControl?.kind === 'checkbox'
-          ? style.fontSizePt
-          : measure(piece.measureText ?? candidate);
-      if (!probePieceLayoutOwned && piece.measureText === undefined) {
-        const remaining = probeLineAvail() - probeWidth - gap();
-        width = clipWordEnd(candidate, width, remaining, measure, 0.001)?.width ?? width;
-        if (
-          probeWidth > 0 &&
-          !isFormFieldPlaceholder(piece) &&
-          isCollapsibleLineEndWhitespace(candidate)
-        )
-          width = Math.min(width, Math.max(0, remaining));
-      }
       const modelStart = piece.start + consumed;
       const probeDecision = fittedLineOpenDecision(
         piece,
@@ -154,6 +140,24 @@ export function anchorLineStartsByModelOffset(input: {
       if (opens) {
         probeWordStart = modelStart;
         probeWordStartWidth = probeWidth;
+      }
+      let width =
+        piece.fieldAtom?.formControl?.kind === 'checkbox'
+          ? style.fontSizePt
+          : measure(piece.measureText ?? candidate);
+      // A space that joins a no-break space keeps its advance, as in line placement. In a
+      // group that opens its line the space hangs where it does not fit.
+      const joinedEnd =
+        input.cjkBreaks?.joinedAt(piece, boundary) === true && probeWordStartWidth > 0;
+      if (!probePieceLayoutOwned && piece.measureText === undefined && !joinedEnd) {
+        const remaining = probeLineAvail() - probeWidth - gap();
+        width = clipWordEnd(candidate, width, remaining, measure, 0.001)?.width ?? width;
+        if (
+          probeWidth > 0 &&
+          !isFormFieldPlaceholder(piece) &&
+          isCollapsibleLineEndWhitespace(candidate)
+        )
+          width = Math.min(width, Math.max(0, remaining));
       }
       const hangs =
         (input.typography?.hangingPunctuation ?? input.typography?.overflowPunctuation) &&

@@ -427,6 +427,8 @@ export interface CjkTypographySettings {
     readonly eastAsianSpacing?: false;
     // @internal
     readonly legacyLineEndPunctuation?: true;
+    // @internal
+    readonly noBreakSpaceJoinsSpaces?: true;
     readonly punctuationKerning?: boolean;
     readonly sourceEastAsianFont?: boolean;
     readonly strict: boolean;

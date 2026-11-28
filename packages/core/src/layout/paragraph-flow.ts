@@ -154,7 +154,6 @@ import { placeableContentSuffixes } from './paragraph-piece-metrics.ts';
 // re-exported so every existing import through this module stays stable.
 import {
   coalesceIdeographicSpans,
-  frozenLine,
   growLineMetrics,
   growLineMetricsForText,
   positionedRunMetrics,
@@ -163,17 +162,10 @@ import {
   isHeightlessSpan,
   onlyLeadingBreaksBefore,
   onlyPageBreaksBefore,
-  pendingLineFlowExtent,
-  pendingLineFlowExtentAtPlacement,
   type PendingLine,
 } from './pending-line.ts';
-export {
-  coalesceIdeographicSpans,
-  frozenLine,
-  pendingLineFlowExtent,
-  pendingLineFlowExtentAtPlacement,
-  type PendingLine,
-};
+export { coalesceIdeographicSpans, frozenLine, type PendingLine } from './pending-line.ts';
+export { pendingLineFlowExtent, pendingLineFlowExtentAtPlacement } from './pending-line.ts';
 
 export { indentTwips, MAX_PARAGRAPH_INDENT_TWIPS, paragraphIndent } from './paragraph-indent.ts';
 
@@ -1308,9 +1300,12 @@ export function breakParagraph(
       const protectedEnd =
         opticalParagraph && !sameParagraphAnchorStarts.length && groupContinues();
       const endSpaces = endSpacesAt(pieceIndex, boundary, candidate, lineAvailable());
+      // A joined space (`joinedAt`) keeps its advance; in a group that opens its line it hangs.
+      const joinedEnd = cjkBreaks?.joinedAt(piece, boundary) === true && !wordOpensLine();
       // Spaces that take room still hang where they would not fit even on a fresh line.
       const keepsEnd =
         protectedEnd ||
+        joinedEnd ||
         keepsLineEndSpaces(piece) ||
         (endSpaces.takesRoom && line.width + width <= lineAvailable() + 0.001);
       const clipsWordEnd = !layoutOwned && piece.measureText === undefined && !keepsEnd;
@@ -1417,7 +1412,7 @@ export function breakParagraph(
         // Text after a right, center or decimal tab is placed against its stop, not justified.
         segmentRight === 0 &&
         line.drawings.length === 0 &&
-        !(flow.spaceShrink.everyAlignment && line.compressesSpaces) &&
+        !(flow.spaceShrink.everyAlignment && (line.compressesSpaces || joinedEnd)) &&
         (placeableSuffixes[pieceIndex]![boundary] === 1 || endsParagraph(pieceIndex, boundary)) &&
         spaceShrinkFit(
           line.spans,
