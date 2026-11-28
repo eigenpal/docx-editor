@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-Keep-with-next chains of three or more paragraphs break where the document expects. In compatibility mode 15, the nearest paragraph that can split keeps its first lines on the page and moves only its last lines, including in a chain that starts at the top of a page or column. In a section with one column, a chain that is taller than a page starts on the next page instead of staying after the content above it.
+Paragraphs kept with the next paragraph break where the document expects: in compatibility mode 15 the nearest kept paragraph that can split moves only its last lines, and in a section with one column a kept group taller than a page starts on the next page. Kept groups in sections with columns, or after or beside floating content, keep their previous layout.

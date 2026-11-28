@@ -22,7 +22,7 @@
 // kept rows run to its end, the chain goes on through them into the content after the table.
 // `pagination-keep-chains.ts` binds these decisions to the blocks of one layout pass.
 
-import type { OoxmlProperty } from '@docx-editor.dev/core/store';
+import type { OoxmlElement, OoxmlNode, OoxmlProperty } from '@docx-editor.dev/core/store';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { framedTokenJoin } from './layout-cache.ts';
 import { sha256FontBytes } from '../store/package/sha256.ts';
@@ -160,6 +160,10 @@ export interface KeepNextBlock {
   readonly kind: string;
   /** A `w:framePr` paragraph (CT_FramePr, §17.3.1.11): positioned, out of the flow. */
   readonly frame?: object;
+  /** The `w:p` of a paragraph block. */
+  readonly paragraph?: OoxmlNode;
+  /** The `w:tbl` of a table block. */
+  readonly table?: OoxmlElement;
   readonly spacing?: { readonly before: number; readonly after: number };
   readonly keeps?: ParagraphKeeps;
 }
@@ -207,6 +211,16 @@ export interface KeepNextLookahead {
    * goes between columns and pages is not modeled.
    */
   readonly multiColumn?: boolean;
+  /**
+   * The block at `index` is out of the flow: a `w:framePr` paragraph (CT_FramePr, §17.3.1.11)
+   * or a floating table (`w:tblpPr`, CT_TblPPr, §17.4.57). Without it, only a frame is.
+   */
+  readonly outOfFlow?: (index: number) => boolean;
+  /**
+   * The paragraph at `index` anchors a floating object that wraps text (`wp:anchor`,
+   * CT_Anchor, §20.4.2.3). Its lines are priced with the room of that object below them.
+   */
+  readonly anchorsFloat?: (index: number) => boolean;
   /**
    * Set when this page has a note area. A member that ends here then keeps its space after
    * below its last line once the page cites a footnote, as placement charges it. Without it,
@@ -449,13 +463,9 @@ export interface KeepNextPlacement {
  * needed afterwards". The caller ignores the reserve for a head that starts its page, so a
  * group never moves twice.
  *
- * Two cases keep the earlier rule: a group that cannot fit an empty column or page stays, and
- * the head places by its own fit. A group ending at a table still moves, and table placement
- * then releases the keep. The cases are {@link KeepNextLookahead.multiColumn}, and a head
- * directly after a frame paragraph without `keepNextGivesTailLines`. Members of that group
- * are measured at the cursor of the head, beside the exclusion zone of the frame from the
- * previous pass. A group can then seem to fit a page in one pass and not in the next, so
- * the earlier rule keeps an incremental layout equal to a full layout there.
+ * Some groups keep the earlier rule ({@link keepsEarlierRule}): a group that cannot fit an
+ * empty column or page stays, and the head places by its own fit. A group ending at a table
+ * still moves, and table placement then releases the keep.
  */
 export function keepNextGroupNeed(look: KeepNextLookahead, at: KeepNextPlacement): number | null {
   const here = at.contentHeight - at.cursorY - at.lead - at.topExtent;
@@ -468,12 +478,45 @@ export function keepNextGroupNeed(look: KeepNextLookahead, at: KeepNextPlacement
   const need = group.height - at.pricedLead + at.lead + at.topExtent;
   if (at.cursorY + need <= at.contentHeight) return need;
   const splits = hasCompatibilityRule(at.compatibilityMode, 'keepNextGivesTailLines');
-  if (look.multiColumn || (!splits && look.blocks[look.start - 1]?.frame)) {
+  if (keepsEarlierRule(look, splits)) {
     const column = keepNextPlan(look, fresh);
     if (column === null) return null;
     if (column.height > fresh) return column.endsAtTable ? need : null;
   }
   return splits && group.lastSplit >= 0 ? null : need;
+}
+
+/**
+ * Whether a group that cannot fit here keeps the earlier rule of {@link keepNextGroupNeed}.
+ *
+ * - {@link KeepNextLookahead.multiColumn}: where such a group goes between columns and pages
+ *   is not modeled.
+ * - Without `keepNextGivesTailLines`, a head directly after an out-of-flow block
+ *   ({@link KeepNextLookahead.outOfFlow}). Members are measured at the cursor of the head,
+ *   beside the exclusion zone of that block from the previous pass. A group can then seem to
+ *   fit a page in one pass and not in the next. The earlier rule keeps an incremental layout
+ *   equal to a full layout there.
+ * - A member that anchors a floating object ({@link KeepNextLookahead.anchorsFloat}). The
+ *   lookahead adds the height of the object to a line, so the group can seem taller than a
+ *   page when it fits one.
+ */
+function keepsEarlierRule(look: KeepNextLookahead, splits: boolean): boolean {
+  if (look.multiColumn) return true;
+  const before = look.start - 1;
+  if (!splits && (look.outOfFlow?.(before) ?? !!look.blocks[before]?.frame)) return true;
+  return anchorsInChain(look);
+}
+
+/** A member of the chain from `look.start` anchors a floating object. */
+function anchorsInChain(look: KeepNextLookahead): boolean {
+  if (!look.anchorsFloat) return false;
+  for (let at = look.start; at < look.blocks.length; at += 1) {
+    if (look.anchorsFloat(at)) return true;
+    const block = look.blocks[at]!;
+    if (!look.skipBlock?.(at) && !(block.kind === 'paragraph' && block.keeps?.keepNext))
+      return false;
+  }
+  return false;
 }
 
 /**
@@ -492,8 +535,9 @@ export function keepNextGroupNeed(look: KeepNextLookahead, at: KeepNextPlacement
  * part with too few lines stays, and the page always keeps content.
  *
  * A member placed after a paragraph that split is asked too, so the chain is priced again
- * from where the split left it. With {@link KeepNextLookahead.multiColumn}, the chain from
- * this paragraph must also fit an empty column of `pageHeight`.
+ * from where the split left it. With {@link KeepNextLookahead.multiColumn}, or when a member
+ * anchors a floating object, the chain from this paragraph must also fit an empty column of
+ * `pageHeight`, as {@link keepsEarlierRule} states.
  */
 export function keepNextTailLines(
   look: KeepNextLookahead,
@@ -505,7 +549,7 @@ export function keepNextTailLines(
   look = { ...look, maxHeight: Math.max(room, pageHeight) };
   const plan = keepNextPlan(look, room);
   if (plan === null || plan.height <= room || plan.lastSplit !== look.start) return 0;
-  if (look.multiColumn) {
+  if (look.multiColumn || anchorsInChain(look)) {
     // The chain from this paragraph must fit an empty column.
     const column = keepNextPlan({ ...look, closingSpaceAfter: undefined }, pageHeight);
     if (column === null || column.height > pageHeight) return 0;

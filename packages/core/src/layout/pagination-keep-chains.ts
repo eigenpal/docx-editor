@@ -4,6 +4,13 @@
 // that lookahead to the blocks of a pass, so that the story loop asks by block index, and
 // caches range summaries of each chain for one measurement context.
 
+import type { OoxmlNode } from '@docx-editor.dev/core/store';
+import { anchorsSpacingDependentBand } from './drawing-placement-exclusion.ts';
+import { anchoredDrawingAtomsInParagraph } from './drawing-atom-walk.ts';
+import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
+import { wrapsText } from './anchor-content-top.ts';
+import { readTableFloatPosition } from './table-float-properties.ts';
+import { tablePropertiesOf } from './cell-float-tables.ts';
 import { createKeepRangeIndex, type KeepRange } from './pagination-keep-index.ts';
 import {
   fitExtent,
@@ -102,11 +109,55 @@ export function indexedKeepSource(source: KeepNextSource, end: readonly number[]
   return { ...source, rangeIndex, chainEnd: (start) => end[start]! };
 }
 
-/** Bind the keep-next lookahead of one layout pass. */
-export function keepNextChains(
+/**
+ * The drawing questions of the lookahead: {@link KeepNextLookahead.dynamicBlock},
+ * {@link KeepNextLookahead.outOfFlow}, and {@link KeepNextLookahead.anchorsFloat}.
+ */
+function withDrawings(
   source: KeepNextSource,
+  drawings: InlineDrawingLayoutContext | undefined
+): KeepNextSource {
+  const { blocks } = source;
+  const paragraph = (at: number) =>
+    blocks[at]?.kind === 'paragraph' ? blocks[at]!.paragraph : undefined;
+  const anchors = new WeakMap<OoxmlNode, boolean>();
+  const anchorsFloat = (at: number) => {
+    const node = paragraph(at);
+    if (!node || !drawings) return false;
+    let value = anchors.get(node);
+    if (value === undefined) {
+      const atoms = anchoredDrawingAtomsInParagraph(node, drawings);
+      value = atoms.some((atom) => wrapsText(atom.projection.wrap));
+      anchors.set(node, value);
+    }
+    return value;
+  };
+  return {
+    ...source,
+    dynamicBlock: drawings
+      ? (at) => {
+          const node = paragraph(at);
+          return node?.kind === 'paragraph' && anchorsSpacingDependentBand(node, drawings);
+        }
+      : source.dynamicBlock,
+    outOfFlow: (at) => {
+      const block = blocks[at];
+      if (block?.kind === 'paragraph') return !!block.frame;
+      return !!block?.table && !!readTableFloatPosition(tablePropertiesOf(block.table));
+    },
+    anchorsFloat,
+  };
+}
+
+/**
+ * Bind the keep-next lookahead of one layout pass. `drawings` answers the questions about
+ * drawings, frames, and floating tables (`withDrawings`).
+ */
+export function keepNextChains(
+  pass: KeepNextSource & { readonly drawings?: InlineDrawingLayoutContext },
   compatibilityMode: number | undefined
 ): KeepNextChains {
+  const source = withDrawings(pass, pass.drawings);
   const end: number[] = new Array(source.blocks.length);
   for (let at = source.blocks.length - 1; at >= 0; at -= 1) {
     const block = source.blocks[at]!;

@@ -119,7 +119,7 @@ const editMember = (k6From: number, k6To: number, extra: object, frameAfter?: nu
 describe('an edit far down a long keep-next chain re-places the chain head', () => {
   for (const [mode, extra] of [
     ['legacy', {}],
-    ['Word 2013', { compatibilityMode: 15 }],
+    ['compatibility mode 15', { compatibilityMode: 15 }],
   ] as const) {
     test(`${mode}: growing member K6 matches a cold layout`, () => {
       const pages = editMember(152, 600, extra);

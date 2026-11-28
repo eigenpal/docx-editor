@@ -1,4 +1,4 @@
-// Word's paragraph pagination controls: `w:widowControl`, `w:keepNext`, `w:keepLines`
+// Paragraph pagination controls: `w:widowControl`, `w:keepNext`, `w:keepLines`
 // (ECMA-376 §17.3.1.44, §17.3.1.15, §17.3.1.14).
 //
 // Every assertion here is about the DISTRIBUTION OF LINES ACROSS A PAGE BOUNDARY, not about a
@@ -94,7 +94,7 @@ describe('w:widowControl (§17.3.1.44) — on unless a document turns it off', (
 
   test('an orphan is prevented: a lone FIRST line at the page bottom pulls the paragraph over', () => {
     // Four fillers leave room for exactly one more line. Without the rule the two-line
-    // paragraph splits 1/1; Word moves both lines instead.
+    // paragraph splits 1/1; the layout moves both lines instead.
     const layout = lay(fillers(4) + multi(2));
     expect(linesPerPage(layout.pages)).toEqual([4, 2]);
     // And it is ONE fragment, not two — the paragraph was moved, not cut.
@@ -107,7 +107,7 @@ describe('w:widowControl (§17.3.1.44) — on unless a document turns it off', (
   });
 
   test('a widow is prevented: a lone LAST line at the page top drags a second over with it', () => {
-    // Two fillers plus a four-line paragraph would break 3/1. Word breaks 2/2.
+    // Two fillers plus a four-line paragraph would break 3/1. The layout breaks 2/2.
     expect(linesPerPage(lay(fillers(2) + multi(4)).pages)).toEqual([4, 2]);
     expect(linesPerPage(lay(fillers(2) + multi(4, WIDOW_OFF)).pages)).toEqual([5, 1]);
   });
@@ -143,7 +143,7 @@ describe('w:keepLines (§17.3.1.14) — every line of one paragraph on one page'
     ).toEqual([5, 1]);
   });
 
-  test('a paragraph taller than a page fails open and fragments — Word gives up, it does not hang', () => {
+  test('a paragraph taller than a page fails open and fragments — the layout gives up, it does not hang', () => {
     const layout = lay(multi(12, '<w:keepLines/>'));
     expect(linesPerPage(layout.pages).reduce((a, b) => a + b, 0)).toBe(12);
     expect(layout.pages.length).toBeGreaterThan(1);

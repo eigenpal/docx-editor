@@ -15,8 +15,9 @@
 //
 // The height of the chain does not change this. The part of a paragraph that continues at
 // the top of a page follows the same rule with its own line count. Sections with columns,
-// and heads after a frame paragraph before mode 15, keep the earlier rule for a chain taller
-// than a column or page: it does not move.
+// heads after an out-of-flow block before mode 15, and chains with a member that anchors a
+// floating object keep the earlier rule for a chain taller than a column or page: it does
+// not move (`keep-next-floating-content.test.ts`).
 //
 // The page is 350pt by 210pt with 20pt margins: the body holds twelve exact 14pt lines.
 
@@ -25,6 +26,7 @@ import { readOoxmlPart, TreeDocumentStore, type OoxmlPart } from '@docx-editor.d
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import { createLayoutSession } from '../layout-session.ts';
 import { keepNextGroupNeed, keepNextTailLines } from '../pagination-keeps.ts';
+import { keepNextChains } from '../pagination-keep-chains.ts';
 import { caretAt } from '../semantic-interaction.ts';
 import type { PageGeometry, PageRecord } from '../semantic-records.ts';
 
@@ -339,6 +341,89 @@ describe('the rule for a chain taller than a column, as pure functions', () => {
     expect(keepNextGroupNeed(framed, { ...at, compatibilityMode: 14 })).toBeNull();
     expect(keepNextGroupNeed(framed, { ...at, compatibilityMode: 15 })).toBeNull();
     expect(keepNextTailLines({ ...framed, headLead: 0 }, 14 * 8, 14 * 12, 15)).toBe(2);
+  });
+
+  test('after an out-of-flow block, mode 15 still moves a chain with no paragraph that may split', () => {
+    const fixed = blocks.map((member) => ({
+      ...member,
+      keeps: { ...member.keeps, keepLines: true },
+    }));
+    const linesFor = (index: number) => (index === 0 ? heights(1) : lines[index - 1]!);
+    const frame = {
+      ...look,
+      blocks: [{ kind: 'paragraph', frame: {} }, ...fixed],
+      start: 1,
+      linesFor,
+    };
+    const table = {
+      ...frame,
+      blocks: [{ kind: 'table' }, ...fixed],
+      outOfFlow: (index: number) => index === 0,
+    };
+    for (const after of [frame, table]) {
+      expect(keepNextGroupNeed(after, { ...at, compatibilityMode: 15 })).toBeGreaterThan(14 * 8);
+      expect(keepNextGroupNeed(after, { ...at, compatibilityMode: 14 })).toBeNull();
+    }
+  });
+
+  test('when a member anchors a floating object, the head reserves nothing and no paragraph gives lines', () => {
+    const anchored = { ...look, anchorsFloat: (index: number) => index === 3 };
+    expect(keepNextGroupNeed(anchored, { ...at, compatibilityMode: 14 })).toBeNull();
+    expect(keepNextGroupNeed(anchored, { ...at, compatibilityMode: 15 })).toBeNull();
+    expect(keepNextTailLines({ ...anchored, headLead: 0 }, 14 * 8, 14 * 12, 15)).toBe(0);
+    // A paragraph after the end of the chain does not count.
+    const after = {
+      ...look,
+      blocks: [...blocks, block(false)],
+      linesFor: (index: number) => lines[index] ?? heights(1),
+      anchorsFloat: (index: number) => index === blocks.length,
+    };
+    expect(keepNextTailLines({ ...after, headLead: 0 }, 14 * 8, 14 * 12, 15)).toBe(2);
+  });
+
+  test('with columns, the space before the head does not count against an empty column', () => {
+    // Space before of one line, a five-line head, four one-line paragraphs, and the
+    // three-line end: twelve lines fill an empty column once the space before drops.
+    const spaced = [
+      { ...blocks[0]!, spacing: { before: 14, after: 0 } },
+      ...blocks.slice(1, 5),
+      blocks[15]!,
+    ];
+    const columns = {
+      blocks: spaced,
+      start: 0,
+      carry: 0,
+      linesFor: (index: number) => [...lines.slice(0, 5), lines[15]!][index]!,
+      multiColumn: true,
+    };
+    const lead = { ...at, lead: 14, pricedLead: 14, compatibilityMode: 14 };
+    expect(keepNextGroupNeed(columns, lead)).toBe(14 * 13);
+  });
+
+  test('with columns, a chain that cannot be priced on an empty column reserves nothing', () => {
+    // A seven-line head, a four-line paragraph that splits here but fits whole on an empty
+    // column, and a table that cannot be priced.
+    const unpriced = {
+      blocks: [block(true), block(true), { kind: 'table' }],
+      start: 0,
+      carry: 0,
+      linesFor: (index: number) => [heights(7), heights(4)][index] ?? [],
+      tableOpening: () => null,
+      multiColumn: true,
+    };
+    expect(keepNextGroupNeed(unpriced, { ...at, compatibilityMode: 14 })).toBeNull();
+  });
+
+  test('the reserve of a head never lowers the reserve the caller already holds', () => {
+    // Three one-line paragraphs at the top of a page need three lines.
+    const chains = keepNextChains(
+      { blocks: blocks.slice(13), linesFor: (index: number) => [...lines.slice(13)][index]! },
+      15
+    );
+    const top = { ...at, cursorY: 0 };
+    expect(chains.need(0, 0, top)).toBe(14 * 5);
+    expect(chains.reserve(14 * 9, 0, 0, top)).toBe(14 * 9);
+    expect(chains.reserve(0, 0, 0, top)).toBe(14 * 5);
   });
 
   test('with columns a chain that fits an empty column follows the common rule', () => {

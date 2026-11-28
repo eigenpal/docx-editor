@@ -16,7 +16,6 @@ import { contextualParagraphSpacing, flowNeighbourBeside } from './contextual-pa
 import { resolveParagraphFrame } from './paragraph-drop-cap.ts';
 import {
   anchorLineSkipsExclusion,
-  anchorsSpacingDependentBand,
   createLinePlacementZones,
 } from './drawing-placement-exclusion.ts';
 import { createParagraphDrawingWrap, type ParagraphBreakAt } from './paragraph-drawing-wrap.ts';
@@ -1854,9 +1853,7 @@ function* layoutBlocksPass(
   const keepChains = keepNextChains(
     {
       blocks: prepared,
-      dynamicBlock: (at) =>
-        prepared[at]?.kind === 'paragraph' &&
-        anchorsSpacingDependentBand(prepared[at].paragraph, options.inlineDrawingLayout),
+      drawings: options.inlineDrawingLayout,
       contextKey: () => {
         const zones = pageExclusionZones();
         const base = `${columnWidth()}:${markOnBreakSheet}:`;
