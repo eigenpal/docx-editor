@@ -13,6 +13,7 @@ import { canChopPiece } from './layout-owned-piece.ts';
 import { displayText, runStylesEqual, type ResolvedRunStyle } from './run-style.ts';
 import { styleForFontSlot } from './script-itemization.ts';
 import * as lineEndSpaces from './line-end-whitespace.ts';
+import { withoutLineEndWhitespace } from './trailing-spaces.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 
 /** One measurable piece of a paragraph: text carrying one property set. */
@@ -245,6 +246,9 @@ export function measureTabSegmentOnLine(
  * The text after a tab, up to the next tab or break: its width, and where a decimal stop
  * aligns it. An ignored page break adds no width and does not end the segment.
  *
+ * `inkWidth` is the width without the spaces that end the segment. A center or right stop
+ * aligns that part: the spaces follow the aligned text and take no part in its position.
+ *
  * `decimalOffset` is the advance before the first `.`, or the whole width when there is none.
  * `rtlDecimalOffset` is the same point measured from the segment's LEADING (right) edge, for a
  * right-to-left paragraph, whose stops count from the right margin. Digits keep left-to-right
@@ -257,8 +261,9 @@ export function measureFollowingTabSegment(
   offsetInPiece: number,
   measurer: TextMeasurer,
   pageBreaksIgnored = false
-): { width: number; decimalOffset: number; rtlDecimalOffset: number } {
+): { width: number; inkWidth: number; decimalOffset: number; rtlDecimalOffset: number } {
   let width = 0;
+  let inkWidth = 0;
   let decimalOffset = 0;
   let sawDecimal = false;
   let afterRightToLeftLetter = false;
@@ -267,6 +272,7 @@ export function measureFollowingTabSegment(
   let carried: { piece: Piece; char: string; end: number; broken: boolean } | undefined;
   const result = () => ({
     width,
+    inkWidth,
     decimalOffset: sawDecimal ? decimalOffset : width,
     rtlDecimalOffset:
       !sawDecimal || afterRightToLeftLetter
@@ -286,6 +292,7 @@ export function measureFollowingTabSegment(
         : undefined;
     if (atomWidth !== undefined) {
       width += atomWidth;
+      inkWidth = width;
       if (!sawDecimal) decimalOffset = width;
       continue;
     }
@@ -321,6 +328,13 @@ export function measureFollowingTabSegment(
         decimalOffset += segmentWidth;
       }
     }
+    const ink = withoutLineEndWhitespace(visibleSlice(to));
+    if (ink.length > 0)
+      inkWidth =
+        width +
+        (ink.length === to - from
+          ? segmentWidth
+          : measurer.measure(displayText(ink, style), style));
     width += segmentWidth;
     if (to < piece.text.length) return result();
     const tail = visibleSlice(to).at(-1);

@@ -1,8 +1,8 @@
 // A line beside a wrapping object (`wp:wrapSquare`, Square Wrapping, ECMA-376 Part 1,
 // 20.4.2.17) keeps the earlier placement of text at a center or right stop (`w:tab` in
-// `w:tabs`, Custom Tab Stop, `CT_TabStop`, 17.3.1.37). The right bound of aligned text applies
-// to lines with one passage only: beside the object the stop aligns the whole text, and a word
-// that passes the edge wraps.
+// `w:tabs`, Custom Tab Stop, `CT_TabStop`, 17.3.1.37). The right bound of aligned text and the
+// rule for its end spaces apply to lines with one passage only: beside the object the stop
+// aligns the whole text with its end spaces, and a word that passes the edge wraps.
 
 import { expect, test } from 'bun:test';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
@@ -41,6 +41,13 @@ test('text centered on a stop beside a wrapping object wraps the word that passe
   const lines = layout(tab + run(words(7)), '<w:tab w:val="center" w:pos="7200"/>');
   expect(texts(lines)).toEqual([`\t${words(6)} `, 'wwwww']);
   expect(lines[0]!.spans[0]!.box.x).toBe(144);
+});
+
+test('end spaces beside a wrapping object stay in the width that a right stop aligns', () => {
+  const lines = layout(tab + run('omega   '), '<w:tab w:val="right" w:pos="9360"/>');
+  expect(lines).toHaveLength(1);
+  // Three spaces of 60/11 pt each end at the 468pt stop, so the word ends before it.
+  expect(endOf(lines[0]!, 'omega')).toBeCloseTo(468 - (3 * 60) / 11, 4);
 });
 
 test('a legacy mode beside a wrapping object brings a stop past the edge back to the edge', () => {

@@ -204,6 +204,7 @@ export interface TabContext {
   readonly zonesActive: boolean;
   readonly segment: {
     readonly width: number;
+    readonly inkWidth: number;
     readonly decimalOffset: number;
     readonly rtlDecimalOffset: number;
   };
@@ -306,7 +307,8 @@ export function tabPlacement(
       destination.alignment,
       positional === null ? stopX : currentX,
       destination.positionPt,
-      segment.width,
+      // Beside an exclusion zone the whole text keeps its room, its end spaces included.
+      context.zonesActive ? segment.width : segment.inkWidth,
       decimalOffset
     );
   return { destination, width };
@@ -325,6 +327,10 @@ export function tabPlacement(
  * In a justified paragraph (`jc`, `CT_Jc`, 17.3.1.13) a line that ends inside the text takes its
  * slack as stretch, so the tab has no width there.
  *
+ * The aligned text is the text without the spaces that end it (`inkWidth`): a center or right
+ * stop (`ST_TabJc`, 17.18.84) aligns the visible text, and the spaces follow it. A decimal stop
+ * aligns the decimal character, or the end of the whole text when it has none.
+ *
  * An exclusion zone shapes the room on its own, so the plain advance stays there. A decimal stop
  * in a right-to-left paragraph keeps it when the line ends inside the text.
  */
@@ -337,7 +343,7 @@ function alignedTabWidth(
   if (limit === undefined || alignment === 'left' || context.zonesActive) return undefined;
   const { segment, rtl } = context;
   const room = limit - from;
-  let width = segment.width;
+  let width = segment.inkWidth;
   let decimalOffset = rtl ? segment.rtlDecimalOffset : segment.decimalOffset;
   if (width > room + OVERFLOW_TOLERANCE_PT) {
     const kept = context.onLine(room);
