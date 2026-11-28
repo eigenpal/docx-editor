@@ -845,9 +845,28 @@ describe('autofit layout', () => {
     expect(fragment.lines[1]).toBe(1);
   });
 
-  test('a run that opens with an em space starts a new word', () => {
-    const spaced = `${run('ABCDE')}<w:r><w:rPr><w:b/></w:rPr><w:t>\u2003FGHIJ</w:t></w:r>`;
-    expect(columns(table('', spaced)).widths[1]).toBe(36);
+  test('a run that opens with an em space starts a new word after the space', () => {
+    // The spaces stay on the line of the word before them and hang there, so the widest word
+    // sets the column, not the eight spaces.
+    const spaced = `${run('ABCDE')}<w:r><w:rPr><w:b/></w:rPr><w:t>${'\u2003'.repeat(8)}FGHIJ</w:t></w:r>`;
+    expect(columns(table('', spaced)).widths[1]).toBe(30);
+  });
+
+  test('the placeholder of an empty text form field stays with the words beside it', () => {
+    const field =
+      '<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="Text1"/><w:enabled/>' +
+      '<w:textInput/></w:ffData></w:fldChar></w:r><w:r><w:instrText> FORMTEXT </w:instrText></w:r>' +
+      `<w:r><w:fldChar w:fldCharType="separate"/></w:r>${run('\u2002'.repeat(5))}` +
+      '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+    // 14 characters without a place to end a line: the column holds them on one line.
+    const fragment = columns(table('', run('NAME:') + field + run('MARK')));
+    expect(fragment.widths[1]).toBe(84);
+    expect(fragment.lines[1]).toBe(1);
+    // With U+0020 on each side, the widest of the three parts sets the column.
+    expect(columns(table('', run('NAME: ') + field + run(' MARK'))).widths[1]).toBe(30);
+    // A run in an East Asian language selects the East Asian line-break analysis: same unit.
+    const eastAsian = '<w:r><w:rPr><w:lang w:eastAsia="zh-CN"/></w:rPr><w:t>MARK</w:t></w:r>';
+    expect(columns(table('', run('NAME:') + field + eastAsian)).widths[1]).toBe(84);
   });
 
   test('a centered nested table does not count its indent', () => {

@@ -72,7 +72,12 @@ import { legacyCheckboxAccessibleName } from '../store/package/legacy-checkbox-a
 import { legacyFormFieldDataOf } from '../store/package/field-nodes.ts';
 import { plainRefSpec } from './field-ref-parse.ts';
 import { fieldProjectionSpansOf } from './field-projection-spans.ts';
-import { markSavedResultPieces, savedSimpleResultLink } from './field-saved-result.ts';
+import {
+  isSimpleFormText,
+  markSavedResultPieces,
+  savedSimpleResultLink,
+} from './field-saved-result.ts';
+import { markSimpleFormTextResult, withFormTextPlaceholder } from './fixed-width-spaces.ts';
 import {
   emptyNamespaceScope,
   namespaceScopeForNode,
@@ -553,6 +558,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
         const match = onFldCharSeparate(field);
         if (outermostSeparate && pending) {
           captureSeparatedInstruction(pending, field, match, displayMode);
+          if (pending.formText) pending.placeholderEnd = offset;
           // Prefer separate-run style until a measurable result run donates one.
           pending.props = props;
           pending.style = style;
@@ -732,6 +738,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
         if (fieldSuppressed) {
           if (pending.atomic && nestedPage.active) nestedPage.noteResult(false);
           if (!pending.atomic) {
+            if (pending.placeholderEnd === offset) pending.placeholderEnd += modelWidth;
             offset += modelWidth;
             pending.bufferOffset = offset;
           }
@@ -759,6 +766,8 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
 
         // Demoted field: result text is ordinary addressable content.
         if (style.hidden || pending.hidesResult) {
+          // Text that is not shown does not end the placeholder that opens a FORMTEXT result.
+          if (pending.placeholderEnd === offset) pending.placeholderEnd += modelWidth;
           offset += modelWidth;
           pending.bufferOffset = offset;
           continue;
@@ -773,7 +782,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
         // stack. The walk is STILL inside the wrapper here, so the live stack is the right one,
         // unlike the atomic flush, which runs after the walk has left it. The link matters for
         // the same reason: a demoted field inside a `w:hyperlink` lost its href here once.
-        pending.buffered.push({
+        const result: FieldAwarePiece = {
           text,
           style,
           start: offset,
@@ -785,7 +794,8 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
           // EVERY buffered result piece is a field's displayed result — a demoted
           // (unterminated) field's cache shades exactly like a FORMTEXT's editable one.
           fieldAtom: { formField: pending.formField },
-        });
+        };
+        pending.buffered.push(...withFormTextPlaceholder(pending, result));
         offset += modelWidth;
         pending.bufferOffset = offset;
         continue;
@@ -863,6 +873,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
     if (!projected) return;
     // `w:ffData` is a `w:fldChar` payload, so a simple field is never a legacy form field. A body
     // page field carries its kind so document finalize substitutes the page's value.
+    const first = pieces.length;
     push(projected.text, projected.props, projected.style, true, start, start + 1, {
       fieldAtom: {
         formField: false,
@@ -871,6 +882,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
       },
       ...(projected.link ? { linkOverride: projected.link } : {}),
     });
+    if (isSimpleFormText(simple)) markSimpleFormTextResult(pieces, first, start);
   };
 
   /**
@@ -890,6 +902,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
     currentLink = savedSimpleResultLink(simple, previousLink, projectFieldLink);
     for (const inner of simple.children) processInline(inner, depth + 1, scope, containerDepth + 1);
     currentLink = previousLink;
+    if (isSimpleFormText(simple)) markSimpleFormTextResult(pieces, first, resultStart);
     markSavedResultPieces(pieces, first, resultStart, offset);
   };
 

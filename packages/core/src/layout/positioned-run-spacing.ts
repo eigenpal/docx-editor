@@ -2,7 +2,7 @@
 // marker whose face rises above the text.
 
 import { applyLineSpacing, type ParagraphLineSpacing } from './paragraph-style.ts';
-import { isHeightlessWhitespace, lineBandText } from './pending-line.ts';
+import { isHeightlessSpan, lineBandText } from './pending-line.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
 import { styleForFontSlot, type FontSlot } from './script-itemization.ts';
 import type { StyleSpanRecord, TextMeasurer } from './semantic-records.ts';
@@ -29,7 +29,7 @@ export function withPositionedRunSpacing(
   if (spacing.rule !== 'auto' || spacing.gridPitch !== undefined || spacing.value <= 240) {
     return spaced;
   }
-  const visible = spans.filter((span) => span.text && !isHeightlessWhitespace(span.text));
+  const visible = spans.filter((span) => span.text && !isHeightlessSpan(span));
   if (!visible.some((span) => span.style.baselineShiftPt)) return spaced;
   let ascent = 0;
   let descent = 0;

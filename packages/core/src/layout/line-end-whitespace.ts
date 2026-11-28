@@ -1,5 +1,10 @@
 import { PAGE_BREAK_CHAR } from '@docx-editor.dev/core/store';
 import type { StyleSpanRecord } from './semantic-records.ts';
+import {
+  isFixedWidthSpaceRun,
+  isFormFieldPlaceholder,
+  whiteSpaceTextOf,
+} from './fixed-width-spaces.ts';
 import { withoutLineEndWhitespace } from './trailing-spaces.ts';
 import { measuredWidth } from './optional-hyphen-joining.ts';
 import type { TextMeasurer } from './semantic-records.ts';
@@ -8,16 +13,27 @@ import { isRunKerningEnabled } from './run-kerning.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
 
 /**
- * Spaces that may hang/clip at a line end instead of wrapping onto a new line. Zero-width
- * spaces among them hang too, but zero-width spaces alone are not spaces.
+ * Spaces that may hang/clip at a line end instead of wrapping onto a new line: U+0020, U+3000,
+ * and the fixed-width spaces of `fixed-width-spaces.ts`. Zero-width spaces among them hang too,
+ * but zero-width spaces alone are not spaces. The placeholder of an empty text form field is
+ * not white space: ask {@link isLineEndSpaceSpan} for a span, and check
+ * `isFormFieldPlaceholder` for a piece.
  */
 export function isCollapsibleLineEndWhitespace(text: string): boolean {
   let space = false;
   for (const char of text) {
-    if (char === ' ' || char === '\u3000') space = true;
+    if (char === ' ' || char === '\u3000' || isFixedWidthSpaceRun(char)) space = true;
     else if (char !== '\u200b') return false;
   }
   return space;
+}
+
+/**
+ * {@link isCollapsibleLineEndWhitespace} for a placed span. The placeholder of an empty text
+ * form field is not white space.
+ */
+export function isLineEndSpaceSpan(span: Pick<StyleSpanRecord, 'text'>): boolean {
+  return isCollapsibleLineEndWhitespace(whiteSpaceTextOf(span, span.text));
 }
 
 /**
@@ -136,7 +152,10 @@ export function paragraphEndSpacesOf<
     const text = pieces[at]!.text;
     for (let i = text.length - 1; i >= 0; i--) {
       const char = text[i];
-      if (char !== ' ' && char !== '\u3000' && char !== '\u200b') {
+      if (
+        isFormFieldPlaceholder(pieces[at]!) ||
+        (char !== ' ' && char !== '\u3000' && char !== '\u200b' && !isFixedWidthSpaceRun(char!))
+      ) {
         lastIndex = at;
         lastOffset = i;
         break;

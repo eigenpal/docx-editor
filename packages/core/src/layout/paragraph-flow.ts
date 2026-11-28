@@ -134,7 +134,8 @@ import {
   type TextWrappingBreakClear,
 } from './text-wrapping-break-clear.ts';
 import { canChopPiece, isLayoutOwnedPiece } from './layout-owned-piece.ts';
-import { fitTextGroupOf, fitTextGroups, fittedLineOpenDecision } from './fit-text-groups.ts';
+import { fitTextGroups, fittedLineOpenDecision, keepsLineEndSpaces } from './fit-text-groups.ts';
+import { hangsWhole, isolateFixedWidthSpaces, whiteSpaceTextOf } from './fixed-width-spaces.ts';
 import type { WordCarryContext } from './word-carry.ts';
 import { carryWordAtOptionalHyphens } from './optional-hyphen-break.ts';
 import { measuredWidth, styleCutAtHyphen } from './optional-hyphen-joining.ts';
@@ -158,7 +159,7 @@ import {
   positionedRunMetrics,
   holdsOnlyPageBreak,
   lineBandText,
-  isHeightlessWhitespace,
+  isHeightlessSpan,
   onlyLeadingBreaksBefore,
   onlyPageBreaksBefore,
   pendingLineFlowExtent,
@@ -240,7 +241,9 @@ export function breakParagraph(
     );
   const paragraphRtl = flow?.paragraphRtl ?? paragraphIsRtl(paragraphProperties());
   const allPieces = fitTextGroups(
-    bidiPieces(rawPieces, paragraphRtl, bidiSourceBoundaries(paragraph), pageBreaksIgnored),
+    isolateFixedWidthSpaces(
+      bidiPieces(rawPieces, paragraphRtl, bidiSourceBoundaries(paragraph), pageBreaksIgnored)
+    ),
     measurer
   );
   const startOffset = Math.max(0, flow?.startOffset ?? 0);
@@ -802,8 +805,7 @@ export function breakParagraph(
   const closeLine = (): void => {
     previousLineCut = false; // Only the oversized-word cut sets it again.
     placeLeadingIgnoredBreaks(line, pageBreaksIgnored);
-    const empty =
-      line.drawings.length === 0 && line.spans.every((span) => isHeightlessWhitespace(span.text));
+    const empty = line.drawings.length === 0 && line.spans.every(isHeightlessSpan);
     const metrics = measurer.lineMetrics(empty ? emptyStyle : cascadeStyle);
     // Baseline of the visible glyph band before mark / spacing. Paint's padding-top is
     // `spaced.baseline - glyphBaseline` (space above); auto extras grow BELOW instead.
@@ -1161,7 +1163,7 @@ export function breakParagraph(
     // oversized result is cut once per line instead, and checks kinsoku by its own text,
     // because the paragraph table holds a field as one unit.
     const layoutOwned = isLayoutOwnedPiece(piece);
-    const canChopWord = canChopPiece(piece);
+    const canChopWord = canChopPiece(piece) && !hangsWhole(piece); // Such a run hangs.
     const textBreaks = layoutOwned ? null : cjkBreaks;
     let consumed = 0;
     for (const boundary of cjkBreaks?.boundaries(piece) ??
@@ -1308,7 +1310,7 @@ export function breakParagraph(
       // Spaces that take room still hang where they would not fit even on a fresh line.
       const keepsEnd =
         protectedEnd ||
-        fitTextGroupOf(piece) !== undefined ||
+        keepsLineEndSpaces(piece) ||
         (endSpaces.takesRoom && line.width + width <= lineAvailable() + 0.001);
       const clipsWordEnd = !layoutOwned && piece.measureText === undefined && !keepsEnd;
       const naturalWidth = width;
@@ -1381,7 +1383,7 @@ export function breakParagraph(
             lineEndSpaces.endsWordAcrossIgnoredBreaks(pieces, pieceIndex, candidate, lastEmitted)
           )) ||
           (!layoutOwned &&
-            holdsContent() &&
+            (holdsContent() || hangsWhole(piece)) &&
             line.width + width > lineAvailable() + OVERFLOW_TOLERANCE_PT));
       if (lineEndWhitespace) {
         width = Math.min(width, Math.max(0, lineAvailable() - line.width));
@@ -1572,7 +1574,7 @@ export function breakParagraph(
               )
             );
             line.width += prefix.width;
-            growLineMetricsForText(line, metrics, prefix.text, faceStyle);
+            growLineMetricsForText(line, metrics, whiteSpaceTextOf(piece, prefix.text), faceStyle);
             line.end = layoutOwned ? piece.end : prefix.modelStart + prefix.text.length;
             opening = null;
           },
@@ -1633,7 +1635,7 @@ export function breakParagraph(
         if (opticalFit) appendOpticalCjkCandidate(line.spans, span, opticalFit);
         else lineEndSpaces.appendWordEnd(line.spans, span, clippedWordEnd);
         line.width += remainingWidth;
-        growLineMetricsForText(line, metrics, remaining, faceStyle);
+        growLineMetricsForText(line, metrics, whiteSpaceTextOf(piece, remaining), faceStyle);
         line.end = layoutOwned ? piece.end : piece.start + boundary;
       }
       lastEmitted = candidate;

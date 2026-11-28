@@ -6,6 +6,7 @@
 // result so paint and the caret can treat them as one field.
 
 import { fldSimpleInstr, type OoxmlElement } from '@docx-editor.dev/core/store';
+import { normalizeFieldInstruction } from './field-instruction.ts';
 import { parseHyperlinkInstruction } from './field-link.ts';
 import { parseRefLinkInstruction } from './field-ref-link.ts';
 import type { FieldAwarePiece, FieldLinkProjector } from './field-pieces.ts';
@@ -24,6 +25,14 @@ export function savedSimpleResultLink(
   const instruction = fldSimpleInstr(simple) ?? '';
   const spec = parseHyperlinkInstruction(instruction) ?? parseRefLinkInstruction(instruction);
   return (spec ? projectFieldLink?.(spec) : null) ?? undefined;
+}
+
+/**
+ * Whether a `w:fldSimple` (CT_SimpleField, ECMA-376 Part 1 §17.16.19) is a text form field
+ * (FORMTEXT, §17.16.5.22).
+ */
+export function isSimpleFormText(simple: OoxmlElement): boolean {
+  return normalizeFieldInstruction(fldSimpleInstr(simple) ?? '') === 'FORMTEXT';
 }
 
 /**

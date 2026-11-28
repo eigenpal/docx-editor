@@ -12,6 +12,7 @@ import { clipInlineDrawingRecordVertically, type InlineDrawingRecord } from './d
 import { inlineDrawingBottom } from './inline-drawing-baseline.ts';
 import { topAndBottomSkipBeforeLine, type ExclusionZone } from './drawing-exclusion.ts';
 import type { ModelRange } from './field-pieces.ts';
+import { whiteSpaceTextOf } from './fixed-width-spaces.ts';
 import type { WrapSegment } from './line-wrap-passages.ts';
 import type { SpaceShrinkFloor } from './space-shrink-rule.ts';
 import { PAGE_BREAK_CHAR } from '@docx-editor.dev/core/store';
@@ -252,7 +253,8 @@ export function holdsOnlyPageBreak(line: PendingLine): boolean {
 }
 
 /**
- * Spaces (U+0020), ideographic spaces (U+3000) and tabs take no line height, whatever their
+ * Spaces (U+0020), ideographic spaces (U+3000), the fixed-width spaces of
+ * `fixed-width-spaces.ts` (U+2002, U+2003, U+2005) and tabs take no line height, whatever their
  * face, size, underline or tab leader. A line that holds only them measures as an empty line:
  * the paragraph mark sets its height. A no-break space still counts, and so does a line break.
  */
@@ -260,7 +262,18 @@ export function isHeightlessWhitespace(text: string): boolean {
   // Spaces, tabs, soft hyphens and zero-width characters draw no ink: a line of only these
   // takes the paragraph mark's height. An ideographic space draws in the East Asian face, so
   // counting it would give a Latin line the taller line of that face.
-  return text.length > 0 && /^[ \t\u00AD\u200B\u200C\u200D\u2060\uFEFF\u3000]+$/.test(text);
+  return (
+    text.length > 0 &&
+    /^[ \t\u00AD\u200B\u200C\u200D\u2002\u2003\u2005\u2060\uFEFF\u3000]+$/.test(text)
+  );
+}
+
+/**
+ * {@link isHeightlessWhitespace} for a placed span. The placeholder of an empty text form field
+ * is not white space: it sets the height of its line.
+ */
+export function isHeightlessSpan(span: Pick<StyleSpanRecord, 'text'>): boolean {
+  return isHeightlessWhitespace(whiteSpaceTextOf(span, span.text));
 }
 
 /** Face extents translated by an authored baseline position, without rescaling glyphs. */

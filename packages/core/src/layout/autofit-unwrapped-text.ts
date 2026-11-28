@@ -10,6 +10,7 @@ import {
 } from './cjk-typography.ts';
 import { compressCjkPieces } from './cjk-spacing.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
+import { continuesPlaceholderUnit, isFormFieldPlaceholder } from './fixed-width-spaces.ts';
 import type { ResolvedTabStops } from './paragraph-tabs.ts';
 import { measureDisplayText, type ResolvedRunStyle } from './run-style.ts';
 import { automaticTextGap, automaticTextSpacingAdvance } from './cjk-automatic-spacing.ts';
@@ -80,14 +81,17 @@ export function cjkAutofitBreaks(
         return advance;
       };
     },
-    opens: (piece: FieldAwarePiece) => breaks.decision(piece, 0, '', piece.text) === 'opens',
+    // No line ends beside the placeholder of an empty text form field (`fixed-width-spaces.ts`).
+    opens: (piece: FieldAwarePiece) =>
+      !continuesPlaceholderUnit(piece) && breaks.decision(piece, 0, '', piece.text) === 'opens',
     boundaries: (piece: FieldAwarePiece) =>
       breaks
         .boundaries(piece)
         .filter(
           (to) =>
             to === piece.text.length ||
-            breaks.decision(piece, to, piece.text.slice(0, to), piece.text.slice(to)) === 'opens'
+            (!isFormFieldPlaceholder(piece) &&
+              breaks.decision(piece, to, piece.text.slice(0, to), piece.text.slice(to)) === 'opens')
         ),
   };
 }
