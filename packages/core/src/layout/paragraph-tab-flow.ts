@@ -261,8 +261,8 @@ export interface TabContext {
  * (`originX + rightEdge`) after text aligned at a custom center, right, or decimal stop between
  * that indent and the bound of the line (`segmentRight`, the margin).
  *
- * A pen at the indent does not count, as at a stop on the margin of a paragraph without a right
- * indent. Nor does text after left stops only, or text aligned at a stop on the margin: there the
+ * A pen within `PAST_INDENT_TOLERANCE_PT` of the indent does not count. A stop before the indent,
+ * on the margin, past the pen, or with left alignment does not count either: after such stops the
  * tab keeps its ordinary placement on the next line.
  */
 export function tabPenPastIndent(

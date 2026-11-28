@@ -16,7 +16,12 @@ import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.
 import { hitTestSemantic } from '../semantic-point-queries.ts';
 import { linesOf, type LineRecord } from '../semantic-records.ts';
 import { measureTabSegmentOnLine, type Piece } from '../paragraph-piece-metrics.ts';
-import { tabDestinationForFlow, tabWordBreaksFor } from '../paragraph-tab-flow.ts';
+import {
+  tabDestinationForFlow,
+  tabPenPastIndent,
+  tabWordBreaksFor,
+} from '../paragraph-tab-flow.ts';
+import type { ResolvedTabStops, TabStop } from '../paragraph-tabs.ts';
 import { EMPTY_TAB_STOPS } from '../paragraph-tabs.ts';
 import { DEFAULT_RUN_STYLE } from '../run-style.ts';
 import { elevenPointDefaults } from './fixtures/eleven-point-defaults.ts';
@@ -585,5 +590,40 @@ describe('caret, hit test and selection on text that ends at the edge', () => {
     );
     expect(Math.min(...rects.map((rect) => rect.x))).toBeCloseTo(line.box.x + 154, 4);
     expect(Math.max(...rects.map((rect) => rect.x + rect.width))).toBeCloseTo(line.box.x + 400, 4);
+  });
+});
+
+describe('a tab reopened past the right indent', () => {
+  // Content origin 0, right indent edge at 350pt, the line bound (the margin) at 400pt.
+  const resolved = (...list: TabStop[]): ResolvedTabStops => ({
+    stops: list,
+    defaultIntervalPt: 36,
+  });
+  const reopened = (tabs: ResolvedTabStops, penX = 366) =>
+    tabPenPastIndent(tabs, penX, 350, 0, 400);
+
+  test('counts a center, right, or decimal stop between the indent and the margin', () => {
+    for (const alignment of ['center', 'right', 'decimal'] as const)
+      expect([alignment, reopened(resolved({ positionPt: 360, alignment }))]).toEqual([
+        alignment,
+        true,
+      ]);
+  });
+
+  test('does not count a stop before the indent, on the margin, or past the pen', () => {
+    expect(reopened(resolved({ positionPt: 100, alignment: 'center' }))).toBe(false);
+    expect(reopened(resolved({ positionPt: 400, alignment: 'right' }))).toBe(false);
+    expect(reopened(resolved({ positionPt: 380, alignment: 'right' }))).toBe(false);
+  });
+
+  test('does not count left stops, numbering stops, a pen at the indent, or a line without a bound', () => {
+    expect(reopened(resolved({ positionPt: 360, alignment: 'left' }))).toBe(false);
+    expect(reopened(resolved({ positionPt: 360, alignment: 'right', numberingOnly: true }))).toBe(
+      false
+    );
+    expect(reopened(resolved({ positionPt: 360, alignment: 'right' }), 350)).toBe(false);
+    expect(
+      tabPenPastIndent(resolved({ positionPt: 360, alignment: 'right' }), 366, 350, 0, 0)
+    ).toBe(false);
   });
 });
