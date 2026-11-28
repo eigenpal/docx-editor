@@ -374,6 +374,12 @@ describe('a space beside a no-break space in compatibility mode 14 and later', (
     expect(
       texts(layout(['aaaaaa', TAB, `bb${NBSP} cc`], 110)).map((text) => text.startsWith('\t'))
     ).toEqual([false, true]);
+    // A group that opens with the joined space moves with the tab, and the next line does not
+    // start with that space.
+    expect(texts(layout(['aaaaaa', TAB, ` ${NBSP}bbcc`], 110))).toEqual([
+      'aaaaaa',
+      `\t ${NBSP}bbcc`,
+    ]);
   });
 
   test('the text of a field result joins, inside the result and across its edge', () => {
@@ -409,7 +415,7 @@ describe('a space beside a no-break space in compatibility mode 14 and later', (
         text.replace('\n', '')
       )
     ).toEqual([`aaaa bbbb${NBSP}  `, 'cc']);
-    // A space before a no-break space that ends the paragraph is content, as measured.
+    // A space before a no-break space that ends the paragraph is content: it keeps its advance.
     expect(texts(layout(`aaaa bbbb ${NBSP}`, 100))).toEqual(['aaaa ', `bbbb ${NBSP}`]);
   });
 
