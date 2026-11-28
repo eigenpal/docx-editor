@@ -79,25 +79,26 @@ export function tabClosesLine(
  * - A stop before the right indent (`ind`, `CT_Ind`, 17.3.1.12): the text ends at the indent.
  * - A stop from the right indent up to the margin: the text ends at the margin.
  * - A stop past the margin reaches the margin, and its text ends at the right indent.
- * - With `pastIndent` (a legacy mode, `alignedTabStopsPastIndent` in the compatibility rules), a
- *   stop at or past the right indent keeps its position, and its text has no bound: it runs past
- *   the margin and does not wrap.
+ * - With `alignedTabsPastIndent` (a legacy mode, `alignedTabStopsPastIndent` in the
+ *   compatibility rules), a stop at or past the right indent keeps its position, and its text
+ *   has no bound: it runs past the margin and does not wrap.
  *
  * A positional tab (`ptab`, `CT_PTab`, 17.3.3.23) states its own position and follows the first
  * two rules in every mode. A right-to-left paragraph bounds the text at its line end in every
- * mode. A story without a margin extent (a header, a footer, a note) has the right indent as its
- * margin.
+ * mode; a positional tab there keeps the plain advance. A story without a margin extent (a
+ * header, a footer, a note) has the right indent as its margin.
  */
 function alignedStopReach(
   tabs: ResolvedTabStops,
   stopX: number,
   stopRight: number,
   tabEdge: number,
-  pastIndent: boolean
+  alignedTabsPastIndent: boolean
 ): { readonly destination: TabDestination; readonly limit: number } {
   const stated = nextTabDestination(tabs, stopX, Number.POSITIVE_INFINITY);
   const atOrPastIndent = stated.positionPt >= stopRight - TAB_PEN_TOLERANCE_PT;
-  if (pastIndent && atOrPastIndent) return { destination: stated, limit: Number.POSITIVE_INFINITY };
+  if (alignedTabsPastIndent && atOrPastIndent)
+    return { destination: stated, limit: Number.POSITIVE_INFINITY };
   const destination = nextTabDestination(tabs, stopX, tabEdge);
   return { destination, limit: boundOfStopAt(stated.positionPt, stopRight, tabEdge) };
 }
@@ -107,6 +108,18 @@ function boundOfStopAt(positionPt: number, stopRight: number, tabEdge: number): 
   const upToMargin =
     positionPt >= stopRight - TAB_PEN_TOLERANCE_PT && !tabStopPastPen(positionPt, tabEdge);
   return upToMargin ? tabEdge : stopRight;
+}
+
+/** What `tabDestinationForFlow` depends on besides the stops and the edges of the line. */
+export interface TabFlowPolicy {
+  /** A legacy mode: a custom left stop past the margin is honoured, and its text has no bound. */
+  readonly pastMargin?: boolean;
+  /** A right-to-left paragraph: stops count from the other edge. */
+  readonly rtl?: boolean;
+  /** The furthest point that the text after an earlier tab of the line may run to. */
+  readonly segmentRight?: number;
+  /** A legacy mode: an aligned stop at or past the right indent keeps its position. */
+  readonly alignedTabsPastIndent?: boolean;
 }
 
 /**
@@ -126,11 +139,14 @@ export function tabDestinationForFlow(
   currentX: number,
   rightEdge: number,
   positional: TabDestination | null,
-  pastMargin = false,
-  rtl = false,
-  segmentRight = 0,
-  alignedPastIndent = false
+  policy: TabFlowPolicy = {}
 ): TabDestination & { readonly segmentRight: number; readonly limit?: number } {
+  const {
+    pastMargin = false,
+    rtl = false,
+    segmentRight = 0,
+    alignedTabsPastIndent = false,
+  } = policy;
   const authored = nextTabDestination(tabs, stopX, tabEdge);
   if (positional === null && !rtl && authored.alignment !== 'left') {
     const { destination, limit } = alignedStopReach(
@@ -138,7 +154,7 @@ export function tabDestinationForFlow(
       stopX,
       stopRight,
       tabEdge,
-      alignedPastIndent
+      alignedTabsPastIndent
     );
     return { ...destination, segmentRight: Math.max(segmentRight, limit), limit };
   }
@@ -196,7 +212,7 @@ export interface TabContext {
    * A legacy mode: an aligned stop at or past the right indent keeps its place, without a bound.
    * An exclusion zone turns it off for its line.
    */
-  readonly alignedPastIndent: boolean;
+  readonly alignedTabsPastIndent: boolean;
   readonly rtl: boolean;
   /** Whether the paragraph is justified: a line that wraps there stretches its text. */
   readonly justified: boolean;
@@ -260,7 +276,7 @@ export function tabContextFor(input: {
     rightEdge: input.rightEdge,
     positional,
     pastMargin: flow?.leftTabsPastMargin,
-    alignedPastIndent: flow?.alignedTabsPastIndent === true,
+    alignedTabsPastIndent: flow?.alignedTabsPastIndent === true,
     rtl: input.rtl,
     justified: flow?.justified === true,
     zonesActive: input.zonesActive,
@@ -294,10 +310,12 @@ export function tabPlacement(
     currentX,
     rightEdge,
     positional,
-    pastMargin,
-    rtl,
-    segmentRight,
-    context.alignedPastIndent && !context.zonesActive
+    {
+      pastMargin,
+      rtl,
+      segmentRight,
+      alignedTabsPastIndent: context.alignedTabsPastIndent && !context.zonesActive,
+    }
   );
   const decimalOffset =
     rtl && positional === null ? segment.rtlDecimalOffset : segment.decimalOffset;
@@ -329,7 +347,8 @@ export function tabPlacement(
  *
  * The aligned text is the text without the spaces that end it (`inkWidth`): a center or right
  * stop (`ST_TabJc`, 17.18.84) aligns the visible text, and the spaces follow it. A decimal stop
- * aligns the decimal character, or the end of the whole text when it has none.
+ * aligns the decimal character, or the end of the whole text when it has none. When the decimal
+ * character wraps away, it aligns the end of the line with the spaces that hang there.
  *
  * An exclusion zone shapes the room on its own, so the plain advance stays there. A decimal stop
  * in a right-to-left paragraph keeps it when the line ends inside the text.
@@ -346,11 +365,16 @@ function alignedTabWidth(
   let width = segment.inkWidth;
   let decimalOffset = rtl ? segment.rtlDecimalOffset : segment.decimalOffset;
   if (width > room + OVERFLOW_TOLERANCE_PT) {
+    // No room (a pen at or past the bound) or no measure of the words that stay: the plain
+    // advance applies.
     const kept = context.onLine(room);
     if (kept === null || (rtl && alignment === 'decimal')) return undefined;
     if (kept.wraps && context.justified) return 0;
     width = kept.width;
-    decimalOffset = Math.min(decimalOffset, width);
+    // A decimal character that wraps away leaves the end of the line on the stop: the words that
+    // stay and the spaces that hang after them, as a decimal stop keeps the end spaces of a text
+    // without a decimal character.
+    decimalOffset = Math.min(decimalOffset, kept.advance);
   }
   const lead = alignment === 'center' ? width / 2 : alignment === 'right' ? width : decimalOffset;
   return Math.max(0, Math.min(positionPt - lead, limit - width) - from);

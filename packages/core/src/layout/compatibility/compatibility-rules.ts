@@ -176,7 +176,7 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §17.3.1.37 tabs'
   ),
   alignedTabStopsPastIndent: legacy(
-    'A center, right, or decimal tab stop at or past the right indent keeps its position, and the text aligned at it runs past the margin without a wrap. In modern modes the stop reaches the margin at most, and its text ends at the margin for a stop up to the margin, or at the right indent for a stop past it',
+    'A center, right, or decimal tab stop at or past the right indent keeps its position, the text aligned at it runs past the margin without a wrap, and later tabs stay on that line. In modern modes the stop reaches the margin at most, and its text ends at the margin for a stop up to the margin, or at the right indent for a stop past it',
     'ECMA-376 Part 1 §17.3.1.37 tab'
   ),
   edgeStopKeepsTrailingTabs: legacy(

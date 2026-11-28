@@ -257,6 +257,7 @@ export function breakPreparedParagraph(request: ParagraphBreakRequest): readonly
 
 function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly PendingLine[] {
   const { formatting, styleCascade } = request;
+  const justified = paragraphAlignment(formatting.props) === 'both';
   return breakParagraph(
     request.paragraph,
     request.paragraphId,
@@ -297,8 +298,8 @@ function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly P
         request.compatibilityMode,
         'koreanHangingLineFills'
       ),
-      cjkPunctuationFit: paragraphAlignment(formatting.props) === 'both',
-      justified: paragraphAlignment(formatting.props) === 'both',
+      cjkPunctuationFit: justified,
+      justified,
       lineSpacing:
         formatting.lineSpacing.rule === 'auto' &&
         formatting.lineSpacing.value > 240 &&

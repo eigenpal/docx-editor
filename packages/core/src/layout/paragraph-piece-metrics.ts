@@ -183,6 +183,8 @@ export function measureWordAfterTab(
 export interface TabSegmentOnLine {
   /** The advance from the segment start to the end of the last visible character on the line. */
   readonly width: number;
+  /** The advance from the segment start to the end of the line, with the spaces that hang there. */
+  readonly advance: number;
   /** Whether the line ends inside the segment: a later word opens the next line. */
   readonly wraps: boolean;
 }
@@ -206,8 +208,10 @@ export function measureTabSegmentOnLine(
 ): TabSegmentOnLine | null {
   let pen = 0;
   let ink = 0;
-  // The ink before the open word: where the line ends when that word does not fit.
+  // The ink and the advance before the open word: where the line ends when that word does not
+  // fit. The advance keeps the spaces that hang at the end of the line.
   let inkBeforeWord: number | undefined;
+  let penBeforeWord = 0;
   let last = '\t';
   for (let index = pieceIndex; index < pieces.length; index += 1) {
     const piece = pieces[index]!;
@@ -222,8 +226,11 @@ export function measureTabSegmentOnLine(
       const candidate = piece.text.slice(consumed, boundary);
       const first = candidate[0]!;
       if (first === '\t' || first === '\n' || first === PAGE_BREAK_CHAR)
-        return { width: ink, wraps: false };
-      if (last !== '\t' && breaks.opensAt(piece, consumed, last)) inkBeforeWord = ink;
+        return { width: ink, advance: pen, wraps: false };
+      if (last !== '\t' && breaks.opensAt(piece, consumed, last)) {
+        inkBeforeWord = ink;
+        penBeforeWord = pen;
+      }
       const visible = lineEndSpaces.wordInkWidth(candidate, measure);
       const width = measure(piece.measureText ?? candidate);
       const spaces = lineEndSpaces.isCollapsibleLineEndWhitespace(candidate);
@@ -231,7 +238,7 @@ export function measureTabSegmentOnLine(
       if (pen + inkWidth > room + 0.001)
         // No visible text stays before the wrap: the stop has nothing to align on this line.
         return inkBeforeWord !== undefined && inkBeforeWord > 0
-          ? { width: inkBeforeWord, wraps: true }
+          ? { width: inkBeforeWord, advance: penBeforeWord, wraps: true }
           : null;
       pen += width;
       if (!spaces) ink = pen - (width - inkWidth);
@@ -239,7 +246,7 @@ export function measureTabSegmentOnLine(
       consumed = boundary;
     }
   }
-  return { width: ink, wraps: false };
+  return { width: ink, advance: pen, wraps: false };
 }
 
 /**
@@ -365,8 +372,8 @@ function oneShapedItem(before: Piece, after: Piece): boolean {
 /**
  * Where a `w:ptab` sends the caret, in the same shape `nextTabDestination` answers with.
  *
- * ECMA-376 §17.3.3.16: the position is stated by `w:alignment` against the reference
- * `w:relativeTo` names, rather than looked up in `w:tabs`.
+ * ECMA-376 Part 1 §17.3.3.23 `ptab` (`CT_PTab`): the position is stated by `w:alignment`
+ * against the reference `w:relativeTo` names, rather than looked up in `w:tabs`.
  *
  * ONLY `w:alignment` is honoured here; the reference is always the paragraph's own text
  * column (`indentLeft`..`rightEdge`), which is what `w:relativeTo="margin"` — the value
