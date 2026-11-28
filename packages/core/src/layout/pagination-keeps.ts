@@ -10,9 +10,9 @@
 // `w:spacing` are read from. Reading direct `w:pPr` alone would miss every heading that gets
 // its `w:keepNext` from the `Heading 1` style — which is all of them.
 //
-// Everything here fails OPEN. A keep rule that cannot be honoured places the content anyway,
-// because Word does the same: a paragraph taller than a page still prints, and a keep chain
-// that cannot fit is abandoned rather than looped over.
+// Everything here fails OPEN. A keep rule that cannot be honoured places the content anyway:
+// a paragraph taller than a page still prints, and a keep chain that already starts its page
+// or column stays there rather than being looped over.
 //
 // Modern-mode table paragraphs also use widow/orphan control when a row crosses pages. The
 // table placer decides the cut before publishing lines; exact-height rows still clip.
@@ -47,7 +47,7 @@ const MIN_LINES_EITHER_SIDE = 2;
 export interface ParagraphKeeps {
   /** `w:keepNext` (§17.3.1.15) — stay on the page the FOLLOWING paragraph starts on. */
   readonly keepNext: boolean;
-  /** `w:keepLines` (§17.3.1.16) — every line of this paragraph on ONE page. */
+  /** `w:keepLines` (§17.3.1.14) — every line of this paragraph on ONE page. */
   readonly keepLines: boolean;
   /** `w:widowControl` (§17.3.1.44) — never one line alone either side of a page break. */
   readonly widowControl: boolean;
@@ -108,7 +108,7 @@ export function paragraphKeeps(props: readonly OoxmlProperty[]): ParagraphKeeps 
  * natural break: the first line that does not fit). The caller un-places the lines between
  * the two and re-flows them onto the next page.
  *
- * `w:keepLines` (§17.3.1.16) is all-or-nothing: the break retreats to the start of what this
+ * `w:keepLines` (§17.3.1.14) is all-or-nothing: the break retreats to the start of what this
  * page holds of the paragraph, so the whole thing moves. `w:widowControl` (§17.3.1.44) is
  * arithmetic on the two sides of the cut — at least two lines must remain on the page and at
  * least two must go over, so a break that would strand one line retreats by one line, and a
@@ -234,6 +234,8 @@ export interface KeepNextPlan {
   readonly height: number;
   /** The last member that fits whole in the room before anything that does not, or -1. */
   readonly lastWhole: number;
+  /** The last of those members that may split under its own keeps, or -1. */
+  readonly lastSplit: number;
   /** The group ends at a table opening, rather than a following paragraph. */
   readonly endsAtTable?: true;
 }
@@ -249,8 +251,8 @@ export interface KeepNextPlan {
  *
  * Returns null for anything the lookahead cannot price — a table without a priced opening,
  * an unsupported block — and null means the caller places on
- * ordinary fit rules. Word abandons a keep it cannot honour rather than searching, and so
- * does this: the content is placed, just not moved. `linesFor` is asked for lazily, one
+ * ordinary fit rules. A keep that cannot be priced is not searched for: the content is
+ * placed, just not moved. `linesFor` is asked for lazily, one
  * block at a time, so a chain that stops early never measures the blocks past its end.
  *
  * Paragraph borders are deliberately NOT priced in. Under-estimating degrades to the
@@ -280,11 +282,12 @@ export function keepNextPlan(
   let total = 0;
   let after = look.carry;
   let lastWhole = -1;
+  let lastSplit = -1;
   let fits = true;
   let cited = look.closingSpaceAfter?.cited ?? false;
   let result: KeepNextPlan | null = null;
-  const finish = (plan: KeepNextPlan): false => {
-    result = plan;
+  const finish = (plan: Omit<KeepNextPlan, 'lastSplit'>): false => {
+    result = { ...plan, lastSplit };
     return false;
   };
   const visit = (index: number): boolean => {
@@ -334,8 +337,10 @@ export function keepNextPlan(
     }
     // An authored page or column break ends this page's keep group.
     if (hardBreak >= 0) return finish({ height: total + whole, lastWhole });
-    if (fits && total + whole <= room) lastWhole = index;
-    else fits = false;
+    if (fits && total + whole <= room) {
+      lastWhole = index;
+      if (openingLines < lines.length) lastSplit = index;
+    } else fits = false;
     for (let line = 0; line < openingLength; line += 1) total += lines[line]!.height;
     total += block.spacing.after;
     after = block.spacing.after;
@@ -356,6 +361,7 @@ export function keepNextPlan(
         const base = total + lead;
         if (base + (fits ? range.maxWhole : range.maxSplit) > room) return false;
         if (fits) lastWhole = range.last;
+        if (fits && range.lastSplit >= 0) lastSplit = range.lastSplit;
         total = base + range.advance;
         after = range.after;
         if (total - after > (look.maxHeight ?? Infinity)) {
@@ -404,8 +410,6 @@ export interface KeepNextPlacement {
   readonly lead: number;
   /** Space before the head that the priced group includes. */
   readonly pricedLead: number;
-  /** Space before the head at the top of a fresh page. */
-  readonly freshLead: number;
   readonly topExtent: number;
   /** The page's note area, when it has one ({@link KeepNextLookahead.closingSpaceAfter}). */
   readonly closingSpaceAfter?: KeepNoteClosing;
@@ -416,49 +420,52 @@ export interface KeepNextPlacement {
 /**
  * Flow height a `w:keepNext` head must reserve, or null when it reserves nothing.
  *
- * The group is priced for the room left here, because a member that cannot fit whole here
- * may split naturally. Natural page movement suppresses the head's before spacing, so that
- * destination is priced separately. A group that must move is priced again for a fresh
- * page, where members split later. A group that cannot fit a fresh page is abandoned, and
- * the head places by its own fit. A group ending at a table first moves to a fresh page,
- * even when the table opening cannot fit beside it there. Table placement then releases
- * the impossible keep without leaving the caption beside earlier content.
+ * `w:keepNext` (CT_OnOff, §17.3.1.15) holds the END of a paragraph on the page where the next
+ * paragraph opens. The group is priced for the room left here, because a member that cannot
+ * fit whole here may split naturally: its last line then opens the next page.
  *
- * A group that fits a fresh page but not here moves the head whole in layout before Word
- * 2013. From Word 2013 on, the head stays when the last member that fits whole here may
- * split: that member gives its last lines to the next page when it is placed (see
- * {@link keepNextTailLines}). That member can be the head.
+ * A group that does not fit here must leave the page. Which paragraph leaves first depends
+ * on the layout mode:
+ *
+ * - With `keepNextGivesTailLines` (compatibility mode 15), the head stays when one of the
+ *   members that fit whole here may split. The nearest such member to the overflow gives its
+ *   last lines to the next page when it is placed ({@link keepNextTailLines}). The members
+ *   after it move with those lines, and the members before it stay. That member can be
+ *   the head.
+ * - Otherwise the head moves whole, and the group goes with it.
+ *
+ * The height of the group does not change the decision. A group taller than a page still
+ * moves from content above it, and then flows from the top of the next page (§17.3.1.15:
+ * "the set of keep with next paragraphs shall start on a new page, with page breaks as
+ * needed afterwards"). The caller ignores the reserve for a head that starts its page or
+ * column, so a group never moves twice.
  */
 export function keepNextGroupNeed(look: KeepNextLookahead, at: KeepNextPlacement): number | null {
   const here = at.contentHeight - at.cursorY - at.lead - at.topExtent;
-  const maxHeight = Math.max(
-    here + at.pricedLead,
-    at.contentHeight - at.freshLead - at.topExtent + at.pricedLead
-  );
-  // A fresh page cites nothing yet, so only the plan for this page keeps the space after.
-  const plan = (room: number, closingSpaceAfter?: KeepNoteClosing) =>
-    keepNextPlan({ ...look, maxHeight, closingSpaceAfter }, room + at.pricedLead);
-  const group = plan(here, at.closingSpaceAfter);
+  const room = here + at.pricedLead;
+  // Pricing stops once the group exceeds both this room and a whole page.
+  const maxHeight = Math.max(room, at.contentHeight - at.topExtent + at.pricedLead);
+  const group = keepNextPlan({ ...look, maxHeight, closingSpaceAfter: at.closingSpaceAfter }, room);
   if (group === null) return null;
   const need = group.height - at.pricedLead + at.lead + at.topExtent;
   if (at.cursorY + need <= at.contentHeight) return need;
-  const fresh = plan(at.contentHeight - at.freshLead - at.topExtent);
-  if (fresh === null) return null;
-  if (fresh.height - at.pricedLead + at.freshLead + at.topExtent > at.contentHeight)
-    return fresh.endsAtTable ? need : null;
-  if (!hasCompatibilityRule(at.compatibilityMode, 'keepNextGivesTailLines') || group.lastWhole < 0)
-    return need;
-  return splitTailLines(look, group.lastWhole) > 0 ? null : need;
+  const splits = hasCompatibilityRule(at.compatibilityMode, 'keepNextGivesTailLines');
+  return splits && group.lastSplit >= 0 ? null : need;
 }
 
 /**
- * Word 2013 and later: last lines a `w:keepNext` paragraph gives to the next page, or 0.
+ * Compatibility mode 15: last lines a `w:keepNext` paragraph gives to the next page, or 0.
  *
- * Asked where the paragraph's first line is placed, after any move and its space before,
- * so `look.headLead` is 0 and `room` runs from that line to the bottom of the column. The
- * paragraph gives lines only when it fits whole here, its successor's opening does not fit
- * after it, it may split, and its chain fits a fresh page of `pageHeight`. Two lines go
- * over under widow control, otherwise one.
+ * Asked where the first line of the paragraph, or of the part of it that continues on a new
+ * page, is placed. `look.headLead` is 0, `look.linesFor` answers the lines of that part for
+ * the paragraph itself, and `room` runs from that line to the bottom of the column.
+ *
+ * The paragraph gives lines when all of these hold: it fits whole here, the chain after it
+ * does not, it may split, and no later member that fits whole here may split. Two lines go
+ * over under `w:widowControl` (§17.3.1.44), otherwise one. A paragraph may split when it has
+ * no `w:keepLines` (§17.3.1.14) and enough lines for both sides: four under widow control,
+ * otherwise two. The part that continues at the top of a page counts its own lines, so a
+ * part with too few lines stays, and the page always keeps content.
  *
  * A member placed after a paragraph that split is asked too, so the chain is priced again
  * from where the split left it.
@@ -470,12 +477,9 @@ export function keepNextTailLines(
   compatibilityMode: number | undefined
 ): number {
   if (!hasCompatibilityRule(compatibilityMode, 'keepNextGivesTailLines')) return 0;
-  look = { ...look, maxHeight: Math.max(room, pageHeight) };
-  const plan = keepNextPlan(look, room);
-  if (plan === null || plan.height <= room || plan.lastWhole !== look.start) return 0;
-  const fresh = keepNextPlan({ ...look, closingSpaceAfter: undefined }, pageHeight);
-  if (fresh === null || fresh.height > pageHeight) return 0;
-  return splitTailLines(look, look.start);
+  const plan = keepNextPlan({ ...look, maxHeight: Math.max(room, pageHeight) }, room);
+  if (plan === null || plan.height <= room || plan.lastSplit !== look.start) return 0;
+  return look.blocks[look.start]!.keeps!.widowControl ? MIN_LINES_EITHER_SIDE : 1;
 }
 
 /** The inputs every chain in a pass shares: {@link KeepNextLookahead} without its start. */
@@ -497,10 +501,17 @@ export interface KeepNextChains {
   ): number | null;
   /**
    * Line index the paragraph at `start` breaks before when it splits early
-   * ({@link keepNextTailLines}), or `lineCount` when it does not. `cursorY` is where its
-   * first line goes, after its space before.
+   * ({@link keepNextTailLines}), or `lineCount` when it does not. `cursorY` is where the
+   * line at `fromLine` goes: the first line after its space before, or the first line of
+   * the part that continues on a new page.
    */
-  tailBreak(start: number, lineCount: number, cursorY: number, contentHeight: number): number;
+  tailBreak(
+    start: number,
+    lineCount: number,
+    cursorY: number,
+    contentHeight: number,
+    fromLine?: number
+  ): number;
   /** {@link followingKeepOpening} of the block at `start`, with `room` left beside it. */
   opening(start: number, room: number): number | null | undefined;
 }
@@ -514,6 +525,7 @@ function indexedKeepSource(source: KeepNextSource, end: readonly number[]): Keep
     maxWhole: -Infinity,
     maxSplit: -Infinity,
     last: -1,
+    lastSplit: -1,
   };
   const rangeIndex = createKeepRangeIndex(
     source.blocks.length,
@@ -533,16 +545,15 @@ function indexedKeepSource(source: KeepNextSource, end: readonly number[]): Keep
       if (lines.some((line) => line.pageBreakAfter || line.columnBreakAfter)) return null;
       const whole = fitExtent(lines, lines.length);
       const advance = lines.reduce((sum, line) => sum + line.height, 0) + block.spacing.after;
+      const splits = shortestOpeningLines(lines.length, lines.length, block.keeps) < lines.length;
       return {
         before: block.spacing.before,
         after: block.spacing.after,
         advance,
         maxWhole: whole,
-        maxSplit:
-          shortestOpeningLines(lines.length, lines.length, block.keeps) < lines.length
-            ? whole
-            : -Infinity,
+        maxSplit: splits ? whole : -Infinity,
         last: at,
+        lastSplit: splits ? at : -1,
       };
     },
     source.sumAdjacentSpacing === true
@@ -580,10 +591,14 @@ export function keepNextChains(
         { ...current(), start, carry },
         { ...at, compatibilityMode, closingSpaceAfter: source.noteClosing?.() }
       ),
-    tailBreak: (start, lineCount, cursorY, contentHeight) => {
+    tailBreak: (start, lineCount, cursorY, contentHeight, fromLine = 0) => {
       if (!source.blocks[start]?.keeps?.keepNext || source.skipBlock?.(start)) return lineCount;
+      const indexed = current();
+      // The paragraph is priced by the lines this page still has to hold.
+      const linesFor = (at: number) =>
+        at === start && fromLine > 0 ? indexed.linesFor(at).slice(fromLine) : indexed.linesFor(at);
       const closingSpaceAfter = source.noteClosing?.();
-      const look = { ...current(), start, carry: 0, headLead: 0, closingSpaceAfter };
+      const look = { ...indexed, linesFor, start, carry: 0, headLead: 0, closingSpaceAfter };
       const room = contentHeight - cursorY;
       return lineCount - keepNextTailLines(look, room, contentHeight, compatibilityMode);
     },
@@ -607,16 +622,6 @@ export function followingKeepOpening(
   if (source.breaksBefore?.(start)) return 0;
   const look = { ...source, start, carry: 0, headLead: undefined, throughTables: false };
   return keepNextPlan(look, room)?.height ?? null;
-}
-
-/** Lines a whole paragraph gives to the next page when it may split early, or 0. */
-function splitTailLines(look: KeepNextLookahead, index: number): number {
-  const keeps = look.blocks[index]?.keeps;
-  if (!keeps) return 0;
-  const lines = look.linesFor(index);
-  if (lines.some((line) => line.pageBreakAfter || line.columnBreakAfter)) return 0;
-  if (shortestOpeningLines(lines.length, lines.length, keeps) >= lines.length) return 0;
-  return keeps.widowControl ? MIN_LINES_EITHER_SIDE : 1;
 }
 
 /**

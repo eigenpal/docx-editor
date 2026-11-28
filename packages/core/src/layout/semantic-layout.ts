@@ -2240,7 +2240,7 @@ function* layoutBlocksPass(
       const ownY = () => cursorY - paragraphDrawingWrap.displacement(pages.length, paragraphId);
       const anchorMoves =
         !!lines[0] && pageFit.crosses(lines[0], lines.length <= 1, ownY, cursorY, lead + topExtent);
-      // `w:keepNext` (§17.3.1.15): priced ONCE per chain, at its head (`keepNextGroupNeed`).
+      // `w:keepNext` (§17.3.1.15): a chain reserves at its head (`keepNextGroupNeed`).
       if (keeps.keepNext && !keepsNext[index - 1]) {
         const need = keepChains.need(index, previousSpaceAfter, {
           cursorY,
@@ -2250,7 +2250,6 @@ function* layoutBlocksPass(
           pricedLead: collapsedMark
             ? 0
             : collapsedSpaceBefore(authoredSpacing.before, previousSpaceAfter),
-          freshLead: keepsBeforeAtPageStart(index, entry) ? spacing.before : 0,
         });
         if (need !== null) needed = Math.max(needed, need);
       }
@@ -2607,7 +2606,6 @@ function* layoutBlocksPass(
                 tail <=
                 contentHeight())));
       if (overflowsPage) {
-        keepTailAt = -1;
         // A floating table that the previous pass placed beside this anchor stays there when
         // its band pushes the anchor on: only the anchor moves to the next column or page.
         const first = lineIndex === 0 && fragmentIndex === 0 && !frame;
@@ -2623,7 +2621,7 @@ function* layoutBlocksPass(
             'wrapping page furniture leaves no room for body content'
           );
         }
-        // `w:widowControl` (§17.3.1.44) / `w:keepLines` (§17.3.1.16) change where a paragraph
+        // `w:widowControl` (§17.3.1.44) / `w:keepLines` (§17.3.1.14) change where a paragraph
         // may be CUT, not where it fits: retreat off a stranded line, or off keepLines whole.
         const alone = !regionHasFragments();
         const breakAt =
@@ -2675,6 +2673,7 @@ function* layoutBlocksPass(
         }
         fragmentFirstLine = breakAt;
         fragmentParagraphStartY = cursorY;
+        keepTailAt = keepChains.tailBreak(index, lines.length, cursorY, contentHeight(), breakAt);
         if (retreated || (columnRegionTop > 0 && cursorY + lineExtent > contentHeight())) {
           if (retreated) retreats += 1;
           lineIndex = breakAt - 1;

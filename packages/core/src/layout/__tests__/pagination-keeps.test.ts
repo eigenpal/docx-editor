@@ -1,5 +1,5 @@
 // Word's paragraph pagination controls: `w:widowControl`, `w:keepNext`, `w:keepLines`
-// (ECMA-376 §17.3.1.44, §17.3.1.15, §17.3.1.16).
+// (ECMA-376 §17.3.1.44, §17.3.1.15, §17.3.1.14).
 //
 // Every assertion here is about the DISTRIBUTION OF LINES ACROSS A PAGE BOUNDARY, not about a
 // property having been read: the whole point of these three is where the cut lands.
@@ -129,7 +129,7 @@ describe('w:widowControl (§17.3.1.44) — on unless a document turns it off', (
   });
 });
 
-describe('w:keepLines (§17.3.1.16) — every line of one paragraph on one page', () => {
+describe('w:keepLines (§17.3.1.14) — every line of one paragraph on one page', () => {
   test('a paragraph that would split moves whole, past what widow control alone would do', () => {
     // One filler leaves room for four of the five lines. Widow control alone breaks 3/2;
     // keepLines moves all five.
@@ -319,15 +319,16 @@ describe('w:keepNext (§17.3.1.15) — stay on the page the next paragraph start
     expect(linesPerPage(lay(body).pages)).toEqual([4, 3]);
   });
 
-  test('a chain that cannot fit a page of its own is abandoned, and everything is still placed', () => {
+  test('a chain that cannot fit a page of its own still starts a new page, and everything is placed', () => {
     // The kept-with paragraph is twelve lines that may not split: no page can hold the group.
+    // The heading leaves the fillers, and the tall paragraph then starts its own page.
     const body =
       fillers(4) +
       one('h1', '<w:keepNext/>') +
       multi(12, '<w:keepNext/><w:keepLines/>') +
       one('end');
     const layout = lay(body);
-    expect(linesPerPage(layout.pages)[0]).toBe(5);
+    expect(linesPerPage(layout.pages).slice(0, 2)).toEqual([4, 1]);
     expect(linesPerPage(layout.pages).reduce((a, b) => a + b, 0)).toBe(4 + 1 + 12 + 1);
   });
 

@@ -1,7 +1,7 @@
 // `w:keepNext` chains whose members may split at a natural page break (§17.3.1.15).
 //
 // A kept paragraph that cannot fit whole in the space left on a page, and that its own
-// `w:keepLines` and `w:widowControl` (§17.3.1.16, §17.3.1.44) allow to split, breaks there.
+// `w:keepLines` and `w:widowControl` (§17.3.1.14, §17.3.1.44) allow to split, breaks there.
 // Its last line then opens the next page together with its successor, so the keep holds
 // without moving the paragraph. The chain is priced only to that member's shortest legal
 // opening. A member that fits whole still needs its successor's opening beside it.
@@ -241,12 +241,11 @@ describe('the priced group height', () => {
     contentHeight: 14 * 12,
     lead: 0,
     pricedLead: 0,
-    freshLead: 0,
     topExtent: 0,
     compatibilityMode,
   });
 
-  test('a group that must move is priced again on a fresh page', () => {
+  test('a group that must move is priced once, for the room left here', () => {
     const rooms: number[] = [];
     const look = {
       blocks,
@@ -258,8 +257,8 @@ describe('the priced group height', () => {
       },
     };
     expect(keepNextGroupNeed(look, at())).toBe(14 * 8);
-    // Priced twice: here (A whole, B opening) and on a fresh page (A, B, C opening).
-    expect(rooms).toEqual([0, 1, 0, 1, 2]);
+    // A fits whole and B cannot open: the height of the group past B does not matter.
+    expect(rooms).toEqual([0, 1]);
   });
 
   test('from Word 2013 on, a whole-fitting head stays and gives its last two lines', () => {
@@ -296,16 +295,16 @@ describe('the priced group height', () => {
       carry: 0,
       linesFor: (i: number) => [trailing, ...lines.slice(1)][i]!,
     };
-    expect(keepNextPlan(look, 77)).toEqual({ height: 14 * 6 + 28, lastWhole: 0 });
+    expect(keepNextPlan(look, 77)).toEqual({ height: 14 * 6 + 28, lastWhole: 0, lastSplit: 0 });
     // One point less and A no longer fits whole, so it splits at its two-line opening.
-    expect(keepNextPlan(look, 76)).toEqual({ height: 28, lastWhole: -1 });
+    expect(keepNextPlan(look, 76)).toEqual({ height: 28, lastWhole: -1, lastSplit: -1 });
   });
 
   test('the last member that fits whole before an overflow is reported', () => {
     const look = { blocks, start: 0, carry: 0, linesFor: (index: number) => lines[index]! };
     // A (6) and B (4) fit 10 lines; C's opening needs 2 more.
-    expect(keepNextPlan(look, 14 * 11)).toEqual({ height: 14 * 12, lastWhole: 1 });
-    expect(keepNextPlan(look, 14 * 12)).toEqual({ height: 14 * 12, lastWhole: 1 });
+    expect(keepNextPlan(look, 14 * 11)).toEqual({ height: 14 * 12, lastWhole: 1, lastSplit: 1 });
+    expect(keepNextPlan(look, 14 * 12)).toEqual({ height: 14 * 12, lastWhole: 1, lastSplit: 1 });
   });
 });
 

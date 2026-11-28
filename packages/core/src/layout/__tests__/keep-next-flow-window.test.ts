@@ -5,6 +5,7 @@
 // edit to a member far down a long chain resumes after a block whose decision it changed.
 //
 // The page is 350pt by 210pt with 20pt margins: the body holds twelve exact 14pt lines.
+// The frame does not wrap text, so the lines of a member do not depend on where it is priced.
 
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, TreeDocumentStore, type OoxmlPart } from '@docx-editor.dev/core/store';
@@ -32,7 +33,7 @@ const GEOMETRY: PageGeometry = {
 };
 const SPACING = '<w:spacing w:before="0" w:after="0" w:line="280" w:lineRule="exact"/>';
 const KEEP_NEXT = '<w:keepNext/>';
-const FRAME = '<w:framePr w:w="2000" w:x="400" w:y="600"/>';
+const FRAME = '<w:framePr w:w="2000" w:x="400" w:y="600" w:wrap="none"/>';
 
 /** One paragraph of `count` lines named `${name}1` to `${name}N`, via hard breaks. */
 const para = (name: string, count: number, pPr = '') => {
@@ -47,8 +48,9 @@ const words = (chars: number) => {
 };
 
 /**
- * Nine lines of filler, then twelve kept members K0 to K11 and a one-line tail. K3 has four
- * lines and K6 wraps; the others have one line. `frameAfter` puts a positioned frame after
+ * One line of filler, then twelve kept members K0 to K11 and a one-line tail. K3 has four
+ * lines and K6 wraps; the others have one line. K6 opens on line 11 of 12: with three lines
+ * it cannot open there, and with eleven lines it splits there. `frameAfter` puts a positioned frame after
  * that member, inside the chain.
  */
 const longChain = (k6Chars: number, frameAfter?: number) => {
@@ -56,7 +58,7 @@ const longChain = (k6Chars: number, frameAfter?: number) => {
     const member = i === 6 ? words(k6Chars) : para(`K${i}_`, i === 3 ? 4 : 1, KEEP_NEXT);
     return i === frameAfter ? member + para('FRAME', 1, FRAME) : member;
   });
-  return para('P', 9) + members.join('') + para('T', 1);
+  return para('P', 1) + members.join('') + para('T', 1);
 };
 
 const lay = (part: OoxmlPart, revision: number, extra = {}) =>
@@ -122,13 +124,14 @@ describe('an edit far down a long keep-next chain re-places the chain head', () 
   ] as const) {
     test(`${mode}: growing member K6 matches a cold layout`, () => {
       const pages = editMember(152, 600, extra);
-      // The edit moves K0 to K2 off page 1, which a stale head decision would keep.
-      expect(pages[0]).not.toContain('K0_1');
+      // K6 now splits on page 1, so the members above it stay: a stale decision moves them.
+      expect(pages[0]).toContain('K5_1');
     });
 
     test(`${mode}: shrinking member K6 matches a cold layout`, () => {
       const pages = editMember(600, 152, extra);
-      expect(pages[0]).toContain('K0_1');
+      // K6 no longer opens on page 1, so K5 leaves with it: a stale decision keeps K5.
+      expect(pages[0]).not.toContain('K5_1');
     });
 
     test(`${mode}: a positioned frame inside the chain does not hide the edit`, () => {
