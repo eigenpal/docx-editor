@@ -79,7 +79,7 @@ A `w:keepNext` paragraph, a chain of them, or a kept row before a `w:cantSplit` 
 
 ### Requirement: A keep-with-next chain that must leave its page
 
-A `w:keepNext` paragraph (ECMA-376 Part 1 §17.3.1.15) SHALL hold its last line where the next block opens. When that block cannot open on the page, the nearest whole kept paragraph that may split SHALL give its last lines to the next page in compatibility mode 15. Otherwise the chain SHALL move from its head. In a section with one column, the height of the chain SHALL NOT change this. A chain that starts its page or column SHALL stay.
+A `w:keepNext` paragraph (ECMA-376 Part 1 §17.3.1.15) SHALL hold its last line where the next block opens. When that block cannot open on the page, the nearest whole kept paragraph that may split SHALL give its last lines to the next page in compatibility mode 15. Otherwise the chain SHALL move from its head. A chain that starts its page or column SHALL NOT move from its head. In a section with one column, the height of the chain SHALL NOT change this.
 
 #### Scenario: A chain of three in mode 15
 
@@ -114,6 +114,23 @@ A `w:keepNext` paragraph (ECMA-376 Part 1 §17.3.1.15) SHALL hold its last line 
 - **GIVEN** content, then a chain of one-line `w:keepNext` paragraphs that is taller than a page, in a section with one column
 - **WHEN** layout paginates the body in compatibility mode 14 or 15
 - **THEN** the chain starts the next page and flows from there
+
+### Requirement: Keep-with-next chains that keep the earlier rule
+
+A section with columns (`w:cols`, §17.6.4) SHALL keep the earlier rule for a `w:keepNext` chain taller than a column: the chain SHALL NOT move, and no paragraph SHALL give lines for it. Before compatibility mode 15, a chain whose head directly follows a `w:framePr` paragraph (§17.3.1.11) SHALL keep the same rule for a chain taller than a page.
+
+#### Scenario: A chain taller than a column in a section with columns
+
+- **GIVEN** content, then a chain of `w:keepNext` paragraphs that is taller than a column, in a section with two columns
+- **WHEN** layout paginates the body in compatibility mode 14 or 15
+- **THEN** the chain does not move, no paragraph gives lines, and the chain flows from where it starts
+
+#### Scenario: A chain after a frame paragraph before mode 15
+
+- **GIVEN** content, a `w:framePr` paragraph, then a `w:keepNext` chain that is taller than a page
+- **WHEN** layout paginates the body in compatibility mode 12 or 14
+- **THEN** the chain does not move and flows from where it starts
+- **AND** an incremental layout after an edit in the chain equals a full layout
 
 ### Requirement: Header rows above a row taller than a page
 

@@ -67,7 +67,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 <FeatureMatrix category="paragraphs" />
 
 - `w:keepNext` paragraphs form one group, of any length. Explicit page breaks and section boundaries end the group.
-- With widow control, a following three-line paragraph stays whole. `w:keepLines` keeps the whole following paragraph with the group when the group fits.
+- A group that cannot fit its page leaves it, also when the group is taller than a page. Paragraphs with `w:keepLines`, or with too few lines to split, move whole. In a section with columns, a group taller than a column stays in place.
 - In left-to-right text, an opening word wraps within the space after one leading left tab, without a blank line. With more leading tabs, the last tab moves to the next line with a word that overflows after it.
 - In left-to-right text, a left tab moves to the next line with a word that overflows after it. The word starts at the stop there and breaks at the right edge. At a center, right, or decimal stop, the tab moves only when the word fits after it.
 - The word cannot break after the stop when the page has a floating object or the paragraph has an anchor. It also cannot break when it holds a field or mark that cannot break. The tab then moves only when the word fits after the stop.
@@ -181,6 +181,7 @@ The compatibility mode in `w:compat` changes clipping, page counts, table placem
 | First body row below a repeated header | Reserves the border it shares with the row above. | Reserves the wider of its top border and the header's bottom border. |
 | Row that does not fit below repeated headers | The repeat is omitted. The row starts the page. | Headers stay. The row stays whole below them and runs past the bottom margin. |
 | Unsplittable row taller than a page | Splits on a fresh page. Header rows repeat on the page after it. | Stays whole on a fresh page, past the bottom margin. Lines past the page edge do not show. Header rows repeat above it. |
+| `w:keepNext` group that cannot fit its page | The nearest kept paragraph that can split gives its last lines to the next page. The paragraphs above it stay. | The group moves whole from its first paragraph. A group that starts its page stays. |
 | Punctuation compression to fit a line | Justified and distributed lines only. | Lines at every alignment. A group of East Asian text joins a line only when it needs at most half its own width of compression beyond what its own marks give, on justified lines too. Korean text wraps, and Korean marks and marks after Hangul keep their widths. |
 | Line-end punctuation overflow | Hangs in justified and distributed paragraphs. | Hangs at every alignment, whatever the kinsoku switch. |
 | Korean paragraph-final mark with punctuation compression | Marks other than `。` and `、` can hang. | Starts the next line. |

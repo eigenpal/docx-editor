@@ -158,6 +158,8 @@ export function adjustedBreakIndex(
  */
 export interface KeepNextBlock {
   readonly kind: string;
+  /** A `w:framePr` paragraph (CT_FramePr, §17.3.1.11): positioned, out of the flow. */
+  readonly frame?: object;
   readonly spacing?: { readonly before: number; readonly after: number };
   readonly keeps?: ParagraphKeeps;
 }
@@ -447,9 +449,13 @@ export interface KeepNextPlacement {
  * needed afterwards". The caller ignores the reserve for a head that starts its page, so a
  * group never moves twice.
  *
- * {@link KeepNextLookahead.multiColumn} is the exception: there, a group that cannot fit an
- * empty column is not moved and the head places by its own fit. A group ending at a table
- * still moves, and table placement then releases the keep.
+ * Two cases keep the earlier rule: a group that cannot fit an empty column or page stays, and
+ * the head places by its own fit. A group ending at a table still moves, and table placement
+ * then releases the keep. The cases are {@link KeepNextLookahead.multiColumn}, and a head
+ * directly after a frame paragraph without `keepNextGivesTailLines`. Members of that group
+ * are measured at the cursor of the head, beside the exclusion zone of the frame from the
+ * previous pass. A group can then seem to fit a page in one pass and not in the next, so
+ * the earlier rule keeps an incremental layout equal to a full layout there.
  */
 export function keepNextGroupNeed(look: KeepNextLookahead, at: KeepNextPlacement): number | null {
   const here = at.contentHeight - at.cursorY - at.lead - at.topExtent;
@@ -461,12 +467,12 @@ export function keepNextGroupNeed(look: KeepNextLookahead, at: KeepNextPlacement
   if (group === null) return null;
   const need = group.height - at.pricedLead + at.lead + at.topExtent;
   if (at.cursorY + need <= at.contentHeight) return need;
-  if (look.multiColumn) {
+  const splits = hasCompatibilityRule(at.compatibilityMode, 'keepNextGivesTailLines');
+  if (look.multiColumn || (!splits && look.blocks[look.start - 1]?.frame)) {
     const column = keepNextPlan(look, fresh);
     if (column === null) return null;
     if (column.height > fresh) return column.endsAtTable ? need : null;
   }
-  const splits = hasCompatibilityRule(at.compatibilityMode, 'keepNextGivesTailLines');
   return splits && group.lastSplit >= 0 ? null : need;
 }
 

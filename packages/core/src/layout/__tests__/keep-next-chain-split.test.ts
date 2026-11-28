@@ -14,7 +14,9 @@
 // - Earlier modes never give lines: the chain moves from its head or stays.
 //
 // The height of the chain does not change this. The part of a paragraph that continues at
-// the top of a page follows the same rule with its own line count.
+// the top of a page follows the same rule with its own line count. Sections with columns,
+// and heads after a frame paragraph before mode 15, keep the earlier rule for a chain taller
+// than a column or page: it does not move.
 //
 // The page is 350pt by 210pt with 20pt margins: the body holds twelve exact 14pt lines.
 
@@ -314,6 +316,31 @@ describe('the rule for a chain taller than a column, as pure functions', () => {
     expect(keepNextTailLines({ ...columns, headLead: 0 }, 14 * 8, 14 * 12, 15)).toBe(0);
   });
 
+  test('with columns a chain that a table opening makes taller than a column still moves', () => {
+    // Five lines, six one-line paragraphs, and a table that opens with two rows: 13 lines.
+    // Table placement then releases the keep.
+    const atTable = {
+      ...look,
+      blocks: [...blocks.slice(0, 7), { kind: 'table' }],
+      tableOpening: () => ({ height: 14 * 2 }),
+      multiColumn: true,
+    };
+    for (const mode of [14, 15])
+      expect(keepNextGroupNeed(atTable, { ...at, compatibilityMode: mode })).toBe(14 * 13);
+  });
+
+  test('after a frame paragraph the head reserves nothing in mode 14, and mode 15 is unchanged', () => {
+    const framed = {
+      ...look,
+      blocks: [{ kind: 'paragraph', frame: {} }, ...blocks],
+      start: 1,
+      linesFor: (index: number) => (index === 0 ? heights(1) : lines[index - 1]!),
+    };
+    expect(keepNextGroupNeed(framed, { ...at, compatibilityMode: 14 })).toBeNull();
+    expect(keepNextGroupNeed(framed, { ...at, compatibilityMode: 15 })).toBeNull();
+    expect(keepNextTailLines({ ...framed, headLead: 0 }, 14 * 8, 14 * 12, 15)).toBe(2);
+  });
+
   test('with columns a chain that fits an empty column follows the common rule', () => {
     // Five lines, three one-line paragraphs, and the three-line end: 11 lines.
     const short = {
@@ -483,6 +510,36 @@ describe('editing inside a chain', () => {
       check();
       // The edits moved the page break between several places.
       expect(seen.size).toBeGreaterThan(2);
+    });
+  }
+
+  for (const mode of [12, 14]) {
+    test(`mode ${mode}: after a frame before the head, an incremental pass equals a full layout`, () => {
+      // The frame wraps the lines beside it. The lookahead measures W at the cursor of A,
+      // so W has more lines when the frame is on page 1 than when it moved with A.
+      const FRAME = '<w:framePr w:w="2000" w:x="400" w:y="600"/>';
+      const store = new TreeDocumentStore(
+        load(
+          singles('P', 2) +
+            para('R', 2, FRAME) +
+            para('A', 6, KEEP) +
+            para('M', 1, KEEP) +
+            words(600) +
+            para('C', 3, KEEP) +
+            para('T', 1)
+        )
+      );
+      const session = createLayoutSession();
+      const extra = { measurer, geometry: GEOMETRY, compatibilityMode: mode };
+      layoutSemanticDocument(store.part, 1, { ...extra, session });
+      const wordsId = paragraphIds(store.part)[5]!;
+      const shrink = store.transact((tx) =>
+        tx.apply({ op: 'deleteText', paragraphId: wordsId, start: 0, end: 600 - 152 })
+      );
+      expect(shrink.ok).toBe(true);
+      const retained = layoutSemanticDocument(store.part, 2, { ...extra, session });
+      const cold = layoutSemanticDocument(structuredClone(store.part), 2, extra);
+      expect(pageLines(retained.pages)).toEqual(pageLines(cold.pages));
     });
   }
 

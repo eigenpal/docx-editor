@@ -6,7 +6,7 @@
 // without moving the paragraph. The chain is priced only to that member's shortest legal
 // opening. A member that fits whole still needs its successor's opening beside it.
 //
-// The page shape matches the Word probes this rule was captured from: 350pt by 210pt with
+// The page shape is that of the probes this rule was captured from: 350pt by 210pt with
 // 20pt margins, so the body is 170pt and holds twelve exact 14pt lines.
 
 import { describe, expect, test } from 'bun:test';
@@ -261,7 +261,7 @@ describe('the priced group height', () => {
     expect(rooms).toEqual([0, 1]);
   });
 
-  test('from Word 2013 on, a whole-fitting head stays and gives its last two lines', () => {
+  test('in compatibility mode 15, a whole-fitting head stays and gives its last two lines', () => {
     const look = { blocks, start: 0, carry: 0, linesFor: (index: number) => lines[index]! };
     expect(keepNextGroupNeed(look, at(15))).toBeNull();
     expect(keepNextGroupNeed(look, at(14))).toBe(14 * 8);
@@ -272,7 +272,7 @@ describe('the priced group height', () => {
     expect(keepNextTailLines(placed, 14 * 8, 14 * 12, 15)).toBe(0);
   });
 
-  test('without widow control the Word 2013 paragraph gives one line', () => {
+  test('without widow control the compatibility mode 15 paragraph gives one line', () => {
     const open = [{ ...blocks[0]!, keeps: { ...blocks[0]!.keeps, widowControl: false } }];
     const look = {
       blocks: [...open, blocks[1]!, blocks[2]!],
@@ -308,7 +308,7 @@ describe('the priced group height', () => {
   });
 });
 
-describe('Word 2013 layout splits a kept head that fits whole', () => {
+describe('compatibility mode 15 splits a kept head that fits whole', () => {
   const lay15 = (body: string) => lay(load(body), 1, { compatibilityMode: 15 });
 
   test('the head keeps all but its last two lines when the successor opening does not fit', () => {
@@ -380,7 +380,7 @@ describe('chains priced where placement puts them', () => {
     ]);
   });
 
-  test('in Word 2013 layout the same paragraph gives its last two lines instead', () => {
+  test('in compatibility mode 15 the same paragraph gives its last two lines instead', () => {
     expect(pageLines(lay15(autoBody()).pages)).toEqual([
       [...names('P', 1, 5), ...names('A', 1, 2)],
       [...names('A', 3, 4), ...names('B', 1, 4), 'TAIL1'],
@@ -395,7 +395,7 @@ describe('chains priced where placement puts them', () => {
     ]);
   });
 
-  test('the member split applies behind a three-line head too, and not before Word 2013', () => {
+  test('the member split applies behind a three-line head too, and not before compatibility mode 15', () => {
     const body = para('P', 2) + para('H', 3, KEEP_NEXT) + chainTail(1);
     expect(pageLines(lay15(body).pages)).toEqual([
       [...names('P', 1, 2), ...names('H', 1, 3), ...names('A', 1, 4)],
@@ -427,7 +427,7 @@ describe('chains priced where placement puts them', () => {
     ]);
   });
 
-  test('in Word 2013 layout the chain is priced again after a member splits', () => {
+  test('in compatibility mode 15 the chain is priced again after a member splits', () => {
     const body = para('P', 8) + para('A', 6, KEEP_NEXT) + para('B', 9, KEEP_NEXT) + para('C', 4);
     expect(pageLines(lay15(body + para('TAIL', 1)).pages)).toEqual([
       [...names('P', 1, 8), ...names('A', 1, 4)],
@@ -540,7 +540,7 @@ describe('edits, save and reopen', () => {
     editAboveChain(8, {}, [12, 12, 12, 11, 12, 12, 12]);
   });
 
-  test('in Word 2013 layout, edits cross between a whole-fit split and a natural split', () => {
+  test('in compatibility mode 15, edits cross between a whole-fit split and a natural split', () => {
     // 5, 6 lines above A: A fits whole and gives its last two lines. 7, 8: natural split.
     editAboveChain(5, { compatibilityMode: 15 }, [9, 10, 11, 12, 11, 10, 9]);
   });

@@ -53,8 +53,12 @@ export interface KeepNextChains {
   opening(start: number, room: number): number | null | undefined;
 }
 
-/** Build lazy summaries only within consecutive paragraph chains. */
-function indexedKeepSource(source: KeepNextSource, end: readonly number[]): KeepNextSource {
+/**
+ * Build lazy summaries only within consecutive paragraph chains. `end[at]` is the last block
+ * of the chain through `at`. Exported for tests: a plan over the summaries equals a plan over
+ * the members one by one.
+ */
+export function indexedKeepSource(source: KeepNextSource, end: readonly number[]): KeepNextSource {
   const empty: KeepRange = {
     before: 0,
     after: 0,

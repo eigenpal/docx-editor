@@ -128,7 +128,7 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §17.15.3.3 balanceSingleByteDoubleByteWidth'
   ),
   keepNextGivesTailLines: modern(
-    'A keep-with-next paragraph that fits whole gives its last lines to the next page with its successor',
+    'When a keep-with-next chain must leave the page, the nearest kept paragraph that may split gives its last lines to the next page',
     'ECMA-376 Part 1 §17.3.1.15 keepNext'
   ),
   legacyPercentTableContentWidth: legacy(
