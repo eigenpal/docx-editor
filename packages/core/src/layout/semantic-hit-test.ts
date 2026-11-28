@@ -71,7 +71,12 @@ import type { InlineDrawingRecord, AnchoredDrawingRecord } from './drawing-layou
 import { headerFooterAnchoredDrawingOrigin } from './header-footer-drawing-origin.ts';
 import { pointInDrawingClip } from './drawing-wrap.ts';
 import { clipParagraphBox } from './paragraph-frame-clip.ts';
-import { blockDistance, isCollapsedSectionMark, weightedDistance } from './hit-test-blocks.ts';
+import {
+  blockDistance,
+  isCollapsedSectionMark,
+  paintsAt,
+  weightedDistance,
+} from './hit-test-blocks.ts';
 import { paragraphContentBounds } from './paragraph-content-bounds.ts';
 import { bottomToTopCaretInLayout, pointInBottomToTopCell } from './table-cell-text-direction.ts';
 import { hitIndex, type MergedCellOrigin } from './semantic-hit-index.ts';
@@ -552,14 +557,22 @@ function resolveBlocks(
 
   // Positioned paragraphs may overlap. Resolve their shared band in reverse paint order,
   // including ordinary anchor text painted after them. Keep ordinary flow's edge rules.
-  if (
-    blocks.some(
-      (block) => block.kind === 'paragraph' && block.outOfFlow && contains(block.box, point)
-    )
-  ) {
+  const positioned = blocks.filter(
+    (block) => block.kind === 'paragraph' && block.outOfFlow && contains(block.box, point)
+  );
+  if (positioned.length > 0) {
+    // A body frame carries its placement; a frame of a header or footer story does not.
+    const storyFrame = positioned.some(
+      (block) => block.kind === 'paragraph' && !block.positionedFrame
+    );
     for (let index = blocks.length - 1; index >= 0; index -= 1) {
       const block = blocks[index]!;
       if (!contains(block.box, point)) continue;
+      // Beside a frame of a header or footer story, an ordinary paragraph answers only over
+      // what it paints. The blank part of its line under the frame, such as a page number
+      // beside the footer text, belongs to the frame.
+      if (storyFrame && block.kind === 'paragraph' && !block.outOfFlow && !paintsAt(block, point))
+        continue;
       const hit = resolveOneBlock(block, point, context, cell);
       if (hit) return hit;
     }
