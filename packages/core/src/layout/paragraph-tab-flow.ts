@@ -12,6 +12,7 @@ import type { FieldAwarePiece, PositionalTab } from './field-projection.ts';
 import {
   measureFollowingTabSegment,
   measureTabSegmentOnLine,
+  measureWordAfterTab,
   positionalTabDestination,
   type Piece,
   type TabSegmentOnLine,
@@ -26,6 +27,8 @@ import type { ParagraphFlowOptions } from './paragraph-flow-options.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 
 const OVERFLOW_TOLERANCE_PT = 0.001;
+/** A pen within this distance of the right indent ends at it, not past it. */
+const PAST_INDENT_TOLERANCE_PT = 0.01;
 
 /** What `tabClosesLine` depends on besides the stops, the pen, and the right edge. */
 export interface TabCloseOptions {
@@ -244,6 +247,41 @@ export interface TabContext {
   };
   /** The part of the text after the tab that a line with `room` after the tab keeps. */
   readonly onLine: (room: number) => TabSegmentOnLine | null;
+  /** The unbreakable word after the tab (`measureWordAfterTab`). */
+  readonly wordAfter: () => WordAfterTab;
+  /**
+   * The tab opened the next line (`tabClosesLine`) from a pen past the right indent, after a
+   * tab with a bound or a margin (`segmentRight`). See `tabPlacement`.
+   */
+  readonly reopenedPastIndent: boolean;
+}
+
+/**
+ * Whether a tab that `tabClosesLine` moves to the next line leaves the pen past the right indent
+ * (`originX + rightEdge`) after text aligned at a custom center, right, or decimal stop between
+ * that indent and the bound of the line (`segmentRight`, the margin).
+ *
+ * A pen at the indent does not count, as at a stop on the margin of a paragraph without a right
+ * indent. Nor does text after left stops only, or text aligned at a stop on the margin: there the
+ * tab keeps its ordinary placement on the next line.
+ */
+export function tabPenPastIndent(
+  tabs: ResolvedTabStops,
+  penX: number,
+  rightEdge: number,
+  originX: number,
+  segmentRight: number
+): boolean {
+  const indentX = originX + rightEdge;
+  if (segmentRight === 0 || penX <= indentX + PAST_INDENT_TOLERANCE_PT) return false;
+  return tabs.stops.some(
+    (stop) =>
+      !stop.numberingOnly &&
+      stop.alignment !== 'left' &&
+      stop.positionPt > indentX + PAST_INDENT_TOLERANCE_PT &&
+      stop.positionPt < segmentRight - PAST_INDENT_TOLERANCE_PT &&
+      stop.positionPt <= penX + PAST_INDENT_TOLERANCE_PT
+  );
 }
 
 /** The context a tab at `boundary` of `pieces[pieceIndex]` is placed in. */
@@ -263,6 +301,8 @@ export function tabContextFor(input: {
   readonly stopRight: number;
   readonly zonesActive: boolean;
   readonly rtl: boolean;
+  /** See `TabContext.reopenedPastIndent`. */
+  readonly reopenedPastIndent?: boolean;
 }): TabContext {
   const { pieces, pieceIndex, boundary, measurer, pageBreaksIgnored, stopRight, flow } = input;
   const marginExtent = flow?.marginExtent;
@@ -309,10 +349,21 @@ export function tabContextFor(input: {
         room,
         pageBreaksIgnored
       ),
+    wordAfter: () =>
+      measureWordAfterTab(pieces, pieceIndex, boundary, measurer, input.breaks, pageBreaksIgnored),
+    reopenedPastIndent: input.reopenedPastIndent === true,
   };
 }
 
-/** The stop a tab reaches from the pen at `currentX` (`stopX` for its stops), and its width. */
+/**
+ * The stop a tab reaches from the pen at `currentX` (`stopX` for its stops), and its width.
+ *
+ * A tab that opened the next line from a pen past the right indent (`reopenedPastIndent`) has
+ * no width there, and its text may not run past the right indent: the text starts at the line
+ * start and wraps at the indent (`ind`, `CT_Ind`, ECMA-376 Part 1, 17.3.1.12). The standard
+ * defines only where a tab advances to (`tab`, `CT_Empty`, 17.3.3.32), so this is a layout rule.
+ * An exclusion zone keeps the ordinary placement.
+ */
 export function tabPlacement(
   context: TabContext,
   currentX: number,
@@ -347,6 +398,8 @@ export function tabPlacement(
       context.zonesActive ? segment.width : segment.inkWidth,
       decimalOffset
     );
+  if (context.reopenedPastIndent && !context.zonesActive)
+    return { destination: { ...destination, segmentRight: 0 }, width: 0 };
   return { destination, width };
 }
 

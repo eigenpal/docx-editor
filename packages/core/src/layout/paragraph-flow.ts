@@ -25,6 +25,7 @@ import {
   tabCarriesItsWord,
   tabClosesLine,
   tabContextFor,
+  tabPenPastIndent,
   tabPlacement,
   tabWordBreaksFor,
 } from './paragraph-tab-flow.ts';
@@ -146,7 +147,7 @@ import type { TocParagraphFlowOptions } from './paragraph-flow-options.ts';
 import { ignoreCellColumnBreaks } from './table-cell-column-breaks.ts';
 export type { ParagraphFlowOptions } from './paragraph-flow-options.ts';
 export { propertiesOf };
-import { measureWordAfterTab, placeableContentSuffixes } from './paragraph-piece-metrics.ts';
+import { placeableContentSuffixes } from './paragraph-piece-metrics.ts';
 
 // The pending-line record and its budget/freeze helpers live in pending-line.ts;
 // re-exported so every existing import through this module stays stable.
@@ -1184,9 +1185,14 @@ export function breakParagraph(
           !piece.positionalTab &&
           (activeExclusionZones().length === 0 ||
             lineOrigin() + lineAvailable() >= contentOriginX + rightEdge - 0.5);
-        if (
+        const penBefore = lineOrigin() + line.width;
+        // Read before `closeLine` resets the line (`TabContext.reopenedPastIndent`).
+        const pastIndent =
+          plainTab &&
+          tabPenPastIndent(tabStops, penBefore, rightEdge, contentOriginX, segmentRight);
+        const reopens =
           holdsContent() &&
-          tabClosesLine(tabStops, lineOrigin() + line.width, rightEdge, {
+          tabClosesLine(tabStops, penBefore, rightEdge, {
             scope: replayScope,
             edgeStopKeepsTabs:
               flow?.edgeStopKeepsTrailingTabs === true &&
@@ -1195,9 +1201,8 @@ export function breakParagraph(
             lineFull: line.width >= lineAvailable(),
             contentFollows: placeableSuffixes[pieceIndex]![boundary] === 1,
             unbounded: segmentRight === Number.POSITIVE_INFINITY,
-          })
-        )
-          closeLine();
+          });
+        if (reopens) closeLine();
         // RTL stops use leading-edge coordinates before bidi placement and alignment.
         const leading = paragraphRtl ? rtlLeadingIndent : 0;
         const stopRight = paragraphRtl ? leading + available : rightEdge;
@@ -1216,26 +1221,21 @@ export function breakParagraph(
           stopRight,
           zonesActive: activeExclusionZones().length > 0,
           rtl: paragraphRtl,
+          reopenedPastIndent: reopens && pastIndent,
         });
         const penX = () => lineOrigin() + line.width;
         const stopXAtPen = () => (paragraphRtl ? leading + lineOffset() + line.width : penX());
         let placed = tabPlacement(tabContext, penX(), stopXAtPen(), segmentRight);
-        const word = () =>
-          measureWordAfterTab(
-            pieces,
-            pieceIndex,
-            boundary,
-            measurer,
-            tabWordBreaks,
-            pageBreaksIgnored
-          );
         const chopsWord = canChopAfterTabs() && tabAllowsWordChop(piece);
         const fresh = { x: contentOriginX + indentLeft, room: available - borders.trailing };
         const pen = { x: penX(), stopX: stopXAtPen(), room: lineAvailable() - line.width };
         if (
           plainTab &&
           holdsContent() &&
-          tabCarriesItsWord(tabContext, word(), placed, pen, { ...fresh, chopsWord })
+          tabCarriesItsWord(tabContext, tabContext.wordAfter(), placed, pen, {
+            ...fresh,
+            chopsWord,
+          })
         ) {
           closeLine();
           placed = tabPlacement(tabContext, penX(), stopXAtPen(), segmentRight);

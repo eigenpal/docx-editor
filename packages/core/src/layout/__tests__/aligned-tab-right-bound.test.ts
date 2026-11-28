@@ -16,7 +16,8 @@ import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.
 import { hitTestSemantic } from '../semantic-point-queries.ts';
 import { linesOf, type LineRecord } from '../semantic-records.ts';
 import { measureTabSegmentOnLine, type Piece } from '../paragraph-piece-metrics.ts';
-import { tabWordBreaksFor } from '../paragraph-tab-flow.ts';
+import { tabDestinationForFlow, tabWordBreaksFor } from '../paragraph-tab-flow.ts';
+import { EMPTY_TAB_STOPS } from '../paragraph-tabs.ts';
 import { DEFAULT_RUN_STYLE } from '../run-style.ts';
 import { elevenPointDefaults } from './fixtures/eleven-point-defaults.ts';
 
@@ -177,6 +178,14 @@ describe('text at a right or decimal stop', () => {
     }
   });
 
+  test('the spaces after the words that stay need no room before the edge', () => {
+    // After "a", 394pt remain. Eleven words (390pt) fit; the space after them does not, and it
+    // hangs at the line end. Centered on 300pt they would end at 501pt, so they end at 400pt.
+    const lines = layout(run('a') + tab + run(words(12)), stops(['center', 300]));
+    expect(texts(lines)).toEqual([`a\t${words(11)} `, 'wwwww']);
+    expect(aligned(lines[0]!)).toMatchObject({ tab: 4, left: 10, right: 400 });
+  });
+
   test('a tab before spaces and a word that does not fit keeps no width', () => {
     // No visible text stays after the tab, so the stop has nothing to align on this line.
     const lines = layout(run('ab') + tab + run(`    ${'w'.repeat(70)}`), stops(['right', 400]));
@@ -251,6 +260,48 @@ describe('the bound of the aligned text', () => {
     expect(aligned(lines[0]!)).toMatchObject({ left: 396, right: 1110 });
   });
 
+  test('a tab that opens the next line from text past the right indent starts its text at the line start', () => {
+    // "word" ends on the 380pt stop, past the 350pt indent edge. The next tab opens the next
+    // line. There it has no width, and its text wraps at the indent edge: nine words (318pt).
+    for (const alignment of ['right', 'center']) {
+      const lines = layout(
+        run('ab') + tab + run('word') + tab + run(words(15)),
+        stops([alignment, 380]) + indent
+      );
+      expect(texts(lines)).toEqual(['ab\tword', `\t${words(9)} `, words(6)]);
+      expect(aligned(lines[1]!)).toMatchObject({ tab: 0, left: 0, right: 318 });
+    }
+  });
+
+  test('a tab that opens the next line after text at a stop on the margin reaches that stop', () => {
+    // A contents line: the title ends on the 400pt right stop, past the 350pt indent edge. The
+    // page number opens the next line and reaches the same stop there.
+    const stop = '<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="8000"/></w:tabs>' + indent;
+    const lines = layout(run('ab') + tab + run('wwwww wwwww') + tab + run('12'), stop);
+    expect(texts(lines)).toEqual(['ab\twwwww wwwww', '\t12']);
+    expect(aligned(lines[1]!)).toMatchObject({ tab: 388, left: 388, right: 400 });
+  });
+
+  test('a tab that opens the next line after text at a left stop past the indent reaches that stop', () => {
+    const lines = layout(
+      run('ab') + tab + run('wwww') + tab + run('12'),
+      stops(['left', 360]) + indent
+    );
+    expect(texts(lines)).toEqual(['ab\twwww', '\t12']);
+    expect(aligned(lines[1]!)).toMatchObject({ tab: 360, left: 360, right: 372 });
+  });
+
+  test('a tab that opens the next line from text that ends at the margin reaches its stop there', () => {
+    // Without a right indent, "word" ends at the 400pt margin, not past it. On the next line the
+    // tab reaches the 400pt stop, and its text ends at the margin.
+    const lines = layout(
+      run('ab') + tab + run('word') + tab + run(words(15)),
+      stops(['right', 400])
+    );
+    expect(texts(lines)[1]).toBe(`\t${words(11)} `);
+    expect(aligned(lines[1]!)).toMatchObject({ tab: 10, left: 10, right: 400 });
+  });
+
   test('after text past the right indent, a later stop past the margin ends its text at the margin', () => {
     // "aa" centered on the 360pt stop ends at 366pt, past the 350pt indent edge. The 450pt
     // right stop reaches the 400pt margin, and the text after it ends there.
@@ -292,6 +343,30 @@ describe('the bound of the aligned text', () => {
       expect(texts(lines)).toEqual([`ab\t${words(10)} `, 'wwwww']);
       expect(aligned(lines[0]!)).toMatchObject({ left: 46, right: 400 });
     }
+  });
+
+  test('a positional tab behind the pen centers the text without its end spaces at the next stop', () => {
+    // The left positional tab at 0pt is behind the pen, so it reaches the 200pt center stop and
+    // takes the plain advance. The stop centers the 30pt word; its three spaces follow it.
+    const ptab = '<w:r><w:ptab w:relativeTo="margin" w:alignment="left" w:leader="none"/></w:r>';
+    const lines = layout(run('a') + ptab + run('wwwww   '), stops(['center', 200]));
+    expect(aligned(lines[0]!)).toMatchObject({ tab: 179, left: 185, right: 215 });
+  });
+
+  test('a positional tab keeps the further bound of an earlier tab on the line', () => {
+    // An earlier tab let the text run to 1000pt. A right positional tab at the 400pt margin
+    // bounds only its own text: the line keeps the further point.
+    const flow = tabDestinationForFlow(
+      EMPTY_TAB_STOPS,
+      360,
+      350,
+      400,
+      360,
+      350,
+      { positionPt: 400, alignment: 'right' },
+      { segmentRight: 1000 }
+    );
+    expect(flow).toMatchObject({ positionPt: 400, bound: 400, segmentRight: 1000 });
   });
 
   test('a table cell bounds the text at its content edge', () => {
