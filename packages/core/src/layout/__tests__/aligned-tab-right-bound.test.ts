@@ -15,9 +15,13 @@ import { caretAt, selectionRects } from '../semantic-interaction.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import { hitTestSemantic } from '../semantic-point-queries.ts';
 import { linesOf, type LineRecord } from '../semantic-records.ts';
+import { measureTabSegmentOnLine, type Piece } from '../paragraph-piece-metrics.ts';
+import { tabWordBreaksFor } from '../paragraph-tab-flow.ts';
+import { DEFAULT_RUN_STYLE } from '../run-style.ts';
 import { elevenPointDefaults } from './fixtures/eleven-point-defaults.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 const measurer = createFixedMeasurer(6, 12);
 const run = (text: string, rPr = '') =>
   `<w:r><w:rPr>${rPr}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
@@ -30,7 +34,8 @@ const paragraph = (content: string, pPr = '') => `<w:p><w:pPr>${pPr}</w:pPr>${co
 
 /** A body 400pt wide, 6pt per character; default stops every 36pt. */
 function layoutBody(body: string, compatibilityMode = 15) {
-  const read = readOoxmlPart(`<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`, {
+  const xml = `<w:document xmlns:w="${W}" xmlns:m="${M}"><w:body>${body}</w:body></w:document>`;
+  const read = readOoxmlPart(xml, {
     name: '/word/document.xml',
     contentType: 'app/xml',
   });
@@ -58,6 +63,11 @@ function aligned(line: LineRecord) {
 }
 const texts = (lines: readonly LineRecord[]) =>
   lines.map((line) => line.spans.map((span) => span.text).join(''));
+const tabWidth = (line: LineRecord) => line.spans.find((span) => span.text === '\t')!.box.width;
+const rtl = (text: string) => run(text, '<w:rtl/><w:szCs w:val="22"/>');
+/** `count` right-to-left words of five letters, 30pt each with 6pt spaces. */
+const rtlWords = (count: number) => Array.from({ length: count }, () => 'אבגדה').join(' ');
+const rtlTab = '<w:r><w:rPr><w:rtl/></w:rPr><w:tab/></w:r>';
 
 /** One table of one cell, 300pt wide, without cell margins. */
 const table = (content: string) =>
@@ -229,6 +239,33 @@ describe('the bound of the aligned text', () => {
     expect(layout(run('ab') + tab + run('word') + tab + run('more'), stop).length).toBe(2);
   });
 
+  test('a legacy mode keeps the text after a later tab on one line past the margin', () => {
+    // The tab after the word reaches the 396pt default stop. Twenty words (714pt) follow it on
+    // the same line and end at 1110pt: the line has no bound, so nothing wraps.
+    const lines = layout(
+      run('ab') + tab + run('word') + tab + run(words(20)),
+      stops(['right', 380]) + indent,
+      14
+    );
+    expect(lines).toHaveLength(1);
+    expect(aligned(lines[0]!)).toMatchObject({ left: 396, right: 1110 });
+  });
+
+  test('after text past the right indent, a later stop past the margin ends its text at the margin', () => {
+    // "aa" centered on the 360pt stop ends at 366pt, past the 350pt indent edge. The 450pt
+    // right stop reaches the 400pt margin, and the text after it ends there.
+    const stop = stops(['center', 360], ['right', 450]) + indent;
+    const lines = layout(tab + run('aa') + tab + run('bbbb'), stop);
+    expect(lines).toHaveLength(1);
+    expect(aligned(lines[0]!)).toMatchObject({ left: 376, right: 400 });
+    // When "aa" ends before the indent edge, a word that does not fit before the edge opens the
+    // next line with its tab, and the tab reaches the center stop there.
+    const before = stops(['center', 330], ['right', 450]) + indent;
+    const wraps = layout(tab + run('aa') + tab + run('bbbbbb'), before);
+    expect(texts(wraps)).toEqual(['\taa', '\tbbbbbb']);
+    expect(aligned(wraps[1]!)).toMatchObject({ left: 312, right: 348 });
+  });
+
   test('a legacy mode keeps later tabs on the line after a left stop past the margin', () => {
     // The 450pt stop is past the 400pt margin. The next tabs reach the 504pt and 540pt
     // default stops. In mode 15 the stop reaches the margin, and the word wraps.
@@ -305,25 +342,45 @@ describe('the bound of the aligned text', () => {
   });
 
   test('a right-to-left paragraph applies the rule from its leading edge', () => {
-    const rtl = (text: string) => run(text, '<w:rtl/><w:szCs w:val="22"/>');
-    const rtlWords = (count: number) => Array.from({ length: count }, () => 'אבגדה').join(' ');
-    const lines = layout(
-      '<w:r><w:rPr><w:rtl/></w:rPr><w:tab/></w:r>' + rtl(rtlWords(7)),
-      `<w:bidi/>${stops(['center', 300])}`
-    );
+    const lines = layout(rtlTab + rtl(rtlWords(7)), `<w:bidi/>${stops(['center', 300])}`);
     expect(lines).toHaveLength(1);
     const text = lines[0]!.spans.filter((span) => span.text.trim() !== '');
     // Stops count from the right edge: 246pt centered there would start 23pt left of the box.
     expect(Math.min(...text.map((span) => span.box.x))).toBeCloseTo(0, 4);
     expect(Math.max(...text.map((span) => span.box.x + span.box.width))).toBeCloseTo(246, 4);
     // Twelve words wrap: the eleven that stay (390pt) end at the trailing (left) edge.
-    const wrapped = layout(
-      '<w:r><w:rPr><w:rtl/></w:rPr><w:tab/></w:r>' + rtl(rtlWords(12)),
-      `<w:bidi/>${stops(['center', 300])}`
-    );
+    const wrapped = layout(rtlTab + rtl(rtlWords(12)), `<w:bidi/>${stops(['center', 300])}`);
     expect(wrapped).toHaveLength(2);
     const kept = wrapped[0]!.spans.filter((span) => span.text.trim() !== '');
     expect(Math.min(...kept.map((span) => span.box.x))).toBeCloseTo(0, 4);
+  });
+
+  test('a right-to-left paragraph bounds its text at the trailing indent, not the margin', () => {
+    // The 50pt indent on the trailing (left) side puts the bound 350pt from the leading edge.
+    // Nine of twelve words (318pt) stay and end at the indent: the tab is 32pt wide. With the
+    // margin as the bound, eleven words would stay and the tab would be 10pt wide.
+    const lines = layout(
+      rtlTab + rtl(rtlWords(12)),
+      `<w:bidi/>${stops(['center', 300])}<w:ind w:right="1000"/>`
+    );
+    expect(lines).toHaveLength(2);
+    expect(tabWidth(lines[0]!)).toBe(32);
+    const kept = lines[0]!.spans.filter((span) => span.text.trim() !== '');
+    expect(kept).toHaveLength(9);
+    expect(Math.min(...kept.map((span) => span.box.x))).toBeCloseTo(50, 4);
+  });
+
+  test('a positional tab in a right-to-left paragraph keeps the plain advance', () => {
+    // Twelve words do not fit after a positional center or right tab. The tab takes the width
+    // that the whole text gives it, which is none, and no bound applies.
+    for (const alignment of ['center', 'right']) {
+      const ptab =
+        '<w:r><w:rPr><w:rtl/></w:rPr>' +
+        `<w:ptab w:relativeTo="margin" w:alignment="${alignment}" w:leader="none"/></w:r>`;
+      const lines = layout(rtl('אב') + ptab + rtl(rtlWords(12)), '<w:bidi/>');
+      expect(lines).toHaveLength(2);
+      expect(tabWidth(lines[0]!)).toBe(0);
+    }
   });
 });
 
@@ -337,10 +394,40 @@ describe('optional hyphens and right-to-left text', () => {
     expect(lines[0]!.spans[0]!.box.width).toBe(66);
   });
 
+  test('text with an equation that is too long for the line aligns as a whole', () => {
+    // An equation (`m:oMath`) is not measured as a word that stays on the line. The tab width
+    // comes from the whole text, 438pt wide, centered on the 300pt stop.
+    const math = '<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>';
+    const lines = layout(
+      tab + run(`${words(6)} `) + math + run(` ${words(6)}`),
+      stops(['center', 300])
+    );
+    expect(lines).toHaveLength(2);
+    expect(tabWidth(lines[0]!)).toBe(81);
+  });
+
+  test('an equation or a placeholder in the text leaves the words that stay unmeasured', () => {
+    const piece = (text: string, start: number, extra: Partial<Piece> = {}): Piece => ({
+      text,
+      start,
+      end: start + text.length,
+      props: [],
+      style: DEFAULT_RUN_STYLE,
+      ...extra,
+    });
+    const head = piece(`\t${words(2)} `, 0);
+    const tail = piece(` ${words(2)}`, head.end + 1);
+    const placeholder = { element: {} as never, display: 'inline' as const, width: 12, height: 12 };
+    const onLine = (pieces: readonly Piece[]) =>
+      measureTabSegmentOnLine(pieces, 0, 1, measurer, tabWordBreaksFor(null), 1000);
+    expect(onLine([head, tail])).not.toBeNull();
+    expect(
+      onLine([head, piece('\uFFFC', head.end, { unsupported: placeholder }), tail])
+    ).toBeNull();
+    expect(onLine([head, piece('x', head.end, { equation: {} as never }), tail])).toBeNull();
+  });
+
   test('a right stop in a right-to-left paragraph ends its text at the stop', () => {
-    const rtl = (text: string) => run(text, '<w:rtl/><w:szCs w:val="22"/>');
-    const rtlWords = (count: number) => Array.from({ length: count }, () => 'אבגדה').join(' ');
-    const rtlTab = '<w:r><w:rPr><w:rtl/></w:rPr><w:tab/></w:r>';
     const extent = (line: LineRecord) => {
       const text = line.spans.filter((span) => span.text.trim() !== '');
       return [
@@ -360,10 +447,8 @@ describe('optional hyphens and right-to-left text', () => {
   });
 
   test('a decimal stop in a right-to-left paragraph aligns text that wraps as a whole', () => {
-    const rtl = (text: string) => run(text, '<w:rtl/><w:szCs w:val="22"/>');
-    const rtlWords = (count: number) => Array.from({ length: count }, () => 'אבגדה').join(' ');
     const lines = layout(
-      '<w:r><w:rPr><w:rtl/></w:rPr><w:tab/></w:r>' + rtl(`אב. ${rtlWords(12)}`),
+      rtlTab + rtl(`אב. ${rtlWords(12)}`),
       `<w:bidi/>${stops(['decimal', 300])}`
     );
     expect(lines.length).toBeGreaterThan(1);
