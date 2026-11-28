@@ -217,6 +217,48 @@ describe('a right-aligned PAGE frame over the footer text', () => {
   });
 });
 
+test('a page number in letters or between dashes takes the same place as one in digits', () => {
+  const digits = paragraphs(lay(body));
+  // What a section stores for `lowerRoman`, `upperLetter` and `numberInDash` numbering.
+  for (const cached of ['iv', 'D', '- 4 -']) {
+    const story = lay(body.replace('<w:t>1</w:t>', `<w:t>${cached}</w:t>`));
+    const { framed, anchor } = paragraphs(story);
+    expect(inkRight(framed)).toBeCloseTo(WIDTH, 6);
+    expect(framed.box.y).toBe(digits.framed.box.y);
+    expect(framed.box.width).toBeCloseTo(digits.framed.box.width * cached.length, 6);
+    expect(anchor.box).toEqual(digits.anchor.box);
+    expect(story.flowHeight).toBe(lay(body).flowHeight);
+  }
+});
+
+test('a roman number beside text that nearly reaches it keeps one footer height on every page', () => {
+  // The text ends two characters short of the number `i`. Page 8 shows `viii`.
+  const near = `<w:p><w:pPr><w:pStyle w:val="Footer"/></w:pPr><w:r><w:t>${'x'.repeat(88)}</w:t></w:r></w:p>`;
+  const story = lay(framedParagraph.replace('<w:t>1</w:t>', '<w:t>i</w:t>') + near);
+  const heights = [1, 2, 3, 8, 18, 38, 88].map(
+    (pageNumber) =>
+      story.withPageContext({
+        pageNumber,
+        pageCount: 200,
+        sectionPageCount: 200,
+        format: 'lowerRoman',
+      }).flowHeight
+  );
+  expect(new Set(heights).size).toBe(1);
+  expect(heights[0]).toBe(story.flowHeight);
+  const eighth = story.withPageContext({
+    pageNumber: 8,
+    pageCount: 200,
+    sectionPageCount: 200,
+    format: 'lowerRoman',
+  });
+  expect(
+    paragraphs(eighth)
+      .framed.lines[0]!.spans.map((span) => span.text)
+      .join('')
+  ).toBe('viii');
+});
+
 describe('structures that keep the ordinary flow', () => {
   const inFlow = (content: string, root = 'ftr') => {
     const story = lay(content, cascade(), root);
@@ -245,6 +287,10 @@ describe('structures that keep the ordinary flow', () => {
     ['a frame distance', body.replace('w:y="1"', 'w:y="1" w:hSpace="180"')],
     ['NUMPAGES', body.replace(' PAGE ', ' NUMPAGES ')],
     ['text in the frame', body.replace('<w:t>1</w:t>', '<w:t>Page 1</w:t>')],
+    // This lane tests the text beside the number again on each page, so it takes a decimal
+    // number only. The story frame lane decides once and takes the other forms.
+    ['a roman number', body.replace('<w:t>1</w:t>', '<w:t>iv</w:t>')],
+    ['a number between dashes', body.replace('<w:t>1</w:t>', '<w:t>- 4 -</w:t>')],
     ['frame alignment', body.replace(frame, frame + '<w:jc w:val="right"/>')],
     [
       'direct spacing',

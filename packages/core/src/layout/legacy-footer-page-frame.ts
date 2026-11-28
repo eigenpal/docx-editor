@@ -127,7 +127,11 @@ function framePair(
   )
     return null;
   const y = attr(frame, 'y') ?? '0';
-  if (!['0', '1'].includes(y) || readLegacyPageField(first) !== '') return null;
+  // Over a decorated anchor the number shares the band with the dots, and this lane keeps no
+  // room for a longer number. So there it takes a decimal result only, which grows slowly;
+  // over an empty anchor nothing can meet the number in any form.
+  const field = readLegacyPageField(first, { decimalResult: decoration !== '' });
+  if (!['0', '1'].includes(y) || field !== '') return null;
   return { first: first.id, empty: empty.id, y: Number(y) / 20, decoration };
 }
 

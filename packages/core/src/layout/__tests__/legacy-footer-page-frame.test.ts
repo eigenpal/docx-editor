@@ -102,9 +102,6 @@ function expectPlacedBeside(content: string): void {
 test('leaves other frame structures in ordinary flow', () => {
   const samples = [
     body.replace('w:y="1"', 'w:y="1" w:w="200"'),
-    body.replace(' PAGE ', ' NUMPAGES '),
-    body.replace(' PAGE ', ' PAGEREF anchor '),
-    body.replace('<w:t>1</w:t>', '<w:t>Page 1</w:t>'),
     body.replace(frame, frame + '<w:spacing w:after="200"/>'),
     body.replace(frame, frame + frame),
     body.replace('w:xAlign="center"', 'xAlign="center"'),
@@ -114,6 +111,10 @@ test('leaves other frame structures in ordinary flow', () => {
     const story = layoutHeaderFooterStory(partOf(content), 400, measurer, 'test');
     expect(story.fragments[1]!.box.y).toBeGreaterThan(0);
   }
+  // Another field in the frame is one line of inline content as well: the frame sizes itself
+  // to that line and takes the general story frame lane.
+  expectPlacedBeside(body.replace(' PAGE ', ' NUMPAGES '));
+  expectPlacedBeside(body.replace(' PAGE ', ' PAGEREF anchor '));
   // A number that stays clear of the anchor's text takes the general story frame lane, even
   // when `w:y` moves it below the anchor's band.
   expectPlacedBeside(body.replace('w:xAlign="center"', 'w:xAlign="left"'));
@@ -150,6 +151,28 @@ test('centers PAGE over a middle-dot anchor without moving or merging its text',
     expect(projected.flowHeight).toBeCloseTo(second.box.height, 3);
   }
   expect(serializeOoxmlPart(part)).toBe(before);
+});
+
+test('a number in letters keeps its own line over a middle-dot anchor', () => {
+  // The dots share the band with the number, and the lane keeps no room for `viii`.
+  const decorated = body
+    .replace(
+      '</w:pPr></w:p>',
+      '<w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">·   ·</w:t></w:r></w:p>'
+    )
+    .replace('<w:t>1</w:t>', '<w:t>i</w:t>');
+  const story = layoutHeaderFooterStory(partOf(decorated), 400, measurer, 'decorated-roman');
+  expect(story.fragments[1]!.box.y).toBeGreaterThan(0);
+  for (const pageNumber of [1, 8, 88]) {
+    const projected = story.withPageContext({
+      pageNumber,
+      pageCount: 200,
+      sectionPageCount: 200,
+      format: 'lowerRoman',
+    });
+    expect(projected.fragments[1]!.box.y).toBeGreaterThan(0);
+    expect(projected.flowHeight).toBe(story.flowHeight);
+  }
 });
 
 test('does not overlay meaningful, left-aligned or field-bearing anchor content', () => {
@@ -203,17 +226,48 @@ test('an instruction split across instrText runs still takes the frame lane', ()
   expect(second.box.y).toBe(0);
 });
 
-test('switches the page-field projection does not evaluate stay in ordinary flow', () => {
-  // The lane must never claim a field whose value the page context will not refresh; the
-  // cached text would then repeat on every page.
+test('a page field with a switch the projection does not evaluate still leaves the flow', () => {
+  // The frame is placed by its geometry, not by what its line says. The line keeps the result
+  // the file stores, as it does in ordinary flow, and the general story frame lane sizes the
+  // frame to it.
   for (const instruction of ['PAGE \\* Ordinal \\* MERGEFORMAT', ' PAGE \\* CardText ']) {
+    expectPlacedBeside(
+      body.replace(' PAGE ', instruction).replace('<w:t>1</w:t>', '<w:t>1st</w:t>')
+    );
+  }
+});
+
+test('a cached result too long for a page number keeps the ordinary flow on every page', () => {
+  // 120 letters lay out as two lines without a page context. The frame lanes leave such a
+  // paragraph alone in every layout, so a page context does not move it into a frame.
+  const long = body.replace('<w:t>1</w:t>', `<w:t>${'y'.repeat(120)}</w:t>`);
+  const story = layoutHeaderFooterStory(partOf(long), 400, measurer, 'long');
+  expect(story.fragments[1]!.box.y).toBeGreaterThan(0);
+  const projected = story.withPageContext({ pageNumber: 3, pageCount: 9, sectionPageCount: 9 });
+  expect(projected.fragments[1]!.box.y).toBeGreaterThan(0);
+  expect(projected.fragments.some((block) => block.kind === 'paragraph' && block.outOfFlow)).toBe(
+    false
+  );
+});
+
+test('a page number in letters or between dashes is centered like one in digits', () => {
+  const digits = layoutHeaderFooterStory(partOf(), 400, measurer, 'digits');
+  // What a section stores for `lowerRoman`, `upperLetter` and `numberInDash` numbering.
+  for (const cached of ['iv', 'D', '- 4 -', 'Page 1']) {
     const story = layoutHeaderFooterStory(
-      partOf(body.replace(' PAGE ', instruction)),
+      partOf(body.replace('<w:t>1</w:t>', `<w:t>${cached}</w:t>`)),
       400,
       measurer,
-      'unevaluated'
+      'formats'
     );
-    expect(story.fragments[1]!.box.y).toBeGreaterThan(0);
+    const [first, second] = story.fragments;
+    if (first?.kind !== 'paragraph' || second?.kind !== 'paragraph')
+      throw new Error('paragraphs required');
+    expect(first.box.x + first.box.width / 2).toBeCloseTo(200, 4);
+    expect(first.box.width).toBeCloseTo(digits.fragments[0]!.box.width * cached.length, 4);
+    expect(first.box.y).toBe(digits.fragments[0]!.box.y);
+    expect(second.box).toEqual(digits.fragments[1]!.box);
+    expect(story.flowHeight).toBe(digits.flowHeight);
   }
 });
 

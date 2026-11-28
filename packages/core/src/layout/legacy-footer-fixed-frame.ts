@@ -135,13 +135,16 @@ export function positionFixedFooterPageFrame<
     elements(anchorProps).some((p) => !['pStyle', 'jc', 'ind', 'rPr'].some((name) => isW(p, name)))
   )
     return flow;
+  // The fit in the fixed width is tested again on each page, so the result is decimal only.
   const decoration = readLegacyPageField(paragraphs[0]!, {
     leadingTab: true,
     allowDecoration: true,
+    decimalResult: true,
   });
   if (
     decoration === undefined ||
-    (readLegacyPageField(paragraphs[1]!, { allowDecoration: true }) === undefined &&
+    (readLegacyPageField(paragraphs[1]!, { allowDecoration: true, decimalResult: true }) ===
+      undefined &&
       !emptyAnchor(paragraphs[1]!, anchor))
   )
     return flow;
@@ -232,7 +235,7 @@ function positionPageXFooterFrame<T extends { blocks: BlockFragmentRecord[]; bot
     !['left', 'center', 'right'].includes(first.alignment) ||
     !emptyAnchor(paragraphs[1]!, anchor) ||
     !supportedProperties(anchor, false) ||
-    readLegacyPageField(paragraphs[0]!) !== ''
+    readLegacyPageField(paragraphs[0]!, { decimalResult: true }) !== ''
   )
     return flow;
   const frameProperties = first.props.filter((p) => p.localName === 'framePr');

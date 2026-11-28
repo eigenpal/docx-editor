@@ -6,7 +6,9 @@
 // its flow, so the frame never changes the height the header or footer reserves. A frame that
 // does not wrap text (`w:wrap="none"`) may also size itself to its one line, align with
 // `w:xAlign`, and hold fields, which is how page numbers sit beside a footer's text. A frame
-// that wraps text around itself may do the same when it holds one page number.
+// that wraps text around itself may do the same when it holds one line of inline content and
+// stays clear of the story's own content. The form of that line does not matter: `7`, `vii`,
+// `- 7 -` (`w:pgNumType/@w:fmt`, §17.6.12) and `Page 7 of 9` are sized and aligned alike.
 //
 // ECMA-376 Part 1 §17.3.1.11 (`framePr`): "Text frames are paragraphs of text in a document
 // which are positioned in a separate region or frame in the document". For `y`: "This absolute
@@ -18,7 +20,6 @@
 import {
   WML_NAMESPACE_URI as W,
   type OoxmlElement,
-  type OoxmlGenericElementNode,
   type OoxmlNode,
 } from '../store/package/ooxml-tree.ts';
 import {
@@ -29,11 +30,18 @@ import {
 } from './paragraph-frame.ts';
 import { meetsOrdinaryContent } from './header-positioned-frames.ts';
 import { shrinkSingleLineFrame } from './paragraph-frame-flow.ts';
-import { readLegacyPageField } from './legacy-footer-page-field.ts';
+import { characterStyleFields } from './field-character-style.ts';
+import {
+  countFrameFields,
+  pageFieldGrowth,
+  type FrameFieldCount,
+} from './frame-page-field-growth.ts';
 import type { BlockFragmentRecord, ParagraphFragmentRecord } from './semantic-records.ts';
 
 const MAX_NODES = 4096;
 const MAX_GROUPS = 16;
+/** An admitted self-sized line lays out in this many story widths before it may wrap. */
+const ADMITTED_LINE_WIDTHS = 8;
 /** Elements a frame paragraph in this lane may not hold. */
 const REFUSED = new Set([
   'drawing',
@@ -46,7 +54,7 @@ const REFUSED = new Set([
   'pageBreakBefore',
   'framePr',
 ]);
-/** Fields a wrapping frame holds only as one page number; a frame that wraps nothing may hold any. */
+/** Fields a wrapping frame of fixed width may not hold; a frame that sizes itself may hold any. */
 const FIELDS = new Set(['fldChar', 'fldSimple', 'instrText']);
 
 type Flow = { readonly blocks: BlockFragmentRecord[]; readonly bottom: number };
@@ -57,8 +65,8 @@ interface FrameGroup {
   readonly frame: ParagraphFrame;
   readonly paragraphs: readonly OoxmlElement[];
   readonly anchorId: string;
-  /** For a page number that wraps text: the text beside the number, in source order. */
-  readonly decoration?: string;
+  /** For a self-sized frame that wraps text: the fields its line holds. */
+  readonly fields?: FrameFieldCount;
 }
 
 function directFrame(paragraph: OoxmlElement): ParagraphFrame | null | undefined {
@@ -80,8 +88,8 @@ function directFrame(paragraph: OoxmlElement): ParagraphFrame | null | undefined
   return readParagraphFrame([{ localName: 'framePr', attributes }]);
 }
 
-/** Direct paragraph properties a self-sized page number beside the text may carry. */
-const PAGE_NUMBER_PROPERTIES = new Set(['pStyle', 'framePr', 'jc', 'tabs', 'rPr']);
+/** Direct paragraph properties a self-sized frame beside the text may carry. */
+const SELF_SIZED_PROPERTIES = new Set(['pStyle', 'framePr', 'jc', 'tabs', 'rPr']);
 
 /** Whether the paragraph's direct properties leave its frame's geometry to the frame itself. */
 function plainFrameProperties(paragraph: OoxmlElement): boolean {
@@ -90,7 +98,7 @@ function plainFrameProperties(paragraph: OoxmlElement): boolean {
   return properties.children.every(
     (child) =>
       child.namespaceUri === W &&
-      (PAGE_NUMBER_PROPERTIES.has(child.localName) ||
+      (SELF_SIZED_PROPERTIES.has(child.localName) ||
         // A right indent only trims the self-sized frame's far edge.
         (child.localName === 'ind' &&
           child.attributes.every((item) => item.localName === 'right' || item.localName === 'end')))
@@ -116,67 +124,17 @@ function holdsFloatingContent(blocks: readonly OoxmlElement[]): boolean {
   return false;
 }
 
-/** Revision and bookmark markup a page-number paragraph reads through. */
-const READ_THROUGH = new Set(['ins', 'moveTo']);
-const SKIPPED = new Set(['del', 'moveFrom', 'bookmarkStart', 'bookmarkEnd', 'proofErr']);
-
 /**
- * The paragraph as its visible runs, with inserted runs unwrapped and deletions, bookmarks and
- * proofing marks left out, so a tracked edit does not change whether it holds a page number.
+ * The box a self-sized frame may need on any page, with its distance from the text: it grows
+ * away from its alignment edge by the room its page fields may take on a later page.
  */
-function visibleRuns(paragraph: OoxmlElement): OoxmlGenericElementNode {
-  const children: OoxmlNode[] = [];
-  for (const child of paragraph.children) {
-    if (child.kind === 'textValue' || child.namespaceUri !== W) children.push(child);
-    else if (SKIPPED.has(child.localName)) continue;
-    else if (READ_THROUGH.has(child.localName))
-      for (const inner of child.children) {
-        if (inner.kind === 'textValue' || !SKIPPED.has(inner.localName)) children.push(inner);
-      }
-    else children.push(child);
-  }
-  const { id, namespaceUri, localName, namespaceBindings, attributes } = paragraph;
-  return { id, kind: 'generic', namespaceUri, localName, namespaceBindings, attributes, children };
-}
-
-function digitCount(text: string): number {
-  let count = 0;
-  for (const character of text) if (character >= '0' && character <= '9') count += 1;
-  return count;
-}
-
-/** Room for a page number of this many digits, so a longer one on a later page still fits. */
-const PAGE_NUMBER_DIGITS = 5;
-
-/**
- * The box a self-sized page number may need on any page, with its distance from the text: it
- * grows away from its alignment edge until it holds {@link PAGE_NUMBER_DIGITS} characters.
- */
-function pageNumberReach(
+function selfSizedReach(
   box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
   fragment: ParagraphFragmentRecord,
   frame: ParagraphFrame,
-  decoration: string
+  fields: FrameFieldCount
 ): { readonly x: number; readonly y: number; readonly width: number; readonly height: number } {
-  const line = fragment.lines[0];
-  const text = line ? line.spans.map((span) => span.text).join('') : '';
-  // Text beside the number keeps its width; only the number's own digits grow.
-  const digits = Math.max(0, digitCount(text) - digitCount(decoration));
-  // One digit's width comes from the spans that hold only digits, the number's result.
-  let digitWidth = 0;
-  let digitCharacters = 0;
-  for (const span of line?.spans ?? []) {
-    if (!span.text || digitCount(span.text) !== span.text.length) continue;
-    digitWidth += span.box.width;
-    digitCharacters += span.text.length;
-  }
-  const perDigit =
-    digitCharacters > 0
-      ? digitWidth / digitCharacters
-      : text.length > 0
-        ? box.width / text.length
-        : (line?.box.height ?? 0) / 2;
-  const extra = Math.max(0, PAGE_NUMBER_DIGITS - digits) * perDigit;
+  const extra = pageFieldGrowth(fragment.lines[0], fields);
   const shift = frame.xAlign === 'right' ? extra : frame.xAlign === 'center' ? extra / 2 : 0;
   return {
     x: box.x - shift - frame.hSpace,
@@ -215,7 +173,7 @@ function plainContent(paragraph: OoxmlElement, fields: boolean): boolean {
 /** Groups of adjacent frame paragraphs with equal properties, each with its anchor paragraph. */
 function textFrameGroups(blocks: readonly OoxmlElement[]): readonly FrameGroup[] | null {
   let floating: boolean | undefined;
-  type Open = { frame: ParagraphFrame; paragraphs: OoxmlElement[]; decoration?: string };
+  type Open = { frame: ParagraphFrame; paragraphs: OoxmlElement[]; fields?: FrameFieldCount };
   const groups: Open[] = [];
   const anchored: FrameGroup[] = [];
   let open: Open | undefined;
@@ -228,19 +186,23 @@ function textFrameGroups(blocks: readonly OoxmlElement[]): readonly FrameGroup[]
       continue;
     }
     if (!frame || frame.verticalAnchor !== 'text' || frame.dropCap !== undefined) return null;
-    // A wrapping frame needs fixed geometry and plain text, unless it sizes itself to one page
-    // number; one that wraps nothing may size itself, align, and hold fields. The lane places
+    // A wrapping frame needs fixed geometry and plain text, unless it sizes itself to its one
+    // line; one that wraps nothing may size itself, align, and hold fields. The lane places
     // every page alike, so it never takes inside or outside alignment, which follows odd and
     // even pages.
     const free = frame.wrap === 'none';
-    const decoration =
+    // `w:framePr` without `w:w` (CT_FramePr, ECMA-376 Part 1 §17.3.1.11): the frame is as wide
+    // as its content, whatever that inline content is. A page number in any `w:fmt`
+    // (ST_NumberFormat, §17.18.59), several fields, or text alone all measure the same way.
+    // A STYLEREF result (§17.16.5.59) follows the headings of each page, and nothing bounds its
+    // length, so no room decided once can hold it: that frame keeps the ordinary flow.
+    const selfSized =
       frame.autoWidth &&
       (frame.wrap === 'around' || frame.wrap === 'auto') &&
-      plainFrameProperties(block)
-        ? readLegacyPageField(visibleRuns(block), { allowDecoration: 'text' })
-        : undefined;
-    const pageNumber = decoration !== undefined && !(floating ??= holdsFloatingContent(blocks));
-    const sized = free || pageNumber;
+      plainFrameProperties(block) &&
+      characterStyleFields(block).length === 0 &&
+      !(floating ??= holdsFloatingContent(blocks));
+    const sized = free || selfSized;
     if (
       (!sized && (frame.autoWidth || frame.xAlign !== undefined)) ||
       frame.xAlign === 'inside' ||
@@ -250,7 +212,11 @@ function textFrameGroups(blocks: readonly OoxmlElement[]): readonly FrameGroup[]
       return null;
     if (open && open.frame.token === frame.token) open.paragraphs.push(block);
     else {
-      open = { frame, paragraphs: [block], ...(pageNumber ? { decoration } : {}) };
+      open = {
+        frame,
+        paragraphs: [block],
+        ...(selfSized ? { fields: countFrameFields(block) } : {}),
+      };
       groups.push(open);
       if (groups.length + anchored.length > MAX_GROUPS) return null;
     }
@@ -265,7 +231,8 @@ function textFrameGroups(blocks: readonly OoxmlElement[]): readonly FrameGroup[]
 function sizedFrame(
   group: FrameGroup,
   layoutFrame: (paragraphs: readonly OoxmlElement[], width: number) => Flow,
-  storyWidth: number
+  storyWidth: number,
+  admitted: boolean
 ): {
   readonly frame: ParagraphFrame;
   readonly fragments: readonly ParagraphFragmentRecord[];
@@ -273,19 +240,37 @@ function sizedFrame(
 } | null {
   const auto = group.frame.autoWidth;
   if (auto && group.paragraphs.length !== 1) return null;
-  const flow = layoutFrame(group.paragraphs, auto ? storyWidth : group.frame.width);
-  if (flow.blocks.length !== group.paragraphs.length) return null;
-  const fragments = flow.blocks.filter(
-    (block): block is ParagraphFragmentRecord => block.kind === 'paragraph'
-  );
-  if (fragments.length !== flow.blocks.length) return null;
-  if (!auto) return { frame: group.frame, fragments, contentHeight: flow.bottom };
-  const fitted = shrinkSingleLineFrame(fragments[0]!) ?? emptyFrame(fragments[0]!);
+  const laidOut = (width: number) => {
+    const flow = layoutFrame(group.paragraphs, width);
+    if (flow.blocks.length !== group.paragraphs.length) return null;
+    const fragments = flow.blocks.filter(
+      (block): block is ParagraphFragmentRecord => block.kind === 'paragraph'
+    );
+    return fragments.length === flow.blocks.length ? { fragments, bottom: flow.bottom } : null;
+  };
+  const flow = laidOut(auto ? storyWidth : group.frame.width);
+  if (!flow) return null;
+  if (!auto) return { frame: group.frame, fragments: flow.fragments, contentHeight: flow.bottom };
+  const fit = (candidate: typeof flow) =>
+    shrinkSingleLineFrame(candidate.fragments[0]!) ?? emptyFrame(candidate.fragments[0]!);
+  let sized = flow;
+  let fitted = fit(flow);
+  if (!fitted && admitted) {
+    // The story already placed this frame beside its text for every page. A page whose value
+    // makes the line longer than the story width must not send the frame back to the flow, or
+    // the story would change its height on that page only. The line stays one line, up to
+    // the bound on its width; past that bound the page falls back, as it did before.
+    const wide = laidOut(storyWidth * ADMITTED_LINE_WIDTHS);
+    if (wide) {
+      sized = wide;
+      fitted = fit(wide);
+    }
+  }
   if (!fitted) return null;
   return {
     frame: { ...group.frame, width: fitted.width },
     fragments: [fitted.fragment],
-    contentHeight: flow.bottom,
+    contentHeight: sized.bottom,
   };
 }
 
@@ -365,7 +350,7 @@ export function placeStoryTextFrames(
   for (const group of groups) {
     const anchor = ordinary.blocks.find((block) => key(block) === group.anchorId);
     if (!anchor) return null;
-    const sized = sizedFrame(group, layout.frame, width);
+    const sized = sizedFrame(group, layout.frame, width, overlapDecided);
     if (!sized) return null;
     const { frame, fragments, contentHeight } = sized;
     const height =
@@ -390,18 +375,19 @@ export function placeStoryTextFrames(
     // The frame's height comes from its own lines, and it may end below the story's text: a
     // page number in larger runs than its anchor, or a frame offset down by `w:y`. The story
     // still reserves only the height of its own flow.
-    const pageNumber = frame.autoWidth && frame.wrap !== 'none';
-    // A page number that would start past the sheet's edge could not be seen or reached, so its
-    // story keeps ordinary flow. One that only ends past the edge stays, clipped by the sheet.
-    if (!overlapDecided && pageNumber && pastSheetEdge(box, ordinary.bottom, geometry)) return null;
+    const selfSized = frame.autoWidth && frame.wrap !== 'none';
+    // A self-sized frame that would start past the sheet's edge could not be seen or reached,
+    // so its story keeps ordinary flow. One that only ends past the edge stays, clipped by the
+    // sheet.
+    if (!overlapDecided && selfSized && pastSheetEdge(box, ordinary.bottom, geometry)) return null;
     // A frame over the story's own paragraph text would wrap it; that stays in ordinary flow.
-    // A page number that wraps text keeps clear of it on every page, however long it grows,
-    // and of the story's tables too, which it would also wrap.
-    const content = pageNumber
+    // A self-sized frame that wraps text keeps clear of it on every page, however long its
+    // page numbers grow, and of the story's tables too, which it would also wrap.
+    const content = selfSized
       ? ordinary.blocks
       : ordinary.blocks.filter((block) => block.kind === 'paragraph');
-    const reach = pageNumber
-      ? pageNumberReach(box, fragments[0]!, frame, group.decoration ?? '')
+    const reach = selfSized
+      ? selfSizedReach(box, fragments[0]!, frame, group.fields ?? { page: 0, other: 0 })
       : box;
     if (!overlapDecided && meetsOrdinaryContent(reach, content)) return null;
     for (const fragment of fragments) {
