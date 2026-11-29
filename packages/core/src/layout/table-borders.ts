@@ -19,10 +19,11 @@ export type { TableCellDiagonalRecord } from './table-cell-diagonals.ts';
 import { effectiveBorderSide } from './table-border-cascade.ts';
 import { tableRowBorderExtents } from './table-row-border-extents.ts';
 import {
-  doubleBandCorner,
+  compoundBandCorner,
+  compoundStrokeCount,
   splitPublishedTableBands,
   tableBorderLine,
-  type DoubleBandCorner,
+  type CompoundBandCorner,
   type TableBorderLine,
 } from './table-border-lines.ts';
 import {
@@ -61,6 +62,11 @@ export type TableBorderSide =
   | { readonly state: 'none' }
   | {
       readonly state: 'edge';
+      /**
+       * The border category that sets the geometry and the conflict rank. Never `double`
+       * or `triple`: such an edge is `single`, as wide as its band, and names its style in
+       * `line`.
+       */
       readonly style: TableBorderStyle;
       /** Validated RRGGBB, or null for auto/missing (paint defaults to black). */
       readonly color: string | null;
@@ -100,6 +106,10 @@ export interface CellBorderBox {
 
 /** Final edge winner; absent means the side/interval is not drawn. */
 export interface ResolvedTableBorderEdge {
+  /**
+   * The border category. Never `double` or `triple`: such an edge is `single`, as wide as
+   * its band, and names its style in `line`.
+   */
   readonly style: TableBorderStyle;
   readonly color: string | null;
   /** Painted band in points. */
@@ -637,17 +647,19 @@ export function publishFromIntervals(
       cellH,
       centeredOn(side)
     );
-  // The corner the `double` band of `side` makes with a band that starts (`joinsAtStart`)
-  // or ends on it. `side` must reach that corner itself, at its own start (`sideAtStart`) or
-  // end.
-  const doubleCorner = (
+  // The corner the band of `side` makes with a band of the same `line` (`double` or
+  // `triple`) that starts (`joinsAtStart`) or ends on it. `side` must reach that corner
+  // itself, at its own start (`sideAtStart`) or end.
+  const compoundCorner = (
     side: TableBorderSideName,
+    line: TableBorderLine | undefined,
     sideAtStart: boolean,
     joinsAtStart: boolean
-  ): DoubleBandCorner | undefined => {
+  ): CompoundBandCorner | undefined => {
+    const strokeCount = compoundStrokeCount(line);
     const segments = segmentsOf[side];
     const segment = sideAtStart ? segments[0] : segments[segments.length - 1];
-    if (!segment || segment.edge.line !== 'double') return undefined;
+    if (!strokeCount || !segment || segment.edge.line !== line) return undefined;
     const horizontal = side === 'top' || side === 'bottom';
     const reaches = sideAtStart
       ? Math.abs(segment.startPt) < 1e-6
@@ -655,9 +667,10 @@ export function publishFromIntervals(
     if (!reaches) return undefined;
     const box = boxOf(side, segment);
     // `side` is horizontal when the band that meets it is vertical.
-    return doubleBandCorner(
+    return compoundBandCorner(
       horizontal ? box.y : box.x,
       horizontal ? box.height : box.width,
+      strokeCount,
       joinsAtStart,
       horizontal
     );
@@ -696,21 +709,20 @@ export function publishFromIntervals(
           cssStyle: cssStyleForEdge(edge.style),
           ...boxOf(side, segment),
         });
-        // A `double` band that reaches a corner of the cell joins the `double` band of the
-        // side it meets there: outer stroke to outer stroke, inner stroke to inner stroke.
-        const corners =
-          edge.line === 'double'
-            ? {
-                start:
-                  Math.abs(startPt) < 1e-6
-                    ? doubleCorner(horizontal ? 'left' : 'top', firstSide, true)
-                    : undefined,
-                end:
-                  Math.abs(endPt - extent) < 1e-6
-                    ? doubleCorner(horizontal ? 'right' : 'bottom', firstSide, false)
-                    : undefined,
-              }
-            : undefined;
+        // A `double` or `triple` band that reaches a corner of the cell joins the band of
+        // the same style of the side it meets there, stroke to matching stroke.
+        const corners = compoundStrokeCount(edge.line)
+          ? {
+              start:
+                Math.abs(startPt) < 1e-6
+                  ? compoundCorner(horizontal ? 'left' : 'top', edge.line, firstSide, true)
+                  : undefined,
+              end:
+                Math.abs(endPt - extent) < 1e-6
+                  ? compoundCorner(horizontal ? 'right' : 'bottom', edge.line, firstSide, false)
+                  : undefined,
+            }
+          : undefined;
         splitPublishedTableBands(strokes, from, edge, MAX_TABLE_BORDER_STROKES, corners);
       }
     }

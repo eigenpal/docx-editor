@@ -224,8 +224,8 @@ function publishSeparatedBox(
     true
   );
   if (!box.strokes) return box;
-  // The collapsed geometry centres compound rules on the grid line; a separated box holds
-  // each side's band against its own edge.
+  // The collapsed geometry can centre a rule on its grid line; a separated box holds each
+  // side's band against its own edge.
   const shift = { top: 0, left: 0, bottom: 0, right: 0 };
   for (const name of ['top', 'left', 'bottom', 'right'] as const) {
     const horizontal = name === 'top' || name === 'bottom';

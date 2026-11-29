@@ -338,6 +338,34 @@ describe('per-grid-interval conflict + stroke geometry', () => {
     expect(rect('left', 'inner')).toEqual({ x: 0.75, y: 1.125, width: 0.375, height: 38.875 });
   });
 
+  test('a triple band joins the triple band it meets at a corner stroke by stroke', () => {
+    const borders = box({ top: edge('triple', '2E75B6', 1), left: edge('triple', '2E75B6', 1) });
+    const grid = resolveTableCellBorderGrid(
+      [[{ gridColumn: 0, gridSpan: 1, vMergeContinue: false, borders, mergeRowSpan: 1 }]],
+      emptyTable,
+      1,
+      {
+        columnWidthsPt: [100],
+        rowBands: [{ y: 0, height: 40 }],
+        cellBoxes: [[{ width: 100, height: 40 }]],
+      }
+    );
+    const strokes = grid[0]![0]!.strokes ?? [];
+    expect(strokes).toHaveLength(6);
+    const rect = (side: 'top' | 'left', role: 'outer' | 'middle' | 'inner') => {
+      const { x, y, width, height } = strokes.find((s) => s.side === side && s.role === role)!;
+      return { x, y, width, height };
+    };
+    // Each band is 5pt wide: three strokes of 1pt and two gaps of 1pt. Each horizontal stroke
+    // starts at the matching vertical stroke, which stops below it.
+    expect(rect('top', 'outer')).toEqual({ x: 0, y: 0, width: 100, height: 1 });
+    expect(rect('top', 'middle')).toEqual({ x: 2, y: 2, width: 98, height: 1 });
+    expect(rect('top', 'inner')).toEqual({ x: 4, y: 4, width: 96, height: 1 });
+    expect(rect('left', 'outer')).toEqual({ x: 0, y: 1, width: 1, height: 39 });
+    expect(rect('left', 'middle')).toEqual({ x: 2, y: 3, width: 1, height: 37 });
+    expect(rect('left', 'inner')).toEqual({ x: 4, y: 5, width: 1, height: 35 });
+  });
+
   test('triple expands to three explicit stroke segments', () => {
     const borders = box({ bottom: edge('triple', '9933CC', 3) });
     const geometry: BorderGridGeometry = {
@@ -353,7 +381,8 @@ describe('per-grid-interval conflict + stroke geometry', () => {
     );
     const strokes = grid[0]![0]!.strokes?.filter((s) => s.side === 'bottom') ?? [];
     expect(strokes).toHaveLength(3);
-    expect(strokes.map((s) => s.role)).toEqual(['outer', 'middle', 'inner']);
+    // Top to bottom: the stroke next to the cell content comes first on a bottom side.
+    expect(strokes.map((s) => s.role)).toEqual(['inner', 'middle', 'outer']);
     expect(strokes.every((s) => s.height === 3)).toBe(true);
     // gap = max(1, 3) = 3; extent = 9 + 6 = 15
     expect(strokes[0]!.y).toBe(30 - 15);

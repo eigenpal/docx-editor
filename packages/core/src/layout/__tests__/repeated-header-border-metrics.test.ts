@@ -640,7 +640,7 @@ describe('repeated-header shared horizontal border measurement', () => {
   });
 });
 
-// ECMA-376 §17.18.2 (ST_Border): a `double` rule of 0.75pt has a band of 2.25pt. Below a
+// A `double` rule (ST_Border, ECMA-376 §17.18.2) of 0.75pt paints a band of 2.25pt. Below a
 // repeated header the rows reserve what they reserve for a single rule of 2.25pt.
 test('a repeated double header rule lays out as a single rule as wide as its band', () => {
   const compound = row(

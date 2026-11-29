@@ -213,7 +213,7 @@ test('mode 15 keeps the full-stroke inset and unshifted grid for shapes its cont
   expect(read(source().table, 15, 300, 1).outerRuleOffsetPt).toBe(1.5);
 });
 
-// ECMA-376 §17.18.2 (ST_Border): a `double` rule of `w:sz` 6 has a band of 2.25pt, the
+// A `double` rule (ST_Border, ECMA-376 §17.18.2) of `w:sz` 6 paints a band of 2.25pt, the
 // width of a single rule of `w:sz` 18.
 test('mode 15 double rules take the geometry of single rules as wide as their band', () => {
   const compound = read(source({ style: 'double', sz: 6 }).table, 15);

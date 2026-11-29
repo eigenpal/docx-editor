@@ -91,13 +91,13 @@ test('percent, centred and nested bidi tables share their side rules too', () =>
     for (const cell of structure.rows[0]!.cells) expect(cell.centeredSideRules).toBe(true);
 });
 
-test('spaced tables keep their previous rules', () => {
+test('a table with cell spacing does not center its side rules', () => {
   const structure = read(fixture('<w:tblCellSpacing w:w="20" w:type="dxa"/>').table);
   for (const cell of structure.rows[0]!.cells) expect(cell.centeredSideRules).not.toBe(true);
 });
 
-// ECMA-376 §17.18.2 (ST_Border): a `double` rule of `w:sz` 24 has a band of 9pt, and the
-// table takes the geometry of single rules of `w:sz` 72.
+// A `double` rule (ST_Border, ECMA-376 §17.18.2) of `w:sz` 24 paints a band of 9pt, and
+// the table takes the geometry of single rules of `w:sz` 72.
 test('a double rule shares its side rules as a single rule as wide as its band does', () => {
   const compound = read(fixture('', 'dxa', 'double').table);
   const twin = read(fixture('', 'dxa', 'single', true, 72).table);

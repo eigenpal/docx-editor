@@ -1,10 +1,11 @@
 // A compound table border lays out as a single rule as wide as its painted band.
 //
-// `w:tblBorders` (CT_TblBorders, ECMA-376 §17.4.38) and `w:tcBorders` (CT_TcBorders,
-// §17.4.66) hold CT_Border sides (§17.3.4). A `double` side (ST_Border, §17.18.2) paints two
-// strokes and a gap, each `w:sz` wide, and a `triple` side three strokes and two gaps. The
-// rows and the cell content give up that whole band, exactly as they do for a `single` side
-// of the same width.
+// `w:tblBorders` (CT_TblBorders, ECMA-376 §17.4.38), a row's `w:tblPrEx` borders (§17.4.39)
+// and `w:tcBorders` (CT_TcBorders, §17.4.66) hold CT_Border sides (§17.3.4). The standard
+// names the `double` and `triple` line styles (ST_Border, §17.18.2) and leaves their
+// geometry open. The engine paints a `double` side as two strokes and a gap, each `w:sz`
+// wide, and a `triple` side as three strokes and two gaps. The rows and the cell content
+// give up that whole band, exactly as they do for a `single` side of the same width.
 
 import { expect, test } from 'bun:test';
 import { applyTreeOp } from '../../store/store/tree-ops.ts';
@@ -19,13 +20,22 @@ const sides = (names: readonly string[], val: string, sz: number) =>
   names.map((name) => `<w:${name} w:val="${val}" w:sz="${sz}" w:color="000000"/>`).join('');
 const para = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
 
-/** A 3x2 table. `table` are its `w:tblBorders` sides, `middle` the borders of cell r1c1. */
-function grid(table: string, middle = '', spacing = ''): string {
+/**
+ * A 3x2 table. `table` are its `w:tblBorders` sides, `middle` the borders of cell r1c1, and
+ * `exception` the `w:tblPrEx` borders of the middle row.
+ */
+function grid(table: string, middle = '', spacing = '', exception = ''): string {
   const cell = (row: number, column: number) =>
     `<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/>${
       row === 1 && column === 1 && middle ? `<w:tcBorders>${middle}</w:tcBorders>` : ''
     }</w:tcPr>${para(`r${row}c${column}`)}</w:tc>`;
-  const rows = [0, 1, 2].map((row) => `<w:tr>${cell(row, 0)}${cell(row, 1)}</w:tr>`).join('');
+  const rowProperties = (row: number) =>
+    row === 1 && exception
+      ? `<w:tblPrEx><w:tblBorders>${exception}</w:tblBorders></w:tblPrEx>`
+      : '';
+  const rows = [0, 1, 2]
+    .map((row) => `<w:tr>${rowProperties(row)}${cell(row, 0)}${cell(row, 1)}</w:tr>`)
+    .join('');
   return (
     `<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/>${spacing}` +
     `<w:tblBorders>${table}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr>` +
@@ -83,6 +93,17 @@ for (const mode of [12, 14, 15]) {
       expect(boxes(compound)).toEqual(boxes(twin));
     }
   );
+
+  test.each(BANDS)(
+    `in compatibility mode ${mode} a row exception of %s rules lays out as one of single rules as wide`,
+    (line, twinSz) => {
+      const thin = sides(SIDES, 'single', 4);
+      const compound = layoutOf(grid(thin, '', '', sides(SIDES, line, 8)), mode);
+      const twin = layoutOf(grid(thin, '', '', sides(SIDES, 'single', twinSz)), mode);
+      expect(boxes(compound)).toEqual(boxes(twin));
+      expect(boxes(compound)).not.toEqual(boxes(layoutOf(grid(thin), mode)));
+    }
+  );
 }
 
 test.each(BANDS)(
@@ -105,7 +126,7 @@ test('a double rule takes more room than a single rule of the same w:sz', () => 
   expect(tableOf(double).box.height - tableOf(single).box.height).toBeCloseTo(4 * 2, 6);
 });
 
-test('a table without rules keeps its layout beside the compound rule change', () => {
+test('a table with `none` or `nil` rules lays out as a table without rules', () => {
   const none = layoutOf(grid(sides(SIDES, 'none', 0)), 15);
   const nil = layoutOf(grid(sides(SIDES, 'nil', 0)), 15);
   const bare = layoutOf(grid(''), 15);

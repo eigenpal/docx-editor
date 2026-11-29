@@ -23,10 +23,6 @@ export function cssBorderStyle(style: ResolvedTableBorderEdge['style']): string 
       return 'dashed';
     case 'dotted':
       return 'dotted';
-    case 'double':
-    case 'triple':
-      // Compound edges are drawn from published stroke records, not CSS border-style.
-      return 'solid';
     case 'thick':
     case 'single':
     default:

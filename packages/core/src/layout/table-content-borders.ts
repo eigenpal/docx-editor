@@ -158,7 +158,7 @@ export function withTableContentBorders(
     const candidate: TableBorderSide = { state: 'edge', ...edge };
     const shared = side === 'top' || side === 'bottom';
     // One content rectangle must clear every incident interval, not just the interval
-    // whose border has the largest conflict weight (compound rules can extend farther).
+    // whose border has the largest conflict weight (a lighter rule can have the wider band).
     if (
       box[side].state !== 'edge' ||
       borderContentInset(head.margins[side], candidate, shared, !shared) >

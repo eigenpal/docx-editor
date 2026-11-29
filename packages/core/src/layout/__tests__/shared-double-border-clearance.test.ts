@@ -61,8 +61,8 @@ test('shared double clearance is used during row admission', () => {
   expect(result.pages[1]!.fragments[0]!.kind).toBe('paragraph');
 });
 
-// A separated cell holds its own rules. A `double` rule of `w:sz` 6 has a band of three
-// times 0.75pt (ST_Border, ECMA-376 §17.18.2), and the content clears the whole band.
+// A separated cell holds its own rules. A `double` rule (ST_Border, ECMA-376 §17.18.2) of
+// `w:sz` 6 paints a band of three times 0.75pt, and the content clears the whole band.
 test('separated cells clear the whole band of their own double top rule', () => {
   const result = layout(6, 'below', 100, 20);
   const table = result.pages[0]!.fragments[0]!;

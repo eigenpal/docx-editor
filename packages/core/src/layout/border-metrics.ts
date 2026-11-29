@@ -12,8 +12,7 @@ export const COMPOUND_BORDER_MIN_GAP_PT = 0.25;
 /**
  * How a multi-line border style (double, triple) is drawn: stroke width, gap, and total extent.
  *
- * Table stroke coordinates centre the painted band on the authored edge box.
- * Content insets must also account for the portion that extends inward.
+ * A table edge takes the whole band (`extentPt`) as its width; see `table-border-lines.ts`.
  */
 export interface CompoundBorderMetrics {
   readonly strokePt: number;

@@ -3566,7 +3566,6 @@ export interface ResolvedTableBorderEdge {
     readonly color: string | null;
     readonly line?: TableBorderLine;
     readonly sizePt?: number;
-    // (undocumented)
     readonly style: TableBorderStyle;
     readonly widthPt: number;
 }

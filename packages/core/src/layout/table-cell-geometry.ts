@@ -39,8 +39,9 @@ export function borderContentInset(
 /**
  * Painted width of a collapsed horizontal rule, in points, else `0`.
  *
- * A compound line style reports its whole band (ST_Border, ECMA-376 §17.18.2): a `double`
- * rule three times its `w:sz` (CT_Border, §17.3.4), a `triple` rule five times. Eighth-point
+ * A compound line style (ST_Border, ECMA-376 §17.18.2) reports its whole painted band: for
+ * a `double` rule three times its `w:sz` (CT_Border, §17.3.4), for a `triple` rule five
+ * times. Eighth-point
  * sizes become whole twips before they reserve space, so the same floor applies here or a
  * long table accumulates half a twip per row.
  */
