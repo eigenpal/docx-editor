@@ -24,12 +24,31 @@ import { buildColumnOwnershipIndexes, ownerAt } from '../table-border-ownership.
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
+/**
+ * An edge as `readBorderSide` builds it from `w:val` and `w:sz` in points. A `double` or
+ * `triple` edge is a rule as wide as its band, three or five times the authored size.
+ */
 function edge(
   style: 'single' | 'dashed' | 'dotted' | 'double' | 'triple',
   color: string | null,
-  widthPt: number
-): TableBorderSide {
-  return { state: 'edge', style, color, widthPt };
+  sizePt: number
+): TableBorderSide & { readonly state: 'edge' } {
+  if (style === 'double' || style === 'triple')
+    return {
+      state: 'edge',
+      style: 'single',
+      color,
+      widthPt: sizePt * (style === 'double' ? 3 : 5),
+      line: style,
+      sizePt,
+    };
+  return { state: 'edge', style, color, widthPt: sizePt };
+}
+
+/** The winner `edge` publishes on a resolved cell side. */
+function resolved(...args: Parameters<typeof edge>) {
+  const { state: _state, ...rest } = edge(...args);
+  return rest;
 }
 
 const none: TableBorderSide = { state: 'none' };
@@ -93,9 +112,9 @@ describe('border conflict (zero cell spacing)', () => {
       edge('double', '2E75B6', 0.375),
       edge('single', null, 0.5)
     );
-    expect(winner).toMatchObject({ style: 'double', widthPt: 0.375 });
+    expect(winner).toMatchObject({ line: 'double', sizePt: 0.375, widthPt: 1.125 });
     const tie = resolveBorderConflict(edge('double', '2E75B6', 0.5), edge('single', null, 1.5));
-    expect(tie).toMatchObject({ style: 'double' });
+    expect(tie).toMatchObject({ line: 'double' });
     expect(
       resolveBorderConflict(edge('dotted', null, 12), edge('single', null, 0.5))
     ).toMatchObject({ style: 'single' });
@@ -173,9 +192,9 @@ describe('border conflict (zero cell spacing)', () => {
     );
     expect(grid[0]![0]!.right).toEqual({ style: 'dashed', color: 'CC3333', widthPt: 0.125 });
     expect(grid[1]![0]!.right).toBeUndefined();
-    expect(grid[0]![0]!.bottom).toEqual({ style: 'double', color: '2E75B6', widthPt: 0.375 });
+    expect(grid[0]![0]!.bottom).toEqual(resolved('double', '2E75B6', 0.375));
     expect(grid[0]![1]!.bottom).toEqual({ style: 'dotted', color: '339933', widthPt: 0.125 });
-    expect(grid[1]![1]!.bottom).toEqual({ style: 'triple', color: '9933CC', widthPt: 0.375 });
+    expect(grid[1]![1]!.bottom).toEqual(resolved('triple', '9933CC', 0.375));
     // BL bottom none → explicit none suppresses table outer edge.
     expect(grid[1]![0]!.bottom).toBeUndefined();
     // Interior left of TR/BR not painted (owned by left cell).
@@ -250,7 +269,7 @@ describe('per-grid-interval conflict + stroke geometry', () => {
     expect(segments[0]).toMatchObject({
       gridStart: 0,
       gridEnd: 1,
-      edge: { style: 'double', color: '2E75B6', widthPt: 0.375 },
+      edge: resolved('double', '2E75B6', 0.375),
     });
     expect(segments[1]).toMatchObject({
       gridStart: 1,
@@ -285,7 +304,7 @@ describe('per-grid-interval conflict + stroke geometry', () => {
     expect(grid[0]![0]!.edgeSegments?.some((s) => s.side === 'bottom')).toBe(true);
   });
 
-  test('geometry path publishes corner-adjusted double strokes in points', () => {
+  test('a double band lies where a single rule of its width does and joins its corner', () => {
     const borders = box({
       top: edge('double', '2E75B6', 0.375),
       left: edge('double', '2E75B6', 0.375),
@@ -302,19 +321,21 @@ describe('per-grid-interval conflict + stroke geometry', () => {
       geometry
     );
     const cell = grid[0]![0]!;
-    expect(cell.top?.style).toBe('double');
-    expect(cell.left?.style).toBe('double');
+    expect(cell.top).toEqual(resolved('double', '2E75B6', 0.375));
+    expect(cell.left).toEqual(resolved('double', '2E75B6', 0.375));
     const strokes = cell.strokes ?? [];
     expect(strokes).toHaveLength(4);
-    const topOuter = strokes.find((s) => s.side === 'top' && s.role === 'outer')!;
-    const leftOuter = strokes.find((s) => s.side === 'left' && s.role === 'outer')!;
-    // Concentric L: horizontal owns the corner square.
-    expect(topOuter.x).toBe(-0.375);
-    expect(topOuter.y).toBe(-0.375);
-    expect(leftOuter.x).toBe(-0.375);
-    expect(leftOuter.y).toBe(0);
-    expect(topOuter.width).toBeGreaterThan(0);
-    expect(leftOuter.height).toBeGreaterThan(0);
+    const rect = (side: 'top' | 'left', role: 'outer' | 'inner') => {
+      const { x, y, width, height } = strokes.find((s) => s.side === side && s.role === role)!;
+      return { x, y, width, height };
+    };
+    // Each band starts at its grid line and is 1.125pt wide: three strokes of 0.375pt, the
+    // middle one empty. The outer strokes meet at the corner and so do the inner strokes:
+    // the horizontal band owns the corner and each vertical stroke stops below its match.
+    expect(rect('top', 'outer')).toEqual({ x: 0, y: 0, width: 100, height: 0.375 });
+    expect(rect('top', 'inner')).toEqual({ x: 0.75, y: 0.75, width: 99.25, height: 0.375 });
+    expect(rect('left', 'outer')).toEqual({ x: 0, y: 0.375, width: 0.375, height: 39.625 });
+    expect(rect('left', 'inner')).toEqual({ x: 0.75, y: 1.125, width: 0.375, height: 38.875 });
   });
 
   test('triple expands to three explicit stroke segments', () => {
@@ -452,7 +473,7 @@ describe('per-grid-interval conflict + stroke geometry', () => {
     expect(
       spanned[0]![0]!.edgeSegments?.filter((s) => s.side === 'bottom').map((s) => s.edge)
     ).toEqual([
-      { style: 'double', color: '2E75B6', widthPt: 0.375 },
+      resolved('double', '2E75B6', 0.375),
       { style: 'dotted', color: '339933', widthPt: 0.125 },
     ]);
 
@@ -499,7 +520,7 @@ describe('per-grid-interval conflict + stroke geometry', () => {
         gridEnd: 1,
         startPt: 0,
         endPt: 1,
-        edge: { style: 'double', color: '2E75B6', widthPt: 0.375 },
+        edge: resolved('double', '2E75B6', 0.375),
       },
       {
         side: 'right',
@@ -549,7 +570,7 @@ describe('per-grid-interval conflict + stroke geometry', () => {
 
     const bottomSegs = grid[0]![0]!.edgeSegments?.filter((s) => s.side === 'bottom') ?? [];
     expect(bottomSegs).toHaveLength(cols);
-    expect(bottomSegs[0]!.edge).toEqual({ style: 'double', color: '111111', widthPt: 0.375 });
+    expect(bottomSegs[0]!.edge).toEqual(resolved('double', '111111', 0.375));
     expect(bottomSegs[1]!.edge).toEqual({ style: 'dotted', color: '222222', widthPt: 0.375 });
     expect(bottomSegs[cols - 1]!.edge).toEqual({
       style: 'dotted',

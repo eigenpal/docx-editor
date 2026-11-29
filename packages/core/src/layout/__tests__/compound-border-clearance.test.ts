@@ -29,7 +29,9 @@ test.each(['double', 'triple'] as const)(
     const cell = table.rows[0]!.cells[0]!;
     const text = cell.blocks[0]!.box;
     expect(cell.borders?.strokes?.length).toBe(style === 'double' ? 8 : 12);
-    for (const stroke of cell.borders!.strokes!) {
+    // Strokes are in cell-local points and the text box in page points.
+    for (const local of cell.borders!.strokes!) {
+      const stroke = { ...local, x: cell.box.x + local.x, y: cell.box.y + local.y };
       const overlaps =
         stroke.x < text.x + text.width - 1e-8 &&
         stroke.x + stroke.width > text.x + 1e-8 &&
@@ -43,14 +45,21 @@ test.each(['double', 'triple'] as const)(
   }
 );
 
-test('compound strokes can use existing padding without adding it twice', () => {
-  for (const style of ['double', 'triple'] as const) {
-    const edge = { state: 'edge' as const, style, widthPt: 0.375, color: null };
-    expect(
-      contentInsets(
-        { top: 4, right: 6, bottom: 4, left: 6 },
-        { top: edge, right: edge, bottom: edge, left: edge }
-      )
-    ).toEqual({ top: 4.175, right: 6.35, bottom: 4.175, left: 6.35 });
-  }
+// A `double` rule (ST_Border, ECMA-376 §17.18.2) paints a band three times its `w:sz`
+// (CT_Border, §17.3.4) wide and a `triple` rule one five times as wide. The cell content
+// clears that band as it clears a single rule of the same width.
+test.each([
+  ['double', 3],
+  ['triple', 5],
+] as const)('a %s rule reserves what a single rule as wide as its band does', (line, bands) => {
+  const single = { state: 'edge' as const, style: 'single' as const, color: null };
+  const compound = { ...single, widthPt: 0.5 * bands, line, sizePt: 0.5 };
+  const twin = { ...single, widthPt: 0.5 * bands };
+  const margins = { top: 4, right: 6, bottom: 4, left: 6 };
+  const box = (edge: typeof twin) => ({ top: edge, right: edge, bottom: edge, left: edge });
+  const insets = contentInsets(margins, box(compound));
+  expect(insets).toEqual(contentInsets(margins, box(twin)));
+  // The padding starts at the middle of the band: half of 1.5pt, or of 2.5pt.
+  expect(insets.left).toBe(6 + (0.5 * bands) / 2);
+  expect(insets.right).toBe(6 + (0.5 * bands) / 2);
 });

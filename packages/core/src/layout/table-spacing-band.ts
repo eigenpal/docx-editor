@@ -1,14 +1,11 @@
 // The rule bands of a spaced table's frame, and the parts of its insets its columns hold.
 import { borderExtentPt, type TableBorderBox, type TableBorderSide } from './table-borders.ts';
-import { computeDoubleBorderMetricsPt } from './border-metrics.ts';
 
 /**
- * The width of the band a rule draws against its edge. A double rule draws its whole band
- * there, not the half a shared, centred rule takes from each side (`borderExtentPt`).
+ * The width of the band a rule draws against its edge: its whole painted band, which for a
+ * compound line style holds every stroke and gap (ST_Border, ECMA-376 §17.18.2).
  */
 export function outerBandPt(edge: TableBorderSide | undefined): number {
-  if (edge?.state === 'edge' && edge.style === 'double')
-    return computeDoubleBorderMetricsPt(edge.widthPt).extentPt;
   return borderExtentPt(edge);
 }
 

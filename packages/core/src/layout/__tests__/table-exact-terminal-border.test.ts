@@ -80,7 +80,6 @@ for (const [name, options] of [
   ['auto', { rule: 'auto' }],
   ['minimum', { rule: 'atLeast' }],
   ['nil', { border: 'nil' }],
-  ['compound', { border: 'double' }],
   ['cell spacing', { spacing: true }],
   ['nested middle cell', { rows: 3, middleNested: true }],
   ['supported vertical text', { rows: 3, middleVertical: true }],
@@ -94,6 +93,14 @@ for (const [name, options] of [
     expect(serializeOoxmlPart(part)).toBe(before);
   });
 }
+
+// A `double` rule (ST_Border, ECMA-376 §17.18.2) closes an exact row as a single rule as
+// wide as its band does: three times its 1.5pt `w:sz`.
+test('a double closing rule takes the terminal budget of its whole band', () => {
+  const { table } = structure({ border: 'double' });
+  const original = deps();
+  expect(tableTerminalDeps(table, original).exactTerminalBorder?.widthPt).toBeCloseTo(4.5, 6);
+});
 
 for (const align of ['top', 'center', 'bottom'] as const) {
   for (const [name, authored, room] of [

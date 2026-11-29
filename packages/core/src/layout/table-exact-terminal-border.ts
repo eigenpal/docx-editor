@@ -127,11 +127,8 @@ function closingBudget(
     );
     if (
       edge.state !== 'edge' ||
-      // Every one-band line style (ECMA-376 §17.18.2) closes an exact row as a single rule
-      // does: thick, the dash family, and the patterned and compound bands. Double and triple
-      // rules keep their own extent geometry.
-      edge.style === 'double' ||
-      edge.style === 'triple' ||
+      // Every line style (ECMA-376 §17.18.2) closes an exact row as a single rule as wide
+      // as its band does: thick, the dash family, and the patterned and compound bands.
       !Number.isFinite(edge.widthPt) ||
       edge.widthPt <= 0 ||
       edge.widthPt > 12

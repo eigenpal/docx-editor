@@ -85,10 +85,18 @@ describe('comprehensive fixture table fidelity', () => {
     const [tl, tr] = table.rows[0]!.cells;
     const [bl, br] = table.rows[1]!.cells;
 
-    expect(tl!.borders?.top).toEqual({ style: 'double', color: '2E75B6', widthPt: 0.375 });
-    expect(tl!.borders?.left).toEqual({ style: 'double', color: '2E75B6', widthPt: 0.375 });
+    // A `double` or `triple` edge is a rule as wide as its band: three or five times `w:sz`.
+    const double = {
+      style: 'single',
+      color: '2E75B6',
+      widthPt: 1.125,
+      line: 'double',
+      sizePt: 0.375,
+    };
+    expect(tl!.borders?.top).toEqual(double);
+    expect(tl!.borders?.left).toEqual(double);
     expect(tl!.borders?.right).toEqual({ style: 'dashed', color: 'CC3333', widthPt: 0.125 });
-    expect(tl!.borders?.bottom).toEqual({ style: 'double', color: '2E75B6', widthPt: 0.375 });
+    expect(tl!.borders?.bottom).toEqual(double);
 
     expect(tr!.borders?.top).toEqual({ style: 'dotted', color: '339933', widthPt: 0.125 });
     expect(tr!.borders?.right).toEqual({ style: 'dotted', color: '339933', widthPt: 0.125 });
@@ -102,7 +110,13 @@ describe('comprehensive fixture table fidelity', () => {
     expect(bl!.borders?.bottom).toBeUndefined();
     expect(bl!.shading).toBe('FFF3CD');
 
-    expect(br!.borders?.bottom).toEqual({ style: 'triple', color: '9933CC', widthPt: 0.375 });
+    expect(br!.borders?.bottom).toEqual({
+      style: 'single',
+      color: '9933CC',
+      widthPt: 1.875,
+      line: 'triple',
+      sizePt: 0.375,
+    });
     expect(br!.shading).toBe('E8F5E9');
     expect(tr!.borders?.bottom).toEqual({ style: 'dotted', color: '339933', widthPt: 0.125 });
   });
