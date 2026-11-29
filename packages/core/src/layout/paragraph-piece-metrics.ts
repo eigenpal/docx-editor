@@ -266,11 +266,17 @@ export function measureTabSegmentOnLine(
  *
  * `endsAtTab` tells whether another tab ends the segment, not a break or the paragraph end.
  *
- * `decimalOffset` is the advance before the first `.`, or the whole width when there is none.
- * `rtlDecimalOffset` is the same point measured from the segment's LEADING (right) edge, for a
- * right-to-left paragraph, whose stops count from the right margin. Digits keep left-to-right
- * order there, so the point's left edge still sits on the stop and the text after it lies on
- * the leading side; a point after a right-to-left letter reads the other way.
+ * `decimalOffset` is where a decimal stop aligns the text: the advance before the first decimal
+ * character (`.`), as `ST_TabJc` (17.18.84) states. The standard does not say where a number
+ * without one aligns. The layout rule: the stop aligns the first `.` or the end of the first
+ * number, whichever comes first. A number is a run of the digits 0 to 9 and the commas between
+ * and after them, so `12a.5` aligns after `12` and `1,234.5` at its `.`. Text with neither
+ * aligns its whole width.
+ *
+ * `rtlDecimalOffset` reads only the first `.`, measured from the segment's LEADING (right) edge,
+ * for a right-to-left paragraph, whose stops count from the right margin. Digits keep
+ * left-to-right order there, so the point's left edge still sits on the stop and the text after
+ * it lies on the leading side; a point after a right-to-left letter reads the other way.
  */
 export function measureFollowingTabSegment(
   pieces: readonly Piece[],
@@ -289,6 +295,10 @@ export function measureFollowingTabSegment(
   let inkWidth = 0;
   let decimalOffset = 0;
   let sawDecimal = false;
+  // The first number before the first `.`: whether the walk is inside it, and the advance to its
+  // end once a character that is not part of it follows.
+  let inNumber = false;
+  let numberEnd: number | undefined;
   let afterRightToLeftLetter = false;
   // The last visible character, while only ignored page breaks follow it; `broken` once one
   // has. Without a break between them, a piece boundary ends the lookback as before.
@@ -298,7 +308,7 @@ export function measureFollowingTabSegment(
     width,
     endsAtTab,
     inkWidth,
-    decimalOffset: sawDecimal ? decimalOffset : width,
+    decimalOffset: numberEnd ?? (sawDecimal ? decimalOffset : width),
     rtlDecimalOffset:
       !sawDecimal || afterRightToLeftLetter
         ? sawDecimal
@@ -316,6 +326,7 @@ export function measureFollowingTabSegment(
         ? measureInlineDrawing(piece.inlineDrawing.projection).totalWidth
         : undefined;
     if (atomWidth !== undefined) {
+      if (inNumber && numberEnd === undefined && !sawDecimal) numberEnd = width;
       width += atomWidth;
       inkWidth = width;
       if (!sawDecimal) decimalOffset = width;
@@ -339,6 +350,11 @@ export function measureFollowingTabSegment(
     const segmentWidth = measure(to);
     if (!sawDecimal) {
       const dot = piece.text.indexOf('.', from);
+      if (numberEnd === undefined) {
+        const end = firstNumberEnd(piece.text, from, dot !== -1 && dot < to ? dot : to, inNumber);
+        if (end === undefined) inNumber = true;
+        else if (end !== null) numberEnd = width + measure(end);
+      }
       if (dot !== -1 && dot < to) {
         sawDecimal = true;
         const preceding =
@@ -372,6 +388,30 @@ export function measureFollowingTabSegment(
     else carried = undefined;
   }
   return result();
+}
+
+/** A digit that starts or continues the number a decimal stop aligns: `0` to `9` only. */
+const NUMBER_DIGIT = /[0-9]/;
+
+/**
+ * Where the first number in `text[from, to)` ends: the offset of the first character after it
+ * that is not a digit or a comma. `undefined` when the number reaches `to` (it can go on in the
+ * next piece), and null when the slice holds no number. `inNumber` continues a number from the
+ * piece before. An ignored page break inside a number does not end it.
+ */
+function firstNumberEnd(
+  text: string,
+  from: number,
+  to: number,
+  inNumber: boolean
+): number | null | undefined {
+  let open = inNumber;
+  for (let index = from; index < to; index += 1) {
+    const ch = text[index]!;
+    if (NUMBER_DIGIT.test(ch)) open = true;
+    else if (open && ch !== ',' && ch !== PAGE_BREAK_CHAR) return index;
+  }
+  return open ? undefined : null;
 }
 
 /**

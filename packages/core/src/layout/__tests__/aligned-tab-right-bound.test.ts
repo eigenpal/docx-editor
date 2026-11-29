@@ -174,9 +174,14 @@ describe('text at a right or decimal stop', () => {
   test('a decimal character that wraps away leaves the end of the line on the stop', () => {
     // The 360pt word does not fit after two words, so it and the number open the next line. The
     // two words and the space that hangs after them (72pt) end at the 380pt stop: the words
-    // start at 308pt. The same holds for a text without a decimal character.
+    // start at 308pt. The same holds for a number without a decimal character that wraps away,
+    // and for a text with neither.
     const long = 'w'.repeat(60);
-    for (const text of [`${words(2)} ${long} 1.5`, `${words(2)} ${long}`]) {
+    for (const text of [
+      `${words(2)} ${long} 1.5`,
+      `${words(2)} ${long} 12`,
+      `${words(2)} ${long}`,
+    ]) {
       const lines = layout(run('ab') + tab + run(text), stops(['decimal', 380]));
       expect(texts(lines)[0]).toBe(`ab\t${words(2)} `);
       expect(aligned(lines[0]!)).toMatchObject({ tab: 296, left: 308, right: 374 });

@@ -2,8 +2,8 @@
 // `CT_TabStop`, ECMA-376 Part 1, 17.3.1.37; `ST_TabJc`, 17.18.84).
 //
 // The stop aligns the text without those spaces: they follow the aligned text. Spaces before
-// the text, and no-break spaces, are part of it. A decimal stop without a decimal character
-// aligns the end of the whole text, its end spaces included.
+// the text, and no-break spaces, are part of it. A decimal stop without a decimal character or
+// a digit aligns the end of the whole text, its end spaces included.
 
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart } from '@docx-editor.dev/core/store';
@@ -115,7 +115,7 @@ describe('controls', () => {
     expect(ink(lines[0]!, 'omega')).toEqual({ left: 346, right: 376 });
   });
 
-  test('a decimal stop without a decimal character aligns the end of the text with its spaces', () => {
+  test('a decimal stop without a decimal character or a digit aligns the end of the text with its spaces', () => {
     const lines = layout(run('ab') + tab + run('omega    '), stops(['decimal', 300]));
     expect(ink(lines[0]!, 'omega')).toEqual({ left: 246, right: 276 });
   });
