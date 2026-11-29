@@ -92,7 +92,7 @@ describe('a tab at a stop past the margin before another tab', () => {
     }
   });
 
-  test('a tab at the line start keeps that line, and a tab before the paragraph end does not', () => {
+  test('each tab before another tab keeps a line alone; the last tab stays with its text', () => {
     expect(texts(layout('\t\t'))).toEqual(['\t', '\t']);
     expect(texts(layout('ab\t\t'))).toEqual(['ab', '\t', '\t']);
     expect(texts(layout('ab\tword\t'))).toEqual(['ab', '\t', 'word\t']);
@@ -100,6 +100,14 @@ describe('a tab at a stop past the margin before another tab', () => {
     const last = layout('ab\t\tword');
     expect(texts(last)).toEqual(['ab', '\t', '\tword']);
     expect(aligned(last[2]!)).toEqual({ left: 326, right: 350 });
+  });
+
+  test('a tab after text near the bound opens the next line when its text keeps a line alone there', () => {
+    // Nine words and "ww" end at 336pt; "word" does not fit before the 350pt indent edge.
+    for (const alignment of ['right', 'center']) {
+      const lines = layout(`${words(9)} ww\tword\tmore`, pastMargin(alignment));
+      expect(texts(lines)).toEqual([`${words(9)} ww`, '\t', 'word\tmore']);
+    }
   });
 
   test('the tab that opens the next line reaches the first stop there', () => {
@@ -116,6 +124,21 @@ describe('a tab at a stop past the margin before another tab', () => {
     expect(texts(lines)).toEqual([`ab\t${words(3)} `, `${words(3)}\tmore`]);
     expect(aligned(lines[0]!)).toEqual({ left: 248, right: 350 });
     expect(aligned(lines[1]!)).toEqual({ left: 326, right: 350 });
+  });
+
+  test('a decimal point, a positional tab, and two stops past the margin follow the rule', () => {
+    // The decimal point aligns at the 450pt stop, past the indent edge: no word fits.
+    const decimal = layout(`ab\tw.w ${words(5)}\tmore`, pastMargin('decimal'));
+    expect(texts(decimal)).toEqual(['ab', '\t', `w.w ${words(5)}\tmore`]);
+    // A positional tab after the text ends it as a tab does.
+    const ptab = '<w:r><w:ptab w:relativeTo="margin" w:alignment="right" w:leader="none"/></w:r>';
+    const positional = linesOf(
+      layoutBody(paragraph(runs('ab\tword') + ptab + runs('more'), pastMargin()))
+    ) as LineRecord[];
+    expect(texts(positional)).toEqual(['ab', '\t', 'word\tmore']);
+    // Each later tab reaches the next stop past the margin and keeps a line alone too.
+    const two = stops(['right', 420], ['right', 450]) + indent;
+    expect(texts(layout('ab\tword\tmore\tz', two))).toEqual(['ab', '\t', 'word', '\t', 'more\tz']);
   });
 
   test('a tab leader fills the line of the tab up to the stop', () => {

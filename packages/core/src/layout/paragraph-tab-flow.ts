@@ -437,10 +437,10 @@ export function tabPlacement(
  * (`tab`, `CT_Empty`, 17.3.3.32) only where it advances to, so this is a layout rule.
  *
  * A justified paragraph (`jc`, `CT_Jc`, 17.3.1.13) wraps at the same words, and the words that
- * stay end at the bound there too. A legacy mode gives these stops no bound
- * (`alignedTabsPastIndent`), so the text never wraps there. An exclusion zone, a positional tab,
- * a right-to-left paragraph, and a text that holds a picture or an equation keep the ordinary
- * rule.
+ * stay end at the bound there too. These keep the ordinary rule: a legacy mode, where these stops
+ * have no bound (`alignedTabsPastIndent`); an exclusion zone; a positional tab; a right-to-left
+ * paragraph; and a text that the words that stay cannot measure (`TabContext.onLine`), such as
+ * a text with a picture, an equation, or an optional hyphen.
  */
 function textAtStopPastMargin(
   context: TabContext,
@@ -449,7 +449,8 @@ function textAtStopPastMargin(
 ): { readonly stop: number; readonly kept: TabSegmentOnLine | null } | undefined {
   const { bound, alignment } = destination;
   const { segment, tabs, tabEdge } = context;
-  if (bound === undefined || alignment === 'left' || !segment.endsAtTab) return undefined;
+  if (bound === undefined || !Number.isFinite(bound) || alignment === 'left') return undefined;
+  if (!segment.endsAtTab) return undefined;
   if (context.zonesActive || context.rtl || context.positional !== null) return undefined;
   const stop = nextTabDestination(tabs, stopX, Number.POSITIVE_INFINITY).positionPt;
   if (!tabStopPastPen(stop, tabEdge)) return undefined;
@@ -571,7 +572,8 @@ function leftStopKeepsTab(context: TabContext, stopX: number): boolean {
  * aligned stop (`alignedStopBound`). A right-aligned page number on such a stop in a table of
  * contents fits, so its tab stays on the line.
  *
- * A tab that keeps a line to itself (`TabPlacement.keepsLineAlone`) always opens the next line.
+ * A tab that keeps a line to itself (`TabPlacement.keepsLineAlone`), here or on the fresh line,
+ * always opens the next line.
  */
 export function tabCarriesItsWord(
   context: TabContext,
@@ -587,6 +589,7 @@ export function tabCarriesItsWord(
   if (width <= 0 || fits(placed, roomAfterTab(context, placed, pen))) return false;
   if (leftStopKeepsTab(context, pen.stopX)) return false;
   const onFreshLine = tabPlacement(context, fresh.x, fresh.x, 0);
+  if (onFreshLine.keepsLineAlone) return true;
   // Left-to-right only: the caller passes plain tabs (`plainTab`), which excludes RTL paragraphs.
   const chopsAfterStop =
     fresh.chopsWord &&

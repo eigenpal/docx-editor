@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-Text after a tab to a center, right, or decimal stop past the margin wraps correctly when another tab ends it. A tab with no room for its text keeps a line alone.
+Text between a center, right, or decimal tab past the margin and the next tab wraps at the right indent. A tab whose text has no room keeps a line to itself.
