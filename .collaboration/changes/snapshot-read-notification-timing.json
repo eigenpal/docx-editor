@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A snapshot read that landed buffered typing notified change listeners inside the read.",
+  "after": "The read holds those notifications until a microtask after it returns. The commit, its operations, and the shared document state are unchanged.",
+  "reason": "Only the local delivery time of event listeners moves. The typed text commits through the same transaction and reaches other participants with the same operations.",
+  "tests": [
+    "packages/react/test/snapshot-read-render-phase.test.tsx",
+    "packages/core/src/editor/__tests__/snapshot-buffered-typing.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-concurrent-typing-caret.test.ts"
+  ],
+  "changeset": "snapshot-read-render-notifications",
+  "migration": null
+}

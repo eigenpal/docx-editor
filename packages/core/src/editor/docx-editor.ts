@@ -2494,7 +2494,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
 
     query: (query) => queryEditorDocument(surface, () => snapshotNow().formatting, query),
 
-    snapshot: () => snapshotNow(),
+    // A derive can land buffered typing. Its listeners hear that commit after the read,
+    // never inside a component's render (`useSyncExternalStore` calls this there).
+    snapshot: () => events.afterRead(snapshotNow),
 
     getTotalPages: () => totalPagesOf(surface),
     getCurrentPage: (mode) => currentPageOf(surface, mode),

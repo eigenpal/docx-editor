@@ -50,10 +50,37 @@ export function createEditorEvents(
   };
   let deferring = 0;
   let draining = false;
+  /** Notifications that a read queued wait for this microtask; see `afterRead`. */
+  let readDrainScheduled = false;
   let pending: Array<() => void> = [];
   const dispatch = (notify: () => void): void => {
-    if (deferring > 0 || draining) pending.push(notify);
+    // Behind a scheduled read drain too, so a later event never overtakes an earlier one.
+    if (deferring > 0 || draining || readDrainScheduled) pending.push(notify);
     else notify();
+  };
+  /** Run every queued notification, in order. Returns the first listener error. */
+  const drainPending = (): { readonly value: unknown } | undefined => {
+    // This drain delivers what a read held, so later events need not wait for its microtask.
+    readDrainScheduled = false;
+    draining = true;
+    let firstError: { readonly value: unknown } | undefined;
+    try {
+      // Listener edits follow every notification already queued by the commit.
+      while (pending.length > 0) {
+        const notifications = pending;
+        pending = [];
+        for (const notify of notifications) {
+          try {
+            notify();
+          } catch (error) {
+            firstError ??= { value: error };
+          }
+        }
+      }
+    } finally {
+      draining = false;
+    }
+    return firstError;
   };
   return {
     emitDragEvent(kind: 'dragOver' | 'drop', event: EditorDropEvent) {
@@ -77,25 +104,35 @@ export function createEditorEvents(
       } finally {
         deferring -= 1;
         if (deferring === 0 && !draining) {
-          draining = true;
-          let firstError: { readonly value: unknown } | undefined;
-          try {
-            // Listener edits follow every notification already queued by the commit.
-            while (pending.length > 0) {
-              const notifications = pending;
-              pending = [];
-              for (const notify of notifications) {
-                try {
-                  notify();
-                } catch (error) {
-                  firstError ??= { value: error };
-                }
-              }
-            }
-          } finally {
-            draining = false;
-          }
+          const firstError = drainPending();
           if (propagate && firstError && !runFailed) throw firstError.value;
+        }
+      }
+    },
+    /**
+     * Run a read that can commit, and hold the notifications of that commit until a
+     * microtask after the read returns. A snapshot read lands buffered typing. React calls
+     * `snapshot()` while a component renders, and a listener that ran inside that read
+     * would update another component during the render. State versions still move inside
+     * the read, so the read itself returns the state after the commit.
+     */
+    afterRead<T>(read: () => T): T {
+      // An enclosing commit or drain delivers what the read queues.
+      if (deferring > 0 || draining) return read();
+      deferring += 1;
+      try {
+        return read();
+      } finally {
+        deferring -= 1;
+        if (pending.length > 0 && !readDrainScheduled) {
+          readDrainScheduled = true;
+          queueMicrotask(() => {
+            // A commit since the read already delivered these notifications.
+            if (!readDrainScheduled || deferring > 0 || draining) return;
+            const firstError = drainPending();
+            // Nothing awaits this delivery, so a listener error reports as uncaught.
+            if (firstError) throw firstError.value;
+          });
         }
       }
     },

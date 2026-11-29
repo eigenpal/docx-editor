@@ -100,3 +100,63 @@ test('a callback failure takes precedence over its queued listener failure', () 
     }, true)
   ).toThrow('callback error');
 });
+
+test('a read holds the notifications it queues until a microtask, in emission order', async () => {
+  const events = createEditorEvents(() => {
+    throw new Error('No snapshot requested');
+  });
+  const seen: number[] = [];
+  events.on('change', ({ revision }) => seen.push(revision));
+  const value = events.afterRead(() => {
+    events.emitDocumentChange({ revision: 1 });
+    return 'read';
+  });
+  expect(value).toBe('read');
+  expect(seen).toEqual([]);
+  // A later event waits behind the held one instead of overtaking it.
+  events.emitDocumentChange({ revision: 2 });
+  expect(seen).toEqual([]);
+  await Promise.resolve();
+  expect(seen).toEqual([1, 2]);
+  // Nothing is held after the delivery.
+  events.emitDocumentChange({ revision: 3 });
+  expect(seen).toEqual([1, 2, 3]);
+});
+
+test('a commit after a read delivers the held notifications first, synchronously', () => {
+  const events = createEditorEvents(() => {
+    throw new Error('No snapshot requested');
+  });
+  const seen: number[] = [];
+  events.on('change', ({ revision }) => seen.push(revision));
+  events.afterRead(() => events.emitDocumentChange({ revision: 1 }));
+  events.defer(() => events.emitDocumentChange({ revision: 2 }));
+  expect(seen).toEqual([1, 2]);
+  // That commit delivered the held notification, so later events stay synchronous.
+  events.emitDocumentChange({ revision: 3 });
+  expect(seen).toEqual([1, 2, 3]);
+});
+
+test('a read inside a commit leaves delivery to the commit', () => {
+  const events = createEditorEvents(() => {
+    throw new Error('No snapshot requested');
+  });
+  const seen: number[] = [];
+  events.on('change', ({ revision }) => seen.push(revision));
+  events.defer(() => {
+    events.afterRead(() => events.emitDocumentChange({ revision: 1 }));
+    expect(seen).toEqual([]);
+  });
+  expect(seen).toEqual([1]);
+});
+
+test('a read that queues nothing changes no delivery', () => {
+  const events = createEditorEvents(() => {
+    throw new Error('No snapshot requested');
+  });
+  const seen: number[] = [];
+  events.on('change', ({ revision }) => seen.push(revision));
+  events.afterRead(() => 0);
+  events.emitDocumentChange({ revision: 1 });
+  expect(seen).toEqual([1]);
+});
