@@ -105,19 +105,33 @@ describe('external document refresh', () => {
   test('counts typing that a read lands before its listeners run', async () => {
     const { editor, refresh } = open();
     const submission = await refresh.capture();
-    editor.snapshot();
     editor.surface!.enqueueType('local');
-    editor.setZoom(1.5);
     // The read lands the keys and holds their change events for a microtask.
     editor.getCurrentPage();
     const result = await refresh.applyUpdate({ submission, sequence: 1, bytes: refreshFixture(1) });
     expect(result).toMatchObject({ ok: false, code: 'local-edits' });
   });
+  test('a read that lands typing hides the highlights of the accepted result at once', async () => {
+    const { editor, refresh } = open();
+    const submission = await refresh.capture();
+    const result = await refresh.applyUpdate({
+      submission,
+      sequence: 1,
+      bytes: refreshFixture(1),
+      changes: refreshMetadata(),
+    });
+    expect(result.ok).toBe(true);
+    expect(refresh.highlightChanges({ animation: false })).toBeGreaterThan(0);
+    refresh.clearHighlights();
+    editor.surface!.enqueueType('local');
+    editor.getCurrentPage();
+    // No await: the held change event must count before these synchronous reads.
+    expect(refresh.highlightChanges({ animation: false })).toBe(0);
+    expect(refresh.navigateToChange(result.ok ? result.changes[0]!.id : '')).toBe(false);
+  });
   test('captures typing that a read lands with its revision', async () => {
     const { editor, refresh } = open();
-    editor.snapshot();
     editor.surface!.enqueueType('captured');
-    editor.setZoom(1.5);
     editor.getCurrentPage();
     const submission = await refresh.capture();
     expect(

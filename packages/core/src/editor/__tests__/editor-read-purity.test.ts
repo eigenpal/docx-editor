@@ -9,6 +9,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { expect, test } from 'bun:test';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { docx } from './paginated-surface-fixtures.ts';
+import { IMAGE_INSERT_PROBE } from '../toolbar-commands.ts';
 
 const p = (text: string) => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 const cell = `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${p('Hello world')}</w:tc>`;
@@ -17,10 +18,11 @@ const BODIES = {
   table: `<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr>${cell}</w:tr></w:tbl>${p('')}`,
 };
 /** Public members that read, by name. Writes and subscriptions are out of scope. */
-const READ = /^(get|is|can$|query$|find|snapshot$|has)/;
+const READ = /^(get|is|can|query$|find|snapshot$|has)/;
 /** Arguments for reads that need one; the others run with none. */
 const ARGUMENTS: Record<string, readonly unknown[]> = {
   can: [{ type: 'toggleList', kind: 'bullet' }],
+  canExecuteImageCommand: [IMAGE_INSERT_PROBE],
   isActive: [{ type: 'toggleList', kind: 'bullet' }],
   query: [{ type: 'paragraphs' }],
   findMatches: ['Hello'],

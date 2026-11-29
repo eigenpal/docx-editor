@@ -201,6 +201,8 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
     notify({ changes: [], highlightsVisible: false });
   });
   const settle = async (signal: AbortSignal) => {
+    // A read can land typing and hold its change event; count that commit before this one.
+    host.settleEvents();
     const surface = host.surface();
     const container = host.container();
     if (!surface || !container) throw new Error('unavailable');
@@ -482,6 +484,7 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
     },
     highlightChanges(options) {
       highlights.validate(options);
+      host.settleEvents();
       if (acceptedRevision !== host.revision) return 0;
       const ids = options?.changeIds === undefined ? null : new Set(options.changeIds);
       const selected = located.filter(
@@ -501,6 +504,7 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
       if (options.focus !== undefined && typeof options.focus !== 'boolean')
         throw new TypeError('focus must be a boolean.');
       const reveal = revealScrollOptions(options, 'center', host.container());
+      host.settleEvents();
       if (acceptedRevision !== host.revision) return false;
       const target = located.find((entry) => entry.change.id === id);
       if (!target?.paragraphId || target.offset === undefined) return false;

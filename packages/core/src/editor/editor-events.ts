@@ -22,6 +22,7 @@ import type { Editor } from '../contracts/editor.ts';
  */
 export const HELD_EDITOR_READS = [
   'can',
+  'canExecuteImageCommand',
   'isActive',
   'getCurrentPage',
   'getPageGeometry',
