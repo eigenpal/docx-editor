@@ -918,26 +918,23 @@ function buildFootnoteArea(
   // The legacy modes keep the notice height in every area; later modes only where a note
   // continues (`note-continuation-notice.ts`). Either way the area builds once more with it.
   const keepsNoticeRoom = noteAreaKeepsNoticeRoom(input.compatibilityMode);
-  const withNotice = () =>
+  const withNotice = (noticeReasons: NotePaginationFallbackReason[]) =>
     buildWithContinuationNotice(
       input,
       contentWidth,
       page.contentBox.height,
       opts,
       options?.noteLayoutCache,
-      reasons,
+      noticeReasons,
       (continuationNotice) =>
         buildFootnoteArea(page, refs, input, noteMarks, placement, continuationCarry, reasons, {
           ...options,
           continuationNotice,
         })
     );
-  let noticeRefused = false;
-  if (keepsNoticeRoom && !options?.continuationNotice) {
-    const kept = withNotice();
-    if (kept.built) return kept.built;
-    noticeRefused = kept.refused;
-  }
+  // A refusal here is reported below, and only for an area with a continuing note.
+  const kept = keepsNoticeRoom && !options?.continuationNotice ? withNotice([]) : undefined;
+  if (kept?.progressed) return kept.built!;
 
   const notes: NoteStoryRecord[] = [];
   let stackHeight = 0;
@@ -1206,9 +1203,15 @@ function buildFootnoteArea(
   }
 
   const continues = hasContinuingNote(notes, nextCarry);
-  if (continues && !keepsNoticeRoom && !options?.continuationNotice) {
-    const noticed = withNotice();
-    if (noticed.built) return noticed.built;
+  let noticeRefused = false;
+  if (kept) {
+    // The room stops no note when the build without it places none either.
+    if (kept.built && notes.length === 0) return kept.built;
+    noticeRefused = kept.refused && continues;
+    if (noticeRefused) reasons.push('note-continuation-notice-height-cap');
+  } else if (continues && !options?.continuationNotice) {
+    const noticed = withNotice(reasons);
+    if (noticed.progressed) return noticed.built!;
     noticeRefused = noticed.refused;
   }
 

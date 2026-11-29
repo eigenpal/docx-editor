@@ -5,6 +5,7 @@
 // in use.
 
 import { describe, expect, test } from 'bun:test';
+import { collectNoteReferences } from '../../store/package/note-references.ts';
 import { readOoxmlPart } from '../../store/package/ooxml-tree.ts';
 import {
   listedSpecialFootnoteIds,
@@ -13,7 +14,14 @@ import {
 } from '../../store/package/note-properties.ts';
 import { createFixedMeasurer } from '../fixed-measurer.ts';
 import { createLayoutSession } from '../layout-session.ts';
+import { bodyOnlyPage } from '../note-fragment-geometry.ts';
 import { fingerprintNotesInput } from '../note-input-fingerprint.ts';
+import {
+  buildPageRefHits,
+  computeFootnoteReserves,
+  provisionalNoteMarks,
+} from '../note-pagination.ts';
+import { footnoteReservesEqual } from '../note-reserves.ts';
 import { caretAt } from '../semantic-interaction.ts';
 import { layoutSemanticDocument } from '../semantic-layout.ts';
 import type { PageRecord } from '../semantic-records.ts';
@@ -40,15 +48,29 @@ interface Fixture {
   /** The special footnote list of settings.xml; undefined for a hand-built input without it. */
   readonly listed?: readonly number[];
   readonly bodyParagraphs?: number;
+  /** One-based body paragraphs that cite notes 2 and 3. */
+  readonly cites?: readonly [number, number];
+  /** One-line paragraphs of note 2. */
+  readonly firstNoteLines?: number;
 }
 
 /**
  * A page holds 54 lines of 12 pt. Body paragraphs 2 and 58 each cite a note of one line, so
  * page 1 and page 2 each have a footnote area, and no note continues.
  */
-function fixture({ mode, notice, listed, bodyParagraphs = 60 }: Fixture) {
+function fixture({
+  mode,
+  notice,
+  listed,
+  bodyParagraphs = 60,
+  cites = [2, 58],
+  firstNoteLines = 1,
+}: Fixture) {
   const body = Array.from({ length: bodyParagraphs }, (_, index) =>
-    paragraph(text(`Body ${index + 1}`) + (index === 1 ? cite(2) : index === 57 ? cite(3) : ''))
+    paragraph(
+      text(`Body ${index + 1}`) +
+        (index + 1 === cites[0] ? cite(2) : index + 1 === cites[1] ? cite(3) : '')
+    )
   ).join('');
   const document = read(
     `<w:document xmlns:w="${W}"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
@@ -61,7 +83,7 @@ function fixture({ mode, notice, listed, bodyParagraphs = 60 }: Fixture) {
       (notice === null
         ? ''
         : `<w:footnote w:type="continuationNotice" w:id="1">${notice}</w:footnote>`) +
-      `<w:footnote w:id="2">${paragraph(text('First note'))}</w:footnote>` +
+      `<w:footnote w:id="2">${Array.from({ length: firstNoteLines }, (_, line) => paragraph(text(`First note ${line + 1}`))).join('')}</w:footnote>` +
       `<w:footnote w:id="3">${paragraph(text('Second note'))}</w:footnote>` +
       '</w:footnotes>',
     '/word/footnotes.xml'
@@ -179,6 +201,135 @@ describe('room for the continuation notice below the footnotes', () => {
   });
 });
 
+describe('a citation whose line fits only without the notice room', () => {
+  // Body paragraph 51 cites the only note of page 1. Without the room, the line and its area
+  // take 53 of the 54 lines of the page: 51 body lines, the separator, and one note line. The
+  // notice is two lines tall, so with the room they need 55.
+  const cites = [51, 60] as const;
+  const notice = EMPTY_NOTICE + EMPTY_NOTICE;
+  const listed = [-1, 0, 1];
+
+  test('compatibility mode 15 keeps the citing line on the page', () => {
+    const { document, options } = fixture({ mode: 15, notice, listed, cites });
+    const layout = layoutSemanticDocument(document, 0, options);
+    expect(bodyLines(layout.pages[0]!)).toBe(52);
+    expect(layout.pages[0]!.footnotes?.notes.map((note) => note.noteId)).toEqual([2]);
+  });
+
+  test('a legacy mode moves the line and its note to the next page', () => {
+    const { document, options } = fixture({ mode: 14, notice, listed, cites });
+    const layout = layoutSemanticDocument(document, 0, options);
+    expect(layout.pages).toHaveLength(2);
+    expect(bodyLines(layout.pages[0]!)).toBe(50);
+    expect(layout.pages[0]!.footnotes).toBeUndefined();
+    const second = layout.pages[1]!;
+    expect(second.footnotes?.notes.map((note) => note.noteId)).toEqual([2, 3]);
+    expect(roomBelowNotes(second)).toBeCloseTo(2 * LINE, 6);
+    expect(layout.pages.every((page) => !page.footnotes?.fallbackReason)).toBe(true);
+    expect(
+      layoutSemanticDocument(document, 0, { ...options, session: createLayoutSession() }).pages
+    ).toEqual(layout.pages);
+  });
+
+  test('the reserve that holds the moved line out reproduces itself', () => {
+    const { document, options } = fixture({ mode: 14, notice, listed, cites });
+    const layout = layoutSemanticDocument(document, 0, options);
+    const used = options.session.notePageBottomReserves ?? new Map<number, number>();
+    // Page 1 has four free lines. The citing line, the separator and the note take three, so
+    // only a hold that also counts the room keeps the line out.
+    expect(used.get(0)).toBeGreaterThan(3 * LINE);
+    const references = collectNoteReferences(document);
+    const hits = buildPageRefHits(
+      references,
+      new Map(references.map((reference) => [reference.paragraphId, 0]))
+    );
+    const computed = computeFootnoteReserves(
+      { ...layout, pages: layout.pages.map(bodyOnlyPage) },
+      hits,
+      options.notes,
+      provisionalNoteMarks(hits, options.notes),
+      undefined,
+      used
+    );
+    expect(computed.stable).toBe(true);
+    expect(footnoteReservesEqual(computed.reserves, used)).toBe(true);
+  });
+});
+
+describe('a tall note cited from a line with no room for a note line below it', () => {
+  // Body paragraph 52 cites a note. Below the line, the page has room for the separator and
+  // one more line, and the notice is two lines tall: no note line fits beside the room.
+  const base = { mode: 14, notice: EMPTY_NOTICE + EMPTY_NOTICE, listed: [-1, 0, 1] } as const;
+  const cites = [52, 999] as const;
+
+  function reservesReproduce(source: ReturnType<typeof fixture>): boolean {
+    const layout = layoutSemanticDocument(source.document, 0, source.options);
+    const used = source.options.session.notePageBottomReserves ?? new Map<number, number>();
+    const references = collectNoteReferences(source.document);
+    const hits = buildPageRefHits(
+      references,
+      new Map(references.map((reference) => [reference.paragraphId, 0]))
+    );
+    const computed = computeFootnoteReserves(
+      { ...layout, pages: layout.pages.map(bodyOnlyPage) },
+      hits,
+      source.options.notes,
+      provisionalNoteMarks(hits, source.options.notes),
+      undefined,
+      used
+    );
+    return computed.stable && footnoteReservesEqual(computed.reserves, used);
+  }
+
+  test('a note that fits the next page with the room moves there whole, with its line', () => {
+    const source = fixture({ ...base, cites, bodyParagraphs: 80, firstNoteLines: 48 });
+    const layout = layoutSemanticDocument(source.document, 0, source.options);
+    expect(bodyLines(layout.pages[0]!)).toBe(51);
+    expect(layout.pages[0]!.footnotes).toBeUndefined();
+    const second = layout.pages[1]!;
+    expect(second.footnotes?.notes.map((note) => note.box.height)).toEqual([48 * LINE]);
+    expect(roomBelowNotes(second)).toBeCloseTo(2 * LINE, 6);
+    expect(
+      reservesReproduce(fixture({ ...base, cites, bodyParagraphs: 80, firstNoteLines: 48 }))
+    ).toBe(true);
+  });
+
+  test('the whole-note test and the reserve hold count the same room', () => {
+    // One line more: the note fits a page only without the room. The area builder and the
+    // hold must agree on that, or the reserves do not reproduce themselves.
+    for (const firstNoteLines of [49, 50]) {
+      expect(
+        reservesReproduce(fixture({ ...base, cites, bodyParagraphs: 80, firstNoteLines }))
+      ).toBe(true);
+    }
+  });
+});
+
+describe('a notice too tall for the page, in a legacy compatibility mode', () => {
+  test('is reported only for a footnote area with a continuing note', () => {
+    // 53 lines of notice leave less than the minimum body band of the 54-line page.
+    const tall = Array.from({ length: 53 }, () => EMPTY_NOTICE).join('');
+    const { document, options } = fixture({ mode: 14, notice: tall, listed: [-1, 0, 1] });
+    const layout = layoutSemanticDocument(document, 0, options);
+    for (const page of layout.pages) {
+      expect(page.footnotes?.fallbackReason).toBeUndefined();
+      expect(roomBelowNotes(page)).toBeCloseTo(0, 6);
+    }
+
+    const continuing = noticeFixture('Continued', 1000);
+    const legacy = {
+      ...continuing.options,
+      compatibilityMode: 14,
+      notes: { ...continuing.options.notes, compatibilityMode: 14 },
+    };
+    const pages = layoutSemanticDocument(continuing.document, 0, legacy).pages;
+    expect(
+      pages.some((page) => page.footnotes?.fallbackReason === 'note-continuation-notice-height-cap')
+    ).toBe(true);
+    expect(pages.every((page) => !page.footnotes?.continuationNotice)).toBe(true);
+  });
+});
+
 describe('a note that continues, in a legacy compatibility mode', () => {
   const legacy = (listed?: readonly number[]) => {
     const { document, options } = noticeFixture('Continued');
@@ -211,6 +362,47 @@ describe('a note that continues, in a legacy compatibility mode', () => {
     expect(second!.footnotes?.continuationNotice).toBeUndefined();
     expect(second!.footnotes?.separator?.kind).toBe('continuationSeparator');
     expect(roomBelowNotes(second!)).toBeCloseTo(LINE, 6);
+  });
+
+  test('a note over three pages keeps the room on each page and loses no line', () => {
+    const source = noticeFixture('Continued', LINE, false, 120);
+    const options = {
+      ...source.options,
+      compatibilityMode: 14,
+      notes: {
+        ...source.options.notes,
+        compatibilityMode: 14,
+        listedSpecialFootnoteIds: [-1, 0, 1],
+      },
+    };
+    const layout = layoutSemanticDocument(source.document, 0, options);
+    const areas = layout.pages.filter((page) => page.footnotes);
+    expect(areas.length).toBeGreaterThanOrEqual(3);
+    let lines = 0;
+    for (const [index, page] of areas.entries()) {
+      for (const note of page.footnotes!.notes)
+        for (const block of note.fragments)
+          lines += block.kind === 'paragraph' ? block.lines.length : 0;
+      expect(roomBelowNotes(page)).toBeCloseTo(LINE, 6);
+      // The notice shows on every page that the note leaves unfinished.
+      expect(page.footnotes!.continuationNotice !== undefined).toBe(index < areas.length - 1);
+      expect(page.footnotes!.fallbackReason).toBeUndefined();
+    }
+    expect(lines).toBe(120);
+    expect(
+      layoutSemanticDocument(source.document, 0, { ...options, session: createLayoutSession() })
+        .pages
+    ).toEqual(layout.pages);
+  });
+
+  test('compatibility mode 15 also leaves out a notice that the settings list does not name', () => {
+    const { document, options } = noticeFixture('Continued');
+    const unlisted = { ...options, notes: { ...options.notes, listedSpecialFootnoteIds: [-1, 0] } };
+    const layout = layoutSemanticDocument(document, 0, unlisted);
+    expect(layout.pages.every((page) => !page.footnotes?.continuationNotice)).toBe(true);
+    for (const page of layout.pages) {
+      if (page.footnotes) expect(roomBelowNotes(page)).toBeCloseTo(0, 6);
+    }
   });
 
   test('a notice that the settings list does not name is not shown', () => {

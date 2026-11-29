@@ -6,7 +6,8 @@
 //
 // - The settings list. A special footnote that `w:footnotePr/w:footnote` in settings.xml does
 //   not name is not loaded (CT_FtnEdnSepRef; Part 1, 17.11.9), so it takes no room and paints
-//   nothing.
+//   nothing, in every compatibility mode. Only the notice has this check here: the separator
+//   and continuation separator stories (`findSeparatorNote`) do not read the list.
 // - The compatibility mode. In the legacy modes every footnote area keeps the height of the
 //   notice below its last note, whether a note continues or not (`noteAreaKeepsNoticeRoom`).
 //   The notice paints in that room on a page where a note continues. From mode 15 on, only an
@@ -14,8 +15,9 @@
 //
 // The height is the flow height of the whole story: every paragraph with its line height, its
 // space before, and its space after. A paragraph at the end of the story that shows nothing
-// and has a hidden mark (`w:vanish` in `w:pPr/w:rPr`; Part 1, 17.3.2.41) has no height
-// (`withoutTrailingHiddenMarkParagraphs`), so a story of hidden marks alone is no notice.
+// and has a hidden mark (`w:vanish` in `w:pPr/w:rPr`; Part 1, 17.3.1.29 and 17.3.2.41) has
+// no height (`withoutTrailingHiddenMarkParagraphs`), so a story of hidden marks alone is no
+// notice.
 
 import { noteIdOf } from '../store/package/note-nodes.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
@@ -91,12 +93,22 @@ export function keptNoticeRoomPt(
   return footnoteContinuationNotice(source, width, contentHeight, opts, cache)?.flowHeight ?? 0;
 }
 
+/** The outcome of {@link buildWithContinuationNotice}. */
+export interface NoticeBuild<Built> {
+  /** The area built with the notice; undefined without a notice in use. */
+  readonly built?: Built;
+  /** `built` places a note, or leaves no note waiting. */
+  readonly progressed: boolean;
+  /** The notice is too tall to place, or `built` made no progress. */
+  readonly refused: boolean;
+}
+
 /**
  * Build a footnote area again with the notice height taken out of its budgets.
  *
- * `built` is undefined when the document has no notice in use, and when the notice would stop
- * note progress: an area that places no note while a note still waits. `refused` reports the
- * second case and a notice that is too tall to place; the caller then builds without it.
+ * The notice must not turn a progressing continuation into an empty drain page. An area that
+ * places no note while a note still waits made no progress, and the caller decides whether
+ * the build without the notice does better. Each refusal adds its reason to `reasons`.
  */
 export function buildWithContinuationNotice<
   Built extends {
@@ -111,17 +123,16 @@ export function buildWithContinuationNotice<
   cache: NoteStoryLayoutCache | undefined,
   reasons: { push(reason: NoteLayoutFallbackReason): unknown; readonly length: number },
   build: (notice: NoteStoryLayout) => Built
-): { readonly built?: Built; readonly refused: boolean } {
+): NoticeBuild<Built> {
   const reasonCount = reasons.length;
   const notice = footnoteContinuationNotice(source, width, contentHeight, opts, cache, reasons);
-  if (!notice) return { refused: reasons.length > reasonCount };
+  if (!notice) return { progressed: false, refused: reasons.length > reasonCount };
   const built = build(notice);
   if ((built.area?.notes.length ?? 0) > 0 || built.nextCarry.size === 0) {
-    return { built, refused: false };
+    return { built, progressed: true, refused: false };
   }
-  // A notice must not turn a progressing continuation into an empty drain page.
   reasons.push('note-continuation-notice-height-cap');
-  return { refused: true };
+  return { built, progressed: false, refused: true };
 }
 
 /** Deferred notes without a fragment on this page do not acquire a notice here. */
