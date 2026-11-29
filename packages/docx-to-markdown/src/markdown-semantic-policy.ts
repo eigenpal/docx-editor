@@ -112,6 +112,7 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     border: 'explicitly-omitted',
     hidden: 'layout-only',
     textOutline: 'layout-only',
+    textEffectExtent: 'layout-only',
   } satisfies Record<keyof ResolvedRunStyle, MarkdownFieldPolicy>,
   link: {
     id: 'layout-only',
@@ -137,6 +138,8 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     baseline: 'layout-only',
     leading: 'layout-only',
     trailingSpacing: 'layout-only',
+    effectDepth: 'layout-only',
+    effectRise: 'layout-only',
     hangingMarkBlank: 'layout-only',
     characterFillBand: 'layout-only',
     deletedRanges: 'layout-only',

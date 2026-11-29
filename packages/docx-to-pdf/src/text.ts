@@ -13,6 +13,7 @@ import type {
 import {
   automaticTextColor,
   baselineShiftPtOf,
+  depthBelowGlyphs,
   noteSeparatorRuleBox,
   glyphSizeFactorOf,
   styleForFontSlot,
@@ -778,7 +779,7 @@ export class TextWriter {
       : line.baseline - leading;
     const total = face
       ? above + Math.abs(face.font.descent)
-      : line.box.height - leading - (line.trailingSpacing ?? 0);
+      : line.box.height - leading - depthBelowGlyphs(line);
     const faceBaseline = total > 0 ? (span.box.height * above) / total : span.box.height;
     const top =
       line.box.y +

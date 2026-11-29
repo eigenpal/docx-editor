@@ -50,6 +50,7 @@ import { emptyParagraphStyleFields } from './empty-paragraph-style.ts';
 
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import { withoutAnchorSinks } from './table-probe-deps.ts';
+import { lineEffectRoom } from './run-text-effect-extent.ts';
 export { layoutOnePassRow, measureRowHeight } from './table-row-probes.ts';
 import {
   clipInlineDrawingRecordToRegion,
@@ -778,6 +779,7 @@ function placeCellParagraph(
         : pendingLine.baseline,
       leading: collapseHeight ? 0 : pendingLine.leading,
       trailingSpacing: collapseHeight ? 0 : pendingLine.trailingSpacing,
+      ...(collapseHeight ? {} : lineEffectRoom(pendingLine)),
       ...(pendingLine.hangingMarkBlank ? { hangingMarkBlank: pendingLine.hangingMarkBlank } : {}),
       ...(pendingLine.characterFillBand && !collapseHeight
         ? { characterFillBand: pendingLine.characterFillBand }

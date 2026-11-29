@@ -26,6 +26,7 @@ import type { InlineDrawingRecord, AnchoredDrawingRecord } from './drawing-layou
 import type { ImageResourceState } from '../store/package/image-resources.ts';
 import type { RevisionAttribution } from './revision-projection.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
+import type { LineEffectRoom } from './run-text-effect-extent.ts';
 import type { FontSlot } from './script-itemization.ts';
 import type { ResolvedCellBorders } from './table-borders.ts';
 import type { EquationSpanRecord } from './equation-layout.ts';
@@ -334,7 +335,7 @@ export interface StyleSpanRecord {
  * The unit hit-testing and caret placement resolve against. Geometry comes from HERE, never from
  * the DOM, which is what lets an empty paragraph still get a caret.
  */
-export interface LineRecord {
+export interface LineRecord extends LineEffectRoom {
   /** An authored manual line break ends this line; optional display furniture can show ↵. */
   readonly manualBreakAfter?: true;
   /** An authored page or column break ends this line; optional furniture can label it. */
@@ -357,11 +358,11 @@ export interface LineRecord {
   /** Distance from the line box top to the text baseline. */
   readonly baseline: number;
   /**
-   * Space ABOVE the glyph band inside {@link box} (exact centering, atLeast growth).
+   * Space ABOVE the glyph band inside {@link box}: exact centering, atLeast growth, and the
+   * room of text effects above the glyphs ({@link LineEffectRoom}).
    *
-   * `auto` extras grow the box BELOW the glyphs — paint puts that depth in
-   * padding-bottom. {@link baseline} is measured from the line top and already includes
-   * this above-band when present.
+   * `auto` extras grow the box BELOW the glyphs — paint puts that depth in padding-bottom.
+   * {@link baseline} is measured from the line top and includes this above-band when present.
    *
    * Published by layout rather than recovered by paint: three paint sites each deriving it
    * separately is how they came to disagree about where a line's text sits.
@@ -372,8 +373,8 @@ export interface LineRecord {
    *
    * The complement of {@link leading}: exact centres the glyphs and atLeast grows the box
    * above them, while auto leaves the band at the top and grows the box beneath it.
-   * So the band a consumer needs is `box.height - trailingSpacing - leading`, and
-   * subtracting `leading` alone is right only under exact and atLeast.
+   * So the band a consumer needs is `box.height - leading - trailingSpacing - effectDepth`
+   * ({@link LineEffectRoom.effectDepth}); `leading` alone is right only under exact and atLeast.
    *
    * A line WITH spans carries its band in the span heights too. An empty paragraph carries
    * nothing, which is why the caret, paint's `padding-bottom` and the content-control

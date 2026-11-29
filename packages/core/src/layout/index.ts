@@ -697,6 +697,11 @@ export {
   type VerticalAlign,
 } from './run-style.ts';
 export { runBorderStrokesForLine } from './run-border-strokes.ts';
+export {
+  depthBelowGlyphs,
+  type LineEffectRoom,
+  type TextEffectExtent,
+} from './run-text-effect-extent.ts';
 export { createRunProofingReader, eastAsianTextRanges, type RunProofing } from './run-proofing.ts';
 export {
   MAX_STYLE_BASED_ON_DEPTH,

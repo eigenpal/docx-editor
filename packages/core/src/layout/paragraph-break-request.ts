@@ -240,7 +240,7 @@ export function breakPreparedParagraphLazily(
 function withOpeningColumnBreakCollapsed(lines: readonly PendingLine[]): readonly PendingLine[] {
   const first = lines[0];
   if (!first || first.start !== 0 || !holdsOnlyColumnBreak(first)) return lines;
-  const { characterFillBand: _band, ...collapsed } = first;
+  const { characterFillBand: _band, effectRise: _rise, effectDepth: _depth, ...collapsed } = first;
   return [
     { ...collapsed, height: 0, baseline: 0, leading: 0, trailingSpacing: 0 },
     ...lines.slice(1),

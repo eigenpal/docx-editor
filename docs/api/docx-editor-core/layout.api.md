@@ -815,6 +815,12 @@ export function defaultTabIntervalFromSettings(settings: OoxmlNode | null | unde
 export function deletedTextBoundaries(layout: SemanticLayout, paragraphId: string): ReadonlySet<number>;
 
 // @public
+export function depthBelowGlyphs(line: {
+    readonly effectDepth?: number;
+    readonly trailingSpacing?: number;
+}): number;
+
+// @public
 export function deriveNoteDisplayMarks(noteKind: NoteKind$1, references: readonly NoteReferenceSite[], properties: ResolvedNoteProperties): readonly NoteDisplayMark[];
 
 // @public
@@ -2271,10 +2277,16 @@ export function lineAtPosition(layout: SemanticLayout, paragraphId: string, offs
 candidates?: Iterable<LineRecord>): LineRecord | null;
 
 // @public
+export interface LineEffectRoom {
+    readonly effectDepth?: number;
+    readonly effectRise?: number;
+}
+
+// @public
 export function lineEndOffset(layout: SemanticLayout, line: LineRecord): number;
 
 // @public
-export interface LineRecord {
+export interface LineRecord extends LineEffectRoom {
     readonly anchorRevisions?: readonly RevisionAttribution[];
     readonly baseline: number;
     // (undocumented)
@@ -3543,6 +3555,8 @@ export interface ResolvedRunStyle {
     readonly smallCaps: boolean;
     // (undocumented)
     readonly strike: boolean;
+    // @internal
+    readonly textEffectExtent?: TextEffectExtent;
     readonly textOutline?: {
         readonly color: string;
         readonly widthPt: number;
@@ -5337,6 +5351,12 @@ export interface TextboxStoryLayout {
 
 // @public
 export type TextDirection = 'ltr' | 'rtl';
+
+// @internal
+export interface TextEffectExtent {
+    readonly abovePt: number;
+    readonly belowPt: number;
+}
 
 // @public
 export interface TextMeasurer {

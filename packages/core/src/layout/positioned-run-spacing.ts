@@ -3,6 +3,7 @@
 
 import { applyLineSpacing, type ParagraphLineSpacing } from './paragraph-style.ts';
 import { isHeightlessSpan, lineBandText } from './pending-line.ts';
+import { lineBoxMetrics } from './run-text-effect-extent.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
 import { styleForFontSlot, type FontSlot } from './script-itemization.ts';
 import type { StyleSpanRecord, TextMeasurer } from './semantic-records.ts';
@@ -35,7 +36,8 @@ export function withPositionedRunSpacing(
   let descent = 0;
   for (const span of visible) {
     const unshifted = { ...span.style, baselineShiftPt: 0 };
-    const metrics = measurer.lineMetrics(
+    const metrics = lineBoxMetrics(
+      measurer,
       styleForFontSlot(unshifted, span.fontSlot),
       lineBandText(span, span.text)
     );

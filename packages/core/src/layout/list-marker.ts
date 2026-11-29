@@ -11,6 +11,7 @@ import {
   firstLineShift,
   listMarkerBox,
   listMarkerAscent,
+  listMarkerEffectRoom,
   listMarkerWidth,
 } from './list-marker-geometry.ts';
 import { rtlListMarkerPieces } from './list-marker-bidi.ts';
@@ -88,12 +89,17 @@ export function listMarkerFirstLineMetrics(
 ): {
   readonly firstLineMinimumBaseline?: number;
   readonly firstLineMarkerAscent?: number;
+  readonly firstLineMarkerEffectRoom?: number;
 } {
   if (!item) return {};
   // A picture bullet REPLACES `w:lvlText`, so the glyph metrics never apply beside it.
   if (item.picBullet) return { firstLineMinimumBaseline: item.picBullet.height };
   const baseline = listMarkerAscent(item, measurer);
-  return baseline > 0 ? { firstLineMarkerAscent: baseline } : {};
+  if (!(baseline > 0)) return {};
+  const room = listMarkerEffectRoom(item);
+  return room > 0
+    ? { firstLineMarkerAscent: baseline, firstLineMarkerEffectRoom: room }
+    : { firstLineMarkerAscent: baseline };
 }
 
 /** What the first-line metrics read off one prepared paragraph. */
@@ -126,6 +132,7 @@ export function createListFirstLineMetrics(
   readonly firstLineOffset: number;
   readonly firstLineMinimumBaseline?: number;
   readonly firstLineMarkerAscent?: number;
+  readonly firstLineMarkerEffectRoom?: number;
   readonly firstLineAfterLeadingBreaks?: true;
 } {
   return (entry) => {

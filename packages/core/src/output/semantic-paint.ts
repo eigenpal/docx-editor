@@ -24,7 +24,7 @@ import {
 import type { TableRowFragmentRecord } from '../layout/semantic-records.ts';
 import { applyRevisionPresentation } from './semantic-paint-revisions.ts';
 import type { ResolvedRevisionMarkup } from '../contracts/revision-markup.ts';
-import { appendEmptyLineAnchor } from './semantic-paint-empty-line.ts';
+import { appendEmptyLineAnchor, emptyLineBand } from './semantic-paint-empty-line.ts';
 import { paintListMarkerPicture } from './semantic-paint-list-marker-picture.ts';
 import { paintNoteSeparatorSpan } from './semantic-paint-note-rule.ts';
 import { paintRunBorders } from './semantic-paint-run-borders.ts';
@@ -1142,7 +1142,7 @@ function paintLine(
       leading,
       ...line.spans.map((span) => span.box.height + leading),
       // Empty lines use the paragraph mark's depth, excluding trailing spacing.
-      line.spans.length === 0 ? line.box.height - (line.trailingSpacing ?? 0) : 0
+      emptyLineBand(line)
     ),
     line.box.height
   );
@@ -1534,7 +1534,7 @@ function paintListMarker(
     ? Math.max(
         leading,
         ...firstLine.spans.map((span) => span.box.height + leading),
-        firstLine.spans.length === 0 ? firstLine.box.height - (firstLine.trailingSpacing ?? 0) : 0
+        emptyLineBand(firstLine)
       )
     : marker.box.height;
   const glyphBand = Math.min(band, marker.box.height);

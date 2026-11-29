@@ -1,5 +1,6 @@
-import type { ResolvedRunStyle } from './run-style.ts';
-import { lineBandText } from './pending-line.ts';
+import { displayText, type ResolvedRunStyle } from './run-style.ts';
+import { isHeightlessSpan, lineBandText, positionedRunMetrics } from './pending-line.ts';
+import { lineBoxMetrics, textEffectLineBox } from './run-text-effect-extent.ts';
 import type { StyleSpanRecord, TextMeasurer } from './semantic-records.ts';
 import { styleForFontSlot, type FontSlot } from './script-itemization.ts';
 
@@ -28,6 +29,115 @@ export function lineBoxStyleOf(style: ResolvedRunStyle): ResolvedRunStyle {
     lineBoxStyles.set(style, fullSize);
   }
   return fullSize;
+}
+
+/**
+ * The line box a line break (`w:br`) gives the line it ends: the full-size face box of the
+ * break's run ({@link lineBoxStyleOf}). A break that stands alone on its line, after nothing
+ * but spaces, also takes the room of its run's text effects (`textEffectLineBox`), as the
+ * paragraph mark does on an empty line. After text, the break's effects add nothing.
+ */
+export function breakLineBox(
+  line: {
+    readonly spans: readonly Pick<StyleSpanRecord, 'text'>[];
+    readonly drawings: readonly unknown[];
+  },
+  measurer: Pick<TextMeasurer, 'lineMetrics'>,
+  style: ResolvedRunStyle
+): { readonly height: number; readonly baseline: number } {
+  const fullSize = lineBoxStyleOf(style);
+  const alone =
+    line.drawings.length === 0 &&
+    line.spans.every((span) => span.text === '\n' || isHeightlessSpan(span));
+  return alone ? lineBoxMetrics(measurer, fullSize) : measurer.lineMetrics(fullSize);
+}
+
+/**
+ * The room that text effects take on a line that is about to close: returns the room above the
+ * glyph band, and stores it and the room below as the line's `effectRise` and `effectDepth`.
+ *
+ * A text effect takes room above and below the text (`textEffectLineBox`), and the span boxes
+ * do not hold that room. Paint, the caret and hit testing place the glyph band below a line's
+ * leading, so the caller counts the room above as space above the glyphs. The room below is
+ * line box, which the bands of the caret, a selection and a comment mark leave out.
+ *
+ * Call it on the natural line box: after the paragraph mark or the script runs sized it
+ * ({@link growScriptLineMetrics}) and after the list marker raised it, before line spacing.
+ * Both rooms are read from the finished line, because a word that moves to the next line takes
+ * its effect with it. Each side compares the tallest face on the line with the tallest face
+ * plus its effect room, so larger plain text or a taller plain list marker absorbs the room of
+ * smaller text with an effect. Superscript and subscript count at their full size, as the
+ * line box does. A line without content takes the room of `markStyle`, the paragraph mark that
+ * sizes it; a line that holds only line breaks takes the room of their runs. An `exact` pitch
+ * gives no room: the natural box drops it, and the call returns 0. Only text and the marker
+ * are compared: beside an inline drawing that is taller than the text and shorter than the
+ * text with its effect, each room is too large by that difference.
+ */
+export function textEffectRoom(
+  line: {
+    height: number;
+    baseline: number;
+    effectDepth?: number;
+    effectRise?: number;
+    readonly drawings: readonly unknown[];
+    readonly spans: readonly (Pick<StyleSpanRecord, 'noteSeparator' | 'fieldAtom'> & {
+      readonly text: string;
+      readonly style: ResolvedRunStyle;
+      readonly fontSlot?: FontSlot;
+    })[];
+  },
+  measurer: Pick<TextMeasurer, 'lineMetrics'>,
+  markStyle: ResolvedRunStyle | undefined,
+  lineSpacing: { readonly rule: string },
+  marker: { readonly ascent?: number; readonly room?: number }
+): number {
+  // The list marker: its ascent holds its own effect room, and it has no descent here. A
+  // marker that sets no ascent on this line sets no room either.
+  const markerAscent = Math.max(0, marker.ascent ?? 0);
+  const markerRoom = markerAscent > 0 ? Math.min(markerAscent, Math.max(0, marker.room ?? 0)) : 0;
+  const glyphs = { ascent: markerAscent - markerRoom, descent: 0 };
+  const grown = { ascent: markerAscent, descent: 0 };
+  let effects = markerRoom > 0;
+  // The mark and a break size a line by their unpositioned box; text by its positioned box.
+  const count = (style: ResolvedRunStyle, text?: string): void => {
+    const plain = measurer.lineMetrics(style, text);
+    const face = text === undefined ? plain : positionedRunMetrics(plain, style);
+    const box = textEffectLineBox(face, style);
+    effects ||= box !== face;
+    glyphs.ascent = Math.max(glyphs.ascent, face.baseline);
+    glyphs.descent = Math.max(glyphs.descent, face.height - face.baseline);
+    grown.ascent = Math.max(grown.ascent, box.baseline);
+    grown.descent = Math.max(grown.descent, box.height - box.baseline);
+  };
+  if (markStyle) {
+    count(markStyle);
+  } else {
+    const breaksOnly =
+      line.drawings.length === 0 &&
+      line.spans.every((span) => span.text === '\n' || isHeightlessSpan(span));
+    for (const span of line.spans) {
+      if (isHeightlessSpan(span)) continue;
+      if (breaksOnly ? span.text !== '\n' : !TEXT_GLYPH.test(span.text)) continue;
+      const style = styleForFontSlot(lineBoxStyleOf(span.style), span.fontSlot);
+      count(style, breaksOnly ? undefined : lineBandText(span, displayText(span.text, style)));
+    }
+  }
+  if (!effects) return 0;
+  // Something that is not text set a larger ascent or descent: no room on that side.
+  const taller = line.baseline > grown.ascent + 1e-9;
+  const deeper = line.height - line.baseline > grown.descent + 1e-9;
+  const above = taller ? 0 : Math.max(0, grown.ascent - glyphs.ascent);
+  const below = deeper ? 0 : Math.max(0, grown.descent - glyphs.descent);
+  if (lineSpacing.rule === 'exact') {
+    // An exact pitch gives an effect no room. The natural box drops it, so a line that keeps
+    // its natural baseline inside the exact box (legacy `noExtraLineSpacing`) stays on it.
+    line.baseline -= above;
+    line.height -= above + below;
+    return 0;
+  }
+  if (above > 0) line.effectRise = above;
+  if (below > 0) line.effectDepth = below;
+  return above;
 }
 
 /**
@@ -61,7 +171,8 @@ export function growScriptLineMetrics(
   let descent = line.height - line.baseline;
   for (const span of line.spans) {
     if (span.style.verticalAlign === 'baseline' || !TEXT_GLYPH.test(span.text)) continue;
-    const metrics = measurer.lineMetrics(
+    const metrics = lineBoxMetrics(
+      measurer,
       styleForFontSlot(lineBoxStyleOf(span.style), span.fontSlot),
       lineBandText(span, span.text)
     );

@@ -104,8 +104,11 @@ export function paintedBaselineUnits(
     trailing === 0 &&
     Math.abs(line.baseline - EXACT_LINE_ASCENT_SHARE * line.box.height) <= FRACTION_TOLERANCE;
   // Layout centers the glyphs of an `exact` line and reports the space above them as leading.
-  // That space is not slack on the device grid.
-  const leading = exact ? 0 : (line.leading ?? 0) / PDF_PAINT_GRID_PT;
+  // That space is not slack on the device grid. Neither is the room a text effect takes above
+  // the glyphs: it is part of the line's ascent.
+  // The difference of two sums of points: a remainder below the tolerance is no slack.
+  const slackAbove = ((line.leading ?? 0) - (line.effectRise ?? 0)) / PDF_PAINT_GRID_PT;
+  const leading = exact || slackAbove < FRACTION_TOLERANCE ? 0 : slackAbove;
   const faceAbove = Math.abs(face.font.ascent) + Math.abs(face.font.lineGap);
   const faceDescent =
     faceAbove > 0 ? (Math.abs(face.font.descent) / faceAbove) * (ascent - leading) : 0;
