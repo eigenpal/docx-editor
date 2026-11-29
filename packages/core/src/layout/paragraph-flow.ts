@@ -23,6 +23,7 @@ import {
   cellTabReplayScope,
   tabAllowsWordChop,
   tabCarriesItsWord,
+  customStopOpensLineEdge,
   tabClosesLine,
   tabContextFor,
   tabPenPastIndent,
@@ -1195,6 +1196,7 @@ export function breakParagraph(
             lineFull: line.width >= lineAvailable(),
             contentFollows: placeableSuffixes[pieceIndex]![boundary] === 1,
             unbounded: segmentRight === Number.POSITIVE_INFINITY,
+            opensPast: customStopOpensLineEdge(flow, rightEdge, activeExclusionZones().length > 0),
           });
         if (reopens) closeLine();
         // RTL stops use leading-edge coordinates before bidi placement and alignment.

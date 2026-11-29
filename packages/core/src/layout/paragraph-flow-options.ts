@@ -32,6 +32,11 @@ export interface ParagraphFlowOptions {
    * stop lies past it. Table cells ignore it: there the tab opens the next line.
    */
   readonly edgeStopKeepsTrailingTabs?: boolean;
+  /**
+   * A tab after content whose next stop is a custom left stop past the margin opens the next
+   * line. Table cells and lines beside a wrapped object ignore it.
+   */
+  readonly customStopPastMarginOpensLine?: boolean;
   /** An inline object opening its line stays on it beside a float, however wide. */
   readonly inlineObjectsBesideFloats?: boolean;
   /** Square wrapping on the largest side breaks a tie to the physical left (mode 15 and later). */

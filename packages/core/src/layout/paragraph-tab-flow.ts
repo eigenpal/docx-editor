@@ -50,6 +50,33 @@ export interface TabCloseOptions {
    * its position (an aligned stop, see `alignedStopBound`, or a custom left stop past the margin).
    */
   readonly unbounded?: boolean;
+  /**
+   * The edge that a custom left stop must pass for its tab to open the next line
+   * (`customStopOpensLineEdge`), or `undefined` where a stop past the pen takes the tab on its
+   * line.
+   */
+  readonly opensPast?: number | undefined;
+}
+
+/**
+ * The edge that a custom left stop must pass for a tab after content to open the next line:
+ * the margin, or the right indent (`ind`, `CT_Ind`, ECMA-376 Part 1, 17.3.1.12) where a
+ * negative indent puts it past the margin. A stop between a positive right indent and the
+ * margin does not pass it, so its tab stays on the line. A story without a margin extent (a
+ * header, a footer, a note) has the right indent as its margin.
+ *
+ * `undefined` where the rule does not hold: before compatibility mode 15
+ * (`customStopPastMarginOpensLine` in the compatibility rules), in a table cell, and on a line
+ * that a wrapped object narrows.
+ */
+export function customStopOpensLineEdge(
+  flow: ParagraphFlowOptions | undefined,
+  rightEdge: number,
+  zonesActive: boolean
+): number | undefined {
+  if (flow?.customStopPastMarginOpensLine !== true || zonesActive) return undefined;
+  if (flow.cellAnchorScope?.inTableCell === true) return undefined;
+  return Math.max(rightEdge, flow.marginExtent?.right ?? rightEdge);
 }
 
 /**
@@ -59,9 +86,10 @@ export interface TabCloseOptions {
  * tested before clamping consumes a wrapped cell tab at the old edge. A tab whose next stop
  * is a left stop past the right edge opens the next line, even with nothing after it, and
  * reaches its first stop there, unless a custom stop lies past the pen: that stop takes the
- * tab on this line at the edge (with `edgeStopKeepsTabs`, a stop at the pen too). On a line
- * without a bound, a tab past the right edge stays on the line and advances along the stops
- * there.
+ * tab on this line at the edge (with `edgeStopKeepsTabs`, a stop at the pen too). With
+ * `opensPast`, a custom stop takes the tab on this line only up to that edge: a stop past it
+ * opens the next line as a default stop does. On a line without a bound, a tab past the
+ * right edge stays on the line and advances along the stops there.
  *
  * ECMA-376 Part 1 §17.3.3.32 (`tab`) defines only where a tab advances to. It does not say
  * what happens when that stop lies past the right edge, so this line break is a layout rule
@@ -74,12 +102,14 @@ export function tabClosesLine(
   options: TabCloseOptions
 ): boolean {
   const { scope, edgeStopKeepsTabs, plain, lineFull, contentFollows, unbounded = false } = options;
+  const { opensPast } = options;
   if (!plain) return lineFull && contentFollows;
   if (unbounded && tabStopPastPen(currentX, rightEdge)) return false;
   const next = nextTabDestination(tabs, currentX, Number.POSITIVE_INFINITY);
   const pastEdge = next.alignment === 'left' && tabStopPastPen(next.positionPt, rightEdge);
   if ((lineFull || (scope?.inTableCell === true && pastEdge)) && contentFollows) return true;
   if (!pastEdge) return false;
+  if (opensPast !== undefined && tabStopPastPen(next.positionPt, opensPast)) return true;
   const holds = (positionPt: number) =>
     edgeStopKeepsTabs
       ? positionPt >= currentX - TAB_PEN_TOLERANCE_PT

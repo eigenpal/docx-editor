@@ -183,6 +183,10 @@ export const MODE_RULES = {
     'Outside a table cell, a tab after text that ends on a custom stop at the right edge stays on that line when no stop lies past it. In modern modes, and in table cells in every mode, the tab opens the next line',
     'ECMA-376 Part 1 §17.3.3.32 tab'
   ),
+  customStopPastMarginOpensLine: modern(
+    'Outside a table cell and away from wrapped objects, a tab after content whose next stop is a custom left stop past the margin opens the next line and reaches its first stop there. A stop up to the margin takes the tab on its line. In legacy modes the tab stays on its line',
+    'ECMA-376 Part 1 §17.3.3.32 tab'
+  ),
   oversizedRowKeepGroupReleases: legacy(
     'A kept row group that exceeds a fresh page starts beside preceding content, except directly below authored headers',
     'ECMA-376 Part 1 §17.3.1.15 keepNext'

@@ -289,6 +289,10 @@ function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly P
         request.compatibilityMode,
         'edgeStopKeepsTrailingTabs'
       ),
+      customStopPastMarginOpensLine: hasCompatibilityRule(
+        request.compatibilityMode,
+        'customStopPastMarginOpensLine'
+      ),
       inlineObjectsBesideFloats: hasCompatibilityRule(
         request.compatibilityMode,
         'inlineObjectStaysBesideFloat'
