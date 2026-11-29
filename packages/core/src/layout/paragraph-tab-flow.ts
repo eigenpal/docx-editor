@@ -593,7 +593,7 @@ function leftStopKeepsTab(context: TabContext, stopX: number): boolean {
 export function tabCarriesItsWord(
   context: TabContext,
   word: WordAfterTab,
-  placed: ReturnType<typeof tabPlacement>,
+  placed: TabPlacement,
   pen: { readonly x: number; readonly stopX: number; readonly room: number },
   fresh: { readonly x: number; readonly room: number; readonly chopsWord: boolean }
 ): boolean {
@@ -621,7 +621,7 @@ export function tabCarriesItsWord(
  */
 function roomAfterTab(
   context: TabContext,
-  placed: ReturnType<typeof tabPlacement>,
+  placed: TabPlacement,
   at: { readonly x: number; readonly room: number }
 ): number {
   if (context.zonesActive) return at.room;
