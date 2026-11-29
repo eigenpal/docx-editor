@@ -618,6 +618,13 @@ export interface PendingFieldProjection {
   buffered: FieldAwarePiece[];
   /** Demotion-only running offset mirror while buffering ordinary pieces. */
   bufferOffset: number;
+  /** The instruction is FORMTEXT; see `CapturedInstructionSpecs.formText`. */
+  formText?: boolean;
+  /**
+   * FORMTEXT only: the model offset where the U+2002 run that opens the shown result ends so
+   * far, or -1 after other result content. See `fixed-width-spaces.ts`.
+   */
+  placeholderEnd?: number;
   /**
    * The revision wrappers this field's displayed text sits inside, captured while the walk was
    * still INSIDE them.

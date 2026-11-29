@@ -2,7 +2,7 @@ import {
   inlineDrawingBottom,
   repositionInlineDrawingsForBaseline,
 } from './inline-drawing-baseline.ts';
-import { growLineMetrics, isHeightlessWhitespace, type PendingLine } from './pending-line.ts';
+import { growLineMetrics, isHeightlessSpan, type PendingLine } from './pending-line.ts';
 import type { InlineDrawingVerticalLayout } from './drawing-layout.ts';
 import { PAGE_BREAK_CHAR } from '@docx-editor.dev/core/store';
 
@@ -74,7 +74,7 @@ export function growPendingLineForDrawing(
     line.baseline = layout.baseline;
   } else {
     const holdsText = line.spans.some(
-      (span) => span.text !== PAGE_BREAK_CHAR && !isHeightlessWhitespace(span.text)
+      (span) => span.text !== PAGE_BREAK_CHAR && !isHeightlessSpan(span)
     );
     const descent = holdsText ? line.height - line.baseline : 0;
     line.baseline = Math.max(line.baseline, layout.baseline);

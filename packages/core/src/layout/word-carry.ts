@@ -4,6 +4,7 @@
 import { automaticTextSpacingBefore, withAutomaticTextSpacing } from './cjk-automatic-spacing.ts';
 import { PAGE_BREAK_CHAR } from '@docx-editor.dev/core/store';
 import { setLineHangingPunctuationAdvance } from './line-hanging-punctuation.ts';
+import { whiteSpaceTextOf } from './fixed-width-spaces.ts';
 import { growLineMetricsForText, lineBandText, type PendingLine } from './pending-line.ts';
 import { runBorderGapBetween } from './run-border-advance.ts';
 import { displayText } from './run-style.ts';
@@ -104,7 +105,8 @@ function relayWord(context: WordCarryContext, carried: readonly StyleSpanRecord[
     if (context.pageBreaksIgnored && span.text === PAGE_BREAK_CHAR) continue;
     const style = styleForFontSlot(span.style, span.fontSlot);
     const text = lineBandText(span, displayText(span.text, style));
-    growLineMetricsForText(line, context.measurer.lineMetrics(style, text), span.text, style);
+    const heightText = whiteSpaceTextOf(span, span.text);
+    growLineMetricsForText(line, context.measurer.lineMetrics(style, text), heightText, style);
   }
 }
 

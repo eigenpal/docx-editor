@@ -20,6 +20,7 @@ import {
   withoutTrailingZeroWidthSpaces,
 } from './trailing-spaces.ts';
 import { closingRunBorderPad } from './run-border-advance.ts';
+import { hangTrailingFixedWidthSpaces, isFixedWidthSpaceRun } from './fixed-width-spaces.ts';
 import { alignBidiTrailingSpaces, bidiTrailingSpaces } from './bidi-trailing-spaces.ts';
 import {
   alignBidiPassageSpans,
@@ -638,14 +639,14 @@ export function boxLineSetsLikeLastLine(
  * line shrinks its spaces.
  */
 export function alignSpans(
-  spans: readonly StyleSpanRecord[],
+  lineSpans: readonly StyleSpanRecord[],
   measurer: TextMeasurer,
   indentLeft: number,
   available: number,
   alignment: Alignment,
   isLastLine: boolean,
   lineUsedWidth?: number,
-  paragraphRtl = spans.some((span) => span.style.shaping?.baseLevel === 1),
+  paragraphRtl = lineSpans.some((span) => span.style.shaping?.baseLevel === 1),
   pageBreaksIgnored = false,
   lastLineShrinks = false,
   passages?: readonly LinePassage[],
@@ -666,6 +667,9 @@ export function alignSpans(
       : alignment === 'both' && isLastLine && paragraphRtl && !lastLineShrinks
         ? 'right'
         : alignment;
+  // Fixed-width spaces that end the line hang as U+0020 does, also where they fit.
+  const spans =
+    effective === 'left' && !paragraphRtl ? lineSpans : hangTrailingFixedWidthSpaces(lineSpans);
   const split = splitBidiTrailingWhitespace(spans, measurer);
   const bidiLine = paragraphRtl || split.some(isRightToLeft);
   if (passages && passages.length > 1 && !bidiLine) {
@@ -889,8 +893,10 @@ export function lineAlignmentMeasure(
 
 /**
  * Where a line's visible text ends, relative to `indentLeft`: the last span holding more than
- * U+0020 spaces, without its own trailing spaces. Undefined when the line holds no such span,
- * or when something past the text spans (an inline picture) reaches further than they do.
+ * U+0020 spaces, without its own trailing spaces. On a line where fixed-width spaces hang
+ * (`fixed-width-spaces.ts`), no hanging span is visible text. Undefined when the line holds no
+ * such span, or when something past the text spans (an inline picture) reaches further than
+ * they do.
  */
 function visibleTextEnd(
   spans: readonly StyleSpanRecord[],
@@ -906,8 +912,13 @@ function visibleTextEnd(
   }
   if (lineUsedWidth !== undefined && lineUsedWidth > spansEnd - indentLeft + OVERFLOW_TOLERANCE_PT)
     return undefined;
+  // Where fixed-width spaces hang, all the white space that hangs with them is not visible text.
+  const hangsFixedWidth = spans.some(
+    (span) => span.lineEndWhitespace && isFixedWidthSpaceRun(span.text)
+  );
   for (let index = trailingEnd - 1; index >= 0; index -= 1) {
     const span = spans[index]!;
+    if (hangsFixedWidth && span.lineEndWhitespace) continue;
     const visible = withoutTrailingSpaces(span.text);
     if (visible === '') continue;
     if (visible === span.text) return span.box.x - indentLeft + span.box.width;

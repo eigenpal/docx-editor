@@ -61,7 +61,8 @@ import type { ResolvedListItem } from './list-resolve.ts';
 import type { RevisionAuthorFilter, RevisionDisplayMode } from './revision-projection.ts';
 import { measureDisplayText } from './run-style.ts';
 import { widenBalancedSpaces } from './balanced-space-widths.ts';
-import { continuesFitTextGroup, fitTextGroupOf, fitTextGroups } from './fit-text-groups.ts';
+import { fitTextGroupOf, fitTextGroups, opensWithoutBreak } from './fit-text-groups.ts';
+import * as fixedSpaces from './fixed-width-spaces.ts';
 import { styleForFontSlot } from './script-itemization.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 import type { SemanticTableCell, SemanticTableStructure } from './semantic-table.ts';
@@ -329,11 +330,13 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
   // its stated width here as in line breaking, and balanced spaces their balanced width.
   const pieces = widenBalancedSpaces(
     fitTextGroups(
-      bidiPieces(
-        returnUncoveredHintedText(projected, measurer),
-        paragraphIsRtl(layoutInputs.props),
-        bidiSourceBoundaries(paragraph),
-        true
+      fixedSpaces.isolateFixedWidthSpaces(
+        bidiPieces(
+          returnUncoveredHintedText(projected, measurer),
+          paragraphIsRtl(layoutInputs.props),
+          bidiSourceBoundaries(paragraph),
+          true
+        )
       ),
       measurer
     ),
@@ -444,8 +447,8 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
       continue;
     }
     // A run that opens with a breaking space breaks before it, as the line breaker does,
-    // unless it continues a fitted group: a group never breaks.
-    if (STARTS_WITH_BREAKING_SPACE.test(piece.text) && !continuesFitTextGroup(piece)) close();
+    // unless it continues a fitted group or is a form field placeholder: those never break.
+    if (STARTS_WITH_BREAKING_SPACE.test(piece.text) && !opensWithoutBreak(piece)) close();
     const style = styleForFontSlot(piece.style, piece.fontSlot);
     const measure = (text: string): number => measureDisplayText(text, style, measurer);
     if (piece.measureText !== undefined) {
@@ -466,7 +469,7 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
       nextTabStop,
       cjkBreaks?.unwrappedAdvance(piece, spacing.extraAdvance) ?? spacing.extraAdvance
     );
-    advance(unwrapped.width, unwrapped.trailing);
+    advance(unwrapped.width, fixedSpaces.hangsWhole(piece) ? unwrapped.width : unwrapped.trailing);
     if (cjkBreaks?.opens(piece)) close();
     // A fitted group is one unit: the minimum holds its whole stated width.
     if (fitTextGroupOf(piece) !== undefined) {
@@ -487,7 +490,7 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
         firstAfterSpaces = false;
         continue;
       }
-      const ink = withoutLineEndWhitespace(candidate);
+      const ink = fixedSpaces.hangsWhole(piece) ? '' : withoutLineEndWhitespace(candidate);
       // A minimum cut omits only its leading gap; internal gaps and token shaping remain.
       const continues = segment > 0;
       segment += spacing.minimum(to - candidate.length, continues);
@@ -509,7 +512,7 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
         ink.length < candidate.length ||
         to < piece.text.length ||
         hyphen ||
-        ENDS_WITH_BREAKING_SPACE.test(candidate) ||
+        (ENDS_WITH_BREAKING_SPACE.test(candidate) && !fixedSpaces.isFormFieldPlaceholder(piece)) ||
         candidate.endsWith(ZERO_WIDTH_SPACE)
       )
         close();

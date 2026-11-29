@@ -64,6 +64,8 @@ export interface CapturedInstructionSpecs {
   symbolSpec: SymbolFieldSpec | null;
   linkSpec: HyperlinkFieldSpec | null;
   formSpec: FormFieldKind | null;
+  /** The instruction is FORMTEXT (§17.16.5.22): the field's result is its editable text. */
+  formText?: boolean;
   buttonSpec: ButtonFieldSpec | null;
   docPropertySpec: DocPropertyField | null;
   /** DATE or TIME with a `\@` picture; shows the layout's field date when it has one. */
@@ -88,6 +90,8 @@ export function captureInstructionSpecs(pending: CapturedInstructionSpecs, raw: 
   if (pending.linkSpec) return;
   pending.formSpec = parseFormFieldInstruction(raw);
   if (pending.formSpec) return;
+  pending.formText = normalizeFieldInstruction(raw) === 'FORMTEXT';
+  if (pending.formText) return;
   pending.buttonSpec = parseButtonInstruction(raw);
   if (pending.buttonSpec) return;
   pending.docPropertySpec = parseDocPropertyInstruction(raw);

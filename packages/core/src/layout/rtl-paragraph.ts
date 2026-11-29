@@ -13,7 +13,7 @@ import {
 } from './bidi-directives.ts';
 import { PICTURE_CHAR } from './line-picture-alignment.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
-import { isCollapsibleLineEndWhitespace } from './line-end-whitespace.ts';
+import { isLineEndSpaceSpan } from './line-end-whitespace.ts';
 import { itemizeScriptFontSlots } from './script-itemization.ts';
 import { runBorderGapBeside, runBorderGapBetween } from './run-border-advance.ts';
 import type { StyleSpanRecord, TextMeasurer } from './semantic-records.ts';
@@ -637,7 +637,7 @@ function bidiOrder(
     index < end;
     index++
   ) {
-    if (spacesKeepLevel && isCollapsibleLineEndWhitespace(spans[index]!.text)) continue;
+    if (spacesKeepLevel && isLineEndSpaceSpan(spans[index]!)) continue;
     levels[index] =
       spacesKeepLevel && index > start && breakAfterSpaces(spans, index)
         ? levels[index - 1]!
@@ -657,7 +657,7 @@ function breakAfterSpaces(spans: readonly StyleSpanRecord[], index: number): boo
     (spans[before]!.text === '\n' || spans[before]!.text === PAGE_BREAK_CHAR)
   )
     before--;
-  return before < index && isCollapsibleLineEndWhitespace(spans[before]!.text);
+  return before < index && isLineEndSpaceSpan(spans[before]!);
 }
 
 /** UAX #9 L2 over `levels[start, end)`: the source indices in visual (left-to-right) order. */
@@ -723,7 +723,7 @@ export function reorderBidiSpans(
       // A break after the spaces stays beside them, so the caret before it does too.
       if (index >= trailing && breakAfterSpaces(spans, index)) return directionAt(index - 1);
       return index >= trailing &&
-        !isCollapsibleLineEndWhitespace(spans[index]!.text) &&
+        !isLineEndSpaceSpan(spans[index]!) &&
         // An ignored page break is absent: it keeps the direction of the text beside it.
         !(pageBreaksIgnored && spans[index]!.text === PAGE_BREAK_CHAR)
         ? paragraphRtl

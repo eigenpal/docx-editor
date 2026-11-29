@@ -1,6 +1,6 @@
 import { unchangedLtrLine } from './unchanged-ltr-line.ts';
 import { PAGE_BREAK_CHAR } from '@docx-editor.dev/core/store';
-import { isCollapsibleLineEndWhitespace } from './line-end-whitespace.ts';
+import { isLineEndSpaceSpan } from './line-end-whitespace.ts';
 import { reorderBidiSpans } from './rtl-paragraph.ts';
 import { closingRunBorderPad, runBorderGapBetween } from './run-border-advance.ts';
 import type { StyleSpanRecord } from './semantic-records.ts';
@@ -41,7 +41,7 @@ function trailingSpacesStart(spans: readonly StyleSpanRecord[]): number {
   let start = spans.length;
   while (
     start > 0 &&
-    (isCollapsibleLineEndWhitespace(spans[start - 1]!.text) ||
+    (isLineEndSpaceSpan(spans[start - 1]!) ||
       ((spans[start - 1]!.text === '\n' || spans[start - 1]!.text === PAGE_BREAK_CHAR) &&
         spans[start - 1]!.box.width === 0))
   )
@@ -76,7 +76,7 @@ export function bidiTrailingSpaces(
     if (index < from) {
       contentStart = Math.min(contentStart, span.box.x);
       contentEnd = Math.max(contentEnd, span.box.x + span.box.width);
-    } else if (isCollapsibleLineEndWhitespace(span.text)) {
+    } else if (isLineEndSpaceSpan(span)) {
       spacesStart = Math.min(spacesStart, span.box.x);
       spacesEnd = Math.max(spacesEnd, span.box.x + span.box.width);
       if (runRtl !== undefined) return;
@@ -186,7 +186,7 @@ export function alignBidiTrailingSpaces(
     if (start === span.box.x && width === span.box.width) return span;
     const placed = { ...span, box: { ...span.box, x: start, width } };
     // Paint clips a space's ink to its box only when the span says it hangs.
-    return width < span.box.width && isCollapsibleLineEndWhitespace(span.text)
+    return width < span.box.width && isLineEndSpaceSpan(span)
       ? { ...placed, lineEndWhitespace: true as const }
       : placed;
   });

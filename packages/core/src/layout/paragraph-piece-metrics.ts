@@ -12,6 +12,7 @@ import { measureInlineDrawing } from './drawing-layout.ts';
 import { canChopPiece } from './layout-owned-piece.ts';
 import { displayText, runStylesEqual, type ResolvedRunStyle } from './run-style.ts';
 import { styleForFontSlot } from './script-itemization.ts';
+import { isFormFieldPlaceholder } from './fixed-width-spaces.ts';
 import * as lineEndSpaces from './line-end-whitespace.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 
@@ -72,7 +73,8 @@ export function placeableContentSuffixes(
     const piece = pieces[pieceIndex]!;
     const suffix = new Uint8Array(piece.text.length + 1);
     suffix[piece.text.length] = follows ? 1 : 0;
-    if (piece.inlineDrawing) {
+    // An inline picture and the placeholder of an empty text form field take room.
+    if (piece.inlineDrawing || isFormFieldPlaceholder(piece)) {
       suffix.fill(1);
     } else {
       for (let cursor = piece.text.length - 1; cursor >= 0; cursor -= 1) {

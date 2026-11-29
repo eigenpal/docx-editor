@@ -28,6 +28,7 @@ import { styleForFontSlot } from './script-itemization.ts';
 import type { EquationSpanRecord } from './equation-layout.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 import { displayText } from './run-style.ts';
+import { isFormFieldPlaceholder } from './fixed-width-spaces.ts';
 import { clipWordEnd, isCollapsibleLineEndWhitespace } from './line-end-whitespace.ts';
 import { fittedLineOpenDecision } from './fit-text-groups.ts';
 
@@ -134,7 +135,11 @@ export function anchorLineStartsByModelOffset(input: {
       if (!probePieceLayoutOwned && piece.measureText === undefined) {
         const remaining = probeLineAvail() - probeWidth - gap();
         width = clipWordEnd(candidate, width, remaining, measure, 0.001)?.width ?? width;
-        if (probeWidth > 0 && isCollapsibleLineEndWhitespace(candidate))
+        if (
+          probeWidth > 0 &&
+          !isFormFieldPlaceholder(piece) &&
+          isCollapsibleLineEndWhitespace(candidate)
+        )
           width = Math.min(width, Math.max(0, remaining));
       }
       const modelStart = piece.start + consumed;
