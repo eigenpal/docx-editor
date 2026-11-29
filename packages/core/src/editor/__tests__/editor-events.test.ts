@@ -160,3 +160,63 @@ test('a read that queues nothing changes no delivery', () => {
   events.emitDocumentChange({ revision: 1 });
   expect(seen).toEqual([1]);
 });
+
+test('a held listener error reports as uncaught and never throws from a later commit', async () => {
+  const events = createEditorEvents(() => {
+    throw new Error('No snapshot requested');
+  });
+  const seen: number[] = [];
+  events.on('change', ({ revision }) => {
+    seen.push(revision);
+    if (revision === 1) throw new Error('read listener failed');
+  });
+  const uncaught: unknown[] = [];
+  const original = globalThis.queueMicrotask;
+  globalThis.queueMicrotask = (task) =>
+    original(() => {
+      try {
+        task();
+      } catch (error) {
+        uncaught.push(error);
+      }
+    });
+  try {
+    events.afterRead(() => events.emitDocumentChange({ revision: 1 }));
+    // The commit delivers the held notification first. Its error is not the commit's.
+    expect(() =>
+      events.defer(() => events.emitDocumentChange({ revision: 2 }), true)
+    ).not.toThrow();
+    expect(seen).toEqual([1, 2]);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(uncaught.map((error) => (error as Error).message)).toEqual(['read listener failed']);
+  } finally {
+    globalThis.queueMicrotask = original;
+  }
+});
+
+test('holdReads routes the named methods through afterRead and keeps their results', async () => {
+  const events = createEditorEvents(() => {
+    throw new Error('No snapshot requested');
+  });
+  const seen: number[] = [];
+  events.on('change', ({ revision }) => seen.push(revision));
+  const members = events.holdReads(
+    {
+      read(revision: number) {
+        events.emitDocumentChange({ revision });
+        return revision * 2;
+      },
+      write(revision: number) {
+        events.emitDocumentChange({ revision });
+      },
+    },
+    ['read']
+  );
+  expect(members.read(1)).toBe(2);
+  expect(seen).toEqual([]);
+  await Promise.resolve();
+  expect(seen).toEqual([1]);
+  members.write(2);
+  expect(seen).toEqual([1, 2]);
+});

@@ -40,32 +40,47 @@ test('a snapshot read that lands buffered typing reports the typed state', () =>
   }
 });
 
-test('a snapshot read that lands buffered typing notifies listeners after the read', async () => {
+/** Starts with keys in the input buffer and a snapshot version that no read derived yet. */
+function editorWithBufferedKeys() {
   const container = document.createElement('div');
   document.body.append(container);
   const editor = createDocxEditor({
     document: docx(p('Hello world')),
     container,
   }) as DocxEditorInstance;
-  try {
-    const [first] = editor.surface!.session.paragraphIds();
-    editor.exec({
-      type: 'setSelection',
-      range: { anchor: { blockId: first!, offset: 5 }, head: { blockId: first!, offset: 5 } },
-    });
-    editor.snapshot();
-    const heard: string[] = [];
-    let reading = false;
-    const note = (event: string) => heard.push(reading ? `${event} during read` : event);
-    // `change` only: a `selectionChange` listener makes the zoom tick derive the snapshot.
-    editor.on('change', () => note('change'));
-    editor.surface!.enqueueType('XYZ');
-    // A state tick that derives nothing, as a publish that moves nothing does.
-    editor.setZoom(1.5);
-    expect(heard).toEqual([]);
+  const [first] = editor.surface!.session.paragraphIds();
+  editor.exec({
+    type: 'setSelection',
+    range: { anchor: { blockId: first!, offset: 5 }, head: { blockId: first!, offset: 5 } },
+  });
+  editor.snapshot();
+  const heard: string[] = [];
+  let reading = false;
+  // `change` only: a `selectionChange` listener makes the zoom tick derive the snapshot.
+  editor.on('change', () => heard.push(reading ? 'change during read' : 'change'));
+  editor.surface!.enqueueType('XYZ');
+  // A state tick that derives nothing, as a publish that moves nothing does.
+  editor.setZoom(1.5);
+  const read = <T>(run: () => T): T => {
     reading = true;
-    const snapshot = editor.snapshot();
-    reading = false;
+    try {
+      return run();
+    } finally {
+      reading = false;
+    }
+  };
+  const dispose = () => {
+    editor.destroy();
+    container.remove();
+  };
+  return { editor, heard, read, dispose };
+}
+
+test('a snapshot read that lands buffered typing notifies listeners after the read', async () => {
+  const { editor, heard, read, dispose } = editorWithBufferedKeys();
+  try {
+    expect(heard).toEqual([]);
+    const snapshot = read(() => editor.snapshot());
     // The read returns the state after the keys it landed.
     expect(snapshot.canUndo).toBe(true);
     expect(snapshot.selectionRange?.head.offset).toBe(8);
@@ -73,7 +88,30 @@ test('a snapshot read that lands buffered typing notifies listeners after the re
     await Promise.resolve();
     expect(heard).toEqual(['change']);
   } finally {
-    editor.destroy();
-    container.remove();
+    dispose();
   }
 });
+
+const LANDING_READS: ReadonlyArray<readonly [string, (editor: DocxEditorInstance) => unknown]> = [
+  ['isActive', (editor) => editor.isActive({ type: 'toggleBold' })],
+  ['getSelectionFormatting', (editor) => editor.getSelectionFormatting()],
+  ['getSelectedImage', (editor) => editor.getSelectedImage()],
+  ['getCurrentPage', (editor) => editor.getCurrentPage()],
+  ['getPageGeometry', (editor) => editor.getPageGeometry()],
+  ['getSelectionRange', (editor) => editor.getSelectionRange()],
+];
+
+for (const [name, landingRead] of LANDING_READS) {
+  test(`${name} lands buffered typing and notifies listeners after the read`, async () => {
+    const { editor, heard, read, dispose } = editorWithBufferedKeys();
+    try {
+      read(() => landingRead(editor));
+      expect(editor.surface!.state().selection.head.offset).toBe(8);
+      expect(heard).toEqual([]);
+      await Promise.resolve();
+      expect(heard).toEqual(['change']);
+    } finally {
+      dispose();
+    }
+  });
+}

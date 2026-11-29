@@ -14,6 +14,17 @@ import type { HistoryDiagnostic } from '../contracts/editor-scope.ts';
 import type { EditorDiagnostic } from '../contracts/diagnostics.ts';
 import type { ResolvedRevisionMarkup } from '../contracts/revision-markup.ts';
 
+/**
+ * Public reads, beside `snapshot()`, whose work can land buffered typing: each reads layout
+ * or the caret's page. `snapshot()` and the reads derived from it hold through `snapshotNow`.
+ */
+export const HELD_EDITOR_READS = [
+  'can',
+  'getCurrentPage',
+  'getPageGeometry',
+  'getSelectionRange',
+] as const;
+
 /** Per-instance notifications. Snapshot derivation stays lazy without subscribers. */
 export function createEditorEvents(
   snapshot: () => EditorSnapshot,
@@ -50,21 +61,37 @@ export function createEditorEvents(
   };
   let deferring = 0;
   let draining = false;
-  /** Notifications that a read queued wait for this microtask; see `afterRead`. */
-  let readDrainScheduled = false;
   let pending: Array<() => void> = [];
+  /** Notifications that a read queued, delivered first by the next drain; see `afterRead`. */
+  let held: Array<() => void> = [];
+  /** Whether a microtask drain is armed for `held`. */
+  let readDrainScheduled = false;
   const dispatch = (notify: () => void): void => {
-    // Behind a scheduled read drain too, so a later event never overtakes an earlier one.
+    // While a read's notifications wait, later events wait behind them: in this task they
+    // reach listeners at the read's microtask, never ahead of the events the read queued.
     if (deferring > 0 || draining || readDrainScheduled) pending.push(notify);
     else notify();
   };
-  /** Run every queued notification, in order. Returns the first listener error. */
+  /**
+   * Run every queued notification, in order: first the held ones of a read, then the rest.
+   * Returns the first error of the rest. A listener error of a held notification belongs to
+   * no caller in this stack, so it reports as uncaught instead.
+   */
   const drainPending = (): { readonly value: unknown } | undefined => {
-    // This drain delivers what a read held, so later events need not wait for its microtask.
     readDrainScheduled = false;
     draining = true;
+    let heldError: { readonly value: unknown } | undefined;
     let firstError: { readonly value: unknown } | undefined;
     try {
+      const reads = held;
+      held = [];
+      for (const notify of reads) {
+        try {
+          notify();
+        } catch (error) {
+          heldError ??= { value: error };
+        }
+      }
       // Listener edits follow every notification already queued by the commit.
       while (pending.length > 0) {
         const notifications = pending;
@@ -80,7 +107,44 @@ export function createEditorEvents(
     } finally {
       draining = false;
     }
+    if (heldError) {
+      const { value } = heldError;
+      queueMicrotask(() => {
+        throw value;
+      });
+    }
     return firstError;
+  };
+  /**
+   * Run a read that can commit, and hold the notifications of that commit until a
+   * microtask after the read returns. A snapshot read lands buffered typing. React calls
+   * `snapshot()` while a component renders, and a listener that ran inside that read
+   * would update another component during the render. State versions still move inside
+   * the read, so the read itself returns the state after the commit.
+   */
+  const afterRead = <T>(read: () => T): T => {
+    // An enclosing commit or drain delivers what the read queues.
+    if (deferring > 0 || draining) return read();
+    deferring += 1;
+    try {
+      return read();
+    } finally {
+      deferring -= 1;
+      if (pending.length > 0) {
+        held.push(...pending);
+        pending = [];
+      }
+      if (held.length > 0 && !readDrainScheduled) {
+        readDrainScheduled = true;
+        queueMicrotask(() => {
+          // A commit since the read already delivered these notifications.
+          if (!readDrainScheduled || deferring > 0 || draining) return;
+          const firstError = drainPending();
+          // Nothing awaits this delivery, so a listener error reports as uncaught.
+          if (firstError) throw firstError.value;
+        });
+      }
+    }
   };
   return {
     emitDragEvent(kind: 'dragOver' | 'drop', event: EditorDropEvent) {
@@ -109,32 +173,19 @@ export function createEditorEvents(
         }
       }
     },
+    afterRead,
     /**
-     * Run a read that can commit, and hold the notifications of that commit until a
-     * microtask after the read returns. A snapshot read lands buffered typing. React calls
-     * `snapshot()` while a component renders, and a listener that ran inside that read
-     * would update another component during the render. State versions still move inside
-     * the read, so the read itself returns the state after the commit.
+     * Route the named methods of `members` through `afterRead`, in place. For public reads
+     * that can land buffered input, which a host can call while it renders.
      */
-    afterRead<T>(read: () => T): T {
-      // An enclosing commit or drain delivers what the read queues.
-      if (deferring > 0 || draining) return read();
-      deferring += 1;
-      try {
-        return read();
-      } finally {
-        deferring -= 1;
-        if (pending.length > 0 && !readDrainScheduled) {
-          readDrainScheduled = true;
-          queueMicrotask(() => {
-            // A commit since the read already delivered these notifications.
-            if (!readDrainScheduled || deferring > 0 || draining) return;
-            const firstError = drainPending();
-            // Nothing awaits this delivery, so a listener error reports as uncaught.
-            if (firstError) throw firstError.value;
-          });
-        }
+    holdReads<M extends object>(members: M, names: readonly string[]): M {
+      const table = members as Record<string, unknown>;
+      for (const name of names) {
+        const read = table[name];
+        if (typeof read !== 'function') continue;
+        table[name] = (...args: unknown[]) => afterRead(() => read.apply(members, args));
       }
+      return members;
     },
     emitError(error: EditorError, isCurrent?: () => boolean) {
       dispatch(() => {
