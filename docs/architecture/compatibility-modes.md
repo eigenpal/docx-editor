@@ -65,6 +65,7 @@ The `docx/no-raw-compatibility-mode` lint rule rejects a comparison of `compatib
 | `modernGridLineSideRules` | `modern` | Side rules center on grid lines for covered shapes, including one-rule percent widths; edge-aligned grids move by half a rule |
 | `noteAreaHoldsLineSpacing` | `modern` | Auto line spacing below a body line must fit above the footnote area |
 | `noteAreaHoldsSpaceAfter` | `modern` | A paragraph's space after must fit above the footnote area; in legacy modes, only a paragraph that cites a footnote needs it to fit |
+| `noteAreaKeepsNoticeRoom` | `legacy` | Every footnote area keeps the height of the continuation notice below its notes; later modes take that height only where a note continues |
 | `noteTableCellKeeps` | `modern` | Note bands in table rows honor cell widow control and `w:keepLines` |
 | `openingColumnBreakTakesNoLine` | `legacy` | A column break that opens a paragraph leaves no line in the column it ends |
 | `oversizedRowKeepGroupReleases` | `legacy` | Oversized kept row groups release before placement, except below authored headers |

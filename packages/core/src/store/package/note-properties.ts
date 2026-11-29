@@ -8,6 +8,7 @@
 // on save.
 // This module is store/layout-shared and does not mutate trees.
 
+import { parseNoteId } from './note-nodes.ts';
 import { WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
 import type { OoxmlPackage } from './ooxml-package.ts';
@@ -193,6 +194,35 @@ export function authoredDocumentFootnoteProperties(
 ): AuthoredNoteProperties | undefined {
   if (!settings) return undefined;
   return readPropsChild(settings.root, 'footnotePr');
+}
+
+/**
+ * Cap on the distinct ids read from the special footnote list of settings.xml. A document
+ * has three special footnote types; the cap bounds what an attacker-controlled part gives.
+ */
+const MAX_LISTED_SPECIAL_NOTES = 64;
+
+/**
+ * The ids in the special footnote list of settings.xml (`w:footnotePr/w:footnote`,
+ * CT_FtnEdnSepRef; ECMA-376 Part 1, 17.11.9).
+ *
+ * A separator, continuation separator, or continuation notice footnote "shall be referenced in
+ * this list, or it shall not be loaded". Settings without the list give an empty array: no
+ * special footnote is listed.
+ */
+export function listedSpecialFootnoteIds(
+  settings: OoxmlPart | null | undefined
+): readonly number[] {
+  const props = settings ? childNamed(settings.root, 'footnotePr') : undefined;
+  if (!props) return [];
+  const ids: number[] = [];
+  for (const child of props.children) {
+    if (ids.length >= MAX_LISTED_SPECIAL_NOTES) break;
+    if (!isWml(child, 'footnote')) continue;
+    const id = parseNoteId(attribute(child, 'id'));
+    if (id !== null && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
 }
 
 /** Authored document-level endnotePr from settings. */

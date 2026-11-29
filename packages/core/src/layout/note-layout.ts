@@ -36,6 +36,7 @@ import { withResolvedListItems } from './list-resolve.ts';
 import { noteSeparatorRuleBox } from './note-separator-rule.ts';
 import type { BlockFragmentRecord, LayoutBox, TextMeasurer } from './semantic-records.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
+import { withoutTrailingHiddenMarkParagraphs } from './hidden-paragraph-mark.ts';
 import { noteStoryBlocks } from './story-roots.ts';
 import {
   DEFAULT_REVISION_DISPLAY_MODE,
@@ -291,7 +292,11 @@ export function layoutNoteStory(
 
   const scopeId = formatNoteScopeId(noteKind, noteId);
   const displayMode = options.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE;
-  const blocks = noteStoryBlocks(note, displayMode, options.revisionAuthorFilter);
+  const storyBlocks = noteStoryBlocks(note, displayMode, options.revisionAuthorFilter);
+  const blocks =
+    noteTypeOf(note) === 'continuationNotice'
+      ? withoutTrailingHiddenMarkParagraphs(storyBlocks, displayMode, options.revisionAuthorFilter)
+      : storyBlocks;
   const prefix = noteLineIdPrefix(noteKind, noteId);
   let lineCounter = 0;
   const width = Math.max(1, contentWidth);
