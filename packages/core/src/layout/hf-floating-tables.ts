@@ -12,7 +12,9 @@
 import { WML_NAMESPACE_URI, type OoxmlElement } from '../store/package/ooxml-tree.ts';
 import type { ExclusionZone } from './drawing-exclusion.ts';
 import type { BlockFragmentRecord, TableFragmentRecord } from './semantic-records.ts';
-import type { TableAnchorFrames } from './semantic-table.ts';
+import type { RevisionAuthorFilter, RevisionDisplayMode } from './revision-projection.ts';
+import { readTableStructure, type TableAnchorFrames } from './semantic-table.ts';
+import type { StyleCascadeTable } from './style-cascade.ts';
 import { addFloatingTableExclusions } from './table-float-exclusion.ts';
 import { tableFloatOriginY, type TableVerticalAnchorFrames } from './table-float-position.ts';
 import { readTableFloatPosition, type TableFloatPosition } from './table-float-properties.ts';
@@ -21,6 +23,8 @@ import { tableFloatOriginX } from './table-origin.ts';
 export interface FloatingStoryTable {
   readonly table: OoxmlElement;
   readonly float: TableFloatPosition;
+  /** The table indent the table's positioning frame holds (`table-float-frame.ts`), else 0. */
+  readonly frameIndentPt: number;
   /** The next block that stays in flow, which a `text` anchor measures from. */
   readonly nextBlockId: string | null;
 }
@@ -49,8 +53,34 @@ function tableProperties(table: OoxmlElement): OoxmlElement | undefined {
   return undefined;
 }
 
-/** Split the story's top-level floating tables from the blocks that flow. */
-export function splitFloatingStoryTables(blocks: readonly OoxmlElement[]): {
+/**
+ * A placed story table with the table indent that its positioning frame holds. The field
+ * rides on the fragment as `outOfFlow` does; it is not part of the record vocabulary.
+ */
+type FramedStoryTable = TableFragmentRecord & { readonly floatFrameIndentPt?: number };
+
+/** The table indent that the positioning frame of a placed story table holds, else 0. */
+export function storyTableFrameIndentPt(table: TableFragmentRecord): number {
+  return (table as FramedStoryTable).floatFrameIndentPt ?? 0;
+}
+
+/** What the story reads its table structures with. */
+export interface StoryTableReads {
+  readonly contentWidth: number;
+  readonly styleCascade?: StyleCascadeTable;
+  readonly displayMode?: RevisionDisplayMode;
+  readonly revisionAuthorFilter?: RevisionAuthorFilter;
+}
+
+/**
+ * Split the story's top-level floating tables from the blocks that flow. With `reads`, each
+ * table also takes the table indent its positioning frame holds (`table-float-frame.ts`).
+ */
+export function splitFloatingStoryTables(
+  blocks: readonly OoxmlElement[],
+  reads?: StoryTableReads,
+  compatibilityMode?: number
+): {
   readonly flowBlocks: readonly OoxmlElement[];
   readonly floating: readonly FloatingStoryTable[];
 } {
@@ -65,7 +95,23 @@ export function splitFloatingStoryTables(blocks: readonly OoxmlElement[]): {
       return;
     }
     const next = blocks.slice(index + 1).find((candidate) => !floatOf(candidate));
-    floating.push({ table: block, float, nextBlockId: next?.id ?? null });
+    floating.push({
+      table: block,
+      float,
+      frameIndentPt:
+        (reads &&
+          readTableStructure(
+            block,
+            Math.max(1, reads.contentWidth),
+            0,
+            reads.styleCascade,
+            reads.displayMode,
+            reads.revisionAuthorFilter,
+            compatibilityMode
+          )?.floatFrameIndentPt) ||
+        0,
+      nextBlockId: next?.id ?? null,
+    });
   });
   if (floating.length === 0) return { flowBlocks: blocks, floating };
   return { flowBlocks, floating };
@@ -180,7 +226,7 @@ export function placeFloatingStoryTables(
       },
       page: { top: -frames.storyTop, height: frames.pageHeight },
     };
-    const x = tableFloatOriginX(entry.float, measured.box.width, horizontal);
+    const x = tableFloatOriginX(entry.float, measured.box.width, horizontal, entry.frameIndentPt);
     const framed = entry.float.vertAnchor !== 'text';
     pageFramed ||= framed;
     // A page- or margin-framed table never passes the sheet's bottom edge: it moves up onto it.
@@ -190,7 +236,16 @@ export function placeFloatingStoryTables(
     );
     // The alone layout already offset the table by its own indent or alignment.
     for (const fragment of layoutAlone(entry.table, x - measured.box.x, y, true)) {
-      tables.push({ ...fragment, outOfFlow: true } as BlockFragmentRecord);
+      // The body wrap around this table reads the frame indent from the fragment
+      // (`storyTableFrameIndentPt`); the story's own text takes none, because it wraps only
+      // from compatibility mode 15 on, where no frame holds an indent.
+      const indented: FramedStoryTable | undefined =
+        entry.frameIndentPt !== 0 &&
+        fragment.kind === 'table' &&
+        fragment.tableId === entry.table.id
+          ? { ...fragment, floatFrameIndentPt: entry.frameIndentPt }
+          : undefined;
+      tables.push({ ...(indented ?? fragment), outOfFlow: true } as BlockFragmentRecord);
       if (!wrap || fragment.kind !== 'table' || fragment.tableId !== entry.table.id) continue;
       const zone = storyTableZone(fragment, entry, index, textTop, frames.contentWidth);
       if (zone) zones.push(zone);

@@ -22,9 +22,29 @@ import {
 import { finalizeTableRows, splitHead } from './table-fragment-finalize.ts';
 import { annotateTableFragmentGeometry } from './semantic-table-interaction.ts';
 import type { TableFragmentRecord, TableRowFragmentRecord } from './semantic-records.ts';
-import type { SemanticTableRow } from './semantic-table.ts';
+import type { SemanticTableRow, SemanticTableStructure } from './semantic-table.ts';
 import { initialCellCursors, type NestedTableCursor } from './table-cell-cursor.ts';
 import { fragmentClosingGapPt } from './table-cell-spacing.ts';
+
+/** The structure of a table `depth` levels inside a cell flow `containerWidth` wide. */
+export function nestedTableStructure(
+  table: OoxmlElement,
+  containerWidth: number,
+  depth: number,
+  deps: TableFlowDeps
+): SemanticTableStructure | null {
+  return readTableStructure(
+    table,
+    containerWidth,
+    depth - (deps.tableNestingOffset ?? 0),
+    deps.styleCascade,
+    deps.displayMode,
+    deps.revisionAuthorFilter,
+    deps.compatibilityMode,
+    autofitContextOf(deps),
+    deps.textBoxStory === true && depth === (deps.tableNestingOffset ?? 0)
+  );
+}
 
 /**
  * A nested table inside a cell. Ordinary rows continue at row boundaries, and a row that does
@@ -56,17 +76,7 @@ export function emitNestedTable(
 } | null {
   if (depth >= MAX_TABLE_NESTING) return null;
   const containerWidth = Math.max(1, right - left);
-  const structure = readTableStructure(
-    table,
-    containerWidth,
-    depth - (deps.tableNestingOffset ?? 0),
-    deps.styleCascade,
-    deps.displayMode,
-    deps.revisionAuthorFilter,
-    deps.compatibilityMode,
-    autofitContextOf(deps),
-    deps.textBoxStory === true && depth === (deps.tableNestingOffset ?? 0)
-  );
+  const structure = nestedTableStructure(table, containerWidth, depth, deps);
   if (!structure || structure.rows.length === 0) return null;
   const startRowIndex = continuation?.nextRowIndex ?? 0;
   const fragmentIndex = continuation?.fragmentIndex ?? 0;

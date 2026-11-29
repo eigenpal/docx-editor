@@ -33,6 +33,7 @@ import {
 } from '@docx-editor.dev/core/store';
 import { readFlag } from './table-row-properties.ts';
 import { readTableFloatPosition, type TableFloatPosition } from './table-float-properties.ts';
+import { floatFrameIndentPt, withFrameIndent } from './table-float-frame.ts';
 export type {
   TableFloatAnchor,
   TableFloatPosition,
@@ -374,9 +375,17 @@ export interface SemanticTableStructure {
   readonly alignment: TableAlignment;
   /**
    * `w:tblPr/w:tblpPr` (17.4.57) — present when the table is positioned against an anchor
-   * box. Placement then comes from {@link tableFloatOriginX} rather than `w:jc`/`w:tblInd`.
+   * box. Placement then comes from {@link tableFloatOriginX} rather than `w:jc`/`w:tblInd`;
+   * before compatibility mode 15 the indent is part of the positioning frame
+   * (`floatFrameIndentPt`).
    */
   readonly float?: TableFloatPosition;
+  /**
+   * Derived, never serialized: how far a floating table starts after the left edge of its
+   * positioning frame (`table-float-frame.ts`), at any nesting depth. `float.distances.left`
+   * already includes it.
+   */
+  readonly floatFrameIndentPt?: number;
   /**
    * `w:tblCellSpacing` (17.4.45) in points: the space on each side of every cell. Cells sit
    * twice this apart and from the table edge; the gaps come out of the table width, and each
@@ -686,7 +695,8 @@ function readTableRows(
     tableAlignmentOf(tblPr, plans[0]?.node, compatibilityMode) ?? style.alignment ?? 'left';
   // A nested table's `w:tblpPr` positions it against its cell, not the page; the cell flow
   // places it (`cell-float-tables.ts`), so its structure is read as an in-flow table.
-  const float = depth === 0 ? (readTableFloatPosition(tblPr) ?? style.float) : undefined;
+  const authoredFloat = readTableFloatPosition(tblPr) ?? style.float;
+  const float = depth === 0 ? authoredFloat : undefined;
   const cellSpacingPt =
     preferredLengthPt(tblPr && childNamed(tblPr, 'tblCellSpacing'), MAX_CELL_MARGIN_PT) ??
     style.cellSpacingPt ??
@@ -819,6 +829,15 @@ function readTableRows(
       cellSpacingPt,
     }
   );
+  // Before mode 15 the table indent is part of the float's positioning frame.
+  const frameIndentPt = authoredFloat
+    ? floatFrameIndentPt({
+        indentPt: readIndentPt,
+        tableWidthPt: columnWidthsPt.reduce((sum, column) => sum + column, 0),
+        bidiVisual,
+        compatibilityMode,
+      })
+    : 0;
   return withLegacyRowPlacement(
     {
       ...(bidiVisual ? { bidiVisual: true as const } : {}),
@@ -841,7 +860,8 @@ function readTableRows(
       layoutFixed,
       indentPt,
       alignment: bidiVisual ? mirroredAlignment(alignment) : alignment,
-      ...(float ? { float } : {}),
+      ...(float ? { float: withFrameIndent(float, frameIndentPt) } : {}),
+      ...(frameIndentPt === 0 ? {} : { floatFrameIndentPt: frameIndentPt }),
       cellSpacingPt,
       tableBorders: visualBorders,
       defaultMargins: bidiVisual

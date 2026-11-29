@@ -24,7 +24,7 @@ export function positionedTableOriginX(
   const float = structure.float;
   if (!float) return frames.text.left + tableOriginX(structure, frames.text.width);
   const width = structure.columnWidthsPt.reduce((sum, column) => sum + column, 0);
-  const origin = tableFloatOriginX(float, width, frames);
+  const origin = tableFloatOriginX(float, width, frames, structure.floatFrameIndentPt);
   const first = structure.rows[0]?.cells[0];
   if (
     !hasCompatibilityRule(compatibilityMode, 'floatingTableContentOrigin') ||
@@ -92,7 +92,8 @@ export function contentAlignedReachPt(structure: SemanticTableStructure): number
 export function leadingIndentPt(structure: SemanticTableStructure): number {
   const leading = structure.bidiVisual ? 'right' : 'left';
   // A negative indent moves a top-level table into the margin, which adds room. A floating
-  // table is placed by its own position, so its indent moves nothing.
+  // table is placed by its own position (`table-float-frame.ts`), so its indent takes no room
+  // from the text column.
   if (structure.float) return 0;
   return structure.alignment === leading ? structure.indentPt : 0;
 }
@@ -154,21 +155,27 @@ function alignedOriginX(structure: SemanticTableStructure, containerWidthPt: num
  * `left`/`right` and render as those — the odd/even page flip they ask for only exists in
  * a document with mirrored margins, which this layout does not model.
  *
+ * `frameIndentPt` is the table indent that the table's positioning frame holds
+ * (`table-float-frame.ts`): the alignment or offset places a frame that much wider than the
+ * table, and the table starts that far after the frame's left edge.
+ *
  * The result keeps the table's leading edge on the sheet whatever the file states, so a
- * hostile offset moves the table rather than painting it off the page entirely.
+ * hostile offset or indent moves the table rather than painting it off the page entirely.
  */
 export function tableFloatOriginX(
   float: TableFloatPosition,
   tableWidthPt: number,
-  frames: TableAnchorFrames
+  frames: TableAnchorFrames,
+  frameIndentPt = 0
 ): number {
   const frame = frames[float.horzAnchor];
-  const slack = frame.width - tableWidthPt;
+  const slack = frame.width - (tableWidthPt + frameIndentPt);
   let x: number;
   if (float.xSpec === 'center') x = frame.left + slack / 2;
   else if (float.xSpec === 'right' || float.xSpec === 'outside') x = frame.left + slack;
   else if (float.xSpec) x = frame.left;
   else x = frame.left + float.xPt;
+  x += frameIndentPt;
   if (!Number.isFinite(x)) return frame.left;
   const pageRight = frames.page.left + frames.page.width;
   return Math.max(frames.page.left, Math.min(x, pageRight));
