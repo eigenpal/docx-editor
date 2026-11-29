@@ -69,9 +69,9 @@ export function breakLineBox(
  * smaller text with an effect. Superscript and subscript count at their full size, as the
  * line box does. A line without content takes the room of `markStyle`, the paragraph mark that
  * sizes it; a line that holds only line breaks takes the room of their runs. An `exact` pitch
- * gives no room: the natural box drops it, and the call returns 0. Only text and the marker are compared: beside an inline drawing that is
- * taller than the text and shorter than the text with its effect, each room is too large by
- * that difference.
+ * gives no room: the natural box drops it, and the call returns 0. Only text and the marker
+ * are compared: beside an inline drawing that is taller than the text and shorter than the
+ * text with its effect, each room is too large by that difference.
  */
 export function textEffectRoom(
   line: {
@@ -91,11 +91,13 @@ export function textEffectRoom(
   lineSpacing: { readonly rule: string },
   marker: { readonly ascent?: number; readonly room?: number }
 ): number {
-  // The list marker: its ascent holds its own effect room, and it has no descent here.
+  // The list marker: its ascent holds its own effect room, and it has no descent here. A
+  // marker that sets no ascent on this line sets no room either.
   const markerAscent = Math.max(0, marker.ascent ?? 0);
-  const glyphs = { ascent: markerAscent - Math.max(0, marker.room ?? 0), descent: 0 };
+  const markerRoom = markerAscent > 0 ? Math.min(markerAscent, Math.max(0, marker.room ?? 0)) : 0;
+  const glyphs = { ascent: markerAscent - markerRoom, descent: 0 };
   const grown = { ascent: markerAscent, descent: 0 };
-  let effects = (marker.room ?? 0) > 0;
+  let effects = markerRoom > 0;
   // The mark and a break size a line by their unpositioned box; text by its positioned box.
   const count = (style: ResolvedRunStyle, text?: string): void => {
     const plain = measurer.lineMetrics(style, text);

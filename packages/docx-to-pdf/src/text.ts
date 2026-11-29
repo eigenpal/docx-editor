@@ -11,9 +11,9 @@ import type {
   ExportAdmittedFontIdentity,
 } from '@docx-editor.dev/core/export';
 import {
-  depthBelowGlyphs,
   automaticTextColor,
   baselineShiftPtOf,
+  depthBelowGlyphs,
   noteSeparatorRuleBox,
   glyphSizeFactorOf,
   styleForFontSlot,

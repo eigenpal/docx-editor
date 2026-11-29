@@ -45,7 +45,7 @@ import { graphemeContinuationWidth } from './grapheme-continuation-width.ts';
 import { wordFollowsOnlyTabs } from './leading-tab-word.ts';
 import { breakLineBox, growScriptLineMetrics, textEffectRoom } from './paragraph-mark-metrics.ts';
 import { raiseLineToMarker, spacedLine } from './positioned-run-spacing.ts';
-import { fitTextEffectRoom } from './run-text-effect-extent.ts';
+import { fitTextEffectRoom, lineBoxMetrics } from './run-text-effect-extent.ts';
 import { paragraphMarkStyles } from './paragraph-mark-styles.ts';
 import { splitAtSpacedSoundMarks } from './sound-mark-pieces.ts';
 import { returnUncoveredHintedText } from './east-asia-hint-coverage.ts';
@@ -150,7 +150,6 @@ import { ignoreCellColumnBreaks } from './table-cell-column-breaks.ts';
 export type { ParagraphFlowOptions } from './paragraph-flow-options.ts';
 export { propertiesOf };
 import { placeableContentSuffixes } from './paragraph-piece-metrics.ts';
-import { lineBoxMetrics } from './run-text-effect-extent.ts';
 
 // The pending-line record and its budget/freeze helpers live in pending-line.ts;
 // re-exported so every existing import through this module stays stable.
