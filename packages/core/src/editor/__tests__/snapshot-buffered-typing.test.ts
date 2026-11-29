@@ -131,3 +131,33 @@ test('getSelectedTable lands buffered typing in a cell and notifies listeners af
     dispose();
   }
 });
+
+test('a selection report that lands buffered typing delivers the change first', () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const editor = createDocxEditor({
+    document: docx(p('Hello world')),
+    container,
+  }) as DocxEditorInstance;
+  try {
+    const [first] = editor.surface!.session.paragraphIds();
+    editor.exec({
+      type: 'setSelection',
+      range: { anchor: { blockId: first!, offset: 5 }, head: { blockId: first!, offset: 5 } },
+    });
+    const heard: string[] = [];
+    editor.on('change', () => heard.push('change'));
+    editor.on('selectionChange', (snapshot) =>
+      heard.push(`selection:${snapshot.selectionRange?.head.offset}`)
+    );
+    editor.surface!.enqueueType('XYZ');
+    // Not a render read: the zoom report derives the snapshot, which lands the keys.
+    editor.setZoom(1.5);
+    expect(heard[0]).toBe('change');
+    expect(heard).toContain('selection:8');
+    expect(heard.indexOf('change')).toBeLessThan(heard.indexOf('selection:8'));
+  } finally {
+    editor.destroy();
+    container.remove();
+  }
+});

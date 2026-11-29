@@ -72,6 +72,8 @@ export function createEditorEvents(
   };
   let deferring = 0;
   let draining = false;
+  /** Depth of listeners that run directly from `dispatch`; see there. */
+  let notifying = 0;
   let pending: Array<() => void> = [];
   /** Notifications that `afterRead` held, delivered before any later event. */
   let held: Array<() => void> = [];
@@ -91,7 +93,14 @@ export function createEditorEvents(
       const firstError = drainPending();
       if (firstError) throw firstError.value;
     } else {
-      notify();
+      // A listener runs outside any render here, so a read inside it holds nothing: the
+      // commit it lands reaches `change` listeners before this event's handlers, in order.
+      notifying += 1;
+      try {
+        notify();
+      } finally {
+        notifying -= 1;
+      }
     }
   };
   /**
@@ -146,8 +155,8 @@ export function createEditorEvents(
    * after the commit.
    */
   const afterRead = <T>(read: () => T): T => {
-    // An enclosing commit or drain delivers what the read queues.
-    if (deferring > 0 || draining) return read();
+    // An enclosing commit, drain, or listener delivers what the read queues.
+    if (deferring > 0 || draining || notifying > 0) return read();
     deferring += 1;
     activeReads += 1;
     try {
@@ -212,7 +221,8 @@ export function createEditorEvents(
      * own listener keeps, such as a revision count, before the read's microtask runs.
      */
     deliverHeld(): void {
-      if (!readDrainScheduled || deferring > 0 || draining) return;
+      // Inside a read, of this editor or another, delivery waits for that read.
+      if (!readDrainScheduled || deferring > 0 || draining || activeReads > 0) return;
       const firstError = drainPending();
       if (firstError) {
         const { value } = firstError;
