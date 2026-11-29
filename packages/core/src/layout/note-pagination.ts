@@ -19,8 +19,10 @@ import {
 } from './note-reference-opening.ts';
 import type { FootnoteAreaOptions, NoteSeparatorCache } from './note-footnote-area-options.ts';
 import {
-  footnoteContinuationNotice,
+  buildWithContinuationNotice,
   hasContinuingNote,
+  keptNoticeRoomPt,
+  noteAreaKeepsNoticeRoom,
   placeContinuationNotice,
 } from './note-continuation-notice.ts';
 import type { OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
@@ -184,6 +186,14 @@ export type NotePaginationFallbackReason =
 export interface NotesLayoutInput {
   readonly footnotesPart: OoxmlPart | null;
   readonly endnotesPart: OoxmlPart | null;
+  /**
+   * The ids in the special footnote list of settings.xml (`w:footnotePr/w:footnote`,
+   * CT_FtnEdnSepRef; ECMA-376 Part 1, 17.11.9). A continuation notice footnote applies only
+   * when the list names its id. `createDocumentNotesInput` always sets it; an input without
+   * it applies the continuation notice of the footnotes part.
+   * @internal
+   */
+  readonly listedSpecialFootnoteIds?: readonly number[];
   /** Per-section resolved footnote properties (index-aligned with document sections). */
   readonly footnotePropsBySection: readonly ResolvedFootnoteProperties[];
   /** Per-section resolved endnote properties. */
@@ -905,6 +915,29 @@ function buildFootnoteArea(
   const pageRefs = refs.filter((ref) => ref.noteKind === 'footnote');
   const contentWidth = page.contentBox.width;
   const opts = noteStoryOptions(input, noteMarks, pageRefs[0]?.sectionIndex ?? 0);
+  // The legacy modes keep the notice height in every area; later modes only where a note
+  // continues (`note-continuation-notice.ts`). Either way the area builds once more with it.
+  const keepsNoticeRoom = noteAreaKeepsNoticeRoom(input.compatibilityMode);
+  const withNotice = () =>
+    buildWithContinuationNotice(
+      input,
+      contentWidth,
+      page.contentBox.height,
+      opts,
+      options?.noteLayoutCache,
+      reasons,
+      (continuationNotice) =>
+        buildFootnoteArea(page, refs, input, noteMarks, placement, continuationCarry, reasons, {
+          ...options,
+          continuationNotice,
+        })
+    );
+  let noticeRefused = false;
+  if (keepsNoticeRoom && !options?.continuationNotice) {
+    const kept = withNotice();
+    if (kept.built) return kept.built;
+    noticeRefused = kept.refused;
+  }
 
   const notes: NoteStoryRecord[] = [];
   let stackHeight = 0;
@@ -940,11 +973,14 @@ function buildFootnoteArea(
   // re-derives the same test without knowing this page's carry state, and the two must be
   // exact complements or a note is neither evicted nor held out and the loop orbits. Only
   // reserve mode evicts, so only reserve mode pays the plain-separator fetch.
+  // A kept notice room is part of every area, so the whole-note test gives it up too.
   const keepWholeBudget = !options?.reserveBandOf
     ? 0
-    : separatorKind === 'separator'
-      ? columnBudget
-      : noteColumnBudgetPt(page.contentBox.height, fetchSeparator('separator').flowHeight);
+    : noteColumnBudgetPt(
+        page.contentBox.height,
+        (separatorKind === 'separator' ? separator : fetchSeparator('separator')).flowHeight +
+          (keepsNoticeRoom ? noticeHeight : 0)
+      );
   const firstContentTop = options?.reserveBandOf ? firstBodyContentTopPt(page) : 0;
 
   // Continuations from the previous page place first.
@@ -1170,36 +1206,10 @@ function buildFootnoteArea(
   }
 
   const continues = hasContinuingNote(notes, nextCarry);
-  let noticeRefused = false;
-  if (continues && !options?.continuationNotice) {
-    const reasonCount = reasons.length;
-    const notice = footnoteContinuationNotice(
-      input.footnotesPart,
-      contentWidth,
-      page.contentBox.height,
-      opts,
-      options?.noteLayoutCache,
-      reasons
-    );
-    noticeRefused =
-      reasons.length > reasonCount && reasons.at(-1) === 'note-continuation-notice-height-cap';
-    if (notice) {
-      const withNotice = buildFootnoteArea(
-        page,
-        refs,
-        input,
-        noteMarks,
-        placement,
-        continuationCarry,
-        reasons,
-        { ...options, continuationNotice: notice }
-      );
-      if ((withNotice.area?.notes.length ?? 0) > 0 || withNotice.nextCarry.size === 0)
-        return withNotice;
-      // A notice must not turn a progressing continuation into an empty drain page.
-      reasons.push('note-continuation-notice-height-cap');
-      noticeRefused = true;
-    }
+  if (continues && !keepsNoticeRoom && !options?.continuationNotice) {
+    const noticed = withNotice();
+    if (noticed.built) return noticed.built;
+    noticeRefused = noticed.refused;
   }
 
   // Over a whole tall row, a waiting continuation paints no separator without notes.
@@ -1209,7 +1219,8 @@ function buildFootnoteArea(
 
   const sepHeight = separator.flowHeight;
   const activeNotice = continues ? options?.continuationNotice : undefined;
-  const totalHeight = sepHeight + stackHeight + (activeNotice?.flowHeight ?? 0);
+  const totalHeight =
+    sepHeight + stackHeight + (keepsNoticeRoom ? noticeHeight : (activeNotice?.flowHeight ?? 0));
   // Budgets measure without trailing after-spacing ({@link bodyFitBottomPt}); PLACEMENT
   // keeps the painted flow bottom and rises into the after-spacing band only when the
   // stack needs the room, which is also where Word draws the separator in that case.
@@ -2042,31 +2053,36 @@ function computeFootnoteReservesWithPolicy(
       existingAreaHeight: number,
       ownReservePt: number,
       existingNoticeHeight = 0
-    ): number =>
-      anyPageBottomFootnoteRefs
-        ? holdOutReserveNeed({
-            bodyPage,
-            nextPage,
-            allowOrphanDeferral,
-            existingAreaHeight,
-            existingNoticeHeight,
-            ownReservePt,
-            usedReservePt,
-            pageBottomRefsOf,
-            footnotesPart: input.footnotesPart,
-            opts: holdOutOpts,
-            plainSeparatorHeight: separatorCache.get(
-              input.footnotesPart,
-              'separator',
-              bodyPage.contentBox.width,
-              'footnote',
-              Math.max(0, bodyPage.contentBox.height),
-              holdOutOpts,
-              reasons
-            ).flowHeight,
-            noteLayoutCache,
-          })
-        : 0;
+    ): number => {
+      if (!anyPageBottomFootnoteRefs) return 0;
+      const { width, height } = bodyPage.contentBox;
+      // An area the next page's notes would open here keeps the notice room as well.
+      const keptRoom = keptNoticeRoomPt(input, width, height, holdOutOpts, noteLayoutCache);
+      return holdOutReserveNeed({
+        bodyPage,
+        nextPage,
+        allowOrphanDeferral,
+        existingAreaHeight,
+        existingNoticeHeight: Math.max(existingNoticeHeight, keptRoom),
+        ownReservePt,
+        usedReservePt,
+        pageBottomRefsOf,
+        footnotesPart: input.footnotesPart,
+        listedSpecialFootnoteIds: input.listedSpecialFootnoteIds,
+        opts: holdOutOpts,
+        plainSeparatorHeight:
+          separatorCache.get(
+            input.footnotesPart,
+            'separator',
+            width,
+            'footnote',
+            Math.max(0, height),
+            holdOutOpts,
+            reasons
+          ).flowHeight + keptRoom,
+        noteLayoutCache,
+      });
+    };
     if (pageBottomRefs.length === 0 && carry.size === 0) {
       // No per-page reservation for THIS page's refs — collected later. The hold-out
       // still runs: a ref-free page in a mixed-position document (or one whose only

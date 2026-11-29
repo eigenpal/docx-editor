@@ -23,6 +23,7 @@ type NotesMemoInputRole =
 const NOTES_LAYOUT_INPUT_MEMO_ROLES = Object.freeze({
   footnotesPart: 'identity-check',
   endnotesPart: 'identity-check',
+  listedSpecialFootnoteIds: 'content-fingerprint',
   footnotePropsBySection: 'content-fingerprint',
   endnotePropsBySection: 'content-fingerprint',
   documentFootnoteProps: 'content-fingerprint',
@@ -132,6 +133,7 @@ export function fingerprintNotesInput(input: NotesLayoutInput): string | null {
     input.showFieldCodes ?? false,
     input.defaultTabStopPt ?? '',
     input.compatibilityMode ?? '',
+    input.listedSpecialFootnoteIds?.join(',') ?? 'any',
     (input.lineGridPitchBySection ?? []).join(','),
     input.drawingLayoutEpoch ?? '',
     input.linkRelsEpoch ?? '',

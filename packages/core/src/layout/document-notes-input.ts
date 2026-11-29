@@ -11,6 +11,7 @@ import {
   authoredDocumentEndnoteProperties,
   authoredEndnotePropertiesFromSectPr,
   authoredFootnotePropertiesFromSectPr,
+  listedSpecialFootnoteIds,
   resolveEndnoteProperties,
   resolveFootnoteProperties,
   settingsPartOf,
@@ -92,7 +93,8 @@ export function createDocumentNotesInput(
   if (collectNoteReferences(body).length === 0) return undefined;
 
   // settings.xml contributes only the endnote position; numbering is per section.
-  const endnoteAuthored = authoredDocumentEndnoteProperties(settingsPartOf(pkg));
+  const settings = settingsPartOf(pkg);
+  const endnoteAuthored = authoredDocumentEndnoteProperties(settings);
   const documentFootnoteProps = resolveFootnoteProperties();
   const documentEndnoteProps = resolveEndnoteProperties(undefined, endnoteAuthored);
   const enumeration = enumerateDocumentSectionsBounded(
@@ -137,6 +139,7 @@ export function createDocumentNotesInput(
   return {
     footnotesPart,
     endnotesPart,
+    listedSpecialFootnoteIds: listedSpecialFootnoteIds(settings),
     footnotePropsBySection:
       footnotePropsBySection.length > 0 ? footnotePropsBySection : [documentFootnoteProps],
     endnotePropsBySection:

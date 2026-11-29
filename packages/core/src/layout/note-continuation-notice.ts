@@ -1,5 +1,24 @@
-import type { OoxmlPart } from '@docx-editor.dev/core/store';
+// The continuation notice footnote (`w:footnote w:type="continuationNotice"`, CT_FtnEdn with
+// ST_FtnEdn; ECMA-376 Part 1, 17.11.10 and 17.18.33): the story a footnote area shows below
+// its notes on a page where a note continues.
+//
+// Two rules decide whether an area takes the height of that story:
+//
+// - The settings list. A special footnote that `w:footnotePr/w:footnote` in settings.xml does
+//   not name is not loaded (CT_FtnEdnSepRef; Part 1, 17.11.9), so it takes no room and paints
+//   nothing.
+// - The compatibility mode. In the legacy modes every footnote area keeps the height of the
+//   notice below its last note, whether a note continues or not (`noteAreaKeepsNoticeRoom`).
+//   The notice paints in that room on a page where a note continues. From mode 15 on, only an
+//   area with a continuing note takes the height.
+//
+// The height is the flow height of the whole story: every paragraph with its line height, its
+// space before, and its space after. A paragraph at the end of the story that shows nothing
+// and has a hidden mark (`w:vanish` in `w:pPr/w:rPr`; Part 1, 17.3.2.41) has no height
+// (`withoutTrailingHiddenMarkParagraphs`), so a story of hidden marks alone is no notice.
+
 import { noteIdOf } from '../store/package/note-nodes.ts';
+import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import {
   findSpecialNote,
   layoutNoteCached,
@@ -8,22 +27,37 @@ import {
   type NoteStoryLayout,
   type NoteStoryLayoutCache,
 } from './note-layout.ts';
+import type { NotesLayoutInput } from './note-pagination.ts';
 import { MIN_FOOTNOTE_BODY_BAND_PT } from './note-reserves.ts';
 import type { NoteAreaRecord, NoteStoryRecord } from './semantic-records.ts';
 
-/** Authored continuation notice, including the flow height of empty paragraphs. */
+/** The inputs that say whether a document has a continuation notice in use. */
+export type ContinuationNoticeSource = Pick<
+  NotesLayoutInput,
+  'footnotesPart' | 'listedSpecialFootnoteIds'
+>;
+
+/**
+ * The continuation notice in use, laid out at `width`, including the flow height of empty
+ * paragraphs. Undefined when the document has none, when the settings list does not name it,
+ * or when it is too tall to place.
+ */
 export function footnoteContinuationNotice(
-  part: OoxmlPart | null,
+  source: ContinuationNoticeSource,
   width: number,
   contentHeight: number,
   opts: LayoutNoteStoryOptions,
   cache?: NoteStoryLayoutCache,
   reasons?: { push(reason: NoteLayoutFallbackReason): unknown }
 ): NoteStoryLayout | undefined {
+  const part = source.footnotesPart;
   if (!part) return undefined;
   const node = findSpecialNote(part, 'continuationNotice');
   const id = node ? noteIdOf(node) : null;
   if (id === null) return undefined;
+  // A hand-built input without the list keeps the notice of the footnotes part.
+  const listed = source.listedSpecialFootnoteIds;
+  if (listed !== undefined && !listed.includes(id)) return undefined;
   const laid = layoutNoteCached(part, id, width, opts, cache);
   if (!laid || laid.flowHeight <= 0) return undefined;
   // An unplaceable notice must not consume every overflow sheet without note progress.
@@ -32,6 +66,62 @@ export function footnoteContinuationNotice(
     return undefined;
   }
   return laid;
+}
+
+/** Whether every footnote area keeps the notice height, or only one with a continuing note. */
+export function noteAreaKeepsNoticeRoom(compatibilityMode: number | undefined): boolean {
+  return hasCompatibilityRule(compatibilityMode, 'noteAreaKeepsNoticeRoom');
+}
+
+/**
+ * The height (points) that every footnote area of this document keeps below its notes: the
+ * notice height in the legacy modes, zero from mode 15 on and without a notice in use.
+ *
+ * Reserve estimates outside the area builder add this to the separator height, so that they
+ * price an area as the builder does.
+ */
+export function keptNoticeRoomPt(
+  source: ContinuationNoticeSource & Pick<NotesLayoutInput, 'compatibilityMode'>,
+  width: number,
+  contentHeight: number,
+  opts: LayoutNoteStoryOptions,
+  cache?: NoteStoryLayoutCache
+): number {
+  if (!noteAreaKeepsNoticeRoom(source.compatibilityMode)) return 0;
+  return footnoteContinuationNotice(source, width, contentHeight, opts, cache)?.flowHeight ?? 0;
+}
+
+/**
+ * Build a footnote area again with the notice height taken out of its budgets.
+ *
+ * `built` is undefined when the document has no notice in use, and when the notice would stop
+ * note progress: an area that places no note while a note still waits. `refused` reports the
+ * second case and a notice that is too tall to place; the caller then builds without it.
+ */
+export function buildWithContinuationNotice<
+  Built extends {
+    readonly area: NoteAreaRecord | undefined;
+    readonly nextCarry: ReadonlyMap<string, unknown>;
+  },
+>(
+  source: ContinuationNoticeSource,
+  width: number,
+  contentHeight: number,
+  opts: LayoutNoteStoryOptions,
+  cache: NoteStoryLayoutCache | undefined,
+  reasons: { push(reason: NoteLayoutFallbackReason): unknown; readonly length: number },
+  build: (notice: NoteStoryLayout) => Built
+): { readonly built?: Built; readonly refused: boolean } {
+  const reasonCount = reasons.length;
+  const notice = footnoteContinuationNotice(source, width, contentHeight, opts, cache, reasons);
+  if (!notice) return { refused: reasons.length > reasonCount };
+  const built = build(notice);
+  if ((built.area?.notes.length ?? 0) > 0 || built.nextCarry.size === 0) {
+    return { built, refused: false };
+  }
+  // A notice must not turn a progressing continuation into an empty drain page.
+  reasons.push('note-continuation-notice-height-cap');
+  return { refused: true };
 }
 
 /** Deferred notes without a fragment on this page do not acquire a notice here. */

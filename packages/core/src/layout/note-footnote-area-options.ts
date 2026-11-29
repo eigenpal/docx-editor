@@ -57,6 +57,10 @@ export interface FootnoteAreaOptions {
   readonly allowOrphanDeferral?: boolean;
   /** The next page (reserve mode): whether a table row ending this page continues there. */
   readonly nextPage?: PageRecord;
-  /** Present only during the bounded second pass for an authored continuation notice. */
+  /**
+   * The continuation notice whose height the area's budgets give up. Set only by the area
+   * builder's own second build: for every area in the legacy compatibility modes, and for an
+   * area with a continuing note from mode 15 on.
+   */
   readonly continuationNotice?: NoteStoryLayout;
 }

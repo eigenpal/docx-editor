@@ -2644,6 +2644,7 @@ export interface NotesLayoutInput {
     readonly footnotesPart: OoxmlPart | null;
     readonly lineGridPitchBySection?: readonly (number | undefined)[];
     readonly linkRelsEpoch?: string;
+    readonly listedSpecialFootnoteIds?: readonly number[];
     // (undocumented)
     readonly measurer: TextMeasurer;
     readonly numberingIndex?: NumberingIndex;
