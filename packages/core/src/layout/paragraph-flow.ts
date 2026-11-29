@@ -23,9 +23,9 @@ import {
   cellTabReplayScope,
   tabAllowsWordChop,
   tabCarriesItsWord,
-  tabClosesLine,
   tabContextFor,
-  tabPenPastIndent,
+  tabLineClose,
+  tabOpensLineEdge,
   tabPlacement,
   tabWordBreaksFor,
 } from './paragraph-tab-flow.ts';
@@ -1185,21 +1185,19 @@ export function breakParagraph(
             lineOrigin() + lineAvailable() >= contentOriginX + rightEdge - 0.5);
         const penBefore = lineOrigin() + line.width;
         // Read before `closeLine` resets the line (`TabContext.reopenedPastIndent`).
-        const pastIndent =
-          plainTab &&
-          tabPenPastIndent(tabStops, penBefore, rightEdge, contentOriginX, segmentRight);
-        const reopens =
-          holdsContent() &&
-          tabClosesLine(tabStops, penBefore, rightEdge, {
-            scope: replayScope,
-            edgeStopKeepsTabs:
-              flow?.edgeStopKeepsTrailingTabs === true &&
-              flow?.cellAnchorScope?.inTableCell !== true,
-            plain: plainTab,
-            lineFull: line.width >= lineAvailable(),
-            contentFollows: placeableSuffixes[pieceIndex]![boundary] === 1,
-            unbounded: segmentRight === Number.POSITIVE_INFINITY,
-          });
+        const close = tabLineClose(tabStops, penBefore, rightEdge, {
+          scope: replayScope,
+          edgeStopKeepsTabs:
+            flow?.edgeStopKeepsTrailingTabs === true && flow?.cellAnchorScope?.inTableCell !== true,
+          plain: plainTab,
+          lineFull: line.width >= lineAvailable(),
+          contentFollows: placeableSuffixes[pieceIndex]![boundary] === 1,
+          unbounded: segmentRight === Number.POSITIVE_INFINITY,
+          opensPast: tabOpensLineEdge(flow, rightEdge, activeExclusionZones().length > 0),
+          originX: contentOriginX,
+          segmentRight,
+        });
+        const reopens = holdsContent() && close.reopens;
         if (reopens) closeLine();
         // RTL stops use leading-edge coordinates before bidi placement and alignment.
         const leading = paragraphRtl ? rtlLeadingIndent : 0;
@@ -1219,7 +1217,7 @@ export function breakParagraph(
           stopRight,
           zonesActive: activeExclusionZones().length > 0,
           rtl: paragraphRtl,
-          reopenedPastIndent: reopens && pastIndent,
+          reopenedPastIndent: reopens && close.pastIndent,
         });
         const penX = () => lineOrigin() + line.width;
         const stopXAtPen = () => (paragraphRtl ? leading + lineOffset() + line.width : penX());

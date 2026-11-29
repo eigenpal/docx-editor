@@ -25,6 +25,7 @@ const MODE_MATRIX = {
   anchorOnlyParagraphWrapExclusion: 'modern',
   anchorsLayOutInCell: 'modern',
   cellFloatMovedDownIndents: 'modern',
+  customStopPastMarginOpensLine: 'modern',
   distributedLinesSpreadCharacters: 'legacy',
   fixedTableContentEdgeOrigin: 'legacy',
   rowExceptionAlignment: 'legacy',
