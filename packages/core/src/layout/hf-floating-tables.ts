@@ -19,8 +19,6 @@ import type { StyleCascadeTable } from './style-cascade.ts';
 import { addFloatingTableExclusions } from './table-float-exclusion.ts';
 import { tableFloatOriginY, type TableVerticalAnchorFrames } from './table-float-position.ts';
 import { readTableFloatPosition, type TableFloatPosition } from './table-float-properties.ts';
-import { noteFloatStack } from './table-float-frame.ts';
-import { sameTablePosition } from './table-float-stack.ts';
 import { tableFloatOriginX } from './table-origin.ts';
 
 export interface FloatingStoryTable {
@@ -102,11 +100,8 @@ export function splitFloatingStoryTables(
       flowBlocks.push(block);
       return;
     }
-    const above = blocks[index - 1];
-    noteFloatStack(
-      block,
-      above && floatOf(above) && sameTablePosition(block, above) ? above : undefined
-    );
+    // Floating tables of a header or a footer do not stack: each keeps its own place, so
+    // each takes its own indent.
     const next = blocks.slice(index + 1).find((candidate) => !floatOf(candidate));
     floating.push({
       table: block,

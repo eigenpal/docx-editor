@@ -28,7 +28,15 @@
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import type { TableFloatPosition } from './table-float-properties.ts';
 
-/** A later table of a stack of floating tables, to the first table of that stack. */
+/**
+ * A later table of a stack of floating tables, to the first table of that stack.
+ *
+ * This is a record of the last block walk, not a cache: a table node alone does not say what
+ * stands before it. It is correct while each walk that places floating tables records every
+ * floating table it meets, in document order, before it reads a frame indent. The body walk
+ * (`positionedTableAnchors`) and the cell walk (`cell-float-tables.ts`) do so. Floating tables
+ * of a header or a footer do not stack, and never get a record.
+ */
 const stackLeaders = new WeakMap<object, object>();
 
 /**
@@ -38,7 +46,9 @@ const stackLeaders = new WeakMap<object, object>();
  * its record the same way.
  */
 export function noteFloatStack(table: object, above: object | undefined): void {
-  if (above) stackLeaders.set(table, stackLeaders.get(above) ?? above);
+  const leader = above && (stackLeaders.get(above) ?? above);
+  // A table is never its own leader, whatever an earlier walk left behind.
+  if (leader && leader !== table) stackLeaders.set(table, leader);
   else stackLeaders.delete(table);
 }
 
