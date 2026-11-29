@@ -366,6 +366,58 @@ describe('per-grid-interval conflict + stroke geometry', () => {
     expect(rect('left', 'inner')).toEqual({ x: 4, y: 5, width: 1, height: 35 });
   });
 
+  test.each([
+    ['double', 2],
+    ['triple', 3],
+  ] as const)('a box of %s bands joins at all four corners of its cell', (line, count) => {
+    const side = edge(line, '2E75B6', 1);
+    const grid = resolveTableCellBorderGrid(
+      [
+        [
+          {
+            gridColumn: 0,
+            gridSpan: 1,
+            vMergeContinue: false,
+            borders: box({ top: side, left: side, bottom: side, right: side }),
+            mergeRowSpan: 1,
+          },
+        ],
+      ],
+      emptyTable,
+      1,
+      {
+        columnWidthsPt: [100],
+        rowBands: [{ y: 0, height: 40 }],
+        cellBoxes: [[{ width: 100, height: 40 }]],
+      }
+    );
+    const strokes = grid[0]![0]!.strokes ?? [];
+    expect(strokes).toHaveLength(4 * count);
+    const band = 2 * count - 1;
+    const find = (name: string, role: string) =>
+      strokes.find((stroke) => stroke.side === name && stroke.role === role)!;
+    const roles = count === 2 ? ['outer', 'inner'] : ['outer', 'middle', 'inner'];
+    roles.forEach((role, index) => {
+      // Ring `index` of the box, counted from the outside: 2pt further in on every side.
+      const depth = 2 * index;
+      const [top, left, bottom, right] = ['top', 'left', 'bottom', 'right'].map((name) =>
+        find(name, role)
+      );
+      // The horizontal strokes span the ring. The right band lies past the cell.
+      expect(top).toMatchObject({ x: depth, y: depth, width: 100 + band - 2 * depth, height: 1 });
+      expect(bottom).toMatchObject({
+        x: depth,
+        y: 40 - 1 - depth,
+        width: 100 + band - 2 * depth,
+        height: 1,
+      });
+      // The vertical strokes fill the ring between them, with no overlap.
+      const between = { y: depth + 1, height: 40 - 2 * depth - 2, width: 1 };
+      expect(left).toMatchObject({ x: depth, ...between });
+      expect(right).toMatchObject({ x: 100 + band - 1 - depth, ...between });
+    });
+  });
+
   test('triple expands to three explicit stroke segments', () => {
     const borders = box({ bottom: edge('triple', '9933CC', 3) });
     const geometry: BorderGridGeometry = {

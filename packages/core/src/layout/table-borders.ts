@@ -7,7 +7,7 @@
 // different neighbors. A compound line style (`double`, `triple`, the thin-thick styles;
 // ST_Border, ECMA-376 §17.18.2) is a rule as wide as its whole band everywhere in layout.
 // Layout splits that band into explicit stroke segments in points, with corner-adjusted
-// endpoints for `double`; paint only scales and draws those records.
+// endpoints for `double` and `triple`; paint only scales and draws those records.
 
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import type { TableBorderStyle } from '@docx-editor.dev/core/store';

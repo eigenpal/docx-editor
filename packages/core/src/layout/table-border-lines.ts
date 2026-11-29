@@ -4,8 +4,9 @@
 // painted band: the band sits where a single rule of that width would, and the cell content
 // and the rows clear it the same way. The standard names the styles and leaves their
 // geometry open. Here the band of `double` is three times `w:sz` (CT_Border, §17.3.4) and
-// that of `triple` five times; a thin-thick style adds its fixed strokes and gaps. Reference renders of `w:tcBorders` (§17.4.66), `w:tblBorders` (§17.4.38)
-// and a row's `w:tblPrEx` borders (§17.4.39) in every compatibility mode place each band so.
+// that of `triple` five times; a thin-thick style adds its fixed strokes and gaps.
+// Reference renders of `w:tcBorders` (§17.4.66), `w:tblBorders` (§17.4.38) and a row's
+// `w:tblPrEx` borders (§17.4.39) in every compatibility mode place each band so.
 // Layout then splits the band into the strokes of its style; paint only draws them.
 
 import {

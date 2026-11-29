@@ -18,14 +18,17 @@ export interface CompoundBorderMetrics {
   readonly strokePt: number;
   readonly gapPt: number;
   readonly extentPt: number;
-  /** Centers the compound band on the authored width; negative extends outward. */
+  /**
+   * Centers the compound band on the authored width; negative extends outward. A table
+   * edge does not use it: it places its band as a single rule of `extentPt`.
+   */
   readonly insetPt: number;
 }
 
 /**
- * Double strokes use the authored width, with a quarter-point minimum.
- * The complete band is centred on the authored edge box. Device pixel rounding
- * belongs to rendering; these layout metrics remain in continuous points.
+ * Double strokes use the authored width, with a quarter-point minimum. `insetPt` centres
+ * the complete band on the authored edge box for a caller that wants that. Device pixel
+ * rounding belongs to rendering; these layout metrics remain in continuous points.
  */
 export function computeDoubleBorderMetricsPt(widthPt: number): CompoundBorderMetrics {
   const strokePt = Math.max(widthPt, COMPOUND_BORDER_MIN_STROKE_PT);

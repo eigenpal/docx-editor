@@ -203,8 +203,8 @@ test('a retained session relays a side-ruled table when the mode changes', () =>
 });
 
 // A `double` rule (ST_Border, ECMA-376 §17.18.2) paints a band three times its `w:sz`
-// (CT_Border, §17.3.4) wide. A table with `double` side rules takes the geometry of the same table with single
-// rules as wide as that band, in every compatibility mode.
+// (CT_Border, §17.3.4) wide. A table with `double` side rules takes the geometry of the same
+// table with single rules as wide as that band, in every compatibility mode.
 test('double side rules lay out as single rules as wide as their band', () => {
   const twinOf = (xml: string) =>
     xml.replace(/w:val="double" w:sz="(\d+)"/g, (_, sz) => `w:val="single" w:sz="${3 * sz}"`);
