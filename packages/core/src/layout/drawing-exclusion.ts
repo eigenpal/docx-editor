@@ -1,5 +1,6 @@
 import type { BodyAnchorFrameBase } from './body-flow-helpers.ts';
 import { resolveParagraphAnchorPosition } from './paragraph-anchor-position.ts';
+import { storyOwnAnchorsCarved, storyOwnAnchorTop, storyOwnBand } from './story-own-anchors.ts';
 import { revisionMarkupHidesDrawing } from './revision-markup-projection.ts';
 // Anchored drawing exclusion zones and paint-layer ordering (typed-drawings-and-images task 9).
 //
@@ -156,6 +157,8 @@ export interface ExclusionZone {
   readonly paragraphTop?: number;
   readonly verticalBand: LayoutBox;
   readonly input: WrapExclusionInput;
+  /** A header or footer paragraph's own object, carved where it is (`story-own-anchors.ts`). */
+  readonly storyPlaced?: true;
 }
 
 export interface ExclusionColumnLayout {
@@ -531,28 +534,33 @@ export function synthesizeParagraphWrapExclusionZones(options: {
   readonly revisionAuthorFilter?: RevisionAuthorFilter;
   /** Lays out a text box story, so an unwrapped box carves the width its text gives it. */
   readonly layoutTextboxStory?: TextboxStoryLayouter;
+  /** A header or footer paragraph: its objects carve where they are (`story-own-anchors.ts`). */
+  readonly storyOwn?: import('./story-own-anchors.ts').StoryOwnLineAnchor | undefined;
 }): readonly ExclusionZone[] {
   const atoms = anchoredDrawingAtomsInParagraph(options.paragraph, options.drawingLayout);
   if (atoms.length === 0) return Object.freeze([]);
   const offsets = drawingModelOffsetsInParagraph(options.paragraph);
   const displayMode = options.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE;
   const zones: ExclusionZone[] = [];
-  for (const atom of atoms) {
-    // A drawing the display mode resolves away publishes no record, so it must carve no
-    // hole either: the original view must not wrap text around an insertion it hides.
-    if (
-      !revisionsVisible(atom.revisions, displayMode, options.revisionAuthorFilter) ||
-      revisionMarkupHidesDrawing(atom.revisions, displayMode, options.revisionAuthorFilter)
-    )
-      continue;
-    if (anchoredOutOfCell(atom.projection, options)) continue;
-    if (!wrapProducesExclusion(atom.projection.wrap) || atom.projection.wrap === 'topAndBottom')
-      continue;
+  // A drawing the display mode resolves away publishes no record, so it must carve no
+  // hole either: the original view must not wrap text around an insertion it hides.
+  const carving = atoms.filter(
+    (atom) =>
+      revisionsVisible(atom.revisions, displayMode, options.revisionAuthorFilter) &&
+      !revisionMarkupHidesDrawing(atom.revisions, displayMode, options.revisionAuthorFilter) &&
+      !anchoredOutOfCell(atom.projection, options) &&
+      wrapProducesExclusion(atom.projection.wrap) &&
+      atom.projection.wrap !== 'topAndBottom'
+  );
+  const placed = (atom: (typeof atoms)[number]) =>
+    placedTextboxProjection(atom.projection, options.layoutTextboxStory);
+  const storyOwn = storyOwnAnchorsCarved(carving.map(placed), options) && options.storyOwn;
+  for (const atom of carving) {
     const modelStart = offsets.get(atom.atomId);
     if (modelStart === undefined) continue;
     const lineTop = options.anchorLineTopByModelStart.get(modelStart);
     if (lineTop === undefined) continue;
-    const projection = placedTextboxProjection(atom.projection, options.layoutTextboxStory);
+    const projection = placed(atom);
     const resolved = resolveParagraphAnchorPosition(projection, {
       ...(options.frameBase ? { frameBase: options.frameBase } : {}),
       contentLeft: options.contentLeft,
@@ -561,7 +569,8 @@ export function synthesizeParagraphWrapExclusionZones(options: {
       ownerPartName: options.drawingLayout.ownerPartName,
       cellBox: options.anchorCellBox ?? null,
     });
-    const anchorY = options.frameBase ? resolved.y : options.paragraphStartY + lineTop;
+    const ownTop = storyOwn ? storyOwnAnchorTop(projection, options) : null;
+    const anchorY = options.frameBase ? resolved.y : (ownTop ?? options.paragraphStartY + lineTop);
     const measure = measureInlineDrawing(projection);
     const geometry = drawingGeometryFromProjection({
       projection,
@@ -593,8 +602,7 @@ export function synthesizeParagraphWrapExclusionZones(options: {
         allowOverlap: atom.projection.anchor?.allowOverlap ?? true,
         columnIndex: 0,
         y: anchorY,
-        verticalBand: verticalBandOfExclusion(input),
-        input,
+        ...storyOwnBand(input, verticalBandOfExclusion(input), ownTop !== null && storyOwn),
       })
     );
   }

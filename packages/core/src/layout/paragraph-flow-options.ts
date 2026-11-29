@@ -159,6 +159,12 @@ export interface ParagraphFlowOptions {
     typeof import('./body-flow-helpers.ts').bodyAnchorFrameBase
   >;
   /**
+   * Set for a header or footer paragraph outside a table cell whose text wraps around its
+   * objects. The paragraph's own wrapping objects carve where the story frames place them, and
+   * an empty paragraph moves below them (`story-own-anchors.ts`).
+   */
+  readonly storyOwnAnchor?: import('./story-own-anchors.ts').StoryOwnAnchor;
+  /**
    * Page-content Y of the flow region's bottom. An empty line does not move below a float
    * anchored in its own paragraph past it: the float travels with the paragraph, so the
    * next region would block the line the same way.

@@ -448,6 +448,7 @@ export function breakParagraph(
             anchorLineTopByModelStart,
             anchorCellBox: flow.anchorCellBox,
             cellAnchorScope: flow.cellAnchorScope,
+            storyOwn: flow.storyOwnAnchor && { ...flow.storyOwnAnchor, firstLine: !lines.length },
             ...(flow.layoutTextboxStory ? { layoutTextboxStory: flow.layoutTextboxStory } : {}),
             displayMode: anchorDisplayMode,
             ...(flow.revisionAuthorFilter
@@ -508,6 +509,7 @@ export function breakParagraph(
     finalizeTopAndBottomClearance,
     clearEmptyParagraph,
     clearBlockedEmptyLine,
+    applyLeadingTabSkipIfNeeded,
     applyBreakClearance,
     commitBreakClearance,
   } = createLineExclusionClearance({
@@ -518,6 +520,7 @@ export function breakParagraph(
     left: () => Math.max(breakSpace.left, lineOrigin()),
     right: breakSpace.right,
     clearOwnEmptyAnchor: flow?.anchorCellBox == null,
+    lead: () => (paragraphRtl ? 0 : lineOffset()),
     emptyStyle: lineStartStyle,
     measurer,
     lineSpacing,
@@ -1174,6 +1177,7 @@ export function breakParagraph(
         : { paragraphId, start: piece.start + consumed, end: piece.start + boundary };
 
       if (candidate === '\t') {
+        applyLeadingTabSkipIfNeeded(faceStyle);
         const plainTab =
           !paragraphRtl &&
           !piece.positionalTab &&

@@ -171,6 +171,7 @@ import { finalizeTableRows } from './table-fragment-finalize.ts';
 import { cellAnchorFlow, cellAnchorScope } from './cell-anchor-layout.ts';
 import { cellBottomWithAnchors, publishCellParagraphAnchors } from './cell-paragraph-anchors.ts';
 import { cellAnchorPageFit } from './cell-paragraph-anchors.ts';
+import { storyParagraphAnchorFlow } from './story-own-anchors.ts';
 export { finalizeTableRows } from './table-fragment-finalize.ts';
 import type { RowVMergeLayoutOptions } from './table-vmerge-heights.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
@@ -506,8 +507,47 @@ function placeCellParagraph(
     startOffset === 0
       ? directionalListFirstLineShift(listItem, indent, deps.measurer, tabStops, available, rtl)
       : 0;
+  // ONE question, asked once, so the next kind of furniture is caught by construction rather
+  // than arriving as the third late special case. The caller settles POSITION — last block of
+  // a cell, behind a table that actually emitted, structurally empty. What decides whether
+  // the collapse is SAFE is resolved here, and the line runs between two kinds of thing:
+  //
+  //   sized OFF the line box   borders, shading — a zero box paints a zero band, which is
+  //                            what "occupies no space" should look like. These collapse.
+  //   own intrinsic size       a list marker glyph, and the pilcrow and change bar a tracked
+  //                            `w:ins`/`w:del` on the paragraph MARK publishes. A zero box
+  //                            does not hide these, it MISPLACES them — paint centres the
+  //                            marker half a line above its row and drops the change bar
+  //                            entirely. These block the collapse.
+  //
+  // The mark revisions are read only in All Markup — that is the only view where the pilcrow
+  // and the change bar exist. In the resolved or original view a terminator whose mark is
+  // tracked-INSERTED publishes neither, so blocking there would keep a line that the accept-all
+  // output does not have. (A tracked DELETE is a different case and never reaches here: the
+  // resolved view merges that paragraph away upstream.)
+  // Check intrinsic glyphs only behind the collapse or hideMark placement gates.
+  const publishesPlacedGlyphs = (): boolean =>
+    listItem !== undefined ||
+    (deps.displayMode === 'all-markup' &&
+      paragraphMarkMarkupVisible(paragraph, 'all-markup', deps.revisionAuthorFilter));
+  // An empty final paragraph in a `w:hideMark` cell collapses (`cellTerminatorCollapses`).
+  // In an otherwise empty cell, a paragraph border still draws and keeps the line.
+  const keepsBorderedLine =
+    (options?.collapseInEmptyCell ?? false) && (topEdge !== undefined || closingEdge !== undefined);
+  const collapseHeight =
+    (options?.collapseHeight ?? false) && !keepsBorderedLine && !publishesPlacedGlyphs();
+
+  const appliedBefore =
+    startsParagraph && !collapseHeight
+      ? collapsedSpaceBefore(spacing.before, previousSpaceAfter)
+      : 0;
+  // The top rule and its gap are flow height above the first line, exactly as the bottom rule
+  // is flow height below the last — so the cell's content band has to reserve it or a boxed
+  // paragraph's frame paints over the cell's own top border. Reserved on the FIRST fragment
+  // only: a paragraph continued onto the next page opens once, the way it closes once.
+  const topExtent = startsParagraph && !collapseHeight ? paragraphBorderExtentPt(topEdge) : 0;
   const anchorScope = cellAnchorScope(options?.inTableCell, deps, paragraphId);
-  const storyFrame = !anchorScope.inTableCell ? deps.anchorFrameBase?.() : undefined;
+  const story = storyParagraphAnchorFlow(deps, anchorScope, paragraph, appliedBefore + topExtent);
   const rawZones = (anchorScope.anchorsWrapText && deps.pageExclusionZones?.()) || [];
   // The cell's own content box: tabs measure against it, and cell anchors resolve in it.
   const cellBoxWidth = indent.left + available + indent.right;
@@ -527,7 +567,7 @@ function placeCellParagraph(
   // paragraph starts. Two cells of the same text and width under the same float would
   // otherwise share a cache entry and the one that sits clear of the picture would inherit
   // the wrapped break of the one that does not.
-  const exclusionToken = exclusionLayoutToken(pageZones);
+  const exclusionToken = exclusionLayoutToken(pageZones) + story.token;
   const positionedExclusionToken = positionedParagraphExclusionToken(exclusionToken, top);
   // `positioned` false names the break apart from where the paragraph sits, for a held break.
   const keyParts = cellBreakKeyParts(
@@ -589,7 +629,7 @@ function placeCellParagraph(
           contentRight: cellBoxWidth,
           paragraphStartY: top,
           ...cellAnchorFlow(cellBoxWidth, available, anchorScope),
-          ...(storyFrame?.storyKind === 'header' ? { anchorFrameBase: storyFrame } : {}),
+          ...story.flow,
           ...(pageZones.length > 0 ? { pageExclusionZones: pageZones } : {}),
         },
       }),
@@ -615,47 +655,8 @@ function placeCellParagraph(
   const maxBottom = options?.maxBottom ?? Number.POSITIVE_INFINITY;
   const includeAfter = options?.includeAfter ?? true;
   const includeBottomBorder = options?.includeBottomBorder ?? true;
-  // ONE question, asked once, so the next kind of furniture is caught by construction rather
-  // than arriving as the third late special case. The caller settles POSITION — last block of
-  // a cell, behind a table that actually emitted, structurally empty. What decides whether
-  // the collapse is SAFE is resolved here, and the line runs between two kinds of thing:
-  //
-  //   sized OFF the line box   borders, shading — a zero box paints a zero band, which is
-  //                            what "occupies no space" should look like. These collapse.
-  //   own intrinsic size       a list marker glyph, and the pilcrow and change bar a tracked
-  //                            `w:ins`/`w:del` on the paragraph MARK publishes. A zero box
-  //                            does not hide these, it MISPLACES them — paint centres the
-  //                            marker half a line above its row and drops the change bar
-  //                            entirely. These block the collapse.
-  //
-  // The mark revisions are read only in All Markup — that is the only view where the pilcrow
-  // and the change bar exist. In the resolved or original view a terminator whose mark is
-  // tracked-INSERTED publishes neither, so blocking there would keep a line Word's accept-all
-  // output does not have. (A tracked DELETE is a different case and never reaches here: the
-  // resolved view merges that paragraph away upstream.)
-  // Check intrinsic glyphs only behind the collapse or hideMark placement gates.
-  const publishesPlacedGlyphs = (): boolean =>
-    listItem !== undefined ||
-    (deps.displayMode === 'all-markup' &&
-      paragraphMarkMarkupVisible(paragraph, 'all-markup', deps.revisionAuthorFilter));
-  // An empty final paragraph in a `w:hideMark` cell collapses (`cellTerminatorCollapses`).
-  // In an otherwise empty cell, a paragraph border still draws and keeps the line.
   const lines = brokenLines;
-  const keepsBorderedLine =
-    (options?.collapseInEmptyCell ?? false) && (topEdge !== undefined || closingEdge !== undefined);
-  const collapseHeight =
-    (options?.collapseHeight ?? false) && !keepsBorderedLine && !publishesPlacedGlyphs();
-
-  const appliedBefore =
-    startsParagraph && !collapseHeight
-      ? collapsedSpaceBefore(spacing.before, previousSpaceAfter)
-      : 0;
   const fragmentX = originX + indent.left;
-  // The top rule and its gap are flow height above the first line, exactly as the bottom rule
-  // is flow height below the last — so the cell's content band has to reserve it or a boxed
-  // paragraph's frame paints over the cell's own top border. Reserved on the FIRST fragment
-  // only: a paragraph continued onto the next page opens once, the way it closes once.
-  const topExtent = startsParagraph && !collapseHeight ? paragraphBorderExtentPt(topEdge) : 0;
   const rawRecords: LineRecord[] = [];
   let y = cellParagraphFirstTop(top, appliedBefore, topExtent);
   let nextLineIndex = lineStart;
