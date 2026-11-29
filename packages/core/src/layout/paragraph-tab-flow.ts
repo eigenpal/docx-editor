@@ -496,8 +496,9 @@ function textAtStopPastMargin(
  *
  * The aligned text is the text without the spaces that end it (`inkWidth`): a center or right
  * stop (`ST_TabJc`, 17.18.84) aligns the visible text, and the spaces follow it. A decimal stop
- * aligns the decimal character, or the end of the whole text when it has none. When the decimal
- * character wraps away, it aligns the end of the line with the spaces that hang there.
+ * aligns the decimal character, or the end of a number before it (`measureFollowingTabSegment`),
+ * or the end of the whole text when it has neither. When that point wraps away, it aligns the
+ * end of the line with the spaces that hang there.
  *
  * An exclusion zone shapes the room on its own, so the plain advance stays there. A decimal stop
  * in a right-to-left paragraph keeps it when the line ends inside the text.
@@ -525,9 +526,9 @@ function alignedTabWidth(
     // The words that stay at a stop past the margin end at the bound, so the line wraps after them.
     if (kept.wraps && context.justified && keptAtStop === undefined) return 0;
     width = kept.width;
-    // A decimal character that wraps away leaves the end of the line on the stop: the words that
-    // stay and the spaces that hang after them, as a decimal stop keeps the end spaces of a text
-    // without a decimal character.
+    // A decimal character or number end that wraps away leaves the end of the line on the stop:
+    // the words that stay and the spaces that hang after them, as a decimal stop keeps the end
+    // spaces of a text with neither.
     decimalOffset = Math.min(decimalOffset, kept.advance);
   }
   const lead = alignment === 'center' ? width / 2 : alignment === 'right' ? width : decimalOffset;

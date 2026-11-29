@@ -34,7 +34,10 @@ const picture =
   '</a:graphic></wp:inline></w:drawing></w:r>';
 
 /** Where the text after the tab starts, and its own width. */
-function textBox(alignment: 'center' | 'right', text = 'AB'): { x: number; width: number } {
+function textBox(
+  alignment: 'center' | 'right' | 'decimal',
+  text = 'AB'
+): { x: number; width: number } {
   const body =
     `<w:p><w:pPr><w:tabs><w:tab w:val="${alignment}" w:pos="4000"/></w:tabs></w:pPr>` +
     `<w:r><w:tab/><w:t>${text}</w:t></w:r>${picture}</w:p>`;
@@ -54,7 +57,7 @@ function textBox(alignment: 'center' | 'right', text = 'AB'): { x: number; width
       resourceOf: () => resource,
     },
   });
-  return linesOf(layout)[0]!.spans.find((span) => span.text.startsWith('AB'))!.box;
+  return linesOf(layout)[0]!.spans.find((span) => span.text.startsWith(text.slice(0, 2)))!.box;
 }
 
 test('the segment after a centered or right tab includes its inline picture', () => {
@@ -71,4 +74,10 @@ test('text with an inline picture that is too long for the line aligns as a whol
   // none, and the text starts at the pen.
   const words = Array.from({ length: 11 }, () => 'wwwww').join(' ');
   expect(textBox('center', `AB ${words}`).x).toBe(0);
+});
+
+test('an inline picture after a number ends the number that a decimal stop aligns', () => {
+  // The number "12" ends before the picture, so its end and not the picture's lands on 200pt.
+  const number = textBox('decimal', '12');
+  expect(number.x + number.width).toBeCloseTo(200, 5);
 });

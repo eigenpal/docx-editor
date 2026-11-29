@@ -359,7 +359,8 @@ export function nextTabDestination(
  * Width of a tab glyph so the following segment lands on the destination.
  *
  * `segmentWidth` / `decimalOffset` are already measured in points. Decimal offset is the
- * advance from the segment start to the decimal point (0 when none — treated like right).
+ * advance from the segment start to the point a decimal stop aligns: the decimal character, the
+ * end of a number before it, or the segment end (`measureFollowingTabSegment`).
  */
 export function tabAdvanceWidth(
   alignment: TabAlignment,
