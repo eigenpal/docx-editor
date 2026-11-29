@@ -5,6 +5,7 @@
 // wherever it floats.
 import { TABLE_WRAP_MIN_PASSAGE_PT, type ExclusionZone } from './drawing-exclusion.ts';
 import type { TableFragmentRecord } from './semantic-records.ts';
+import { authoredLeftDistancePt } from './table-float-frame.ts';
 import type { TableFloatPosition } from './semantic-table.ts';
 
 const NO_DISTANCES = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
@@ -107,9 +108,10 @@ export function floatingTableZone(
   const grid = block.box;
   const distances = metadata.float.distances ?? NO_DISTANCES;
   // A zero authored distance is the one case the control leaves unexplained, so the border
-  // term stays off there rather than guessing at a minimum separation.
+  // term stays off there rather than guessing at a minimum separation. The authored left
+  // distance decides, not the frame indent that `distances.left` also holds.
   const rules = outerRuleWidths(block);
-  const ruleLeft = distances.left > 0 ? rules.left : 0;
+  const ruleLeft = authoredLeftDistancePt(metadata.float) > 0 ? rules.left : 0;
   const ruleRight = distances.right > 0 ? rules.right : 0;
   const box = {
     x: grid.x - ruleLeft,

@@ -95,6 +95,10 @@ export const MODE_RULES = {
     'A floating table with a numeric offset or a left, inside, right, or outside alignment positions its cell content, not its outer edge',
     'ECMA-376 Part 1 §17.4.57 tblpPr'
   ),
+  floatingTableIndentFrame: legacy(
+    'A floating table that is not right-to-left sits its table indent inside its positioning frame: w:tblpPr places the frame, which is the indent wider than the table, and text wraps around the frame',
+    'ECMA-376 Part 1 §17.4.50 tblInd'
+  ),
   floatingTableBandHoldsSpaceAfter: legacy(
     'The last line of a paragraph and its space after must both clear a floating table band; later modes test the line alone',
     'ECMA-376 Part 1 §17.4.57 tblpPr'

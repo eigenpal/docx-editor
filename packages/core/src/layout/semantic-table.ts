@@ -33,6 +33,13 @@ import {
 } from '@docx-editor.dev/core/store';
 import { readFlag } from './table-row-properties.ts';
 import { readTableFloatPosition, type TableFloatPosition } from './table-float-properties.ts';
+import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
+import {
+  floatFrameIndentPt,
+  floatStackLeader,
+  withFrameIndent,
+  withStackFrameIndent,
+} from './table-float-frame.ts';
 export type {
   TableFloatAnchor,
   TableFloatPosition,
@@ -374,9 +381,20 @@ export interface SemanticTableStructure {
   readonly alignment: TableAlignment;
   /**
    * `w:tblPr/w:tblpPr` (17.4.57) — present when the table is positioned against an anchor
-   * box. Placement then comes from {@link tableFloatOriginX} rather than `w:jc`/`w:tblInd`.
+   * box. Placement then comes from {@link tableFloatOriginX} rather than `w:jc`/`w:tblInd`;
+   * before compatibility mode 15 the indent is part of the positioning frame
+   * (`floatFrameIndentPt`).
    */
   readonly float?: TableFloatPosition;
+  /**
+   * Derived, never serialized: how far a floating table starts after the left edge of its
+   * positioning frame (`table-float-frame.ts`). A top-level table has the same value on
+   * `float.frameIndentPt`, and placement reads it there. This field exists for a table in a
+   * cell, whose structure has no `float` because the cell flow places it.
+   *
+   * @internal
+   */
+  readonly floatFrameIndentPt?: number;
   /**
    * `w:tblCellSpacing` (17.4.45) in points: the space on each side of every cell. Cells sit
    * twice this apart and from the table edge; the gaps come out of the table width, and each
@@ -396,6 +414,9 @@ export interface SemanticTableStructure {
   readonly defaultMargins: CellMarginsPt;
 }
 
+const hasFrameRule = (mode: number | undefined) =>
+  hasCompatibilityRule(mode, 'floatingTableIndentFrame');
+
 /**
  * Read one typed table node into a bounded structure, or null when the node is not a
  * typed table or sits beyond the nesting ceiling.
@@ -414,7 +435,7 @@ export function readTableStructure(
   /** The table is a top-level table of a text box story. */
   textBox = false
 ): SemanticTableStructure | null {
-  const base = cachedTableStructure(
+  const own = cachedTableStructure(
     table,
     {
       contentWidthPt,
@@ -437,6 +458,27 @@ export function readTableStructure(
         textBox
       )
   );
+  // A later table of a stack of floating tables takes the frame indent of the first one
+  // (`table-float-frame.ts`). The first table's structure is read on each call, not kept
+  // with this table's, so an edit of the first table shows here.
+  const leader = own && hasFrameRule(compatibilityMode) ? floatStackLeader(table) : undefined;
+  const base =
+    own && leader
+      ? withStackFrameIndent(
+          own,
+          readTableStructure(
+            leader,
+            contentWidthPt,
+            depth,
+            styleCascade,
+            displayMode,
+            authorFilter,
+            compatibilityMode,
+            undefined,
+            textBox
+          )?.floatFrameIndentPt ?? 0
+        )
+      : own;
   if (!autofit || !base || (base.layoutFixed && depth === 0)) return base;
   const context = { compatibilityMode, depth, contentWidthPt };
   const nested = nestedAutofitStructure(base, autofit, context);
@@ -686,7 +728,8 @@ function readTableRows(
     tableAlignmentOf(tblPr, plans[0]?.node, compatibilityMode) ?? style.alignment ?? 'left';
   // A nested table's `w:tblpPr` positions it against its cell, not the page; the cell flow
   // places it (`cell-float-tables.ts`), so its structure is read as an in-flow table.
-  const float = depth === 0 ? (readTableFloatPosition(tblPr) ?? style.float) : undefined;
+  const authoredFloat = readTableFloatPosition(tblPr) ?? style.float;
+  const float = depth === 0 ? authoredFloat : undefined;
   const cellSpacingPt =
     preferredLengthPt(tblPr && childNamed(tblPr, 'tblCellSpacing'), MAX_CELL_MARGIN_PT) ??
     style.cellSpacingPt ??
@@ -819,6 +862,17 @@ function readTableRows(
       cellSpacingPt,
     }
   );
+  // Before mode 15 the table indent is part of the float's positioning frame. The bound of a
+  // negative indent is the width of the columns as read here; a table that AutoFit widens
+  // later keeps this bound.
+  const frameIndentPt = authoredFloat
+    ? floatFrameIndentPt({
+        indentPt: readIndentPt,
+        tableWidthPt: columnWidthsPt.reduce((sum, column) => sum + column, 0),
+        bidiVisual,
+        compatibilityMode,
+      })
+    : 0;
   return withLegacyRowPlacement(
     {
       ...(bidiVisual ? { bidiVisual: true as const } : {}),
@@ -841,7 +895,8 @@ function readTableRows(
       layoutFixed,
       indentPt,
       alignment: bidiVisual ? mirroredAlignment(alignment) : alignment,
-      ...(float ? { float } : {}),
+      ...(float ? { float: withFrameIndent(float, frameIndentPt) } : {}),
+      ...(frameIndentPt === 0 ? {} : { floatFrameIndentPt: frameIndentPt }),
       cellSpacingPt,
       tableBorders: visualBorders,
       defaultMargins: bidiVisual

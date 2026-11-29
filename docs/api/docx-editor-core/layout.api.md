@@ -4421,6 +4421,8 @@ export interface SemanticTableStructure {
     readonly columnWidthsPt: readonly number[];
     readonly defaultMargins: CellMarginsPt;
     readonly float?: TableFloatPosition;
+    // @internal
+    readonly floatFrameIndentPt?: number;
     readonly indentPt: number;
     readonly layoutFixed: boolean;
     readonly legacyConditionalShiftPt?: number;
@@ -5145,6 +5147,8 @@ export interface TableFragmentRecord {
     // (undocumented)
     readonly box: LayoutBox;
     readonly columnEdges: readonly number[];
+    // @internal
+    readonly floatFrameIndentPt?: number;
     readonly floatingWrap?: {
         readonly anchorId: string;
         readonly columnIndex: number;
