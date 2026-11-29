@@ -46,10 +46,7 @@ export interface TextEffectExtent {
   readonly belowPt: number;
 }
 
-/**
- * The part of a line record that text effects set.
- * @internal
- */
+/** The part of a line record that text effects set. */
 export interface LineEffectRoom {
   /**
    * The room that text effects take BELOW the glyph band, inside the line box. Absent when
@@ -58,13 +55,11 @@ export interface LineEffectRoom {
    * The room above the glyphs is part of `leading`. The glyph band of a line is thus its box
    * less `leading`, `trailingSpacing` and this room: {@link depthBelowGlyphs} adds the last two.
    * Unlike `trailingSpacing`, this room is line box: it does not hang past a page's foot.
-   * @internal
    */
   readonly effectDepth?: number;
   /**
    * The part of `leading` that is room of text effects ABOVE the glyph band. Absent when
    * there is none, and under an `exact` pitch. A device grid counts it with the ascent.
-   * @internal
    */
   readonly effectRise?: number;
 }
@@ -80,15 +75,42 @@ export function lineEffectRoom(line: LineEffectRoom): LineEffectRoom {
   };
 }
 
-/**
- * The part of a line's box below its glyph band: line-spacing depth plus text-effect room.
- * @internal
- */
+/** The part of a line's box below its glyph band: line-spacing depth plus text-effect room. */
 export function depthBelowGlyphs(line: {
   readonly trailingSpacing?: number;
   readonly effectDepth?: number;
 }): number {
   return Math.max(0, line.trailingSpacing ?? 0) + Math.max(0, line.effectDepth ?? 0);
+}
+
+/**
+ * Fits the text-effect rooms of a line into its box after line spacing applied: the room
+ * above stays within `leading`, and the room below within the box under the glyph band.
+ * A multiple below single shortens the line, so the rooms shrink before the glyphs do.
+ * `naturalHeight` is the line box before spacing, which holds the glyph band and both rooms.
+ * @internal
+ */
+export function fitTextEffectRoom(
+  line: {
+    readonly height: number;
+    readonly leading: number;
+    readonly trailingSpacing: number;
+    effectRise?: number;
+    effectDepth?: number;
+  },
+  naturalHeight: number
+): void {
+  const rise = line.effectRise ?? 0;
+  const depth = line.effectDepth ?? 0;
+  if (rise === 0 && depth === 0) return;
+  const band = naturalHeight - rise - depth;
+  const fitRise = Math.min(rise, Math.max(0, line.leading));
+  const below = line.height - line.leading - Math.max(0, line.trailingSpacing) - band;
+  const fitDepth = Math.min(depth, below);
+  if (fitRise > 0) line.effectRise = fitRise;
+  else delete line.effectRise;
+  if (fitDepth > 0) line.effectDepth = fitDepth;
+  else delete line.effectDepth;
 }
 
 function projection(

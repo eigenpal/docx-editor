@@ -69,14 +69,14 @@ export function breakLineBox(
  * smaller text with an effect. Superscript and subscript count at their full size, as the
  * line box does. A line without content takes the room of `markStyle`, the paragraph mark that
  * sizes it; a line that holds only line breaks takes the room of their runs. An `exact` pitch
- * gives no room below. Only text and the marker are compared: beside an inline drawing that is
+ * gives no room: the natural box drops it, and the call returns 0. Only text and the marker are compared: beside an inline drawing that is
  * taller than the text and shorter than the text with its effect, each room is too large by
  * that difference.
  */
 export function textEffectRoom(
   line: {
-    readonly height: number;
-    readonly baseline: number;
+    height: number;
+    baseline: number;
     effectDepth?: number;
     effectRise?: number;
     readonly drawings: readonly unknown[];
@@ -124,10 +124,16 @@ export function textEffectRoom(
   // Something that is not text set a larger ascent or descent: no room on that side.
   const taller = line.baseline > grown.ascent + 1e-9;
   const deeper = line.height - line.baseline > grown.descent + 1e-9;
-  const exact = lineSpacing.rule === 'exact';
   const above = taller ? 0 : Math.max(0, grown.ascent - glyphs.ascent);
-  const below = exact || deeper ? 0 : grown.descent - glyphs.descent;
-  if (above > 0 && !exact) line.effectRise = above;
+  const below = deeper ? 0 : Math.max(0, grown.descent - glyphs.descent);
+  if (lineSpacing.rule === 'exact') {
+    // An exact pitch gives an effect no room. The natural box drops it, so a line that keeps
+    // its natural baseline inside the exact box (legacy `noExtraLineSpacing`) stays on it.
+    line.baseline -= above;
+    line.height -= above + below;
+    return 0;
+  }
+  if (above > 0) line.effectRise = above;
   if (below > 0) line.effectDepth = below;
   return above;
 }

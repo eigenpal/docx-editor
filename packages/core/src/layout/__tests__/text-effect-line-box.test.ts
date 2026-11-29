@@ -23,6 +23,7 @@ import { paragraphRangeRects } from '../paragraph-range-rects.ts';
 import { selectionRects } from '../selection-rects.ts';
 import { hitTestPage } from '../semantic-hit-test.ts';
 import { caretAt } from '../semantic-interaction.ts';
+import { depthBelowGlyphs } from '../run-text-effect-extent.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
@@ -327,12 +328,32 @@ test('a line that holds only a shadowed line break publishes its rooms', () => {
   expect(second!.effectDepth).toBeUndefined();
 });
 
-test('line spacing below single keeps the rooms inside the smaller line', () => {
-  // 0.75 of the grown box: the glyph band and both rooms stay; the depth below is negative.
-  const line = firstLine(paragraph(run('Text', shadow(8)), spacing(180)));
-  expect(line.box.height).toBeCloseTo((PLAIN.height + 2 * reach(14) * 8) * 0.75, 5);
-  expect(line.leading).toBeGreaterThanOrEqual(0);
-  expect(line.leading).toBeLessThanOrEqual(reach(14) * 8 + 1e-9);
+test('line spacing below single fits the rooms inside the smaller line', () => {
+  // 11/12 of the grown box: the rooms shrink, so the glyph band keeps the height of the text.
+  const content = paragraph(run('Text', shadow(8)), spacing(220));
+  const layout = layoutSemanticDocument(body(content), 1, { measurer, styleCascade: styles });
+  const [line] = linesOf(layout);
+  expect(line!.box.height).toBeCloseTo(((PLAIN.height + 2 * reach(14) * 8) * 220) / 240, 5);
+  expect(line!.effectRise ?? 0).toBeLessThanOrEqual(line!.leading + 1e-9);
+  const band = line!.box.height - line!.leading - depthBelowGlyphs(line!);
+  expect(band).toBeCloseTo(PLAIN.height, 5);
+  const paragraphId = line!.spans[0]!.range.paragraphId;
+  const caret = caretAt(layout, { paragraphId, offset: 2 }, measurer)!;
+  expect(caret.height).toBeCloseTo(PLAIN.height, 5);
+});
+
+test('an exact line that keeps its natural baseline stands on the glyphs, not on the room', () => {
+  // Legacy `w:noExtraLineSpacing` keeps the natural baseline inside an exact box.
+  const legacy = { ...styles, preserveExactLineBaseline: true as const };
+  const lineOf = (content: string) =>
+    linesOf(layoutSemanticDocument(body(content), 1, { measurer, styleCascade: legacy }))[0]!;
+  const plain = lineOf(paragraph(run('Text'), spacing(400, 'exact')));
+  const lit = lineOf(paragraph(run('Text', shadow(8)), spacing(400, 'exact')));
+  expect(lit.box.height).toBe(plain.box.height);
+  expect(lit.baseline).toBeCloseTo(plain.baseline, 5);
+  expect(lit.leading).toBeCloseTo(plain.leading, 5);
+  expect(lit.effectRise).toBeUndefined();
+  expect(lit.effectDepth).toBeUndefined();
 });
 
 test('a click in the room below shadowed text places the caret on that line', () => {

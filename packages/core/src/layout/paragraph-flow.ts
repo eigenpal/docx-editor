@@ -45,6 +45,7 @@ import { graphemeContinuationWidth } from './grapheme-continuation-width.ts';
 import { wordFollowsOnlyTabs } from './leading-tab-word.ts';
 import { breakLineBox, growScriptLineMetrics, textEffectRoom } from './paragraph-mark-metrics.ts';
 import { raiseLineToMarker, spacedLine } from './positioned-run-spacing.ts';
+import { fitTextEffectRoom } from './run-text-effect-extent.ts';
 import { paragraphMarkStyles } from './paragraph-mark-styles.ts';
 import { splitAtSpacedSoundMarks } from './sound-mark-pieces.ts';
 import { returnUncoveredHintedText } from './east-asia-hint-coverage.ts';
@@ -876,6 +877,7 @@ export function breakParagraph(
       (line.drawings.length === 0 || gridFitsDrawing) && lineSpacing.rule !== 'exact'
         ? Math.max(0, Math.min(spaced.trailing ?? Infinity, spacedExtent - naturalHeight))
         : drawingLineTrailing;
+    fitTextEffectRoom(line, naturalHeight);
     setCharacterFillBand(line, lineSpacing.rule === 'exact', {
       height: naturalHeight,
       baseline: naturalBaseline,

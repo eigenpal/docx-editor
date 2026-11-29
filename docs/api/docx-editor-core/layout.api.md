@@ -815,6 +815,12 @@ export function defaultTabIntervalFromSettings(settings: OoxmlNode | null | unde
 export function deletedTextBoundaries(layout: SemanticLayout, paragraphId: string): ReadonlySet<number>;
 
 // @public
+export function depthBelowGlyphs(line: {
+    readonly effectDepth?: number;
+    readonly trailingSpacing?: number;
+}): number;
+
+// @public
 export function deriveNoteDisplayMarks(noteKind: NoteKind$1, references: readonly NoteReferenceSite[], properties: ResolvedNoteProperties): readonly NoteDisplayMark[];
 
 // @public
@@ -2273,6 +2279,7 @@ candidates?: Iterable<LineRecord>): LineRecord | null;
 // @public
 export interface LineEffectRoom {
     readonly effectDepth?: number;
+    readonly effectRise?: number;
 }
 
 // @public
@@ -5347,15 +5354,6 @@ export interface TextEffectExtent {
     readonly abovePt: number;
     readonly belowPt: number;
 }
-
-// @internal
-export function textEffectLineBox(metrics: {
-    readonly baseline: number;
-    readonly height: number;
-}, style: Pick<ResolvedRunStyle, 'textEffectExtent' | 'fontSizePt'> | undefined): {
-    readonly baseline: number;
-    readonly height: number;
-};
 
 // @public
 export interface TextMeasurer {
