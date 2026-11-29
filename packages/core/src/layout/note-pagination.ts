@@ -19,8 +19,10 @@ import {
 } from './note-reference-opening.ts';
 import type { FootnoteAreaOptions, NoteSeparatorCache } from './note-footnote-area-options.ts';
 import {
+  adoptNoticeBuildReasons,
   buildWithContinuationNotice,
   hasContinuingNote,
+  keepSeparatorReason,
   keptNoticeRoomPt,
   noteAreaKeepsNoticeRoom,
   placeContinuationNotice,
@@ -941,15 +943,13 @@ function buildFootnoteArea(
           { ...options, continuationNotice }
         )
     );
-  const adoptNoticeBuild = <Built>(built: Built): Built => {
-    for (const reason of noticeBuildReasons) {
-      if (!reasons.includes(reason, reasonsAtEntry)) reasons.push(reason);
-    }
-    return built;
-  };
+  const adoptNoticeBuild = <Built>(built: Built): Built =>
+    adoptNoticeBuildReasons(built, reasons, reasonsAtEntry, noticeBuildReasons);
   // A refusal here is reported below, and only for an area with a continuing note.
   const kept = keepsNoticeRoom && !options?.continuationNotice ? withNotice([]) : undefined;
   if (kept?.progressed) return adoptNoticeBuild(kept.built!);
+  // The separator cache reports a refused separator once, to the build that laid it out.
+  if (kept) keepSeparatorReason(reasons, noticeBuildReasons);
 
   const notes: NoteStoryRecord[] = [];
   let stackHeight = 0;

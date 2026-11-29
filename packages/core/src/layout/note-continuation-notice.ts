@@ -29,7 +29,7 @@ import {
   type NoteStoryLayout,
   type NoteStoryLayoutCache,
 } from './note-layout.ts';
-import type { NotesLayoutInput } from './note-pagination.ts';
+import type { NotePaginationFallbackReason, NotesLayoutInput } from './note-pagination.ts';
 import { MIN_FOOTNOTE_BODY_BAND_PT } from './note-reserves.ts';
 import type { NoteAreaRecord, NoteStoryRecord } from './semantic-records.ts';
 
@@ -165,4 +165,42 @@ export function placeContinuationNotice(
         },
       }
     : {};
+}
+
+/**
+ * Report the reasons of an adopted build with the notice, and return that build.
+ *
+ * The build without the notice ran first when `reasons` grew past `reasonsAtEntry`, and the
+ * two builds refuse the same notes for the same reasons. Each reason that build already
+ * reported is skipped once, so a reason that holds twice on a page is still reported twice.
+ */
+export function adoptNoticeBuildReasons<Built>(
+  built: Built,
+  reasons: NotePaginationFallbackReason[],
+  reasonsAtEntry: number,
+  noticeBuildReasons: readonly NotePaginationFallbackReason[]
+): Built {
+  const reported = reasons.slice(reasonsAtEntry);
+  for (const reason of noticeBuildReasons) {
+    const at = reported.indexOf(reason);
+    if (at >= 0) reported.splice(at, 1);
+    else reasons.push(reason);
+  }
+  return built;
+}
+
+/**
+ * Keep the separator refusal of a build with the notice that is not used.
+ *
+ * A cached separator reports `note-separator-height-cap` only when it is first laid out. When
+ * that happens in the unused build, the build that replaces it reads the cache and would
+ * report nothing.
+ */
+export function keepSeparatorReason(
+  reasons: NotePaginationFallbackReason[],
+  noticeBuildReasons: readonly NotePaginationFallbackReason[]
+): void {
+  if (noticeBuildReasons.includes('note-separator-height-cap')) {
+    reasons.push('note-separator-height-cap');
+  }
 }

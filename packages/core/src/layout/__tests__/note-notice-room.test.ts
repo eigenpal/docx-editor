@@ -14,12 +14,14 @@ import {
 } from '../../store/package/note-properties.ts';
 import { createFixedMeasurer } from '../fixed-measurer.ts';
 import { createLayoutSession } from '../layout-session.ts';
+import { adoptNoticeBuildReasons, keepSeparatorReason } from '../note-continuation-notice.ts';
 import { bodyOnlyPage } from '../note-fragment-geometry.ts';
 import { fingerprintNotesInput } from '../note-input-fingerprint.ts';
 import {
   buildPageRefHits,
   computeFootnoteReserves,
   provisionalNoteMarks,
+  type NotePaginationFallbackReason,
 } from '../note-pagination.ts';
 import { footnoteReservesEqual } from '../note-reserves.ts';
 import { caretAt } from '../semantic-interaction.ts';
@@ -318,6 +320,79 @@ describe('a tall note cited from a line with no room for a note line below it', 
   });
 });
 
+describe('a paragraph that must open with two lines, beside notes that fit one line only', () => {
+  // Paragraphs 1 and 9 cite notes of three lines. The next paragraph has five lines and cites
+  // a note of 21 lines and a note of two lines on its first line. Beside that one line the
+  // notes fit whole; beside the two lines the paragraph must open with, they do not.
+  function make(mode: number | undefined, before: number, noticeLines: number) {
+    const note = (id: number, lines: number) =>
+      `<w:footnote w:id="${id}">${Array.from({ length: lines }, (_, line) => paragraph(text(`Note ${id} line ${line + 1}`))).join('')}</w:footnote>`;
+    const body =
+      Array.from({ length: before }, (_, index) =>
+        paragraph(text(`Body ${index + 1}`) + (index === 0 ? cite(2) : index === 8 ? cite(3) : ''))
+      ).join('') +
+      paragraph(
+        text('Citing') +
+          cite(4) +
+          cite(5) +
+          [2, 3, 4, 5].map((line) => `<w:r><w:br/><w:t>line ${line}</w:t></w:r>`).join('')
+      ) +
+      Array.from({ length: 30 }, (_, index) => paragraph(text(`After ${index + 1}`))).join('');
+    const document = read(
+      `<w:document xmlns:w="${W}"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
+      '/word/document.xml'
+    );
+    const footnotesPart = read(
+      `<w:footnotes xmlns:w="${W}">` +
+        `<w:footnote w:type="separator" w:id="-1">${paragraph('<w:r><w:separator/></w:r>')}</w:footnote>` +
+        `<w:footnote w:type="continuationSeparator" w:id="0">${paragraph('<w:r><w:continuationSeparator/></w:r>')}</w:footnote>` +
+        (noticeLines > 0
+          ? `<w:footnote w:type="continuationNotice" w:id="1">${TEXT_NOTICE.repeat(noticeLines)}</w:footnote>`
+          : '') +
+        note(2, 3) +
+        note(3, 3) +
+        note(4, 21) +
+        note(5, 2) +
+        '</w:footnotes>',
+      '/word/footnotes.xml'
+    );
+    const source = fixture({ mode, notice: null, listed: [-1, 0, 1] });
+    return {
+      document,
+      options: { ...source.options, notes: { ...source.options.notes, footnotesPart } },
+    };
+  }
+
+  test('the reserve settles with the notice room, in a legacy compatibility mode', () => {
+    expect(reservesReproduce(make(14, 20, 3))).toBe(true);
+    expect(reservesReproduce(make(14, 22, 1))).toBe(true);
+    expect(reservesReproduce(make(undefined, 20, 3))).toBe(true);
+  });
+
+  test('the reserve settles without a notice, in every compatibility mode', () => {
+    expect(reservesReproduce(make(14, 23, 0))).toBe(true);
+    expect(reservesReproduce(make(15, 23, 0))).toBe(true);
+  });
+
+  test('no note line is lost, and every note starts on the page of its citation', () => {
+    const source = make(14, 20, 3);
+    const layout = layoutSemanticDocument(source.document, 0, source.options);
+    const heights = new Map<number, number>();
+    for (const page of layout.pages) {
+      for (const note of page.footnotes?.notes ?? []) {
+        heights.set(note.noteId, (heights.get(note.noteId) ?? 0) + note.box.height);
+      }
+    }
+    expect([...heights].sort((a, b) => a[0] - b[0])).toEqual([
+      [2, 3 * LINE],
+      [3, 3 * LINE],
+      [4, 21 * LINE],
+      [5, 2 * LINE],
+    ]);
+    expect(layout.pages[1]!.footnotes?.notes.map((note) => note.noteId)).toEqual([4, 5]);
+  });
+});
+
 describe('a tall note that cannot keep the room on the page of its citation', () => {
   const listed = [-1, 0, 1];
 
@@ -561,6 +636,32 @@ describe('editing beside a footnote area that keeps the notice room', () => {
     expect(page.contentBox.y + line.box.y + line.box.height).toBeLessThanOrEqual(
       page.footnotes!.box.y + 0.001
     );
+  });
+});
+
+describe('the fallback reasons of the build with the notice', () => {
+  test('an adopted build reports each reason once more than the first build did', () => {
+    const reasons: NotePaginationFallbackReason[] = ['note-overflow-stalled', 'missing-note-body'];
+    const built = adoptNoticeBuildReasons('built', reasons, 1, [
+      'missing-note-body',
+      'missing-note-body',
+      'note-continuation-notice-height-cap',
+    ]);
+    expect(built).toBe('built');
+    expect(reasons).toEqual([
+      'note-overflow-stalled',
+      'missing-note-body',
+      'missing-note-body',
+      'note-continuation-notice-height-cap',
+    ]);
+  });
+
+  test('an unused build still reports a separator that it was the first to lay out', () => {
+    const reasons: NotePaginationFallbackReason[] = [];
+    keepSeparatorReason(reasons, ['missing-note-body']);
+    expect(reasons).toEqual([]);
+    keepSeparatorReason(reasons, ['missing-note-body', 'note-separator-height-cap']);
+    expect(reasons).toEqual(['note-separator-height-cap']);
   });
 });
 

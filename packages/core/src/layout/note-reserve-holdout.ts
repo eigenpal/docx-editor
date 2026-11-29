@@ -412,12 +412,20 @@ export function holdOutReserveNeed(args: HoldOutArgs): number {
             args.noteLayoutCache
           )?.flowHeight ?? 0);
     const room = remaining - noticeHeight;
+    // The area builder measures a note's room down to the bottom of the reference LINE, not
+    // of the opening the paragraph's orphan control brings back with it. A note that fits
+    // whole in that taller room is placed whole, so a split admitted here would never be
+    // built: the area would outgrow the released reserve and the page would not settle.
+    const wholeInBuilderRoom =
+      laid.flowHeight <=
+      contentHeight - returnTop - lineBandHeight - existingArea - pulledNotesHeight + 0.001;
     if (
       paragraphSplitsAllowed &&
       band.evictable &&
       band.tableRow !== true &&
       joinedOffset < columnBudget &&
       laid.flowHeight > remaining + 0.001 &&
+      !wholeInBuilderRoom &&
       splitNoteKeepsParagraphReference(laid, room, columnBudget - noticeHeight)
     ) {
       pulledNotesHeight +=
