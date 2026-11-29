@@ -1,6 +1,6 @@
 import { capturePointPosition, createEditorPointMembers } from './editor-point-target.ts';
 import { createUnsupportedElementState } from './unsupported-element-state.ts';
-import { createEditorEvents } from './editor-events.ts';
+import { createEditorEvents, HELD_EDITOR_READS } from './editor-events.ts';
 import { createEditorDiagnostics, reportEditorFontError } from './editor-diagnostics.ts';
 import { copyValidFieldDate } from '../layout/field-date.ts';
 import { createReviewDialogs } from './review-dialogs.ts';
@@ -1426,9 +1426,10 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     const documentUnmoved = revision === cachedRevision;
     cachedRevision = revision;
     const entryVersion = stateVersion;
-    const fresh = deriveSnapshot();
-    // A derive that reads layout can land buffered typing, which moves state it already read.
-    // Derive the moved state instead of caching a torn one. Bounded: a flush lands once.
+    // A derive that reads layout can land buffered typing. Its listeners hear that commit after
+    // the read, never inside a render that reads (`useSyncExternalStore` calls this there).
+    const fresh = events.afterRead(deriveSnapshot);
+    // The flush moved state the derive already read: derive again rather than cache a torn one.
     if (stateVersion !== entryVersion && snapshotRetries < 2) {
       snapshotRetries += 1;
       try {
@@ -2569,6 +2570,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     container: () => container,
     collaboration: () => modules.collaboration !== null,
     load: loadBytes,
+    settleEvents: events.deliverHeld,
     changed: () => {
       bump();
       emitSelectionChange();
@@ -2581,7 +2583,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   });
   diagnostics.attach(editor, suggesting);
   // Host calls read and write saved field results in this editor's mode.
-  const instance = fieldScope.methods(editor);
+  const instance = fieldScope.methods(events.holdReads(editor, HELD_EDITOR_READS));
   registerEditorHost(instance, () => container);
   registerEditorAutomation(instance, historyGroups, modules.review?.compareDocuments);
   bindPopupChromeRequests(instance, views.popupChrome);

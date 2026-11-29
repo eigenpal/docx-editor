@@ -102,6 +102,42 @@ describe('external document refresh', () => {
       (await refresh.applyUpdate({ submission, sequence: 1, bytes: refreshFixture(1) })).ok
     ).toBe(true);
   });
+  test('counts typing that a read lands before its listeners run', async () => {
+    const { editor, refresh } = open();
+    const submission = await refresh.capture();
+    editor.surface!.enqueueType('local');
+    // The read lands the keys and holds their change events for a microtask.
+    editor.getCurrentPage();
+    const result = await refresh.applyUpdate({ submission, sequence: 1, bytes: refreshFixture(1) });
+    expect(result).toMatchObject({ ok: false, code: 'local-edits' });
+  });
+  test('a read that lands typing hides the highlights of the accepted result at once', async () => {
+    const { editor, refresh } = open();
+    const submission = await refresh.capture();
+    const result = await refresh.applyUpdate({
+      submission,
+      sequence: 1,
+      bytes: refreshFixture(1),
+      changes: refreshMetadata(),
+    });
+    expect(result.ok).toBe(true);
+    expect(refresh.highlightChanges({ animation: false })).toBeGreaterThan(0);
+    refresh.clearHighlights();
+    editor.surface!.enqueueType('local');
+    editor.getCurrentPage();
+    // No await: the held change event must count before these synchronous reads.
+    expect(refresh.highlightChanges({ animation: false })).toBe(0);
+    expect(refresh.navigateToChange(result.ok ? result.changes[0]!.id : '')).toBe(false);
+  });
+  test('captures typing that a read lands with its revision', async () => {
+    const { editor, refresh } = open();
+    editor.surface!.enqueueType('captured');
+    editor.getCurrentPage();
+    const submission = await refresh.capture();
+    expect(
+      (await refresh.applyUpdate({ submission, sequence: 1, bytes: refreshFixture(1) })).ok
+    ).toBe(true);
+  });
   test('rejects invalid bytes before tearing down the surface', async () => {
     const { editor, refresh } = open();
     const surface = editor.surface;

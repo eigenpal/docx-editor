@@ -229,7 +229,7 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
     // No await between final input, serialization, and the revision read.
     const bytes = surface.save();
     if (host.surface() !== surface) throw new Error('document-changed');
-    return { bytes, revision: host.revision, handle: editor.getDocumentHandle() };
+    return { bytes, revision: host.currentRevision(), handle: editor.getDocumentHandle() };
   };
   /** Record an accepted result: advance the sequence, resolve its changes, and report. */
   const accept = (
@@ -242,12 +242,12 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
     if (mode === 'edit') {
       // The update's own change event carries a source, so the revision baseline stays put.
       recovery = null;
-      request.revision = host.revision;
+      request.revision = host.currentRevision();
     }
     request.handle = editor.getDocumentHandle();
     request.sequence = owned.sequence;
     const resolved = resolveRefreshChanges(host, resultId, owned.changes, request.seen);
-    located = host.revision === request.revision ? resolved.located : [];
+    located = host.currentRevision() === request.revision ? resolved.located : [];
     for (const entry of located) request.seen.set(entry.change.id, entry.fingerprint);
     acceptedRevision = request.revision;
     const changes = Object.freeze(located.map((entry) => Object.freeze(entry.change)));
@@ -257,7 +257,9 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
       mode,
       changes,
       changeInformation:
-        host.revision === request.revision && resolved.available ? 'available' : 'unavailable',
+        host.currentRevision() === request.revision && resolved.available
+          ? 'available'
+          : 'unavailable',
       failures: Object.freeze(owned.failures ?? []),
     });
     notify({ changes, result, phase: 'complete', recoveryAvailable: false });
@@ -406,7 +408,7 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
           if (!valid()) return publish(failure(resultId, 'cancelled'));
           const finalBytes = host.surface()!.save();
           if (!valid()) return publish(failure(resultId, 'cancelled'));
-          if (host.revision !== request.revision)
+          if (host.currentRevision() !== request.revision)
             return publish(failure(resultId, 'local-edits'), 'failed');
           recovery = { bytes: finalBytes.slice(), epoch: host.epoch };
           const loaded = await host.replace(bytes, 'refresh');
@@ -482,7 +484,7 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
     },
     highlightChanges(options) {
       highlights.validate(options);
-      if (acceptedRevision !== host.revision) return 0;
+      if (acceptedRevision !== host.currentRevision()) return 0;
       const ids = options?.changeIds === undefined ? null : new Set(options.changeIds);
       const selected = located.filter(
         (entry) =>
@@ -501,7 +503,7 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
       if (options.focus !== undefined && typeof options.focus !== 'boolean')
         throw new TypeError('focus must be a boolean.');
       const reveal = revealScrollOptions(options, 'center', host.container());
-      if (acceptedRevision !== host.revision) return false;
+      if (acceptedRevision !== host.currentRevision()) return false;
       const target = located.find((entry) => entry.change.id === id);
       if (!target?.paragraphId || target.offset === undefined) return false;
       const surface = host.surface();
