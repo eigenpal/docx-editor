@@ -25,6 +25,7 @@ import {
   tabCarriesItsWord,
   tabClosesLine,
   tabContextFor,
+  tabPenPastIndent,
   tabPlacement,
   tabWordBreaksFor,
 } from './paragraph-tab-flow.ts';
@@ -147,7 +148,7 @@ import type { TocParagraphFlowOptions } from './paragraph-flow-options.ts';
 import { ignoreCellColumnBreaks } from './table-cell-column-breaks.ts';
 export type { ParagraphFlowOptions } from './paragraph-flow-options.ts';
 export { propertiesOf };
-import { measureWordAfterTab, placeableContentSuffixes } from './paragraph-piece-metrics.ts';
+import { placeableContentSuffixes } from './paragraph-piece-metrics.ts';
 
 // The pending-line record and its budget/freeze helpers live in pending-line.ts;
 // re-exported so every existing import through this module stays stable.
@@ -327,7 +328,8 @@ export function breakParagraph(
   });
   const lines: PendingLine[] = [];
   let previousLineCut = false; // The last line closed inside a word the oversized cut split.
-  let alignedTabRight = 0;
+  // How far the text after the line's tabs may run (`TabFlowPolicy.segmentRight`); 0 without one.
+  let segmentRight = 0;
   let line: PendingLine = {
     spans: [],
     start: startOffset,
@@ -628,7 +630,7 @@ export function breakParagraph(
   const lineAvailable = (): number => {
     const base = baseLineAvailable();
     const zones = activeExclusionZones();
-    if (zones.length === 0) return Math.max(base, alignedTabRight - lineOrigin());
+    if (zones.length === 0) return Math.max(base, segmentRight - lineOrigin());
     applyTopAndBottomSkipIfNeeded();
     if (!snapLineToAvailableInterval()) return 0;
     const intervals = availableIntervals(zones);
@@ -901,7 +903,7 @@ export function breakParagraph(
     firstLineOpen = false;
     wordStartSpan = -1;
     wordStartWidth = 0;
-    alignedTabRight = 0;
+    segmentRight = 0;
     pictureRunBand = undefined;
     underlinedObjectDescent = 0;
     line = {
@@ -1185,20 +1187,24 @@ export function breakParagraph(
           !piece.positionalTab &&
           (activeExclusionZones().length === 0 ||
             lineOrigin() + lineAvailable() >= contentOriginX + rightEdge - 0.5);
-        if (
+        const penBefore = lineOrigin() + line.width;
+        // Read before `closeLine` resets the line (`TabContext.reopenedPastIndent`).
+        const pastIndent =
+          plainTab &&
+          tabPenPastIndent(tabStops, penBefore, rightEdge, contentOriginX, segmentRight);
+        const reopens =
           holdsContent() &&
-          tabClosesLine(
-            replayScope,
-            flow?.edgeStopKeepsTrailingTabs === true && flow?.cellAnchorScope?.inTableCell !== true,
-            plainTab,
-            tabStops,
-            lineOrigin() + line.width,
-            rightEdge,
-            line.width >= lineAvailable(),
-            placeableSuffixes[pieceIndex]![boundary] === 1
-          )
-        )
-          closeLine();
+          tabClosesLine(tabStops, penBefore, rightEdge, {
+            scope: replayScope,
+            edgeStopKeepsTabs:
+              flow?.edgeStopKeepsTrailingTabs === true &&
+              flow?.cellAnchorScope?.inTableCell !== true,
+            plain: plainTab,
+            lineFull: line.width >= lineAvailable(),
+            contentFollows: placeableSuffixes[pieceIndex]![boundary] === 1,
+            unbounded: segmentRight === Number.POSITIVE_INFINITY,
+          });
+        if (reopens) closeLine();
         // RTL stops use leading-edge coordinates before bidi placement and alignment.
         const leading = paragraphRtl ? rtlLeadingIndent : 0;
         const stopRight = paragraphRtl ? leading + available : rightEdge;
@@ -1207,43 +1213,38 @@ export function breakParagraph(
           pieceIndex,
           boundary,
           measurer,
+          breaks: tabWordBreaks,
+          flow,
           pageBreaksIgnored,
           positionalTab: piece.positionalTab,
           tabs: tabStops,
           indentLeft,
           rightEdge,
           stopRight,
-          marginExtent: flow?.marginExtent,
           zonesActive: activeExclusionZones().length > 0,
-          pastMargin: flow?.leftTabsPastMargin,
           rtl: paragraphRtl,
+          reopenedPastIndent: reopens && pastIndent,
         });
         const penX = () => lineOrigin() + line.width;
         const stopXAtPen = () => (paragraphRtl ? leading + lineOffset() + line.width : penX());
-        let placed = tabPlacement(tabContext, penX(), stopXAtPen(), alignedTabRight);
-        const word = () =>
-          measureWordAfterTab(
-            pieces,
-            pieceIndex,
-            boundary,
-            measurer,
-            tabWordBreaks,
-            pageBreaksIgnored
-          );
+        let placed = tabPlacement(tabContext, penX(), stopXAtPen(), segmentRight);
         const chopsWord = canChopAfterTabs() && tabAllowsWordChop(piece);
         const fresh = { x: contentOriginX + indentLeft, room: available - borders.trailing };
         const pen = { x: penX(), stopX: stopXAtPen(), room: lineAvailable() - line.width };
         if (
           plainTab &&
           holdsContent() &&
-          tabCarriesItsWord(tabContext, word(), placed, pen, { ...fresh, chopsWord })
+          tabCarriesItsWord(tabContext, tabContext.wordAfter(), placed, pen, {
+            ...fresh,
+            chopsWord,
+          })
         ) {
           closeLine();
-          placed = tabPlacement(tabContext, penX(), stopXAtPen(), alignedTabRight);
+          placed = tabPlacement(tabContext, penX(), stopXAtPen(), segmentRight);
         }
         const currentX = penX();
         const { destination, width } = placed;
-        alignedTabRight = destination.segmentRight;
+        segmentRight = destination.segmentRight;
         line.spans.push({
           range: spanRange,
           text: '\t',
@@ -1414,7 +1415,7 @@ export function breakParagraph(
         // A word split across runs still borrows from the span where the word began.
         (opensWord || (openDecision === 'continues' && wordStartSpan > 0)) &&
         // Text after a right, center or decimal tab is placed against its stop, not justified.
-        alignedTabRight === 0 &&
+        segmentRight === 0 &&
         line.drawings.length === 0 &&
         !(flow.spaceShrink.everyAlignment && line.compressesSpaces) &&
         (placeableSuffixes[pieceIndex]![boundary] === 1 || endsParagraph(pieceIndex, boundary)) &&
@@ -1451,7 +1452,7 @@ export function breakParagraph(
         overflows &&
         canChopWord &&
         !paragraphRtl &&
-        alignedTabRight === 0 &&
+        segmentRight === 0 &&
         canChopAfterTabs() &&
         wordFollowsOnlyTabs(line, wordStartSpan);
       if (

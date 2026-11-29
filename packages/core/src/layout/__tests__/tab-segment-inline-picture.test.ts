@@ -34,10 +34,10 @@ const picture =
   '</a:graphic></wp:inline></w:drawing></w:r>';
 
 /** Where the text after the tab starts, and its own width. */
-function textBox(alignment: 'center' | 'right'): { x: number; width: number } {
+function textBox(alignment: 'center' | 'right', text = 'AB'): { x: number; width: number } {
   const body =
     `<w:p><w:pPr><w:tabs><w:tab w:val="${alignment}" w:pos="4000"/></w:tabs></w:pPr>` +
-    `<w:r><w:tab/><w:t>AB</w:t></w:r>${picture}</w:p>`;
+    `<w:r><w:tab/><w:t>${text}</w:t></w:r>${picture}</w:p>`;
   const parsed = readOoxmlPart(`<w:document ${NS}><w:body>${body}</w:body></w:document>`, {
     name: '/word/document.xml',
     contentType: 'application/xml',
@@ -54,7 +54,7 @@ function textBox(alignment: 'center' | 'right'): { x: number; width: number } {
       resourceOf: () => resource,
     },
   });
-  return linesOf(layout)[0]!.spans.find((span) => span.text === 'AB')!.box;
+  return linesOf(layout)[0]!.spans.find((span) => span.text.startsWith('AB'))!.box;
 }
 
 test('the segment after a centered or right tab includes its inline picture', () => {
@@ -63,4 +63,12 @@ test('the segment after a centered or right tab includes its inline picture', ()
   expect(center.x).toBeCloseTo(200 - (center.width + 60) / 2, 5);
   const right = textBox('right');
   expect(right.x).toBeCloseTo(200 - (right.width + 60), 5);
+});
+
+test('text with an inline picture that is too long for the line aligns as a whole', () => {
+  // Twelve words and the 60pt picture do not fit in the 400pt line. A picture is not measured
+  // as a word that stays on the line, so the tab width comes from the whole segment: it has
+  // none, and the text starts at the pen.
+  const words = Array.from({ length: 11 }, () => 'wwwww').join(' ');
+  expect(textBox('center', `AB ${words}`).x).toBe(0);
 });

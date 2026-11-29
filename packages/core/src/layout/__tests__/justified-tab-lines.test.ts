@@ -116,10 +116,14 @@ describe('a justified line with a tab', () => {
     expect(widths(firstLine(rtl('both')))).toEqual(widths(firstLine(rtl('left'))));
   });
 
-  test('text on a wrapped line stretches after a center stop that keeps some width', () => {
+  test('a center stop gives its tab no width on a line that wraps, and the text stretches', () => {
+    // Left-aligned, the 200pt of words that stay on the line are centered on the stop.
+    const natural = firstLine(paragraph(`ab\t${TAIL}`, stop('center', 200), 'left'));
+    expect(natural.spans.find((span) => span.text === '\t')!.box.width).toBeCloseTo(80, 4);
     const line = firstLine(paragraph(`ab\t${TAIL}`, stop('center', 200)));
-    expect(line.spans.find((span) => span.text === '\t')!.box.width).toBeGreaterThan(0);
+    expect(line.spans.find((span) => span.text === '\t')!.box.width).toBe(0);
     expect(x(line, 'ab')).toBe(0);
+    expect(x(line, 'ef')).toBe(20);
     const last = words(line).at(-1)!;
     expect(last[1] + 10 * last[0].length).toBeCloseTo(MEASURE, 4);
   });
@@ -135,13 +139,15 @@ describe('a justified line with a tab', () => {
     });
   }
 
-  test('text that runs on after a decimal stop to a wrapped line end stretches', () => {
-    // The number sits at the stop; the line wraps, so the text after the number is plain text.
+  test('a decimal stop gives its tab no width on a line that wraps, and the text stretches', () => {
+    // Left-aligned, the number sits at the stop. Justified, the line wraps inside the text after
+    // the tab, so all of it is plain text from the pen.
     const body = (jc: string) => paragraph(`ab\t1.5 ${TAIL}`, stop('decimal', 60), jc);
     const line = firstLine(body('both'));
     const natural = firstLine(body('left'));
+    expect(x(natural, '1.5')).toBe(50);
     expect(x(line, 'ab')).toBe(0);
-    expect(x(line, '1.5')).toBe(x(natural, '1.5'));
+    expect(x(line, '1.5')).toBe(20);
     const last = words(line).at(-1)!;
     expect(last[1] + 10 * last[0].length).toBeCloseTo(MEASURE, 4);
   });

@@ -1,6 +1,6 @@
 // Two things a table of contents and a Shift+Enter need, which the flow used to drop.
 //
-// `w:ptab` (ECMA-376 §17.3.3.16) is the ABSOLUTE-position tab. It is not `w:tab`: it states
+// `w:ptab` (ECMA-376 §17.3.3.23) is the ABSOLUTE-position tab. It is not `w:tab`: it states
 // its own destination and leader instead of advancing to the next stop in `w:tabs`, so a
 // paragraph that uses one declares no tab stops at all. Nothing modelled it, so it demoted
 // to a generic element, contributed no advance, and a contents line rendered as

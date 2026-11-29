@@ -48,7 +48,7 @@ import type { EquationLayoutInput } from './equation-layout.ts';
 import { isFieldResultText } from './field-result-text.ts';
 
 /**
- * A `w:ptab` — the ABSOLUTE-position tab (ECMA-376 §17.3.3.16), which is what a table of
+ * A `w:ptab` — the ABSOLUTE-position tab (ECMA-376 §17.3.3.23), which is what a table of
  * contents line is actually made of.
  *
  * Not a `w:tab`: it carries its own destination and leader instead of advancing to the next

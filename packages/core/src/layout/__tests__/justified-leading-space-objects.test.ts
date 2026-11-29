@@ -117,7 +117,9 @@ test('leading spaces after a list number keep their advance', () => {
 
 test('a cell line that an ignored page break ends stretches after a center stop', () => {
   // A table cell ignores the page break, so no break closes the line: it wraps at the long
-  // word, the stop does not hold the text, and the text after the tab stretches to the edge.
+  // word. In a justified paragraph the stop does not hold the text: the tab has no width, and
+  // the text after it stretches to the edge. Without justification the stop centers the words
+  // that stay on the line.
   const stop = '<w:tabs><w:tab w:val="center" w:pos="3000"/></w:tabs>';
   const content =
     run('ab') + TAB + run('cd ef') + '<w:r><w:br w:type="page"/></w:r>' + run(` ${'x'.repeat(26)}`);
@@ -129,6 +131,7 @@ test('a cell line that an ignored page break ends stretches after a center stop'
     '</w:tc></w:tr></w:tbl><w:p/>';
   const line = firstLine(cell('both'));
   const natural = firstLine(cell('left'));
-  expect(x(line, 'cd')).toBe(x(natural, 'cd'));
+  expect(x(natural, 'cd')).toBe(125);
+  expect(x(line, 'cd')).toBe(20);
   expect(x(line, 'ef')).toBeGreaterThan(x(natural, 'ef'));
 });

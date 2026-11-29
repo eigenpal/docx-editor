@@ -267,12 +267,14 @@ describe('shared flow: comprehensive fixture HF right-tab evidence', () => {
     const tab = spans[tabIndex]!;
     expect(tab.box.width).toBeGreaterThan(6);
 
-    // Following spans until end of line (no further tab) should end at the stop (9026/20).
+    // The text after the tab (no further tab) ends at the stop (9026/20). The space that ends
+    // the paragraph follows the aligned text, past the stop.
     let endX = tab.box.x + tab.box.width;
     for (let index = tabIndex + 1; index < spans.length; index += 1) {
       const span = spans[index]!;
       if (span.text === '\t') break;
-      endX = span.box.x + span.box.width;
+      if (span.text.trim() !== '')
+        endX = span.box.x + measurer.measure(span.text.trimEnd(), span.style);
     }
     expect(endX).toBeCloseTo(9026 / 20, 5);
   });
