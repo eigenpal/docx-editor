@@ -78,6 +78,7 @@ import {
   weightedDistance,
 } from './hit-test-blocks.ts';
 import { paragraphContentBounds } from './paragraph-content-bounds.ts';
+import { depthBelowGlyphs } from './run-text-effect-extent.ts';
 import { bottomToTopCaretInLayout, pointInBottomToTopCell } from './table-cell-text-direction.ts';
 import { hitIndex, type MergedCellOrigin } from './semantic-hit-index.ts';
 
@@ -1136,7 +1137,7 @@ export function caretBoxOnLine(
     // Subtracting `leading` alone was right only while every rule put its extra above — the
     // rules that put it below leave `leading` at zero, so the whole spaced box read as text.
     const leading = line.leading ?? 0;
-    const band = Math.max(0, line.box.height - leading - (line.trailingSpacing ?? 0));
+    const band = Math.max(0, line.box.height - leading - depthBelowGlyphs(line));
     // A line with NO BOX AT ALL — height zero, not merely a box its spacing consumes — is
     // the empty `w:p` a cell must end with after a nested table. It takes no flow height, so
     // there is no band to size a caret from, and falling through to zero paints a 0px caret

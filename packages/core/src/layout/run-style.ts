@@ -18,6 +18,14 @@ import { themeFontFamilyOf } from '../store/package/theme-font-scheme.ts';
 import { paintedFontFamilyName } from '../store/package/font-family-name.ts';
 import { RUN_FONT_DEFAULTS } from './application-run-defaults.ts';
 import { resolveOoxmlShadingFill } from './ooxml-shading.ts';
+import {
+  combinedTextEffectExtent,
+  resolveTextGlowExtent,
+  resolveTextShadowExtent,
+  TEXT_GLOW_PROPERTY,
+  TEXT_SHADOW_PROPERTY,
+  type TextEffectExtent,
+} from './run-text-effect-extent.ts';
 import { resolveTextOutline } from './run-text-outline.ts';
 import { resolveRunLigatures } from './run-ligatures.ts';
 import { borderEdgeFromAttributes, type ParagraphBorderEdge } from './paragraph-style.ts';
@@ -106,6 +114,12 @@ export interface ResolvedRunStyle {
   readonly bold: boolean;
   /** Opaque solid `w14:textOutline`, in points; paint only, never a font-weight change. */
   readonly textOutline?: { readonly widthPt: number; readonly color: string };
+  /**
+   * How far `w14:shadow` and `w14:glow` reach above and below the face box, for text at 72 pt.
+   * Layout only: it sets the line box (`textEffectLineBox`), and nothing paints from it.
+   * @internal
+   */
+  readonly textEffectExtent?: TextEffectExtent;
   /** Character border; adjacent runs with matching edges share one outline. */
   readonly border?: ParagraphBorderEdge;
   readonly italic: boolean;
@@ -281,6 +295,9 @@ export function resolveRunStyle(
   let hasLatinFontReference = false;
   // The complex-script lane, resolved beside the Latin one and chosen at the end.
   const complex: ComplexScriptLane = { ...COMPLEX_SCRIPT_DEFAULTS };
+  // Each effect is one element, so a later level replaces the whole effect of an earlier one.
+  let shadowExtent: TextEffectExtent | undefined;
+  let glowExtent: TextEffectExtent | undefined;
   for (const property of props) {
     switch (property.localName) {
       case RUN_FONT_DEFAULTS: {
@@ -376,6 +393,12 @@ export function resolveRunStyle(
       case 'textOutline':
         style.textOutline = resolveTextOutline(property);
         break;
+      case TEXT_SHADOW_PROPERTY:
+        shadowExtent = resolveTextShadowExtent(property);
+        break;
+      case TEXT_GLOW_PROPERTY:
+        glowExtent = resolveTextGlowExtent(property);
+        break;
       case 'bdr':
         style.border = borderEdgeFromAttributes(property.attributes);
         break;
@@ -464,6 +487,8 @@ export function resolveRunStyle(
         break;
     }
   }
+  const textEffectExtent = combinedTextEffectExtent(shadowExtent, glowExtent);
+  if (textEffectExtent) style.textEffectExtent = textEffectExtent;
   // An omitted Latin slot inherits the body theme after all authored defaults/styles.
   // Preserve the existing fallback for an authored but unresolved theme reference.
   if (!hasLatinFontReference) style.fontFamily ??= themeFonts?.minor ?? null;
@@ -578,6 +603,8 @@ export function runStylesEqual(a: ResolvedRunStyle, b: ResolvedRunStyle): boolea
     a.color === b.color &&
     a.textOutline?.widthPt === b.textOutline?.widthPt &&
     a.textOutline?.color === b.textOutline?.color &&
+    a.textEffectExtent?.abovePt === b.textEffectExtent?.abovePt &&
+    a.textEffectExtent?.belowPt === b.textEffectExtent?.belowPt &&
     a.border?.val === b.border?.val &&
     a.border?.color === b.border?.color &&
     a.border?.widthPt === b.border?.widthPt &&

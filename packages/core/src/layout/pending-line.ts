@@ -5,6 +5,7 @@ import { automaticTextSpacingBefore } from './cjk-automatic-spacing.ts';
 // so the flow module stays under its line budget; paragraph-flow re-exports everything here.
 
 import { baselineShiftPtOf, type ResolvedRunStyle } from './run-style.ts';
+import { textEffectLineBox } from './run-text-effect-extent.ts';
 import { isIdeographicForLineBreak, lastCodePointOf } from './cjk-line-break.ts';
 import type { RevisionAttribution } from './revision-projection.ts';
 import type { LineRecord, StyleSpanRecord } from './semantic-records.ts';
@@ -40,6 +41,8 @@ export interface PendingLine {
    * bottom, while paint keeps the full box and padding.
    */
   trailingSpacing: number;
+  /** Room of text effects below the glyph band (`LineEffectRoom`); it must fit on the page. */
+  effectDepth?: number;
   /** The compressed trailing blank of the line's hanging final mark (`LineRecord`). */
   hangingMarkBlank?: number;
   /** Character highlight and shading band shared by the line's runs (`setCharacterFillBand`). */
@@ -285,6 +288,17 @@ export function positionedRunMetrics(
   return shift ? { height: metrics.height, baseline: metrics.baseline + shift } : metrics;
 }
 
+/**
+ * The line box of a run's text: its face extents at the authored baseline position
+ * ({@link positionedRunMetrics}), plus the room its text effects take (`textEffectLineBox`).
+ */
+export function runLineBox(
+  metrics: { readonly height: number; readonly baseline: number },
+  style?: ResolvedRunStyle
+): { readonly height: number; readonly baseline: number } {
+  return textEffectLineBox(positionedRunMetrics(metrics, style), style);
+}
+
 /** {@link growLineMetrics} for a placed span; {@link isHeightlessWhitespace} text leaves the box. */
 export function growLineMetricsForText(
   line: { height: number; baseline: number },
@@ -295,7 +309,7 @@ export function growLineMetricsForText(
   if (isHeightlessWhitespace(text)) return;
   // Face metrics already include script scaling. Only translate their baseline;
   // paint keeps the original face box and applies the same glyph displacement.
-  growLineMetrics(line, positionedRunMetrics(metrics, style));
+  growLineMetrics(line, runLineBox(metrics, style));
 }
 
 /**
@@ -509,6 +523,7 @@ export function frozenLine(line: PendingLine): PendingLine {
       baseline: line.baseline,
       leading: line.leading,
       trailingSpacing: line.trailingSpacing,
+      ...(line.effectDepth ? { effectDepth: line.effectDepth } : {}),
       ...(line.hangingMarkBlank ? { hangingMarkBlank: line.hangingMarkBlank } : {}),
       ...(line.characterFillBand ? { characterFillBand: line.characterFillBand } : {}),
       ...(line.pageBreakAfter ? { pageBreakAfter: true } : {}),

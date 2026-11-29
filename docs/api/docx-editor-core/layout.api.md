@@ -2271,10 +2271,15 @@ export function lineAtPosition(layout: SemanticLayout, paragraphId: string, offs
 candidates?: Iterable<LineRecord>): LineRecord | null;
 
 // @public
+export interface LineEffectRoom {
+    readonly effectDepth?: number;
+}
+
+// @public
 export function lineEndOffset(layout: SemanticLayout, line: LineRecord): number;
 
 // @public
-export interface LineRecord {
+export interface LineRecord extends LineEffectRoom {
     readonly anchorRevisions?: readonly RevisionAttribution[];
     readonly baseline: number;
     // (undocumented)
@@ -3543,6 +3548,8 @@ export interface ResolvedRunStyle {
     readonly smallCaps: boolean;
     // (undocumented)
     readonly strike: boolean;
+    // @internal
+    readonly textEffectExtent?: TextEffectExtent;
     readonly textOutline?: {
         readonly color: string;
         readonly widthPt: number;
@@ -5334,6 +5341,21 @@ export interface TextboxStoryLayout {
 
 // @public
 export type TextDirection = 'ltr' | 'rtl';
+
+// @internal
+export interface TextEffectExtent {
+    readonly abovePt: number;
+    readonly belowPt: number;
+}
+
+// @internal
+export function textEffectLineBox(metrics: {
+    readonly baseline: number;
+    readonly height: number;
+}, style: Pick<ResolvedRunStyle, 'textEffectExtent' | 'fontSizePt'> | undefined): {
+    readonly baseline: number;
+    readonly height: number;
+};
 
 // @public
 export interface TextMeasurer {

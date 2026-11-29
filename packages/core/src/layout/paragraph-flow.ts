@@ -43,7 +43,7 @@ import {
 import { spaceShrinkWordTail } from './space-shrink-word-tail.ts';
 import { graphemeContinuationWidth } from './grapheme-continuation-width.ts';
 import { wordFollowsOnlyTabs } from './leading-tab-word.ts';
-import { growScriptLineMetrics, lineBoxStyleOf } from './paragraph-mark-metrics.ts';
+import { breakLineBox, growScriptLineMetrics, textEffectRoom } from './paragraph-mark-metrics.ts';
 import { raiseLineToMarker, spacedLine } from './positioned-run-spacing.ts';
 import { paragraphMarkStyles } from './paragraph-mark-styles.ts';
 import { splitAtSpacedSoundMarks } from './sound-mark-pieces.ts';
@@ -149,6 +149,7 @@ import { ignoreCellColumnBreaks } from './table-cell-column-breaks.ts';
 export type { ParagraphFlowOptions } from './paragraph-flow-options.ts';
 export { propertiesOf };
 import { placeableContentSuffixes } from './paragraph-piece-metrics.ts';
+import { lineBoxMetrics } from './run-text-effect-extent.ts';
 
 // The pending-line record and its budget/freeze helpers live in pending-line.ts;
 // re-exported so every existing import through this module stays stable.
@@ -156,7 +157,7 @@ import {
   coalesceIdeographicSpans,
   growLineMetrics,
   growLineMetricsForText,
-  positionedRunMetrics,
+  runLineBox,
   holdsOnlyPageBreak,
   lineBandText,
   isHeightlessSpan,
@@ -800,14 +801,17 @@ export function breakParagraph(
     previousLineCut = false; // Only the oversized-word cut sets it again.
     placeLeadingIgnoredBreaks(line, pageBreaksIgnored);
     const empty = line.drawings.length === 0 && line.spans.every(isHeightlessSpan);
-    const metrics = measurer.lineMetrics(empty ? emptyStyle : cascadeStyle);
+    const metrics = empty
+      ? lineBoxMetrics(measurer, emptyStyle)
+      : measurer.lineMetrics(cascadeStyle);
     // Baseline of the visible glyph band before mark / spacing. Paint's padding-top is
     // `spaced.baseline - glyphBaseline` (space above); auto extras grow BELOW instead.
-    let glyphBaseline = line.baseline;
+    const rise = textEffectRoom(line, measurer, empty ? emptyStyle : undefined, lineSpacing.rule);
+    let glyphBaseline = line.baseline - rise;
     if (line.height === 0) {
       line.height = metrics.height;
       line.baseline = metrics.baseline;
-      glyphBaseline = metrics.baseline;
+      glyphBaseline = metrics.baseline - rise;
     } else {
       glyphBaseline += growScriptLineMetrics(line, measurer);
     }
@@ -1133,7 +1137,7 @@ export function breakParagraph(
         ...paragraphSpanMetadata(piece),
       });
       // A break of a superscript or subscript run keeps the full-size line (17.3.2.42).
-      growLineMetrics(line, measurer.lineMetrics(lineBoxStyleOf(piece.style)));
+      growLineMetrics(line, breakLineBox(line, measurer, piece.style));
       line.end = piece.end;
       const cleared = piece.breakClear ? breakClearOnLine(piece.breakClear) : undefined;
       closeLine();
@@ -1168,7 +1172,7 @@ export function breakParagraph(
         faceStyle,
         lineBandText(piece, displayText(candidate, faceStyle))
       );
-      exclusionProbe.setMetrics(positionedRunMetrics(metrics, faceStyle));
+      exclusionProbe.setMetrics(runLineBox(metrics, faceStyle));
       const spanRange = layoutOwned
         ? { paragraphId, start: piece.start, end: piece.end }
         : { paragraphId, start: piece.start + consumed, end: piece.start + boundary };

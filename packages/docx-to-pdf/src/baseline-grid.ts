@@ -4,7 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // The device grid the writer puts painted baselines on, and the baseline rules over it.
-import type { SemanticSpanVisit } from '@docx-editor.dev/core/layout';
+import { textEffectLineBox, type SemanticSpanVisit } from '@docx-editor.dev/core/layout';
 import type { EmbeddedFace } from './fonts.ts';
 
 /** Grid the reference puts painted baselines on. Paint only; layout never sees it. */
@@ -104,8 +104,11 @@ export function paintedBaselineUnits(
     trailing === 0 &&
     Math.abs(line.baseline - EXACT_LINE_ASCENT_SHARE * line.box.height) <= FRACTION_TOLERANCE;
   // Layout centers the glyphs of an `exact` line and reports the space above them as leading.
-  // That space is not slack on the device grid.
-  const leading = exact ? 0 : (line.leading ?? 0) / PDF_PAINT_GRID_PT;
+  // That space is not slack on the device grid. Neither is the room a text effect takes above
+  // the glyphs: it is part of the line's ascent.
+  // The difference of two sums of points: a remainder below the tolerance is no slack.
+  const slackAbove = ((line.leading ?? 0) - textEffectRoomAbove(line)) / PDF_PAINT_GRID_PT;
+  const leading = exact || slackAbove < FRACTION_TOLERANCE ? 0 : slackAbove;
   const faceAbove = Math.abs(face.font.ascent) + Math.abs(face.font.lineGap);
   const faceDescent =
     faceAbove > 0 ? (Math.abs(face.font.descent) / faceAbove) * (ascent - leading) : 0;
@@ -135,6 +138,22 @@ export function paintedBaselineUnits(
     ascentUnits + descentUnits > box &&
     fraction(snapToGrid(descent)) <= fraction(snapToGrid(ascent)) + FRACTION_TOLERANCE;
   return Math.min(roundUnits(top) + box, bottom) - descentUnits + (descentGivesWay ? 1 : 0);
+}
+
+const NO_FACE_BOX = { height: 0, baseline: 0 };
+
+/**
+ * The largest room a text effect (`w14:shadow`, `w14:glow`) takes above the glyphs of a line,
+ * in points. Layout reports that room in the line's leading, because the glyph bands stand
+ * below it. The reference export rounds it with the ascent, as one part.
+ */
+function textEffectRoomAbove(line: SemanticSpanVisit['line']): number {
+  let room = 0;
+  for (const span of line.spans) {
+    if (span.style.textEffectExtent)
+      room = Math.max(room, textEffectLineBox(NO_FACE_BOX, span.style).baseline);
+  }
+  return room;
 }
 
 /**

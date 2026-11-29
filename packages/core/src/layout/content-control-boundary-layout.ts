@@ -50,6 +50,7 @@ import {
 } from './content-control-context-token.ts';
 
 import { modelRangeOf, sameModelRange } from './content-control-model-range.ts';
+import { depthBelowGlyphs } from './run-text-effect-extent.ts';
 
 export { contentControlContextToken };
 
@@ -439,10 +440,7 @@ function pageContribution(
         // `leading` was right while every rule put its extra above the text; `auto`/`atLeast`
         // put it below and leave `leading` at zero, which handed a double-spaced line a
         // boundary chip covering the whole doubled box instead of the glyphs in it.
-        const textHeight = Math.max(
-          0,
-          line.box.height - line.leading - (line.trailingSpacing ?? 0)
-        );
+        const textHeight = Math.max(0, line.box.height - line.leading - depthBelowGlyphs(line));
         const lineSpans: PlacedSpanBox[] = [];
         for (const span of line.spans) {
           work && (work.geometryEntries += 1);

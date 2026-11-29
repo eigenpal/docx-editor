@@ -17,6 +17,7 @@ import type {
   SemanticLayout,
   TextMeasurer,
 } from './semantic-records.ts';
+import { depthBelowGlyphs } from './run-text-effect-extent.ts';
 import type { SelectionRect } from './semantic-interaction.ts';
 import { storyBoxContentOffset } from './selection-rects.ts';
 import { bottomToTopRectInLayout } from './table-cell-text-direction.ts';
@@ -39,7 +40,7 @@ export interface KeyedParagraphRect extends SelectionRect {
  */
 function glyphBand(line: LineRecord): { readonly y: number; readonly height: number } {
   const leading = Math.max(0, line.leading);
-  const height = line.box.height - leading - Math.max(0, line.trailingSpacing ?? 0);
+  const height = line.box.height - leading - depthBelowGlyphs(line);
   return height > 0
     ? { y: line.box.y + leading, height }
     : { y: line.box.y, height: line.box.height };

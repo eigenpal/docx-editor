@@ -12,6 +12,7 @@ import {
 } from './paragraph-tabs.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
 import { displayText, type ResolvedRunStyle } from './run-style.ts';
+import { lineBoxMetrics } from './run-text-effect-extent.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 
 /** The marker as it paints: `w:caps` draws it in capitals, so it measures in capitals too. */
@@ -41,7 +42,7 @@ export function listSuffixSpaceWidth(style: ResolvedRunStyle): number {
 /** The ascent of the marker glyphs as they paint, or 0 for an empty or hidden marker. */
 export function listMarkerAscent(item: ResolvedListItem, measurer: TextMeasurer): number {
   if (item.markerText.length === 0 || item.markerStyle.hidden) return 0;
-  return measurer.lineMetrics(item.markerStyle, listMarkerDisplayText(item)).baseline;
+  return lineBoxMetrics(measurer, item.markerStyle, listMarkerDisplayText(item)).baseline;
 }
 
 /**

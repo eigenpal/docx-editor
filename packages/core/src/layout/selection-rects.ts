@@ -22,6 +22,7 @@ import type {
   TextMeasurer,
 } from './semantic-records.ts';
 import { documentOrderIndex } from './document-order.ts';
+import { depthBelowGlyphs } from './run-text-effect-extent.ts';
 import { orderPositions } from './semantic-interaction.ts';
 import type { SemanticPosition, SemanticSelection, SelectionRect } from './semantic-interaction.ts';
 import { bottomToTopRectInLayout } from './table-cell-text-direction.ts';
@@ -280,7 +281,7 @@ function rangeRects(
               : [];
           if (markSelected) {
             const width = paragraphMarkWidth(
-              Math.max(0, line.box.height - line.leading - (line.trailingSpacing ?? 0))
+              Math.max(0, line.box.height - line.leading - depthBelowGlyphs(line))
             );
             const baseLevel = segment.spans[0]?.style.shaping?.baseLevel;
             const rtl =

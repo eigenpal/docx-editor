@@ -238,7 +238,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Solid, opaque RGB text outlines display. Other outlines, shadows, embossing, and emphasis marks remain saved but do not display. The editor has no text-effect controls.',
+      'Solid, opaque RGB text outlines display, and lines keep the height that shadows and glows need. Shadows, glows, other outlines, embossing, and emphasis marks remain saved but do not display. The editor has no text-effect controls.',
   },
   {
     id: 'text.fit-text',
