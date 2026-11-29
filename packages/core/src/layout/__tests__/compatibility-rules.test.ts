@@ -114,6 +114,12 @@ const PROFILE_MATRIX: Record<
   keyof typeof PROFILE_RULES,
   { options: string; on: readonly string[]; withoutOptions?: readonly string[] }
 > = {
+  // No option: the mode value turns it on, in mode 14 and in the modern modes.
+  noBreakSpaceJoinsSpaces: {
+    options: '',
+    on: ['14', '15', '16'],
+    withoutOptions: ['14', '15', '16'],
+  },
   // Only legacy modes read the option; mode 13 has no rules.
   noColumnBalance: {
     options: '<w:noColumnBalance/>',

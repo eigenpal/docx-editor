@@ -4,6 +4,7 @@ import type { FieldAwarePiece } from './field-projection.ts';
 import { segmentGraphemes } from './grapheme.ts';
 import { isParagraphText, paragraphBreakText, paragraphWordCuts } from './paragraph-word-cuts.ts';
 import { paragraphWordBreaks } from './paragraph-word-breaks.ts';
+import { pieceJoins } from './no-break-space-joins.ts';
 import {
   CJK_NO_BREAK_AFTER,
   CJK_NO_BREAK_BEFORE,
@@ -68,6 +69,16 @@ export interface CjkParagraphBreaks {
     candidate: string
   ): LineOpenDecision;
   cutAllowed(piece: FieldAwarePiece, candidateStart: number, index: number): boolean;
+  /**
+   * Whether a no-break space closes the seam at `offset`, from 0 to the piece's text length
+   * (`no-break-space-joins.ts`). A space before such a seam is inside a word: it is no
+   * line-end space, so it keeps its advance and does not hang, and more of the word follows
+   * a candidate that ends there. In a group that opens its line the space hangs where
+   * it does not fit, as a line-end space does. Under the rule that shrinks spaces at every
+   * alignment, a candidate that ends there borrows no space: it would compress the line
+   * before the whole group is known to fit.
+   */
+  joinedAt(piece: FieldAwarePiece, offset: number): boolean;
 }
 
 /** Whether a rule, kinsoku or not, protects the seam: the text on both sides is one group. */
@@ -160,10 +171,11 @@ export function cjkParagraphBreaks(
   pieces: readonly FieldAwarePiece[],
   policy: CjkParagraphTypography
 ): CjkParagraphBreaks | null {
+  const joinsNoBreakSpaces = policy.settings?.noBreakSpaceJoinsSpaces === true;
   if (!usesEastAsianParagraphBreaks(pieces, policy) && !hasLegacyHyphenText(pieces, policy)) {
     // A run that opens with a dash needs the text before it; any other paragraph without
     // East Asian text has no paragraph-wide analysis.
-    const cuts = paragraphWordCuts(pieces);
+    const cuts = paragraphWordCuts(pieces, undefined, joinsNoBreakSpaces);
     return cuts ? paragraphWordBreaks(cuts) : null;
   }
   // Layout-owned atoms form barriers. Their display characters have no one-to-one
@@ -175,6 +187,8 @@ export function cjkParagraphBreaks(
     [text.length, 'opens'],
   ]);
   const latinCuts = new Set(wordBoundaries(text, false));
+  // A space beside a no-break space is no opportunity (`no-break-space-joins.ts`).
+  const joins = joinsNoBreakSpaces ? pieceJoins(pieces) : null;
   // Numeric expressions and full-width alphabetic words are units, even when
   // runs split a decimal separator or currency sign from its digits.
   const numeric = new Set<number>();
@@ -249,7 +263,13 @@ export function cjkParagraphBreaks(
     const before = lastCodePointOf(left.text)!;
     const beforeBase = left.text.codePointAt(0)!;
     const after = right.text.codePointAt(0)!;
-    if (/[\t\n\f\ufffc]/u.test(left.text + right.text)) {
+    // A space that joins a no-break space is inside a word, as a letter is: no line opens
+    // beside it, across the edge of a field result too, and a group wider than its line may
+    // still be cut there and beside its no-break spaces.
+    const seamPiece = pieces[pieceIndex]!;
+    const seamOffset = at - starts.get(seamPiece)!;
+    const joined = joins?.at(seamPiece, seamOffset) === true;
+    if (/[\t\n\f\ufffc]/u.test(left.text + right.text) && !joined) {
       decisions.set(at, 'opens');
       continue;
     }
@@ -264,10 +284,15 @@ export function cjkParagraphBreaks(
       decisions.set(at, 'forbidden');
       continue;
     }
+    if (joined) {
+      decisions.set(at, 'continues');
+      continue;
+    }
     // Glue is independent of language and kinsoku. Neither character wrapping
-    // nor emergency chopping may separate a non-breaking character's neighbours.
+    // nor emergency chopping may separate a non-breaking character's neighbours. A group
+    // that joined spaces hold together still needs its cuts when it is wider than its line.
     if (NO_BREAK_CHARACTER.test(left.text + right.text)) {
-      decisions.set(at, 'forbidden');
+      decisions.set(at, joins?.inGroup(seamPiece, seamOffset) ? 'continues' : 'forbidden');
       continue;
     }
     let forbidden = false;
@@ -370,8 +395,10 @@ export function cjkParagraphBreaks(
     // Walk each piece once; decisions are O(1), including cluster-interior vetoes.
     for (let offset = 1; offset < piece.text.length; offset++) {
       const decision = decisions.get(start + offset);
-      if (decision === 'opens' || (numeric.has(start + offset) && decision === 'continues'))
-        cuts.push(offset);
+      // A joined space still ends its candidate, so a justified line stretches it.
+      const kept =
+        numeric.has(start + offset) || (joins?.at(piece, offset) && latinCuts.has(start + offset));
+      if (decision === 'opens' || (kept && decision === 'continues')) cuts.push(offset);
     }
     cuts.push(piece.text.length);
     boundaries.set(piece, cuts);
@@ -379,10 +406,15 @@ export function cjkParagraphBreaks(
   return {
     boundaries: (piece) => boundaries.get(piece)!,
     decision: (piece, offset) =>
-      !isText(piece) ? 'opens' : (decisions.get(starts.get(piece)! + offset) ?? 'forbidden'),
+      isText(piece)
+        ? (decisions.get(starts.get(piece)! + offset) ?? 'forbidden')
+        : joins?.at(piece, offset)
+          ? 'continues'
+          : 'opens',
     // The chop asks only about a group wider than its whole line, which kinsoku cannot hold.
     cutAllowed: (piece, candidateStart, index) =>
       decisions.get(starts.get(piece)! + candidateStart + index) !== 'forbidden' &&
       decisions.has(starts.get(piece)! + candidateStart + index),
+    joinedAt: (piece, offset) => joins?.at(piece, offset) === true,
   };
 }

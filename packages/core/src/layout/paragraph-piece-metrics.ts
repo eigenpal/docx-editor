@@ -106,6 +106,11 @@ export interface TabWordBreaks {
   boundaries(piece: Piece): readonly number[];
   /** Whether a line may open at `offset` of the piece, after the text `before`. */
   opensAt(piece: Piece, offset: number, before: string): boolean;
+  /**
+   * Whether a no-break space closes the seam at `offset` (`no-break-space-joins.ts`): a
+   * space before that seam is inside the word.
+   */
+  joinedAt(piece: Piece, offset: number): boolean;
 }
 
 /** The word right after a tab: its width, and whether every piece of it may be chopped. */
@@ -118,7 +123,8 @@ export interface WordAfterTab {
  * The word right after a tab: its text up to the first break opportunity. That is a breaking
  * space, a zero-width space, another tab, a line break, a break the line breaker takes (`breaks`:
  * after a dash, between ideographs, at a seam of pieces), or an optional hyphen (kept, with the
- * width of the hyphen that a break there shows). No-break spaces belong to the word. A picture or
+ * width of the hyphen that a break there shows). No-break spaces belong to the word, and so does
+ * a space that joins one (`joinedAt`). A picture or
  * an equation ends it. `choppable` is false when a piece of the word cannot be chopped, for
  * example a page number.
  */
@@ -162,7 +168,7 @@ export function measureWordAfterTab(
         ch === '\n' ||
         ch === ZERO_WIDTH_SPACE ||
         (ch === PAGE_BREAK_CHAR && !pageBreaksIgnored) ||
-        STARTS_WITH_BREAKING_SPACE.test(ch)
+        (STARTS_WITH_BREAKING_SPACE.test(ch) && !breaks.joinedAt(piece, to + 1))
       ) {
         ended = true;
         break;

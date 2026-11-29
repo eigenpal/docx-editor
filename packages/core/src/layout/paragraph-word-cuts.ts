@@ -6,9 +6,14 @@
 // space, zero-width-space, dash, and tab rules here read the paragraph text instead. A
 // layout-owned piece (a field result, picture, equation, or positional tab) is a barrier in
 // that text, as in the East Asian analysis, and keeps its own boundaries.
+//
+// Nor can it see that a space in one run touches a no-break space in the next. With
+// `joinNoBreakSpaces`, a space beside U+00A0 offers no cut (`no-break-space-joins.ts`).
 
-import { BREAK_AFTER_DASH, wordBoundaries } from './cjk-line-break.ts';
+import { BREAK_AFTER_DASH, STARTS_WITH_BREAKING_SPACE, wordBoundaries } from './cjk-line-break.ts';
+import type { CjkParagraphTypography } from './cjk-typography.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
+import { NO_BREAK_SPACE, pieceJoins } from './no-break-space-joins.ts';
 
 /**
  * Whether a piece is text that maps one-to-one to model offsets. Every other piece is a
@@ -53,23 +58,40 @@ export interface ParagraphWordCuts {
    * piece's own text for a layout-owned piece.
    */
   boundaries(piece: FieldAwarePiece): readonly number[];
+  /**
+   * Whether a no-break space closes the seam at `offset` in the piece, from 0 to its text
+   * length: a space on one side of the seam belongs to a run of spaces that touches U+00A0
+   * (`no-break-space-joins.ts`). The text on both sides is one word, across a run seam and
+   * across the edge of a field result too.
+   * The seam after a joined space stays a boundary, so the space still closes its span and
+   * a justified line stretches or shrinks it; only the line-break opportunity goes.
+   */
+  joined(piece: FieldAwarePiece, offset: number): boolean;
 }
 
 /**
  * Each piece's boundaries over the paragraph text, or null when per-piece `wordBoundaries`
- * already give every cut: no plain-text run after the first opens with a dash. `skip` drops
- * pieces that add no text, such as hidden runs, as they add no width.
+ * already give every cut: no plain-text run after the first opens with a dash, and no space
+ * joins a no-break space. `skip` drops pieces that add no text, such as hidden runs, as they
+ * add no width. `joinNoBreakSpaces` is the compatibility rule `noBreakSpaceJoinsSpaces`.
  */
 export function paragraphWordCuts(
   pieces: readonly FieldAwarePiece[],
-  skip: (piece: FieldAwarePiece) => boolean = () => false
+  skip: (piece: FieldAwarePiece) => boolean = () => false,
+  joinNoBreakSpaces = false
 ): ParagraphWordCuts | null {
   const runOpensWithDash = pieces.some(
     (piece, index) =>
       index > 0 && !skip(piece) && isParagraphText(piece) && BREAK_AFTER_DASH.has(piece.text[0]!)
   );
-  if (!runOpensWithDash) return null;
+  // A no-break space is rare, so most paragraphs skip the paragraph text here.
+  const mayJoin =
+    joinNoBreakSpaces &&
+    pieces.some((piece) => !skip(piece) && piece.text.includes(NO_BREAK_SPACE));
+  if (!runOpensWithDash && !mayJoin) return null;
   const { text, starts } = paragraphBreakText(pieces, skip);
+  const joins = mayJoin ? pieceJoins(pieces, skip) : null;
+  if (!runOpensWithDash && !joins) return null;
   let paragraphCuts: readonly number[] | undefined;
   const boundaries = new Map<FieldAwarePiece, readonly number[]>();
   const boundariesOf = (piece: FieldAwarePiece): readonly number[] => {
@@ -98,5 +120,29 @@ export function paragraphWordCuts(
       if (!found) boundaries.set(piece, (found = boundariesOf(piece)));
       return found;
     },
+    joined: (piece, offset) => joins?.at(piece, offset) === true,
   };
 }
+
+/**
+ * `paragraphWordCuts` for a table AutoFit minimum: hidden runs add no text, and the
+ * paragraph's compatibility rules decide whether spaces join no-break spaces.
+ */
+export const visibleWordCuts = (
+  pieces: readonly FieldAwarePiece[],
+  typography: CjkParagraphTypography
+): ParagraphWordCuts | null =>
+  paragraphWordCuts(
+    pieces,
+    (piece) => piece.style.hidden === true,
+    typography.settings?.noBreakSpaceJoinsSpaces === true
+  );
+
+/**
+ * Whether a run opens with a breaking space that a line may break before. A space that
+ * joins a no-break space before it continues the word instead.
+ */
+export const opensWithBreakingSpace = (
+  cuts: ParagraphWordCuts | null,
+  piece: FieldAwarePiece
+): boolean => STARTS_WITH_BREAKING_SPACE.test(piece.text) && cuts?.joined(piece, 0) !== true;
