@@ -961,9 +961,13 @@ function paintSpan(
   if (span.projected) {
     element.dataset.docxField = '';
     element.setAttribute('contenteditable', 'false');
+    // SELECTABLE, NOT EDITABLE: no `user-select: none`. A field result (CT_FldChar, CT_SimpleField;
+    // ECMA-376 Part 1, 17.16, 17.16.18, and 17.16.19) is text the field inserts, and a note
+    // reference (Part 1, 17.11.14, CT_FtnEdnRef) is a run character. A range over one selects it
+    // and an edit removes it, so the native highlight covers it in every story, headers too.
+    // `contenteditable=false` keeps the caret out; the press handlers below own the pointer.
     // Note citations stay pointer-interactive for navigation; PAGE fields stay inert.
     if (span.noteNav) {
-      element.style.userSelect = 'none';
       if (span.noteNav.direction === 'to-note') {
         element.dataset.docxNoteRef = '';
         element.dataset.docxNoteScope = span.noteNav.scopeId;
@@ -977,11 +981,9 @@ function paintSpan(
     } else if (span.fieldAtom?.formControl) {
       // A legacy form control takes the press itself: pointer events stay on so the surface
       // can find it under the pointer, and the cursor says it is a control, not text.
-      element.style.userSelect = 'none';
       element.style.cursor = 'pointer';
     } else {
       element.style.pointerEvents = 'none';
-      element.style.userSelect = 'none';
     }
   }
   return element;

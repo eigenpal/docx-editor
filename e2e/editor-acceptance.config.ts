@@ -10,6 +10,7 @@ export default defineConfig(editorSmoke, {
     'clipboard-roundtrip.interaction.spec.ts',
     'document-refresh.interaction.spec.ts',
     'document-refresh-highlights.interaction.spec.ts',
+    'field-result-selection.interaction.spec.ts',
     'font-remount-focus.interaction.spec.ts',
     'formtext-selection.interaction.spec.ts',
     'host-window.interaction.spec.ts',
