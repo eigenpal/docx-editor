@@ -433,23 +433,27 @@ export function tabPlacement(
 }
 
 /**
- * The text after a tab at a center, right, or decimal stop past the margin, when another tab
- * ends that text and the text fits between the pen and its bound (the right indent, see
- * `alignedStopBound`). Undefined where the rule does not apply.
+ * The words that stay on the line after a tab at a center, right, or decimal stop past the
+ * margin, and the stop itself. Undefined where the ordinary bound rule (`alignedStopBound`)
+ * applies.
  *
- * The text is aligned at the stop itself (`tab`, Custom Tab Stop, `CT_TabStop`, ECMA-376 Part 1,
- * 17.3.1.37; `ST_TabJc`, 17.18.84), and the part that lies past the bound wraps. The line keeps
- * the words that fit between the bound and the start of the text so aligned (never before the
- * pen), and those words end at the bound (`kept`). When no word fits there, `kept` is null. A
- * text that ends at a break or at the paragraph end, or that does not fit before its bound, keeps
- * the ordinary bound rule. The standard states only the alignment at the stop, and the tab
- * (`tab`, `CT_Empty`, 17.3.3.32) only where it advances to, so this is a layout rule.
+ * The rule applies when:
+ * - another tab ends the text after the tab (a break or the paragraph end does not), and
+ * - that text fits between the pen and its bound, the right indent.
  *
- * A justified paragraph (`jc`, `CT_Jc`, 17.3.1.13) wraps at the same words, and the words that
- * stay end at the bound there too. These keep the ordinary rule: a legacy mode, where these stops
- * have no bound (`alignedTabsPastIndent`); an exclusion zone; a positional tab; a right-to-left
- * paragraph; and a text that the words that stay cannot measure (`TabContext.onLine`), such as
- * a text with a picture, an equation, or an optional hyphen.
+ * Then the text is aligned at the stop itself, and the part past the bound wraps:
+ * - `kept`: the words between the start of the text so aligned (never before the pen) and the
+ *   bound. They end at the bound (`alignedTabWidth`), also in a justified paragraph.
+ * - `kept === null`: no word fits there. The tab keeps a line to itself
+ *   (`TabPlacement.keepsLineAlone`).
+ *
+ * The ordinary rule stays for a legacy mode (these stops have no bound there,
+ * `alignedTabsPastIndent`), an exclusion zone, a positional tab, a right-to-left paragraph, and
+ * a text that `TabContext.onLine` cannot measure (a picture, an equation, an optional hyphen).
+ *
+ * The standard states only the alignment at the stop (`tab`, Custom Tab Stop, `CT_TabStop`,
+ * ECMA-376 Part 1, 17.3.1.37; `ST_TabJc`, 17.18.84; `jc`, `CT_Jc`, 17.3.1.13) and where a tab
+ * advances to (`tab`, `CT_Empty`, 17.3.3.32), so this is a layout rule.
  */
 function textAtStopPastMargin(
   context: TabContext,

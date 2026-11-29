@@ -5,6 +5,9 @@
 // In compatibility mode 15 the text is aligned at the stop itself, and the part past its bound
 // (the right indent, `w:ind`, `CT_Ind`, 17.3.1.12) wraps. When no word fits, the tab keeps a line
 // to itself and its text starts the next line. The standard does not state this layout rule.
+//
+// Collaboration: the rule is layout only. It adds no store operation and no shared state, so the
+// live-session test below (incremental layout equals the same bytes opened again) covers it.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -145,6 +148,9 @@ describe('a tab at a stop past the margin before another tab', () => {
     const lines = layout('ab\tword\tmore', stops(['right', 450, 'dot']) + indent);
     expect(lines[1]!.spans[0]).toMatchObject({ text: '\t', tabLeader: 'dot' });
     expect(lines[1]!.spans[0]!.box.width).toBe(450);
+    // A left stop past the margin keeps its own rule: its lone tab reaches only the margin.
+    const left = layout('ab\tword\tmore', stops(['left', 450, 'dot']) + indent);
+    expect(left[1]!.spans[0]!.box.width).toBe(400);
   });
 
   test('a center stop aligns the text at the stop before it cuts it at the bound', () => {
