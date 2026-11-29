@@ -4,12 +4,22 @@ import {
   type ExclusionZone,
 } from './drawing-exclusion.ts';
 import { shiftInlineDrawingRecord } from './drawing-layout.ts';
-import { narrowRectangularWrapSkip } from './narrow-wrap-clearance.ts';
+import { narrowRectangularWrapSkip, type LinePassage } from './narrow-wrap-clearance.ts';
 import { breakClearanceSkip } from './text-wrapping-break-clear.ts';
 import type { PendingLine } from './pending-line.ts';
 import { applyLineSpacing, type ParagraphLineSpacing } from './paragraph-style.ts';
 import { displayText, type ResolvedRunStyle } from './run-style.ts';
 import type { TextMeasurer } from './semantic-records.ts';
+
+/**
+ * The narrowest passage beside a header or footer paragraph's own floating object that holds
+ * a line (text, the paragraph mark, or a tab that opens the line): a quarter inch, between the
+ * edges of the passage. A narrower passage holds nothing, so the line moves below the object. The line
+ * also keeps its first-line indent from the left edge of its passage, so a passage that ends
+ * before the indent holds nothing either. ECMA-376 Part 1 §20.4.2.17 wrapSquare gives no
+ * minimum; this engine uses a quarter inch, for each font size and on both sides.
+ */
+export const STORY_OBJECT_MIN_PASSAGE_PT = 18;
 
 /** Whether an exclusion band has reached this line's logical text range. */
 export function exclusionZoneAppliesToLine(
@@ -90,8 +100,13 @@ export function createLineExclusionClearance(context: {
   zones: () => readonly ExclusionZone[];
   left: () => number;
   right: number;
-  /** Intrinsically sized cell stories reserve their own floating content separately. */
+  /**
+   * Intrinsically sized cell stories reserve their own floating content separately. A header or
+   * footer paragraph still moves below its own object that is carved where it is (`storyPlaced`).
+   */
   clearOwnEmptyAnchor?: boolean;
+  /** The first-line indent of the line being built, which `left` includes when it is positive. */
+  lead?: () => number;
   emptyStyle: ResolvedRunStyle;
   measurer: TextMeasurer;
   lineSpacing: ParagraphLineSpacing;
@@ -139,6 +154,15 @@ export function createLineExclusionClearance(context: {
     appliedLine = line;
     estimatedLine = undefined;
   };
+  /**
+   * The passage test beside a header or footer paragraph's own object that is carved where it
+   * is (`storyPlaced`, see `STORY_OBJECT_MIN_PASSAGE_PT`). Undefined without such an object.
+   * The test then applies to every passage beside the line, also one beside another object.
+   */
+  const storyPassage = (zones: readonly ExclusionZone[]): LinePassage | undefined =>
+    zones.some((zone) => zone.storyPlaced)
+      ? { minWidth: STORY_OBJECT_MIN_PASSAGE_PT, lead: Math.max(0, context.lead?.() ?? 0) }
+      : undefined;
   const applyNarrowWrapSkipIfNeeded = (text: string, style: ResolvedRunStyle): void => {
     const line = context.line();
     if (context.holdsContent()) return;
@@ -148,6 +172,7 @@ export function createLineExclusionClearance(context: {
     const metrics = context.measurer.lineMetrics(style);
     const firstCodePoint = text.codePointAt(0);
     const glyph = firstCodePoint === undefined ? '' : String.fromCodePoint(firstCodePoint);
+    const story = storyPassage(zones);
     const skip = narrowRectangularWrapSkip(
       context.top() + (line.exclusionSkipBefore ?? 0),
       Math.max(
@@ -155,9 +180,10 @@ export function createLineExclusionClearance(context: {
         applyLineSpacing(context.lineSpacing, metrics.height, metrics.baseline).height
       ),
       zones,
-      context.left(),
+      context.left() - (story?.lead ?? 0),
       context.right,
-      context.measurer.measure(displayText(glyph, style), style)
+      context.measurer.measure(displayText(glyph, style), style),
+      story
     );
     if (skip > 0.001) pushTextLineDown(line, skip);
   };
@@ -197,14 +223,16 @@ export function createLineExclusionClearance(context: {
     if (context.holdsContent()) return false;
     const zones = context.zones();
     if (zones.length === 0) return false;
-    const left = context.left();
+    const story = storyPassage(zones);
+    const left = context.left() - (story?.lead ?? 0);
     const skip = narrowRectangularWrapSkip(
       context.top() + (line.exclusionSkipBefore ?? 0),
       height,
       zones,
       left,
       context.right,
-      Math.min(width, Math.max(0, context.right - left))
+      Math.min(width, Math.max(0, context.right - context.left())),
+      story
     );
     if (!(skip > 0.001)) return false;
     // Below the region a float anchored in this paragraph moves on with it, and blocks the
@@ -286,6 +314,31 @@ export function createLineExclusionClearance(context: {
     clearBreakZones(line, line.height);
     breakClear = undefined;
   };
+  /**
+   * Open a line with a tab below the own objects of a header or footer paragraph, when they
+   * leave the line no passage. The tab then measures from the place where the line is.
+   */
+  const applyLeadingTabSkipIfNeeded = (style: ResolvedRunStyle): void => {
+    const line = context.line();
+    if (context.holdsContent()) return;
+    const zones = context.zones();
+    const story = storyPassage(zones);
+    if (!story) return;
+    const metrics = context.measurer.lineMetrics(style);
+    const skip = narrowRectangularWrapSkip(
+      context.top() + (line.exclusionSkipBefore ?? 0),
+      Math.max(
+        metrics.height,
+        applyLineSpacing(context.lineSpacing, metrics.height, metrics.baseline).height
+      ),
+      zones,
+      context.left() - story.lead,
+      context.right,
+      0,
+      story
+    );
+    if (skip > 0.001) pushTextLineDown(line, skip);
+  };
   const clearEmptyParagraph = (paragraphId: string): void => {
     // An anchor-only paragraph needs a passage for its floating objects' attachment.
     // Its own rectangles clear the mark too, but only inherited clearance moves their origin.
@@ -302,15 +355,19 @@ export function createLineExclusionClearance(context: {
       context.right,
       width
     );
+    // Beside a header or footer object carved where it is, the mark needs a usable passage.
+    const story = storyPassage(zones);
+    const left = context.left() - (story?.lead ?? 0);
     const skip = narrowRectangularWrapSkip(
       top,
       line.height,
       context.clearOwnEmptyAnchor === false
-        ? zones.filter((zone) => zone.anchorParagraphId !== paragraphId)
+        ? zones.filter((zone) => zone.anchorParagraphId !== paragraphId || zone.storyPlaced)
         : zones,
-      context.left(),
+      left,
       context.right,
-      width
+      width,
+      story
     );
     if (skip > 0.001) {
       const ownEnd =
@@ -320,9 +377,10 @@ export function createLineExclusionClearance(context: {
           top + inherited,
           line.height,
           zones.filter((zone) => zone.anchorParagraphId === paragraphId),
-          context.left(),
+          left,
           context.right,
-          width
+          width,
+          story
         );
       // Clearing an own band cannot jump through an earlier paragraph's blocking band.
       if (
@@ -366,6 +424,7 @@ export function createLineExclusionClearance(context: {
     commitBreakClearance,
     clearEmptyParagraph,
     clearBlockedEmptyLine,
+    applyLeadingTabSkipIfNeeded,
     applyTopAndBottomSkipIfNeeded,
     applyNarrowWrapSkipIfNeeded,
     applyInlineObjectSkipIfNeeded,

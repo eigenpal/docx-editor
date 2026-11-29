@@ -88,14 +88,30 @@ function steppedMode(zone: ExclusionZone): boolean {
   return zone.input.mode === 'tight' || zone.input.mode === 'through';
 }
 
-/** Return a bounded vertical skip for an empty line, in page-content coordinates. */
+/**
+ * What a passage beside floating objects must offer the line that opens in it, when the plain
+ * glyph width is not the whole test (`story-own-anchors.ts`).
+ */
+export interface LinePassage {
+  /** The narrowest passage that holds text, measured between its two edges. */
+  readonly minWidth: number;
+  /** The first-line indent, which the line keeps from the left edge of its passage. */
+  readonly lead: number;
+}
+
+/**
+ * Return a bounded vertical skip for an empty line, in page-content coordinates. With
+ * `passage`, `left` is the paragraph's left edge without the first-line indent: a passage
+ * must be `minWidth` wide, and the glyph must fit after `lead` from its left edge.
+ */
 export function narrowRectangularWrapSkip(
   y: number,
   height: number,
   zones: readonly ExclusionZone[],
   left: number,
   right: number,
-  glyphWidth: number
+  glyphWidth: number,
+  passage?: LinePassage
 ): number {
   if (
     !(height > 0 && glyphWidth >= 0 && glyphWidth <= right - left) ||
@@ -103,6 +119,11 @@ export function narrowRectangularWrapSkip(
     zones.length === 0
   )
     return 0;
+  const holds = (interval: ScanlineInterval): boolean =>
+    passage
+      ? interval.end - interval.start >= passage.minWidth - EPSILON &&
+        interval.start + passage.lead + glyphWidth <= interval.end + EPSILON
+      : interval.end - interval.start >= glyphWidth - EPSILON;
   // Rectangles alone can prove that no passage fits. A curved contour can only
   // remove more space; it cannot reopen those passages as its later bands widen.
   const rectangular = zones.filter(
@@ -151,7 +172,7 @@ export function narrowRectangularWrapSkip(
     );
     // A leading control still needs the table's minimum passage. Clear before
     // publishing its zero-width span, which would prevent later line clearance.
-    if (glyphWidth === 0 && !wrapsTable && !combinedBlocked) return current - y;
+    if (glyphWidth === 0 && !passage && !wrapsTable && !combinedBlocked) return current - y;
 
     // A line can start above the float while its lower glyph band intersects it.
     // Intersect all relevant scanlines instead of probing only the line's top.
@@ -162,7 +183,7 @@ export function narrowRectangularWrapSkip(
       available = intersectScanlineIntervals(
         available,
         mergeAvailableIntervalsAtY(sample, rectangular, left, right)
-      ).filter((interval) => interval.end - interval.start >= glyphWidth - EPSILON);
+      ).filter(holds);
       if (available.length === 0) break;
     }
     if (available.length > 0) {
@@ -187,7 +208,7 @@ export function narrowRectangularWrapSkip(
         combined = intersectScanlineIntervals(
           combined,
           mergeAvailableIntervalsAtY(probe, zones, left, right)
-        ).filter((interval) => interval.end - interval.start >= glyphWidth - EPSILON);
+        ).filter(holds);
         if (combined.length === 0) break;
       }
       if (combined.length > 0) return current - y;
