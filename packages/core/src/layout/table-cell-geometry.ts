@@ -17,52 +17,39 @@ export function borderContentInset(
   margin: number,
   edge: CellBorderBox['top'],
   shared = false,
-  collapsedHorizontal = false,
-  receivingSharedTop = false
+  collapsedHorizontal = false
 ): number {
   if (edge.state !== 'edge') return margin;
-  // Simple collapsed horizontal strokes extend halfway into each incident cell.
-  // Compound strokes can extend beyond the authored edge box into existing padding.
-  // Increase the inset only when that padding cannot clear the painted inner stroke.
-  // Word converts eighth-point border sizes to integral twips before reserving space.
+  // A collapsed horizontal rule extends halfway into each incident cell. A compound line
+  // style (`double`, `triple`, the thin-thick styles; ST_Border, ECMA-376 §17.18.2) is a
+  // rule as wide as its whole band, which `widthPt` holds, so it takes the same clearance.
+  // Eighth-point border sizes become integral twips before they reserve space.
   // Odd eighths otherwise accumulate half a twip per row across a long table.
   const widthPt = Math.floor(edge.widthPt * 20 + 1e-8) / 20;
-  const centered = shared && edge.style !== 'double' && edge.style !== 'triple';
-  // Horizontal padding starts at the middle of a collapsed simple side rule.
+  // Horizontal padding starts at the middle of a collapsed side rule.
   // With little/no padding, content must still clear its full painted extent.
   const halfInset =
     shared || (collapsedHorizontal && (edge.style === 'single' || edge.style === 'thick'));
-  // An internal double rule is painted by the preceding cell's bottom edge.
-  // Its inner stroke extends one authored width below that edge; reserving the
-  // top-owned band's two widths charges the following row an extra stroke.
-  const extent =
-    shared && receivingSharedTop && edge.style === 'double'
-      ? borderExtentPt(edge) - edge.widthPt
-      : borderExtentPt(edge);
-  return Math.max(margin + widthPt * (halfInset ? 0.5 : 1), extent * (centered ? 0.5 : 1));
-}
-
-/** True for a rule whose clearance the captured row-band rule covers. */
-function simpleBand(edge: CellBorderBox['top']): boolean {
-  return edge.state !== 'edge' || (edge.style !== 'double' && edge.style !== 'triple');
+  return Math.max(
+    margin + widthPt * (halfInset ? 0.5 : 1),
+    borderExtentPt(edge) * (shared ? 0.5 : 1)
+  );
 }
 
 /**
- * Authored width of a simple collapsed horizontal rule, in points, else `0`.
+ * Painted width of a collapsed horizontal rule, in points, else `0`.
  *
- * Compound rules answer to their own extent geometry, so they report `0` and leave the band
- * to {@link borderContentInset}. Word converts eighth-point sizes to whole twips before it
- * reserves space, so the same floor applies here or a long table accumulates half a twip
- * per row.
+ * A compound line style (ST_Border, ECMA-376 §17.18.2) reports its whole painted band: for
+ * a `double` rule three times its `w:sz` (CT_Border, §17.3.4), for a `triple` rule five
+ * times. Eighth-point sizes become whole twips before they reserve space, so the same floor
+ * applies here or a long table accumulates half a twip per row.
  */
 export function simpleBandWidthPt(
   edge: CellBorderBox['top'] | { readonly style: string; readonly widthPt: number } | undefined
 ): number {
   if (!edge) return 0;
   if ('state' in edge && edge.state !== 'edge') return 0;
-  const { style, widthPt } = edge as { style: string; widthPt: number };
-  if (style === 'double' || style === 'triple') return 0;
-  return Math.floor(widthPt * 20 + 1e-8) / 20;
+  return Math.floor((edge as { widthPt: number }).widthPt * 20 + 1e-8) / 20;
 }
 
 /**
@@ -138,15 +125,13 @@ export function contentInsets(
   // Collapsed horizontal rules are shared by adjacent rows. Each row reserves half
   // the authored thickness; separated cells reserve an independent full border.
   // A captured reference charges a collapsed horizontal band ENTIRELY to the row below it,
-  // at that row's own authored top rule, and charges the row above nothing. Compound rules
-  // keep their own extent geometry on both sides.
+  // at that row's own authored top rule, and charges the row above nothing.
   const band = collapsedBorders && topBandClearancePt !== undefined;
-  const bandTop = band && simpleBand(borders.top);
-  const bandBottom = band && !bottomIsOuter && simpleBand(borders.bottom);
+  const bandBottom = band && !bottomIsOuter;
   return {
-    top: bandTop
+    top: band
       ? margins.top + topBandClearancePt
-      : borderContentInset(margins.top, borders.top, collapsedBorders, false, true),
+      : borderContentInset(margins.top, borders.top, collapsedBorders),
     right: centred
       ? Math.max(margins.right, rightExtent / 2)
       : borderContentInset(margins.right, borders.right, false, collapsedBorders),

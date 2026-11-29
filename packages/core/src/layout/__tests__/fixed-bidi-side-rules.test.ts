@@ -4,13 +4,13 @@ import { readTableStructure, tableOriginX } from '../semantic-table.ts';
 import { cellContentInsets } from '../table-cell-geometry.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 
-function fixture(extra = '', widthType = 'dxa', rule = 'single', fixed = true) {
+function fixture(extra = '', widthType = 'dxa', rule = 'single', fixed = true, sz = 24) {
   const parsed = readOoxmlPart(
     `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
       <w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="4000" w:type="${widthType}"/>
       ${fixed ? '<w:tblLayout w:type="fixed"/>' : ''}${extra}
       <w:tblBorders>${['top', 'bottom', 'left', 'right', 'insideV']
-        .map((side) => `<w:${side} w:val="${rule}" w:sz="24"/>`)
+        .map((side) => `<w:${side} w:val="${rule}" w:sz="${sz}"/>`)
         .join('')}</w:tblBorders>
       <w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar>
       </w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>
@@ -91,11 +91,22 @@ test('percent, centred and nested bidi tables share their side rules too', () =>
     for (const cell of structure.rows[0]!.cells) expect(cell.centeredSideRules).toBe(true);
 });
 
-test('spaced and compound tables keep their previous rules', () => {
-  const cases = [
-    read(fixture('<w:tblCellSpacing w:w="20" w:type="dxa"/>').table),
-    read(fixture('', 'dxa', 'double').table),
-  ];
-  for (const structure of cases)
-    for (const cell of structure.rows[0]!.cells) expect(cell.centeredSideRules).not.toBe(true);
+test('a table with cell spacing does not center its side rules', () => {
+  const structure = read(fixture('<w:tblCellSpacing w:w="20" w:type="dxa"/>').table);
+  for (const cell of structure.rows[0]!.cells) expect(cell.centeredSideRules).not.toBe(true);
+});
+
+// A `double` rule (ST_Border, ECMA-376 §17.18.2) of `w:sz` 24 paints a band of 9pt, and
+// the table takes the geometry of single rules of `w:sz` 72.
+test('a double rule shares its side rules as a single rule as wide as its band does', () => {
+  const compound = read(fixture('', 'dxa', 'double').table);
+  const twin = read(fixture('', 'dxa', 'single', true, 72).table);
+  expect(tableOriginX(compound, 300)).toBe(tableOriginX(twin, 300));
+  expect(compound.columnWidthsPt).toEqual(twin.columnWidthsPt);
+  for (const [index, cell] of compound.rows[0]!.cells.entries()) {
+    const other = twin.rows[0]!.cells[index]!;
+    expect(cell.centeredSideRules).toBe(true);
+    expect(cell.centeredSidePaint).toBe(other.centeredSidePaint);
+    expect(cellContentInsets(cell, true)).toEqual(cellContentInsets(other, true));
+  }
 });

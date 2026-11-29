@@ -61,10 +61,15 @@ test('shared double clearance is used during row admission', () => {
   expect(result.pages[1]!.fragments[0]!.kind).toBe('paragraph');
 });
 
-test('separated cells retain the independently painted top-band clearance', () => {
+// A separated cell holds its own rules. A `double` rule (ST_Border, ECMA-376 §17.18.2) of
+// `w:sz` 6 paints a band of three times 0.75pt, and the content clears the whole band.
+test('separated cells clear the whole band of their own double top rule', () => {
   const result = layout(6, 'below', 100, 20);
   const table = result.pages[0]!.fragments[0]!;
   if (table.kind !== 'table') throw new Error('table');
   const below = table.rows[1]!.cells[0]!;
-  expect(below.blocks[0]!.box.y - below.box.y).toBe(1.5);
+  expect(below.blocks[0]!.box.y - below.box.y).toBe(2.25);
+  const strokes = below.borders.strokes!.filter((stroke) => stroke.side === 'top');
+  expect(strokes).toHaveLength(2);
+  expect(Math.max(...strokes.map((stroke) => stroke.y + stroke.height))).toBeCloseTo(2.25, 6);
 });

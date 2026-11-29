@@ -1,21 +1,17 @@
-// Three-state table/cell borders, Word-like collapsed-edge conflict resolution, and
-// layout-owned compound stroke geometry.
+// Three-state table/cell borders, collapsed-edge conflict resolution, and layout-owned
+// compound stroke geometry.
 //
 // OOXML distinguishes omitted edges (fall through to `tblBorders`), explicit `nil`/`none`
 // (suppress), and styled edges. With zero cell spacing the shared grid line picks one
 // winner — per grid interval, so a spanning cell may publish different winners against
-// different neighbors. Layout expands double/triple into explicit stroke segments with
-// corner-adjusted endpoints in points; paint only scales and draws those records.
+// different neighbors. A compound line style (`double`, `triple`, the thin-thick styles;
+// ST_Border, ECMA-376 §17.18.2) is a rule as wide as its whole band everywhere in layout.
+// Layout splits that band into explicit stroke segments in points, with corner-adjusted
+// endpoints for `double` and `triple`; paint only scales and draws those records.
 
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import type { TableBorderStyle } from '@docx-editor.dev/core/store';
-import {
-  COMPOUND_BORDER_MIN_GAP_PT,
-  COMPOUND_BORDER_MIN_STROKE_PT,
-  borderStrokeWidthPt,
-  computeDoubleBorderMetricsPt,
-  type CompoundBorderMetrics,
-} from './border-metrics.ts';
+import { borderStrokeWidthPt } from './border-metrics.ts';
 import { MAX_BORDER_WIDTH_PT } from './paragraph-style.ts';
 import { resolveStrictHexFill } from './ooxml-shading.ts';
 import { cellDiagonalRecords, type TableCellDiagonalRecord } from './table-cell-diagonals.ts';
@@ -23,8 +19,11 @@ export type { TableCellDiagonalRecord } from './table-cell-diagonals.ts';
 import { effectiveBorderSide } from './table-border-cascade.ts';
 import { tableRowBorderExtents } from './table-row-border-extents.ts';
 import {
+  compoundBandCorner,
+  compoundStrokeCount,
   splitPublishedTableBands,
   tableBorderLine,
+  type CompoundBandCorner,
   type TableBorderLine,
 } from './table-border-lines.ts';
 import {
@@ -63,12 +62,23 @@ export type TableBorderSide =
   | { readonly state: 'none' }
   | {
       readonly state: 'edge';
+      /**
+       * The border category that sets the geometry and the conflict rank. Never `double`
+       * or `triple`: such an edge is `single`, as wide as its band, and names its style in
+       * `line`.
+       */
       readonly style: TableBorderStyle;
       /** Validated RRGGBB, or null for auto/missing (paint defaults to black). */
       readonly color: string | null;
-      /** Painted band in points: `w:sz` (eighths of a point), or the band of `line`. */
+      /**
+       * Painted band in points: `w:sz` (eighths of a point), or the whole band of `line`.
+       * Every layout dimension reads this width: content insets, row bands, table origin.
+       */
       readonly widthPt: number;
-      /** The authored line style when it paints more than one solid band (§17.18.2). */
+      /**
+       * The authored line style when it paints more than one solid band (§17.18.2). A
+       * `double` or `triple` edge has the style `single` and names its strokes here.
+       */
       readonly line?: TableBorderLine;
       /** The authored `w:sz` in points, when `line` paints a band of another width. */
       readonly sizePt?: number;
@@ -96,6 +106,10 @@ export interface CellBorderBox {
 
 /** Final edge winner; absent means the side/interval is not drawn. */
 export interface ResolvedTableBorderEdge {
+  /**
+   * The border category. Never `double` or `triple`: such an edge is `single`, as wide as
+   * its band, and names its style in `line`.
+   */
   readonly style: TableBorderStyle;
   readonly color: string | null;
   /** Painted band in points. */
@@ -182,7 +196,7 @@ const EMPTY_CELL_BORDERS: CellBorderBox = {
   right: OMITTED,
 };
 
-/** Word border number; also the precedence rank when weighted rules tie. */
+/** Border number of a style; also the precedence rank when weighted rules tie. */
 const BORDER_NUMBER: Readonly<Record<TableBorderStyle, number>> = {
   single: 1,
   thick: 2,
@@ -192,16 +206,26 @@ const BORDER_NUMBER: Readonly<Record<TableBorderStyle, number>> = {
   triple: 10,
 };
 
+/** The border number of an edge: a `double` or `triple` line keeps the number of its style. */
+function borderNumber(edge: {
+  readonly style: TableBorderStyle;
+  readonly line?: TableBorderLine;
+}): number {
+  return edge.line === 'double' || edge.line === 'triple'
+    ? BORDER_NUMBER[edge.line]
+    : BORDER_NUMBER[edge.style];
+}
+
+// `double`, `triple` and the thin-thick styles have no entry: they are rules of the style
+// `single` as wide as their band, and `tableBorderLine` keeps their strokes.
 const STYLE_FROM_VAL = new Map<string, TableBorderStyle>([
   ['single', 'single'],
   ['thick', 'thick'],
-  ['double', 'double'],
   ['dotted', 'dotted'],
   ['dashed', 'dashed'],
   ['dashSmallGap', 'dashed'],
   ['dotDash', 'dashed'],
   ['dotDotDash', 'dashed'],
-  ['triple', 'triple'],
   // Common Word aliases → nearest CSS-representable style.
   ['wave', 'single'],
   ['hairline', 'single'],
@@ -341,7 +365,7 @@ export function readCellBorders(tcPr: OoxmlElement | undefined): CellBorderBox {
 export function borderWeight(side: TableBorderSide): number {
   if (side.state !== 'edge') return 0;
   if (side.style === 'dotted' || side.style === 'dashed') return 1;
-  return Math.max(1, Math.round((side.sizePt ?? side.widthPt) * 8)) * BORDER_NUMBER[side.style];
+  return Math.max(1, Math.round((side.sizePt ?? side.widthPt) * 8)) * borderNumber(side);
 }
 
 function colorBrightness(color: string | null): readonly number[] {
@@ -373,8 +397,8 @@ export function resolveBorderConflict(
   const w2 = borderWeight(second);
   if (w1 > w2) return first;
   if (w2 > w1) return second;
-  const s1 = BORDER_NUMBER[first.style];
-  const s2 = BORDER_NUMBER[second.style];
+  const s1 = borderNumber(first);
+  const s2 = borderNumber(second);
   if (s1 !== s2) return s1 > s2 ? first : second;
   const b1 = colorBrightness(first.color);
   const b2 = colorBrightness(second.color);
@@ -497,49 +521,10 @@ function sumRange(values: readonly number[], start: number, end: number): number
   return total;
 }
 
-function doubleMetricsOf(
-  edge: ResolvedTableBorderEdge | undefined
-): CompoundBorderMetrics | undefined {
-  if (!edge || edge.style !== 'double') return undefined;
-  return computeDoubleBorderMetricsPt(edge.widthPt);
-}
-
 export function cssStyleForEdge(style: TableBorderStyle): 'solid' | 'dashed' | 'dotted' {
   if (style === 'dashed') return 'dashed';
   if (style === 'dotted') return 'dotted';
   return 'solid';
-}
-
-function horizStart(which: 'outer' | 'inner', left: CompoundBorderMetrics | undefined): number {
-  if (!left) return 0;
-  if (which === 'outer') return left.insetPt;
-  return left.insetPt + left.strokePt + left.gapPt;
-}
-
-function horizEnd(
-  which: 'outer' | 'inner',
-  cellW: number,
-  right: CompoundBorderMetrics | undefined
-): number {
-  if (!right) return cellW;
-  if (which === 'outer') return cellW - right.insetPt;
-  return cellW - right.insetPt - right.strokePt - right.gapPt;
-}
-
-function vertStart(which: 'outer' | 'inner', top: CompoundBorderMetrics | undefined): number {
-  if (!top) return 0;
-  if (which === 'outer') return top.insetPt + top.strokePt;
-  return top.insetPt + top.extentPt;
-}
-
-function vertEnd(
-  which: 'outer' | 'inner',
-  cellH: number,
-  bottom: CompoundBorderMetrics | undefined
-): number {
-  if (!bottom) return cellH;
-  if (which === 'outer') return cellH - bottom.insetPt - bottom.strokePt;
-  return cellH - bottom.insetPt - bottom.extentPt;
 }
 
 function pushStroke(strokes: TableBorderStrokeRecord[], stroke: TableBorderStrokeRecord): void {
@@ -548,116 +533,8 @@ function pushStroke(strokes: TableBorderStrokeRecord[], stroke: TableBorderStrok
   strokes.push(stroke);
 }
 
-function expandDoubleInterval(
-  strokes: TableBorderStrokeRecord[],
-  side: TableBorderSideName,
-  edge: ResolvedTableBorderEdge,
-  startPt: number,
-  endPt: number,
-  cellW: number,
-  cellH: number,
-  leftM: CompoundBorderMetrics | undefined,
-  rightM: CompoundBorderMetrics | undefined,
-  topM: CompoundBorderMetrics | undefined,
-  bottomM: CompoundBorderMetrics | undefined
-): void {
-  const metrics = computeDoubleBorderMetricsPt(edge.widthPt);
-  const { strokePt, gapPt, extentPt, insetPt } = metrics;
-  const touchesLeft = Math.abs(startPt) < 1e-6;
-  const touchesRight = Math.abs(endPt - cellW) < 1e-6;
-  const touchesTop = Math.abs(startPt) < 1e-6;
-  const touchesBottom = Math.abs(endPt - cellH) < 1e-6;
-
-  if (side === 'top' || side === 'bottom') {
-    const yOuter = side === 'top' ? insetPt : cellH - insetPt - strokePt;
-    const yInner = side === 'top' ? insetPt + strokePt + gapPt : cellH - insetPt - extentPt;
-    for (const which of ['outer', 'inner'] as const) {
-      // Corner-adjusted endpoints may extend past the interval (negative inset).
-      let x0 = startPt;
-      let x1 = endPt;
-      if (touchesLeft) x0 = horizStart(which, leftM);
-      if (touchesRight) x1 = horizEnd(which, cellW, rightM);
-      pushStroke(strokes, {
-        side,
-        role: which,
-        color: edge.color,
-        cssStyle: 'solid',
-        x: x0,
-        y: which === 'outer' ? yOuter : yInner,
-        width: x1 - x0,
-        height: strokePt,
-      });
-    }
-    return;
-  }
-
-  const xOuter = side === 'left' ? insetPt : cellW - insetPt - strokePt;
-  const xInner = side === 'left' ? insetPt + strokePt + gapPt : cellW - insetPt - extentPt;
-  for (const which of ['outer', 'inner'] as const) {
-    let y0 = startPt;
-    let y1 = endPt;
-    if (touchesTop) y0 = vertStart(which, topM);
-    if (touchesBottom) y1 = vertEnd(which, cellH, bottomM);
-    pushStroke(strokes, {
-      side,
-      role: which,
-      color: edge.color,
-      cssStyle: 'solid',
-      x: which === 'outer' ? xOuter : xInner,
-      y: y0,
-      width: strokePt,
-      height: y1 - y0,
-    });
-  }
-}
-
-function expandTripleInterval(
-  strokes: TableBorderStrokeRecord[],
-  side: TableBorderSideName,
-  edge: ResolvedTableBorderEdge,
-  startPt: number,
-  endPt: number,
-  cellW: number,
-  cellH: number
-): void {
-  const strokePt = Math.max(COMPOUND_BORDER_MIN_STROKE_PT, edge.widthPt);
-  const gapPt = Math.max(COMPOUND_BORDER_MIN_GAP_PT, strokePt);
-  const extentPt = strokePt * 3 + gapPt * 2;
-  if (side === 'top' || side === 'bottom') {
-    const y0 = side === 'top' ? 0 : cellH - extentPt;
-    for (let i = 0; i < 3; i += 1) {
-      const role = i === 0 ? 'outer' : i === 1 ? 'middle' : 'inner';
-      pushStroke(strokes, {
-        side,
-        role,
-        color: edge.color,
-        cssStyle: 'solid',
-        x: startPt,
-        y: y0 + i * (strokePt + gapPt),
-        width: endPt - startPt,
-        height: strokePt,
-      });
-    }
-    return;
-  }
-  const x0 = side === 'left' ? 0 : cellW - extentPt;
-  for (let i = 0; i < 3; i += 1) {
-    const role = i === 0 ? 'outer' : i === 1 ? 'middle' : 'inner';
-    pushStroke(strokes, {
-      side,
-      role,
-      color: edge.color,
-      cssStyle: 'solid',
-      x: x0 + i * (strokePt + gapPt),
-      y: startPt,
-      width: strokePt,
-      height: endPt - startPt,
-    });
-  }
-}
-
-function expandSimpleInterval(
-  strokes: TableBorderStrokeRecord[],
+/** The cell-local rectangle of the band of `edge` over `startPt`..`endPt` of `side`. */
+function simpleBandBox(
   side: TableBorderSideName,
   edge: ResolvedTableBorderEdge,
   startPt: number,
@@ -665,7 +542,7 @@ function expandSimpleInterval(
   cellW: number,
   cellH: number,
   centered: boolean
-): void {
+): { readonly x: number; readonly y: number; readonly width: number; readonly height: number } {
   const horizontal = side === 'top' || side === 'bottom';
   const w = edge.widthPt;
   // A rule starts AT its grid line and runs in the direction of flow: a shared horizontal
@@ -683,25 +560,12 @@ function expandSimpleInterval(
       : side === 'right'
         ? cellW
         : 0;
-  pushStroke(strokes, {
-    side,
-    role: 'edge',
-    color: edge.color,
-    cssStyle: cssStyleForEdge(edge.style),
+  return {
     x,
     y: !horizontal ? startPt : side === 'bottom' ? cellH - (centered ? 0 : w) : 0,
     width: horizontal ? endPt - startPt : w,
     height: horizontal ? w : endPt - startPt,
-  });
-}
-
-function cornerDoubleMetrics(
-  intervals: readonly RawInterval[],
-  atStart: boolean
-): CompoundBorderMetrics | undefined {
-  if (intervals.length === 0) return undefined;
-  const interval = atStart ? intervals[0]! : intervals[intervals.length - 1]!;
-  return doubleMetricsOf(interval.edge);
+  };
 }
 
 /** Stroke geometry for one cell from its resolved side intervals. */
@@ -757,11 +621,6 @@ export function publishFromIntervals(
   const rightSegs = toSegments('right', right, false);
   const edgeSegments = [...topSegs, ...rightSegs, ...bottomSegs, ...leftSegs];
 
-  const leftM = cornerDoubleMetrics(left, true);
-  const rightM = cornerDoubleMetrics(right, true);
-  const topM = cornerDoubleMetrics(top, true);
-  const bottomM = cornerDoubleMetrics(bottom, true);
-
   const isFull = (segments: readonly ResolvedTableBorderEdgeSegment[], extent: number): boolean =>
     segments.length === 1 &&
     Math.abs(segments[0]!.startPt) < 1e-6 &&
@@ -773,34 +632,66 @@ export function publishFromIntervals(
   const rightIsFull = isFull(rightSegs, cellH);
 
   const strokes: TableBorderStrokeRecord[] = [];
+  const segmentsOf = { top: topSegs, left: leftSegs, bottom: bottomSegs, right: rightSegs };
+  const centeredOn = (side: TableBorderSideName): boolean =>
+    side === 'left' || side === 'right'
+      ? centeredSides
+      : centered && side !== 'top' && !(side === 'bottom' && outerBottom);
+  const boxOf = (side: TableBorderSideName, segment: ResolvedTableBorderEdgeSegment) =>
+    simpleBandBox(
+      side,
+      segment.edge,
+      segment.startPt,
+      segment.endPt,
+      cellW,
+      cellH,
+      centeredOn(side)
+    );
+  // The corner the band of `side` makes with a band of the same `line` (`double` or
+  // `triple`) that starts (`joinsAtStart`) or ends on it. `side` must reach that corner
+  // itself, at its own start (`sideAtStart`) or end.
+  const compoundCorner = (
+    side: TableBorderSideName,
+    line: TableBorderLine | undefined,
+    sideAtStart: boolean,
+    joinsAtStart: boolean
+  ): CompoundBandCorner | undefined => {
+    const strokeCount = compoundStrokeCount(line);
+    const segments = segmentsOf[side];
+    const segment = sideAtStart ? segments[0] : segments[segments.length - 1];
+    if (!strokeCount || !segment || segment.edge.line !== line) return undefined;
+    const horizontal = side === 'top' || side === 'bottom';
+    const reaches = sideAtStart
+      ? Math.abs(segment.startPt) < 1e-6
+      : Math.abs(segment.endPt - (horizontal ? cellW : cellH)) < 1e-6;
+    if (!reaches) return undefined;
+    const box = boxOf(side, segment);
+    // `side` is horizontal when the band that meets it is vertical.
+    return compoundBandCorner(
+      horizontal ? box.y : box.x,
+      horizontal ? box.height : box.width,
+      strokeCount,
+      joinsAtStart,
+      horizontal
+    );
+  };
   const expandSide = (
     side: TableBorderSideName,
     segments: readonly ResolvedTableBorderEdgeSegment[],
     fullSide: boolean
   ): void => {
+    const horizontal = side === 'top' || side === 'bottom';
+    const extent = horizontal ? cellW : cellH;
+    // A top or left band lies at the start of the sides it meets, a bottom or right band
+    // at their end.
+    const firstSide = side === 'top' || side === 'left';
     for (const segment of segments) {
       const { edge, startPt, endPt } = segment;
-      if (edge.style === 'double') {
-        expandDoubleInterval(
-          strokes,
-          side,
-          edge,
-          startPt,
-          endPt,
-          cellW,
-          cellH,
-          side === 'top' || side === 'bottom' ? leftM : undefined,
-          side === 'top' || side === 'bottom' ? rightM : undefined,
-          side === 'left' || side === 'right' ? topM : undefined,
-          side === 'left' || side === 'right' ? bottomM : undefined
-        );
-      } else if (edge.style === 'triple') {
-        expandTripleInterval(strokes, side, edge, startPt, endPt, cellW, cellH);
-      } else if (
+      if (
         publishAllSides ||
         edge.line !== undefined ||
         !fullSide ||
-        (centered && (side === 'top' || side === 'bottom')) ||
+        (centered && horizontal) ||
         side === 'right' ||
         (centeredSides && side === 'left')
       ) {
@@ -811,19 +702,28 @@ export function publishFromIntervals(
         // which is exactly what CSS border-box draws, so those stay on CSS. A patterned or
         // multi-stroke line style always publishes, split into its own strokes.
         const from = strokes.length;
-        expandSimpleInterval(
-          strokes,
+        pushStroke(strokes, {
           side,
-          edge,
-          startPt,
-          endPt,
-          cellW,
-          cellH,
-          side === 'left' || side === 'right'
-            ? centeredSides
-            : centered && side !== 'top' && !(side === 'bottom' && outerBottom)
-        );
-        splitPublishedTableBands(strokes, from, edge, MAX_TABLE_BORDER_STROKES);
+          role: 'edge',
+          color: edge.color,
+          cssStyle: cssStyleForEdge(edge.style),
+          ...boxOf(side, segment),
+        });
+        // A `double` or `triple` band that reaches a corner of the cell joins the band of
+        // the same style of the side it meets there, stroke to matching stroke.
+        const corners = compoundStrokeCount(edge.line)
+          ? {
+              start:
+                Math.abs(startPt) < 1e-6
+                  ? compoundCorner(horizontal ? 'left' : 'top', edge.line, firstSide, true)
+                  : undefined,
+              end:
+                Math.abs(endPt - extent) < 1e-6
+                  ? compoundCorner(horizontal ? 'right' : 'bottom', edge.line, firstSide, false)
+                  : undefined,
+            }
+          : undefined;
+        splitPublishedTableBands(strokes, from, edge, MAX_TABLE_BORDER_STROKES, corners);
       }
     }
   };
@@ -1048,19 +948,14 @@ export function resolveTableCellBorderGrid(
   return result;
 }
 
-/** Painted extent inward from the cell edge; existing padding may already clear it. */
+/**
+ * The painted band of an edge in points, else `0`. A compound line style reports its whole
+ * band, the width every layout dimension reads.
+ */
 export function borderExtentPt(
   edge: ResolvedTableBorderEdge | TableBorderSide | undefined
 ): number {
   if (!edge || ('state' in edge && edge.state !== 'edge')) return 0;
-  if (edge.style === 'double') {
-    const metrics = computeDoubleBorderMetricsPt(edge.widthPt);
-    return metrics.insetPt + metrics.extentPt;
-  }
-  if (edge.style === 'triple') {
-    const strokePt = Math.max(COMPOUND_BORDER_MIN_STROKE_PT, edge.widthPt);
-    return strokePt * 3 + Math.max(COMPOUND_BORDER_MIN_GAP_PT, strokePt) * 2;
-  }
   return edge.widthPt;
 }
 

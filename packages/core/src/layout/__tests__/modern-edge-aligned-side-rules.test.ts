@@ -199,7 +199,6 @@ test('mode 15 keeps the full-stroke inset and unshifted grid for shapes its cont
     '<w:tr><w:tc><w:tcPr><w:tcW w:w="1440" w:type="dxa"/></w:tcPr><w:p/></w:tc><w:tc><w:tcPr><w:tcW w:w="1440" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr>' +
     '<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="1440" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr>';
   for (const shape of [
-    { style: 'double', sz: 6 },
     { cols: [1440, 1440], rows: gridBefore },
     { extra: '<w:tblCellSpacing w:w="20" w:type="dxa"/>' },
     {
@@ -212,6 +211,17 @@ test('mode 15 keeps the full-stroke inset and unshifted grid for shapes its cont
   }
   // A nested table shares its grid lines, half a rule in from its cell edge.
   expect(read(source().table, 15, 300, 1).outerRuleOffsetPt).toBe(1.5);
+});
+
+// A `double` rule (ST_Border, ECMA-376 §17.18.2) of `w:sz` 6 paints a band of 2.25pt, the
+// width of a single rule of `w:sz` 18.
+test('mode 15 double rules take the geometry of single rules as wide as their band', () => {
+  const compound = read(source({ style: 'double', sz: 6 }).table, 15);
+  const twin = read(source({ sz: 18 }).table, 15);
+  expect(compound.outerRuleOffsetPt).toBe(1.125);
+  expect(compound.outerRuleOffsetPt).toBe(twin.outerRuleOffsetPt);
+  expect(compound.rows[0]!.cells[0]!.centeredSideRules).toBe(true);
+  expect(compound.columnWidthsPt).toEqual(twin.columnWidthsPt);
 });
 
 test('mode 15 keeps the edge-aligned grid for an absolute-width table wider than its room', () => {

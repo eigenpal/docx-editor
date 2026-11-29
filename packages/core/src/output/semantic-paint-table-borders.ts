@@ -23,10 +23,6 @@ export function cssBorderStyle(style: ResolvedTableBorderEdge['style']): string 
       return 'dashed';
     case 'dotted':
       return 'dotted';
-    case 'double':
-    case 'triple':
-      // Compound edges are drawn from published stroke records, not CSS border-style.
-      return 'solid';
     case 'thick':
     case 'single':
     default:
@@ -66,11 +62,6 @@ function applyCssEdge(
   const widthPx = `${Math.max(0, edge.widthPt * scale)}px`;
   element.style[`border${side}Width` as 'borderTopWidth'] = widthPx;
   element.style[`border${side}Color` as 'borderTopColor'] = color;
-  // Compound sides: CSS would collapse thin doubles; strokes carry the geometry.
-  if (edge.style === 'double' || edge.style === 'triple') {
-    element.style[`border${side}Style` as 'borderTopStyle'] = 'none';
-    return;
-  }
   element.style[`border${side}Style` as 'borderTopStyle'] = cssBorderStyle(edge.style);
 }
 

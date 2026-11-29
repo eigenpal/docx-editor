@@ -640,20 +640,28 @@ describe('repeated-header shared horizontal border measurement', () => {
   });
 });
 
-test('repeated double header border reserves its receiving band only once', () => {
-  const header = row(
+// A `double` rule (ST_Border, ECMA-376 §17.18.2) of 0.75pt paints a band of 2.25pt. Below a
+// repeated header the rows reserve what they reserve for a single rule of 2.25pt.
+test('a repeated double header rule lays out as a single rule as wide as its band', () => {
+  const compound = row(
     cell('H', 0.5, 0.75).replace('<w:bottom w:val="single"', '<w:bottom w:val="double"'),
     '<w:tblHeader/>'
   );
-  const result = layout(fixture({ header }));
-  expect(repeated(result).length).toBeGreaterThan(0);
-  for (const fragment of repeated(result)) {
-    const previous = fragment.rows[0]!.cells[0]!;
-    const body = fragment.rows[1]!.cells[0]!;
-    const rules = previous.borders.strokes!.filter((stroke) => stroke.side === 'bottom');
-    expect(rules).toHaveLength(2);
-    const bottom = previous.box.y + Math.max(...rules.map((stroke) => stroke.y + stroke.height));
-    expect(body.blocks[0]!.box.y).toBeCloseTo(bottom, 6);
-    expect(band(body).top).toBe(0.75);
+  const twin = row(cell('H', 0.5, 2.25), '<w:tblHeader/>');
+  const result = repeated(layout(fixture({ header: compound })));
+  const expected = repeated(layout(fixture({ header: twin })));
+  expect(result.length).toBeGreaterThan(0);
+  expect(result).toHaveLength(expected.length);
+  for (const [index, fragment] of result.entries()) {
+    const other = expected[index]!;
+    expect(fragment.rows.map((item) => item.box)).toEqual(other.rows.map((item) => item.box));
+    expect(band(fragment.rows[1]!.cells[0]!)).toEqual(band(other.rows[1]!.cells[0]!));
+    const rules = fragment.rows[0]!.cells[0]!.borders.strokes!.filter(
+      (stroke) => stroke.side === 'bottom'
+    );
+    expect(rules.map((stroke) => stroke.height)).toEqual([0.75, 0.75]);
+    const top = Math.min(...rules.map((stroke) => stroke.y));
+    const bottom = Math.max(...rules.map((stroke) => stroke.y + stroke.height));
+    expect(bottom - top).toBeCloseTo(2.25, 6);
   }
 });

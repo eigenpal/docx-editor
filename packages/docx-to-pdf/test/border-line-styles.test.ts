@@ -96,3 +96,18 @@ test('a thin-thick paragraph rule paints its authored strokes', async () => {
   );
   expect(heights).toEqual([1.44, 0.72]);
 });
+
+test.each([
+  ['double', 2],
+  ['triple', 3],
+] as const)('a %s table edge paints each of its strokes as wide as w:sz', async (val, count) => {
+  const stream = await commands((await exportPdf(cellWithTop(val, 16, 'FF0000'), options)).bytes);
+  const rules = [...stream.matchAll(/1 0 0 rg [\d.-]+ ([\d.-]+) [\d.]+ ([\d.]+) re f/g)].map(
+    (match) => ({ y: Number(match[1]), height: Number(match[2]) })
+  );
+  // Strokes of 2pt on the 0.24pt paint grid, with a gap of one stroke between them.
+  expect(rules.map((rule) => rule.height)).toEqual(Array.from({ length: count }, () => 1.92));
+  const tops = rules.map((rule) => rule.y).sort((a, b) => b - a);
+  for (let index = 1; index < tops.length; index++)
+    expect(tops[index - 1]! - tops[index]!).toBeCloseTo(4, 0);
+});

@@ -133,9 +133,6 @@ export function repeatedHeaderContinuationDeps(
   return { ...deps, cellContentInsets: insets };
 }
 
-const isCompound = (side: SemanticTableRow['cells'][number]['borders']['top']): boolean =>
-  side.state === 'edge' && simpleBandWidthPt(side) === 0;
-
 /**
  * The top band, in points, that a complete body row reserves directly below a repeated
  * header, or undefined when the row keeps the band of the row it was authored under.
@@ -143,8 +140,8 @@ const isCompound = (side: SemanticTableRow['cells'][number]['borders']['top']): 
  * Before mode 15 (`repeatBoundaryUsesHeaderRule`) the row meets the repeated header, not its
  * authored neighbor: the band is the wider of the row's own top rule and the bottom rule of
  * the last header row above its columns. From mode 15 the row keeps its authored band, also
- * where the row above it on the original page has the wider rule. Compound rules keep their
- * own extent geometry, so they also answer undefined.
+ * where the row above it on the original page has the wider rule. A compound line style is
+ * a rule as wide as its band (ST_Border, ECMA-376 §17.18.2).
  */
 export function repeatBoundaryBandPt(
   structure: SemanticTableStructure,
@@ -164,11 +161,6 @@ export function repeatBoundaryBandPt(
   if (!header) return undefined;
   let widest = 0;
   for (const cell of row.cells) {
-    const own = effectiveBorderSide(
-      cell.borders.top,
-      (cell.rowTableBorders ?? structure.tableBorders).insideH
-    );
-    if (isCompound(own)) return undefined;
     let headerBand = 0;
     for (const above of header.cells) {
       if (above.gridColumn + above.gridSpan <= cell.gridColumn) continue;
@@ -177,7 +169,6 @@ export function repeatBoundaryBandPt(
         above.borders.bottom,
         (above.rowTableBorders ?? structure.tableBorders).insideH
       );
-      if (isCompound(bottom)) return undefined;
       headerBand = Math.max(headerBand, simpleBandWidthPt(bottom));
     }
     widest = Math.max(

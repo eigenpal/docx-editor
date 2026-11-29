@@ -80,10 +80,9 @@ test('mode changes do not reuse the legacy side-rule projection', () => {
   expect(read(table, 14)).toEqual(legacy);
 });
 
-test('compound, unequal, separated, positioned and percentage tables retain their geometry policy', () => {
+test('unequal, separated, positioned and percentage tables retain their geometry policy', () => {
   for (const table of [
     source(0.5, '', 8).table,
-    source(0.5, '', 4, 'double').table,
     source(0.5, '<w:tblCellSpacing w:w="20" w:type="dxa"/>').table,
     source(0.5, '<w:tblpPr w:horzAnchor="text" w:vertAnchor="text" w:tblpX="1" w:tblpY="1"/>')
       .table,
@@ -154,7 +153,6 @@ test('mode 15 keeps the full-stroke inset for shapes its controls do not cover',
   // percentage and right-to-left tables in `modern-percent-side-rules.test.ts`.
   for (const table of [
     source(0.5, CENTRED, 8).table,
-    source(0.5, CENTRED, 4, 'double').table,
     source(0.5, `${CENTRED}<w:tblCellSpacing w:w="20" w:type="dxa"/>`).table,
     source(
       0.5,
@@ -204,37 +202,41 @@ test('a retained session relays a side-ruled table when the mode changes', () =>
   expect(layout(source(0).part, 15).pages).not.toEqual(layout(source(0).part, 14).pages);
 });
 
-// A compound opposite edge stays outside the modern simple-side-rule subset.
-test('mode 15 mixed compound side rules preserve full-stroke layout and paint', () => {
-  for (const widthType of ['dxa', 'auto']) {
-    for (const styles of [
+// A `double` rule (ST_Border, ECMA-376 §17.18.2) paints a band three times its `w:sz`
+// (CT_Border, §17.3.4) wide. A table with `double` side rules takes the geometry of the same
+// table with single rules as wide as that band, in every compatibility mode.
+test('double side rules lay out as single rules as wide as their band', () => {
+  const twinOf = (xml: string) =>
+    xml.replace(/w:val="double" w:sz="(\d+)"/g, (_, sz) => `w:val="single" w:sz="${3 * sz}"`);
+  const placed = (xml: string, mode: number | undefined) => {
+    const parsed = readOoxmlPart(xml, { name: '/word/document.xml', contentType: 'app/xml' });
+    if (!parsed.ok) throw new Error(parsed.reason);
+    const fragment = layout(parsed.part, mode).pages[0]!.fragments[0]!;
+    if (fragment.kind !== 'table') throw new Error('Expected table');
+    const cell = fragment.rows[0]!.cells[0]!;
+    const paragraph = cell.blocks[0]!;
+    if (paragraph.kind !== 'paragraph') throw new Error('Expected paragraph');
+    return {
+      table: fragment.box,
+      cell: cell.box,
+      lines: paragraph.lines.map((line) => line.box),
+    };
+  };
+  for (const widthType of ['dxa', 'auto'])
+    for (const [left, right] of [
+      ['double', 'double'],
       ['single', 'double'],
       ['double', 'single'],
-    ]) {
-      const original = source(0, CENTRED, 24, styles[0], widthType, styles[1]);
-      const xml = serializeOoxmlPart(original.part)
-        .replace('Left', 'AAAAA AAAAA AAAAA AAAAA AAAAA')
-        .replace('w:sz="4"', 'w:sz="24"');
-      const parsed = readOoxmlPart(xml, { name: '/word/document.xml', contentType: 'app/xml' });
-      if (!parsed.ok) throw new Error(parsed.reason);
-      const cell = read(original.table, 15).rows[0]!.cells[0]!;
-      expect(cell.centeredSideRules).toBeUndefined();
-      expect(cell.centeredSidePaint).toBeUndefined();
-      const session = createLayoutSession();
-      if (widthType === 'dxa') {
-        const placed = layout(parsed.part, 15).pages[0]!.fragments[0]!;
-        if (placed.kind !== 'table') throw new Error('Expected table');
-        const paragraph = placed.rows[0]!.cells[0]!.blocks[0]!;
-        if (paragraph.kind !== 'paragraph') throw new Error('Expected paragraph');
-        expect(paragraph.lines).toHaveLength(2);
-      }
-      expect(layout(parsed.part, 15, session).pages).toEqual(layout(parsed.part, 16).pages);
-      expect(layout(parsed.part, 15, session).pages).toEqual(layout(parsed.part, 15).pages);
-      // Keep the earlier compatibility policy outside this modern admission correction.
-      for (const mode of [undefined, 11, 12, 14])
-        expect(read(original.table, mode).rows[0]!.cells[0]!.centeredSideRules).toBe(
-          widthType === 'dxa' ? true : undefined
-        );
-    }
-  }
+    ])
+      for (const margin of [0, 5.4])
+        for (const extra of ['', CENTRED]) {
+          const original = source(margin, extra, 8, left, widthType, right);
+          const xml = serializeOoxmlPart(original.part).replace(
+            'Left',
+            'AAAAA AAAAA AAAAA AAAAA AAAAA'
+          );
+          expect(xml).toContain('w:val="double"');
+          for (const mode of [undefined, 11, 12, 14, 15, 16])
+            expect(placed(xml, mode)).toEqual(placed(twinOf(xml), mode));
+        }
 });

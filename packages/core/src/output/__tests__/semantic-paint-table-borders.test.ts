@@ -130,7 +130,8 @@ describe('table cell border paint', () => {
     // A dashed rule paints its measured dash pattern (ECMA-376 §17.18.2) as a gradient.
     expect(restartRight.style.backgroundImage).toContain('linear-gradient(to bottom');
     expect(restartRight.style.backgroundImage).toContain('#CC3333');
-    expect(parsePx(restartRight.style.left)).toBe(parsePx(restart.style.width));
+    // The side rules of this cell straddle their grid lines: half of the 1pt dashed rule.
+    expect(parsePx(restartRight.style.left)).toBeCloseTo(parsePx(restart.style.width) - 0.5, 6);
     expect(restart.dataset.rowSpan).toBe('2');
 
     const continueCell = cells[2]!;
@@ -273,17 +274,18 @@ describe('table cell border paint', () => {
       if (side === 'top' || side === 'bottom') {
         expect(outer.height).toBe(0.375);
         expect(inner.height).toBe(0.375);
-        // 0.375pt strokes and gap → 1.125pt band with inset -0.375.
+        // 0.375pt strokes and gap → 1.125pt band that starts at the cell top.
         if (side === 'top') {
-          expect(outer.top).toBe(-0.375);
-          expect(inner.top).toBe(0.375);
+          expect(outer.top).toBe(0);
+          expect(inner.top).toBe(0.75);
         }
       } else {
         expect(outer.width).toBe(0.375);
         expect(inner.width).toBe(0.375);
+        // The 1.125pt band of a side rule straddles its grid line.
         if (side === 'left') {
-          expect(outer.left).toBe(-0.375);
-          expect(inner.left).toBe(0.375);
+          expect(outer.left).toBe(-0.5625);
+          expect(inner.left).toBe(0.1875);
         }
       }
     }
@@ -297,22 +299,24 @@ describe('table cell border paint', () => {
     const leftOuter = seg(segs, 'left', 'outer');
     const leftInner = seg(segs, 'left', 'inner');
 
-    // Horizontal owns the corner; vertical starts after the owned band.
-    expect(topOuter.left).toBe(-0.375);
-    expect(topOuter.top).toBe(-0.375);
-    expect(leftOuter.left).toBe(-0.375);
-    expect(leftOuter.top).toBe(0); // -0.375 + 0.375 stroke
+    // Horizontal owns the corner; vertical starts after the owned band. The top band starts
+    // at the cell top and the left band straddles its grid line.
+    expect(topOuter.left).toBe(-0.5625);
+    expect(topOuter.top).toBe(0);
+    expect(leftOuter.left).toBe(-0.5625);
+    expect(leftOuter.top).toBe(0.375); // below the top outer stroke
     expect(rectsOverlap(topOuter, leftOuter)).toBe(false);
 
-    expect(topInner.left).toBe(0.375); // left inset + stroke + gap
-    expect(topInner.top).toBe(0.375);
-    expect(leftInner.left).toBe(0.375);
-    expect(leftInner.top).toBe(0.75); // below top's full extent
+    expect(topInner.left).toBe(0.1875); // the left inner stroke: outer stroke + gap
+    expect(topInner.top).toBe(0.75);
+    expect(leftInner.left).toBe(0.1875);
+    expect(leftInner.top).toBe(1.125); // below top's full extent
     expect(rectsOverlap(topInner, leftInner)).toBe(false);
 
     // No stroke protrudes past the opposite (absent) edge as a cap.
     expect(topOuter.left).toBeGreaterThanOrEqual(-1);
     expect(leftOuter.top).toBeGreaterThanOrEqual(0);
+    expect(topOuter.left + topOuter.width).toBe(parsePx(cell.style.width));
   });
 
   test('double+dashed keeps dashed CSS and flush double ends', () => {
@@ -392,8 +396,8 @@ describe('table cell border paint', () => {
     expect(topOuter.left + topOuter.width).toBe(cellW);
     expect(topInner.left).toBe(0);
     expect(topInner.left + topInner.width).toBe(cellW);
-    // Only extends on the authored axis (inset -0.375), not laterally.
-    expect(topOuter.top).toBe(-0.375);
+    // The band starts at the cell top and does not extend laterally.
+    expect(topOuter.top).toBe(0);
   });
 
   test('double edges scale stroke thickness at thicker sz', () => {
@@ -403,8 +407,8 @@ describe('table cell border paint', () => {
     const topInner = seg(segs, 'top', 'inner');
     expect(topOuter.height).toBe(3);
     expect(topInner.height).toBe(3);
-    expect(topOuter.top).toBe(-3);
-    expect(topInner.top).toBe(3); // stroke + gap
+    expect(topOuter.top).toBe(0);
+    expect(topInner.top).toBe(6); // stroke + gap
   });
 
   test('double overlays respect scale factor', () => {
@@ -414,8 +418,9 @@ describe('table cell border paint', () => {
     const leftInner = seg(segs, 'left', 'inner');
     expect(leftOuter.width).toBe(6);
     expect(leftInner.width).toBe(6);
-    expect(leftOuter.left).toBe(-6);
-    expect(leftInner.left).toBe(6); // scaled inset + stroke + gap
+    // The 9pt band straddles its grid line: scaled, it starts 9px left of it.
+    expect(leftOuter.left).toBe(-9);
+    expect(leftInner.left).toBe(3); // scaled outer stroke + gap
   });
 
   test('triple overlay regression after double refactor', () => {

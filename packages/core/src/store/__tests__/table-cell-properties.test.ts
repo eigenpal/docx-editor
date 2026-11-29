@@ -842,7 +842,8 @@ describe('table cell property ownership and lossless patching', () => {
     const bottom = structure!.rows[0]!.cells[0]!.borders.bottom;
     expect(bottom.state).toBe('edge');
     if (bottom.state === 'edge') {
-      expect(bottom.style).toBe('double');
+      // Layout reads a `double` side as a rule as wide as its band that names its line.
+      expect(bottom.line).toBe('double');
       expect(bottom.color).toBe('AABBCC');
     }
   });
