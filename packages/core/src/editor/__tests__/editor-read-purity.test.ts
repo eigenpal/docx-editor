@@ -66,6 +66,11 @@ for (const [shape, body] of Object.entries(BODIES)) {
         editor.surface!.enqueueType('XYZ');
         // A state tick that derives nothing, so a read that derives lands the keys.
         editor.setZoom(1.5);
+        // After the tick: a `selectionChange` listener makes the tick itself derive.
+        editor.on('selectionChange', heard);
+        editor.on('paragraphsChange', heard);
+        editor.on('revisionMarkupChange', heard);
+        editor.on('diagnostic', heard);
         reading = true;
         try {
           const read = (editor as unknown as Record<string, (...args: unknown[]) => unknown>)[

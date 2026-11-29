@@ -268,8 +268,8 @@ export type CanResult = { ok: true } | { ok: false; code: ExecErrorCode; reason:
  * Commands go through `can` before `exec` — the same check chrome uses to decide whether a
  * control is enabled, so a button and the engine never disagree about what is possible.
  *
- * `snapshot()` is version-cached, with reference-stable sub-objects: a safe `useSyncExternalStore`
- * source. A read that lands buffered typing notifies listeners after it returns, never inside it.
+ * `snapshot()` and its sub-objects keep their references until state moves, which makes it a safe
+ * `useSyncExternalStore` source. A read that lands buffered typing notifies listeners after it.
  *
  * @example
  * ```ts
