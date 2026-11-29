@@ -34,6 +34,8 @@ interface Shape {
   readonly rowIndent?: number;
   /** Leave out `w:leftFromText` and `w:rightFromText`. */
   readonly noDistances?: boolean;
+  /** Left and right cell margins in twentieths of a point; 0 when undefined. */
+  readonly cellMargin?: number;
 }
 
 /** A 100pt fixed table without cell margins, 9pt from text on its left and its right. */
@@ -51,7 +53,8 @@ function tableXml(shape: Shape): string {
     `<w:tblpPr ${shape.noDistances ? '' : 'w:leftFromText="180" w:rightFromText="180" '}w:vertAnchor="text" ` +
     `w:horzAnchor="margin" ${shape.position} w:tblpY="1"/>${shape.extra ?? ''}` +
     `<w:tblW w:w="2000" w:type="dxa"/>${indent}<w:tblLayout w:type="fixed"/>` +
-    '<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>' +
+    `<w:tblCellMar><w:left w:w="${shape.cellMargin ?? 0}" w:type="dxa"/>` +
+    `<w:right w:w="${shape.cellMargin ?? 0}" w:type="dxa"/></w:tblCellMar>` +
     '</w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>' +
     `<w:tr>${exception}<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>` +
     '<w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
@@ -181,7 +184,7 @@ describe('the table indent of a floating table before compatibility mode 15', ()
     });
   });
 
-  test('a frame is never narrower than nothing, and the table stays on the sheet', () => {
+  test('a frame is never narrower than nothing, and a table edge never passes a sheet edge', () => {
     // An indent more negative than the table is wide counts as the table width.
     expect(placed({ position: OFFSET, indent: -6000 }, 14)).toEqual({
       left: 72,
@@ -195,6 +198,18 @@ describe('the table indent of a floating table before compatibility mode 15', ()
     // The leading edge of a table that the indent moves stays between the sheet edges.
     expect(placed({ position: LEFT, indent: 30000 }, 14).left).toBe(612);
     expect(placed({ position: 'w:tblpX="-2000"', indent: -1000 }, 14).left).toBe(0);
+  });
+
+  test('cell margins move the table after the frame indent applies', () => {
+    // Below mode 15 the first cell's content, not the table's outer edge, takes the position,
+    // and a right-aligned table moves right by its right cell margin. The frame indent adds
+    // to the first and leaves the second alone.
+    const margins = { indent: 400, cellMargin: 108 };
+    expect(placed({ position: LEFT, ...margins }, 14).left).toBeCloseTo(86.6, 6);
+    expect(placed({ position: OFFSET, ...margins }, 14).left).toBeCloseTo(186.6, 6);
+    expect(placed({ position: RIGHT, ...margins }, 14).left).toBeCloseTo(445.4, 6);
+    expect(placed({ position: LEFT, ...margins }, 15).left).toBe(72);
+    expect(placed({ position: RIGHT, ...margins }, 15).left).toBe(440);
   });
 
   test('the page and text anchors frame the table the same way', () => {

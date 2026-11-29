@@ -167,8 +167,8 @@ export function createCellFloats(
    * The grid left of a float `width` wide: authored, the table indent its positioning frame
    * holds included (`table-float-frame.ts`), then kept inside the cell box.
    */
-  const originX = (float: TableFloatPosition, width: number, frameIndentPt: number): number => {
-    const x = tableFloatOriginX(float, width, frames, frameIndentPt);
+  const originX = (float: TableFloatPosition, width: number): number => {
+    const x = tableFloatOriginX(float, width, frames);
     return Math.max(box.left, Math.min(x, box.right - width));
   };
 
@@ -281,21 +281,22 @@ export function createCellFloats(
       );
     const probe = layAt(top, undefined, probeDeps);
     const probeFragment = probe?.fragment;
-    const frameIndentPt =
+    // Text wraps around the frame: the left distance takes the frame indent.
+    const float = withFrameIndent(
+      authored,
       nestedTableStructure(table, Math.max(1, tableRight - tableLeft), depth, flowDeps)
-        ?.floatFrameIndentPt ?? 0;
+        ?.floatFrameIndentPt ?? 0
+    );
     // The band cannot hold what is left of a continued float: it splits in flow again.
     if (!probeFragment || probe.remainder)
       return layAt(
         top,
-        probeFragment ? originX(authored, probeFragment.box.width, frameIndentPt) : undefined,
+        probeFragment ? originX(float, probeFragment.box.width) : undefined,
         flowDeps,
         maxBottom
       );
     const { width, height } = probeFragment.box;
-    // Text wraps around the frame: the left distance takes the frame indent.
-    const float = withFrameIndent(authored, frameIndentPt);
-    let x = originX(float, width, frameIndentPt);
+    let x = originX(float, width);
     let y: number;
     const previous = blocks[blocks.indexOf(table) - 1];
     const partner = previous?.kind === 'table' ? placed.get(previous) : undefined;

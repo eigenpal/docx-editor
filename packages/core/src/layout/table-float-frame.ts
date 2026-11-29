@@ -16,6 +16,11 @@
 // left of the table ends inside the table's left edge. From mode 15 on, and for a
 // right-to-left table (`w:bidiVisual`, 17.4.1) in every mode, the indent of a floating table
 // does nothing.
+//
+// A floating table in a table cell keeps a positive indent only: the reader of the stated
+// indent drops a negative one there (`readIndentPt` in `semantic-table.ts`), because a
+// nested table never starts before its cell's content edge. A table in a text box is a
+// top-level table of that story, so its indent keeps its sign.
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import type { TableFloatPosition } from './table-float-properties.ts';
 

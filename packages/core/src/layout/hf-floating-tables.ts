@@ -22,9 +22,8 @@ import { tableFloatOriginX } from './table-origin.ts';
 
 export interface FloatingStoryTable {
   readonly table: OoxmlElement;
+  /** The position, with the table indent its positioning frame holds (`table-float-frame.ts`). */
   readonly float: TableFloatPosition;
-  /** The table indent the table's positioning frame holds (`table-float-frame.ts`), else 0. */
-  readonly frameIndentPt: number;
   /** The next block that stays in flow, which a `text` anchor measures from. */
   readonly nextBlockId: string | null;
 }
@@ -54,8 +53,10 @@ function tableProperties(table: OoxmlElement): OoxmlElement | undefined {
 }
 
 /**
- * A placed story table with the table indent that its positioning frame holds. The field
- * rides on the fragment as `outOfFlow` does; it is not part of the record vocabulary.
+ * A placed story table with the table indent that its positioning frame holds. The field is
+ * not part of the record vocabulary, so no fragment signature holds it. That is safe: a
+ * story's fragments are never compared for reuse one by one, the body wrap zones are derived
+ * from the story on each pass, and their token holds the left text distance with the indent.
  */
 type FramedStoryTable = TableFragmentRecord & { readonly floatFrameIndentPt?: number };
 
@@ -70,16 +71,16 @@ export interface StoryTableReads {
   readonly styleCascade?: StyleCascadeTable;
   readonly displayMode?: RevisionDisplayMode;
   readonly revisionAuthorFilter?: RevisionAuthorFilter;
+  readonly compatibilityMode?: number;
 }
 
 /**
- * Split the story's top-level floating tables from the blocks that flow. With `reads`, each
- * table also takes the table indent its positioning frame holds (`table-float-frame.ts`).
+ * Split the story's top-level floating tables from the blocks that flow. Each floating table
+ * takes the table indent that its positioning frame holds (`table-float-frame.ts`).
  */
 export function splitFloatingStoryTables(
   blocks: readonly OoxmlElement[],
-  reads?: StoryTableReads,
-  compatibilityMode?: number
+  reads: StoryTableReads
 ): {
   readonly flowBlocks: readonly OoxmlElement[];
   readonly floating: readonly FloatingStoryTable[];
@@ -97,19 +98,16 @@ export function splitFloatingStoryTables(
     const next = blocks.slice(index + 1).find((candidate) => !floatOf(candidate));
     floating.push({
       table: block,
-      float,
-      frameIndentPt:
-        (reads &&
-          readTableStructure(
-            block,
-            Math.max(1, reads.contentWidth),
-            0,
-            reads.styleCascade,
-            reads.displayMode,
-            reads.revisionAuthorFilter,
-            compatibilityMode
-          )?.floatFrameIndentPt) ||
-        0,
+      float:
+        readTableStructure(
+          block,
+          Math.max(1, reads.contentWidth),
+          0,
+          reads.styleCascade,
+          reads.displayMode,
+          reads.revisionAuthorFilter,
+          reads.compatibilityMode
+        )?.float ?? float,
       nextBlockId: next?.id ?? null,
     });
   });
@@ -226,7 +224,7 @@ export function placeFloatingStoryTables(
       },
       page: { top: -frames.storyTop, height: frames.pageHeight },
     };
-    const x = tableFloatOriginX(entry.float, measured.box.width, horizontal, entry.frameIndentPt);
+    const x = tableFloatOriginX(entry.float, measured.box.width, horizontal);
     const framed = entry.float.vertAnchor !== 'text';
     pageFramed ||= framed;
     // A page- or margin-framed table never passes the sheet's bottom edge: it moves up onto it.
@@ -240,10 +238,10 @@ export function placeFloatingStoryTables(
       // (`storyTableFrameIndentPt`); the story's own text takes none, because it wraps only
       // from compatibility mode 15 on, where no frame holds an indent.
       const indented: FramedStoryTable | undefined =
-        entry.frameIndentPt !== 0 &&
+        entry.float.frameIndentPt &&
         fragment.kind === 'table' &&
         fragment.tableId === entry.table.id
-          ? { ...fragment, floatFrameIndentPt: entry.frameIndentPt }
+          ? { ...fragment, floatFrameIndentPt: entry.float.frameIndentPt }
           : undefined;
       tables.push({ ...(indented ?? fragment), outOfFlow: true } as BlockFragmentRecord);
       if (!wrap || fragment.kind !== 'table' || fragment.tableId !== entry.table.id) continue;

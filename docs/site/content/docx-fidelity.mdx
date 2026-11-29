@@ -175,6 +175,7 @@ The compatibility mode in `w:compat` changes clipping, page counts, table placem
 | No-overlap floating table | Can move left or right of an earlier table. | Moves right only, then below. |
 | Right-aligned floating table in the body | Keeps its position. | Moves right by its right cell margin. |
 | Floating table with an offset or a left alignment | Its outer edge takes the position. | Its first cell content takes the position. |
+| Table indent of a floating table | No effect. | Left-to-right tables only. The indent widens the positioning frame: the table and the text beside it move by it. |
 | `w:doNotBreakWrappedTables` | No effect. | Floating tables never break. A table past the bottom page edge moves up to end there. |
 | Percentage-width tables | A percentage excludes the outer side rules. | Top-level tables measure against the text column plus outer cell margins, and align content with the text edge. |
 | Right-to-left table | Moves left by half the mean width of its outer side rules. | No shift. |

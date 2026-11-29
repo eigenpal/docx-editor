@@ -24,7 +24,7 @@ export function positionedTableOriginX(
   const float = structure.float;
   if (!float) return frames.text.left + tableOriginX(structure, frames.text.width);
   const width = structure.columnWidthsPt.reduce((sum, column) => sum + column, 0);
-  const origin = tableFloatOriginX(float, width, frames, structure.floatFrameIndentPt);
+  const origin = tableFloatOriginX(float, width, frames);
   const first = structure.rows[0]?.cells[0];
   if (
     !hasCompatibilityRule(compatibilityMode, 'floatingTableContentOrigin') ||
@@ -155,7 +155,7 @@ function alignedOriginX(structure: SemanticTableStructure, containerWidthPt: num
  * `left`/`right` and render as those — the odd/even page flip they ask for only exists in
  * a document with mirrored margins, which this layout does not model.
  *
- * `frameIndentPt` is the table indent that the table's positioning frame holds
+ * `float.frameIndentPt` is the table indent that the table's positioning frame holds
  * (`table-float-frame.ts`): the alignment or offset places a frame that much wider than the
  * table, and the table starts that far after the frame's left edge.
  *
@@ -165,10 +165,10 @@ function alignedOriginX(structure: SemanticTableStructure, containerWidthPt: num
 export function tableFloatOriginX(
   float: TableFloatPosition,
   tableWidthPt: number,
-  frames: TableAnchorFrames,
-  frameIndentPt = 0
+  frames: TableAnchorFrames
 ): number {
   const frame = frames[float.horzAnchor];
+  const frameIndentPt = float.frameIndentPt ?? 0;
   const slack = frame.width - (tableWidthPt + frameIndentPt);
   let x: number;
   if (float.xSpec === 'center') x = frame.left + slack / 2;
