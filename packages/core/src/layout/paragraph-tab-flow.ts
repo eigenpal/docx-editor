@@ -297,28 +297,17 @@ export interface TabContext {
  *
  * A pen within `PAST_INDENT_TOLERANCE_PT` of the indent does not count. A stop before the indent,
  * on the margin, past the pen, or with left alignment does not count either: after such stops the
- * tab keeps its ordinary placement on the next line. So does a tab that a custom left stop past
- * `opensPast` moves to the next line (`tabOpensLineEdge`): it reaches its first stop there.
+ * tab keeps its ordinary placement on the next line.
  */
 export function tabPenPastIndent(
   tabs: ResolvedTabStops,
   penX: number,
   rightEdge: number,
   originX: number,
-  segmentRight: number,
-  opensPast?: number
+  segmentRight: number
 ): boolean {
   const indentX = originX + rightEdge;
   if (segmentRight === 0 || penX <= indentX + PAST_INDENT_TOLERANCE_PT) return false;
-  const custom = tabs.stops.find(
-    (stop) => !stop.numberingOnly && tabStopPastPen(stop.positionPt, penX)
-  );
-  if (
-    opensPast !== undefined &&
-    custom?.alignment === 'left' &&
-    tabStopPastPen(custom.positionPt, opensPast)
-  )
-    return false;
   return tabs.stops.some(
     (stop) =>
       !stop.numberingOnly &&
@@ -327,6 +316,31 @@ export function tabPenPastIndent(
       stop.positionPt < segmentRight - PAST_INDENT_TOLERANCE_PT &&
       stop.positionPt <= penX + PAST_INDENT_TOLERANCE_PT
   );
+}
+
+/**
+ * Whether a tab at `penX` closes its line before it is placed (`tabClosesLine`), and whether
+ * it then takes the placement of `tabPenPastIndent` on the next line.
+ *
+ * A tab that only a custom left stop past the margin moves to the next line (`opensPast`)
+ * keeps its ordinary placement there: it reaches its first stop. A tab that a full line
+ * closes keeps the placement of `tabPenPastIndent`, with or without such a stop.
+ */
+export function tabLineClose(
+  tabs: ResolvedTabStops,
+  penX: number,
+  rightEdge: number,
+  options: TabCloseOptions & { readonly originX: number; readonly segmentRight: number }
+): { readonly reopens: boolean; readonly pastIndent: boolean } {
+  const { originX, segmentRight, ...close } = options;
+  const reopens = tabClosesLine(tabs, penX, rightEdge, close);
+  const byStopAlone =
+    reopens &&
+    close.opensPast !== undefined &&
+    !tabClosesLine(tabs, penX, rightEdge, { ...close, opensPast: undefined });
+  const pastIndent =
+    close.plain && !byStopAlone && tabPenPastIndent(tabs, penX, rightEdge, originX, segmentRight);
+  return { reopens, pastIndent };
 }
 
 /** The context a tab at `boundary` of `pieces[pieceIndex]` is placed in. */

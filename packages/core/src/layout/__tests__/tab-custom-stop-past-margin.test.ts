@@ -141,6 +141,27 @@ describe('a tab whose next stop is a custom left stop past the margin, from mode
     ]);
   });
 
+  test('the edge is the margin, or the right indent past it or without a margin extent', () => {
+    const margin = { left: 0, right: 400 };
+    const modern = { customStopPastMarginOpensLine: true, marginExtent: margin };
+    expect(tabOpensLineEdge(modern, 350, false)).toBe(400);
+    expect(tabOpensLineEdge(modern, 450, false)).toBe(450);
+    expect(tabOpensLineEdge({ customStopPastMarginOpensLine: true }, 350, false)).toBe(350);
+  });
+
+  test('a full line closes at the tab as before, and the tab has no width on the next line', () => {
+    // The centered text ends at the margin, so the line is full when the second tab comes.
+    const pPr = stops(['center', 7700], 8200) + '<w:ind w:right="600"/>';
+    const content = run('Text') + tab + run('abcdefgh') + tab + run('zz');
+    const second = linesOf(layOut(`<w:p><w:pPr>${pPr}</w:pPr>${content}</w:p>`, 15))[1]!;
+    expect(
+      second.spans.map((span) => [span.text, Math.round(span.box.x), Math.round(span.box.width)])
+    ).toEqual([
+      ['\t', 0, 0],
+      ['zz', 0, 12],
+    ]);
+  });
+
   test('the paragraph alignment does not change the rule', () => {
     for (const alignment of ['both', 'center', 'right'])
       expect(lines(run('Text') + tab, stops(9000) + `<w:jc w:val="${alignment}"/>`)).toHaveLength(
@@ -190,14 +211,6 @@ describe('where the rule does not hold', () => {
         .filter((text) => text.startsWith('Text') || text === '\t');
     expect(beside(15)).toEqual(beside(14));
     expect(beside(15)).toEqual(['Text\t']);
-  });
-
-  test('the edge is the margin, or the right indent past it or without a margin extent', () => {
-    const margin = { left: 0, right: 400 };
-    const modern = { customStopPastMarginOpensLine: true, marginExtent: margin };
-    expect(tabOpensLineEdge(modern, 350, false)).toBe(400);
-    expect(tabOpensLineEdge(modern, 450, false)).toBe(450);
-    expect(tabOpensLineEdge({ customStopPastMarginOpensLine: true }, 350, false)).toBe(350);
   });
 
   test('the edge is unset in a legacy mode, in a table cell, and beside a wrapped object', () => {

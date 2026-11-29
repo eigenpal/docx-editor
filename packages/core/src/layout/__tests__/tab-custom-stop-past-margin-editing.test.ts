@@ -22,16 +22,19 @@ const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const ML = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
 
-/** "Text" and a tab that ends the paragraph. The text column is 468pt wide; the stop is at 500pt. */
-const TAB_PARAGRAPH =
-  '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="10000"/></w:tabs></w:pPr>' +
+/** "Text" and a tab that ends the paragraph. The text column is 468pt (9360 twips) wide. */
+const tabParagraph = (stop: number, indent = '') =>
+  `<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="${stop}"/></w:tabs>${indent}</w:pPr>` +
   '<w:r><w:t>Text</w:t></w:r><w:r><w:tab/></w:r></w:p>';
+/** The stop is at 500pt, past the margin. */
+const TAB_PARAGRAPH = tabParagraph(10000);
 const SECTION =
   '<w:pgSz w:w="12240" w:h="15840"/>' +
   '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>';
 
-/** A document with the tab paragraph in its body, or in its header with `inHeader`. */
-function docx(mode: number, inHeader = false): Uint8Array {
+/** A document with the tab paragraph in its body, or with `header` as its header. */
+function docx(mode: number, header?: string): Uint8Array {
+  const inHeader = header !== undefined;
   const after = '<w:p><w:r><w:t>After</w:t></w:r></w:p>';
   const body = inHeader
     ? `${after}<w:sectPr><w:headerReference w:type="default" r:id="rH"/>${SECTION}</w:sectPr>`
@@ -55,7 +58,7 @@ function docx(mode: number, inHeader = false): Uint8Array {
       `<w:settings xmlns:w="${W}"><w:compat><w:compatSetting w:name="compatibilityMode" ` +
         `w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/></w:compat></w:settings>`
     ),
-    'word/header1.xml': strToU8(`<w:hdr xmlns:w="${W}">${TAB_PARAGRAPH}</w:hdr>`),
+    'word/header1.xml': strToU8(`<w:hdr xmlns:w="${W}">${header ?? TAB_PARAGRAPH}</w:hdr>`),
     'word/document.xml': strToU8(
       `<w:document xmlns:w="${W}" xmlns:r="${OD}"><w:body>${body}</w:body></w:document>`
     ),
@@ -108,8 +111,8 @@ describe('a tab at a custom stop past the margin in a live session', () => {
   });
 
   test('a header follows the same rule', () => {
-    const headerLines = (mode: number) => {
-      const header = mount(docx(mode, true)).surface!.layout().pages[0]!.header!;
+    const headerLines = (mode: number, xml = TAB_PARAGRAPH) => {
+      const header = mount(docx(mode, xml)).surface!.layout().pages[0]!.header!;
       return header.fragments.flatMap((fragment) =>
         fragment.kind === 'paragraph'
           ? fragment.lines.map((line) => line.spans.map((span) => span.text).join(''))
@@ -118,6 +121,10 @@ describe('a tab at a custom stop past the margin in a live session', () => {
     };
     expect(headerLines(15)).toEqual(['Text', '\t']);
     expect(headerLines(14)).toEqual(['Text\t']);
+    // A stop between a positive right indent and the margin keeps the tab, as in the body.
+    const indent = '<w:ind w:right="720"/>';
+    expect(headerLines(15, tabParagraph(9000, indent))).toEqual(['Text\t']);
+    expect(headerLines(15, tabParagraph(9600, indent))).toEqual(['Text', '\t']);
   });
 
   test('the caret follows the tab to its line', () => {
