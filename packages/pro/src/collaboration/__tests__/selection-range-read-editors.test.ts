@@ -71,6 +71,10 @@ describe('getSelectionRange in a collaboration session', () => {
     expect(paragraphTextOf(bob.surface!.session.part(), shared)).toBe('Our Shared text');
     expect(bob.getSelectionRange()?.head).toEqual({ blockId: shared, offset: 10 });
     expect(bob.snapshot().selectionRange?.head.offset).toBe(10);
+    // The reads above publish the remote edit's layout. Listeners hear the moved caret after
+    // the read returns, not inside it, so a host that reads while it renders stays pure.
+    expect(seen).not.toContain(10);
+    await Promise.resolve();
     expect(seen).toContain(10);
 
     // A remote delete before the caret moves it back.
