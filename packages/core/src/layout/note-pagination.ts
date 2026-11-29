@@ -918,6 +918,9 @@ function buildFootnoteArea(
   // The legacy modes keep the notice height in every area; later modes only where a note
   // continues (`note-continuation-notice.ts`). Either way the area builds once more with it.
   const keepsNoticeRoom = noteAreaKeepsNoticeRoom(input.compatibilityMode);
+  // The build with the notice collects its own reasons: a build that is not used reports none.
+  const noticeBuildReasons: NotePaginationFallbackReason[] = [];
+  const reasonsAtEntry = reasons.length;
   const withNotice = (noticeReasons: NotePaginationFallbackReason[]) =>
     buildWithContinuationNotice(
       input,
@@ -927,14 +930,26 @@ function buildFootnoteArea(
       options?.noteLayoutCache,
       noticeReasons,
       (continuationNotice) =>
-        buildFootnoteArea(page, refs, input, noteMarks, placement, continuationCarry, reasons, {
-          ...options,
-          continuationNotice,
-        })
+        buildFootnoteArea(
+          page,
+          refs,
+          input,
+          noteMarks,
+          placement,
+          continuationCarry,
+          noticeBuildReasons,
+          { ...options, continuationNotice }
+        )
     );
+  const adoptNoticeBuild = <Built>(built: Built): Built => {
+    for (const reason of noticeBuildReasons) {
+      if (!reasons.includes(reason, reasonsAtEntry)) reasons.push(reason);
+    }
+    return built;
+  };
   // A refusal here is reported below, and only for an area with a continuing note.
   const kept = keepsNoticeRoom && !options?.continuationNotice ? withNotice([]) : undefined;
-  if (kept?.progressed) return kept.built!;
+  if (kept?.progressed) return adoptNoticeBuild(kept.built!);
 
   const notes: NoteStoryRecord[] = [];
   let stackHeight = 0;
@@ -970,13 +985,14 @@ function buildFootnoteArea(
   // re-derives the same test without knowing this page's carry state, and the two must be
   // exact complements or a note is neither evicted nor held out and the loop orbits. Only
   // reserve mode evicts, so only reserve mode pays the plain-separator fetch.
-  // A kept notice room is part of every area, so the whole-note test gives it up too.
+  // A kept notice room is part of every area, so the whole-note test gives it up too, also
+  // in a build that drops the room on this page: the note's next page keeps it.
   const keepWholeBudget = !options?.reserveBandOf
     ? 0
     : noteColumnBudgetPt(
         page.contentBox.height,
         (separatorKind === 'separator' ? separator : fetchSeparator('separator')).flowHeight +
-          (keepsNoticeRoom ? noticeHeight : 0)
+          (keepsNoticeRoom ? (kept?.noticeHeight ?? noticeHeight) : 0)
       );
   const firstContentTop = options?.reserveBandOf ? firstBodyContentTopPt(page) : 0;
 
@@ -1205,13 +1221,12 @@ function buildFootnoteArea(
   const continues = hasContinuingNote(notes, nextCarry);
   let noticeRefused = false;
   if (kept) {
-    // The room stops no note when the build without it places none either.
-    if (kept.built && notes.length === 0) return kept.built;
+    // The room gave way on this page. Report it where a note continues, as later modes do.
     noticeRefused = kept.refused && continues;
     if (noticeRefused) reasons.push('note-continuation-notice-height-cap');
   } else if (continues && !options?.continuationNotice) {
     const noticed = withNotice(reasons);
-    if (noticed.progressed) return noticed.built!;
+    if (noticed.progressed) return adoptNoticeBuild(noticed.built!);
     noticeRefused = noticed.refused;
   }
 

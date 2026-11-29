@@ -52,6 +52,12 @@ interface Fixture {
   readonly cites?: readonly [number, number];
   /** One-line paragraphs of note 2. */
   readonly firstNoteLines?: number;
+  /** The citation of note 2 sits in a one-row table instead of a paragraph. */
+  readonly citesFromTable?: boolean;
+  /** Extra section properties, such as `w:cols`. */
+  readonly section?: string;
+  /** The section places its footnotes beneath the text. */
+  readonly beneathText?: boolean;
 }
 
 /**
@@ -65,15 +71,21 @@ function fixture({
   bodyParagraphs = 60,
   cites = [2, 58],
   firstNoteLines = 1,
+  citesFromTable = false,
+  section = '',
+  beneathText = false,
 }: Fixture) {
-  const body = Array.from({ length: bodyParagraphs }, (_, index) =>
-    paragraph(
+  const row = (content: string) =>
+    `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="9360"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="9360" w:type="dxa"/></w:tcPr>${content}</w:tc></w:tr></w:tbl>`;
+  const body = Array.from({ length: bodyParagraphs }, (_, index) => {
+    const line = paragraph(
       text(`Body ${index + 1}`) +
         (index + 1 === cites[0] ? cite(2) : index + 1 === cites[1] ? cite(3) : '')
-    )
-  ).join('');
+    );
+    return citesFromTable && index + 1 === cites[0] ? row(line) : line;
+  }).join('');
   const document = read(
-    `<w:document xmlns:w="${W}"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
+    `<w:document xmlns:w="${W}"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/>${section}</w:sectPr></w:body></w:document>`,
     '/word/document.xml'
   );
   const footnotesPart = read(
@@ -88,7 +100,7 @@ function fixture({
       '</w:footnotes>',
     '/word/footnotes.xml'
   );
-  const footnotes = resolveFootnoteProperties();
+  const footnotes = resolveFootnoteProperties(beneathText ? { pos: 'beneathText' } : undefined);
   const endnotes = resolveEndnoteProperties();
   const measurer = createFixedMeasurer(5, LINE);
   const options = {
@@ -125,6 +137,26 @@ const bodyLines = (page: PageRecord) =>
 function roomBelowNotes(page: PageRecord): number {
   const last = page.footnotes!.notes.at(-1)!;
   return page.contentBox.y + page.contentBox.height - (last.box.y + last.box.height);
+}
+
+/** The reserves a pass used give the same reserves when computed again from its layout. */
+function reservesReproduce(source: ReturnType<typeof fixture>): boolean {
+  const layout = layoutSemanticDocument(source.document, 0, source.options);
+  const used = source.options.session.notePageBottomReserves ?? new Map<number, number>();
+  const references = collectNoteReferences(source.document);
+  const hits = buildPageRefHits(
+    references,
+    new Map(references.map((reference) => [reference.paragraphId, 0]))
+  );
+  const computed = computeFootnoteReserves(
+    { ...layout, pages: layout.pages.map(bodyOnlyPage) },
+    hits,
+    source.options.notes,
+    provisionalNoteMarks(hits, source.options.notes),
+    undefined,
+    used
+  );
+  return computed.stable && footnoteReservesEqual(computed.reserves, used);
 }
 
 describe('room for the continuation notice below the footnotes', () => {
@@ -262,25 +294,6 @@ describe('a tall note cited from a line with no room for a note line below it', 
   const base = { mode: 14, notice: EMPTY_NOTICE + EMPTY_NOTICE, listed: [-1, 0, 1] } as const;
   const cites = [52, 999] as const;
 
-  function reservesReproduce(source: ReturnType<typeof fixture>): boolean {
-    const layout = layoutSemanticDocument(source.document, 0, source.options);
-    const used = source.options.session.notePageBottomReserves ?? new Map<number, number>();
-    const references = collectNoteReferences(source.document);
-    const hits = buildPageRefHits(
-      references,
-      new Map(references.map((reference) => [reference.paragraphId, 0]))
-    );
-    const computed = computeFootnoteReserves(
-      { ...layout, pages: layout.pages.map(bodyOnlyPage) },
-      hits,
-      source.options.notes,
-      provisionalNoteMarks(hits, source.options.notes),
-      undefined,
-      used
-    );
-    return computed.stable && footnoteReservesEqual(computed.reserves, used);
-  }
-
   test('a note that fits the next page with the room moves there whole, with its line', () => {
     const source = fixture({ ...base, cites, bodyParagraphs: 80, firstNoteLines: 48 });
     const layout = layoutSemanticDocument(source.document, 0, source.options);
@@ -302,6 +315,99 @@ describe('a tall note cited from a line with no room for a note line below it', 
         reservesReproduce(fixture({ ...base, cites, bodyParagraphs: 80, firstNoteLines }))
       ).toBe(true);
     }
+  });
+});
+
+describe('a tall note that cannot keep the room on the page of its citation', () => {
+  const listed = [-1, 0, 1];
+
+  test('a note with no room for a line, with or without the notice room, opens the next page', () => {
+    // Body paragraph 53 leaves one line: the separator takes it in both builds.
+    const make = () =>
+      fixture({
+        mode: 14,
+        notice: EMPTY_NOTICE,
+        listed,
+        cites: [53, 999],
+        bodyParagraphs: 80,
+        firstNoteLines: 50,
+      });
+    const layout = layoutSemanticDocument(make().document, 0, make().options);
+    expect(bodyLines(layout.pages[0]!)).toBe(54);
+    expect(layout.pages[0]!.footnotes).toBeUndefined();
+    const opened = layout.pages[1]!.footnotes!;
+    expect(opened.notes[0]).toMatchObject({ noteId: 2 });
+    expect(opened.notes[0]!.continuation).toBeUndefined();
+    expect(opened.fallbackReason).toBeUndefined();
+    expect(roomBelowNotes(layout.pages[1]!)).toBeCloseTo(LINE, 6);
+    expect(reservesReproduce(make())).toBe(true);
+  });
+
+  test('a room that leaves no note line is given up on that page, and the area reports it', () => {
+    // Body paragraph 52 leaves two lines: the separator and one note line fit, the notice
+    // room of two lines does not. The note starts beside its citation without the room.
+    const make = () =>
+      fixture({
+        mode: 14,
+        notice: EMPTY_NOTICE + EMPTY_NOTICE,
+        listed,
+        cites: [52, 999],
+        bodyParagraphs: 80,
+        firstNoteLines: 50,
+      });
+    const layout = layoutSemanticDocument(make().document, 0, make().options);
+    const first = layout.pages[0]!;
+    expect(bodyLines(first)).toBe(52);
+    expect(first.footnotes?.notes.map((note) => note.box.height)).toEqual([LINE]);
+    expect(roomBelowNotes(first)).toBeCloseTo(0, 6);
+    expect(first.footnotes?.fallbackReason).toBe('note-continuation-notice-height-cap');
+    // The page that ends the note keeps the room again.
+    expect(roomBelowNotes(layout.pages[1]!)).toBeCloseTo(2 * LINE, 6);
+    expect(reservesReproduce(make())).toBe(true);
+  });
+});
+
+describe('the notice room with other footnote placements', () => {
+  const base = { mode: 14, notice: EMPTY_NOTICE, listed: [-1, 0, 1] } as const;
+
+  test('footnotes beneath the text stay under the text, and the body gives the room up', () => {
+    const short = fixture({ ...base, beneathText: true, bodyParagraphs: 10, cites: [2, 999] });
+    const page = layoutSemanticDocument(short.document, 0, short.options).pages[0]!;
+    expect(page.footnotes?.placement).toBe('beneathText');
+    expect(page.footnotes!.box.y).toBeCloseTo(page.contentBox.y + 10 * LINE, 6);
+    expect(page.footnotes!.box.height).toBe(3 * LINE);
+
+    const full = fixture({ ...base, beneathText: true });
+    const layout = layoutSemanticDocument(full.document, 0, full.options);
+    expect(bodyLines(layout.pages[0]!)).toBe(51);
+    expect(reservesReproduce(fixture({ ...base, beneathText: true }))).toBe(true);
+  });
+
+  test('a citation in a table row keeps the room below its note', () => {
+    const make = () => fixture({ ...base, citesFromTable: true, cites: [40, 58] });
+    const layout = layoutSemanticDocument(make().document, 0, make().options);
+    const first = layout.pages[0]!;
+    expect(first.fragments.some((block) => block.kind === 'table')).toBe(true);
+    expect(first.footnotes?.notes.map((note) => note.noteId)).toEqual([2]);
+    expect(roomBelowNotes(first)).toBeCloseTo(LINE, 6);
+    expect(reservesReproduce(make())).toBe(true);
+  });
+
+  test('a two-column page keeps the room once below its footnotes', () => {
+    const make = () =>
+      fixture({
+        ...base,
+        section: '<w:cols w:num="2" w:space="720"/>',
+        bodyParagraphs: 130,
+        cites: [2, 60],
+      });
+    const layout = layoutSemanticDocument(make().document, 0, make().options);
+    const first = layout.pages[0]!;
+    expect(first.footnotes?.notes.map((note) => note.noteId)).toEqual([2, 3]);
+    // Separator, two note lines, and the room.
+    expect(first.footnotes?.box.height).toBe(4 * LINE);
+    expect(roomBelowNotes(first)).toBeCloseTo(LINE, 6);
+    expect(reservesReproduce(make())).toBe(true);
   });
 });
 
@@ -477,6 +583,12 @@ describe('the special footnote list of settings.xml', () => {
     expect(listedSpecialFootnoteIds(settings(`<w:footnotePr>${long}</w:footnotePr>`))).toHaveLength(
       64
     );
+  });
+
+  test('counts a repeated id once, so repeats cannot push a later id past the bound', () => {
+    const repeats = Array.from({ length: 200 }, () => '<w:footnote w:id="-1"/>').join('');
+    const part = settings(`<w:footnotePr>${repeats}<w:footnote w:id="1"/></w:footnotePr>`);
+    expect(listedSpecialFootnoteIds(part)).toEqual([-1, 1]);
   });
 
   test('is part of the notes input fingerprint', () => {

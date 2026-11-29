@@ -97,6 +97,8 @@ export function keptNoticeRoomPt(
 export interface NoticeBuild<Built> {
   /** The area built with the notice; undefined without a notice in use. */
   readonly built?: Built;
+  /** The height of the notice in use; zero without one. */
+  readonly noticeHeight: number;
   /** `built` places a note, or leaves no note waiting. */
   readonly progressed: boolean;
   /** The notice is too tall to place, or `built` made no progress. */
@@ -108,7 +110,8 @@ export interface NoticeBuild<Built> {
  *
  * The notice must not turn a progressing continuation into an empty drain page. An area that
  * places no note while a note still waits made no progress, and the caller decides whether
- * the build without the notice does better. Each refusal adds its reason to `reasons`.
+ * the build without the notice does better. Each refusal adds its reason to `reasons`; a
+ * caller that reports a refusal later passes an array of its own.
  */
 export function buildWithContinuationNotice<
   Built extends {
@@ -126,13 +129,16 @@ export function buildWithContinuationNotice<
 ): NoticeBuild<Built> {
   const reasonCount = reasons.length;
   const notice = footnoteContinuationNotice(source, width, contentHeight, opts, cache, reasons);
-  if (!notice) return { progressed: false, refused: reasons.length > reasonCount };
+  if (!notice) {
+    return { noticeHeight: 0, progressed: false, refused: reasons.length > reasonCount };
+  }
   const built = build(notice);
+  const noticeHeight = notice.flowHeight;
   if ((built.area?.notes.length ?? 0) > 0 || built.nextCarry.size === 0) {
-    return { built, progressed: true, refused: false };
+    return { built, noticeHeight, progressed: true, refused: false };
   }
   reasons.push('note-continuation-notice-height-cap');
-  return { built, progressed: false, refused: true };
+  return { built, noticeHeight, progressed: false, refused: true };
 }
 
 /** Deferred notes without a fragment on this page do not acquire a notice here. */

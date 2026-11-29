@@ -92,7 +92,8 @@ export function createDocumentNotesInput(
   const body = options.view.part();
   if (collectNoteReferences(body).length === 0) return undefined;
 
-  // settings.xml contributes only the endnote position; numbering is per section.
+  // settings.xml contributes the endnote position and the special footnote list; numbering
+  // is per section.
   const settings = settingsPartOf(pkg);
   const endnoteAuthored = authoredDocumentEndnoteProperties(settings);
   const documentFootnoteProps = resolveFootnoteProperties();

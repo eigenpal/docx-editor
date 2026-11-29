@@ -197,8 +197,8 @@ export function authoredDocumentFootnoteProperties(
 }
 
 /**
- * Cap on the special footnote list read from settings.xml. A document has three special
- * footnote types; the cap bounds the scan of an attacker-controlled part.
+ * Cap on the distinct ids read from the special footnote list of settings.xml. A document
+ * has three special footnote types; the cap bounds what an attacker-controlled part gives.
  */
 const MAX_LISTED_SPECIAL_NOTES = 64;
 
@@ -220,7 +220,7 @@ export function listedSpecialFootnoteIds(
     if (ids.length >= MAX_LISTED_SPECIAL_NOTES) break;
     if (!isWml(child, 'footnote')) continue;
     const id = parseNoteId(attribute(child, 'id'));
-    if (id !== null) ids.push(id);
+    if (id !== null && !ids.includes(id)) ids.push(id);
   }
   return ids;
 }
