@@ -277,16 +277,13 @@ function positionFromChildIndex(
 export function positionFromDomPoint(
   node: Node,
   offset: number,
-  root: Element
+  root: Element,
+  fieldEdge?: 'start' | 'end'
 ): SemanticPosition | null {
   if (!root.contains(node)) return null;
 
   const nearestElement =
     node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
-
-  // Live-projected and computed fields are inert furniture: their painted cache has no
-  // independently editable model text. Literal FORMTEXT results are not marked this way.
-  if (nearestElement?.closest('[data-docx-field]')) return null;
 
   // Header/footer furniture is painted, not editable, unless this copy is the active scope.
   const headerFooter = nearestElement?.closest('[data-docx-hf]');
@@ -295,6 +292,18 @@ export function positionFromDomPoint(
   // While a header/footer is open, the body content box is inert — the user is editing
   // furniture, not the story.
   if (activeHeaderFooterRoot(root) && nearestElement?.closest('.docx-page-content')) return null;
+
+  // Live-projected and computed fields are inert furniture: their painted cache has no
+  // independently editable model text. Literal FORMTEXT results are not marked this way.
+  // A point inside one is refused unless the caller names the atom edge it stands for:
+  // the result is selectable as a whole (see `semanticSelectionFromDom`), never inside.
+  const fieldAtom = nearestElement?.closest('[data-docx-field]');
+  if (fieldAtom) {
+    const identity = fieldEdge ? identityOf(fieldAtom) : null;
+    if (!identity) return null;
+    const edge = fieldEdge === 'start' ? identity.start : identity.end;
+    return { paragraphId: identity.paragraphId, offset: edge };
+  }
 
   // A LIST MARKER is furniture with one honest answer. It carries no source range, so it
   // cannot be mapped through a child index — but it is painted at the paragraph's own start,
@@ -412,8 +421,17 @@ export function semanticSelectionFromDom(
   const { anchorNode, anchorOffset, focusNode, focusOffset } = domSelection;
   if (!anchorNode || !focusNode) return null;
 
-  const anchor = positionFromDomPoint(anchorNode, anchorOffset, root);
-  const head = positionFromDomPoint(focusNode, focusOffset, root);
+  // A field result is one selectable atom (ECMA-376 Part 1, 17.16). Paint lets the browser
+  // highlight it, so a native endpoint can land inside its text: a touch handle, a long
+  // press, or find-in-page. Each such end takes the atom edge AWAY from the other end, so a
+  // range that covers part of a result selects all of it, and the model never disagrees with
+  // the band the user sees. A caret inside one takes the nearer edge.
+  const order = domPointOrder(anchorNode, anchorOffset, focusNode, focusOffset);
+  const anchorEdge =
+    order < 0 ? 'start' : order > 0 ? 'end' : nearerFieldEdge(anchorNode, anchorOffset);
+  const headEdge = order < 0 ? 'end' : order > 0 ? 'start' : anchorEdge;
+  const anchor = positionFromDomPoint(anchorNode, anchorOffset, root, anchorEdge);
+  const head = positionFromDomPoint(focusNode, focusOffset, root, headEdge);
   // ONE resolvable end is still an answer. A drag that starts in the body and ends in the
   // header, or the reverse, has an end the model can address; collapsing to it costs the
   // user a range they could not have edited anyway, whereas returning nothing left the model
@@ -425,6 +443,54 @@ export function semanticSelectionFromDom(
   // Anchor and head are kept in the order the USER dragged them, not sorted: which end is
   // moving is what shift-arrow has to extend from.
   return { anchor, head };
+}
+
+/**
+ * Whether a native selection has an end inside a painted field result.
+ *
+ * `semanticSelectionFromDom` maps such an end to the atom's edge, so the band the browser shows
+ * is then narrower than the selection. The surface writes the mapped selection back.
+ */
+export function domSelectionEndsInFieldAtom(domSelection: Selection | null): boolean {
+  if (!domSelection || domSelection.rangeCount === 0) return false;
+  return [domSelection.anchorNode, domSelection.focusNode].some((node) => {
+    const element = node?.nodeType === Node.ELEMENT_NODE ? (node as Element) : node?.parentElement;
+    return !!element?.closest('[data-docx-field]');
+  });
+}
+
+/** -1 when the anchor point comes first in the document, 1 when the focus does, 0 when equal. */
+function domPointOrder(
+  anchorNode: Node,
+  anchorOffset: number,
+  focusNode: Node,
+  focusOffset: number
+): number {
+  if (anchorNode === focusNode) return Math.sign(anchorOffset - focusOffset);
+  const range = anchorNode.ownerDocument?.createRange();
+  if (!range) return 0;
+  try {
+    range.setStart(anchorNode, anchorOffset);
+    // `comparePoint` is 1 when the focus lies after the collapsed range at the anchor.
+    return -range.comparePoint(focusNode, focusOffset);
+  } catch {
+    return 0;
+  }
+}
+
+/** The edge of the field atom around a caret point that is nearer by painted characters. */
+function nearerFieldEdge(node: Node, offset: number): 'start' | 'end' {
+  const element = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+  const atom = element?.closest('[data-docx-field]');
+  const range = atom ? node.ownerDocument?.createRange() : undefined;
+  if (!atom || !range) return 'start';
+  try {
+    range.setStart(atom, 0);
+    range.setEnd(node, offset);
+    return range.toString().length * 2 < (atom.textContent?.length ?? 0) ? 'start' : 'end';
+  } catch {
+    return 'start';
+  }
 }
 
 /**
@@ -672,8 +738,13 @@ export function applySelectionToDom(
   const current = semanticSelectionFromDom(root, domSelection);
   // Already correct: re-setting it would collapse an in-progress drag and fight the user.
   // Same model offsets on a DIFFERENT sheet are not correct — a repeating header paints
-  // those offsets on every page, and leaving the native range on page 0 is the bug.
-  if (current && selectionsEqual(current, selection)) {
+  // those offsets on every page, and leaving the native range on page 0 is the bug. An end
+  // inside a field result maps to the atom's edge but shows less than the atom: not correct.
+  if (
+    current &&
+    selectionsEqual(current, selection) &&
+    !domSelectionEndsInFieldAtom(domSelection)
+  ) {
     const currentPage = pageIndexOfNode(domSelection.anchorNode, root);
     const focusElement =
       domSelection.focusNode?.nodeType === Node.ELEMENT_NODE

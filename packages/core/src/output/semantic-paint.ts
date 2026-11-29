@@ -965,7 +965,9 @@ function paintSpan(
     // ECMA-376 Part 1, 17.16, 17.16.18, and 17.16.19) is text the field inserts, and a note
     // reference (Part 1, 17.11.14, CT_FtnEdnRef) is a run character. A range over one selects it
     // and an edit removes it, so the native highlight covers it in every story, headers too.
-    // `contenteditable=false` keeps the caret out; the press handlers below own the pointer.
+    // Legacy check box and drop-down form fields (Part 1, 17.16.7 and 17.16.9) are atoms too.
+    // `contenteditable=false` keeps the caret out; the press handlers below own the pointer, and
+    // `semanticSelectionFromDom` maps a native endpoint inside an atom to the atom's edge.
     // Note citations stay pointer-interactive for navigation; PAGE fields stay inert.
     if (span.noteNav) {
       if (span.noteNav.direction === 'to-note') {

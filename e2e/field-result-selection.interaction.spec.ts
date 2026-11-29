@@ -99,3 +99,40 @@ test('a body range highlights its field results', async ({ page }) => {
 
   await expect.poll(() => nativeSelection(page)).toBe(LINE('Body'));
 });
+
+test('a footer range highlights its field results', async ({ page }) => {
+  await lineStart(page, 'Foot').dblclick();
+  await expect(page.locator('[data-docx-hf-active][data-docx-hf="footer"]')).toHaveCount(1);
+
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Shift+End');
+
+  await expect.poll(() => modelSelection(page)).toEqual({ anchor: 0, head: LINE_END });
+  await expect.poll(() => nativeSelection(page)).toBe(LINE('Foot'));
+});
+
+// A touch handle, a long press, or find-in-page can put the native selection inside a result,
+// because the result is selectable for its highlight. The model takes the whole atom, and the
+// band is written back to the whole atom, so the user sees what an edit would remove.
+test('a native range inside a header field result selects and shows the whole result', async ({
+  page,
+}) => {
+  await lineStart(page, 'Head').dblclick();
+  await expect(page.locator('[data-docx-hf-active]')).toHaveCount(1);
+
+  await page.evaluate(() => {
+    const atom = [...document.querySelectorAll('[data-docx-hf-active] [data-docx-field]')].find(
+      (element) => element.textContent === 'Plan'
+    );
+    const text = atom && document.createTreeWalker(atom, NodeFilter.SHOW_TEXT).nextNode();
+    if (!atom || !text) throw new Error('TITLE result is not painted');
+    // `selectstart` is the gesture a touch selection starts with; it arms adoption.
+    atom.dispatchEvent(new Event('selectstart', { bubbles: true }));
+    document.getSelection()!.setBaseAndExtent(text, 1, text, 3);
+  });
+
+  await expect
+    .poll(() => modelSelection(page))
+    .toEqual({ anchor: TITLE_OFFSET, head: TITLE_OFFSET + 1 });
+  await expect.poll(() => nativeSelection(page)).toBe('Plan');
+});

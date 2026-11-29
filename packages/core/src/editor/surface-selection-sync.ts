@@ -15,6 +15,7 @@
 import type { SemanticSelection, CaretGeometry } from '@docx-editor.dev/core/layout';
 import {
   applySelectionToDom,
+  domSelectionEndsInFieldAtom,
   domSelectionTouchesPages,
   pageIndexOfNode,
   selectionsEqual,
@@ -208,8 +209,12 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
     // on the already-current caret cannot authorize a later stale echo.
     userSelectionGesture = false;
     rememberSelectionPage(domSelection);
-    if (selectionsEqual(next, deps.selection())) return;
-    deps.setSelection(next);
+    // An end inside a field result maps to the atom's edge, so the band the browser shows
+    // covers less than the selection. Write the selection back, or an edit removes a field
+    // the user saw only part of. The written ends sit outside the atom, so this cannot loop.
+    const snapped = domSelectionEndsInFieldAtom(domSelection);
+    if (!selectionsEqual(next, deps.selection())) deps.setSelection(next);
+    if (snapped) mirrorToDom();
   };
 
   /**

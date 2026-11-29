@@ -3,18 +3,20 @@
 // A field result is text the field inserts into the document (ECMA-376 Part 1, 17.16): the
 // content of `w:fldSimple` (Part 1, 17.16.19, CT_SimpleField), or the runs between the
 // `w:fldChar` separate and end characters (Part 1, 17.16.18, CT_FldChar). A note reference
-// (`w:footnoteReference`, Part 1, 17.11.14, CT_FtnEdnRef) and a check box form field
-// (`w:checkBox`, Part 1, 17.16.7, CT_FFCheckBox) are characters of their runs too. Each is one
-// atom of the selection: a range over it selects it, and deleting the range removes it. Paint
-// keeps these atoms out of the caret (`contenteditable=false`), but it must not opt them out of
-// the browser's own highlight with `user-select: none`. That left a selected PAGE or NUMPAGES
-// result in a header unhighlighted, as if the selection skipped it.
+// (`w:footnoteReference`, Part 1, 17.11.14, CT_FtnEdnRef) and legacy check box and drop-down
+// form fields (Part 1, 17.16.7 and 17.16.9: CT_FFCheckBox, CT_FFDDList) are atoms of their runs
+// too. A range over one selects it, and deleting the range removes it. Paint keeps these atoms
+// out of the caret (`contenteditable=false`), but it must not opt them out of the browser's own
+// highlight with `user-select: none`. That left a selected PAGE or NUMPAGES result in a header
+// unhighlighted, as if the selection skipped it. happy-dom paints no band, so the style checks
+// are what catch that; the browser-level check is `e2e/field-result-selection.interaction.spec.ts`.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
+import { semanticSelectionFromDom } from '../dom-selection.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -43,6 +45,13 @@ const checkBox =
   '<w:checkBox><w:sizeAuto/><w:default w:val="0"/></w:checkBox></w:ffData></w:fldChar></w:r>' +
   '<w:r><w:instrText xml:space="preserve"> FORMCHECKBOX </w:instrText></w:r>' +
   '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+const dropDown =
+  '<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="Drop1"/><w:enabled/>' +
+  '<w:ddList><w:listEntry w:val="Alpha"/><w:listEntry w:val="Beta"/></w:ddList></w:ffData>' +
+  '</w:fldChar></w:r>' +
+  '<w:r><w:instrText xml:space="preserve"> FORMDROPDOWN </w:instrText></w:r>' +
+  '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Alpha</w:t></w:r>' +
+  '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
 
 function docx(): Uint8Array {
   const part = (name: string, root: string, content: string) =>
@@ -53,7 +62,7 @@ function docx(): Uint8Array {
     `<w:footnote w:id="1"><w:p>${text('Note text')}</w:p></w:footnote>`;
   const body =
     fieldLine('Body') +
-    `<w:p>${text('Cited')}${noteReference}${text(' box ')}${checkBox}${text(' done')}</w:p>` +
+    `<w:p>${text('Cited')}${noteReference}${text(' box ')}${checkBox}${text(' pick ')}${dropDown}${text(' done')}</w:p>` +
     '<w:sectPr><w:headerReference w:type="default" r:id="rId10"/>' +
     '<w:footerReference w:type="default" r:id="rId11"/></w:sectPr>';
   return zipSync({
@@ -107,7 +116,10 @@ function expectSelectableAtoms(atoms: readonly HTMLElement[]): void {
   }
 }
 
-/** The DOM selection the surface mirrored from the model covers every atom. */
+/**
+ * The DOM selection the surface mirrored from the model spans every atom. This checks the
+ * model-to-DOM range only; happy-dom reports containment whatever `user-select` says.
+ */
 function expectHighlighted(atoms: readonly HTMLElement[]): void {
   const selection = document.getSelection()!;
   expect(selection.isCollapsed).toBe(false);
@@ -139,20 +151,88 @@ describe('selection highlight over field results', () => {
     }
   });
 
-  test('body field results, a note reference, and a check box stay selectable', () => {
+  test('a native endpoint inside a header field result maps only while the header is open', () => {
+    const { container, surface } = mount();
+    try {
+      const resultText = () => {
+        const header = container.querySelector<HTMLElement>('[data-docx-hf="header"]')!;
+        const atom = atomsIn(header).find((candidate) => candidate.textContent === 'Plan')!;
+        return document.createTreeWalker(atom, NodeFilter.SHOW_TEXT).nextNode()!;
+      };
+      const selection = document.getSelection()!;
+      // A closed header is inert: a range inside its field result maps to nothing.
+      selection.setBaseAndExtent(resultText(), 1, resultText(), 3);
+      expect(semanticSelectionFromDom(container, selection)).toBeNull();
+
+      expect(surface.enterHeaderFooter({ rId: 'rId10' })).toBe(true);
+      const open = resultText();
+      const paragraphId =
+        open.parentElement!.closest<HTMLElement>('[data-paragraph-id]')!.dataset.paragraphId!;
+      selection.setBaseAndExtent(open, 1, open, 3);
+      // "Head Page " (10), three one-unit results, " of ", " and ", " then ": TITLE is 28-29.
+      expect(semanticSelectionFromDom(container, selection)).toEqual({
+        anchor: { paragraphId, offset: 28 },
+        head: { paragraphId, offset: 29 },
+      });
+    } finally {
+      document.getSelection()?.removeAllRanges();
+      surface.destroy();
+      container.remove();
+    }
+  });
+
+  test('a gesture range inside a field result is adopted and shown as the whole result', async () => {
+    const { container, surface } = mount();
+    try {
+      expect(surface.enterHeaderFooter({ rId: 'rId10' })).toBe(true);
+      const header = container.querySelector<HTMLElement>('[data-docx-hf-active]')!;
+      const atom = atomsIn(header).find((candidate) => candidate.textContent === 'Plan')!;
+      const inside = document.createTreeWalker(atom, NodeFilter.SHOW_TEXT).nextNode()!;
+      // A touch selection starts with `selectstart`, which arms adoption of the next change.
+      // The surface suppresses its own selection writes for a microtask; let that settle.
+      atom.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+      const selection = document.getSelection()!;
+      selection.setBaseAndExtent(inside, 1, inside, 3);
+      document.dispatchEvent(new Event('selectionchange'));
+
+      const { anchor, head } = surface.state().selection;
+      expect([anchor.offset, head.offset]).toEqual([28, 29]);
+      // The band is written back to the whole atom: its ends now sit outside the result.
+      expect(selection.toString()).toBe('Plan');
+      expect(atom.contains(selection.anchorNode)).toBe(false);
+      expect(atom.contains(selection.focusNode)).toBe(false);
+
+      // A second gesture inside the same result maps to the selection the model already has.
+      // Nothing changes in the model, but the band must still be written back.
+      atom.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+      selection.setBaseAndExtent(inside, 2, inside, 3);
+      document.dispatchEvent(new Event('selectionchange'));
+      expect(selection.toString()).toBe('Plan');
+    } finally {
+      document.getSelection()?.removeAllRanges();
+      surface.destroy();
+      container.remove();
+    }
+  });
+
+  test('body field results, a note reference, and form fields stay selectable', () => {
     const { container, surface } = mount();
     try {
       const pageContent = container.querySelector<HTMLElement>('.docx-page-content')!;
       const bodyAtoms = atomsIn(pageContent).filter((atom) => !atom.closest('[data-docx-hf]'));
       const noteReference = bodyAtoms.find((atom) => atom.hasAttribute('data-docx-note-ref'));
       const box = bodyAtoms.find((atom) => atom.hasAttribute('data-docx-form-checkbox'));
+      const pick = bodyAtoms.find((atom) => atom.dataset.fieldAtom === 'form' && atom !== box);
       expect(noteReference).toBeDefined();
       expect(box).toBeDefined();
+      expect(pick?.textContent).toContain('Alpha');
       expectSelectableAtoms(bodyAtoms);
       // Pointer behavior is unchanged: inert results ignore the pointer, while a note
       // reference and a check box keep it for navigation and toggling.
       for (const atom of bodyAtoms) {
-        const interactive = atom === noteReference || atom === box;
+        const interactive = atom === noteReference || atom === box || atom === pick;
         expect(atom.style.pointerEvents).toBe(interactive ? '' : 'none');
       }
 

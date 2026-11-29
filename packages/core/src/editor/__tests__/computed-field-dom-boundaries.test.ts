@@ -105,7 +105,7 @@ test('computed fields at either paragraph edge retain their source boundaries', 
   }
 });
 
-test('computed field caches remain inert despite their editable source boundaries', () => {
+test('computed field caches have no positions inside, and a native range selects them whole', () => {
   withPainted(field('A cache with many painted characters'), (fixture) => {
     const cache = fixture.root.querySelector<HTMLElement>('[data-docx-field]')!;
     const walker = document.createTreeWalker(cache, NodeFilter.SHOW_TEXT);
@@ -117,8 +117,45 @@ test('computed field caches remain inert despite their editable source boundarie
     const selection = document.getSelection()!;
     selection.removeAllRanges();
     selection.addRange(range);
-    expect(semanticSelectionFromDom(fixture.root, selection)).toBeNull();
+    // The browser highlights a field result, so a native range can cover its cache. It
+    // selects the atom, never a position inside it (ECMA-376 Part 1, 17.16).
+    const at = (offset: number) => ({ paragraphId: fixture.paragraphId, offset });
+    expect(semanticSelectionFromDom(fixture.root, selection)).toEqual({
+      anchor: at(0),
+      head: at(1),
+    });
     roundTrip(fixture, 0, 1);
+  });
+});
+
+// A touch handle, a long press, or find-in-page can put a native endpoint inside a field result,
+// because paint keeps the result selectable for the highlight. Each such end must take the atom
+// edge away from the other end, or the model would hold a different range than the band shows.
+test('a native endpoint inside a field result takes the atom edge that keeps the atom selected', () => {
+  withPainted(text('Lead') + field('Plan') + text('tail'), (fixture) => {
+    const spanText = (painted: string) =>
+      [...fixture.root.querySelectorAll<HTMLElement>('[data-start]')].find(
+        (span) => span.textContent === painted
+      )!.firstChild!;
+    // "Lead" is 0-4, the field "Plan" is the one model unit 4-5, and "tail" is 5-9.
+    const lead = spanText('Lead');
+    const cache = spanText('Plan');
+    const tail = spanText('tail');
+    expect(cache.parentElement?.closest('[data-docx-field]')).not.toBeNull();
+    const at = (offset: number) => ({ paragraphId: fixture.paragraphId, offset });
+    const selection = document.getSelection()!;
+    const read = (anchor: [Node, number], focus: [Node, number]) => {
+      selection.setBaseAndExtent(anchor[0], anchor[1], focus[0], focus[1]);
+      return semanticSelectionFromDom(fixture.root, selection);
+    };
+    expect(read([cache, 1], [cache, 3])).toEqual({ anchor: at(4), head: at(5) });
+    expect(read([cache, 3], [cache, 1])).toEqual({ anchor: at(5), head: at(4) });
+    expect(read([lead, 2], [cache, 2])).toEqual({ anchor: at(2), head: at(5) });
+    expect(read([cache, 2], [tail, 3])).toEqual({ anchor: at(4), head: at(8) });
+    expect(read([tail, 3], [cache, 2])).toEqual({ anchor: at(8), head: at(4) });
+    // A caret inside takes the nearer edge by painted characters.
+    expect(read([cache, 1], [cache, 1])).toEqual({ anchor: at(4), head: at(4) });
+    expect(read([cache, 3], [cache, 3])).toEqual({ anchor: at(5), head: at(5) });
   });
 });
 
