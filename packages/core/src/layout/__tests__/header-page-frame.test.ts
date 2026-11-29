@@ -18,6 +18,7 @@ import { createLayoutSession } from '../layout-session.ts';
 import { layoutSemanticDocument, type PageFurniture } from '../semantic-layout.ts';
 import { buildStyleCascadeTable } from '../style-cascade.ts';
 import { hitTestFragments } from '../semantic-hit-test.ts';
+import { caretAt } from '../semantic-interaction.ts';
 import { layoutContext, squareAnchorAtLeft } from './anchored-drawing-test-fixtures.ts';
 import type {
   BlockFragmentRecord,
@@ -164,6 +165,37 @@ describe('a PAGE frame that opens a header', () => {
     }
   });
 
+  test('a page number in any form, or beside text and other page fields, leaves the story flow', () => {
+    const field = (instruction: string, cached: string) =>
+      pageField.replace('PAGE  ', instruction).replace('<w:t>1</w:t>', `<w:t>${cached}</w:t>`);
+    const words = (value: string) => `<w:r><w:t xml:space="preserve">${value}</w:t></w:r>`;
+    const alone = paragraphs(lay(anchor + heading).fragments);
+    // The cached result of each field is what a section with that number format stores.
+    const contents: [string, string][] = [
+      [field('PAGE', 'iv'), 'iv'],
+      [field('PAGE', 'D'), 'D'],
+      [field('PAGE', '- 4 -'), '- 4 -'],
+      [field('PAGE \\* roman', 'iv'), 'iv'],
+      [field('NUMPAGES', '9'), '9'],
+      [words('Page ') + field('PAGE', '4') + words(' of ') + field('NUMPAGES', '9'), 'Page 4 of 9'],
+      [field('PAGE', '4') + words(' / ') + field('SECTIONPAGES', '9'), '4 / 9'],
+      ['<w:fldSimple w:instr=" PAGE "><w:r><w:t>iv</w:t></w:r></w:fldSimple>', 'iv'],
+    ];
+    for (const [content, shown] of contents) {
+      const story = lay(framed(frameProperties('right'), content) + anchor + heading);
+      const [frame, running, next] = paragraphs(story.fragments);
+      expect(textOf(frame!)).toBe(shown);
+      // The frame is as wide as its line and ends on the right margin.
+      expect(ink(frame!).right).toBeCloseTo(WIDTH, 9);
+      expect(frame!.box.width).toBeCloseTo(shown.length * CHAR, 9);
+      expect(frame!.box.y).toBeCloseTo(0.05, 6);
+      // The story lays out as it does without the frame.
+      expect(geometry(running!)).toEqual(geometry(alone[0]!));
+      expect(geometry(next!)).toEqual(geometry(alone[1]!));
+      expect(story.flowHeight).toBe(2 * LINE);
+    }
+  });
+
   test('an empty frame does not add a line before the anchor', () => {
     const part = headerPart(framed(frameProperties('right'), '') + anchor + heading);
     const xml = serializeOoxmlPart(part);
@@ -259,6 +291,34 @@ describe('a PAGE frame that opens a header', () => {
     expect(pictureGeometry(empty)).toEqual(pictureGeometry(plain));
     // Visible frames still refuse this interaction rather than guessing at wrapping.
     expect(story(framed(frameProperties('right'))).flowHeight).toBeGreaterThan(plain.flowHeight);
+  });
+
+  test('a number in letters keeps room for a longer one beside the running head', () => {
+    const roman = framed(
+      frameProperties('right'),
+      pageField.replace('<w:t>1</w:t>', '<w:t>i</w:t>')
+    );
+    const head = (characters: number) =>
+      `<w:p><w:r><w:t>${'x'.repeat(characters)}</w:t></w:r></w:p>`;
+    // The line holds 73 characters. A head of 71 ends two characters short of the margin:
+    // clear of `i`, but `viii` on page 8 would paint over it, so the frame keeps its line.
+    const near = lay(roman + head(71));
+    expect(near.fragments[1]!.box.y).toBeGreaterThan(0);
+    // A head that ends well clear of the margin shares its band with the number on every page.
+    const clear = lay(roman + head(60));
+    expect(clear.fragments[1]!.box.y).toBe(0);
+    for (const pageNumber of [1, 8, 18, 38, 88]) {
+      const projected = clear.withPageContext({
+        pageNumber,
+        pageCount: 200,
+        sectionPageCount: 200,
+        format: 'lowerRoman',
+      });
+      const [frame, running] = paragraphs(projected.fragments);
+      expect(ink(frame!).right).toBeCloseTo(WIDTH, 9);
+      expect(ink(frame!).left).toBeGreaterThan(ink(running!).right);
+      expect(projected.flowHeight).toBe(clear.flowHeight);
+    }
   });
 
   test('an empty cached result still opens the header with the anchor', () => {
@@ -526,6 +586,63 @@ describe('placement on document pages', () => {
     ]);
   });
 
+  test('a roman page number is centered on every page, and a retained session agrees', () => {
+    const roman = framed(
+      frameProperties('center'),
+      pageField.replace('<w:t>1</w:t>', '<w:t>i</w:t>')
+    );
+    const header = furniture(roman + '<w:p/>');
+    const bodyXml = (breaks: number) =>
+      text('one') +
+      pageBreak.repeat(breaks) +
+      text('end') +
+      sectPr('<w:pgNumType w:fmt="lowerRoman"/>');
+    const centers = (layout: SemanticLayout) =>
+      layout.pages.map((page) => {
+        const [frame, opening] = paragraphs(page.header!.fragments);
+        const { left, right } = ink(frame!);
+        return {
+          text: textOf(frame!),
+          center: (left + right) / 2,
+          width: right - left,
+          anchorY: opening!.box.y,
+          headerHeight: page.header!.box.height,
+          bodyTop: page.contentBox.y - page.box.y,
+        };
+      });
+    const full = layoutSemanticDocument(documentPart(bodyXml(7)), 1, {
+      measurer,
+      sectionFurniture: [header],
+    });
+    const shown = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii'];
+    const placed = centers(full);
+    expect(placed.map((frame) => frame.text)).toEqual(shown);
+    for (const frame of placed) {
+      // The frame is as wide as its number, so each page centers a different width.
+      expect(frame.width).toBeCloseTo(frame.text.length * CHAR, 9);
+      expect(frame.center).toBeCloseTo(WIDTH / 2, 9);
+      // The frame takes no line: the paragraph after it opens a one-line header.
+      expect(frame.anchorY).toBe(0);
+      expect(frame.headerHeight).toBe(LINE);
+      expect(frame.bodyTop).toBe(placed[0]!.bodyTop);
+    }
+    // The same document reached by an edit in a retained session lays out the same.
+    const session = createLayoutSession();
+    const options = { measurer, session, sectionFurniture: [header] };
+    layoutSemanticDocument(documentPart(bodyXml(2)), 1, options);
+    const edited = layoutSemanticDocument(documentPart(bodyXml(7)), 2, options);
+    expect(centers(edited)).toEqual(centers(full));
+    // The frame and the paragraph after it both take a caret on the page asked for. The page
+    // number is one position wide, whatever it shows, and the caret after it is at its end.
+    const [frame, opening] = paragraphs(full.pages[7]!.header!.fragments);
+    const onPage8 = { preferredPageIndex: 7 };
+    const afterNumber = caretAt(full, { paragraphId: frame!.paragraphId, offset: 1 }, onPage8);
+    const inOpening = caretAt(full, { paragraphId: opening!.paragraphId, offset: 0 }, onPage8);
+    expect(afterNumber?.pageIndex).toBe(7);
+    expect(inOpening?.pageIndex).toBe(7);
+    expect(afterNumber!.x - inOpening!.x).toBeCloseTo(ink(frame!).right, 6);
+  });
+
   test('even and default variants each place their own frame', () => {
     const even = framed(frameProperties('outside')) + anchor;
     const layout = layoutSemanticDocument(
@@ -584,7 +701,18 @@ describe('structures that keep the ordinary flow', () => {
     ['a negative offset', body.replace('w:y="1"', 'w:y="-20"')],
     ['an offset below the anchor line', body.replace('w:y="1"', 'w:y="400"')],
     ['a foreign attribute', body.replace('<w:framePr ', `<w:framePr xmlns:x="urn:x" x:y="1" `)],
+    // A side that follows the sheet parity is placed by this lane only, and this lane takes
+    // one PAGE field or plain text.
     ['NUMPAGES', body.replace('PAGE  ', 'NUMPAGES')],
+    [
+      'text beside the page number',
+      framed(frameProperties(), '<w:r><w:t xml:space="preserve">Page </w:t></w:r>' + pageField) +
+        anchor +
+        heading,
+    ],
+    ['a field that is not a page field', body.replace('PAGE  ', 'AUTHOR')],
+    ['a field inside a field result', body.replace('<w:r><w:t>1</w:t></w:r>', pageField)],
+    ['a field without an end', body.replace('<w:r><w:fldChar w:fldCharType="end"/></w:r>', '')],
     ['a tab in the frame', body.replace('<w:t>1</w:t>', '<w:tab/><w:t>1</w:t>')],
     ['a line break in the frame', framed(frameProperties(), '<w:r><w:t>A</w:t><w:br/></w:r>')],
     ['frame indentation', body.replace('<w:pStyle w:val="Header"/>', '<w:ind w:left="200"/>')],

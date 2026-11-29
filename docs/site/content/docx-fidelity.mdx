@@ -228,7 +228,7 @@ Compact equation replacement is disabled when it cannot keep the source. The equ
 - All `ST_Wrap` values use a rectangular contour. `none`, `notBeside`, and vertical `inline` move text below the frame.
 - Single-line left-to-right dropped caps are supported. Multiline and right-to-left dropped caps keep ordinary flow.
 - Support covers single-column sections only. Frames with unsupported drawings, notes, or revisions keep ordinary flow.
-- Header frames support page-anchored numeric positions. Headers with fields or revisions, and frames with exact heights or negative positions, keep ordinary flow.
+- Header frames support page-anchored numeric positions. A self-sized header or footer frame with page fields takes its `w:xAlign` position in every number format. Headers with other fields or revisions, and frames with exact heights or negative positions, keep ordinary flow.
 - You cannot create, move, or resize frames. Save keeps every frame property.
 
 ### Table layout

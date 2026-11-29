@@ -8,9 +8,11 @@
 // margin, also after a numbering restart.
 //
 // The lane is bounded. It accepts one frame, first in the part, followed by an ordinary
-// paragraph. The frame is empty or holds one PAGE field or plain text. Anything else keeps the ordinary
-// flow, and so does a band where the frame meets the anchor's text, a table, a drawing or a
-// paragraph border or shading.
+// paragraph. The frame is empty or holds one PAGE field or plain text. The number may have
+// any form: `7`, `vii`, `G` or `- 7 -` (`w:pgNumType/@w:fmt`, CT_PageNumber, 17.6.12). Anything
+// else leaves this lane, and so does a band where the frame meets the anchor's text, a table,
+// a drawing or a paragraph border or shading. The story frame lane then takes a frame it can
+// place, such as text beside several page fields; the others keep the ordinary flow.
 
 import { readTwipsMeasure } from '@docx-editor.dev/core/store';
 import {
@@ -19,6 +21,7 @@ import {
   type OoxmlNode,
   type OoxmlPart,
 } from '../store/package/ooxml-tree.ts';
+import { letterNumberGrowth } from './frame-page-field-growth.ts';
 import { readLegacyPageField } from './legacy-footer-page-field.ts';
 import { translateParagraphFragment } from './paragraph-frame.ts';
 import type {
@@ -296,7 +299,16 @@ export function placeHeaderPageFrame<T extends { blocks: BlockFragmentRecord[]; 
     const sides: readonly Side[] = frame.parity
       ? ['left', 'right']
       : [sideOf(frame.align, sheetNumber)];
-    if (sides.some((side) => meetsFrame(rest.blocks, boxAt(side), anchor.paragraphId))) return null;
+    // The answer holds for every page, and a number in letters is soon longer than the one
+    // tested here. The band is tested with room for it, away from the frame's margin.
+    const growth = letterNumberGrowth(frameLine);
+    const reachAt = (side: Side): LayoutBox => {
+      const at = boxAt(side);
+      const shift = side === 'right' ? growth : side === 'center' ? growth / 2 : 0;
+      return { ...at, x: at.x - shift, width: at.width + growth };
+    };
+    if (sides.some((side) => meetsFrame(rest.blocks, reachAt(side), anchor.paragraphId)))
+      return null;
   }
   const moved = translateParagraphFragment(fragment, box.x - ink.left, box.y - fragment.box.y);
   const line = moved.lines[0]!;

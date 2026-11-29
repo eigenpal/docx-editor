@@ -1,6 +1,10 @@
 // Block-level measures the hit test ranks candidate blocks by.
 import { paragraphContentBounds } from './paragraph-content-bounds.ts';
-import type { BlockFragmentRecord, LayoutBox } from './semantic-records.ts';
+import type {
+  BlockFragmentRecord,
+  LayoutBox,
+  ParagraphFragmentRecord,
+} from './semantic-records.ts';
 
 /** A page-relative point, in points. */
 interface PointPt {
@@ -46,9 +50,39 @@ export function blockDistance(
 }
 
 /**
- * Out-of-flow paragraphs are text frames, which carry their placement, or collapsed marks: an
- * empty section mark, or the empty line before a leading page break on a full page.
+ * Out-of-flow paragraphs are text frames or collapsed marks: an empty section mark, or the
+ * empty line before a leading page break on a full page. A body frame carries its placement.
+ * A frame in a header or footer story does not, but it paints its line, and a mark paints
+ * nothing. So a paragraph that shows text or a drawing is never a mark, and a press on a page
+ * number in a footer frame reaches that number.
  */
 export function isCollapsedSectionMark(block: BlockFragmentRecord): boolean {
-  return block.kind === 'paragraph' && block.outOfFlow === true && !block.positionedFrame;
+  return (
+    block.kind === 'paragraph' &&
+    block.outOfFlow === true &&
+    !block.positionedFrame &&
+    block.lines.every(
+      (line) => !line.drawings?.length && line.spans.every((span) => span.text.trim() === '')
+    )
+  );
+}
+
+/** Whether the paragraph paints text, a marker or a drawing at the point. */
+export function paintsAt(block: ParagraphFragmentRecord, point: PointPt): boolean {
+  const inside = (box: LayoutBox) =>
+    point.x >= box.x &&
+    point.x < box.x + box.width &&
+    point.y >= box.y &&
+    point.y < box.y + box.height;
+  if (block.marker && inside(block.marker.box)) return true;
+  return block.lines.some(
+    (line) =>
+      point.y >= line.box.y &&
+      point.y < line.box.y + line.box.height &&
+      (line.spans.some(
+        (span) =>
+          span.text.trim() !== '' && point.x >= span.box.x && point.x < span.box.x + span.box.width
+      ) ||
+        (line.drawings ?? []).some((drawing) => inside(drawing.paintBounds)))
+  );
 }
