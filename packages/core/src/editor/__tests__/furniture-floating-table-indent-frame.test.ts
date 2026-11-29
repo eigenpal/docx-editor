@@ -1,5 +1,5 @@
-// A floating table (`w:tblpPr`, CT_TblPPr, ECMA-376 Part 1, 17.4.57) in a header that states a
-// table indent (`w:tblInd`, CT_TblWidth, 17.4.50) and reaches into the body area.
+// A floating table (`w:tblpPr`, CT_TblPPr, ECMA-376 Part 1, 17.4.57) in a header or a footer
+// that states a table indent (`w:tblInd`, CT_TblWidth, 17.4.50) and reaches into the body area.
 //
 // Before compatibility mode 15 the indent is part of the table's positioning frame
 // (`layout/table-float-frame.ts`): a left-aligned table starts the indent later, and body text
@@ -36,30 +36,33 @@ function headerTable(xSpec: 'left' | 'right', indent: number): string {
 
 const BODY = Array.from({ length: 200 }, (_, index) => `word${index % 10}`).join(' ');
 
-function docx(header: string, mode: number): Uint8Array {
+type Part = 'header' | 'footer';
+
+function docx(story: string, mode: number, part: Part = 'header'): Uint8Array {
+  const tag = part === 'header' ? 'hdr' : 'ftr';
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
         `<Override PartName="/word/document.xml" ContentType="${ML}.document.main+xml"/>` +
         `<Override PartName="/word/settings.xml" ContentType="${ML}.settings+xml"/>` +
-        `<Override PartName="/word/header1.xml" ContentType="${ML}.header+xml"/></Types>`
+        `<Override PartName="/word/${part}1.xml" ContentType="${ML}.${part}+xml"/></Types>`
     ),
     '_rels/.rels': strToU8(
       `<Relationships xmlns="${PKG}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
     ),
     'word/_rels/document.xml.rels': strToU8(
       `<Relationships xmlns="${PKG}"><Relationship Id="rS" Type="${R}/settings" Target="settings.xml"/>` +
-        `<Relationship Id="rH" Type="${R}/header" Target="header1.xml"/></Relationships>`
+        `<Relationship Id="rH" Type="${R}/${part}" Target="${part}1.xml"/></Relationships>`
     ),
     'word/settings.xml': strToU8(
       `<w:settings xmlns:w="${W}"><w:compat><w:compatSetting w:name="compatibilityMode" ` +
         `w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/></w:compat></w:settings>`
     ),
-    'word/header1.xml': strToU8(`<w:hdr xmlns:w="${W}" xmlns:r="${R}">${header}</w:hdr>`),
+    [`word/${part}1.xml`]: strToU8(`<w:${tag} xmlns:w="${W}" xmlns:r="${R}">${story}</w:${tag}>`),
     'word/document.xml': strToU8(
       `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>` +
         `<w:p><w:r><w:t xml:space="preserve">${BODY}</w:t></w:r></w:p>` +
-        '<w:sectPr><w:headerReference w:type="default" r:id="rH"/>' +
+        `<w:sectPr><w:${part}Reference w:type="default" r:id="rH"/>` +
         '<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" ' +
         'w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>'
     ),
@@ -67,16 +70,16 @@ function docx(header: string, mode: number): Uint8Array {
 }
 
 /** The header table's left edge on the sheet, and the text extent of the body lines beside it. */
-function measure(xSpec: 'left' | 'right', indent: number, mode: number) {
+function measure(xSpec: 'left' | 'right', indent: number, mode: number, part: Part = 'header') {
   const container = document.createElement('div');
   document.body.append(container);
-  const opened = mountPaginatedSurface(container, docx(headerTable(xSpec, indent), mode), {
+  const opened = mountPaginatedSurface(container, docx(headerTable(xSpec, indent), mode, part), {
     scale: 1,
   });
   if (!opened.ok) throw new Error(opened.reason);
   try {
     const page: PageRecord = opened.surface.layout().pages[0]!;
-    const header = page.header!;
+    const header = page[part]!;
     const table = header.fragments.find((fragment) => fragment.kind === 'table')!;
     const tableLeft = header.box.x + table.box.x - page.box.x;
     const beside = page.fragments
@@ -102,7 +105,7 @@ function measure(xSpec: 'left' | 'right', indent: number, mode: number) {
   }
 }
 
-describe('a floating header table with a table indent before compatibility mode 15', () => {
+describe('a floating header or footer table with a table indent before compatibility mode 15', () => {
   test('a left-aligned table and the body text on its right move by the indent', () => {
     const plain = measure('left', 0, 14);
     const indented = measure('left', 400, 14);
@@ -118,6 +121,16 @@ describe('a floating header table with a table indent before compatibility mode 
     expect(plain.textRight).toBeLessThanOrEqual(plain.tableLeft - 9 + 0.01);
     expect(plain.textRight).toBeGreaterThan(plain.tableLeft - 29);
     expect(indented.textRight).toBeLessThanOrEqual(plain.tableLeft - 29 + 0.01);
+  });
+
+  test('a footer table frames the body text the same way', () => {
+    const plain = measure('left', 0, 14, 'footer');
+    const indented = measure('left', 400, 14, 'footer');
+    expect(indented.tableLeft).toBeCloseTo(plain.tableLeft + 20, 2);
+    expect(indented.textLeft).toBeCloseTo(plain.textLeft + 20, 2);
+    const right = measure('right', 400, 14, 'footer');
+    expect(right.tableLeft).toBeCloseTo(measure('right', 0, 14, 'footer').tableLeft, 2);
+    expect(right.textRight).toBeLessThanOrEqual(right.tableLeft - 29 + 0.01);
   });
 
   test('control: mode 15 keeps the table and the body text where they are', () => {

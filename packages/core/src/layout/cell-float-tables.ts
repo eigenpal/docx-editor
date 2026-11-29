@@ -281,12 +281,12 @@ export function createCellFloats(
       );
     const probe = layAt(top, undefined, probeDeps);
     const probeFragment = probe?.fragment;
-    // Text wraps around the frame: the left distance takes the frame indent.
-    const float = withFrameIndent(
-      authored,
-      nestedTableStructure(table, Math.max(1, tableRight - tableLeft), depth, flowDeps)
-        ?.floatFrameIndentPt ?? 0
-    );
+    // Text wraps around the frame: the left distance takes the frame indent. Only a mode
+    // with the frame rule reads the structure for it.
+    const framed = hasCompatibilityRule(deps.compatibilityMode, 'floatingTableIndentFrame')
+      ? nestedTableStructure(table, Math.max(1, tableRight - tableLeft), depth, flowDeps)
+      : null;
+    const float = withFrameIndent(authored, framed?.floatFrameIndentPt ?? 0);
     // The band cannot hold what is left of a continued float: it splits in flow again.
     if (!probeFragment || probe.remainder)
       return layAt(

@@ -22,10 +22,10 @@ const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 
 const WORDS = Array.from({ length: 80 }, (_, index) => `word${index % 10}`).join(' ');
-/** A 100pt table at the right margin, 9pt from text, with the given indent in twips. */
-const body = (indent: number) =>
+/** A 100pt table at a margin, 9pt from text, with the given indent in twips. */
+const body = (indent: number, xSpec: 'left' | 'right' = 'right') =>
   '<w:tbl><w:tblPr><w:tblpPr w:leftFromText="180" w:rightFromText="180" w:vertAnchor="text" ' +
-  'w:horzAnchor="margin" w:tblpXSpec="right" w:tblpY="1"/><w:tblW w:w="2000" w:type="dxa"/>' +
+  `w:horzAnchor="margin" w:tblpXSpec="${xSpec}" w:tblpY="1"/><w:tblW w:w="2000" w:type="dxa"/>` +
   `<w:tblInd w:w="${indent}" w:type="dxa"/><w:tblLayout w:type="fixed"/>` +
   '<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>' +
   '</w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>' +
@@ -81,7 +81,7 @@ const placed = (editor: DocxEditorInstance) =>
 /** The paragraph ids in document order: the cell paragraph, then the wrapped paragraph. */
 const ids = (editor: DocxEditorInstance) => editor.surface!.session.paragraphIds();
 
-/** Where the visible text of the first line of the wrapped paragraph ends, in page points. */
+/** Where the visible text of the first line of the wrapped paragraph ends, from the text edge. */
 function firstWrappedLineEnd(editor: DocxEditorInstance): number {
   const layout = editor.surface!.layout();
   const line = linesOf(layout).find((candidate) => candidate.spans[0]?.text.startsWith('word0'))!;
@@ -92,6 +92,15 @@ function firstWrappedLineEnd(editor: DocxEditorInstance): number {
   })!;
   expect(caret.lineId).toBe(line.id);
   return caret.x;
+}
+
+/** The caret at an offset of the cell paragraph (0) or the wrapped paragraph (1). */
+function caretOf(editor: DocxEditorInstance, paragraph: number, offset: number) {
+  const caret = caretAt(editor.surface!.layout(), {
+    paragraphId: ids(editor)[paragraph]!,
+    offset,
+  })!;
+  return { x: caret.x, y: caret.y, lineId: caret.lineId };
 }
 
 function typeAt(editor: DocxEditorInstance, paragraph: number, offset: number, text: string) {
@@ -106,32 +115,70 @@ describe('a floating table with a table indent in a live session', () => {
     const plain = firstWrappedLineEnd(mount(docx(body(0))));
     const indented = firstWrappedLineEnd(mount(docx(body(400))));
     // The band starts 9pt before the 100pt table, and 20pt sooner with the indent.
-    expect(plain).toBeLessThanOrEqual(72 + 359 + 0.001);
-    expect(indented).toBeLessThanOrEqual(72 + 339 + 0.001);
-    expect(plain - indented).toBeGreaterThan(0);
+    expect(plain).toBeLessThanOrEqual(359 + 0.001);
+    expect(plain).toBeGreaterThan(339);
+    expect(indented).toBeLessThanOrEqual(339 + 0.001);
   });
 
-  for (const [name, paragraph, offset] of [
-    ['beside the table', 1, 6],
-    ['inside the table', 0, 2],
-  ] as const) {
-    test(`typing ${name} equals the same bytes opened again, and undo restores it`, async () => {
-      const editor = mount(docx(body(400)));
-      const original = placed(editor);
-      typeAt(editor, paragraph, offset, 'xy ');
-      const incremental = placed(editor);
-      expect(incremental).not.toEqual(original);
-      const reopened = mount(new Uint8Array(await editor.save()));
-      expect(incremental).toEqual(placed(reopened));
-      expect(firstWrappedLineEnd(editor)).toBeLessThanOrEqual(72 + 339 + 0.001);
-      // The caret after the typed text sits on its line.
-      const caret = caretAt(editor.surface!.layout(), {
-        paragraphId: ids(editor)[paragraph]!,
-        offset: offset + 3,
-      })!;
-      expect(Number.isFinite(caret.x)).toBe(true);
-      editor.surface!.undo();
-      expect(placed(editor)).toEqual(original);
+  for (const xSpec of ['right', 'left'] as const)
+    for (const [name, paragraph, offset] of [
+      ['beside the table', 1, 6],
+      ['inside the table', 0, 2],
+    ] as const) {
+      test(`typing ${name} at the ${xSpec} margin equals the same bytes opened again, and undo restores it`, async () => {
+        const editor = mount(docx(body(400, xSpec)));
+        const original = placed(editor);
+        const before = caretOf(editor, paragraph, offset);
+        typeAt(editor, paragraph, offset, 'xy ');
+        const incremental = placed(editor);
+        expect(incremental).not.toEqual(original);
+        const reopened = mount(new Uint8Array(await editor.save()));
+        expect(incremental).toEqual(placed(reopened));
+        // The caret after the typed text sits on the same line, after where it was typed, and
+        // where the reopened document puts it.
+        const caret = caretOf(editor, paragraph, offset + 3);
+        expect(caret.y).toBe(before.y);
+        expect(caret.x).toBeGreaterThan(before.x);
+        expect([caret.x, caret.y]).toEqual(
+          (({ x, y }) => [x, y])(caretOf(reopened, paragraph, offset + 3))
+        );
+        editor.surface!.undo();
+        expect(placed(editor)).toEqual(original);
+        expect(caretOf(editor, paragraph, offset)).toEqual(before);
+      });
+    }
+
+  test('the caret in a left-aligned table, and in the text beside it, moves by the indent', () => {
+    const plain = mount(docx(body(0, 'left')));
+    const indented = mount(docx(body(400, 'left')));
+    for (const paragraph of [0, 1]) {
+      const from = caretOf(plain, paragraph, 2);
+      const to = caretOf(indented, paragraph, 2);
+      expect(to.x).toBeCloseTo(from.x + 20, 6);
+      expect(to.y).toBe(from.y);
+    }
+  });
+
+  test('text that a negative indent lets into the table keeps one caret per position', async () => {
+    // The frame is as narrow as it can be, so the wrapped line ends inside the 100pt grid.
+    const editor = mount(docx(body(-2000)));
+    const end = firstWrappedLineEnd(editor);
+    // The table starts 368pt after the text edge.
+    expect(end).toBeGreaterThan(368);
+    const layout = editor.surface!.layout();
+    const line = linesOf(layout).find((candidate) => candidate.spans[0]?.text.startsWith('word0'))!;
+    const last = line.spans.filter((span) => span.text.trim() !== '').at(-1)!;
+    // Each position of the last word, which lies under the table, has its own caret on the line.
+    const xs = Array.from({ length: last.text.trimEnd().length + 1 }, (_, index) => {
+      const caret = caretOf(editor, 1, last.range.start + index);
+      expect(caret.lineId).toBe(line.id);
+      return caret.x;
     });
-  }
+    expect(xs).toEqual([...xs].sort((a, b) => a - b));
+    expect(new Set(xs).size).toBe(xs.length);
+    // Typing there stays incremental-safe.
+    typeAt(editor, 1, last.range.start, 'xy');
+    const reopened = mount(new Uint8Array(await editor.save()));
+    expect(placed(editor)).toEqual(placed(reopened));
+  });
 });

@@ -17,10 +17,13 @@
 // right-to-left table (`w:bidiVisual`, 17.4.1) in every mode, the indent of a floating table
 // does nothing.
 //
-// A floating table in a table cell keeps a positive indent only: the reader of the stated
-// indent drops a negative one there (`readIndentPt` in `semantic-table.ts`), because a
-// nested table never starts before its cell's content edge. A table in a text box is a
-// top-level table of that story, so its indent keeps its sign.
+// In a table cell only a positive indent widens the frame. A negative indent does nothing
+// there, for a floating table as for a table in flow: a nested table never starts before the
+// place a zero indent gives it (`readIndentPt` in `semantic-table.ts` reads it so). A table in
+// a text box is a top-level table of that story, so its indent keeps its sign.
+//
+// Two floating tables in a row with the same `w:tblpPr` stack as one group. Each table here
+// takes its own indent; the indents of such a group are not resolved together.
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import type { TableFloatPosition } from './table-float-properties.ts';
 

@@ -4421,6 +4421,7 @@ export interface SemanticTableStructure {
     readonly columnWidthsPt: readonly number[];
     readonly defaultMargins: CellMarginsPt;
     readonly float?: TableFloatPosition;
+    // @internal
     readonly floatFrameIndentPt?: number;
     readonly indentPt: number;
     readonly layoutFixed: boolean;

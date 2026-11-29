@@ -208,6 +208,8 @@ describe('the table indent of a floating table before compatibility mode 15', ()
     expect(placed({ position: LEFT, ...margins }, 14).left).toBeCloseTo(86.6, 6);
     expect(placed({ position: OFFSET, ...margins }, 14).left).toBeCloseTo(186.6, 6);
     expect(placed({ position: RIGHT, ...margins }, 14).left).toBeCloseTo(445.4, 6);
+    // A frame that reaches the text column's leading edge keeps the table's outer edge.
+    expect(placed({ position: RIGHT, indent: 7400, cellMargin: 108 }, 14).left).toBe(440);
     expect(placed({ position: LEFT, ...margins }, 15).left).toBe(72);
     expect(placed({ position: RIGHT, ...margins }, 15).left).toBe(440);
   });

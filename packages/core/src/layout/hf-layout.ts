@@ -278,7 +278,7 @@ export function layoutHeaderFooterStory(
   // did not, so the paragraph a tracked mark merges away kept its own line, and a paragraph a
   // revision removed entirely kept a blank one. The cache is namespaced by mode below.
   const blocks = storyBlocks(part, displayMode, revisionAuthorFilter);
-  const tableReads = { ...inputs, contentWidth, styleCascade, displayMode };
+  const tableReads = { contentWidth, styleCascade, displayMode, inputs };
   const floatingSplit = splitFloatingStoryTables(blocks, tableReads);
   // The story's own list-item map, resolved once per layout of this occurrence.
   //

@@ -34,6 +34,7 @@ export function positionedTableOriginX(
     return origin;
   // A right alignment moves by the table's own right cell margin, not a cell's `w:tcMar`.
   if (float.xSpec === 'right' || float.xSpec === 'outside') {
+    // The band is the frame's: the left distance holds the frame indent.
     if (origin - (float.distances?.left ?? 0) <= frames.text.left) return origin;
     return origin + structure.defaultMargins.right;
   }

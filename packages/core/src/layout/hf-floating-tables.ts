@@ -12,6 +12,7 @@
 import { WML_NAMESPACE_URI, type OoxmlElement } from '../store/package/ooxml-tree.ts';
 import type { ExclusionZone } from './drawing-exclusion.ts';
 import type { BlockFragmentRecord, TableFragmentRecord } from './semantic-records.ts';
+import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import type { RevisionAuthorFilter, RevisionDisplayMode } from './revision-projection.ts';
 import { readTableStructure, type TableAnchorFrames } from './semantic-table.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
@@ -70,8 +71,11 @@ export interface StoryTableReads {
   readonly contentWidth: number;
   readonly styleCascade?: StyleCascadeTable;
   readonly displayMode?: RevisionDisplayMode;
-  readonly revisionAuthorFilter?: RevisionAuthorFilter;
-  readonly compatibilityMode?: number;
+  /** The layout inputs of the story: the two fields that a table structure depends on. */
+  readonly inputs?: {
+    readonly revisionAuthorFilter?: RevisionAuthorFilter;
+    readonly compatibilityMode?: number;
+  };
 }
 
 /**
@@ -87,6 +91,20 @@ export function splitFloatingStoryTables(
 } {
   const floatOf = (block: OoxmlElement) =>
     block.kind === 'table' ? readTableFloatPosition(tableProperties(block)) : undefined;
+  const mode = reads.inputs?.compatibilityMode;
+  // Only a mode with the frame rule reads the structure for the indent.
+  const framedFloat = (block: OoxmlElement) =>
+    hasCompatibilityRule(mode, 'floatingTableIndentFrame')
+      ? readTableStructure(
+          block,
+          Math.max(1, reads.contentWidth),
+          0,
+          reads.styleCascade,
+          reads.displayMode,
+          reads.inputs?.revisionAuthorFilter,
+          mode
+        )?.float
+      : undefined;
   const floating: FloatingStoryTable[] = [];
   const flowBlocks: OoxmlElement[] = [];
   blocks.forEach((block, index) => {
@@ -98,16 +116,7 @@ export function splitFloatingStoryTables(
     const next = blocks.slice(index + 1).find((candidate) => !floatOf(candidate));
     floating.push({
       table: block,
-      float:
-        readTableStructure(
-          block,
-          Math.max(1, reads.contentWidth),
-          0,
-          reads.styleCascade,
-          reads.displayMode,
-          reads.revisionAuthorFilter,
-          reads.compatibilityMode
-        )?.float ?? float,
+      float: framedFloat(block) ?? float,
       nextBlockId: next?.id ?? null,
     });
   });
@@ -235,8 +244,8 @@ export function placeFloatingStoryTables(
     // The alone layout already offset the table by its own indent or alignment.
     for (const fragment of layoutAlone(entry.table, x - measured.box.x, y, true)) {
       // The body wrap around this table reads the frame indent from the fragment
-      // (`storyTableFrameIndentPt`); the story's own text takes none, because it wraps only
-      // from compatibility mode 15 on, where no frame holds an indent.
+      // (`storyTableFrameIndentPt`). The story's own text wraps only from compatibility mode
+      // 15 on, where no frame holds an indent, so `entry.float` holds none in that wrap.
       const indented: FramedStoryTable | undefined =
         entry.float.frameIndentPt &&
         fragment.kind === 'table' &&

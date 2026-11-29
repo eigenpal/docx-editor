@@ -382,8 +382,11 @@ export interface SemanticTableStructure {
   readonly float?: TableFloatPosition;
   /**
    * Derived, never serialized: how far a floating table starts after the left edge of its
-   * positioning frame (`table-float-frame.ts`), at any nesting depth. `float.distances.left`
-   * already includes it.
+   * positioning frame (`table-float-frame.ts`). A top-level table has the same value on
+   * `float.frameIndentPt`, and placement reads it there. This field exists for a table in a
+   * cell, whose structure has no `float` because the cell flow places it.
+   *
+   * @internal
    */
   readonly floatFrameIndentPt?: number;
   /**
@@ -829,7 +832,9 @@ function readTableRows(
       cellSpacingPt,
     }
   );
-  // Before mode 15 the table indent is part of the float's positioning frame.
+  // Before mode 15 the table indent is part of the float's positioning frame. The bound of a
+  // negative indent is the width of the columns as read here; a table that AutoFit widens
+  // later keeps this bound.
   const frameIndentPt = authoredFloat
     ? floatFrameIndentPt({
         indentPt: readIndentPt,

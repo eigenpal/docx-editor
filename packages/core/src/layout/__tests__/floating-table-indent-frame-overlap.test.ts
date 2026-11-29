@@ -1,0 +1,111 @@
+// Two floating tables that may not overlap (`w:tblOverlap`, CT_TblOverlap, ECMA-376 Part 1,
+// 17.4.56), each with a table indent (`w:tblInd`, CT_TblWidth, 17.4.50), before compatibility
+// mode 15 (`w:compatSetting`, 17.15.3.4).
+//
+// The positioning frame of a floating table (`w:tblpPr`, CT_TblPPr, 17.4.57) holds the table
+// indent, so the later table clears the frame of the earlier one, and its own grid starts its
+// own indent after the place the frame takes.
+
+import { describe, expect, test } from 'bun:test';
+import { readOoxmlPart } from '@docx-editor.dev/core/store';
+import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
+import type { BlockFragmentRecord, TableFragmentRecord } from '../semantic-records.ts';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const WORDS = Array.from({ length: 60 }, (_, index) => `word${index % 10}`).join(' ');
+const measurer = createFixedMeasurer(6, 12);
+
+/** A 100pt left-aligned floating table without cell margins, 9pt from text on both sides. */
+function floatingTable(rows: number, indent: number | undefined): string {
+  const row =
+    '<w:tr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>' +
+    '<w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr>';
+  return (
+    '<w:tbl><w:tblPr><w:tblpPr w:leftFromText="180" w:rightFromText="180" w:vertAnchor="text" ' +
+    'w:horzAnchor="margin" w:tblpXSpec="left" w:tblpY="1"/><w:tblOverlap w:val="never"/>' +
+    '<w:tblW w:w="2000" w:type="dxa"/>' +
+    (indent === undefined ? '' : `<w:tblInd w:w="${indent}" w:type="dxa"/>`) +
+    '<w:tblLayout w:type="fixed"/>' +
+    '<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>' +
+    `</w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>${row.repeat(rows)}</w:tbl>`
+  );
+}
+
+/** A tall table, a paragraph, then a short table that meets the tall one. */
+function pair(first: number | undefined, second: number | undefined): string {
+  return (
+    floatingTable(5, first) +
+    '<w:p><w:r><w:t>Between</w:t></w:r></w:p>' +
+    floatingTable(1, second) +
+    `<w:p><w:r><w:t>${WORDS}</w:t></w:r></w:p>`
+  );
+}
+
+function layOut(bodyXml: string, compatibilityMode: number) {
+  const parsed = readOoxmlPart(
+    `<w:document xmlns:w="${W}"><w:body>${bodyXml}` +
+      '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>' +
+      '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>' +
+      '</w:body></w:document>',
+    { name: '/word/document.xml', contentType: 'app/xml' }
+  );
+  if (!parsed.ok) throw new Error(parsed.reason);
+  return layoutSemanticDocument(parsed.part, 1, { measurer, compatibilityMode });
+}
+
+const tablesOf = (blocks: readonly BlockFragmentRecord[]) =>
+  blocks.filter((block): block is TableFragmentRecord => block.kind === 'table');
+
+/** The left edges of the two tables, from the left edge of what holds them. */
+function bodyLefts(first: number | undefined, second: number | undefined, mode: number) {
+  const [tall, short] = tablesOf(layOut(pair(first, second), mode).pages[0]!.fragments);
+  expect(short!.box.y).toBeLessThan(tall!.box.y + tall!.box.height);
+  return [tall!.box.x, short!.box.x];
+}
+
+function cellLefts(first: number | undefined, second: number | undefined, mode: number) {
+  const cell =
+    '<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/><w:tblLayout w:type="fixed"/>' +
+    '<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>' +
+    '</w:tblPr><w:tblGrid><w:gridCol w:w="8000"/></w:tblGrid><w:tr><w:tc>' +
+    `${pair(first, second)}</w:tc></w:tr></w:tbl><w:p/>`;
+  const outer = tablesOf(layOut(cell, mode).pages[0]!.fragments)[0]!;
+  const [tall, short] = tablesOf(outer.rows[0]!.cells[0]!.blocks);
+  expect(short!.box.y).toBeLessThan(tall!.box.y + tall!.box.height);
+  return [tall!.box.x - outer.box.x, short!.box.x - outer.box.x];
+}
+
+describe('two floating tables that may not overlap, with table indents', () => {
+  test('without an indent, the later table starts both text distances after the earlier one', () => {
+    expect(bodyLefts(undefined, undefined, 14)).toEqual([0, 118]);
+    expect(cellLefts(undefined, undefined, 14)).toEqual([0, 118]);
+  });
+
+  test('the indent of the later table moves that table only', () => {
+    expect(bodyLefts(undefined, 400, 14)).toEqual([0, 138]);
+    expect(cellLefts(undefined, 400, 14)).toEqual([0, 138]);
+  });
+
+  test('the indent of the earlier table moves both tables', () => {
+    expect(bodyLefts(400, undefined, 14)).toEqual([20, 138]);
+    expect(cellLefts(400, undefined, 14)).toEqual([20, 138]);
+    expect(bodyLefts(400, 400, 14)).toEqual([20, 158]);
+    expect(cellLefts(400, 400, 14)).toEqual([20, 158]);
+  });
+
+  test('a negative indent moves the tables left in the body', () => {
+    // The later table then starts 1pt inside the earlier table's 9pt text distance.
+    expect(bodyLefts(undefined, -200, 14)).toEqual([0, 108]);
+    expect(bodyLefts(-200, undefined, 14)).toEqual([-10, 108]);
+  });
+
+  test('a negative indent does nothing in a table cell', () => {
+    expect(cellLefts(undefined, -200, 14)).toEqual([0, 118]);
+    expect(cellLefts(-200, undefined, 14)).toEqual([0, 118]);
+  });
+
+  test('mode 15 places the tables as it does without an indent', () => {
+    expect(bodyLefts(400, 400, 15)).toEqual(bodyLefts(undefined, undefined, 15));
+    expect(cellLefts(400, 400, 15)).toEqual(cellLefts(undefined, undefined, 15));
+  });
+});
