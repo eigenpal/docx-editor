@@ -244,6 +244,8 @@ export interface TabContext {
     readonly inkWidth: number;
     readonly decimalOffset: number;
     readonly rtlDecimalOffset: number;
+    /** Another tab ends the text after this tab (`measureFollowingTabSegment`). */
+    readonly endsAtTab: boolean;
   };
   /** The part of the text after the tab that a line with `room` after the tab keeps. */
   readonly onLine: (room: number) => TabSegmentOnLine | null;
@@ -355,6 +357,19 @@ export function tabContextFor(input: {
   };
 }
 
+/** Where a tab goes and how wide it is (`tabPlacement`). */
+export interface TabPlacement {
+  readonly destination: ReturnType<typeof tabDestinationForFlow>;
+  readonly width: number;
+  /**
+   * No word of the text after the tab fits on the line at a stop past the margin (see
+   * `textAtStopPastMargin`). The tab then keeps a line to itself: on a line with content before
+   * it, the tab opens the next line (`tabCarriesItsWord`). On a line without, the tab advances to
+   * the stop past the line end, so the text after it wraps to the next line.
+   */
+  readonly keepsLineAlone?: true;
+}
+
 /**
  * The stop a tab reaches from the pen at `currentX` (`stopX` for its stops), and its width.
  *
@@ -363,13 +378,15 @@ export function tabContextFor(input: {
  * start and wraps at the indent (`ind`, `CT_Ind`, ECMA-376 Part 1, 17.3.1.12). The standard
  * defines only where a tab advances to (`tab`, `CT_Empty`, 17.3.3.32), so this is a layout rule.
  * An exclusion zone keeps the ordinary placement.
+ *
+ * At a stop past the margin, text that another tab ends follows `textAtStopPastMargin`.
  */
 export function tabPlacement(
   context: TabContext,
   currentX: number,
   stopX: number,
   segmentRight: number
-): { readonly destination: ReturnType<typeof tabDestinationForFlow>; readonly width: number } {
+): TabPlacement {
   const { tabs, stopRight, tabEdge, rightEdge, positional, pastMargin, rtl, segment } = context;
   const destination = tabDestinationForFlow(
     tabs,
@@ -386,10 +403,15 @@ export function tabPlacement(
       alignedTabsPastIndent: context.alignedTabsPastIndent && !context.zonesActive,
     }
   );
+  if (context.reopenedPastIndent && !context.zonesActive)
+    return { destination: { ...destination, segmentRight: 0 }, width: 0 };
+  const atStop = textAtStopPastMargin(context, destination, stopX);
+  if (atStop?.kept === null)
+    return { destination, width: Math.max(0, atStop.stop - stopX), keepsLineAlone: true };
   const decimalOffset =
     rtl && positional === null ? segment.rtlDecimalOffset : segment.decimalOffset;
   const width =
-    alignedTabWidth(context, destination, positional === null ? stopX : currentX) ??
+    alignedTabWidth(context, destination, positional === null ? stopX : currentX, atStop?.kept) ??
     tabAdvanceWidth(
       destination.alignment,
       positional === null ? stopX : currentX,
@@ -398,9 +420,49 @@ export function tabPlacement(
       context.zonesActive ? segment.width : segment.inkWidth,
       decimalOffset
     );
-  if (context.reopenedPastIndent && !context.zonesActive)
-    return { destination: { ...destination, segmentRight: 0 }, width: 0 };
   return { destination, width };
+}
+
+/**
+ * The text after a tab at a center, right, or decimal stop past the margin, when another tab
+ * ends that text and the text fits between the pen and its bound (the right indent, see
+ * `alignedStopBound`). Undefined where the rule does not apply.
+ *
+ * The text is aligned at the stop itself (`tab`, Custom Tab Stop, `CT_TabStop`, ECMA-376 Part 1,
+ * 17.3.1.37; `ST_TabJc`, 17.18.84), and the part that lies past the bound wraps. The line keeps
+ * the words that fit between the bound and the start of the text so aligned (never before the
+ * pen), and those words end at the bound (`kept`). When no word fits there, `kept` is null. A
+ * text that ends at a break or at the paragraph end, or that does not fit before its bound, keeps
+ * the ordinary bound rule. The standard states only the alignment at the stop, and the tab
+ * (`tab`, `CT_Empty`, 17.3.3.32) only where it advances to, so this is a layout rule.
+ *
+ * A justified paragraph (`jc`, `CT_Jc`, 17.3.1.13) wraps at the same words, and the words that
+ * stay end at the bound there too. A legacy mode gives these stops no bound
+ * (`alignedTabsPastIndent`), so the text never wraps there. An exclusion zone, a positional tab,
+ * a right-to-left paragraph, and a text that holds a picture or an equation keep the ordinary
+ * rule.
+ */
+function textAtStopPastMargin(
+  context: TabContext,
+  destination: ReturnType<typeof tabDestinationForFlow>,
+  stopX: number
+): { readonly stop: number; readonly kept: TabSegmentOnLine | null } | undefined {
+  const { bound, alignment } = destination;
+  const { segment, tabs, tabEdge } = context;
+  if (bound === undefined || alignment === 'left' || !segment.endsAtTab) return undefined;
+  if (context.zonesActive || context.rtl || context.positional !== null) return undefined;
+  const stop = nextTabDestination(tabs, stopX, Number.POSITIVE_INFINITY).positionPt;
+  if (!tabStopPastPen(stop, tabEdge)) return undefined;
+  if (segment.inkWidth > bound - stopX + OVERFLOW_TOLERANCE_PT) return undefined;
+  if (context.onLine(Number.POSITIVE_INFINITY) === null) return undefined;
+  const lead =
+    alignment === 'center'
+      ? segment.inkWidth / 2
+      : alignment === 'right'
+        ? segment.inkWidth
+        : segment.decimalOffset;
+  const room = bound - Math.max(stopX, stop - lead);
+  return { stop, kept: room > 0 ? context.onLine(room) : null };
 }
 
 /**
@@ -427,7 +489,8 @@ export function tabPlacement(
 function alignedTabWidth(
   context: TabContext,
   destination: ReturnType<typeof tabDestinationForFlow>,
-  from: number
+  from: number,
+  keptAtStop?: TabSegmentOnLine
 ): number | undefined {
   const { bound, alignment, positionPt } = destination;
   if (bound === undefined || alignment === 'left' || context.zonesActive) return undefined;
@@ -438,12 +501,13 @@ function alignedTabWidth(
   const room = bound - from;
   let width = segment.inkWidth;
   let decimalOffset = rtl ? segment.rtlDecimalOffset : segment.decimalOffset;
-  if (width > room + OVERFLOW_TOLERANCE_PT) {
-    // No room (a pen at or past the bound) or no measure of the words that stay: the plain
-    // advance applies.
-    const kept = context.onLine(room);
+  if (keptAtStop !== undefined || width > room + OVERFLOW_TOLERANCE_PT) {
+    // At a stop past the margin, the words that stay are given (`textAtStopPastMargin`). No room
+    // (a pen at or past the bound) or no measure of the words that stay: the plain advance applies.
+    const kept = keptAtStop ?? context.onLine(room);
     if (kept === null || (rtl && alignment === 'decimal')) return undefined;
-    if (kept.wraps && context.justified) return 0;
+    // The words that stay at a stop past the margin end at the bound, so the line wraps after them.
+    if (kept.wraps && context.justified && keptAtStop === undefined) return 0;
     width = kept.width;
     // A decimal character that wraps away leaves the end of the line on the stop: the words that
     // stay and the spaces that hang after them, as a decimal stop keeps the end spaces of a text
@@ -506,6 +570,8 @@ function leftStopKeepsTab(context: TabContext, stopX: number): boolean {
  * Indentation, `CT_Ind`, 17.3.1.12), its text may run past that indent, to the bound of an
  * aligned stop (`alignedStopBound`). A right-aligned page number on such a stop in a table of
  * contents fits, so its tab stays on the line.
+ *
+ * A tab that keeps a line to itself (`TabPlacement.keepsLineAlone`) always opens the next line.
  */
 export function tabCarriesItsWord(
   context: TabContext,
@@ -514,6 +580,7 @@ export function tabCarriesItsWord(
   pen: { readonly x: number; readonly stopX: number; readonly room: number },
   fresh: { readonly x: number; readonly room: number; readonly chopsWord: boolean }
 ): boolean {
+  if (placed.keepsLineAlone) return true;
   const { width } = word;
   const fits = (at: { readonly width: number }, room: number) =>
     at.width + width <= room + OVERFLOW_TOLERANCE_PT;
