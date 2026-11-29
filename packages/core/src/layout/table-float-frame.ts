@@ -20,12 +20,64 @@
 // In a table cell only a positive indent widens the frame. A negative indent does nothing
 // there, for a floating table as for a table in flow: a nested table never starts before the
 // place a zero indent gives it (`readIndentPt` in `semantic-table.ts` reads it so). A table in
-// a text box is a top-level table of that story, so its indent keeps its sign.
+// a text box stays in flow whatever its `w:tblpPr` states, so no frame positions it.
 //
-// Two floating tables in a row with the same `w:tblpPr` stack as one group. Each table here
-// takes its own indent; the indents of such a group are not resolved together.
+// Floating tables in a row with the same `w:tblpPr` stack as one table
+// (`table-float-stack.ts`). One frame positions the stack, and it holds the indent of the
+// first table: each later table of the stack takes that indent and not its own.
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import type { TableFloatPosition } from './table-float-properties.ts';
+
+/** A later table of a stack of floating tables, to the first table of that stack. */
+const stackLeaders = new WeakMap<object, object>();
+
+/**
+ * Record whether `table` stacks below `above`, the floating table right before it with the
+ * same `w:tblpPr`. The code that walks a block list calls this for each floating table, in
+ * document order, before it reads the table's structure. A table that stacks no longer loses
+ * its record the same way.
+ */
+export function noteFloatStack(table: object, above: object | undefined): void {
+  if (above) stackLeaders.set(table, stackLeaders.get(above) ?? above);
+  else stackLeaders.delete(table);
+}
+
+/** The first table of the stack that `table` is a later table of, else `undefined`. */
+export function floatStackLeader<Table extends object>(table: Table): Table | undefined {
+  return stackLeaders.get(table) as Table | undefined;
+}
+
+/** The parts of a table structure that hold the frame indent. */
+interface FramedStructure {
+  readonly float?: TableFloatPosition;
+  readonly floatFrameIndentPt?: number;
+}
+
+const stackFramed = new WeakMap<object, { readonly indentPt: number; readonly framed: object }>();
+
+/**
+ * `structure` with the frame indent of the first table of its stack in place of its own. The
+ * result for one structure and one indent is one object, so a second read compares equal by
+ * identity.
+ */
+export function withStackFrameIndent<Structure extends FramedStructure>(
+  structure: Structure,
+  leaderIndentPt: number
+): Structure {
+  const own = structure.floatFrameIndentPt ?? 0;
+  if (own === leaderIndentPt) return structure;
+  const known = stackFramed.get(structure);
+  if (known?.indentPt === leaderIndentPt) return known.framed as Structure;
+  const { float, floatFrameIndentPt: _own, ...rest } = structure;
+  const authored = float && authoredFloat(float);
+  const framed = {
+    ...rest,
+    ...(authored ? { float: withFrameIndent(authored, leaderIndentPt) } : {}),
+    ...(leaderIndentPt === 0 ? {} : { floatFrameIndentPt: leaderIndentPt }),
+  } as Structure;
+  stackFramed.set(structure, { indentPt: leaderIndentPt, framed });
+  return framed;
+}
 
 /**
  * How far a floating table starts after the left edge of its positioning frame: its table
@@ -64,6 +116,13 @@ export function withFrameIndent(
     distances: { ...distances, left: distances.left + frameIndentPt },
     frameIndentPt,
   };
+}
+
+/** The float as the file states it: without a frame indent. */
+function authoredFloat(float: TableFloatPosition): TableFloatPosition {
+  const { frameIndentPt: _indent, ...authored } = float;
+  if (!float.distances) return authored;
+  return { ...authored, distances: { ...float.distances, left: authoredLeftDistancePt(float) } };
 }
 
 /** `w:leftFromText` as the file states it: the left distance without the frame indent. */

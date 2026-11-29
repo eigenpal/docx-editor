@@ -23,14 +23,18 @@ const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/
 
 const WORDS = Array.from({ length: 80 }, (_, index) => `word${index % 10}`).join(' ');
 /** A 100pt table at a margin, 9pt from text, with the given indent in twips. */
-const body = (indent: number, xSpec: 'left' | 'right' = 'right') =>
+const body = (indent: number, xSpec: 'left' | 'right' = 'right') => table(indent, xSpec) + TEXT;
+
+const table = (indent: number, xSpec: 'left' | 'right') =>
   '<w:tbl><w:tblPr><w:tblpPr w:leftFromText="180" w:rightFromText="180" w:vertAnchor="text" ' +
   `w:horzAnchor="margin" w:tblpXSpec="${xSpec}" w:tblpY="1"/><w:tblW w:w="2000" w:type="dxa"/>` +
   `<w:tblInd w:w="${indent}" w:type="dxa"/><w:tblLayout w:type="fixed"/>` +
   '<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>' +
   '</w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>' +
   '<w:tr><w:trPr><w:trHeight w:val="1200"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>' +
-  '<w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+  '<w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
+
+const TEXT =
   `<w:p><w:r><w:t xml:space="preserve">${WORDS}</w:t></w:r></w:p>` +
   '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>' +
   '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>';
@@ -159,6 +163,27 @@ describe('a floating table with a table indent in a live session', () => {
     }
   });
 
+  test('typing in the first table of a stack keeps the later table in its frame', async () => {
+    // Two tables in a row with the same position stack as one table, and the frame of the
+    // stack holds the indent of the first table. An edit replaces the first table's node.
+    const editor = mount(docx(table(400, 'left') + table(0, 'left') + TEXT));
+    const lefts = () =>
+      editor
+        .surface!.layout()
+        .pages[0]!.fragments.filter((block) => block.kind === 'table')
+        .map((block) => Math.round(block.box.x * 1000) / 1000);
+    expect(lefts()).toEqual([20, 20]);
+    const original = placed(editor);
+    for (const paragraph of [0, 1, 2]) {
+      typeAt(editor, paragraph, 2, 'xy');
+      expect(lefts()).toEqual([20, 20]);
+      const reopened = mount(new Uint8Array(await editor.save()));
+      expect(placed(editor)).toEqual(placed(reopened));
+    }
+    for (let count = 0; count < 3; count++) editor.surface!.undo();
+    expect(placed(editor)).toEqual(original);
+  });
+
   test('text that a negative indent lets into the table keeps one caret per position', async () => {
     // The frame is as narrow as it can be, so the wrapped line ends inside the 100pt grid.
     const editor = mount(docx(body(-2000)));
@@ -176,7 +201,7 @@ describe('a floating table with a table indent in a live session', () => {
     });
     expect(xs).toEqual([...xs].sort((a, b) => a - b));
     expect(new Set(xs).size).toBe(xs.length);
-    // Typing there stays incremental-safe.
+    // After typing there, the layout equals the layout of the saved bytes opened again.
     typeAt(editor, 1, last.range.start, 'xy');
     const reopened = mount(new Uint8Array(await editor.save()));
     expect(placed(editor)).toEqual(placed(reopened));

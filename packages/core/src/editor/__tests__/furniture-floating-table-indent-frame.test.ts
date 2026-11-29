@@ -123,6 +123,13 @@ describe('a floating header or footer table with a table indent before compatibi
     expect(indented.textRight).toBeLessThanOrEqual(plain.tableLeft - 29 + 0.01);
   });
 
+  test('a negative indent moves a left-aligned table and the body text left', () => {
+    const plain = measure('left', 0, 14);
+    const indented = measure('left', -100, 14);
+    expect(indented.tableLeft).toBeCloseTo(plain.tableLeft - 5, 2);
+    expect(indented.textLeft).toBeCloseTo(plain.textLeft - 5, 2);
+  });
+
   test('a footer table frames the body text the same way', () => {
     const plain = measure('left', 0, 14, 'footer');
     const indented = measure('left', 400, 14, 'footer');

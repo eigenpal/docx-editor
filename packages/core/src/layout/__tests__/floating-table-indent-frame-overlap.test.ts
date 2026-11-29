@@ -56,23 +56,34 @@ function layOut(bodyXml: string, compatibilityMode: number) {
 const tablesOf = (blocks: readonly BlockFragmentRecord[]) =>
   blocks.filter((block): block is TableFragmentRecord => block.kind === 'table');
 
-/** The left edges of the two tables, from the left edge of what holds them. */
-function bodyLefts(first: number | undefined, second: number | undefined, mode: number) {
-  const [tall, short] = tablesOf(layOut(pair(first, second), mode).pages[0]!.fragments);
-  expect(short!.box.y).toBeLessThan(tall!.box.y + tall!.box.height);
-  return [tall!.box.x, short!.box.x];
+/** Two tables in a row with the same `w:tblpPr`: they stack as one table. */
+function stack(first: number | undefined, second: number | undefined): string {
+  return (
+    floatingTable(2, first) + floatingTable(2, second) + `<w:p><w:r><w:t>${WORDS}</w:t></w:r></w:p>`
+  );
 }
 
-function cellLefts(first: number | undefined, second: number | undefined, mode: number) {
+type Indent = number | undefined;
+
+/** The left edges of the two tables, from the left edge of what holds them. */
+function bodyLefts(first: Indent, second: Indent, mode: number, xml = pair) {
+  const [upper, lower] = tablesOf(layOut(xml(first, second), mode).pages[0]!.fragments);
+  if (xml === pair) expect(lower!.box.y).toBeLessThan(upper!.box.y + upper!.box.height);
+  else expect(lower!.box.y).toBeCloseTo(upper!.box.y + upper!.box.height, 6);
+  return [upper!.box.x, lower!.box.x];
+}
+
+function cellLefts(first: Indent, second: Indent, mode: number, xml = pair) {
   const cell =
     '<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/><w:tblLayout w:type="fixed"/>' +
     '<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>' +
     '</w:tblPr><w:tblGrid><w:gridCol w:w="8000"/></w:tblGrid><w:tr><w:tc>' +
-    `${pair(first, second)}</w:tc></w:tr></w:tbl><w:p/>`;
+    `${xml(first, second)}</w:tc></w:tr></w:tbl><w:p/>`;
   const outer = tablesOf(layOut(cell, mode).pages[0]!.fragments)[0]!;
-  const [tall, short] = tablesOf(outer.rows[0]!.cells[0]!.blocks);
-  expect(short!.box.y).toBeLessThan(tall!.box.y + tall!.box.height);
-  return [tall!.box.x - outer.box.x, short!.box.x - outer.box.x];
+  const [upper, lower] = tablesOf(outer.rows[0]!.cells[0]!.blocks);
+  if (xml === pair) expect(lower!.box.y).toBeLessThan(upper!.box.y + upper!.box.height);
+  else expect(lower!.box.y).toBeCloseTo(upper!.box.y + upper!.box.height, 6);
+  return [upper!.box.x - outer.box.x, lower!.box.x - outer.box.x];
 }
 
 describe('two floating tables that may not overlap, with table indents', () => {
@@ -107,5 +118,50 @@ describe('two floating tables that may not overlap, with table indents', () => {
   test('mode 15 places the tables as it does without an indent', () => {
     expect(bodyLefts(400, 400, 15)).toEqual(bodyLefts(undefined, undefined, 15));
     expect(cellLefts(400, 400, 15)).toEqual(cellLefts(undefined, undefined, 15));
+  });
+});
+
+describe('floating tables with the same position that stack as one table', () => {
+  // One frame positions the stack. It holds the indent of the first table.
+  test('the indent of the first table moves every table of the stack', () => {
+    expect(bodyLefts(400, undefined, 14, stack)).toEqual([20, 20]);
+    expect(bodyLefts(400, 400, 14, stack)).toEqual([20, 20]);
+    expect(bodyLefts(-200, undefined, 14, stack)).toEqual([-10, -10]);
+    expect(cellLefts(400, undefined, 14, stack)).toEqual([20, 20]);
+    expect(cellLefts(400, 400, 14, stack)).toEqual([20, 20]);
+  });
+
+  test('the indent of a later table does not move it', () => {
+    expect(bodyLefts(undefined, 400, 14, stack)).toEqual([0, 0]);
+    expect(bodyLefts(undefined, -200, 14, stack)).toEqual([0, 0]);
+    expect(bodyLefts(400, -200, 14, stack)).toEqual([20, 20]);
+    expect(cellLefts(undefined, 400, 14, stack)).toEqual([0, 0]);
+  });
+
+  test('text beside a later table wraps around the frame of the first table', () => {
+    const lineLeft = (first: Indent, second: Indent) => {
+      const layout = layOut(stack(first, second), 14);
+      const [, lower] = tablesOf(layout.pages[0]!.fragments);
+      const paragraph = layout.pages[0]!.fragments.find((block) => block.kind === 'paragraph')!;
+      if (paragraph.kind !== 'paragraph') throw new Error('expected the wrapped paragraph');
+      const line = paragraph.lines.find((candidate) => candidate.box.y >= lower!.box.y)!;
+      const word = line.spans.find((span) => span.text.trim() !== '')!;
+      return line.box.x + word.box.x;
+    };
+    expect(lineLeft(undefined, 400)).toBe(lineLeft(undefined, undefined));
+    expect(lineLeft(400, undefined)).toBe(lineLeft(undefined, undefined) + 20);
+  });
+
+  test('a table that stops stacking takes its own indent again', () => {
+    // The same two tables with a paragraph between them: the later one is on its own.
+    expect(bodyLefts(undefined, 400, 14, stack)[1]).toBe(0);
+    expect(bodyLefts(undefined, 400, 14)[1]).toBe(138);
+  });
+
+  test('mode 15 places the stack as it does without an indent', () => {
+    expect(bodyLefts(400, 400, 15, stack)).toEqual(bodyLefts(undefined, undefined, 15, stack));
+    expect(cellLefts(400, undefined, 15, stack)).toEqual(
+      cellLefts(undefined, undefined, 15, stack)
+    );
   });
 });

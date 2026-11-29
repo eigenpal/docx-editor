@@ -717,6 +717,7 @@ export interface TableFragmentRecord {
   readonly fragmentIndex: number;
   /** Nesting depth: 0 for body-level tables, increasing for nested tables. */
   readonly nestingDepth: number;
+  /** @internal Frame indent of a header or footer float. */ readonly floatFrameIndentPt?: number;
   /**
    * Resolved column boundary x positions in table-local points, left edge through right edge.
    * Length is column count + 1.

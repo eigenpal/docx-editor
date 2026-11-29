@@ -401,6 +401,12 @@ describe('a floating table in a table cell', () => {
     expect(indented.lineLeft).toBe(plain.lineLeft + 20);
   });
 
+  test('a centered table moves right by half the indent', () => {
+    expect(lay({ position: CENTER, indent: 400 }, 14).tableLeft).toBe(
+      lay({ position: CENTER }, 14).tableLeft + 10
+    );
+  });
+
   test('controls: a negative indent, mode 15, and a right-to-left table change nothing', () => {
     for (const position of [LEFT, RIGHT]) {
       expect(lay({ position, indent: -200 }, 14)).toEqual(lay({ position }, 14));

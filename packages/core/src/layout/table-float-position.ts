@@ -10,6 +10,8 @@ import type { RevisionAuthorFilter, RevisionDisplayMode } from './revision-proje
 import type { BlockFragmentRecord, TableFragmentRecord } from './semantic-records.ts';
 import { readTableStructure, type TableFloatPosition } from './semantic-table.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
+import { noteFloatStack } from './table-float-frame.ts';
+import { stackPartner } from './table-float-stack.ts';
 import type { ExclusionZone } from './drawing-exclusion.ts';
 
 type PositionedTableFragment = TableFragmentRecord & { readonly outOfFlow: true };
@@ -103,7 +105,10 @@ export function positionedTableAnchors(
       float,
     });
   }
-  return result.reverse();
+  result.reverse();
+  // Before any read of a frame indent: a later table of a stack takes the first table's.
+  for (const table of result) noteFloatStack(table.table, stackPartner(result, table)?.table);
+  return result;
 }
 
 function sameAnchorSignals(

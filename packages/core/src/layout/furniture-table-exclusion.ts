@@ -16,7 +16,6 @@ import type {
   LayoutBox,
   TableFragmentRecord,
 } from './semantic-records.ts';
-import { storyTableFrameIndentPt } from './hf-floating-tables.ts';
 import { addFloatingTableExclusions } from './table-float-exclusion.ts';
 import { withFrameIndent } from './table-float-frame.ts';
 import { readTableFloatPosition, type TableFloatPosition } from './table-float-properties.ts';
@@ -73,7 +72,7 @@ export function furnitureTableZones(
     const authored = floatOf(part, table.tableId);
     if (!authored) continue;
     // Body text wraps around the table's positioning frame (`table-float-frame.ts`).
-    const float = withFrameIndent(authored, storyTableFrameIndentPt(table));
+    const float = withFrameIndent(authored, table.floatFrameIndentPt ?? 0);
     const box = {
       ...table.box,
       x: story.box.x + table.box.x - contentBox.x,

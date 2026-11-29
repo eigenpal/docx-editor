@@ -160,8 +160,8 @@ function alignedOriginX(structure: SemanticTableStructure, containerWidthPt: num
  * (`table-float-frame.ts`): the alignment or offset places a frame that much wider than the
  * table, and the table starts that far after the frame's left edge.
  *
- * The result keeps the table's leading edge on the sheet whatever the file states, so a
- * hostile offset or indent moves the table rather than painting it off the page entirely.
+ * The result keeps the table's leading edge between the two edges of the sheet whatever the
+ * file states, so a hostile offset or indent cannot place the table an unbounded way off.
  */
 export function tableFloatOriginX(
   float: TableFloatPosition,

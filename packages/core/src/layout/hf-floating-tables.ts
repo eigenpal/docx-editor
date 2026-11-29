@@ -19,6 +19,8 @@ import type { StyleCascadeTable } from './style-cascade.ts';
 import { addFloatingTableExclusions } from './table-float-exclusion.ts';
 import { tableFloatOriginY, type TableVerticalAnchorFrames } from './table-float-position.ts';
 import { readTableFloatPosition, type TableFloatPosition } from './table-float-properties.ts';
+import { noteFloatStack } from './table-float-frame.ts';
+import { sameTablePosition } from './table-float-stack.ts';
 import { tableFloatOriginX } from './table-origin.ts';
 
 export interface FloatingStoryTable {
@@ -51,19 +53,6 @@ function tableProperties(table: OoxmlElement): OoxmlElement | undefined {
       return child;
   }
   return undefined;
-}
-
-/**
- * A placed story table with the table indent that its positioning frame holds. The field is
- * not part of the record vocabulary, so no fragment signature holds it. That is safe: a
- * story's fragments are never compared for reuse one by one, the body wrap zones are derived
- * from the story on each pass, and their token holds the left text distance with the indent.
- */
-type FramedStoryTable = TableFragmentRecord & { readonly floatFrameIndentPt?: number };
-
-/** The table indent that the positioning frame of a placed story table holds, else 0. */
-export function storyTableFrameIndentPt(table: TableFragmentRecord): number {
-  return (table as FramedStoryTable).floatFrameIndentPt ?? 0;
 }
 
 /** What the story reads its table structures with. */
@@ -113,6 +102,11 @@ export function splitFloatingStoryTables(
       flowBlocks.push(block);
       return;
     }
+    const above = blocks[index - 1];
+    noteFloatStack(
+      block,
+      above && floatOf(above) && sameTablePosition(block, above) ? above : undefined
+    );
     const next = blocks.slice(index + 1).find((candidate) => !floatOf(candidate));
     floating.push({
       table: block,
@@ -244,15 +238,15 @@ export function placeFloatingStoryTables(
     // The alone layout already offset the table by its own indent or alignment.
     for (const fragment of layoutAlone(entry.table, x - measured.box.x, y, true)) {
       // The body wrap around this table reads the frame indent from the fragment
-      // (`storyTableFrameIndentPt`). The story's own text wraps only from compatibility mode
-      // 15 on, where no frame holds an indent, so `entry.float` holds none in that wrap.
-      const indented: FramedStoryTable | undefined =
+      // (`furniture-table-exclusion.ts`). The story's own text wraps only from compatibility
+      // mode 15 on, where no frame holds an indent, so `entry.float` holds none in that wrap.
+      const indented =
         entry.float.frameIndentPt &&
         fragment.kind === 'table' &&
         fragment.tableId === entry.table.id
           ? { ...fragment, floatFrameIndentPt: entry.float.frameIndentPt }
-          : undefined;
-      tables.push({ ...(indented ?? fragment), outOfFlow: true } as BlockFragmentRecord);
+          : fragment;
+      tables.push({ ...indented, outOfFlow: true } as BlockFragmentRecord);
       if (!wrap || fragment.kind !== 'table' || fragment.tableId !== entry.table.id) continue;
       const zone = storyTableZone(fragment, entry, index, textTop, frames.contentWidth);
       if (zone) zones.push(zone);

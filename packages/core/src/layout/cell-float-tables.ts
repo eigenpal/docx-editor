@@ -48,7 +48,7 @@ import type { BlockFragmentRecord, TableFragmentRecord } from './semantic-record
 import type { TableFlowDeps } from './semantic-table-layout.ts';
 import type { TableFloatPosition } from './semantic-table.ts';
 import { shiftBlocks } from './table-fragment-finalize.ts';
-import { withFrameIndent } from './table-float-frame.ts';
+import { noteFloatStack, withFrameIndent } from './table-float-frame.ts';
 import { readTableFloatPosition } from './table-float-properties.ts';
 import { noOverlapShift, type NoOverlapObstacle } from './table-float-overlap.ts';
 import { sameTablePosition } from './table-float-stack.ts';
@@ -282,11 +282,18 @@ export function createCellFloats(
     const probe = layAt(top, undefined, probeDeps);
     const probeFragment = probe?.fragment;
     // Text wraps around the frame: the left distance takes the frame indent. Only a mode
-    // with the frame rule reads the structure for it.
-    const framed = hasCompatibilityRule(deps.compatibilityMode, 'floatingTableIndentFrame')
-      ? nestedTableStructure(table, Math.max(1, tableRight - tableLeft), depth, flowDeps)
-      : null;
-    const float = withFrameIndent(authored, framed?.floatFrameIndentPt ?? 0);
+    // with the frame rule reads the structure for it. A table that stacks below the one
+    // before it takes the indent of the first table of the stack.
+    let frameIndentPt = 0;
+    if (hasCompatibilityRule(deps.compatibilityMode, 'floatingTableIndentFrame')) {
+      const above = blocks[blocks.indexOf(table) - 1];
+      const stacks = above?.kind === 'table' && cellTableFloat(above) !== undefined;
+      noteFloatStack(table, stacks && sameTablePosition(table, above) ? above : undefined);
+      frameIndentPt =
+        nestedTableStructure(table, Math.max(1, tableRight - tableLeft), depth, flowDeps)
+          ?.floatFrameIndentPt ?? 0;
+    }
+    const float = withFrameIndent(authored, frameIndentPt);
     // The band cannot hold what is left of a continued float: it splits in flow again.
     if (!probeFragment || probe.remainder)
       return layAt(

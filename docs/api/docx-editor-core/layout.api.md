@@ -5147,6 +5147,8 @@ export interface TableFragmentRecord {
     // (undocumented)
     readonly box: LayoutBox;
     readonly columnEdges: readonly number[];
+    // @internal
+    readonly floatFrameIndentPt?: number;
     readonly floatingWrap?: {
         readonly anchorId: string;
         readonly columnIndex: number;

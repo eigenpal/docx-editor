@@ -33,7 +33,13 @@ import {
 } from '@docx-editor.dev/core/store';
 import { readFlag } from './table-row-properties.ts';
 import { readTableFloatPosition, type TableFloatPosition } from './table-float-properties.ts';
-import { floatFrameIndentPt, withFrameIndent } from './table-float-frame.ts';
+import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
+import {
+  floatFrameIndentPt,
+  floatStackLeader,
+  withFrameIndent,
+  withStackFrameIndent,
+} from './table-float-frame.ts';
 export type {
   TableFloatAnchor,
   TableFloatPosition,
@@ -408,6 +414,9 @@ export interface SemanticTableStructure {
   readonly defaultMargins: CellMarginsPt;
 }
 
+const hasFrameRule = (mode: number | undefined) =>
+  hasCompatibilityRule(mode, 'floatingTableIndentFrame');
+
 /**
  * Read one typed table node into a bounded structure, or null when the node is not a
  * typed table or sits beyond the nesting ceiling.
@@ -426,7 +435,7 @@ export function readTableStructure(
   /** The table is a top-level table of a text box story. */
   textBox = false
 ): SemanticTableStructure | null {
-  const base = cachedTableStructure(
+  const own = cachedTableStructure(
     table,
     {
       contentWidthPt,
@@ -449,6 +458,27 @@ export function readTableStructure(
         textBox
       )
   );
+  // A later table of a stack of floating tables takes the frame indent of the first one
+  // (`table-float-frame.ts`). The first table's structure is read on each call, not kept
+  // with this table's, so an edit of the first table shows here.
+  const leader = own && hasFrameRule(compatibilityMode) ? floatStackLeader(table) : undefined;
+  const base =
+    own && leader
+      ? withStackFrameIndent(
+          own,
+          readTableStructure(
+            leader,
+            contentWidthPt,
+            depth,
+            styleCascade,
+            displayMode,
+            authorFilter,
+            compatibilityMode,
+            undefined,
+            textBox
+          )?.floatFrameIndentPt ?? 0
+        )
+      : own;
   if (!autofit || !base || (base.layoutFixed && depth === 0)) return base;
   const context = { compatibilityMode, depth, contentWidthPt };
   const nested = nestedAutofitStructure(base, autofit, context);
