@@ -10,7 +10,7 @@ import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart } from '@docx-editor.dev/core/store';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import { linesOf } from '../semantic-records.ts';
-import { customStopOpensLineEdge } from '../paragraph-tab-flow.ts';
+import { tabOpensLineEdge } from '../paragraph-tab-flow.ts';
 import { elevenPointDefaults } from './fixtures/eleven-point-defaults.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -99,6 +99,48 @@ describe('a tab whose next stop is a custom left stop past the margin, from mode
     expect(lines(run('Text') + tab, stops(9200) + indent)).toEqual(['Text', '\t']);
   });
 
+  test('the line that the tab closes is aligned as a line that wraps', () => {
+    // A justified line spreads to the margin; the last line, with the tab, does not.
+    const wordStarts = (alignment: string) => {
+      const paragraph =
+        `<w:p><w:pPr>${stops(9000)}<w:jc w:val="${alignment}"/></w:pPr>` +
+        `${run('Aa bb cc') + tab}</w:p>`;
+      const [first, second] = linesOf(layOut(paragraph, 15));
+      expect(second!.spans.map((span) => span.text).join('')).toBe('\t');
+      return first!.spans
+        .filter((span) => span.text.trim() !== '')
+        .map((span) => Math.round(first!.box.x + span.box.x));
+    };
+    expect(wordStarts('left')).toEqual([0, 18, 36]);
+    expect(wordStarts('both')).toEqual([0, 194, 388]);
+    expect(wordStarts('center')).toEqual([176, 194, 212]);
+    expect(wordStarts('right')).toEqual([352, 370, 388]);
+  });
+
+  test('after text at an aligned stop past the right indent, the tab reaches its first stop on the next line', () => {
+    // The right stop at 385pt lies between the right indent (370pt) and the margin (400pt).
+    const pPr = stops(['right', 7700], 8200) + '<w:ind w:right="600"/>';
+    const spans = (content: string) =>
+      linesOf(layOut(`<w:p><w:pPr>${pPr}</w:pPr>${content}</w:p>`, 15)).map((line) =>
+        line.spans.map((span) => [span.text, Math.round(span.box.x), Math.round(span.box.width)])
+      );
+    const first = [
+      ['Text', 0, 24],
+      ['\t', 24, 349],
+      ['ab', 373, 12],
+    ];
+    // Without text after it, the tab takes the next line alone.
+    expect(spans(run('Text') + tab + run('ab') + tab)).toEqual([first, [['\t', 0, 385]]]);
+    // With text after it, that text ends at the right stop of the next line.
+    expect(spans(run('Text') + tab + run('ab') + tab + run('zz'))).toEqual([
+      first,
+      [
+        ['\t', 0, 373],
+        ['zz', 373, 12],
+      ],
+    ]);
+  });
+
   test('the paragraph alignment does not change the rule', () => {
     for (const alignment of ['both', 'center', 'right'])
       expect(lines(run('Text') + tab, stops(9000) + `<w:jc w:val="${alignment}"/>`)).toHaveLength(
@@ -153,20 +195,20 @@ describe('where the rule does not hold', () => {
   test('the edge is the margin, or the right indent past it or without a margin extent', () => {
     const margin = { left: 0, right: 400 };
     const modern = { customStopPastMarginOpensLine: true, marginExtent: margin };
-    expect(customStopOpensLineEdge(modern, 350, false)).toBe(400);
-    expect(customStopOpensLineEdge(modern, 450, false)).toBe(450);
-    expect(customStopOpensLineEdge({ customStopPastMarginOpensLine: true }, 350, false)).toBe(350);
+    expect(tabOpensLineEdge(modern, 350, false)).toBe(400);
+    expect(tabOpensLineEdge(modern, 450, false)).toBe(450);
+    expect(tabOpensLineEdge({ customStopPastMarginOpensLine: true }, 350, false)).toBe(350);
   });
 
   test('the edge is unset in a legacy mode, in a table cell, and beside a wrapped object', () => {
     const margin = { left: 0, right: 400 };
     const modern = { customStopPastMarginOpensLine: true, marginExtent: margin };
-    expect(customStopOpensLineEdge(modern, 350, true)).toBeUndefined();
-    expect(customStopOpensLineEdge({ marginExtent: margin }, 350, false)).toBeUndefined();
-    expect(customStopOpensLineEdge(undefined, 350, false)).toBeUndefined();
+    expect(tabOpensLineEdge(modern, 350, true)).toBeUndefined();
+    expect(tabOpensLineEdge({ marginExtent: margin }, 350, false)).toBeUndefined();
+    expect(tabOpensLineEdge(undefined, 350, false)).toBeUndefined();
     const inCell = { ...modern, cellAnchorScope: { inTableCell: true } } as Parameters<
-      typeof customStopOpensLineEdge
+      typeof tabOpensLineEdge
     >[0];
-    expect(customStopOpensLineEdge(inCell, 350, false)).toBeUndefined();
+    expect(tabOpensLineEdge(inCell, 350, false)).toBeUndefined();
   });
 });

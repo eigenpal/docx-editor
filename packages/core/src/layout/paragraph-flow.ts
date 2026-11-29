@@ -23,9 +23,9 @@ import {
   cellTabReplayScope,
   tabAllowsWordChop,
   tabCarriesItsWord,
-  customStopOpensLineEdge,
   tabClosesLine,
   tabContextFor,
+  tabOpensLineEdge,
   tabPenPastIndent,
   tabPlacement,
   tabWordBreaksFor,
@@ -1182,9 +1182,10 @@ export function breakParagraph(
             lineOrigin() + lineAvailable() >= contentOriginX + rightEdge - 0.5);
         const penBefore = lineOrigin() + line.width;
         // Read before `closeLine` resets the line (`TabContext.reopenedPastIndent`).
+        const opensPast = tabOpensLineEdge(flow, rightEdge, activeExclusionZones().length > 0);
         const pastIndent =
           plainTab &&
-          tabPenPastIndent(tabStops, penBefore, rightEdge, contentOriginX, segmentRight);
+          tabPenPastIndent(tabStops, penBefore, rightEdge, contentOriginX, segmentRight, opensPast);
         const reopens =
           holdsContent() &&
           tabClosesLine(tabStops, penBefore, rightEdge, {
@@ -1196,7 +1197,7 @@ export function breakParagraph(
             lineFull: line.width >= lineAvailable(),
             contentFollows: placeableSuffixes[pieceIndex]![boundary] === 1,
             unbounded: segmentRight === Number.POSITIVE_INFINITY,
-            opensPast: customStopOpensLineEdge(flow, rightEdge, activeExclusionZones().length > 0),
+            opensPast,
           });
         if (reopens) closeLine();
         // RTL stops use leading-edge coordinates before bidi placement and alignment.
