@@ -62,8 +62,8 @@ export interface TabCloseOptions {
  * The edge that a custom left stop must pass for a tab after content to open the next line:
  * the margin, or the right indent (`ind`, `CT_Ind`, ECMA-376 Part 1, 17.3.1.12) where a
  * negative indent puts it past the margin. A stop between a positive right indent and the
- * margin does not pass it, so its tab stays on the line. A story without a margin extent (a
- * header, a footer, a note) has the right indent as its margin.
+ * margin does not pass it, so its tab stays on the line. A flow that states no margin extent
+ * has the right indent as its margin.
  *
  * `undefined` where the rule does not hold: before compatibility mode 15
  * (`customStopPastMarginOpensLine` in the compatibility rules), in a table cell, and on a line
@@ -109,6 +109,7 @@ export function tabClosesLine(
   const pastEdge = next.alignment === 'left' && tabStopPastPen(next.positionPt, rightEdge);
   if ((lineFull || (scope?.inTableCell === true && pastEdge)) && contentFollows) return true;
   if (!pastEdge) return false;
+  // `next` is a custom stop here, or a default stop, which opens the next line below anyway.
   if (opensPast !== undefined && tabStopPastPen(next.positionPt, opensPast)) return true;
   const holds = (positionPt: number) =>
     edgeStopKeepsTabs

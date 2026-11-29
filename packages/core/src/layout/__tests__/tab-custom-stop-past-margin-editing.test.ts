@@ -22,34 +22,42 @@ const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const ML = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
 
-/** "Text", a tab, and "End". The text column is 468pt wide; the stop is at 500pt. */
-const BODY =
+/** "Text" and a tab that ends the paragraph. The text column is 468pt wide; the stop is at 500pt. */
+const TAB_PARAGRAPH =
   '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="10000"/></w:tabs></w:pPr>' +
-  '<w:r><w:t>Text</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>End</w:t></w:r></w:p>' +
-  '<w:p><w:r><w:t>After</w:t></w:r></w:p>' +
-  '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>' +
-  '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>';
+  '<w:r><w:t>Text</w:t></w:r><w:r><w:tab/></w:r></w:p>';
+const SECTION =
+  '<w:pgSz w:w="12240" w:h="15840"/>' +
+  '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>';
 
-function docx(mode: number): Uint8Array {
+/** A document with the tab paragraph in its body, or in its header with `inHeader`. */
+function docx(mode: number, inHeader = false): Uint8Array {
+  const after = '<w:p><w:r><w:t>After</w:t></w:r></w:p>';
+  const body = inHeader
+    ? `${after}<w:sectPr><w:headerReference w:type="default" r:id="rH"/>${SECTION}</w:sectPr>`
+    : `${TAB_PARAGRAPH}${after}<w:sectPr>${SECTION}</w:sectPr>`;
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}">` +
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
         `<Override PartName="/word/document.xml" ContentType="${ML}.document.main+xml"/>` +
+        `<Override PartName="/word/header1.xml" ContentType="${ML}.header+xml"/>` +
         `<Override PartName="/word/settings.xml" ContentType="${ML}.settings+xml"/></Types>`
     ),
     '_rels/.rels': strToU8(
       `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}/officeDocument" Target="word/document.xml"/></Relationships>`
     ),
     'word/_rels/document.xml.rels': strToU8(
-      `<Relationships xmlns="${REL}"><Relationship Id="rS" Type="${OD}/settings" Target="settings.xml"/></Relationships>`
+      `<Relationships xmlns="${REL}"><Relationship Id="rS" Type="${OD}/settings" Target="settings.xml"/>` +
+        `<Relationship Id="rH" Type="${OD}/header" Target="header1.xml"/></Relationships>`
     ),
     'word/settings.xml': strToU8(
       `<w:settings xmlns:w="${W}"><w:compat><w:compatSetting w:name="compatibilityMode" ` +
         `w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/></w:compat></w:settings>`
     ),
+    'word/header1.xml': strToU8(`<w:hdr xmlns:w="${W}">${TAB_PARAGRAPH}</w:hdr>`),
     'word/document.xml': strToU8(
-      `<w:document xmlns:w="${W}"><w:body>${BODY}</w:body></w:document>`
+      `<w:document xmlns:w="${W}" xmlns:r="${OD}"><w:body>${body}</w:body></w:document>`
     ),
   });
 }
@@ -95,9 +103,21 @@ function typeAt(editor: DocxEditorInstance, offset: number, text: string) {
 
 describe('a tab at a custom stop past the margin in a live session', () => {
   test('mode 15 opens the next line at the tab, and mode 14 does not', () => {
-    // The tab reaches the margin on its line, so the text after it takes the line below.
-    expect(texts(mount(docx(15))).slice(0, 3)).toEqual(['Text', '\t', 'End']);
-    expect(texts(mount(docx(14)))[0]).toBe('Text\tEnd');
+    expect(texts(mount(docx(15)))).toEqual(['Text', '\t', 'After']);
+    expect(texts(mount(docx(14)))).toEqual(['Text\t', 'After']);
+  });
+
+  test('a header follows the same rule', () => {
+    const headerLines = (mode: number) => {
+      const header = mount(docx(mode, true)).surface!.layout().pages[0]!.header!;
+      return header.fragments.flatMap((fragment) =>
+        fragment.kind === 'paragraph'
+          ? fragment.lines.map((line) => line.spans.map((span) => span.text).join(''))
+          : []
+      );
+    };
+    expect(headerLines(15)).toEqual(['Text', '\t']);
+    expect(headerLines(14)).toEqual(['Text\t']);
   });
 
   test('the caret follows the tab to its line', () => {
@@ -109,47 +129,54 @@ describe('a tab at a custom stop past the margin in a live session', () => {
     expect(xs).toEqual([...xs].sort((a, b) => a - b));
     expect(new Set(xs).size).toBe(4);
     // A position at a line boundary without a space is where the next line starts. So the
-    // position before the tab starts the tab's line, and the position after it starts the
-    // line of the text that follows.
-    const [beforeTab, afterTab, inEnd] = [4, 5, 6].map((offset) => caretOf(editor, offset));
-    expect(beforeTab!.y).toBeGreaterThan(inText[0]!.y);
-    expect(beforeTab!.x).toBe(inText[0]!.x);
-    expect(afterTab!.y).toBeGreaterThan(beforeTab!.y);
-    expect(afterTab!.x).toBe(inText[0]!.x);
-    expect(inEnd!.lineId).toBe(afterTab!.lineId);
-    expect(inEnd!.x).toBeGreaterThan(afterTab!.x);
+    // position before the tab starts the tab's line, and the position after the tab ends it.
+    const [beforeTab, afterTab] = [caretOf(editor, 4), caretOf(editor, 5)];
+    expect(beforeTab.y).toBeGreaterThan(inText[0]!.y);
+    expect(beforeTab.x).toBe(inText[0]!.x);
+    expect(afterTab.lineId).toBe(beforeTab.lineId);
+    expect(afterTab.x).toBeGreaterThan(beforeTab.x);
   });
 
-  for (const [name, offset] of [
-    ['before the tab', 4],
-    ['after the tab', 5],
-    ['at the start of the paragraph', 0],
+  for (const [name, offset, text, expected] of [
+    ['text before the tab', 4, 'xy', ['Textxy', '\t', 'After']],
+    ['text after the tab', 5, 'xy', ['Text', '\t', 'xy', 'After']],
+    ['text at the start of the paragraph', 0, 'xy', ['xyText', '\t', 'After']],
+    ['a second tab after the tab', 5, '\t', ['Text', '\t', '\t', 'After']],
   ] as const) {
     test(`typing ${name} equals the same bytes opened again, and undo restores it`, async () => {
       const editor = mount(docx(15));
       const original = placed(editor);
-      typeAt(editor, offset, 'xy');
+      typeAt(editor, offset, text);
       const incremental = placed(editor);
-      expect(incremental).not.toEqual(original);
-      expect(texts(editor)[1]!.startsWith('\t')).toBe(true);
+      expect(texts(editor)).toEqual([...expected]);
       const reopened = mount(new Uint8Array(await editor.save()));
       expect(incremental).toEqual(placed(reopened));
-      expect(caretOf(editor, offset + 2)).toEqual(caretOf(reopened, offset + 2));
+      expect(caretOf(editor, offset + text.length)).toEqual(
+        caretOf(reopened, offset + text.length)
+      );
       editor.surface!.undo();
       expect(placed(editor)).toEqual(original);
     });
   }
 
-  test('with the text before the tab removed, the tab stays on the first line', async () => {
+  test('with the text before the tab removed, the tab returns to the first line', async () => {
     const editor = mount(docx(15));
     const original = placed(editor);
     const start = { paragraphId: first(editor), offset: 0 };
     editor.surface!.setSelection({ anchor: start, head: { ...start, offset: 4 } });
     editor.surface!.deleteSelection();
-    expect(texts(editor)[0]!.startsWith('\t')).toBe(true);
+    expect(texts(editor)).toEqual(['\t', 'After']);
     const reopened = mount(new Uint8Array(await editor.save()));
     expect(placed(editor)).toEqual(placed(reopened));
     editor.surface!.undo();
     expect(placed(editor)).toEqual(original);
+  });
+
+  test('typing more text before the tab keeps the tab on its own line', async () => {
+    const editor = mount(docx(15));
+    typeAt(editor, 4, ' more words here');
+    expect(texts(editor).slice(0, 2)).toEqual(['Text more words here', '\t']);
+    const reopened = mount(new Uint8Array(await editor.save()));
+    expect(placed(editor)).toEqual(placed(reopened));
   });
 });

@@ -52,11 +52,14 @@ describe('a tab whose next stop is a custom left stop past the margin, from mode
     expect(lines(run('Text') + tab, stops(9000))).toEqual(['Text', '\t']);
   });
 
-  test('takes the text after it to the next line', () => {
+  test('starts at the line origin and takes room on the next line', () => {
     const wrapped = layOut(`<w:p><w:pPr>${stops(9000)}</w:pPr>${run('Text') + tab}</w:p>`, 15);
     const placed = linesOf(wrapped)[1]!.spans.find((span) => span.text === '\t')!;
     expect(placed.box.x).toBe(0);
     expect(placed.box.width).toBeGreaterThan(0);
+  });
+
+  test('leaves the text before it alone on the first line when text follows', () => {
     expect(lines(run('Text') + tab + run('12'), stops(9000))[0]).toBe('Text');
   });
 
@@ -133,12 +136,31 @@ describe('where the rule does not hold', () => {
     );
   });
 
-  test('the edge is unset in a legacy mode, in a table cell, and beside a wrapped object', () => {
+  test('a line beside a frame keeps its own tab rule', () => {
+    // The frame takes the right side of the text column, so the lines beside it end sooner.
+    const frame =
+      '<w:p><w:pPr><w:framePr w:w="2400" w:h="1440" w:hRule="exact" w:hSpace="180" ' +
+      'w:wrap="around" w:vAnchor="text" w:hAnchor="margin" w:xAlign="right" w:y="1"/></w:pPr>' +
+      `${run('Frame')}</w:p>`;
+    const beside = (mode: number) =>
+      linesOf(layOut(`${frame}<w:p><w:pPr>${stops(9000)}</w:pPr>${run('Text') + tab}</w:p>`, mode))
+        .map((line) => line.spans.map((span) => span.text).join(''))
+        .filter((text) => text.startsWith('Text') || text === '\t');
+    expect(beside(15)).toEqual(beside(14));
+    expect(beside(15)).toEqual(['Text\t']);
+  });
+
+  test('the edge is the margin, or the right indent past it or without a margin extent', () => {
     const margin = { left: 0, right: 400 };
     const modern = { customStopPastMarginOpensLine: true, marginExtent: margin };
     expect(customStopOpensLineEdge(modern, 350, false)).toBe(400);
     expect(customStopOpensLineEdge(modern, 450, false)).toBe(450);
     expect(customStopOpensLineEdge({ customStopPastMarginOpensLine: true }, 350, false)).toBe(350);
+  });
+
+  test('the edge is unset in a legacy mode, in a table cell, and beside a wrapped object', () => {
+    const margin = { left: 0, right: 400 };
+    const modern = { customStopPastMarginOpensLine: true, marginExtent: margin };
     expect(customStopOpensLineEdge(modern, 350, true)).toBeUndefined();
     expect(customStopOpensLineEdge({ marginExtent: margin }, 350, false)).toBeUndefined();
     expect(customStopOpensLineEdge(undefined, 350, false)).toBeUndefined();
