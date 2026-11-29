@@ -235,12 +235,14 @@ describe('controls: the bound rule stays', () => {
     expect(texts(layout('ab\tword\tmore', left))).toEqual(['ab', '\t', 'word', '\t', 'more']);
   });
 
-  test('for text with an equation, which the words that stay cannot measure', () => {
+  test('for text with an equation or an optional hyphen, which the words that stay cannot measure', () => {
     const math = '<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>';
-    const lines = linesOf(
-      layoutBody(paragraph(runs('ab\t') + math + runs('\tmore'), pastMargin()))
-    ) as LineRecord[];
-    expect(texts(lines)[0]!.startsWith('ab\t')).toBe(true);
+    const hyphen = '<w:r><w:softHyphen/></w:r>';
+    for (const inside of [math, hyphen]) {
+      const content = runs('ab\twor') + inside + runs('d\tmore');
+      const lines = linesOf(layoutBody(paragraph(content, pastMargin()))) as LineRecord[];
+      expect(texts(lines)[0]!.startsWith('ab\t')).toBe(true);
+    }
   });
 
   test('for a positional tab and a right-to-left paragraph', () => {

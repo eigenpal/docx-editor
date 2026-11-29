@@ -329,6 +329,7 @@ export function tabContextFor(input: {
   const tabEdge = input.zonesActive
     ? stopRight
     : Math.max(stopRight, marginExtent?.right ?? stopRight);
+  const keptByRoom = new Map<number, TabSegmentOnLine | null>();
   return {
     tabs: input.tabs,
     stopRight,
@@ -341,16 +342,24 @@ export function tabContextFor(input: {
     justified: flow?.justified === true,
     zonesActive: input.zonesActive,
     segment,
-    onLine: (room) =>
-      measureTabSegmentOnLine(
-        pieces,
-        pieceIndex,
-        boundary,
-        measurer,
-        input.breaks,
-        room,
-        pageBreaksIgnored
-      ),
+    // A tab can be placed several times (on its line and on a fresh line), so each room is
+    // measured once.
+    onLine: (room) => {
+      if (!keptByRoom.has(room))
+        keptByRoom.set(
+          room,
+          measureTabSegmentOnLine(
+            pieces,
+            pieceIndex,
+            boundary,
+            measurer,
+            input.breaks,
+            room,
+            pageBreaksIgnored
+          )
+        );
+      return keptByRoom.get(room)!;
+    },
     wordAfter: () =>
       measureWordAfterTab(pieces, pieceIndex, boundary, measurer, input.breaks, pageBreaksIgnored),
     reopenedPastIndent: input.reopenedPastIndent === true,
@@ -456,6 +465,8 @@ function textAtStopPastMargin(
   if (!tabStopPastPen(stop, tabEdge)) return undefined;
   if (segment.inkWidth > bound - stopX + OVERFLOW_TOLERANCE_PT) return undefined;
   if (context.onLine(Number.POSITIVE_INFINITY) === null) return undefined;
+  // A decimal stop aligns its decimal character, or the end of the whole text with its end
+  // spaces when it has none (`measureFollowingTabSegment`), as `alignedTabWidth` does.
   const lead =
     alignment === 'center'
       ? segment.inkWidth / 2
