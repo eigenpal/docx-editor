@@ -21,6 +21,7 @@ import { resolveStoryListItems } from '../list-resolve.ts';
 import { glyphSizeFactorOf, type ResolvedRunStyle } from '../run-style.ts';
 import { paragraphRangeRects } from '../paragraph-range-rects.ts';
 import { selectionRects } from '../selection-rects.ts';
+import { hitTestPage } from '../semantic-hit-test.ts';
 import { caretAt } from '../semantic-interaction.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -243,17 +244,18 @@ test('a shadowed run in a table cell grows its line the same way', () => {
   expect(line.box.height).toBeCloseTo(PLAIN.height + 2 * reach(14) * 4, 5);
 });
 
-test('a shadowed list label raises the line above the text only', () => {
+/** The first line of a one-item list: the label's run properties, then the item's content. */
+function listLine(labelRPr: string, content: string) {
   const numbering = part(
     '/word/numbering.xml',
     `<w:numbering ${NS}><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0">
       <w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:lvlJc w:val="left"/>
       <w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>
-      <w:rPr><w:sz w:val="28"/>${shadow(8)}</w:rPr></w:lvl></w:abstractNum>
+      <w:rPr>${labelRPr}</w:rPr></w:lvl></w:abstractNum>
       <w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`
   );
   const numPr = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>';
-  const document = body(paragraph(run('Item'), numPr + spacing()));
+  const document = body(paragraph(content, numPr + spacing()));
   const numberingIndex = buildNumberingIndex(numbering.root);
   const story = document.root.children.find((child) => child.localName === 'body')!;
   const items = resolveStoryListItems(
@@ -261,13 +263,90 @@ test('a shadowed list label raises the line above the text only', () => {
     numberingIndex,
     undefined
   );
-  const item = [...items.values()][0]!;
-  expect(listMarkerAscent(item, measurer)).toBeCloseTo(PLAIN.baseline + reach(14) * 8, 5);
   const [line] = linesOf(
     layoutSemanticDocument(document, 1, { measurer, styleCascade: styles, numberingIndex })
   );
-  expect(line!.baseline).toBeCloseTo(PLAIN.baseline + reach(14) * 8, 5);
-  expect(line!.box.height).toBeCloseTo(PLAIN.height + reach(14) * 8, 5);
+  return { line: line!, item: [...items.values()][0]! };
+}
+
+test('a shadowed list label raises the line above the text only', () => {
+  const { line, item } = listLine(`<w:sz w:val="28"/>${shadow(8)}`, run('Item'));
+  expect(listMarkerAscent(item, measurer)).toBeCloseTo(PLAIN.baseline + reach(14) * 8, 5);
+  expect(line.baseline).toBeCloseTo(PLAIN.baseline + reach(14) * 8, 5);
+  expect(line.box.height).toBeCloseTo(PLAIN.height + reach(14) * 8, 5);
+  // The room of the label is space above the glyphs of the label and of the text.
+  expect(line.leading).toBeCloseTo(reach(14) * 8, 5);
+  expect(line.effectDepth).toBeUndefined();
+});
+
+test('a taller plain list label takes up the room above shadowed text', () => {
+  // A 48pt label stands 43.2pt above the baseline: more than the 14pt text with its room.
+  const plain = listLine('<w:sz w:val="96"/>', run('Item')).line;
+  const lit = listLine('<w:sz w:val="96"/>', run('Item', shadow(8))).line;
+  expect(lit.baseline).toBeCloseTo(plain.baseline, 5);
+  expect(lit.leading).toBe(plain.leading);
+  expect(lit.effectDepth).toBeCloseTo(reach(14) * 8, 5);
+  // A 15pt label takes up 0.9pt of the 2.54pt room.
+  const near = listLine('<w:sz w:val="30"/>', run('Item', shadow(8))).line;
+  expect(near.baseline).toBeCloseTo(PLAIN.baseline + reach(14) * 8, 5);
+  expect(near.leading).toBeCloseTo(PLAIN.baseline + reach(14) * 8 - 15 * 0.9, 5);
+  // A taller label with its own shadow: the room of the label is the space above the glyphs.
+  const both = listLine(`<w:sz w:val="96"/>${shadow(8)}`, run('Item', shadow(8))).line;
+  expect(both.baseline).toBeCloseTo(48 * 0.9 + reach(48) * 8, 5);
+  expect(both.leading).toBeCloseTo(reach(48) * 8, 5);
+});
+
+test('a superscript run with a shadow leaves the glyph band between its rooms', () => {
+  const script = '<w:vertAlign w:val="superscript"/>';
+  const content = paragraph(run('Text') + run('1', script + shadow(8)));
+  const layout = layoutSemanticDocument(body(content), 1, { measurer, styleCascade: styles });
+  const [line] = linesOf(layout);
+  expect(line!.leading).toBeCloseTo(reach(14) * 8, 5);
+  expect(line!.effectDepth).toBeCloseTo(reach(14) * 8, 5);
+  expect(line!.leading + PLAIN.height + line!.effectDepth!).toBeCloseTo(line!.box.height, 5);
+  // The caret in the plain text stands on the glyphs, below the room above them.
+  const paragraphId = line!.spans[0]!.range.paragraphId;
+  const caret = caretAt(layout, { paragraphId, offset: 2 }, measurer)!;
+  expect(caret.y).toBeCloseTo(line!.box.y + reach(14) * 8, 5);
+  expect(caret.height).toBeCloseTo(PLAIN.height, 5);
+  // A plain superscript of the same size publishes no room.
+  const plain = firstLine(paragraph(run('Text') + run('1', script)));
+  expect(plain.leading).toBe(0);
+  expect(plain.effectDepth).toBeUndefined();
+});
+
+test('a line that holds only a shadowed line break publishes its rooms', () => {
+  const breakOf = (rPr: string) => `<w:r><w:rPr><w:sz w:val="28"/>${rPr}</w:rPr><w:br/></w:r>`;
+  const [first, second] = lines(paragraph(breakOf(shadow(8, 3, 45)) + run('More')));
+  const above = reach(14) * (8 - 3 * Math.SQRT1_2);
+  const below = reach(14) * (8 + 3 * Math.SQRT1_2);
+  expect(first!.box.height).toBeCloseTo(PLAIN.height + above + below, 5);
+  expect(first!.leading).toBeCloseTo(above, 5);
+  expect(first!.effectDepth).toBeCloseTo(below, 5);
+  expect(second!.leading).toBe(0);
+  expect(second!.effectDepth).toBeUndefined();
+});
+
+test('line spacing below single keeps the rooms inside the smaller line', () => {
+  // 0.75 of the grown box: the glyph band and both rooms stay; the depth below is negative.
+  const line = firstLine(paragraph(run('Text', shadow(8)), spacing(180)));
+  expect(line.box.height).toBeCloseTo((PLAIN.height + 2 * reach(14) * 8) * 0.75, 5);
+  expect(line.leading).toBeGreaterThanOrEqual(0);
+  expect(line.leading).toBeLessThanOrEqual(reach(14) * 8 + 1e-9);
+});
+
+test('a click in the room below shadowed text places the caret on that line', () => {
+  const layout = layoutSemanticDocument(
+    body(paragraph(run('Plain shadowed', shadow(8))) + paragraph(run('Next'))),
+    1,
+    { measurer, styleCascade: styles }
+  );
+  const [first] = linesOf(layout);
+  const paragraphId = first!.spans[0]!.range.paragraphId;
+  for (const y of [1, first!.leading + 5, first!.box.height - 1]) {
+    const hit = hitTestPage(layout, 0, { x: first!.spans[0]!.box.x + 15, y: first!.box.y + y });
+    expect(hit?.position.paragraphId).toBe(paragraphId);
+  }
 });
 
 test('the room above the text counts as space above the glyph bands', () => {

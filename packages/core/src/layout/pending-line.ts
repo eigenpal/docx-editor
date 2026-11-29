@@ -5,7 +5,7 @@ import { automaticTextSpacingBefore } from './cjk-automatic-spacing.ts';
 // so the flow module stays under its line budget; paragraph-flow re-exports everything here.
 
 import { baselineShiftPtOf, type ResolvedRunStyle } from './run-style.ts';
-import { textEffectLineBox } from './run-text-effect-extent.ts';
+import { lineEffectRoom, textEffectLineBox } from './run-text-effect-extent.ts';
 import { isIdeographicForLineBreak, lastCodePointOf } from './cjk-line-break.ts';
 import type { RevisionAttribution } from './revision-projection.ts';
 import type { LineRecord, StyleSpanRecord } from './semantic-records.ts';
@@ -43,6 +43,8 @@ export interface PendingLine {
   trailingSpacing: number;
   /** Room of text effects below the glyph band (`LineEffectRoom`); it must fit on the page. */
   effectDepth?: number;
+  /** The part of {@link leading} that is room of text effects (`LineEffectRoom`). */
+  effectRise?: number;
   /** The compressed trailing blank of the line's hanging final mark (`LineRecord`). */
   hangingMarkBlank?: number;
   /** Character highlight and shading band shared by the line's runs (`setCharacterFillBand`). */
@@ -523,7 +525,7 @@ export function frozenLine(line: PendingLine): PendingLine {
       baseline: line.baseline,
       leading: line.leading,
       trailingSpacing: line.trailingSpacing,
-      ...(line.effectDepth ? { effectDepth: line.effectDepth } : {}),
+      ...lineEffectRoom(line),
       ...(line.hangingMarkBlank ? { hangingMarkBlank: line.hangingMarkBlank } : {}),
       ...(line.characterFillBand ? { characterFillBand: line.characterFillBand } : {}),
       ...(line.pageBreakAfter ? { pageBreakAfter: true } : {}),

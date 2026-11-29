@@ -68,7 +68,6 @@ function baselineUnits(shape: LineShape): number {
   const line = (shape.exact === undefined
     ? {
         box: { x: 0, y: top, width: 400, height },
-        spans: [],
         baseline: ascent + leading,
         leading,
         trailingSpacing: shape.atLeast === undefined ? height - single : 0,
@@ -76,7 +75,6 @@ function baselineUnits(shape: LineShape): number {
     : {
         box: { x: 0, y: top, width: 400, height: shape.exact },
         baseline: shape.exact * 0.8,
-        spans: [],
         leading: shape.centering ?? 0,
         trailingSpacing: 0,
       }) as unknown as Line;
@@ -128,7 +126,6 @@ test('a line never reaches below the rounded position of its bottom edge', () =>
     const line = {
       box: { x: 0, y: top, width: 400, height: pitch },
       baseline: ascent,
-      spans: [],
       leading: 0,
       trailingSpacing: 0,
     } as unknown as Line;
@@ -266,7 +263,6 @@ test('a face that does not own the box does not move the baseline', () => {
   const line = {
     box: { x: 0, y: 72, width: 400, height },
     baseline: ascent,
-    spans: [],
     leading: 0,
     trailingSpacing: 0,
   } as unknown as Line;
@@ -286,7 +282,6 @@ test('a line with no room under the baseline keeps its authored offset', () => {
   const line = {
     box: { x: 0, y: 72, width: 400, height: 10 },
     baseline: 10,
-    spans: [],
     leading: 0,
     trailingSpacing: 0,
   } as unknown as Line;
@@ -467,23 +462,22 @@ test('a repeated header line paints on one unit on every page', async () => {
 });
 
 // Text with a shadow or glow effect takes room above its glyphs. Layout reports that room as
-// leading, because the glyph bands stand below it. On the device grid it is part of the ascent,
-// not slack: 20pt sans under a shadow that reaches 3.26pt above the text rounds its 78.17 +
-// 13.60 units of ascent as one part, as a line with that ascent and no leading does.
+// leading, because the glyph bands stand below it, and names it as the line's `effectRise`. On
+// the device grid it is part of the ascent, not slack: 20pt sans under a shadow that reaches
+// 3.26pt above the text rounds its 78.17 + 13.60 units of ascent as one part, as a line with
+// that ascent and no leading does.
 test('the room of a text effect above the glyphs rounds with the ascent', () => {
   const sizePt = 20;
   const room = 8 * Math.pow(sizePt / 72, 0.7);
   const faceAscent = ((SANS.ascent + SANS.lineGap) / EM) * sizePt;
   const descent = (-SANS.descent / EM) * sizePt;
-  const unitsOf = (top: number, leading: number, effect: boolean) => {
+  const unitsOf = (top: number, leading: number, effectRise?: number) => {
     const line = {
       box: { x: 0, y: top, width: 400, height: faceAscent + room + descent },
       baseline: faceAscent + room,
       leading,
       trailingSpacing: 0,
-      spans: effect
-        ? [{ style: { fontSizePt: sizePt, textEffectExtent: { abovePt: 8, belowPt: 0 } } }]
-        : [],
+      ...(effectRise ? { effectRise } : {}),
     } as unknown as Line;
     const paragraph = {
       box: { x: 0, y: top, width: 400, height: line.box.height },
@@ -497,9 +491,9 @@ test('the room of a text effect above the glyphs rounds with the ascent', () => 
   for (let step = 0; step < 24; step += 1) {
     const top = 72 + step * 0.01;
     // The effect room is no slack: the unit is the one of the same parts without leading.
-    expect(unitsOf(top, room, true)).toBe(unitsOf(top, 0, false));
+    expect(unitsOf(top, room, room)).toBe(unitsOf(top, 0));
     // The same leading as slack above (an `atLeast` line) can stand on another unit.
-    if (unitsOf(top, room, false) !== unitsOf(top, 0, false)) moved += 1;
+    if (unitsOf(top, room) !== unitsOf(top, 0)) moved += 1;
   }
   expect(moved).toBeGreaterThan(0);
 });

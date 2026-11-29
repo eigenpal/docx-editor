@@ -17,8 +17,7 @@ const MAX_EFFECT_EMU = 20116800;
 const MAX_EFFECT_PT = MAX_EFFECT_EMU / EMU_PER_POINT;
 /** `w14:dir` counts 60000ths of a degree, clockwise from the reading direction. */
 const ANGLE_UNITS_PER_DEGREE = 60000;
-// The three constants below are not in a standard. They are measured from rendered pages:
-// blur 0 to 20 pt, offset 0 to 20 pt in 8 directions, sizes 8 to 96 pt, three type families.
+// The three constants below are empirical: no standard defines how far a text effect reaches.
 /** The font size at which an effect length reaches its own length beyond the face box. */
 const FULL_REACH_FONT_SIZE_PT = 72;
 /** The reach grows with the font size to this power: 0.25 of the length at 10 pt, 0.62 at 36 pt. */
@@ -47,7 +46,10 @@ export interface TextEffectExtent {
   readonly belowPt: number;
 }
 
-/** The part of a line record that text effects set. */
+/**
+ * The part of a line record that text effects set.
+ * @internal
+ */
 export interface LineEffectRoom {
   /**
    * The room that text effects take BELOW the glyph band, inside the line box. Absent when
@@ -56,11 +58,32 @@ export interface LineEffectRoom {
    * The room above the glyphs is part of `leading`. The glyph band of a line is thus its box
    * less `leading`, `trailingSpacing` and this room: {@link depthBelowGlyphs} adds the last two.
    * Unlike `trailingSpacing`, this room is line box: it does not hang past a page's foot.
+   * @internal
    */
   readonly effectDepth?: number;
+  /**
+   * The part of `leading` that is room of text effects ABOVE the glyph band. Absent when
+   * there is none, and under an `exact` pitch. A device grid counts it with the ascent.
+   * @internal
+   */
+  readonly effectRise?: number;
 }
 
-/** The part of a line's box below its glyph band: line-spacing depth plus text-effect room. */
+/**
+ * The text-effect fields of a line, to copy into another line record.
+ * @internal
+ */
+export function lineEffectRoom(line: LineEffectRoom): LineEffectRoom {
+  return {
+    ...(line.effectDepth ? { effectDepth: line.effectDepth } : {}),
+    ...(line.effectRise ? { effectRise: line.effectRise } : {}),
+  };
+}
+
+/**
+ * The part of a line's box below its glyph band: line-spacing depth plus text-effect room.
+ * @internal
+ */
 export function depthBelowGlyphs(line: {
   readonly trailingSpacing?: number;
   readonly effectDepth?: number;
@@ -169,7 +192,8 @@ function textEffectReach(
  *
  * This is a line box only. The caret and the glyphs keep the face box; callers that place
  * something at the glyphs must not use it. A line publishes the room above its glyphs in
- * `leading` and the room below them in {@link LineEffectRoom.effectDepth}.
+ * `leading` and {@link LineEffectRoom.effectRise}, and the room below them in
+ * {@link LineEffectRoom.effectDepth}.
  * @internal
  */
 export function textEffectLineBox(

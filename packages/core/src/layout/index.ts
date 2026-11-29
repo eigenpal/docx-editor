@@ -698,7 +698,7 @@ export {
 } from './run-style.ts';
 export { runBorderStrokesForLine } from './run-border-strokes.ts';
 export {
-  textEffectLineBox,
+  depthBelowGlyphs,
   type LineEffectRoom,
   type TextEffectExtent,
 } from './run-text-effect-extent.ts';

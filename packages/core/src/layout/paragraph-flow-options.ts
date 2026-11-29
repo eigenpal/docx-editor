@@ -74,6 +74,8 @@ export interface ParagraphFlowOptions {
    * The marker never deepens the line below its baseline ({@link listMarkerFirstLineMetrics}).
    */
   readonly firstLineMarkerAscent?: number;
+  /** The part of {@link firstLineMarkerAscent} that is room for the marker's text effects. */
+  readonly firstLineMarkerEffectRoom?: number;
   /**
    * Page breaks that open the paragraph pass the first-line slot (offset and marker floors) on
    * to the first line after them, where body layout publishes the list marker. A continuation

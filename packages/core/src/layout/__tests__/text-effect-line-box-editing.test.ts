@@ -52,6 +52,7 @@ function docx(content: string): Uint8Array {
 }
 
 const open: DocxEditorInstance[] = [];
+const containers = new WeakMap<DocxEditorInstance, HTMLElement>();
 
 afterEach(() => {
   for (const editor of open.splice(0)) editor.destroy();
@@ -61,6 +62,7 @@ function mount(bytes: Uint8Array): DocxEditorInstance {
   const container = document.createElement('div');
   const editor = createDocxEditor({ container, document: bytes });
   open.push(editor);
+  containers.set(editor, container);
   if (!editor.surface) throw new Error('surface failed to mount');
   return editor;
 }
@@ -150,6 +152,23 @@ describe('a line with shadowed text in a live session', () => {
     expect(placed(editor)).toEqual(placed(reopened));
     editor.surface!.undo();
     expect(lineAt(editor, 0).box.height).toBeCloseTo(empty.box.height, 5);
+  });
+
+  test('the painted text starts below the room above it, and the room below is line box', () => {
+    const editor = mount(docx(body(SHADOW)));
+    const line = lineAt(editor, 0);
+    const painted = containers.get(editor)!.querySelector<HTMLElement>('.docx-line')!;
+    const scale = parseFloat(painted.style.height) / line.box.height;
+    const runs = [...painted.querySelectorAll<HTMLElement>('.layout-run-text')];
+    expect(runs.length).toBeGreaterThanOrEqual(3);
+    for (const run of runs) {
+      // Every run on the line, plain or shadowed, stands the same distance below the line top.
+      expect(parseFloat(run.style.paddingTop) / scale).toBeCloseTo(line.leading, 3);
+      expect(parseFloat(run.style.height) / scale).toBeCloseTo(
+        line.box.height - line.effectDepth!,
+        3
+      );
+    }
   });
 
   test('the saved document keeps the shadow element', async () => {

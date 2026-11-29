@@ -804,16 +804,12 @@ export function breakParagraph(
     const metrics = empty
       ? lineBoxMetrics(measurer, emptyStyle)
       : measurer.lineMetrics(cascadeStyle);
-    // Baseline of the visible glyph band before mark / spacing. Paint's padding-top is
-    // `spaced.baseline - glyphBaseline` (space above); auto extras grow BELOW instead.
-    const rise = textEffectRoom(line, measurer, empty ? emptyStyle : undefined, lineSpacing.rule);
-    let glyphBaseline = line.baseline - rise;
+    const mark = empty && line.height === 0 ? emptyStyle : undefined;
     if (line.height === 0) {
       line.height = metrics.height;
       line.baseline = metrics.baseline;
-      glyphBaseline = metrics.baseline - rise;
     } else {
-      glyphBaseline += growScriptLineMetrics(line, measurer);
+      growScriptLineMetrics(line, measurer);
     }
     // The list marker is painted as furniture, but it sits on THIS line's baseline, so its
     // face reserves space above it like the run the marker is in Word. The descent is the
@@ -821,7 +817,10 @@ export function breakParagraph(
     const firstLine = opensFirstLine();
     if (firstLine && firstLineOffset !== 0) line.firstLineOffset = firstLineOffset;
     const markerRise = firstLine ? raiseLineToMarker(line, markerAscent) : 0;
-    glyphBaseline += markerRise;
+    // Baseline of the visible glyph band before spacing: the line's baseline, less the room of
+    // text effects above the glyphs. Paint's padding-top is `spaced.baseline - glyphBaseline`.
+    const marker = firstLine ? { ascent: markerAscent, room: flow?.firstLineMarkerEffectRoom } : {};
+    const glyphBaseline = line.baseline - textEffectRoom(line, measurer, mark, lineSpacing, marker);
     borders.closeLine(line);
     markSyntheticBoldSpans(line, measurer);
     syncPendingDrawingBaselines(line, pageBreaksIgnored);

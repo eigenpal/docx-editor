@@ -54,24 +54,32 @@ export function breakLineBox(
 
 /**
  * The room that text effects take on a line that is about to close: returns the room above the
- * glyph band and stores the room below it as the line's `effectDepth`.
+ * glyph band, and stores it and the room below as the line's `effectRise` and `effectDepth`.
  *
  * A text effect takes room above and below the text (`textEffectLineBox`), and the span boxes
  * do not hold that room. Paint, the caret and hit testing place the glyph band below a line's
  * leading, so the caller counts the room above as space above the glyphs. The room below is
  * line box, which the bands of the caret, a selection and a comment mark leave out.
  *
- * Both are read from the finished line, because a word that moves to the next line takes its
- * effect with it. A line without content takes the room of `emptyLineStyle`, the paragraph
- * mark that sizes it. An `exact` pitch gives no room below. Only the line's text is compared:
- * beside an inline drawing that is taller than the text and shorter than the text with its
- * effect, each room is too large by that difference.
+ * Call it on the natural line box: after the paragraph mark or the script runs sized it
+ * ({@link growScriptLineMetrics}) and after the list marker raised it, before line spacing.
+ * Both rooms are read from the finished line, because a word that moves to the next line takes
+ * its effect with it. Each side compares the tallest face on the line with the tallest face
+ * plus its effect room, so larger plain text or a taller plain list marker absorbs the room of
+ * smaller text with an effect. Superscript and subscript count at their full size, as the
+ * line box does. A line without content takes the room of `markStyle`, the paragraph mark that
+ * sizes it; a line that holds only line breaks takes the room of their runs. An `exact` pitch
+ * gives no room below. Only text and the marker are compared: beside an inline drawing that is
+ * taller than the text and shorter than the text with its effect, each room is too large by
+ * that difference.
  */
 export function textEffectRoom(
   line: {
     readonly height: number;
     readonly baseline: number;
     effectDepth?: number;
+    effectRise?: number;
+    readonly drawings: readonly unknown[];
     readonly spans: readonly (Pick<StyleSpanRecord, 'noteSeparator' | 'fieldAtom'> & {
       readonly text: string;
       readonly style: ResolvedRunStyle;
@@ -79,40 +87,49 @@ export function textEffectRoom(
     })[];
   },
   measurer: Pick<TextMeasurer, 'lineMetrics'>,
-  emptyLineStyle: ResolvedRunStyle | undefined,
-  lineRule: string
+  markStyle: ResolvedRunStyle | undefined,
+  lineSpacing: { readonly rule: string },
+  marker: { readonly ascent?: number; readonly room?: number }
 ): number {
-  // A line that already has a height is not sized by the mark.
-  const markStyle = line.height === 0 ? emptyLineStyle : undefined;
-  let glyphs = { ascent: 0, descent: 0 };
-  let grown = { ascent: 0, descent: 0 };
+  // The list marker: its ascent holds its own effect room, and it has no descent here.
+  const markerAscent = Math.max(0, marker.ascent ?? 0);
+  const glyphs = { ascent: markerAscent - Math.max(0, marker.room ?? 0), descent: 0 };
+  const grown = { ascent: markerAscent, descent: 0 };
+  let effects = (marker.room ?? 0) > 0;
+  // The mark and a break size a line by their unpositioned box; text by its positioned box.
   const count = (style: ResolvedRunStyle, text?: string): void => {
-    const face = positionedRunMetrics(measurer.lineMetrics(style, text), style);
+    const plain = measurer.lineMetrics(style, text);
+    const face = text === undefined ? plain : positionedRunMetrics(plain, style);
     const box = textEffectLineBox(face, style);
-    glyphs = {
-      ascent: Math.max(glyphs.ascent, face.baseline),
-      descent: Math.max(glyphs.descent, face.height - face.baseline),
-    };
-    grown = {
-      ascent: Math.max(grown.ascent, box.baseline),
-      descent: Math.max(grown.descent, box.height - box.baseline),
-    };
+    effects ||= box !== face;
+    glyphs.ascent = Math.max(glyphs.ascent, face.baseline);
+    glyphs.descent = Math.max(glyphs.descent, face.height - face.baseline);
+    grown.ascent = Math.max(grown.ascent, box.baseline);
+    grown.descent = Math.max(grown.descent, box.height - box.baseline);
   };
   if (markStyle) {
-    if (markStyle.textEffectExtent) count(markStyle);
-  } else if (line.spans.some((span) => span.style.textEffectExtent)) {
+    count(markStyle);
+  } else {
+    const breaksOnly =
+      line.drawings.length === 0 &&
+      line.spans.every((span) => span.text === '\n' || isHeightlessSpan(span));
     for (const span of line.spans) {
-      if (!TEXT_GLYPH.test(span.text) || isHeightlessSpan(span)) continue;
-      const style = styleForFontSlot(span.style, span.fontSlot);
-      count(style, lineBandText(span, displayText(span.text, style)));
+      if (isHeightlessSpan(span)) continue;
+      if (breaksOnly ? span.text !== '\n' : !TEXT_GLYPH.test(span.text)) continue;
+      const style = styleForFontSlot(lineBoxStyleOf(span.style), span.fontSlot);
+      count(style, breaksOnly ? undefined : lineBandText(span, displayText(span.text, style)));
     }
   }
-  // Something else set a larger ascent or descent: the effects took no room on that side.
-  const taller = !markStyle && line.baseline > grown.ascent + 1e-9;
-  const deeper = !markStyle && line.height - line.baseline > grown.descent + 1e-9;
-  const below = lineRule === 'exact' || deeper ? 0 : grown.descent - glyphs.descent;
+  if (!effects) return 0;
+  // Something that is not text set a larger ascent or descent: no room on that side.
+  const taller = line.baseline > grown.ascent + 1e-9;
+  const deeper = line.height - line.baseline > grown.descent + 1e-9;
+  const exact = lineSpacing.rule === 'exact';
+  const above = taller ? 0 : Math.max(0, grown.ascent - glyphs.ascent);
+  const below = exact || deeper ? 0 : grown.descent - glyphs.descent;
+  if (above > 0 && !exact) line.effectRise = above;
   if (below > 0) line.effectDepth = below;
-  return taller ? 0 : Math.max(0, grown.ascent - glyphs.ascent);
+  return above;
 }
 
 /**
