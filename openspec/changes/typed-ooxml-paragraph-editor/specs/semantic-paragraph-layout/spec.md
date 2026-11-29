@@ -77,6 +77,79 @@ A `w:keepNext` paragraph, a chain of them, or a kept row before a `w:cantSplit` 
 - **WHEN** layout paginates the body
 - **THEN** the paragraph stays on its page and the row starts on the next page
 
+### Requirement: A keep-with-next chain that must leave its page
+
+A `w:keepNext` paragraph (ECMA-376 Part 1 §17.3.1.15) SHALL hold its last line where the next block opens. When that block cannot open on the page, the nearest whole kept paragraph that may split SHALL give its last lines to the next page in compatibility mode 15. Otherwise the chain SHALL move from its head. A chain that starts its page or column SHALL NOT move from its head. In a section with one column, the height of the chain SHALL NOT change this.
+
+#### Scenario: A chain of three in mode 15
+
+- **GIVEN** a five-line `w:keepNext` paragraph, a one-line `w:keepNext` paragraph, and a paragraph that cannot open on the page
+- **WHEN** layout paginates the body in compatibility mode 15
+- **THEN** the first paragraph keeps its first three lines on the page
+- **AND** its last two lines open the next page, followed by the other two paragraphs
+
+#### Scenario: Which paragraph may split
+
+- **GIVEN** a `w:keepNext` chain that must leave its page in compatibility mode 15
+- **WHEN** layout reads the kept paragraphs from the overflow back to the top of the page
+- **THEN** a paragraph with `w:keepLines` (§17.3.1.14) moves whole
+- **AND** a paragraph under `w:widowControl` (§17.3.1.44) gives two lines only when it has four or more
+- **AND** a paragraph without widow control gives one line when it has two or more
+- **AND** the part of a paragraph that continues at the top of a page counts its own lines
+
+#### Scenario: Modes before 15
+
+- **GIVEN** the same chain of three in compatibility mode 12 or 14
+- **WHEN** layout paginates the body
+- **THEN** no paragraph gives lines and the chain moves whole from its head
+
+#### Scenario: A chain that starts the page with no paragraph that may split
+
+- **GIVEN** one-line `w:keepNext` paragraphs that fill a page from its top, before a paragraph that cannot open there
+- **WHEN** layout paginates the body
+- **THEN** every kept paragraph stays and the last paragraph opens the next page
+
+#### Scenario: A chain taller than a page below other content
+
+- **GIVEN** content, then a chain of one-line `w:keepNext` paragraphs that is taller than a page, in a section with one column
+- **WHEN** layout paginates the body in compatibility mode 14 or 15
+- **THEN** the chain starts the next page and flows from there
+
+### Requirement: Keep-with-next chains that keep the earlier rule
+
+A section with columns (`w:cols`, §17.6.4) SHALL keep the earlier rule for a `w:keepNext` chain taller than a column: the chain SHALL NOT move, and no paragraph SHALL give lines for it. Before compatibility mode 15, a chain whose head directly follows a `w:framePr` paragraph (§17.3.1.11) or a floating table (`w:tblpPr`, §17.4.57) SHALL keep the same rule for a chain taller than a page.
+
+#### Scenario: A chain taller than a column in a section with columns
+
+- **GIVEN** content, then a chain of `w:keepNext` paragraphs that is taller than a column, in a section with two columns
+- **WHEN** layout paginates the body in compatibility mode 14 or 15
+- **THEN** the chain does not move, no paragraph gives lines, and the chain flows from where it starts
+
+#### Scenario: A chain after a frame paragraph before mode 15
+
+- **GIVEN** content, a `w:framePr` paragraph, then a `w:keepNext` chain that is taller than a page
+- **WHEN** layout paginates the body in compatibility mode 12 or 14
+- **THEN** the chain does not move and flows from where it starts
+- **AND** an incremental layout after an edit in the chain equals a full layout
+
+#### Scenario: A chain after a floating table before mode 15
+
+- **GIVEN** content, a table with `w:tblpPr`, then a `w:keepNext` chain that is taller than a page
+- **WHEN** layout paginates the body in compatibility mode 12 or 14
+- **THEN** the chain does not move and flows from where it starts
+- **AND** an incremental layout after an edit in the chain equals a full layout
+
+### Requirement: Keep-with-next chains with a floating object
+
+When a member of a `w:keepNext` chain anchors a floating object that wraps text (`wp:anchor`, ECMA-376 Part 1 §20.4.2.3), the chain SHALL keep the earlier rule for a chain taller than a page in every compatibility mode: the chain SHALL NOT move, and no paragraph SHALL give lines for it. A chain with such a member that fits its page SHALL stay on that page.
+
+#### Scenario: A chain head with a square-wrapped picture
+
+- **GIVEN** two lines, then a `w:keepNext` chain whose head anchors a picture with `wp:wrapSquare`, and the chain and the picture fit the page
+- **WHEN** layout paginates the body in compatibility mode 15
+- **THEN** the document has one page, with the same lines as without `w:keepNext`
+- **AND** an incremental layout after an edit in the chain equals a full layout
+
 ### Requirement: Header rows above a row taller than a page
 
 Authored header rows SHALL NOT hold a `w:cantSplit` body row taller than a page on their page, even at the page top. Only repeated header rows SHALL hold it. In compatibility mode 15 and later, authored header rows below other content SHALL first move to the next page by themselves, together with a kept group that opens the body. A header row group taller than a page SHALL place and keep as body rows.

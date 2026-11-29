@@ -94,7 +94,8 @@ export interface CellFloats {
   reachesEarlierLines(fragment: BlockFragmentRecord): boolean;
 }
 
-function tablePropertiesOf(table: OoxmlElement): OoxmlElement | undefined {
+/** The `w:tblPr` of a table, if it has one. */
+export function tablePropertiesOf(table: OoxmlElement): OoxmlElement | undefined {
   for (const child of table.children)
     if (
       child.kind !== 'textValue' &&

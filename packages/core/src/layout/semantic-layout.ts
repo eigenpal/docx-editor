@@ -16,7 +16,6 @@ import { contextualParagraphSpacing, flowNeighbourBeside } from './contextual-pa
 import { resolveParagraphFrame } from './paragraph-drop-cap.ts';
 import {
   anchorLineSkipsExclusion,
-  anchorsSpacingDependentBand,
   createLinePlacementZones,
 } from './drawing-placement-exclusion.ts';
 import { createParagraphDrawingWrap, type ParagraphBreakAt } from './paragraph-drawing-wrap.ts';
@@ -71,11 +70,11 @@ import {
 } from './paragraph-style.ts';
 import {
   adjustedBreakIndex,
-  keepNextChains,
   markJoinFlowKeys,
   paragraphKeeps,
   KEEP_BREAK_RETRY_ALLOWANCE,
 } from './pagination-keeps.ts';
+import { keepNextChains } from './pagination-keep-chains.ts';
 import { positionedTableDeps } from './table-pinned-break.ts';
 import {
   prepareParagraphBreakInputs,
@@ -1854,9 +1853,7 @@ function* layoutBlocksPass(
   const keepChains = keepNextChains(
     {
       blocks: prepared,
-      dynamicBlock: (at) =>
-        prepared[at]?.kind === 'paragraph' &&
-        anchorsSpacingDependentBand(prepared[at].paragraph, options.inlineDrawingLayout),
+      drawings: options.inlineDrawingLayout,
       contextKey: () => {
         const zones = pageExclusionZones();
         const base = `${columnWidth()}:${markOnBreakSheet}:`;
@@ -1879,6 +1876,7 @@ function* layoutBlocksPass(
         prepared[at]?.kind === 'paragraph' && (!!prepared[at].frame || !!emptySectionMarkAt(at)),
       breaksBefore: (at) => prepared[at]?.kind === 'paragraph' && breaksBeforeAt(at, prepared[at]),
       sumAdjacentSpacing: styleCascade?.fixedParagraphSpacing,
+      multiColumn: columns.count > 1,
       noteClosing: () => keepNoteClosing(noteReserveHere(), pageFragments, options),
       tableOpening: (at) =>
         keptTables.opening(prepared[at], columnWidth(), contentHeight(), tableDeps),
@@ -2240,9 +2238,9 @@ function* layoutBlocksPass(
       const ownY = () => cursorY - paragraphDrawingWrap.displacement(pages.length, paragraphId);
       const anchorMoves =
         !!lines[0] && pageFit.crosses(lines[0], lines.length <= 1, ownY, cursorY, lead + topExtent);
-      // `w:keepNext` (§17.3.1.15): priced ONCE per chain, at its head (`keepNextGroupNeed`).
+      // `w:keepNext` (§17.3.1.15): a chain reserves at its head (`keepNextGroupNeed`).
       if (keeps.keepNext && !keepsNext[index - 1]) {
-        const need = keepChains.need(index, previousSpaceAfter, {
+        needed = keepChains.reserve(needed, index, previousSpaceAfter, {
           cursorY,
           contentHeight: contentHeight(),
           lead,
@@ -2250,9 +2248,7 @@ function* layoutBlocksPass(
           pricedLead: collapsedMark
             ? 0
             : collapsedSpaceBefore(authoredSpacing.before, previousSpaceAfter),
-          freshLead: keepsBeforeAtPageStart(index, entry) ? spacing.before : 0,
         });
-        if (need !== null) needed = Math.max(needed, need);
       }
       markPastBottom = !collapsedMark && cursorY + needed > contentHeight() && holdsSheet();
       const overflows = cursorY + needed > contentHeight() || anchorMoves;
@@ -2607,7 +2603,6 @@ function* layoutBlocksPass(
                 tail <=
                 contentHeight())));
       if (overflowsPage) {
-        keepTailAt = -1;
         // A floating table that the previous pass placed beside this anchor stays there when
         // its band pushes the anchor on: only the anchor moves to the next column or page.
         const first = lineIndex === 0 && fragmentIndex === 0 && !frame;
@@ -2623,7 +2618,7 @@ function* layoutBlocksPass(
             'wrapping page furniture leaves no room for body content'
           );
         }
-        // `w:widowControl` (§17.3.1.44) / `w:keepLines` (§17.3.1.16) change where a paragraph
+        // `w:widowControl` (§17.3.1.44) / `w:keepLines` (§17.3.1.14) change where a paragraph
         // may be CUT, not where it fits: retreat off a stranded line, or off keepLines whole.
         const alone = !regionHasFragments();
         const breakAt =
@@ -2666,6 +2661,7 @@ function* layoutBlocksPass(
           // column width is unchanged. Old wrap advances and vertical skips are
           // placement-specific and cannot travel with a pre-broken line.
           rebreakInCurrentColumn(nextOffset, cursorY);
+          keepTailAt = keepChains.tailFrom(index, lines, 0, cursorY, contentHeight());
           appliedSkipByLineIndex.clear();
           maxRetreats = Math.max(maxRetreats, lines.length + KEEP_BREAK_RETRY_ALLOWANCE);
           fragmentFirstLine = 0;
@@ -2675,6 +2671,7 @@ function* layoutBlocksPass(
         }
         fragmentFirstLine = breakAt;
         fragmentParagraphStartY = cursorY;
+        keepTailAt = keepChains.tailFrom(index, lines, breakAt, cursorY, contentHeight());
         if (retreated || (columnRegionTop > 0 && cursorY + lineExtent > contentHeight())) {
           if (retreated) retreats += 1;
           lineIndex = breakAt - 1;
