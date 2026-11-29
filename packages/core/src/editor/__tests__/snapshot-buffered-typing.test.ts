@@ -41,11 +41,11 @@ test('a snapshot read that lands buffered typing reports the typed state', () =>
 });
 
 /** Starts with keys in the input buffer and a snapshot version that no read derived yet. */
-function editorWithBufferedKeys() {
+function editorWithBufferedKeys(body = p('Hello world')) {
   const container = document.createElement('div');
   document.body.append(container);
   const editor = createDocxEditor({
-    document: docx(p('Hello world')),
+    document: docx(body),
     container,
   }) as DocxEditorInstance;
   const [first] = editor.surface!.session.paragraphIds();
@@ -99,6 +99,7 @@ const LANDING_READS: ReadonlyArray<readonly [string, (editor: DocxEditorInstance
   ['getCurrentPage', (editor) => editor.getCurrentPage()],
   ['getPageGeometry', (editor) => editor.getPageGeometry()],
   ['getSelectionRange', (editor) => editor.getSelectionRange()],
+  ['isActive for a list', (editor) => editor.isActive({ type: 'toggleList', kind: 'bullet' })],
 ];
 
 for (const [name, landingRead] of LANDING_READS) {
@@ -115,3 +116,18 @@ for (const [name, landingRead] of LANDING_READS) {
     }
   });
 }
+
+test('getSelectedTable lands buffered typing in a cell and notifies listeners after the read', async () => {
+  const cell = `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${p('Hello world')}</w:tc>`;
+  const table = `<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr>${cell}</w:tr></w:tbl>`;
+  const { editor, heard, read, dispose } = editorWithBufferedKeys(table + p(''));
+  try {
+    expect(read(() => editor.getSelectedTable())).not.toBeNull();
+    expect(editor.surface!.state().selection.head.offset).toBe(8);
+    expect(heard).toEqual([]);
+    await Promise.resolve();
+    expect(heard).toEqual(['change']);
+  } finally {
+    dispose();
+  }
+});

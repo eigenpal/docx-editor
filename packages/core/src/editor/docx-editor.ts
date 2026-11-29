@@ -2570,6 +2570,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     container: () => container,
     collaboration: () => modules.collaboration !== null,
     load: loadBytes,
+    settleEvents: events.deliverHeld,
     changed: () => {
       bump();
       emitSelectionChange();

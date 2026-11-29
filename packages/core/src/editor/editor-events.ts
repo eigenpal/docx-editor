@@ -13,17 +13,27 @@ import type {
 import type { HistoryDiagnostic } from '../contracts/editor-scope.ts';
 import type { EditorDiagnostic } from '../contracts/diagnostics.ts';
 import type { ResolvedRevisionMarkup } from '../contracts/revision-markup.ts';
+import type { Editor } from '../contracts/editor.ts';
 
 /**
- * Public reads, beside `snapshot()`, whose work can land buffered typing: each reads layout
- * or the caret's page. `snapshot()` and the reads derived from it hold through `snapshotNow`.
+ * Public reads that can land buffered typing outside the snapshot derive: each reads layout,
+ * the caret's page, or the ordered selection. The reads that derive from `snapshot()` hold
+ * through the derive itself. `editor-read-purity.test.ts` checks every public read.
  */
 export const HELD_EDITOR_READS = [
   'can',
+  'isActive',
   'getCurrentPage',
   'getPageGeometry',
+  'getSelectedTable',
   'getSelectionRange',
-] as const;
+] as const satisfies ReadonlyArray<keyof Editor>;
+
+/**
+ * Reads in progress in this realm, across editors. A read in one editor can commit to a store
+ * that another editor shares, and that editor then holds its notifications too.
+ */
+let activeReads = 0;
 
 /** Per-instance notifications. Snapshot derivation stays lazy without subscribers. */
 export function createEditorEvents(
@@ -62,15 +72,26 @@ export function createEditorEvents(
   let deferring = 0;
   let draining = false;
   let pending: Array<() => void> = [];
-  /** Notifications that a read queued, delivered first by the next drain; see `afterRead`. */
+  /** Notifications that `afterRead` held, delivered before any later event. */
   let held: Array<() => void> = [];
   /** Whether a microtask drain is armed for `held`. */
   let readDrainScheduled = false;
   const dispatch = (notify: () => void): void => {
-    // While a read's notifications wait, later events wait behind them: in this task they
-    // reach listeners at the read's microtask, never ahead of the events the read queued.
-    if (deferring > 0 || draining || readDrainScheduled) pending.push(notify);
-    else notify();
+    if (deferring > 0 || draining) {
+      pending.push(notify);
+    } else if (activeReads > 0) {
+      // Another editor's read is in progress: hold this one too.
+      pending.push(notify);
+      holdPending();
+    } else if (readDrainScheduled) {
+      // A read's notifications still wait: deliver them first, so this event keeps its
+      // synchronous delivery and never overtakes them.
+      pending.push(notify);
+      const firstError = drainPending();
+      if (firstError) throw firstError.value;
+    } else {
+      notify();
+    }
   };
   /**
    * Run every queued notification, in order: first the held ones of a read, then the rest.
@@ -116,36 +137,42 @@ export function createEditorEvents(
     return firstError;
   };
   /**
-   * Run a read that can commit, and hold the notifications of that commit until a
-   * microtask after the read returns. A snapshot read lands buffered typing. React calls
-   * `snapshot()` while a component renders, and a listener that ran inside that read
-   * would update another component during the render. State versions still move inside
-   * the read, so the read itself returns the state after the commit.
+   * Run work that can commit outside a commit scope, and hold the notifications of that
+   * commit until the next event or a microtask, whichever comes first. A read lands buffered
+   * typing: `snapshot()`, `isActive()`, and other reads flush it. React calls those reads while
+   * a component renders, and a listener that ran inside one would update another component
+   * during the render. State versions still move inside the work, so a read returns the state
+   * after the commit.
    */
   const afterRead = <T>(read: () => T): T => {
     // An enclosing commit or drain delivers what the read queues.
     if (deferring > 0 || draining) return read();
     deferring += 1;
+    activeReads += 1;
     try {
       return read();
     } finally {
+      activeReads -= 1;
       deferring -= 1;
-      if (pending.length > 0) {
-        held.push(...pending);
-        pending = [];
-      }
-      if (held.length > 0 && !readDrainScheduled) {
-        readDrainScheduled = true;
-        queueMicrotask(() => {
-          // A commit since the read already delivered these notifications.
-          if (!readDrainScheduled || deferring > 0 || draining) return;
-          const firstError = drainPending();
-          // Nothing awaits this delivery, so a listener error reports as uncaught.
-          if (firstError) throw firstError.value;
-        });
-      }
+      holdPending();
     }
   };
+  /** Move queued notifications behind the held ones, and arm their microtask delivery. */
+  function holdPending(): void {
+    if (pending.length > 0) {
+      held.push(...pending);
+      pending = [];
+    }
+    if (held.length === 0 || readDrainScheduled) return;
+    readDrainScheduled = true;
+    queueMicrotask(() => {
+      // A commit since the read already delivered these notifications.
+      if (!readDrainScheduled || deferring > 0 || draining) return;
+      const firstError = drainPending();
+      // Nothing awaits this delivery, so a listener error reports as uncaught.
+      if (firstError) throw firstError.value;
+    });
+  }
   return {
     emitDragEvent(kind: 'dragOver' | 'drop', event: EditorDropEvent) {
       // Acceptance must finish before the browser returns from the native event.
@@ -168,21 +195,37 @@ export function createEditorEvents(
       } finally {
         deferring -= 1;
         if (deferring === 0 && !draining) {
-          const firstError = drainPending();
-          if (propagate && firstError && !runFailed) throw firstError.value;
+          // A commit inside another editor's read: its listeners wait for that read too.
+          if (activeReads > 0) {
+            holdPending();
+          } else {
+            const firstError = drainPending();
+            if (propagate && firstError && !runFailed) throw firstError.value;
+          }
         }
       }
     },
     afterRead,
     /**
-     * Route the named methods of `members` through `afterRead`, in place. For public reads
-     * that can land buffered input, which a host can call while it renders.
+     * Deliver the held notifications of a read now. For bookkeeping that reads a value its
+     * own listener keeps, such as a revision count, before the read's microtask runs.
      */
-    holdReads<M extends object>(members: M, names: readonly string[]): M {
+    deliverHeld(): void {
+      if (!readDrainScheduled || deferring > 0 || draining) return;
+      const firstError = drainPending();
+      if (firstError) {
+        const { value } = firstError;
+        queueMicrotask(() => {
+          throw value;
+        });
+      }
+    },
+    /** Route the named methods of `members` through `afterRead`, in place. */
+    holdReads<M extends object>(members: M, names: ReadonlyArray<keyof M & string>): M {
       const table = members as Record<string, unknown>;
       for (const name of names) {
         const read = table[name];
-        if (typeof read !== 'function') continue;
+        if (typeof read !== 'function') throw new TypeError(`${name} is not a read`);
         table[name] = (...args: unknown[]) => afterRead(() => read.apply(members, args));
       }
       return members;
@@ -252,6 +295,8 @@ export function createEditorEvents(
     hasReviewChangesResolvedHandlers: () => handlers.reviewChangesResolved.size > 0,
     clear() {
       pending = [];
+      held = [];
+      readDrainScheduled = false;
       for (const set of Object.values(handlers)) set.clear();
     },
     on<E extends keyof EditorEvents>(event: E, handler: EditorEvents[E]): Unsubscribe {

@@ -102,6 +102,28 @@ describe('external document refresh', () => {
       (await refresh.applyUpdate({ submission, sequence: 1, bytes: refreshFixture(1) })).ok
     ).toBe(true);
   });
+  test('counts typing that a read lands before its listeners run', async () => {
+    const { editor, refresh } = open();
+    const submission = await refresh.capture();
+    editor.snapshot();
+    editor.surface!.enqueueType('local');
+    editor.setZoom(1.5);
+    // The read lands the keys and holds their change events for a microtask.
+    editor.getCurrentPage();
+    const result = await refresh.applyUpdate({ submission, sequence: 1, bytes: refreshFixture(1) });
+    expect(result).toMatchObject({ ok: false, code: 'local-edits' });
+  });
+  test('captures typing that a read lands with its revision', async () => {
+    const { editor, refresh } = open();
+    editor.snapshot();
+    editor.surface!.enqueueType('captured');
+    editor.setZoom(1.5);
+    editor.getCurrentPage();
+    const submission = await refresh.capture();
+    expect(
+      (await refresh.applyUpdate({ submission, sequence: 1, bytes: refreshFixture(1) })).ok
+    ).toBe(true);
+  });
   test('rejects invalid bytes before tearing down the surface', async () => {
     const { editor, refresh } = open();
     const surface = editor.surface;

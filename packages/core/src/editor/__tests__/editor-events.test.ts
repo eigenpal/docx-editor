@@ -101,7 +101,7 @@ test('a callback failure takes precedence over its queued listener failure', () 
   ).toThrow('callback error');
 });
 
-test('a read holds the notifications it queues until a microtask, in emission order', async () => {
+test('a read holds the notifications it queues until a microtask', async () => {
   const events = createEditorEvents(() => {
     throw new Error('No snapshot requested');
   });
@@ -113,14 +113,25 @@ test('a read holds the notifications it queues until a microtask, in emission or
   });
   expect(value).toBe('read');
   expect(seen).toEqual([]);
-  // A later event waits behind the held one instead of overtaking it.
-  events.emitDocumentChange({ revision: 2 });
-  expect(seen).toEqual([]);
   await Promise.resolve();
-  expect(seen).toEqual([1, 2]);
+  expect(seen).toEqual([1]);
   // Nothing is held after the delivery.
-  events.emitDocumentChange({ revision: 3 });
-  expect(seen).toEqual([1, 2, 3]);
+  events.emitDocumentChange({ revision: 2 });
+  expect(seen).toEqual([1, 2]);
+});
+
+test('a later event delivers the held notifications first, synchronously', () => {
+  const events = createEditorEvents(() => {
+    throw new Error('No snapshot requested');
+  });
+  const seen: string[] = [];
+  events.on('change', ({ revision }) => seen.push(`change:${revision}`));
+  events.on('error', () => seen.push('error'));
+  events.afterRead(() => events.emitDocumentChange({ revision: 1 }));
+  expect(seen).toEqual([]);
+  // An event outside any commit, as a caret move, a zoom, or an error emits.
+  events.emitError(new Error('later'));
+  expect(seen).toEqual(['change:1', 'error']);
 });
 
 test('a commit after a read delivers the held notifications first, synchronously', () => {
@@ -195,28 +206,39 @@ test('a held listener error reports as uncaught and never throws from a later co
   }
 });
 
-test('holdReads routes the named methods through afterRead and keeps their results', async () => {
+test('clear drops held notifications', async () => {
   const events = createEditorEvents(() => {
     throw new Error('No snapshot requested');
   });
   const seen: number[] = [];
   events.on('change', ({ revision }) => seen.push(revision));
-  const members = events.holdReads(
-    {
-      read(revision: number) {
-        events.emitDocumentChange({ revision });
-        return revision * 2;
-      },
-      write(revision: number) {
-        events.emitDocumentChange({ revision });
-      },
-    },
-    ['read']
-  );
-  expect(members.read(1)).toBe(2);
+  events.afterRead(() => events.emitDocumentChange({ revision: 1 }));
+  events.clear();
+  events.on('change', ({ revision }) => seen.push(revision));
+  events.emitDocumentChange({ revision: 2 });
+  expect(seen).toEqual([2]);
+  await Promise.resolve();
+  expect(seen).toEqual([2]);
+});
+
+test("another editor's commit inside a read waits for the read too", async () => {
+  const reading = createEditorEvents(() => {
+    throw new Error('No snapshot requested');
+  });
+  const other = createEditorEvents(() => {
+    throw new Error('No snapshot requested');
+  });
+  const seen: string[] = [];
+  other.on('change', ({ revision }) => seen.push(`other:${revision}`));
+  reading.afterRead(() => {
+    // A store both editors share notifies the other editor inside this read.
+    other.defer(() => other.emitDocumentChange({ revision: 1 }), true);
+    other.emitDocumentChange({ revision: 2 });
+    expect(seen).toEqual([]);
+  });
   expect(seen).toEqual([]);
   await Promise.resolve();
-  expect(seen).toEqual([1]);
-  members.write(2);
-  expect(seen).toEqual([1, 2]);
+  expect(seen).toEqual(['other:1', 'other:2']);
+  other.emitDocumentChange({ revision: 3 });
+  expect(seen).toEqual(['other:1', 'other:2', 'other:3']);
 });
