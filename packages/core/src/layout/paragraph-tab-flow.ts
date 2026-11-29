@@ -244,6 +244,8 @@ export interface TabContext {
     readonly inkWidth: number;
     readonly decimalOffset: number;
     readonly rtlDecimalOffset: number;
+    /** Another tab ends the text after this tab (`measureFollowingTabSegment`). */
+    readonly endsAtTab: boolean;
   };
   /** The part of the text after the tab that a line with `room` after the tab keeps. */
   readonly onLine: (room: number) => TabSegmentOnLine | null;
@@ -327,6 +329,7 @@ export function tabContextFor(input: {
   const tabEdge = input.zonesActive
     ? stopRight
     : Math.max(stopRight, marginExtent?.right ?? stopRight);
+  const keptByRoom = new Map<number, TabSegmentOnLine | null>();
   return {
     tabs: input.tabs,
     stopRight,
@@ -339,20 +342,41 @@ export function tabContextFor(input: {
     justified: flow?.justified === true,
     zonesActive: input.zonesActive,
     segment,
-    onLine: (room) =>
-      measureTabSegmentOnLine(
-        pieces,
-        pieceIndex,
-        boundary,
-        measurer,
-        input.breaks,
-        room,
-        pageBreaksIgnored
-      ),
+    // A tab can be placed several times (on its line and on a fresh line), so each room is
+    // measured once.
+    onLine: (room) => {
+      if (!keptByRoom.has(room))
+        keptByRoom.set(
+          room,
+          measureTabSegmentOnLine(
+            pieces,
+            pieceIndex,
+            boundary,
+            measurer,
+            input.breaks,
+            room,
+            pageBreaksIgnored
+          )
+        );
+      return keptByRoom.get(room)!;
+    },
     wordAfter: () =>
       measureWordAfterTab(pieces, pieceIndex, boundary, measurer, input.breaks, pageBreaksIgnored),
     reopenedPastIndent: input.reopenedPastIndent === true,
   };
+}
+
+/** Where a tab goes and how wide it is (`tabPlacement`). */
+export interface TabPlacement {
+  readonly destination: ReturnType<typeof tabDestinationForFlow>;
+  readonly width: number;
+  /**
+   * No word of the text after the tab fits on the line at a stop past the margin (see
+   * `textAtStopPastMargin`). The tab then keeps a line to itself: on a line with content before
+   * it, the tab opens the next line (`tabCarriesItsWord`). On a line without, the tab advances to
+   * the stop past the line end, so the text after it wraps to the next line.
+   */
+  readonly keepsLineAlone?: true;
 }
 
 /**
@@ -363,13 +387,15 @@ export function tabContextFor(input: {
  * start and wraps at the indent (`ind`, `CT_Ind`, ECMA-376 Part 1, 17.3.1.12). The standard
  * defines only where a tab advances to (`tab`, `CT_Empty`, 17.3.3.32), so this is a layout rule.
  * An exclusion zone keeps the ordinary placement.
+ *
+ * At a stop past the margin, text that another tab ends follows `textAtStopPastMargin`.
  */
 export function tabPlacement(
   context: TabContext,
   currentX: number,
   stopX: number,
   segmentRight: number
-): { readonly destination: ReturnType<typeof tabDestinationForFlow>; readonly width: number } {
+): TabPlacement {
   const { tabs, stopRight, tabEdge, rightEdge, positional, pastMargin, rtl, segment } = context;
   const destination = tabDestinationForFlow(
     tabs,
@@ -386,10 +412,15 @@ export function tabPlacement(
       alignedTabsPastIndent: context.alignedTabsPastIndent && !context.zonesActive,
     }
   );
+  if (context.reopenedPastIndent && !context.zonesActive)
+    return { destination: { ...destination, segmentRight: 0 }, width: 0 };
+  const atStop = textAtStopPastMargin(context, destination, stopX);
+  if (atStop?.kept === null)
+    return { destination, width: Math.max(0, atStop.stop - stopX), keepsLineAlone: true };
   const decimalOffset =
     rtl && positional === null ? segment.rtlDecimalOffset : segment.decimalOffset;
   const width =
-    alignedTabWidth(context, destination, positional === null ? stopX : currentX) ??
+    alignedTabWidth(context, destination, positional === null ? stopX : currentX, atStop?.kept) ??
     tabAdvanceWidth(
       destination.alignment,
       positional === null ? stopX : currentX,
@@ -398,9 +429,56 @@ export function tabPlacement(
       context.zonesActive ? segment.width : segment.inkWidth,
       decimalOffset
     );
-  if (context.reopenedPastIndent && !context.zonesActive)
-    return { destination: { ...destination, segmentRight: 0 }, width: 0 };
   return { destination, width };
+}
+
+/**
+ * The words that stay on the line after a tab at a center, right, or decimal stop past the
+ * margin, and the stop itself. Undefined where the ordinary bound rule (`alignedStopBound`)
+ * applies.
+ *
+ * The rule applies when:
+ * - another tab ends the text after the tab (a break or the paragraph end does not), and
+ * - that text fits between the pen and its bound, the right indent.
+ *
+ * Then the text is aligned at the stop itself, and the part past the bound wraps:
+ * - `kept`: the words between the start of the text so aligned (never before the pen) and the
+ *   bound. They end at the bound (`alignedTabWidth`), also in a justified paragraph.
+ * - `kept === null`: no word fits there. The tab keeps a line to itself
+ *   (`TabPlacement.keepsLineAlone`).
+ *
+ * The ordinary rule stays for a legacy mode (these stops have no bound there,
+ * `alignedTabsPastIndent`), an exclusion zone, a positional tab, a right-to-left paragraph, and
+ * a text that `TabContext.onLine` cannot measure (a picture, an equation, an optional hyphen).
+ *
+ * The standard states only the alignment at the stop (`tab`, Custom Tab Stop, `CT_TabStop`,
+ * ECMA-376 Part 1, 17.3.1.37; `ST_TabJc`, 17.18.84; `jc`, `CT_Jc`, 17.3.1.13) and where a tab
+ * advances to (`tab`, `CT_Empty`, 17.3.3.32), so this is a layout rule.
+ */
+function textAtStopPastMargin(
+  context: TabContext,
+  destination: ReturnType<typeof tabDestinationForFlow>,
+  stopX: number
+): { readonly stop: number; readonly kept: TabSegmentOnLine | null } | undefined {
+  const { bound, alignment } = destination;
+  const { segment, tabs, tabEdge } = context;
+  if (bound === undefined || !Number.isFinite(bound) || alignment === 'left') return undefined;
+  if (!segment.endsAtTab) return undefined;
+  if (context.zonesActive || context.rtl || context.positional !== null) return undefined;
+  const stop = nextTabDestination(tabs, stopX, Number.POSITIVE_INFINITY).positionPt;
+  if (!tabStopPastPen(stop, tabEdge)) return undefined;
+  if (segment.inkWidth > bound - stopX + OVERFLOW_TOLERANCE_PT) return undefined;
+  if (context.onLine(Number.POSITIVE_INFINITY) === null) return undefined;
+  // A decimal stop aligns its decimal character, or the end of the whole text with its end
+  // spaces when it has none (`measureFollowingTabSegment`), as `alignedTabWidth` does.
+  const lead =
+    alignment === 'center'
+      ? segment.inkWidth / 2
+      : alignment === 'right'
+        ? segment.inkWidth
+        : segment.decimalOffset;
+  const room = bound - Math.max(stopX, stop - lead);
+  return { stop, kept: room > 0 ? context.onLine(room) : null };
 }
 
 /**
@@ -427,7 +505,8 @@ export function tabPlacement(
 function alignedTabWidth(
   context: TabContext,
   destination: ReturnType<typeof tabDestinationForFlow>,
-  from: number
+  from: number,
+  keptAtStop?: TabSegmentOnLine
 ): number | undefined {
   const { bound, alignment, positionPt } = destination;
   if (bound === undefined || alignment === 'left' || context.zonesActive) return undefined;
@@ -438,12 +517,13 @@ function alignedTabWidth(
   const room = bound - from;
   let width = segment.inkWidth;
   let decimalOffset = rtl ? segment.rtlDecimalOffset : segment.decimalOffset;
-  if (width > room + OVERFLOW_TOLERANCE_PT) {
-    // No room (a pen at or past the bound) or no measure of the words that stay: the plain
-    // advance applies.
-    const kept = context.onLine(room);
+  if (keptAtStop !== undefined || width > room + OVERFLOW_TOLERANCE_PT) {
+    // At a stop past the margin, the words that stay are given (`textAtStopPastMargin`). No room
+    // (a pen at or past the bound) or no measure of the words that stay: the plain advance applies.
+    const kept = keptAtStop ?? context.onLine(room);
     if (kept === null || (rtl && alignment === 'decimal')) return undefined;
-    if (kept.wraps && context.justified) return 0;
+    // The words that stay at a stop past the margin end at the bound, so the line wraps after them.
+    if (kept.wraps && context.justified && keptAtStop === undefined) return 0;
     width = kept.width;
     // A decimal character that wraps away leaves the end of the line on the stop: the words that
     // stay and the spaces that hang after them, as a decimal stop keeps the end spaces of a text
@@ -506,20 +586,25 @@ function leftStopKeepsTab(context: TabContext, stopX: number): boolean {
  * Indentation, `CT_Ind`, 17.3.1.12), its text may run past that indent, to the bound of an
  * aligned stop (`alignedStopBound`). A right-aligned page number on such a stop in a table of
  * contents fits, so its tab stays on the line.
+ *
+ * A tab that keeps a line to itself (`TabPlacement.keepsLineAlone`), here or on the fresh line,
+ * always opens the next line.
  */
 export function tabCarriesItsWord(
   context: TabContext,
   word: WordAfterTab,
-  placed: ReturnType<typeof tabPlacement>,
+  placed: TabPlacement,
   pen: { readonly x: number; readonly stopX: number; readonly room: number },
   fresh: { readonly x: number; readonly room: number; readonly chopsWord: boolean }
 ): boolean {
+  if (placed.keepsLineAlone) return true;
   const { width } = word;
   const fits = (at: { readonly width: number }, room: number) =>
     at.width + width <= room + OVERFLOW_TOLERANCE_PT;
   if (width <= 0 || fits(placed, roomAfterTab(context, placed, pen))) return false;
   if (leftStopKeepsTab(context, pen.stopX)) return false;
   const onFreshLine = tabPlacement(context, fresh.x, fresh.x, 0);
+  if (onFreshLine.keepsLineAlone) return true;
   // Left-to-right only: the caller passes plain tabs (`plainTab`), which excludes RTL paragraphs.
   const chopsAfterStop =
     fresh.chopsWord &&
@@ -536,7 +621,7 @@ export function tabCarriesItsWord(
  */
 function roomAfterTab(
   context: TabContext,
-  placed: ReturnType<typeof tabPlacement>,
+  placed: TabPlacement,
   at: { readonly x: number; readonly room: number }
 ): number {
   if (context.zonesActive) return at.room;

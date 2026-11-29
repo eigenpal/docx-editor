@@ -258,6 +258,8 @@ export function measureTabSegmentOnLine(
  * `inkWidth` is the width without the spaces that end the segment. A center or right stop
  * aligns that part: the spaces follow the aligned text and take no part in its position.
  *
+ * `endsAtTab` tells whether another tab ends the segment, not a break or the paragraph end.
+ *
  * `decimalOffset` is the advance before the first `.`, or the whole width when there is none.
  * `rtlDecimalOffset` is the same point measured from the segment's LEADING (right) edge, for a
  * right-to-left paragraph, whose stops count from the right margin. Digits keep left-to-right
@@ -270,7 +272,13 @@ export function measureFollowingTabSegment(
   offsetInPiece: number,
   measurer: TextMeasurer,
   pageBreaksIgnored = false
-): { width: number; inkWidth: number; decimalOffset: number; rtlDecimalOffset: number } {
+): {
+  width: number;
+  inkWidth: number;
+  decimalOffset: number;
+  rtlDecimalOffset: number;
+  endsAtTab: boolean;
+} {
   let width = 0;
   let inkWidth = 0;
   let decimalOffset = 0;
@@ -279,8 +287,10 @@ export function measureFollowingTabSegment(
   // The last visible character, while only ignored page breaks follow it; `broken` once one
   // has. Without a break between them, a piece boundary ends the lookback as before.
   let carried: { piece: Piece; char: string; end: number; broken: boolean } | undefined;
+  let endsAtTab = false;
   const result = () => ({
     width,
+    endsAtTab,
     inkWidth,
     decimalOffset: sawDecimal ? decimalOffset : width,
     rtlDecimalOffset:
@@ -345,7 +355,10 @@ export function measureFollowingTabSegment(
           ? segmentWidth
           : measurer.measure(displayText(ink, style), style));
     width += segmentWidth;
-    if (to < piece.text.length) return result();
+    if (to < piece.text.length) {
+      endsAtTab = piece.text[to] === '\t';
+      return result();
+    }
     const tail = visibleSlice(to).at(-1);
     if (tail !== undefined) carried = { piece, char: tail, end: piece.end, broken: false };
     else if (carried?.end === piece.start && pageBreaksIgnored && piece.text === PAGE_BREAK_CHAR)
