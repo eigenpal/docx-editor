@@ -421,15 +421,22 @@ export function semanticSelectionFromDom(
   const { anchorNode, anchorOffset, focusNode, focusOffset } = domSelection;
   if (!anchorNode || !focusNode) return null;
 
-  // A field result is one selectable atom (ECMA-376 Part 1, 17.16). Paint lets the browser
-  // highlight it, so a native endpoint can land inside its text: a touch handle, a long
-  // press, or find-in-page. Each such end takes the atom edge AWAY from the other end, so a
-  // range that covers part of a result selects all of it, and the model never disagrees with
-  // the band the user sees. A caret inside one takes the nearer edge.
+  // The engine treats a field's result (ECMA-376 Part 1, 17.16) as one atom. Paint lets the
+  // browser highlight it, so a native endpoint can land inside its text: a touch handle, a
+  // long press, or find-in-page. An end on the atom's boundary keeps that edge. An end inside
+  // takes the edge AWAY from the other end, so a range that covers part of a result selects
+  // all of it, and the model never holds less than the band shows. A caret takes the nearer.
   const order = domPointOrder(anchorNode, anchorOffset, focusNode, focusOffset);
-  const anchorEdge =
-    order < 0 ? 'start' : order > 0 ? 'end' : nearerFieldEdge(anchorNode, anchorOffset);
-  const headEdge = order < 0 ? 'end' : order > 0 ? 'start' : anchorEdge;
+  const anchorEdge = fieldEdgeAt(
+    anchorNode,
+    anchorOffset,
+    order < 0 ? 'start' : order > 0 ? 'end' : null
+  );
+  const headEdge = fieldEdgeAt(
+    focusNode,
+    focusOffset,
+    order < 0 ? 'end' : order > 0 ? 'start' : null
+  );
   const anchor = positionFromDomPoint(anchorNode, anchorOffset, root, anchorEdge);
   const head = positionFromDomPoint(focusNode, focusOffset, root, headEdge);
   // ONE resolvable end is still an answer. A drag that starts in the body and ends in the
@@ -446,16 +453,26 @@ export function semanticSelectionFromDom(
 }
 
 /**
- * Whether a native selection has an end inside a painted field result.
+ * Whether a native selection has an end inside a painted field result that maps to its edge.
  *
  * `semanticSelectionFromDom` maps such an end to the atom's edge, so the band the browser shows
- * is then narrower than the selection. The surface writes the mapped selection back.
+ * is then narrower than the selection, and the surface writes the selection back. An end that
+ * maps to nothing (a closed header, the body while a header is open) is not snapped: writing
+ * the selection back there would collapse a band the user is still making.
  */
-export function domSelectionEndsInFieldAtom(domSelection: Selection | null): boolean {
+export function domSelectionEndsInFieldAtom(
+  root: Element,
+  domSelection: Selection | null
+): boolean {
   if (!domSelection || domSelection.rangeCount === 0) return false;
-  return [domSelection.anchorNode, domSelection.focusNode].some((node) => {
+  const ends: [Node | null, number][] = [
+    [domSelection.anchorNode, domSelection.anchorOffset],
+    [domSelection.focusNode, domSelection.focusOffset],
+  ];
+  return ends.some(([node, offset]) => {
     const element = node?.nodeType === Node.ELEMENT_NODE ? (node as Element) : node?.parentElement;
-    return !!element?.closest('[data-docx-field]');
+    if (!node || !element?.closest('[data-docx-field]')) return false;
+    return positionFromDomPoint(node, offset, root, 'start') !== null;
   });
 }
 
@@ -478,8 +495,14 @@ function domPointOrder(
   }
 }
 
-/** The edge of the field atom around a caret point that is nearer by painted characters. */
-function nearerFieldEdge(node: Node, offset: number): 'start' | 'end' {
+/**
+ * The edge of the field atom that a DOM point inside it stands for.
+ *
+ * A point before the first or after the last painted character is on that edge. A point
+ * between characters takes `away` when the range has a direction, else the nearer edge. A point
+ * outside any atom gets `start`, which `positionFromDomPoint` ignores there.
+ */
+function fieldEdgeAt(node: Node, offset: number, away: 'start' | 'end' | null): 'start' | 'end' {
   const element = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
   const atom = element?.closest('[data-docx-field]');
   const range = atom ? node.ownerDocument?.createRange() : undefined;
@@ -487,7 +510,11 @@ function nearerFieldEdge(node: Node, offset: number): 'start' | 'end' {
   try {
     range.setStart(atom, 0);
     range.setEnd(node, offset);
-    return range.toString().length * 2 < (atom.textContent?.length ?? 0) ? 'start' : 'end';
+    const before = range.toString().length;
+    const length = atom.textContent?.length ?? 0;
+    if (before === 0) return 'start';
+    if (before >= length) return 'end';
+    return away ?? (before * 2 < length ? 'start' : 'end');
   } catch {
     return 'start';
   }
@@ -743,7 +770,7 @@ export function applySelectionToDom(
   if (
     current &&
     selectionsEqual(current, selection) &&
-    !domSelectionEndsInFieldAtom(domSelection)
+    !domSelectionEndsInFieldAtom(root, domSelection)
   ) {
     const currentPage = pageIndexOfNode(domSelection.anchorNode, root);
     const focusElement =

@@ -153,6 +153,11 @@ test('a native endpoint inside a field result takes the atom edge that keeps the
     expect(read([lead, 2], [cache, 2])).toEqual({ anchor: at(2), head: at(5) });
     expect(read([cache, 2], [tail, 3])).toEqual({ anchor: at(4), head: at(8) });
     expect(read([tail, 3], [cache, 2])).toEqual({ anchor: at(8), head: at(4) });
+    // An end on the result's boundary keeps that edge: the band did not reach into it.
+    expect(read([lead, 2], [cache, 0])).toEqual({ anchor: at(2), head: at(4) });
+    expect(read([cache, 0], [lead, 2])).toEqual({ anchor: at(4), head: at(2) });
+    expect(read([cache, 4], [tail, 3])).toEqual({ anchor: at(5), head: at(8) });
+    expect(read([tail, 3], [cache, 4])).toEqual({ anchor: at(8), head: at(5) });
     // A caret inside takes the nearer edge by painted characters.
     expect(read([cache, 1], [cache, 1])).toEqual({ anchor: at(4), head: at(4) });
     expect(read([cache, 3], [cache, 3])).toEqual({ anchor: at(5), head: at(5) });

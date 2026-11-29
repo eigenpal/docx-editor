@@ -16,7 +16,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
-import { semanticSelectionFromDom } from '../dom-selection.ts';
+import { domSelectionEndsInFieldAtom, semanticSelectionFromDom } from '../dom-selection.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -163,6 +163,8 @@ describe('selection highlight over field results', () => {
       // A closed header is inert: a range inside its field result maps to nothing.
       selection.setBaseAndExtent(resultText(), 1, resultText(), 3);
       expect(semanticSelectionFromDom(container, selection)).toBeNull();
+      // Nothing snaps there, so the surface must not write a band back over the gesture.
+      expect(domSelectionEndsInFieldAtom(container, selection)).toBe(false);
 
       expect(surface.enterHeaderFooter({ rId: 'rId10' })).toBe(true);
       const open = resultText();
@@ -174,6 +176,7 @@ describe('selection highlight over field results', () => {
         anchor: { paragraphId, offset: 28 },
         head: { paragraphId, offset: 29 },
       });
+      expect(domSelectionEndsInFieldAtom(container, selection)).toBe(true);
     } finally {
       document.getSelection()?.removeAllRanges();
       surface.destroy();

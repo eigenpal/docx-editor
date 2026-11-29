@@ -7,7 +7,6 @@
   "tests": [
     "packages/core/src/editor/__tests__/field-result-selection-highlight.test.ts",
     "packages/core/src/editor/__tests__/computed-field-dom-boundaries.test.ts",
-    "packages/core/src/editor/__tests__/remote-selection-overlay.test.ts",
     "e2e/collaboration.presence.spec.ts"
   ],
   "changeset": "field-result-selection-highlight",
