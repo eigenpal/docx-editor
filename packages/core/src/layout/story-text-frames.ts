@@ -296,7 +296,7 @@ function textFrameGroups(
 
 /** Whether the paragraph's last cascaded `w:bidi` (CT_OnOff, §17.3.1.6) turns it on. */
 function rightToLeft(fragment: ParagraphFragmentRecord): boolean {
-  const bidi = fragment.props.findLast((property) => property.localName === 'bidi');
+  const bidi = fragment.props.filter((property) => property.localName === 'bidi').at(-1);
   return bidi !== undefined && !['0', 'false', 'off'].includes(bidi.attributes?.val ?? '');
 }
 
