@@ -13,7 +13,7 @@ import { mountRemoteEditor, unmountRemoteEditors } from './review-rail-remote-su
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
 
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
-const harness = createPeerHarness('keep-after-table', { offlineEditing: true });
+const harness = createPeerHarness('page-boundaries', { offlineEditing: true });
 afterEach(() => {
   unmountRemoteEditors();
   harness.cleanup();
@@ -23,22 +23,32 @@ const para = (text: string, keep = true) =>
   `<w:p><w:pPr>${keep ? '<w:keepNext/>' : ''}` +
   '<w:spacing w:before="0" w:after="0" w:line="280" w:lineRule="exact"/>' +
   `</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
-const bytes = zipDocument(
+const section =
+  '<w:sectPr><w:pgSz w:w="7000" w:h="4200"/>' +
+  '<w:pgMar w:top="400" w:bottom="400" w:left="400" w:right="400"/></w:sectPr>';
+const keptTable = zipDocument(
   '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc>' +
     para('Cell') +
     '</w:tc></w:tr></w:tbl>' +
     Array.from({ length: 12 }, (_, i) => para(`Item ${i + 1}`)).join('') +
     para('Tail', false) +
-    '<w:sectPr><w:pgSz w:w="7000" w:h="4200"/>' +
-    '<w:pgMar w:top="400" w:bottom="400" w:left="400" w:right="400"/></w:sectPr>'
+    section
+);
+const standaloneBreak = zipDocument(
+  para('Cell', false) +
+    Array.from({ length: 10 }, (_, i) => para(`Line ${i + 1}`, false)).join('') +
+    '<w:p><w:pPr><w:rPr><w:sz w:val="22"/></w:rPr></w:pPr>' +
+    '<w:r><w:rPr><w:sz w:val="56"/></w:rPr><w:br w:type="page"/></w:r></w:p>' +
+    para('After', false) +
+    section
 );
 
-function firstBodyCaret(editor: DocxEditorInstance) {
-  const id = editor.findMatches('Item 1')[0]!.blockId;
+function targetCaret(editor: DocxEditorInstance, text: string) {
+  const id = editor.findMatches(text)[0]!.blockId;
   return caretAt(editor.surface!.layout(), { paragraphId: id, offset: 0 })!;
 }
 
-test('the first paragraph stays with its table after concurrent edits, undo, redo, and reopen', async () => {
+async function verifyBoundary(bytes: Uint8Array, target: string, pageIndex: number) {
   const peers = await harness.pair(bytes);
   peers.alice.detach();
   peers.bob.detach();
@@ -57,11 +67,11 @@ test('the first paragraph stays with its table after concurrent edits, undo, red
       document: alice.surface!.session.save(),
     });
     try {
-      const at = firstBodyCaret(alice);
-      expect(at.pageIndex).toBe(0);
+      const at = targetCaret(alice, target);
+      expect(at.pageIndex).toBe(pageIndex);
       for (const editor of [alice, bob, cold]) {
         expect(editor.surface!.layout().pages).toHaveLength(2);
-        expect(firstBodyCaret(editor)).toMatchObject({ pageIndex: 0, x: at.x, y: at.y });
+        expect(targetCaret(editor, target)).toMatchObject({ pageIndex, x: at.x, y: at.y });
       }
     } finally {
       cold.destroy();
@@ -90,7 +100,7 @@ test('the first paragraph stays with its table after concurrent edits, undo, red
   expect(alice.exec({ type: 'redo' }).ok).toBe(true);
   check();
 
-  const paragraphId = alice.findMatches('Item 1')[0]!.blockId;
+  const paragraphId = alice.findMatches(target)[0]!.blockId;
   alice.surface!.setSelection({
     anchor: { paragraphId, offset: 0 },
     head: { paragraphId, offset: 1 },
@@ -101,10 +111,16 @@ test('the first paragraph stays with its table after concurrent edits, undo, red
     'test'
   );
   const selection = peers.bob.room.session.remoteSelections()[0]!;
-  expect(selection.head.nodeId).toBe(bob.findMatches('Item 1')[0]!.blockId);
+  expect(selection.head.nodeId).toBe(bob.findMatches(target)[0]!.blockId);
   for (const edge of [selection.anchor, selection.head]) {
     expect(
       caretAt(bob.surface!.layout(), { paragraphId: edge.nodeId, offset: edge.offset })!.pageIndex
-    ).toBe(0);
+    ).toBe(pageIndex);
   }
-});
+}
+
+test('the first paragraph stays with its table after concurrent edits, undo, redo, and reopen', () =>
+  verifyBoundary(keptTable, 'Item 1', 0));
+
+test('an oversized page break keeps its page after concurrent edits, undo, redo, and reopen', () =>
+  verifyBoundary(standaloneBreak, 'After', 1));

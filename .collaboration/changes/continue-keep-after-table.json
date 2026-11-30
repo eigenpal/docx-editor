@@ -6,7 +6,7 @@
   "reason": "Both editors place the saved paragraphs with the same local layout rule.",
   "tests": [
     "packages/core/src/layout/__tests__/table-row-keep-chains.test.ts",
-    "packages/pro/src/collaboration/__tests__/document-keep-after-table.test.ts"
+    "packages/pro/src/collaboration/__tests__/document-page-boundaries.test.ts"
   ],
   "changeset": "continue-keep-after-table",
   "migration": null

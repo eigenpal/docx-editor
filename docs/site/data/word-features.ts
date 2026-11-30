@@ -815,7 +815,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Page breaks, paragraph rules, fonts, and section settings determine pagination. You can insert manual page breaks and display their formatting marks. Manual page breaks inside table cells stay saved but do not start new pages.',
+      'You can insert manual page breaks and display their formatting marks. A larger break font cannot enlarge a standalone break whose paragraph mark stays on the same page. Manual page breaks inside table cells stay saved but do not start new pages.',
   },
   {
     id: 'layout.sections',

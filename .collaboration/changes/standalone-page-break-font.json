@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A standalone page break with a larger font could move text down an extra page.",
+  "after": "The text starts on the next page when the paragraph mark fits.",
+  "reason": "Both editors measure the break from its saved run and paragraph properties.",
+  "tests": [
+    "packages/core/src/layout/__tests__/leading-page-break-fit.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-page-boundaries.test.ts"
+  ],
+  "changeset": "standalone-page-break-font",
+  "migration": null
+}
