@@ -102,7 +102,6 @@ function expectPlacedBeside(content: string): void {
 test('leaves other frame structures in ordinary flow', () => {
   const samples = [
     body.replace('w:y="1"', 'w:y="1" w:w="200"'),
-    body.replace(frame, frame + '<w:spacing w:after="200"/>'),
     body.replace(frame, frame + frame),
     body.replace('w:xAlign="center"', 'xAlign="center"'),
     body.replace('<w:t>1</w:t>', '<w:t>' + '1'.repeat(257) + '</w:t>'),
@@ -114,6 +113,8 @@ test('leaves other frame structures in ordinary flow', () => {
   // Another field in the frame is one line of inline content as well: the frame sizes itself
   // to that line and takes the general story frame lane.
   expectPlacedBeside(body.replace(' PAGE ', ' NUMPAGES '));
+  // Paragraph spacing sits inside the frame, so it moves nothing in the story.
+  expectPlacedBeside(body.replace(frame, frame + '<w:spacing w:after="200"/>'));
   expectPlacedBeside(body.replace(' PAGE ', ' PAGEREF anchor '));
   // A number that stays clear of the anchor's text takes the general story frame lane, even
   // when `w:y` moves it below the anchor's band.

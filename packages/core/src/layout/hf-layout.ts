@@ -452,7 +452,7 @@ export function layoutHeaderFooterStory(
       : undefined;
 
     let exclusionZones: readonly ExclusionZone[] = Object.freeze([]);
-    // The zones of the story's own floating tables, which every flow pass wraps around.
+    // Zones every flow pass wraps around: the story's floating tables, or its frames' bands.
     let tableZones: readonly ExclusionZone[] = Object.freeze([]);
     let flow!: { readonly blocks: BlockFragmentRecord[]; readonly bottom: number };
     let plainStory = false;
@@ -718,11 +718,15 @@ export function layoutHeaderFooterStory(
     // Text-anchored frames that no fixed lane describes take their place beside the story.
     if (plainStory && flow === unframed && storyFramesAdmitted !== false) {
       if (effectiveCtx && storyFramesAdmitted === undefined) layoutOnce(undefined);
+      const footer = part.root.localName === 'ftr';
       const placed = layoutStoryWithTextFrames(
         flowBlocks,
-        (source) => (flowStory(source, 0), flow),
-        (paragraphs, width) => flowBlocksInBox(paragraphs, 0, width, 0, 0, plainDeps()),
-        { contentWidth, ...hfPageContext, footer: part.root.localName === 'ftr' },
+        {
+          story: (source, zones = []) => ((tableZones = zones), flowStory(source, 0), flow),
+          frame: (paragraphs, width) => flowBlocksInBox(paragraphs, 0, width, 0, 0, plainDeps()),
+          styles: styleCascade,
+        },
+        { contentWidth, ...hfPageContext, footer, wrapZones: () => exclusionZones },
         (framed) => (flow = framed),
         effectiveCtx !== undefined && storyFramesAdmitted === true
       );

@@ -289,8 +289,10 @@ describe('a PAGE frame that opens a header', () => {
       return { x, y, width, height };
     };
     expect(pictureGeometry(empty)).toEqual(pictureGeometry(plain));
-    // Visible frames still refuse this interaction rather than guessing at wrapping.
-    expect(story(framed(frameProperties('right'))).flowHeight).toBeGreaterThan(plain.flowHeight);
+    // A visible frame clear of the picture's wrap takes no story room either; one that meets
+    // the wrap would wrap beside the picture, so it keeps the ordinary flow.
+    expect(story(framed(frameProperties('right'))).flowHeight).toBeCloseTo(plain.flowHeight, 6);
+    expect(story(framed(frameProperties('left'))).flowHeight).toBeGreaterThan(plain.flowHeight);
   });
 
   test('a number in letters keeps room for a longer one beside the running head', () => {

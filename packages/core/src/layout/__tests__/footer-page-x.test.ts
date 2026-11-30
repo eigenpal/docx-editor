@@ -140,8 +140,10 @@ test('does not treat style tab stops as authored tab characters', () => {
   const s = layout();
   expect(first(s).lines[0]!.spans.some((x) => x.text.includes('\t'))).toBe(false);
   expect(ink(s).box.x + 72).toBe(300);
+  // An authored tab leaves this lane; the general story frame lane keeps the authored page x.
   const withTab = layout(body(frame, '<w:r><w:tab/></w:r>' + field));
-  expect(first(withTab).box.x).toBe(0);
+  expect(first(withTab).outOfFlow).toBe(true);
+  expect(first(withTab).box.x).toBe(228);
 });
 test('defers invalid or off-page frame coordinates without clamping', () => {
   for (const [from, to] of [
@@ -156,19 +158,27 @@ test('defers invalid or off-page frame coordinates without clamping', () => {
     expect(first(s).box.x).toBe(0);
   }
 });
-test('does not hijack non-PAGE fields, meaningful anchors, headers or multi-line values', () => {
+test('other fields, text beside it, headers and wrapped values keep the authored frame box', () => {
+  // This lane takes none of them; the general story frame lane places each at its page x,
+  // clipped to its exact height, without moving the anchor.
   for (const content of [
     body(frame, field.replace(' PAGE ', ' NUMPAGES ')),
     body(frame, field, '<w:r><w:t>note</w:t></w:r>'),
     body(frame, field.replace('<w:t>1</w:t>', '<w:t>Page 1</w:t>')),
     body(frame.replace('w:w="3000"', 'w:w="50"')),
-  ])
-    expect(first(layout(content)).box.x).toBe(0);
-  expect(first(layout(body(), styles(), geometry, 'hdr')).box.x).toBe(0);
+  ]) {
+    const s = layout(content);
+    expect(first(s).outOfFlow).toBe(true);
+    expect(first(s).clipToBox).toBe(true);
+    expect(first(s).box.x).toBe(228);
+    expect(anchor(s).box.y).toBe(0);
+  }
+  expect(first(layout(body(), styles(), geometry, 'hdr')).box.x).toBe(228);
 });
 test('defers explicit paragraph spacing and frame-alignment overrides', () => {
+  // Spacing sits inside the frame: the general story frame lane keeps the authored page x.
   const spacing = body().replace('</w:pPr>', '<w:spacing w:after="200"/></w:pPr>');
-  expect(first(layout(spacing)).box.x).toBe(0);
+  expect(first(layout(spacing)).box.x).toBe(228);
   const xAlign = body(frame.replace('w:x="6000"', 'w:x="6000" w:xAlign="center"'));
   expect(first(layout(xAlign)).box.x).toBe(0);
 });
@@ -208,7 +218,7 @@ function anchor(s: ReturnType<typeof layout>) {
 }
 test('exact footer frame reserves only the real empty anchor', () => {
   const s = layout();
-  const ordinary = layout(body(frame.replace('w:hAnchor="page"', 'w:hAnchor="text"')));
+  const ordinary = layout(body(''));
   expect(s.flowHeight).toBe(anchor(s).box.height);
   expect(s.flowHeight).toBeCloseTo(ordinary.flowHeight / 2, 10);
   expect(anchor(s).box.y).toBe(0);
@@ -254,31 +264,32 @@ test('inherited exact frame attributes and explicit y overrides remain authored'
   expect(first(s).clipToBox).toBe(true);
   expect(ink(s).box.x + 72).toBe(300);
 });
-test('regular footer and nonempty next paragraph retain ordinary flow', () => {
-  for (const xml of [
-    body('', field, '<w:r><w:t>text</w:t></w:r>'),
-    body(frame, field, '<w:r><w:t>text</w:t></w:r>'),
-  ]) {
-    const s = layout(xml);
-    expect(first(s).outOfFlow).not.toBe(true);
-    expect(s.flowHeight).toBeGreaterThan(anchor(s).box.height);
-  }
+test('regular footer retains ordinary flow, and a frame beside anchor text takes no room', () => {
+  const regular = layout(body('', field, '<w:r><w:t>text</w:t></w:r>'));
+  expect(first(regular).outOfFlow).not.toBe(true);
+  expect(regular.flowHeight).toBeGreaterThan(anchor(regular).box.height);
+  const beside = layout(body(frame, field, '<w:r><w:t>text</w:t></w:r>'));
+  expect(first(beside).outOfFlow).toBe(true);
+  expect(beside.flowHeight).toBe(anchor(beside).box.height);
 });
-test('two framed paragraphs cannot masquerade as a floating frame and empty anchor', () => {
+test('two paragraphs with one frame form a single frame at the end of the story', () => {
   const xml = body().replace('<w:pStyle w:val="Footer"/>', `<w:pStyle w:val="Footer"/>${frame}`);
   const s = layout(xml);
-  expect(first(s).outOfFlow).not.toBe(true);
-  expect(s.flowHeight).toBeGreaterThan(anchor(s).box.height);
+  // Equal frame properties make one frame (§17.3.1.11). Nothing follows it, so it keeps its
+  // offset from the end of a story that reserves no height.
+  expect(first(s).outOfFlow).toBe(true);
+  expect(anchor(s).outOfFlow).toBe(true);
+  expect(s.flowHeight).toBe(0);
 });
-test('unsupported anchors and extra wrapping attributes preserve ordinary flow', () => {
-  for (const f of [
-    frame.replace('w:vAnchor="text"', 'w:vAnchor="page"'),
-    frame.replace('/>', ' w:hSpace="20"/>'),
-  ]) {
-    const s = layout(body(f));
-    expect(first(s).outOfFlow).not.toBe(true);
-    expect(s.flowHeight).toBeGreaterThan(anchor(s).box.height);
-  }
+test('a frame above the sheet keeps ordinary flow, and a wrap distance keeps the frame box', () => {
+  // A page-anchored frame 2 pt above the sheet's top edge is out of sight.
+  const above = layout(body(frame.replace('w:vAnchor="text"', 'w:vAnchor="page"')));
+  expect(first(above).outOfFlow).not.toBe(true);
+  expect(above.flowHeight).toBeGreaterThan(anchor(above).box.height);
+  const spaced = layout(body(frame.replace('/>', ' w:hSpace="20"/>')));
+  expect(first(spaced).outOfFlow).toBe(true);
+  expect(first(spaced).box.x).toBe(228);
+  expect(spaced.flowHeight).toBe(anchor(spaced).box.height);
 });
 test('a frame that wraps nothing takes the story frame lane at the same page x', () => {
   const s = layout(body(frame.replace('w:wrap="around"', 'w:wrap="none"')));

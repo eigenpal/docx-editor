@@ -6,27 +6,30 @@ import type { StyleCascadeTable } from './style-cascade.ts';
 
 const styleFrames = new WeakMap<StyleCascadeTable, boolean>();
 
+/** Whether the document defaults or any style give a paragraph `w:framePr`, cached per table. */
+export function hasStyleFrames(styles: StyleCascadeTable): boolean {
+  let hasStyleFrame = styleFrames.get(styles);
+  if (hasStyleFrame === undefined) {
+    hasStyleFrame = styles.docDefaultsParagraph.some(
+      (property) => property.localName === 'framePr'
+    );
+    for (const style of styles.styles.values()) {
+      if (style.paragraphProperties.some((property) => property.localName === 'framePr')) {
+        hasStyleFrame = true;
+        break;
+      }
+    }
+    styleFrames.set(styles, hasStyleFrame);
+  }
+  return hasStyleFrame;
+}
+
 /** Cheap admission check; unsupported frames produce no zones during collection. */
 export function hasParagraphFrames(
   blocks: readonly OoxmlElement[],
   styles: StyleCascadeTable | undefined
 ): boolean {
-  if (styles) {
-    let hasStyleFrame = styleFrames.get(styles);
-    if (hasStyleFrame === undefined) {
-      hasStyleFrame = styles.docDefaultsParagraph.some(
-        (property) => property.localName === 'framePr'
-      );
-      for (const style of styles.styles.values()) {
-        if (style.paragraphProperties.some((property) => property.localName === 'framePr')) {
-          hasStyleFrame = true;
-          break;
-        }
-      }
-      styleFrames.set(styles, hasStyleFrame);
-    }
-    if (hasStyleFrame) return true;
-  }
+  if (styles && hasStyleFrames(styles)) return true;
   let framed = framedBlockLists.get(blocks);
   if (framed === undefined) {
     framed = blocks.some(
