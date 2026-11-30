@@ -555,15 +555,23 @@ export type TreeDocOp =
       /**
        * Unlink: splice the `w:hyperlink`'s children into the paragraph in its place.
        *
-       * The runs keep their identity, their formatting and their order, and any bookmark
-       * markers inside the link stay exactly where they were. Only the link element goes,
-       * which is what Word's Remove Hyperlink does — the text is not the link's, it was
-       * only wrapped by it.
+       * The runs keep their identity, their order, and their formatting except the link
+       * styles in `clearStyleIds`. Any bookmark markers inside the link stay exactly where
+       * they were. The text is not the link's: it was only wrapped by it.
        */
       readonly op: 'removeHyperlink';
       readonly linkId: string;
       /** Optional exact paragraph offsets for an ordinary text subrange of this link. */
       readonly range?: { readonly start: number; readonly end: number };
+      /**
+       * Character styles (`w:rStyle`, ECMA-376 §17.3.2.29) that mark text as a link, normally
+       * `Hyperlink` and `FollowedHyperlink`. The unlinked runs lose a reference to any of them,
+       * so the text stops looking like a link. Other formatting stays. Every editor and
+       * automation unlink passes the ids from `linkCharacterStyleIds`; without them, every
+       * style stays. In suggesting mode the style removal is not tracked, the same as the
+       * link wrapper itself and the style that inserting a link adds.
+       */
+      readonly clearStyleIds?: readonly string[];
     }
   | {
       /**

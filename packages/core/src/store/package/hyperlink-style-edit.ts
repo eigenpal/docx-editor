@@ -99,3 +99,31 @@ export function hyperlinkStyleFor(
   const styleId = freeHyperlinkStyleId(used);
   return { styleId, edit: ensureHyperlinkStyle(styleId) };
 }
+
+/** Style ids or names, lowercase, of the character styles that mark text as a link. */
+const LINK_STYLE_NAMES = new Set(['hyperlink', 'followedhyperlink']);
+
+/**
+ * The ids of the character styles that mark text as a link: the hyperlink style and the
+ * followed hyperlink style, matched by id or by name, case-insensitively. Unlinking takes
+ * these off the runs (`w:rStyle`, ECMA-376 §17.3.2.29), so the text stops looking like a link.
+ */
+export function linkCharacterStyleIds(pkg: OoxmlPackage | null): string[] {
+  const root = pkg ? (stylesPartOf(pkg)?.root ?? null) : null;
+  const ids: string[] = [];
+  for (const style of root ? styleElementsOf(root) : []) {
+    if (style.attributes.find((a) => a.localName === 'type')?.value !== 'character') continue;
+    const id = style.attributes.find((a) => a.localName === 'styleId')?.value;
+    if (!id) continue;
+    const name = style.children.find(
+      (child) => child.kind !== 'textValue' && child.localName === 'name'
+    );
+    const value =
+      name && name.kind !== 'textValue'
+        ? name.attributes.find((a) => a.localName === 'val')?.value
+        : undefined;
+    if (LINK_STYLE_NAMES.has(id.toLowerCase()) || LINK_STYLE_NAMES.has(value?.toLowerCase() ?? ''))
+      ids.push(id);
+  }
+  return ids;
+}

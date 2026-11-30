@@ -65,7 +65,7 @@ import { edgeTableOf, paragraphTextRefusal, storyKeeper } from './plan-story-edg
 import { planListAuthoring } from './plan-list-authoring.ts';
 import { planSetListLevel } from './plan-list-level.ts';
 import { createControlLookup } from './plan-control-lookup.ts';
-import { hyperlinkStyleFor } from '../store/package/hyperlink-style-edit.ts';
+import { hyperlinkStyleFor, linkCharacterStyleIds } from '../store/package/hyperlink-style-edit.ts';
 // What each operation MEANS, as reads off a snapshot and `TreeDocOp`s for one transaction.
 // The planner is pure with respect to the document: it reads a snapshot and produces ops. Every
 // question ("what does inserting a paragraph before another one do to identity", "what does
@@ -1294,7 +1294,14 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
       return {
         ok: true,
         kind: 'command',
-        ops: [{ op: 'removeHyperlink', linkId: existing.id, ...bounds }],
+        ops: [
+          {
+            op: 'removeHyperlink',
+            linkId: existing.id,
+            ...bounds,
+            clearStyleIds: linkCharacterStyleIds(packageReads.package),
+          },
+        ],
         story: reads.story,
         answer: () => APPLIED,
       };

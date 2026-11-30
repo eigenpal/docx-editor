@@ -252,6 +252,7 @@ await context.sync();
 
 - The runtime validates the URL.
 - A partial span inside a link can be retargeted or unlinked.
+- Unlinked text loses the hyperlink and followed hyperlink character styles, so it no longer looks like a link. Other formatting stays.
 - Collapsed ranges and complex or nested link wrappers refuse.
 - There is no `Hyperlink` object.
 
