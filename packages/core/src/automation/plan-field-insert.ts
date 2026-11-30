@@ -33,6 +33,7 @@ const FIELD_TYPE_WORDS: Readonly<Record<string, string>> = {
   StyleRef: 'STYLEREF',
   Date: 'DATE',
   Time: 'TIME',
+  MergeField: 'MERGEFIELD',
 };
 
 const refuse = (code: AutomationErrorCode, message: string, detail?: string): PlannedOperation => ({

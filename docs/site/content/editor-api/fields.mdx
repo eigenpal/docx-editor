@@ -39,6 +39,7 @@ For a typed field, `text` holds the arguments. For `Empty` or no type, it holds 
 | `Seq` | `SEQ` | A sequence name, then optional switches |
 | `StyleRef` | `STYLEREF` | A style name, quoted when it contains a space |
 | `Date`, `Time` | `DATE`, `TIME` | Optional switches |
+| `MergeField` | `MERGEFIELD` | A data field name, quoted when it contains a space or matches a refused type such as `Link`. Then optional `\b "text"`, `\f "text"`, `\m`, `\v`, `\# "picture"`, `\@ "picture"`, and `\*` with a format word such as `MERGEFORMAT` or `Upper`. Other switches refuse. |
 | `TOC` | `TOC` | Optional `\o` with ascending levels 1 through 9, `\h`, `\z`, and `\u` |
 
 | Rule | Detail |
@@ -50,6 +51,20 @@ For a typed field, `text` holds the arguments. For `Empty` or no type, it holds 
 | Enums | `FieldType` and `FieldTypeLiteral` list more types than creation supports. |
 
 New fields other than page and `TOC` fields are marked dirty, so a reader that evaluates fields recomputes them on open.
+
+## Insert a mail merge field
+
+A merge field names a data field that a mail merge fills in later. The editor never reads a data source and never evaluates the field. Write the result that the editor shows. The field is marked dirty, so an application that evaluates fields can replace that result when it opens the file:
+
+```ts
+await runtime.run(async (context) => {
+  const hit = context.document.body.search('Dear ').getFirst();
+  const field = hit.insertField('After', 'MergeField', 'FirstName \\* MERGEFORMAT');
+  await context.sync();
+  field.result.insertText('«FirstName»', 'Replace');
+  await context.sync();
+});
+```
 
 ## Propose a field as a tracked change
 

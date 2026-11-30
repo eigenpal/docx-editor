@@ -119,7 +119,7 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'edit.field-structure':
     'The edit would break the structure of a field. Edit the field result as a whole, or remove the whole field.',
   'edit.field-unsupported':
-    'The field type or instruction is not one the editing API writes. Fields that fetch, embed, link, run, or prompt always refuse. Use Page, NumPages, Ref, PageRef, NoteRef, Seq, StyleRef, Date, Time, or TOC with supported arguments. The instruction is written as text and never run.',
+    'The field type or instruction is not one the editing API writes. Fields that fetch, embed, link, run, or prompt always refuse. Use Page, NumPages, Ref, PageRef, NoteRef, Seq, StyleRef, Date, Time, MergeField, or TOC with supported arguments. The instruction is written as text and never run.',
   'edit.field-result-unsupported':
     "The operation is not one a field result supports. A field result reads its text and takes insertText(text, 'Replace') with plain text; its other range members refuse. A result write also refuses when the result holds content other than plain runs. Read or write the result with those members only.",
   'edit.ooxml-unsupported':
