@@ -231,29 +231,36 @@ export function planSingleTextReplacement(
       : original.slice(0, range.start.offset) +
         modelTextOf(text) +
         original.slice(range.end.offset);
-  if (
-    expected === null ||
-    (after !== expected &&
-      !(
-        text.length === 0 &&
-        after !== null &&
-        promptShownAt(
-          part,
-          candidate,
-          paragraphId,
-          { start: range.start.offset, end: range.end.offset },
-          after,
-          expected
-        )
-      ))
-  ) {
+  const promptAccepted =
+    expected !== null &&
+    after !== null &&
+    text.length === 0 &&
+    promptShownAt(
+      part,
+      candidate,
+      paragraphId,
+      { start: range.start.offset, end: range.end.offset },
+      after,
+      expected
+    );
+  // A deletion that empties a control shows its prompt. Over several controls, one would stay
+  // empty, so it refuses with its own reason instead of a position mismatch.
+  const emptiesControls =
+    !promptAccepted &&
+    text.length === 0 &&
+    original !== null &&
+    after !== null &&
+    after.length > (expected?.length ?? 0);
+  if (expected === null || (after !== expected && !promptAccepted)) {
     return {
       ok: false,
       error: {
         code: prompt ? 'unsupported-capability' : 'unsupported-content',
         message: prompt
           ? 'replace the complete placeholder prompt to avoid consuming unrelated text'
-          : 'that replacement changes the expected text positions',
+          : emptiesControls
+            ? 'that deletion would leave a content control empty; delete the content of one control at a time'
+            : 'that replacement changes the expected text positions',
         detail: paragraphId,
       },
     };

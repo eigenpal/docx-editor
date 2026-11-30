@@ -61,6 +61,7 @@ describe('deleting exactly a control content', () => {
     const host = open(docx(`<w:p>${run('ab')}${control('C')}${control('D')}${run('ef')}</w:p>`));
     const response = deleteSpan(host, 2, 4);
     expect(response.ok).toBe(false);
+    expect(JSON.stringify(response)).toContain('would leave a content control empty');
     expect(bodyText(host)).toBe('abCDef');
   });
 
