@@ -30,7 +30,7 @@ function docx(body: string): Uint8Array {
       `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
     ),
     'word/document.xml': strToU8(
-      `<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`
+      `<w:document xmlns:w="${W}" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"><w:body>${body}</w:body></w:document>`
     ),
   });
 }
@@ -123,6 +123,20 @@ describe('a range that covers a whole unlocked inline control', () => {
     expect(m.surface.session.bodyText()).toBe(`First.\nText befo${BLANK}${AFTER}\nLast.`);
     expect(m.xmlNow()).toContain('<w:tag w:val="demo"/>');
     expect(m.xmlNow()).toContain('<w:showingPlcHdr/>');
+  });
+
+  test('a range from before a checkbox control to its end removes the control', () => {
+    const box =
+      '<w:sdt><w:sdtPr><w14:checkbox><w14:checked w14:val="0"/>' +
+      '<w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/></w14:checkbox></w:sdtPr>' +
+      `<w:sdtContent>${run('\u2610')}</w:sdtContent></w:sdt>`;
+    const m = mount(
+      `<w:p>${run('First.')}</w:p><w:p>${run('ab')}${box}${run('ef')}</w:p><w:p>${run('Last.')}</w:p>`
+    );
+    m.select([m.middle, 1], [m.middle, 3]);
+    m.surface.deleteBackward();
+    expect(m.surface.session.bodyText()).toBe('First.\naef\nLast.');
+    expect(m.xmlNow()).not.toContain('<w:sdt>');
   });
 
   test('a range over the content of two adjacent controls keeps both with their prompts', () => {

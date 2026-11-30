@@ -645,9 +645,9 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
         // (`covered-control-delete.ts`). Tracked, the pieces say so, and the store proposes a
         // control whole when the deletion reaches past both of its boundaries.
         const pieceOps = (piece: DeletionPiece): TreeDocOp[] =>
-          (landing == null ? coveredControlDeleteOps(reads.part, piece) : null) ?? [
-            { op: 'deleteText', ...piece },
-          ];
+          (landing == null
+            ? coveredControlDeleteOps(reads.part, piece, { prompts: 'remove' })
+            : null) ?? [{ op: 'deleteText', ...piece }];
         if (range.start.offset < headLength)
           ops.push(
             ...pieceOps({

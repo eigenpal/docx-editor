@@ -211,11 +211,11 @@ export function planSingleTextReplacement(
   // empties the others it holds all of (`covered-control-delete.ts`).
   const covered =
     text.length === 0
-      ? coveredControlDeleteOps(part, {
-          paragraphId,
-          start: range.start.offset,
-          end: range.end.offset,
-        })
+      ? coveredControlDeleteOps(
+          part,
+          { paragraphId, start: range.start.offset, end: range.end.offset },
+          { prompts: 'remove' }
+        )
       : null;
   const ops: TreeDocOp[] =
     covered ??

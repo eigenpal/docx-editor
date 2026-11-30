@@ -8,6 +8,14 @@
 // loses its content in a deletion of its own, so the store shows each control's prompt, not only
 // the prompt of the control where the deletion starts.
 //
+// A checkbox or a picture control goes whole whenever the deletion holds all of it: its glyph or
+// its picture is the whole control, and it has no prompt to show.
+//
+// A control that already shows its prompt follows the prompt rule: the editor applies it before
+// this plan (`surface-prompt-deletion.ts`), so it passes `prompts: 'skip'`; the automation API
+// passes `prompts: 'remove'`, and the prompt goes with the control when the deletion holds all of
+// it and more.
+//
 // Locks (`w:lock`, CT_Lock, §17.5.2.23):
 // - `contentLocked` and `sdtContentLocked`: the content cannot be edited, so a deletion that
 //   holds all of it asks to remove the control. The store allows that for `contentLocked` and
@@ -54,7 +62,11 @@ interface Chosen {
  * run from the end of the piece back, so no op shifts the offsets of the ops after it. Null
  * when a plain text deletion of the piece is already right.
  */
-export function coveredControlDeleteOps(part: OoxmlPart, piece: DeletionPiece): TreeDocOp[] | null {
+export function coveredControlDeleteOps(
+  part: OoxmlPart,
+  piece: DeletionPiece,
+  options: { readonly prompts?: 'skip' | 'remove' } = {}
+): TreeDocOp[] | null {
   const { paragraphId, start, end } = piece;
   const paragraph = findNode(part, paragraphId);
   if (!paragraph || paragraph.kind !== 'paragraph' || start >= end) return null;
@@ -70,13 +82,15 @@ export function coveredControlDeleteOps(part: OoxmlPart, piece: DeletionPiece): 
         (control) => contentControlPropertiesOf(control).lock
       )
     );
-    // A control that shows its prompt follows the prompt rule (`surface-prompt-deletion.ts`).
-    if (!lockForbidsEdit(lock) && contentControlPropertiesOf(entry.node).showingPlaceholder)
-      continue;
+    const properties = contentControlPropertiesOf(entry.node);
     const before = start < span.start || piece.continuesBefore === true;
     const after = span.end < end || piece.continuesAfter === true;
+    const prompt = properties.showingPlaceholder && !lockForbidsEdit(lock);
+    if (prompt && (options.prompts ?? 'skip') === 'skip') continue;
     let action: Action | null;
-    if (lockForbidsEdit(lock) || (before && after)) action = 'remove';
+    if (prompt) action = before || after ? 'remove' : null;
+    else if (properties.type === 'checkbox' || properties.type === 'picture') action = 'remove';
+    else if (lockForbidsEdit(lock) || (before && after)) action = 'remove';
     else if (before || after) action = 'empty';
     else action = null; // Exactly the content: the text deletion empties it, and it shows its prompt.
     if (action) chosen.push({ entry, span, action });

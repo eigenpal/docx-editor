@@ -109,3 +109,34 @@ describe('deleting exactly a control content', () => {
     expect(bodyText(host)).toBe('abCDef');
   });
 });
+
+describe('controls with no content of their own to empty', () => {
+  const checkbox =
+    '<w:sdt><w:sdtPr><w14:checkbox><w14:checked w14:val="0"/>' +
+    '<w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/></w14:checkbox></w:sdtPr>' +
+    `<w:sdtContent>${run('\u2610')}</w:sdtContent></w:sdt>`;
+
+  test('a range from before a checkbox control to its end removes the control', () => {
+    const host = open(docx(`<w:p>${run('ab')}${checkbox}${run('ef')}</w:p>`));
+    expect(deleteSpan(host, 1, 3).ok).toBe(true);
+    expect(bodyText(host)).toBe('aef');
+    expect(savedMainXml(host)).not.toContain('<w:sdt>');
+  });
+
+  const shown =
+    '<w:sdt><w:sdtPr><w:tag w:val="demo"/><w:showingPlcHdr/></w:sdtPr>' +
+    `<w:sdtContent>${run('PP')}</w:sdtContent></w:sdt>`;
+
+  test('a range from before a control that shows its prompt to its end removes the control', () => {
+    const host = open(docx(`<w:p>${run('ab')}${shown}${run('ef')}</w:p>`));
+    expect(deleteSpan(host, 1, 4).ok).toBe(true);
+    expect(bodyText(host)).toBe('aef');
+    expect(savedMainXml(host)).not.toContain('<w:sdt>');
+  });
+
+  test('a range of exactly the prompt keeps the control', () => {
+    const host = open(docx(`<w:p>${run('ab')}${shown}${run('ef')}</w:p>`));
+    deleteSpan(host, 2, 4);
+    expect(savedMainXml(host)).toContain('<w:tag w:val="demo"/>');
+  });
+});
