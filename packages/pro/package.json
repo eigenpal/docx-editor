@@ -117,7 +117,7 @@
     }
   },
   "dependencies": {
-    "emf-converter": "4.29.0",
+    "emf-converter": "5.0.0",
     "y-protocols": "^1.0.7"
   },
   "devDependencies": {
