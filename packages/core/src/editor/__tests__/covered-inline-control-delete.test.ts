@@ -136,6 +136,26 @@ describe('a range that covers a whole unlocked inline control', () => {
     expect(m.xmlNow()).not.toContain('<w:sdt>');
   });
 
+  test('a control that holds an sdtLocked control stays, and the locked one shows its prompt', () => {
+    const inner =
+      '<w:sdt><w:sdtPr><w:tag w:val="inner"/><w:lock w:val="sdtLocked"/></w:sdtPr>' +
+      `<w:sdtContent>${run('IN')}</w:sdtContent></w:sdt>`;
+    const m = mount(
+      `<w:p>${run('First.')}</w:p>` +
+        `<w:p>${run('ab')}<w:sdt><w:sdtPr><w:tag w:val="outer"/></w:sdtPr>` +
+        `<w:sdtContent>${run('x')}${inner}${run('y')}</w:sdtContent></w:sdt>${run('ef')}</w:p>` +
+        `<w:p>${run('Last.')}</w:p>`
+    );
+    m.select([m.middle, 1], [m.middle, 7]);
+    m.surface.deleteBackward();
+    expect(m.surface.state().lastRejection ?? null).toBeNull();
+    const xml = m.xmlNow();
+    expect(xml).toContain('<w:tag w:val="inner"/>');
+    expect(xml).toContain('<w:tag w:val="outer"/>');
+    expect(xml).toContain('<w:showingPlcHdr/>');
+    expect(m.surface.session.bodyText()).toBe('First.\naClick here to enter text.f\nLast.');
+  });
+
   test('an sdtLocked control stays and shows its prompt', () => {
     const m = mount(body('<w:lock w:val="sdtLocked"/>'));
     m.select([m.middle, START - 1], [m.middle, END + 1]);

@@ -237,7 +237,14 @@ export function planSingleTextReplacement(
       !(
         text.length === 0 &&
         after !== null &&
-        promptShownAt(part, candidate, paragraphId, range.start.offset, after, expected)
+        promptShownAt(
+          part,
+          candidate,
+          paragraphId,
+          { start: range.start.offset, end: range.end.offset },
+          after,
+          expected
+        )
       ))
   ) {
     return {
@@ -268,29 +275,32 @@ export function planSingleTextReplacement(
 
 /**
  * Whether a deletion's only effect beyond the expected text is the prompt of the control it
- * emptied: the control keeps its place and shows its prompt (`w:showingPlcHdr`, ECMA-376
- * §17.5.2.39) at `offset`, where the deleted text began. That is the result of deleting a
- * control's whole content, so the deletion stands.
+ * emptied. The deleted range must be exactly one control's whole content, and that control
+ * must now show its prompt (`w:showingPlcHdr`, ECMA-376 §17.5.2.39) where the deleted text
+ * began. That is the result of deleting a control's whole content, so the deletion stands. A
+ * range over more than one control does not qualify: a second control would stay empty.
  */
 function promptShownAt(
   before: OoxmlPart,
   after: OoxmlPart,
   paragraphId: string,
-  offset: number,
+  deleted: { readonly start: number; readonly end: number },
   shown: string,
   expected: string
 ): boolean {
-  const paragraph = findNode(after, paragraphId);
-  if (!paragraph || paragraph.kind !== 'paragraph') return false;
-  const offsets = paragraphOffsetIndex(paragraph);
-  return contentControlsIn(paragraph).some(({ node }) => {
-    if (!contentControlPropertiesOf(node).showingPlaceholder) return false;
-    const was = findNode(before, node.id);
-    if (!was || was.kind === 'textValue' || contentControlPropertiesOf(was).showingPlaceholder)
-      return false;
-    const span = offsets.spanOf(node);
-    if (!span || span.start !== offset) return false;
-    const prompt = shown.slice(offset, span.end);
-    return shown === expected.slice(0, offset) + prompt + expected.slice(offset);
+  const was = findNode(before, paragraphId);
+  const now = findNode(after, paragraphId);
+  if (!was || was.kind !== 'paragraph' || !now || now.kind !== 'paragraph') return false;
+  const beforeOffsets = paragraphOffsetIndex(was);
+  const emptied = contentControlsIn(was).find(({ node }) => {
+    const span = beforeOffsets.spanOf(node);
+    return span?.start === deleted.start && span.end === deleted.end;
   });
+  if (!emptied || contentControlPropertiesOf(emptied.node).showingPlaceholder) return false;
+  const control = contentControlsIn(now).find(({ node }) => node.id === emptied.node.id);
+  if (!control || !contentControlPropertiesOf(control.node).showingPlaceholder) return false;
+  const span = paragraphOffsetIndex(now).spanOf(control.node);
+  if (!span || span.start !== deleted.start) return false;
+  const prompt = shown.slice(span.start, span.end);
+  return shown === expected.slice(0, span.start) + prompt + expected.slice(span.start);
 }

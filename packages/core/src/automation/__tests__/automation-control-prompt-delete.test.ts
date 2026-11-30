@@ -57,6 +57,13 @@ describe('deleting exactly a control content', () => {
     });
   }
 
+  test('a range over two whole controls refuses, so neither is left empty', () => {
+    const host = open(docx(`<w:p>${run('ab')}${control('C')}${control('D')}${run('ef')}</w:p>`));
+    const response = deleteSpan(host, 2, 4);
+    expect(response.ok).toBe(false);
+    expect(bodyText(host)).toBe('abCDef');
+  });
+
   test('a range inside the control keeps the rest of its content', () => {
     const host = open(docx(line()));
     expect(deleteSpan(host, 2, 3).ok).toBe(true);

@@ -120,9 +120,24 @@ export function coveredControlOps(
   to: SemanticPosition,
   crossesMark = false
 ): TreeDocOp[] | null {
-  const covered = (layout.contentControls ?? []).flatMap((control) => {
-    if (control.range?.paragraphId !== from.paragraphId) return [];
+  const inParagraph = (layout.contentControls ?? []).filter(
+    (control) => control.range?.paragraphId === from.paragraphId
+  );
+  const holdsUnremovable = (control: ContentControlBoundaryRecord): boolean =>
+    inParagraph.some(
+      (inner) =>
+        inner !== control &&
+        inner.nestingDepth > control.nestingDepth &&
+        inner.range!.start >= control.range!.start &&
+        inner.range!.end <= control.range!.end &&
+        (inner.effectiveLock === 'sdtLocked' || inner.effectiveLock === 'sdtContentLocked')
+    );
+  const covered = inParagraph.flatMap((control) => {
     const action = coveredControlAction(control, from.offset, to.offset, crossesMark);
+    // An unlocked control that holds a control locked against removal cannot go as a node:
+    // the store refuses the removal. Its text goes as text, as before.
+    if (action === 'remove' && !contentLockedInline(control) && holdsUnremovable(control))
+      return [];
     return action ? [{ control, action }] : [];
   });
   const outermost = covered
