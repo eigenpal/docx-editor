@@ -2,6 +2,8 @@
 
 import type { OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import type { FieldPageContext } from './field-page-furniture.ts';
+import { hasStyleFrames } from './paragraph-frame-exclusion.ts';
+import type { StyleCascadeTable } from './style-cascade.ts';
 
 /** Page geometry for header/footer anchored frame resolution (story-relative layout space). */
 export interface HeaderFooterPageContext {
@@ -52,9 +54,14 @@ const positionedParts = new WeakMap<OoxmlPart, boolean>();
  * Whether a header or footer part holds a text frame (`w:framePr`, CT_FramePr, ECMA-376
  * Part 1 §17.3.1.11) or a floating table (`w:tblpPr`, CT_TblPPr, §17.4.57). Such content can
  * be positioned from the page edge, so its story is laid out again for a page whose side
- * margins differ ({@link HeaderFooterLayoutPageContext.marginLeft}).
+ * margins differ ({@link HeaderFooterLayoutPageContext.marginLeft}). A paragraph style can
+ * make a paragraph a frame too, so a document whose styles define one counts as well.
  */
-export function storyHoldsPositionedContent(part: OoxmlPart): boolean {
+export function storyHoldsPositionedContent(part: OoxmlPart, styles?: StyleCascadeTable): boolean {
+  return holdsPositionedMarkup(part) || (styles !== undefined && hasStyleFrames(styles));
+}
+
+function holdsPositionedMarkup(part: OoxmlPart): boolean {
   const known = positionedParts.get(part);
   if (known !== undefined) return known;
   let found = false;

@@ -266,7 +266,7 @@ export function layoutHeaderFooterStory(
   const revisionAuthorFilter = inputs?.revisionAuthorFilter;
   const pageFrame = readHeaderPageFrame(part);
   const positionedFrames = readPositionedHeaderFrames(part);
-  const positionedContent = storyHoldsPositionedContent(part) || undefined;
+  const positionedContent = storyHoldsPositionedContent(part, styleCascade) || undefined;
   const detected = detectStoryPageFields(part.root);
   // An `inside`/`outside` frame moves with the sheet's parity, so the story needs a page
   // context even when no page field is detected in it.

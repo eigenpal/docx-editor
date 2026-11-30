@@ -118,7 +118,7 @@ test('a page frame that keeps text off its sides moves the header lines it cross
 
 test('a footer frame anchored to the page keeps its place on the sheet', () => {
   const frame =
-    '<w:framePr w:w="9360" w:h="280" w:hRule="exact" w:wrap="notBeside" w:vAnchor="page" w:hAnchor="text" w:y="14400"/>';
+    '<w:framePr w:w="9360" w:h="280" w:hRule="exact" w:wrap="notBeside" w:vAnchor="page" w:hAnchor="text" w:y="14600"/>';
   const { story, paragraphs } = lay(
     `<w:p><w:pPr>${frame}<w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">Page </w:t></w:r>${pageField}</w:p>` +
       para(''),
@@ -128,15 +128,16 @@ test('a footer frame anchored to the page keeps its place on the sheet', () => {
   expect(framed!.outOfFlow).toBe(true);
   expect(framed!.clipToBox).toBe(true);
   expect(anchor!.box.y).toBe(0);
-  // The story's top on the sheet is the sheet height less the footer distance and height.
+  // Page y 730 lies below the body, which ends 72 pt above the sheet's bottom edge. The story's
+  // top on the sheet is the sheet height less the footer distance and height.
   const storyTop = page.pageHeight - page.storyDistance! - story.flowHeight;
-  expect(framed!.box.y + storyTop).toBeCloseTo(720, 6);
+  expect(framed!.box.y + storyTop).toBeCloseTo(730, 6);
   expect(framed!.box.height).toBe(14);
 });
 
 test('frame attributes from a style merge with the direct ones into one frame', () => {
   const styles = readOoxmlPart(
-    `<w:styles xmlns:w="${WML_NAMESPACE_URI}"><w:style w:type="paragraph" w:styleId="Office">` +
+    `<w:styles xmlns:w="${WML_NAMESPACE_URI}"><w:style w:type="paragraph" w:styleId="FrameStyle">` +
       '<w:pPr><w:framePr w:w="4000" w:hSpace="180" w:wrap="notBeside" w:vAnchor="text" w:hAnchor="page" w:x="3000" w:y="1"/></w:pPr></w:style></w:styles>',
     { name: '/word/styles.xml', contentType: 'app/xml' }
   );
@@ -148,8 +149,8 @@ test('frame attributes from a style merge with the direct ones into one frame', 
     '<w:framePr w:w="4000" w:wrap="notBeside" w:vAnchor="page" w:x="2000" w:y="600"/>';
   const { paragraphs } = lay(
     para('Alpha', full) +
-      para('Beta', '<w:pStyle w:val="Office"/>' + partial) +
-      para('Gamma', '<w:pStyle w:val="Office"/>' + partial) +
+      para('Beta', '<w:pStyle w:val="FrameStyle"/>' + partial) +
+      para('Gamma', '<w:pStyle w:val="FrameStyle"/>' + partial) +
       para(''),
     'hdr',
     { styles: buildStyleCascadeTable(styles.part.root) }
@@ -242,4 +243,103 @@ test('a page frame stays reachable by caret and press, and a cached relayout equ
     expect(stop.x).toBeLessThanOrEqual(framed.box.x + framed.box.width + 1e-6);
   }
   expect(stops.some((stop) => stop.position.paragraphId === anchor.paragraphId)).toBe(true);
+});
+
+test('a frame from a style alone moves with the side margins of an even page', () => {
+  const styles = readOoxmlPart(
+    `<w:styles xmlns:w="${WML_NAMESPACE_URI}"><w:style w:type="paragraph" w:styleId="FrameStyle">` +
+      `<w:pPr>${sheetFrame('none')}</w:pPr></w:style></w:styles>`,
+    { name: '/word/styles.xml', contentType: 'app/xml' }
+  );
+  if (!styles.ok) throw new Error(styles.reason);
+  const { story, paragraphs } = lay(
+    para('Alpha', '<w:pStyle w:val="FrameStyle"/>') + para(''),
+    'hdr',
+    { styles: buildStyleCascadeTable(styles.part.root) }
+  );
+  expect(paragraphs[0]!.outOfFlow).toBe(true);
+  expect(paragraphs[0]!.box.x).toBe(30);
+  // Page x 100 lies 20 pt right of a 80 pt left margin on the even page.
+  const even = story.withPageContext({
+    ...page,
+    pageNumber: 2,
+    pageCount: 2,
+    sectionPageCount: 2,
+    marginLeft: 80,
+    marginRight: 60,
+  }).fragments as readonly ParagraphFragmentRecord[];
+  expect(even[0]!.outOfFlow).toBe(true);
+  expect(even[0]!.box.x).toBe(20);
+});
+
+test('a page-anchored footer frame lays out the same on every page and keeps caret stops', () => {
+  const frame =
+    '<w:framePr w:w="4000" w:h="280" w:hRule="exact" w:wrap="notBeside" w:vAnchor="page" w:hAnchor="page" w:x="2000" w:y="14800"/>';
+  const content =
+    `<w:p><w:pPr>${frame}</w:pPr><w:r><w:t xml:space="preserve">Page </w:t></w:r>${pageField}</w:p>` +
+    para('Foot');
+  const { story } = lay(content, 'ftr');
+  const onPage = story.withPageContext({ ...page, pageNumber: 3, pageCount: 9 });
+  const fresh = lay(content, 'ftr').story.withPageContext({ ...page, pageNumber: 3, pageCount: 9 });
+  expect(onPage.fragments).toEqual(fresh.fragments);
+  const paragraphs = onPage.fragments as readonly ParagraphFragmentRecord[];
+  const framed = paragraphs.find((paragraph) => paragraph.outOfFlow)!;
+  // Page y 740 sits above the footer's top, so the frame's story y is negative.
+  expect(framed.box.y).toBeLessThan(0);
+  const model = {
+    revision: 0,
+    pages: [
+      {
+        index: 0,
+        box: { x: 0, y: 0, width: 600, height: 800 },
+        contentBox: { x: 70, y: 72, width: WIDTH, height: 656 },
+        fragments: [],
+        footer: {
+          kind: 'footer',
+          variant: 'default',
+          partName: onPage.partName,
+          part: onPage.part,
+          box: { x: 70, y: 800 - 30 - onPage.flowHeight, width: WIDTH, height: onPage.flowHeight },
+          fragments: paragraphs,
+        },
+      },
+    ],
+  } as unknown as SemanticLayout;
+  const stops = caretStopsForBlocks(model, 0, paragraphs);
+  const inFrame = stops.filter((stop) => stop.position.paragraphId === framed.paragraphId);
+  expect(inFrame.length).toBeGreaterThan(1);
+  for (const stop of inFrame) {
+    expect(stop.x).toBeGreaterThanOrEqual(framed.box.x - 1e-6);
+    expect(stop.x).toBeLessThanOrEqual(framed.box.x + framed.box.width + 1e-6);
+  }
+});
+
+test('an empty frame keeps a caret stop for the keyboard', () => {
+  const { story, paragraphs } = lay(
+    number(aligned('right')) + para('', aligned('center')) + para('Foot'),
+    'ftr'
+  );
+  const empty = paragraphs[1]!;
+  expect(empty.outOfFlow).toBe(true);
+  const model = {
+    revision: 0,
+    pages: [
+      {
+        index: 0,
+        box: { x: 0, y: 0, width: 600, height: 800 },
+        contentBox: { x: 70, y: 72, width: WIDTH, height: 656 },
+        fragments: [],
+        footer: {
+          kind: 'footer',
+          variant: 'default',
+          partName: story.partName,
+          part: story.part,
+          box: { x: 70, y: 800 - 30 - story.flowHeight, width: WIDTH, height: story.flowHeight },
+          fragments: paragraphs,
+        },
+      },
+    ],
+  } as unknown as SemanticLayout;
+  const stops = caretStopsForBlocks(model, 0, paragraphs);
+  expect(stops.some((stop) => stop.position.paragraphId === empty.paragraphId)).toBe(true);
 });

@@ -45,8 +45,6 @@ import {
   type StoryFrameGeometry,
 } from './story-frame-sheet.ts';
 
-const crosses = (a: LayoutBox, b: LayoutBox): boolean =>
-  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 import {
   countFrameFields,
   pageFieldGrowth,
@@ -57,6 +55,9 @@ import type {
   LayoutBox,
   ParagraphFragmentRecord,
 } from './semantic-records.ts';
+
+const crosses = (a: LayoutBox, b: LayoutBox): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 const MAX_NODES = 4096;
 const MAX_GROUPS = 16;
@@ -98,6 +99,25 @@ interface FrameGroup {
  * when the paragraph is not a frame; null when its frame is outside this lane.
  */
 function frameOf(
+  paragraph: OoxmlElement,
+  styles: StyleCascadeTable | undefined
+): ParagraphFrame | null | undefined {
+  if (!styles) return readFrameOf(paragraph, undefined);
+  // Tree nodes do not change, so a paragraph's frame holds for as long as its style table.
+  let known = styleFrames.get(styles);
+  if (!known) styleFrames.set(styles, (known = new WeakMap()));
+  if (known.has(paragraph)) return known.get(paragraph);
+  const frame = readFrameOf(paragraph, styles);
+  known.set(paragraph, frame);
+  return frame;
+}
+
+const styleFrames = new WeakMap<
+  StyleCascadeTable,
+  WeakMap<OoxmlElement, ParagraphFrame | null | undefined>
+>();
+
+function readFrameOf(
   paragraph: OoxmlElement,
   styles: StyleCascadeTable | undefined
 ): ParagraphFrame | null | undefined {
@@ -274,6 +294,12 @@ function textFrameGroups(
   return [...anchored, ...groups];
 }
 
+/** Whether the paragraph's last cascaded `w:bidi` (CT_OnOff, §17.3.1.6) turns it on. */
+function rightToLeft(fragment: ParagraphFragmentRecord): boolean {
+  const bidi = fragment.props.findLast((property) => property.localName === 'bidi');
+  return bidi !== undefined && !['0', 'false', 'off'].includes(bidi.attributes?.val ?? '');
+}
+
 /**
  * The frame's paragraphs laid out at the frame width. A frame without `w:w` holds one line of one
  * paragraph and shrinks to it, the way a page number does; any other auto-width frame is refused.
@@ -301,6 +327,17 @@ function sizedFrame(
   const flow = laidOut(auto ? storyWidth : group.frame.width);
   if (!flow) return null;
   if (!auto) return { frame: group.frame, fragments: flow.fragments, contentHeight: flow.bottom };
+  // Borders, shading or a list marker, direct or from a style, paint outside the one line the
+  // frame shrinks to; a right-to-left paragraph mirrors the indents it holds. Neither is sized.
+  const [fragment] = flow.fragments;
+  if (
+    fragment!.borders?.length ||
+    fragment!.bottomBorder ||
+    fragment!.shading ||
+    fragment!.marker ||
+    rightToLeft(fragment!)
+  )
+    return null;
   const fit = (candidate: typeof flow, width: number) =>
     shrinkFrameLine(candidate.fragments[0]!, width) ?? emptyFrame(candidate.fragments[0]!);
   let sized = flow;
@@ -461,14 +498,15 @@ function groupBox(
   return origins && { ...paragraphFrameOrigin(frame, origins, size), ...size };
 }
 
-/**
- * Whether the frame's box leaves the sheet: across either side edge, or, for a frame anchored
- * to the page or the margin, above the top or below the bottom edge. Such a frame keeps the
- * ordinary flow rather than a place no reader can see.
- */
 /** Points by which a box may touch an edge it must not cross, for rounding in twips. */
 const EDGE_SLACK = 0.01;
 
+/**
+ * Whether the frame's box leaves the sheet: across either side edge, or, for a frame anchored
+ * to the page or the margin, above the top or below the bottom edge. Such a frame keeps the
+ * ordinary flow rather than a place no reader can see. A frame may reach past the header or
+ * footer margin; the body keeps its own lines there.
+ */
 function offSheet(
   box: LayoutBox,
   frame: ParagraphFrame,
@@ -491,6 +529,8 @@ function offSheet(
  * A header frame anchored to the page or the margin that keeps text off both its sides: its
  * band moves the story lines it crosses below it. A footer's top follows its height, so a
  * footer frame of that kind takes no such part, and must keep clear of the story instead.
+ * §17.18.104 describes `none` in the same words as `notBeside`, but a frame that wraps nothing
+ * leaves the story's lines where they are, as this lane places it everywhere else.
  */
 const pushesStory = (sized: SizedGroup, geometry: StoryFrameGeometry): boolean =>
   !geometry.footer && sized.frame.verticalAnchor !== 'text' && sized.frame.wrap === 'notBeside';
