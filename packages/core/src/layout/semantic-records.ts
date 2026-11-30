@@ -39,7 +39,6 @@ export type {
   AnchoredDrawingRecord,
   DrawingGeometry,
 } from './drawing-layout.ts';
-
 export type {
   ParagraphBorderEdge,
   ParagraphBorderSide,

@@ -32,14 +32,6 @@ import {
 import { runBorderAdvance } from './run-border-advance.ts';
 import { inlineExtentSpacing, lineSpacingBand } from './equation-line-spacing.ts';
 import { setCharacterFillBand } from './character-fill-band.ts';
-import {
-  clipLineDrawingsAtTop,
-  growPendingLineDrawingExtent,
-  lineHoldsContent,
-  markPendingLineWrapAdvances,
-  placeLeadingIgnoredBreaks,
-  admittedToNarrowPassage,
-} from './pending-line.ts';
 import { spaceShrinkWordTail } from './space-shrink-word-tail.ts';
 import { graphemeContinuationWidth } from './grapheme-continuation-width.ts';
 import { wordFollowsOnlyTabs } from './leading-tab-word.ts';
@@ -163,6 +155,12 @@ import {
   isHeightlessSpan,
   onlyLeadingBreaksBefore,
   onlyPageBreaksBefore,
+  clipLineDrawingsAtTop,
+  growPendingLineDrawingExtent,
+  lineHoldsContent,
+  markPendingLineWrapAdvances,
+  placeLeadingIgnoredBreaks,
+  admittedToNarrowPassage,
   type PendingLine,
 } from './pending-line.ts';
 export { coalesceIdeographicSpans, frozenLine, type PendingLine } from './pending-line.ts';
