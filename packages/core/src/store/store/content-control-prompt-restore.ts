@@ -31,10 +31,15 @@ import {
 import { paragraphLength } from './tree-op-segments.ts';
 import type { TreeOpEffect, TreeOpResult } from './tree-op-types.ts';
 
-/** The kinds whose empty content shows a prompt. A checkbox or a picture has none. */
+/**
+ * The kinds whose empty content shows a prompt. A checkbox or a picture has none. A control
+ * with no type element is rich text (`w:richText`, CT_Empty, ECMA-376 §17.5.2.26), so it shows
+ * a prompt too: without one, an emptied control drew nothing and the reader could not reach it.
+ */
 const PROMPT_KINDS: ReadonlySet<ContentControlKind> = new Set<ContentControlKind>([
   'plainText',
   'richText',
+  'untyped',
   'date',
   'dropDownList',
   'comboBox',
@@ -67,11 +72,10 @@ export function restoreEmptiedPlaceholder(
   const control = findContentControl(result.part, controlId);
   if (!control) return result;
   const summary = contentControlPropertiesOf(control);
-  // A decision's placeholder also stands in an untyped control, which reads as rich text, and
-  // replaces a prompt the decision emptied.
+  // A decision's placeholder replaces a prompt the decision emptied.
   const decision = prompt !== undefined;
   if (summary.showingPlaceholder && !decision) return result;
-  if (!PROMPT_KINDS.has(summary.type) && !(decision && summary.type === 'untyped')) return result;
+  if (!PROMPT_KINDS.has(summary.type)) return result;
   const content = contentControlContentOf(control);
   if (!content || holdsContent(content, 0)) return result;
   const nextId = createNodeIdAllocator(result.part);

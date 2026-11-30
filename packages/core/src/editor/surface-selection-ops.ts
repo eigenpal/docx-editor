@@ -9,7 +9,7 @@ import { selectionMarkRects } from '../layout/selection-rects.ts';
 import type { TextMeasurer } from '../layout/semantic-records.ts';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import { hiddenMarkRemovedIds, type RevisionView } from './hidden-mark-joins.ts';
-import { coveredLockedControlOps } from './surface-locked-control-delete.ts';
+import { coveredControlOps } from './surface-locked-control-delete.ts';
 import { mergedPredecessorsOf } from '../layout/line-segments.ts';
 import { fieldResultSpeller } from '../layout/field-copy-text.ts';
 import { cellSelectionText, type CellSelection } from '../layout/semantic-cell-selection.ts';
@@ -458,15 +458,18 @@ export function planRangeDeletion(
   tracked = false
 ): RangeDeletionPlan {
   const textOf = (paragraphId: string): string => paragraphTextFromLayout(layout, paragraphId);
-  // A whole content-locked control in the range goes as a node, and only the text around it
-  // as text: deleting its characters as text edits locked content, which the store refuses.
+  // A whole control the range removes goes as a node, and only the text around it as text:
+  // deleting a content-locked control's characters edits locked content, which the store
+  // refuses, and deleting an unlocked control's characters left an empty control behind.
+  const crossesMark = from.paragraphId !== to.paragraphId;
   const trimmed = (paragraphId: string, start: number, end: number): PlannedOp[] =>
     (tracked
       ? null
-      : coveredLockedControlOps(
+      : coveredControlOps(
           layout,
           { paragraphId, offset: start },
-          { paragraphId, offset: end }
+          { paragraphId, offset: end },
+          crossesMark
         )) ?? [{ op: 'deleteText', paragraphId, start, end }];
   if (from.paragraphId === to.paragraphId) {
     if (from.offset === to.offset) return { ops: [], collapseTo: from };

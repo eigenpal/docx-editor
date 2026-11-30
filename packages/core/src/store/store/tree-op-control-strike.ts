@@ -9,10 +9,16 @@ import type { OffsetSpan } from './tree-op-segments.ts';
 
 /**
  * Whether a tracked deletion over `range` strikes this control WHOLE: the range covers all of
- * it, its lock allows removing it, and either the lock forbids editing what it holds
- * (`contentLocked`) or it shows its prompt (`w:showingPlcHdr`). A prompt is what an empty
- * control shows, so striking it from inside proposed nothing a reviewer could accept. The
- * tracked-delete applier writes such a control inside one `w:del`; every other control is
+ * it, its lock allows removing it, and one of these holds:
+ *
+ * - the lock forbids editing what it holds (`contentLocked`);
+ * - it shows its prompt (`w:showingPlcHdr`). A prompt is what an empty control shows, so
+ *   striking it from inside proposed nothing a reviewer could accept;
+ * - it is unlocked and the range holds more than the control. Striking only its text left an
+ *   empty control once the deletion was accepted, where an untracked deletion of the same range
+ *   removes the control (`w:sdt`, CT_SdtRun, ECMA-376 §17.5.2.31).
+ *
+ * The tracked-delete applier writes such a control inside one `w:del`; every other control is
  * struck from inside, as before.
  */
 export function strikesWholeControl(
@@ -27,7 +33,8 @@ export function strikesWholeControl(
     range.start <= span.start &&
     span.end <= range.end &&
     (lockForbidsEdit(lock) ||
-      (control !== undefined && contentControlPropertiesOf(control).showingPlaceholder)) &&
+      (control !== undefined && contentControlPropertiesOf(control).showingPlaceholder) ||
+      (lock === 'unlocked' && (range.start < span.start || span.end < range.end))) &&
     !lockForbidsRemoval(lock)
   );
 }

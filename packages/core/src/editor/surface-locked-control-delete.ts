@@ -11,6 +11,13 @@
 // around it in the same paragraph. Deleting the range as text alone touched the locked
 // characters, so the store refused the whole edit.
 //
+// A selection that covers a whole unlocked inline control (`w:sdt`, CT_SdtRun, ECMA-376
+// §17.5.2.31) and more removes it too. Deleting only its text left an empty `w:sdtContent`
+// (§17.5.2.36) that drew nothing, so the reader could not see or reach it. A selection that
+// holds exactly the control's content keeps the control: the store then shows its prompt
+// (`w:showingPlcHdr`, §17.5.2.39). An `sdtLocked` control (`w:lock`, CT_Lock, §17.5.2.23) can
+// never be removed, so a covering selection deletes only its text and the control stays.
+//
 // The rule is the same with either `lockedControlNavigation` value.
 
 import type {
@@ -69,22 +76,44 @@ function contentLockedInline(control: ContentControlBoundaryRecord): boolean {
 }
 
 /**
- * The ops that remove `[from, to)` in one paragraph when it covers at least one whole
- * content-locked control: each outermost covered control goes as a node, and the text between
- * them goes as text. Ops run from the end of the range back, so no op shifts the offsets of
- * the ops after it. Null when the range covers no such control.
+ * Whether `[from, to)` in one paragraph removes `control` as a whole. A content-locked control
+ * goes when the range holds it, exactly or with more. An unlocked one goes only when the range
+ * holds more than its content, on either side or across a paragraph mark (`crossesMark`): a
+ * range of exactly its content empties it, and it shows its prompt.
  */
-export function coveredLockedControlOps(
+function removesControl(
+  control: ContentControlBoundaryRecord,
+  from: number,
+  to: number,
+  crossesMark: boolean
+): boolean {
+  const range = control.range;
+  if (control.level !== 'inline' || !range || range.start >= range.end) return false;
+  if (range.start < from || range.end > to) return false;
+  if (contentLockedInline(control)) return true;
+  if (control.effectiveLock !== 'unlocked') return false;
+  return crossesMark || range.start > from || range.end < to;
+}
+
+/**
+ * The ops that remove `[from, to)` in one paragraph when it covers at least one whole control
+ * that goes with the range (see `removesControl`): each outermost such control goes as a node,
+ * and the text between them goes as text. Ops run from the end of the range back, so no op
+ * shifts the offsets of the ops after it. Null when the range covers no such control.
+ *
+ * `crossesMark` is true when this paragraph is one piece of a range that crosses a paragraph
+ * mark: a control that fills the piece is then still inside a larger range.
+ */
+export function coveredControlOps(
   layout: SemanticLayout,
   from: SemanticPosition,
-  to: SemanticPosition
+  to: SemanticPosition,
+  crossesMark = false
 ): TreeDocOp[] | null {
   const covered = (layout.contentControls ?? []).filter(
     (control) =>
-      contentLockedInline(control) &&
-      control.range!.paragraphId === from.paragraphId &&
-      control.range!.start >= from.offset &&
-      control.range!.end <= to.offset
+      control.range?.paragraphId === from.paragraphId &&
+      removesControl(control, from.offset, to.offset, crossesMark)
   );
   const outermost = covered
     .filter(
@@ -126,7 +155,7 @@ export function atomicControlDeletion(
     // A tracked range deletion is planned as text: the store strikes a covered control whole.
     if (input.tracked) return null;
     const [from, to] = anchor.offset < head.offset ? [anchor, head] : [head, anchor];
-    const ops = coveredLockedControlOps(input.layout, from, to);
+    const ops = coveredControlOps(input.layout, from, to);
     return ops ? { kind: 'remove', ops, collapseTo: from } : null;
   }
   const position = input.shown(head);
