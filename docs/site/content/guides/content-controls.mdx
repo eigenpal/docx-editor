@@ -82,6 +82,12 @@ Typing and pasting preserve an unlocked prompt when the selection starts before 
 
 Rich paste keeps supported formatting and places the caret before the preserved prompt, including after multi-paragraph content.
 
+### Clear a filled inline text control
+
+Use an unlocked, unbound text control that stays in the document after edits. In editing mode, select only its entered text. Press **Delete** to restore its prompt. Including text on both sides of the control also removes the control.
+
+See [Clear an inline text control with the API](/docs/2.x/editor-api/content-controls#clear-an-inline-text-control).
+
 ## Inspect and create controls
 
 `useContentControl()` reports the control at the caret and whether you can write it:

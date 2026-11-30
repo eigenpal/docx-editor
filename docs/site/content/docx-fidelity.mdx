@@ -78,7 +78,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 - In left-to-right text, text at a center, right, or decimal stop before the margin can pass the right indent. A later tab that starts the next line has no width there. The text after that tab starts at the line start and wraps at the indent.
 - In compatibility mode 15, another tab can end the text after a center, right, or decimal stop past the margin. When that text fits between the tab and the right indent, it aligns at the stop, and the rest wraps. When no word fits, the tab keeps a line alone, and the text starts the next line.
 - A custom left stop after the right indent, up to the margin, keeps its tab on the line. In compatibility mode 15, the word after the tab then starts the next line. In [legacy mode](#compatibility-mode-differences), a stop at or past the right indent keeps the tab, and the word can run past the margin.
-- A left tab whose next stop lies past the right edge starts the next line, also in table cells and text frames, even with no text after it.
+- When the next default tab stop lies beyond the right edge, the tab starts the next line. This also applies in cells and text frames, even when the tab ends the paragraph.
 - Distributed paragraphs (`w:jc="distribute"`) stretch their last line, also in cells and beside floating objects.
 - For text frames, see [Text frames](#text-frames). For East Asian spacing, see [East Asian text](#east-asian-text).
 
@@ -308,7 +308,7 @@ Compact equation replacement is disabled when it cannot keep the source. The equ
 
 - Each section numbers its notes from its own `w:footnotePr` and `w:endnotePr`: format, start value, restart rule, and footnote position.
 - Unset values default to decimal footnotes, lowercase Roman endnotes, start 1, continuous numbering, and footnotes at the page bottom.
-- Numbering and position properties in `settings.xml` do not apply. The endnote position is the exception: it comes from `settings.xml` only, for the whole document.
+- The editor reads the document-wide endnote position from `settings.xml`. It ignores other note positioning and numbering properties in that file.
 - A note number is the section start value plus the note's index in its domain: the document, section, or page. For example, a section that starts at 10 after two earlier notes numbers its notes 12 and 13.
 - A continuation notice footnote applies only when the `w:footnotePr` list in `settings.xml` names its ID. Separators apply with or without the list. A notice whose paragraphs show nothing and have hidden paragraph marks takes no room.
 - For placement and continuation, see [Footnotes and endnotes](/docs/2.x/guides/footnotes-and-endnotes).
