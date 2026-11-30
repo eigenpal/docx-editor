@@ -42,7 +42,7 @@ import {
 
 import { paragraphDeletedRanges } from '../layout/paragraph-lines.ts';
 import { caretWordSelection } from '../layout/caret-word.ts';
-import { hyperlinkStyleFor } from '../store/package/hyperlink-style-edit.ts';
+import { hyperlinkStyleFor, linkCharacterStyleIds } from '../store/package/hyperlink-style-edit.ts';
 
 /** WordprocessingML, for the demoted controls the reader preserves as generic nodes. */
 const WML = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -716,7 +716,13 @@ export function createHyperlinkOps(deps: HyperlinkOpsDeps): HyperlinkOps {
       deps.commit(
         () => {
           const result = applyOps(
-            [{ op: 'removeHyperlink', linkId: link.id }],
+            [
+              {
+                op: 'removeHyperlink',
+                linkId: link.id,
+                clearStyleIds: linkCharacterStyleIds(deps.session.currentPackage()),
+              },
+            ],
             deps.selectionMark()
           );
           committed = result.committed;

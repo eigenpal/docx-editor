@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Remove link kept the hyperlink character style on the unlinked runs.",
+  "after": "Remove link also removes the Hyperlink and FollowedHyperlink character styles from the unlinked runs.",
+  "reason": "The editor and the automation planner pass the link style ids on the local removeHyperlink operation. The store removes w:rStyle elements through ordinary tree edits that the canonical primitive journal replicates. Peers share the resulting tree state, not a replay of the operation. Operation encoding, stored fields, identities, and repair rules do not change.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-hyperlink-unlink-style.test.ts",
+    "packages/core/src/editor/__tests__/hyperlink-unlink-style.test.ts"
+  ],
+  "changeset": "remove-link-clears-link-style",
+  "migration": null
+}

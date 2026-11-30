@@ -585,7 +585,7 @@
   },
   "Word.Range#hyperlink": {
     "status": "partial",
-    "notes": "Writes a hyperlink on supported text spans using a package relationship. Supported URL policy and content boundaries are validated; unsupported targets refuse. Relationship resources are preserved on undo to keep surviving links valid. Partial retargeting and unlinking split ordinary text-run links directly inside a paragraph and preserve unaffected targets, wrapper metadata, and formatting. Partial complex/nested wrappers and collapsed positions within links refuse with NotSupported. A range whose text moved since it was read refuses with StaleDocument."
+    "notes": "Writes a hyperlink on supported text spans using a package relationship. Supported URL policy and content boundaries are validated; unsupported targets refuse. Relationship resources are preserved on undo to keep surviving links valid. Partial retargeting and unlinking split ordinary text-run links directly inside a paragraph and preserve unaffected targets, wrapper metadata, and formatting. Unlinking removes the Hyperlink and FollowedHyperlink character styles from the unlinked runs and keeps all other formatting. Partial complex/nested wrappers and collapsed positions within links refuse with NotSupported. A range whose text moved since it was read refuses with StaleDocument."
   },
   "Word.Paragraph#style": {
     "status": "partial",

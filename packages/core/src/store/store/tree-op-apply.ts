@@ -77,6 +77,7 @@ import { resolveRevisionOperation } from './tree-op-revisions.ts';
 import { applySetRevisionAttribution } from './revision-author-change.ts';
 import { applyInsertCommentMarker } from './tree-op-comments.ts';
 import { applyDeleteTracked } from './tree-op-tracked-delete.ts';
+import { withoutCharacterStyles } from './hyperlink-run-style.ts';
 import {
   applyInsertTracked,
   applyInsertTrackedElement,
@@ -361,7 +362,8 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
     return applyPartialHyperlink(part, op, options);
   }
   if (op.op === 'setHyperlinkTarget') return applySetHyperlinkTarget(part, op, options);
-  if (op.op === 'removeHyperlink') return applyRemoveHyperlink(part, op.linkId, options);
+  if (op.op === 'removeHyperlink')
+    return applyRemoveHyperlink(part, op.linkId, options, op.clearStyleIds);
   if (op.op === 'setMathEquation' || op.op === 'removeMathEquation') {
     const equation = findNode(part, op.equationId);
     if (!equation || equation.kind === 'textValue') {
@@ -1960,7 +1962,7 @@ function applyPartialHyperlink(
       impact: 'paragraph-local',
     });
   return op.op === 'removeHyperlink'
-    ? applyRemoveHyperlink(split.part, selected.id, options)
+    ? applyRemoveHyperlink(split.part, selected.id, options, op.clearStyleIds)
     : applySetHyperlinkTarget(split.part, { ...op, linkId: selected.id }, options);
 }
 
@@ -2061,7 +2063,8 @@ function applySetHyperlinkTarget(
 function applyRemoveHyperlink(
   part: OoxmlPart,
   linkId: string,
-  options?: EditOptions
+  options?: EditOptions,
+  clearStyleIds: readonly string[] = []
 ): TreeOpResult {
   const link = findNode(part, linkId);
   if (!link || link.kind !== 'hyperlink') return { ok: false, reason: 'tree-invariant' };
@@ -2071,7 +2074,7 @@ function applyRemoveHyperlink(
     createNodeIdAllocator(part),
     owner.children,
     link.id,
-    link.children
+    link.children.map((child) => withoutCharacterStyles(child, new Set(clearStyleIds)))
   );
   const effect: TreeOpEffect = {
     dirty: [owner.id],
