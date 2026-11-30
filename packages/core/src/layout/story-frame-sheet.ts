@@ -8,6 +8,7 @@
 // the story lines its band crosses below it.
 
 import type { ExclusionZone } from './drawing-exclusion.ts';
+import { paragraphFrameZone } from './paragraph-frame-exclusion.ts';
 import type { ParagraphFrame, ParagraphFrameOrigins } from './paragraph-frame.ts';
 import type { LayoutBox } from './semantic-records.ts';
 
@@ -105,35 +106,17 @@ export function notBesideFrameZone(
   sourceOrder: number,
   contentWidth: number
 ): ExclusionZone {
-  const { hSpace, vSpace } = frame;
-  return {
-    sourceKind: 'frame',
+  return paragraphFrameZone({
+    box,
+    wrap: 'notBeside',
+    hSpace: frame.hSpace,
+    vSpace: frame.vSpace,
+    groupId,
+    anchorId,
     sourceOrder,
-    drawingNodeId: `frame:${groupId}`,
-    anchorParagraphId: anchorId,
-    anchorModelStart: 0,
-    pageFramedBand: true,
-    paintLayer: 'inFront',
-    relativeHeight: 0,
-    allowOverlap: true,
+    pageFramed: true,
     columnIndex: 0,
-    y: box.y,
-    verticalBand: {
-      x: box.x - hSpace,
-      y: box.y - vSpace,
-      width: box.width + 2 * hSpace,
-      height: box.height + 2 * vSpace,
-    },
-    input: {
-      mode: 'topAndBottom',
-      contentBounds: box,
-      polygon: null,
-      clipPolygon: null,
-      wrapDistances: { left: hSpace, right: hSpace, top: vSpace, bottom: vSpace },
-      effectInsets: { left: 0, right: 0, top: 0, bottom: 0 },
-      textSide: 'bothSides',
-      contentLeft: 0,
-      contentRight: Math.max(1, contentWidth),
-    },
-  };
+    left: 0,
+    width: Math.max(1, contentWidth),
+  });
 }

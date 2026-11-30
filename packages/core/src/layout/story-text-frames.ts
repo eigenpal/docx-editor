@@ -104,15 +104,15 @@ function frameOf(
 ): ParagraphFrame | null | undefined {
   if (!styles) return readFrameOf(paragraph, undefined);
   // Tree nodes do not change, so a paragraph's frame holds for as long as its style table.
-  let known = styleFrames.get(styles);
-  if (!known) styleFrames.set(styles, (known = new WeakMap()));
+  let known = paragraphFramesByStyles.get(styles);
+  if (!known) paragraphFramesByStyles.set(styles, (known = new WeakMap()));
   if (known.has(paragraph)) return known.get(paragraph);
   const frame = readFrameOf(paragraph, styles);
   known.set(paragraph, frame);
   return frame;
 }
 
-const styleFrames = new WeakMap<
+const paragraphFramesByStyles = new WeakMap<
   StyleCascadeTable,
   WeakMap<OoxmlElement, ParagraphFrame | null | undefined>
 >();
