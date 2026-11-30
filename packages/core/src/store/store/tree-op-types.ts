@@ -568,7 +568,8 @@ export type TreeDocOp =
        * `Hyperlink` and `FollowedHyperlink`. The unlinked runs lose a reference to any of them,
        * so the text stops looking like a link. Other formatting stays. Every editor and
        * automation unlink passes the ids from `linkCharacterStyleIds`; without them, every
-       * style stays.
+       * style stays. In suggesting mode the style removal is not tracked, the same as the
+       * link wrapper itself and the style that inserting a link adds.
        */
       readonly clearStyleIds?: readonly string[];
     }
