@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A deletion of exactly the content of an inline control whose first child was a checkbox control left an empty checkbox w:sdt inside it and showed no prompt. Range.delete over exactly an inline checkbox glyph refused, while the editor removed the control.",
+  "after": "The same deletion shows the outer control's prompt and drops the empty checkbox or picture control, wherever it sits. Range.delete over exactly an inline checkbox glyph removes the control; a block checkbox still refuses. A deletion that a content control lock refuses announces it through the editor's local live region.",
+  "reason": "The store writes the restored prompt as ordinary run text through the existing prompt restore, and the planner chooses only existing operations. Peers share the resulting tree state, not a replay of the operation. The announcement is local interface state and never enters shared state. Operation encoding, stored fields, identities, and repair rules do not change.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-covered-control-delete.test.ts",
+    "packages/core/src/editor/__tests__/covered-inline-control-delete.test.ts",
+    "packages/core/src/automation/__tests__/automation-control-prompt-delete.test.ts",
+    "packages/core/src/automation/__tests__/checkbox-glyph-replace.test.ts"
+  ],
+  "changeset": "control-delete-followups",
+  "migration": null
+}

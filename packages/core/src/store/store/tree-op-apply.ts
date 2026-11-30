@@ -227,6 +227,7 @@ import { healedTableProperties, tableIdOf } from './tree-op-table-heal.ts';
 import { closesAnOpenRange, opensARange, zeroLengthGoesToHead } from './tree-op-split-markers.ts';
 import {
   promptInsertionOffset,
+  promptRestoreTarget,
   restoreEmptiedPlaceholder,
 } from './content-control-prompt-restore.ts';
 
@@ -1187,7 +1188,8 @@ function finishContentEdit(
   options?: EditOptions
 ): TreeOpResult {
   if (!result.ok || !control) return result;
-  if (!isTemporaryControl(control)) return restoreEmptiedPlaceholder(result, control.id, options);
+  if (!isTemporaryControl(control))
+    return restoreEmptiedPlaceholder(result, promptRestoreTarget(result.part, control.id), options);
   // Re-find: the control id is stable across the preceding content edit.
   const stillThere = findContentControl(result.part, control.id);
   if (!stillThere) return result;

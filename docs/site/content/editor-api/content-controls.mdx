@@ -99,6 +99,7 @@ await runtime.run(async (context) => {
 - Picture controls, repeating sections, typed subtype objects, and date formats are unavailable.
 - Prefer `setValue()` for a placeholder. A range edit that consumes prompt text outside its target, or starts away from the prompt start, fails with `NotSupported`.
 - A range over exactly a checkbox glyph accepts the checked or unchecked glyph. Other text there fails with `NotSupported`.
+- `Range.delete()` over exactly the glyph of an inline checkbox removes the control. Over the glyph of a block checkbox, it fails with `NotSupported`.
 - In a browser, `contentLockPolicy.allowFormattingInLockedContent` lets untracked font writes pass a content lock. Server runtimes ignore it. See [Formatting content-locked controls](/docs/2.x/guides/content-controls#formatting-content-locked-controls).
 - Paragraph alignment, indents, and spacing can change in a content-locked control. Style writes refuse.
 - `TrackMineOnly` can wrap nonempty ordinary text in a new control, outside collaboration only. Reject restores the text.
