@@ -12,7 +12,7 @@ import {
   spaceShrinkMarkAdvance,
 } from './paragraph-hanging-punctuation.ts';
 import {
-  appendColumnBreak,
+  appendBreakSpan,
   appendEquation,
   appendUnsupportedContent,
 } from './unsupported-content-flow.ts';
@@ -970,7 +970,9 @@ export function breakParagraph(
     const piece = pieces[pieceIndex]!;
     if (piece.breakKind === 'column') {
       const opensParagraph: boolean = firstLineOpen && !line.spans.length && !line.drawings.length;
-      appendColumnBreak(line, piece, paragraphId, lineOrigin() + line.width, measurer);
+      const metrics = measurer.lineMetrics(piece.style);
+      appendBreakSpan(line, piece, paragraphId, lineOrigin() + line.width, metrics.height);
+      growLineMetrics(line, metrics);
       closeLine();
       lines[lines.length - 1]!.columnBreakAfter = true;
       firstLineOpen = opensParagraph;
@@ -1096,17 +1098,16 @@ export function breakParagraph(
       continue;
     }
     if (piece.text === PAGE_BREAK_CHAR) {
-      const breakMetrics = measurer.lineMetrics(piece.style);
-      line.spans.push({
-        range: { paragraphId, start: piece.start, end: piece.end },
-        text: PAGE_BREAK_CHAR,
-        props: piece.props,
-        style: piece.style,
-        box: { x: lineOrigin() + line.width, y: 0, width: 0, height: breakMetrics.height },
-        ...(piece.link ? { link: piece.link } : {}),
-        ...paragraphSpanMetadata(piece),
-      });
-      line.end = piece.end;
+      // An isolated page break (w:br, CT_Br, ECMA-376 Part 1 §17.3.3.1) ends at the
+      // paragraph mark (w:pPr/w:rPr, CT_ParaRPr, §17.3.1.29). A larger break-run
+      // font (w:sz, CT_HpsMeasure, §17.3.2.38) does not enlarge that empty line.
+      const markSizesBreak =
+        allPieces.length === 1 &&
+        !pageBreaksIgnored &&
+        !flow?.pageBreakMarkOnNextPage &&
+        piece.style.fontSizePt > emptyStyle.fontSizePt;
+      const breakMetrics = measurer.lineMetrics(markSizesBreak ? emptyStyle : piece.style);
+      appendBreakSpan(line, piece, paragraphId, lineOrigin() + line.width, breakMetrics.height);
       if (pageBreaksIgnored || pieces[pieceIndex + 1]?.breakKind === 'line') continue;
       growLineMetrics(line, breakMetrics);
       const slotLine: boolean = firstLineOpen;
@@ -1128,18 +1129,9 @@ export function breakParagraph(
       // came back as a space, and Delete before a trailing break merged the next paragraph
       // instead of removing the break. A zero-width span keeps the two in step.
       const breakMetrics = measurer.lineMetrics(piece.style);
-      line.spans.push({
-        range: { paragraphId, start: piece.start, end: piece.end },
-        text: '\n',
-        props: piece.props,
-        style: piece.style,
-        box: { x: lineOrigin() + line.width, y: 0, width: 0, height: breakMetrics.height },
-        ...(piece.link ? { link: piece.link } : {}),
-        ...paragraphSpanMetadata(piece),
-      });
+      appendBreakSpan(line, piece, paragraphId, lineOrigin() + line.width, breakMetrics.height);
       // A break of a superscript or subscript run keeps the full-size line (17.3.2.42).
       growLineMetrics(line, breakLineBox(line, measurer, piece.style));
-      line.end = piece.end;
       const cleared = piece.breakClear ? breakClearOnLine(piece.breakClear) : undefined;
       closeLine();
       if (cleared) applyBreakClearance(cleared);

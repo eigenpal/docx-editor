@@ -5,7 +5,7 @@ category: 'Editing API'
 order: 59
 ---
 
-A field stores an instruction and a cached result. Inserting or reading a field never evaluates its instruction. Only plain `PAGE` and `NUMPAGES` fields support evaluation.
+A field stores an instruction and a cached result. Inserting or reading a field never evaluates its instruction. Use `Field.updateResult()` to recalculate a plain `PAGE` or `NUMPAGES` field.
 
 Create a `runtime` with [Runtime and setup](/docs/2.x/editor-api/runtime).
 
@@ -50,18 +50,18 @@ For a typed field, `text` holds the arguments. For `Empty` or no type, it holds 
 | `TOC` | Saves the instruction only. Duplicate or unknown switches, code writes, and `updateResult()` refuse. |
 | Enums | `FieldType` and `FieldTypeLiteral` list more types than creation supports. |
 
-New fields other than page and `TOC` fields are marked dirty, so a reader that evaluates fields recomputes them on open.
+The runtime marks fields other than `PAGE`, `NUMPAGES`, and `TOC` as dirty. A reader can use this flag to refresh their results.
 
 ## Insert a mail merge field
 
-A merge field names a data field that a mail merge fills in later. The editor never reads a data source and never evaluates the field. Write the result that the editor shows. The field is marked dirty, so an application that evaluates fields can replace that result when it opens the file:
+Use the exact column name from the data source. Quote names that contain spaces, such as `"Invoice Amount"`. The editor displays the cached result you supply. A mail merge application can later replace it. This example uses a template containing `Total: `.
 
 ```ts
 await runtime.run(async (context) => {
-  const hit = context.document.body.search('Dear ').getFirst();
-  const field = hit.insertField('After', 'MergeField', 'FirstName \\* MERGEFORMAT');
+  const hit = context.document.body.search('Total: ').getFirst();
+  const field = hit.insertField('After', 'MergeField', '"Invoice Amount" \\# "0.00"');
   await context.sync();
-  field.result.insertText('«FirstName»', 'Replace');
+  field.result.insertText('12.50', 'Replace');
   await context.sync();
 });
 ```

@@ -157,6 +157,26 @@ const keptParas = (from: number, to: number) =>
     ''
   );
 const K_PARAS = 'K1-1 K2-1 K3-1 K4-1 K5-1 K6-1 K7-1 K8-1 K9-1';
+const longBody = keptParas(1, 12) + TAIL;
+const firstEleven = `${K_PARAS} K10-1 K11-1`;
+
+describe('a keep group taller than its page after a table', () => {
+  run([
+    [
+      'the first body paragraph continues the final kept row',
+      [11, 14, 15],
+      table([row('R', { keep: ALL })]) + longBody,
+      [`Rc1-1 Rc2-1 ${firstEleven}`, 'K12-1 TAIL1'],
+    ],
+    [
+      'the first body paragraph starts a new group after a plain row',
+      [11, 14, 15],
+      table([row('R')]) + longBody,
+      ['Rc1-1 Rc2-1', `${firstEleven} K12-1`, 'TAIL1'],
+    ],
+  ]);
+});
+
 const plainRows = (count: number) => Array.from({ length: count }, (_, i) => row(`S${i + 1}`));
 const S_ROWS = Array.from({ length: 11 }, (_, i) => `S${i + 1}c1-1 S${i + 1}c2-1`).join(' ');
 const HARD_BREAK =

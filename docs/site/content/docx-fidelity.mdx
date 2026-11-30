@@ -66,7 +66,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 
 <FeatureMatrix category="paragraphs" />
 
-- `w:keepNext` paragraphs form one group, of any length. Explicit page breaks and section boundaries end the group.
+- `w:keepNext` paragraphs form one group, of any length. To continue a group after a table, set `w:keepNext` on the first paragraph in its final row’s first cell. Explicit page breaks and section boundaries end the group.
 - A group that cannot fit its page leaves it, also when the group is taller than a page. Paragraphs with `w:keepLines`, or with too few lines to split, move whole. A group taller than its column stays in place with columns, beside floating content, or after it before mode 15.
 - In left-to-right text, an opening word wraps within the space after one leading left tab, without a blank line. With more leading tabs, the last tab moves to the next line with a word that overflows after it.
 - In left-to-right text, a left tab moves to the next line with a word that overflows after it. The word starts at the stop there and breaks at the right edge. At a center, right, or decimal stop, the tab moves only when the word fits after it.
@@ -78,7 +78,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 - In left-to-right text, text at a center, right, or decimal stop before the margin can pass the right indent. A later tab that starts the next line has no width there. The text after that tab starts at the line start and wraps at the indent.
 - In compatibility mode 15, another tab can end the text after a center, right, or decimal stop past the margin. When that text fits between the tab and the right indent, it aligns at the stop, and the rest wraps. When no word fits, the tab keeps a line alone, and the text starts the next line.
 - A custom left stop after the right indent, up to the margin, keeps its tab on the line. In compatibility mode 15, the word after the tab then starts the next line. In [legacy mode](#compatibility-mode-differences), a stop at or past the right indent keeps the tab, and the word can run past the margin.
-- A left tab whose next stop lies past the right edge starts the next line, also in table cells and text frames, even with no text after it.
+- When the next default tab stop lies beyond the right edge, the tab starts the next line. This also applies in cells and text frames, even when the tab ends the paragraph.
 - Distributed paragraphs (`w:jc="distribute"`) stretch their last line, also in cells and beside floating objects.
 - For text frames, see [Text frames](#text-frames). For East Asian spacing, see [East Asian text](#east-asian-text).
 
@@ -292,6 +292,7 @@ Compact equation replacement is disabled when it cannot keep the source. The equ
 | Area | Behavior |
 | --- | --- |
 | Page break at paragraph start | Moves the following text to the next page, with its space before, number, and top border. |
+| Standalone page break | If the break font is larger, the paragraph mark sets the line height. This rule applies when the mark stays on the same page. |
 | Page break exceptions | A paragraph with only one break, or with hidden content after it, keeps the ordinary rule. So does a paragraph that anchors a floating object. |
 | Page break and line break | A page break directly followed by a line break starts no page. |
 | Column break at paragraph start | The following content starts in the next column, or on the next page after the last column. |
@@ -308,7 +309,7 @@ Compact equation replacement is disabled when it cannot keep the source. The equ
 
 - Each section numbers its notes from its own `w:footnotePr` and `w:endnotePr`: format, start value, restart rule, and footnote position.
 - Unset values default to decimal footnotes, lowercase Roman endnotes, start 1, continuous numbering, and footnotes at the page bottom.
-- Numbering and position properties in `settings.xml` do not apply. The endnote position is the exception: it comes from `settings.xml` only, for the whole document.
+- The editor reads the document-wide endnote position from `settings.xml`. It ignores other note positioning and numbering properties in that file.
 - A note number is the section start value plus the note's index in its domain: the document, section, or page. For example, a section that starts at 10 after two earlier notes numbers its notes 12 and 13.
 - A continuation notice footnote applies only when the `w:footnotePr` list in `settings.xml` names its ID. Separators apply with or without the list. A notice whose paragraphs show nothing and have hidden paragraph marks takes no room.
 - For placement and continuation, see [Footnotes and endnotes](/docs/2.x/guides/footnotes-and-endnotes).

@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Removing a link could clear unrelated run properties in documents with extension attributes.",
+  "after": "Removing a link preserves unrelated character styles, extension attributes, and their namespace bindings.",
+  "reason": "The editor sends the resulting tree edits through the existing primitive journal. The room format and repair rules stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-hyperlink-unlink-style.test.ts",
+    "packages/core/src/store/__tests__/clipboard-unwrapped-link-style.test.ts"
+  ],
+  "changeset": "preserve-unlinked-run-properties",
+  "migration": null
+}

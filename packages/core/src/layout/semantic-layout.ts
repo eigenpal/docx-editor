@@ -2238,8 +2238,9 @@ function* layoutBlocksPass(
       const ownY = () => cursorY - paragraphDrawingWrap.displacement(pages.length, paragraphId);
       const anchorMoves =
         !!lines[0] && pageFit.crosses(lines[0], lines.length <= 1, ownY, cursorY, lead + topExtent);
-      // `w:keepNext` (§17.3.1.15): a chain reserves at its head (`keepNextGroupNeed`).
-      if (keeps.keepNext && !keepsNext[index - 1]) {
+      // A final kept table row already prices the next paragraph as part of its group
+      // (`w:keepNext`, CT_OnOff, ECMA-376 Part 1 §17.3.1.15).
+      if (keeps.keepNext && !keepsNext[index - 1] && !keptTables.endsKept(previousEntry)) {
         needed = keepChains.reserve(needed, index, previousSpaceAfter, {
           cursorY,
           contentHeight: contentHeight(),

@@ -69,6 +69,34 @@ const fragmentsAt = (layout: SemanticLayout, position: number) =>
   );
 
 describe('a paragraph that opens with a page break', () => {
+  test('a larger font on a standalone break uses the paragraph mark for line fit', () => {
+    const mark = '<w:pPr><w:rPr><w:sz w:val="22"/></w:rPr></w:pPr>';
+    const largeBreak = '<w:r><w:rPr><w:sz w:val="56"/></w:rPr><w:br w:type="page"/></w:r>';
+    const standalone = `<w:p>${mark}${largeBreak}</w:p>`;
+    const after = paragraph('after') + sect;
+
+    // With 30pt left, the mark fits and a 28pt run's line box would overflow.
+    const fitting = lay(load(fill(13) + standalone + after));
+    expect(pageTexts(fitting)).toEqual([lastFill(13), 'after']);
+    const line = fragmentsAt(fitting, 13)[0]!.fragment.lines[0]!;
+    expect(line.box.height).toBe(14);
+    expect(line.spans[0]!.style.fontSizePt).toBe(28);
+
+    // With only 10pt left, the 14pt mark line still needs a fresh page.
+    expect(pageTexts(lay(load(fill(14) + standalone + after)))).toEqual([
+      lastFill(14),
+      '',
+      'after',
+    ]);
+    // With visible text before the break, its run contributes its own line box.
+    const mixed = `<w:p>${mark}<w:r><w:t>before</w:t></w:r>${largeBreak}</w:p>`;
+    expect(pageTexts(lay(load(fill(13) + mixed + after)))).toEqual([
+      lastFill(13),
+      'before',
+      'after',
+    ]);
+  });
+
   test('keeps the break line on a full page and starts its text on the next sheet', () => {
     const layout = lay(load(fill(14) + leading('after') + sect));
     expect(pageTexts(layout)).toEqual([lastFill(14), 'after']);

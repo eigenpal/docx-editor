@@ -94,6 +94,20 @@ await runtime.run(async (context) => {
 | `delete(true)` | Removes the wrapper and keeps its content |
 | `delete(false)` | Removes the wrapper and its content |
 
+### Clear an inline text control
+
+This template has a filled inline text control tagged `customer`. It has no lock, data binding, or temporary flag. With tracking off, delete its content range to restore its prompt.
+
+```ts
+await runtime.run(async (context) => {
+  const customer = context.document.contentControls.getByTag('customer').getFirst();
+  customer.getRange('Content').delete();
+  await context.sync();
+});
+```
+
+A range that includes text on both sides removes the control too. If `cannotDelete` is set, that removal fails with `InvalidArgument`.
+
 ## Limits
 
 - Picture controls, repeating sections, typed subtype objects, and date formats are unavailable.

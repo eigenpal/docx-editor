@@ -169,8 +169,8 @@ export function withRequiredNamespaceBindings(
   return Object.freeze({ ...part, root }) as OoxmlPart;
 }
 
-/** Keep local bindings when a paste removes the node's original parent. */
-function withParentBindings(node: OoxmlNode, parent: OoxmlElement): OoxmlNode {
+/** Keep inherited namespace bindings when an edit removes the original parent. */
+export function withParentBindings(node: OoxmlNode, parent: OoxmlElement): OoxmlNode {
   if (node.kind === 'textValue' || parent.namespaceBindings.length === 0) return node;
   const ownPrefixes = new Set(node.namespaceBindings.map((binding) => binding.prefix));
   const inherited = parent.namespaceBindings.filter((binding) => !ownPrefixes.has(binding.prefix));

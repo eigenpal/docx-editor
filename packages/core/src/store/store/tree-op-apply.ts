@@ -219,7 +219,7 @@ import { applySplitTableCell } from './tree-op-table-split.ts';
 import { addressesMergedColumns, applyMergedColumnOp } from './tree-op-table-merged-columns.ts';
 import { contentControlAtCaret, validateTreeOp } from './tree-op-validate.ts';
 import { isDrawingTreeDocOp } from './tree-op-drawings.ts';
-import { applyInsertFragment } from './tree-op-fragment.ts';
+import { applyInsertFragment, withParentBindings } from './tree-op-fragment.ts';
 import { applyDrawingContentEdit } from './drawing-content-edit.ts';
 import { applyInsertBuildingBlock } from './building-block-insert.ts';
 import { applyBookmarkOp, isBookmarkTreeOp, withBookmarkEditRules } from './tree-op-bookmarks.ts';
@@ -2077,7 +2077,7 @@ function applyRemoveHyperlink(
     createNodeIdAllocator(part),
     owner.children,
     link.id,
-    link.children.map((child) => withoutCharacterStyles(child, styleIds))
+    link.children.map((child) => withParentBindings(withoutCharacterStyles(child, styleIds), link))
   );
   const effect: TreeOpEffect = {
     dirty: [owner.id],

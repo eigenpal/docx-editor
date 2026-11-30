@@ -36,10 +36,10 @@ afterAll(() => {
   if (registeredDom) GlobalRegistrator.unregister();
 });
 
-const SOURCE = zipDocument(
-  '<w:p><w:r><w:t xml:space="preserve">Visit example today and tomorrow</w:t></w:r></w:p>' +
-    '<w:sectPr/>',
-  {
+function source(
+  body = '<w:p><w:r><w:t xml:space="preserve">Visit example today and tomorrow</w:t></w:r></w:p>'
+) {
+  return zipDocument(body + '<w:sectPr/>', {
     overrides:
       '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>',
     documentRels:
@@ -50,10 +50,12 @@ const SOURCE = zipDocument(
       'word/styles.xml':
         '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
         '<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/>' +
-        '<w:rPr><w:u w:val="single"/></w:rPr></w:style></w:styles>',
+        '<w:rPr><w:u w:val="single"/></w:rPr></w:style>' +
+        '<w:style w:type="character" w:styleId="Emphasis" xmlns:ext="urn:example:style">' +
+        '<w:name ext:val="Hyperlink" w:val="Emphasis"/><w:rPr><w:i/></w:rPr></w:style></w:styles>',
     },
-  }
-);
+  });
+}
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -91,14 +93,14 @@ const mainXml = (editor: DocxEditorInstance) => {
 };
 
 let room = 0;
-async function mountEditor(ydoc: Y.Doc, name: string, documentId: string, create: boolean) {
+async function mountEditor(ydoc: Y.Doc, name: string, documentId: string, initial?: Uint8Array) {
   const { createDocxEditor } = await import('@docx-editor.dev/core/editor');
   const session = await createDocumentCollaboration({
     ydoc,
     awareness: new Awareness(ydoc),
     documentId,
     identity: { actorId: name, name },
-    bootstrap: create ? { kind: 'create', document: SOURCE } : { kind: 'join', timeoutMs: 5_000 },
+    bootstrap: initial ? { kind: 'create', document: initial } : { kind: 'join', timeoutMs: 5_000 },
   });
   const container = document.createElement('div');
   document.body.append(container);
@@ -117,13 +119,13 @@ async function mountEditor(ydoc: Y.Doc, name: string, documentId: string, create
   return editor;
 }
 
-async function pair() {
+async function pair(initial = source()) {
   const documentId = `hyperlink-unlink-room-${(room += 1)}`;
   const leftDoc = new Y.Doc();
-  const left = await mountEditor(leftDoc, 'left', documentId, true);
+  const left = await mountEditor(leftDoc, 'left', documentId, initial);
   const rightDoc = new Y.Doc();
   Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc), 'relay');
-  const right = await mountEditor(rightDoc, 'right', documentId, false);
+  const right = await mountEditor(rightDoc, 'right', documentId);
   const held: [Y.Doc, Uint8Array][] = [];
   let online = true;
   const forward = (target: Y.Doc) => (update: Uint8Array, origin: unknown) => {
@@ -166,7 +168,7 @@ function link(editor: DocxEditorInstance, start: number, end: number) {
 
 function unlink(editor: DocxEditorInstance, at: number) {
   select(editor, at);
-  expect(editor.exec({ type: 'removeHyperlink' }).ok).toBe(true);
+  expect(editor.exec({ type: 'removeHyperlink' })).toMatchObject({ ok: true });
 }
 
 describe('remove link in a collaboration session', () => {
@@ -202,6 +204,26 @@ describe('remove link in a collaboration session', () => {
     const reopened = readOoxmlPackage(r.right.surface!.session.save());
     expect(reopened.ok).toBe(true);
     if (reopened.ok) expect(bodyText(reopened.package)).toBe('Visit example today and tomorrow');
+  });
+
+  test('both peers preserve extension attributes and unrelated character styles after unlink', async () => {
+    const body =
+      '<w:p><w:hyperlink w:anchor="a" xmlns:ext="urn:example:run">' +
+      '<w:r><w:rPr><w:rStyle ext:val="Hyperlink" w:val="Emphasis"/></w:rPr><w:t>A</w:t></w:r>' +
+      '<w:r><w:rPr ext:flag="keep"><w:rStyle ext:val="Emphasis" w:val="Hyperlink"/></w:rPr><w:t>B</w:t></w:r>' +
+      '</w:hyperlink></w:p>';
+    const r = await pair(source(body));
+    unlink(r.left, 1);
+    await r.settle();
+    expect(mainXml(r.left)).toBe(mainXml(r.right));
+    const reopened = readOoxmlPackage(r.right.surface!.session.save());
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) throw new Error(reopened.reason);
+    const xml = serializeOoxmlPart(reopened.package.parts.get(reopened.package.mainDocumentPart)!);
+    expect(xml).not.toContain('<w:hyperlink');
+    expect(xml).toContain('w:val="Emphasis"');
+    expect(xml).not.toContain('w:val="Hyperlink"');
+    expect(xml).toContain('ext:flag="keep"');
   });
 
   test('an unlink while the peer types in the link converges', async () => {

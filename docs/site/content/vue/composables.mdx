@@ -80,7 +80,7 @@ Templates unwrap only top-level refs:
 
 `selectionChange` also fires when other state moves without a document change, such as the page count. Compare `snapshot.selection` with the previous value before you react.
 
-An editor read, such as `snapshot()`, `isActive()`, or `getCurrentPage()`, can land typed keys that wait in the input buffer. Outside a listener, listeners hear that commit after the read returns. So you can call editor reads while a component renders. A listener error from that commit reports as an uncaught error.
+You can call `snapshot()`, `isActive()`, or `getCurrentPage()` during render. These reads can commit buffered typing. When you call them outside an event listener, the editor delivers change events after the read returns. The host reports exceptions from those listeners as uncaught errors.
 
 `paragraphsChange` lists only the paragraphs that one commit touched, so a proofing tool can check those paragraphs instead of the whole document. For an example, see [Check spelling and grammar](/docs/2.x/recipes/highlight-ranges#check-spelling-and-grammar).
 

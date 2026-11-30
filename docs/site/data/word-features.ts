@@ -341,7 +341,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set keep-with-next, keep-lines, widow control, and page-break-before options in the Paragraph dialog. These settings control paragraph and table placement across pages. Explicit page breaks and section boundaries end keep-with-next groups.',
+      'Set keep-with-next, keep-lines, widow control, and page-break-before options in the Paragraph dialog. A final table row can keep the first body paragraph on its page. Explicit page breaks and section boundaries end keep-with-next groups.',
   },
   {
     id: 'paragraphs.indentation',
@@ -815,7 +815,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Page breaks, paragraph rules, fonts, and section settings determine pagination. You can insert manual page breaks and display their formatting marks. Manual page breaks inside table cells stay saved but do not start new pages.',
+      'You can insert manual page breaks and display their formatting marks. A larger break font cannot enlarge a standalone break whose paragraph mark stays on the same page. Manual page breaks inside table cells stay saved but do not start new pages.',
   },
   {
     id: 'layout.sections',
@@ -1025,7 +1025,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert, edit, and remove links with the toolbar, context menu, or Ctrl+K and Cmd+K. Links open only after user action and permit http, https, mailto, tel, and ftp targets. Field-based links work but remain read-only in the link panel.',
+      'Removing a link preserves other character styles and direct formatting. Links open only after user action and permit http, https, mailto, tel, and ftp targets. Field-based links remain read-only in the link panel.',
   },
   {
     id: 'fields.bookmarks',
@@ -1118,7 +1118,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'Supported fields show computed values, DATE and TIME can show a host-supplied date, and others show saved results. You can enable editing for selected field results outside collaboration. The editor never executes macros or external field instructions.',
+      'Insert MERGEFIELD through the editing API and supply its cached result. DATE and TIME can display a host-supplied date. Selected field results support editing outside collaboration, and external instructions and macros stay inactive.',
     docsLink: '/docs/2.x/guides/fields',
   },
   {
@@ -1154,7 +1154,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Find, create, fill, and remove content controls through the interface or API. Typing and pasting preserve partially selected ending prompts. Locks, data bindings, temporary controls, and multi-paragraph block controls restrict supported edits.',
+      'Find, create, fill, and remove controls through the interface or API. Clearing an unlocked inline text control restores its prompt when tracking is off. Locks, data bindings, temporary controls, and multi-paragraph block controls restrict edits.',
     docsLink: '/docs/2.x/guides/content-controls',
   },
   {

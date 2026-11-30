@@ -70,8 +70,7 @@ Suggesting mode refuses direct note deletion. Delete the reference to propose no
 - Automation does not create notes or format reference numbers.
 - Notes inside headers and footers are not supported.
 - Imported note revisions stay in the round-trip document.
-- A continuation notice taller than the page reports `note-continuation-notice-height-cap`. The note text still continues.
-- A page where the notice height leaves no room for a line of a continuing note gives that height up. The area reports `note-continuation-notice-height-cap`.
+- If a continuation notice exceeds the available page height or leaves no room for continuing text, the editor omits it. The note continues, and the footnote area reports `note-continuation-notice-height-cap`.
 - Numbering, placement, table rows, and continuation notices follow [DOCX fidelity](/docs/2.x/docx-fidelity#note-numbering).
 
 ## See also
