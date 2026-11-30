@@ -84,6 +84,16 @@ describe('Range.insertField with MergeField', () => {
     }
   });
 
+  test('takes a quoted name that matches a refused field type', async () => {
+    const runtime = await DocxEditor.createServer(SAMPLE, { author: AUTHOR });
+    try {
+      await insertMergeField(runtime, '"Link"', '«Link»');
+      expect(await documentXml(runtime)).toContain('> MERGEFIELD &quot;Link&quot; </w:instrText>');
+    } finally {
+      runtime.dispose();
+    }
+  });
+
   test('takes the whole instruction with Empty', async () => {
     const runtime = await DocxEditor.createServer(SAMPLE, { author: AUTHOR });
     try {
@@ -118,6 +128,7 @@ describe('Range.insertField with MergeField', () => {
     'FirstName \\b',
     'FirstName \\h',
     'FirstName INCLUDETEXT',
+    'Link',
     'FirstName \\b "https://example.com"',
   ]) {
     test(`refuses ${JSON.stringify(text)} and writes nothing`, async () => {

@@ -43,6 +43,11 @@ describe('inertFieldInstruction', () => {
       'MERGEFIELD City \\m \\v \\* Upper'
     );
     expect(inertFieldInstruction('MERGEFIELD Name \\b Mr')).toBe('MERGEFIELD Name \\b Mr');
+    // A quoted data field name may match a field type: it is never read as one.
+    expect(inertFieldInstruction('MERGEFIELD "Link"')).toBe('MERGEFIELD "Link"');
+    expect(inertFieldInstruction('MERGEFIELD "Print" \\* Upper')).toBe(
+      'MERGEFIELD "Print" \\* Upper'
+    );
   });
 
   for (const refused of [
@@ -74,6 +79,10 @@ describe('inertFieldInstruction', () => {
     'MERGEFIELD Name \\b "https://example.com"',
     'MERGEFIELD INCLUDETEXT',
     'MERGEFIELD Name \\f DDE',
+    'MERGEFIELD Link',
+    'MERGEFIELD Name \\b "Link"',
+    'MERGEFIELD "https://example.com"',
+    'REF "Link"',
     'PAGE \\* roman',
     'REF _Ref1\t\\h',
     'REF _Ref1 ',

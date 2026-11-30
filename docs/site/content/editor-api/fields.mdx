@@ -39,7 +39,7 @@ For a typed field, `text` holds the arguments. For `Empty` or no type, it holds 
 | `Seq` | `SEQ` | A sequence name, then optional switches |
 | `StyleRef` | `STYLEREF` | A style name, quoted when it contains a space |
 | `Date`, `Time` | `DATE`, `TIME` | Optional switches |
-| `MergeField` | `MERGEFIELD` | A data field name, quoted when it contains a space. Then optional `\b "text"`, `\f "text"`, `\m`, `\v`, and `\*` with `MERGEFORMAT`, `CHARFORMAT`, `Caps`, `FirstCap`, `Lower`, or `Upper`. Other switches refuse. |
+| `MergeField` | `MERGEFIELD` | A data field name, quoted when it contains a space or matches a refused type such as `Link`. Then optional `\b "text"`, `\f "text"`, `\m`, `\v`, and `\*` with `MERGEFORMAT`, `CHARFORMAT`, `Caps`, `FirstCap`, `Lower`, or `Upper`. Other switches refuse. |
 | `TOC` | `TOC` | Optional `\o` with ascending levels 1 through 9, `\h`, `\z`, and `\u` |
 
 | Rule | Detail |
@@ -54,7 +54,7 @@ New fields other than page and `TOC` fields are marked dirty, so a reader that e
 
 ## Insert a mail merge field
 
-A merge field names a data field that a mail merge fills in later. The editor never reads a data source and never evaluates the field. Write the result that the editor shows until the merge runs:
+A merge field names a data field that a mail merge fills in later. The editor never reads a data source and never evaluates the field. Write the result that the editor shows. The field is marked dirty, so an application that evaluates fields can replace that result when it opens the file:
 
 ```ts
 await runtime.run(async (context) => {

@@ -11,7 +11,8 @@
 // AUTOTEXT. Those names also refuse as any bare-word argument, so a later reader that is less
 // strict about the first word cannot find one there. A quoted argument refuses when its whole
 // trimmed text is one of those names, or when it holds a URL scheme (`scheme://`); a quoted
-// argument that only contains such a name among other words is admitted, as plain text.
+// argument that only contains such a name among other words is admitted, as plain text. The
+// quoted data field name of a MERGEFIELD is the one exception: it may be one of those names.
 
 /** Field types an authoring lane may write. Each reads only the document. */
 export const INERT_FIELD_KEYWORDS = [
@@ -141,7 +142,11 @@ export function inertFieldInstruction(instruction: unknown): string | null {
     if (flag !== undefined) words.push({ text: flag, kind: 'switch' });
     else if (quoted !== undefined) {
       if (/[a-z][a-z0-9+.-]*:\/\//i.test(quoted)) return null;
-      if (REFUSED_FIELD_WORDS.has(quoted.trim().toUpperCase())) return null;
+      // A quoted MERGEFIELD name is a data field name (§17.16.5.35), never a field type, so a
+      // column called "Link" can be named. Every other quoted refused name refuses.
+      const mergeFieldName =
+        words.length === 1 && words[0]!.kind === 'word' && /^MERGEFIELD$/i.test(words[0]!.text);
+      if (!mergeFieldName && REFUSED_FIELD_WORDS.has(quoted.trim().toUpperCase())) return null;
       words.push({ text: whole, kind: 'quoted' });
     } else {
       if (REFUSED_FIELD_WORDS.has(word!.toUpperCase())) return null;
