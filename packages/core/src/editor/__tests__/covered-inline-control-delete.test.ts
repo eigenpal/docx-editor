@@ -1,10 +1,11 @@
 // A deletion over an inline content control that the caret can type into.
 //
-// A range that covers the whole control and more removes the control with the text around it.
-// A range that holds exactly the control's content empties it, and the control then shows its
-// prompt (`w:showingPlcHdr`, ECMA-376 §17.5.2.39), so the reader can still see and reach it. A
-// control with no type element is rich text (§17.5.2.26), so it gets a prompt too. A control
-// locked against removal (`sdtLocked`, §17.5.2.23) stays and shows its prompt.
+// An inline control has a boundary at each end of its content. A range that reaches past both
+// boundaries removes the control with the text around it. A range that holds all of the content
+// but stays inside one boundary takes only the content: the control stays and shows its prompt
+// (`w:showingPlcHdr`, ECMA-376 §17.5.2.39). A control with no type element is rich text
+// (§17.5.2.26); without prompt text of its own it shows five spaces. A control locked against
+// removal (`sdtLocked`, §17.5.2.23) refuses a range past both of its boundaries.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -40,6 +41,8 @@ const control = (text: string, extra = '') =>
   `<w:sdt><w:sdtPr><w:alias w:val="Demo"/><w:tag w:val="demo"/><w:id w:val="7"/>${extra}</w:sdtPr>` +
   `<w:sdtContent>${run(text)}</w:sdtContent></w:sdt>`;
 
+/** The prompt of an untyped control without prompt text of its own. */
+const BLANK = '     ';
 const BEFORE = 'Text before ';
 const INSIDE = 'inside';
 const AFTER = ' after.';
@@ -105,12 +108,33 @@ describe('a range that covers a whole unlocked inline control', () => {
     expect(m.xmlNow()).not.toContain('<w:sdt>');
   });
 
-  test('removes the control when the range starts at the control and crosses a paragraph mark', () => {
+  test('a range from the control content across a paragraph mark keeps the control with its prompt', () => {
     const m = mount(body());
     m.select([m.middle, START], [m.last, 2]);
     m.surface.deleteBackward();
-    expect(m.surface.session.bodyText()).toBe('First.\nText before st.');
-    expect(m.xmlNow()).not.toContain('<w:sdt>');
+    expect(m.surface.session.bodyText()).toBe(`First.\nText before ${BLANK}st.`);
+    expect(m.xmlNow()).toContain('<w:showingPlcHdr/>');
+  });
+
+  test('a range from before the control to the end of its content keeps it with its prompt', () => {
+    const m = mount(body());
+    m.select([m.middle, START - 3], [m.middle, END]);
+    m.surface.deleteBackward();
+    expect(m.surface.session.bodyText()).toBe(`First.\nText befo${BLANK}${AFTER}\nLast.`);
+    expect(m.xmlNow()).toContain('<w:tag w:val="demo"/>');
+    expect(m.xmlNow()).toContain('<w:showingPlcHdr/>');
+  });
+
+  test('a range over the content of two adjacent controls keeps both with their prompts', () => {
+    const two =
+      `<w:p>${run('First.')}</w:p>` +
+      `<w:p>${run('ab')}${control('C')}${control('D')}${run('ef')}</w:p>` +
+      `<w:p>${run('Last.')}</w:p>`;
+    const m = mount(two);
+    m.select([m.middle, 2], [m.middle, 4]);
+    m.surface.deleteBackward();
+    expect(m.surface.session.bodyText()).toBe(`First.\nab${BLANK}${BLANK}ef\nLast.`);
+    expect(m.xmlNow().split('<w:showingPlcHdr/>')).toHaveLength(3);
   });
 
   test('typing over the range replaces the control with the typed text', () => {
@@ -136,7 +160,7 @@ describe('a range that covers a whole unlocked inline control', () => {
     expect(m.xmlNow()).not.toContain('<w:sdt>');
   });
 
-  test('a control that holds an sdtLocked control stays, and the locked one shows its prompt', () => {
+  test('a range past both boundaries of a control that holds an sdtLocked control is refused', () => {
     const inner =
       '<w:sdt><w:sdtPr><w:tag w:val="inner"/><w:lock w:val="sdtLocked"/></w:sdtPr>' +
       `<w:sdtContent>${run('IN')}</w:sdtContent></w:sdt>`;
@@ -147,24 +171,28 @@ describe('a range that covers a whole unlocked inline control', () => {
         `<w:p>${run('Last.')}</w:p>`
     );
     m.select([m.middle, 1], [m.middle, 7]);
+    const before = m.xmlNow();
     m.surface.deleteBackward();
-    expect(m.surface.state().lastRejection ?? null).toBeNull();
-    const xml = m.xmlNow();
-    expect(xml).toContain('<w:tag w:val="inner"/>');
-    expect(xml).toContain('<w:tag w:val="outer"/>');
-    expect(xml).toContain('<w:showingPlcHdr/>');
-    expect(m.surface.session.bodyText()).toBe('First.\naClick here to enter text.f\nLast.');
+    expect(m.surface.state().lastRejection ?? null).not.toBeNull();
+    expect(m.xmlNow()).toBe(before);
   });
 
-  test('an sdtLocked control stays and shows its prompt', () => {
+  test('a range past both boundaries of an sdtLocked control is refused', () => {
     const m = mount(body('<w:lock w:val="sdtLocked"/>'));
     m.select([m.middle, START - 1], [m.middle, END + 1]);
+    const before = m.xmlNow();
+    m.surface.deleteBackward();
+    expect(m.surface.state().lastRejection ?? null).not.toBeNull();
+    expect(m.xmlNow()).toBe(before);
+  });
+
+  test('a range inside one boundary of an sdtLocked control empties it, and it shows its prompt', () => {
+    const m = mount(body('<w:lock w:val="sdtLocked"/>'));
+    m.select([m.middle, START - 1], [m.middle, END]);
     m.surface.deleteBackward();
     expect(m.surface.state().lastRejection ?? null).toBeNull();
-    const xml = m.xmlNow();
-    expect(xml).toContain('<w:sdt>');
-    expect(xml).toContain('<w:showingPlcHdr/>');
-    expect(m.surface.session.bodyText()).toContain('Text beforeClick here to enter text.after.');
+    expect(m.xmlNow()).toContain('<w:showingPlcHdr/>');
+    expect(m.surface.session.bodyText()).toBe(`First.\nText before${BLANK}${AFTER}\nLast.`);
   });
 });
 
@@ -233,6 +261,26 @@ describe('suggesting', () => {
     // The whole control goes inside one deletion, so accepting it removes the control.
     expect(xml).toMatch(STRUCK_WHOLE);
     expect(xml).not.toContain('<w:sdtContent><w:del');
+  });
+
+  test('a range across paragraphs that holds a control filling a paragraph proposes it whole', () => {
+    const m = mount(
+      `<w:p>${run('First.')}</w:p><w:p>${control('whole middle')}</w:p><w:p>${run('Last.')}</w:p>`,
+      suggesting
+    );
+    m.select([m.first, 'First.'.length], [m.last, 0]);
+    m.surface.deleteBackward();
+    expect(m.surface.state().lastRejection ?? null).toBeNull();
+    expect(m.xmlNow()).toMatch(STRUCK_WHOLE);
+  });
+
+  test('a range inside one boundary proposes only the content', () => {
+    const m = mount(body(), suggesting);
+    m.select([m.middle, START - 1], [m.middle, END]);
+    m.surface.deleteBackward();
+    const xml = m.xmlNow();
+    expect(xml).toContain('<w:sdtContent><w:del ');
+    expect(xml).not.toMatch(STRUCK_WHOLE);
   });
 
   test('a range of exactly the content proposes only the text', () => {

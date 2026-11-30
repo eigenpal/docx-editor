@@ -31,6 +31,9 @@ import {
 import { paragraphLength } from './tree-op-segments.ts';
 import type { TreeOpEffect, TreeOpResult } from './tree-op-types.ts';
 
+/** The placeholder of a control without prompt text of its own: five spaces. */
+const DECISION_PLACEHOLDER = '     ';
+
 /** The kinds whose empty content shows a prompt. A checkbox or a picture has none. */
 const PROMPT_KINDS: ReadonlySet<ContentControlKind> = new Set<ContentControlKind>([
   'plainText',
@@ -84,12 +87,10 @@ export function restoreEmptiedPlaceholder(
     summary.placeholderDocPart === undefined
       ? undefined
       : options?.placeholderText?.(summary.placeholderDocPart);
-  const children = contentWithText(
-    content,
-    prompt ?? authored ?? promptFor(summary.type),
-    nextId,
-    inline
-  );
+  // Without its own prompt text, an untyped control shows five spaces, the placeholder a
+  // decision writes too: it keeps a place for the caret and adds no words to the document.
+  const fallback = summary.type === 'untyped' ? DECISION_PLACEHOLDER : promptFor(summary.type);
+  const children = contentWithText(content, prompt ?? authored ?? fallback, nextId, inline);
   if (!children) return result;
   const sdtPr = contentControlPropertiesContainerOf(control);
   const properties = editedProperties(sdtPr, { showingPlaceholder: true }, nextId);
@@ -202,7 +203,6 @@ export function restoreDecisionEmptiedControls(
   }
   return result.ok ? result.part : after;
 }
-const DECISION_PLACEHOLDER = '     ';
 /** The effect is the caller's; the restore reads only the part. */
 const NO_EFFECT = {} as TreeOpEffect;
 

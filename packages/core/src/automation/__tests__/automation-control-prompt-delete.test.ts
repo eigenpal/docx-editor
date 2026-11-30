@@ -1,8 +1,10 @@
-// Deleting a range of exactly an inline control's content.
+// Range deletion over inline content controls through the automation API.
 //
-// The control stays and shows its prompt (`w:showingPlcHdr`, ECMA-376 §17.5.2.39). A control with
-// no type element is rich text (§17.5.2.26), so it shows a prompt too. Ranges that leave the
-// control's content in place, or that start before it, keep their plain text results.
+// An inline control has a boundary at each end of its content. A deletion past both boundaries
+// removes the control. A deletion that holds all of the content but stays inside a boundary
+// keeps the control, which shows its prompt (`w:showingPlcHdr`, ECMA-376 §17.5.2.39). A control
+// with no type element is rich text (§17.5.2.26); without prompt text of its own it shows five
+// spaces.
 
 import { describe, expect, test } from 'bun:test';
 import { docx, handlesAt, open, roots, savedMainXml, textAt } from './support/protocol.ts';
@@ -14,6 +16,8 @@ const control = (text: string, type = '') =>
 /** "ab" [2,4) "CD" "ef" in the last paragraph. */
 const line = (type = '') => `<w:p>${run('ab')}${control('CD', type)}${run('ef')}</w:p>`;
 const PROMPT = 'Click here to enter text.';
+/** The prompt of an untyped control without prompt text of its own. */
+const BLANK = '     ';
 
 function paragraph(host: AutomationHost, index = 0) {
   return handlesAt(
@@ -42,27 +46,26 @@ function deleteSpan(host: AutomationHost, start: number, end: number, first = 0,
 }
 
 describe('deleting exactly a control content', () => {
-  for (const [name, type] of [
-    ['an untyped control', ''],
-    ['a rich text control', '<w:richText/>'],
-    ['a plain text control', '<w:text/>'],
+  for (const [name, type, prompt] of [
+    ['an untyped control', '', BLANK],
+    ['a rich text control', '<w:richText/>', PROMPT],
+    ['a plain text control', '<w:text/>', PROMPT],
   ] as const) {
     test(`${name} keeps its place and shows its prompt`, () => {
       const host = open(docx(line(type)));
       expect(deleteSpan(host, 2, 4).ok).toBe(true);
-      expect(bodyText(host)).toBe(`ab${PROMPT}ef`);
+      expect(bodyText(host)).toBe(`ab${prompt}ef`);
       const xml = savedMainXml(host);
       expect(xml).toContain('<w:tag w:val="demo"/>');
       expect(xml).toContain('<w:showingPlcHdr/>');
     });
   }
 
-  test('a range over two whole controls refuses, so neither is left empty', () => {
+  test('a range over the content of two adjacent controls keeps both with their prompts', () => {
     const host = open(docx(`<w:p>${run('ab')}${control('C')}${control('D')}${run('ef')}</w:p>`));
-    const response = deleteSpan(host, 2, 4);
-    expect(response.ok).toBe(false);
-    expect(JSON.stringify(response)).toContain('would leave a content control empty');
-    expect(bodyText(host)).toBe('abCDef');
+    expect(deleteSpan(host, 2, 4).ok).toBe(true);
+    expect(bodyText(host)).toBe(`ab${BLANK}${BLANK}ef`);
+    expect(savedMainXml(host).split('<w:showingPlcHdr/>')).toHaveLength(3);
   });
 
   test('a range inside the control keeps the rest of its content', () => {
@@ -72,17 +75,37 @@ describe('deleting exactly a control content', () => {
     expect(savedMainXml(host)).not.toContain('<w:showingPlcHdr/>');
   });
 
-  test('a range from before the control writes no prompt text', () => {
+  test('a range past both boundaries removes the control', () => {
     const host = open(docx(line('<w:text/>')));
     expect(deleteSpan(host, 1, 5).ok).toBe(true);
     expect(bodyText(host)).toBe('af');
-    expect(savedMainXml(host)).not.toContain('<w:showingPlcHdr/>');
+    expect(savedMainXml(host)).not.toContain('<w:sdt>');
   });
 
-  test('a range across a paragraph mark writes no prompt text', () => {
+  test('a range from before the control to the end of its content keeps it with its prompt', () => {
+    const host = open(docx(line()));
+    expect(deleteSpan(host, 1, 4).ok).toBe(true);
+    expect(bodyText(host)).toBe(`a${BLANK}ef`);
+    expect(savedMainXml(host)).toContain('<w:showingPlcHdr/>');
+  });
+
+  test('a range from the previous paragraph to the end of the content keeps it with its prompt', () => {
     const host = open(docx(`<w:p>${run('zz')}</w:p>${line()}`));
     expect(deleteSpan(host, 1, 4, 0, 1).ok).toBe(true);
-    expect(bodyText(host)).toBe('zef');
-    expect(savedMainXml(host)).not.toContain(PROMPT);
+    expect(bodyText(host)).toBe(`z${BLANK}ef`);
+    expect(savedMainXml(host)).toContain('<w:showingPlcHdr/>');
+  });
+
+  test('a range across paragraph marks past both boundaries removes the control', () => {
+    const host = open(docx(`<w:p>${run('zz')}</w:p>${line()}`));
+    expect(deleteSpan(host, 1, 5, 0, 1).ok).toBe(true);
+    expect(bodyText(host)).toBe('zf');
+    expect(savedMainXml(host)).not.toContain('<w:sdt>');
+  });
+
+  test('a range past both boundaries of an sdtLocked control refuses', () => {
+    const host = open(docx(line('<w:lock w:val="sdtLocked"/>')));
+    expect(deleteSpan(host, 1, 5).ok).toBe(false);
+    expect(bodyText(host)).toBe('abCDef');
   });
 });

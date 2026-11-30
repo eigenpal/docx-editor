@@ -12,6 +12,7 @@ import {
   contentControlsIn,
 } from '../store/package/content-control-nodes.ts';
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
+import { coveredControlDeleteOps } from '../store/store/covered-control-delete.ts';
 
 interface TextEdit {
   readonly start: number;
@@ -206,10 +207,21 @@ export function planSingleTextReplacement(
   const original = paragraphTextOf(part, paragraphId);
   // Canonical insertion into a placeholder consumes its entire prompt itself.
   const prompt = placeholderControlForInsertion(part, paragraphId, range.start.offset);
+  // A deletion over inline controls removes each one it reaches past both boundaries of, and
+  // empties the others it holds all of (`covered-control-delete.ts`).
+  const covered =
+    text.length === 0
+      ? coveredControlDeleteOps(part, {
+          paragraphId,
+          start: range.start.offset,
+          end: range.end.offset,
+        })
+      : null;
   const ops: TreeDocOp[] =
-    prompt && text.length
+    covered ??
+    (prompt && text.length
       ? [{ op: 'insertText', paragraphId, offset: range.start.offset, text, bias: 'right' }]
-      : replacementTextOps(paragraphId, range.start.offset, range.end.offset, text);
+      : replacementTextOps(paragraphId, range.start.offset, range.end.offset, text));
   let candidate = part;
   for (const op of ops) {
     const result = applyTreeOp(candidate, op);
@@ -231,26 +243,13 @@ export function planSingleTextReplacement(
       : original.slice(0, range.start.offset) +
         modelTextOf(text) +
         original.slice(range.end.offset);
+  // A control the deletion emptied shows its prompt: the deletion stands when that prompt text
+  // is the only difference from the expected text.
   const promptAccepted =
     expected !== null &&
     after !== null &&
     text.length === 0 &&
-    promptShownAt(
-      part,
-      candidate,
-      paragraphId,
-      { start: range.start.offset, end: range.end.offset },
-      after,
-      expected
-    );
-  // A deletion that empties a control shows its prompt. Over several controls, one would stay
-  // empty, so it refuses with its own reason instead of a position mismatch.
-  const emptiesControls =
-    !promptAccepted &&
-    text.length === 0 &&
-    original !== null &&
-    after !== null &&
-    after.length > (expected?.length ?? 0);
+    withoutNewPrompts(part, candidate, paragraphId, after) === expected;
   if (expected === null || (after !== expected && !promptAccepted)) {
     return {
       ok: false,
@@ -258,9 +257,7 @@ export function planSingleTextReplacement(
         code: prompt ? 'unsupported-capability' : 'unsupported-content',
         message: prompt
           ? 'replace the complete placeholder prompt to avoid consuming unrelated text'
-          : emptiesControls
-            ? 'that deletion would leave a content control empty; delete the content of one control at a time'
-            : 'that replacement changes the expected text positions',
+          : 'that replacement changes the expected text positions',
         detail: paragraphId,
       },
     };
@@ -281,33 +278,28 @@ export function planSingleTextReplacement(
 }
 
 /**
- * Whether a deletion's only effect beyond the expected text is the prompt of the control it
- * emptied. The deleted range must be exactly one control's whole content, and that control
- * must now show its prompt (`w:showingPlcHdr`, ECMA-376 §17.5.2.39) where the deleted text
- * began. That is the result of deleting a control's whole content, so the deletion stands. A
- * range over more than one control does not qualify: a second control would stay empty.
+ * The paragraph text after an edit without the prompts it made controls show: the text of each
+ * control that shows its prompt (`w:showingPlcHdr`, ECMA-376 §17.5.2.39) now and did not before.
  */
-function promptShownAt(
+function withoutNewPrompts(
   before: OoxmlPart,
   after: OoxmlPart,
   paragraphId: string,
-  deleted: { readonly start: number; readonly end: number },
-  shown: string,
-  expected: string
-): boolean {
-  const was = findNode(before, paragraphId);
-  const now = findNode(after, paragraphId);
-  if (!was || was.kind !== 'paragraph' || !now || now.kind !== 'paragraph') return false;
-  const beforeOffsets = paragraphOffsetIndex(was);
-  const emptied = contentControlsIn(was).find(({ node }) => {
-    const span = beforeOffsets.spanOf(node);
-    return span?.start === deleted.start && span.end === deleted.end;
+  shown: string
+): string {
+  const paragraph = findNode(after, paragraphId);
+  if (!paragraph || paragraph.kind !== 'paragraph') return shown;
+  const offsets = paragraphOffsetIndex(paragraph);
+  const spans = contentControlsIn(paragraph).flatMap(({ node }) => {
+    if (!contentControlPropertiesOf(node).showingPlaceholder) return [];
+    const was = findNode(before, node.id);
+    if (was && was.kind !== 'textValue' && contentControlPropertiesOf(was).showingPlaceholder)
+      return [];
+    const span = offsets.spanOf(node);
+    return span ? [span] : [];
   });
-  if (!emptied || contentControlPropertiesOf(emptied.node).showingPlaceholder) return false;
-  const control = contentControlsIn(now).find(({ node }) => node.id === emptied.node.id);
-  if (!control || !contentControlPropertiesOf(control.node).showingPlaceholder) return false;
-  const span = paragraphOffsetIndex(now).spanOf(control.node);
-  if (!span || span.start !== deleted.start) return false;
-  const prompt = shown.slice(span.start, span.end);
-  return shown === expected.slice(0, span.start) + prompt + expected.slice(span.start);
+  let text = shown;
+  for (const span of spans.sort((a, b) => b.start - a.start))
+    text = text.slice(0, span.start) + text.slice(span.end);
+  return text;
 }

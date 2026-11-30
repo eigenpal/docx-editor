@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-Deleting a selection that covers a whole inline content control and more now removes the control, and an inline control left empty shows its placeholder text instead of disappearing. `Range.delete()` over exactly a control's content keeps the control and shows its placeholder text. Fixes #2210
+Deleting a selection that reaches past both ends of an inline content control now removes the control, and a deletion of all of its content inside its ends keeps it with its placeholder text instead of leaving it empty and invisible. `Range.delete()` follows the same rule. Fixes #2210

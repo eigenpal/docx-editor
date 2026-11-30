@@ -86,7 +86,8 @@ async function peers() {
   return { pair, alice, bob, flush, converge };
 }
 
-const PROMPT = 'Click here to enter text.';
+/** The prompt of an untyped control without prompt text of its own. */
+const PROMPT = '     ';
 const showsPrompt = (editor: Editor) => {
   const control = contentControlsIn(mainPart(editor.surface!.session.currentPackage()).root)[0];
   return control ? contentControlPropertiesOf(control.node).showingPlaceholder : null;
@@ -179,4 +180,23 @@ test('a covering range survives a reconnect', async () => {
   converge();
   expect(chipText(alice)).toBeNull();
   expect(alice.surface!.session.bodyText()).toBe('heaail\nother');
+});
+
+test('a range inside one boundary empties the control on both peers, and undo restores it', async () => {
+  const { pair, alice, bob, flush, converge } = await peers();
+  pair.pause();
+  select(alice, 3, 10);
+  alice.surface!.deleteBackward();
+  caret(bob, 5, 1);
+  bob.surface!.type('!');
+  flush();
+  pair.resume();
+  converge();
+  expect(showsPrompt(bob)).toBe(true);
+  expect(bob.surface!.session.bodyText()).toBe(`hea${PROMPT} tail\nother!`);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(chipText(bob)).toBe('IGLOO');
+  expect(bob.surface!.session.bodyText()).toBe('head IGLOO tail\nother!');
+  await reopenMatches(bob);
 });
