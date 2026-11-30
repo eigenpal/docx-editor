@@ -566,10 +566,11 @@ export type TreeDocOp =
       /**
        * Character styles (`w:rStyle`, ECMA-376 §17.3.2.29) that mark text as a link, normally
        * `Hyperlink` and `FollowedHyperlink`. The unlinked runs lose a reference to any of them,
-       * so the text stops looking like a link. Other formatting stays. Callers get them from
-       * `linkCharacterStyleIds`; an empty list keeps every style.
+       * so the text stops looking like a link. Other formatting stays. Every editor and
+       * automation unlink passes the ids from `linkCharacterStyleIds`; without them, every
+       * style stays.
        */
-      readonly clearStyleIds: readonly string[];
+      readonly clearStyleIds?: readonly string[];
     }
   | {
       /**

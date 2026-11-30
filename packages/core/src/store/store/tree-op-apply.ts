@@ -2063,8 +2063,8 @@ function applySetHyperlinkTarget(
 function applyRemoveHyperlink(
   part: OoxmlPart,
   linkId: string,
-  options: EditOptions | undefined,
-  clearStyleIds: readonly string[]
+  options?: EditOptions,
+  clearStyleIds: readonly string[] = []
 ): TreeOpResult {
   const link = findNode(part, linkId);
   if (!link || link.kind !== 'hyperlink') return { ok: false, reason: 'tree-invariant' };

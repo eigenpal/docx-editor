@@ -5619,6 +5619,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly relationshipId?: string;
     readonly tooltip?: string;
 } | {
+    readonly clearStyleIds?: readonly string[];
     readonly linkId: string;
     readonly op: 'removeHyperlink';
     readonly range?: {
