@@ -193,7 +193,7 @@ Limits marked **server** accept a higher value for a trusted file through the `l
 | <a id="edit-cross-structure-join" />`edit.cross-structure-join` | The edit joins paragraphs in different containers, such as two cells. | Edit each container separately. |
 | <a id="edit-indivisible-content" />`edit.indivisible-content` | The edit splits an equation or field, or breaks inside an inline content control. | Select the whole item, or edit outside the control. |
 | <a id="edit-field-structure" />`edit.field-structure` | The edit breaks a field's structure. | Edit the whole result, or remove the whole field. |
-| <a id="edit-field-unsupported" />`edit.field-unsupported` | The API does not write this field. Fields that fetch, embed, link, run, or prompt always refuse. Instructions never run. | Use `Page`, `NumPages`, `Ref`, `PageRef`, `NoteRef`, `Seq`, `StyleRef`, `Date`, `Time`, or `TOC`. |
+| <a id="edit-field-unsupported" />`edit.field-unsupported` | The API does not write this field. Fields that fetch, embed, link, run, or prompt always refuse. Instructions never run. | Use `Page`, `NumPages`, `Ref`, `PageRef`, `NoteRef`, `Seq`, `StyleRef`, `Date`, `Time`, `MergeField`, or `TOC`. |
 | <a id="edit-field-result-unsupported" />`edit.field-result-unsupported` | A field result supports only reads and `insertText(text, 'Replace')` with plain text over plain runs. | Use only those members. |
 | <a id="edit-ooxml-unsupported" />`edit.ooxml-unsupported` | `insertOoxml` takes only a Flat OPC package with one paragraph of plain runs around one inline `m:oMath`. | Send only that shape. |
 | <a id="edit-style-not-defined" />`edit.style-not-defined` | The style is undefined, or is the wrong type. | Assign a `nameLocal` from `document.getStyles()` of the right type. |

@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "insertField refused the MergeField type and MERGEFIELD instructions with edit.field-unsupported.",
+  "after": "insertField writes a MERGEFIELD complex field with a data field name and only its own switches and text formats. The instruction is never evaluated.",
+  "reason": "The inserting peer writes the field as the same five ordinary runs every complex field uses, which the canonical primitive journal replicates and released readers already apply. Only the instruction allowlist grows. Operation encoding, stored fields, identities, and repair rules do not change.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-merge-field-insert.test.ts",
+    "packages/editor-api/src/runtime/__tests__/runtime-merge-field-insert.test.ts",
+    "packages/core/src/store/__tests__/insert-complex-field.test.ts"
+  ],
+  "changeset": "insert-merge-field",
+  "migration": null
+}

@@ -31,6 +31,20 @@ describe('inertFieldInstruction', () => {
     expect(inertFieldInstruction('PAGE')).toBe('PAGE');
   });
 
+  test('admits a MERGEFIELD with a data field name and its own switches', () => {
+    expect(inertFieldInstruction('mergefield FirstName')).toBe('MERGEFIELD FirstName');
+    expect(inertFieldInstruction('MERGEFIELD FirstName \\* MERGEFORMAT')).toBe(
+      'MERGEFIELD FirstName \\* MERGEFORMAT'
+    );
+    expect(inertFieldInstruction('MERGEFIELD "First Name" \\b "Dear " \\f ","')).toBe(
+      'MERGEFIELD "First Name" \\b "Dear " \\f ","'
+    );
+    expect(inertFieldInstruction('MERGEFIELD City \\m \\v \\* Upper')).toBe(
+      'MERGEFIELD City \\m \\v \\* Upper'
+    );
+    expect(inertFieldInstruction('MERGEFIELD Name \\b Mr')).toBe('MERGEFIELD Name \\b Mr');
+  });
+
   for (const refused of [
     'DDE Excel Sheet1 R1C1',
     'DDEAUTO Excel Sheet1 R1C1',
@@ -46,6 +60,20 @@ describe('inertFieldInstruction', () => {
     'REF "https://example.com"',
     'REF',
     'SEQ \\h',
+    'MERGEFIELD',
+    'MERGEFIELD ""',
+    'MERGEFIELD "  "',
+    'MERGEFIELD \\* MERGEFORMAT',
+    'MERGEFIELD Name Other',
+    'MERGEFIELD Name \\b',
+    'MERGEFIELD Name \\f \\m',
+    'MERGEFIELD Name \\* roman',
+    'MERGEFIELD Name \\* "MERGEFORMAT"',
+    'MERGEFIELD Name \\h',
+    'MERGEFIELD Name \\@ "d"',
+    'MERGEFIELD Name \\b "https://example.com"',
+    'MERGEFIELD INCLUDETEXT',
+    'MERGEFIELD Name \\f DDE',
     'PAGE \\* roman',
     'REF _Ref1\t\\h',
     'REF _Ref1 ',
