@@ -679,8 +679,8 @@ function applyRunFaceStyle(element: HTMLElement, style: ResolvedRunStyle, ctx: P
   // measuring them small made every line containing one slightly too wide.
   const sizeFactor = glyphSizeFactorOf(style);
   css.fontSize = `${style.fontSizePt * sizeFactor * scale}px`;
-  if (style.bold) css.fontWeight = 'bold';
-  if (style.italic) css.fontStyle = 'italic';
+  css.fontWeight = style.bold ? 'bold' : 'normal'; // Explicit, never inherited from the host:
+  css.fontStyle = style.italic ? 'italic' : 'normal'; // Part 1, 17.3.2.1 and Part 1, 17.3.2.16.
   // Re-validated here even though the resolver already checked: this is the sink, and a
   // sink that trusts its caller is one refactor away from being the hole. A run with no
   // resolved family paints in the surface's default face — the face it was MEASURED in —
@@ -716,9 +716,9 @@ function applyRunFaceStyle(element: HTMLElement, style: ResolvedRunStyle, ctx: P
     // Automatic text takes white on dark shading and black on light, over any paragraph's.
     if (!css.color) css.color = automaticTextCss(style.shading);
   }
-  if (style.caps) css.textTransform = 'uppercase';
+  css.textTransform = style.caps ? 'uppercase' : 'none';
   css.fontKerning = isRunKerningEnabled(style) ? 'normal' : 'none';
-  if (style.smallCaps) css.fontVariant = 'small-caps';
+  css.fontVariant = style.smallCaps ? 'small-caps' : 'normal';
   // Super/subscript shift with a RELATIVE offset, not `vertical-align`. Vertical alignment
   // grows the line box to contain the raised glyph, which pushes a line's selection band
   // past the line layout published and over its neighbour. A relative offset moves the
@@ -728,9 +728,7 @@ function applyRunFaceStyle(element: HTMLElement, style: ResolvedRunStyle, ctx: P
     css.position = 'relative';
     css.top = `${-shiftPt * scale}px`;
   }
-  if (style.characterSpacingPt !== 0) {
-    css.letterSpacing = `${style.characterSpacingPt * scale}px`;
-  }
+  if (style.characterSpacingPt !== 0) css.letterSpacing = `${style.characterSpacingPt * scale}px`;
   if (style.horizontalScalePercent !== 100) {
     // `w:w` stretches glyphs horizontally, and a transform does not change the space the
     // element occupies — so the stretched glyphs, and the selection band drawn over them,
