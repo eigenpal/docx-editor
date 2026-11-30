@@ -6,7 +6,7 @@
 // style goes with it, or the text keeps looking like a link. Direct formatting in the run
 // properties (`w:rPr`, §17.3.2.28) and any other character style stay.
 
-import { isInlineRunContainer, MAX_INLINE_CONTAINER_DEPTH } from '../package/ooxml-shared.ts';
+import { MAX_INLINE_CONTAINER_DEPTH } from '../package/ooxml-shared.ts';
 import { WML_NAMESPACE_URI, type OoxmlNode } from '../package/ooxml-tree.ts';
 import { runPropertiesNodeOf } from './tree-op-nodes.ts';
 
@@ -18,8 +18,10 @@ function namesStyle(child: OoxmlNode, styleIds: ReadonlySet<string>): boolean {
 }
 
 /**
- * `node` without a `w:rStyle` that names one of `styleIds`, on each run inside it. A run
- * whose `w:rPr` holds nothing else loses the empty `w:rPr` too. Nodes keep their ids.
+ * `node` without a `w:rStyle` that names one of `styleIds`, on each run inside it: in
+ * revision wrappers, inline content controls, and simple fields too. A nested link keeps its
+ * own style, because it stays a link. A run whose `w:rPr` holds nothing else loses the empty
+ * `w:rPr` too. Nodes keep their ids.
  */
 export function withoutCharacterStyles(
   node: OoxmlNode,
@@ -27,8 +29,9 @@ export function withoutCharacterStyles(
   depth = 0
 ): OoxmlNode {
   if (styleIds.size === 0 || depth >= MAX_INLINE_CONTAINER_DEPTH) return node;
-  // A revision wrapper is not a run: the style is on the runs inside it.
-  if (isInlineRunContainer(node)) {
+  if (node.kind === 'textValue' || node.kind === 'hyperlink') return node;
+  // A wrapper is not a run: the style is on the runs inside it.
+  if (node.kind !== 'run') {
     const children = node.children.map((child) =>
       withoutCharacterStyles(child, styleIds, depth + 1)
     );
@@ -36,7 +39,6 @@ export function withoutCharacterStyles(
       ? node
       : ({ ...node, children } as OoxmlNode);
   }
-  if (node.kind !== 'run') return node;
   const rPr = runPropertiesNodeOf(node);
   if (!rPr || !rPr.children.some((child) => namesStyle(child, styleIds))) return node;
   const kept = rPr.children.filter((child) => !namesStyle(child, styleIds));

@@ -16,8 +16,14 @@ import { Awareness } from 'y-protocols/awareness';
 import { createDocumentCollaboration } from '../document-session.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 import { reviewModule } from '../../review/review-module.ts';
-import { serializeOoxmlPart, type OoxmlNode, type OoxmlPackage } from '@docx-editor.dev/core/store';
+import {
+  readOoxmlPackage,
+  serializeOoxmlPart,
+  type OoxmlNode,
+  type OoxmlPackage,
+} from '@docx-editor.dev/core/store';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
+import { strFromU8, unzipSync } from 'fflate';
 import { walk, zipDocument } from './document-peer-support.ts';
 
 let registeredDom = false;
@@ -187,6 +193,15 @@ describe('remove link in a collaboration session', () => {
     await r.settle();
     expect(runStyles(r.right.surface!.session.currentPackage())).toEqual([]);
     expect(mainXml(r.left)).toBe(mainXml(r.right));
+
+    // Save and reopen: the peer's saved file has no link and no link style.
+    const files = unzipSync(r.right.surface!.session.save());
+    const saved = strFromU8(files['word/document.xml']!);
+    expect(saved).not.toContain('<w:hyperlink');
+    expect(saved).not.toContain('rStyle');
+    const reopened = readOoxmlPackage(r.right.surface!.session.save());
+    expect(reopened.ok).toBe(true);
+    if (reopened.ok) expect(bodyText(reopened.package)).toBe('Visit example today and tomorrow');
   });
 
   test('an unlink while the peer types in the link converges', async () => {

@@ -2063,18 +2063,19 @@ function applySetHyperlinkTarget(
 function applyRemoveHyperlink(
   part: OoxmlPart,
   linkId: string,
-  options?: EditOptions,
-  clearStyleIds: readonly string[] = []
+  options: EditOptions | undefined,
+  clearStyleIds: readonly string[]
 ): TreeOpResult {
   const link = findNode(part, linkId);
   if (!link || link.kind !== 'hyperlink') return { ok: false, reason: 'tree-invariant' };
   const owner = parentOf(part, link.id);
   if (!owner) return { ok: false, reason: 'tree-invariant' };
+  const styleIds = new Set(clearStyleIds);
   const children = splicedJoined(
     createNodeIdAllocator(part),
     owner.children,
     link.id,
-    link.children.map((child) => withoutCharacterStyles(child, new Set(clearStyleIds)))
+    link.children.map((child) => withoutCharacterStyles(child, styleIds))
   );
   const effect: TreeOpEffect = {
     dirty: [owner.id],

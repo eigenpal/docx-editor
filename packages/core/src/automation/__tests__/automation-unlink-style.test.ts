@@ -91,4 +91,40 @@ describe('an empty hyperlink target', () => {
     expect(xml).toMatch(/<w:hyperlink[^>]*>.*Hyperlink.*one .*<\/w:hyperlink>/s);
     expect(runOf(xml, 'two')).not.toContain('rStyle');
   });
+  test('takes the style off runs in a tracked insertion and in a content control', () => {
+    const host = open(
+      docx(
+        '<w:p><w:hyperlink w:anchor="target">' +
+          '<w:ins w:id="5" w:author="A" w:date="2026-01-01T00:00:00Z"><w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr><w:t>new</w:t></w:r></w:ins>' +
+          '<w:sdt><w:sdtPr><w:tag w:val="t"/></w:sdtPr><w:sdtContent><w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr><w:t>boxed</w:t></w:r></w:sdtContent></w:sdt>' +
+          '</w:hyperlink></w:p>' +
+          '<w:p><w:bookmarkStart w:id="1" w:name="target"/><w:r><w:t>place</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>',
+        STYLES
+      )
+    );
+    unlink(host, 'newboxed');
+    const xml = savedMainXml(host);
+    expect(xml).toContain('<w:ins');
+    expect(xml).toContain('<w:sdt>');
+    expect(xml).not.toContain('Hyperlink');
+  });
+
+  test('matches a localized style id by its name, and never a paragraph style', () => {
+    const styles =
+      '<w:style w:type="character" w:styleId="Lien"><w:name w:val="Hyperlink"/>' +
+      '<w:rPr><w:u w:val="single"/></w:rPr></w:style>' +
+      '<w:style w:type="paragraph" w:styleId="Hyperlink2"><w:name w:val="Hyperlink"/></w:style>';
+    const host = open(
+      docx(
+        '<w:p><w:hyperlink w:anchor="target"><w:r><w:rPr><w:rStyle w:val="Lien"/></w:rPr><w:t>one</w:t></w:r>' +
+          '<w:r><w:rPr><w:rStyle w:val="Hyperlink2"/></w:rPr><w:t>two</w:t></w:r></w:hyperlink></w:p>' +
+          '<w:p><w:bookmarkStart w:id="1" w:name="target"/><w:r><w:t>place</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>',
+        styles
+      )
+    );
+    unlink(host, 'onetwo');
+    const xml = savedMainXml(host);
+    expect(runOf(xml, 'one')).not.toContain('rStyle');
+    expect(runOf(xml, 'two')).toContain('<w:rStyle w:val="Hyperlink2"/>');
+  });
 });

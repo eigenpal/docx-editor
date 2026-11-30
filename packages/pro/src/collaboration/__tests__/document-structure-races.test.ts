@@ -272,7 +272,7 @@ describe('link races', () => {
     const pair = await harness.pair(bytes);
     const link = nodes(pair.alice, 'hyperlink')[0]!;
     pair.pause();
-    harness.apply(pair.alice, [{ op: 'removeHyperlink', linkId: link.id }]);
+    harness.apply(pair.alice, [{ op: 'removeHyperlink', linkId: link.id, clearStyleIds: [] }]);
     harness.apply(pair.bob, [
       { op: 'insertText', paragraphId: at(pair.bob), offset: 3, text: 'W' },
     ]);
