@@ -163,19 +163,26 @@ test('a trailing-edge paste converges while the other peer deletes across the co
     head: { paragraphId, offset: 8 },
   });
   bob.surface!.deleteBackward();
-  // The delete takes the control's whole value; the empty control element stays.
+  // The delete covers the whole control and more, so it removes the control.
   expect(bob.surface!.session.bodyText()).toBe('AB');
+  expect(controls(bob)).toBe(0);
   flush();
   pair.resume();
   converge();
+  // Alice's concurrent text keeps the control on both peers.
   expect(controls(alice)).toBe(1);
-  expect(alice.surface!.session.bodyText()).toBe(bob.surface!.session.bodyText());
+  expect(controls(bob)).toBe(1);
+  expect(alice.surface!.session.bodyText()).toBe('AXB');
+  expect(bob.surface!.session.bodyText()).toBe('AXB');
+  // Without her text, Bob's removal stands on both peers.
   expect(alice.exec({ type: 'undo' }).ok).toBe(true);
   converge();
-  expect(controls(bob)).toBe(1);
+  expect(controls(alice)).toBe(0);
+  expect(controls(bob)).toBe(0);
   expect(alice.surface!.session.bodyText()).toBe(bob.surface!.session.bodyText());
   expect(alice.exec({ type: 'redo' }).ok).toBe(true);
   converge();
+  expect(controls(alice)).toBe(1);
   expect(controls(bob)).toBe(1);
   expect(alice.surface!.session.bodyText()).toBe(bob.surface!.session.bodyText());
 });

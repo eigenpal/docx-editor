@@ -907,9 +907,22 @@ describe('inline content controls contribute UTF-16 offsets', () => {
         '<w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t>CD</w:t></w:r></w:sdtContent></w:sdt>' +
         '<w:r><w:t>ef</w:t></w:r></w:p>'
     );
-    const next = applyV2(part, { op: 'deleteText', paragraphId: V2_PARAGRAPH, start: 2, end: 4 });
-    expect(paragraphTextOf(next, V2_PARAGRAPH)).toBe('abef');
+    const next = applyV2(part, { op: 'deleteText', paragraphId: V2_PARAGRAPH, start: 3, end: 4 });
+    expect(paragraphTextOf(next, V2_PARAGRAPH)).toBe('abCef');
     expect(firstSdtV2(next)).toBeTruthy();
+  });
+
+  test('deleteText that empties an untyped inline control shows a five-space prompt', () => {
+    // No type element means rich text (ECMA-376 §17.5.2.26), which shows a prompt when empty.
+    // Without prompt text of its own, the prompt is five spaces.
+    const part = loadV2(
+      '<w:p><w:r><w:t>ab</w:t></w:r>' +
+        '<w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t>CD</w:t></w:r></w:sdtContent></w:sdt>' +
+        '<w:r><w:t>ef</w:t></w:r></w:p>'
+    );
+    const next = applyV2(part, { op: 'deleteText', paragraphId: V2_PARAGRAPH, start: 2, end: 4 });
+    expect(paragraphTextOf(next, V2_PARAGRAPH)).toBe('ab     ef');
+    expect(serializeOoxmlPart(next)).toContain('<w:showingPlcHdr/>');
   });
 });
 

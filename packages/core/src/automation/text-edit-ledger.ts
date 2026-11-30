@@ -7,6 +7,12 @@ import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-tree.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { placeholderControlForInsertion } from '../store/store/tree-op-content-controls.ts';
+import {
+  contentControlPropertiesOf,
+  contentControlsIn,
+} from '../store/package/content-control-nodes.ts';
+import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
+import { coveredControlDeleteOps } from '../store/store/covered-control-delete.ts';
 
 interface TextEdit {
   readonly start: number;
@@ -201,10 +207,21 @@ export function planSingleTextReplacement(
   const original = paragraphTextOf(part, paragraphId);
   // Canonical insertion into a placeholder consumes its entire prompt itself.
   const prompt = placeholderControlForInsertion(part, paragraphId, range.start.offset);
+  // A deletion over inline controls removes each one it reaches past both boundaries of, and
+  // empties the others it holds all of (`covered-control-delete.ts`).
+  const covered =
+    text.length === 0
+      ? coveredControlDeleteOps(
+          part,
+          { paragraphId, start: range.start.offset, end: range.end.offset },
+          { prompts: 'remove' }
+        )
+      : null;
   const ops: TreeDocOp[] =
-    prompt && text.length
+    covered ??
+    (prompt && text.length
       ? [{ op: 'insertText', paragraphId, offset: range.start.offset, text, bias: 'right' }]
-      : replacementTextOps(paragraphId, range.start.offset, range.end.offset, text);
+      : replacementTextOps(paragraphId, range.start.offset, range.end.offset, text));
   let candidate = part;
   for (const op of ops) {
     const result = applyTreeOp(candidate, op);
@@ -220,11 +237,20 @@ export function planSingleTextReplacement(
     candidate = result.part;
   }
   const after = paragraphTextOf(candidate, paragraphId);
-  if (
-    original === null ||
-    after !==
-      original.slice(0, range.start.offset) + modelTextOf(text) + original.slice(range.end.offset)
-  ) {
+  const expected =
+    original === null
+      ? null
+      : original.slice(0, range.start.offset) +
+        modelTextOf(text) +
+        original.slice(range.end.offset);
+  // A control the deletion emptied shows its prompt: the deletion stands when that prompt text
+  // is the only difference from the expected text.
+  const promptAccepted =
+    expected !== null &&
+    after !== null &&
+    text.length === 0 &&
+    withoutNewPrompts(part, candidate, paragraphId, after) === expected;
+  if (expected === null || (after !== expected && !promptAccepted)) {
     return {
       ok: false,
       error: {
@@ -249,4 +275,31 @@ export function planSingleTextReplacement(
       ),
     }),
   };
+}
+
+/**
+ * The paragraph text after an edit without the prompts it made controls show: the text of each
+ * control that shows its prompt (`w:showingPlcHdr`, ECMA-376 §17.5.2.39) now and did not before.
+ */
+function withoutNewPrompts(
+  before: OoxmlPart,
+  after: OoxmlPart,
+  paragraphId: string,
+  shown: string
+): string {
+  const paragraph = findNode(after, paragraphId);
+  if (!paragraph || paragraph.kind !== 'paragraph') return shown;
+  const offsets = paragraphOffsetIndex(paragraph);
+  const spans = contentControlsIn(paragraph).flatMap(({ node }) => {
+    if (!contentControlPropertiesOf(node).showingPlaceholder) return [];
+    const was = findNode(before, node.id);
+    if (was && was.kind !== 'textValue' && contentControlPropertiesOf(was).showingPlaceholder)
+      return [];
+    const span = offsets.spanOf(node);
+    return span ? [span] : [];
+  });
+  let text = shown;
+  for (const span of spans.sort((a, b) => b.start - a.start))
+    text = text.slice(0, span.start) + text.slice(span.end);
+  return text;
 }

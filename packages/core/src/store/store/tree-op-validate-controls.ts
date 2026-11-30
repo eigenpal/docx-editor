@@ -247,7 +247,8 @@ export function controlsStruckWhole(
   part: OoxmlPart,
   paragraph: OoxmlParagraphNode,
   start: number,
-  end: number
+  end: number,
+  continues: { readonly continuesBefore?: boolean; readonly continuesAfter?: boolean } = {}
 ): ReadonlySet<string> {
   const inside = contentControlsIn(paragraph);
   if (inside.length === 0) return new Set();
@@ -258,7 +259,13 @@ export function controlsStruckWhole(
       (control) => contentControlPropertiesOf(control).lock
     );
     const lock = resolveContentControlLock(locks);
-    if (strikesWholeControl(offsets.spanOf(entry.node), { start, end }, lock, entry.node)) {
+    const range = {
+      start,
+      end,
+      continuesBefore: continues.continuesBefore,
+      continuesAfter: continues.continuesAfter,
+    };
+    if (strikesWholeControl(offsets.spanOf(entry.node), range, lock, entry.node)) {
       struck.add(entry.node.id);
     }
   }

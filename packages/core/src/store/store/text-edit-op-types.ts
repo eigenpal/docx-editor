@@ -49,4 +49,11 @@ export type DeleteTextOp = {
   readonly end: number;
   /** Write this as a TRACKED deletion — the characters stay, wrapped in `w:del`. */
   readonly revision?: RevisionAttributionInput;
+  /**
+   * The deletion this op is one piece of continues before `start` / after `end`, across a
+   * paragraph mark. A tracked deletion then reads a control at that edge as reached past its
+   * boundary there, and proposes the control whole when it is reached past both.
+   */
+  readonly continuesBefore?: boolean;
+  readonly continuesAfter?: boolean;
 };

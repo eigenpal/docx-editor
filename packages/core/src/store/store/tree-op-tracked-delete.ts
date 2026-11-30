@@ -56,7 +56,9 @@ export function applyDeleteTracked(
   start: number,
   end: number,
   revision: RevisionAttributionInput,
-  options?: EditOptions
+  options?: EditOptions,
+  /** The deletion goes on across the paragraph mark before `start` / after `end`. */
+  continues: { readonly continuesBefore?: boolean; readonly continuesAfter?: boolean } = {}
 ): TreeOpResult {
   const mint = createNodeIdAllocator(part);
   // The transaction's bookkeeping when it lends any: the insertion half of a replacement
@@ -192,7 +194,8 @@ export function applyDeleteTracked(
           .filter((owner) => owner.kind === 'contentControl')
           .map((owner) => contentControlPropertiesOf(owner).lock);
         const span = { start: from, end: to };
-        if (strikesWholeControl(span, { start, end }, resolveContentControlLock(locks), node)) {
+        const range = { start, end, ...continues };
+        if (strikesWholeControl(span, range, resolveContentControlLock(locks), node)) {
           cursor.offset = to;
           // The author's own proposal is taken back, not struck.
           if (insertionAuthor(stack) === revision.author) continue;

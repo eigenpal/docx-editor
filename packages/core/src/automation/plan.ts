@@ -1,3 +1,7 @@
+import {
+  coveredControlDeleteOps,
+  type DeletionPiece,
+} from '../store/store/covered-control-delete.ts';
 import { createCommentTextPlanner } from './comment-text-plan.ts';
 import { areInsertableTexts } from '../store/store/tree-op-inline-elements.ts';
 import { TARGET_REMOVED } from './target-removed.ts';
@@ -636,15 +640,32 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
       const headLength = (reads.rawText(first) ?? '').length;
       if (fieldOps) ops.push(...fieldOps);
       else {
+        // Each end is a piece of a deletion that crosses a paragraph mark. Untracked, a control
+        // it reaches past both boundaries of goes, and one it empties shows its prompt
+        // (`covered-control-delete.ts`). Tracked, the pieces say so, and the store proposes a
+        // control whole when the deletion reaches past both of its boundaries.
+        const pieceOps = (piece: DeletionPiece): TreeDocOp[] =>
+          (landing == null
+            ? coveredControlDeleteOps(reads.part, piece, { prompts: 'remove' })
+            : null) ?? [{ op: 'deleteText', ...piece }];
         if (range.start.offset < headLength)
-          ops.push({
-            op: 'deleteText',
-            paragraphId: first,
-            start: range.start.offset,
-            end: headLength,
-          });
+          ops.push(
+            ...pieceOps({
+              paragraphId: first,
+              start: range.start.offset,
+              end: headLength,
+              continuesAfter: true,
+            })
+          );
         if (range.end.offset > 0)
-          ops.push({ op: 'deleteText', paragraphId: last, start: 0, end: range.end.offset });
+          ops.push(
+            ...pieceOps({
+              paragraphId: last,
+              start: 0,
+              end: range.end.offset,
+              continuesBefore: true,
+            })
+          );
         for (const middle of ids.slice(1, -1)) ops.push({ op: 'deleteBlock', blockId: middle });
         ops.push({ op: 'joinParagraphs', firstId: first, secondId: last });
       }

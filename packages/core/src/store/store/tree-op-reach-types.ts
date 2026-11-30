@@ -67,7 +67,11 @@ export type TreeOpReach =
 export interface TreeOpTarget {
   readonly nodeId: string;
   /** UTF-16 offsets inside the node this op addresses. Absent means the node itself. */
-  readonly range?: OffsetSpan;
+  readonly range?: OffsetSpan & {
+    /** A tracked deletion goes on across the paragraph mark before / after the range. */
+    readonly continuesBefore?: boolean;
+    readonly continuesAfter?: boolean;
+  };
   /** The applier's point-placement rule, when this target inserts content. */
   readonly point?:
     'run-content' | 'paragraph-sibling' | 'inline-control-split' | 'container-marker';

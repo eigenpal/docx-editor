@@ -784,7 +784,7 @@ export function validateTreeOp(
         const refusal = coveredTextFormDefinitionRefusal(part, paragraph, op.start, op.end);
         if (refusal) return refusal;
       }
-      const struck = op.revision && controlsStruckWhole(part, paragraph, op.start, op.end);
+      const struck = op.revision && controlsStruckWhole(part, paragraph, op.start, op.end, op);
       return rejectContentEdit(part, paragraph, op.start, op.end, {
         struckWhole: struck || undefined,
       });

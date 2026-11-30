@@ -9,7 +9,7 @@ import { selectionMarkRects } from '../layout/selection-rects.ts';
 import type { TextMeasurer } from '../layout/semantic-records.ts';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import { hiddenMarkRemovedIds, type RevisionView } from './hidden-mark-joins.ts';
-import { coveredLockedControlOps } from './surface-locked-control-delete.ts';
+import { coveredControlDeleteOps } from '../store/store/covered-control-delete.ts';
 import { mergedPredecessorsOf } from '../layout/line-segments.ts';
 import { fieldResultSpeller } from '../layout/field-copy-text.ts';
 import { cellSelectionText, type CellSelection } from '../layout/semantic-cell-selection.ts';
@@ -458,16 +458,34 @@ export function planRangeDeletion(
   tracked = false
 ): RangeDeletionPlan {
   const textOf = (paragraphId: string): string => paragraphTextFromLayout(layout, paragraphId);
-  // A whole content-locked control in the range goes as a node, and only the text around it
-  // as text: deleting its characters as text edits locked content, which the store refuses.
-  const trimmed = (paragraphId: string, start: number, end: number): PlannedOp[] =>
-    (tracked
-      ? null
-      : coveredLockedControlOps(
-          layout,
-          { paragraphId, offset: start },
-          { paragraphId, offset: end }
-        )) ?? [{ op: 'deleteText', paragraphId, start, end }];
+  // A covered control goes as a node, or loses its content in a deletion of its own, and only
+  // the text around it goes as text (`covered-control-delete.ts`). A tracked deletion is
+  // planned as text: the store strikes a control whole when the deletion reaches past both of
+  // its boundaries, so each piece says whether the deletion goes on across a paragraph mark.
+  const trimmed = (
+    paragraphId: string,
+    start: number,
+    end: number,
+    continuesBefore = false,
+    continuesAfter = false
+  ): PlannedOp[] => {
+    if (!tracked) {
+      const piece = { paragraphId, start, end, continuesBefore, continuesAfter };
+      return (
+        coveredControlDeleteOps(part, piece) ?? [{ op: 'deleteText', paragraphId, start, end }]
+      );
+    }
+    return [
+      {
+        op: 'deleteText',
+        paragraphId,
+        start,
+        end,
+        ...(continuesBefore ? { continuesBefore } : {}),
+        ...(continuesAfter ? { continuesAfter } : {}),
+      },
+    ];
+  };
   if (from.paragraphId === to.paragraphId) {
     if (from.offset === to.offset) return { ops: [], collapseTo: from };
     return { ops: trimmed(from.paragraphId, from.offset, to.offset), collapseTo: from };
@@ -530,7 +548,7 @@ export function planRangeDeletion(
     const length = textOf(id).length;
     const start = index === firstIndex ? from.offset : 0;
     const end = index === lastIndex ? to.offset : length;
-    if (start < end) ops.push(...trimmed(id, start, end));
+    if (start < end) ops.push(...trimmed(id, start, end, index > firstIndex, index < lastIndex));
   }
   // Then the blocks the range fully contains. Nothing in the paragraph vocabulary can do
   // this: a body paragraph and a cell paragraph have different parents, so collapsing

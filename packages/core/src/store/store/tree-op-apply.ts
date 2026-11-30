@@ -542,7 +542,7 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
     }
     case 'deleteText':
       if (op.revision) {
-        return applyDeleteTracked(part, paragraph, op.start, op.end, op.revision, options);
+        return applyDeleteTracked(part, paragraph, op.start, op.end, op.revision, options, op);
       }
       return applyDeleteText(part, paragraph, op.start, op.end, options);
     // A field character sharing a run with text moves to a run of its own first.

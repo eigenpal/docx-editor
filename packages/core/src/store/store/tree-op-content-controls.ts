@@ -275,7 +275,12 @@ const TREE_OP_REACH: {
           targets: [
             {
               nodeId: op.paragraphId,
-              range: { start: op.start, end: op.end },
+              range: {
+                start: op.start,
+                end: op.end,
+                continuesBefore: op.continuesBefore,
+                continuesAfter: op.continuesAfter,
+              },
               strikesCovered: true,
             },
           ],
