@@ -54,14 +54,14 @@ New fields other than page and `TOC` fields are marked dirty, so a reader that e
 
 ## Insert a mail merge field
 
-A merge field names a data field that a mail merge fills in later. The editor never reads a data source and never evaluates the field. Write the result that the editor shows. The field is marked dirty, so an application that evaluates fields can replace that result when it opens the file:
+Use the exact column name from the data source. Quote names that contain spaces, such as `"Invoice Amount"`. The editor stores the instruction and displays the cached result you supply. A mail merge application can later replace that result.
 
 ```ts
 await runtime.run(async (context) => {
-  const hit = context.document.body.search('Dear ').getFirst();
-  const field = hit.insertField('After', 'MergeField', 'FirstName \\* MERGEFORMAT');
+  const hit = context.document.body.search('Total: ').getFirst();
+  const field = hit.insertField('After', 'MergeField', '"Invoice Amount" \\# "0.00"');
   await context.sync();
-  field.result.insertText('«FirstName»', 'Replace');
+  field.result.insertText('12.50', 'Replace');
   await context.sync();
 });
 ```

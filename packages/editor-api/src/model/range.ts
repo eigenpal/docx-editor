@@ -691,7 +691,8 @@ export class Range extends ModelObject implements PromisedItem {
   /**
    * Insert an inert field: Page, NumPages, Ref, PageRef, NoteRef, Seq, StyleRef, Date, Time,
    * MergeField, Empty with a whole instruction of one of those types, or TOC with supported
-   * switches. MergeField takes a data field name and only its own switches and `\*` text formats.
+   * switches. MergeField accepts a data field name, field-specific switches (ECMA-376 §17.16.5.35),
+   * and numeric (`\#`), date (`\@`), or general (`\*`) formatting switches (§17.16.4).
    * `text` holds the field arguments. The instruction is never evaluated, and the cached
    * result is empty. Fields that fetch, embed, link, run, or prompt refuse with
    * `InvalidArgument` (`edit.field-unsupported`). With `TrackMineOnly`, the field is one tracked
@@ -706,7 +707,8 @@ export class Range extends ModelObject implements PromisedItem {
   /**
    * Insert an inert field: Page, NumPages, Ref, PageRef, NoteRef, Seq, StyleRef, Date, Time,
    * MergeField, Empty with a whole instruction of one of those types, or TOC with supported
-   * switches. MergeField takes a data field name and only its own switches and `\*` text formats.
+   * switches. MergeField accepts a data field name, field-specific switches (ECMA-376 §17.16.5.35),
+   * and numeric (`\#`), date (`\@`), or general (`\*`) formatting switches (§17.16.4).
    * `text` holds the field arguments. The instruction is never evaluated, and the cached
    * result is empty. Fields that fetch, embed, link, run, or prompt refuse with
    * `InvalidArgument` (`edit.field-unsupported`). With `TrackMineOnly`, the field is one tracked
@@ -721,7 +723,8 @@ export class Range extends ModelObject implements PromisedItem {
   /**
    * Insert an inert field: Page, NumPages, Ref, PageRef, NoteRef, Seq, StyleRef, Date, Time,
    * MergeField, Empty with a whole instruction of one of those types, or TOC with supported
-   * switches. MergeField takes a data field name and only its own switches and `\*` text formats.
+   * switches. MergeField accepts a data field name, field-specific switches (ECMA-376 §17.16.5.35),
+   * and numeric (`\#`), date (`\@`), or general (`\*`) formatting switches (§17.16.4).
    * `text` holds the field arguments. The instruction is never evaluated, and the cached
    * result is empty. Fields that fetch, embed, link, run, or prompt refuse with
    * `InvalidArgument` (`edit.field-unsupported`). With `TrackMineOnly`, the field is one tracked

@@ -56,7 +56,7 @@ import {
   stylesInfoOf,
   walkAll,
 } from './clipboard-fragment-defaults.ts';
-import { withRequiredNamespaceBindings } from './tree-op-fragment.ts';
+import { withParentBindings, withRequiredNamespaceBindings } from './tree-op-fragment.ts';
 import { sanitizeFragmentBlocks } from './clipboard-fragment-sanitize.ts';
 import {
   carriesPastedRevisionId,
@@ -175,7 +175,7 @@ function withoutDanglingDrawings(
         // The text is no longer a link, so it loses the link character style too
         // (`w:rStyle`, ECMA-376 §17.3.2.29).
         return rewriteChildren(node.children).map((child) =>
-          withoutCharacterStyles(child, linkStyleIds)
+          withParentBindings(withoutCharacterStyles(child, linkStyleIds), node)
         );
       }
     }

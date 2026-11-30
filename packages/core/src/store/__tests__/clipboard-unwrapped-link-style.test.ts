@@ -92,6 +92,21 @@ describe('paste of a link whose target is refused', () => {
     expect(xml).toContain('<w:b/>');
   });
 
+  test('preserves the namespace and formatting of text from a removed link', () => {
+    const xml = pasted(
+      '<w:p><w:hyperlink r:id="rIdJs" xmlns:ext="urn:example:run">' +
+        '<w:r><w:rPr><w:rStyle ext:val="Hyperlink" w:val="Strong"/></w:rPr><w:t>A</w:t></w:r>' +
+        '<w:r><w:rPr ext:flag="keep"><w:rStyle w:val="Hyperlink"/></w:rPr><w:t>B</w:t></w:r>' +
+        '</w:hyperlink></w:p>',
+      REFUSED
+    );
+    expect(xml).not.toContain('<w:hyperlink');
+    expect(xml).toContain('w:val="Strong"');
+    expect(xml).not.toContain('w:val="Hyperlink"');
+    expect(xml).toContain('xmlns:ext="urn:example:run"');
+    expect(xml).toContain('ext:flag="keep"');
+  });
+
   test('keeps another character style', () => {
     const xml = pasted(
       '<w:p><w:hyperlink r:id="rIdJs"><w:r><w:rPr><w:rStyle w:val="Strong"/></w:rPr>' +

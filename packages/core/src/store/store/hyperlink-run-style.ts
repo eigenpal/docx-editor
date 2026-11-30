@@ -8,12 +8,14 @@
 
 import { MAX_INLINE_CONTAINER_DEPTH } from '../package/ooxml-shared.ts';
 import { WML_NAMESPACE_URI, type OoxmlNode } from '../package/ooxml-tree.ts';
+import { wmlAttributeValue } from './tree-op-table-shared.ts';
 import { runPropertiesNodeOf } from './tree-op-nodes.ts';
 
 function namesStyle(child: OoxmlNode, styleIds: ReadonlySet<string>): boolean {
   if (child.kind === 'textValue') return false;
   if (child.localName !== 'rStyle' || child.namespaceUri !== WML_NAMESPACE_URI) return false;
-  const value = child.attributes.find((attribute) => attribute.localName === 'val')?.value;
+  // Only w:val selects the style (w:rStyle, CT_String, ECMA-376 §17.3.2.29).
+  const value = wmlAttributeValue(child, 'val');
   return value !== undefined && styleIds.has(value);
 }
 
@@ -43,7 +45,8 @@ export function withoutCharacterStyles(
   if (!rPr || !rPr.children.some((child) => namesStyle(child, styleIds))) return node;
   const kept = rPr.children.filter((child) => !namesStyle(child, styleIds));
   const children =
-    kept.length === 0
+    // Preserve extension attributes on w:rPr (CT_RPr, ECMA-376 §17.3.2.28).
+    kept.length === 0 && rPr.attributes.length === 0
       ? node.children.filter((child) => child.id !== rPr.id)
       : node.children.map((child) =>
           child.id === rPr.id ? ({ ...rPr, children: kept } as OoxmlNode) : child
