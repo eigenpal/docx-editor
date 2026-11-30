@@ -51,6 +51,7 @@ import { findContentControl } from '../store/store/tree-op-nodes.ts';
 import { enclosedBookmarkDeletions } from '../store/store/tree-op-bookmarks.ts';
 import { fieldCodeInsertLanding, type RevisionView } from './hidden-mark-joins.ts';
 import { partOfNodeId } from './surface-scope.ts';
+import { coveredControlDeleteOps } from '../store/store/covered-control-delete.ts';
 import {
   orderedRangeOf,
   planRangeDeletion,
@@ -260,6 +261,8 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     if (deps.cellSelection()) return null;
     const prompt = promptDeletion(direction, shown, reach);
     if (prompt && prompt.kind !== 'plan') return prompt;
+    const locked = selectedLockedControlDeletion();
+    if (locked) return locked;
     if (reach !== undefined) return null;
     const atomic = planAtomicControlDeletion({
       layout: deps.layout(),
@@ -273,6 +276,39 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     const plan = prompt?.plan;
     if (atomic || !plan || plan.ops.length === 0) return atomic;
     return { kind: 'remove', ops: plan.ops, collapseTo: plan.collapseTo };
+  }
+
+  /**
+   * A deletion key on a selection of exactly one locked inline control's content removes the
+   * control (`w:lock`, CT_Lock, ECMA-376 §17.5.2.23): the editor shows that selection as the
+   * control selected whole, which is where a first press next to the control leaves it. Null
+   * for any other selection, and for a tracked deletion, which the store strikes whole.
+   */
+  function selectedLockedControlDeletion(): AtomicControlDeletion | null {
+    if (deps.trackedAuthorOrNone() !== undefined) return null;
+    const { anchor, head } = deps.selection();
+    if (anchor.paragraphId !== head.paragraphId || anchor.offset === head.offset) return null;
+    const [start, end] =
+      anchor.offset < head.offset ? [anchor.offset, head.offset] : [head.offset, anchor.offset];
+    const selected = (deps.layout().contentControls ?? []).some(
+      (control) =>
+        control.level === 'inline' &&
+        (control.effectiveLock === 'contentLocked' ||
+          control.effectiveLock === 'sdtContentLocked') &&
+        control.range?.paragraphId === head.paragraphId &&
+        control.range.start === start &&
+        control.range.end === end
+    );
+    if (!selected) return null;
+    const part = partOfNodeId(session, head.paragraphId) ?? session.part();
+    const ops = coveredControlDeleteOps(
+      part,
+      { paragraphId: head.paragraphId, start, end },
+      { lockedSelection: true }
+    );
+    return ops
+      ? { kind: 'remove', ops, collapseTo: { paragraphId: head.paragraphId, offset: start } }
+      : null;
   }
 
   /**

@@ -200,6 +200,21 @@ describe('a range that covers a whole unlocked inline control', () => {
     expect(m.xmlNow()).toBe(before);
   });
 
+  test('a range inside one boundary of a contentLocked control refuses', () => {
+    const m = mount(body('<w:lock w:val="contentLocked"/>'));
+    const before = m.xmlNow();
+    m.select([m.middle, START - 3], [m.middle, END]);
+    m.surface.deleteBackward();
+    expect(m.xmlNow()).toBe(before);
+  });
+
+  test('a range past both boundaries of a contentLocked control removes it', () => {
+    const m = mount(body('<w:lock w:val="contentLocked"/>'));
+    m.select([m.middle, START - 3], [m.middle, END + 3]);
+    m.surface.deleteBackward();
+    expect(m.xmlNow()).not.toContain('<w:sdt>');
+  });
+
   test('a range inside one boundary of an sdtLocked control empties it, and it shows its prompt', () => {
     const m = mount(body('<w:lock w:val="sdtLocked"/>'));
     m.select([m.middle, START - 1], [m.middle, END]);

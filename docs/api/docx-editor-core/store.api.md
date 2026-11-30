@@ -1178,6 +1178,8 @@ export function deletePackageComments(packageStore: TreePackageStore, comments: 
 
 // @public (undocumented)
 export type DeleteTextOp = {
+    readonly continuesAfter?: boolean;
+    readonly continuesBefore?: boolean;
     readonly end: number;
     readonly op: 'deleteText';
     readonly paragraphId: string;

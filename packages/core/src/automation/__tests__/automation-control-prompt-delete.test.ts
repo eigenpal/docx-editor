@@ -103,6 +103,25 @@ describe('deleting exactly a control content', () => {
     expect(savedMainXml(host)).not.toContain('<w:sdt>');
   });
 
+  for (const [name, start, end] of [
+    ['exactly the content', 2, 4],
+    ['from before the control to the end of its content', 1, 4],
+    ['from the content to after the control', 2, 5],
+  ] as const) {
+    test(`a range ${name} of a contentLocked control refuses`, () => {
+      const host = open(docx(line('<w:lock w:val="contentLocked"/>')));
+      expect(deleteSpan(host, start, end).ok).toBe(false);
+      expect(bodyText(host)).toBe('abCDef');
+    });
+  }
+
+  test('a range past both boundaries of a contentLocked control removes it', () => {
+    const host = open(docx(line('<w:lock w:val="contentLocked"/>')));
+    expect(deleteSpan(host, 1, 5).ok).toBe(true);
+    expect(bodyText(host)).toBe('af');
+    expect(savedMainXml(host)).not.toContain('<w:sdt>');
+  });
+
   test('a range past both boundaries of an sdtLocked control refuses', () => {
     const host = open(docx(line('<w:lock w:val="sdtLocked"/>')));
     expect(deleteSpan(host, 1, 5).ok).toBe(false);

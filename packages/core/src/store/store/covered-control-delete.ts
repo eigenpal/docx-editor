@@ -20,9 +20,11 @@
 // it and more.
 //
 // Locks (`w:lock`, CT_Lock, §17.5.2.23):
-// - `contentLocked` and `sdtContentLocked`: the content cannot be edited, so a deletion that
-//   holds all of it asks to remove the control. The store allows that for `contentLocked` and
-//   refuses it for `sdtContentLocked`.
+// - `contentLocked` and `sdtContentLocked`: the content cannot be edited. A deletion past both
+//   boundaries asks to remove the control: the store allows that for `contentLocked` and
+//   refuses it for `sdtContentLocked`. Any other deletion that holds the content refuses,
+//   except the editor's deletion keys on a selection of exactly that control's content
+//   (`lockedSelection`): the editor shows such a selection as the control selected whole.
 // - `sdtLocked`: the control cannot be removed. A deletion past both of its boundaries asks to
 //   remove it, and the store refuses the whole edit.
 
@@ -68,7 +70,14 @@ interface Chosen {
 export function coveredControlDeleteOps(
   part: OoxmlPart,
   piece: DeletionPiece,
-  options: { readonly prompts?: 'skip' | 'remove' } = {}
+  options: {
+    readonly prompts?: 'skip' | 'remove';
+    /**
+     * The piece is the editor's selection of one locked control: its content exactly. The
+     * deletion keys remove such a control, as they remove a control selected by a first press.
+     */
+    readonly lockedSelection?: boolean;
+  } = {}
 ): TreeDocOp[] | null {
   const { paragraphId, start, end } = piece;
   const paragraph = findNode(part, paragraphId);
@@ -99,8 +108,13 @@ export function coveredControlDeleteOps(
     if (prompt && (options.prompts ?? 'skip') === 'skip') continue;
     let action: Action | null;
     if (prompt) action = before || after ? 'remove' : null;
-    else if (properties.type === 'checkbox' || properties.type === 'picture') action = 'remove';
-    else if (lockForbidsEdit(lock) || (before && after)) action = 'remove';
+    // Locked content goes only with the control: inside a boundary, the text deletion over
+    // it refuses.
+    else if (lockForbidsEdit(lock)) {
+      const selected = options.lockedSelection === true && span.start === start && span.end === end;
+      action = (before && after) || selected ? 'remove' : null;
+    } else if (properties.type === 'checkbox' || properties.type === 'picture') action = 'remove';
+    else if (before && after) action = 'remove';
     else if (before || after) action = 'empty';
     else action = null; // Exactly the content: the text deletion empties it, and it shows its prompt.
     if (action) chosen.push({ entry, span, action });
