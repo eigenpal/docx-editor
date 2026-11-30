@@ -94,6 +94,18 @@ describe('Range.insertField with MergeField', () => {
     }
   });
 
+  test('takes the numeric and date picture switches', async () => {
+    const runtime = await DocxEditor.createServer(SAMPLE, { author: AUTHOR });
+    try {
+      await insertMergeField(runtime, 'Amount \\# "0.00"', '«Amount»');
+      expect(await documentXml(runtime)).toContain(
+        '> MERGEFIELD Amount \\# &quot;0.00&quot; </w:instrText>'
+      );
+    } finally {
+      runtime.dispose();
+    }
+  });
+
   test('takes the whole instruction with Empty', async () => {
     const runtime = await DocxEditor.createServer(SAMPLE, { author: AUTHOR });
     try {
@@ -124,7 +136,7 @@ describe('Range.insertField with MergeField', () => {
   for (const text of [
     '',
     'First Name',
-    'FirstName \\* roman',
+    'FirstName \\* "Upper"',
     'FirstName \\b',
     'FirstName \\h',
     'FirstName INCLUDETEXT',

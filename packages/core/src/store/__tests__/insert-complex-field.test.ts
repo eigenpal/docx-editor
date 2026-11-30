@@ -43,6 +43,15 @@ describe('inertFieldInstruction', () => {
       'MERGEFIELD City \\m \\v \\* Upper'
     );
     expect(inertFieldInstruction('MERGEFIELD Name \\b Mr')).toBe('MERGEFIELD Name \\b Mr');
+    expect(inertFieldInstruction('MERGEFIELD Amount \\# "0.00"')).toBe(
+      'MERGEFIELD Amount \\# "0.00"'
+    );
+    expect(inertFieldInstruction('MERGEFIELD Due \\@ "d MMMM yyyy"')).toBe(
+      'MERGEFIELD Due \\@ "d MMMM yyyy"'
+    );
+    expect(inertFieldInstruction('MERGEFIELD Count \\* roman')).toBe('MERGEFIELD Count \\* roman');
+    // A name written with a combining mark (decomposed form) is a word too.
+    expect(inertFieldInstruction('MERGEFIELD Rene\u0301')).toBe('MERGEFIELD Rene\u0301');
     // A quoted data field name may match a field type: it is never read as one.
     expect(inertFieldInstruction('MERGEFIELD "Link"')).toBe('MERGEFIELD "Link"');
     expect(inertFieldInstruction('MERGEFIELD "Print" \\* Upper')).toBe(
@@ -72,10 +81,12 @@ describe('inertFieldInstruction', () => {
     'MERGEFIELD Name Other',
     'MERGEFIELD Name \\b',
     'MERGEFIELD Name \\f \\m',
-    'MERGEFIELD Name \\* roman',
     'MERGEFIELD Name \\* "MERGEFORMAT"',
     'MERGEFIELD Name \\h',
-    'MERGEFIELD Name \\@ "d"',
+    'MERGEFIELD Name \\#',
+    'MERGEFIELD Name \\@ \\m',
+    'MERGEFIELD LI\u0308NK',
+    'REF _Ref1 LI\u0308NK',
     'MERGEFIELD Name \\b "https://example.com"',
     'MERGEFIELD INCLUDETEXT',
     'MERGEFIELD Name \\f DDE',
