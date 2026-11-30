@@ -923,17 +923,6 @@ describe('inline content controls contribute UTF-16 offsets', () => {
     expect(paragraphTextOf(next, V2_PARAGRAPH)).toBe('abClick here to enter text.ef');
     expect(serializeOoxmlPart(next)).toContain('<w:showingPlcHdr/>');
   });
-
-  test('deleteText from before an inline control into it shows its prompt', () => {
-    const part = loadV2(
-      '<w:p><w:r><w:t>ab</w:t></w:r>' +
-        '<w:sdt><w:sdtPr><w:text/></w:sdtPr><w:sdtContent><w:r><w:t>CD</w:t></w:r></w:sdtContent></w:sdt>' +
-        '<w:r><w:t>ef</w:t></w:r></w:p>'
-    );
-    const next = applyV2(part, { op: 'deleteText', paragraphId: V2_PARAGRAPH, start: 1, end: 4 });
-    expect(paragraphTextOf(next, V2_PARAGRAPH)).toBe('aClick here to enter text.ef');
-    expect(serializeOoxmlPart(next)).toContain('<w:showingPlcHdr/>');
-  });
 });
 
 describe('setContentControlValue', () => {

@@ -7,6 +7,11 @@ import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-tree.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { placeholderControlForInsertion } from '../store/store/tree-op-content-controls.ts';
+import {
+  contentControlPropertiesOf,
+  contentControlsIn,
+} from '../store/package/content-control-nodes.ts';
+import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 
 interface TextEdit {
   readonly start: number;
@@ -220,10 +225,20 @@ export function planSingleTextReplacement(
     candidate = result.part;
   }
   const after = paragraphTextOf(candidate, paragraphId);
+  const expected =
+    original === null
+      ? null
+      : original.slice(0, range.start.offset) +
+        modelTextOf(text) +
+        original.slice(range.end.offset);
   if (
-    original === null ||
-    after !==
-      original.slice(0, range.start.offset) + modelTextOf(text) + original.slice(range.end.offset)
+    expected === null ||
+    (after !== expected &&
+      !(
+        text.length === 0 &&
+        after !== null &&
+        promptShownAt(part, candidate, paragraphId, range.start.offset, after, expected)
+      ))
   ) {
     return {
       ok: false,
@@ -249,4 +264,33 @@ export function planSingleTextReplacement(
       ),
     }),
   };
+}
+
+/**
+ * Whether a deletion's only effect beyond the expected text is the prompt of the control it
+ * emptied: the control keeps its place and shows its prompt (`w:showingPlcHdr`, ECMA-376
+ * §17.5.2.39) at `offset`, where the deleted text began. That is the result of deleting a
+ * control's whole content, so the deletion stands.
+ */
+function promptShownAt(
+  before: OoxmlPart,
+  after: OoxmlPart,
+  paragraphId: string,
+  offset: number,
+  shown: string,
+  expected: string
+): boolean {
+  const paragraph = findNode(after, paragraphId);
+  if (!paragraph || paragraph.kind !== 'paragraph') return false;
+  const offsets = paragraphOffsetIndex(paragraph);
+  return contentControlsIn(paragraph).some(({ node }) => {
+    if (!contentControlPropertiesOf(node).showingPlaceholder) return false;
+    const was = findNode(before, node.id);
+    if (!was || was.kind === 'textValue' || contentControlPropertiesOf(was).showingPlaceholder)
+      return false;
+    const span = offsets.spanOf(node);
+    if (!span || span.start !== offset) return false;
+    const prompt = shown.slice(offset, span.end);
+    return shown === expected.slice(0, offset) + prompt + expected.slice(offset);
+  });
 }

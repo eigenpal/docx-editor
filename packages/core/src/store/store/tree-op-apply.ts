@@ -1307,7 +1307,6 @@ function applyDeleteText(
   const control = contentControlAtCaret(part, paragraph, start, end);
   const editOptions = deferOptions(options, control);
   const segments = segmentsOf(paragraph);
-  const touched = controlsTouchedBy(part, segments, start, end, control);
   const effect: TreeOpEffect = {
     dirty: [paragraph.id],
     created: [],
@@ -1462,33 +1461,7 @@ function applyDeleteText(
     const failure = sweep(after.children, 0);
     if (failure) return failure;
   }
-  let result = finishContentEdit(ok(current, effect), control, options);
-  for (const other of touched) result = restoreEmptiedPlaceholder(result, other.id, options);
-  return result;
-}
-
-/**
- * The innermost controls around the text `[start, end)` deletes, other than `primary`, in
- * document order. A range that starts outside a control and ends inside it, or covers it whole
- * while the control stays (`sdtLocked`), empties a control that is not the one at the caret.
- * Each such control shows its prompt again (`w:showingPlcHdr`, ECMA-376 §17.5.2.39). Temporary
- * controls are left to `finishContentEdit`, which unwraps only the one at the caret.
- */
-function controlsTouchedBy(
-  part: OoxmlPart,
-  segments: ReturnType<typeof segmentsOf>,
-  start: number,
-  end: number,
-  primary: OoxmlNode | null
-): OoxmlNode[] {
-  const found = new Map<string, OoxmlNode>();
-  for (const segment of segments) {
-    if (segment.end <= start || segment.start >= end) continue;
-    const around = innermostContentControlAround(part, segment.runId);
-    if (!around || around.id === primary?.id || isTemporaryControl(around)) continue;
-    if (!found.has(around.id)) found.set(around.id, around);
-  }
-  return [...found.values()];
+  return finishContentEdit(ok(current, effect), control, options);
 }
 
 /** The `r:id` namespace — the one attribute on a `w:hyperlink` that is not in `w:`. */

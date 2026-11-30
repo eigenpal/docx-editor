@@ -1,13 +1,14 @@
 {
   "impact": "compatible",
   "fields": [],
-  "before": "A deletion that covered a whole unlocked inline content control deleted only its text and left an empty w:sdt. An emptied untyped control, or one a deletion entered from outside, showed no prompt.",
-  "after": "A deletion that covers the whole control and more removes the control, or proposes it whole inside one w:del when tracked. A control left empty shows its prompt under w:showingPlcHdr.",
+  "before": "A deletion that covered a whole unlocked inline content control deleted only its text and left an empty w:sdt. An emptied inline control with no type element showed no prompt, and an automation delete of exactly a control's content refused or left an empty control.",
+  "after": "A deletion that covers the whole control and more removes the control, or proposes it whole inside one w:del when tracked. A covered sdtLocked control keeps its node and shows its prompt. An emptied inline control with no type element shows the rich text prompt under w:showingPlcHdr, and an automation delete of exactly a control's content keeps the control with its prompt.",
   "reason": "The editor surface only chooses which ordinary operations a press writes. The store writes the restored prompt as ordinary run text and reuses the existing whole-control w:del shape, which the canonical primitive journal replicates and released readers already apply, accept, and reject. Peers share the resulting tree state, not a replay of the operation. Operation encoding, stored fields, identities, and repair rules do not change.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-covered-control-delete.test.ts",
     "packages/pro/src/collaboration/__tests__/document-control-trailing-edge.test.ts",
-    "packages/core/src/editor/__tests__/covered-inline-control-delete.test.ts"
+    "packages/core/src/editor/__tests__/covered-inline-control-delete.test.ts",
+    "packages/core/src/automation/__tests__/automation-control-prompt-delete.test.ts"
   ],
   "changeset": "covered-inline-control-delete",
   "migration": null

@@ -16,7 +16,8 @@
 // (§17.5.2.36) that drew nothing, so the reader could not see or reach it. A selection that
 // holds exactly the control's content keeps the control: the store then shows its prompt
 // (`w:showingPlcHdr`, §17.5.2.39). An `sdtLocked` control (`w:lock`, CT_Lock, §17.5.2.23) can
-// never be removed, so a covering selection deletes only its text and the control stays.
+// never be removed, so a covering selection deletes its content on its own and the control
+// stays with its prompt.
 //
 // The rule is the same with either `lockedControlNavigation` value.
 
@@ -76,30 +77,39 @@ function contentLockedInline(control: ContentControlBoundaryRecord): boolean {
 }
 
 /**
- * Whether `[from, to)` in one paragraph removes `control` as a whole. A content-locked control
- * goes when the range holds it, exactly or with more. An unlocked one goes only when the range
- * holds more than its content, on either side or across a paragraph mark (`crossesMark`): a
- * range of exactly its content empties it, and it shows its prompt.
+ * What `[from, to)` in one paragraph does with `control` as a whole, or null when it leaves the
+ * control to the ordinary text rules.
+ *
+ * - `remove`: the control goes as a node. A content-locked control goes when the range holds
+ *   it, exactly or with more. An unlocked one goes only when the range holds more than its
+ *   content, on either side or across a paragraph mark (`crossesMark`).
+ * - `empty`: the control stays and only its content goes, as its own deletion, so the store
+ *   shows its prompt. An `sdtLocked` control can never be removed.
+ *
+ * A range of exactly an unlocked control's content returns null: deleting that text empties the
+ * control, and the store shows its prompt.
  */
-function removesControl(
+function coveredControlAction(
   control: ContentControlBoundaryRecord,
   from: number,
   to: number,
   crossesMark: boolean
-): boolean {
+): 'remove' | 'empty' | null {
   const range = control.range;
-  if (control.level !== 'inline' || !range || range.start >= range.end) return false;
-  if (range.start < from || range.end > to) return false;
-  if (contentLockedInline(control)) return true;
-  if (control.effectiveLock !== 'unlocked') return false;
-  return crossesMark || range.start > from || range.end < to;
+  if (control.level !== 'inline' || !range || range.start >= range.end) return null;
+  if (range.start < from || range.end > to) return null;
+  if (contentLockedInline(control)) return 'remove';
+  if (control.effectiveLock === 'sdtLocked') return 'empty';
+  if (control.effectiveLock !== 'unlocked') return null;
+  return crossesMark || range.start > from || range.end < to ? 'remove' : null;
 }
 
 /**
  * The ops that remove `[from, to)` in one paragraph when it covers at least one whole control
- * that goes with the range (see `removesControl`): each outermost such control goes as a node,
- * and the text between them goes as text. Ops run from the end of the range back, so no op
- * shifts the offsets of the ops after it. Null when the range covers no such control.
+ * that the range removes or empties (see `coveredControlAction`). Each outermost such control
+ * goes as a node, or keeps its node and loses its content in a deletion of its own. The text
+ * between them goes as text. Ops run from the end of the range back, so no op shifts the
+ * offsets of the ops after it. Null when the range covers no such control.
  *
  * `crossesMark` is true when this paragraph is one piece of a range that crosses a paragraph
  * mark: a control that fills the piece is then still inside a larger range.
@@ -110,33 +120,36 @@ export function coveredControlOps(
   to: SemanticPosition,
   crossesMark = false
 ): TreeDocOp[] | null {
-  const covered = (layout.contentControls ?? []).filter(
-    (control) =>
-      control.range?.paragraphId === from.paragraphId &&
-      removesControl(control, from.offset, to.offset, crossesMark)
-  );
+  const covered = (layout.contentControls ?? []).flatMap((control) => {
+    if (control.range?.paragraphId !== from.paragraphId) return [];
+    const action = coveredControlAction(control, from.offset, to.offset, crossesMark);
+    return action ? [{ control, action }] : [];
+  });
   const outermost = covered
     .filter(
-      (control) =>
+      ({ control }) =>
         !covered.some(
-          (other) =>
+          ({ control: other }) =>
             other !== control &&
             other.range!.start <= control.range!.start &&
             other.range!.end >= control.range!.end &&
             other.nestingDepth < control.nestingDepth
         )
     )
-    .sort((a, b) => b.range!.start - a.range!.start);
+    .sort((a, b) => b.control.range!.start - a.control.range!.start);
   if (outermost.length === 0) return null;
   const paragraphId = from.paragraphId;
   const ops: TreeDocOp[] = [];
   let end = to.offset;
-  for (const control of outermost) {
-    if (control.range!.end < end) {
-      ops.push({ op: 'deleteText', paragraphId, start: control.range!.end, end });
-    }
-    ops.push({ op: 'removeContentControl', controlId: control.id, keepContent: false });
-    end = control.range!.start;
+  for (const { control, action } of outermost) {
+    const { start: controlStart, end: controlEnd } = control.range!;
+    if (controlEnd < end) ops.push({ op: 'deleteText', paragraphId, start: controlEnd, end });
+    ops.push(
+      action === 'remove'
+        ? { op: 'removeContentControl', controlId: control.id, keepContent: false }
+        : { op: 'deleteText', paragraphId, start: controlStart, end: controlEnd }
+    );
+    end = controlStart;
   }
   if (from.offset < end) ops.push({ op: 'deleteText', paragraphId, start: from.offset, end });
   return ops;

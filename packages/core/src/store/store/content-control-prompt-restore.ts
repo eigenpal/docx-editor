@@ -31,15 +31,10 @@ import {
 import { paragraphLength } from './tree-op-segments.ts';
 import type { TreeOpEffect, TreeOpResult } from './tree-op-types.ts';
 
-/**
- * The kinds whose empty content shows a prompt. A checkbox or a picture has none. A control
- * with no type element is rich text (`w:richText`, CT_Empty, ECMA-376 §17.5.2.26), so it shows
- * a prompt too: without one, an emptied control drew nothing and the reader could not reach it.
- */
+/** The kinds whose empty content shows a prompt. A checkbox or a picture has none. */
 const PROMPT_KINDS: ReadonlySet<ContentControlKind> = new Set<ContentControlKind>([
   'plainText',
   'richText',
-  'untyped',
   'date',
   'dropDownList',
   'comboBox',
@@ -75,11 +70,16 @@ export function restoreEmptiedPlaceholder(
   // A decision's placeholder replaces a prompt the decision emptied.
   const decision = prompt !== undefined;
   if (summary.showingPlaceholder && !decision) return result;
-  if (!PROMPT_KINDS.has(summary.type)) return result;
+  const inline = isInlineControl(result.part, control.id);
+  // A control with no type element is rich text (`w:richText`, CT_Empty, ECMA-376 §17.5.2.26).
+  // An emptied inline one shows the rich text prompt: it has no box of its own, so without a
+  // prompt it drew nothing and the reader could not reach it. An emptied block one keeps its
+  // empty paragraph, which the reader can reach, and a decision's placeholder stands in either.
+  const untypedPrompt = summary.type === 'untyped' && (inline || decision);
+  if (!PROMPT_KINDS.has(summary.type) && !untypedPrompt) return result;
   const content = contentControlContentOf(control);
   if (!content || holdsContent(content, 0)) return result;
   const nextId = createNodeIdAllocator(result.part);
-  const inline = isInlineControl(result.part, control.id);
   const authored =
     summary.placeholderDocPart === undefined
       ? undefined

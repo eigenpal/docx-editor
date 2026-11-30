@@ -183,6 +183,22 @@ describe('a range that holds exactly the control content', () => {
   });
 });
 
+describe('a block control with no type element', () => {
+  test('emptied by a deletion, it keeps its empty paragraph and shows no prompt', () => {
+    const m = mount(
+      `<w:p>${run('First.')}</w:p>` +
+        '<w:sdt><w:sdtPr><w:tag w:val="block"/></w:sdtPr>' +
+        `<w:sdtContent><w:p>${run('Block')}</w:p></w:sdtContent></w:sdt>` +
+        `<w:p>${run('Last.')}</w:p>`
+    );
+    m.select([m.middle, 0], [m.middle, 'Block'.length]);
+    m.surface.deleteBackward();
+    expect(m.xmlNow()).toContain('<w:tag w:val="block"/>');
+    expect(m.xmlNow()).not.toContain('<w:showingPlcHdr/>');
+    expect(m.surface.session.bodyText()).toBe('First.\n\nLast.');
+  });
+});
+
 describe('suggesting', () => {
   /** A `w:sdt` inside a `w:del`, with no `w:del` closed between them. */
   const STRUCK_WHOLE = /<w:del [^>]*>(?:(?!<\/w:del>).)*<w:sdt>/;
