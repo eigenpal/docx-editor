@@ -139,4 +139,19 @@ describe('controls with no content of their own to empty', () => {
     deleteSpan(host, 2, 4);
     expect(savedMainXml(host)).toContain('<w:tag w:val="demo"/>');
   });
+  const outer = (inner: string) =>
+    '<w:sdt><w:sdtPr><w:tag w:val="outer"/><w:lock w:val="sdtLocked"/></w:sdtPr>' +
+    `<w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
+
+  for (const [name, inner, end] of [
+    ['a checkbox control', `${run('x')}${checkbox}`, 4],
+    ['a control that shows its prompt', `${run('x')}${shown}`, 5],
+  ] as const) {
+    test(`exactly the content of an sdtLocked control that holds ${name} shows its prompt`, () => {
+      const host = open(docx(`<w:p>${run('ab')}${outer(inner)}${run('ef')}</w:p>`));
+      expect(deleteSpan(host, 2, end).ok).toBe(true);
+      expect(bodyText(host)).toBe(`ab${BLANK}ef`);
+      expect(savedMainXml(host)).toContain('<w:showingPlcHdr/>');
+    });
+  }
 });

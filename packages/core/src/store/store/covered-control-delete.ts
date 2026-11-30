@@ -11,6 +11,9 @@
 // A checkbox or a picture control goes whole whenever the deletion holds all of it: its glyph or
 // its picture is the whole control, and it has no prompt to show.
 //
+// A control inside a control that the deletion holds whole gets no op of its own: the outer
+// control's action takes it too.
+//
 // A control that already shows its prompt follows the prompt rule: the editor applies it before
 // this plan (`surface-prompt-deletion.ts`), so it passes `prompts: 'skip'`; the automation API
 // passes `prompts: 'remove'`, and the prompt goes with the control when the deletion holds all of
@@ -73,10 +76,17 @@ export function coveredControlDeleteOps(
   const entries = contentControlsIn(paragraph);
   if (entries.length === 0) return null;
   const offsets = paragraphOffsetIndex(paragraph);
+  const held = (span: { start: number; end: number } | null | undefined) =>
+    !!span && span.start < span.end && start <= span.start && span.end <= end;
+  const heldControls = new Set(
+    entries.filter((entry) => held(offsets.spanOf(entry.node))).map((entry) => entry.node)
+  );
   const chosen: Chosen[] = [];
   for (const entry of entries) {
     const span = offsets.spanOf(entry.node);
-    if (!span || span.start >= span.end || span.start < start || span.end > end) continue;
+    if (!span || !held(span)) continue;
+    // A control inside a held control goes with it: the outer control's own action decides.
+    if (entry.ancestors.some((ancestor) => heldControls.has(ancestor))) continue;
     const lock = resolveContentControlLock(
       enclosingContentControls(part, entry.node.id).map(
         (control) => contentControlPropertiesOf(control).lock
@@ -95,13 +105,7 @@ export function coveredControlDeleteOps(
     else action = null; // Exactly the content: the text deletion empties it, and it shows its prompt.
     if (action) chosen.push({ entry, span, action });
   }
-  // Only the outermost: a control inside one that goes, or that is emptied, goes with it.
-  const outermost = chosen
-    .filter(
-      (item) =>
-        !chosen.some((other) => other !== item && item.entry.ancestors.includes(other.entry.node))
-    )
-    .sort((a, b) => b.span.start - a.span.start);
+  const outermost = chosen.sort((a, b) => b.span.start - a.span.start);
   if (outermost.length === 0) return null;
   const ops: TreeDocOp[] = [];
   let at = end;
