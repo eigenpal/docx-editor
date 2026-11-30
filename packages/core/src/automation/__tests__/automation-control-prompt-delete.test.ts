@@ -164,6 +164,8 @@ describe('controls with no content of their own to empty', () => {
 
   for (const [name, inner, end] of [
     ['a checkbox control', `${run('x')}${checkbox}`, 4],
+    ['a checkbox control first', `${checkbox}${run('x')}`, 4],
+    ['only a checkbox control', checkbox, 3],
     ['a control that shows its prompt', `${run('x')}${shown}`, 5],
   ] as const) {
     test(`exactly the content of an sdtLocked control that holds ${name} shows its prompt`, () => {
@@ -171,6 +173,36 @@ describe('controls with no content of their own to empty', () => {
       expect(deleteSpan(host, 2, end).ok).toBe(true);
       expect(bodyText(host)).toBe(`ab${BLANK}ef`);
       expect(savedMainXml(host)).toContain('<w:showingPlcHdr/>');
+      expect(savedMainXml(host)).not.toContain('w14:checkbox');
     });
   }
+
+  const plain = (inner: string) =>
+    `<w:sdt><w:sdtPr><w:tag w:val="outer"/></w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
+
+  for (const [order, inner] of [
+    ['before', `${checkbox}${run('x')}`],
+    ['after', `${run('x')}${checkbox}`],
+  ] as const) {
+    test(`exactly the content of a control with a checkbox ${order} its text shows its prompt`, () => {
+      const host = open(docx(`<w:p>${run('ab')}${plain(inner)}${run('ef')}</w:p>`));
+      expect(deleteSpan(host, 2, 4).ok).toBe(true);
+      expect(bodyText(host)).toBe(`ab${BLANK}ef`);
+      const xml = savedMainXml(host);
+      expect(xml).toContain('<w:tag w:val="outer"/>');
+      expect(xml).toContain('<w:showingPlcHdr/>');
+      expect(xml).not.toContain('w14:checkbox');
+    });
+  }
+
+  test('exactly the content of a nested text control keeps it with its prompt', () => {
+    const inner = `<w:sdt><w:sdtPr><w:tag w:val="inner"/></w:sdtPr><w:sdtContent>${run('y')}</w:sdtContent></w:sdt>`;
+    const host = open(
+      docx(`<w:p>${run('ab')}${plain(`${run('x')}${inner}${run('z')}`)}${run('ef')}</w:p>`)
+    );
+    expect(deleteSpan(host, 3, 4).ok).toBe(true);
+    const xml = savedMainXml(host);
+    expect(xml).toContain('<w:tag w:val="inner"/>');
+    expect(bodyText(host)).toBe(`abx${BLANK}zef`);
+  });
 });

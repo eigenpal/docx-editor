@@ -3,7 +3,10 @@
 // A checkbox shows one of its two state glyphs and nothing else. Text written over that glyph
 // is a request to change the state, so a state glyph plans the same op as setting the
 // control's value: the glyph and `w14:checked` change together, inside the control. Any other
-// text is refused. The ordinary text path would strike the glyph and land the new text beside
+// text is refused. An empty replacement of an inline checkbox's glyph is a deletion, not a
+// state: it takes the ordinary deletion path (`covered-control-delete.ts`), which removes the
+// control, as Backspace beside the control and a selection over its glyph do in the editor. A
+// block checkbox refuses it: removing the control would take its paragraph too. The ordinary text path would strike the glyph and land the new text beside
 // the control, because typing never enters a checkbox, and that left the control empty.
 
 import { contentControlsIn } from '../store/package/content-control-nodes.ts';
@@ -28,8 +31,10 @@ export function planCheckboxGlyphReplacement(
   text: string,
   answer: () => AutomationValue
 ): PlannedOperation | null {
-  const control = checkboxDisplayedBy(reads, range);
-  if (!control) return null;
+  const displayed = checkboxDisplayedBy(reads, range);
+  if (!displayed) return null;
+  const { control, inline } = displayed;
+  if (text.length === 0 && inline) return null;
   const payload = checkboxPayloadOf(control)!;
   const checked =
     text === decodeCheckboxGlyph(payload.checkedGlyph)
@@ -59,7 +64,10 @@ export function planCheckboxGlyphReplacement(
  * The checkbox whose whole display the range covers: an inline one whose content is exactly the
  * range, or a block one that holds only the range's paragraph, all of it.
  */
-function checkboxDisplayedBy(reads: AutomationStoryReads, range: ResolvedRange): OoxmlNode | null {
+function checkboxDisplayedBy(
+  reads: AutomationStoryReads,
+  range: ResolvedRange
+): { readonly control: OoxmlNode; readonly inline: boolean } | null {
   const { start, end } = range;
   if (start.paragraphId !== end.paragraphId || end.offset <= start.offset) return null;
   const paragraph = reads.node(start.paragraphId);
@@ -68,7 +76,7 @@ function checkboxDisplayedBy(reads: AutomationStoryReads, range: ResolvedRange):
   for (const { node } of contentControlsIn(paragraph)) {
     const span = offsets.spanOf(node);
     if (span?.start === start.offset && span.end === end.offset && checkboxPayloadOf(node)) {
-      return node;
+      return { control: node, inline: true };
     }
   }
   if (start.offset !== 0 || end.offset !== (reads.rawText(start.paragraphId) ?? '').length) {
@@ -76,7 +84,8 @@ function checkboxDisplayedBy(reads: AutomationStoryReads, range: ResolvedRange):
   }
   for (const { node } of contentControlsIn(reads.root)) {
     const held = paragraphsHeldBy(node);
-    if (held.length === 1 && held[0] === start.paragraphId && checkboxPayloadOf(node)) return node;
+    if (held.length === 1 && held[0] === start.paragraphId && checkboxPayloadOf(node))
+      return { control: node, inline: false };
   }
   return null;
 }

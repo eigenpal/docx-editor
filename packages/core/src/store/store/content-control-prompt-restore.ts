@@ -22,7 +22,12 @@ import {
 import { MAX_INLINE_CONTAINER_DEPTH } from '../package/ooxml-shared.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { isInlineControl, isWml } from './content-control-checkbox.ts';
-import { contentWithText, editedProperties, promptFor } from './tree-op-content-controls.ts';
+import {
+  contentWithText,
+  editedProperties,
+  enclosingContentControls,
+  promptFor,
+} from './tree-op-content-controls.ts';
 import {
   contentControlContentOf,
   findContentControl,
@@ -104,6 +109,28 @@ export function restoreEmptiedPlaceholder(
   } as OoxmlNode;
   const written = replaceNode(result.part, control.id, rebuilt, options);
   return written.ok ? { ...result, part: written.part } : result;
+}
+
+/**
+ * The control whose prompt an edit inside `controlId` restores. A checkbox or a picture control
+ * has no prompt (`w14:checkbox`; `w:picture`, CT_Empty, ECMA-376 §17.5.2.24). When an edit
+ * empties one inside another control that the edit emptied too, the enclosing control shows its
+ * prompt, and the empty checkbox or picture control goes with the content it replaces. So the
+ * result does not depend on where in the enclosing control such a control sits.
+ */
+export function promptRestoreTarget(part: OoxmlPart, controlId: string): string {
+  const chain = enclosingContentControls(part, controlId);
+  let index = chain.length - 1;
+  while (index > 0) {
+    const inner = chain[index]!;
+    const type = contentControlPropertiesOf(inner).type;
+    if (type !== 'checkbox' && type !== 'picture') break;
+    const content = contentControlContentOf(inner);
+    const outer = contentControlContentOf(chain[index - 1]!);
+    if (!content || holdsContent(content, 0) || !outer || holdsContent(outer, 0)) break;
+    index -= 1;
+  }
+  return chain[index]?.id ?? controlId;
 }
 
 /** A control the walk met, and whether it sits in run content. */

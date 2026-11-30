@@ -64,8 +64,8 @@ const chip = () =>
   '<w:sdtContent><w:r><w:t>IGLOO</w:t></w:r></w:sdtContent></w:sdt>' +
   '<w:r><w:t xml:space="preserve"> tail</w:t></w:r></w:p><w:p><w:r><w:t>other</w:t></w:r></w:p>';
 
-async function peers() {
-  const pair = await harness.pair(zipDocument(chip()));
+async function peers(body = chip()) {
+  const pair = await harness.pair(zipDocument(body));
   const [alice, bob] = [pair.alice, pair.bob].map((peer) => {
     peer.detach();
     return mount({
@@ -199,4 +199,54 @@ test('a range inside one boundary empties the control on both peers, and undo re
   expect(chipText(bob)).toBe('IGLOO');
   expect(bob.surface!.session.bodyText()).toBe('head IGLOO tail\nother!');
   await reopenMatches(bob);
+});
+
+/** "head " [5,7) outer control [checkbox, "x"] " tail", then a second paragraph. */
+const checkboxFirst = () =>
+  '<w:p><w:r><w:t xml:space="preserve">head </w:t></w:r>' +
+  '<w:sdt><w:sdtPr><w:tag w:val="outer"/></w:sdtPr><w:sdtContent>' +
+  '<w:sdt><w:sdtPr><w14:checkbox xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml">' +
+  '<w14:checked w14:val="0"/><w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/>' +
+  '</w14:checkbox></w:sdtPr><w:sdtContent><w:r><w:t>\u2610</w:t></w:r></w:sdtContent></w:sdt>' +
+  '<w:r><w:t>x</w:t></w:r></w:sdtContent></w:sdt>' +
+  '<w:r><w:t xml:space="preserve"> tail</w:t></w:r></w:p><w:p><w:r><w:t>other</w:t></w:r></w:p>';
+
+const controlCount = (editor: Editor) =>
+  contentControlsIn(mainPart(editor.surface!.session.currentPackage()).root).length;
+
+test('exactly the content of a control with a checkbox first shows its prompt on both peers', async () => {
+  const { pair, alice, bob, flush, converge } = await peers(checkboxFirst());
+  pair.pause();
+  select(alice, 5, 7);
+  alice.surface!.deleteBackward();
+  caret(bob, 5, 1);
+  bob.surface!.type('!');
+  flush();
+  pair.resume();
+  converge();
+  expect(controlCount(bob)).toBe(1);
+  expect(showsPrompt(bob)).toBe(true);
+  expect(bob.surface!.session.bodyText()).toBe(`head ${PROMPT} tail\nother!`);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(controlCount(bob)).toBe(2);
+  expect(bob.surface!.session.bodyText()).toBe('head \u2610x tail\nother!');
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  expect(controlCount(bob)).toBe(1);
+  await reopenMatches(bob);
+});
+
+test('the checkbox-first deletion converges while the other peer deletes inside the control', async () => {
+  const { pair, alice, bob, flush, converge } = await peers(checkboxFirst());
+  pair.pause();
+  select(alice, 5, 7);
+  alice.surface!.deleteBackward();
+  select(bob, 6, 7);
+  bob.surface!.deleteBackward();
+  flush();
+  pair.resume();
+  converge();
+  expect(alice.surface!.session.bodyText()).toBe(bob.surface!.session.bodyText());
+  await reopenMatches(alice);
 });

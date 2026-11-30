@@ -1,7 +1,12 @@
 // A legacy drawing on the line that cannot paint keeps its box as a labelled placeholder, so
 // the text after it stays where the reference puts it.
+//
+// The text art renderers are process-wide (`drawing-renderers.ts`), and a renderer that an
+// earlier test file installed in the same process paints the drawing. These tests read the
+// engine without one, so they clear both and put back what was there.
 
-import { expect, test } from 'bun:test';
+import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { drawingRenderers, installDrawingRenderers } from '../package/drawing-renderers.ts';
 import { projectDrawingsInPart } from '../package/drawing-projection.ts';
 import { readOoxmlPart } from '../package/ooxml-tree.ts';
 import { isLegacyPlaceholder } from './legacy-vml-refusal.ts';
@@ -13,6 +18,10 @@ const NS =
 const WARPED =
   '<v:shape type="#_x0000_t138" style="width:385.5pt;height:54.75pt" fillcolor="#ffc">' +
   '<o:extrusion v:ext="view" on="t"/><v:textpath style="font-family:Arial" string="Title"/></v:shape>';
+
+const { legacyTextArt, textArtLayout } = drawingRenderers();
+beforeAll(() => installDrawingRenderers({ legacyTextArt: undefined, textArtLayout: undefined }));
+afterAll(() => installDrawingRenderers({ legacyTextArt, textArtLayout }));
 
 function project(run: string) {
   const read = readOoxmlPart(

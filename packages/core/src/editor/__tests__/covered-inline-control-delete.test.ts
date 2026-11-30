@@ -13,6 +13,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, describe, expect, test } from 'bun:test';
 import { zipSync, strToU8 } from 'fflate';
 import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
+import { EDITOR_ANNOUNCER_CLASS } from '../editor-announcer.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -78,7 +79,9 @@ function mount(xml: string, extra: { editingMode?: 'suggest'; author?: string } 
   const xmlNow = () => serializeOoxmlPart(surface.session.part());
   const controls = () => surface.layout().contentControls ?? [];
   const pages = container.querySelector<HTMLElement>('.docx-pages')!;
-  return { surface, pages, first, middle, last, select, xmlNow, controls };
+  const announced = () =>
+    container.querySelector(`.${EDITOR_ANNOUNCER_CLASS}`)?.textContent ?? null;
+  return { surface, pages, first, middle, last, select, xmlNow, controls, announced };
 }
 
 describe('a range that covers a whole unlocked inline control', () => {
@@ -138,6 +141,42 @@ describe('a range that covers a whole unlocked inline control', () => {
     expect(m.surface.session.bodyText()).toBe('First.\naef\nLast.');
     expect(m.xmlNow()).not.toContain('<w:sdt>');
   });
+
+  const checkbox =
+    '<w:sdt><w:sdtPr><w14:checkbox><w14:checked w14:val="0"/>' +
+    '<w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/></w14:checkbox></w:sdtPr>' +
+    `<w:sdtContent>${run('\u2610')}</w:sdtContent></w:sdt>`;
+
+  test('a range of exactly a checkbox glyph removes the control', () => {
+    const m = mount(
+      `<w:p>${run('First.')}</w:p><w:p>${run('ab')}${checkbox}${run('ef')}</w:p><w:p>${run('Last.')}</w:p>`
+    );
+    m.select([m.middle, 2], [m.middle, 3]);
+    m.surface.deleteBackward();
+    expect(m.surface.session.bodyText()).toBe('First.\nabef\nLast.');
+    expect(m.xmlNow()).not.toContain('<w:sdt>');
+  });
+
+  for (const [order, inner] of [
+    ['before', `${checkbox}${run('x')}`],
+    ['after', `${run('x')}${checkbox}`],
+  ] as const) {
+    test(`exactly the content of a control with a checkbox ${order} its text shows its prompt`, () => {
+      const m = mount(
+        `<w:p>${run('First.')}</w:p>` +
+          `<w:p>${run('ab')}<w:sdt><w:sdtPr><w:tag w:val="outer"/></w:sdtPr>` +
+          `<w:sdtContent>${inner}</w:sdtContent></w:sdt>${run('ef')}</w:p>` +
+          `<w:p>${run('Last.')}</w:p>`
+      );
+      m.select([m.middle, 2], [m.middle, 4]);
+      m.surface.deleteBackward();
+      expect(m.surface.session.bodyText()).toBe(`First.\nab${BLANK}ef\nLast.`);
+      const xml = m.xmlNow();
+      expect(xml).toContain('<w:tag w:val="outer"/>');
+      expect(xml).toContain('<w:showingPlcHdr/>');
+      expect(xml).not.toContain('w14:checkbox');
+    });
+  }
 
   test('a range over the content of two adjacent controls keeps both with their prompts', () => {
     const two =
@@ -319,5 +358,45 @@ describe('suggesting', () => {
     const xml = m.xmlNow();
     expect(xml).toContain('<w:sdtContent><w:del ');
     expect(xml).not.toMatch(STRUCK_WHOLE);
+  });
+});
+
+describe('a deletion that a lock refuses', () => {
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const press = (pages: HTMLElement, key: string) =>
+    pages.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
+  test('Backspace over an sdtLocked control says that the content is locked', async () => {
+    const m = mount(body('<w:lock w:val="sdtLocked"/>'));
+    m.select([m.middle, START - 1], [m.middle, END + 1]);
+    press(m.pages, 'Backspace');
+    await wait(100);
+    expect(m.announced()).toBe('This content is locked');
+  });
+
+  test('Delete in an sdtContentLocked control says that the content is locked', async () => {
+    const m = mount(body('<w:lock w:val="sdtContentLocked"/>'));
+    m.select([m.middle, START + 1], [m.middle, START + 2]);
+    press(m.pages, 'Delete');
+    await wait(100);
+    expect(m.announced()).toBe('This content is locked');
+  });
+
+  test('a deletion that succeeds says nothing', async () => {
+    const m = mount(body());
+    m.select([m.middle, START + 1], [m.middle, START + 2]);
+    press(m.pages, 'Backspace');
+    await wait(100);
+    expect(m.announced()).toBeNull();
+  });
+
+  test('a later deletion does not repeat an earlier refusal', async () => {
+    const m = mount(body('<w:lock w:val="sdtLocked"/>'));
+    m.select([m.middle, START - 1], [m.middle, END + 1]);
+    m.surface.deleteBackward();
+    m.select([m.first, 1], [m.first, 2]);
+    press(m.pages, 'Backspace');
+    await wait(100);
+    expect(m.announced()).toBeNull();
   });
 });

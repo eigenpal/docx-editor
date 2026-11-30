@@ -2,7 +2,8 @@
 //
 // A span that covers exactly the control's display changes the control in place. One of its two
 // state glyphs ticks or clears the box, flag included, and keeps the glyph run's properties.
-// Other text is refused, because a checkbox shows only its state glyphs.
+// Other text is refused, because a checkbox shows only its state glyphs. An empty replacement
+// deletes the glyph, and with it the control, as Backspace beside it does in the editor.
 
 import { describe, expect, test } from 'bun:test';
 import { docx, open, paragraphsOf, refusal, roots, savedMainXml } from './support/protocol.ts';
@@ -67,9 +68,28 @@ describe('replaceSpan over a checkbox glyph', () => {
   test('other text over the glyph is refused and the control keeps its glyph', () => {
     const { host, paragraph } = withCheckbox();
     expect(refusal(replace(host, paragraph, 1, 'X'))).toBe('unsupported-capability');
-    expect(refusal(replace(host, paragraph, 1, ''))).toBe('unsupported-capability');
     expect(controlXml(host)).toContain('☐');
     expect(savedMainXml(host)).not.toContain('>X<');
+  });
+
+  test('an empty replacement of the glyph removes the control', () => {
+    const { host, paragraph } = withCheckbox();
+    expect(replace(host, paragraph, 1, '').results[0]!.status).toBe('ok');
+    const xml = savedMainXml(host);
+    expect(xml).not.toContain('<w:sdt>');
+    expect(xml).not.toContain('☐');
+    expect(xml).toContain(' Option A');
+  });
+
+  test('an empty replacement of the glyph of an sdtLocked checkbox refuses', () => {
+    const host = open(
+      docx(
+        `<w:p>${checkbox(false).replace('<w:id w:val="1"/>', '<w:id w:val="1"/><w:lock w:val="sdtLocked"/>')}</w:p>`
+      )
+    );
+    const paragraph = paragraphsOf(host, roots(host).body)[0]!;
+    expect(replace(host, paragraph, 1, '').ok).toBe(false);
+    expect(controlXml(host)).toContain('☐');
   });
 
   test('text inserted before the checkbox still lands beside it', () => {
