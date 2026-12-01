@@ -17,6 +17,7 @@ import { behindDrawingAt, repeatedPressOnObject, surfacePointAt } from './surfac
 // clamp comes from `semantic-hit-test.ts`.
 
 import { createNotePressTracker } from './surface-pointer-note-press.ts';
+import { bindNoteClicks } from './surface-pointer-note-clicks.ts';
 import { cellSelectionBetween, type CellSelection } from '../layout/semantic-cell-selection.ts';
 import { pressTakenByTextbox } from './surface-drawing-gestures.ts';
 import { MULTI_CLICK_MS, MULTI_CLICK_SLOP_PX } from './surface-multi-click.ts';
@@ -1072,6 +1073,8 @@ export function createPointerController(
   };
 
   if (options.mode !== 'native') pagesLayer.addEventListener('pointerdown', onPointerDown);
+  // Taps, clicks from assistive technology, and slow double clicks on a note number.
+  const unbindNoteClicks = bindNoteClicks(pagesLayer, host);
   // Anything that can move the layer under a live pointer invalidates the cached origin: the
   // scroller this surface sits in, an ancestor or the window can scroll, and a resize
   // re-centres the page stack. Capture phase on the window, because a scroll on an inner
@@ -1089,6 +1092,7 @@ export function createPointerController(
     destroy() {
       endGesture();
       pagesLayer.removeEventListener('pointerdown', onPointerDown);
+      unbindNoteClicks();
       for (const remove of unlisten) remove();
     },
   };

@@ -2119,9 +2119,6 @@ export function createImageOverlayScrollPort(scroller: HTMLElement, paintScale: 
 // @public (undocumented)
 export function createLayoutShaping(configuration: FontConfiguration, instrumentation?: LayoutShapingInstrumentation, execution?: FontShapingOptions): Promise<LayoutShapingOptions>;
 
-// @internal
-export function createNoteClickTracker(options: NoteClickTrackerOptions): NoteClickTracker;
-
 // @public
 export function cropPercentFromCropPermille(crop: ImageCropPermille): ImageCropPercent;
 
@@ -3414,28 +3411,7 @@ export function nextChartCategoryLabel(data: Pick<ChartData, 'kind' | 'categorie
 export const NO_MIXED_FIELDS: ParagraphDialogMixed;
 
 // @internal
-export interface NoteClickTracker {
-    clickNavigation(event: MouseEvent): NoteNavigation | null;
-    doubleClickNavigation(event: MouseEvent): NoteNavigation | null;
-    pointerDown(event: PointerEvent): void;
-}
-
-// @internal
-export interface NoteClickTrackerOptions {
-    readonly activeScope: () => ViewScope;
-    readonly editingMode: () => DocumentEditingMode | undefined;
-}
-
-// @internal
 export function noteMenuScopeOf(target: EventTarget | null, activeScope: ViewScope | null): string | null;
-
-// @internal
-export type NoteNavigation = {
-    readonly kind: 'enter';
-    readonly scopeId: string;
-} | {
-    readonly kind: 'exit';
-};
 
 // @internal
 export function noteOpenHintShown(editingMode: DocumentEditingMode | undefined, activeScope: EditorScope | null, scopeId: string): boolean;

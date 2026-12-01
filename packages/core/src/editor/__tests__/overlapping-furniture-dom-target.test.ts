@@ -365,7 +365,8 @@ function pointerInit(point: Point) {
 function press(target: HTMLElement, point: Point): void {
   target.dispatchEvent(new PointerEvent('pointerdown', pointerInit(point)));
   document.dispatchEvent(new PointerEvent('pointerup', pointerInit(point)));
-  target.dispatchEvent(new MouseEvent('click', pointerInit(point)));
+  // A click after a press counts it (`detail` 1); a click with `detail` 0 has no press behind it.
+  target.dispatchEvent(new MouseEvent('click', { ...pointerInit(point), detail: 1 }));
 }
 
 /** Two presses at one point: a note reference or note mark navigates only on a double click. */

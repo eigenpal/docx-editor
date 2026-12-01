@@ -3,7 +3,7 @@
 import './dom-setup.ts';
 import { editorInstanceScope } from '@docx-editor.dev/core/editor';
 
-import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { createApp, createSSRApp, h, nextTick, ref } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import type { Editor } from '@docx-editor.dev/core/contracts/editor';
@@ -307,33 +307,6 @@ describe('useDocxSource stale clearing', () => {
   });
 });
 
-const pagesOf = (element: HTMLElement): HTMLElement =>
-  element.closest<HTMLElement>('.docx-pages') ?? element;
-
-/** A mouse double click as the browser sends it, with `gapMs` between the two presses. */
-function mouseDoubleClick(targets: readonly [HTMLElement, HTMLElement], gapMs: number): void {
-  const realNow = Date.now;
-  let now = realNow();
-  Date.now = () => now;
-  try {
-    for (const [index, target] of targets.entries()) {
-      if (index > 0) now += gapMs;
-      const pointer = { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' };
-      target.dispatchEvent(new PointerEvent('pointerdown', pointer));
-      target.dispatchEvent(new PointerEvent('pointerup', pointer));
-      // The engine captures the pointer on a press, so the clicks go to the pages layer.
-      pagesOf(target).dispatchEvent(
-        new MouseEvent('click', { bubbles: true, cancelable: true, detail: index + 1 })
-      );
-    }
-    pagesOf(targets[1]).dispatchEvent(
-      new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 })
-    );
-  } finally {
-    Date.now = realNow;
-  }
-}
-
 describe('scoped notes DOM lookup', () => {
   test('the note preview tells how to open the note', async () => {
     const container = document.createElement('div');
@@ -391,48 +364,6 @@ describe('scoped notes DOM lookup', () => {
     expect(editorInstanceScope(firstChrome)).toBe(container.querySelector('.editor-one'));
     expect(editorInstanceScope(secondChrome)).toBe(container.querySelector('.editor-two'));
     expect(editors).toHaveLength(2);
-    const scopeSpies = editors.map((editor) => spyOn(editor, 'setActiveScope'));
-    const firstReference = document.createElement('button');
-    firstReference.dataset.docxNoteRef = '';
-    firstReference.dataset.docxNoteScope = 'footnote:1';
-    pagesRoots[0]?.appendChild(firstReference);
-    // One click places the caret; only a double click opens the note.
-    firstReference.dispatchEvent(
-      new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
-    );
-    expect(
-      scopeSpies.flatMap((spy) => spy.mock.calls.filter(([scope]) => scope.kind === 'note'))
-    ).toEqual([]);
-    firstReference.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
-    const noteCalls = scopeSpies.flatMap((spy) =>
-      spy.mock.calls.filter(([scope]) => scope.kind === 'note')
-    );
-    expect(noteCalls).toEqual([[{ kind: 'note', id: 'footnote:1' }]]);
-    // A click with no press behind it, as assistive technology sends, navigates at once.
-    firstReference.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    expect(
-      scopeSpies.flatMap((spy) => spy.mock.calls.filter(([scope]) => scope.kind === 'note'))
-    ).toHaveLength(2);
-    // A tap: the engine leaves touch presses to the browser, so the click navigates.
-    firstReference.dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })
-    );
-    firstReference.dispatchEvent(
-      new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
-    );
-    expect(
-      scopeSpies.flatMap((spy) => spy.mock.calls.filter(([scope]) => scope.kind === 'note'))
-    ).toHaveLength(3);
-    const noteCallCount = () =>
-      scopeSpies.flatMap((spy) => spy.mock.calls.filter(([scope]) => scope.kind === 'note')).length;
-    // A slower mouse double click, past the engine's window, still opens the note: `dblclick`
-    // follows the system double-click speed.
-    mouseDoubleClick([firstReference, firstReference], 800);
-    expect(noteCallCount()).toBe(4);
-    // A double click whose first click was beside the number does not navigate.
-    mouseDoubleClick([pagesRoots[0] as HTMLElement, firstReference], 800);
-    expect(noteCallCount()).toBe(4);
-    for (const spy of scopeSpies) spy.mockRestore();
     app.unmount();
     container.remove();
   });

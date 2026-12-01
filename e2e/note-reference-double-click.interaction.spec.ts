@@ -1,13 +1,13 @@
 // A double click on a note reference opens the note, and a double click on the number at the
 // start of the note returns to the body. One click places the caret beside the reference, a
 // triple click does not leave the note again, and a double click slower than the engine's own
-// window still opens the note, because the adapter chrome reads the browser's `dblclick`.
+// window still opens the note, because the engine surface also reads the browser's `dblclick`.
 // Viewing mode opens no note, and a double click on the open note's own reference does nothing.
 
 import { expect, test, type Page } from '@playwright/test';
 import { PAINTED_PAGE } from './painted-page.ts';
 
-// The composed demo mounts the packaged note chrome: the hover preview and the slow double click.
+// The composed demo mounts the packaged note chrome, which shows the hover preview.
 const URL = 'http://localhost:5273/?fixture=comprehensive-word-element-test.docx';
 const FOOTNOTE_TEXT = 'Standard footnote';
 

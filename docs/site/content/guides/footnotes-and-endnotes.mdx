@@ -61,9 +61,9 @@ When a note is not open, a double click on its number at the foot of the page op
 
 Two clicks count as a double click when they come within the system double-click speed or 500 ms, whichever is longer. On a touch screen, one tap opens the note or returns to the body. A click from assistive technology does the same.
 
-The engine reads only the double click within 500 ms. Slower double clicks, taps, and clicks from assistive technology need the packaged note controls: `DocxEditor.NotesChrome` in React or `DocxEditorNotesChrome` in Vue. The `<DocxEditor>` component mounts them unless you set `chrome={false}`.
+The editor surface handles all of these gestures, so they work without the packaged note controls, with `chrome={false}`, and with custom chrome.
 
-When you hold the pointer over a reference number, a preview shows the note text. The preview adds the hint **Double-click to open** when a double click opens the note. It omits the hint in viewing mode and on the reference of the open note. A touch pointer shows no preview, because a tap opens the note at once.
+When you hold the pointer over a reference number, the packaged note controls show a preview of the note text. The preview adds the hint **Double-click to open** when a double click opens the note. It omits the hint in viewing mode and on the reference of the open note. A touch pointer shows no preview, because a tap opens the note at once.
 
 The reference number does not take keyboard focus. To open a note from code, call `editor.setActiveScope({ kind: 'note', id: 'footnote:1' })`. Press Escape to return from a note to the body.
 

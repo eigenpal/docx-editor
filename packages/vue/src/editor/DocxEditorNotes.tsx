@@ -5,8 +5,6 @@ import {
   listenForMenuDismiss,
   listenForOutsidePress,
   noteMenuScopeOf,
-  createNoteClickTracker,
-  type NoteNavigation,
   type HostWindow,
 } from '@docx-editor.dev/core/editor';
 import { usePopupConfig } from './popup-config';
@@ -464,33 +462,6 @@ export const DocxEditorNotesChrome = defineComponent({
         const root = eventRootForEditor();
         if (!root) return;
 
-        // A double click navigates between a note reference and its note. One mouse or pen click
-        // is an ordinary caret placement, so text typed next stays in the story that was clicked.
-        // The engine takes a fast double press; the tracker covers a slower system double click, a
-        // tap, and a click from assistive technology. The keyboard never clicks the painted number:
-        // it takes no focus. Hosts open a note with `setActiveScope`, and Escape leaves it.
-        // Viewing mode opens no note, as the engine refuses its own press there.
-        const noteClicks = createNoteClickTracker({
-          editingMode: () => editor.snapshot().editingMode,
-          activeScope: () => editor.getActiveScope(),
-        });
-        const onPointerDown = (event: Event) => noteClicks.pointerDown(event as PointerEvent);
-        const onClick = (event: Event) =>
-          navigate(event, noteClicks.clickNavigation(event as MouseEvent));
-        const onDoubleClick = (event: Event) =>
-          navigate(event, noteClicks.doubleClickNavigation(event as MouseEvent));
-        const navigate = (event: Event, navigation: NoteNavigation | null) => {
-          if (!navigation) return;
-          event.preventDefault();
-          clearPreview();
-          menu.value = null;
-          editor.setActiveScope(
-            navigation.kind === 'enter'
-              ? { kind: 'note', id: navigation.scopeId }
-              : { kind: 'body' }
-          );
-        };
-
         // Capture, so the claim lands before the document menu's own listener on the scroller.
         // A press in the note being edited is left to the document menu: one press, one menu.
         const onContextMenu = (event: Event) => {
@@ -531,16 +502,10 @@ export const DocxEditorNotesChrome = defineComponent({
           };
         };
 
-        root.addEventListener('pointerdown', onPointerDown, true);
-        root.addEventListener('click', onClick);
-        root.addEventListener('dblclick', onDoubleClick);
         root.addEventListener('contextmenu', onContextMenu, true);
         root.addEventListener('pointerover', onPointerOver);
         root.addEventListener('scroll', clearPreview, true);
         onCleanup(() => {
-          root.removeEventListener('pointerdown', onPointerDown, true);
-          root.removeEventListener('click', onClick);
-          root.removeEventListener('dblclick', onDoubleClick);
           root.removeEventListener('contextmenu', onContextMenu, true);
           root.removeEventListener('pointerover', onPointerOver);
           root.removeEventListener('scroll', clearPreview, true);
@@ -548,6 +513,14 @@ export const DocxEditorNotesChrome = defineComponent({
         });
       },
       { flush: 'post' }
+    );
+
+    // A note opened or closed, from any path: the preview of the reference is stale. The engine
+    // surface opens a note from its reference: a double click, a tap, or a click from assistive
+    // technology.
+    watch(
+      () => noteScope.value?.id ?? null,
+      () => clearPreview()
     );
 
     // Close the menu when the user moves on: a press outside, Escape, Tab, a scroll, or the
