@@ -2671,7 +2671,7 @@ export function MeasurementInput(input: MeasurementInputProps): ReactElement;
 
 // @public
 export interface MeasurementInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange'> {
-    readonly onClear?: () => void;
+    readonly onEmpty?: () => void;
     readonly onLengthChange: (twips: number) => void;
     readonly twips: number | null;
     readonly unit?: MeasurementUnit;

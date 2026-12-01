@@ -329,7 +329,7 @@ function ParagraphDialogRoot({
           resolve(mixedKey);
           set(twips);
         }}
-        onClear={() => restoreMixed(mixedKey)}
+        onEmpty={() => restoreMixed(mixedKey)}
         aria-label={t(`dialogs.paragraph.${labelKey}`)}
       />
       <span className="docx-dialog__unit">{unitLabel}</span>
@@ -677,7 +677,7 @@ function ParagraphDialogRoot({
                         unit={unit}
                         twips={newTabPosition}
                         onLengthChange={(twips) => setNewTabPosition(Math.max(0, twips))}
-                        onClear={() => setNewTabPosition(null)}
+                        onEmpty={() => setNewTabPosition(null)}
                         aria-label={t('dialogs.paragraph.tabPosition')}
                         data-docx-tab-entry=""
                       />

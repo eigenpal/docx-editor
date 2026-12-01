@@ -343,22 +343,39 @@ describe('the Vue MeasurementInput', () => {
     expect(field('Length').value).toBe('0.5');
   });
 
-  test('a cleared field emits clear and reports no length', async () => {
+  test('an empty field emits empty and reports no length', async () => {
     const lengths: number[] = [];
-    let clears = 0;
+    let empties = 0;
     mountInput(() => ({
       'aria-label': 'Length',
       twips: 720,
       unit: 'inch',
       onLengthChange: (next: number) => lengths.push(next),
-      onClear: () => (clears += 1),
+      onEmpty: () => (empties += 1),
     }));
     await nextTick();
     await setValue('Length', '1.', 'input');
-    expect(clears).toBe(0);
+    expect(empties).toBe(0);
     await setValue('Length', '', 'input');
-    expect(clears).toBe(1);
+    expect(empties).toBe(1);
     expect(lengths).toEqual([1440]);
+  });
+
+  test('twips null shows an empty field with no Vue warning', async () => {
+    const warnings: string[] = [];
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp({
+      render: () =>
+        h(MeasurementInput as Component, { 'aria-label': 'Length', twips: null, unit: 'cm' }),
+    });
+    app.config.warnHandler = (message) => warnings.push(message);
+    app.mount(container);
+    await nextTick();
+    expect(field('Length').value).toBe('');
+    expect(warnings).toEqual([]);
+    app.unmount();
+    container.remove();
   });
 
   test('a host that keeps twips shows the old length again', async () => {

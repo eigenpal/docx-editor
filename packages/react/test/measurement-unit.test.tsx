@@ -373,22 +373,22 @@ describe('MeasurementInput', () => {
     expect(field('Length').value).toBe('0.5');
   });
 
-  test('a cleared field calls onClear and reports no length', async () => {
+  test('an empty field calls onEmpty and reports no length', async () => {
     const lengths: number[] = [];
-    let clears = 0;
+    let empties = 0;
     render(
       <MeasurementInput
         aria-label="Length"
         twips={720}
         unit="inch"
         onLengthChange={(twips) => lengths.push(twips)}
-        onClear={() => (clears += 1)}
+        onEmpty={() => (empties += 1)}
       />
     );
     await change('Length', '1.');
-    expect(clears).toBe(0);
+    expect(empties).toBe(0);
     await change('Length', '');
-    expect(clears).toBe(1);
+    expect(empties).toBe(1);
     expect(lengths).toEqual([1440]);
   });
 

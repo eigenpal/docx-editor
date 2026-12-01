@@ -69,7 +69,7 @@ Interface language, regional formatting, paragraph direction, and shaping langua
 | --- | --- |
 | `LocaleProvider` `i18n` | Catalog for a composed editor or one region. `Root` has no `i18n` prop. |
 | Packaged `DocxEditor` `i18n` | Catalog for the packaged editor. |
-| `Root` `locale` | Regional date input and engine-generated labels. Default `en-US`. |
+| `Root` `locale` | Regional date input and engine-generated labels. `locale` has no default value. When it is unset, dates format as `en-US`, and the unit falls back to the catalog language. |
 | `Root` `measurementUnit` | Unit for lengths in dialogs and rulers. Default from `locale`, else the catalog language. |
 | `Root` `translate` | Drawing and form-control label resolver. |
 | `Root` `tableInteractionLabel` | Table insertion and select-handle labels. |
@@ -82,7 +82,7 @@ For catalog imports and the locale list, see [@docx-editor.dev/i18n](/docs/2.x/i
 
 Dialogs and rulers show lengths in inches or centimeters. Set `measurementUnit` to `'inch'` or `'cm'` on `DocxEditor` or `Root`. When you omit it, the editor uses the unit for `locale`. Without `locale`, it uses the `_lang` of the active catalog, so `i18n={de}` alone shows centimeters:
 
-- Inches for `en-US`, `en-LR`, `my-MM`, and a bare `en`, or when neither `locale` nor a catalog language is set.
+- Inches for `en-US`, `en-LR`, `my-MM`, a bare `en`, and a bare `my`, or when neither `locale` nor a catalog language is set.
 - Centimeters for all other locales, for example `en-GB` and `de-DE`.
 
 The unit applies to the Paragraph, Page Setup, and header and footer distance fields, and to rulers that have no `unit` prop. Page size options and tab stop positions use the number format of the same language, for example `1,27 cm` in German. The built-in fields are number inputs, so they take a number without a unit suffix. A field that you clear keeps its last length until you type a new one. The document and dialog draft values stay in twips, so the setting never changes saved files.

@@ -38,11 +38,12 @@ export interface MeasurementInputProps extends Omit<
    */
   readonly onLengthChange: (twips: number) => void;
   /**
-   * The field holds no number: the user cleared it, or the browser reports partial text such
-   * as `-` as empty. No length is reported, so `twips` keeps its value unless you change it
-   * here, for example to `null` to show an empty field again.
+   * The field value is empty. It fires for any empty value: a field that the user cleared, and
+   * partial text such as `-` that the browser reports as empty. No length is reported, so
+   * `twips` keeps its value unless you change it here, for example to `null` to show an empty
+   * field again.
    */
-  readonly onClear?: () => void;
+  readonly onEmpty?: () => void;
 }
 
 /** Typed text, the length in twips that it gave the field, and the length before the edit. */
@@ -55,8 +56,8 @@ interface Draft {
 /**
  * A number input that shows a twips length in the measurement unit and reports typed lengths
  * in twips. Use it in custom dialog layouts. A field that is cleared, or holds partial text
- * such as `-`, keeps the typed text and reports no length, so the length stays. A cleared
- * field calls `onClear`. A value that the rounded display does not change (708 twips
+ * such as `-`, keeps the typed text and reports no length, so the length stays. A field with
+ * an empty value calls `onEmpty`. A value that the rounded display does not change (708 twips
  * shows 1.25 cm) reports the original twips. Update `twips` with each reported length, or
  * the field shows the old length again.
  *
@@ -78,7 +79,7 @@ export function MeasurementInput({
   twips,
   unit,
   onLengthChange,
-  onClear,
+  onEmpty,
   onBlur,
   ...rest
 }: MeasurementInputProps): ReactElement {
@@ -112,7 +113,7 @@ export function MeasurementInput({
             : typed;
         setDraft({ text, twips: length ?? twips, seed });
         if (length !== null) onLengthChange(length);
-        else if (text.trim() === '') onClear?.();
+        else if (text.trim() === '') onEmpty?.();
       }}
       onBlur={(event) => {
         setDraft(null);

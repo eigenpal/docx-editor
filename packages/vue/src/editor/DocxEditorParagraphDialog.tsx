@@ -372,7 +372,7 @@ const ParagraphDialogImpl = defineComponent({
               if (mixedKey) resolve(mixedKey);
               set(twips);
             }}
-            onClear={() => {
+            onEmpty={() => {
               // The By field shows only once a kind is chosen, which resolves `special`.
               if (mixedKey === 'indentLeft' || mixedKey === 'indentRight') restoreMixed(mixedKey);
               else if (labelKey === 'tabPosition') newTabPosition.value = null;

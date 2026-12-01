@@ -348,6 +348,47 @@ describe('the Vue Paragraph dialog Special indent', () => {
       app.unmount();
     }
   });
+
+  async function openSpecial(body: string) {
+    const mounted = mountDialog(body);
+    await flush();
+    mounted.open.value = true;
+    await flush();
+    const choose = async (kind: string) => {
+      const special = field(mounted.container, 'Special') as HTMLSelectElement;
+      special.value = kind;
+      special.dispatchEvent(new Event('change', { bubbles: true }));
+      await flush();
+    };
+    const xml = () => serializeOoxmlPart(mounted.editor().surface!.session.part());
+    return { ...mounted, choose, xml };
+  }
+
+  test('choosing First line writes the default length on OK', async () => {
+    const { container, app, editor, choose } = await openSpecial(p('one'));
+    try {
+      await choose('firstLine');
+      okButton(container).click();
+      await flush();
+      expect(editor().surface!.formatting().indent?.firstLine).toBe(720);
+    } finally {
+      app.unmount();
+    }
+  });
+
+  test('a round trip from (none) through First line back to (none) writes nothing', async () => {
+    const { container, app, choose, xml } = await openSpecial(p('one'));
+    try {
+      const before = xml();
+      await choose('firstLine');
+      await choose('none');
+      okButton(container).click();
+      await flush();
+      expect(xml()).toBe(before);
+    } finally {
+      app.unmount();
+    }
+  });
 });
 
 describe('Vue dialog composition', () => {

@@ -34,12 +34,13 @@ interface Draft {
 const MeasurementInputImpl = defineComponent({
   name: 'DocxMeasurementInput',
   props: {
-    twips: { type: Number as PropType<number | null>, required: true },
+    // `null` is a valid `twips`: an empty field for a mixed selection or a cleared value.
+    twips: { type: [Number, null] as PropType<number | null>, required: true },
     unit: { type: String as PropType<MeasurementUnit | undefined>, default: undefined },
   },
   emits: {
     lengthChange: (_twips: number) => true,
-    clear: () => true,
+    empty: () => true,
   },
   setup(props, { emit }) {
     const rootUnit = useMeasurementUnit().unit;
@@ -87,7 +88,7 @@ const MeasurementInputImpl = defineComponent({
                 : typed;
             draft.value = { text, twips: length ?? props.twips, seed };
             if (length !== null) emit('lengthChange', length);
-            else if (text.trim() === '') emit('clear');
+            else if (text.trim() === '') emit('empty');
           }}
           onBlur={() => {
             draft.value = null;
@@ -121,18 +122,19 @@ export interface MeasurementInputProps extends Omit<
    */
   readonly onLengthChange?: (twips: number) => void;
   /**
-   * The field holds no number (`@clear` in a template): the user cleared it, or the browser
-   * reports partial text such as `-` as empty. No length is reported, so `twips` keeps its
-   * value unless you change it here, for example to `null` to show an empty field again.
+   * The field value is empty (`@empty` in a template). It fires for any empty value: a field
+   * that the user cleared, and partial text such as `-` that the browser reports as empty. No
+   * length is reported, so `twips` keeps its value unless you change it here, for example to
+   * `null` to show an empty field again.
    */
-  readonly onClear?: () => void;
+  readonly onEmpty?: () => void;
 }
 
 /**
  * A number input that shows a twips length in the measurement unit and reports typed lengths
  * in twips. Use it in custom dialog layouts. A field that is cleared, or holds partial text
- * such as `-`, keeps the typed text and reports no length, so the length stays. A cleared
- * field emits `clear`. A value that the rounded display does not change (708 twips
+ * such as `-`, keeps the typed text and reports no length, so the length stays. A field with
+ * an empty value emits `empty`. A value that the rounded display does not change (708 twips
  * shows 1.25 cm) reports the original twips. Update `twips` with each reported length, or
  * the field shows the old length again.
  *

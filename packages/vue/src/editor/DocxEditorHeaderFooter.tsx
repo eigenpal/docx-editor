@@ -6,12 +6,8 @@ import type { TranslationKey } from '../i18n';
 import { Z_INDEX } from '../styles/zIndex';
 import { useDocxEditor } from './context';
 import { guardToolbarMousedown } from './toolbar/ToolbarButton';
-import {
-  MEASUREMENT_UNIT_LABELS,
-  measurementToTwips,
-  parseMeasurement,
-  twipsToMeasurement,
-} from '@docx-editor.dev/core/editor';
+import { MEASUREMENT_UNIT_LABELS } from '@docx-editor.dev/core/editor';
+import { MeasurementInput } from './MeasurementInput';
 import { useMeasurementUnit } from './measurement-unit-context';
 import { useHeaderFooterState, type HeaderFooterState } from './useHeaderFooterState';
 import { useScopedChromeAnchor } from './useScopedChromeAnchor';
@@ -52,6 +48,52 @@ function useCommandGate(command: EditorCommand) {
   });
 }
 
+/**
+ * One distance field of the options menu. It writes on blur, and only after an edit: a blur
+ * that leaves the shown length, or an empty field, writes nothing and shows the stored length.
+ */
+const DistanceField = defineComponent({
+  name: 'HeaderFooterDistanceField',
+  props: {
+    field: {
+      type: String as PropType<'headerDistanceTwips' | 'footerDistanceTwips'>,
+      required: true,
+    },
+    stored: { type: Number as PropType<number | undefined>, default: undefined },
+    label: { type: String, required: true },
+  },
+  setup(props) {
+    const editorRef = useDocxEditor();
+    // The typed length keeps the field on the typed text. `toWrite` is the length to write: an
+    // empty field clears it but keeps the typed length, so the field does not refill mid-edit.
+    const typed = ref<number | null>(null);
+    let toWrite: number | null = null;
+    return () => (
+      <MeasurementInput
+        min={0}
+        step={0.01}
+        aria-label={props.label}
+        twips={typed.value ?? props.stored ?? null}
+        onLengthChange={(twips: number) => {
+          typed.value = twips;
+          toWrite = twips;
+        }}
+        onEmpty={() => {
+          toWrite = null;
+        }}
+        onBlur={() => {
+          const twips = toWrite;
+          toWrite = null;
+          typed.value = null;
+          // A length that reads as the shown one keeps the stored twips, so it writes nothing.
+          if (twips === null || twips === props.stored || !editorRef.value) return;
+          editorRef.value.exec({ type: 'setHeaderFooterOptions', [props.field]: twips });
+        }}
+      />
+    );
+  },
+});
+
 const OptionsMenu = defineComponent({
   name: 'HeaderFooterOptionsMenu',
   props: {
@@ -65,8 +107,6 @@ const OptionsMenu = defineComponent({
     const menuRef = ref<HTMLDivElement | null>(null);
     // Display only: the distances stay in twips, and only the fields convert.
     const { unit } = useMeasurementUnit();
-    const headerDistance = ref('');
-    const footerDistance = ref('');
 
     watch(open, (isOpen, _, onCleanup) => {
       if (!isOpen) return;
@@ -79,22 +119,6 @@ const OptionsMenu = defineComponent({
         })
       );
     });
-
-    watch(
-      () =>
-        [
-          open.value,
-          props.state.headerDistanceTwips,
-          props.state.footerDistanceTwips,
-          unit.value,
-        ] as const,
-      ([isOpen, headerTwips, footerTwips, shownUnit]) => {
-        if (!isOpen) return;
-        if (headerTwips === undefined || footerTwips === undefined) return;
-        headerDistance.value = String(twipsToMeasurement(headerTwips, shownUnit));
-        footerDistance.value = String(twipsToMeasurement(footerTwips, shownUnit));
-      }
-    );
 
     const titlePageCmd = computed((): EditorCommand => ({
       type: 'setHeaderFooterOptions',
@@ -116,21 +140,6 @@ const OptionsMenu = defineComponent({
     const linkGate = useCommandGate(linkCmd.value);
     const unlinkGate = useCommandGate(unlinkCmd.value);
     const removeGate = useCommandGate(removeCmd.value);
-
-    const applyDistance = (field: 'headerDistanceTwips' | 'footerDistanceTwips', raw: string) => {
-      if (!editorRef.value) return;
-      const twips = parseMeasurement(raw, unit.value);
-      if (twips === null) return;
-      // The field shows a rounded length: 708 twips reads 1.25 cm, which is 709. A blur that
-      // leaves that length as shown writes nothing, so it never moves the distance.
-      const current = props.state[field];
-      const shown =
-        current === undefined
-          ? undefined
-          : measurementToTwips(twipsToMeasurement(current, unit.value), unit.value);
-      if (twips === shown) return;
-      editorRef.value.exec({ type: 'setHeaderFooterOptions', [field]: twips });
-    };
 
     return () => (
       <div ref={menuRef} class="docx-hf-chrome__options" onMousedown={props.onChromeMousedown}>
@@ -228,31 +237,19 @@ const OptionsMenu = defineComponent({
             <div class="docx-hf-chrome__menu-separator" role="separator" />
             <label class="docx-hf-chrome__menu-row docx-hf-chrome__menu-row--distance">
               <span>{t('headerFooter.headerDistance')}</span>
-              <input
-                type="number"
-                min={0}
-                step={0.01}
-                aria-label={t('headerFooter.headerDistance')}
-                value={headerDistance.value}
-                onInput={(event) => {
-                  headerDistance.value = (event.target as HTMLInputElement).value;
-                }}
-                onBlur={() => applyDistance('headerDistanceTwips', headerDistance.value)}
+              <DistanceField
+                field="headerDistanceTwips"
+                stored={props.state.headerDistanceTwips}
+                label={t('headerFooter.headerDistance')}
               />
               <span class="docx-hf-chrome__unit">{t(MEASUREMENT_UNIT_LABELS[unit.value])}</span>
             </label>
             <label class="docx-hf-chrome__menu-row docx-hf-chrome__menu-row--distance">
               <span>{t('headerFooter.footerDistance')}</span>
-              <input
-                type="number"
-                min={0}
-                step={0.01}
-                aria-label={t('headerFooter.footerDistance')}
-                value={footerDistance.value}
-                onInput={(event) => {
-                  footerDistance.value = (event.target as HTMLInputElement).value;
-                }}
-                onBlur={() => applyDistance('footerDistanceTwips', footerDistance.value)}
+              <DistanceField
+                field="footerDistanceTwips"
+                stored={props.state.footerDistanceTwips}
+                label={t('headerFooter.footerDistance')}
               />
               <span class="docx-hf-chrome__unit">{t(MEASUREMENT_UNIT_LABELS[unit.value])}</span>
             </label>

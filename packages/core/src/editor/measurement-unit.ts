@@ -29,7 +29,7 @@ const INCH_LANGUAGES_WITHOUT_REGION = new Set(['en', 'my']);
 
 /**
  * The unit a locale expects: inches for `en-US` (and a bare `en` or no locale), `en-LR`, and
- * `my-MM`; centimeters for every other locale.
+ * `my-MM` (and a bare `my`); centimeters for every other locale.
  *
  * @example
  * ```ts

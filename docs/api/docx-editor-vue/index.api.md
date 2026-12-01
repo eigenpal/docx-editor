@@ -7666,7 +7666,7 @@ export const MeasurementInput: DefineComponent<MeasurementInputProps>;
 
 // @public
 export interface MeasurementInputProps extends Omit<InputHTMLAttributes, 'type' | 'value' | 'onInput'> {
-    readonly onClear?: () => void;
+    readonly onEmpty?: () => void;
     readonly onLengthChange?: (twips: number) => void;
     readonly twips: number | null;
     readonly unit?: MeasurementUnit;

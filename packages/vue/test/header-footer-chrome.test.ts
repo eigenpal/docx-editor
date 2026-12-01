@@ -215,4 +215,23 @@ describe('header and footer distances', () => {
       mounted.unmount();
     }
   });
+
+  test('a cleared field keeps the empty text while edited and shows the stored length on blur', async () => {
+    const { mounted, state } = await openOptions('cm');
+    try {
+      const type = async (value: string) => {
+        distance(HEADER).value = value;
+        distance(HEADER).dispatchEvent(new Event('input', { bubbles: true }));
+        await flush();
+      };
+      await type('2');
+      await type('');
+      expect(distance(HEADER).value).toBe('');
+      await blur(HEADER);
+      expect(distance(HEADER).value).toBe('1.25');
+      expect(state().headerDistanceTwips).toBe(708);
+    } finally {
+      mounted.unmount();
+    }
+  });
 });
