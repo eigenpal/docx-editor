@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': minor
 ---
 
-The note editing bar and `editor.getNoteDisplayMark()` name a note by the mark that the pages show. Continued footnotes in compatibility mode 15 and later, and the first page of endnotes, draw the separator instead of the continuation separator.
+The note editing bar and `editor.getNoteDisplayMark()` name a note by the mark that the pages show, and an open note closes when another participant deletes it. Note separators follow the compatibility mode, and each section's endnotes keep all their notes and their own separator.

@@ -5,8 +5,13 @@
 // focused note identity via EditorScope { kind: 'note', id }.
 
 import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core/binding';
-import type { SemanticSelection } from '@docx-editor.dev/core/layout';
+import type {
+  NoteStoryRecord,
+  SemanticLayout,
+  SemanticSelection,
+} from '@docx-editor.dev/core/layout';
 import {
+  paragraphTextOf,
   segmentsOf,
   type OoxmlNode,
   type OoxmlParagraphNode,
@@ -23,7 +28,8 @@ import {
   parseNoteScopeId,
   type NoteKind,
 } from '../store/package/note-nodes.ts';
-import { resolveNotesPart } from '../store/package/note-references.ts';
+import { collectNoteReferences, resolveNotesPart } from '../store/package/note-references.ts';
+import { mapOffsetAcrossText } from '../collaboration/offset-mapping.ts';
 
 export interface NoteOps {
   insertNote(noteKind: NoteKind): boolean;
@@ -51,7 +57,19 @@ export interface NoteOps {
     position?: { paragraphId: string; offset: number },
     pageIndex?: number
   ): boolean;
-  exitNote(restoreBody?: boolean): void;
+  /**
+   * Leave the open note. With `restoreBody`, the caret goes back to `at`, or else to where it
+   * was in the body before the note opened.
+   */
+  exitNote(restoreBody?: boolean, at?: SemanticSelection): void;
+  /**
+   * Close the open note when the document no longer holds it or its reference: another
+   * participant, an undo, or a direct transaction removed it. The caret goes to the body where
+   * the reference was. True when the note closed.
+   */
+  closeRemovedNote(): boolean;
+  /** A transaction committed: check the open note with `closeRemovedNote` after it settles. */
+  documentChanged(): void;
   activeNoteScope(): Extract<ViewScope, { kind: 'note' }> | null;
   activeNotePageIndex(): number | null;
   /**
@@ -104,10 +122,64 @@ export function createNoteOps(deps: {
   notify: () => void;
   lastRejection: () => string | null;
   setLastRejection: (reason: string | null) => void;
+  /** Run `run` in a later task, unless the surface is gone by then. */
+  schedule: (run: () => void) => void;
 }): NoteOps {
   let activeNote: Extract<ViewScope, { kind: 'note' }> | null = null;
   let activeNotePageIndex: number | null = null;
   let savedBodySelection: SemanticSelection | null = null;
+  // Where the open note's reference was the last time the document was read, with the text of
+  // its paragraph then, so a caret can be carried to that place after the reference is gone.
+  let referenceSite: { paragraphId: string; offset: number; text: string } | null = null;
+  let removedNoteCheckQueued = false;
+  /** Body paragraph text in the offsets the ops and the reference hits use. */
+  const textOf = (paragraphId: string): string =>
+    paragraphTextOf(deps.session.part(), paragraphId) ?? '';
+
+  /** The body reference of the open note, or null when the note or its reference is gone. */
+  const openNoteReference = () => {
+    const parsed = activeNote ? parseNoteScopeId(activeNote.id) : null;
+    if (!parsed) return null;
+    const pkg = deps.session.currentPackage();
+    const part = resolveNotesPart(pkg, parsed.noteKind);
+    if (!part || !findNoteById(part.root, parsed.noteId)) return null;
+    return (
+      collectNoteReferences(deps.session.part()).find(
+        (hit) => hit.noteKind === parsed.noteKind && hit.noteId === parsed.noteId
+      ) ?? null
+    );
+  };
+
+  const recordReferenceSite = (): boolean => {
+    const reference = openNoteReference();
+    if (!reference) return false;
+    referenceSite = {
+      paragraphId: reference.paragraphId,
+      offset: reference.atomOffset,
+      text: textOf(reference.paragraphId),
+    };
+    return true;
+  };
+
+  /** A body caret near where the removed reference was. */
+  const caretForRemovedReference = (): SemanticSelection | null => {
+    const ids = deps.session.paragraphIds();
+    const present = new Set(ids);
+    let at: { paragraphId: string; offset: number } | null = null;
+    if (referenceSite && present.has(referenceSite.paragraphId)) {
+      const text = textOf(referenceSite.paragraphId);
+      at = {
+        paragraphId: referenceSite.paragraphId,
+        offset: mapOffsetAcrossText(referenceSite.offset, referenceSite.text, text),
+      };
+    } else if (savedBodySelection && present.has(savedBodySelection.head.paragraphId)) {
+      const { paragraphId, offset } = savedBodySelection.head;
+      at = { paragraphId, offset: Math.min(offset, textOf(paragraphId).length) };
+    } else if (ids[0] !== undefined) {
+      at = { paragraphId: ids[0], offset: 0 };
+    }
+    return at ? { anchor: { ...at }, head: { ...at } } : null;
+  };
 
   const commitLifecycle = (
     ops: TreeDocOp | readonly TreeDocOp[],
@@ -158,6 +230,8 @@ export function createNoteOps(deps: {
       id: formatNoteScopeId(parsed.noteKind, parsed.noteId),
     };
     activeNotePageIndex = Number.isInteger(pageIndex) ? pageIndex! : null;
+    referenceSite = null;
+    recordReferenceSite();
     if (position) {
       deps.setSelection({ anchor: position, head: position });
     } else {
@@ -178,6 +252,29 @@ export function createNoteOps(deps: {
     deps.render();
     activeNotePageIndex ??= deps.revealNote(activeNote.id);
     deps.notify();
+    return true;
+  };
+
+  const exitNote = (restoreBody = true, at?: SemanticSelection): void => {
+    if (!activeNote) return;
+    const restore = at ?? savedBodySelection;
+    activeNote = null;
+    activeNotePageIndex = null;
+    savedBodySelection = null;
+    referenceSite = null;
+    deps.setActiveScopeBodyOrHf({ kind: 'body' });
+    if (restoreBody && restore) {
+      deps.setSelection(restore);
+    }
+    deps.noteModelMoved();
+    deps.render();
+    deps.notify();
+  };
+
+  const closeRemovedNote = (): boolean => {
+    if (!activeNote || recordReferenceSite()) return false;
+    const at = caretForRemovedReference();
+    exitNote(at !== null, at ?? undefined);
     return true;
   };
 
@@ -256,19 +353,18 @@ export function createNoteOps(deps: {
 
     enterNote,
 
-    exitNote(restoreBody = true) {
-      if (!activeNote) return;
-      const restore = savedBodySelection;
-      activeNote = null;
-      activeNotePageIndex = null;
-      savedBodySelection = null;
-      deps.setActiveScopeBodyOrHf({ kind: 'body' });
-      if (restoreBody && restore) {
-        deps.setSelection(restore);
-      }
-      deps.noteModelMoved();
-      deps.render();
-      deps.notify();
+    exitNote,
+
+    closeRemovedNote,
+
+    documentChanged() {
+      // Checked after the commit settles, never inside it: closing renders.
+      if (!activeNote || removedNoteCheckQueued) return;
+      removedNoteCheckQueued = true;
+      deps.schedule(() => {
+        removedNoteCheckQueued = false;
+        closeRemovedNote();
+      });
     },
 
     activeNoteScope() {
@@ -293,6 +389,23 @@ export function createNoteOps(deps: {
       activeNotePageIndex = pageIndex;
     },
   };
+}
+
+/** Scrolls a revealed note into view near the viewport edge. */
+export const REVEAL_NOTE = { block: 'nearest', offsetPx: 48 } as const;
+
+/** The first laid-out piece of a note, by scope id, with the index of its page. */
+export function laidOutNote(
+  layout: SemanticLayout,
+  scopeId: string
+): { readonly note: NoteStoryRecord; readonly pageIndex: number } | null {
+  for (const page of layout.pages) {
+    for (const area of [page.footnotes, page.endnotes]) {
+      const note = area?.notes.find((candidate) => candidate.scopeId === scopeId);
+      if (note) return { note, pageIndex: page.index };
+    }
+  }
+  return null;
 }
 
 function paragraphsOfNote(note: OoxmlNode): OoxmlParagraphNode[] {

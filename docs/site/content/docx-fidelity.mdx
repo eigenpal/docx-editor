@@ -312,8 +312,7 @@ Compact equation replacement is disabled when it cannot keep the source. The equ
 - The editor reads the document-wide endnote position from `settings.xml`. It ignores other note positioning and numbering properties in that file.
 - A note number is the section start value plus the note's index in its domain: the document, section, or page. For example, a section that starts at 10 after two earlier notes numbers its notes 12 and 13.
 - A continuation notice footnote applies only when the `w:footnotePr` list in `settings.xml` names its ID. Separators apply with or without the list. A notice whose paragraphs show nothing and have hidden paragraph marks takes no room.
-- A footnote area draws the separator (`w:separator`). In compatibility modes before 15, or with no compatibility mode, a page that continues a footnote from an earlier page draws the continuation separator (`w:continuationSeparator`) instead. A footnote that moves whole to the next page starts there, so that page draws the separator.
-- Footnotes placed at the end of a section or the document follow the same footnote rule.
+- A footnote area draws the separator (`w:separator`). In compatibility modes before 15, or with no compatibility mode, a page that continues footnotes from an earlier page draws the continuation separator (`w:continuationSeparator`) instead. This also applies when a footnote moves whole to the next page.
 - The first page that holds endnotes draws the separator, also when the endnotes start on a later page. Each later page of those endnotes draws the continuation separator. When two sections end their endnotes on one page, each section's endnotes keep their own separator.
 - For placement and continuation, see [Footnotes and endnotes](/docs/2.x/guides/footnotes-and-endnotes).
 

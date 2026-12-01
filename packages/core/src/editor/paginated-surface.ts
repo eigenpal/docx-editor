@@ -364,7 +364,7 @@ import {
   isDocumentProtectionBatch,
   isWriteAwayFromCaret,
 } from './surface-hf-editing.ts';
-import { createNoteOps } from './surface-note-ops.ts';
+import { createNoteOps, laidOutNote, REVEAL_NOTE } from './surface-note-ops.ts';
 import { notePropertiesStateOf, surfaceNoteReads } from './surface-note-state.ts';
 import { createDerivationPrewarmSteps, scheduleDerivationPrewarm } from './derivation-prewarm.ts';
 import { runWithTransactionActor } from '../store/package/actor-scoped-ids.ts';
@@ -1913,6 +1913,7 @@ export function mountPaginatedSurface(
       );
     } else remoteCaret.noteLocal();
     scheduler.notify(modelChange);
+    noteOps?.documentChanged();
   });
   const collaborationPort = collaborationSession
     ? session.collaborationPort(collaborationSession.documentId)
@@ -3593,23 +3594,20 @@ export function mountPaginatedSurface(
       // The note just inserted only exists in the post-commit layout, which the commit
       // may have deferred under input pressure.
       flushLayout();
-      for (const page of currentLayout.pages) {
-        const note = [...(page.footnotes?.notes ?? []), ...(page.endnotes?.notes ?? [])].find(
-          (candidate) => candidate.scopeId === scopeId
-        );
-        if (!note) continue;
-        scrollToContentY(note.box.y, note.box.height, {
-          block: 'nearest',
-          offsetPx: 48,
-        });
-        return page.index;
-      }
-      return null;
+      const found = laidOutNote(currentLayout, scopeId);
+      if (found) scrollToContentY(found.note.box.y, found.note.box.height, REVEAL_NOTE);
+      return found?.pageIndex ?? null;
     },
     notify: () => options.onChange?.(currentState()),
     lastRejection: () => lastRejection,
     setLastRejection: (reason) => {
       lastRejection = reason === null ? null : refuse(reason);
+    },
+    schedule: (run) => {
+      timers.setTimeout(
+        fieldScope.wrap(() => destroyed || run()),
+        0
+      );
     },
   });
 

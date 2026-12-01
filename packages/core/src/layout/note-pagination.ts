@@ -27,13 +27,8 @@ import {
   noteAreaKeepsNoticeRoom,
   placeContinuationNotice,
 } from './note-continuation-notice.ts';
-import {
-  carriedPieceMark,
-  footnoteSeparatorKind,
-  noteCarryKey,
-  noteCarryRest,
-  type NoteCarryMap,
-} from './note-carry.ts';
+import { carriedPieceMark, noteCarryKey, noteCarryRest, type NoteCarryMap } from './note-carry.ts';
+import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import type { OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import { fragmentOwnsPosition, fragmentParagraphs } from './line-segments.ts';
 import type { DocumentSection } from './section-properties.ts';
@@ -947,9 +942,15 @@ function buildFootnoteArea(
   const notes: NoteStoryRecord[] = [];
   let stackHeight = 0;
   let fragmentBudget = MAX_NOTE_AREA_FRAGMENTS;
-  // Only a page that continues an opened footnote draws the continuation separator, and only
-  // in the legacy modes (`footnoteSeparatorKind`).
-  const separatorKind = footnoteSeparatorKind(continuationCarry, input.compatibilityMode);
+  // A page that continues footnotes from an earlier page draws the continuation separator
+  // (continuationSeparator, CT_Empty; ECMA-376 Part 1, 17.11.1) in the legacy modes, also when
+  // the carried footnote moved there whole. From mode 15 on it draws the separator (separator,
+  // CT_Empty; 17.11.23), as every other footnote area.
+  const separatorKind =
+    continuationCarry.size > 0 &&
+    !hasCompatibilityRule(input.compatibilityMode, 'noteContinuationKeepsSeparator')
+      ? ('continuationSeparator' as const)
+      : ('separator' as const);
   const maxSepHeight = Math.max(0, page.contentBox.height);
   const fetchSeparator = (kind: 'separator' | 'continuationSeparator'): NoteSeparatorLayout =>
     separatorLayoutOf(
@@ -1849,10 +1850,13 @@ function placeEndnotesFromPage(
   // The first page of the run that holds endnote content draws the separator (separator,
   // CT_Empty; ECMA-376 Part 1, 17.11.23), also when it is not the page of the references.
   // Every later page of the run draws the continuation separator (continuationSeparator,
-  // CT_Empty; 17.11.1), also when its first note opens there whole. A run of footnotes only
-  // (pos, CT_FtnPos, ST_FtnPos; 17.11.21) keeps the footnote rule (`footnoteSeparatorKind`).
+  // CT_Empty; 17.11.1), also when its first note opens there whole.
   let placedEndnotes = false;
+  // A run of footnotes placed at a section or document end (pos, CT_FtnPos, ST_FtnPos;
+  // 17.11.21) keeps its own rule in every mode: the continuation separator on a page after one
+  // that placed notes of the run, and the separator again after a page with no room.
   const footnoteRun = refs.every((ref) => ref.noteKind === 'footnote');
+  let footnoteRunKind: 'separator' | 'continuationSeparator' = 'separator';
   // Tracks the first later-section page as overflow sheets are inserted before it.
   let stopBefore = options?.stopBeforeIndex ?? Number.POSITIVE_INFINITY;
   const sectionStart = options?.sectionStartIndex ?? startIndex;
@@ -1893,7 +1897,7 @@ function placeEndnotesFromPage(
     }
     const built = buildEndnoteArea(page, pending, input, noteMarks, placement, carry, reasons, {
       separatorKind: footnoteRun
-        ? footnoteSeparatorKind(carry, input.compatibilityMode)
+        ? footnoteRunKind
         : placedEndnotes
           ? 'continuationSeparator'
           : 'separator',
@@ -1915,19 +1919,23 @@ function placeEndnotesFromPage(
     } else if (!built.area && carry.size === 0 && pending.length > 0) {
       // No room on this page — advance / create the next (still before later sections).
       index += 1;
+      footnoteRunKind = 'separator';
       continue;
     }
     // Empty overflow sheet that placed nothing while work remains: stall (tall separator).
+    // A sheet that an earlier run filled is not empty: the run goes on to the next sheet.
     if (
       notesPlaced === 0 &&
       (carry.size > 0 || pending.length > 0) &&
       page.fragments.length === 0 &&
+      !page.endnotes &&
       page.noteStream === 'endnote-overflow'
     ) {
       reasons.push('note-overflow-stalled');
       break;
     }
     if (carry.size > 0 || pending.length > 0) {
+      footnoteRunKind = 'continuationSeparator';
       index += 1;
       continue;
     }

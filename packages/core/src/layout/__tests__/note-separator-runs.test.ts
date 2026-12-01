@@ -220,6 +220,34 @@ describe('end-note runs', () => {
     }
   });
 
+  test('a run after one that fills whole overflow pages keeps its notes', () => {
+    // Both sections end on page 0. The first run fills page 1 and continues on page 2, so the
+    // second run starts below it on page 2 and continues on a new page.
+    for (const mode of [undefined, 14, 15]) {
+      const layout = layoutOf({
+        sections: [
+          { bodyLines: 10, notes: [{ kind: 'endnote', lines: 60 }] },
+          { bodyLines: 2, notes: [{ kind: 'endnote', lines: 22 }], continuous: true },
+        ],
+        endnotePos: 'sectEnd',
+        compatibilityMode: mode,
+      });
+      const byPage = notesByPage(layout.pages, 'endnotes');
+      const pagesOf = (scopeId: string) =>
+        [...byPage].filter(([, ids]) => ids.includes(scopeId)).map(([index]) => index);
+      const second = pagesOf('endnote:2');
+      expect(pagesOf('endnote:1').length).toBeGreaterThan(2);
+      expect(second.length).toBeGreaterThan(1);
+      expect(second[0]).toBe(pagesOf('endnote:1').at(-1));
+      const kinds = new Map(separatorsByPage(layout.pages, 'endnotes'));
+      // The second run opens below the first run's last piece with its own separator.
+      expect(kinds.get(second[0]!)).toEqual(['continuationSeparator', 'separator']);
+      for (const index of second.slice(1)) {
+        expect(kinds.get(index)).toEqual(['continuationSeparator']);
+      }
+    }
+  });
+
   test('two runs that end on one page keep both separators, each above its own notes', () => {
     const layout = layoutOf({
       sections: [
@@ -250,16 +278,12 @@ describe('end-note runs', () => {
 });
 
 describe('footnotes placed at the end of the document or section', () => {
-  // They go through the end-note placement, and keep the footnote rule by compatibility mode:
-  // only a page that continues an opened footnote draws the continuation separator, and only
-  // before mode 15.
-  test('a continuation page follows the footnote rule of the compatibility mode', () => {
+  // They go through the end-note placement and keep the rule of that placement in every
+  // compatibility mode: the continuation separator on a page after one that placed notes of
+  // the run, and the separator again after a page with no room.
+  test('a continuation page draws the continuation separator in every mode', () => {
     for (const pos of ['docEnd', 'sectEnd'] as const) {
-      for (const [mode, kind] of [
-        [undefined, 'continuationSeparator'],
-        [14, 'continuationSeparator'],
-        [15, 'separator'],
-      ] as const) {
+      for (const mode of [undefined, 14, 15]) {
         const layout = layoutOf({
           sections: [{ bodyLines: 12, notes: [{ kind: 'footnote', lines: 20 }] }],
           footnotePos: pos,
@@ -268,12 +292,12 @@ describe('footnotes placed at the end of the document or section', () => {
         const pages = separatorsByPage(layout.pages, 'endnotes');
         expect(pages.length).toBeGreaterThan(1);
         expect(pages[0]![1]).toEqual(['separator']);
-        for (const [, kinds] of pages.slice(1)) expect(kinds).toEqual([kind]);
+        for (const [, kinds] of pages.slice(1)) expect(kinds).toEqual(['continuationSeparator']);
       }
     }
   });
 
-  test('a page where a footnote opens whole draws the separator in every mode', () => {
+  test('a page where a footnote opens whole after placed notes draws the continuation separator', () => {
     for (const mode of [undefined, 14, 15]) {
       // The first footnote fills the rest of page 0; the second one opens whole on page 1.
       const layout = layoutOf({
@@ -294,16 +318,22 @@ describe('footnotes placed at the end of the document or section', () => {
       expect(byPage.get(1)).toEqual(['footnote:2']);
       expect(separatorsByPage(layout.pages, 'endnotes')).toEqual([
         [0, ['separator']],
-        [1, ['separator']],
+        [1, ['continuationSeparator']],
       ]);
     }
   });
 });
 
 describe('a footnote moved whole to the next page', () => {
-  // The note begins on the next page, so that page is not a continuation page in any mode.
-  test('draws the separator on the page that opens it', () => {
-    for (const mode of [undefined, 12, 14, 15]) {
+  // A page that takes a carried footnote draws the continuation separator before mode 15, also
+  // when the footnote moved whole. From mode 15 on it draws the separator.
+  test('draws the separator kind of the compatibility mode', () => {
+    for (const [mode, kind] of [
+      [undefined, 'continuationSeparator'],
+      [12, 'continuationSeparator'],
+      [14, 'continuationSeparator'],
+      [15, 'separator'],
+    ] as const) {
       // The first footnote ends on page 0, and the kept second one has no room there.
       const layout = layoutOf({
         sections: [
@@ -326,7 +356,7 @@ describe('a footnote moved whole to the next page', () => {
       expect(layout.pages[1]!.footnotes!.notes[0]!.continuation).toBeUndefined();
       expect(separatorsByPage(layout.pages, 'footnotes')).toEqual([
         [0, ['separator']],
-        [1, ['separator']],
+        [1, [kind]],
       ]);
     }
   });

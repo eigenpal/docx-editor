@@ -1,0 +1,128 @@
+// The open note closes when a change this surface did not make removes the note or its
+// reference (footnoteReference, CT_FtnEdnRef; ECMA-376 Part 1, 17.11.14). The caret returns to
+// the body where the reference was, and undoing the removal leaves the caret in the body.
+
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+
+import { afterEach, expect, test } from 'bun:test';
+import { zipSync, strToU8 } from 'fflate';
+import type { TreeDocOp } from '@docx-editor.dev/core/store';
+import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
+const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+
+/** "Alpha" with footnote 1, then "Beta" with footnote 2 at offset 4. */
+function noteDoc(): Uint8Array {
+  const cite = (id: number, text: string) =>
+    `<w:p><w:r><w:t>${text}</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr>` +
+    `<w:footnoteReference w:id="${id}"/></w:r><w:r><w:t> end</w:t></w:r></w:p>`;
+  const note = (id: number, text: string) =>
+    `<w:footnote w:id="${id}"><w:p><w:r><w:footnoteRef/><w:t>${text}</w:t></w:r></w:p></w:footnote>`;
+  const footnotes =
+    `<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>` +
+    note(1, 'One') +
+    note(2, 'Two');
+  return zipSync({
+    '[Content_Types].xml': strToU8(
+      `<Types xmlns="${CT}">` +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>' +
+        '</Types>'
+    ),
+    '_rels/.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
+    ),
+    'word/_rels/document.xml.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rIdFn" Type="${R}/footnotes" Target="footnotes.xml"/></Relationships>`
+    ),
+    'word/document.xml': strToU8(
+      `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${cite(1, 'Alpha')}${cite(2, 'Beta')}<w:sectPr/></w:body></w:document>`
+    ),
+    'word/footnotes.xml': strToU8(`<w:footnotes xmlns:w="${W}">${footnotes}</w:footnotes>`),
+  });
+}
+
+const mounted: PaginatedSurface[] = [];
+afterEach(() => {
+  for (const surface of mounted.splice(0)) surface.destroy();
+  document.body.replaceChildren();
+});
+
+function mount(): PaginatedSurface {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const result = mountPaginatedSurface(container, noteDoc(), { scale: 1 });
+  if (!result.ok) throw new Error(`${result.reason}: ${result.detail ?? ''}`);
+  mounted.push(result.surface);
+  return result.surface;
+}
+
+/** The check runs in a task after the commit. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+function openSecondNote(surface: PaginatedSurface): string {
+  const beta = surface.session.paragraphIds()[1]!;
+  // The body caret before the note opens is elsewhere, so the return place is the reference.
+  const alpha = surface.session.paragraphIds()[0]!;
+  surface.setSelection({
+    anchor: { paragraphId: alpha, offset: 0 },
+    head: { paragraphId: alpha, offset: 0 },
+  });
+  expect(surface.enterNote('footnote:2')).toBe(true);
+  expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:2' });
+  return beta;
+}
+
+const apply = (surface: PaginatedSurface, ops: readonly TreeDocOp[]) => {
+  const result = surface.session.applyTreeOps(ops);
+  expect(result.rejected).toBeFalsy();
+};
+
+test('removing the open note returns the caret to where its reference was', async () => {
+  const surface = mount();
+  const beta = openSecondNote(surface);
+  apply(surface, [{ op: 'deleteNote', noteKind: 'footnote', noteId: 2 } as TreeDocOp]);
+  await settle();
+  expect(surface.activeScope()).toEqual({ kind: 'body' });
+  expect(surface.state().selection).toEqual({
+    anchor: { paragraphId: beta, offset: 4 },
+    head: { paragraphId: beta, offset: 4 },
+  });
+
+  // Undoing the removal brings the note back, and the caret stays in the body.
+  surface.undo();
+  await settle();
+  expect(surface.session.storyText({ kind: 'notesPart', noteKind: 'footnote' })).toContain('Two');
+  expect(surface.activeScope()).toEqual({ kind: 'body' });
+  expect(surface.state().selection.head.paragraphId).toBe(beta);
+});
+
+test('removing only the reference closes the open note', async () => {
+  const surface = mount();
+  const beta = openSecondNote(surface);
+  // The text before the reference changes in the same transaction, so the place is mapped.
+  apply(surface, [
+    { op: 'deleteText', paragraphId: beta, start: 4, end: 5 } as TreeDocOp,
+    { op: 'deleteText', paragraphId: beta, start: 0, end: 1 } as TreeDocOp,
+  ]);
+  await settle();
+  expect(surface.activeScope()).toEqual({ kind: 'body' });
+  expect(surface.state().selection.head).toEqual({ paragraphId: beta, offset: 3 });
+});
+
+test('a change that keeps the note and its reference leaves the note open', async () => {
+  const surface = mount();
+  const beta = openSecondNote(surface);
+  apply(surface, [{ op: 'deleteText', paragraphId: beta, start: 0, end: 1 } as TreeDocOp]);
+  await settle();
+  expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:2' });
+  // Removing the other note leaves this one open too.
+  apply(surface, [{ op: 'deleteNote', noteKind: 'footnote', noteId: 1 } as TreeDocOp]);
+  await settle();
+  expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:2' });
+});
