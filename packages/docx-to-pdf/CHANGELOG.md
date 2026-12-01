@@ -1,5 +1,11 @@
 # @docx-editor.dev/docx-to-pdf
 
+## 2.42.1
+
+### Patch Changes
+
+- Updated dependencies: @docx-editor.dev/fonts@2.42.1, @docx-editor.dev/pro@2.42.1
+
 ## 2.42.0
 
 ### Patch Changes
