@@ -413,8 +413,11 @@ export function ImageSelectionOverlay({
         if (editor.exec({ type: 'deleteImage' }).ok) editor.focus();
         return;
       }
-      // An arrow key on an inline picture, or a typed character, belongs to the text.
-      if (leaveDrawingByOverlayKey(editor, event)) {
+      // An arrow key on an inline picture, or typed text, belongs to the text.
+      const outcome = leaveDrawingByOverlayKey(editor, event.nativeEvent);
+      // A composition continues in the text, which has the keyboard now.
+      if (outcome === 'composing') return;
+      if (outcome === 'handled') {
         event.preventDefault();
         event.stopPropagation();
         return;

@@ -23,7 +23,7 @@ import {
   revisionFacingPages,
   revisionParagraphMarkVisible,
 } from './surface-revision-markup.ts';
-import { createDrawingGestures } from './surface-drawing-gestures.ts';
+import { createDrawingGestures, drawingKeyMethods } from './surface-drawing-gestures.ts';
 import { createTextboxEditing } from './surface-textbox-editing.ts';
 import { storyOutsideTextbox, textboxOwnerDeps } from './surface-textbox-owner.ts';
 import { createCaretComplexScriptResolver } from './surface-complex-script.ts';
@@ -5059,7 +5059,7 @@ export function mountPaginatedSurface(
     publishedLayout: () => currentLayout,
 
     drawingSelectionIntent: () => drawingIntent,
-    leaveSelectedDrawing: (command, extend) => leaveDrawing(command, extend),
+    ...drawingKeyMethods(() => drawingKeys),
 
     overlayCoordinates: () =>
       Object.freeze({
@@ -6050,7 +6050,7 @@ export function mountPaginatedSurface(
       flushLayout,
     }),
   });
-  const { onDrawingPointerGesture, onDrawingKeyGesture, leaveDrawing } = createDrawingGestures({
+  const { onDrawingPointerGesture, onDrawingKeyGesture, ...drawingKeys } = createDrawingGestures({
     surface,
     textbox: () => textboxEditing,
     intent: () => drawingIntent,

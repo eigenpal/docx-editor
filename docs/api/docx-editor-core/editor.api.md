@@ -2373,10 +2373,17 @@ export function drawingFramePressTarget(editor: Editor, event: PointerEvent): Dr
 export type DrawingGraphicKind = 'picture' | 'chart' | 'diagram' | 'shape' | 'group' | 'textbox' | 'canvas' | 'graphic';
 
 // @public
+export type DrawingOverlayKeyOutcome = 'handled' | 'composing' | 'unhandled';
+
+// @public
 export interface DrawingOverlayKeys {
     readonly altKey: boolean;
+    readonly code?: string;
     readonly ctrlKey: boolean;
+    getModifierState?(key: string): boolean;
+    readonly isComposing?: boolean;
     readonly key: string;
+    readonly keyCode?: number;
     readonly metaKey: boolean;
     readonly shiftKey: boolean;
 }
@@ -3282,7 +3289,7 @@ export function keepScrollAtInlineEnd(scroller: HTMLElement): () => void;
 export function layoutPointsToCssPixels(points: number, paintScale: number): number;
 
 // @public
-export function leaveDrawingByOverlayKey(editor: Editor, event: DrawingOverlayKeys): boolean;
+export function leaveDrawingByOverlayKey(editor: Editor, event: DrawingOverlayKeys): DrawingOverlayKeyOutcome;
 
 // @public
 export function leaveGroupMember(editor: Editor): boolean;
@@ -3716,7 +3723,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
             readonly total: number;
         };
     };
-    leaveSelectedDrawing(command?: NavigationCommand, extend?: boolean): boolean;
+    leaveSelectedDrawing(command: NavigationCommand, extend?: boolean): boolean;
     moveTo(container: HTMLElement, options?: {
         readonly focus?: boolean;
     }): void;
@@ -3774,6 +3781,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
     sectionPropertiesAt(paragraphId: string): SectionProperties;
     selectAll(): void;
     selectDrawing(drawingNodeId: string, hostParagraphId: string): boolean;
+    selectDrawingForTyping(): boolean;
     selectDrawingMember(memberNodeId: string | null): boolean;
     selectedText(): string;
     // (undocumented)

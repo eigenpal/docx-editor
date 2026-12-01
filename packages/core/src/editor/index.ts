@@ -386,11 +386,12 @@ export {
   type ImageResizeHandle,
   type SelectedDrawingOverlayTarget,
 } from './docx-editor-images.ts';
+export { selectedDrawingOverlayTargetOf } from './drawing-overlay-target.ts';
 export {
   leaveDrawingByOverlayKey,
-  selectedDrawingOverlayTargetOf,
+  type DrawingOverlayKeyOutcome,
   type DrawingOverlayKeys,
-} from './drawing-overlay-target.ts';
+} from './drawing-overlay-keys.ts';
 export { historyShortcutOf, type HistoryShortcutKeys } from './history-shortcut.ts';
 export * from './clipboard-exports.ts';
 export { surfaceExtent, type SurfaceExtent } from './surface-pages.ts';

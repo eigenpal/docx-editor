@@ -1,10 +1,13 @@
 // Where a paste goes while a drawing is selected: the ONE answer every paste lane asks, plain
 // text, HTML, an editor fragment, a copied drawing or chart, and a picture file alike.
 //
-// A selected drawing is a collapsed caret at the start of its anchor run. Content goes there,
-// immediately before the anchor run, in the anchor paragraph: a copied drawing or a picture
-// always, and text while a picture, a chart, a line, a whole group or a drawing canvas is
-// selected. The selected drawing stays where it is.
+// A selected drawing is a collapsed caret at the start of its anchor run. An inline drawing
+// (`wp:inline`, CT_Inline, ECMA-376 Part 1 §20.4.2.8) holds one position of its paragraph, as
+// a character does, so pasted content replaces a selected one, as it replaces selected text:
+// text while a picture, a chart, a line, a whole group or a drawing canvas is selected, and a
+// copied drawing always. On a floating drawing (`wp:anchor`, §20.4.2.3), that content goes
+// immediately before the anchor run, in the anchor paragraph, and the drawing stays. A picture
+// FILE goes before either kind (`drawingPastePoint`): its insert is a separate command.
 //
 // Text pasted while a shape that can hold text is selected goes into the shape instead, and
 // replaces the text it holds. The editor writes it into the shape's text box story. A shape
@@ -60,6 +63,8 @@ export type DrawingPasteContent = 'text' | 'drawing';
 export type DrawingPasteTarget =
   /** Immediately before the selected drawing's anchor run, in its anchor paragraph. */
   | { readonly kind: 'anchor'; readonly paragraphId: string; readonly offset: number }
+  /** Over the selected inline drawing at `offset`, which the paste replaces. */
+  | { readonly kind: 'replace'; readonly paragraphId: string; readonly offset: number }
   /** Into the selected shape's text box story, replacing its text. */
   | { readonly kind: 'textBox'; readonly drawingNodeId: string }
   /** Nowhere: the paste refuses with this reason. */
@@ -171,7 +176,10 @@ export function drawingPasteTarget(
   const selected = selectedDrawingAt(surface);
   if (!selected) return null;
   const { record } = selected;
-  const atAnchor: DrawingPasteTarget = { kind: 'anchor', ...selected.point };
+  // A shape selected inside a group is not the group: content goes beside the group then.
+  const replaces =
+    record.kind === 'inlineDrawing' && selectedGroupMember(surface, record.drawingNodeId) === null;
+  const atAnchor: DrawingPasteTarget = { kind: replaces ? 'replace' : 'anchor', ...selected.point };
   if (content === 'drawing') return atAnchor;
   const part = partOfNodeId(surface.session, record.drawingNodeId) ?? surface.session.part();
   const drawing = findNode(part, record.drawingNodeId);
@@ -336,10 +344,12 @@ export function drawingClipboardDeps(
     drawingPasteTarget: (text, html, drawingCopy) =>
       pasteTargetOf(surface(), text, html, drawingCopy),
     selectTextBoxForPaste: (id) => selectTextBoxForPaste(surface(), mount().textbox, id),
-    placeCaretForPaste: (paragraphId, offset) => {
+    placeCaretForPaste: (paragraphId, offset, length = 0) => {
       const record = resolveSelectedDrawingRecord(surface());
-      const at = { paragraphId, offset };
-      surface().setSelection({ anchor: at, head: at });
+      surface().setSelection({
+        anchor: { paragraphId, offset },
+        head: { paragraphId, offset: offset + length },
+      });
       return record ? () => surface().selectDrawing(record.drawingNodeId, paragraphId) : null;
     },
     leaveTextBoxForPaste: (id, paragraphId) => {

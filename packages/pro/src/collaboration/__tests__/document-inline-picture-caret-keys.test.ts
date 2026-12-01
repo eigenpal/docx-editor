@@ -4,9 +4,9 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Caret keys and typing on a selected inline picture, between collaborating editors. The keys
-// only move the local caret; the text typed beside the picture replicates, converges, undoes,
-// redoes, survives save and reopen, and converges when the other participant deletes the
-// picture or types in the same paragraph meanwhile.
+// only move the local caret; text typed beside the picture or over it replicates, converges,
+// undoes, redoes, survives save and reopen, and converges when the other participant deletes
+// the picture or types in the same paragraph meanwhile.
 import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { unzipSync, zipSync } from 'fflate';
@@ -104,7 +104,7 @@ function selectPicture(editor: Editor): void {
   expect(editor.getSelectedImage()).not.toBeNull();
 }
 
-function key(editor: Editor, name: string): boolean {
+function key(editor: Editor, name: string): string {
   return leaveDrawingByOverlayKey(editor, {
     key: name,
     altKey: false,
@@ -123,7 +123,7 @@ test('text typed after a picture left by ArrowRight replicates, undoes, and redo
   converged();
   selectPicture(alice);
   pause();
-  expect(key(alice, 'ArrowRight')).toBe(true);
+  expect(key(alice, 'ArrowRight')).toBe('handled');
   expect(alice.getSelectedImage()).toBeNull();
   expect(alice.exec({ type: 'insertText', text: 'xyz' }).ok).toBe(true);
   // Bob types in the same paragraph meanwhile.
@@ -152,13 +152,40 @@ test('a character typed on a picture the other participant deletes converges', a
   selectPicture(alice);
   selectPicture(bob);
   pause();
-  expect(key(alice, 'q')).toBe(true);
+  expect(key(alice, 'q')).toBe('handled');
   expect(bob.exec({ type: 'deleteImage' }).ok).toBe(true);
   sync();
   resume();
   converged();
-  // The character went in before the picture, so it stays when the picture goes.
+  // Both removed the picture, and the character Alice typed over it stays.
   for (const editor of [alice, bob]) expect(firstParagraph(editor)).toBe('HeadqTail');
   // With the picture gone, a caret key on Alice's side no longer has a picture to leave.
-  expect(key(alice, 'ArrowLeft')).toBe(false);
+  expect(key(alice, 'ArrowLeft')).toBe('unhandled');
+});
+
+test('a character typed over a picture replicates, and undo restores the picture', async () => {
+  const { alice, bob, sync, converged, pause, resume } = await pair();
+  converged();
+  selectPicture(alice);
+  pause();
+  expect(key(alice, 'q')).toBe('handled');
+  // Bob types in the paragraph after it meanwhile.
+  const id = bob.surface!.session.paragraphIds()[1]!;
+  bob.surface!.setSelection({
+    anchor: { paragraphId: id, offset: 0 },
+    head: { paragraphId: id, offset: 0 },
+  });
+  expect(bob.exec({ type: 'insertText', text: 'B' }).ok).toBe(true);
+  sync();
+  resume();
+  converged();
+  for (const editor of [alice, bob]) expect(firstParagraph(editor)).toBe('HeadqTail');
+
+  expect(alice.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+  converged();
+  expect(firstParagraph(bob)).toBe('Head￼Tail');
+  expect(bob.query({ type: 'paragraphs' })[1]!.text).toBe('BSecond');
+  expect(alice.exec({ type: 'redo' })).toMatchObject({ ok: true, changed: true });
+  converged();
+  expect(firstParagraph(bob)).toBe('HeadqTail');
 });

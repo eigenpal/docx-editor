@@ -671,13 +671,15 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
    */
   drawingSelectionIntent(): DrawingSelectionIntent;
   /**
-   * Leave the selected drawing for a text caret, as a caret key does. A command moves the
-   * caret from an inline drawing: Left and Right put it on that visual side of the drawing,
-   * and Up and Down move from it. Without a command the caret goes before an inline drawing,
-   * or stays at a floating drawing's anchor.
-   * False when no drawing is selected, or for a command on a floating drawing.
+   * Leave the selected inline drawing for a text caret, as a caret key does: Left and Right
+   * put the caret on that visual side, and Up and Down move from it. False for a floating one.
    */
-  leaveSelectedDrawing(command?: NavigationCommand, extend?: boolean): boolean;
+  leaveSelectedDrawing(command: NavigationCommand, extend?: boolean): boolean;
+  /**
+   * Make typed text replace the selected drawing: an inline drawing becomes a text range, and
+   * a shape that holds text opens with its text selected. False when the drawing refuses text.
+   */
+  selectDrawingForTyping(): boolean;
   /**
    * Paint-scale coordinate context for overlay chrome.
    *

@@ -1,6 +1,6 @@
 // Caret keys and typing on the focused picture overlay. An inline picture is one position in
-// its paragraph, so the arrow keys leave it for the caret beside it; a floating picture keeps
-// its arrow keys, which move it.
+// its paragraph, so the arrow keys leave it for the caret beside it and typed text replaces
+// it; a floating picture keeps its arrow keys, which move it.
 
 // MUST be first: happy-dom registration happens on import.
 import './dom-setup.ts';
@@ -281,11 +281,36 @@ describe('caret keys on a selected inline picture', () => {
     }
   });
 
-  test('a typed character types before the picture and keeps it', async () => {
+  test('a typed character replaces the picture, and undo restores it', async () => {
     const { editor, view } = await mount(pictureDocument());
     await press(overlayRoot(view.container), { key: 'x' });
-    expect(text(editor)).toBe('beforex\uFFFCafter');
+    expect(text(editor)).toBe('beforexafter');
     expect(editor.getSelectedImage()).toBeNull();
+    act(() => {
+      editor.exec({ type: 'undo' });
+    });
+    expect(text(editor)).toBe('before\uFFFCafter');
+  });
+
+  test('an input method key composes in the text over the picture', async () => {
+    const { editor, view } = await mount(pictureDocument());
+    // Not cancelled: the browser composes in the text, which has the keyboard now.
+    const unhandled = fireEvent.keyDown(overlayRoot(view.container), {
+      key: 'Process',
+      keyCode: 229,
+    });
+    await settle();
+    expect(unhandled).toBe(true);
+    expect(document.activeElement?.classList.contains('docx-pages')).toBe(true);
+    expect(selection(editor)).toEqual({ anchor: 6, head: 7 });
+    expect(text(editor)).toBe('before\uFFFCafter');
+  });
+
+  test('Alt with a letter outside Apple platforms types nothing', async () => {
+    const { editor, view } = await mount(pictureDocument());
+    await press(overlayRoot(view.container), { key: 'f', code: 'KeyF', altKey: true });
+    expect(text(editor)).toBe('before\uFFFCafter');
+    expect(editor.getSelectedImage()).not.toBeNull();
   });
 
   test('Backspace still deletes the selected picture', async () => {

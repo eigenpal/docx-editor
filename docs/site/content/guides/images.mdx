@@ -187,9 +187,14 @@ The selection frame of a drawing takes the keyboard. An inline drawing (`wp:inli
 - On a floating drawing (`wp:anchor`), the arrow keys move the drawing by 1 point, or by 10 points with **Shift**.
 - **Alt** with an arrow key resizes the drawing.
 - **Delete** and **Backspace** delete the drawing.
-- A typed character on an inline drawing goes into the text before it, and the drawing stays. A read-only document ignores it.
+- Typed text replaces a selected inline drawing, as it replaces selected text. This includes text from an input method or a dead key. One undo step restores the drawing. In suggesting mode, the drawing deletion and the new text are tracked changes.
+- Typed text on a selected text box replaces the text of the box. The caret stays in the box.
+- A floating picture keeps a typed character, because its anchor is not where you see the picture. A read-only document ignores typed text.
+- On Windows and Linux, **Alt** with a letter is a shortcut and types nothing.
 
-Focused chrome of your own can call `leaveDrawingByOverlayKey(editor, event)` from `@docx-editor.dev/core/editor` to give these keys to the text. It returns `true` when it handled the key; cancel the event then.
+Pasted text and a copied drawing replace a selected inline drawing too. A pasted image file goes before the selected drawing.
+
+Focused chrome of your own can call `leaveDrawingByOverlayKey(editor, event)` from `@docx-editor.dev/core/editor` to give these keys to the text. Cancel the event when it returns `handled`. When it returns `composing`, the text has the keyboard, so let the event continue and the browser composes there.
 
 ## Format a shape
 
@@ -377,7 +382,7 @@ The editor never uploads documents or calls a rendering service. On a server, us
 To copy a picture, shape, line, text box, or group, select it and press Ctrl+C (Command+C on macOS). You can also use **Copy** or **Cut** in the context menu. Paste places the copy at the caret. A floating copy is selected, so you can move it immediately. After an inline copy, the caret stays after it, so you can continue typing.
 
 - The copy keeps its size, formatting, text, and position settings. A copy positioned relative to the page lands on top of the original.
-- If a drawing is selected when you paste, the copy goes in before the selected drawing's anchor, in the same paragraph. The selected drawing stays.
+- If an inline drawing is selected when you paste, the copy replaces it. If a floating drawing is selected, the copy goes in before its anchor, in the same paragraph, and the selected drawing stays.
 - Each copy gets its own drawing ID and legacy shape ID. Copies made by several collaborators stay distinct.
 - Undo reverts a paste or a cut. In a collaboration session, undo also reverts your edits made in the same few seconds. In suggesting mode, the paste and the cut become tracked changes.
 - Other applications receive the text of a text box, or the picture.
@@ -387,10 +392,12 @@ The editor refuses to copy a drawing in a header, footer, or note. It also refus
 
 ### Paste while a drawing is selected
 
-If a drawing is selected when you paste, the paste goes where the drawing's anchor is in the text:
+If a drawing is selected when you paste, the paste goes where the drawing is in the text:
 
-- A copied drawing or an image file goes in before the selected drawing's anchor, in the same paragraph. An image file goes in as an inline picture. The selected drawing stays.
-- If the selected drawing is a picture, chart, line, group, or drawing canvas, text and formatted content also go in before its anchor. The caret shows after the pasted text.
+- An inline drawing (`wp:inline`) holds one position in its paragraph, as a character does. A copied drawing replaces it, as pasted content replaces selected text. One undo step restores it.
+- On a floating drawing (`wp:anchor`), a copied drawing goes in before the anchor, in the same paragraph, and the selected drawing stays.
+- An image file goes in before the selected drawing's anchor, inline or floating, as an inline picture. The selected drawing stays.
+- If the selected drawing is a picture, chart, line, group, or drawing canvas, text and formatted content replace an inline one, and go in before the anchor of a floating one. The caret shows after the pasted text.
 - If the selected drawing is a text box or a shape with text, pasted text replaces the text inside it. A line break or a tab alone also replaces it. The caret stays in the text box after the pasted text. Formatted content pastes as plain text there.
 - A text box takes only text. If the pasted content holds a picture and text, the editor refuses it. Use **Paste without formatting** to paste the text alone. Content that holds only a picture goes in before the anchor.
 - The editor refuses to paste text into a shape that has no text body, a linked text box, a text box whose text it cannot edit in place, or a shape selected inside a group. The editor does not add a text body to a shape that has none. Each refusal reports a translated reason, and the document does not change.

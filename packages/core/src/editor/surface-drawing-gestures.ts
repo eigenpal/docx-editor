@@ -13,8 +13,9 @@ import { isElementNode, isInputEvent, isKeyboardEvent, isPointerEvent } from './
 import { chordLetter, isPlainPasteChord } from './chord-letter.ts';
 import { MULTI_CLICK_MS, MULTI_CLICK_SLOP_PX } from './surface-multi-click.ts';
 import { pressSelectsGroupMember, selectedGroupMember } from './group-member-selection.ts';
-import { leaveSelectedDrawing } from './surface-drawing-leave.ts';
+import { leaveSelectedDrawing, selectDrawingForTyping } from './surface-drawing-leave.ts';
 import { caretKeyCommand } from './caret-key-command.ts';
+import { drawingTypingKey } from './drawing-typing-key.ts';
 import type { NavigationCommand } from '@docx-editor.dev/core/layout';
 
 /**
@@ -40,6 +41,9 @@ const PASTE_INPUT_TYPES: ReadonlySet<string> = new Set([
   'insertFromPaste',
   'insertFromPasteAsQuotation',
 ]);
+
+/** The input types that type text without a key the keydown lane saw first. */
+const TYPING_INPUT_TYPES: ReadonlySet<string> = new Set(['insertText', 'insertReplacementText']);
 
 const NON_DESELECTING_KEYS = new Set([
   'Shift',
@@ -105,8 +109,10 @@ export function createDrawingGestures(deps: {
     lastPress = double ? null : { time, x, y };
     return { clientX: x, clientY: y, double };
   };
-  const leaveDrawing = (command?: NavigationCommand, extend?: boolean): boolean =>
+  const leaveDrawing = (command: NavigationCommand, extend?: boolean): boolean =>
     leaveSelectedDrawing(deps.surface, deps.setIntent, command, extend);
+  const drawingForTyping = (): boolean =>
+    selectDrawingForTyping(deps.surface, deps.textbox(), deps.setIntent);
   /** Select a drawing as an object, as a press on its border does. */
   const selectObject = (drawingNodeId: string, paragraphId: string): boolean => {
     if (!deps.surface.selectDrawing(drawingNodeId, paragraphId)) return false;
@@ -339,9 +345,45 @@ export function createDrawingGestures(deps: {
         event.stopImmediatePropagation();
         return;
       }
+      // Text typed on a selected drawing replaces an inline one, or goes into a shape's text.
+      // The keymap or the input method then types over the selection this leaves.
+      const typing = isKeyboardEvent(event)
+        ? drawingTypingKey(event)
+        : isInputEvent(event) && TYPING_INPUT_TYPES.has(event.inputType)
+          ? 'character'
+          : null;
+      if (typing && deps.intent().kind === 'pointer') {
+        if (drawingForTyping()) return;
+        // A floating picture takes no text: its anchor is not where the reader sees it. A
+        // document open for viewing keeps its keys, such as Space, which scrolls.
+        if (
+          typing === 'character' &&
+          deps.surface.editingMode() !== 'view' &&
+          resolveSelectedDrawingRecord(deps.surface)
+        ) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          return;
+        }
+      }
       deps.setIntent({ kind: 'none' });
     },
-    leaveDrawing,
+    leaveSelectedDrawing: leaveDrawing,
+    selectDrawingForTyping: drawingForTyping,
+  };
+}
+
+/** The surface methods that give a selected drawing to the keys. */
+export type DrawingKeyMethods = Pick<
+  PaginatedSurface,
+  'leaveSelectedDrawing' | 'selectDrawingForTyping'
+>;
+
+/** The drawing key methods of a surface, read from gestures made after the surface object. */
+export function drawingKeyMethods(gestures: () => DrawingKeyMethods): DrawingKeyMethods {
+  return {
+    leaveSelectedDrawing: (command, extend) => gestures().leaveSelectedDrawing(command, extend),
+    selectDrawingForTyping: () => gestures().selectDrawingForTyping(),
   };
 }
 
