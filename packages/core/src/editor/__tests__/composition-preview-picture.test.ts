@@ -116,6 +116,32 @@ test('a repaint before the first write keeps the spacer origin of the picture', 
   root.remove();
 });
 
+test('a repaint that moves the picture and its spacer does not move the picture twice', () => {
+  const { root, line } = painted(`${TEXT}${PICTURE}`);
+  const run = line.querySelector<HTMLElement>('.layout-run')!;
+  const spacer = line.querySelector<HTMLElement>('.docx-inline-drawing-advance')!;
+  const drawing = line.querySelector<HTMLElement>(':scope > [data-drawing-node-id]')!;
+  let spacerLeft = 12;
+  let pictureLeft = 12;
+  Object.defineProperty(spacer, 'offsetLeft', { get: () => spacerLeft, configurable: true });
+  Object.defineProperty(drawing, 'offsetLeft', { get: () => pictureLeft, configurable: true });
+  const preview = createCompositionPreview(root);
+  caretAfter(run.firstChild!, 2);
+  preview.track(); // compositionstart
+  // A collaborator's text before the line lands in a paint: both move 30px.
+  spacerLeft = 42;
+  pictureLeft = 42;
+  preview.track();
+  expect(drawing.style.translate).toBe('');
+  // Then the input method writes 8px of text before the picture.
+  spacerLeft = 50;
+  preview.track();
+  expect(drawing.style.translate).toBe('8px 0');
+  preview.restore();
+  expect(drawing.style.translate).toBe('');
+  root.remove();
+});
+
 test('bare text takes the face of a run, never of text painted inside a drawing', () => {
   const { root, line } = painted(`${PICTURE}${TEXT}`);
   const spacer = line.querySelector<HTMLElement>('.docx-inline-drawing-advance')!;

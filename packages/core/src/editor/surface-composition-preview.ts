@@ -161,8 +161,10 @@ function paintsOfAdvance(line: HTMLElement, spacer: HTMLElement): HTMLElement[] 
 export function createCompositionPreview(pagesLayer: HTMLElement): CompositionPreview {
   const released = new Map<HTMLElement, SavedClip>();
   const faces = new Map<HTMLElement, SavedFace>();
-  // Each spacer's offset as painted, read when the composition starts. Keyed by the line and
-  // the picture's model position, so a repaint before the first write keeps the origin.
+  // How far each picture paint sits from its spacer as painted, read when the composition
+  // starts. Keyed by the line, the picture's model position, and the paint's index, so a
+  // repaint before the first write keeps the origin. A repaint moves the spacer and the
+  // picture together, so the distance between them stays a valid origin.
   const advanceOrigins = new Map<string, number>();
   // Each moved picture paint, with the `translate` it had before.
   const carried = new Map<HTMLElement, string>();
@@ -185,13 +187,15 @@ export function createCompositionPreview(pagesLayer: HTMLElement): CompositionPr
     for (const spacer of line.querySelectorAll<HTMLElement>(ADVANCE_SELECTOR)) {
       if (spacer.parentElement !== line) continue;
       const key = `${line.dataset.lineId}\n${spacer.dataset.drawingParagraphId}\n${spacer.dataset.drawingStart}`;
-      const origin = advanceOrigins.get(key);
-      if (origin === undefined) {
-        advanceOrigins.set(key, spacer.offsetLeft);
-        continue;
-      }
-      const shift = spacer.offsetLeft - origin;
-      for (const paint of paintsOfAdvance(line, spacer)) {
+      for (const [index, paint] of paintsOfAdvance(line, spacer).entries()) {
+        // `offsetLeft` is the painted place: it does not include the `translate` set here.
+        const distance = spacer.offsetLeft - paint.offsetLeft;
+        const origin = advanceOrigins.get(`${key}\n${index}`);
+        if (origin === undefined) {
+          advanceOrigins.set(`${key}\n${index}`, distance);
+          continue;
+        }
+        const shift = distance - origin;
         if (!carried.has(paint)) carried.set(paint, paint.style.translate);
         paint.style.translate = shift === 0 ? carried.get(paint)! : `${shift}px 0`;
       }
