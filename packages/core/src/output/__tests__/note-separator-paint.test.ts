@@ -103,3 +103,25 @@ test('a continuation notice paints below the last note as noneditable furniture'
     container.querySelectorAll('[data-docx-note-separator="continuationNotice"]')
   ).toHaveLength(1);
 });
+
+test('a later end-note run on the page paints its own separator below the first one', () => {
+  const layout = separatorLayout('<w:p><w:r><w:separator/></w:r></w:p>');
+  const page = layout.pages[0]!;
+  const area = page.footnotes!;
+  const first = area.separator!;
+  const later = { ...first, box: { ...first.box, y: first.box.y + 40 } };
+  const container = document.createElement('div');
+  paintSemanticLayout(
+    container,
+    {
+      ...layout,
+      pages: [{ ...page, footnotes: { ...area, laterSeparators: [later] } }],
+    },
+    { scale: 1 }
+  );
+  const separators = [...container.querySelectorAll<HTMLElement>('[data-docx-note-separator]')];
+  expect(separators).toHaveLength(2);
+  const [top, below] = separators.map((sep) => Number.parseFloat(sep.style.top));
+  expect(top).toBeCloseTo(first.box.y - area.box.y, 4);
+  expect(below).toBeCloseTo(later.box.y - area.box.y, 4);
+});

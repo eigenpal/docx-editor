@@ -1,5 +1,6 @@
 // The rest of a footnote or endnote that a page could not hold, carried to the next page.
 
+import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import type { BlockFragmentRecord } from './semantic-records.ts';
 
 /**
@@ -54,4 +55,25 @@ export function noteCarryRest(
 ): NoteCarry {
   const opened = openedBefore || split.head.length > 0;
   return { fragments: split.tail, height: split.tailHeight, mark: opened ? null : mark, opened };
+}
+
+/**
+ * The separator of a footnote area that `carry` feeds. The continuation separator
+ * (continuationSeparator, CT_Empty; ECMA-376 Part 1, 17.11.1) separates the body from notes
+ * "which began on a previous page". So only a footnote that an earlier page opened makes the
+ * page a continuation page. A footnote moved whole begins on this page. From compatibility
+ * mode 15 on, a continuation page also draws the separator (separator, CT_Empty; 17.11.23).
+ *
+ * Footnotes placed at the end of a section or the document (pos, CT_FtnPos, ST_FtnPos;
+ * 17.11.21) take the same rule in the end area.
+ */
+export function footnoteSeparatorKind(
+  carry: NoteCarryMap,
+  compatibilityMode: number | undefined
+): 'separator' | 'continuationSeparator' {
+  if (hasCompatibilityRule(compatibilityMode, 'noteContinuationKeepsSeparator')) return 'separator';
+  for (const [scopeId, { opened }] of carry) {
+    if (opened && scopeId.startsWith('footnote:')) return 'continuationSeparator';
+  }
+  return 'separator';
 }

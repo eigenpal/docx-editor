@@ -96,7 +96,9 @@ describe('footnote reference orphan pairs', () => {
     expect(pageLines(layout.pages[1]!)).toEqual(['Third', 'Fourth3']);
     expect(noteIds(layout.pages[0]!)).toEqual([1]);
     expect(noteIds(layout.pages[1]!)).toEqual([2, 3]);
-    expect(layout.pages[1]!.footnotes?.separator?.kind).toBe('continuationSeparator');
+    // Note 2 moves whole: it begins on page 1, so page 1 continues no note and draws the
+    // separator (separator, ECMA-376 Part 1, 17.11.23), not the continuation separator (17.11.1).
+    expect(layout.pages[1]!.footnotes?.separator?.kind).toBe('separator');
     for (let pass = 0; pass < 3; pass++) {
       expect(layoutSemanticDocument(part, 0, options).pages).toEqual(layout.pages);
     }

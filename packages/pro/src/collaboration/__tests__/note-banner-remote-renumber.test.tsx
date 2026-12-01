@@ -23,6 +23,7 @@ import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
 import { collaborationModule, reviewModule } from '../../index.ts';
 import { settle, waitFor } from '../../__tests__/review-rail-render-work-react-harness.tsx';
 import { createPeerHarness, zipDocument, W, R, REL } from './document-peer-support.ts';
+import { packageFingerprint, saveReopenDigest } from './document-support.ts';
 import { mountRemoteEditor, unmountRemoteEditors } from './review-rail-remote-support.ts';
 
 const harness = createPeerHarness('note-banner-remote-renumber', { offlineEditing: true });
@@ -52,7 +53,8 @@ function fixture(): Uint8Array {
   });
 }
 
-test('the banner of an open note follows a renumbering by another participant', async () => {
+/** Alice with the packaged note chrome, and Bob as a plain remote editor. */
+async function mountPair() {
   const pair = await harness.pair(fixture());
   pair.alice.detach();
   pair.bob.detach();
@@ -77,9 +79,15 @@ test('the banner of an open note follows a renumbering by another participant', 
   const title = () =>
     view.container.querySelector('[data-testid="docx-notes-banner"] .docx-context-bar__title')
       ?.textContent;
+  return { pair, view, bob, alice: () => alice!, title };
+}
+
+test('the banner of an open note follows a renumbering by another participant', async () => {
+  const { pair, bob, alice: aliceOf, title } = await mountPair();
+  const alice = aliceOf();
 
   await act(async () => {
-    alice!.setActiveScope({ kind: 'note', id: 'footnote:2' });
+    alice.setActiveScope({ kind: 'note', id: 'footnote:2' });
   });
   await settle();
   expect(title()).toBe('Footnote 2');
@@ -96,7 +104,7 @@ test('the banner of an open note follows a renumbering by another participant', 
     pair.alice.room.session.flushPendingJournals();
   });
   await waitFor(() => title() === 'Footnote 3');
-  expect(alice!.getActiveScope()).toEqual({ kind: 'note', id: 'footnote:2' });
+  expect(alice.getActiveScope()).toEqual({ kind: 'note', id: 'footnote:2' });
   expect(title()).toBe('Footnote 3');
 
   await act(async () => {
@@ -106,4 +114,39 @@ test('the banner of an open note follows a renumbering by another participant', 
   });
   await waitFor(() => title() === 'Footnote 2');
   expect(title()).toBe('Footnote 2');
+});
+
+// A participant deletes the note that another participant has open. The open note has no
+// reference left, so its scope closes, or its banner names only the kind. Both peers converge.
+test('the open note closes cleanly when another participant deletes its reference', async () => {
+  const { pair, bob, alice: aliceOf, title } = await mountPair();
+  const alice = aliceOf();
+  const errors: unknown[] = [];
+  const originalError = console.error;
+  console.error = (...args: unknown[]) => errors.push(args);
+  try {
+    await act(async () => {
+      alice.setActiveScope({ kind: 'note', id: 'footnote:2' });
+    });
+    await settle();
+    expect(title()).toBe('Footnote 2');
+
+    await act(async () => {
+      expect(bob.exec({ type: 'deleteNote', noteKind: 'footnote', noteId: 2 }).ok).toBe(true);
+      pair.bob.room.session.flushPendingJournals();
+      pair.alice.room.session.flushPendingJournals();
+    });
+    await waitFor(() => alice.getActiveScope().kind === 'body' || title() === 'Footnote');
+    const scope = alice.getActiveScope();
+    if (scope.kind === 'note') expect(title()).toBe('Footnote');
+    else expect(title()).toBeUndefined();
+
+    const a = alice.surface!.session.currentPackage();
+    const b = bob.surface!.session.currentPackage();
+    expect(packageFingerprint(a)).toBe(packageFingerprint(b));
+    expect(saveReopenDigest(a)).toEqual(saveReopenDigest(b));
+    expect(errors).toEqual([]);
+  } finally {
+    console.error = originalError;
+  }
 });

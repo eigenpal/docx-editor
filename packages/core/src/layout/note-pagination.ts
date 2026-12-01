@@ -27,8 +27,13 @@ import {
   noteAreaKeepsNoticeRoom,
   placeContinuationNotice,
 } from './note-continuation-notice.ts';
-import { carriedPieceMark, noteCarryKey, noteCarryRest, type NoteCarryMap } from './note-carry.ts';
-import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
+import {
+  carriedPieceMark,
+  footnoteSeparatorKind,
+  noteCarryKey,
+  noteCarryRest,
+  type NoteCarryMap,
+} from './note-carry.ts';
 import type { OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import { fragmentOwnsPosition, fragmentParagraphs } from './line-segments.ts';
 import type { DocumentSection } from './section-properties.ts';
@@ -942,14 +947,9 @@ function buildFootnoteArea(
   const notes: NoteStoryRecord[] = [];
   let stackHeight = 0;
   let fragmentBudget = MAX_NOTE_AREA_FRAGMENTS;
-  // A page that continues a footnote from an earlier page draws the continuation separator
-  // (continuationSeparator, CT_Empty; ECMA-376 Part 1, 17.11.1) in the legacy modes. From mode
-  // 15 on it draws the separator (separator, CT_Empty; 17.11.23), as every other footnote area.
-  const separatorKind =
-    continuationCarry.size > 0 &&
-    !hasCompatibilityRule(input.compatibilityMode, 'noteContinuationKeepsSeparator')
-      ? ('continuationSeparator' as const)
-      : ('separator' as const);
+  // Only a page that continues an opened footnote draws the continuation separator, and only
+  // in the legacy modes (`footnoteSeparatorKind`).
+  const separatorKind = footnoteSeparatorKind(continuationCarry, input.compatibilityMode);
   const maxSepHeight = Math.max(0, page.contentBox.height);
   const fetchSeparator = (kind: 'separator' | 'continuationSeparator'): NoteSeparatorLayout =>
     separatorLayoutOf(
@@ -1790,6 +1790,27 @@ function patchSectionFieldSources(
   return next;
 }
 
+/**
+ * A second end-note run on a page that holds one already: two sections whose `sectEnd` notes
+ * end on one page. The first run keeps its separator at the top of the area, and the later
+ * run's separator stays above its own notes.
+ */
+function appendEndnoteRun(first: NoteAreaRecord, later: NoteAreaRecord): NoteAreaRecord {
+  return {
+    ...first,
+    notes: [...first.notes, ...later.notes],
+    box: { ...first.box, height: first.box.height + later.box.height },
+    ...(later.separator || first.laterSeparators
+      ? {
+          laterSeparators: [
+            ...(first.laterSeparators ?? []),
+            ...(later.separator ? [later.separator] : []),
+          ],
+        }
+      : {}),
+  };
+}
+
 /** Place collected endnotes starting at `startIndex`, creating overflow pages as needed. */
 function placeEndnotesFromPage(
   pages: PageRecord[],
@@ -1828,8 +1849,10 @@ function placeEndnotesFromPage(
   // The first page of the run that holds endnote content draws the separator (separator,
   // CT_Empty; ECMA-376 Part 1, 17.11.23), also when it is not the page of the references.
   // Every later page of the run draws the continuation separator (continuationSeparator,
-  // CT_Empty; 17.11.1), also when its first note opens there whole.
+  // CT_Empty; 17.11.1), also when its first note opens there whole. A run of footnotes only
+  // (pos, CT_FtnPos, ST_FtnPos; 17.11.21) keeps the footnote rule (`footnoteSeparatorKind`).
   let placedEndnotes = false;
+  const footnoteRun = refs.every((ref) => ref.noteKind === 'footnote');
   // Tracks the first later-section page as overflow sheets are inserted before it.
   let stopBefore = options?.stopBeforeIndex ?? Number.POSITIVE_INFINITY;
   const sectionStart = options?.sectionStartIndex ?? startIndex;
@@ -1869,7 +1892,11 @@ function placeEndnotesFromPage(
       continue;
     }
     const built = buildEndnoteArea(page, pending, input, noteMarks, placement, carry, reasons, {
-      separatorKind: placedEndnotes ? 'continuationSeparator' : 'separator',
+      separatorKind: footnoteRun
+        ? footnoteSeparatorKind(carry, input.compatibilityMode)
+        : placedEndnotes
+          ? 'continuationSeparator'
+          : 'separator',
       ...(separatorCache ? { separatorCache } : {}),
       ...(options.noteLayoutCache ? { noteLayoutCache: options.noteLayoutCache } : {}),
     });
@@ -1881,17 +1908,7 @@ function placeEndnotesFromPage(
       const prev = nextPages[index]!;
       nextPages[index] = {
         ...prev,
-        endnotes: prev.endnotes
-          ? {
-              ...built.area,
-              notes: [...prev.endnotes.notes, ...built.area.notes],
-              box: {
-                ...built.area.box,
-                y: prev.endnotes.box.y,
-                height: prev.endnotes.box.height + built.area.box.height,
-              },
-            }
-          : built.area,
+        endnotes: prev.endnotes ? appendEndnoteRun(prev.endnotes, built.area) : built.area,
       };
     } else if (carry.size === 0 && pending.length === 0) {
       break;
