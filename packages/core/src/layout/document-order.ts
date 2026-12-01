@@ -6,6 +6,7 @@
 // a selection anchored in it at the top of the document.
 
 import { logicalLineSegments } from './line-segments.ts';
+import { noteAreaSeparators } from './note-area-boxes.ts';
 import { paragraphFragmentsOf, paragraphFragmentsOfBlocks } from './semantic-records.ts';
 import type { BlockFragmentRecord, PageRecord, SemanticLayout } from './semantic-records.ts';
 import { weakRefOf, type WeakRefOf } from '../store/package/weak-ref.ts';
@@ -192,8 +193,7 @@ export function everyStoryOrder(layout: SemanticLayout): string[] {
     }
     for (const area of [page.footnotes, page.endnotes]) {
       if (!area) continue;
-      if (area.separator) take(area.separator.fragments);
-      if (area.continuationNotice) take(area.continuationNotice.fragments);
+      for (const separator of noteAreaSeparators(area)) take(separator.fragments);
       for (const note of area.notes) take(note.fragments);
     }
   }

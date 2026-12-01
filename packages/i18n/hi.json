@@ -279,6 +279,16 @@
         "b5": "B5 (6.93\" × 9.84\")",
         "executive": "Executive (7.25\" × 10.5\")"
       },
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "इस पर लागू करें",
       "applyToDocument": "संपूर्ण दस्तावेज़",
       "applyToSection": "यह अनुभाग"
@@ -388,7 +398,9 @@
       "tabRemove": "साफ़ करें",
       "tabStops": "टैब स्टॉप",
       "tabPositionLabel": "{position} इंच",
+      "tabPositionLabelCm": "{position} सेमी",
       "tabRemoveAt": "{position} इंच पर टैब स्टॉप साफ़ करें",
+      "tabRemoveAtCm": "{position} सेमी पर टैब स्टॉप साफ़ करें",
       "refused": "ये मान यहाँ लागू नहीं हो सकते।",
       "tabMixed": "चयनित अनुच्छेदों के टैब स्टॉप अलग हैं।",
       "mixed": "मिश्रित",
@@ -425,6 +437,10 @@
       "oneCell": "कम से कम दो सेल में विभाजित करें",
       "submit": "विभाजित करें"
     }
+  },
+  "units": {
+    "inch": "इंच",
+    "cm": "सेमी"
   },
   "comments": {
     "unknown": "अज्ञात",
@@ -688,7 +704,8 @@
     "rightIndent": "दायां इंडेंट",
     "topMargin": "शीर्ष मार्जिन",
     "bottomMargin": "तल मार्जिन",
-    "hangingIndent": "हैंगिंग इंडेंट"
+    "hangingIndent": "हैंगिंग इंडेंट",
+    "tabStop": "टैब स्टॉप: {alignment}, {position}"
   },
   "loading": {
     "label": "लोड हो रहा है"
@@ -896,6 +913,7 @@
     "scopeDocument": "पूरा दस्तावेज़",
     "scopeSection": "यह अनुभाग",
     "previewFallback": "फ़ुटनोट",
+    "openHint": "खोलने के लिए डबल-क्लिक करें",
     "chromeAriaLabel": "नोट संपादन",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "फ़ुटनोट",

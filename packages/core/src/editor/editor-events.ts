@@ -25,6 +25,7 @@ export const HELD_EDITOR_READS = [
   'canExecuteImageCommand',
   'isActive',
   'getCurrentPage',
+  'getNoteDisplayMark',
   'getPageGeometry',
   'getSelectedTable',
   'getSelectionRange',

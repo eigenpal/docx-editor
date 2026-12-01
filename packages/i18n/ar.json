@@ -372,7 +372,17 @@
         "a5": "A5 (5.83\" × 8.27\")",
         "b5": "B5 (6.93\" × 9.84\")",
         "executive": "Executive (7.25\" × 10.5\")"
-      }
+      },
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})"
     },
     "watermark": {
       "title": "علامة مائية",
@@ -482,7 +492,9 @@
       "tabLeaderUnderscore": "مسطّر",
       "tabEmpty": "لم يتم تعيين علامات جدولة.",
       "tabPositionLabel": "{position} بوصة",
+      "tabPositionLabelCm": "{position} سم",
       "tabRemoveAt": "مسح علامة الجدولة عند {position} بوصة",
+      "tabRemoveAtCm": "مسح علامة الجدولة عند {position} سم",
       "refused": "لا يمكن تطبيق هذه القيم هنا.",
       "tabMixed": "تحتوي الفقرات المحددة على علامات جدولة مختلفة.",
       "mixed": "مختلط",
@@ -516,6 +528,10 @@
       "oneCell": "قسّم إلى خليتين على الأقل",
       "submit": "تقسيم"
     }
+  },
+  "units": {
+    "inch": "بوصة",
+    "cm": "سم"
   },
   "comments": {
     "unknown": "غير معروف",
@@ -1017,7 +1033,8 @@
     "leftIndent": "مسافة بادئة يسرى",
     "rightIndent": "مسافة بادئة يمنى",
     "topMargin": "الهامش العلوي",
-    "bottomMargin": "الهامش السفلي"
+    "bottomMargin": "الهامش السفلي",
+    "tabStop": "علامة جدولة: {alignment}، {position}"
   },
   "loading": {
     "label": "جارٍ التحميل"
@@ -1041,6 +1058,7 @@
     "scopeDocument": "المستند بأكمله",
     "scopeSection": "هذا المقطع",
     "previewFallback": "حاشية سفلية",
+    "openHint": "انقر نقرًا مزدوجًا للفتح",
     "chromeAriaLabel": "تحرير الملاحظات",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "حاشية سفلية",

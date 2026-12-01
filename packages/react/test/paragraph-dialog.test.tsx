@@ -226,6 +226,36 @@ describe('the Paragraph dialog', () => {
     expect(xmlOf(badEditor())).not.toContain('w:ind');
   });
 
+  test('an At value below the field minimum is clamped, so OK applies instead of refusing', async () => {
+    for (const [rule, typed, line] of [
+      ['exact', '0', '1'],
+      ['multiple', '-2', '2'],
+    ] as const) {
+      const { view, editor, closes, openDialog } = mountDialog(p('alpha'));
+      await act(async () => {
+        editor().surface!.selectAll();
+      });
+      await openDialog();
+      await act(async () => {
+        fireEvent.change(field(view, 'Line spacing'), { target: { value: rule } });
+      });
+      await act(async () => {
+        fireEvent.change(field(view, 'At'), { target: { value: typed } });
+      });
+      await act(async () => {
+        fireEvent.blur(field(view, 'At'));
+      });
+      // The field shows the value that OK writes.
+      expect(field(view, 'At').value).toBe(rule === 'exact' ? '0.05' : '0.01');
+      await act(async () => {
+        okButton(view).click();
+      });
+      expect(closes()).toBe(1);
+      expect(xmlOf(editor())).toContain(`w:line="${line}"`);
+      cleanup();
+    }
+  });
+
   test('changing the line-spacing rule re-bases the value, so lines are not read as points', async () => {
     // The value means LINES under Multiple and POINTS otherwise. Carrying 1 into
     // "Exactly" would ask for a 1pt line box and swallow the text.
@@ -384,6 +414,79 @@ describe('the Paragraph dialog', () => {
     // Both agree now. Before this, both kept their own indent and OK was a no-op.
     expect(editor().surface!.formatting().indent?.firstLine).toBe(0);
     expect(editor().surface!.formatting().indent?.mixed.firstLine).toBe(false);
+  });
+
+  test('choosing First line or Hanging starts at 0.5 in, and switching keeps the length', async () => {
+    // A kind with a zero length is no indent, so OK wrote `w:firstLine="0"` and changed nothing.
+    const { view, editor, openDialog } = mountDialog(p('one'));
+    await openDialog();
+    const special = field(view, 'Special') as HTMLSelectElement;
+    await act(async () => {
+      fireEvent.change(special, { target: { value: 'firstLine' } });
+    });
+    const by = () => field(view, 'By') as HTMLInputElement;
+    expect(by().value).toBe('0.5');
+    await act(async () => {
+      fireEvent.change(by(), { target: { value: '0.3' } });
+    });
+    await act(async () => {
+      fireEvent.change(special, { target: { value: 'hanging' } });
+    });
+    expect(by().value).toBe('0.3');
+    await act(async () => {
+      okButton(view).click();
+    });
+    expect(xmlOf(editor())).toContain('w:hanging="432"');
+  });
+
+  test('choosing First line writes the default length on OK', async () => {
+    const { view, editor, openDialog } = mountDialog(p('one'));
+    await openDialog();
+    await act(async () => {
+      fireEvent.change(field(view, 'Special') as HTMLSelectElement, {
+        target: { value: 'firstLine' },
+      });
+    });
+    await act(async () => {
+      okButton(view).click();
+    });
+    expect(editor().surface!.formatting().indent?.firstLine).toBe(720);
+  });
+
+  test('a round trip from (none) through First line back to (none) writes nothing', async () => {
+    const { view, editor, openDialog } = mountDialog(p('one'));
+    const before = xmlOf(editor());
+    await openDialog();
+    const special = field(view, 'Special') as HTMLSelectElement;
+    await act(async () => {
+      fireEvent.change(special, { target: { value: 'firstLine' } });
+    });
+    await act(async () => {
+      fireEvent.change(special, { target: { value: 'none' } });
+    });
+    await act(async () => {
+      okButton(view).click();
+    });
+    expect(xmlOf(editor())).toBe(before);
+  });
+
+  test('a length typed for First line survives a trip through (none)', async () => {
+    const { view, openDialog } = mountDialog(p('one'));
+    await openDialog();
+    const special = field(view, 'Special') as HTMLSelectElement;
+    await act(async () => {
+      fireEvent.change(special, { target: { value: 'firstLine' } });
+    });
+    await act(async () => {
+      fireEvent.change(field(view, 'By') as HTMLInputElement, { target: { value: '0.3' } });
+    });
+    await act(async () => {
+      fireEvent.change(special, { target: { value: 'none' } });
+    });
+    await act(async () => {
+      fireEvent.change(special, { target: { value: 'firstLine' } });
+    });
+    expect((field(view, 'By') as HTMLInputElement).value).toBe('0.3');
   });
 
   test('a mixed line-spacing RULE opens empty, so a point value is not read as lines', async () => {
@@ -721,5 +824,129 @@ describe('the Paragraph dialog Direction field', () => {
     });
     expect(editor().snapshot().formatting?.direction).toBe('rtl');
     expect(editor().snapshot().formatting?.disagrees?.direction).toBe(false);
+  });
+
+  test('a cleared mixed indent goes back to mixed, so OK writes nothing', async () => {
+    const { view, editor, openDialog } = mountDialog(
+      p('one', '<w:ind w:left="720"/>') + p('two', '<w:ind w:left="1440"/>')
+    );
+    await act(async () => {
+      editor().surface!.selectAll();
+    });
+    await openDialog();
+    const before = () => field(view, 'Before text') as HTMLInputElement;
+    expect(before().value).toBe('');
+    await act(async () => {
+      fireEvent.change(before(), { target: { value: '2' } });
+    });
+    await act(async () => {
+      fireEvent.change(before(), { target: { value: '' } });
+    });
+    // The placeholder says the selection disagrees again.
+    expect(before().placeholder).toBe('Mixed');
+    await act(async () => {
+      okButton(view).click();
+    });
+    expect(editor().snapshot().canUndo).toBe(false);
+    expect(editor().surface!.formatting().indent?.mixed.left).toBe(true);
+  });
+
+  test('Before text and After text take a negative indent', async () => {
+    const { view, editor, openDialog } = mountDialog(p('one'));
+    await openDialog();
+    const before = field(view, 'Before text') as HTMLInputElement;
+    const after = field(view, 'After text') as HTMLInputElement;
+    expect(before.hasAttribute('min')).toBe(false);
+    expect(after.hasAttribute('min')).toBe(false);
+    await act(async () => {
+      fireEvent.change(before, { target: { value: '-0.5' } });
+    });
+    await act(async () => {
+      fireEvent.change(after, { target: { value: '-0.25' } });
+    });
+    await act(async () => {
+      okButton(view).click();
+    });
+    expect(editor().surface!.formatting().indent?.left).toBe(-720);
+    expect(editor().surface!.formatting().indent?.right).toBe(-360);
+  });
+});
+
+describe('the Paragraph dialog spacing fields', () => {
+  test('a cleared spacing field writes nothing, and blur shows the stored value', async () => {
+    const { view, editor, openDialog } = mountDialog(
+      p('one', '<w:spacing w:before="240" w:after="120" w:line="360" w:lineRule="auto"/>')
+    );
+    await openDialog();
+    const before = () => field(view, 'Before') as HTMLInputElement;
+    const after = () => field(view, 'After') as HTMLInputElement;
+    const at = () => field(view, 'At') as HTMLInputElement;
+    for (const input of [before(), after(), at()]) {
+      await act(async () => {
+        fireEvent.change(input, { target: { value: '' } });
+      });
+      // The cleared text stays while the field is edited, instead of a written 0.
+      expect(input.value).toBe('');
+    }
+    await act(async () => {
+      fireEvent.blur(before());
+    });
+    expect(before().value).toBe('12');
+    await act(async () => {
+      okButton(view).click();
+    });
+    expect(editor().snapshot().canUndo).toBe(false);
+    expect(editor().surface!.formatting().spaceBeforePt).toBe(12);
+    expect(editor().surface!.formatting().spaceAfterPt).toBe(6);
+  });
+
+  test('a cleared field after a typed value keeps the typed value', async () => {
+    const { view, editor, openDialog } = mountDialog(p('one', '<w:spacing w:before="240"/>'));
+    await openDialog();
+    const before = () => field(view, 'Before') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(before(), { target: { value: '18' } });
+    });
+    await act(async () => {
+      fireEvent.change(before(), { target: { value: '' } });
+    });
+    await act(async () => {
+      okButton(view).click();
+    });
+    expect(editor().surface!.formatting().spaceBeforePt).toBe(18);
+  });
+
+  test('a negative spacing shows the clamped 0', async () => {
+    const { view, openDialog } = mountDialog(p('one', '<w:spacing w:before="240"/>'));
+    await openDialog();
+    const before = () => field(view, 'Before') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(before(), { target: { value: '-4' } });
+    });
+    expect(before().value).toBe('0');
+  });
+
+  test('a cleared mixed spacing field goes back to mixed, so OK writes nothing', async () => {
+    const { view, editor, openDialog } = mountDialog(
+      p('one', '<w:spacing w:before="240"/>') + p('two', '<w:spacing w:before="120"/>')
+    );
+    await act(async () => {
+      editor().surface!.selectAll();
+    });
+    await openDialog();
+    const before = () => field(view, 'Before') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(before(), { target: { value: '30' } });
+    });
+    expect(before().placeholder).toBe('');
+    await act(async () => {
+      fireEvent.change(before(), { target: { value: '' } });
+    });
+    expect(before().placeholder).toBe('Mixed');
+    await act(async () => {
+      okButton(view).click();
+    });
+    expect(editor().snapshot().canUndo).toBe(false);
+    expect(editor().surface!.formatting().spaceBeforePt).toBeNull();
   });
 });

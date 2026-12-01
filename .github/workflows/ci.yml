@@ -185,6 +185,11 @@ jobs:
       - name: Check demo loading backgrounds
         if: "matrix.check == 'browser'"
         run: bunx playwright test --config e2e/editor-smoke.config.ts e2e/demo-loading-background.interaction.spec.ts
+      # Closing the Paragraph dialog keeps the scroll position and a collapsed caret, which
+      # happy-dom cannot reproduce.
+      - name: Check Paragraph dialog focus and scroll
+        if: "matrix.check == 'browser'"
+        run: bunx playwright test --config e2e/editor-smoke.config.ts e2e/paragraph-dialog.interaction.spec.ts
       - name: Check table revision grouping in the editor
         if: "matrix.check == 'review-tables'"
         run: bunx playwright test --config e2e/editor-smoke.config.ts e2e/table-review-grouping.interaction.spec.ts

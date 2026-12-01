@@ -165,8 +165,9 @@ export interface PaginatedSurfaceOptions {
    * Who resolves a pointer to a caret.
    *
    * `'engine'` (the default) answers from the layout records, which is what makes a click in
-   * a margin, an indent or a cell's padding land where it was aimed. `'native'` binds no
-   * pointer handlers and leaves the browser's own caret placement in charge.
+   * a margin, an indent or a cell's padding land where it was aimed. `'native'` leaves the
+   * browser's own caret placement in charge. It binds only the click listeners that open a
+   * note from its number: a tap, a click from assistive technology, and `dblclick`.
    */
   readonly pointer?: 'engine' | 'native';
   /** How the caret moves through a content-locked inline control; see `LockedControlNavigation`. */

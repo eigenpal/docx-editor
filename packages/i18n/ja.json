@@ -372,7 +372,17 @@
         "a5": "A5 (5.83\" × 8.27\")",
         "b5": "B5 (6.93\" × 9.84\")",
         "executive": "Executive (7.25\" × 10.5\")"
-      }
+      },
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})"
     },
     "watermark": {
       "title": "透かし",
@@ -482,7 +492,9 @@
       "tabLeaderUnderscore": "下線",
       "tabEmpty": "タブ位置が設定されていません。",
       "tabPositionLabel": "{position} in",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "{position} インチのタブ位置をクリア",
+      "tabRemoveAtCm": "{position} センチメートルのタブ位置をクリア",
       "refused": "この位置には指定した値を適用できません。",
       "tabMixed": "選択した段落のタブ位置は統一されていません。",
       "mixed": "複数の値",
@@ -516,6 +528,10 @@
       "oneCell": "2 つ以上のセルに分割してください",
       "submit": "分割"
     }
+  },
+  "units": {
+    "inch": "in",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "不明",
@@ -1008,7 +1024,8 @@
     "leftIndent": "左インデント",
     "rightIndent": "右インデント",
     "topMargin": "上余白",
-    "bottomMargin": "下余白"
+    "bottomMargin": "下余白",
+    "tabStop": "タブ位置: {alignment}、{position}"
   },
   "loading": {
     "label": "読み込み中"
@@ -1032,6 +1049,7 @@
     "scopeDocument": "文書全体",
     "scopeSection": "このセクション",
     "previewFallback": "脚注",
+    "openHint": "ダブルクリックして開く",
     "chromeAriaLabel": "脚注の編集",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "脚注",

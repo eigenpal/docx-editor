@@ -152,3 +152,132 @@ test('the note menu is a styled, keyboard-operable list that closes when it open
   await flush();
   expect(noteMenu(container)).toBeNull();
 });
+
+const reference = (container: HTMLElement) =>
+  container.querySelector<HTMLElement>('[data-docx-note-ref][data-docx-note-scope="footnote:1"]')!;
+const noteMark = (container: HTMLElement) =>
+  container.querySelector<HTMLElement>(
+    '[data-docx-note-mark-back][data-docx-note-scope="footnote:1"]'
+  )!;
+
+/**
+ * A mouse double click, as the browser sends it: two presses and clicks, then `dblclick`.
+ * Each target is read again for its press, because a navigation repaints the pages. The engine
+ * captures the pointer on a press, so the clicks go to the pages layer, not to the number.
+ */
+let clockOffset = 0;
+async function mouseDoubleClick(target: () => HTMLElement, gapMs: number): Promise<void> {
+  const pagesOf = (element: HTMLElement) => element.closest<HTMLElement>('.docx-pages') ?? element;
+  const realNow = Date.now;
+  // Each double click starts its own click run: later than the engine window after the last.
+  clockOffset += 10_000;
+  let now = realNow() + clockOffset;
+  Date.now = () => now;
+  try {
+    for (const detail of [1, 2]) {
+      if (detail > 1) now += gapMs;
+      const pointer = {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        pointerType: 'mouse',
+      };
+      target().dispatchEvent(new PointerEvent('pointerdown', pointer));
+      target().dispatchEvent(new PointerEvent('pointerup', pointer));
+      pagesOf(target()).dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, detail })
+      );
+    }
+    pagesOf(target()).dispatchEvent(
+      new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 })
+    );
+  } finally {
+    Date.now = realNow;
+  }
+  await flush();
+}
+
+test('a fast double click opens the note and returns', async () => {
+  const { container, editor } = await mount();
+  await mouseDoubleClick(() => reference(container), 100);
+  expect(editor().getActiveScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+  await mouseDoubleClick(() => noteMark(container), 100);
+  expect(editor().getActiveScope()).toEqual({ kind: 'body' });
+});
+
+test('a slower double click, past the engine window, opens the note and returns', async () => {
+  const { container, editor } = await mount();
+  await mouseDoubleClick(() => reference(container), 800);
+  expect(editor().getActiveScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+  await mouseDoubleClick(() => noteMark(container), 800);
+  expect(editor().getActiveScope()).toEqual({ kind: 'body' });
+});
+
+test('a click without a press, from assistive technology, opens the note at once', async () => {
+  const { container, editor } = await mount();
+  // Assistive technology sends a click with `detail` 0.
+  reference(container).dispatchEvent(
+    new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 })
+  );
+  await flush();
+  expect(editor().getActiveScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+});
+
+test('the note menu closes when a click from assistive technology opens the note', async () => {
+  const { container, editor } = await mount();
+  await rightClick(reference(container));
+  expect(noteMenu(container)).not.toBeNull();
+  // No press comes before the click, so the press-outside dismissal does not run.
+  reference(container).dispatchEvent(
+    new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 })
+  );
+  await flush();
+  expect(editor().getActiveScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+  expect(noteMenu(container)).toBeNull();
+});
+
+test('the preview hint shows only where a double click opens the note', async () => {
+  const { container, editor } = await mount();
+  const hover = async () => {
+    reference(container).dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    await flush();
+    const preview = container.ownerDocument.querySelector('[data-testid="docx-notes-preview"]');
+    expect(preview?.textContent).toContain('First note.');
+    return container.ownerDocument.querySelector('[data-testid="docx-notes-preview-hint"]');
+  };
+  // The reference of the open note: a double click on it does nothing.
+  editor().setActiveScope({ kind: 'note', id: 'footnote:1' });
+  await flush();
+  expect(await hover()).toBeNull();
+  editor().setActiveScope({ kind: 'body' });
+  await flush();
+  expect((await hover())?.textContent).toBe('Double-click to open');
+  // Viewing mode opens no note.
+  expect(editor().exec({ type: 'setEditingMode', mode: 'viewing' }).ok).toBe(true);
+  await flush();
+  expect(await hover()).toBeNull();
+});
+
+test('a tap opens the note at once', async () => {
+  const { container, editor } = await mount();
+  // Touch keeps the browser's panning, so only the press and the click reach the pages.
+  reference(container).dispatchEvent(
+    new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })
+  );
+  reference(container).dispatchEvent(
+    new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+  );
+  await flush();
+  expect(editor().getActiveScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+});
+
+test('a touch pointer shows no preview', async () => {
+  const { container } = await mount();
+  reference(container).dispatchEvent(
+    new PointerEvent('pointerover', { bubbles: true, pointerType: 'touch' })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  await flush();
+  expect(container.ownerDocument.querySelector('[data-testid="docx-notes-preview"]')).toBeNull();
+});

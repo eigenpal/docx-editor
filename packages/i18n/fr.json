@@ -279,6 +279,16 @@
         "b5": "B5 (17,6 × 25 cm)",
         "executive": "Executive (18,4 × 26,7 cm)"
       },
+      "pageSizeNames": {
+        "letter": "Lettre US",
+        "a4": "A4",
+        "legal": "Standard juridique US",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "Appliquer à",
       "applyToDocument": "À tout le document",
       "applyToSection": "À cette section"
@@ -388,7 +398,9 @@
       "tabRemove": "Effacer",
       "tabStops": "Taquets de tabulation",
       "tabPositionLabel": "{position} po",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Effacer le taquet de tabulation à {position} pouces",
+      "tabRemoveAtCm": "Effacer le taquet de tabulation à {position} centimètres",
       "refused": "Ces valeurs ne peuvent pas être appliquées ici.",
       "tabMixed": "Les paragraphes sélectionnés ont des taquets de tabulation différents.",
       "mixed": "Mixte",
@@ -425,6 +437,10 @@
       "oneCell": "Fractionnez en au moins deux cellules",
       "submit": "Fractionner"
     }
+  },
+  "units": {
+    "inch": "po",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Inconnu",
@@ -688,7 +704,8 @@
     "rightIndent": "Retrait à droite",
     "topMargin": "Marge supérieure",
     "bottomMargin": "Marge inférieure",
-    "hangingIndent": "Retrait négatif"
+    "hangingIndent": "Retrait négatif",
+    "tabStop": "Taquet de tabulation : {alignment}, {position}"
   },
   "loading": {
     "label": "Chargement"
@@ -896,6 +913,7 @@
     "scopeDocument": "Document entier",
     "scopeSection": "Cette section",
     "previewFallback": "Note de bas de page",
+    "openHint": "Double-cliquez pour ouvrir",
     "chromeAriaLabel": "Édition de note",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "Note de bas de page",

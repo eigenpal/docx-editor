@@ -47,6 +47,7 @@ import type {
 } from '@docx-editor.dev/core/contracts/editor';
 import {
   createDocxEditor,
+  defaultMeasurementUnit,
   defaultTableLabel,
   resolveZoomMode,
   resolveRevisionMarkup,
@@ -59,8 +60,10 @@ import type {
   FontConfigurationFragment,
   FontResolver,
   ImageDecodePort,
+  MeasurementUnit,
 } from '@docx-editor.dev/core/editor';
 import { useTranslation, type TranslationKey } from '../i18n';
+import { MeasurementUnitContext } from './measurement-unit-context';
 import { DocxEditorContext, ReviewRailContext, type ReviewRailRegistry } from './context';
 import type { useDocxEditor } from './context';
 import {
@@ -115,6 +118,14 @@ export interface DocxEditorRootProps {
    * For UI translations, wrap Root and its chrome in LocaleProvider with an i18n catalog.
    */
   locale?: string;
+  /**
+   * The unit the chrome shows lengths in: the Paragraph, Page Setup, and header and footer
+   * distance fields, and the rulers when they have no `unit` of their own. Omitted, it follows
+   * `locale`, else the `_lang` of the catalog from `LocaleProvider`: inches for `en-US`, a bare
+   * `en`, or neither, and centimeters for most others (see `defaultMeasurementUnit`). Display
+   * only: the document and dialog field values stay in twips. Changes apply without a remount.
+   */
+  measurementUnit?: MeasurementUnit;
   /** Live drawing and form-control labels; defaults to the active catalogue. */
   translate?: (key: string, params?: Record<string, string | number>) => string;
   /**
@@ -297,6 +308,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     fontShaping,
     author,
     locale,
+    measurementUnit,
     translate,
     mode,
     zoom,
@@ -307,7 +319,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     children,
   } = props;
   const chromeDark = useResolvedDark(colorMode);
-  const { t: catalogT } = useTranslation();
+  const { t: catalogT, lang: catalogLang } = useTranslation();
   const defaultTranslate = useCallback(
     (key: string, params?: Record<string, string | number>) =>
       catalogT(key as TranslationKey, params),
@@ -619,6 +631,18 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     return () => unsupportedRegistry.connect(null);
   }, [unsupportedRegistry, editor]);
 
+  // The catalog language stands in for a missing `locale`, so `i18n={de}` alone shows
+  // centimeters in German number format. A stray unit from plain JavaScript falls back too.
+  const lengthLocale = locale ?? catalogLang;
+  const lengthUnit =
+    measurementUnit === 'inch' || measurementUnit === 'cm'
+      ? measurementUnit
+      : defaultMeasurementUnit(lengthLocale);
+  const measurement = useMemo(
+    () => ({ unit: lengthUnit, locale: lengthLocale }),
+    [lengthUnit, lengthLocale]
+  );
+
   return (
     // The resolved colour mode, for the parts that put `.docx-editor` on themselves.
     <ChromeDarkContext.Provider value={chromeDark}>
@@ -636,7 +660,10 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
                       {/* Outside the picture insert, which shows its refusal through the registry. */}
                       <PopupConfigProvider value={props.popups}>
                         <ImageInsertProvider>
-                          <DialogProvider popups={props.popups}>{children}</DialogProvider>
+                          {/* Around the dialogs, which show lengths in this unit. */}
+                          <MeasurementUnitContext.Provider value={measurement}>
+                            <DialogProvider popups={props.popups}>{children}</DialogProvider>
+                          </MeasurementUnitContext.Provider>
                         </ImageInsertProvider>
                       </PopupConfigProvider>
                     </ContentControlProvider>

@@ -16,6 +16,7 @@ import type { PaginatedSurface, PaginatedSurfaceState } from './paginated-surfac
 import type { SemanticSelection as SurfaceSelection } from '@docx-editor.dev/core/layout';
 import { drawingSelectionIntentKey } from './group-member-selection.ts';
 import { selectionsMatch } from './docx-editor-support.ts';
+import { noteDisplayMarkOf } from './surface-note-state.ts';
 
 /** The observable surface state one publish reported, reduced to comparable keys. */
 interface PublishKeys {
@@ -56,6 +57,15 @@ interface PublishKeys {
    * caret, so a page counter kept the partial total until something else moved.
    */
   pageCount: number;
+  /**
+   * The mark the pages show for the open note, or null when no note is open.
+   *
+   * With numbering that restarts on each page (numRestart, CT_NumRestart; ECMA-376 Part 1,
+   * 17.11.19), any relayout can renumber the open note: a font that finishes loading, or pages
+   * laid out in background tasks. That moves no revision and no caret, so the label that names
+   * the note kept the old mark until something else moved.
+   */
+  noteMark: string | null;
 }
 
 const EMPTY: PublishKeys = {
@@ -66,7 +76,17 @@ const EMPTY: PublishKeys = {
   formatPainter: 'off/none',
   collaborationStatus: 'inactive',
   pageCount: 0,
+  noteMark: null,
 };
+
+/**
+ * The open note's mark in the published layout. No flush: a read that flushes pending input in
+ * a render would defeat the input yield, and a relayout that moves the mark publishes again.
+ */
+export function openNoteMarkOf(surface: PaginatedSurface): string | null {
+  const scope = surface.activeScope();
+  return scope.kind === 'note' ? noteDisplayMarkOf(surface.publishedLayout(), scope.id) : null;
+}
 
 function keysOf(state: PaginatedSurfaceState, surface: PaginatedSurface): PublishKeys {
   const hf = surface.headerFooterState?.();
@@ -78,11 +98,15 @@ function keysOf(state: PaginatedSurfaceState, surface: PaginatedSurface): Publis
     formatPainter: `${state.formatPainter.mode}/${state.formatPainter.level}`,
     collaborationStatus: state.collaborationStatus,
     pageCount: state.pageCount,
+    noteMark: openNoteMarkOf(surface),
   };
 }
 
-/** What a publish moved. @internal */
-export type PublishMove = 'nothing' | 'pages' | 'state';
+/**
+ * What a publish moved: nothing, only layout reads (the page count or the open note's mark),
+ * or other observable state. @internal
+ */
+export type PublishMove = 'nothing' | 'layout' | 'state';
 
 /**
  * Tracks what the last emitted tick reported, and answers whether this one differs.
@@ -91,7 +115,7 @@ export type PublishMove = 'nothing' | 'pages' | 'state';
  */
 export interface PublishSignal {
   /**
-   * What this publish moved — nothing, only the page count, or other observable state — and
+   * What this publish moved — nothing, only layout reads, or other observable state — and
    * adopt it as the new baseline either way: a publish that is not emitted is still the most
    * recent truth, so the NEXT one must be compared against it rather than against the last
    * one a host happened to hear.
@@ -115,9 +139,9 @@ export function createPublishSignal(): PublishSignal {
         next.drawingIntent === last.drawingIntent &&
         next.formatPainter === last.formatPainter &&
         next.collaborationStatus === last.collaborationStatus;
-      const pages = next.pageCount !== last.pageCount;
+      const layout = next.pageCount !== last.pageCount || next.noteMark !== last.noteMark;
       last = next;
-      return !quiet ? 'state' : pages ? 'pages' : 'nothing';
+      return !quiet ? 'state' : layout ? 'layout' : 'nothing';
     },
     adopt(surface) {
       last = keysOf(surface.state(), surface);
@@ -125,5 +149,22 @@ export function createPublishSignal(): PublishSignal {
     reset() {
       last = { ...EMPTY };
     },
+  };
+}
+
+/**
+ * One layout notice (page count, open note's mark) per task, after the render that moved it.
+ * The relayout is still inside its render, so a host read that heard it there could commit
+ * buffered typing in the middle of one.
+ */
+export function createLayoutNotice(emit: () => void): () => void {
+  let queued = false;
+  return () => {
+    if (queued) return;
+    queued = true;
+    globalThis.queueMicrotask(() => {
+      queued = false;
+      emit();
+    });
   };
 }

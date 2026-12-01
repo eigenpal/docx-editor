@@ -125,6 +125,39 @@ for (const kind of ['footnote', 'endnote'] as const) {
     });
   }
 
+  test(`the displayed mark of an open ${kind} follows a renumbering by a peer`, async () => {
+    const pair = await harness.pair(fixture(kind));
+    const peers = [pair.alice, pair.bob];
+    const alice = mount(pair.alice);
+    const bob = mount(pair.bob);
+    await settle(peers);
+    const scopeId = `${kind}:2`;
+    bob.editor.setActiveScope({ kind: 'note', id: scopeId });
+    expect(bob.editor.getNoteDisplayMark(scopeId)).toBe(two);
+    // A host that reads the mark in its own change handler gets the mark of the new revision.
+    const seen: (string | null)[] = [];
+    bob.editor.on('change', () => seen.push(bob.editor.getNoteDisplayMark(scopeId)));
+    // A host that reads it on `selectionChange` only hears the move too: the open note's mark
+    // is observable state of the layout, and its move is announced like the page count.
+    const heard: (string | null)[] = [];
+    bob.editor.on('selectionChange', () => heard.push(bob.editor.getNoteDisplayMark(scopeId)));
+
+    selectInFirstParagraph(alice.editor, 6);
+    expect(alice.editor.exec({ type: 'insertNote', noteKind: kind }).ok).toBe(true);
+    await settle(peers);
+    // The open note keeps its scope and its id, and its label reads the new mark.
+    expect(bob.editor.getActiveScope()).toEqual({ kind: 'note', id: scopeId });
+    expect(bob.editor.getNoteDisplayMark(scopeId)).toBe(three);
+    expect(alice.editor.getNoteDisplayMark(scopeId)).toBe(three);
+    expect(seen.at(-1)).toBe(three);
+    expect(heard.at(-1)).toBe(three);
+
+    expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
+    await settle(peers);
+    expect(bob.editor.getNoteDisplayMark(scopeId)).toBe(two);
+    expect(heard.at(-1)).toBe(two);
+  });
+
   test(`deleting the first ${kind} citation on a peer renumbers the later note`, async () => {
     const pair = await harness.pair(fixture(kind));
     const peers = [pair.alice, pair.bob];
