@@ -158,6 +158,11 @@ export function createKeyDownHandler(
     // below. Both firing made one keystroke zoom AND rewrite the selection's run properties.
     // A prevented event has an owner, so there is nothing left here to do.
     if (event.defaultPrevented) return;
+    // An active composition owns every key until it ends: Backspace edits the composed text,
+    // Enter and Tab commit it, Escape cancels it. Acting on the key as well ran it twice, so
+    // Backspace that emptied a composition also deleted the committed character before it.
+    // The surface also skips the commit key that follows `compositionend` (`noteKeyDown`).
+    if (event.isComposing) return;
     // Viewing, or pages a refresh holds read-only for a moment.
     const readOnly =
       surface.editingMode() === 'view' ||
@@ -167,7 +172,6 @@ export function createKeyDownHandler(
       event.shiftKey &&
       (event.ctrlKey || event.metaKey) &&
       !event.altKey &&
-      !event.isComposing &&
       hooks.onRequestBookmark?.()
     ) {
       event.preventDefault();
@@ -184,7 +188,6 @@ export function createKeyDownHandler(
       !event.ctrlKey &&
       !event.metaKey &&
       !event.shiftKey &&
-      !event.isComposing &&
       hooks.onToggleFieldCodes
     ) {
       event.preventDefault();
@@ -193,7 +196,6 @@ export function createKeyDownHandler(
     }
     if (
       !event.altKey &&
-      !event.isComposing &&
       ((event.metaKey && !event.ctrlKey && !event.shiftKey && event.key === '8') ||
         (event.ctrlKey &&
           !event.metaKey &&
@@ -339,17 +341,14 @@ export function createKeyDownHandler(
       }
       // In a table cell, Tab and Shift+Tab move between cells; Option+Tab (Ctrl+Tab) types a
       // tab character there.
-      if (tabTypesTabInCell(event) && !event.isComposing) {
+      if (tabTypesTabInCell(event)) {
         if (selectionHeadInTableCell(surface)) {
           // Over several selected cells it does nothing: typing would clear them all.
           if ((surface.state().cellSelection?.cellIds.length ?? 0) <= 1) surface.insertTab();
           event.preventDefault();
           return;
         }
-      } else if (
-        !event.isComposing &&
-        moveByTabInTable(surface, event.shiftKey ? 'previous' : 'next')
-      ) {
+      } else if (moveByTabInTable(surface, event.shiftKey ? 'previous' : 'next')) {
         event.preventDefault();
         return;
       }
