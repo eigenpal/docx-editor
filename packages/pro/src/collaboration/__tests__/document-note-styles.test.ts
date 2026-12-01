@@ -9,7 +9,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // document setup, outside shared undo. The other participant must receive the styles with
 // the note. Undo must take back the note and leave the styles. Notes that two participants
 // add while apart must converge with one copy of each style. A conversion adds the target
-// kind's styles the same way. A session never creates the styles part.
+// kind's styles the same way. A session never creates the styles part: two participants who
+// each created it would leave the main document with two styles relationships (ECMA-376
+// §11.3.12 allows one). A solo editor creates it instead.
 
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -249,6 +251,12 @@ describe('a new note adds the note styles for every participant', () => {
     for (const editor of [ctx.left, ctx.right]) {
       expect(hasStylesPart(packageOf(editor))).toBe(false);
       expect(bodyRunStyles(packageOf(editor))).toEqual(['FootnoteReference']);
+    }
+
+    while (ctx.left.exec({ type: 'undo' }).ok) await ctx.settle();
+    for (const editor of [ctx.left, ctx.right]) {
+      expect(hasStylesPart(packageOf(editor))).toBe(false);
+      expect(bodyRunStyles(packageOf(editor))).toEqual([]);
     }
   });
 });

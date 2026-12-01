@@ -149,8 +149,12 @@ function buildTextStyle(
  * by built-in id, then by built-in name. A missing style takes the built-in id, or the first
  * free `<id>N` when a style of another type already uses that id.
  *
- * With `createPart` false and no styles part, the result has null ids and no edit: a
- * collaboration session never creates the styles part (see `hyperlinkStyleFor`).
+ * With no styles part, the edit creates one (§11.3.12) with its content type and its main
+ * document relationship. The new part holds only the note styles and no w:docDefaults: omitted
+ * document defaults are application-defined (§17.7.5.1), as they are without a styles part, so
+ * the rest of the document keeps its look. With `createPart` false and no styles part, the
+ * result has null ids and no edit: a collaboration session never creates the styles part
+ * (see `hyperlinkStyleFor`).
  */
 export function noteStylesFor(
   pkg: OoxmlPackage,

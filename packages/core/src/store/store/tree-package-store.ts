@@ -731,7 +731,10 @@ export class TreePackageStore {
       readonly historyGroup?: HistoryGroup;
     } = {}
   ): PackageTransactResult {
-    const commit = () => this.commitLifecycleOp(op, options.historyGroup);
+    // An edit with a collaboration actor never creates the styles part a new note needs: two
+    // participants who each created it would leave two styles relationships (§11.3.12).
+    const createStylesPart = options.actorId === undefined;
+    const commit = () => this.commitLifecycleOp(op, options.historyGroup, createStylesPart);
     return runWithTransactionActor(options.actorId, () =>
       runObservedStoreTransaction(this, commit, packageTransactionPublished, options.historyGroup)
     );
@@ -739,7 +742,8 @@ export class TreePackageStore {
 
   private commitLifecycleOp(
     op: HeaderFooterLifecycleOp | NoteLifecycleOp | TreeDocOp,
-    historyGroup?: HistoryGroup
+    historyGroup?: HistoryGroup,
+    createStylesPart = false
   ): PackageTransactResult {
     const before = this.currentPackage();
 
@@ -747,7 +751,7 @@ export class TreePackageStore {
     if (locked) return { ok: false, reason: locked };
 
     if (isNoteLifecycleOp(op)) {
-      const result = applyNoteLifecycleOp(before, op);
+      const result = applyNoteLifecycleOp(before, op, { createStylesPart });
       if (!result.ok) {
         return {
           ok: false,

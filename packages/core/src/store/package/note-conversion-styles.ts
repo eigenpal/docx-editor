@@ -125,16 +125,17 @@ export function rewriteParagraphNoteTextStyle(
 }
 
 /**
- * Define the target kind's note styles the document lacks (in an existing styles part only),
- * and return the conversion's style renames.
+ * Define the target kind's note styles the document lacks, and return the conversion's style
+ * renames. The styles part is created only when `createPart` is true.
  */
 export function withConversionStyles(
   pkg: OoxmlPackage,
   fromKind: NoteKind,
-  toKind: NoteKind
+  toKind: NoteKind,
+  options: { readonly createPart?: boolean } = {}
 ): { readonly package: OoxmlPackage; readonly rename: NoteStyleRename } {
   const source = existingNoteStyleIds(pkg, fromKind);
-  const target = withNoteStyles(pkg, toKind, { createPart: false });
+  const target = withNoteStyles(pkg, toKind, { createPart: options.createPart === true });
   const toReference = target.ids.reference ?? builtinNoteReferenceStyleId(toKind);
   const toText = target.ids.text;
   const sourceIds = (found: string | null, builtin: string, to: string | null): string[] =>

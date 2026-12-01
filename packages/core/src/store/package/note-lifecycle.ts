@@ -218,6 +218,13 @@ export interface NoteLifecycleOptions {
    * budget is used. Truncation rejects the op with the original package unchanged.
    */
   readonly scanBudget?: NoteReferenceScanBudget;
+  /**
+   * Whether an insert or a conversion may create the styles part (§11.3.12) when the document
+   * has none, so the note styles it names exist. False by default. The store passes true only
+   * for an edit without a collaboration actor: two participants who each created the part
+   * would leave the main document with two styles relationships.
+   */
+  readonly createStylesPart?: boolean;
 }
 
 function createMutationScanBudget(): NoteReferenceScanBudget {
@@ -235,7 +242,7 @@ export function applyNoteLifecycleOp(
   if (!isNoteLifecycleOp(op)) return fail('invalidArgs', 'unknown-op');
   switch (op.op) {
     case 'insertNote':
-      return applyInsertNote(pkg, op);
+      return applyInsertNote(pkg, op, options);
     case 'deleteNote':
       return applyDeleteNote(pkg, op, options);
     case 'convertNote':
@@ -253,7 +260,8 @@ export function applyNoteLifecycleOp(
 
 function applyInsertNote(
   pkg: OoxmlPackage,
-  op: Extract<NoteLifecycleOp, { op: 'insertNote' }>
+  op: Extract<NoteLifecycleOp, { op: 'insertNote' }>,
+  options?: NoteLifecycleOptions
 ): NoteLifecycleResult {
   if (!isNoteKind(op.noteKind)) return fail('invalidArgs', 'noteKind');
   if (typeof op.paragraphId !== 'string' || op.paragraphId.length === 0) {
@@ -274,9 +282,12 @@ function applyInsertNote(
   const length = paragraphLength(paragraph);
   if (op.offset > length) return fail('invalidArgs', 'offset-out-of-range');
 
-  // The note styles the new note names (§17.7.4.17), added to an existing styles part when the
-  // document lacks them, so the reference mark is superscript and the note text is set small.
-  const styled = withNoteStyles(pkg, op.noteKind, { createPart: false });
+  // The note styles the new note names (§17.7.4.17), added when the document lacks them, so the
+  // reference mark is superscript and the note text is set small. A document without a styles
+  // part gets one only when the caller allows it (`createStylesPart`).
+  const styled = withNoteStyles(pkg, op.noteKind, {
+    createPart: options?.createStylesPart === true,
+  });
   let next = styled.package;
   const ensured = ensureNotesPart(next, op.noteKind);
   if (!ensured.ok) return ensured;
@@ -499,7 +510,9 @@ function applyConvertNote(
   if (!plannedHits) return fail('tree-invariant', 'reference-scan-truncated');
 
   // The target kind's note styles, so a converted mark keeps its superscript.
-  const styled = withConversionStyles(pkg, op.fromKind, toKind);
+  const styled = withConversionStyles(pkg, op.fromKind, toKind, {
+    createPart: options?.createStylesPart === true,
+  });
   let next = styled.package;
   const ensured = ensureNotesPart(next, toKind);
   if (!ensured.ok) return ensured;
@@ -609,7 +622,7 @@ function applyConvertAllNotes(
         fromKind: op.fromKind,
         noteId,
       },
-      undefined,
+      options?.createStylesPart ? { createStylesPart: true } : undefined,
       prescanned
     );
     if (!result.ok) return result;

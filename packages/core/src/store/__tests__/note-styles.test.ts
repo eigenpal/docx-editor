@@ -66,14 +66,17 @@ function firstParagraph(node: OoxmlNode): OoxmlNode | null {
   return null;
 }
 
-function insert(pkg: OoxmlPackage, noteKind: 'footnote' | 'endnote'): OoxmlPackage {
+function insert(
+  pkg: OoxmlPackage,
+  noteKind: 'footnote' | 'endnote',
+  createStylesPart = false
+): OoxmlPackage {
   const paragraph = firstParagraph(pkg.parts.get(pkg.mainDocumentPart)!.root)!;
-  const result = applyNoteLifecycleOp(pkg, {
-    op: 'insertNote',
-    noteKind,
-    paragraphId: paragraph.id,
-    offset: 5,
-  });
+  const result = applyNoteLifecycleOp(
+    pkg,
+    { op: 'insertNote', noteKind, paragraphId: paragraph.id, offset: 5 },
+    { createStylesPart }
+  );
   if (!result.ok) throw new Error(`refused ${result.reason} ${result.detail ?? ''}`);
   return result.package;
 }
@@ -81,7 +84,7 @@ function insert(pkg: OoxmlPackage, noteKind: 'footnote' | 'endnote'): OoxmlPacka
 function saved(pkg: OoxmlPackage): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [name, bytes] of Object.entries(unzipSync(writeOoxmlPackage(pkg)))) {
-    if (name.endsWith('.xml')) out[name] = strFromU8(bytes);
+    if (name.endsWith('.xml') || name.endsWith('.rels')) out[name] = strFromU8(bytes);
   }
   return out;
 }
@@ -178,9 +181,50 @@ describe('inserting a note defines its styles', () => {
     expect(effectiveRun(pkg, 'FootnoteReference1').verticalAlign).toBe('superscript');
   });
 
-  test('a document without a styles part gets no styles part', () => {
+  test('a document without a styles part gets a styles part with the note styles', () => {
+    const pkg = insert(insert(docx(null), 'footnote', true), 'footnote', true);
+    const xml = saved(pkg);
+    // The part holds only the note styles, without w:docDefaults: omitted document defaults
+    // stay application-defined (§17.7.5.1), as they were without the part.
+    expect(styleList(xml['word/styles.xml']!)).toEqual([
+      'character:FootnoteReference',
+      'paragraph:FootnoteText',
+    ]);
+    expect(xml['word/styles.xml']).not.toContain('docDefaults');
+    expect(xml['word/styles.xml']).not.toContain('basedOn');
+    // One content type override and one main document relationship (§11.3.12).
+    expect(xml['[Content_Types].xml']!.match(/PartName="\/word\/styles.xml"/g)).toHaveLength(1);
+    expect(xml['[Content_Types].xml']).toContain(
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml'
+    );
+    expect(xml['word/_rels/document.xml.rels']!.match(/relationships\/styles"/g)).toHaveLength(1);
+    expect(vals(xml['word/document.xml']!, 'rStyle')).toEqual([
+      'FootnoteReference',
+      'FootnoteReference',
+    ]);
+    expect(vals(xml['word/footnotes.xml']!, 'pStyle')).toEqual(['FootnoteText', 'FootnoteText']);
+    expect(effectiveRun(pkg, 'FootnoteReference').verticalAlign).toBe('superscript');
+
+    // The saved package reopens with the same styles part.
+    const reopened = readOoxmlPackage(writeOoxmlPackage(pkg));
+    if (!reopened.ok) throw new Error('reopen');
+    expect(saved(reopened.package)['word/styles.xml']).toBe(xml['word/styles.xml']);
+    expect(effectiveRun(reopened.package, 'FootnoteReference').verticalAlign).toBe('superscript');
+  });
+
+  test('the new styles part keeps the document defaults of a package without one', () => {
+    const before = buildStyleCascadeTable(null);
+    const after = buildStyleCascadeTable(
+      (stylesPartOf(insert(docx(null), 'footnote', true))?.root ?? null) as never
+    );
+    expect(after.docDefaultsRun).toEqual(before.docDefaultsRun);
+    expect(after.docDefaultsParagraph).toEqual(before.docDefaultsParagraph);
+  });
+
+  test('without createStylesPart, a document without a styles part gets none', () => {
     const xml = saved(insert(docx(null), 'footnote'));
     expect(xml['word/styles.xml']).toBeUndefined();
+    expect(xml['word/_rels/document.xml.rels'] ?? '').not.toContain('relationships/styles');
     expect(vals(xml['word/document.xml']!, 'rStyle')).toEqual(['FootnoteReference']);
     expect(vals(xml['word/footnotes.xml']!, 'pStyle')).toEqual([]);
   });
@@ -215,6 +259,26 @@ describe('converting notes defines the target kind styles', () => {
     expect(styleList(again['word/styles.xml']!)).toHaveLength(5);
     expect(vals(again['word/document.xml']!, 'rStyle')).toEqual(['FootnoteReference']);
     expect(vals(again['word/footnotes.xml']!, 'pStyle')).toEqual(['FootnoteText']);
+  });
+
+  test('a conversion in a document without a styles part creates one when allowed', () => {
+    // A footnote that a session added without a styles part, converted by a solo edit.
+    const pkg = insert(docx(null), 'footnote');
+    const converted = applyNoteLifecycleOp(
+      pkg,
+      { op: 'convertAllNotes', fromKind: 'footnote' },
+      { createStylesPart: true }
+    );
+    if (!converted.ok) throw new Error('convert refused');
+    const xml = saved(converted.package);
+    expect(styleList(xml['word/styles.xml']!)).toEqual([
+      'character:EndnoteReference',
+      'paragraph:EndnoteText',
+    ]);
+    expect(xml['word/_rels/document.xml.rels']!.match(/relationships\/styles"/g)).toHaveLength(1);
+    expect(vals(xml['word/document.xml']!, 'rStyle')).toEqual(['EndnoteReference']);
+    // A conversion renames a note text style; it does not style a paragraph that named none.
+    expect(vals(xml['word/endnotes.xml']!, 'pStyle')).toEqual([]);
   });
 
   test('a dangling built-in id converts beside a localized source style', () => {

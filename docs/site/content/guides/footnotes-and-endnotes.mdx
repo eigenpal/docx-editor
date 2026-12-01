@@ -22,7 +22,7 @@ editor.exec({ type: 'insertNote', noteKind: 'footnote' });
 
 React and Vue share these slots. The **Insert** menu offers the same commands. In suggesting mode, the inserted reference is tracked.
 
-The reference number uses the note reference character style, and the note body uses the note text paragraph style. If the document does not define these styles, the first insert adds them: a superscript reference style and a 10-point text style. Existing styles with the built-in ID or name stay unchanged. A document without a styles part gets no styles.
+The reference number uses the note reference character style, and the note body uses the note text paragraph style. If the document does not define these styles, the first insert adds them: a superscript reference style and a 10-point text style. Existing styles with the built-in ID or name stay unchanged. A document without a styles part gets a new styles part that holds only these styles, so the rest of the document keeps its look. In a collaboration session, a document without a styles part gets no styles, because two participants could each create the part. Undo removes the note and the styles that it added. In a collaboration session, undo keeps the styles, because a note from another participant can use them.
 
 ## Read and edit notes
 
