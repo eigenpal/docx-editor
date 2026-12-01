@@ -1010,6 +1010,13 @@ a.docx-hyperlink:focus-visible {
   user-select: none;
 }
 
+/* List marker text is generated content, not a text node: a marker text node beside an
+   empty editable line makes the browser drop the first character of an input-method
+   composition. `attr()` shows the value as plain text. */
+.docx-list-marker [data-docx-marker-text]::before {
+  content: attr(data-docx-marker-text);
+}
+
 /* Content-control boundary furniture — overlay only; never contributes layout. */
 .docx-content-control-boundary {
   box-sizing: border-box;

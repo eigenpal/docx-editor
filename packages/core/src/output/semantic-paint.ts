@@ -26,6 +26,7 @@ import { applyRevisionPresentation } from './semantic-paint-revisions.ts';
 import type { ResolvedRevisionMarkup } from '../contracts/revision-markup.ts';
 import { appendEmptyLineAnchor, emptyLineBand } from './semantic-paint-empty-line.ts';
 import { paintListMarkerPicture } from './semantic-paint-list-marker-picture.ts';
+import { listMarkerGlyphBand, mountListMarkerText } from './semantic-paint-list-marker-glyph.ts';
 import { paintNoteSeparatorSpan } from './semantic-paint-note-rule.ts';
 import { paintRunBorders } from './semantic-paint-run-borders.ts';
 import { isRunKerningEnabled, kernsText } from '../layout/run-kerning.ts';
@@ -1499,7 +1500,8 @@ function paintFragment(
  * Paint a list marker from layout-published geometry.
  *
  * Inert to editing/selection (`data-docx-marker`), same exclusion class as header/footer
- * furniture. Text is `textContent` only; face styles come from the resolved marker style.
+ * furniture. The text is the `data-docx-marker-text` attribute, drawn by the core stylesheet
+ * (see `mountListMarkerText`); face styles come from the resolved marker style.
  */
 function paintListMarker(
   document: Document,
@@ -1510,8 +1512,7 @@ function paintListMarker(
   const scale = ctx.scale;
   const picture = paintListMarkerPicture(document, fragment, asResolvedPaintContext(ctx));
   if (picture) return picture;
-  // The marker belongs to the paragraph's FIRST line, which is the line it is drawn beside.
-  const leading = fragment.lines[0]?.leading ?? 0;
+  const { leading, glyphBand, trailing } = listMarkerGlyphBand(fragment);
   const element = positioned(document, 'span', marker.box, scale);
   element.className = 'docx-list-marker';
   element.dataset.docxMarker = '';
@@ -1522,23 +1523,6 @@ function paintListMarker(
   element.style.display = 'block';
   element.style.overflow = 'visible';
   element.style.whiteSpace = 'pre';
-  // Mirror `paintLine`: content band at the top (plus any above-leading), auto extras as
-  // padding-bottom so the marker shares the text baseline on spaced lines.
-  const firstLine = fragment.lines[0];
-  // The same band `paintLine` gives the text beside it, including its EMPTY-line arm: a list
-  // item with no runs — the one Enter has just opened, and every blank item in a list — has
-  // no spans to take a height from, and `Math.max` over none collapsed the band to zero. The
-  // browser then centred the marker glyph on a zero-height line box and drew it half a line
-  // ABOVE its own row, overlapping the item before it until the next edit repainted.
-  const band = firstLine
-    ? Math.max(
-        leading,
-        ...firstLine.spans.map((span) => span.box.height + leading),
-        emptyLineBand(firstLine)
-      )
-    : marker.box.height;
-  const glyphBand = Math.min(band, marker.box.height);
-  const trailing = Math.max(0, marker.box.height - glyphBand);
   element.style.fontSize = '0';
   element.style.boxSizing = 'border-box';
   element.style.paddingBottom = `${trailing * scale}px`;
@@ -1552,7 +1536,7 @@ function paintListMarker(
   glyph.style.lineHeight = `${(glyphBand - leading) * scale}px`;
   applyRunFaceStyle(glyph, marker.style, ctx);
   if (marker.pieces) glyph.dir = 'rtl'; // A right-to-left marker: `1.` shows as `.1`.
-  mountRunText(document, glyph, marker.text, marker.style, scale);
+  mountListMarkerText(mountRunText(document, glyph, '', marker.style, scale), marker.text);
   element.append(glyph);
   return element;
 }
@@ -2259,6 +2243,9 @@ function virtualPageShellMatches(
  * The DOM is built with `createElement` and `textContent` only — no file-derived string is
  * ever parsed as markup — and stray children (nothing this module painted) are removed, so
  * the container's content is always exactly the painted pages.
+ *
+ * Load the core stylesheet (`@docx-editor.dev/core/styles/editor.css`) in the document that
+ * shows the pages: it draws the list marker text.
  */
 export function paintSemanticLayout(
   container: HTMLElement,

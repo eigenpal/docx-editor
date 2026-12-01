@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { listCompositionFixture } from './empty-line-composition-fixture.ts';
 
 // See the note in collaboration.fulldocument.spec.ts: the config honours this, so the
 // specs it drives have to as well.
@@ -138,4 +139,53 @@ test('invalid and missing rooms fail without changing the document', async ({ co
   await joinDialog.getByRole('button', { name: 'Join room' }).click();
   // The room has no host, so joining refuses only when the initialization timeout expires.
   await expect(joinDialog.getByRole('alert')).toBeVisible({ timeout: 90_000 });
+});
+
+test('composition in an empty list item reaches the other participant (#2227)', async ({
+  context,
+  page: creator,
+}) => {
+  await waitForEditor(creator);
+  const chooser = creator.waitForEvent('filechooser');
+  await creator.getByRole('button', { name: 'Open DOCX' }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: 'list-composition.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: listCompositionFixture(['가나', '']),
+  });
+  const items = creator.locator('.docx-paragraph-fragment[data-paragraph-id]:visible');
+  // Line text only: the list marker is painted beside the lines.
+  const lineText = (page: Page, id: string) =>
+    page
+      .locator(`.docx-paragraph-fragment[data-paragraph-id="${id}"]:visible .layout-line`)
+      .first();
+  await expect(items.first().locator('.layout-line')).toHaveText('가나');
+  await expect(creator.locator('.docx-list-marker:visible')).toHaveCount(2);
+  const invite = await createRoom(creator, 'Alice');
+  const joiner = await context.newPage();
+  await joinRoom(joiner, invite, 'Bob');
+  await expectParticipantCount(creator, 2);
+
+  const firstId = (await items.nth(0).getAttribute('data-paragraph-id'))!;
+  const emptyId = (await items.nth(1).getAttribute('data-paragraph-id'))!;
+  const box = (await items.nth(1).boundingBox())!;
+  await creator.mouse.click(box.x + box.width - 5, box.y + box.height / 2);
+  // CDP drives Chromium composition: each syllable is composed from its letters.
+  const client = await creator.context().newCDPSession(creator);
+  for (const [letters, syllable] of [
+    [['ㅇ', '아', '안'], '안'],
+    [['ㄴ', '녀', '녕'], '녕'],
+  ] as const) {
+    for (const text of letters) {
+      await client.send('Input.imeSetComposition', { text, selectionStart: 1, selectionEnd: 1 });
+    }
+    await client.send('Input.insertText', { text: syllable });
+  }
+
+  for (const page of [creator, joiner]) {
+    await expect(lineText(page, emptyId)).toHaveText('안녕');
+    await expect(lineText(page, firstId)).toHaveText('가나');
+  }
 });

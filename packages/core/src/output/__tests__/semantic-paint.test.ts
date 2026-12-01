@@ -937,7 +937,12 @@ describe('list marker paint', () => {
     paintSemanticLayout(container, layout, { scale: 1 });
     const marker = container.querySelector<HTMLElement>('[data-docx-marker]');
     expect(marker).not.toBeNull();
-    expect(marker!.textContent).toBe('•');
+    // The core stylesheet draws the glyph from the attribute. A marker text node beside an
+    // empty editable line made the browser drop the first composed character (#2227).
+    expect(marker!.textContent).toBe('');
+    expect(
+      marker!.querySelector<HTMLElement>('[data-docx-marker-text]')?.dataset.docxMarkerText
+    ).toBe('•');
     expect(marker!.getAttribute('contenteditable')).toBe('false');
     expect(marker!.dataset.start).toBeUndefined();
     expect(marker!.dataset.paragraphId).toBeUndefined();
