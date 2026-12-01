@@ -643,7 +643,7 @@ const server = new Server({
 
 - `documentName` is untrusted client input. In production, check room access in `onAuthenticate` and add [client admission checks](/docs/2.x/pro/collaboration-versions#check-clients-before-synchronization).
 - Preparation does not validate or authenticate. Validation failures stop the load and keep the saved state.
-- Hocuspocus 4.6 holds back updates smaller than `flushMaxBytes`. Without `document.flush()`, the first participant receives the loaded state twice.
+- Hocuspocus 4.6 to 4.8 hold back updates smaller than `flushMaxBytes`. Without `document.flush()`, the first participant receives the loaded state twice. Hocuspocus 4.9 flushes the loaded room itself, and the call has no effect.
 - A relay-only server with no `Y.Doc` needs no preparation.
 - Extension hooks run before the server's hooks. If an extension such as `@hocuspocus/extension-database` loads state, call `prepareCollaborationServerDocument` in your own extension's `onLoadDocument` with `priority: 1000` (default 100), listed first.
 

@@ -31,7 +31,7 @@ describe('text outline paint', () => {
       ['-webkit-text-stroke-color', '#00AA00'],
     ]);
     expect(span.style.color).toBe('#CC0000');
-    expect(span.style.fontWeight).toBe('');
+    expect(span.style.fontWeight).toBe('normal');
     expect(span.childNodes).toHaveLength(1);
     expect(span.firstChild?.nodeType).toBe(3);
     expect(span.textContent).toBe('Sample');

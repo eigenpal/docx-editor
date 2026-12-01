@@ -17,3 +17,7 @@ preload = ["./scripts/test/preload-dom.ts", "./packages/vue/test/bun-plugin-jsx.
 # installation. Compromised packages (stolen maintainer tokens) are almost
 # always yanked within hours, well before this window elapses.
 minimumReleaseAge = 604800
+# Temporary: emf-converter 5.0.4 (2026-12-01) fixes the Next.js Turbopack build that 5.0.0
+# broke in 2.42.0. Its release carries npm provenance from the maintainer's CI. Remove this
+# entry after 2026-12-08, when 5.0.4 clears the window on its own.
+minimumReleaseAgeExcludes = ["emf-converter"]
