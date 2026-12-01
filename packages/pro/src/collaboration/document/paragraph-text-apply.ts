@@ -44,6 +44,13 @@ import {
   type InlineAttributes,
 } from './paragraph-text.ts';
 import { recordSplitPoints } from './split-points.ts';
+import { diffSplits, type SplitCut } from './paragraph-text-split-diff.ts';
+import {
+  deletedIdentities,
+  deleteHiddenCopies,
+  goes,
+  hiddenCopiesInPlan,
+} from './paragraph-text-hidden-copies.ts';
 import {
   insertCopy,
   markMoves,
@@ -588,112 +595,6 @@ function adoptFollowingText(
   return { sources: [...sources], wrote };
 }
 
-/** What a write deletes from where its paragraph showed it, by identity. */
-function deletedIdentities(write: ParagraphWrite<Token>): Set<string> {
-  const gone = new Set<string>();
-  for (const step of write.steps) {
-    if (step.op !== 'del') continue;
-    const position = write.before[step.before]!.position;
-    const identity = position === undefined ? null : write.identities[position];
-    if (identity) gone.add(identity);
-  }
-  return gone;
-}
-
-/**
- * The hidden copies, in the plan's own paragraphs, of what the plan deletes. A paragraph can
- * hold a character twice, as when two peers join the same paragraphs at once, and show it
- * once: deleting the shown one would let the hidden one show in its place. Taken by item ID
- * before the writes, which shift positions; text a write moves gets new items and stays.
- */
-function hiddenCopiesInPlan<
-  Write extends ParagraphWrite<Token> & {
-    readonly text: Y.Text | null;
-    readonly hidden: ReadonlySet<number>;
-    readonly shownIdentities: TextIdentities | null;
-  },
->(writes: readonly Write[]): HiddenCopies<Write>[] {
-  const gone = new Set<string>();
-  for (const write of writes) for (const identity of deletedIdentities(write)) gone.add(identity);
-  if (gone.size === 0) return [];
-  const copies: HiddenCopies<Write>[] = [];
-  for (const write of writes) {
-    if (!write.text || write.hidden.size === 0) continue;
-    const positions = [...write.hidden].filter((position) => {
-      const identity = write.identities[position];
-      return identity !== null && identity !== undefined && gone.has(identity);
-    });
-    if (positions.length === 0) continue;
-    const shown = write.shownIdentities;
-    copies.push({
-      write,
-      ids: itemIdsAt(write.text, positions),
-      originals: positions.map((position) =>
-        shown && !shown.moved[position] && !shown.restored[position]
-          ? (write.identities[position] ?? null)
-          : null
-      ),
-    });
-  }
-  return copies;
-}
-
-/**
- * Hidden places of deleted characters in one planned paragraph, by item ID, and for each the
- * identity it holds in its first place, or null for a copy.
- */
-interface HiddenCopies<Write> {
-  readonly write: Write;
-  readonly ids: readonly ItemId[];
-  readonly originals: readonly (string | null)[];
-}
-
-/**
- * Whether a held place of a deleted character goes. Every copy does: of two copies, the later
- * in document order shows. A character in its first place stays when the same edit copies it
- * again, because it hides behind that copy wherever the copy is, and a replica that receives
- * the deletion before the update the copy depends on would otherwise show neither.
- */
-function goes(original: string | null, copied: ReadonlySet<string>): boolean {
-  return original === null || !copied.has(original);
-}
-
-/**
- * Delete, in paragraphs outside the plan, the characters a planned paragraph showed and no
- * longer shows: hidden copies would otherwise show in their place.
- */
-function deleteHiddenCopies(
-  registry: DocumentRegistry,
-  writes: readonly (ParagraphWrite<Token> & { readonly id: LogicalId })[],
-  copied: ReadonlySet<string>
-): void {
-  const gone = new Set<string>();
-  const planned = new Set<LogicalId>(writes.map((write) => write.id));
-  for (const write of writes) for (const identity of deletedIdentities(write)) gone.add(identity);
-  if (gone.size === 0) return;
-  const holders = new Set<LogicalId>();
-  for (const identity of gone) {
-    for (const holder of registry.inline.follow.holdersOf(identity)) {
-      if (!planned.has(holder)) holders.add(holder);
-    }
-  }
-  for (const holder of holders) {
-    const text = registry.inline.textOf(holder);
-    if (!text) continue;
-    // A character shows once, so every other place it is held is hidden.
-    const identities = textIdentities(text);
-    const doomed = identities.ids.flatMap((identity, position) => {
-      if (!identity || !gone.has(identity)) return [];
-      const copy = isCopyAt(identities, position);
-      return goes(copy ? null : identity, copied) ? [position] : [];
-    });
-    if (doomed.length === 0) continue;
-    deletePositions(text, doomed);
-    registry.inline.follow.invalidate(holder);
-    registry.inline.noteDrift();
-  }
-}
-
 /**
  * Delete the hidden copies of what deleted paragraphs showed. A paragraph deleted whole keeps
  * its own text, for an undo, but a copy another paragraph holds would show in its place.
@@ -861,7 +762,9 @@ export function applyInlinePlan(
   /** Each plan paragraph's tokens, encoded before the write began. */
   encoded: ReadonlyMap<LogicalId, Token[]> = new Map(),
   /** The paragraphs this edit removes: a join moves their text, so they are written. */
-  removedHere: ReadonlySet<LogicalId> = new Set()
+  removedHere: ReadonlySet<LogicalId> = new Set(),
+  /** Where the edit split paragraphs (`diffSplits`). */
+  cuts: readonly SplitCut[] = []
 ): InlineWritten {
   const typed = plan.typed;
   const embedsAfter = new Set<string>();
@@ -925,6 +828,12 @@ export function applyInlinePlan(
       hidden: shown?.hidden ?? new Set(),
     });
   }
+  const holderOf = (token: Token, paragraph: number): string =>
+    decodeAttributes(token.attributes, registry.limits, writes[paragraph]!.id).text?.id ?? '';
+  const scopeOf = (paragraph: number): string => storyRootOf(registry, writes[paragraph]!.id);
+  const split = diffSplits(registry, writes, cuts, (index, steps) => {
+    writes[index] = { ...writes[index]!, steps };
+  });
   const hiddenCopies = hiddenCopiesInPlan(writes);
   const copied = markMoves(
     writes,
@@ -933,9 +842,10 @@ export function applyInlinePlan(
       const { [ORIGIN_KEY]: _origin, ...rest } = token.attributes;
       return attributeSignature(rest);
     },
-    (token, paragraph) =>
-      decodeAttributes(token.attributes, registry.limits, writes[paragraph]!.id).text?.id ?? '',
-    (paragraph) => storyRootOf(registry, writes[paragraph]!.id)
+    holderOf,
+    scopeOf,
+    split.pairs,
+    split.deleted
   );
   recordSplitPoints(writes);
   for (const write of writes) {

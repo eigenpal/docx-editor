@@ -257,7 +257,7 @@ if (decision.lastOutcome?.kind === 'split') console.warn(decision.lastOutcome.re
 - Grouped writes can extend one entry beyond the capture timeout. Ungrouped writes can share an entry within that timeout.
 - Each ungrouped review or comment write is its own undo entry. It never joins earlier typing.
 - Commands that publish separate relationship journals, such as external hyperlink insertion, reject `historyGroup`.
-- Custom collaboration ports must preserve journal identity and synchronous local capture. `historyGroupOfJournal(journal)` reads local metadata that spreading, `structuredClone`, serialization, and `postMessage` lose.
+- Custom collaboration ports must preserve journal identity and synchronous local capture. `historyGroupOfJournal(journal)` reads local metadata that spreading, `structuredClone`, serialization, and `postMessage` lose. A transport that copies journals falls back to per-paragraph diffs for splits, so a paste of several paragraphs can put shared characters in the wrong paragraph on other replicas.
 
 ## Limits
 

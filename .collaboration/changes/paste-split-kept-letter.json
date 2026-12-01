@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A paste of two or more paragraphs, list items, or a table, at the caret or over a selection, in editing or suggesting mode, could leave characters that the pasted text shared with the old text in the wrong paragraph on every replica, or show them twice.",
+  "after": "The store records, beside each journal, where its transaction split a paragraph: the first old character the split moved, the paragraphs the split created, the paragraphs a join of the transaction merged in with the first of their old characters the split moved, and the old text it removed. Text that suggesting mode marks deleted stays in its paragraph and moves with the split; text a suggestion removes, as its author's own insertion, counts as removed, and a suggested merge that joins two paragraphs counts as a join. The shared-text writer keeps the old text before the cut in the paragraph, moves the rest into the paragraphs the split created, and deletes the removed text. A journal without the record, as an undo's, is written as before: the undo of a paste that joined paragraphs and a split that a peer's concurrent join reaches keep their earlier behavior.",
+  "reason": "The writer changes only which shared-text operations it chooses for a local edit: which characters it keeps, moves with an origin, or deletes. It uses the existing move encoding and origin attribute, and it writes no new field, record type, or identity form. Released participants read the result as before. A peer that does not record splits writes its own edits as before.",
+  "tests": [
+    "packages/core/src/store/__tests__/split-cut-tracker.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-paste-selection-fuzz.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-paste-split-fuzz.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-paste-split-kept-letter.test.ts",
+    "packages/pro/src/collaboration/__tests__/paragraph-text-split-diff.test.ts"
+  ],
+  "changeset": "paste-split-kept-letter",
+  "migration": null
+}

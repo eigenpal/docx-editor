@@ -78,16 +78,27 @@ export function insertCopy(
     textMarksOf(text.doc!).markCopy('move', item.id.client, item.id.clock, value.length, source);
 }
 
-interface MoveToken {
+export interface MoveToken {
   readonly insert: unknown;
   readonly attributes: Readonly<Record<string, string>>;
   readonly position?: number;
 }
 
-type MoveStep =
+export type MoveStep =
   | { readonly op: 'eq'; readonly before: number; readonly after: number }
   | { readonly op: 'del'; readonly before: number }
   | { readonly op: 'ins'; readonly after: number };
+
+/**
+ * One character an edit moved, known before matching: the deleted position `before` of write
+ * `source` is the inserted position `after` of write `target`.
+ */
+export interface MovePair {
+  readonly source: number;
+  readonly before: number;
+  readonly target: number;
+  readonly after: number;
+}
 
 /** One paragraph's planned write, as `markMoves` reads and changes it. */
 export interface ParagraphWrite<T extends MoveToken> {
@@ -230,7 +241,11 @@ export function markMoves<T extends MoveToken>(
   withOrigin: (token: T, origin: string) => T,
   signature: (token: T) => string,
   holderOf: (token: T, paragraph: number) => string = () => '',
-  scopeOf: (paragraph: number) => string = () => ''
+  scopeOf: (paragraph: number) => string = () => '',
+  /** Characters known to have moved: they are taken first, as they pair. */
+  pairs: readonly MovePair[] = [],
+  /** Old characters known to be deleted: no move takes them. */
+  deletedHere: readonly { readonly paragraph: number; readonly index: number }[] = []
 ): ReadonlySet<string> {
   const copied = new Set<string>();
   const deleted = writes.flatMap((write, paragraph) => runsOf(write, paragraph, 'del'));
@@ -273,9 +288,12 @@ export function markMoves<T extends MoveToken>(
     }
     assignOrigins(writes, run, match, withOrigin, signature, copied);
   };
+  takePairs(pairs, deleted, inserted, take);
+  settle(deletedHere, deleted, taken);
   // A run inserted whole as another paragraph deleted it is that run moved, as Enter moves a
   // paragraph's tail: its characters keep their order, whatever elements a split gives them.
   for (const run of inserted) {
+    if (taken.get(run)!.some(Boolean)) continue;
     const source = deleted.find(
       (candidate) =>
         candidate.paragraph !== run.paragraph &&
@@ -350,6 +368,80 @@ export function markMoves<T extends MoveToken>(
     if (sources) wholeMatches(sources, run, true);
   }
   return copied;
+}
+
+/** Mark the known deletions taken, so no later pass moves them. */
+function settle(
+  places: readonly { readonly paragraph: number; readonly index: number }[],
+  deleted: readonly Run[],
+  taken: Map<Run, boolean[]>
+): void {
+  if (places.length === 0) return;
+  const runOf = new Map<string, { readonly run: Run; readonly offset: number }>();
+  for (const run of deleted) {
+    run.indexes.forEach((index, offset) => runOf.set(`${run.paragraph}:${index}`, { run, offset }));
+  }
+  for (const { paragraph, index } of places) {
+    const place = runOf.get(`${paragraph}:${index}`);
+    if (place) taken.get(place.run)![place.offset] = true;
+  }
+}
+
+/**
+ * Take the known moves: each stretch of pairs that are neighbors in one deleted run and in one
+ * inserted run is one match.
+ */
+function takePairs(
+  pairs: readonly MovePair[],
+  deleted: readonly Run[],
+  inserted: readonly Run[],
+  take: (run: Run, match: Match) => void
+): void {
+  if (pairs.length === 0) return;
+  const placesOf = (runs: readonly Run[]) => {
+    const places = new Map<string, { readonly run: Run; readonly offset: number }>();
+    for (const run of runs) {
+      run.indexes.forEach((index, offset) =>
+        places.set(`${run.paragraph}:${index}`, { run, offset })
+      );
+    }
+    return places;
+  };
+  const from = placesOf(deleted);
+  const into = placesOf(inserted);
+  let open: { run: Run; source: Run; from: number; to: number; length: number } | null = null;
+  const close = (): void => {
+    if (open)
+      take(open.run, { source: open.source, from: open.from, to: open.to, length: open.length });
+    open = null;
+  };
+  for (const pair of pairs) {
+    const source = from.get(`${pair.source}:${pair.before}`);
+    const target = into.get(`${pair.target}:${pair.after}`);
+    if (!source || !target) {
+      close();
+      continue;
+    }
+    if (
+      open &&
+      open.run === target.run &&
+      open.source === source.run &&
+      open.from + open.length === source.offset &&
+      open.to + open.length === target.offset
+    ) {
+      open.length += 1;
+      continue;
+    }
+    close();
+    open = {
+      run: target.run,
+      source: source.run,
+      from: source.offset,
+      to: target.offset,
+      length: 1,
+    };
+  }
+  close();
 }
 
 /**

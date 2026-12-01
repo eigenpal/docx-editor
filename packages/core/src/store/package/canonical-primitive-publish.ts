@@ -19,6 +19,7 @@ import {
   freezeCanonicalPrimitiveJournal,
   type CanonicalPrimitiveEffect,
   type CanonicalPrimitiveJournal,
+  type CanonicalSplitCut,
 } from './canonical-primitive-journal.ts';
 import type { HistoryGroup } from '../store/history-group.ts';
 
@@ -27,6 +28,7 @@ interface PendingJournal {
   readonly effects: CanonicalPrimitiveEffect[];
   readonly historyGroup: HistoryGroup | undefined;
   readonly outsideUndo: boolean;
+  readonly splitCuts: readonly CanonicalSplitCut[];
 }
 
 type JournalListener = (journal: CanonicalPrimitiveJournal) => void;
@@ -124,7 +126,12 @@ function publishStore(store: object): void {
       for (const item of taken) {
         notifyStore(
           store,
-          freezeCanonicalPrimitiveJournal(item.effects, item.historyGroup, item.outsideUndo)
+          freezeCanonicalPrimitiveJournal(
+            item.effects,
+            item.historyGroup,
+            item.outsideUndo,
+            item.splitCuts
+          )
         );
       }
     }
@@ -144,8 +151,9 @@ export function publishCanonicalPrimitiveJournal(
   store: object,
   effects: CanonicalPrimitiveEffect[],
   historyGroup?: HistoryGroup,
-  outsideUndo = false
+  outsideUndo = false,
+  splitCuts: readonly CanonicalSplitCut[] = []
 ): void {
-  pending.push({ store, effects, historyGroup, outsideUndo });
+  pending.push({ store, effects, historyGroup, outsideUndo, splitCuts });
   publishStore(store);
 }

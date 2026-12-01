@@ -153,6 +153,75 @@ export function historyGroupOfJournal(
   return journalHistoryGroups.get(journal);
 }
 
+/**
+ * Old characters of one text element, by their node and the offset of the first: `length`
+ * characters from `offset` on, or one atom, as a tab, at offset 0. @internal
+ */
+export interface CanonicalOldText {
+  /** The paragraph that held the text before the transaction. */
+  readonly paragraphId: string;
+  /** The text element (`w:t`'s text value) or the atom, as a tab, that holds the text. */
+  readonly nodeId: string;
+  /** The offset of the first character in the node's value; 0 for an atom. */
+  readonly offset: number;
+  /** How many characters, from `offset` on; 1 for an atom. */
+  readonly length: number;
+}
+
+/**
+ * A paragraph a join merged into a split paragraph, and the first of its old characters the
+ * split moved, or `nodeId` null when the split moved none of them. @internal
+ */
+export interface CanonicalJoinedCut {
+  /** The joined paragraph, which the join removed. */
+  readonly paragraphId: string;
+  /** The node of the first of its old characters the split moved, or null for none. */
+  readonly nodeId: string | null;
+  /** That character's offset in the node's value; 0 for an atom or when `nodeId` is null. */
+  readonly offset: number;
+}
+
+/**
+ * Where one transaction split a paragraph, in the text the paragraphs held before the
+ * transaction. `nodeId` and `offset` name the first old character or atom of the paragraph
+ * that the split moved into the new paragraphs after it, or `nodeId` is null when the split
+ * moved none of its old text. `products` lists those new paragraphs. `joined` lists, in order,
+ * the paragraphs an earlier join of the same transaction merged into it that still hold old
+ * text there, each with the first of it the split moved: the old text before that stays in
+ * this paragraph. `deleted` lists the old text of these paragraphs that
+ * the transaction removed. Text that suggesting mode marks deleted (w:del, CT_RunTrackChange,
+ * §17.13.5.14) stays and is not listed; text a suggestion removes, as its own insertion, is.
+ * Recorded only when the transaction's other edits of these paragraphs are inserts, deletes,
+ * and joins of text, so the old text is known. @internal
+ */
+export interface CanonicalSplitCut {
+  /** The paragraph the split kept: it holds the old text before the cut. */
+  readonly paragraphId: string;
+  /** The node of the first of its old characters the split moved, or null for none. */
+  readonly nodeId: string | null;
+  /** That character's offset in the node's value; 0 for an atom or when `nodeId` is null. */
+  readonly offset: number;
+  /** The paragraphs a join merged into it that still hold old text there, in order. */
+  readonly joined: readonly CanonicalJoinedCut[];
+  /** The paragraphs the split created, in document order: they hold the text it moved. */
+  readonly products: readonly string[];
+  /** The old text of these paragraphs the transaction removed. */
+  readonly deleted: readonly CanonicalOldText[];
+}
+
+const journalSplitCuts = new WeakMap<CanonicalPrimitiveJournal, readonly CanonicalSplitCut[]>();
+
+/**
+ * The paragraph splits the transaction behind `journal` made, where it knew them. Local
+ * metadata beside the journal, as the history group is: a copied journal has none, and a
+ * collaboration writer then diffs each paragraph alone. @internal
+ */
+export function splitCutsOfJournal(
+  journal: CanonicalPrimitiveJournal
+): readonly CanonicalSplitCut[] {
+  return journalSplitCuts.get(journal) ?? [];
+}
+
 /** Freeze one effect and any nested arrays it owns. */
 export function freezeCanonicalPrimitiveEffect(
   effect: CanonicalPrimitiveEffect
@@ -211,12 +280,14 @@ export function isJournalOutsideUndo(journal: CanonicalPrimitiveJournal): boolea
 export function freezeCanonicalPrimitiveJournal(
   effects: readonly CanonicalPrimitiveEffect[],
   historyGroup?: HistoryGroup,
-  outsideUndo = false
+  outsideUndo = false,
+  splitCuts: readonly CanonicalSplitCut[] = []
 ): CanonicalPrimitiveJournal {
   const journal: CanonicalPrimitiveJournal = Object.freeze({
     effects: Object.freeze(effects.map(freezeCanonicalPrimitiveEffect)),
   });
   if (historyGroup !== undefined) journalHistoryGroups.set(journal, historyGroup);
   if (outsideUndo) journalsOutsideUndo.add(journal);
+  if (splitCuts.length > 0) journalSplitCuts.set(journal, Object.freeze([...splitCuts]));
   return journal;
 }

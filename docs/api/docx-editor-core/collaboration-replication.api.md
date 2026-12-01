@@ -36,8 +36,23 @@ export interface CanonicalElementNodeDescriptor {
     readonly qname: CanonicalAttributeName;
 }
 
+// @internal
+export interface CanonicalJoinedCut {
+    readonly nodeId: string | null;
+    readonly offset: number;
+    readonly paragraphId: string;
+}
+
 // @public
 export type CanonicalNodeDescriptor = CanonicalTextNodeDescriptor | CanonicalElementNodeDescriptor;
+
+// @internal
+export interface CanonicalOldText {
+    readonly length: number;
+    readonly nodeId: string;
+    readonly offset: number;
+    readonly paragraphId: string;
+}
 
 // @public
 export type CanonicalPrimitiveEffect = {
@@ -120,6 +135,16 @@ export interface CanonicalRelationshipRecord {
     readonly targetMode: 'Internal' | 'External';
     // (undocumented)
     readonly type: string;
+}
+
+// @internal
+export interface CanonicalSplitCut {
+    readonly deleted: readonly CanonicalOldText[];
+    readonly joined: readonly CanonicalJoinedCut[];
+    readonly nodeId: string | null;
+    readonly offset: number;
+    readonly paragraphId: string;
+    readonly products: readonly string[];
 }
 
 // @public
@@ -218,5 +243,8 @@ export function registerUndoHistoryPosition(owner: object, position: UndoHistory
 
 // @public (undocumented)
 export function reportHistoryGroup(group: HistoryGroup | undefined, kind: HistoryCaptureKind, reason?: HistoryCaptureReason): void;
+
+// @internal
+export function splitCutsOfJournal(journal: CanonicalPrimitiveJournal): readonly CanonicalSplitCut[];
 
 ```

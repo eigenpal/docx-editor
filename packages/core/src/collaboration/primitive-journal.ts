@@ -15,6 +15,7 @@ export {
 } from '../store/package/canonical-primitive-publish.ts';
 export {
   historyGroupOfJournal,
+  splitCutsOfJournal,
   isJournalOutsideUndo,
 } from '../store/package/canonical-primitive-journal.ts';
 
@@ -26,6 +27,9 @@ export type {
   CanonicalPrimitiveEffect,
   CanonicalPrimitiveJournal,
   CanonicalRelationshipRecord,
+  CanonicalJoinedCut,
+  CanonicalOldText,
+  CanonicalSplitCut,
   CanonicalTextNodeDescriptor,
 } from '../store/package/canonical-primitive-journal.ts';
 

@@ -1,3 +1,4 @@
+import { applySplitTrackedOp, forgetChangedParts } from './split-cut-tracker.ts';
 import { createFormsTextReplacementContext } from './forms-text-replacement.ts';
 import { restoreHistoryPackage } from './history-package-index.ts';
 import { reportHistoryGroup, type HistoryGroup } from './history-group.ts';
@@ -607,9 +608,11 @@ export class TreeDocumentStore {
         ...(revisionIds ? { revisionIds } : {}),
         ...(trackedRevisionIds ? { trackedRevisionIds } : {}),
       };
-      const result = formField
-        ? applyProtectedTextFormEdit(target, op, formField, editOptions)
-        : applyTreeOp(target, op, editOptions);
+      const result = applySplitTrackedOp(partName, op, target, () =>
+        formField
+          ? applyProtectedTextFormEdit(target, op, formField, editOptions)
+          : applyTreeOp(target, op, editOptions)
+      );
       if (!result.ok) {
         failure = { reason: result.reason, ...(result.detail ? { detail: result.detail } : {}) };
         return false;
@@ -688,9 +691,7 @@ export class TreeDocumentStore {
             return false;
           }
           if (next === working) return true;
-          for (const [name, part] of next.parts) {
-            if (working.parts.get(name) !== part) touched.add(name);
-          }
+          for (const name of forgetChangedParts(working, next)) touched.add(name);
           working = next;
           applied += 1;
           // A new or removed part re-flows nothing by itself, but the caller pairs it with the
