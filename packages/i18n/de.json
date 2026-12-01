@@ -896,6 +896,7 @@
     "scopeDocument": "Ganzes Dokument",
     "scopeSection": "Dieser Abschnitt",
     "previewFallback": "Fußnote",
+    "openHint": "Zum Öffnen doppelklicken",
     "chromeAriaLabel": "Fußnotenbearbeitung",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "Fußnote",

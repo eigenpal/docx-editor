@@ -30,6 +30,8 @@ import {
   listenForMenuDismiss,
   listenForOutsidePress,
   noteMenuScopeOf,
+  createNoteClickTracker,
+  type NoteNavigation,
 } from '@docx-editor.dev/core/editor';
 
 const NOTE_SCOPE_RE = /^(footnote|endnote):(-?\d{1,10})$/;
@@ -185,39 +187,26 @@ export function DocxEditorNotesChrome({
 
     // A double click navigates between a note reference and its note. One mouse or pen click
     // is an ordinary caret placement, so text typed next stays in the story that was clicked.
-    // A tap, or a click with no press behind it (`detail` 0, as assistive technology and the
-    // keyboard send), has no double click to wait for, so it navigates at once.
-    let lastPointerType = '';
-    const onPointerDown = (event: Event) => {
-      lastPointerType = (event as PointerEvent).pointerType ?? '';
-    };
-    const onClick = (event: Event) => {
-      if ((event as MouseEvent).detail === 0 || lastPointerType === 'touch') navigate(event);
-    };
-    // The engine navigates on a mouse or pen double press, and only when both presses land on
-    // the same number, and the click above navigates a tap. A `dblclick` navigates only when
-    // no pointer press came before it, so it never repeats either path.
-    const onDoubleClick = (event: Event) => {
-      if (lastPointerType === '') navigate(event);
-    };
-    const navigate = (event: Event) => {
-      const target = event.target as HTMLElement | null;
-      if (!target) return;
-      const ref = target.closest<HTMLElement>('[data-docx-note-ref]');
-      if (ref?.dataset.docxNoteScope) {
-        event.preventDefault();
-        clearPreview();
-        setMenu(null);
-        editor.setActiveScope({ kind: 'note', id: ref.dataset.docxNoteScope });
-        return;
-      }
-      const mark = target.closest<HTMLElement>('[data-docx-note-mark-back]');
-      if (mark) {
-        event.preventDefault();
-        clearPreview();
-        setMenu(null);
-        editor.setActiveScope({ kind: 'body' });
-      }
+    // The engine takes a fast double press; the tracker covers a slower system double click, a
+    // tap, and a click from assistive technology. The keyboard never clicks the painted number:
+    // it takes no focus. Hosts open a note with `setActiveScope`, and Escape leaves it.
+    const noteClicks = createNoteClickTracker();
+    const onPointerDown = (event: Event) => noteClicks.pointerDown(event as PointerEvent);
+    const onClick = (event: Event) =>
+      navigate(event, noteClicks.clickNavigation(event as MouseEvent));
+    const onDoubleClick = (event: Event) =>
+      navigate(
+        event,
+        noteClicks.doubleClickNavigation(event as MouseEvent, editor.getActiveScope())
+      );
+    const navigate = (event: Event, navigation: NoteNavigation | null) => {
+      if (!navigation) return;
+      event.preventDefault();
+      clearPreview();
+      setMenu(null);
+      editor.setActiveScope(
+        navigation.kind === 'enter' ? { kind: 'note', id: navigation.scopeId } : { kind: 'body' }
+      );
     };
 
     // Capture, so the claim lands before the document menu's own listener on the scroller.

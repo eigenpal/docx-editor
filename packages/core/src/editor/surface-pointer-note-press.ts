@@ -6,36 +6,101 @@
 // 17.11.6), so one press takes the ordinary lane and puts the caret beside the mark in its own
 // story. Text typed after one click then stays in that story instead of going into the note.
 
-/** Where a double press on a note number goes. */
-export type NotePressNavigation =
+import type { ViewScope } from '../contracts/editor-scope.ts';
+import { isElementNode } from './host-realm.ts';
+
+/**
+ * Where a double click on a note number goes: `enter` opens a note, and `exit` returns to the
+ * body.
+ *
+ * @internal
+ */
+export type NoteNavigation =
   { readonly kind: 'enter'; readonly scopeId: string } | { readonly kind: 'exit' };
 
 /**
- * Track presses on note numbers. Each call takes one primary press; it returns the navigation
- * when this press completes a double click on the same number, and `null` otherwise.
+ * The note number under an event target, as a key that names its kind and note: a body
+ * reference (`ref:footnote:1`) or the mark at the start of a note (`mark:footnote:1`). Null when
+ * the target is not on a note number.
+ */
+export function noteNumberKey(target: EventTarget | null): string | null {
+  if (!isElementNode(target)) return null;
+  const refScope = target.closest<HTMLElement>('[data-docx-note-ref]')?.dataset.docxNoteScope;
+  if (refScope) return `ref:${refScope}`;
+  const mark = target.closest<HTMLElement>('[data-docx-note-mark-back]');
+  return mark ? `mark:${mark.dataset.docxNoteScope ?? ''}` : null;
+}
+
+/**
+ * The navigation that a double click on a note number asks for: a body reference opens its
+ * note, and the mark at the start of a note returns to the body. Null when the target is not
+ * on a note number. With `activeScope`, also null when the editor is already where the
+ * navigation goes, so a second path for the same double click does not navigate twice.
+ */
+export function noteNavigationAt(
+  target: EventTarget | null,
+  activeScope?: ViewScope
+): NoteNavigation | null {
+  const key = noteNumberKey(target);
+  if (key === null) return null;
+  if (key.startsWith('ref:')) {
+    const scopeId = key.slice('ref:'.length);
+    const there = activeScope?.kind === 'note' && activeScope.id === scopeId;
+    return there ? null : { kind: 'enter', scopeId };
+  }
+  return activeScope && activeScope.kind !== 'note' ? null : { kind: 'exit' };
+}
+
+/**
+ * What a primary press on the pages does about note numbers: navigate (`enter` a note or
+ * `exit` to the body), `swallow` a press that continues a click run that already navigated,
+ * or `null` to take the ordinary lane.
+ */
+export type NotePressOutcome = NoteNavigation | { readonly kind: 'swallow' };
+
+/** A primary press on the pages, as the note press tracker reads it. */
+export interface NotePress {
+  readonly target: Element | null;
+  /** The press's place in its click run: 1 for a first press, 2 for a double, and so on. */
+  readonly clicks: () => number;
+  /** A Shift press extends the selection, so it never navigates. */
+  readonly shiftKey: boolean;
+}
+
+/** The note press tracker of one pointer controller. */
+export interface NotePressTracker {
+  /** Read one primary press. */
+  press(press: NotePress): NotePressOutcome | null;
+  /** Forget the presses so far: a secondary press, or a press the engine does not read. */
+  reset(): void;
+}
+
+/**
+ * Track presses on note numbers. A press returns the navigation when it completes a double
+ * click on the same number.
  *
  * Both presses must land on the same number: a fast press beside it, then one on it, starts a
  * double click on the text and must not open the note. Every press on a number is counted, so
- * the first of a pair is on record for the second.
+ * the first of a pair is on record for the second. After a navigation, the presses that
+ * continue the same click run (a triple click) are swallowed, so a fast third press does not
+ * leave the note that the second press opened.
  */
-export function createNotePressTracker(): (
-  target: Element | null,
-  clicks: () => number
-) => NotePressNavigation | null {
+export function createNotePressTracker(): NotePressTracker {
   let last: string | null = null;
-  return (target, clicks) => {
-    const ref = target?.closest<HTMLElement>('[data-docx-note-ref]');
-    const mark = target?.closest<HTMLElement>('[data-docx-note-mark-back]');
-    const refScope = ref?.dataset.docxNoteScope;
-    const press = refScope
-      ? `ref:${refScope}`
-      : mark
-        ? `mark:${mark.dataset.docxNoteScope ?? ''}`
-        : null;
-    const double = press !== null && clicks() >= 2 && press === last;
-    // A navigation ends the pair: a third press starts a new one instead of navigating again.
-    last = double ? null : press;
-    if (!double) return null;
-    return refScope ? { kind: 'enter', scopeId: refScope } : { kind: 'exit' };
+  let navigated = false;
+  return {
+    press({ target, clicks, shiftKey }) {
+      // The click counter starts a new run at 1 when a press is late or far from the last one.
+      if (navigated && clicks() >= 2) return { kind: 'swallow' };
+      navigated = false;
+      const key = shiftKey ? null : noteNumberKey(target);
+      navigated = key !== null && clicks() >= 2 && key === last;
+      last = navigated ? null : key;
+      return navigated ? noteNavigationAt(target) : null;
+    },
+    reset() {
+      last = null;
+      navigated = false;
+    },
   };
 }

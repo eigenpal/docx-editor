@@ -17,15 +17,27 @@ const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 
-function noteDoc(noteText = 'Note text'): Uint8Array {
+function noteDoc(noteText = 'Note text', noteCount = 1): Uint8Array {
+  const ids = Array.from({ length: noteCount }, (_, index) => index + 1);
   const body =
     `<w:p><w:r><w:t>Body</w:t></w:r>` +
-    `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr>` +
-    `<w:footnoteReference w:id="1"/></w:r></w:p>`;
+    ids
+      .map(
+        (id) =>
+          `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr>` +
+          `<w:footnoteReference w:id="${id}"/></w:r>`
+      )
+      .join('') +
+    `</w:p>`;
   const footnotes =
     `<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>` +
     `<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>` +
-    `<w:footnote w:id="1"><w:p><w:r><w:footnoteRef/><w:t>${noteText}</w:t></w:r></w:p></w:footnote>`;
+    ids
+      .map(
+        (id) =>
+          `<w:footnote w:id="${id}"><w:p><w:r><w:footnoteRef/><w:t>${noteText}</w:t></w:r></w:p></w:footnote>`
+      )
+      .join('');
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}">` +
@@ -238,30 +250,27 @@ describe('scoped note editing', () => {
     return pages;
   }
 
-  function press(target: HTMLElement): PointerEvent {
-    const event = new PointerEvent('pointerdown', {
+  // A point inside the body text area, so a press that is not swallowed can leave a note.
+  const BODY_POINT = { clientX: 120, clientY: 100 };
+
+  function press(target: HTMLElement, init: PointerEventInit = {}): PointerEvent {
+    const pointer = {
       bubbles: true,
       cancelable: true,
       button: 0,
       pointerId: 1,
       pointerType: 'mouse',
-      clientX: 10,
-      clientY: 10,
-    });
+      ...BODY_POINT,
+      ...init,
+    };
+    const event = new PointerEvent('pointerdown', pointer);
     target.dispatchEvent(event);
-    target.dispatchEvent(
-      new PointerEvent('pointerup', {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-        pointerId: 1,
-        pointerType: 'mouse',
-        clientX: 10,
-        clientY: 10,
-      })
-    );
+    target.dispatchEvent(new PointerEvent('pointerup', pointer));
     return event;
   }
+
+  const noteRef = (container: HTMLElement, scope = 'footnote:1'): HTMLElement =>
+    container.querySelector<HTMLElement>(`[data-docx-note-ref][data-docx-note-scope="${scope}"]`)!;
 
   test('one press on a body note reference keeps the caret in the body', () => {
     const { container, surface } = mount(noteDoc());
@@ -303,15 +312,57 @@ describe('scoped note editing', () => {
     surface.destroy();
   });
 
+  test('a triple or quadruple press on a note reference keeps the note open', () => {
+    for (const presses of [3, 4]) {
+      const { container, surface } = mount(noteDoc());
+      mockPagesRect(container);
+      const events = Array.from({ length: presses }, () => press(noteRef(container)));
+      expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+      // The presses after the navigation are swallowed, not passed to the text below.
+      expect(events.slice(2).every((event) => event.defaultPrevented)).toBe(true);
+      surface.destroy();
+    }
+  });
+
+  test('a press on one reference, then on the next one, opens neither note', () => {
+    const { container, surface } = mount(noteDoc('Note text', 2));
+    mockPagesRect(container);
+    press(noteRef(container, 'footnote:1'));
+    press(noteRef(container, 'footnote:2'));
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    surface.destroy();
+  });
+
+  test('a Shift press on a note reference extends the selection and does not open the note', () => {
+    const { container, surface } = mount(noteDoc());
+    mockPagesRect(container);
+    press(noteRef(container));
+    press(noteRef(container), { shiftKey: true });
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    surface.destroy();
+  });
+
+  test('a secondary press between two presses on a reference ends the double click', () => {
+    const { container, surface } = mount(noteDoc());
+    mockPagesRect(container);
+    press(noteRef(container));
+    press(noteRef(container), { button: 2 });
+    press(noteRef(container));
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    surface.destroy();
+  });
+
   test('note mark: one press stays in the note, a double press returns to the body', () => {
     const { container, surface } = mount(noteDoc());
     mockPagesRect(container);
     expect(surface.enterNote('footnote:1')).toBe(true);
     const mark = container.querySelector('[data-docx-note-mark-back]') as HTMLElement;
     expect(mark).toBeTruthy();
-    press(mark);
+    // A point off the body text, so the first press does not leave the note on its own.
+    const offBody = { clientX: 10, clientY: 10 };
+    press(mark, offBody);
     expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:1' });
-    press(container.querySelector('[data-docx-note-mark-back]') as HTMLElement);
+    press(container.querySelector('[data-docx-note-mark-back]') as HTMLElement, offBody);
     expect(surface.activeScope()).toEqual({ kind: 'body' });
     surface.destroy();
   });

@@ -164,6 +164,39 @@ afterEach(() => {
   delete (globalThis as unknown as { __notePropsProbe?: unknown }).__notePropsProbe;
 });
 
+/** Longer than the engine's multi-click window, and shorter than a slow system double-click speed. */
+const SLOW_GAP_MS = 800;
+
+/**
+ * A mouse double click, as the browser sends it: two presses and clicks, then `dblclick`.
+ * Each target is read again for its press, because a navigation repaints the pages. The engine
+ * captures the pointer on a press, so the clicks go to the pages layer, not to the number.
+ */
+const pagesOf = (element: HTMLElement): HTMLElement =>
+  element.closest<HTMLElement>('.docx-pages') ?? element;
+
+async function mouseDoubleClick(
+  targets: readonly [() => HTMLElement, () => HTMLElement],
+  gapMs: number
+): Promise<void> {
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    await act(async () => {
+      for (const [index, target] of targets.entries()) {
+        if (index > 0) now += gapMs;
+        fireEvent.pointerDown(target(), { pointerType: 'mouse', button: 0 });
+        fireEvent.pointerUp(target(), { pointerType: 'mouse', button: 0 });
+        fireEvent.click(pagesOf(target()), { detail: index + 1 });
+      }
+      fireEvent.dblClick(pagesOf(targets[1]()), { detail: 2 });
+    });
+  } finally {
+    Date.now = realNow;
+  }
+}
+
 describe('DocxEditor.NotesChrome', () => {
   test('note banner anchors through the shared story-label chrome hook', async () => {
     // Footnote/endnote chrome uses `useScopedChromeAnchor(..., 'story-label')` — the same
@@ -302,6 +335,7 @@ describe('DocxEditor.NotesChrome', () => {
     const preview = view.getByTestId('docx-notes-preview');
     expect(preview.textContent).toContain('Safe preview text');
     expect(preview.textContent).not.toContain('<');
+    expect(view.getByTestId('docx-notes-preview-hint').textContent).toBe('Double-click to open');
 
     const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
     let prevented = false;
@@ -369,7 +403,7 @@ describe('DocxEditor.NotesChrome', () => {
   test('a tap or an activation without a press opens the note at once', async () => {
     const { editor, container } = mountChrome(footnoteDoc());
     const ref = container.querySelector('[data-docx-note-ref]') as HTMLElement;
-    // Assistive technology and the keyboard send a click with `detail` 0.
+    // Assistive technology sends a click with `detail` 0.
     await act(async () => {
       fireEvent.click(ref, { detail: 0 });
     });
@@ -386,12 +420,39 @@ describe('DocxEditor.NotesChrome', () => {
     await act(async () => {
       editor().setActiveScope({ kind: 'body' });
     });
-    // A mouse double click belongs to the engine, which checks both presses hit the number.
-    await act(async () => {
-      fireEvent.pointerDown(ref, { pointerType: 'mouse', clientX: -50, clientY: -50 });
-      fireEvent.dblClick(ref, { detail: 2 });
-    });
+    // A mouse double click whose first click was beside the number does not navigate.
+    const text = container.querySelector('[data-paragraph-id]') as HTMLElement;
+    await mouseDoubleClick([() => text, () => ref], SLOW_GAP_MS);
     expect(editor().getActiveScope()).toEqual({ kind: 'body' });
+  });
+
+  test('a slower double click, past the engine window, opens the note and returns', async () => {
+    const { editor, container } = mountChrome(footnoteDoc());
+    const ref = () => container.querySelector('[data-docx-note-ref]') as HTMLElement;
+    await mouseDoubleClick([ref, ref], SLOW_GAP_MS);
+    expect(editor().getActiveScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+    const mark = () => container.querySelector('[data-docx-note-mark-back]') as HTMLElement;
+    await mouseDoubleClick([mark, mark], SLOW_GAP_MS);
+    expect(editor().getActiveScope()).toEqual({ kind: 'body' });
+  });
+
+  test('a fast double click navigates once: the engine takes it, and dblclick does not repeat it', async () => {
+    const { editor, container } = mountChrome(footnoteDoc());
+    const ref = () => container.querySelector('[data-docx-note-ref]') as HTMLElement;
+    // The engine navigates on the second press; the chrome never sets the scope itself.
+    const instance = editor();
+    const setScope = instance.setActiveScope.bind(instance);
+    const chromeCalls: unknown[] = [];
+    instance.setActiveScope = (scope) => {
+      chromeCalls.push(scope);
+      setScope(scope);
+    };
+    await mouseDoubleClick([ref, ref], 100);
+    expect(instance.getActiveScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+    const mark = () => container.querySelector('[data-docx-note-mark-back]') as HTMLElement;
+    await mouseDoubleClick([mark, mark], 100);
+    expect(instance.getActiveScope()).toEqual({ kind: 'body' });
+    expect(chromeCalls).toEqual([]);
   });
 
   test('context menu convert dispatches convertNote', async () => {

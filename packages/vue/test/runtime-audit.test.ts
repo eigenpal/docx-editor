@@ -10,7 +10,7 @@ import type { Editor } from '@docx-editor.dev/core/contracts/editor';
 import { DocxEditorRoot } from '../src/editor/DocxEditorRoot';
 import { DocxEditorViewport } from '../src/editor/DocxEditorViewport';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent';
-import { DocxEditorNotesChrome } from '../src/editor/DocxEditorNotes';
+import { DocxEditorNotePreview, DocxEditorNotesChrome } from '../src/editor/DocxEditorNotes';
 import { DocxEditorNavigation } from '../src/editor/navigation/DocxEditorNavigation';
 import { DocxEditorToolbar, ToolbarAction, ToolbarSeparator } from '../src/editor/toolbar';
 import {
@@ -307,7 +307,48 @@ describe('useDocxSource stale clearing', () => {
   });
 });
 
+const pagesOf = (element: HTMLElement): HTMLElement =>
+  element.closest<HTMLElement>('.docx-pages') ?? element;
+
+/** A mouse double click as the browser sends it, with `gapMs` between the two presses. */
+function mouseDoubleClick(targets: readonly [HTMLElement, HTMLElement], gapMs: number): void {
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    for (const [index, target] of targets.entries()) {
+      if (index > 0) now += gapMs;
+      const pointer = { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' };
+      target.dispatchEvent(new PointerEvent('pointerdown', pointer));
+      target.dispatchEvent(new PointerEvent('pointerup', pointer));
+      // The engine captures the pointer on a press, so the clicks go to the pages layer.
+      pagesOf(target).dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, detail: index + 1 })
+      );
+    }
+    pagesOf(targets[1]).dispatchEvent(
+      new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 })
+    );
+  } finally {
+    Date.now = realNow;
+  }
+}
+
 describe('scoped notes DOM lookup', () => {
+  test('the note preview tells how to open the note', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp({
+      render: () => h(DocxEditorNotePreview, { scopeId: 'footnote:1', text: 'Note', x: 0, y: 0 }),
+    });
+    app.mount(container);
+    await flush();
+    const hint = container.querySelector('[data-testid="docx-notes-preview-hint"]');
+    expect(hint?.textContent).toBe('Double-click to open');
+    app.unmount();
+    container.remove();
+  });
+
   test('two editors each paint their own pages root', async () => {
     const container = document.createElement('div');
     const editors: Editor[] = [];
@@ -382,16 +423,15 @@ describe('scoped notes DOM lookup', () => {
     expect(
       scopeSpies.flatMap((spy) => spy.mock.calls.filter(([scope]) => scope.kind === 'note'))
     ).toHaveLength(3);
-    // A mouse double click belongs to the engine, which checks both presses hit the number.
-    firstReference.dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })
-    );
-    firstReference.dispatchEvent(
-      new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 })
-    );
-    expect(
-      scopeSpies.flatMap((spy) => spy.mock.calls.filter(([scope]) => scope.kind === 'note'))
-    ).toHaveLength(3);
+    const noteCallCount = () =>
+      scopeSpies.flatMap((spy) => spy.mock.calls.filter(([scope]) => scope.kind === 'note')).length;
+    // A slower mouse double click, past the engine's window, still opens the note: `dblclick`
+    // follows the system double-click speed.
+    mouseDoubleClick([firstReference, firstReference], 800);
+    expect(noteCallCount()).toBe(4);
+    // A double click whose first click was beside the number does not navigate.
+    mouseDoubleClick([pagesRoots[0] as HTMLElement, firstReference], 800);
+    expect(noteCallCount()).toBe(4);
     for (const spy of scopeSpies) spy.mockRestore();
     app.unmount();
     container.remove();

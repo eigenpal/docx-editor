@@ -896,6 +896,7 @@
     "scopeDocument": "Cały dokument",
     "scopeSection": "Ta sekcja",
     "previewFallback": "Przypis dolny",
+    "openHint": "Kliknij dwukrotnie, aby otworzyć",
     "chromeAriaLabel": "Edycja przypisu",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "Przypis dolny",

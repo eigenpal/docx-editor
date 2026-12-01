@@ -896,6 +896,7 @@
     "scopeDocument": "पूरा दस्तावेज़",
     "scopeSection": "यह अनुभाग",
     "previewFallback": "फ़ुटनोट",
+    "openHint": "खोलने के लिए डबल-क्लिक करें",
     "chromeAriaLabel": "नोट संपादन",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "फ़ुटनोट",

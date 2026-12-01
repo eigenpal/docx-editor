@@ -1062,6 +1062,7 @@
     "footnoteKind": "Сноска",
     "inheritedValue": "(унаследовано)",
     "previewFallback": "Сноска",
+    "openHint": "Дважды щелкните, чтобы открыть",
     "scope": "Применить",
     "scopeDocument": "Ко всему документу",
     "scopeSection": "К текущему разделу",

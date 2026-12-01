@@ -1041,6 +1041,7 @@
     "scopeDocument": "Intero documento",
     "scopeSection": "Questa sezione",
     "previewFallback": "Nota a piè di pagina",
+    "openHint": "Fai doppio clic per aprire",
     "chromeAriaLabel": "Modifica delle note",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "Nota a piè di pagina",

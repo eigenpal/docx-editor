@@ -17,6 +17,12 @@ export interface DocxEditorNotePreviewProps {
   y: number;
   className?: string;
 }
+/** The hint under a note preview: how to open the note. */
+const NOTE_PREVIEW_HINT_STYLE = {
+  marginTop: '4px',
+  color: 'var(--doc-text-muted)',
+  fontSize: '11px',
+} as const;
 /** Packaged note hover preview. @public */
 export const DocxEditorNotePreview = defineComponent({
   name: 'DocxEditorNotePreview',
@@ -28,6 +34,7 @@ export const DocxEditorNotePreview = defineComponent({
     className: String,
   },
   setup(props) {
+    const { t } = useTranslation();
     return () => (
       <div
         role="tooltip"
@@ -52,6 +59,9 @@ export const DocxEditorNotePreview = defineComponent({
         }}
       >
         {props.text}
+        <div data-testid="docx-notes-preview-hint" style={NOTE_PREVIEW_HINT_STYLE}>
+          {t('notes.openHint')}
+        </div>
       </div>
     );
   },

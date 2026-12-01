@@ -897,6 +897,7 @@
     "scopeDocument": "כל המסמך",
     "scopeSection": "מקטע זה",
     "previewFallback": "הערת שוליים",
+    "openHint": "לחץ פעמיים כדי לפתוח",
     "chromeAriaLabel": "עריכת הערות",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "הערת שוליים",

@@ -1032,6 +1032,7 @@
     "scopeDocument": "文書全体",
     "scopeSection": "このセクション",
     "previewFallback": "脚注",
+    "openHint": "ダブルクリックして開く",
     "chromeAriaLabel": "脚注の編集",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "脚注",

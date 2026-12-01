@@ -896,6 +896,7 @@
     "scopeDocument": "Seluruh dokumen",
     "scopeSection": "Bagian ini",
     "previewFallback": "Catatan kaki",
+    "openHint": "Klik dua kali untuk membuka",
     "chromeAriaLabel": "Pengeditan catatan",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "Catatan kaki",

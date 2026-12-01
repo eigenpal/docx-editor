@@ -637,12 +637,14 @@ export function createPointerController(
     // native mousedown would collapse the selection, so it is prevented as every engine press
     // is; the context menu still opens.
     if (isContextClick(event)) {
+      notePress.reset();
       const target = event.target as Element | null;
       if (!target?.closest?.('input, textarea, select')) event.preventDefault();
       placeCaretForSecondaryPress(event);
       return;
     }
     if (event.button !== 0) {
+      notePress.reset();
       placeCaretForSecondaryPress(event);
       return;
     }
@@ -716,10 +718,11 @@ export function createPointerController(
     const clicks = (): number => (pressClickCount ??= countClick(event));
 
     // A double click on a note number navigates; one press places the caret beside it.
-    const noteNavigation = notePress(target, clicks);
+    const noteNavigation = notePress.press({ target, clicks, shiftKey: event.shiftKey });
     if (noteNavigation) {
-      clickCount = 0; // The pair is spent: the next press in the opened story is a first click.
       event.preventDefault();
+      // A press that continues a click run after its navigation does nothing more.
+      if (noteNavigation.kind === 'swallow') return;
       host.focus();
       if (noteNavigation.kind === 'enter') host.enterNote?.(noteNavigation.scopeId);
       else host.exitNote?.(true);

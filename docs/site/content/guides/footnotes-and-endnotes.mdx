@@ -53,7 +53,11 @@ Text, lists, tables, pictures, and bookmarks work inside a note. Comments need t
 
 ## Open a note from its reference
 
-Double-click a reference number in the body to open its note. Double-click the number at the start of the note to return to the reference. One click on either number places the caret beside it, so text that you type next stays in that story. On a touch screen, one tap opens the note or returns to the reference.
+Double-click a reference number in the body to open its note. Double-click the number at the start of the note to return to the reference. A double click follows the double-click speed of your operating system. One click on either number places the caret beside it, so text that you type next stays in that story.
+
+When you hold the pointer over a reference number, a preview shows the note text and the hint **Double-click to open**. On a touch screen, one tap opens the note or returns to the reference.
+
+The reference number does not take keyboard focus. To open a note from code, call `editor.setActiveScope({ kind: 'note', id: 'footnote:1' })`. Press Escape to return from a note to the body.
 
 ## Select across notes
 

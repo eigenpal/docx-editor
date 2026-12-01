@@ -896,6 +896,7 @@
     "scopeDocument": "Documento inteiro",
     "scopeSection": "Esta seção",
     "previewFallback": "Nota de rodapé",
+    "openHint": "Clique duas vezes para abrir",
     "chromeAriaLabel": "Edição de nota",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "Nota de rodapé",

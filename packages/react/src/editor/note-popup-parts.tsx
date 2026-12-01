@@ -12,8 +12,15 @@ export interface DocxEditorNotePreviewProps {
   y: number;
   className?: string;
 }
+/** The hint under a note preview: how to open the note. */
+const NOTE_PREVIEW_HINT_STYLE = {
+  marginTop: 4,
+  color: 'var(--doc-text-muted)',
+  fontSize: 11,
+} as const;
 /** Default informational note preview. @public */
 export function DocxEditorNotePreview({ text, x, y, className }: DocxEditorNotePreviewProps) {
+  const { t } = useTranslation();
   return (
     <div
       role="tooltip"
@@ -44,6 +51,9 @@ export function DocxEditorNotePreview({ text, x, y, className }: DocxEditorNoteP
       }}
     >
       {text}
+      <div data-testid="docx-notes-preview-hint" style={NOTE_PREVIEW_HINT_STYLE}>
+        {t('notes.openHint')}
+      </div>
     </div>
   );
 }
