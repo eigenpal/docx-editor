@@ -75,6 +75,12 @@ describe('formatMeasurement', () => {
     expect(formatMeasurement(1440, 'inch', 'en-US')).toBe('1');
   });
 
+  test('always uses Latin digits, as the number inputs beside it do', () => {
+    expect(formatMeasurement(720, 'cm', 'ar-EG')).toBe('1.27');
+    expect(formatMeasurement(720, 'cm', 'hi-IN-u-nu-deva')).toBe('1.27');
+    expect(formatMeasurement(1440, 'inch', 'ar-EG')).toBe('1');
+  });
+
   test('a malformed locale falls back to the default number format', () => {
     expect(formatMeasurement(720, 'cm', 'de_DE')).toBe(formatMeasurement(720, 'cm'));
   });
@@ -96,6 +102,11 @@ describe('parseMeasurement', () => {
   test('accepts a decimal comma', () => {
     expect(parseMeasurement('1,27', 'cm')).toBe(720);
     expect(parseMeasurement('0,5', 'inch')).toBe(720);
+  });
+
+  test('a single comma is always the decimal separator, never a thousands separator', () => {
+    expect(parseMeasurement('1,234', 'inch')).toBe(1777);
+    expect(parseMeasurement('1,234.5', 'inch')).toBeNull();
   });
 
   test('a unit suffix wins over the field unit', () => {

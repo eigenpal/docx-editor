@@ -270,6 +270,15 @@
       "bottom": "Bawah",
       "left": "Kiri",
       "right": "Kanan",
+      "pageSizes": {
+        "letter": "Letter (21,59 × 27,94 cm)",
+        "a4": "A4 (21 × 29,7 cm)",
+        "legal": "Legal (21,59 × 35,56 cm)",
+        "a3": "A3 (29,7 × 42 cm)",
+        "a5": "A5 (14,8 × 21 cm)",
+        "b5": "B5 (17,6 × 25 cm)",
+        "executive": "Executive (18,42 × 26,67 cm)"
+      },
       "pageSizeNames": {
         "letter": "Letter",
         "a4": "A4",
@@ -368,6 +377,7 @@
       "specialHanging": "Gantung",
       "specialNone": "(tidak ada)",
       "title": "Paragraf",
+      "unitInches": "inci",
       "unitPoints": "pt",
       "widowControl": "Kontrol Widow/Orphan",
       "tabAdd": "Tetapkan",

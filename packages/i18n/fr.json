@@ -270,6 +270,15 @@
       "bottom": "Bas",
       "left": "Gauche",
       "right": "Droite",
+      "pageSizes": {
+        "letter": "Lettre US (21,6 × 27,9 cm)",
+        "a4": "A4 (21 × 29,7 cm)",
+        "legal": "Standard juridique US (21,6 × 35,6 cm)",
+        "a3": "A3 (29,7 × 42 cm)",
+        "a5": "A5 (14,8 × 21 cm)",
+        "b5": "B5 (17,6 × 25 cm)",
+        "executive": "Executive (18,4 × 26,7 cm)"
+      },
       "pageSizeNames": {
         "letter": "Lettre US",
         "a4": "A4",
@@ -368,6 +377,7 @@
       "specialHanging": "Négatif",
       "specialNone": "(aucun)",
       "title": "Paragraphe",
+      "unitInches": "po",
       "unitPoints": "pt",
       "widowControl": "Éviter veuves et orphelines",
       "tabAdd": "Définir",

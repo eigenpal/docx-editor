@@ -123,6 +123,7 @@ import { HTMLAttributes } from 'react';
 import { ImageDecodePort } from '@docx-editor.dev/core/editor';
 import { ImageWrapTarget } from '@docx-editor.dev/core/editor';
 import { IndentFormatting } from '@docx-editor.dev/core/contracts/editor';
+import { InputHTMLAttributes } from 'react';
 import { InvalidTextFormFieldSession } from '@docx-editor.dev/core/editor';
 import { isFontResolver } from '@docx-editor.dev/core/editor';
 import { loadFonts } from '@docx-editor.dev/core/editor';
@@ -2664,6 +2665,16 @@ export { MAX_RESOLVER_FAMILIES }
 
 // @public
 export type MaybeRefOrGetter<T> = T;
+
+// @public
+export function MeasurementInput(input: MeasurementInputProps): ReactElement;
+
+// @public
+export interface MeasurementInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange'> {
+    readonly onLength: (twips: number) => void;
+    readonly twips: number | null;
+    readonly unit?: MeasurementUnit;
+}
 
 export { MeasurementUnit }
 

@@ -23,7 +23,7 @@ import {
   twipsToMeasurement,
 } from '@docx-editor.dev/core/editor';
 import { useMeasurementUnit } from './measurement-unit-context';
-import { LengthInput } from './LengthInput';
+import { MeasurementInput } from './MeasurementInput';
 
 /**
  * Common page sizes in twips, PORTRAIT-normalized (width < height). Matching tolerates
@@ -196,7 +196,7 @@ function PageSetupDialogRoot({
       className="docx-dialog__row"
     >
       <label className="docx-dialog__label">{t(`dialogs.pageSetup.${labelKey}`)}</label>
-      <LengthInput
+      <MeasurementInput
         className="docx-dialog__input"
         min={0}
         max={twipsToMeasurement(MAX_MARGIN_TWIPS, unit)}

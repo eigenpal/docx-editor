@@ -43,7 +43,7 @@ import {
 } from './paragraph-dialog-fields';
 import { formatMeasurement, MEASUREMENT_UNIT_LABELS } from '@docx-editor.dev/core/editor';
 import { useMeasurementUnit } from './measurement-unit-context';
-import { LengthInput } from './LengthInput';
+import { MeasurementInput } from './MeasurementInput';
 
 const composition = createDialogComposition<
   ParagraphDialogFields,
@@ -342,7 +342,7 @@ const ParagraphDialogImpl = defineComponent({
           <label class="docx-dialog__label" for={`${fieldId}-${labelKey}`}>
             {t(`dialogs.paragraph.${labelKey}`)}
           </label>
-          <LengthInput
+          <MeasurementInput
             id={`${fieldId}-${labelKey}`}
             class="docx-dialog__input"
             min="0"

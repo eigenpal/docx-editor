@@ -25,7 +25,7 @@ import {
 import { useTranslation } from '../i18n';
 import { usePageSetup } from './usePageSetup';
 import { useMeasurementUnit } from './measurement-unit-context';
-import { LengthInput } from './LengthInput';
+import { MeasurementInput } from './MeasurementInput';
 
 const PAGE_SIZES = [
   { labelKey: 'dialogs.pageSetup.pageSizeNames.letter' as const, width: 12240, height: 15840 },
@@ -270,7 +270,7 @@ const PageSetupDialogImpl = defineComponent({
               return field(
                 name,
                 t(`dialogs.pageSetup.${side}`),
-                <LengthInput
+                <MeasurementInput
                   class="docx-dialog__input"
                   min={0}
                   max={twipsToMeasurement(MAX_MARGIN_TWIPS, unit.value)}

@@ -1,0 +1,108 @@
+// A `type="number"` field for one length in the chrome's measurement unit.
+//
+// The length stays in twips; only the field converts. A controlled number input writes its
+// value back after every change, so a field cleared to retype, or a partial number, would snap
+// back to the last length. The field therefore keeps the typed text while it is edited, and
+// reports a length only for text that parses. Blur shows the length again, and so does a
+// `twips` value that the typed text does not give (a clamp, or a reset after Enter).
+
+import { useEffect, useState } from 'react';
+import type { InputHTMLAttributes, ReactElement } from 'react';
+import {
+  measurementToTwips,
+  parseMeasurement,
+  twipsToMeasurement,
+} from '@docx-editor.dev/core/editor';
+import type { MeasurementUnit } from '@docx-editor.dev/core/editor';
+import { useMeasurementUnit } from './measurement-unit-context';
+
+/**
+ * Props of {@link MeasurementInput}. Other input attributes (`className`, `min`, `step`,
+ * `aria-label`, …) go to the `<input>`.
+ *
+ * @public
+ */
+export interface MeasurementInputProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'type' | 'value' | 'onChange'
+> {
+  /** The length in twips, or `null` for an empty field (a mixed selection). */
+  readonly twips: number | null;
+  /** The unit of the field. Defaults to the unit of the enclosing Root (`useMeasurementUnit`). */
+  readonly unit?: MeasurementUnit;
+  /** Each typed text that is a length, in twips. Empty or partial text reports nothing. */
+  readonly onLength: (twips: number) => void;
+}
+
+/** Typed text, the length in twips that it gave the field, and the length before the edit. */
+interface Draft {
+  readonly text: string;
+  readonly twips: number | null;
+  readonly seed: number | null;
+}
+
+/**
+ * A number input that shows a twips length in the measurement unit and reports typed lengths
+ * in twips. Use it in custom dialog layouts. A field that is cleared, or holds a partial
+ * number, keeps the typed text and reports nothing, so the length stays. A value that the
+ * rounded display does not change (708 twips shows 1.25 cm) reports the original twips.
+ *
+ * @example
+ * ```tsx
+ * const { values, setValue } = usePageSetupDialog();
+ * <MeasurementInput
+ *   twips={values.marginTop}
+ *   min={0}
+ *   step={0.1}
+ *   aria-label="Top margin"
+ *   onLength={(twips) => setValue('marginTop', Math.max(0, twips))}
+ * />
+ * ```
+ *
+ * @public
+ */
+export function MeasurementInput({
+  twips,
+  unit,
+  onLength,
+  onBlur,
+  ...rest
+}: MeasurementInputProps): ReactElement {
+  const rootUnit = useMeasurementUnit().unit;
+  const fieldUnit = unit ?? rootUnit;
+  const [draft, setDraft] = useState<Draft | null>(null);
+  // Typed text is in the old unit, so a unit change shows the length again.
+  useEffect(() => setDraft(null), [fieldUnit]);
+  // A length that the typed text does not give replaces the text.
+  const current = draft !== null && draft.twips === twips ? draft : null;
+  useEffect(() => {
+    if (draft !== null && current === null) setDraft(null);
+  }, [draft, current]);
+  return (
+    <input
+      {...rest}
+      type="number"
+      value={current?.text ?? (twips === null ? '' : twipsToMeasurement(twips, fieldUnit))}
+      onChange={(event) => {
+        const text = event.target.value;
+        const typed = parseMeasurement(text, fieldUnit);
+        // The field shows a rounded length: 708 twips reads 1.25 cm, which is 709. Text that
+        // reads as the length shown before the edit keeps its twips, so arrow-key steps up
+        // and back down never move it.
+        const seed = current === null ? twips : current.seed;
+        const length =
+          typed !== null &&
+          seed !== null &&
+          typed === measurementToTwips(twipsToMeasurement(seed, fieldUnit), fieldUnit)
+            ? seed
+            : typed;
+        setDraft({ text, twips: length ?? twips, seed });
+        if (length !== null) onLength(length);
+      }}
+      onBlur={(event) => {
+        setDraft(null);
+        onBlur?.(event);
+      }}
+    />
+  );
+}

@@ -270,6 +270,15 @@
       "bottom": "Inferior",
       "left": "Esquerda",
       "right": "Direita",
+      "pageSizes": {
+        "letter": "Carta (8,5\" × 11\")",
+        "a4": "A4 (8,27\" × 11,69\")",
+        "legal": "Ofício (8,5\" × 14\")",
+        "a3": "A3 (11,69\" × 16,54\")",
+        "a5": "A5 (5,83\" × 8,27\")",
+        "b5": "B5 (6,93\" × 9,84\")",
+        "executive": "Executivo (7,25\" × 10,5\")"
+      },
       "pageSizeNames": {
         "letter": "Carta",
         "a4": "A4",
@@ -368,6 +377,7 @@
       "specialHanging": "Deslocamento",
       "specialNone": "(nenhum)",
       "title": "Parágrafo",
+      "unitInches": "pol",
       "unitPoints": "pt",
       "widowControl": "Controle de linhas órfãs/viúvas",
       "tabAdd": "Definir",

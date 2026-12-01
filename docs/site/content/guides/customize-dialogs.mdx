@@ -130,16 +130,19 @@ If an entry is `false`, the editor does not open it. For `bookmark`, the command
 
 Put the input in a named `Field`, and call the draft hook in a component under the dialog provider. This example edits the top margin in the measurement unit of the editor. Draft values stay in twips.
 
+Use `MeasurementInput` for a length field. It shows the twips value in the unit of the editor and reports typed lengths in twips. While you type, it keeps a cleared field or a partial number such as `1.` and reports nothing, so the margin keeps its last length. A plain controlled `type="number"` input writes the old value back when you clear it.
+
 <FrameworkTabs variant="block">
 <Framework value="react">
 
 ```tsx
+import { MEASUREMENT_UNIT_LABELS } from '@docx-editor.dev/core/editor';
 import {
-  MEASUREMENT_UNIT_LABELS,
-  parseMeasurement,
-  twipsToMeasurement,
-} from '@docx-editor.dev/core/editor';
-import { useMeasurementUnit, usePageSetupDialog, useTranslation } from '@docx-editor.dev/react';
+  MeasurementInput,
+  useMeasurementUnit,
+  usePageSetupDialog,
+  useTranslation,
+} from '@docx-editor.dev/react';
 
 function TopMargin() {
   const { values, setValue, isEnabled } = usePageSetupDialog();
@@ -148,16 +151,12 @@ function TopMargin() {
   return (
     <label>
       Top margin ({t(MEASUREMENT_UNIT_LABELS[unit])})
-      <input
-        type="number"
-        step="0.1"
-        value={twipsToMeasurement(values.marginTop, unit)}
+      <MeasurementInput
+        twips={values.marginTop}
+        min={0}
+        step={0.1}
         disabled={!isEnabled}
-        onChange={(event) => {
-          // Null while the field is empty, so clearing it to retype keeps the margin.
-          const twips = parseMeasurement(event.target.value, unit);
-          if (twips !== null) setValue('marginTop', Math.max(0, twips));
-        }}
+        onLength={(twips) => setValue('marginTop', Math.max(0, twips))}
       />
     </label>
   );
@@ -179,33 +178,28 @@ Create `TopMargin.vue`:
 
 ```vue
 <script setup lang="ts">
+import { MEASUREMENT_UNIT_LABELS } from '@docx-editor.dev/core/editor';
 import {
-  MEASUREMENT_UNIT_LABELS,
-  parseMeasurement,
-  twipsToMeasurement,
-} from '@docx-editor.dev/core/editor';
-import { useMeasurementUnit, usePageSetupDialog, useTranslation } from '@docx-editor.dev/vue';
+  MeasurementInput,
+  useMeasurementUnit,
+  usePageSetupDialog,
+  useTranslation,
+} from '@docx-editor.dev/vue';
 
 const { values, setValue, isEnabled } = usePageSetupDialog();
 const { unit } = useMeasurementUnit();
 const { t } = useTranslation();
-function update(event: Event) {
-  const input = event.target as HTMLInputElement;
-  // Null while the field is empty, so clearing it to retype keeps the margin.
-  const twips = parseMeasurement(input.value, unit.value);
-  if (twips !== null) setValue('marginTop', Math.max(0, twips));
-}
 </script>
 
 <template>
   <label>
     Top margin ({{ t(MEASUREMENT_UNIT_LABELS[unit]) }})
-    <input
-      type="number"
+    <MeasurementInput
+      :twips="values.marginTop"
+      min="0"
       step="0.1"
-      :value="twipsToMeasurement(values.marginTop, unit)"
       :disabled="!isEnabled"
-      @input="update"
+      @length="(twips: number) => setValue('marginTop', Math.max(0, twips))"
     />
   </label>
 </template>

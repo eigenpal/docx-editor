@@ -75,7 +75,9 @@ export function measurementToTwips(value: number, unit: MeasurementUnit): number
  */
 export function formatMeasurement(twips: number, unit: MeasurementUnit, locale?: string): string {
   const value = twipsToMeasurement(twips, unit);
-  const options = { maximumFractionDigits: 2 };
+  // Latin digits, as in the number inputs beside this text: `ar` and `hi` would otherwise
+  // format with native digits.
+  const options: Intl.NumberFormatOptions = { maximumFractionDigits: 2, numberingSystem: 'latn' };
   try {
     return value.toLocaleString(locale, options);
   } catch {
@@ -107,11 +109,12 @@ const SUFFIX_UNIT: Readonly<Record<string, MeasurementUnit | 'mm' | 'pt'>> = {
  *
  * The text is a number in `unit`. Either `.` or `,` separates the decimals, so `1,5` and `1.5`
  * are the same length, and an unsuffixed exponent (`1e2`), which a `type="number"` input can
- * report, reads as JavaScript does. A unit suffix overrides `unit`: `2 cm`, `1"`, `1 in`,
- * `10 mm`, and `36 pt` all work in either unit. Suffixes matter for a text input of your own:
- * the built-in fields are `type="number"` inputs, which accept digits only. Empty text,
- * thousands separators, and other text give `null`, so a field that is cleared to retype can
- * keep its last length. A negative length is returned as typed; the caller decides whether it
+ * report, reads as JavaScript does. A single `,` is always the decimal separator, so `1,234`
+ * is 1.234, not a thousands-separated number. A unit suffix overrides `unit`: `2 cm`, `1"`,
+ * `1 in`, `10 mm`, and `36 pt` all work in either unit. Suffixes matter for a text input of
+ * your own: the built-in fields are `type="number"` inputs, which accept digits only. Empty
+ * text, more than one separator (`1,234.5`), and other text give `null`, so a field that is
+ * cleared to retype can keep its last length. A negative length is returned as typed; the caller decides whether it
  * is allowed.
  *
  * @example

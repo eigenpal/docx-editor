@@ -8,6 +8,7 @@ import './dom-setup.ts';
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { afterEach, describe, expect, test } from 'bun:test';
+import { useState } from 'react';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { zipSync, strToU8 } from 'fflate';
 import type { DocxEditorInstance, MeasurementUnit } from '@docx-editor.dev/core/editor';
@@ -18,6 +19,7 @@ import { DocxEditorParagraphDialog } from '../src/editor/DocxEditorParagraphDial
 import { DocxEditorPageSetupDialog } from '../src/editor/DocxEditorPageSetup.tsx';
 import { DocxEditorHorizontalRuler } from '../src/editor/DocxEditorRulers.tsx';
 import { useMeasurementUnit } from '../src/editor/measurement-unit-context.ts';
+import { MeasurementInput } from '../src/editor/MeasurementInput.tsx';
 import { LocaleProvider } from '../src/i18n/index.ts';
 import { de, type PartialLocaleStrings } from '@docx-editor.dev/i18n';
 
@@ -297,5 +299,53 @@ describe('the measurement unit', () => {
     await change('Before text', '1e0');
     await pressOk();
     expect(editor().surface!.formatting().indent?.left).toBe(1440);
+  });
+
+  test('Enter in the tab stop position adds the stop and shows the reset position', async () => {
+    const { open } = mount({ measurementUnit: 'cm' });
+    await open();
+    await change('Position', '3');
+    await act(async () => {
+      fireEvent.keyDown(field('Position'), { key: 'Enter' });
+    });
+    expect(field('Clear the tab stop at 3 centimeters')).not.toBeNull();
+    expect(field('Position').value).toBe('0');
+  });
+
+  test('a clamped length shows the clamped value, and OK writes it', async () => {
+    const { open, editor } = mount({ measurementUnit: 'cm' });
+    await open();
+    await chooseFirstLine();
+    await change('By', '-0.5');
+    expect(field('By').value).toBe('0');
+    await pressOk();
+    expect(editor().surface!.formatting().indent?.firstLine ?? 0).toBe(0);
+  });
+});
+
+describe('MeasurementInput', () => {
+  function Harness(props: { readonly initial: number; readonly unit?: 'inch' | 'cm' }) {
+    const [twips, setTwips] = useState(props.initial);
+    return (
+      <>
+        <MeasurementInput aria-label="Length" twips={twips} unit={props.unit} onLength={setTwips} />
+        <span data-testid="twips">{twips}</span>
+      </>
+    );
+  }
+  const stored = () => document.querySelector('[data-testid="twips"]')!.textContent;
+
+  test('stepping up and back down keeps the stored twips', async () => {
+    render(<Harness initial={708} unit="cm" />);
+    expect(field('Length').value).toBe('1.25');
+    await change('Length', '1.35');
+    expect(stored()).toBe('765');
+    await change('Length', '1.25');
+    expect(stored()).toBe('708');
+  });
+
+  test('without a unit, it uses the inch default outside a Root', async () => {
+    render(<Harness initial={720} />);
+    expect(field('Length').value).toBe('0.5');
   });
 });

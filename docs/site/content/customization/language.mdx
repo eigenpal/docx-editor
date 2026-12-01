@@ -104,11 +104,13 @@ The unit applies to the Paragraph, Page Setup, and header and footer distance fi
 </Framework>
 </FrameworkTabs>
 
-To show lengths in your own controls, read `unit` and `locale` with `useMeasurementUnit()`. Convert with `twipsToMeasurement()`, `formatMeasurement()`, and `parseMeasurement()` from `@docx-editor.dev/core/editor`:
+For a length field in your own dialog layout, use `MeasurementInput` from the adapter package. It converts between twips and the unit of the editor, and it keeps a cleared field until you type a new length. For an example, see [Customize dialogs](/docs/2.x/guides/customize-dialogs#connect-a-custom-input).
+
+To show lengths in other controls, read `unit` and `locale` with `useMeasurementUnit()`. Convert with `twipsToMeasurement()`, `formatMeasurement()`, and `parseMeasurement()` from `@docx-editor.dev/core/editor`:
 
 - `twipsToMeasurement()` gives a number for the `value` of a `type="number"` input.
 - `formatMeasurement(twips, unit, locale)` gives display text in the number format of `locale`.
-- `parseMeasurement()` reads typed text. It accepts a decimal comma and a unit suffix, such as `2 cm`, `1"`, `10 mm`, or `36 pt`, so a text input of your own can take any unit. It returns `null` for empty or partial text.
+- `parseMeasurement()` reads typed text. It accepts a decimal comma and a unit suffix, such as `2 cm`, `1"`, `10 mm`, or `36 pt`, so a text input of your own can take any unit. A single `,` is always the decimal separator, so `1,234` reads as 1.234. It returns `null` for empty or partial text.
 
 ## Translate custom controls
 
@@ -154,6 +156,7 @@ Application labels belong in your own catalog. `Toolbar.Action` `label` takes re
 - A region `t` must return a real string for every key. Fall back to the active catalog, never the key.
 - Changing `locale` or `translate` keeps the editor instance. Stored date formats stay unchanged.
 - Changing `measurementUnit`, or a `locale` or catalog that changes the default unit, converts open dialog fields. Their values stay the same.
+- The editor no longer reads the deprecated keys `dialogs.pageSetup.pageSizes.*` and `dialogs.paragraph.unitInches`. Move your text to `dialogs.pageSetup.pageSizeNames.*` (names only), `dialogs.pageSetup.pageSizeOption` (the name and size), and `units.inch`.
 - Interface language does not set paragraph direction. The `ar` and `he` catalogs mirror the interface. See [Right-to-left support](/docs/2.x/guides/right-to-left).
 
 ## See also

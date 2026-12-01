@@ -45,7 +45,7 @@ import {
   MEASUREMENT_UNIT_LABELS,
 } from '@docx-editor.dev/core/editor';
 import { useMeasurementUnit } from './measurement-unit-context';
-import { LengthInput } from './LengthInput';
+import { MeasurementInput } from './MeasurementInput';
 
 /** Props for `DocxEditor.ParagraphDialog`. @public */
 export interface DocxEditorParagraphDialogProps extends DialogCustomizationProps {
@@ -303,7 +303,7 @@ function ParagraphDialogRoot({
       <label className="docx-dialog__label" htmlFor={`${fieldId}-${labelKey}`}>
         {t(`dialogs.paragraph.${labelKey}`)}
       </label>
-      <LengthInput
+      <MeasurementInput
         id={`${fieldId}-${labelKey}`}
         className="docx-dialog__input"
         min={0}
@@ -588,7 +588,7 @@ function ParagraphDialogRoot({
                       <label className="docx-dialog__label" htmlFor={`${fieldId}-by`}>
                         {t('dialogs.paragraph.by')}
                       </label>
-                      <LengthInput
+                      <MeasurementInput
                         id={`${fieldId}-by`}
                         className="docx-dialog__input"
                         min={0}
@@ -654,7 +654,7 @@ function ParagraphDialogRoot({
                       <label className="docx-dialog__label" htmlFor={`${fieldId}-tabPosition`}>
                         {t('dialogs.paragraph.tabPosition')}
                       </label>
-                      <LengthInput
+                      <MeasurementInput
                         id={`${fieldId}-tabPosition`}
                         className="docx-dialog__input"
                         min={0}

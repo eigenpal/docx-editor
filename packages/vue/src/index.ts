@@ -51,6 +51,7 @@ export {
   useMeasurementUnit,
   type UseMeasurementUnitReturn,
 } from './editor/measurement-unit-context';
+export { MeasurementInput, type MeasurementInputProps } from './editor/MeasurementInput';
 export type { MeasurementUnit } from '@docx-editor.dev/core/editor';
 export { LOADING_SNAPSHOT } from '@docx-editor.dev/core/editor';
 

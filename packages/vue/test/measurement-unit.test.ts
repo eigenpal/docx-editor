@@ -16,6 +16,7 @@ import { DocxEditorParagraphDialog } from '../src/editor/DocxEditorParagraphDial
 import { DocxEditorPageSetupDialog } from '../src/editor/DocxEditorPageSetup';
 import { DocxEditorHorizontalRuler } from '../src/editor/DocxEditorRulers';
 import { useMeasurementUnit } from '../src/editor/measurement-unit-context';
+import { MeasurementInput } from '../src/editor/MeasurementInput';
 import { LocaleProvider } from '../src/i18n';
 import { de, type PartialLocaleStrings } from '@docx-editor.dev/i18n';
 
@@ -264,5 +265,63 @@ describe('the Vue measurement unit', () => {
     okButton().click();
     await flush();
     expect(view.editor().surface!.formatting().indent?.left).toBe(1440);
+  });
+
+  test('Enter in the tab stop position adds the stop and shows the reset position', async () => {
+    const view = mount({ measurementUnit: 'cm' });
+    await flush();
+    view.open.value = true;
+    await flush();
+    await setValue('Position', '3', 'input');
+    field('Position').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await flush();
+    expect(field('Clear the tab stop at 3 centimeters')).not.toBeNull();
+    expect(field('Position').value).toBe('0');
+  });
+
+  test('a clamped length shows the clamped value, and OK writes it', async () => {
+    const view = mount({ measurementUnit: 'cm' });
+    await openAndChooseFirstLine(view);
+    await setValue('By', '-0.5', 'input');
+    expect(field('By').value).toBe('0');
+    okButton().click();
+    await flush();
+    expect(view.editor().surface!.formatting().indent?.firstLine ?? 0).toBe(0);
+  });
+});
+
+describe('the Vue MeasurementInput', () => {
+  function harness(initial: number, unit?: MeasurementUnit) {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const twips = ref(initial);
+    createApp({
+      render: () =>
+        h(MeasurementInput, {
+          'aria-label': 'Length',
+          twips: twips.value,
+          ...(unit ? { unit } : {}),
+          onLength: (next: number) => {
+            twips.value = next;
+          },
+        }),
+    }).mount(container);
+    return twips;
+  }
+
+  test('stepping up and back down keeps the stored twips', async () => {
+    const twips = harness(708, 'cm');
+    await nextTick();
+    expect(field('Length').value).toBe('1.25');
+    await setValue('Length', '1.35', 'input');
+    expect(twips.value).toBe(765);
+    await setValue('Length', '1.25', 'input');
+    expect(twips.value).toBe(708);
+  });
+
+  test('without a unit, it uses the inch default outside a Root', async () => {
+    harness(720);
+    await nextTick();
+    expect(field('Length').value).toBe('0.5');
   });
 });
