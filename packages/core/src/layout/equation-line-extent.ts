@@ -81,11 +81,12 @@ function collectClaimants(
       return;
     case 'nary':
       if (display || INTEGRALS.test(node.operator.text)) break;
+      // A grown operator claims its ink, as other text does.
       claimants.push({
         node: node.operator,
         offset: offsetOf(node.operator),
         depth,
-        boxOnly: true,
+        ...(node.grown ? {} : { boxOnly: true }),
       });
       open(node.lowerLimit, depth + 1);
       open(node.upperLimit, depth + 1);

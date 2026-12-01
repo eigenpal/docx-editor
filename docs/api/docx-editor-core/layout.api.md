@@ -1183,6 +1183,7 @@ export type EquationGeometry = EquationTextGeometry | EquationRowGeometry | Equa
 export interface EquationNaryGeometry extends EquationGeometryBase {
     // (undocumented)
     readonly body: EquationGeometry;
+    readonly grown?: true;
     // (undocumented)
     readonly kind: 'nary';
     // (undocumented)

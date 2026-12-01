@@ -145,6 +145,11 @@ export interface EquationNaryGeometry extends EquationGeometryBase {
   readonly body: EquationGeometry;
   readonly lowerLimit?: EquationGeometry;
   readonly upperLimit?: EquationGeometry;
+  /**
+   * The operator grew to the height of its operand (`m:grow`, ISO/IEC 29500-1 22.1.2.43). Its
+   * glyph ink, not its font box, sets the extent of the structure.
+   */
+  readonly grown?: true;
 }
 
 export type EquationGeometry =
@@ -278,6 +283,11 @@ function geometryStyleToken(style: ResolvedRunStyle): string {
     resolved.ligatures?.contextual ? 1 : 0,
     resolved.ligatures?.historical ? 1 : 0,
     resolved.ligatures?.discretionary ? 1 : 0,
+    // Geometry carries the paint of its text runs, so a change of paint around the equation
+    // needs new geometry.
+    resolved.color ?? '',
+    resolved.highlight ?? '',
+    resolved.shading ?? '',
   ].join('|');
 }
 

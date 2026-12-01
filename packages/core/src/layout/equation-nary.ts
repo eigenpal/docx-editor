@@ -301,7 +301,13 @@ function placeGrown(
     ...(lower ? { lower: { node: lower, x: lowerX, rise: lowerRise } } : {}),
     ...(upper ? { upper: { node: upper, x: upperX, rise: upperRise } } : {}),
   };
-  return assemble(Object.values(slots), inkTop, inkBottom, width + gap + body.box.width, slots);
+  // The grown operator claims its ink, not its font box, which reaches far past the ink at a
+  // large size.
+  const { operator: _operator, ...others } = slots;
+  return Object.freeze({
+    ...assemble(Object.values(others), inkTop, inkBottom, width + gap + body.box.width, slots),
+    grown: true as const,
+  });
 }
 
 /** Limits to the right of an operator at its own size, as a subscript and a superscript. */

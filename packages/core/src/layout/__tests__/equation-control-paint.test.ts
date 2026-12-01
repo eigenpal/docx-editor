@@ -310,6 +310,18 @@ describe('m:grow', () => {
     expect(lowerBaseline - (operatorBaseline + ink.descent)).toBeCloseTo((1240 / 2048) * 20, 6);
   });
 
+  test('a grown operator sets the structure extent by its ink, not its font box', () => {
+    const on = operatorOf(layout(nary('∑', '<m:grow/>', tall)));
+    expect(on.grown).toBe(true);
+    const ink = equationInk(on.operator, measurer);
+    const operatorBaseline = on.operator.box.y + on.operator.baseline;
+    expect(operatorBaseline - ink.ascent).toBeGreaterThanOrEqual(-1e-6);
+    // The font box of the large glyph reaches past the structure.
+    expect(
+      on.operator.box.y < 0 || on.operator.box.y + on.operator.box.height > on.box.height
+    ).toBe(true);
+  });
+
   test('an operator without larger sizes keeps its size', () => {
     const off = layout(nary('Π', '', tall));
     expect(layout(nary('Π', '<m:grow/>', tall))).toEqual(off);
@@ -324,4 +336,13 @@ describe('m:grow', () => {
     if (!reread.ok) throw new Error(reread.reason);
     expect(canonicalOoxmlFingerprint(reread.part.root)).toBe(canonicalOoxmlFingerprint(part.root));
   });
+});
+
+test('shared geometry follows a change of paint around the equation', () => {
+  const layouter = createEquationLayouter(measurer);
+  const projection = project(run('x'));
+  const plain = layouter(projection, style, {});
+  const highlighted = layouter(projection, Object.freeze({ ...style, highlight: 'yellow' }), {});
+  expect(find(plain.geometry, 'text')[0]!.runStyle?.highlight ?? null).toBeNull();
+  expect(find(highlighted.geometry, 'text')[0]!.runStyle?.highlight).toBe('yellow');
 });
