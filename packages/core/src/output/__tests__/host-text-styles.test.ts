@@ -11,15 +11,20 @@ import { createFixedMeasurer, layoutSemanticDocument } from '@docx-editor.dev/co
 import type { StyleSpanRecord } from '../../layout/semantic-records.ts';
 import { elevenPointDefaults } from '../../layout/__tests__/fixtures/eleven-point-defaults.ts';
 import { paintSemanticLayout } from '../semantic-paint.ts';
+import { MEASURED_TEXT_PROPERTIES } from '../page-host-isolation.ts';
 import { browserBoldWideningPx } from '../synthetic-bold-widening.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 
 function layoutOf(body: string) {
-  const read = readOoxmlPart(`<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`, {
-    name: '/word/document.xml',
-    contentType: 'app/xml',
-  });
+  const read = readOoxmlPart(
+    `<w:document xmlns:w="${W}" xmlns:m="${M}"><w:body>${body}</w:body></w:document>`,
+    {
+      name: '/word/document.xml',
+      contentType: 'app/xml',
+    }
+  );
   if (!read.ok) throw new Error(read.reason);
   return layoutSemanticDocument(read.part, 1, {
     measurer: createFixedMeasurer(6, 14),
@@ -119,6 +124,62 @@ describe('host page text styles', () => {
       expect(getComputedStyle(runText(container, 'bold')).fontWeight).toBe('bold');
       expect(getComputedStyle(runText(container, 'caps')).textTransform).toBe('uppercase');
       expect(runText(container, 'spaced').style.letterSpacing).toBe('2px');
+    } finally {
+      container.remove();
+      rule.remove();
+    }
+  });
+
+  test('a host rule that selects painted elements directly does not respace text (#2224)', () => {
+    const body =
+      '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="4000"/></w:tabs></w:pPr>' +
+      '<w:r><w:t xml:space="preserve">plain words </w:t></w:r>' +
+      '<w:r><w:rPr><w:u w:val="single"/><w:strike/></w:rPr><w:t>decorated</w:t></w:r>' +
+      '<w:r><w:tab/></w:r><w:r><w:t>9</w:t></w:r></w:p>' +
+      '<w:p><m:oMath><m:f><m:num><m:r><m:t>ab</m:t></m:r></m:num>' +
+      '<m:den><m:r><m:t>c</m:t></m:r></m:den></m:f></m:oMath></w:p>';
+    const rule = document.createElement('style');
+    rule.textContent =
+      '* { letter-spacing: 3px; word-spacing: 9px; text-indent: 40px; text-align: right;' +
+      ' font-stretch: condensed; font-feature-settings: "liga" 0; writing-mode: vertical-rl; }';
+    document.head.append(rule);
+    const container = document.createElement('div');
+    document.body.append(container);
+    try {
+      paintSemanticLayout(container, layoutOf(body), { scale: 1 });
+      const holders = [...container.querySelectorAll<HTMLElement>('.docx-line *')].filter(
+        (element) =>
+          [...element.childNodes].some(
+            (node) => node.nodeType === node.TEXT_NODE && node.textContent !== ''
+          )
+      );
+      // Runs, decoration layers, the tab leader, and the equation parts all hold text.
+      expect(holders.length).toBeGreaterThan(5);
+      expect(container.querySelector('[data-docx-deco="strike"]')).not.toBeNull();
+      expect(container.querySelector('.docx-equation-text')).not.toBeNull();
+      // happy-dom resolves `inherit` against the host rule and drops `-webkit-` properties, so
+      // read what paint wrote. Every text holder states each measured property inline, and an
+      // `inherit` chain ends in a stated value on a run inside the line, never on the line or
+      // the page that a host rule could reach through inheritance.
+      const measured = MEASURED_TEXT_PROPERTIES.map(([property]) => property).filter(
+        (property) => !property.startsWith('-webkit-')
+      );
+      for (const element of holders)
+        for (const property of measured) {
+          let owner: HTMLElement | null = element;
+          while (owner && owner.style.getPropertyValue(property) === 'inherit')
+            owner = owner.parentElement;
+          expect([property, owner?.style.getPropertyValue(property) ?? '']).not.toEqual([
+            property,
+            '',
+          ]);
+          expect(owner?.classList.contains('docx-line')).toBe(false);
+          expect(owner?.closest('.docx-line')).not.toBeNull();
+        }
+      const plain = container.querySelector<HTMLElement>('.layout-run-text')!;
+      expect(plain.style.letterSpacing).toBe('0px');
+      expect(plain.style.wordSpacing).toBe('0px');
+      expect(plain.style.textIndent).toBe('0px');
     } finally {
       container.remove();
       rule.remove();

@@ -9,6 +9,7 @@ import type {
   ResolvedRunStyle,
   StyleSpanRecord,
 } from '@docx-editor.dev/core/layout';
+import { inheritMeasuredText } from './page-host-isolation.ts';
 import { applyRevisionPresentation } from './semantic-paint-revisions.ts';
 import { revisionMarkupStyle } from '../contracts/revision-markup.ts';
 import type { PaintContext } from './semantic-paint.ts';
@@ -141,6 +142,8 @@ function paintTextRun(
     element.style.fontStyle = first.runStyle.italic ? 'italic' : 'normal';
     applyFace(element, first.runStyle);
   }
+  // Text the equation measured: a host rule that selects spans must not respace it.
+  inheritMeasuredText(element.style);
   element.style.fontSize = `${first.fontSizePt * scale}px`;
   element.style.lineHeight = `${first.box.height * scale}px`;
   element.style.whiteSpace = 'pre';
@@ -150,6 +153,7 @@ function paintTextRun(
     // An inline-block is an atomic inline, so the browser shapes and kerns each atom alone,
     // as layout measured it. The face is inherited from the run span.
     const child = document.createElement('span');
+    inheritMeasuredText(child.style);
     child.style.display = 'inline-block';
     const gap = atom.box.x - end;
     if (gap > 1e-9) child.style.marginLeft = `${gap * scale}px`;
@@ -194,6 +198,7 @@ function paintNode(
         element.style.fontStyle = node.runStyle.italic ? 'italic' : 'normal';
         applyFace(element, node.runStyle);
       }
+      inheritMeasuredText(element.style);
       element.style.fontSize = `${node.fontSizePt * scale}px`;
       element.style.lineHeight = `${node.box.height * scale}px`;
       element.style.whiteSpace = 'pre';
@@ -206,6 +211,7 @@ function paintNode(
         // A text fallback is an unsupported element whose slot takes its own presses.
         element.style.pointerEvents = 'auto';
         const fallback = document.createElement('span');
+        inheritMeasuredText(fallback.style);
         fallback.textContent = node.text;
         element.textContent = '';
         element.append(fallback);

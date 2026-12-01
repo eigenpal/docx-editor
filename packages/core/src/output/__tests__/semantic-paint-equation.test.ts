@@ -164,9 +164,10 @@ test('draws each atom after the first as an inline-block so no shaping crosses a
   expect(children.map((child) => child.textContent)).toEqual(['(', '𝑥', ')', ',', '𝑦']);
   for (const child of children) {
     expect(child.style.display).toBe('inline-block');
-    // The face comes from the run span, so a child sets no face of its own.
-    expect(child.style.fontFamily).toBe('');
-    expect(child.style.fontSize).toBe('');
+    // The face comes from the run span, so a child sets no face of its own: it inherits,
+    // whatever a host rule that selects spans declares.
+    expect(child.style.fontFamily).toBe('inherit');
+    expect(child.style.fontSize).toBe('inherit');
   }
   // Only a positive gap becomes a start margin.
   children.forEach((child, index) => {

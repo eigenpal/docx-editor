@@ -297,13 +297,14 @@ describe('the same rule wherever the run is painted', () => {
       expect(run.textContent).toBe('\t');
       expect(clipped(run)).toBe(true);
       const width = run.style.width;
+      const tabSize = run.style.tabSize;
       const pages = pagesOf(container);
       pages.dispatchEvent(compositionEvent('compositionstart'));
       expect(clipped(run)).toBe(false);
       expect(run.style.tabSize).toBe(width);
       pages.dispatchEvent(compositionEvent('compositionend', ''));
       expect(clipped(run)).toBe(true);
-      expect(run.style.tabSize).toBe('');
+      expect(run.style.tabSize).toBe(tabSize);
     });
   });
 

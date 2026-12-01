@@ -1,6 +1,7 @@
 import type { StyleSpanRecord } from '../layout/semantic-records.ts';
 import { isSoundMark } from '../layout/sound-mark-spacing.ts';
 import { paintedLetterSpacingPx, syntheticBoldSpacingPt } from './semantic-paint-letter-gap.ts';
+import { inheritMeasuredText } from './page-host-isolation.ts';
 
 /**
  * Keep clipped fill geometry outside glyph scaling. The expanded vertical clip preserves
@@ -25,6 +26,7 @@ export function prepareTextPaintHost(
     }
     const glyph = document.createElement('span');
     glyph.dataset.docxGlyphOffset = '';
+    inheritMeasuredText(glyph.style);
     // Measurement scales the glyph advance before adding tracking. CSS scales both,
     // so convert tracking back to the glyph's local coordinates first.
     if (horizontalScale !== 1) {
@@ -66,6 +68,7 @@ export function prepareTextPaintHost(
 
   const glyph = document.createElement('span');
   glyph.dataset.docxClippedFill = '';
+  inheritMeasuredText(glyph.style);
   glyph.style.display = 'inline-block';
   glyph.style.transform = element.style.transform;
   glyph.style.transformOrigin = element.style.transformOrigin;

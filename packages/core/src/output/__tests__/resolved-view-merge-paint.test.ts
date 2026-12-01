@@ -142,7 +142,7 @@ describe('two paragraphs of images on one line', () => {
     ];
     expect(painted.map((span) => span.textContent)).toEqual(['AAA ', 'BBB']);
     // Only the spacer carries the advance — no stretch, no margin.
-    expect(painted[0]!.style.wordSpacing).toBe('');
+    expect(painted[0]!.style.wordSpacing).toBe('0px');
     expect(painted[1]!.style.marginLeft).toBe('');
   });
 
