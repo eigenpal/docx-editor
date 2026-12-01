@@ -90,8 +90,6 @@ export interface SeedScenarioResult {
 export interface SeedScenarioOptions {
   /** `server` seeds with `createCollaborationState`; `participant` lets a participant seed. */
   readonly seededBy?: 'server' | 'participant';
-  /** Flush the loaded state before the first connection joins. Default true. */
-  readonly flushAfterLoad?: boolean;
   /** Refuse a known room whose stored state is lost. Default true; false seeds it again. */
   readonly refuseLostRooms?: boolean;
 }
@@ -114,7 +112,6 @@ export async function runSeedScenario(
   const server = await startSeedServer({
     seed: byServer ? 'server' : 'none',
     document,
-    flushAfterLoad: options.flushAfterLoad ?? true,
     refuseLostRooms: options.refuseLostRooms ?? true,
     loadDelayMs: () => (serverRng() < 0.5 ? 0 : 5 + Math.floor(serverRng() * 56)),
     compactOnLoad: () => compactOnLoad,
