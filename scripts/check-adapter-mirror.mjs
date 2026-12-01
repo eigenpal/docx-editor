@@ -41,7 +41,6 @@ const PAIRS = [
       'editor/contextmenu/row-alias.ts',
       'editor/deferred-notifier.ts',
       'editor/document-presence.ts',
-      'editor/header-footer-units.ts',
       'editor/images/normalizeImageFile.ts',
       'editor/loading-snapshot.ts',
       'editor/menu/download.ts',

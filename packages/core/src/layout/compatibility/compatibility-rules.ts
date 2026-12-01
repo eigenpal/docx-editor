@@ -167,6 +167,10 @@ export const MODE_RULES = {
     'Every footnote area keeps the height of the continuation notice below its notes; later modes take that height only where a note continues',
     'ECMA-376 Part 1 §17.11.10 footnote'
   ),
+  noteContinuationKeepsSeparator: modern(
+    'A footnote area that continues a note from an earlier page draws the separator; legacy modes draw the continuation separator',
+    'ECMA-376 Part 1 §17.11.23 separator'
+  ),
   noteTableCellKeeps: modern(
     'Note reference bands in table rows honor cell widow control and keep-lines cuts',
     'ECMA-376 Part 1 §17.11 Footnotes and Endnotes'

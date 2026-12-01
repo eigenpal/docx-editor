@@ -50,7 +50,11 @@ function createHost(config: () => DocxEditorPopups | undefined) {
     opener = null;
     void nextTick(() => {
       const open = active.value || session.value || revisionSession.value || compareSession.value;
-      if (!open && returnFocusTo?.isConnected) returnFocusTo.focus({ preventScroll: true });
+      if (open || !returnFocusTo?.isConnected) return;
+      // Only when focus is lost. A dialog that closed after OK has put it in the document.
+      const focused = returnFocusTo.ownerDocument.activeElement;
+      if (focused && focused !== returnFocusTo.ownerDocument.body) return;
+      returnFocusTo.focus({ preventScroll: true });
     });
   };
   const open = (kind: DialogKind, focus?: HTMLElement | null) => {

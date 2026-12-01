@@ -17,6 +17,7 @@ import type { RulerIndent } from '@docx-editor.dev/core/editor';
 import { HorizontalRuler, type RulerPageSetup } from '../components/ui/HorizontalRuler';
 import { VerticalRuler } from '../components/ui/VerticalRuler';
 import { twipsToPixels } from '../lib/units';
+import { useMeasurementUnit } from './measurement-unit-context';
 import { useDocxEditor } from './context';
 // A ruler MEASURES the page, and while the document is absent there is no page — the
 // primitive fell back to drawing default Letter ticks over a document that was not
@@ -42,7 +43,10 @@ const selectOpening = (snapshot: EditorSnapshot): boolean => snapshot.isOpening 
 
 /** Props for the context-fed ruler parts. @public */
 export interface DocxEditorRulerProps {
-  /** Measurement unit for tick labels. Defaults to inches. */
+  /**
+   * Measurement unit for tick labels and drag snapping. Defaults to the unit of the enclosing
+   * Root (`measurementUnit`, else the default for its `locale`).
+   */
   unit?: 'inch' | 'cm';
   className?: string;
   style?: CSSProperties;
@@ -207,6 +211,7 @@ export function DocxEditorHorizontalRuler(props: DocxEditorRulerProps): ReactEle
   const opening = useEditorState(selectOpening);
   const { pageSetup, isEnabled } = usePageSetup();
   const zoom = useEditorState(selectZoom);
+  const { unit: rootUnit } = useMeasurementUnit();
   const { pending, preview, commit } = useMarginDrag();
   const indentDrag = useIndentDrag();
   // The ruler measures the page, so it has to move with the page — and BOTH panes move it.
@@ -249,7 +254,7 @@ export function DocxEditorHorizontalRuler(props: DocxEditorRulerProps): ReactEle
         indentEditable={indentDrag.isEnabled}
         onIndentChange={indentDrag.preview}
         onIndentDragEnd={indentDrag.commit}
-        unit={props.unit ?? 'inch'}
+        unit={props.unit ?? rootUnit}
         className={props.className ?? ''}
         style={{
           ...props.style,
@@ -288,6 +293,7 @@ export function DocxEditorVerticalRuler(props: DocxEditorRulerProps): ReactEleme
   const documentAbsent = useEditorState(selectDocumentAbsent);
   const { pageSetup, isEnabled } = usePageSetup();
   const zoom = useEditorState(selectZoom);
+  const { unit: rootUnit } = useMeasurementUnit();
   const { pending, preview, commit } = useMarginDrag();
   // The same reservations the scroller pads by: what is left after them is the room the
   // page actually has, so ruler and page agree about "cramped" at every pane state.
@@ -311,7 +317,7 @@ export function DocxEditorVerticalRuler(props: DocxEditorRulerProps): ReactEleme
       onTopMarginChange={preview('top')}
       onBottomMarginChange={preview('bottom')}
       onMarginDragEnd={commit}
-      unit={props.unit ?? 'inch'}
+      unit={props.unit ?? rootUnit}
       className={props.className ?? ''}
       style={props.style}
     />

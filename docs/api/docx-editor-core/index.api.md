@@ -20,6 +20,13 @@ export interface AcceptedTextRange {
 export function acceptedTextRanges(paragraph: ParagraphText, from: number, to: number): HighlightRange[];
 
 // @public
+export type ActiveNoteScope = Extract<ViewScope, {
+    kind: 'note';
+}> & {
+    readonly displayMark: string | null;
+};
+
+// @public
 export interface AnchorHighlightAnimation {
     readonly durationMs?: number;
     readonly easing?: string;
@@ -2256,7 +2263,7 @@ export type DrawingVerticalReferenceFrame = 'bottomMargin' | 'insideMargin' | 'l
 export type EditDiagnosticCode = 'edit.read-only' | 'edit.protected-content' | 'edit.suggesting-needs-author' | 'edit.review-module-required' | 'edit.tracked-drawing-delete-unsupported' | 'edit.tracked-structure-unsupported' | 'edit.tracked-operation-unsupported' | 'edit.tracking-mode-unsupported' | 'edit.tracking-author-required' | 'edit.comment-author-required' | 'edit.comment-author-mismatch' | 'edit.tracking-unsupported-host' | 'edit.revision-unsupported' | 'edit.tracking-required' | 'edit.tracked-image-replace-unsupported' | 'edit.tracked-deleted-text-only' | 'edit.tracked-foreign-revision-unsupported' | 'edit.tracked-own-pending-change' | 'edit.picture-selected' | 'edit.cross-structure-join' | 'edit.indivisible-content' | 'edit.field-structure' | 'edit.field-unsupported' | 'edit.field-result-unsupported' | 'edit.ooxml-unsupported' | 'edit.style-not-defined' | 'edit.no-styles-defined' | 'edit.section-mark' | 'edit.content-required' | 'edit.table-structure-unsupported' | 'edit.table-merge-not-rectangle' | 'edit.table-split-unsupported' | 'edit.table-insert-refused' | 'edit.table-of-contents-refused' | 'edit.unsupported-content' | 'edit.operation-unsupported' | 'edit.unsupported-story' | 'edit.unmapped-change' | 'edit.stale-target' | 'edit.invalid-argument' | 'edit.resource-limit' | 'edit.refresh-in-progress' | 'edit.preview-active' | 'edit.preview-unsupported' | 'edit.preview-composing' | 'edit.preview-diverged' | 'edit.read-after-commit' | 'edit.collaboration-not-ready' | 'edit.collaboration-text-limit' | 'edit.internal-invariant' | 'edit.refused';
 
 // @public
-export interface Editor extends EditorAnchorNavigation, EditorHighlights, EditorParagraphText, EditorReviewHits, EditorSelectionReads {
+export interface Editor extends EditorAnchorNavigation, EditorHighlights, EditorNoteReads, EditorParagraphText, EditorReviewHits, EditorSelectionReads {
     acceptReviewItem(key: string, options?: HistoryGroupOptions): ExecResult;
     addComment(text: string, options?: HistoryGroupOptions): ExecResult;
     addComment(text: string, author?: string, options?: HistoryGroupOptions): ExecResult;
@@ -2316,7 +2323,6 @@ export interface Editor extends EditorAnchorNavigation, EditorHighlights, Editor
     }[];
     getEditingMode(): DocumentEditingMode;
     getHeaderFooterState(): HeaderFooterState | null;
-    getNotePreviewText(scopeId: string): string | null;
     getNotePropertiesState(): NotePropertiesState | null;
     getOutline(): readonly {
         readonly blockId: string;
@@ -2924,6 +2930,12 @@ export interface EditorNoteCommands {
 }
 
 // @public
+export interface EditorNoteReads {
+    getNoteDisplayMark(scopeId: string): string | null;
+    getNotePreviewText(scopeId: string): string | null;
+}
+
+// @public
 export interface EditorParagraphText {
     getParagraphs(options?: ParagraphTextReadOptions): readonly ParagraphText[];
     getParagraphText(blockId: string, options?: ParagraphTextReadOptions): ParagraphText | null;
@@ -3078,6 +3090,7 @@ export interface EditorSelectionReads {
 
 // @public
 export interface EditorSnapshot {
+    readonly activeNote?: ActiveNoteScope | null;
     // (undocumented)
     readonly canRedo?: boolean;
     readonly canUndo?: boolean;

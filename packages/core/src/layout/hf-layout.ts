@@ -23,6 +23,7 @@ import { headerTopMarginOrigin } from './header-footer-drawing-origin.ts';
 //
 
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
+import { mapNoteAreaBoxes } from './note-area-boxes.ts';
 import type { OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import { stableHash } from '../store/comparators/canonical.ts';
 import { canonicalOoxmlFingerprint } from '../store/package/ooxml-tree.ts';
@@ -810,23 +811,7 @@ export function remapPage(page: PageRecord, globalIndex: number, sheetY: number)
   const shiftNoteArea = (
     area: import('./semantic-records.ts').NoteAreaRecord | undefined
   ): import('./semantic-records.ts').NoteAreaRecord | undefined => {
-    if (!area) return undefined;
-    return {
-      ...area,
-      box: shiftBox(area.box),
-      ...(area.separator
-        ? { separator: { ...area.separator, box: shiftBox(area.separator.box) } }
-        : {}),
-      ...(area.continuationNotice
-        ? {
-            continuationNotice: {
-              ...area.continuationNotice,
-              box: shiftBox(area.continuationNotice.box),
-            },
-          }
-        : {}),
-      notes: area.notes.map((note) => ({ ...note, box: shiftBox(note.box) })),
-    };
+    return area ? mapNoteAreaBoxes(area, shiftBox) : undefined;
   };
   const header = shiftFurniture(page.header);
   const footer = shiftFurniture(page.footer);

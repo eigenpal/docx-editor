@@ -477,6 +477,61 @@ export function collectNoteReferences(
   return collectNoteReferencesWithProjection(part, options);
 }
 
+const deepReferenceLookups = new WeakMap<OoxmlNode, Map<string, NoteReferenceHit | null>>();
+
+/**
+ * The first reference to one note in a part, in document order, or null when the part holds
+ * none (footnoteReference and endnoteReference, CT_FtnEdnRef; ECMA-376 Part 1, 17.11.14 and
+ * 17.11.7).
+ *
+ * `collectNoteReferences` stops at 20,000 hits and skips content nested deeper than 64 levels,
+ * so its answer cannot prove that a reference is absent. This lookup first reads that memoized
+ * scan without a hit cap. When the scan does not hold the reference, an iterative walk with no
+ * depth cutoff checks the whole part. Its answer is cached by the part root, which a change to
+ * another part leaves the same.
+ */
+export function findNoteReference(
+  part: OoxmlPart,
+  noteKind: NoteKind,
+  noteId: number
+): NoteReferenceHit | null {
+  const matches = (hit: NoteReferenceHit): boolean =>
+    hit.noteKind === noteKind && hit.noteId === noteId;
+  const scanned = collectNoteReferences(part, { maxHits: Number.POSITIVE_INFINITY }).find(matches);
+  if (scanned) return scanned;
+  const key = `${noteKind}:${noteId}`;
+  let lookups = deepReferenceLookups.get(part.root);
+  if (!lookups) {
+    lookups = new Map();
+    deepReferenceLookups.set(part.root, lookups);
+  }
+  if (lookups.has(key)) return lookups.get(key) ?? null;
+  // An explicit stack, so nesting depth cannot overflow the call stack. Children are pushed
+  // in reverse, so the walk visits them in document order.
+  const stack: OoxmlNode[] = [part.root];
+  let found: NoteReferenceHit | null = null;
+  while (stack.length > 0 && found === null) {
+    const node = stack.pop()!;
+    if (node.kind === 'textValue') continue;
+    if (node.kind === 'paragraph') {
+      const hits: NoteReferenceHit[] = [];
+      for (const segment of segmentsOf(node)) {
+        if (segment.node.kind !== 'noteReference') continue;
+        pushReferenceHit(hits, segment.node, node.id, segment.start, part.name, 1);
+        found = hits.find(matches) ?? null;
+        if (found) break;
+        hits.length = 0;
+      }
+      continue;
+    }
+    for (let index = node.children.length - 1; index >= 0; index -= 1) {
+      stack.push(node.children[index]!);
+    }
+  }
+  lookups.set(key, found);
+  return found;
+}
+
 /**
  * Layout-internal projected collector. Kept out of the store barrel so projection
  * callbacks and their cache identity never become part of the public store contract.

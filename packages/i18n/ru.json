@@ -284,6 +284,16 @@
         "b5": "B5 (6.93\" × 9.84\")",
         "executive": "Executive (7.25\" × 10.5\")"
       },
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "Применить",
       "applyToDocument": "Ко всему документу",
       "applyToSection": "К текущему разделу"
@@ -394,8 +404,10 @@
       "tabNone": "Нет",
       "tabPosition": "Положение",
       "tabPositionLabel": "{position} дюйм.",
+      "tabPositionLabelCm": "{position} см",
       "tabRemove": "Очистить",
       "tabRemoveAt": "Очистить позицию табуляции на {position} дюйм.",
+      "tabRemoveAtCm": "Очистить позицию табуляции на {position} см",
       "tabStops": "Позиции табуляции",
       "title": "Абзац",
       "unitInches": "дюйм",
@@ -430,6 +442,10 @@
       "oneCell": "Разделите хотя бы на две ячейки",
       "submit": "Разделить"
     }
+  },
+  "units": {
+    "inch": "дюйм",
+    "cm": "см"
   },
   "comments": {
     "resolve": "Разрешить",
@@ -747,7 +763,8 @@
     "rightIndent": "Отступ справа",
     "topMargin": "Верхнее поле",
     "bottomMargin": "Нижнее поле",
-    "hangingIndent": "Выступ"
+    "hangingIndent": "Выступ",
+    "tabStop": "Позиция табуляции: {alignment}, {position}"
   },
   "loading": {
     "label": "Загрузка"
@@ -1062,6 +1079,7 @@
     "footnoteKind": "Сноска",
     "inheritedValue": "(унаследовано)",
     "previewFallback": "Сноска",
+    "openHint": "Дважды щелкните, чтобы открыть",
     "scope": "Применить",
     "scopeDocument": "Ко всему документу",
     "scopeSection": "К текущему разделу",

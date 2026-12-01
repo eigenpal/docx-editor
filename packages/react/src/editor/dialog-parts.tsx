@@ -234,6 +234,7 @@ export function DialogFrame({
   dismissOutside = true,
   sessionSignal,
   restoreFocus = true,
+  returnToDocument,
   describedBy,
   busy,
 }: {
@@ -262,6 +263,11 @@ export function DialogFrame({
   dismissOutside?: boolean;
   sessionSignal?: AbortSignal;
   restoreFocus?: boolean;
+  /**
+   * True when the dialog closes after OK. Focus then goes to the document, so typing and undo
+   * work at once, instead of to the control that opened the dialog.
+   */
+  returnToDocument?: RefObject<boolean>;
   /** The id of the element that describes the dialog, such as an alert's message. */
   describedBy?: string;
   /** True while the dialog works, such as during a compare. */
@@ -271,6 +277,9 @@ export function DialogFrame({
   const ref = panelRef ?? ownRef;
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const editor = useDocxEditor();
+  const editorRef = useRef(editor);
+  editorRef.current = editor;
   // Rendered through `className`, not `classList.add`: React rewrites `class` whenever the
   // host's `className` changes, such as on a colour-mode switch, and would drop it.
   const [ownScope, setOwnScope] = useState(false);
@@ -298,9 +307,17 @@ export function DialogFrame({
     return () => {
       sessionSignal?.removeEventListener('abort', closeNative);
       if (typeof panel.close === 'function' && panel.open) panel.close();
-      if (restoreFocus && opener?.isConnected) opener.focus({ preventScroll: true });
+      // After OK the user goes back to the document. `editor.focus()` restores the caret the
+      // editor kept and does not scroll. Cancel and Escape go back to the opener.
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- read at close, after OK set it
+      if (returnToDocument?.current && editorRef.current?.focus().ok) return;
+      if (!restoreFocus || !opener?.isConnected) return;
+      // An opener in the pages is the document, opened from chrome that kept its focus:
+      // `editor.focus()` also puts the caret back, which a plain focus does not.
+      if (opener.closest('.docx-pages') && editorRef.current?.focus().ok) return;
+      opener.focus({ preventScroll: true });
     };
-  }, [ref, sessionSignal, restoreFocus]);
+  }, [ref, sessionSignal, restoreFocus, returnToDocument]);
   return (
     <dialog
       ref={ref}

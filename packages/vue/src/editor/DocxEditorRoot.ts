@@ -25,7 +25,7 @@ import type {
   EditorFontError,
   ZoomMode,
 } from '@docx-editor.dev/core/contracts/editor';
-import type { EditorModule, ImageDecodePort } from '@docx-editor.dev/core/editor';
+import type { EditorModule, ImageDecodePort, MeasurementUnit } from '@docx-editor.dev/core/editor';
 import { provideHyperlinkPopup } from './useHyperlinkPopup';
 import { ContentControlContext, useContentControlInstance } from './useContentControl';
 import { ImageInsertProvider } from './images/ImageInsert';
@@ -134,6 +134,7 @@ export const DocxEditorRoot = defineComponent({
     },
     author: { type: String, default: undefined },
     locale: { type: String, default: undefined },
+    measurementUnit: { type: String as PropType<MeasurementUnit>, default: undefined },
     translate: { type: Function as PropType<DocxEditorRootProps['translate']>, default: undefined },
     modules: { type: Array as PropType<readonly EditorModule[]>, default: undefined },
     mode: { type: String as PropType<'edit' | 'view' | 'suggesting'>, default: undefined },

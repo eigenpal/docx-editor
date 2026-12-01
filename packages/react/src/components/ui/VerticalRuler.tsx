@@ -16,6 +16,7 @@ import type { RulerPageSetup } from './HorizontalRuler';
 import { twipsToPixels, pixelsToTwips, formatPx } from '../../lib/units';
 import { useChromeDir, useTranslation } from '../../i18n';
 import { hostDocumentOf } from '@docx-editor.dev/core/editor';
+import { useRulerLengthText } from './ruler-length';
 
 // ============================================================================
 // TYPES
@@ -79,6 +80,7 @@ export function VerticalRuler({
   style,
 }: VerticalRulerProps): React.ReactElement {
   const { t } = useTranslation();
+  const lengthText = useRulerLengthText(unit);
   // Ticks and margin markers face the page from the inline end of the chrome direction.
   const dir = useChromeDir();
   const [dragging, setDragging] = useState<MarkerType | null>(null);
@@ -221,8 +223,7 @@ export function VerticalRuler({
         type="topMargin"
         value={topMarginTwips}
         maximum={Math.max(0, pageHeightTwips - bottomMarginTwips - 720)}
-        valueText={topMarginTwips / (unit === 'cm' ? TWIPS_PER_CM : TWIPS_PER_INCH)}
-        unit={unit}
+        valueText={lengthText(topMarginTwips)}
         onKeyDown={(event) => handleKeyDown(event, 'topMargin')}
         position={topMarginPx}
         editable={editable}
@@ -238,8 +239,7 @@ export function VerticalRuler({
         type="bottomMargin"
         value={bottomMarginTwips}
         maximum={Math.max(0, pageHeightTwips - topMarginTwips - 720)}
-        valueText={bottomMarginTwips / (unit === 'cm' ? TWIPS_PER_CM : TWIPS_PER_INCH)}
-        unit={unit}
+        valueText={lengthText(bottomMarginTwips)}
         onKeyDown={(event) => handleKeyDown(event, 'bottomMargin')}
         position={pageHeightPx - bottomMarginPx}
         editable={editable}
@@ -297,8 +297,8 @@ interface VerticalMarginMarkerProps {
   position: number;
   value: number;
   maximum: number;
-  valueText: number;
-  unit: 'inch' | 'cm';
+  /** The value as display text, such as `2.54 cm`. */
+  valueText: string;
   onKeyDown: (event: React.KeyboardEvent) => void;
   editable: boolean;
   isDragging: boolean;
@@ -314,7 +314,6 @@ function VerticalMarginMarker({
   value,
   maximum,
   valueText,
-  unit,
   onKeyDown,
   editable,
   isDragging,
@@ -362,7 +361,7 @@ function VerticalMarginMarker({
       aria-valuenow={value}
       aria-valuemin={0}
       aria-valuemax={maximum}
-      aria-valuetext={`${valueText.toFixed(2)} ${unit === 'cm' ? 'cm' : 'in'}`}
+      aria-valuetext={valueText}
       aria-disabled={!editable}
       onKeyDown={onKeyDown}
       tabIndex={editable ? 0 : -1}

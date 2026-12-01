@@ -106,3 +106,19 @@ test('focusPagesLayerInPlace reports whether it dropped a range', () => {
   expect(focusPagesLayerInPlace(pages)).toBe(false);
   expect(document.activeElement).toBe(pages);
 });
+
+// A closing modal dialog gives the pages focus back and leaves the browser selection outside
+// them. Typing then had nowhere to go until the reader clicked the text again.
+test('focusing an already focused editor puts back a selection that left the pages', () => {
+  const { surface, pages } = mount();
+  const outside = document.createElement('span');
+  outside.textContent = 'status';
+  container!.append(outside);
+  const native = document.getSelection()!;
+  native.setBaseAndExtent(outside.firstChild!, 0, outside.firstChild!, 0);
+  expect(document.activeElement).toBe(pages);
+
+  surface.focus();
+  expect(document.activeElement).toBe(pages);
+  expect(semanticSelectionFromDom(pages, native)?.head.offset).toBe(5);
+});

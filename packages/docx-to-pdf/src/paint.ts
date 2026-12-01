@@ -365,12 +365,14 @@ export async function paint(
           'Continuation notice exceeds the available page height',
           record.index
         );
-      const sep = area?.separator;
-      if (!sep || !(sep.ruleStyle || sep.synthetic)) continue;
-      for (const offset of sep.ruleStyle === 'double' ? [0, 2] : [0])
-        out.push(
-          `${color(sep.ruleColor)} rg ${rect({ ...sep.box, y: sep.box.y + offset, height: sep.ruleStyle === 'double' ? 0.75 : sep.box.height }, -record.box.x, -record.box.y, height, true)} f`
-        );
+      // The separator, then the separator of each later end-note run on the page.
+      for (const sep of area ? [area.separator, ...(area.laterSeparators ?? [])] : []) {
+        if (!sep || !(sep.ruleStyle || sep.synthetic)) continue;
+        for (const offset of sep.ruleStyle === 'double' ? [0, 2] : [0])
+          out.push(
+            `${color(sep.ruleColor)} rg ${rect({ ...sep.box, y: sep.box.y + offset, height: sep.ruleStyle === 'double' ? 0.75 : sep.box.height }, -record.box.x, -record.box.y, height, true)} f`
+          );
+      }
     }
   }
   const spans: SemanticSpanVisit[] = [];

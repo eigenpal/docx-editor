@@ -43,6 +43,7 @@ const MODE_MATRIX = {
   legacySpacedFrameRuleCenters: 'legacy',
   modernBidiTableRuleShift: 'modern',
   modernGridLineSideRules: 'modern',
+  noteContinuationKeepsSeparator: 'modern',
   noteTableCellKeeps: 'modern',
   oversizedRowKeepGroupReleases: 'legacy',
   positionedTableBreaksAtMargin: 'modern',

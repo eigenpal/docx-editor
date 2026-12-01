@@ -230,6 +230,32 @@ test('a custom paragraph layout reads and sets the direction', async () => {
   });
   expect(editor().snapshot().formatting?.direction).toBe('rtl');
 });
+function CustomSpecial() {
+  const dialog = useParagraphDialog();
+  return (
+    <>
+      <button onClick={() => dialog.setValue('special', 'firstLine')}>First line</button>
+      <output>{dialog.values.specialBy}</output>
+    </>
+  );
+}
+test('a custom layout that chooses First line starts at the same default length', async () => {
+  const { view, editor } = mount(
+    <Paragraph open onClose={() => {}}>
+      <Paragraph.Field name="special">
+        <CustomSpecial />
+      </Paragraph.Field>
+    </Paragraph>
+  );
+  await act(async () => {
+    fireEvent.click(view.getByText('First line'));
+  });
+  expect(view.getByRole('status').textContent).toBe('720');
+  await act(async () => {
+    fireEvent.click(view.getByText('OK'));
+  });
+  expect(editor().surface!.formatting().indent?.firstLine).toBe(720);
+});
 function TogglePage() {
   const [open, setOpen] = useState(false);
   return (

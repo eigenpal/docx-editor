@@ -1,6 +1,13 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { focusMenuItemForKey, hostWindowOf, placeContextMenu } from '@docx-editor.dev/core/editor';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import type { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
+import {
+  focusMenuItemForKey,
+  hostWindowOf,
+  noteOpenHintShown,
+  placeContextMenu,
+} from '@docx-editor.dev/core/editor';
 import { useTranslation } from '../i18n';
+import { useEditorState } from './useEditorState';
 import { Z_INDEX } from '../styles/zIndex';
 import { guardToolbarMousedown } from './toolbar/ToolbarButton';
 
@@ -12,8 +19,18 @@ export interface DocxEditorNotePreviewProps {
   y: number;
   className?: string;
 }
+/** The hint under a note preview: how to open the note. */
+const NOTE_PREVIEW_HINT_STYLE = {
+  marginTop: 4,
+  color: 'var(--doc-text-muted)',
+  fontSize: 11,
+} as const;
 /** Default informational note preview. @public */
-export function DocxEditorNotePreview({ text, x, y, className }: DocxEditorNotePreviewProps) {
+export function DocxEditorNotePreview(props: DocxEditorNotePreviewProps) {
+  const { scopeId, text, x, y, className } = props;
+  const { t } = useTranslation();
+  // No hint where a double click does not open the note: viewing mode, or the open note.
+  const showHint = useNoteOpenHint(scopeId);
   return (
     <div
       role="tooltip"
@@ -44,7 +61,27 @@ export function DocxEditorNotePreview({ text, x, y, className }: DocxEditorNoteP
       }}
     >
       {text}
+      {showHint ? (
+        <div data-testid="docx-notes-preview-hint" style={NOTE_PREVIEW_HINT_STYLE}>
+          {t('notes.openHint')}
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+/** Whether the preview of `scopeId` tells the reader to double-click the reference. */
+function useNoteOpenHint(scopeId: string): boolean {
+  return useEditorState(
+    useCallback(
+      (snapshot: EditorSnapshot) =>
+        noteOpenHintShown(
+          snapshot.editingMode === 'viewing',
+          snapshot.scope?.kind === 'note' ? snapshot.scope.id : null,
+          scopeId
+        ),
+      [scopeId]
+    )
   );
 }
 

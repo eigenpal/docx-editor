@@ -25,3 +25,26 @@ export function focusPagesLayerInPlace(pagesLayer: HTMLElement): boolean {
   pagesLayer.focus({ preventScroll: true });
   return dropped;
 }
+
+/**
+ * `focus()` of the editing surface: focus the pages layer without a scroll, and write the
+ * model selection back into the DOM through `mirrorClaimed`.
+ *
+ * The pages layer is the whole document tall, so a focus that scrolls goes to page 1. The
+ * caret is positioned from layout, so nothing needs the browser's scroll. Returning from a
+ * toolbar input can place the browser caret at the start of the document, so the saved model
+ * range is restored before `selectionchange` adopts that caret and follows it into view.
+ *
+ * An already-focused surface with a selection in the pages may have a newer native selection
+ * or an active IME composition, and a redundant request must not overwrite either. A focused
+ * surface with the selection outside the pages gets the model range: a closing modal dialog
+ * gives the pages focus back with the selection elsewhere, and typing then goes nowhere.
+ */
+export function focusSurfaceInPlace(pagesLayer: HTMLElement, mirrorClaimed: () => void): void {
+  const hostDocument = pagesLayer.ownerDocument;
+  if (hostDocument.activeElement === pagesLayer) {
+    const anchor = hostDocument.getSelection()?.anchorNode;
+    if (anchor && pagesLayer.contains(anchor)) return;
+  } else focusPagesLayerInPlace(pagesLayer);
+  mirrorClaimed();
+}

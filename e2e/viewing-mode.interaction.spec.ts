@@ -159,10 +159,15 @@ test.describe('viewing mode', () => {
     const notes = await fragment(page, FOOTNOTE_TEXT);
     const reference = notes.locator('[data-docx-note-ref]').first();
     await expect(reference).toBeVisible();
-    const before = await selection(page);
+    // One click places the caret and a double click opens a note in edit mode. Viewing mode
+    // opens no story for either.
     await reference.click();
     await settle(page);
-    expect(await selection(page)).toEqual(before);
+    expect(
+      await page.evaluate(() => window.__DOCX_EDITOR_E2E__!.getEditor()!.snapshot().scope.kind)
+    ).toBe('body');
+    await reference.dblclick();
+    await settle(page);
     expect(
       await page.evaluate(() => window.__DOCX_EDITOR_E2E__!.getEditor()!.snapshot().scope.kind)
     ).toBe('body');
