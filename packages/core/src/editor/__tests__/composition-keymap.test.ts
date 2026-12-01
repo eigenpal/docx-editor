@@ -4,8 +4,9 @@
 // Escape cancels it. The keymap acted on these keys too: Backspace that emptied a composition
 // also deleted the committed character before it, and Enter split the paragraph ahead of the
 // committed syllable. Chromium reports such a key as `isComposing` with `keyCode` 229 (`key` is
-// `Process` on some platforms). Safari sends the key that commits a composition after `compositionend`,
-// with `keyCode` 229 and `isComposing` false. Any other `keyCode` 229 key stays the keymap's.
+// `Process` on some platforms). Safari sends the key that commits a composition after
+// `compositionend`, with `keyCode` 229 and `isComposing` false. Of those, only Enter, Escape,
+// Backspace, and Delete are the input method's; any other `keyCode` 229 key stays the keymap's.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -92,6 +93,15 @@ describe('a key during a composition', () => {
       expect(surface.session.paragraphIds()).toHaveLength(1);
     });
   }
+
+  test('an arrow key leaves the caret to the input method', () => {
+    const { surface, pages } = mount(paragraph('cafe'), 4);
+    startComposition(pages)('´');
+    const before = surface.state().selection.head;
+    const event = keyDown(pages, { key: 'ArrowLeft', ...CHROMIUM_MAC });
+    expect(event.defaultPrevented).toBe(false);
+    expect(surface.state().selection.head).toEqual(before);
+  });
 
   test('Escape cancels the composition, not the armed format painter', () => {
     const { surface, pages } = mount(paragraph('cafe'), 4);
