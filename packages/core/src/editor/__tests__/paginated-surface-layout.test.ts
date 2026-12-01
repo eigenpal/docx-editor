@@ -660,8 +660,7 @@ describe('default browser measurer for cover-title centering', () => {
       );
       // Geometry is authoritative — the painter must not be asked to centre via CSS.
       const painted = container.querySelector<HTMLElement>('.docx-line')!;
-      // `start` only keeps a host rule off the line; it never aligns.
-      expect(painted.style.textAlign).toBe('start');
+      expect(painted.style.textAlign).toBe('');
       surface.destroy();
     } finally {
       HTMLCanvasElement.prototype.getContext = previous;

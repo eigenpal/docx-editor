@@ -10,7 +10,6 @@ import { segmentGraphemes } from '../layout/grapheme.ts';
 import type { StyleSpanRecord } from '../layout/semantic-records.ts';
 import { syntheticBoldAdvancePt, unspacedBlankRuns } from '../layout/synthetic-bold.ts';
 import { withoutTrailingZeroWidthSpaces } from '../layout/trailing-spaces.ts';
-import { inheritMeasuredText } from './page-host-isolation.ts';
 import { browserBoldWideningPx } from './synthetic-bold-widening.ts';
 
 /**
@@ -188,7 +187,6 @@ export function paintUnspacedBlanks(
   for (const blank of blanks) {
     if (blank.from > from) nodes.push(document.createTextNode(text.slice(from, blank.from)));
     const child = document.createElement('span');
-    inheritMeasuredText(child.style);
     child.style.letterSpacing = `${span.style.characterSpacingPt * scale - widening}px`;
     child.textContent = text.slice(blank.from, blank.to); // SAFE: textContent, never innerHTML
     nodes.push(child);

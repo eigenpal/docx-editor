@@ -69,7 +69,8 @@ import {
   TAB_LEADER_GLYPH,
 } from '@docx-editor.dev/core/layout';
 import { fallbackStackForFamily } from '../layout/canvas-measurer.ts';
-import { isolatePageFromHost, pinMeasuredText, pinTextBox } from './page-host-isolation.ts';
+import { isolatePageFromHost } from './page-host-isolation.ts';
+import { adoptPaintedTextSheet } from './painted-text-sheet.ts';
 import { styleForFontSlot } from '../layout/script-itemization.ts';
 import {
   applyAutomaticText,
@@ -590,6 +591,7 @@ function applyRunFaceStyle(element: HTMLElement, style: ResolvedRunStyle, ctx: P
     const stack = fallbackStackForFamily(family, undefined, ctx.serifHangulFace);
     css.fontFamily = fontFamilyStack(ctx.fontAlias, alias, family, stack);
   }
+  // No family: the engine sheet states the measurer's fallback face (painted-text-sheet.ts).
   if (style.color && HEX.test(style.color)) css.color = `#${style.color}`;
   const highlight = style.highlight ? HIGHLIGHT_COLOR_HEX.get(style.highlight) : undefined;
   if (highlight) {
@@ -624,9 +626,6 @@ function applyRunFaceStyle(element: HTMLElement, style: ResolvedRunStyle, ctx: P
     css.transformOrigin = 'left';
     css.transform = `scaleX(${style.horizontalScalePercent / 100})`;
   }
-  // Last, so it fills only what the run left unset: a host rule that selects the run itself
-  // (`span { letter-spacing: 1px }`) must not move glyphs layout already placed.
-  pinMeasuredText(css);
 }
 
 function positioned(
@@ -966,7 +965,6 @@ function paintLine(
   // A raised superscript or a tall glyph draws outside the line box rather than being
   // clipped at it; the box governs spacing and the selection band, not what is visible.
   element.style.overflow = 'visible';
-  pinTextBox(element.style);
 
   // Justified lines carry their slack in the gaps BETWEEN spans. Inline flow has no gaps,
   // so each span receives its own published advance below — as `word-spacing` stretching its
@@ -1359,7 +1357,6 @@ function paintListMarker(
   // The marker belongs to the paragraph's FIRST line, which is the line it is drawn beside.
   const leading = fragment.lines[0]?.leading ?? 0;
   const element = positioned(document, 'span', marker.box, scale);
-  pinTextBox(element.style);
   element.className = 'docx-list-marker';
   element.dataset.docxMarker = '';
   element.setAttribute('contenteditable', 'false');
@@ -1424,7 +1421,6 @@ function paintTabLeader(
   const scale = ctx.scale;
 
   const layer = document.createElement('div');
-  pinTextBox(layer.style);
   layer.className = 'docx-tab-leader';
   layer.dataset.docxTabLeader = '';
   layer.setAttribute('contenteditable', 'false');
@@ -2130,6 +2126,7 @@ export function paintSemanticLayoutWithAuthorSlots(
   authorSlots?: ReadonlyMap<string, number>
 ): void {
   captureUnsupportedElementFocus(container);
+  adoptPaintedTextSheet(container);
   container.classList.toggle('docx-show-paragraph-marks', options.showParagraphMarks ?? false);
   const chrome = options.contentControlChrome;
   // `hoverIds` is absent ON PURPOSE — see its doc comment. Including it made a pointer

@@ -1,6 +1,5 @@
 // Underline and strike paint for runs: ST_Underline to CSS, and nested layers when both apply.
 import type { ResolvedRunStyle } from '@docx-editor.dev/core/layout';
-import { inheritMeasuredText } from './page-host-isolation.ts';
 
 const HEX = /^[0-9A-Fa-f]{6}$/;
 
@@ -148,11 +147,9 @@ export function mountRunText(
   if (underline && strike !== 'none') {
     const underlineLayer = document.createElement('span');
     underlineLayer.dataset.docxDeco = 'underline';
-    inheritMeasuredText(underlineLayer.style);
     applyUnderlineDecoration(underlineLayer.style, underline, scale);
     const strikeLayer = document.createElement('span');
     strikeLayer.dataset.docxDeco = 'strike';
-    inheritMeasuredText(strikeLayer.style);
     applyStrikeDecoration(strikeLayer.style, strike, scale);
     underlineLayer.append(strikeLayer);
     run.append(underlineLayer);

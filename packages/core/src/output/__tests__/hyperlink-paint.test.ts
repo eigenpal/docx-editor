@@ -311,7 +311,7 @@ describe('each HYPERLINK field is its own anchor', () => {
     // Inside the anchor: the gap stretches, so the band and the hit target stay one piece.
     expect(Number.parseFloat(painted[0]!.style.wordSpacing)).toBeCloseTo(gapAfter(0), 5);
     // At the boundary: no stretch on the link's last span — the gap is the margin again.
-    expect(painted[1]!.style.wordSpacing).toBe('0px');
+    expect(painted[1]!.style.wordSpacing).toBe('');
     expect(Number.parseFloat(painted[2]!.style.marginLeft)).toBeCloseTo(gapAfter(1), 5);
     // And the anchor's own text still ends at the link text; the slack is outside it.
     expect(container.querySelector('a.docx-hyperlink')!.textContent).toBe('link text ');

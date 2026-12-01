@@ -7,6 +7,18 @@ import { resolve } from 'node:path';
 const ROOT = `/@fs/${resolve(import.meta.dirname, '..')}`;
 
 async function open(page: Page, fixture: string) {
+  // A cold dev server can reload the page once while it optimizes dependencies.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await mount(page, fixture);
+      return;
+    } catch (error) {
+      if (attempt >= 2) throw error;
+    }
+  }
+}
+
+async function mount(page: Page, fixture: string) {
   await page.goto('http://localhost:5273/@vite/client');
   await page.evaluate(
     async ([root, name]) => {
@@ -33,17 +45,28 @@ async function open(page: Page, fixture: string) {
 function textBoxes(page: Page) {
   return page.evaluate(() => {
     const first = document.querySelector('.docx-page')!;
-    const holders = [...first.querySelectorAll<HTMLElement>('.docx-line *')].filter((element) =>
+    const holders = [...first.querySelectorAll<HTMLElement>('.docx-line *, .docx-list-marker *')].filter((element) =>
       [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent !== '')
     );
+    // Relative to the page: a host rule may move the whole page, and the caret moves with it.
+    const page = first.getBoundingClientRect();
     return holders.map((element) => {
       const box = element.getBoundingClientRect();
-      return [element.textContent, box.left, box.top, box.width, box.height] as const;
+      const name = `${element.tagName.toLowerCase()}.${element.className} "${element.textContent}"`;
+      return [name, box.left - page.left, box.top - page.top, box.width, box.height] as const;
     });
   });
 }
 
-for (const fixture of ['comprehensive-word-element-test', 'list-pagination-break']) {
+const FIXTURES = [
+  'comprehensive-word-element-test',
+  'list-pagination-break',
+  'example-with-image',
+  'hyperlink-demo',
+  'float-wrap-comprehensive-test',
+];
+
+for (const fixture of FIXTURES) {
   test(`host rules that select painted text do not move it: ${fixture}`, async ({ page }) => {
     await open(page, fixture);
     // Web fonts and late page builds can still move text on a cold load; start from a rest.
@@ -54,26 +77,30 @@ for (const fixture of ['comprehensive-word-element-test', 'list-pagination-break
       if (JSON.stringify(again) === JSON.stringify(before)) break;
       before = again;
     }
-    expect(before.length).toBeGreaterThan(10);
+    expect(before.length).toBeGreaterThan(2);
+    // Text properties on every element, and box properties on the inline elements inside lines.
     await page.addStyleTag({
       content:
-        'span, div { letter-spacing: 3px; word-spacing: 9px; text-indent: 40px;' +
+        'span, div, a { letter-spacing: 3px; word-spacing: 9px; text-indent: 40px;' +
         ' text-align: right; text-transform: uppercase; font-stretch: condensed;' +
         ' font-family: "Courier New", monospace; font-size: 23px; white-space: normal;' +
-        ' text-rendering: optimizeLegibility; font-feature-settings: "liga" 0; }',
+        ' text-rendering: optimizeLegibility; font-feature-settings: "liga" 0; }' +
+        ' span, a { margin: 0 3px; padding: 2px 5px; border: 2px solid red;' +
+        ' vertical-align: middle; min-width: 40px; max-width: 30px; }',
     });
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(null))));
     const after = await textBoxes(page);
     expect(after.length).toBe(before.length);
-    after.forEach(([text, left, top, width, height], index) => {
+    const moved = after.flatMap(([name, left, top, width, height], index) => {
       const [, left0, top0, width0, height0] = before[index]!;
-      const moved = Math.max(
+      const distance = Math.max(
         Math.abs(left - left0),
         Math.abs(top - top0),
         Math.abs(width - width0),
         Math.abs(height - height0)
       );
-      expect([text, moved < 0.5]).toEqual([text, true]);
+      return distance < 0.5 ? [] : [`${name}: ${distance.toFixed(1)}px`];
     });
+    expect(moved).toEqual([]);
   });
 }

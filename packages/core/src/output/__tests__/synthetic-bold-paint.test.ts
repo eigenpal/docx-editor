@@ -109,7 +109,7 @@ test('a synthesized-bold run paints its extra advance as letter spacing, and spa
   const plain = runs.find((element) => element.textContent?.includes('plain'))!;
   expect(parseFloat(bold.style.letterSpacing)).toBeCloseTo(11 / 50, 6);
   expect(parseFloat(bold.style.wordSpacing)).toBeCloseTo(-11 / 50, 6);
-  expect(plain.style.letterSpacing).toBe('0px');
+  expect(plain.style.letterSpacing).toBe('');
   expect(line!.spans.filter((span) => span.syntheticBold).map((span) => span.text)).toEqual([
     'Bold ',
     'head',

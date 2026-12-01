@@ -39,12 +39,7 @@ test('CJK justification paints every gap and maps each caret to the same geometr
   expect(painted.length).toBe(4);
   // Each gap paints as letter spacing on the character before it, so decorations run on.
   expect([...painted].map((span) => span.style.marginLeft)).toEqual(['', '', '', '']);
-  expect([...painted].map((span) => span.style.letterSpacing)).toEqual([
-    '2px',
-    '2px',
-    '2px',
-    '0px',
-  ]);
+  expect([...painted].map((span) => span.style.letterSpacing)).toEqual(['2px', '2px', '2px', '']);
   for (const span of first.spans) {
     const caret = caretAt(
       layout,
@@ -76,7 +71,7 @@ test('CJK compression uses the same spacing in layout and DOM paint', () => {
     (element) => element.textContent === '。'
   );
   expect(punctuation).toHaveLength(2);
-  expect(punctuation.map((element) => element.style.letterSpacing)).toEqual(['-3px', '0px']);
+  expect(punctuation.map((element) => element.style.letterSpacing)).toEqual(['-3px', '']);
   expect(line.spans.at(-1)!.box.x + line.spans.at(-1)!.box.width - line.spans[0]!.box.x).toBe(21);
 });
 
@@ -161,13 +156,7 @@ test('compressed opening punctuation translates only ink and retains layout care
   expect(openings.map((element) => element.style.width)).toEqual(['', '6px']);
   // happy-dom drops `-webkit-text-fill-color` from the attribute (capricorn86/happy-dom#2401);
   // the recorded write covers it. When that is fixed, put it back into this string.
-  // The glyph takes its measured text properties from the run (`inherit`); compare the rest.
-  const ownStyle = (element: HTMLElement) =>
-    element.firstElementChild
-      ?.getAttribute('style')
-      ?.replace(/(?:^|(?<=; ))[a-z-]+: inherit;(?: |$)/g, '')
-      .trim();
-  expect(openings.map(ownStyle)).toEqual([
+  expect(openings.map((element) => element.firstElementChild?.getAttribute('style'))).toEqual([
     undefined,
     'forced-color-adjust: preserve-parent-color; --docx-glyph-ink-offset: -6px; text-shadow: -6px 0 currentColor;',
   ]);

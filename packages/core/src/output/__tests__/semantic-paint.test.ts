@@ -182,7 +182,7 @@ describe('the painter is a non-authoritative consumer', () => {
         .querySelector<HTMLElement>('.docx-line')!
         .querySelectorAll<HTMLElement>('.layout-run'),
     ];
-    expect(paintedSpans[nbspIndex]!.style.wordSpacing).toBe('0px');
+    expect(paintedSpans[nbspIndex]!.style.wordSpacing).toBe('');
     expect(Number.parseFloat(paintedSpans[nbspIndex + 1]!.style.marginLeft)).toBeCloseTo(gap, 5);
   });
 
