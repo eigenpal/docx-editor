@@ -1,0 +1,205 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+// Insert › Table of Contents inside a paragraph splits it and puts the table of contents
+// between the halves. The split and the table of contents are one edit, so peers converge
+// on one shape.
+import { expect, test } from 'bun:test';
+import { strFromU8, unzipSync } from 'fflate';
+import { createDocxEditor, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
+import { reviewModule } from '../../review/review-module.ts';
+import { collaborationModule } from '../collaboration-module.ts';
+import { createPeerHarness, zipDocument } from './document-peer-support.ts';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const STYLE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles';
+const STYLES =
+  `<w:styles xmlns:w="${W}">` +
+  '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/></w:style>' +
+  '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>' +
+  '</w:styles>';
+const h1 = (text: string) =>
+  `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+
+function bytes(body: string): Uint8Array {
+  return zipDocument(body, {
+    overrides:
+      '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>',
+    documentRels: `<Relationships xmlns="${REL}"><Relationship Id="rId9" Type="${STYLE_REL}" Target="styles.xml"/></Relationships>`,
+    extraXml: { 'word/styles.xml': STYLES },
+  });
+}
+
+async function xml(editor: DocxEditorInstance): Promise<string> {
+  return strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+}
+
+async function converge(left: DocxEditorInstance, right: DocxEditorInstance): Promise<string> {
+  for (let attempt = 0; attempt < 200 && (await xml(left)) !== (await xml(right)); attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  const saved = await xml(left);
+  expect(await xml(right)).toBe(saved);
+  return saved;
+}
+
+/** Text of each top-level block in order, with `[toc]` for the table of contents. */
+function shape(saved: string): string[] {
+  const inner = saved.slice(saved.indexOf('<w:body>') + 8, saved.lastIndexOf('</w:body>'));
+  const out: string[] = [];
+  const pattern = /<w:sdt>[\s\S]*?<\/w:sdt>|<w:p\b[^>]*\/>|<w:p\b[\s\S]*?<\/w:p>/g;
+  for (const match of inner.matchAll(pattern)) {
+    if (match[0].startsWith('<w:sdt')) out.push('[toc]');
+    else
+      out.push([...match[0].matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join(''));
+  }
+  return out;
+}
+
+/** The text of each row of the table of contents. */
+function rows(saved: string): string[] {
+  const content = saved.slice(saved.indexOf('<w:sdtContent>'), saved.indexOf('</w:sdtContent>'));
+  return [...content.matchAll(/<w:hyperlink [^>]*>([\s\S]*?)<\/w:hyperlink>/g)].map(
+    (match) => [...match[1]!.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)][0]?.[1] ?? ''
+  );
+}
+
+async function scenario(
+  room: string,
+  body: string,
+  at: { readonly index: number; readonly offset: number },
+  concurrent: (right: DocxEditorInstance, paragraphId: string) => void
+): Promise<{ left: DocxEditorInstance; right: DocxEditorInstance; cleanup: () => void }> {
+  const harness = createPeerHarness(room);
+  const editors: DocxEditorInstance[] = [];
+  const pair = await harness.pair(bytes(body));
+  const [left, right] = [pair.alice, pair.bob].map((peer, index) => {
+    peer.detach();
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: peer.room.document,
+      author: index === 0 ? 'Alice' : 'Bob',
+      modules: [reviewModule(), collaborationModule({ session: peer.room.session })],
+    });
+    editors.push(editor);
+    return editor;
+  }) as [DocxEditorInstance, DocxEditorInstance];
+  for (let attempt = 0; attempt < 200 && !(left.surface && right.surface); attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  const id = harness.paragraphIdAt(pair.alice, at.index);
+  left.surface!.setSelection({
+    anchor: { paragraphId: id, offset: at.offset },
+    head: { paragraphId: id, offset: at.offset },
+  });
+  pair.pause();
+  expect(left.exec({ type: 'insertToc' })).toMatchObject({ ok: true });
+  concurrent(right, id);
+  pair.alice.room.session.flushPendingJournals();
+  pair.bob.room.session.flushPendingJournals();
+  pair.resume();
+  return {
+    left,
+    right,
+    cleanup: () => {
+      for (const editor of editors) editor.destroy();
+      harness.cleanup();
+    },
+  };
+}
+
+test('a TOC inserted inside a paragraph converges beside a concurrent edit at its end', async () => {
+  const run = await scenario(
+    'insert-toc-split-typing',
+    h1('Alpha') + p('Hello world') + p('After'),
+    { index: 1, offset: 5 },
+    (right, id) => {
+      right.surface!.setSelection({
+        anchor: { paragraphId: id, offset: 11 },
+        head: { paragraphId: id, offset: 11 },
+      });
+      expect(right.exec({ type: 'insertText', text: '!' })).toMatchObject({ ok: true });
+    }
+  );
+  try {
+    const saved = await converge(run.left, run.right);
+    expect(shape(saved)).toEqual(['Alpha', 'Hello', '[toc]', ' world!', 'After']);
+    // Undo on the inserting peer removes the TOC and rejoins the halves on both peers.
+    expect(run.left.exec({ type: 'undo' })).toMatchObject({ ok: true });
+    expect(shape(await converge(run.left, run.right))).toEqual(['Alpha', 'Hello world!', 'After']);
+    expect(run.left.exec({ type: 'redo' })).toMatchObject({ ok: true });
+    expect(shape(await converge(run.left, run.right))).toEqual([
+      'Alpha',
+      'Hello',
+      '[toc]',
+      ' world!',
+      'After',
+    ]);
+  } finally {
+    run.cleanup();
+  }
+}, 15000);
+
+test('a TOC inserted inside a paragraph converges while a peer deletes the split text', async () => {
+  const run = await scenario(
+    'insert-toc-split-delete',
+    h1('Alpha') + p('Hello world') + p('After'),
+    { index: 1, offset: 5 },
+    (right, id) => {
+      right.surface!.setSelection({
+        anchor: { paragraphId: id, offset: 2 },
+        head: { paragraphId: id, offset: 8 },
+      });
+      expect(right.exec({ type: 'deleteText' })).toMatchObject({ ok: true });
+    }
+  );
+  try {
+    const saved = await converge(run.left, run.right);
+    const blocks = shape(saved);
+    // The TOC survives between the two remaining halves of the paragraph.
+    expect(blocks).toEqual(['Alpha', 'He', '[toc]', 'rld', 'After']);
+    const reopened = createDocxEditor({
+      container: document.createElement('div'),
+      document: new Uint8Array(await run.left.save()),
+    });
+    try {
+      expect(shape(await xml(reopened))).toEqual(blocks);
+    } finally {
+      reopened.destroy();
+    }
+  } finally {
+    run.cleanup();
+  }
+}, 15000);
+
+test('a TOC inserted inside a heading lists both halves on both peers', async () => {
+  const run = await scenario(
+    'insert-toc-split-heading',
+    h1('Alpha') + h1('Beta') + p('After'),
+    { index: 1, offset: 2 },
+    (right) => {
+      const after = right.surface!.session.paragraphIds()[2]!;
+      right.surface!.setSelection({
+        anchor: { paragraphId: after, offset: 5 },
+        head: { paragraphId: after, offset: 5 },
+      });
+      expect(right.exec({ type: 'insertText', text: '.' })).toMatchObject({ ok: true });
+    }
+  );
+  try {
+    const saved = await converge(run.left, run.right);
+    expect(shape(saved)).toEqual(['Alpha', 'Be', '[toc]', 'ta', 'After.']);
+    expect(rows(saved)).toEqual(['Alpha', 'Be', 'ta']);
+    // One undo takes back the split, the TOC, and its rows on both peers.
+    expect(run.left.exec({ type: 'undo' })).toMatchObject({ ok: true });
+    const undone = await converge(run.left, run.right);
+    expect(shape(undone)).toEqual(['Alpha', 'Beta', 'After.']);
+    expect(undone).not.toContain('w:bookmarkStart');
+  } finally {
+    run.cleanup();
+  }
+}, 15000);

@@ -495,9 +495,19 @@ const TREE_OP_REACH: {
   setShapeFormat: (op) => whole(op.drawingNodeId),
   // A TOC is inserted BESIDE the named paragraph, in the body: the controls that matter are the
   // ones enclosing that paragraph, plus the headings the op writes bookmarks into.
+  // With `splitAt`, the TOC also splits its anchor there, so it is asked as that split is.
   insertToc: (op) => ({
     kind: 'nodes',
-    targets: [{ nodeId: op.beforeParagraphId }, ...inParagraphs(op.bookmarksToCreate)],
+    targets: [
+      op.splitAt === undefined
+        ? { nodeId: op.beforeParagraphId }
+        : {
+            nodeId: op.beforeParagraphId,
+            range: { start: op.splitAt, end: op.splitAt },
+            point: 'container-marker' as const,
+          },
+      ...inParagraphs(op.bookmarksToCreate),
+    ],
   }),
   // A refresh REBUILDS the cached result and a removal takes it out; both reach all of `tocId`
   // (the control, else the field's begin node). Page numbers reach only the named paragraphs.
