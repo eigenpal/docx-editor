@@ -416,12 +416,7 @@ export {
   type PopupEscapeOptions,
   type PopupFocusLeaveOptions,
 } from './popup-escape.ts';
-export {
-  focusMenuItemForKey,
-  listenForMenuDismiss,
-  noteMenuScopeOf,
-  type MenuDismissOptions,
-} from './note-context-menu.ts';
+export * from './note-chrome-exports.ts';
 export {
   computeImageResizeResult,
   createImageOverlayScrollPort,

@@ -896,6 +896,7 @@
     "scopeDocument": "Tüm belge",
     "scopeSection": "Bu bölüm",
     "previewFallback": "Dipnot",
+    "openHint": "Açmak için çift tıklayın",
     "chromeAriaLabel": "Not düzenleme",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "Dipnot",

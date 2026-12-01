@@ -51,6 +51,22 @@ In the browser, these APIs expose the active note:
 
 Text, lists, tables, pictures, and bookmarks work inside a note. Comments need the review module and an EigenPal Pro License.
 
+## Open a note from its reference
+
+Double-click a reference number in the body to open its note. Double-click the number at the start of the open note to return to the body. One click on either number places the caret beside it, so text that you type next stays in that story. In viewing mode, a click or a tap opens no note.
+
+A click or a double click on the reference of the open note does nothing, and the caret stays in the note. A drag that starts on that reference leaves the note and selects body text, as a drag from other body text does. To return to the body, press Escape, click the body text, or double-click the number at the start of the note.
+
+When a note is not open, a click on its number at the foot of the page opens the note. A double click there opens the note and keeps it open. To return to the body from the open note, double-click its number again.
+
+Two clicks count as a double click when they come within the system double-click speed or 500 ms, whichever is longer. On a touch screen, one tap opens the note or returns to the body. A click from assistive technology does the same.
+
+The editor surface handles all of these gestures, so they work without the packaged note controls, with `chrome={false}`, and with custom chrome.
+
+When you hold the pointer over a reference number, the packaged note controls show a preview of the note text. The preview adds the hint **Double-click to open** when a double click opens the note. It omits the hint in viewing mode and on the reference of the open note. A touch pointer shows no preview, because a tap opens the note at once.
+
+The reference number does not take keyboard focus. To open a note from code, call `editor.setActiveScope({ kind: 'note', id: 'footnote:1' })`. Press Escape to return from a note to the body.
+
 ## Select across notes
 
 All footnotes form one story, and all endnotes form another. A selection that starts in a note extends into the next notes of the same kind when you drag, Shift+click, or press Shift with an arrow key. The open note follows the caret.

@@ -1478,7 +1478,7 @@ export interface DocxEditorNavigationProps extends UseNavigationPaneOptions {
 }
 
 // @public
-export function DocxEditorNotePreview(input: DocxEditorNotePreviewProps): react.JSX.Element;
+export function DocxEditorNotePreview(props: DocxEditorNotePreviewProps): react.JSX.Element;
 
 // @public
 export interface DocxEditorNotePreviewProps {

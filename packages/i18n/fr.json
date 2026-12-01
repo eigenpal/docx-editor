@@ -896,6 +896,7 @@
     "scopeDocument": "Document entier",
     "scopeSection": "Cette section",
     "previewFallback": "Note de bas de page",
+    "openHint": "Double-cliquez pour ouvrir",
     "chromeAriaLabel": "Édition de note",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "Note de bas de page",

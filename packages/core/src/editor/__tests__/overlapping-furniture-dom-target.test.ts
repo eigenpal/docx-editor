@@ -365,7 +365,14 @@ function pointerInit(point: Point) {
 function press(target: HTMLElement, point: Point): void {
   target.dispatchEvent(new PointerEvent('pointerdown', pointerInit(point)));
   document.dispatchEvent(new PointerEvent('pointerup', pointerInit(point)));
-  target.dispatchEvent(new MouseEvent('click', pointerInit(point)));
+  // A click after a press counts it (`detail` 1); a click with `detail` 0 has no press behind it.
+  target.dispatchEvent(new MouseEvent('click', { ...pointerInit(point), detail: 1 }));
+}
+
+/** Two presses at one point: a note reference or note mark navigates only on a double click. */
+function doublePress(target: HTMLElement, point: Point): void {
+  press(target, point);
+  press(target, point);
 }
 
 const paragraphs = (blocks: readonly { kind: string }[]): ParagraphFragmentRecord[] =>
@@ -428,11 +435,13 @@ describe('a closed header over body lines passes body presses through', () => {
     mounted.surface.destroy();
   });
 
-  test('a click on a body footnote citation opens the note', () => {
+  test('a double click on a body footnote citation opens the note', () => {
     const mounted = mount();
     const cite = mounted.container.querySelector<HTMLElement>('[data-docx-note-ref]')!;
     const point = bodySpanPoint(mounted.page, PARAGRAPH.cite, lastSpan);
     underHeader(mounted, point);
+    press(browserTarget(mounted.sheet, cite, point), point);
+    expect(mounted.surface.activeScope()).toEqual({ kind: 'body' });
     press(browserTarget(mounted.sheet, cite, point), point);
     expect(mounted.surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:1' });
     mounted.surface.destroy();
@@ -645,7 +654,7 @@ describe('an open header or footer over body lines', () => {
     mounted.surface.destroy();
   });
 
-  test('a click on the note mark under the closed footer returns to the body', () => {
+  test('a double click on the note mark under the closed footer returns to the body', () => {
     const mounted = mount();
     const footer = mounted.page.footer!;
     const mark = mounted.sheet.querySelector<HTMLElement>('[data-docx-note-mark-back]')!;
@@ -659,11 +668,13 @@ describe('an open header or footer over body lines', () => {
     expect(insideBox(footer.box, point)).toBe(true);
     const cite = mounted.container.querySelector<HTMLElement>('[data-docx-note-ref]')!;
     const citePoint = bodySpanPoint(mounted.page, PARAGRAPH.cite, lastSpan);
-    press(browserTarget(mounted.sheet, cite, citePoint), citePoint);
+    doublePress(browserTarget(mounted.sheet, cite, citePoint), citePoint);
     expect(mounted.surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:1' });
     const target = browserTarget(mounted.sheet, mark, point);
     expect(target === mark).toBe(true);
     press(target, point);
+    expect(mounted.surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+    press(browserTarget(mounted.sheet, mark, point), point);
     expect(mounted.surface.activeScope()).toEqual({ kind: 'body' });
     mounted.surface.destroy();
   });

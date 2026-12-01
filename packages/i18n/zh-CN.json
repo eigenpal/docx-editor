@@ -896,6 +896,7 @@
     "scopeDocument": "整个文档",
     "scopeSection": "本节",
     "previewFallback": "脚注",
+    "openHint": "双击打开",
     "chromeAriaLabel": "脚注/尾注编辑",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "脚注",

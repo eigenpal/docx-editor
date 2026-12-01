@@ -1041,6 +1041,7 @@
     "scopeDocument": "Whole document",
     "scopeSection": "This section",
     "previewFallback": "Footnote",
+    "openHint": "Double-click to open",
     "chromeAriaLabel": "Note editing",
     "menuAriaLabel": "Note actions",
     "editingRegion": "{kind} {number}",

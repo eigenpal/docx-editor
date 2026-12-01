@@ -1041,6 +1041,7 @@
     "scopeDocument": "المستند بأكمله",
     "scopeSection": "هذا المقطع",
     "previewFallback": "حاشية سفلية",
+    "openHint": "انقر نقرًا مزدوجًا للفتح",
     "chromeAriaLabel": "تحرير الملاحظات",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "حاشية سفلية",
