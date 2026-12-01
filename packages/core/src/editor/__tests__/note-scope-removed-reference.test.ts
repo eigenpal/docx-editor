@@ -215,3 +215,31 @@ test('opening another note moves the removal check to that note', async () => {
   expect(surface.activeScope()).toEqual({ kind: 'body' });
   expect(surface.state().selection.head.paragraphId).not.toBe(beta);
 });
+
+test('a caret moved into another note follows that note for the removal check', async () => {
+  const surface = mount();
+  const [alpha, beta, gamma] = surface.session.paragraphIds() as [string, string, string];
+  surface.setSelection({
+    anchor: { paragraphId: gamma, offset: 2 },
+    head: { paragraphId: gamma, offset: 2 },
+  });
+  expect(surface.enterNote('footnote:1')).toBe(true);
+  // Notes of one kind are one story: moving the caret into footnote 2 makes it the open note.
+  const notePids = surface.session.paragraphIdsIn({ kind: 'notesPart', noteKind: 'footnote' });
+  const second = notePids.find((id) => {
+    surface.setSelection({
+      anchor: { paragraphId: id, offset: 1 },
+      head: { paragraphId: id, offset: 1 },
+    });
+    const scope = surface.activeScope();
+    return scope.kind === 'note' && scope.id === 'footnote:2';
+  });
+  expect(second).toBeDefined();
+
+  apply(surface, [{ op: 'deleteNote', noteKind: 'footnote', noteId: 2 } as TreeDocOp]);
+  await settle();
+  expect(surface.activeScope()).toEqual({ kind: 'body' });
+  // Back where footnote 2's reference was, not footnote 1's.
+  expect(surface.state().selection.head).toEqual({ paragraphId: beta, offset: 4 });
+  expect(surface.state().selection.head.paragraphId).not.toBe(alpha);
+});
