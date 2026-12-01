@@ -1,5 +1,58 @@
 # @docx-editor.dev/core
 
+## 2.42.1
+
+### Patch Changes
+
+- c238bf0: Next.js apps that render the editor build again with Turbopack, the default bundler since Next.js 16. In 2.42.0, `next build` failed with `Module not found: Can't resolve '@napi-rs/canvas'`, or with `non-ecmascript placeable asset` when that package was installed. Update `emf-converter` to 5.0.4, whose Node build marks its optional `@napi-rs/canvas` import so that bundlers leave it alone. Fixes the build without a change to `next.config`.
+- 119fbdb: A user-defined table style named `Table Normal` now applies as written. Only the built-in style with that name takes the built-in table properties.
+- Updated dependencies: @docx-editor.dev/i18n@2.42.1
+
+## 2.42.0
+
+### Minor Changes
+
+- 8981090: Double and triple table borders now take the room of their whole painted band, so rows and cell text sit where a single border of the same width puts them. Layout records describe such an edge as a `single` rule as wide as its band and name the style in `line`.
+- ab70440: Deleting a selection that reaches past both ends of an inline content control now removes the control, and a deletion of all of its content inside its ends keeps it with its placeholder text instead of leaving it empty and invisible. `Range.delete()` follows the same rule. Fixes #2210
+- 83cdde9: Range.insertField now inserts MergeField fields with a data field name and the MERGEFIELD switches. The editor never evaluates them. Fixes #2169
+- c423c66: Documents with mirrored margins now swap the left and right page margins on even-numbered pages, and headers, footers, and page borders move with the body text. The binding gutter stays on the inside edge of facing pages, or takes the right side or the top of the page when the document sets that position.
+- 1d807b6: Removing a link, or pasting a link whose target is refused, also removes the hyperlink character style, so the text no longer shows the link underline and color. Other formatting stays. Fixes #2213
+- 69eab8a: Table styles now apply their cell margins and vertical alignment, including conditional formats such as the first row, and a cell margin side typed `nil`, `auto`, or `pct` no longer reads its number as a margin. In compatibility modes below 15, a table with an absolute width and no stated indent keeps its outer edge on the text edge, and a table style named `Table Normal` takes the built-in table properties in every mode.
+- 3ea3e9e: Lines that hold text with a shadow or glow effect take the extra height that the effect needs, so the text after them no longer sits too high on the page. Layout line records report that room as `effectRise` and `effectDepth`.
+
+### Patch Changes
+
+- 59ae01a: End spaces of text at a center or right tab stop no longer move that text off the stop.
+- 96770ff: In compatibility mode 15, text between an aligned tab stop past the margin and the next tab wraps at the right indent. A tab whose text has no room keeps a line to itself.
+- 59ae01a: Text aligned at a center, right, or decimal tab stop no longer wraps before the right edge of its line. In compatibility mode 14 or earlier, a stop at or past the right indent keeps its place.
+- 08e892c: Apply contextual spacing across the edges of a table. A paragraph before a table compares its style with the first paragraph of the table, and a paragraph after a table compares it with the end mark of the last row. This also applies to tables in headers, footers, and table cells.
+- d426d25: Keep the first body paragraph with the final table row when their group spans multiple pages. Fixes #2216
+- af0a63e: A continuous section whose left margin differs from the previous section now starts its text, tables, and columns at its own left margin on the page it shares. A drawing positioned from the margin stays on the margins of that page.
+- 379c90c: Deleting all of the content of an inline content control that holds a checkbox control now shows the control's placeholder text wherever the checkbox sits, and `Range.delete()` over exactly an inline checkbox glyph removes the checkbox control, as the editor does. A Backspace or Delete that a content control lock refuses now announces that the content is locked.
+- 7f3dc0a: In documents in compatibility mode 15 or later, a tab after text whose next stop is a custom left tab stop past the margin now starts the next line, so paragraphs that end in such a tab take the correct number of lines.
+- bbacf63: A decimal tab stop aligns the first decimal character or the end of the first number, whichever comes first.
+- a74e4d9: Update `emf-converter` to 5.0.0, which loads its image decoders on demand and makes browser bundles smaller. Update the ProseMirror, Vue, and Hocuspocus dependencies to their latest patch and minor releases.
+- bdce49b: A character followed by the emoji variation selector, such as a heart with U+FE0F, and keycap and joined emoji sequences render from the color emoji face even when the run's font has a text glyph for them. Characters without the selector keep the run's font.
+- 87338f4: Show the selection highlight on field results, note reference marks, and check box and drop-down form fields that a selection covers, in the body, headers, and footers. A browser selection that ends inside a field result selects the whole field.
+- 7bc46f4: In documents below compatibility mode 15, a floating table now applies its table indent: the table and the text that wraps around it sit where the indent puts them.
+- 4b8c345: Every footnote area reserves space for the continuation notice when the compatibility mode is below 15 or unspecified. Layout skips unlisted notices and notices containing only empty paragraphs with hidden paragraph marks.
+- 41296bc: A page number in a self-sized text frame of a header or footer keeps its frame position in every number format, such as roman numerals, letters, or a number between dashes. The same applies to text beside several page fields, such as "Page 2 of 9". A click on such a frame places the caret in the frame.
+- df56f16: A header or footer paragraph with no room beside its own wrapping floating object now starts below the object, and the header or footer grows with it. This also applies to an empty paragraph.
+- 94c3985: Host style rules that select painted elements directly, such as `span { letter-spacing: 1px }` or `a { padding: 0 4px }`, no longer move document text away from the caret, selection, and highlights. Review classes (`spanClassName`) can no longer add margins, padding, or borders to painted text. Fixes #2224
+- e46ae35: A line keeps the descent of its text when a taller inline picture, shape, or embedded object ends the line, and a line with an underlined inline object keeps the descent of the object's run. The content below these lines no longer sits too high.
+- dda895a: A justified line with a tab now stretches only the spaces after its last tab, so text at a tab stop stays at the stop. Spaces at the start of a justified line, and spaces directly after its last tab, keep their natural width. Text that a center, right, or decimal tab stop places before a line break no longer stretches.
+- 8f3daf2: A group of paragraphs kept with the next paragraph that does not fit its page breaks at the correct place. In compatibility mode 15, the nearest kept paragraph that can split moves only its last lines to the next page.
+- 7d44a42: In documents that declare compatibility mode 14 or later, a line no longer breaks at a space beside a no-break space. The words on both sides of the no-break space wrap together, also when the space and the no-break space are in different runs, and autofit table columns keep them on one line.
+- c13fb04: Painted document text no longer takes font weight, style, spacing, case, or indentation from the host page, so the caret, selection, and highlights stay on their words. Fixes #2223
+- d426d25: Removing a link preserves unrelated character styles and extension attributes. Pasting text from a link with a refused target preserves them too.
+- a8defb6: A paragraph that holds only superscript or subscript text, or an empty paragraph, now keeps the line height of its full font size when the paragraph mark is superscript or subscript too. Before, such lines were too short and the content after them sat too high.
+- 4f546c6: The space between the paragraphs around an empty paragraph that only holds a continuous section break is now correct: the space after above it stays, and the next space before collapses against the space after of the empty paragraph. In compatibility mode 15 and later, such a paragraph directly after a table keeps its line.
+- 45ba22a: Editor reads that land buffered typing, such as `snapshot()`, `isActive()`, and `getCurrentPage()`, notify listeners after the read returns. A component that reads editor state while it renders no longer updates other components during that render.
+- d426d25: A larger font on a standalone page break no longer adds an empty page when the paragraph mark fits. Fixes #2218
+- fc06252: Table rows whose row-level border exception removes or thins the inside horizontal border no longer reserve the height of the table border. Tables with such rows keep the correct row heights and page breaks.
+- 526fd9c: An en space, an em space, or a four-per-em space at the end of a line now behaves as a regular space does: it stays on that line and takes no part in how the line aligns. The placeholder of an empty text form field keeps its room and stays with the text next to it.
+- Updated dependencies: @docx-editor.dev/i18n@2.42.0
+
 ## 2.41.1
 
 ### Patch Changes

@@ -69,7 +69,7 @@ const modules = [reviewModule()];
 | `color` | Document ink, decorations, and card accents. |
 | `background` | Background tint behind that author's changes. |
 | `activeBackground` | Highlight band of the open change. Removes its default underline. |
-| `spanClassName` / `span-class-name` | Classes on painted change spans. |
+| `spanClassName` / `span-class-name` | Classes on painted change spans. Use them for paint only, such as color or outline. The editor sets each span's font, size, weight, style, case, spacing, margins, padding, and border style from the document, so a class cannot change them. |
 | `avatarUrl` / `avatar-url` | Review card avatar. |
 
 `ColorByChangeType` colors unmatched insertions green and deletions red. Author declarations take precedence for matched authors. Declarations render no DOM elements, and changing one repaints without resetting selection or undo history.

@@ -32,6 +32,11 @@ import { paintRunBorders } from './semantic-paint-run-borders.ts';
 import { isRunKerningEnabled, kernsText } from '../layout/run-kerning.ts';
 import { automaticGapFillAfter, paintAutomaticGapFill } from './semantic-paint-automatic-gap.ts';
 import { HIGHLIGHT_COLOR_HEX } from './semantic-paint-highlight-colors.ts';
+import {
+  applyTabAdvanceUnderline,
+  mountRunText,
+  underlineDecorationOf,
+} from './semantic-paint-run-decoration.ts';
 import { paintLegacyDropdown } from './semantic-paint-legacy-dropdown.ts';
 import { paintLegacyCheckbox } from './semantic-paint-legacy-checkbox.ts';
 import { paragraphIsRtl } from '../layout/rtl-paragraph.ts';
@@ -66,6 +71,7 @@ import {
 } from '@docx-editor.dev/core/layout';
 import { fallbackStackForFamily } from '../layout/canvas-measurer.ts';
 import { isolatePageFromHost } from './page-host-isolation.ts';
+import { adoptPaintedTextSheet } from './painted-text-sheet.ts';
 import { styleForFontSlot } from '../layout/script-itemization.ts';
 import {
   applyAutomaticText,
@@ -549,124 +555,6 @@ const HEX = /^[0-9A-Fa-f]{6}$/;
 // stay excluded, which is what keeps that quoted string unbreakable.
 const FONT_NAME = /^[\p{L}\p{N}\p{M} \-.+_,;]{1,64}$/u;
 
-/** ST_Underline to the nearest CSS decoration style. */
-// MAPS, not object literals. These are indexed by a value that came out of a document, so
-// an object literal would answer `constructor` and `__proto__` with something inherited —
-// `?? 'solid'` never fires for `constructor`, because a function is not nullish.
-const UNDERLINE_STYLE = new Map<string, string>(
-  Object.entries({
-    single: 'solid',
-    words: 'solid',
-    thick: 'solid',
-    double: 'double',
-    dotted: 'dotted',
-    dottedHeavy: 'dotted',
-    dash: 'dashed',
-    dashedHeavy: 'dashed',
-    dashLong: 'dashed',
-    dashLongHeavy: 'dashed',
-    dotDash: 'dashed',
-    dashDotHeavy: 'dashed',
-    dotDotDash: 'dashed',
-    dashDotDotHeavy: 'dashed',
-    wave: 'wavy',
-    wavyHeavy: 'wavy',
-    wavyDouble: 'wavy',
-  })
-);
-
-type StrikeKind = 'none' | 'single' | 'double';
-
-interface UnderlineDecoration {
-  readonly cssStyle: string;
-  /** Validated RRGGBB, or null when the underline follows the text colour. */
-  readonly color: string | null;
-  readonly heavy: boolean;
-}
-
-/** `w:dstrike` wins when both strike toggles are present (Word's Font dialog exclusivity). */
-function strikeKindOf(style: ResolvedRunStyle): StrikeKind {
-  if (style.doubleStrike) return 'double';
-  if (style.strike) return 'single';
-  return 'none';
-}
-
-function underlineHeavy(variant: string): boolean {
-  return variant === 'thick' || variant.endsWith('Heavy');
-}
-
-function underlineDecorationOf(style: ResolvedRunStyle): UnderlineDecoration | null {
-  if (!style.underline) return null;
-  const color =
-    style.underline.color && HEX.test(style.underline.color) ? style.underline.color : null;
-  return {
-    cssStyle: UNDERLINE_STYLE.get(style.underline.variant) ?? 'solid',
-    color,
-    heavy: underlineHeavy(style.underline.variant),
-  };
-}
-
-/**
- * Apply one CSS text-decoration family to an element.
- *
- * Underline and strike must never share a single `text-decoration-*` declaration when their
- * style, colour or thickness differ — CSS applies those properties to every line on the
- * element. Callers nest independent layers when both families are present.
- */
-function applyTextDecoration(
-  css: CSSStyleDeclaration,
-  line: 'underline' | 'line-through',
-  decorationStyle: string,
-  options: { color?: string | null; heavy?: boolean; scale: number }
-): void {
-  css.textDecorationLine = line;
-  css.textDecorationStyle = decorationStyle;
-  if (options.color) css.textDecorationColor = `#${options.color}`;
-  if (options.heavy) {
-    // Word's thick / *Heavy underlines are roughly twice a single rule. Floor scales with
-    // paint zoom so a 200% surface does not keep a 100%-thin heavy line.
-    css.textDecorationThickness = `max(${2 * options.scale}px, 0.12em)`;
-  }
-}
-
-function applyStrikeDecoration(css: CSSStyleDeclaration, strike: StrikeKind, scale: number): void {
-  if (strike === 'none') return;
-  applyTextDecoration(css, 'line-through', strike === 'double' ? 'double' : 'solid', { scale });
-}
-
-function applyUnderlineDecoration(
-  css: CSSStyleDeclaration,
-  underline: UnderlineDecoration,
-  scale: number
-): void {
-  applyTextDecoration(css, 'underline', underline.cssStyle, {
-    color: underline.color,
-    heavy: underline.heavy,
-    scale,
-  });
-}
-
-/**
- * Underline a tab's reserved ADVANCE, not its invisible `\t` glyph.
- *
- * Form blanks are often authored as `w:u` on a bare `w:tab` (thick/single). Word draws the
- * rule across the distance to the stop. CSS `text-decoration` on a clipped `\t` paints no
- * visible ink over that width, so the advance box itself carries a bottom border instead.
- * `wavy` is not a border style — fall back to solid rather than inventing a wave path.
- */
-function applyTabAdvanceUnderline(
-  css: CSSStyleDeclaration,
-  underline: UnderlineDecoration,
-  scale: number
-): void {
-  const color = underline.color ? `#${underline.color}` : 'currentColor';
-  // Plain px widths — `max()` is fine on `text-decoration-thickness` but happy-dom (and
-  // some engines) drop it on `border-*-width`, which would erase the whole form blank.
-  css.borderBottomWidth = `${(underline.heavy ? 2 : 1) * scale}px`;
-  css.borderBottomStyle = underline.cssStyle === 'wavy' ? 'solid' : underline.cssStyle;
-  css.borderBottomColor = color;
-}
-
 /**
  * Face / box styles only — decorations are applied separately so underline and strike can
  * live on independent nested layers without sharing style/colour/thickness.
@@ -680,8 +568,8 @@ function applyRunFaceStyle(element: HTMLElement, style: ResolvedRunStyle, ctx: P
   // measuring them small made every line containing one slightly too wide.
   const sizeFactor = glyphSizeFactorOf(style);
   css.fontSize = `${style.fontSizePt * sizeFactor * scale}px`;
-  if (style.bold) css.fontWeight = 'bold';
-  if (style.italic) css.fontStyle = 'italic';
+  css.fontWeight = style.bold ? 'bold' : 'normal'; // Explicit, never inherited from the host:
+  css.fontStyle = style.italic ? 'italic' : 'normal'; // Part 1, 17.3.2.1 and Part 1, 17.3.2.16.
   // Re-validated here even though the resolver already checked: this is the sink, and a
   // sink that trusts its caller is one refactor away from being the hole. A run with no
   // resolved family paints in the surface's default face — the face it was MEASURED in —
@@ -704,6 +592,7 @@ function applyRunFaceStyle(element: HTMLElement, style: ResolvedRunStyle, ctx: P
     const stack = fallbackStackForFamily(family, undefined, ctx.serifHangulFace);
     css.fontFamily = fontFamilyStack(ctx.fontAlias, alias, family, stack);
   }
+  // No family: the engine sheet states the measurer's fallback face (painted-text-sheet.ts).
   if (style.color && HEX.test(style.color)) css.color = `#${style.color}`;
   const highlight = style.highlight ? HIGHLIGHT_COLOR_HEX.get(style.highlight) : undefined;
   if (highlight) {
@@ -717,9 +606,9 @@ function applyRunFaceStyle(element: HTMLElement, style: ResolvedRunStyle, ctx: P
     // Automatic text takes white on dark shading and black on light, over any paragraph's.
     if (!css.color) css.color = automaticTextCss(style.shading);
   }
-  if (style.caps) css.textTransform = 'uppercase';
+  css.textTransform = style.caps ? 'uppercase' : 'none';
   css.fontKerning = isRunKerningEnabled(style) ? 'normal' : 'none';
-  if (style.smallCaps) css.fontVariant = 'small-caps';
+  css.fontVariant = style.smallCaps ? 'small-caps' : 'normal';
   // Super/subscript shift with a RELATIVE offset, not `vertical-align`. Vertical alignment
   // grows the line box to contain the raised glyph, which pushes a line's selection band
   // past the line layout published and over its neighbour. A relative offset moves the
@@ -729,9 +618,7 @@ function applyRunFaceStyle(element: HTMLElement, style: ResolvedRunStyle, ctx: P
     css.position = 'relative';
     css.top = `${-shiftPt * scale}px`;
   }
-  if (style.characterSpacingPt !== 0) {
-    css.letterSpacing = `${style.characterSpacingPt * scale}px`;
-  }
+  if (style.characterSpacingPt !== 0) css.letterSpacing = `${style.characterSpacingPt * scale}px`;
   if (style.horizontalScalePercent !== 100) {
     // `w:w` stretches glyphs horizontally, and a transform does not change the space the
     // element occupies — so the stretched glyphs, and the selection band drawn over them,
@@ -740,49 +627,6 @@ function applyRunFaceStyle(element: HTMLElement, style: ResolvedRunStyle, ctx: P
     css.transformOrigin = 'left';
     css.transform = `scaleX(${style.horizontalScalePercent / 100})`;
   }
-}
-
-/**
- * Mount glyph text under the correct decoration layer(s).
- *
- * The outer layout-run keeps geometry, model range, highlight and shading. When underline
- * and strike both apply, nested inert spans each own one decoration family so CSS cannot
- * leak `text-decoration-style` / colour / thickness across them.
- *
- * Tab advances apply underline via {@link applyTabAdvanceUnderline} on the outer run; this
- * path must not also set `text-decoration` on `\t` or the two mechanisms fight.
- *
- * Returns the element that holds the text.
- */
-function mountRunText(
-  document: Document,
-  run: HTMLElement,
-  text: string,
-  style: ResolvedRunStyle,
-  scale: number
-): HTMLElement {
-  const underline = text === '\t' ? null : underlineDecorationOf(style);
-  const strike = strikeKindOf(style);
-  let host: HTMLElement = run;
-
-  if (underline && strike !== 'none') {
-    const underlineLayer = document.createElement('span');
-    underlineLayer.dataset.docxDeco = 'underline';
-    applyUnderlineDecoration(underlineLayer.style, underline, scale);
-    const strikeLayer = document.createElement('span');
-    strikeLayer.dataset.docxDeco = 'strike';
-    applyStrikeDecoration(strikeLayer.style, strike, scale);
-    underlineLayer.append(strikeLayer);
-    run.append(underlineLayer);
-    host = strikeLayer;
-  } else if (underline) {
-    applyUnderlineDecoration(run.style, underline, scale);
-  } else if (strike !== 'none') {
-    applyStrikeDecoration(run.style, strike, scale);
-  }
-
-  host.textContent = text; // SAFE: textContent, never innerHTML
-  return host;
 }
 
 function positioned(
@@ -2269,6 +2113,7 @@ export function paintSemanticLayoutWithAuthorSlots(
   authorSlots?: ReadonlyMap<string, number>
 ): void {
   captureUnsupportedElementFocus(container);
+  adoptPaintedTextSheet(container);
   container.classList.toggle('docx-show-paragraph-marks', options.showParagraphMarks ?? false);
   const chrome = options.contentControlChrome;
   // `hoverIds` is absent ON PURPOSE — see its doc comment. Including it made a pointer

@@ -1,6 +1,6 @@
 {
   "name": "@docx-editor.dev/core",
-  "version": "2.41.1",
+  "version": "2.42.1",
   "description": "Framework-agnostic core for docx-editor.dev: OOXML parse/serialize, the canonical document tree, layout and paint, and the Editor contract the adapters render.",
   "type": "module",
   "sideEffects": [
@@ -108,9 +108,9 @@
     "directory": "packages/core"
   },
   "dependencies": {
-    "@docx-editor.dev/i18n": "^2.41.1",
+    "@docx-editor.dev/i18n": "^2.42.1",
     "bidi-js": "1.1.0",
-    "emf-converter": "5.0.0",
+    "emf-converter": "5.0.4",
     "fast-xml-parser": "^5.12.1",
     "fflate": "^0.8.2",
     "harfbuzzjs": "1.6.4",
