@@ -570,8 +570,9 @@ describe('an endnote carried to the next page', () => {
     expect(note.fragments.length).toBe(3);
   });
 
-  // An endnote page after the first page that holds endnotes uses the continuation separator
-  // (continuationSeparator, ECMA-376 Part 1, 17.11.1), also above a note that moved there whole.
+  // The mark rule does not change the separator. This locks the separator kind from before the
+  // rule: the page that an endnote moves to whole draws the continuation separator
+  // (continuationSeparator, ECMA-376 Part 1, 17.11.1), and not the separator.
   test('keeps the continuation separator when it moves whole', () => {
     const placed = carriedNoteLayout('endnote', 21, [{ lines: 3 }]);
     expect(placed.map(({ page, separator }) => [page, separator])).toEqual([

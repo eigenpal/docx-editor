@@ -33,7 +33,9 @@ export interface EditorNoteReads {
    *
    * The mark can change without a document edit, for example when notes restart on each page
    * and a font finishes loading. Read it again after a `change` or `selectionChange` event: the
-   * editor fires `selectionChange` when a relayout changes the mark of the open note.
+   * editor fires `selectionChange` when a relayout changes the mark of the open note. The marks
+   * of notes that are not open can change after a relayout with no event, so read them on
+   * demand.
    *
    * @param scopeId - The note scope id, `footnote:<id>` or `endnote:<id>`.
    * @returns The displayed mark, for example `"3"` or `"iii"`. Returns `null` when the note uses
