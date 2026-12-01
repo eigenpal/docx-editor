@@ -28,7 +28,7 @@
     "typecheck": "bun check"
   },
   "dependencies": {
-    "@nuxt/kit": "^4.6.4",
+    "@nuxt/kit": "^4.7.0",
     "@docx-editor.dev/vue": "workspace:*",
     "prosemirror-commands": "^1.5.2",
     "prosemirror-dropcursor": "^1.8.2",
@@ -45,8 +45,8 @@
   },
   "devDependencies": {
     "@nuxt/module-builder": "^1.0.4",
-    "@nuxt/schema": "^4.6.4",
-    "nuxt": "^4.6.4",
+    "@nuxt/schema": "^4.7.0",
+    "nuxt": "^4.7.0",
     "vue": "^3.5.46",
     "typescript7": "npm:typescript@^7.0.2"
   },
