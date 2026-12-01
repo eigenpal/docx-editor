@@ -221,6 +221,10 @@ The editor calculates layout from document fonts, themes, section geometry, and 
 | Display equations | `m:oMathPara`, or an `m:oMath` alone in its paragraph. No display style: they use inline fraction rules and part sizes. |
 | N-ary operators | Inline limits sit to the right, and display limits follow `m:limLoc` around an enlarged operator. A hidden empty limit takes no space, and hidden content moves to the next shown limit or the body. With `m:grow`, sums, products, unions, and integrals grow to their operand height. |
 | Delimiters | `m:d` brackets, braces, and bars grow to the ink of their contents, evenly about the math axis or matched with `m:shp`. Other characters keep their size. A grown glyph stretches vertically, so it is narrower than a large glyph variant. |
+| Matrices | `m:m` cells align in columns by `m:mcJc`. `m:baseJc` sets the alignment with the text around the matrix. Rows of unequal length show a text fallback. |
+| Matrix spacing | `m:cSp`, `m:cGpRule`, and `m:cGp` set column widths and gaps. `m:rSpRule` and `m:rSp` set the least baseline distance between rows. Rule 3 counts twentieths of a point, and rule 4 counts half ems or half lines. |
+| Empty matrix cells | Empty cells keep the room of a placeholder. The editor draws no placeholder, even when `m:plcHide` is off. |
+| Equation size | An equation with more than 2,048 OMML nodes or 512 characters of text shows a text fallback. A matrix in parentheses with font and italic `w:rPr` on each run draws up to 17 by 17. With the same properties in an `m:ctrlPr` on the delimiter and the matrix, it draws up to 16 by 16. |
 | Operators | Take math spacing by class. A hyphen-minus draws as a minus sign. |
 | Line height | Later runs add only their glyph height and math leading. Multiple and exact line spacing apply as for text. |
 | Math settings | Document-wide limit defaults in `m:mathPr` are not read. |
@@ -231,7 +235,30 @@ Compact equation replacement is disabled when it cannot keep the source. The equ
 - Integrals, because replacement writes only sums.
 - Limit location `subSup`, hidden limits, and `m:grow`.
 - Mixed source sizes.
-- Run formatting, bars, delimiters, or control properties (`m:ctrlPr`) other than one shared default: Cambria Math, italic, one size, and a language.
+- Run formatting, bars, or control properties (`m:ctrlPr`) other than one shared default: Cambria Math, italic, one size, and a language.
+- Delimiters, except one fence pair of `()`, `[]`, `||`, or `‖‖` around a matrix.
+- Matrices with a base justification, spacing, column width, hidden placeholders, or a column justification other than center.
+
+In the equation popover, type a matrix as `■(a&b@c&d)`, or as `\matrix(a&b@c&d)` in ASCII: `&` separates the cells of a row, and `@` separates the rows. Every row needs the same number of cells. To put the matrix in a delimiter, type the fence pair right around it: `(■(…))`, `[■(…)]`, `|■(…)|`, or `‖■(…)‖`. Braces keep their grouping meaning, so a matrix in brace delimiters is read-only in the popover. Other fence characters stay text. In a cell, parentheses must balance. An edit keeps the source markup of default values, such as a centered column group (`m:mcs`) or explicit parentheses (`m:begChr`, `m:endChr`).
+
+To change an equation with matrices, delimiters, bars, or border boxes, pass a changed `SurfaceEquation.expression` to `surface.equations.applyEquation`. The change is one undo step, and an unchanged expression writes nothing. Unchanged content keeps its identity, so a one-cell edit replaces only the changed text. These constructs write back:
+
+- Matrices with all of their `m:mPr` properties, delimiters, bars, and border boxes.
+- Fractions, radicals, scripts, and n-ary operators with `undOvr` or `subSup` limit locations, without `m:grow` or hidden limits.
+- Text runs with the equation's one shared default formatting.
+
+`surface.equations.can(id, 'replaceExpression', expression)` names any other content as an `EquationExpressionRejection`.
+
+In collaboration, edits to different cells merge, also when one participant inserts or deletes a row, or changes several neighbor rows in one write. Rows that keep their order keep a concurrent edit when other rows move. These limits apply to concurrent equation edits:
+
+- Two replacements of the same cell keep both new values in that cell.
+- When both participants change the structure at the same place, both changes stay.
+- A row that one participant moves loses a concurrent edit inside it.
+- A write that moves rows and also changes them, or that changes every cell of a row, loses a concurrent edit inside those rows.
+- A write carries no move information, so a concurrent edit can follow the place of its cell instead of its content: in a matrix with one column, in rows that hold an identical cell at the same index, such as repeated zeros, and in columns that a write moves and changes.
+- A write that puts the matrix inside another structure, such as a fraction, loses a concurrent cell edit.
+- A column insert against a concurrent row insert leaves rows of unequal length, which show the text fallback.
+- When rows or cells are identical, a delete can remove a different one of them, with any concurrent edit inside it.
 
 ### Text frames
 

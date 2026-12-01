@@ -183,6 +183,44 @@ export type EquationExpression =
     } & EquationControlSource)
   | ({
       /**
+       * `m:m` (`CT_M`, ECMA-376 Part 1, 22.1.2.60): cells in rows and columns. A matrix has
+       * no characters of its own; an enclosing delimiter draws them.
+       */
+      readonly kind: 'matrix';
+      /**
+       * The `m:mr` rows, in source order, each with its `m:e` cells. There is at least one
+       * row, and every row has the same number of cells, at least one. An empty cell is an
+       * empty `row` expression. A matrix whose rows differ in length keeps the text fallback.
+       */
+      readonly rows: readonly (readonly EquationExpression[])[];
+      /**
+       * The `m:mc` column groups of `m:mcs`, in source order. Each group sets the
+       * justification (`m:mcJc`) of the next `count` columns (`m:count`). Columns that no
+       * group reaches are centered. Use {@link equationMatrixColumnJustification} to read the
+       * justification of one column.
+       */
+      readonly columns: readonly EquationMatrixColumnGroup[];
+      /**
+       * `m:baseJc`: which part of the matrix sits on the baseline of the text around it.
+       * `center` centers the ink of the cells on the math axis; `top` and `bottom` put the first
+       * or the last row on the baseline.
+       */
+      readonly baseJustification: 'top' | 'center' | 'bottom';
+      /**
+       * `m:plcHide` (Part 1, 22.1.2.83): placeholders, which mark where text can be inserted,
+       * do not appear. Layout keeps the room of a placeholder in an empty cell and draws no
+       * placeholder in either state, because a cell does not take a caret in place.
+       */
+      readonly hidePlaceholders: boolean;
+      /** `m:rSpRule` and `m:rSp`: the space between rows. */
+      readonly rowSpacing: EquationMatrixSpacing;
+      /** `m:cGpRule` and `m:cGp`: the gap between columns. */
+      readonly columnGap: EquationMatrixSpacing;
+      /** `m:cSp`: the least width of each column, in twentieths of a point. */
+      readonly minColumnWidth: number;
+    } & EquationControlSource)
+  | ({
+      /**
        * `m:borderBox`: the body inside a rectangle. A hidden edge draws no rule and keeps no
        * gap. Strikes cross the box horizontally, vertically, or along a diagonal.
        */
@@ -211,4 +249,45 @@ export interface EquationBoxStrikes {
   readonly bottomLeftToTopRight: boolean;
   /** `m:strikeTLBR`: from the top-left corner to the bottom-right corner. */
   readonly topLeftToBottomRight: boolean;
+}
+
+/** One `m:mc` (`CT_MC`) of a matrix: a justification for the next `count` columns. */
+export interface EquationMatrixColumnGroup {
+  /** `m:count` (`ST_Integer255`): how many columns the group covers, from 1 to 255. */
+  readonly count: number;
+  /** `m:mcJc` (`ST_XAlign`): the horizontal justification of each cell in those columns. */
+  readonly justification: 'left' | 'center' | 'right';
+}
+
+/**
+ * A matrix spacing rule (`ST_SpacingRule`, ECMA-376 Part 1, 22.1.3.11) with its value.
+ *
+ * Rules 0, 1, and 2 give single, one-and-a-half, and double spacing, and ignore `value`. Rule
+ * 3 gives exactly `value` twentieths of a point. Rule 4 gives `value` half lines between rows,
+ * or `value` half ems between columns. For rows, the subclause text of Part 1, 22.1.2.92 says
+ * that rule 3 counts points, but measured output of other DOCX applications counts twentieths
+ * of a point, as `m:cGp` does; this layout counts twentieths of a point. Rows never come closer
+ * than their typographic extents, whatever the rule.
+ */
+export interface EquationMatrixSpacing {
+  /** `m:rSpRule` or `m:cGpRule`: the rule, from 0 to 4. */
+  readonly rule: 0 | 1 | 2 | 3 | 4;
+  /** `m:rSp` or `m:cGp` (`ST_UnSignedInteger`). */
+  readonly value: number;
+}
+
+/**
+ * The justification of column `index` (from 0) of a matrix: the group of `m:mcs` that reaches
+ * it, or `center` when none does.
+ */
+export function equationMatrixColumnJustification(
+  columns: readonly EquationMatrixColumnGroup[],
+  index: number
+): 'left' | 'center' | 'right' {
+  let start = 0;
+  for (const group of columns) {
+    start += group.count;
+    if (index < start) return group.justification;
+  }
+  return 'center';
 }

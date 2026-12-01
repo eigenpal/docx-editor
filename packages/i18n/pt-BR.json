@@ -1111,7 +1111,13 @@
     "linkedTextBoxPaste": "Não é possível colar texto em uma caixa de texto vinculada. Coloque o cursor no texto para colar.",
     "textBoxPicturePaste": "Uma caixa de texto aceita apenas texto. Cole sem formatação para colar apenas o texto.",
     "shapePasteText": "Esta forma não tem texto para colar. Coloque o cursor no texto para colar.",
-    "textBoxPaste": "O texto desta caixa de texto não pode ser editado. Coloque o cursor no texto para colar."
+    "textBoxPaste": "O texto desta caixa de texto não pode ser editado. Coloque o cursor no texto para colar.",
+    "equationMatrix": null,
+    "equationMatrixCell": null,
+    "equationMatrixDelimiter": null,
+    "equationMatrixFence": null,
+    "equationMatrixNotationText": null,
+    "equationMatrixRagged": null
   },
   "equationPopup": {
     "apply": "Aplicar",

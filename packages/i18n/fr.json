@@ -1111,7 +1111,13 @@
     "linkedTextBoxPaste": "Impossible de coller du texte dans une zone de texte liée. Placez le curseur dans le texte pour coller.",
     "textBoxPicturePaste": "Une zone de texte n’accepte que du texte. Collez sans mise en forme pour coller le texte seul.",
     "shapePasteText": "Cette forme ne contient pas de texte où coller. Placez le curseur dans le texte pour coller.",
-    "textBoxPaste": "Le texte de cette zone de texte ne peut pas être modifié. Placez le curseur dans le texte pour coller."
+    "textBoxPaste": "Le texte de cette zone de texte ne peut pas être modifié. Placez le curseur dans le texte pour coller.",
+    "equationMatrix": null,
+    "equationMatrixCell": null,
+    "equationMatrixDelimiter": null,
+    "equationMatrixFence": null,
+    "equationMatrixNotationText": null,
+    "equationMatrixRagged": null
   },
   "equationPopup": {
     "apply": "Appliquer",

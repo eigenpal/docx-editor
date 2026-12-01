@@ -447,6 +447,7 @@ export {
   type EquationTextGeometry,
 } from './equation-layout.ts';
 export type { EquationDelimiterGeometry, EquationStretch } from './equation-delimiter.ts';
+export type { EquationMatrixGeometry } from './equation-matrix.ts';
 export {
   DEFAULT_CANVAS_FONT_STACK,
   isCanvasMeasurementAvailable,

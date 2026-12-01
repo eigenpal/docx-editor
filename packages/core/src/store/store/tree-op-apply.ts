@@ -48,7 +48,11 @@ import {
   MAX_INLINE_CONTAINER_DEPTH,
   W14_NAMESPACE_URI,
 } from '../package/ooxml-shared.ts';
-import { linearMathReplacementOmml } from '../package/omml-equation.ts';
+import {
+  equationExpressionReplacementOmml,
+  linearMathReplacementOmml,
+} from '../package/omml-equation.ts';
+import { alignEquationIds, outerNamespaceScope } from '../package/omml-align-ids.ts';
 import { equationsOfAtom, isOmmlDisplay } from '../package/omml-display.ts';
 import {
   WML_NAMESPACE_URI,
@@ -402,11 +406,24 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
       return fromEdit(removeNode(part, target, options), effect);
     }
     // Default control properties of the replaced equation carry over to each new structure.
-    const generated = linearMathReplacementOmml(op.linear, createNodeIdAllocator(part), equation);
-    if (!generated.ok) return { ok: false, reason: 'invalid-property-value' };
-    // Retain the equation identity. An open popover and an undo record both address the
-    // complete math atom, while every internal OMML node receives a fresh part-scoped id.
-    const replacement = { ...generated.equation, id: equation.id };
+    const nextId = createNodeIdAllocator(part);
+    const generated =
+      op.expression !== undefined
+        ? equationExpressionReplacementOmml(op.expression, nextId, equation)
+        : linearMathReplacementOmml(op.linear, nextId, equation);
+    // An expression refusal names its `EquationExpressionRejection` in `detail`.
+    if (!generated.ok) {
+      return op.expression !== undefined
+        ? { ok: false, reason: 'invalid-property-value', detail: generated.reason }
+        : { ok: false, reason: 'invalid-property-value' };
+    }
+    // Retain the equation identity: an open popover and an undo record both address the
+    // complete math atom. Inside it, unchanged content keeps its nodes, so a one-cell edit
+    // replaces only that cell's changed text (`omml-align-ids.ts`).
+    const replacement =
+      equation.kind === 'generic'
+        ? alignEquationIds(equation, generated.equation, outerNamespaceScope(part, equation.id))
+        : { ...generated.equation, id: equation.id };
     return fromEdit(replaceNode(part, equation.id, replacement, options), effect);
   }
   if (op.op === 'insertCommentMarker') {

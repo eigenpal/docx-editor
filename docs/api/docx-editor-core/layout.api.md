@@ -1177,7 +1177,13 @@ export interface EquationFractionGeometry extends EquationGeometryBase, Equation
 }
 
 // @public (undocumented)
-export type EquationGeometry = EquationTextGeometry | EquationRowGeometry | EquationFractionGeometry | EquationRadicalGeometry | EquationBarGeometry | EquationBorderBoxGeometry | EquationDelimiterGeometry | EquationScriptGeometry | EquationNaryGeometry;
+export type EquationGeometry = EquationTextGeometry | EquationRowGeometry | EquationFractionGeometry | EquationRadicalGeometry | EquationBarGeometry | EquationBorderBoxGeometry | EquationDelimiterGeometry | EquationMatrixGeometry | EquationScriptGeometry | EquationNaryGeometry;
+
+// @public
+export interface EquationMatrixGeometry extends EquationGeometryBase {
+    readonly kind: 'matrix';
+    readonly rows: readonly (readonly EquationGeometry[])[];
+}
 
 // @public (undocumented)
 export interface EquationNaryGeometry extends EquationGeometryBase {

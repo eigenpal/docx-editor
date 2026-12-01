@@ -135,6 +135,12 @@ test('the picture-selected insert refusal is translatable', () => {
 test.each([
   'compact linear editing cannot preserve this equation source formatting',
   'compact linear text cannot spell this equation',
+  'compact linear text cannot spell the properties of this matrix',
+  'compact linear text spells a delimiter only as one fence pair around a matrix',
+  'compact linear text spells only (), [], ||, and ‖‖ around a matrix',
+  'compact linear text cannot spell the text of a matrix cell',
+  'compact linear text cannot spell text that starts a matrix',
+  'every row of a matrix needs the same number of cells',
   'equation replacement is not supported in suggesting mode',
   'in suggesting mode, remove the whole equation block rather than one equation',
 ])('the equation popover refusal %s is translatable', (reason) => {

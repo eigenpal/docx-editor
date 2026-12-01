@@ -1129,10 +1129,10 @@ export const DEFAULT_LIMITS: ResourceLimits;
 // @public
 export const DEFAULT_MAX_EDITABLE_STORY_PARTS = 64;
 
-// @public (undocumented)
+// @public
 export const DEFAULT_OMML_LIMITS: Readonly<{
     maxDepth: 24;
-    maxNodes: 256;
+    maxNodes: 2048;
     maxTextLength: 512;
 }>;
 
@@ -1687,6 +1687,15 @@ export type EquationExpression = {
     readonly separator: string;
     readonly shape: 'centered' | 'match';
 } & EquationControlSource) | ({
+    readonly baseJustification: 'top' | 'center' | 'bottom';
+    readonly columnGap: EquationMatrixSpacing;
+    readonly columns: readonly EquationMatrixColumnGroup[];
+    readonly hidePlaceholders: boolean;
+    readonly kind: 'matrix';
+    readonly minColumnWidth: number;
+    readonly rowSpacing: EquationMatrixSpacing;
+    readonly rows: readonly (readonly EquationExpression[])[];
+} & EquationControlSource) | ({
     readonly body: EquationExpression;
     readonly hidden: EquationBoxEdges;
     readonly kind: 'borderBox';
@@ -1697,7 +1706,38 @@ export type EquationExpression = {
 };
 
 // @public
+export type EquationExpressionOmmlResult = {
+    readonly equation: OoxmlGenericElementNode;
+    readonly expression: EquationExpression;
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: EquationExpressionRejection;
+};
+
+// @public
+export type EquationExpressionRejection = 'invalid-expression' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'unwritable';
+
+// @public
+export function equationExpressionReplacementOmml(expression: unknown, nextId: NextNodeId, replacing: OoxmlNode | null, limits?: OmmlLimits): EquationExpressionOmmlResult;
+
+// @public
 export function equationExpressionToLinearMath(expression: EquationExpression): string;
+
+// @public
+export interface EquationMatrixColumnGroup {
+    readonly count: number;
+    readonly justification: 'left' | 'center' | 'right';
+}
+
+// @public
+export function equationMatrixColumnJustification(columns: readonly EquationMatrixColumnGroup[], index: number): 'left' | 'center' | 'right';
+
+// @public
+export interface EquationMatrixSpacing {
+    readonly rule: 0 | 1 | 2 | 3 | 4;
+    readonly value: number;
+}
 
 // @public
 export interface EquationRunShading {
@@ -2791,8 +2831,8 @@ export type LinearMathParseResult = {
     readonly reason: LinearMathRejection;
 };
 
-// @public (undocumented)
-export type LinearMathRejection = 'empty' | 'invalid-syntax' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit';
+// @public
+export type LinearMathRejection = 'empty' | 'invalid-syntax' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix';
 
 // @public
 export function linearMathToOmml(input: string, nextId: NextNodeId, limits?: OmmlLimits): LinearMathOmmlResult;
@@ -4855,6 +4895,9 @@ export const RUNTIME_PORT_IDS: {
 };
 
 // @public
+export function sameEquationExpression(input: EquationExpression, written: EquationExpression): boolean;
+
+// @public
 export function sanitizeHref(raw: string): HrefProjection;
 
 // @public
@@ -5006,6 +5049,19 @@ export interface SetLegacyDropdownOp {
     // (undocumented)
     readonly selectedIndex: number;
 }
+
+// @public
+export type SetMathEquationOp = {
+    readonly equationId: string;
+    readonly expression?: never;
+    readonly linear: string;
+    readonly op: 'setMathEquation';
+} | {
+    readonly equationId: string;
+    readonly expression: EquationExpression;
+    readonly linear?: never;
+    readonly op: 'setMathEquation';
+};
 
 // @public
 export function setPackageCommentResolved(packageStore: TreePackageStore, commentId: string, resolved: boolean, historyGroup?: HistoryGroup): SetCommentResolvedResult;
@@ -5648,11 +5704,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
         readonly end: number;
         readonly start: number;
     };
-} | {
-    readonly equationId: string;
-    readonly linear: string;
-    readonly op: 'setMathEquation';
-} | {
+} | SetMathEquationOp | {
     readonly equationId: string;
     readonly op: 'removeMathEquation';
 } | {

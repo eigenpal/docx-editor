@@ -91,7 +91,13 @@
     "linkedTextBoxPaste": "リンクされたテキスト ボックスにはテキストを貼り付けられません。貼り付けるには、テキスト内にカーソルを置いてください。",
     "textBoxPicturePaste": "テキスト ボックスにはテキストのみを入力できます。テキストだけを貼り付けるには、書式なしで貼り付けてください。",
     "shapePasteText": "この図形には貼り付け先のテキストがありません。貼り付けるには、テキスト内にカーソルを置いてください。",
-    "textBoxPaste": "このテキスト ボックスのテキストは編集できません。貼り付けるには、テキスト内にカーソルを置いてください。"
+    "textBoxPaste": "このテキスト ボックスのテキストは編集できません。貼り付けるには、テキスト内にカーソルを置いてください。",
+    "equationMatrix": null,
+    "equationMatrixCell": null,
+    "equationMatrixDelimiter": null,
+    "equationMatrixFence": null,
+    "equationMatrixNotationText": null,
+    "equationMatrixRagged": null
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",

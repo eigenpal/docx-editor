@@ -28,8 +28,19 @@ import {
   equationDefaultFormatting,
   equationSharedRunSizePt,
 } from './omml-control-defaults.ts';
-import { isValidXmlText } from './sinks.ts';
+import { LinearMathError, parseLinearMathExpression } from './linear-math-parse.ts';
+import {
+  checkEquationExpression,
+  sameEquationExpression,
+  type EquationExpressionRejection,
+} from './omml-expression-check.ts';
 import { renderReversibleLinearMath } from './linear-math-render.ts';
+import { keepSourceStructureProperties } from './omml-compact-properties.ts';
+import {
+  equationMatrixProperties,
+  equationMatrixPropertyNodes,
+  equationMatrixRows,
+} from './omml-matrix.ts';
 import type {
   OoxmlAttribute,
   OoxmlElement,
@@ -42,9 +53,18 @@ import type {
 export const OFFICE_MATH_NAMESPACE_URI =
   'http://schemas.openxmlformats.org/officeDocument/2006/math';
 
+/**
+ * Work limits for one equation. Past any of them, the equation shows its text instead.
+ *
+ * `maxNodes` counts OMML elements and text values. At 2048, a 16 by 16 matrix whose runs each
+ * carry `w:rPr` font and italic properties draws, and the worst equation at the limit
+ * (about 680 structures) still projects and lays out in tens of milliseconds
+ * (`equation-limit-cost.test.ts`). `maxDepth` and `maxTextLength` bound nesting and the text
+ * that a fallback collects.
+ */
 export const DEFAULT_OMML_LIMITS = Object.freeze({
   maxDepth: 24,
-  maxNodes: 256,
+  maxNodes: 2048,
   maxTextLength: 512,
 });
 
@@ -61,7 +81,12 @@ export type {
   EquationControlSource,
   EquationExpression,
   EquationRunShading,
+  EquationMatrixColumnGroup,
+  EquationMatrixSpacing,
 } from './omml-equation-expression.ts';
+export { equationMatrixColumnJustification } from './omml-equation-expression.ts';
+export type { EquationExpressionRejection } from './omml-expression-check.ts';
+export { sameEquationExpression } from './omml-expression-check.ts';
 import type { EquationControlSource, EquationExpression } from './omml-equation-expression.ts';
 
 export interface OmmlEquationProjection {
@@ -90,8 +115,18 @@ const DEFAULT_LINEAR_CACHE_LIMIT = 64;
 const defaultLinearMathCache = new Map<string, LinearMathParseResult>();
 const reversibleLinearMathCache = new WeakMap<EquationExpression, string>();
 
+/**
+ * Why compact input is refused. `ragged-matrix`: the rows of a `■(…)` matrix hold different
+ * numbers of cells.
+ */
 export type LinearMathRejection =
-  'empty' | 'invalid-syntax' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit';
+  | 'empty'
+  | 'invalid-syntax'
+  | 'invalid-xml-text'
+  | 'depth-limit'
+  | 'node-limit'
+  | 'text-limit'
+  | 'ragged-matrix';
 
 export type LinearMathParseResult =
   | { readonly ok: true; readonly expression: EquationExpression }
@@ -105,13 +140,14 @@ export type LinearMathOmmlResult =
     }
   | { readonly ok: false; readonly reason: LinearMathRejection };
 
-interface ResolvedLimits {
+/** Work limits with every default applied. @internal */
+export interface ResolvedOmmlLimits {
   readonly maxDepth: number;
   readonly maxNodes: number;
   readonly maxTextLength: number;
 }
 
-function resolveLimits(limits: OmmlLimits | undefined): ResolvedLimits {
+function resolveLimits(limits: OmmlLimits | undefined): ResolvedOmmlLimits {
   const positiveInteger = (value: number | undefined, fallback: number): number =>
     Number.isSafeInteger(value) && value! > 0 ? value! : fallback;
   return {
@@ -139,7 +175,7 @@ function childrenOf(node: OoxmlElement): readonly OoxmlNode[] {
 }
 
 interface ProjectionState {
-  readonly limits: ResolvedLimits;
+  readonly limits: ResolvedOmmlLimits;
   /** Every `m:ctrlPr` of the equation is default, so structures carry no control mark. */
   readonly defaultControls?: boolean;
   /** Every run of the equation carries default `w:rPr`, so runs carry no format. */
@@ -290,6 +326,18 @@ function projectStructured(
       grow: grow === null || mathOnOff(grow),
       shape: shape && mathVal(shape) === 'match' ? 'match' : 'centered',
       ...controlSource(node, 'dPr', state),
+    });
+  }
+  if (node.localName === 'm') {
+    // Cells join the projected text row by row, as the fallback scan reads them.
+    const rows = equationMatrixRows(node).map((cells) =>
+      Object.freeze(cells.map((cell) => projectContainer(cell, state, depth + 2)))
+    );
+    return Object.freeze({
+      kind: 'matrix',
+      rows: Object.freeze(rows),
+      ...equationMatrixProperties(node),
+      ...controlSource(node, 'mPr', state),
     });
   }
   if (node.localName === 'f') {
@@ -481,193 +529,6 @@ export function projectOmmlEquation(
   );
 }
 
-class LinearMathError extends Error {
-  constructor(readonly reason: LinearMathRejection) {
-    super(reason);
-  }
-}
-
-class LinearMathParser {
-  private index = 0;
-  private nodes = 0;
-
-  constructor(
-    private readonly input: string,
-    private readonly limits: ResolvedLimits
-  ) {}
-
-  parse(): EquationExpression {
-    if (this.input.length === 0) throw new LinearMathError('empty');
-    if (this.input.length > this.limits.maxTextLength) throw new LinearMathError('text-limit');
-    if (!isValidXmlText(this.input)) throw new LinearMathError('invalid-xml-text');
-    const expression = this.sequence(undefined, 1);
-    if (this.index !== this.input.length) throw new LinearMathError('invalid-syntax');
-    return expression;
-  }
-
-  private make<T extends EquationExpression>(expression: T, depth: number): T {
-    if (depth > this.limits.maxDepth) throw new LinearMathError('depth-limit');
-    this.nodes += 1;
-    if (this.nodes > this.limits.maxNodes) throw new LinearMathError('node-limit');
-    return Object.freeze(expression);
-  }
-
-  private sequence(stop: '}' | ']' | undefined, depth: number): EquationExpression {
-    if (depth > this.limits.maxDepth) throw new LinearMathError('depth-limit');
-    const children: EquationExpression[] = [];
-    while (this.index < this.input.length && this.input[this.index] !== stop) {
-      if (this.input[this.index] === '}' || this.input[this.index] === ']') {
-        throw new LinearMathError('invalid-syntax');
-      }
-      children.push(this.scripted(depth + 1));
-    }
-    if (stop !== undefined) {
-      if (this.input[this.index] !== stop) throw new LinearMathError('invalid-syntax');
-      this.index += 1;
-    }
-    if (children.length === 0) return this.make({ kind: 'row', items: Object.freeze([]) }, depth);
-    return children.length === 1
-      ? children[0]!
-      : this.make({ kind: 'row', items: Object.freeze(children) }, depth);
-  }
-
-  private scripted(depth: number): EquationExpression {
-    const groupedBase = this.input[this.index] === '{';
-    let base = this.primary(depth + 1);
-    let prefix: EquationExpression | undefined;
-    let subscript: EquationExpression | undefined;
-    let superscript: EquationExpression | undefined;
-    while (this.input[this.index] === '^' || this.input[this.index] === '_') {
-      const marker = this.input[this.index++]!;
-      const operand = this.scriptOperand(depth + 1);
-      if (marker === '^') {
-        if (superscript) throw new LinearMathError('invalid-syntax');
-        superscript = operand;
-      } else {
-        if (subscript) throw new LinearMathError('invalid-syntax');
-        subscript = operand;
-      }
-    }
-    if (subscript || superscript) {
-      if (!groupedBase && base.kind === 'text') {
-        const characters = Array.from(base.value);
-        if (characters.length > 1) {
-          prefix = this.make({ kind: 'text', value: characters.slice(0, -1).join('') }, depth + 1);
-          base = this.make({ kind: 'text', value: characters.at(-1)! }, depth + 1);
-        }
-      }
-      base = this.make(
-        {
-          kind: 'script',
-          base,
-          ...(subscript === undefined ? {} : { subscript }),
-          ...(superscript === undefined ? {} : { superscript }),
-        },
-        depth
-      );
-    }
-    return prefix ? this.make({ kind: 'row', items: [prefix, base] }, depth) : base;
-  }
-
-  private scriptOperand(depth: number): EquationExpression {
-    if (this.input[this.index] === '{') return this.braced(depth + 1);
-    const value = this.codePoint();
-    if (value === null || '^_{}[]'.includes(value)) throw new LinearMathError('invalid-syntax');
-    return this.make({ kind: 'text', value }, depth);
-  }
-
-  private braced(depth: number): EquationExpression {
-    if (this.input[this.index] !== '{') throw new LinearMathError('invalid-syntax');
-    this.index += 1;
-    const expression = this.sequence('}', depth + 1);
-    if (expression.kind === 'row' && expression.items.length === 0) {
-      throw new LinearMathError('invalid-syntax');
-    }
-    return expression;
-  }
-
-  private primary(depth: number): EquationExpression {
-    if (this.input[this.index] === '{') {
-      const numerator = this.braced(depth + 1);
-      if (this.input[this.index] === '/' && this.input[this.index + 1] === '{') {
-        this.index += 1;
-        const denominator = this.braced(depth + 1);
-        return this.make({ kind: 'fraction', numerator, denominator }, depth);
-      }
-      return numerator;
-    }
-    if (this.input[this.index] === '√') {
-      this.index += 1;
-      let degree: EquationExpression | undefined;
-      if (this.input[this.index] === '[') {
-        this.index += 1;
-        degree = this.sequence(']', depth + 1);
-        if (degree.kind === 'row' && degree.items.length === 0) {
-          throw new LinearMathError('invalid-syntax');
-        }
-      }
-      if (this.input[this.index] !== '{') throw new LinearMathError('invalid-syntax');
-      return this.make(
-        {
-          kind: 'radical',
-          radicand: this.braced(depth + 1),
-          ...(degree === undefined ? {} : { degree }),
-        },
-        depth
-      );
-    }
-    if (this.input[this.index] === '∑') {
-      this.index += 1;
-      let lowerLimit: EquationExpression | undefined;
-      let upperLimit: EquationExpression | undefined;
-      if (this.input[this.index] === '[') {
-        this.index += 1;
-        lowerLimit = this.sequence(']', depth + 1);
-        if (lowerLimit.kind === 'row' && lowerLimit.items.length === 0) {
-          throw new LinearMathError('invalid-syntax');
-        }
-      }
-      if (this.input[this.index] === '^') {
-        this.index += 1;
-        if (this.input[this.index] !== '[') throw new LinearMathError('invalid-syntax');
-        this.index += 1;
-        upperLimit = this.sequence(']', depth + 1);
-        if (upperLimit.kind === 'row' && upperLimit.items.length === 0) {
-          throw new LinearMathError('invalid-syntax');
-        }
-      }
-      if (this.input[this.index] !== '{') throw new LinearMathError('invalid-syntax');
-      return this.make(
-        {
-          kind: 'nary',
-          operator: '∑',
-          body: this.braced(depth + 1),
-          ...(lowerLimit === undefined ? {} : { lowerLimit }),
-          ...(upperLimit === undefined ? {} : { upperLimit }),
-        },
-        depth
-      );
-    }
-    const start = this.index;
-    while (this.index < this.input.length) {
-      const character = this.input[this.index]!;
-      if ('{}[]^_√∑'.includes(character)) break;
-      this.index += 1;
-    }
-    if (this.index === start) throw new LinearMathError('invalid-syntax');
-    return this.make({ kind: 'text', value: this.input.slice(start, this.index) }, depth);
-  }
-
-  private codePoint(): string | null {
-    if (this.index >= this.input.length) return null;
-    const point = this.input.codePointAt(this.index);
-    if (point === undefined) return null;
-    const value = String.fromCodePoint(point);
-    this.index += value.length;
-    return value;
-  }
-}
-
 /** Parse the supported compact linear-math subset with fixed work limits. */
 export function parseLinearMath(input: string, limits?: OmmlLimits): LinearMathParseResult {
   const cacheable = limits === undefined && input.length <= DEFAULT_OMML_LIMITS.maxTextLength;
@@ -677,7 +538,7 @@ export function parseLinearMath(input: string, limits?: OmmlLimits): LinearMathP
   try {
     result = Object.freeze({
       ok: true,
-      expression: new LinearMathParser(input, resolveLimits(limits)).parse(),
+      expression: parseLinearMathExpression(input, resolveLimits(limits)),
     });
   } catch (error) {
     result = Object.freeze({
@@ -717,6 +578,11 @@ interface EmitContext {
   readonly control: OoxmlGenericElementNode | null;
   /** The `w:rPr` written on each emitted run. */
   readonly runProperties: OoxmlElement | null;
+  /**
+   * Write `m:limLoc` only where the expression names it. Compact text names no location, so
+   * compact replacement leaves this off and writes `undOvr`, the location it draws.
+   */
+  readonly sourceLimitLocation?: true;
 }
 
 function mathAttribute(localName: string, value: string): OoxmlAttribute {
@@ -870,6 +736,23 @@ function expressionNodes(
         ),
       ];
     }
+    case 'matrix': {
+      const element = (localName: string, children: readonly OoxmlNode[] = [], val?: string) =>
+        mathElement(
+          localName,
+          children,
+          nextId,
+          val === undefined ? [] : [mathAttribute('val', val)]
+        );
+      const rows = expression.rows.map((cells) =>
+        element(
+          'mr',
+          cells.map((cell) => container('e', cell))
+        )
+      );
+      const properties = equationMatrixPropertyNodes(expression, element);
+      return [structure('m', structureProperties('mPr', properties, context), rows, context)];
+    }
     case 'fraction':
       return [
         structure(
@@ -905,9 +788,11 @@ function expressionNodes(
       return [structure(localName, properties, [base, ...scripts], context)];
     }
     case 'nary': {
+      const location =
+        expression.limitLocation ?? (context.sourceLimitLocation ? undefined : 'undOvr');
       const properties = [
         mathElement('chr', [], nextId, [mathAttribute('val', expression.operator)]),
-        mathElement('limLoc', [], nextId, [mathAttribute('val', 'undOvr')]),
+        ...(location ? [mathElement('limLoc', [], nextId, [mathAttribute('val', location)])] : []),
       ];
       return [
         structure(
@@ -939,6 +824,104 @@ function ommlEquationFromExpression(
       Object.freeze({ prefix: 'm', namespaceUri: OFFICE_MATH_NAMESPACE_URI }),
     ]),
   });
+}
+
+/**
+ * Write `expression` as a fresh canonical `m:oMath`, with no control or run properties. Each
+ * structure writes the properties that its expression carries, such as the `m:mPr` of a
+ * matrix. Compact replacement writes parsed input through the same emitter; this entry writes
+ * any projected expression, so tests can prove that reading and writing agree. The caller
+ * supplies the part-scoped fresh ID allocator. @internal
+ */
+export function equationExpressionToOmml(
+  expression: EquationExpression,
+  nextId: NextNodeId
+): OoxmlGenericElementNode {
+  return ommlEquationFromExpression(expression, {
+    nextId,
+    control: null,
+    runProperties: null,
+    sourceLimitLocation: true,
+  });
+}
+
+/**
+ * Which limit the written OMML passes when its projection stops: depth (from the `m:oMath`
+ * at 1), element count, or else the text that the projection collects.
+ */
+function writtenLimitReason(
+  equation: OoxmlNode,
+  limits: ResolvedOmmlLimits
+): 'depth-limit' | 'node-limit' | 'text-limit' {
+  let nodes = 0;
+  let depthExceeded = false;
+  const visit = (node: OoxmlNode, depth: number): void => {
+    nodes += 1;
+    if (depth > limits.maxDepth) depthExceeded = true;
+    if (node.kind !== 'textValue') for (const child of node.children) visit(child, depth + 1);
+  };
+  visit(equation, 1);
+  if (depthExceeded) return 'depth-limit';
+  return nodes > limits.maxNodes ? 'node-limit' : 'text-limit';
+}
+
+/** The result of writing a supplied expression as OMML. */
+export type EquationExpressionOmmlResult =
+  | {
+      readonly ok: true;
+      readonly equation: OoxmlGenericElementNode;
+      /** The frozen plain copy of the input that was checked and written. */
+      readonly expression: EquationExpression;
+    }
+  | { readonly ok: false; readonly reason: EquationExpressionRejection };
+
+/**
+ * Generate the OMML that replaces `replacing` from a supplied expression, such as one that a
+ * caller read from an equation and changed.
+ *
+ * The value is untrusted: a bounded walk checks its shape, its strings, and its size first.
+ * The written OMML must then read back as the same expression, so nothing in the input is
+ * dropped or changed silently; otherwise the result is `unwritable`. Default control and run
+ * formatting of `replacing` carries over, as for compact replacement.
+ */
+export function equationExpressionReplacementOmml(
+  expression: unknown,
+  nextId: NextNodeId,
+  replacing: OoxmlNode | null,
+  limits?: OmmlLimits
+): EquationExpressionOmmlResult {
+  const resolved = resolveLimits(limits);
+  const checked = checkEquationExpression(expression, resolved);
+  if (!checked.ok) return Object.freeze({ ok: false, reason: checked.reason });
+  const input = checked.expression;
+  const defaults = replacing
+    ? equationDefaultFormatting(replacing, resolved.maxNodes, resolved.maxDepth)
+    : null;
+  let equation: OoxmlGenericElementNode;
+  try {
+    equation = ommlEquationFromExpression(input, {
+      nextId,
+      control: defaults?.controls.kind === 'default' ? defaults.controls.control : null,
+      runProperties: defaults?.runs.kind === 'default' ? defaults.runs.properties : null,
+      sourceLimitLocation: true,
+    });
+  } catch {
+    // A field of a type that the walk does not check (a matrix column group that is not a
+    // record, for example) stops the writer; the input is then not an expression.
+    return Object.freeze({ ok: false, reason: 'invalid-expression' });
+  }
+  const projection = projectOmmlEquation(equation, resolved);
+  if (!projection || projection.truncated) {
+    return Object.freeze({ ok: false, reason: writtenLimitReason(equation, resolved) });
+  }
+  if (!sameEquationExpression(input, projection.expression)) {
+    return Object.freeze({ ok: false, reason: 'unwritable' });
+  }
+  // Property markup of `replacing` that means the same values stays.
+  const kept = replacing
+    ? keepSourceStructureProperties(equation, replacing, nextId, false)
+    : equation;
+  return Object.freeze({ ok: true, equation: kept, expression: input });
 }
 
 /** Parse compact linear math and generate fresh canonical OMML in one bounded operation. */
@@ -973,9 +956,13 @@ export function linearMathReplacementOmml(
     control: defaults?.controls.kind === 'default' ? defaults.controls.control : null,
     runProperties: defaults?.runs.kind === 'default' ? defaults.runs.properties : null,
   };
+  const equation = ommlEquationFromExpression(parsed.expression, context);
   return Object.freeze({
     ok: true,
     expression: parsed.expression,
-    equation: ommlEquationFromExpression(parsed.expression, context),
+    // Default property markup of the replaced equation stays (`omml-compact-properties.ts`).
+    equation: replacing
+      ? keepSourceStructureProperties(equation, replacing, nextId, true)
+      : equation,
   });
 }

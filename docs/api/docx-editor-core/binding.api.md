@@ -151,6 +151,7 @@ export type TreeApplyOptions = Pick<TransactOptions, 'origin' | 'actorId' | 'ope
 export interface TreeApplyResult {
     // (undocumented)
     readonly committed: boolean;
+    readonly detail?: string;
     // (undocumented)
     readonly opCount: number;
     readonly reason?: TreeBindingRejection | StoryTargetRejection | string;

@@ -129,6 +129,35 @@ describe('insertOoxml inserts one equation', () => {
     });
   }
 
+  test('a matrix in parentheses inserts, saves as m:m, and survives reopen', async () => {
+    const cell = (text: string) => `<m:e><m:r><m:t>${text}</m:t></m:r></m:e>`;
+    const matrix =
+      '<m:oMath><m:d><m:e><m:m><m:mPr><m:mcs><m:mc><m:mcPr><m:count m:val="2"/>' +
+      '<m:mcJc m:val="center"/></m:mcPr></m:mc></m:mcs></m:mPr>' +
+      `<m:mr>${cell('a')}${cell('b')}</m:mr><m:mr>${cell('c')}${cell('d')}</m:mr>` +
+      '</m:m></m:e></m:d></m:oMath>';
+    const runtime = await DocxEditor.createServer(SAMPLE);
+    try {
+      expect(await insertAtX(runtime, 'Replace', false, equationPackage(matrix))).toBe(OBJECT);
+      const xml = await documentXml(runtime);
+      expect(xml).toContain(
+        '<m:m><m:mPr><m:mcs><m:mc><m:mcPr><m:count m:val="2"/><m:mcJc m:val="center"/>' +
+          `</m:mcPr></m:mc></m:mcs></m:mPr><m:mr>${cell('a')}${cell('b')}</m:mr>`
+      );
+      const reopened = await DocxEditor.createServer(await runtime.save());
+      try {
+        expect(await documentXml(reopened)).toContain(`<m:mr>${cell('c')}${cell('d')}</m:mr>`);
+        await reopened.run(async (c) => {
+          expect(await bodyText(c)).toBe(`Let ${OBJECT} be real.\rSecond paragraph.`);
+        });
+      } finally {
+        reopened.dispose();
+      }
+    } finally {
+      runtime.dispose();
+    }
+  });
+
   test('plain runs around the equation keep their own formatting, tracked too', async () => {
     const runtime = await DocxEditor.createServer(SAMPLE, { author: AUTHOR });
     try {

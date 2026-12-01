@@ -31,6 +31,8 @@ function children(node: EquationGeometry): readonly EquationGeometry[] {
       return [node.body];
     case 'delimiter':
       return [...node.fences, ...node.items];
+    case 'matrix':
+      return node.rows.flat();
     case 'script':
       return [node.base, node.subscript, node.superscript].filter(
         (child): child is EquationGeometry => child !== undefined

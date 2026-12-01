@@ -1111,7 +1111,13 @@
     "linkedTextBoxPaste": "Bağlantılı bir metin kutusuna metin yapıştırılamaz. Yapıştırmak için imleci metne yerleştirin.",
     "textBoxPicturePaste": "Metin kutusu yalnızca metin alır. Yalnızca metni yapıştırmak için biçimlendirmeden yapıştırın.",
     "shapePasteText": "Bu şeklin yapıştırılacak metni yok. Yapıştırmak için imleci metne yerleştirin.",
-    "textBoxPaste": "Bu metin kutusundaki metin düzenlenemez. Yapıştırmak için imleci metne yerleştirin."
+    "textBoxPaste": "Bu metin kutusundaki metin düzenlenemez. Yapıştırmak için imleci metne yerleştirin.",
+    "equationMatrix": null,
+    "equationMatrixCell": null,
+    "equationMatrixDelimiter": null,
+    "equationMatrixFence": null,
+    "equationMatrixNotationText": null,
+    "equationMatrixRagged": null
   },
   "equationPopup": {
     "apply": "Uygula",

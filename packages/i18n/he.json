@@ -1112,7 +1112,13 @@
     "linkedTextBoxPaste": "לא ניתן להדביק טקסט בתיבת טקסט מקושרת. מקמו את הסמן בטקסט כדי להדביק.",
     "textBoxPicturePaste": "תיבת טקסט מקבלת טקסט בלבד. הדביקו ללא עיצוב כדי להדביק את הטקסט בלבד.",
     "shapePasteText": "בצורה זו אין טקסט להדבקה. מקמו את הסמן בטקסט כדי להדביק.",
-    "textBoxPaste": "לא ניתן לערוך את הטקסט בתיבת טקסט זו. מקמו את הסמן בטקסט כדי להדביק."
+    "textBoxPaste": "לא ניתן לערוך את הטקסט בתיבת טקסט זו. מקמו את הסמן בטקסט כדי להדביק.",
+    "equationMatrix": null,
+    "equationMatrixCell": null,
+    "equationMatrixDelimiter": null,
+    "equationMatrixFence": null,
+    "equationMatrixNotationText": null,
+    "equationMatrixRagged": null
   },
   "equationPopup": {
     "apply": "החלה",

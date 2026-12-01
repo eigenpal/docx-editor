@@ -481,10 +481,22 @@ export type { HyperlinkOps, SurfaceHyperlink } from './surface-hyperlinks.ts';
 export type { SurfaceInsertImageInput } from './surface-image-ops.ts';
 export {
   equationAtPosition,
+  equationExpressionRefusal,
   type EquationActivation,
   type EquationOps,
   type SurfaceEquation,
 } from './surface-equations.ts';
+// `SurfaceEquation.expression` and `EquationOps.applyEquation` take the store's expression.
+export type {
+  EquationBoxEdges,
+  EquationBoxStrikes,
+  EquationControlSource,
+  EquationExpression,
+  EquationExpressionRejection,
+  EquationMatrixColumnGroup,
+  EquationMatrixSpacing,
+  EquationRunShading,
+} from '@docx-editor.dev/core/store';
 export type { HyperlinkActivation, SurfaceNavigation } from './surface-navigation.ts';
 // The types an adapter needs to CALL the surface, re-exported from the composition root.
 // Adapters may depend on this package and not on the layout lane, so a host reaching into

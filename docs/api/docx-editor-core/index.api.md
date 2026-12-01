@@ -3169,9 +3169,133 @@ export interface EquationActivation {
 }
 
 // @public
+export interface EquationBoxEdges {
+    // (undocumented)
+    readonly bottom: boolean;
+    // (undocumented)
+    readonly left: boolean;
+    // (undocumented)
+    readonly right: boolean;
+    // (undocumented)
+    readonly top: boolean;
+}
+
+// @public
+export interface EquationBoxStrikes {
+    readonly bottomLeftToTopRight: boolean;
+    readonly horizontal: boolean;
+    readonly topLeftToBottomRight: boolean;
+    readonly vertical: boolean;
+}
+
+// @public
 export interface EquationChromeHandlers {
     // (undocumented)
     readonly onPopover?: (activation: EquationActivation) => void;
+}
+
+// @public
+export interface EquationControlSource {
+    readonly controlColor?: string;
+    readonly controlFontSizePt?: number;
+    readonly controlProperties?: true;
+}
+
+// @public (undocumented)
+export type EquationExpression = {
+    readonly items: readonly EquationExpression[];
+    readonly kind: 'row';
+} | {
+    readonly fontSizePt?: number;
+    readonly format?: {
+        readonly bold?: boolean;
+        readonly color?: string;
+        readonly fontFamily?: string;
+        readonly fontSizePt?: number;
+        readonly highlight?: string;
+        readonly italic?: boolean;
+        readonly literal?: boolean;
+        readonly mathStyle?: 'p' | 'b' | 'i' | 'bi';
+        readonly normalText?: boolean;
+        readonly shading?: EquationRunShading;
+    };
+    readonly kind: 'text';
+    readonly value: string;
+} | ({
+    readonly body: EquationExpression;
+    readonly kind: 'bar';
+    readonly position: 'top' | 'bottom';
+} & EquationControlSource) | ({
+    readonly denominator: EquationExpression;
+    readonly kind: 'fraction';
+    readonly numerator: EquationExpression;
+} & EquationControlSource) | ({
+    readonly degree?: EquationExpression;
+    readonly kind: 'radical';
+    readonly radicand: EquationExpression;
+} & EquationControlSource) | ({
+    readonly base: EquationExpression;
+    readonly kind: 'script';
+    readonly subscript?: EquationExpression;
+    readonly superscript?: EquationExpression;
+} & EquationControlSource) | ({
+    readonly body: EquationExpression;
+    readonly grow?: true;
+    readonly kind: 'nary';
+    readonly limitLocation?: 'undOvr' | 'subSup';
+    readonly lowerLimit?: EquationExpression;
+    readonly lowerLimitHidden?: true;
+    readonly operator: string;
+    readonly upperLimit?: EquationExpression;
+    readonly upperLimitHidden?: true;
+} & EquationControlSource) | ({
+    readonly closing: string;
+    readonly grow: boolean;
+    readonly items: readonly EquationExpression[];
+    readonly kind: 'delimiter';
+    readonly opening: string;
+    readonly separator: string;
+    readonly shape: 'centered' | 'match';
+} & EquationControlSource) | ({
+    readonly baseJustification: 'top' | 'center' | 'bottom';
+    readonly columnGap: EquationMatrixSpacing;
+    readonly columns: readonly EquationMatrixColumnGroup[];
+    readonly hidePlaceholders: boolean;
+    readonly kind: 'matrix';
+    readonly minColumnWidth: number;
+    readonly rowSpacing: EquationMatrixSpacing;
+    readonly rows: readonly (readonly EquationExpression[])[];
+} & EquationControlSource) | ({
+    readonly body: EquationExpression;
+    readonly hidden: EquationBoxEdges;
+    readonly kind: 'borderBox';
+    readonly strikes: EquationBoxStrikes;
+} & EquationControlSource) | {
+    readonly kind: 'fallback';
+    readonly text: string;
+};
+
+// @public
+export type EquationExpressionRejection = 'invalid-expression' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'unwritable';
+
+// @public
+export interface EquationMatrixColumnGroup {
+    readonly count: number;
+    readonly justification: 'left' | 'center' | 'right';
+}
+
+// @public
+export interface EquationMatrixSpacing {
+    readonly rule: 0 | 1 | 2 | 3 | 4;
+    readonly value: number;
+}
+
+// @public
+export interface EquationRunShading {
+    readonly color?: string;
+    readonly fill?: string;
+    readonly pattern: string;
+    readonly themeColor?: string;
 }
 
 // @public
@@ -5022,6 +5146,7 @@ export type SupportedImageMime = 'image/png' | 'image/jpeg' | 'image/gif' | 'ima
 export interface SurfaceEquation {
     // (undocumented)
     readonly end: number;
+    readonly expression: EquationExpression;
     // (undocumented)
     readonly fallbackText: string;
     // (undocumented)

@@ -68,6 +68,10 @@ function collectClaimants(
       for (const item of node.items) open(item, depth);
       for (const fence of node.fences) open(fence, depth);
       return;
+    case 'matrix':
+      // Each cell claims like any other part.
+      for (const row of node.rows) for (const cell of row) open(cell, depth);
+      return;
     case 'borderBox':
       // The body claims like any other part; the box adds a claim for its own rules.
       open(node.body, depth);
@@ -141,6 +145,12 @@ function withExtent(node: EquationGeometry, baseline: number, height: number): E
         ...extent,
         fences: Object.freeze(node.fences.map(move)),
         items: Object.freeze(node.items.map(move)),
+      });
+    case 'matrix':
+      return Object.freeze({
+        ...node,
+        ...extent,
+        rows: Object.freeze(node.rows.map((row) => Object.freeze(row.map(move)))),
       });
     case 'borderBox':
       return Object.freeze({

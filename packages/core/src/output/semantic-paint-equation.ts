@@ -412,6 +412,24 @@ function paintNode(
         )
       );
       break;
+    case 'matrix':
+      node.rows.forEach((row, rowIndex) =>
+        row.forEach((cell, column) =>
+          paintNode(
+            document,
+            host,
+            cell,
+            equation,
+            scale,
+            x,
+            y,
+            classes,
+            `${path}.rows.${rowIndex}.${column}`,
+            applyFace
+          )
+        )
+      );
+      break;
     case 'borderBox':
       paintNode(
         document,

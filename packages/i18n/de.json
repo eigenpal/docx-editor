@@ -1111,7 +1111,13 @@
     "linkedTextBoxPaste": "Text kann nicht in ein verknüpftes Textfeld eingefügt werden. Setzen Sie den Cursor in den Text, um einzufügen.",
     "textBoxPicturePaste": "Ein Textfeld nimmt nur Text auf. Fügen Sie ohne Formatierung ein, um nur den Text einzufügen.",
     "shapePasteText": "Diese Form enthält keinen Text zum Einfügen. Setzen Sie den Cursor in den Text, um einzufügen.",
-    "textBoxPaste": "Der Text in diesem Textfeld kann nicht bearbeitet werden. Setzen Sie den Cursor in den Text, um einzufügen."
+    "textBoxPaste": "Der Text in diesem Textfeld kann nicht bearbeitet werden. Setzen Sie den Cursor in den Text, um einzufügen.",
+    "equationMatrix": null,
+    "equationMatrixCell": null,
+    "equationMatrixDelimiter": null,
+    "equationMatrixFence": null,
+    "equationMatrixNotationText": null,
+    "equationMatrixRagged": null
   },
   "equationPopup": {
     "apply": "Übernehmen",

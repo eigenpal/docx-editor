@@ -91,7 +91,13 @@
     "linkedTextBoxPaste": "Non è possibile incollare testo in una casella di testo collegata. Posiziona il cursore nel testo per incollare.",
     "textBoxPicturePaste": "Una casella di testo accetta solo testo. Incolla senza formattazione per incollare solo il testo.",
     "shapePasteText": "Questa forma non contiene testo in cui incollare. Posiziona il cursore nel testo per incollare.",
-    "textBoxPaste": "Il testo di questa casella di testo non può essere modificato. Posiziona il cursore nel testo per incollare."
+    "textBoxPaste": "Il testo di questa casella di testo non può essere modificato. Posiziona il cursore nel testo per incollare.",
+    "equationMatrix": null,
+    "equationMatrixCell": null,
+    "equationMatrixDelimiter": null,
+    "equationMatrixFence": null,
+    "equationMatrixNotationText": null,
+    "equationMatrixRagged": null
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
