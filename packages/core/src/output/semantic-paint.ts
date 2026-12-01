@@ -1027,6 +1027,10 @@ function paintLine(
   const bidi =
     line.spans.some((span) => span.style.shaping !== undefined) ||
     (line.drawings ?? []).some(pictureIsRtl);
+  // The line paints `direction: ltr` with each run placed by layout, so the composition
+  // preview reads here that runs are placed, and the paragraph's base direction (`w:bidi`,
+  // CT_OnOff, ECMA-376 Part 1 17.3.1.6).
+  if (bidi) element.dataset.docxBidi = paragraphRtl ? 'rtl' : 'ltr';
   let logicalAdvance = 0;
   // How far the flow reaches; a picture's spacer reaches its far edge, past any jump before it.
   let flowRight = line.contentX;
