@@ -433,3 +433,99 @@ describe('footnote drain vs endnote placement', () => {
     }
   });
 });
+
+/**
+ * One section whose body ends `bodyLines` single-line paragraphs down a 288pt column, with
+ * one document-end endnote of `noteLines` lines cited in the last paragraph.
+ */
+function carriedEndnoteLayout(bodyLines: number, noteLines: number) {
+  const body = Array.from(
+    { length: bodyLines - 1 },
+    (_, i) => `<w:p><w:r><w:t>Line ${i}</w:t></w:r></w:p>`
+  ).join('');
+  const note = Array.from(
+    { length: noteLines },
+    (_, i) =>
+      `<w:p><w:r>${i === 0 ? '<w:endnoteRef/>' : ''}<w:t>Endnote line ${i}</w:t></w:r></w:p>`
+  ).join('');
+  const bytes = zipSync({
+    '[Content_Types].xml': strToU8(
+      `<Types xmlns="${CT}">` +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        '<Override PartName="/word/endnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml"/>' +
+        '</Types>'
+    ),
+    '_rels/.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
+    ),
+    'word/_rels/document.xml.rels': strToU8(
+      `<Relationships xmlns="${REL}">` +
+        `<Relationship Id="rIdEn" Type="${R}/endnotes" Target="endnotes.xml"/></Relationships>`
+    ),
+    'word/document.xml': strToU8(
+      `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}` +
+        `<w:p><w:r><w:t>Cited</w:t><w:endnoteReference w:id="7"/></w:r></w:p>` +
+        `<w:sectPr><w:pgSz w:w="12240" w:h="7200"/>` +
+        `<w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr>` +
+        '</w:body></w:document>'
+    ),
+    'word/endnotes.xml': strToU8(
+      `<w:endnotes xmlns:w="${W}">` +
+        `<w:endnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:endnote>` +
+        `<w:endnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:endnote>` +
+        `<w:endnote w:id="7">${note}</w:endnote>` +
+        '</w:endnotes>'
+    ),
+  });
+  const loaded = readOoxmlPackage(bytes);
+  if (!loaded.ok) throw new Error(loaded.reason);
+  const part = loaded.package.parts.get(loaded.package.mainDocumentPart)!;
+  const footnoteProps = resolveFootnoteProperties(undefined, undefined);
+  const endnoteProps = resolveEndnoteProperties(undefined, undefined);
+  const notes: NotesLayoutInput = {
+    footnotesPart: null,
+    endnotesPart: resolveNotesPart(loaded.package, 'endnote'),
+    footnotePropsBySection: [footnoteProps],
+    endnotePropsBySection: [endnoteProps],
+    documentFootnoteProps: footnoteProps,
+    documentEndnoteProps: endnoteProps,
+    measurer: createFixedMeasurer(),
+    producer: 'endnote-carried-whole',
+  };
+  const layout = layoutSemanticDocument(part, 1, {
+    measurer: notes.measurer,
+    notes,
+    producer: 'endnote-carried-whole',
+  });
+  return layout.pages.flatMap((page) =>
+    (page.endnotes?.notes ?? []).map((note) => ({ page: page.index, note }))
+  );
+}
+
+// The endnote mark (endnoteRef, ECMA-376 Part 1, 17.11.6) repeats the number of its reference
+// (endnoteReference, CT_FtnEdnRef, 17.11.7) at the start of the note (endnote, CT_FtnEdn,
+// 17.11.2). It belongs to the page that opens the note, wherever that page is.
+describe('an endnote carried to the next page', () => {
+  test('keeps its mark when no line fits on the last body page', () => {
+    const placed = carriedEndnoteLayout(21, 3);
+    expect(placed).toHaveLength(1);
+    const [{ page, note }] = placed as [(typeof placed)[number]];
+    expect(page).toBe(1);
+    expect(note.scopeId).toBe('endnote:7');
+    expect(note.mark).toBe('i');
+    expect(note.continuation).toBeUndefined();
+    expect(note.fragments.length).toBe(3);
+  });
+
+  test('marks only its first piece when it splits', () => {
+    const placed = carriedEndnoteLayout(12, 12);
+    expect(placed.length).toBeGreaterThan(1);
+    expect(placed[0]!.note.mark).toBe('i');
+    expect(placed[0]!.note.continuation).toBeUndefined();
+    for (const { note } of placed.slice(1)) {
+      expect(note.mark).toBeNull();
+      expect(note.continuation).toBe(true);
+    }
+  });
+});

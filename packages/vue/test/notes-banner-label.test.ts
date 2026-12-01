@@ -7,6 +7,11 @@ import { zipSync, strToU8 } from 'fflate';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
 import { DocxEditor } from '../src/components/DocxEditor';
 import { flush } from './helpers/fixtures';
+import {
+  eachPageNoteSource,
+  measureWith,
+  MOVING_NOTE,
+} from '../../core/src/editor/__tests__/note-display-mark-relayout.fixture.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -90,4 +95,17 @@ test('the banner names a note with a custom mark by its kind alone', async () =>
   editor().setActiveScope({ kind: 'note', id: 'footnote:4' });
   await flush();
   expect(title(container)).toBe('Footnote');
+});
+
+test('the banner follows a relayout that renumbers the open note without an edit', async () => {
+  // Notes restart on each page (numRestart, ECMA-376 Part 1, 17.11.19): new font metrics move
+  // the note to page 2, where it is the first note, with no revision and no caret move.
+  const { container, editor } = await mount(eachPageNoteSource());
+  measureWith(editor(), 3);
+  editor().setActiveScope({ kind: 'note', id: MOVING_NOTE });
+  await flush();
+  expect(title(container)).toBe('Footnote 2');
+  measureWith(editor(), 6);
+  await flush();
+  expect(title(container)).toBe('Footnote 1');
 });

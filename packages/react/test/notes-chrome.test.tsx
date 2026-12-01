@@ -20,6 +20,11 @@ import {
   type NotePropertiesState,
 } from '../src/editor/useNoteScopeState.ts';
 import { DocxEditorToolbar } from '../src/editor/toolbar/index.ts';
+import {
+  eachPageNoteSource,
+  measureWith,
+  MOVING_NOTE,
+} from '../../core/src/editor/__tests__/note-display-mark-relayout.fixture.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -235,6 +240,23 @@ describe('DocxEditor.NotesChrome', () => {
     await enterFootnote(editor());
     const title = view.getByTestId('docx-notes-banner').querySelector('.docx-context-bar__title');
     expect(title?.textContent).toBe('Footnote');
+  });
+
+  test('banner follows a relayout that renumbers the open note without an edit', async () => {
+    // Notes restart on each page (numRestart, ECMA-376 Part 1, 17.11.19): new font metrics move
+    // the note to page 2, where it is the first note, with no revision and no caret move.
+    const { view, editor } = mountChrome(eachPageNoteSource());
+    await flush();
+    await act(async () => {
+      measureWith(editor(), 3);
+      editor().setActiveScope({ kind: 'note', id: MOVING_NOTE });
+    });
+    const title = () =>
+      view.getByTestId('docx-notes-banner').querySelector('.docx-context-bar__title')?.textContent;
+    expect(title()).toBe('Footnote 2');
+    await act(async () => measureWith(editor(), 6));
+    await flush();
+    expect(title()).toBe('Footnote 1');
   });
 
   test('endnote scope shows endnote label', async () => {

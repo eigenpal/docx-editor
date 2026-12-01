@@ -137,6 +137,10 @@ for (const kind of ['footnote', 'endnote'] as const) {
     // A host that reads the mark in its own change handler gets the mark of the new revision.
     const seen: (string | null)[] = [];
     bob.editor.on('change', () => seen.push(bob.editor.getNoteDisplayMark(scopeId)));
+    // A host that reads it on `selectionChange` only hears the move too: the open note's mark
+    // is observable state of the layout, and its move is announced like the page count.
+    const heard: (string | null)[] = [];
+    bob.editor.on('selectionChange', () => heard.push(bob.editor.getNoteDisplayMark(scopeId)));
 
     selectInFirstParagraph(alice.editor, 6);
     expect(alice.editor.exec({ type: 'insertNote', noteKind: kind }).ok).toBe(true);
@@ -146,10 +150,12 @@ for (const kind of ['footnote', 'endnote'] as const) {
     expect(bob.editor.getNoteDisplayMark(scopeId)).toBe(three);
     expect(alice.editor.getNoteDisplayMark(scopeId)).toBe(three);
     expect(seen.at(-1)).toBe(three);
+    expect(heard.at(-1)).toBe(three);
 
     expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
     await settle(peers);
     expect(bob.editor.getNoteDisplayMark(scopeId)).toBe(two);
+    expect(heard.at(-1)).toBe(two);
   });
 
   test(`deleting the first ${kind} citation on a peer renumbers the later note`, async () => {

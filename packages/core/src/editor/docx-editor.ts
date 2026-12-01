@@ -420,13 +420,13 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   // What the last emitted tick reported, so a publish that moved nothing observable stays
   // quiet — and one that moved only surface state does not. See `surface-publish-signal.ts`.
   const publishSignal = createPublishSignal();
-  /** One page-count notice per task, after the render that moved it. */
-  let pagesNoticeQueued = false;
-  const pagesNotice = (): void => {
-    if (pagesNoticeQueued) return;
-    pagesNoticeQueued = true;
+  /** One layout notice (page count, open note mark) per task, after the render that moved it. */
+  let layoutNoticeQueued = false;
+  const layoutNotice = (): void => {
+    if (layoutNoticeQueued) return;
+    layoutNoticeQueued = true;
     globalThis.queueMicrotask(() => {
-      pagesNoticeQueued = false;
+      layoutNoticeQueued = false;
       if (!destroyed) emitSelectionChange();
     });
   };
@@ -839,9 +839,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         // arming all move without it, and each has no other channel to a host.
         const moved = publishSignal.moved(state, surface);
         if (!reviewVisibilityMoved && moved === 'nothing') return;
-        // Only the page count: a background layout, still inside its render. Heard after it,
-        // so a host reading the snapshot cannot commit buffered typing in the middle of one.
-        if (!reviewVisibilityMoved && moved === 'pages') pagesNotice();
+        // Only layout reads (page count, open note's mark): a relayout, still inside its render.
+        // Heard after it, so a host read cannot commit buffered typing in the middle of one.
+        if (!reviewVisibilityMoved && moved === 'layout') layoutNotice();
         else emitSelectionChange();
       },
     } as PaginatedSurfaceOptions & { readonly onTrackedChange?: () => void });

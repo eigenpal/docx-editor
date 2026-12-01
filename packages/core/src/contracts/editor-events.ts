@@ -52,7 +52,9 @@ export interface EditorEvents {
   /**
    * Observable editor state moved without a document change: the selection or its derived
    * formatting, the armed typing format, the open header or footer, the collaboration
-   * session's status, or the page count when pages finish laying out in the background.
+   * session's status, or the page count when pages finish laying out in the background. It
+   * also fires when a relayout changes the mark of the open note (`getNoteDisplayMark`), for
+   * example after a font loads in a document whose notes restart on each page.
    */
   selectionChange: (snapshot: EditorSnapshot) => void;
   error: (error: EditorError) => void;

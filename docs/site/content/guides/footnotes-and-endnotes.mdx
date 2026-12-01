@@ -48,7 +48,7 @@ In the browser, these APIs expose the active note:
 | `DocxEditor.NotesChrome`        | Packaged note controls for React.            |
 | `DocxEditorNotesChrome`         | Packaged note controls for Vue.              |
 
-The id in a note scope, such as `footnote:5737`, only pairs the note with its reference. Use `getNoteDisplayMark` to name a note to a person. It returns `null` for a note with a custom mark. The packaged note controls then show the note kind alone.
+The id in a note scope, such as `footnote:5737`, only pairs the note with its reference. Use `getNoteDisplayMark` to name a note to a person. It returns `null` for a note with a custom mark. The packaged note controls then show the note kind alone. The mark can change without an edit when notes restart on each page, for example after a font loads. Read the mark again on each `change` and `selectionChange` event.
 
 `Paragraph.delete()` removes one paragraph of a note, and deleting a table inside a note removes it. Each note keeps at least one paragraph. Deleting its last paragraph fails with `NotSupported` and `edit.content-required`, so call `Paragraph.clear()` instead. The first paragraph of a note holds the note's reference number, and deleting that paragraph removes the number with it.
 

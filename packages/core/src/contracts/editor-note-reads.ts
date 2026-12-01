@@ -13,7 +13,8 @@ export interface EditorNoteReads {
    * reference, and it is not the number the reader sees.
    *
    * The mark can change without a document edit, for example when notes restart on each page
-   * and pagination moves. Read it again after a `change` or `selectionChange` event.
+   * and a font finishes loading. Read it again after a `change` or `selectionChange` event: the
+   * editor fires `selectionChange` when a relayout changes the mark of the open note.
    *
    * @param scopeId - The note scope id, `footnote:<id>` or `endnote:<id>`.
    * @returns The displayed mark, for example `"3"` or `"iii"`. Returns `null` when the note uses

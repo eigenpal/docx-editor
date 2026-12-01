@@ -1562,8 +1562,9 @@ function buildEndnoteArea(
         noteKind,
         noteId,
         scopeId,
-        mark: null,
-        continuation: true,
+        // A note carried whole keeps its mark: this page opens it.
+        mark: carry.mark,
+        ...(carry.mark === null ? { continuation: true } : {}),
         box: { x: page.contentBox.x, y: 0, width: contentWidth, height: carry.height },
         fragments: carry.fragments,
       });
@@ -1587,18 +1588,19 @@ function buildEndnoteArea(
           noteKind,
           noteId,
           scopeId,
-          mark: null,
-          continuation: true,
+          mark: carry.mark,
+          ...(carry.mark === null ? { continuation: true } : {}),
           box: { x: page.contentBox.x, y: 0, width: contentWidth, height: split.headHeight },
           fragments: split.head,
         });
         stackHeight += split.headHeight;
       }
       if (split.tail.length > 0) {
+        // A note that places nothing here still opens later, with its mark.
         nextCarry.set(scopeId, {
           fragments: split.tail,
           height: split.tailHeight,
-          mark: null,
+          mark: split.head.length > 0 ? null : carry.mark,
         });
       } else {
         nextCarry.delete(scopeId);
@@ -1661,10 +1663,12 @@ function buildEndnoteArea(
         stackHeight += split.headHeight;
       }
       if (split.tail.length > 0) {
+        // A note that places nothing here opens on a later page, with its mark: the mark
+        // (endnoteRef, ECMA-376 Part 1, 17.11.6; footnoteRef, 17.11.13) starts the note.
         nextCarry.set(laid.scopeId, {
           fragments: split.tail,
           height: split.tailHeight,
-          mark: null,
+          mark: split.head.length > 0 || ref.customMarkFollows ? null : mark,
         });
       }
       remainingRefs.push(...refs.slice(i + 1));
