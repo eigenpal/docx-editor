@@ -199,12 +199,13 @@ import {
 
 const { values, setValue, isEnabled } = usePageSetupDialog();
 const { unit } = useMeasurementUnit();
-const { t } = useTranslation();
+// Keep the object: it follows a locale change, and a destructured `t` does not.
+const i18n = useTranslation();
 </script>
 
 <template>
   <label>
-    Top margin ({{ t(MEASUREMENT_UNIT_LABELS[unit]) }})
+    Top margin ({{ i18n.t(MEASUREMENT_UNIT_LABELS[unit]) }})
     <MeasurementInput
       :twips="values.marginTop"
       min="0"
@@ -239,7 +240,7 @@ Each hook returns `values`, `setValue(name, value)`, `errors`, `isEnabled`, `app
 
 Keep the default `Apply` and `Error` parts. Invalid values keep the dialog open and show an error.
 
-When the Paragraph or Page Setup dialog closes after OK, focus returns to the document, so you can type or undo at once. Cancel and Escape return focus to the control that opened the dialog.
+When the Paragraph or Page Setup dialog closes after OK, focus returns to the document, so you can type or undo at once. Cancel and Escape return focus to the control that opened the dialog. A toolbar control keeps focus in the document when it opens a dialog, so Cancel and Escape return focus and the caret to the document.
 
 ## Customize specialized sessions
 

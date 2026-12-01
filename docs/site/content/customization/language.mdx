@@ -156,7 +156,7 @@ Application labels belong in your own catalog. `Toolbar.Action` `label` takes re
 - A region `t` must return a real string for every key. Fall back to the active catalog, never the key.
 - Changing `locale` or `translate` keeps the editor instance. Stored date formats stay unchanged.
 - Changing `measurementUnit`, or a `locale` or catalog that changes the default unit, converts open dialog fields. Their values stay the same.
-- The editor no longer reads the deprecated keys `dialogs.pageSetup.pageSizes.*` and `dialogs.paragraph.unitInches`. Move your text to `dialogs.pageSetup.pageSizeNames.*` (names only), `dialogs.pageSetup.pageSizeOption` (the name and size), and `units.inch`.
+- The editor does not read the deprecated keys `dialogs.pageSetup.pageSizes.*` and `dialogs.paragraph.unitInches`. Put your text in `dialogs.pageSetup.pageSizeNames.*` (names only), `dialogs.pageSetup.pageSizeOption` (the name and size), and `units.inch`.
 - Interface language does not set paragraph direction. The `ar` and `he` catalogs mirror the interface. See [Right-to-left support](/docs/2.x/guides/right-to-left).
 
 ## See also

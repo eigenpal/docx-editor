@@ -1,8 +1,7 @@
 // The Paragraph dialog — the one thing only a real browser can hold.
 //
-// The rest of the dialog is covered by the unit suites, which are cheap and run on every
-// push; this spec is not wired into CI and exists to be run by hand when the dialog's focus
-// handling changes.
+// The rest of the dialog is covered by the unit suites. CI runs this spec in the browser job,
+// so the focus and scroll checks below guard every push.
 //
 // What it guards:
 //
@@ -16,12 +15,16 @@
 // It cannot live with the unit tests. happy-dom does not reproduce what a browser does to a
 // selection or the scroll position on focus.
 //
-//   bunx playwright test --config e2e/editor-smoke.config.ts paragraph-dialog.interaction
+//   bunx playwright test --config e2e/editor-smoke.config.ts e2e/paragraph-dialog.interaction.spec.ts
+//
+// To run it beside a dev server on the default ports, set `EDITOR_SMOKE_REACT_PORT` and
+// `EDITOR_SMOKE_VUE_PORT`.
 
 import { expect, test, type Page } from '@playwright/test';
 import { PAINTED_PAGE } from './painted-page.ts';
 
-const DEMO_URL = 'http://localhost:5273/';
+/** The React demo, on the port that `editor-smoke.config.ts` starts it on. */
+const demoUrl = (): string => `http://localhost:${test.info().config.metadata.reactPort}/`;
 const DIALOG = '[role="dialog"][aria-label="Paragraph"]';
 
 interface CaretState {
@@ -86,7 +89,7 @@ async function openParagraphDialog(page: Page): Promise<void> {
 test('closing the dialog moves neither the document nor the text', async ({ page }) => {
   // An ordinary 13" viewport: the buttons have to be reachable without scrolling the form.
   await page.setViewportSize({ width: 1440, height: 778 });
-  await page.goto(DEMO_URL, { waitUntil: 'domcontentloaded' });
+  await page.goto(demoUrl(), { waitUntil: 'domcontentloaded' });
   await page.waitForSelector(PAINTED_PAGE, { timeout: 30_000 });
 
   // Deep enough into the document that a jump to the top is unmistakable.
@@ -164,7 +167,7 @@ test('closing the dialog moves neither the document nor the text', async ({ page
 
 test('OK from the Format menu returns focus to the document, so undo works', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 778 });
-  await page.goto(DEMO_URL, { waitUntil: 'domcontentloaded' });
+  await page.goto(demoUrl(), { waitUntil: 'domcontentloaded' });
   await page.waitForSelector(PAINTED_PAGE, { timeout: 30_000 });
   await clickIntoVisibleParagraph(page);
   const before = await caretState(page);

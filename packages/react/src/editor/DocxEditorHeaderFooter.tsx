@@ -329,8 +329,10 @@ function DistanceField(props: {
       aria-label={label}
       twips={typed ?? stored ?? null}
       onLengthChange={(twips) => {
-        setTyped(twips);
-        toWrite.current = twips;
+        // A distance is never negative, as in the other length fields.
+        const length = Math.max(0, twips);
+        setTyped(length);
+        toWrite.current = length;
       }}
       onEmpty={() => {
         toWrite.current = null;

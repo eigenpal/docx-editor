@@ -206,6 +206,17 @@ describe('header and footer distances', () => {
     });
   }
 
+  test('a negative length writes a zero distance', async () => {
+    const { mounted, state } = await openOptions('cm');
+    try {
+      await blur(HEADER, '-1');
+      expect(state().headerDistanceTwips).toBe(0);
+      expect(distance(HEADER).value).toBe('0');
+    } finally {
+      mounted.unmount();
+    }
+  });
+
   test('a cleared field writes nothing on blur', async () => {
     const { mounted, state } = await openOptions('cm');
     try {

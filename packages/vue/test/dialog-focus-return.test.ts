@@ -6,11 +6,15 @@
 import './dom-setup.ts';
 
 import { afterEach, describe, expect, test } from 'bun:test';
-import { h, nextTick, ref } from 'vue';
+import { defineComponent, h, nextTick, ref } from 'vue';
 import { strToU8, zipSync } from 'fflate';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
 import { DocxEditorMenu } from '../src/editor/menu';
-import { DocxEditorParagraphDialog } from '../src/editor/DocxEditorParagraphDialog';
+import {
+  DocxEditorParagraphDialog,
+  useParagraphDialog,
+} from '../src/editor/DocxEditorParagraphDialog';
+import { DocxEditorToolbar } from '../src/editor/toolbar';
 import { mountEditorTree, type MountedEditor } from './helpers/mount';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -73,6 +77,37 @@ async function openFromMenu(
   (view.container.querySelector(`[data-slot="${slot}"]`) as HTMLElement).click();
   await flush();
   return trigger;
+}
+
+/** Put a caret at offset 3 of the first paragraph, and focus the document. */
+function placeCaret(editor: DocxEditorInstance): void {
+  const surface = editor.surface!;
+  const paragraphId = surface.session.paragraphIds()[0]!;
+  surface.setSelection({ anchor: { paragraphId, offset: 3 }, head: { paragraphId, offset: 3 } });
+  editor.focus();
+}
+
+/**
+ * Open the dialog from the line-spacing menu of the toolbar. The toolbar keeps focus in the
+ * document, so the document is the opener.
+ */
+async function openFromLineSpacing(view: MountedEditor, editor: DocxEditorInstance) {
+  placeCaret(editor);
+  const root = view.container.querySelector('[data-slot="list.lineSpacing"]')!;
+  (root.querySelector('button') as HTMLButtonElement).click();
+  await flush();
+  root.querySelector<HTMLButtonElement>('[data-slot="paragraph.dialog"]')!.click();
+  await flush();
+  expect(document.querySelector('[data-docx-dialog="paragraph"]')).not.toBeNull();
+}
+
+/** The caret is back in the document, at offset 3, so typing reaches it. */
+function expectCaretInDocument(view: MountedEditor): void {
+  expect(document.activeElement).toBe(pages(view));
+  const native = document.getSelection()!;
+  expect(pages(view)!.contains(native.anchorNode)).toBe(true);
+  expect(native.anchorOffset).toBe(3);
+  expect(native.isCollapsed).toBe(true);
 }
 
 async function undoFromKeyboard(): Promise<void> {
@@ -151,6 +186,77 @@ describe('focus after a dialog closes (Vue)', () => {
     const native = document.getSelection()!;
     expect(pages(view)!.contains(native.anchorNode)).toBe(true);
     expect(native.anchorOffset).toBe(3);
+  });
+
+  test('Enter from the line-spacing menu applies and returns focus to the document', async () => {
+    view = mountEditorTree(() => h(DocxEditorToolbar), SOURCE);
+    await flush();
+    const editor = view.editor();
+    await openFromLineSpacing(view, editor);
+    await type('Before', '24');
+    field('Before').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    );
+    await flush();
+    expect(document.querySelector('[data-docx-dialog="paragraph"]')).toBeNull();
+    expect(editor.surface!.formatting().spaceBeforePt).toBe(24);
+    expectCaretInDocument(view);
+    await undoFromKeyboard();
+    expect(editor.surface!.formatting().spaceBeforePt).toBe(12);
+  });
+
+  test('Cancel from the line-spacing menu returns focus and the caret to the document', async () => {
+    view = mountEditorTree(() => h(DocxEditorToolbar), SOURCE);
+    await flush();
+    const editor = view.editor();
+    await openFromLineSpacing(view, editor);
+    await type('Before', '24');
+    button('Cancel').click();
+    await flush();
+    expect(editor.surface!.formatting().spaceBeforePt).toBe(12);
+    expectCaretInDocument(view);
+  });
+
+  test('apply() from a custom dialog layout returns focus to the document', async () => {
+    const Custom = defineComponent({
+      setup() {
+        // Vue composables run in setup; this is not a React hook.
+        // eslint-disable-next-line react-hooks/rules-of-hooks
+        const dialog = useParagraphDialog();
+        return () => [
+          h('input', {
+            'aria-label': 'Custom before',
+            value: String(dialog.values.value.spaceBefore ?? ''),
+            onInput: (event: Event) =>
+              dialog.setValue('spaceBefore', Number((event.target as HTMLInputElement).value)),
+          }),
+          h('button', { type: 'button', onClick: () => dialog.apply() }, 'Save'),
+        ];
+      },
+    });
+    const open = ref(false);
+    view = mountEditorTree(() =>
+      h(
+        DocxEditorParagraphDialog,
+        {
+          open: open.value,
+          onClose: () => {
+            open.value = false;
+          },
+        },
+        { default: () => h(Custom) }
+      )
+    );
+    await flush();
+    const editor = view.editor();
+    placeCaret(editor);
+    open.value = true;
+    await flush();
+    await type('Custom before', '24');
+    button('Save').click();
+    await flush();
+    expect(editor.surface!.formatting().spaceBeforePt).toBe(24);
+    expectCaretInDocument(view);
   });
 
   test('Apply in Page Setup returns focus to the document, and undo works', async () => {

@@ -85,8 +85,10 @@ const DistanceField = defineComponent({
         aria-label={props.label}
         twips={typed.value ?? props.stored ?? null}
         onLengthChange={(twips: number) => {
-          typed.value = twips;
-          toWrite = twips;
+          // A distance is never negative, as in the other length fields.
+          const length = Math.max(0, twips);
+          typed.value = length;
+          toWrite = length;
         }}
         onEmpty={() => {
           toWrite = null;
