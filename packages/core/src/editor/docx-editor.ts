@@ -138,7 +138,7 @@ import { replaceCommandRefusal } from './replace-command-capability.ts';
 import { reviewItemSpan } from './review-item-span.ts';
 import type { TextTarget } from './text-target.ts';
 import { createMountHistoryGroups } from './editor-history-groups.ts';
-import { createPublishSignal } from './surface-publish-signal.ts';
+import { createLayoutNotice, createPublishSignal } from './surface-publish-signal.ts';
 import { FORMAT_PAINTER_OFF } from './surface-format-painter-contract.ts';
 import { proposalCapabilityRefusal } from './proposal-capability.ts';
 import { drawingPasteRefusal } from './drawing-paste-target.ts';
@@ -240,7 +240,7 @@ import {
 import { scrollToDocumentStart } from './surface-pages.ts';
 import { openBodyStoryOf, textboxHostParagraphOf } from './review-story-entry.ts';
 import { createZoomLane, zoomFacadeMembers } from './docx-editor-zoom.ts';
-import { noteFacadeMembers } from './docx-editor-note-reads.ts';
+import { createActiveNoteRead, noteFacadeMembers } from './docx-editor-note-reads.ts';
 import {
   type CommandRefusal,
   createSuggestingConfigurationReporter,
@@ -420,16 +420,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   // What the last emitted tick reported, so a publish that moved nothing observable stays
   // quiet — and one that moved only surface state does not. See `surface-publish-signal.ts`.
   const publishSignal = createPublishSignal();
-  /** One layout notice (page count, open note mark) per task, after the render that moved it. */
-  let layoutNoticeQueued = false;
-  const layoutNotice = (): void => {
-    if (layoutNoticeQueued) return;
-    layoutNoticeQueued = true;
-    globalThis.queueMicrotask(() => {
-      layoutNoticeQueued = false;
-      if (!destroyed) emitSelectionChange();
-    });
-  };
+  const layoutNotice = createLayoutNotice(() => {
+    if (!destroyed) emitSelectionChange();
+  });
   /** The revision the last surface publish showed; see the idle anchor warm-up. */
   let lastPublishedRevision: number | undefined;
   const views = createEditorViews({
@@ -1338,6 +1331,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   /** The right-click TOC context, reference-stable while the id holds — see support. */
   const tocContextOf = createTocContextCache();
   const chartStateOf = createChartStateCache();
+  const activeNoteOf = createActiveNoteRead(() => surface);
 
   function deriveSnapshot(): EditorSnapshot {
     const state = surface?.state() ?? null;
@@ -1402,6 +1396,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // Reference-stable from the surface, and a shared frozen constant when there is no
       // surface — the snapshot cache below compares this field with `===`.
       formatPainter: state?.formatPainter ?? FORMAT_PAINTER_OFF,
+      activeNote: activeNoteOf(),
     };
   }
 

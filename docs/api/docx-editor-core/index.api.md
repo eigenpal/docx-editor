@@ -20,6 +20,13 @@ export interface AcceptedTextRange {
 export function acceptedTextRanges(paragraph: ParagraphText, from: number, to: number): HighlightRange[];
 
 // @public
+export type ActiveNoteScope = Extract<ViewScope, {
+    kind: 'note';
+}> & {
+    readonly displayMark: string | null;
+};
+
+// @public
 export interface AnchorHighlightAnimation {
     readonly durationMs?: number;
     readonly easing?: string;
@@ -3083,6 +3090,7 @@ export interface EditorSelectionReads {
 
 // @public
 export interface EditorSnapshot {
+    readonly activeNote?: ActiveNoteScope | null;
     // (undocumented)
     readonly canRedo?: boolean;
     readonly canUndo?: boolean;

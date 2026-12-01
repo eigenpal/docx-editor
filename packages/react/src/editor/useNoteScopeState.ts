@@ -1,26 +1,19 @@
 // Note editing scope — reference-stable slice for notes chrome.
 
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import type { Editor, EditorSnapshot, ViewScope } from '@docx-editor.dev/core/contracts/editor';
+import { useCallback } from 'react';
+import type {
+  ActiveNoteScope,
+  Editor,
+  EditorSnapshot,
+} from '@docx-editor.dev/core/contracts/editor';
 
 import { useDocxEditor } from './context';
-import { deferredNotifier, useEditorState } from './useEditorState';
+import { useEditorState } from './useEditorState';
 
-/**
- * The open footnote or endnote, with the mark the pages show for it.
- *
- * @public
- */
-export type ActiveNoteScope = Extract<ViewScope, { kind: 'note' }> & {
-  /**
-   * The number or symbol the pages show for the open note, as `editor.getNoteDisplayMark(id)`
-   * returns it. `null` when the note has a custom mark, or when no laid-out page holds the
-   * note yet. Use it, not `id`, to name the note to a person.
-   */
-  readonly displayMark: string | null;
-};
+export type { ActiveNoteScope } from '@docx-editor.dev/core/contracts/editor';
 
-const NOOP_UNSUBSCRIBE = () => {};
+const selectActiveNote = (snapshot: EditorSnapshot): ActiveNoteScope | null =>
+  snapshot.activeNote ?? null;
 
 /**
  * Subscribe to the open footnote or endnote and the mark the pages show for it. Returns
@@ -29,37 +22,12 @@ const NOOP_UNSUBSCRIBE = () => {};
  * The result keeps its reference until the open note or its `displayMark` changes, so a
  * component re-renders only then. The mark can change with no edit and no caret move: for
  * example, when notes restart on each page and a relayout moves the note to another page.
+ * It reads `snapshot().activeNote`, so a render never lays out pending input.
  *
  * @public
  */
 export function useNoteScopeState(): ActiveNoteScope | null {
-  const editor = useDocxEditor();
-  // Not `useEditorState`: the mark is not part of the snapshot, and a relayout that moves it
-  // keeps the snapshot reference. The editor reports that move as `selectionChange`.
-  const subscribe = useCallback(
-    (onStoreChange: () => void) => {
-      if (!editor) return NOOP_UNSUBSCRIBE;
-      const notify = deferredNotifier(onStoreChange);
-      const unsubscribes = [editor.on('change', notify), editor.on('selectionChange', notify)];
-      return () => {
-        for (const off of unsubscribes) off();
-      };
-    },
-    [editor]
-  );
-  const read = useMemo(() => {
-    let last: ActiveNoteScope | null = null;
-    return (): ActiveNoteScope | null => {
-      const scope = editor?.getActiveScope();
-      if (!editor || scope?.kind !== 'note') return (last = null);
-      const displayMark = editor.getNoteDisplayMark(scope.id);
-      if (last?.id !== scope.id || last.displayMark !== displayMark) {
-        last = { kind: 'note', id: scope.id, displayMark };
-      }
-      return last;
-    };
-  }, [editor]);
-  return useSyncExternalStore(subscribe, read, () => null);
+  return useEditorState(selectActiveNote);
 }
 
 export type NotePropertiesState = Exclude<ReturnType<Editor['getNotePropertiesState']>, null>;

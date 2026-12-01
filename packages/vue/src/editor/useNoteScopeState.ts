@@ -1,27 +1,16 @@
 import { type ShallowRef } from 'vue';
-import type { Editor, EditorSnapshot, ViewScope } from '@docx-editor.dev/core/contracts/editor';
+import type {
+  ActiveNoteScope,
+  Editor,
+  EditorSnapshot,
+} from '@docx-editor.dev/core/contracts/editor';
 import { useDocxEditor } from './context';
 import { useEditorState } from './useEditorState';
 
-/**
- * The open footnote or endnote, with the mark the pages show for it.
- *
- * @public
- */
-export type ActiveNoteScope = Extract<ViewScope, { kind: 'note' }> & {
-  /**
-   * The number or symbol the pages show for the open note, as `editor.getNoteDisplayMark(id)`
-   * returns it. `null` when the note has a custom mark, or when no laid-out page holds the
-   * note yet. Use it, not `id`, to name the note to a person.
-   */
-  readonly displayMark: string | null;
-};
+export type { ActiveNoteScope } from '@docx-editor.dev/core/contracts/editor';
 
-function activeNoteEqual(a: ActiveNoteScope | null, b: ActiveNoteScope | null): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return a.id === b.id && a.displayMark === b.displayMark;
-}
+const selectActiveNote = (snapshot: EditorSnapshot): ActiveNoteScope | null =>
+  snapshot.activeNote ?? null;
 
 /**
  * Subscribe to the open footnote or endnote and the mark the pages show for it. The value is
@@ -29,19 +18,13 @@ function activeNoteEqual(a: ActiveNoteScope | null, b: ActiveNoteScope | null): 
  *
  * The value keeps its reference until the open note or its `displayMark` changes. The mark can
  * change with no edit and no caret move: for example, when notes restart on each page and a
- * relayout moves the note to another page.
+ * relayout moves the note to another page. It reads `snapshot().activeNote`, so an update never
+ * lays out pending input.
  *
  * @public
  */
 export function useNoteScopeState(): ShallowRef<ActiveNoteScope | null> {
-  const editorRef = useDocxEditor();
-  const select = (_snapshot: EditorSnapshot): ActiveNoteScope | null => {
-    const editor = editorRef.value;
-    const scope = editor?.getActiveScope();
-    if (!editor || scope?.kind !== 'note') return null;
-    return { kind: 'note', id: scope.id, displayMark: editor.getNoteDisplayMark(scope.id) };
-  };
-  return useEditorState(select, activeNoteEqual);
+  return useEditorState(selectActiveNote);
 }
 
 /** @public */

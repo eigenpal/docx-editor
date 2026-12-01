@@ -1,6 +1,25 @@
 // Note reads: the hover preview and the displayed mark of one note.
 // Split from `editor.ts`, which re-exports it.
 
+import type { ViewScope } from './editor-scope.ts';
+
+/**
+ * The open footnote or endnote, with the mark the pages show for it.
+ *
+ * `EditorSnapshot.activeNote` holds it, and the `useNoteScopeState` hook and composable return
+ * it.
+ *
+ * @public
+ */
+export type ActiveNoteScope = Extract<ViewScope, { kind: 'note' }> & {
+  /**
+   * The number or symbol the pages show for the open note, as `getNoteDisplayMark(id)` returns
+   * it. `null` when the note has a custom mark, or when no laid-out page holds the note yet. Use
+   * it, not `id`, to name the note to a person.
+   */
+  readonly displayMark: string | null;
+};
+
 /** Reads that name and preview one footnote or endnote. @public */
 export interface EditorNoteReads {
   /** Plain-text note preview for hover chrome. */

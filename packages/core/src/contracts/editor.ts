@@ -40,8 +40,8 @@ import type { EditorParagraphText, ReplaceAcceptedTextCommand } from './editor-p
 export type * from './editor-paragraph-text.ts';
 import type { HyperlinkInfo, PageSetup } from './editor-read-models.ts';
 export type { HyperlinkInfo, PageSetup } from './editor-read-models.ts';
-import type { EditorNoteReads } from './editor-note-reads.ts';
-export type { EditorNoteReads } from './editor-note-reads.ts';
+import type { ActiveNoteScope, EditorNoteReads } from './editor-note-reads.ts';
+export type { ActiveNoteScope, EditorNoteReads } from './editor-note-reads.ts';
 import type { EditorReviewHits } from './editor-review-hits.ts';
 import type { ReviewItemQuery } from './editor-review-query.ts';
 export type { ReviewItemQuery } from './editor-review-query.ts';
@@ -60,6 +60,7 @@ export type {
 export type { EditorReviewHits, ReviewItemHit } from './editor-review-hits.ts';
 export type {
   DocumentChange,
+  EditorError,
   EditorEvents,
   EditorHostChange,
   EditorHostDocument,
@@ -1685,16 +1686,9 @@ export interface EditorSnapshot {
    * carry is a mode no toolbar can reflect. Optional and additive.
    */
   readonly formatPainter?: FormatPainterSurfaceState;
-}
-
-/**
- * An error the engine raised, carrying a machine-readable `code` alongside the message.
- *
- * `code` is optional because an `Error` from deeper down (a parser, a codec) is surfaced as-is
- * rather than wrapped in a fabricated code. The editor's own codes: `invalidTarget` (`attach`
- * cannot mount there), `unsupported` (a source it refuses to open), and `hostCallback` (a host
- * callback such as a bookmark mark's `decorate` threw; the editor kept its default behavior).
- */
-export interface EditorError extends Error {
-  readonly code?: string;
+  /**
+   * The open footnote or endnote, with the mark the pages show for it, or `null` while no note
+   * is open. Reference-stable while both stay the same. Optional and additive.
+   */
+  readonly activeNote?: ActiveNoteScope | null;
 }

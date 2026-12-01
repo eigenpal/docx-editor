@@ -79,3 +79,33 @@ test('opening and closing a note notifies the host once each', async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(heard).toEqual(['2', '2']);
 });
+
+test('the snapshot carries the open note and its mark, and reads them without a flush', async () => {
+  const editor = createDocxEditor({
+    container: document.createElement('div'),
+    document: eachPageNoteSource(),
+  });
+  open.push(editor);
+  const surface = editor.surface;
+  if (!surface) throw new Error('surface failed to mount');
+  // `getNoteDisplayMark` reaches this read, and it lays out pending input first. A host derives
+  // the snapshot in a render, so the snapshot must never take that path.
+  const flushingRead = surface.noteDisplayMark.bind(surface);
+  let flushingReads = 0;
+  surface.noteDisplayMark = (scopeId) => (flushingReads++, flushingRead(scopeId));
+  measureWith(editor, 3);
+  expect(editor.snapshot().activeNote).toBeNull();
+
+  editor.setActiveScope({ kind: 'note', id: MOVING_NOTE });
+  const first = editor.snapshot().activeNote;
+  expect(first).toEqual({ kind: 'note', id: MOVING_NOTE, displayMark: '2' });
+  editor.setZoom(1.1);
+  expect(editor.snapshot().activeNote).toBe(first!);
+
+  measureWith(editor, 6);
+  await Promise.resolve();
+  expect(editor.snapshot().activeNote).toEqual({ kind: 'note', id: MOVING_NOTE, displayMark: '1' });
+  editor.setActiveScope({ kind: 'body' });
+  expect(editor.snapshot().activeNote).toBeNull();
+  expect(flushingReads).toBe(0);
+});

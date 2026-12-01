@@ -151,6 +151,10 @@ test('useNoteScopeState reports the displayed mark and follows a relayout', asyn
   const editor = instance! as DocxEditorInstance;
   const current = () => (state as ShallowRef<ActiveNoteScope | null> | null)?.value;
   expect(current()).toBeNull();
+  // `getNoteDisplayMark` lays out pending input first. An update must never take that path.
+  const flushingRead = editor.getNoteDisplayMark.bind(editor);
+  let flushingReads = 0;
+  editor.getNoteDisplayMark = (scopeId) => (flushingReads++, flushingRead(scopeId));
   measureWith(editor, 3);
   editor.setActiveScope({ kind: 'note', id: MOVING_NOTE });
   await flush();
@@ -162,4 +166,5 @@ test('useNoteScopeState reports the displayed mark and follows a relayout', asyn
   measureWith(editor, 6);
   await flush();
   expect(current()).toEqual({ kind: 'note', id: MOVING_NOTE, displayMark: '1' });
+  expect(flushingReads).toBe(0);
 });

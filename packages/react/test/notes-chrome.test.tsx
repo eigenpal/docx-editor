@@ -266,6 +266,10 @@ describe('DocxEditor.NotesChrome', () => {
     const { editor } = mountChrome(eachPageNoteSource(), <SelectorProbe />);
     await flush();
     expect(probe()).toBeNull();
+    // `getNoteDisplayMark` lays out pending input first. A render must never take that path.
+    const flushingRead = editor().getNoteDisplayMark.bind(editor());
+    let flushingReads = 0;
+    editor().getNoteDisplayMark = (scopeId) => (flushingReads++, flushingRead(scopeId));
     await act(async () => {
       measureWith(editor(), 3);
       editor().setActiveScope({ kind: 'note', id: MOVING_NOTE });
@@ -277,6 +281,7 @@ describe('DocxEditor.NotesChrome', () => {
     await act(async () => measureWith(editor(), 6));
     await flush();
     expect(probe()).toEqual({ kind: 'note', id: MOVING_NOTE, displayMark: '1' });
+    expect(flushingReads).toBe(0);
   });
 
   test('endnote scope shows endnote label', async () => {

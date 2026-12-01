@@ -79,8 +79,11 @@ const EMPTY: PublishKeys = {
   noteMark: null,
 };
 
-/** The open note's mark in the layout just published; no flush, the publish is that layout. */
-function openNoteMarkOf(surface: PaginatedSurface): string | null {
+/**
+ * The open note's mark in the published layout. No flush: a read that flushes pending input in
+ * a render would defeat the input yield, and a relayout that moves the mark publishes again.
+ */
+export function openNoteMarkOf(surface: PaginatedSurface): string | null {
   const scope = surface.activeScope();
   return scope.kind === 'note' ? noteDisplayMarkOf(surface.publishedLayout(), scope.id) : null;
 }
@@ -146,5 +149,22 @@ export function createPublishSignal(): PublishSignal {
     reset() {
       last = { ...EMPTY };
     },
+  };
+}
+
+/**
+ * One layout notice (page count, open note's mark) per task, after the render that moved it.
+ * The relayout is still inside its render, so a host read that heard it there could commit
+ * buffered typing in the middle of one.
+ */
+export function createLayoutNotice(emit: () => void): () => void {
+  let queued = false;
+  return () => {
+    if (queued) return;
+    queued = true;
+    globalThis.queueMicrotask(() => {
+      queued = false;
+      emit();
+    });
   };
 }

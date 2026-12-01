@@ -19,6 +19,18 @@ export interface NoteCarry {
 /** The carried notes by scope id, in placement order. */
 export type NoteCarryMap = Map<string, NoteCarry>;
 
+/**
+ * Whether a page that places this carry continues a note that an earlier page opened. Only
+ * then does the page separate its notes with the continuation separator (continuationSeparator,
+ * ECMA-376 Part 1, 17.11.1; the `continuationSeparator` value of ST_FtnEdn, 17.18.33). A note
+ * that no earlier page could start moves whole: the page opens it, and it uses the separator
+ * (separator, 17.11.23).
+ */
+export function noteCarryContinues(carry: NoteCarryMap): boolean {
+  for (const { opened } of carry.values()) if (opened) return true;
+  return false;
+}
+
 /** The notes a carry continues and how much of each is left, as a comparable string. */
 export function noteCarryKey(carry: NoteCarryMap): string {
   let key = '';

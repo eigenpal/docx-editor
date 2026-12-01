@@ -444,9 +444,9 @@ interface NoteSpec {
  * One section whose body ends `bodyLines` single-line paragraphs down a 288pt column. Its last
  * paragraph cites one note of `kind` per spec, with ids 7, 8, and so on. Endnotes go to the
  * document end. A custom mark (`w:customMarkFollows`) replaces the automatic number with the
- * text after the reference. Returns each placed piece of a note with its page.
+ * text after the reference. Returns the laid-out pages.
  */
-function carriedNoteLayout(
+function carriedNotePages(
   kind: 'footnote' | 'endnote',
   bodyLines: number,
   specs: readonly NoteSpec[]
@@ -522,12 +522,35 @@ function carriedNoteLayout(
     notes,
     producer: 'note-carried-whole',
   });
-  return layout.pages.flatMap((page) =>
+  return layout.pages;
+}
+
+/** Each placed piece of a note with its page; see {@link carriedNotePages}. */
+function carriedNoteLayout(
+  kind: 'footnote' | 'endnote',
+  bodyLines: number,
+  specs: readonly NoteSpec[]
+) {
+  return carriedNotePages(kind, bodyLines, specs).flatMap((page) =>
     ((kind === 'footnote' ? page.footnotes : page.endnotes)?.notes ?? []).map((note) => ({
       page: page.index,
       note,
     }))
   );
+}
+
+/** The separator kind of each page's note area, by page index; pages with no area are left out. */
+function separatorKinds(
+  kind: 'footnote' | 'endnote',
+  bodyLines: number,
+  specs: readonly NoteSpec[]
+): Record<number, string | undefined> {
+  const kinds: Record<number, string | undefined> = {};
+  for (const page of carriedNotePages(kind, bodyLines, specs)) {
+    const area = kind === 'footnote' ? page.footnotes : page.endnotes;
+    if (area) kinds[page.index] = area.separator?.kind;
+  }
+  return kinds;
 }
 
 /**
@@ -628,5 +651,50 @@ describe('a footnote carried to the next page', () => {
     ]);
     const pieces = expectOneOpening(placed, 'footnote:8', null);
     expect(pieces[0]!.page).toBeGreaterThan(0);
+  });
+});
+
+// The continuation separator (continuationSeparator, ECMA-376 Part 1, 17.11.1; the
+// `continuationSeparator` value of ST_FtnEdn, 17.18.33) separates the body from notes that
+// began on a previous page. A page whose notes all open on it uses the separator (separator,
+// 17.11.23), also when a note moved there whole from the page of its reference.
+describe('the separator above notes on the next page', () => {
+  test('is the separator when an endnote moves there whole', () => {
+    expect(separatorKinds('endnote', 21, [{ lines: 3 }])).toEqual({ 1: 'separator' });
+  });
+
+  test('is the separator where a moved endnote opens, and continues after it splits', () => {
+    expect(separatorKinds('endnote', 21, [{ lines: 30 }])).toEqual({
+      1: 'separator',
+      2: 'continuationSeparator',
+    });
+  });
+
+  test('is the separator when the next endnote did not fit and opens there', () => {
+    expect(separatorKinds('endnote', 12, [{ lines: 9 }, { lines: 3 }])).toEqual({
+      0: 'separator',
+      1: 'separator',
+    });
+  });
+
+  test('continues where an endnote that split goes on', () => {
+    expect(separatorKinds('endnote', 12, [{ lines: 10 }, { lines: 3 }])).toEqual({
+      0: 'separator',
+      1: 'continuationSeparator',
+    });
+  });
+
+  test('is the separator when a footnote moves there whole', () => {
+    expect(separatorKinds('footnote', 1, [{ lines: 20 }, { lines: 3 }])).toEqual({
+      0: 'separator',
+      1: 'separator',
+    });
+  });
+
+  test('continues where a footnote that split goes on', () => {
+    expect(separatorKinds('footnote', 1, [{ lines: 22 }, { lines: 3 }])).toEqual({
+      0: 'separator',
+      1: 'continuationSeparator',
+    });
   });
 });
