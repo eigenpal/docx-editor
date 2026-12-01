@@ -135,8 +135,17 @@ Add your own class through a part's `className` prop.
 
 Toolbar buttons expose `data-active` and `data-disabled` presence attributes. For review card attributes, see [Comments and review cards](/docs/2.x/customization/review-cards).
 
+## Keep page styles off document text
+
+The editor lays out document text from the document's own formatting. Your page CSS does not change the painted text, so the caret, selection, and highlights stay on their words. This applies to inherited styles and to rules that select the painted elements, such as `span { letter-spacing: 1px }` or `a { padding: 0 4px }`.
+
+The editor adds one stylesheet to the document or shadow root that it paints in. Its rules have the specificity of two IDs, so your own rules for spans and links do not reach document text. The editor's stylesheet does not use `!important`. A page rule that uses `!important`, that has more than two IDs, or that has two IDs and more classes can still change document text and move it away from the caret.
+
+Document text keeps these properties from the document: font family, size, weight, and style; letter and word spacing; case and small caps; indentation, alignment, and white space; and margins, padding, and border style. To style the document canvas, use the theme properties on this page, not rules for its elements.
+
 ## Limits
 
+- Page rules for `direction`, `unicode-bidi`, `display`, `position`, and `text-shadow` on spans still reach document text.
 - Put the theme class on the element that carries `.docx-editor`. Nested scopes, dialogs, and pop-out windows each need the theme.
 - Write dark overrides as `.docx-editor.<your-class>.dark`, after the editor stylesheet.
 - Dark mode changes on-screen colors only. Saved document colors stay unchanged.

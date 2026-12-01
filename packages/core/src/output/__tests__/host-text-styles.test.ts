@@ -8,18 +8,23 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart } from '@docx-editor.dev/core/store';
 import { createFixedMeasurer, layoutSemanticDocument } from '@docx-editor.dev/core/layout';
+import { DEFAULT_CANVAS_FONT_STACK } from '../../layout/canvas-measurer.ts';
 import type { StyleSpanRecord } from '../../layout/semantic-records.ts';
 import { elevenPointDefaults } from '../../layout/__tests__/fixtures/eleven-point-defaults.ts';
 import { paintSemanticLayout } from '../semantic-paint.ts';
 import { browserBoldWideningPx } from '../synthetic-bold-widening.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 
 function layoutOf(body: string) {
-  const read = readOoxmlPart(`<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`, {
-    name: '/word/document.xml',
-    contentType: 'app/xml',
-  });
+  const read = readOoxmlPart(
+    `<w:document xmlns:w="${W}" xmlns:m="${M}"><w:body>${body}</w:body></w:document>`,
+    {
+      name: '/word/document.xml',
+      contentType: 'app/xml',
+    }
+  );
   if (!read.ok) throw new Error(read.reason);
   return layoutSemanticDocument(read.part, 1, {
     measurer: createFixedMeasurer(6, 14),
@@ -119,6 +124,141 @@ describe('host page text styles', () => {
       expect(getComputedStyle(runText(container, 'bold')).fontWeight).toBe('bold');
       expect(getComputedStyle(runText(container, 'caps')).textTransform).toBe('uppercase');
       expect(runText(container, 'spaced').style.letterSpacing).toBe('2px');
+    } finally {
+      container.remove();
+      rule.remove();
+    }
+  });
+
+  test('a host rule that selects painted elements directly does not respace text (#2224)', () => {
+    const body =
+      '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="4000"/></w:tabs></w:pPr>' +
+      '<w:r><w:t xml:space="preserve">plain words </w:t></w:r>' +
+      '<w:r><w:rPr><w:spacing w:val="40"/></w:rPr><w:t>spaced</w:t></w:r>' +
+      '<w:r><w:tab/></w:r><w:r><w:t>9</w:t></w:r></w:p>';
+    const rule = document.createElement('style');
+    rule.textContent =
+      'span, div { letter-spacing: 3px; word-spacing: 9px; text-indent: 40px; text-align: right;' +
+      ' font-stretch: condensed; white-space: normal; padding: 0 4px; border: 2px solid red; }';
+    document.head.append(rule);
+    const container = document.createElement('div');
+    document.body.append(container);
+    try {
+      paintSemanticLayout(container, layoutOf(body), { scale: 1 });
+      // One engine sheet, adopted once however often the document paints.
+      paintSemanticLayout(container, layoutOf(body), { scale: 1 });
+      const engine = document.adoptedStyleSheets.filter((sheet) =>
+        [...sheet.cssRules].some((cssRule) => cssRule.cssText.includes('docx-host-guard'))
+      );
+      expect(engine).toHaveLength(1);
+      // happy-dom resolves `inherit` against the host rule, so check the elements that state
+      // values: the runs, the leader glyphs, and the line.
+      const measured = [
+        ...container.querySelectorAll<HTMLElement>('.layout-run-text'),
+        ...container.querySelectorAll<HTMLElement>('.docx-tab-leader > span'),
+      ];
+      expect(measured.length).toBeGreaterThan(3);
+      for (const element of measured) {
+        const computed = getComputedStyle(element);
+        expect(computed.wordSpacing).toBe('0px');
+        expect(computed.textIndent).toBe('0px');
+        expect(computed.fontStretch).toBe('normal');
+        expect(computed.paddingLeft).toBe('0px');
+        expect(computed.borderLeftStyle).toBe('none');
+        if (element.textContent !== 'spaced' && !element.parentElement?.matches('.docx-tab-leader'))
+          expect(computed.letterSpacing).toBe('0px');
+      }
+      // A value the run sets itself still wins over the engine sheet.
+      expect(getComputedStyle(runText(container, 'spaced')).letterSpacing).toBe('2px');
+      const line = getComputedStyle(container.querySelector<HTMLElement>('.docx-line')!);
+      expect(line.textIndent).toBe('0px');
+      expect(line.textAlign).toBe('start');
+    } finally {
+      container.remove();
+      rule.remove();
+    }
+  });
+
+  test('measured text without model offsets takes the same values as a run', () => {
+    // A positional tab paints a tab glyph over a zero-width range, so it has no `data-start`.
+    const body =
+      '<w:p><w:r><w:t>Left</w:t></w:r><w:r><w:ptab w:relativeTo="margin" w:alignment="right"' +
+      ' w:leader="none"/></w:r><w:r><w:t>Right</w:t></w:r></w:p>';
+    const rule = document.createElement('style');
+    rule.textContent = 'span { padding: 0 5px; margin: 0 4px; letter-spacing: 3px; }';
+    document.head.append(rule);
+    const container = document.createElement('div');
+    document.body.append(container);
+    try {
+      paintSemanticLayout(container, layoutOf(body), { scale: 1 });
+      const unaddressed = [
+        ...container.querySelectorAll<HTMLElement>('.docx-line > span:not([data-start])'),
+      ].filter((element) => element.dataset.docxMarker === undefined);
+      expect(unaddressed.length).toBeGreaterThan(0);
+      for (const element of unaddressed) {
+        const computed = getComputedStyle(element);
+        expect(computed.paddingLeft).toBe('0px');
+        expect(computed.marginRight).toBe('0px');
+        expect(computed.letterSpacing).toBe('0px');
+      }
+    } finally {
+      container.remove();
+      rule.remove();
+    }
+  });
+
+  test('a host that replaces the adopted sheets gets the engine sheet back on the next paint', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const engineSheets = () =>
+      document.adoptedStyleSheets.filter((sheet) =>
+        [...sheet.cssRules].some((cssRule) => cssRule.cssText.includes('docx-host-guard'))
+      );
+    try {
+      paintSemanticLayout(container, layoutOf(FORMATTED), { scale: 1 });
+      expect(engineSheets()).toHaveLength(1);
+      document.adoptedStyleSheets = [];
+      paintSemanticLayout(container, layoutOf(FORMATTED), { scale: 1 });
+      expect(engineSheets()).toHaveLength(1);
+    } finally {
+      container.remove();
+    }
+  });
+
+  test('a page painted inside a shadow root gets the engine sheet there too', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const shadow = host.attachShadow({ mode: 'open' });
+    const container = document.createElement('div');
+    shadow.append(container);
+    try {
+      paintSemanticLayout(container, layoutOf(FORMATTED), { scale: 1 });
+      const engine = shadow.adoptedStyleSheets.filter((sheet) =>
+        [...sheet.cssRules].some((cssRule) => cssRule.cssText.includes('docx-host-guard'))
+      );
+      expect(engine).toHaveLength(1);
+    } finally {
+      host.remove();
+    }
+  });
+
+  test('a run without a font family states the face layout measured it in', () => {
+    const read = readOoxmlPart(
+      `<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:t>bare</w:t></w:r></w:p></w:body></w:document>`,
+      { name: '/word/document.xml', contentType: 'app/xml' }
+    );
+    if (!read.ok) throw new Error(read.reason);
+    const layout = layoutSemanticDocument(read.part, 1, { measurer: createFixedMeasurer(6, 14) });
+    const rule = document.createElement('style');
+    rule.textContent = 'span { font-family: "Host Face"; }';
+    document.head.append(rule);
+    const container = document.createElement('div');
+    document.body.append(container);
+    try {
+      paintSemanticLayout(container, layout, { scale: 1 });
+      expect(getComputedStyle(runText(container, 'bare')).fontFamily).toBe(
+        DEFAULT_CANVAS_FONT_STACK
+      );
     } finally {
       container.remove();
       rule.remove();
