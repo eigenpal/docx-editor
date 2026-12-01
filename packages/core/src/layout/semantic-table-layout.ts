@@ -250,10 +250,7 @@ export interface TableFlowDeps {
   readonly pageContext?: FieldPageContext;
   /** Derived footnote/endnote marks for noteReference / noteRef projection. */
   readonly noteMarks?: import('./note-projection.ts').NoteMarkContext;
-  /**
-   * Precomputed body-story list items (including cell paragraphs). Absent for header/footer
-   * stories that do not share the body counter stream.
-   */
+  /** Body list items (cells too); absent for stories off the body counter stream. */
   readonly listItems?: ReadonlyMap<string, ResolvedListItem>;
   /** Text-box story layout and its host break-key invalidation, structurally inseparable. */
   readonly hostedStory?: HostedStoryFlowDeps;
@@ -270,6 +267,8 @@ export interface TableFlowDeps {
   readonly tableNestingOffset?: 1;
   /** The story is a text box's content. */
   readonly textBoxStory?: true;
+  /** The story is a footnote or endnote. Its exact rows keep their rules inside them. */
+  readonly noteStory?: true;
   /** The cell content belongs to a fixed-layout table (`nestedAutofitStructure`). */
   readonly parentTableFixed?: true | undefined;
   /**
@@ -1397,7 +1396,7 @@ export function layoutRowFragmentBounded(
       : undefined;
   const atLeastHeightPt = heightRule.rule === 'atLeast' ? heightRule.valuePt : undefined;
   const terminalBorderPt =
-    !isHeaderRepeat && !isContinuation && depth === 0 && cellSpacingPt === 0
+    !isHeaderRepeat && !isContinuation && cellSpacingPt === 0
       ? exactTerminalBorderPt(row, deps)
       : 0;
   // The same spacing opens a gap above each row's cells, so content starts that much lower.

@@ -14,6 +14,8 @@ export function hasTableMerge(structure: SemanticTableStructure): boolean {
   mergePresence.set(structure, present);
   return present;
 }
+// Break types (ST_BrType) that leave a cell row text-only; see `canProbeBorderRows`.
+const INERT_CELL_BREAKS = new Set(['textWrapping', 'page', 'column']);
 const CONTENT_ELEMENTS = new Set([
   'p',
   'r',
@@ -60,10 +62,14 @@ export function canProbeBorderRows(rows: readonly SemanticTableRow[], columns: n
           if (node.kind === 'textValue') continue;
           if (node.namespaceUri !== W || (!properties && !CONTENT_ELEMENTS.has(node.localName)))
             return false;
+          // A page or column break (`w:br`, CT_Br, ST_BrType, ECMA-376 Part 1, 17.3.3.1 and
+          // 17.18.4) inside a cell breaks nothing and takes no room
+          // (`table-cell-column-breaks.ts`), so it leaves a row text-only.
           if (
             node.localName === 'br' &&
             node.attributes.some(
-              (attribute) => attribute.localName === 'type' && attribute.value !== 'textWrapping'
+              (attribute) =>
+                attribute.localName === 'type' && !INERT_CELL_BREAKS.has(attribute.value)
             )
           )
             return false;
