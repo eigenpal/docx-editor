@@ -180,11 +180,21 @@ describe('a typed character on the pages with a drawing selected', () => {
       const { editor, surface } = opened;
       const picture = selectFirstDrawing(editor);
       const before = surface.state().selection;
-      for (const key of ['x', 'Enter']) {
-        const event = keydown({ key });
+      for (const init of [
+        { key: 'x' },
+        { key: 'Enter' },
+        { key: 'Enter', shiftKey: true },
+        { key: 'Enter', ctrlKey: true },
+      ]) {
+        const event = keydown(init);
         pages(opened).dispatchEvent(event);
         expect(event.defaultPrevented).toBe(true);
       }
+      // Shift+Tab moves the keyboard back, as the browser does, and the text keymap does not
+      // outdent the paragraph.
+      const back = keydown({ key: 'Tab', shiftKey: true });
+      pages(opened).dispatchEvent(back);
+      expect(back.defaultPrevented).toBe(false);
       expect(bodyText(editor)[0]).toBe(`Alpha head${OBJ}Alpha tail.`);
       expect(surface.state().selection).toEqual(before);
       expect(surface.drawingSelectionIntent().kind).toBe('pointer');

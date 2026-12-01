@@ -55,6 +55,9 @@ const COMPOSITION_INPUT_TYPES: ReadonlySet<string> = new Set([
   'deleteByComposition',
 ]);
 
+/** The input types that break a line or a paragraph, as Enter does. */
+const BREAK_INPUT_TYPES: ReadonlySet<string> = new Set(['insertParagraph', 'insertLineBreak']);
+
 /** The input types that type text without a key the keydown lane saw first. */
 const TYPING_INPUT_TYPES: ReadonlySet<string> = new Set(['insertText', 'insertReplacementText']);
 
@@ -359,25 +362,39 @@ export function createDrawingGestures(deps: {
         event.stopImmediatePropagation();
         return;
       }
-      // Text typed on a selected shape that holds text goes after that text; the keymap or
-      // the input method types it there. On any other selected drawing, such as a picture, a
-      // typed character and Enter do nothing, and the drawing stays selected. A composition
-      // cannot be cancelled at its key, so the pages drop its text when it ends
-      // (`selectedDrawingKeepsText`). A document open for viewing keeps its keys, such as
-      // Space, which scrolls.
       // The input events of a composition on a selected drawing: it stays selected.
       if (isInputEvent(event) && COMPOSITION_INPUT_TYPES.has(event.inputType)) {
         if (deps.intent().kind === 'pointer' && selectedDrawingKeepsText(deps.surface)) return;
       }
-      const typing = isKeyboardEvent(event)
-        ? plainEnter
-          ? 'character'
-          : drawingTypingKey(event)
-        : isInputEvent(event) && TYPING_INPUT_TYPES.has(event.inputType)
-          ? 'character'
-          : null;
+      // Shift+Tab on a selected drawing moves the keyboard back, as the browser does; the text
+      // keymap does not outdent the paragraph the drawing is in.
+      if (
+        isKeyboardEvent(event) &&
+        event.key === 'Tab' &&
+        deps.intent().kind === 'pointer' &&
+        selectedDrawingKeepsText(deps.surface)
+      ) {
+        event.stopImmediatePropagation();
+        return;
+      }
+      // Text typed on a selected shape that holds text goes after that text; the keymap or
+      // the input method types it there. On any other selected drawing, such as a picture, a
+      // typed character and Enter, with any modifier, do nothing, and the drawing stays
+      // selected. A composition cannot be cancelled at its key, so the pages drop its text
+      // when it ends (`selectedDrawingKeepsText`). A document open for viewing keeps its keys,
+      // such as Space, which scrolls.
+      const enterKey =
+        (isKeyboardEvent(event) && event.key === 'Enter') ||
+        (isInputEvent(event) && BREAK_INPUT_TYPES.has(event.inputType));
+      const typing = enterKey
+        ? 'character'
+        : isKeyboardEvent(event)
+          ? drawingTypingKey(event)
+          : isInputEvent(event) && TYPING_INPUT_TYPES.has(event.inputType)
+            ? 'character'
+            : null;
       if (typing && !editing && deps.intent().kind === 'pointer') {
-        if (!plainEnter && drawingForTyping()) return;
+        if (!enterKey && drawingForTyping()) return;
         if (deps.surface.editingMode() !== 'view' && resolveSelectedDrawingRecord(deps.surface)) {
           if (typing === 'character') {
             event.preventDefault();

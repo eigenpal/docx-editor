@@ -48,6 +48,7 @@ import { findDrawingOverlayFrameInLayout } from '../layout/semantic-hit-test.ts'
 import { editedTextboxOverlayFrame, textboxTextEditable } from './textbox-overlay-frame.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
+import { isParagraph, segmentsOf } from '../store/store/tree-op-segments.ts';
 import type {
   DrawingPositionInput,
   DrawingTransform,
@@ -509,11 +510,46 @@ export const PICTURE_SELECTED_INSERT_REASON =
  * is selected (`PICTURE_SELECTED_INSERT_REASON`).
  */
 export function refusesPictureBesideDrawing(surface: PaginatedSurface): boolean {
-  return (
-    surface.editingMode() === 'suggest' &&
-    drawingPastePoint(surface) !== null &&
-    drawingReplacedByInsert(surface) === null
-  );
+  if (surface.editingMode() !== 'suggest' || drawingPastePoint(surface) === null) return false;
+  const replaced = drawingReplacedByInsert(surface);
+  return replaced === null || drawingFollows(surface, replaced);
+}
+
+/**
+ * Whether another drawing starts right after the drawing a picture replaces. A proposed
+ * picture goes in after the struck one (`w:del`, CT_RunTrackChange, ECMA-376 Part 1
+ * §17.13.5.14), and a proposed insertion cannot start at a drawing.
+ */
+function drawingFollows(
+  surface: PaginatedSurface,
+  replaced: {
+    readonly drawingNodeId: string;
+    readonly paragraphId: string;
+    readonly offset: number;
+  }
+): boolean {
+  const part = partOfNodeId(surface.session, replaced.drawingNodeId) ?? surface.session.part();
+  const paragraph = findNode(part, replaced.paragraphId);
+  if (!paragraph || !isParagraph(paragraph)) return false;
+  const next = segmentsOf(paragraph).find((segment) => segment.start === replaced.offset + 1);
+  return next?.node.kind === 'drawing';
+}
+
+/** The selected inline drawing that `command` replaces at its position, or null. */
+function drawingReplacedByImage(
+  surface: PaginatedSurface,
+  command: Extract<EditorCommand, { type: 'insertImage' }>
+): ReturnType<typeof drawingReplacedByInsert> {
+  const anchor = command.at ?? drawingPastePoint(surface) ?? surface.state().selection.anchor;
+  // A point from a drop or a host names a place, not the selection: it replaces only a
+  // drawing the reader selected. The image-file paste lane's point names the selection.
+  const pointed = command.at !== undefined && !isSelectedDrawingPoint(command.at);
+  const replaced = drawingReplacedByInsert(surface, pointed);
+  return replaced !== null &&
+    replaced.paragraphId === anchor.paragraphId &&
+    replaced.offset === anchor.offset
+    ? replaced
+    : null;
 }
 
 export function gateImageCommand(
@@ -532,7 +568,10 @@ export function gateImageCommand(
       const stale = pointTargetRefusal(surface, command.at);
       if (stale) return stale;
     }
-    if (!command.at && refusesPictureBesideDrawing(surface)) {
+    const replaced = drawingReplacedByImage(surface, command);
+    const besideDrawing = !command.at && refusesPictureBesideDrawing(surface);
+    const tracked = surface.editingMode() === 'suggest';
+    if (besideDrawing || (tracked && replaced && drawingFollows(surface, replaced))) {
       return { ok: false, code: 'invalidArgs', reason: PICTURE_SELECTED_INSERT_REASON };
     }
     // A picture at the selection or the drop point would land inside generated TOC text.
@@ -921,14 +960,8 @@ async function runImageCommand(
     // caret is on the drawing.
     const anchor = command.at ?? drawingPastePoint(surface) ?? surface.state().selection.anchor;
     // A picture at a selected inline drawing replaces it, as inserted text replaces a selection.
-    // A point from a drop or a host names a place, not the selection: it replaces only a
-    // drawing the reader selected. The image-file paste lane's point names the selection.
-    const pointed = command.at !== undefined && !isSelectedDrawingPoint(command.at);
-    const replaced = drawingReplacedByInsert(surface, pointed);
-    const replaces =
-      replaced !== null &&
-      replaced.paragraphId === anchor.paragraphId &&
-      replaced.offset === anchor.offset;
+    const replaced = drawingReplacedByImage(surface, command);
+    const replaces = replaced !== null;
     const current = () =>
       command.at
         ? editor.surface === surface &&
