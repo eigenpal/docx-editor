@@ -2016,6 +2016,7 @@ function* layoutBlocksPass(
           frames: anchorFrames(),
           verticalFrames: tableVerticalFrames(cursorY),
           bottom: contentHeight(),
+          sharesAnchor: tableFloat.sharesAnchor(positionedTables, entry.table.id),
         })
       ) {
         positionedFlow.add(pendingFloatIds, entry.table.id);
