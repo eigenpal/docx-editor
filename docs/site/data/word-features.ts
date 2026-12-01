@@ -136,7 +136,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Type with your operating system input method, including in empty paragraphs and beside inline pictures. Committed text supports undo, collaboration, and saving. Candidate-window placement depends on the browser and operating system.',
+      'Type with your operating system input method, including in empty paragraphs, beside inline pictures, and in right-to-left text. Committed text supports undo, collaboration, and saving. Candidate-window placement depends on the browser and operating system.',
   },
   {
     id: 'text.format-painter',

@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "On a line with right-to-left text, composed text could overflow its run box and draw over neighboring text or a picture while composing.",
+  "after": "The composition preview keeps each run box and moves the painted neighbors around the composed text on right-to-left and mixed-direction lines.",
+  "reason": "The change affects only the local composition preview paint. The committed text uses the existing text operations, so released participants read the shared data and updates with the same meaning.",
+  "tests": [
+    "packages/core/src/editor/__tests__/composition-preview-bidi.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-rtl-composition.test.ts"
+  ],
+  "changeset": "ime-right-to-left-preview",
+  "migration": null
+}
