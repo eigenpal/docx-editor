@@ -18,6 +18,7 @@ export function pointerStoryTransitions(host: {
 }): Pick<
   PointerHost,
   | 'activeNote'
+  | 'viewing'
   | 'enterHeaderFooter'
   | 'enterNote'
   | 'exitNote'
@@ -25,6 +26,7 @@ export function pointerStoryTransitions(host: {
   | 'enterEmptyHeaderFooter'
 > {
   return {
+    viewing: () => host.viewing(),
     activeNote: () => {
       const scope = host.notes()?.activeNoteScope();
       return scope

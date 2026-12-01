@@ -269,6 +269,7 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
       colorMode = 'light',
       author,
       locale,
+      measurementUnit,
       // The packaged editor opens ready to type, even when the file's `w:trackRevisions`
       // asks for suggesting — the sugar's opinionated default. `DocxEditor.Root` stays
       // neutral and follows the document's request when given no mode.
@@ -469,6 +470,7 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
         {...(imageDecodePort ? { imageDecodePort } : {})}
         {...(author !== undefined ? { author } : {})}
         {...(locale !== undefined ? { locale } : {})}
+        {...(measurementUnit !== undefined ? { measurementUnit } : {})}
         translate={translate}
         // Resolved once, here: Root takes the answer, so the OS setting has one subscriber.
         // Only with chrome: `chrome={false}` has never themed its bare viewport.

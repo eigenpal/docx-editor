@@ -4,8 +4,10 @@
 
 import { defineConfig, devices } from '@playwright/test';
 
-const REACT_PORT = 5273;
-const VUE_PORT = 5274;
+// The demo ports. Override them to run beside a dev server that holds the defaults. Specs that
+// read `metadata` follow the override.
+const REACT_PORT = Number.parseInt(process.env.EDITOR_SMOKE_REACT_PORT ?? '5273', 10);
+const VUE_PORT = Number.parseInt(process.env.EDITOR_SMOKE_VUE_PORT ?? '5274', 10);
 
 export default defineConfig({
   testDir: '.',

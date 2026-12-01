@@ -77,6 +77,7 @@ Templates unwrap only top-level refs:
 | `useEditorCaret()` | `ShallowRef<{ blockId, offset } \| null>` | Caret position. Also carries `paragraphId` for `at` parameters. |
 | `useEditorHostDocument()` | `Readonly<ShallowRef<Document \| null>>` | Document that holds the pages, also in a pop-out window. `null` on the server. |
 | `useEditorColorMode()` | `{ colorMode: ComputedRef }` | `'light'` or `'dark'`. `'light'` outside a root. |
+| `useMeasurementUnit()` | `{ unit, locale }` (`ComputedRef`s) | `'inch'` or `'cm'`, the unit of lengths in the chrome, and the language tag for `formatMeasurement`. `'inch'` outside a root. |
 
 `selectionChange` also fires when other state moves without a document change, such as the page count. Compare `snapshot.selection` with the previous value before you react.
 
@@ -224,7 +225,7 @@ For font origins, see [Fonts](/docs/2.x/guides/fonts). For refused opens, see [O
 | `useContentControlInstance()` | Same, outside the owning part |
 | `useContentControlWidget()` | Value popup draft, calendar, and actions. `selectDay(iso)` and `selectToday()` apply the date at once. `listId` and `listNavigation` are plain values, not refs. See [Compose the value popup](/docs/2.x/guides/customize-dialogs#compose-the-value-popup). |
 | `useHeaderFooterState()` | `ShallowRef` with the active header or footer scope, or `null` |
-| `useNoteScopeState()` | Active footnote or endnote scope |
+| `useNoteScopeState()` | `ShallowRef` with the active footnote or endnote scope and its `displayMark`, or `null` |
 | `useNotePropertiesState()` | `ShallowRef` with note numbering properties, or `null` |
 | `useContextMenuTarget()` | `HTMLElement \| null` that received the last context-menu action |
 | `useContextMenuAnchor()` | `ComputedRef` with `{ x, y, trigger }` where the open context menu is anchored, or `null`; `trigger` is `'pointer'` or `'keyboard'` |

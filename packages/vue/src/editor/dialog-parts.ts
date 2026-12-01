@@ -242,6 +242,11 @@ export const NativeDialog = defineComponent({
     onKeydown: Function as PropType<(event: KeyboardEvent) => void>,
     dismissOutside: { type: Boolean, default: true },
     restoreFocus: { type: Boolean, default: true },
+    /**
+     * `value` is true when the dialog closes after OK. Focus then goes to the document, so
+     * typing and undo work at once, instead of to the control that opened the dialog.
+     */
+    returnToDocument: Object as PropType<{ value: boolean }>,
     sessionSignal: Object as PropType<AbortSignal>,
     /** The id of the element that describes the dialog, such as an alert's message. */
     describedBy: String,
@@ -255,6 +260,7 @@ export const NativeDialog = defineComponent({
     const panel = ref<HTMLDialogElement>();
     const defaultScope = ref(false);
     const chromeDark = useChromeDark();
+    const editor = useDocxEditor();
     let opener: HTMLElement | null = null;
     watch(
       [panel, () => p.sessionSignal],
@@ -287,7 +293,14 @@ export const NativeDialog = defineComponent({
     onBeforeUnmount(() => {
       if (p.panelRef) p.panelRef.value = null;
       if (panel.value?.open) panel.value.close?.();
-      if (p.restoreFocus && opener?.isConnected) opener.focus({ preventScroll: true });
+      // After OK the user goes back to the document. `editor.focus()` restores the caret the
+      // editor kept and does not scroll. Cancel and Escape go back to the opener.
+      if (p.returnToDocument?.value && editor.value?.focus().ok) return;
+      if (!p.restoreFocus || !opener?.isConnected) return;
+      // An opener in the pages is the document, opened from chrome that kept its focus:
+      // `editor.focus()` also puts the caret back, which a plain focus does not.
+      if (opener.closest('.docx-pages') && editor.value?.focus().ok) return;
+      opener.focus({ preventScroll: true });
     });
     return () =>
       h(

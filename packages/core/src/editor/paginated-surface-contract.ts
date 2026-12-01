@@ -926,6 +926,8 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
   notePropertiesState(): import('./surface-note-state.ts').NotePropertiesStateSnapshot | null;
   /** Plain-text preview for hover chrome — never returns markup. */
   notePreviewText(scopeId: string): string | null;
+  /** The mark the pages show for a note; null for a custom mark or a note not laid out yet. */
+  noteDisplayMark(scopeId: string): string | null;
   /** Commit one table-command plan as a single store transaction. */
   applyTableCommandPlan(
     plan: import('./table-command-plan.ts').TableCommandPlan

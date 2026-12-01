@@ -32,7 +32,7 @@ import { drawingModule } from '@docx-editor.dev/pro/drawing';
 import { CustomNodeContextMenu, DocxEditorReview } from '@docx-editor.dev/pro/react';
 import { useWebrtcCollaboration } from '@docx-editor.dev/pro/react/webrtc';
 import { blankDocumentBytes } from '@docx-editor.dev/core/editor';
-import { demoCatalog, demoDirection, demoLanguage } from '../../shared/demo-language';
+import { demoCatalog, demoDirection, demoLanguage, demoLocale } from '../../shared/demo-language';
 import { packagedFonts } from '@docx-editor.dev/fonts';
 import { googleFonts } from '@docx-editor.dev/fonts/google';
 import { BrandLogo } from '../../shared/BrandLogo';
@@ -674,6 +674,8 @@ function RulerRow() {
 // Under `LocaleProvider` the library parts mirror on their own for a right-to-left catalog;
 // the demo's own header is not a library part, so the wrapper takes the catalog direction.
 const DEMO_CATALOG = demoCatalog(demoLanguage());
+// Regional settings (dates, measurement unit) follow the interface language.
+const DEMO_LOCALE = demoLocale();
 
 export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
   const showAdapterSwitcher =
@@ -782,6 +784,7 @@ export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
             // The demo always opens ready to type: without an explicit mode, a document
             // carrying `w:trackRevisions` opens in suggesting (the Root follows the file).
             mode="edit"
+            {...(DEMO_LOCALE ? { locale: DEMO_LOCALE } : {})}
             zoomMode={DEMO_ZOOM_MODE}
             modules={collaboration.modules}
             {...(fonts ? { fonts } : {})}

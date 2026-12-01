@@ -16,6 +16,7 @@ import { behindDrawingAt, repeatedPressOnObject, surfacePointAt } from './surfac
 // sits on screen, which is the one fact the records cannot carry; every position, band and
 // clamp comes from `semantic-hit-test.ts`.
 
+import { bindNoteClicks } from './surface-pointer-note-clicks.ts';
 import { cellSelectionBetween, type CellSelection } from '../layout/semantic-cell-selection.ts';
 import { pressTakenByTextbox } from './surface-drawing-gestures.ts';
 import { MULTI_CLICK_MS, MULTI_CLICK_SLOP_PX } from './surface-multi-click.ts';
@@ -63,7 +64,7 @@ import {
 } from './surface-scope.ts';
 import { autoScrollDelta } from './surface-drag-autoscroll.ts';
 import { hitNoteStoryAtSheetPoint, sameNoteStory } from './surface-note-story.ts';
-import { isApplePlatform } from '@docx-editor.dev/i18n';
+import { isContextClick } from './pointer-context-click.ts';
 
 /** Active header/footer scope as seen by the pointer layer. */
 export interface ActiveHeaderFooterPointerState {
@@ -113,6 +114,8 @@ export interface PointerHost {
   activeHeaderFooter?(): ActiveHeaderFooterPointerState | null;
   /** When a footnote/endnote scope is open, the note the pointer should resolve against. */
   activeNote?(): { readonly scopeId: string; readonly pageIndex: number | null } | null;
+  /** Viewing mode: a double press on a note number selects text and opens no note. */
+  viewing?(): boolean;
   /** Double-click enter on painted furniture. */
   enterHeaderFooter?(info: EnterHeaderFooterPointerRequest): void;
   /**
@@ -167,8 +170,9 @@ export interface PointerHost {
 
 export interface PointerControllerOptions {
   /**
-   * `'engine'` resolves points from the layout records; `'native'` binds nothing and leaves
-   * the browser's own caret placement in charge.
+   * `'engine'` resolves points from the layout records; `'native'` leaves the browser's own
+   * caret placement in charge and binds only the click listeners that open a note from its
+   * number (a tap, a click from assistive technology, and `dblclick`).
    *
    * A switch on the primary input path, so a host that hits trouble in a browser this could
    * not be tested in has somewhere to go that is not "downgrade the package".
@@ -581,10 +585,6 @@ export function createPointerController(
     '[data-docx-hf], [data-docx-cc-widget], [data-docx-note-ref], [data-drawing-paragraph-id], ' +
     '.docx-image-selection-overlay, .docx-drawing-textbox, input, textarea, select';
 
-  /** On Apple platforms Control with the primary button opens the context menu, as a right-click. */
-  const isContextClick = (event: PointerEvent): boolean =>
-    event.button === 0 && event.ctrlKey && !event.metaKey && isApplePlatform();
-
   /**
    * A secondary press in body text outside the selection moves the caret to the press, so the
    * context menu acts on the text under the pointer and not on a selection the user cannot
@@ -628,7 +628,8 @@ export function createPointerController(
     host.setSelection({ anchor: hit.position, head: hit.position }, hit.caret);
   }
 
-  const onPointerDown = (event: PointerEvent): void => {
+  // `drag`: the replay of a held press on the open note's reference that moved past the slop.
+  const onPointerDown = (event: PointerEvent, drag = false): void => {
     // Other non-primary buttons keep their native behaviour. A right-click, or a Control-click
     // on Apple platforms, places the caret only when it lands outside the selection; see
     // `placeCaretForSecondaryPress`. A Control-click is a primary press to the browser, whose
@@ -710,24 +711,16 @@ export function createPointerController(
         : (event.target as Element | null)?.closest('[data-docx-hf]');
     const onFurniture = Boolean(furnitureDom || storyHit);
     const target = event.target as Element | null;
-    const noteRefEl = target?.closest<HTMLElement>('[data-docx-note-ref]');
-    const noteMarkBackEl = target?.closest<HTMLElement>('[data-docx-note-mark-back]');
-    let pressClickCount: number | null = null;
+    let pressClickCount: number | null = drag ? 1 : null;
     const clicks = (): number => (pressClickCount ??= countClick(event));
 
-    // Body citation → note; note mark → body (DOM attrs from paint, not React-only).
-    if (noteRefEl?.dataset.docxNoteScope) {
-      event.preventDefault();
-      host.focus();
-      host.enterNote?.(noteRefEl.dataset.docxNoteScope);
-      return;
-    }
-    if (noteMarkBackEl) {
-      event.preventDefault();
-      host.focus();
-      host.exitNote?.(true);
-      return;
-    }
+    // A double click on a note number navigates; one press places the caret beside it.
+    const startDrag = (move: PointerEvent): void => {
+      onPointerDown(event, true);
+      onPointerMove(move);
+    };
+    const activeNoteId = activeNote?.scopeId ?? null;
+    if (!drag && noteLane.press(event, { clicks, activeNote: activeNoteId, startDrag })) return;
 
     // Clicking a painted note body enters its editing scope (not HF furniture).
     if (noteHit && !onFurniture) {
@@ -1067,6 +1060,8 @@ export function createPointerController(
     layerRect = null;
   };
 
+  // Note numbers: double presses, taps, clicks from assistive technology, and slow double clicks.
+  const noteLane = bindNoteClicks(pagesLayer, host);
   if (options.mode !== 'native') pagesLayer.addEventListener('pointerdown', onPointerDown);
   // Anything that can move the layer under a live pointer invalidates the cached origin: the
   // scroller this surface sits in, an ancestor or the window can scroll, and a resize
@@ -1085,6 +1080,7 @@ export function createPointerController(
     destroy() {
       endGesture();
       pagesLayer.removeEventListener('pointerdown', onPointerDown);
+      noteLane.destroy();
       for (const remove of unlisten) remove();
     },
   };

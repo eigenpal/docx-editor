@@ -7,6 +7,7 @@ import type {
   FontShapingOptions,
   ImageDecodePort,
   LockedControlNavigation,
+  MeasurementUnit,
 } from '@docx-editor.dev/core/editor';
 import type { DocxEditorPopups } from './editor/popup-config';
 import type { DocxEditorChildren } from './docx-editor-children';
@@ -356,6 +357,14 @@ export interface DocxEditorProps {
    * UI translations are supplied separately through i18n.
    */
   locale?: string;
+  /**
+   * The unit the chrome shows lengths in: the Paragraph, Page Setup, and header and footer
+   * distance fields, and the rulers. Omitted, it follows `locale`, else the `_lang` of `i18n`:
+   * inches for `en-US`, a bare `en`, or neither, and centimeters for most others (see
+   * `defaultMeasurementUnit`), so `i18n={de}` alone shows centimeters. Display only: the
+   * document and dialog field values stay in twips. Changes apply without a remount.
+   */
+  measurementUnit?: MeasurementUnit;
   author?: string;
   /**
    * Capability modules to register (`@docx-editor.dev/pro`'s review module, custom nodes).

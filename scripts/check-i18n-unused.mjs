@@ -31,6 +31,23 @@ const SOURCE_ROOTS = ['packages', 'scripts'];
  * excluded here: when they ship, drop this and the keys they need come back with them.
  */
 const UNSHIPPED = /^(packages|examples)\/(vue|nuxt)\//;
+/**
+ * Deprecated keys that the library no longer renders. They stay in every catalog for one
+ * minor release, so a host catalog or a typed `t()` call that names them still compiles.
+ * Delete each entry, and the key in every locale, in the next major release.
+ */
+const DEPRECATED_KEYS = new Set([
+  // Replaced by `dialogs.pageSetup.pageSizeNames.*` and `dialogs.pageSetup.pageSizeOption`.
+  'dialogs.pageSetup.pageSizes.letter',
+  'dialogs.pageSetup.pageSizes.a4',
+  'dialogs.pageSetup.pageSizes.legal',
+  'dialogs.pageSetup.pageSizes.a3',
+  'dialogs.pageSetup.pageSizes.a5',
+  'dialogs.pageSetup.pageSizes.b5',
+  'dialogs.pageSetup.pageSizes.executive',
+  // Replaced by `units.inch`.
+  'dialogs.paragraph.unitInches',
+]);
 const SOURCE_FILE = /\.(ts|tsx|js|jsx|mjs|cjs|vue|astro|svelte|json|html|css)$/;
 const TEST_FILE = /(^|\/)(test|tests|__tests__)\/|\.(test|spec)\./;
 /** The locale JSONs are the catalogue, not a reference to it. */
@@ -100,7 +117,18 @@ function sourceFiles() {
 }
 
 const catalogue = JSON.parse(readFileSync(CATALOGUE, 'utf8'));
-const keys = leafKeys(catalogue, '', []).filter((key) => key !== '_lang');
+const missingDeprecated = [...DEPRECATED_KEYS].filter(
+  (key) => !leafKeys(catalogue, '', []).includes(key)
+);
+if (missingDeprecated.length > 0) {
+  console.error('✖ i18n: deprecated keys are listed but missing from en.json:');
+  for (const key of missingDeprecated) console.error(`    - ${key}`);
+  console.error('\nRemove them from DEPRECATED_KEYS in scripts/check-i18n-unused.mjs.');
+  process.exit(1);
+}
+const keys = leafKeys(catalogue, '', []).filter(
+  (key) => key !== '_lang' && !DEPRECATED_KEYS.has(key)
+);
 const blob = sourceFiles()
   .map((file) => readFileSync(file, 'utf8').replace(COMMENT, ''))
   .join('\n');

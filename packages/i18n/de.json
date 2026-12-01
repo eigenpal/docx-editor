@@ -279,6 +279,16 @@
         "b5": "B5 (6,93\" × 9,84\")",
         "executive": "Executive (7,25\" × 10,5\")"
       },
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "Übernehmen für",
       "applyToDocument": "Gesamtes Dokument",
       "applyToSection": "Aktuellen Abschnitt"
@@ -388,7 +398,9 @@
       "tabRemove": "Löschen",
       "tabStops": "Tabstopps",
       "tabPositionLabel": "{position} Zoll",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Tabstopp bei {position} Zoll löschen",
+      "tabRemoveAtCm": "Tabstopp bei {position} cm löschen",
       "refused": "Diese Werte können hier nicht angewendet werden.",
       "tabMixed": "Die ausgewählten Absätze haben unterschiedliche Tabstopps.",
       "mixed": "Gemischt",
@@ -425,6 +437,10 @@
       "oneCell": "Teilen Sie in mindestens zwei Zellen",
       "submit": "Teilen"
     }
+  },
+  "units": {
+    "inch": "Zoll",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Unbekannt",
@@ -669,7 +685,8 @@
     "rightIndent": "Rechter Einzug",
     "topMargin": "Oberer Seitenrand",
     "bottomMargin": "Unterer Seitenrand",
-    "hangingIndent": "Hängender Einzug"
+    "hangingIndent": "Hängender Einzug",
+    "tabStop": "Tabstopp: {alignment}, {position}"
   },
   "loading": {
     "label": "Wird geladen"
@@ -896,6 +913,7 @@
     "scopeDocument": "Ganzes Dokument",
     "scopeSection": "Dieser Abschnitt",
     "previewFallback": "Fußnote",
+    "openHint": "Zum Öffnen doppelklicken",
     "chromeAriaLabel": "Fußnotenbearbeitung",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "Fußnote",

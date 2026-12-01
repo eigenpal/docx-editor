@@ -25,14 +25,14 @@ import { useTranslation } from '../i18n';
 import { useParagraphFormat, type ParagraphTabStop } from './useParagraphFormat';
 import {
   alignmentAfterDirectionChange,
+  specialByAfterKindChange,
   changedFields,
-  formatInches,
-  inchesToTwips,
+  clampLineSpacingValue,
+  lineSpacingLimits,
   mixedFieldsOf,
   NO_MIXED_FIELDS,
   seedFields,
   TAB_ALIGNMENT_LABELS,
-  twipsToInches,
   withTabStop,
   type ParagraphDialogFields,
   type ParagraphDialogMixed,
@@ -41,7 +41,14 @@ import {
   type TabAlignment,
   type TabLeaderName,
 } from './paragraph-dialog-fields';
-import { isHTMLElementNode } from '@docx-editor.dev/core/editor';
+import {
+  formatMeasurement,
+  isHTMLElementNode,
+  MEASUREMENT_UNIT_LABELS,
+} from '@docx-editor.dev/core/editor';
+import { useMeasurementUnit } from './measurement-unit-context';
+import { MeasurementInput } from './MeasurementInput';
+import { DialogNumberInput } from './dialog-number-input';
 
 /** Props for `DocxEditor.ParagraphDialog`. @public */
 export interface DocxEditorParagraphDialogProps extends DialogCustomizationProps {
@@ -72,6 +79,9 @@ function ParagraphDialogRoot({
   const { t } = useTranslation();
   const validDocument = useDialogDocument(open, onClose);
   const { format, isEnabled, apply } = useParagraphFormat();
+  // Display only: every length below stays in twips, and only the fields convert.
+  const { unit, locale } = useMeasurementUnit();
+  const unitLabel = t(MEASUREMENT_UNIT_LABELS[unit]);
 
   const [alignment, setAlignment] = useState<'left' | 'center' | 'right' | 'justify'>('left');
   const [direction, setDirection] = useState<'ltr' | 'rtl'>('ltr');
@@ -90,7 +100,8 @@ function ParagraphDialogRoot({
   const [pageBreakBefore, setPageBreakBefore] = useState(false);
   const [tabStops, setTabStops] = useState<readonly ParagraphTabStop[]>([]);
   const [clearedAllTabStops, setClearedAll] = useState(false);
-  const [newTabPosition, setNewTabPosition] = useState(0);
+  // `null` while the user has cleared the field: Set and Enter then add no stop.
+  const [newTabPosition, setNewTabPosition] = useState<number | null>(0);
   const [newTabAlignment, setNewTabAlignment] = useState<TabAlignment>('left');
   const [newTabLeader, setNewTabLeader] = useState<TabLeaderName>('none');
   const [mixed, setMixed] = useState<ParagraphDialogMixed>(NO_MIXED_FIELDS);
@@ -110,6 +121,16 @@ function ParagraphDialogRoot({
   const [refused, setRefused] = useState(false);
   const panelRef = useRef<HTMLDialogElement | null>(null);
 
+  // Where focus goes on close. OK returns it to the document, so typing and undo work at
+  // once: `editor.focus()` restores the caret the editor kept, offset-exact, and does not
+  // scroll. Cancel and Escape return it to the control that opened the dialog.
+  const returnToDocument = useRef(false);
+  /** Close after OK. */
+  const closeToDocument = useCallback(() => {
+    returnToDocument.current = true;
+    onClose();
+  }, [onClose]);
+
   // Seed from the selection when the dialog OPENS — not on every tick, or a concurrent
   // edit would fight the user's typing. The same rule `DocxEditorPageSetupDialog` follows.
   const seeded = useRef(false);
@@ -118,6 +139,8 @@ function ParagraphDialogRoot({
   useEffect(() => {
     if (!open) {
       seeded.current = false;
+      // After the frame's cleanup has read it: a host that keeps the dialog mounted reuses it.
+      returnToDocument.current = false;
       return;
     }
     if (seeded.current || format === null) return;
@@ -152,26 +175,6 @@ function ParagraphDialogRoot({
     seedRef.current = seed;
     seeded.current = true;
   }, [open, format]);
-
-  // Focus the panel on open, so Escape reaches the overlay's key handler.
-  //
-  // Closing deliberately does NOT hand focus back to the document. Three mechanisms were
-  // tried and each was worse than doing nothing:
-  //
-  //   - Restoring the engine's `snapshot().selection` turns a caret into a whole-paragraph
-  //     selection — that vocabulary carries no offset by design — so the next keystroke
-  //     replaces the paragraph.
-  //   - Restoring the DOM range instead is offset-correct, but focusing the surface makes
-  //     it scroll its own caret into view on a LATER frame. After a write that repaginated,
-  //     that scrolls the user away from the paragraph they just edited and virtualizes it
-  //     out of the DOM.
-  //   - Putting the scroll position back afterwards does not help: the surface's scroll
-  //     lands after the restore, not before it.
-  //
-  // So the dialog leaves the document alone. The user's place and their text are both
-  // intact; the cost is one click before typing resumes. That is the smallest of the four
-  // behaviours and the only one that cannot lose work. `e2e/paragraph-dialog.interaction.spec.ts`
-  // holds the two invariants that matter: closing moves neither the scroll nor the text.
 
   const handleApply = useCallback(() => {
     if (!isEnabled) return;
@@ -209,7 +212,7 @@ function ParagraphDialogRoot({
           );
     // Nothing moved, so there is nothing to write. Closing is the whole job.
     if (update === null) {
-      onClose();
+      closeToDocument();
       return;
     }
     // A refused write keeps the dialog OPEN: `apply` is honest about op-layer rejections,
@@ -217,7 +220,7 @@ function ParagraphDialogRoot({
     // dialog that swallows the OK and sits there looks broken rather than refused.
     if (apply(update)) {
       setRefused(false);
-      onClose();
+      closeToDocument();
       return;
     }
     setRefused(true);
@@ -226,6 +229,7 @@ function ParagraphDialogRoot({
     validDocument,
     apply,
     onClose,
+    closeToDocument,
     // `mixed` decides which settings count as RESOLVED, so a stale copy would drop exactly
     // the write that makes a disagreeing selection agree. `clearedAllTabStops` is named
     // beside it rather than left to ride on `mixed` changing in the same handler.
@@ -256,6 +260,7 @@ function ParagraphDialogRoot({
    * anything used to add a real `0 in` row that OK then wrote to the document.
    */
   const setTabStop = useCallback((): boolean => {
+    if (newTabPosition === null) return false;
     const positionTwips = Math.round(newTabPosition);
     if (positionTwips <= 0) return false;
     setMixed((previous) => ({ ...previous, tabStops: false }));
@@ -282,60 +287,79 @@ function ParagraphDialogRoot({
    * `changedFields` has to be told, or setting a mixed selection to the value it was
    * already displaying writes nothing and the paragraphs stay disagreeing.
    */
+  // Same state when already resolved: a keystroke that keeps the length re-renders nothing.
   const resolve = (key: keyof ParagraphDialogMixed): void =>
-    setMixed((previous) => ({ ...previous, [key]: false }));
+    setMixed((previous) => (previous[key] ? { ...previous, [key]: false } : previous));
+  /**
+   * A cleared length field over a setting the selection disagreed about on open goes back
+   * to that disagreement, so OK writes nothing for it rather than the last typed length.
+   */
+  const restoreMixed = (key: 'indentLeft' | 'indentRight' | 'spaceBefore' | 'spaceAfter'): void => {
+    const seed = seedRef.current;
+    if (!seedMixedRef.current[key] || seed === null) return;
+    const restore = {
+      indentLeft: setIndentLeft,
+      indentRight: setIndentRight,
+      spaceBefore: setSpaceBefore,
+      spaceAfter: setSpaceAfter,
+    }[key];
+    restore(seed[key]);
+    setMixed((previous) => ({ ...previous, [key]: true }));
+  };
 
-  const inchRow = (
+  const lengthRow = (
     labelKey: 'beforeText' | 'afterText',
     value: number,
     set: (twips: number) => void,
-    mixedKey: keyof ParagraphDialogMixed
+    mixedKey: 'indentLeft' | 'indentRight'
   ) => (
     <div data-docx-part="field" data-docx-field={mixedKey} className="docx-dialog__row">
       <label className="docx-dialog__label" htmlFor={`${fieldId}-${labelKey}`}>
         {t(`dialogs.paragraph.${labelKey}`)}
       </label>
-      <input
+      {/* No `min`: a negative indent is valid and moves the text past the margin. */}
+      <MeasurementInput
         id={`${fieldId}-${labelKey}`}
-        type="number"
         className="docx-dialog__input"
-        min={0}
         step={0.1}
+        unit={unit}
         // Empty, not a fabricated number, when the selection disagrees.
-        value={mixed[mixedKey] ? '' : twipsToInches(value)}
+        twips={mixed[mixedKey] ? null : value}
         placeholder={mixed[mixedKey] ? blankLabel(mixedKey) : undefined}
-        onChange={(event) => {
+        onLengthChange={(twips) => {
+          // Not clamped: a negative indent is valid and moves the text past the margin.
           resolve(mixedKey);
-          set(inchesToTwips(Number(event.target.value) || 0));
+          set(twips);
         }}
+        onEmpty={() => restoreMixed(mixedKey)}
         aria-label={t(`dialogs.paragraph.${labelKey}`)}
       />
-      <span className="docx-dialog__unit">{t('dialogs.paragraph.unitInches')}</span>
+      <span className="docx-dialog__unit">{unitLabel}</span>
     </div>
   );
 
   const pointRow = (
     labelKey: 'spaceBefore' | 'spaceAfter',
     value: number,
-    set: (points: number) => void,
-    mixedKey: keyof ParagraphDialogMixed
+    set: (points: number) => void
   ) => (
     <div data-docx-part="field" data-docx-field={labelKey} className="docx-dialog__row">
       <label className="docx-dialog__label" htmlFor={`${fieldId}-${labelKey}`}>
         {t(`dialogs.paragraph.${labelKey}`)}
       </label>
-      <input
+      {/* An empty field writes nothing: blur shows the stored spacing again. */}
+      <DialogNumberInput
         id={`${fieldId}-${labelKey}`}
-        type="number"
         className="docx-dialog__input"
         min={0}
         step={1}
-        value={mixed[mixedKey] ? '' : value}
-        placeholder={mixed[mixedKey] ? blankLabel(mixedKey) : undefined}
-        onChange={(event) => {
-          resolve(mixedKey);
-          set(Math.max(0, Number(event.target.value) || 0));
+        value={mixed[labelKey] ? null : value}
+        placeholder={mixed[labelKey] ? blankLabel(labelKey) : undefined}
+        onValueChange={(points) => {
+          resolve(labelKey);
+          set(Math.max(0, points));
         }}
+        onEmpty={() => restoreMixed(labelKey)}
         aria-label={t(`dialogs.paragraph.${labelKey}`)}
       />
       <span className="docx-dialog__unit">{t('dialogs.paragraph.unitPoints')}</span>
@@ -391,12 +415,17 @@ function ParagraphDialogRoot({
       setAlignment(alignmentAfterDirectionChange);
     setDirection(next);
   };
+  // The preset field and a custom layout's `setValue('special', …)` share one rule for the length.
+  const changeSpecial = (kind: SpecialIndent): void => {
+    setSpecial(kind);
+    setSpecialBy((by) => specialByAfterKindChange(kind, by));
+  };
   const setters = {
     alignment: setAlignment,
     direction: changeDirection,
     indentLeft: setIndentLeft,
     indentRight: setIndentRight,
-    special: setSpecial,
+    special: changeSpecial,
     specialBy: setSpecialBy,
     spaceBefore: setSpaceBefore,
     spaceAfter: setSpaceAfter,
@@ -438,6 +467,7 @@ function ParagraphDialogRoot({
       className={className}
       style={style}
       panelRef={panelRef}
+      returnToDocument={returnToDocument}
       label={t('dialogs.paragraph.title')}
       onClose={onClose}
       onKeyDown={(event) => {
@@ -539,8 +569,8 @@ function ParagraphDialogRoot({
                   <div className="docx-dialog__section-label">
                     {t('dialogs.paragraph.indentation')}
                   </div>
-                  {inchRow('beforeText', indentLeft, setIndentLeft, 'indentLeft')}
-                  {inchRow('afterText', indentRight, setIndentRight, 'indentRight')}
+                  {lengthRow('beforeText', indentLeft, setIndentLeft, 'indentLeft')}
+                  {lengthRow('afterText', indentRight, setIndentRight, 'indentRight')}
                   <div
                     data-docx-part="field"
                     data-docx-field="special"
@@ -555,7 +585,7 @@ function ParagraphDialogRoot({
                       value={mixed.special ? '' : special}
                       onChange={(event) => {
                         resolve('special');
-                        setSpecial(event.target.value as SpecialIndent);
+                        changeSpecial(event.target.value as SpecialIndent);
                       }}
                       aria-label={t('dialogs.paragraph.special')}
                     >
@@ -574,21 +604,21 @@ function ParagraphDialogRoot({
                       <label className="docx-dialog__label" htmlFor={`${fieldId}-by`}>
                         {t('dialogs.paragraph.by')}
                       </label>
-                      <input
+                      <MeasurementInput
                         id={`${fieldId}-by`}
-                        type="number"
                         className="docx-dialog__input"
                         min={0}
                         step={0.1}
-                        value={mixed.special ? '' : twipsToInches(specialBy)}
+                        unit={unit}
+                        twips={mixed.special ? null : specialBy}
                         placeholder={mixed.special ? blankLabel('special') : undefined}
-                        onChange={(event) => {
+                        onLengthChange={(twips) => {
                           resolve('special');
-                          setSpecialBy(Math.max(0, inchesToTwips(Number(event.target.value) || 0)));
+                          setSpecialBy(Math.max(0, twips));
                         }}
                         aria-label={t('dialogs.paragraph.by')}
                       />
-                      <span className="docx-dialog__unit">{t('dialogs.paragraph.unitInches')}</span>
+                      <span className="docx-dialog__unit">{unitLabel}</span>
                     </div>
                   ) : null}
 
@@ -610,9 +640,13 @@ function ParagraphDialogRoot({
                       tabStops.map((stop) => (
                         <div key={stop.positionTwips} className="docx-dialog__row">
                           <span className="docx-dialog__label docx-dialog__tab-position">
-                            {t('dialogs.paragraph.tabPositionLabel', {
-                              position: formatInches(stop.positionTwips),
-                            })}
+                            {/* Unsuffixed keys are the inch forms; `Cm` keys are centimeters. */}
+                            {t(
+                              unit === 'cm'
+                                ? 'dialogs.paragraph.tabPositionLabelCm'
+                                : 'dialogs.paragraph.tabPositionLabel',
+                              { position: formatMeasurement(stop.positionTwips, unit, locale) }
+                            )}
                           </span>
                           <span className="docx-dialog__tab-description">
                             {t(TAB_ALIGNMENT_LABELS[stop.alignment])}
@@ -621,9 +655,13 @@ function ParagraphDialogRoot({
                             type="button"
                             className="docx-dialog__button"
                             onClick={() => setTabStops(tabStops.filter((entry) => entry !== stop))}
-                            aria-label={t('dialogs.paragraph.tabRemoveAt', {
-                              position: formatInches(stop.positionTwips),
-                            })}
+                            // Unsuffixed keys are the inch forms; `Cm` keys are centimeters.
+                            aria-label={t(
+                              unit === 'cm'
+                                ? 'dialogs.paragraph.tabRemoveAtCm'
+                                : 'dialogs.paragraph.tabRemoveAt',
+                              { position: formatMeasurement(stop.positionTwips, unit, locale) }
+                            )}
                           >
                             {t('dialogs.paragraph.tabRemove')}
                           </button>
@@ -634,22 +672,19 @@ function ParagraphDialogRoot({
                       <label className="docx-dialog__label" htmlFor={`${fieldId}-tabPosition`}>
                         {t('dialogs.paragraph.tabPosition')}
                       </label>
-                      <input
+                      <MeasurementInput
                         id={`${fieldId}-tabPosition`}
-                        type="number"
                         className="docx-dialog__input"
                         min={0}
                         step={0.1}
-                        value={twipsToInches(newTabPosition)}
-                        onChange={(event) =>
-                          setNewTabPosition(
-                            Math.max(0, inchesToTwips(Number(event.target.value) || 0))
-                          )
-                        }
+                        unit={unit}
+                        twips={newTabPosition}
+                        onLengthChange={(twips) => setNewTabPosition(Math.max(0, twips))}
+                        onEmpty={() => setNewTabPosition(null)}
                         aria-label={t('dialogs.paragraph.tabPosition')}
                         data-docx-tab-entry=""
                       />
-                      <span className="docx-dialog__unit">{t('dialogs.paragraph.unitInches')}</span>
+                      <span className="docx-dialog__unit">{unitLabel}</span>
                     </div>
                     <div className="docx-dialog__row">
                       <label className="docx-dialog__label" htmlFor={`${fieldId}-tabAlignment`}>
@@ -715,8 +750,8 @@ function ParagraphDialogRoot({
 
                 <div className="docx-dialog__column">
                   <div className="docx-dialog__section-label">{t('dialogs.paragraph.spacing')}</div>
-                  {pointRow('spaceBefore', spaceBefore, setSpaceBefore, 'spaceBefore')}
-                  {pointRow('spaceAfter', spaceAfter, setSpaceAfter, 'spaceAfter')}
+                  {pointRow('spaceBefore', spaceBefore, setSpaceBefore)}
+                  {pointRow('spaceAfter', spaceAfter, setSpaceAfter)}
                   <div
                     data-docx-part="field"
                     data-docx-field="lineRule"
@@ -764,26 +799,24 @@ function ParagraphDialogRoot({
                     <label className="docx-dialog__label" htmlFor={`${fieldId}-at`}>
                       {t('dialogs.paragraph.at')}
                     </label>
-                    <input
+                    <DialogNumberInput
                       id={`${fieldId}-at`}
-                      type="number"
                       className="docx-dialog__input"
-                      min={0.01}
+                      min={lineSpacingLimits(lineRule).min}
+                      max={lineSpacingLimits(lineRule).max}
                       step={lineRule === 'multiple' ? 0.01 : 1}
-                      value={mixed.lineSpacing ? '' : lineValue}
-                      // An empty box is not a zero. Select-all-then-retype is how a number field is
-                      // edited, and coercing the intermediate empty state to 0 made the whole dialog
-                      // refuse with a message that named no field.
+                      value={mixed.lineSpacing ? null : lineValue}
+                      // A value out of range shows the nearest one it writes once the field
+                      // loses focus; OK clamps it in `changedFields` too.
+                      onBlur={() => setLineValue((value) => clampLineSpacingValue(lineRule, value))}
+                      // An empty box is not a value: select-all-then-retype is how a number
+                      // field is edited, so the cleared field writes nothing and blur shows
+                      // the stored value again.
                       // No `resolve` here: a number cannot say whether it means lines or points. The
                       // rule select owns that, so until a rule is picked this box is disabled —
                       // typing 16 into it over a mixed selection used to write sixteen line-heights.
                       disabled={mixed.lineSpacing}
-                      onChange={(event) => {
-                        const next = event.target.value.trim();
-                        setLineValue(
-                          next === '' ? (lineRule === 'multiple' ? 1.08 : 12) : Number(next) || 0
-                        );
-                      }}
+                      onValueChange={setLineValue}
                       aria-label={t('dialogs.paragraph.at')}
                     />
                     <span className="docx-dialog__unit">

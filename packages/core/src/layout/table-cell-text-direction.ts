@@ -1,4 +1,5 @@
 import { paragraphFragmentsOfBlocks } from './semantic-records.ts';
+import { noteAreaSeparators } from './note-area-boxes.ts';
 import type {
   BlockFragmentRecord,
   LayoutBox,
@@ -292,8 +293,7 @@ function pageBottomToTopLocations(page: PageRecord) {
   if (page.footer) visit(page.footer.fragments);
   for (const area of [page.footnotes, page.endnotes]) {
     if (!area) continue;
-    if (area.separator) visit(area.separator.fragments);
-    if (area.continuationNotice) visit(area.continuationNotice.fragments);
+    for (const separator of noteAreaSeparators(area)) visit(separator.fragments);
     for (const note of area.notes) visit(note.fragments);
   }
   locationsByPage.set(page, found);

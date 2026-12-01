@@ -87,3 +87,46 @@ for (const separator of [
     expect(parsed.getPageCount()).toBe(1);
   });
 }
+
+// Two sections whose endnotes (endnotePr pos sectEnd, ECMA-376 Part 1, 17.11.4 and 17.11.22)
+// end on one page: each run of endnotes keeps its own separator rule.
+test('PDF draws one separator rule for each endnote run on the page', async () => {
+  const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const section = (continuous: boolean) =>
+    `<w:sectPr>${continuous ? '<w:type w:val="continuous"/>' : ''}</w:sectPr>`;
+  const bytes = docx(
+    `<w:p><w:pPr>${section(false)}</w:pPr><w:r><w:t>One</w:t><w:endnoteReference w:id="1"/></w:r></w:p>` +
+      `<w:p><w:r><w:t>Two</w:t><w:endnoteReference w:id="2"/></w:r></w:p>${section(true)}`,
+    {
+      'word/_rels/document.xml.rels':
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        `<Relationship Id="en" Type="${rel}/endnotes" Target="endnotes.xml"/>` +
+        `<Relationship Id="st" Type="${rel}/settings" Target="settings.xml"/></Relationships>`,
+      'word/settings.xml': `<w:settings xmlns:w="${W}"><w:endnotePr><w:pos w:val="sectEnd"/></w:endnotePr></w:settings>`,
+      'word/endnotes.xml':
+        `<w:endnotes xmlns:w="${W}"><w:endnote w:type="separator" w:id="-1"><w:p>${marker('FF0000')}</w:p></w:endnote>` +
+        [1, 2]
+          .map(
+            (id) =>
+              `<w:endnote w:id="${id}"><w:p><w:r><w:endnoteRef/><w:t>Endnote ${id}</w:t></w:r></w:p></w:endnote>`
+          )
+          .join('') +
+        '</w:endnotes>',
+    }
+  );
+  const result = await exportPdf(bytes, { useSystemFonts: false });
+  expect(result.diagnostics).toEqual([]);
+  const parsed = await PDFDocument.load(result.bytes);
+  expect(parsed.getPageCount()).toBe(1);
+  const commands = parsed.context
+    .enumerateIndirectObjects()
+    .flatMap(([, object]) =>
+      object instanceof PDFRawStream
+        ? [new TextDecoder().decode(decodePDFRawStream(object).decode())]
+        : []
+    )
+    .join('\n');
+  const rules = [...commands.matchAll(/1 0 0 rg ([\d.-]+) ([\d.-]+) 144 [\d.]+ re f/g)];
+  expect(rules).toHaveLength(2);
+  expect(Number(rules[0]![2])).toBeGreaterThan(Number(rules[1]![2]));
+});
