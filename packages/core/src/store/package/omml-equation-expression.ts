@@ -23,6 +23,30 @@ export interface EquationControlSource {
    * default. Radicals and n-ary operators with limits below and above do not use it yet.
    */
   readonly controlFontSizePt?: number;
+  /**
+   * Color of the structure's control characters, from the `w:color` (ISO/IEC 29500-1
+   * 17.3.2.6) of the run properties in its `m:ctrlPr` (22.1.2.23): six hex digits in upper
+   * case. Layout draws the control characters in it: the n-ary operator, the fraction rule,
+   * the radical sign and rule, the delimiter characters, the bar rule, and the box rules and
+   * strikes. Arguments, limits, and a radical degree keep their own color. Not set when the
+   * control names no color or `auto`, so the control characters take the text color.
+   */
+  readonly controlColor?: string;
+}
+
+/**
+ * Run shading from `w:shd` (`CT_Shd`, ISO/IEC 29500-1 17.3.2.32 and 17.3.5). Theme attributes
+ * stay in the source. Layout reads the hex values that producers write beside them.
+ */
+export interface EquationRunShading {
+  /** `w:val`: the `ST_Shd` pattern (17.18.78). */
+  readonly pattern: string;
+  /** `w:color`: the pattern color, six hex digits in upper case, or `auto`. */
+  readonly color?: string;
+  /** `w:fill`: the background color, six hex digits in upper case, or `auto`. */
+  readonly fill?: string;
+  /** `w:themeColor`: the theme color that the pattern color comes from. */
+  readonly themeColor?: string;
 }
 
 export type EquationExpression =
@@ -72,6 +96,11 @@ export type EquationExpression =
          * name. `none` draws no highlight.
          */
         readonly highlight?: string;
+        /**
+         * Shading from `w:shd` (ISO/IEC 29500-1 17.3.2.32). The run draws it behind its text,
+         * as body text does. A highlight draws over it.
+         */
+        readonly shading?: EquationRunShading;
       };
     }
   | ({
@@ -110,21 +139,22 @@ export type EquationExpression =
        */
       readonly limitLocation?: 'undOvr' | 'subSup';
       /**
-       * `m:grow` (ISO/IEC 29500-1 22.1.2.43) is on: the operator grows to the height of its
-       * operand. Layout draws the operator at its own size. Compact replacement refuses it.
+       * `m:grow` (ISO/IEC 29500-1 22.1.2.43) is on: the operator grows vertically to the
+       * height of its operand. Compact replacement refuses it.
        */
       readonly grow?: true;
       /**
-       * `m:subHide` (ISO/IEC 29500-1 22.1.2.113) is on: the lower limit does not appear, so
-       * `lowerLimit` is not set and takes no space. The subclause leaves content in the hidden
-       * limit open. It draws at the start of `upperLimit`, or of `body` when the upper limit is
-       * hidden too. Compact replacement refuses it.
+       * `m:subHide` (ISO/IEC 29500-1 22.1.2.113) is on: the lower limit does not appear. An
+       * empty hidden limit takes no space. `lowerLimit` keeps the content of the source limit.
+       * The subclause leaves such content open. Layout draws it at the start of the upper
+       * limit, or of the body when the upper limit is hidden too. Compact replacement refuses
+       * it.
        */
       readonly lowerLimitHidden?: true;
       /**
-       * `m:supHide` (ISO/IEC 29500-1 22.1.2.115) is on: the upper limit does not appear, so
-       * `upperLimit` is not set and takes no space. The subclause leaves content in the hidden
-       * limit open. It draws at the start of `body`. Compact replacement refuses it.
+       * `m:supHide` (ISO/IEC 29500-1 22.1.2.115) is on: the upper limit does not appear. An
+       * empty hidden limit takes no space. `upperLimit` keeps the content of the source limit.
+       * Layout draws it at the start of the body. Compact replacement refuses it.
        */
       readonly upperLimitHidden?: true;
     } & EquationControlSource)

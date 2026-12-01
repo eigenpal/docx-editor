@@ -10,6 +10,7 @@ import {
   equationRunPropertiesAreDefault,
 } from './omml-control-defaults.ts';
 import type { OoxmlElement, OoxmlGenericElementNode, OoxmlNode } from './ooxml-tree.ts';
+import type { EquationRunShading } from './omml-equation-expression.ts';
 
 const MATH = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 
@@ -33,6 +34,8 @@ export interface EquationRunFormat {
   readonly color?: string;
   /** `w:highlight` (17.3.2.15): an `ST_HighlightColor` name. `none` draws no highlight. */
   readonly highlight?: string;
+  /** `w:shd` (17.3.2.32): the run shading. */
+  readonly shading?: EquationRunShading;
 }
 
 /**
@@ -146,6 +149,60 @@ function readColor(property: OoxmlElement): string | undefined {
     else return undefined;
   }
   return color;
+}
+
+/** `ST_Shd` (17.18.78). */
+const SHADING_PATTERNS: ReadonlySet<string> = new Set([
+  'nil',
+  'clear',
+  'solid',
+  'horzStripe',
+  'vertStripe',
+  'reverseDiagStripe',
+  'diagStripe',
+  'horzCross',
+  'diagCross',
+  'thinHorzStripe',
+  'thinVertStripe',
+  'thinReverseDiagStripe',
+  'thinDiagStripe',
+  'thinHorzCross',
+  'thinDiagCross',
+  ...[
+    5, 10, 12, 15, 20, 25, 30, 35, 37, 40, 45, 50, 55, 60, 62, 65, 70, 75, 80, 85, 87, 90, 95,
+  ].map((percent) => `pct${percent}`),
+]);
+/** The theme attributes of `CT_Shd` (17.3.5). The source keeps them; drawing reads hex values. */
+const SHADING_THEME_NAMES: ReadonlySet<string> = new Set(['themeColor', 'themeFill']);
+const SHADING_THEME_BYTES: ReadonlySet<string> = new Set([
+  'themeTint',
+  'themeShade',
+  'themeFillTint',
+  'themeFillShade',
+]);
+
+/**
+ * Read `w:shd` (`CT_Shd`, 17.3.5): a required `w:val` pattern, the `w:color` and `w:fill`
+ * hex colors or `auto`, and theme attributes. Undefined means unsupported source.
+ */
+function readShading(property: OoxmlElement): EquationRunShading | undefined {
+  if (property.children.length !== 0) return undefined;
+  const shading: { pattern?: string; color?: string; fill?: string; themeColor?: string } = {};
+  const seen = new Set<string>();
+  for (const attribute of property.attributes) {
+    const name = attribute.localName;
+    const value = attribute.value;
+    if (attribute.namespaceUri !== WML_NAMESPACE_URI || seen.has(name)) return undefined;
+    seen.add(name);
+    if (name === 'val' && SHADING_PATTERNS.has(value)) shading.pattern = value;
+    else if ((name === 'color' || name === 'fill') && (value === 'auto' || HEX_COLOR.test(value)))
+      shading[name] = value === 'auto' ? value : value.toUpperCase();
+    else if (SHADING_THEME_NAMES.has(name) && THEME_COLOR.test(value)) {
+      if (name === 'themeColor') shading.themeColor = value;
+    } else if (!SHADING_THEME_BYTES.has(name) || !HEX_BYTE.test(value)) return undefined;
+  }
+  const { pattern, ...colors } = shading;
+  return pattern === undefined ? undefined : Object.freeze({ pattern, ...colors });
 }
 
 /**
@@ -324,6 +381,10 @@ function readRunProperties(
       const highlight = onlyWordVal(property);
       if (highlight === undefined || !HIGHLIGHT_COLORS.has(highlight)) return false;
       format.highlight = highlight;
+    } else if (word && property.localName === 'shd') {
+      const shading = readShading(property);
+      if (shading === undefined) return false;
+      format.shading = shading;
     } else if (word && property.localName === 'kern') {
       const attribute = property.attributes[0];
       if (
@@ -419,12 +480,14 @@ function readRunFormat(run: OoxmlElement): EquationRunFormat | null {
   if (face !== undefined) format.fontFamily = face;
   // A format keeps compact replacement refused, so a language, complex-script formatting, or
   // other source without a format field is never written away. A run whose only other
-  // properties are default leaves the decision to the default reader.
+  // properties are default leaves the decision to the default reader. Any other such run,
+  // such as one with `w:noProof w:val="0"` or a theme font on a slot that its text does not
+  // use, draws as default math text and keeps its source.
   if (
     Object.keys(format).length === 0 &&
     (complexScript.named || complexScript.sourceOnly || runNamesLanguage(run))
   )
-    return null;
+    return complexScript.named || equationRunPropertiesAreDefault(run) ? null : DEFAULT_RUN_FORMAT;
   return Object.freeze(format);
 }
 
@@ -441,11 +504,8 @@ function runNamesLanguage(run: OoxmlElement): boolean {
 
 const TRACKED_CONTROL_ATTRIBUTES: ReadonlySet<string> = new Set(['id', 'author', 'date']);
 
-/**
- * The font size, in points, of one supported `m:ctrlPr`: the `w:sz` of its `w:rPr`, directly
- * or inside a tracked `w:ins` or `w:del`. Undefined when the control names no valid size.
- */
-export function equationControlFontSizePt(control: OoxmlElement): number | undefined {
+/** The `w:rPr` of one `m:ctrlPr`, directly or inside a tracked `w:ins` or `w:del`. */
+function controlProperties(control: OoxmlElement): OoxmlElement | undefined {
   let properties = control.children[0];
   if (
     properties &&
@@ -455,15 +515,41 @@ export function equationControlFontSizePt(control: OoxmlElement): number | undef
     properties = properties.children[0];
   }
   if (!properties || properties.kind === 'textValue') return undefined;
-  if (!element(properties, WML_NAMESPACE_URI, 'rPr')) return undefined;
-  for (const property of properties.children) {
-    if (property.kind === 'textValue' || !element(property, WML_NAMESPACE_URI, 'sz')) continue;
-    const value = property.attributes.find(
-      (attribute) => attribute.namespaceUri === WML_NAMESPACE_URI && attribute.localName === 'val'
-    )?.value;
-    return value !== undefined && /^[1-9][0-9]{0,3}$/.test(value) ? Number(value) / 2 : undefined;
-  }
-  return undefined;
+  return element(properties, WML_NAMESPACE_URI, 'rPr') ? properties : undefined;
+}
+
+/** The first child property of `properties` named `localName`. */
+function controlProperty(
+  properties: OoxmlElement | undefined,
+  localName: string
+): OoxmlElement | undefined {
+  const property = properties?.children.find((child) =>
+    element(child, WML_NAMESPACE_URI, localName)
+  );
+  return property && property.kind !== 'textValue' ? property : undefined;
+}
+
+/**
+ * The font size, in points, of one supported `m:ctrlPr`: the `w:sz` of its `w:rPr`, directly
+ * or inside a tracked `w:ins` or `w:del`. Undefined when the control names no valid size.
+ */
+export function equationControlFontSizePt(control: OoxmlElement): number | undefined {
+  const size = controlProperty(controlProperties(control), 'sz');
+  const value = size?.attributes.find(
+    (attribute) => attribute.namespaceUri === WML_NAMESPACE_URI && attribute.localName === 'val'
+  )?.value;
+  return value !== undefined && /^[1-9][0-9]{0,3}$/.test(value) ? Number(value) / 2 : undefined;
+}
+
+/**
+ * The color of one supported `m:ctrlPr` (22.1.2.23): the `w:val` of the `w:color` (17.3.2.6)
+ * of its `w:rPr`, six hex digits in upper case. Undefined when the control names no valid
+ * color, or `auto`.
+ */
+export function equationControlColor(control: OoxmlElement): string | undefined {
+  const property = controlProperty(controlProperties(control), 'color');
+  const color = property ? readColor(property) : undefined;
+  return color === 'auto' ? undefined : color;
 }
 
 /**

@@ -186,6 +186,7 @@ export {
   type EquationBoxStrikes,
   type EquationControlSource,
   type EquationExpression,
+  type EquationRunShading,
   type LinearMathOmmlResult,
   type LinearMathParseResult,
   type LinearMathRejection,

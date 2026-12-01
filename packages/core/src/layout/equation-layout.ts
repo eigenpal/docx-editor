@@ -8,8 +8,10 @@ import { equationFormatKerningMinPt } from '../store/package/omml-run-format.ts'
 import { equationRunPaint } from './equation-run-paint.ts';
 import { equationInk } from './equation-ink.ts';
 import { fitEquationLineExtent, type EquationTextBand } from './equation-line-extent.ts';
-import { attachScripts, box, naryLimitsBeside, shifted } from './equation-scripts.ts';
+import { attachScripts, box, shifted } from './equation-scripts.ts';
+import { layoutNary, shownNaryParts } from './equation-nary.ts';
 import { layoutBorderBox } from './equation-border-box.ts';
+import { displayFraction, layoutInlineFraction, stackPart } from './equation-fraction.ts';
 import {
   layoutDelimiter,
   type EquationDelimiterGeometry,
@@ -38,16 +40,6 @@ const BAR_VERTICAL_GAP = 345 / 2048;
 const BAR_EXTRA_SPACE = 133 / 2048;
 /** The height of the math axis, where fraction rules and operators centre. */
 const MATH_AXIS_HEIGHT = 585 / 2048;
-/** The stroke of a fraction rule. */
-const FRACTION_RULE_THICKNESS = 133 / 2048;
-/** The least numerator baseline rise of an inline fraction. */
-const FRACTION_NUMERATOR_SHIFT_UP = 1200 / 2048;
-/** The least denominator baseline drop of an inline fraction. */
-const FRACTION_DENOMINATOR_SHIFT_DOWN = 1030 / 2048;
-/** The least ink gap between the numerator and the rule. */
-const FRACTION_NUMERATOR_GAP_MIN = 133 / 2048;
-/** The least ink gap between the rule and the denominator. */
-const FRACTION_DENOMINATOR_GAP_MIN = 133 / 2048;
 const NARY_OPERATOR_SCALE = 1.25;
 /** The synthetic face Core layout uses for every OMML equation. @internal */
 export const EQUATION_FONT_FAMILY = 'Cambria Math';
@@ -93,14 +85,22 @@ export interface EquationRowGeometry extends EquationGeometryBase {
   readonly items: readonly EquationGeometry[];
 }
 
-export interface EquationFractionGeometry extends EquationGeometryBase {
+/**
+ * The color of a structure's rules, from its `m:ctrlPr` `w:color` (ISO/IEC 29500-1 22.1.2.23,
+ * 17.3.2.6): six hex digits. Without it, the rules take the text color of the equation.
+ */
+export interface EquationRuleColor {
+  readonly ruleColor?: string;
+}
+
+export interface EquationFractionGeometry extends EquationGeometryBase, EquationRuleColor {
   readonly kind: 'fraction';
   readonly numerator: EquationGeometry;
   readonly denominator: EquationGeometry;
   readonly bar: LayoutBox;
 }
 
-export interface EquationRadicalGeometry extends EquationGeometryBase {
+export interface EquationRadicalGeometry extends EquationGeometryBase, EquationRuleColor {
   readonly kind: 'radical';
   readonly sign: EquationTextGeometry;
   readonly radicand: EquationGeometry;
@@ -108,7 +108,7 @@ export interface EquationRadicalGeometry extends EquationGeometryBase {
   readonly bar: LayoutBox;
 }
 
-export interface EquationBarGeometry extends EquationGeometryBase {
+export interface EquationBarGeometry extends EquationGeometryBase, EquationRuleColor {
   readonly kind: 'bar';
   readonly body: EquationGeometry;
   readonly bar: LayoutBox;
@@ -122,7 +122,7 @@ export interface EquationDiagonal {
   readonly y2: number;
 }
 
-export interface EquationBorderBoxGeometry extends EquationGeometryBase {
+export interface EquationBorderBoxGeometry extends EquationGeometryBase, EquationRuleColor {
   readonly kind: 'borderBox';
   readonly body: EquationGeometry;
   /** Edges and horizontal or vertical strikes, as filled rectangles. */
@@ -145,6 +145,11 @@ export interface EquationNaryGeometry extends EquationGeometryBase {
   readonly body: EquationGeometry;
   readonly lowerLimit?: EquationGeometry;
   readonly upperLimit?: EquationGeometry;
+  /**
+   * The operator grew to the height of its operand (`m:grow`, ISO/IEC 29500-1 22.1.2.43). Its
+   * glyph ink, not its font box, sets the extent of the structure.
+   */
+  readonly grown?: true;
 }
 
 export type EquationGeometry =
@@ -204,6 +209,51 @@ interface EquationLayoutCache {
   >;
   readonly styles: Map<number, ResolvedRunStyle>;
   readonly metrics: Map<number, ReturnType<TextMeasurer['lineMetrics']>>;
+  /** The faces of control characters, by their `m:ctrlPr` color. */
+  readonly controlFaces: Map<string, FaceCache>;
+}
+
+/** A face and the cache of its sizes. */
+interface FaceCache {
+  readonly style: ResolvedRunStyle;
+  readonly cache: EquationLayoutCache;
+}
+
+/** An empty cache for another face, with the equation-wide inputs of `cache`. */
+function childCache(cache: EquationLayoutCache): EquationLayoutCache {
+  return {
+    textStyle: cache.textStyle,
+    surroundingSizePt: cache.surroundingSizePt,
+    display: cache.display,
+    styles: new Map(),
+    metrics: new Map(),
+    formats: new WeakMap(),
+    controlFaces: new Map(),
+  };
+}
+
+/**
+ * The face of a structure's control characters: `style` in the `m:ctrlPr` color
+ * (22.1.2.23), or `style` itself without one.
+ */
+function controlFace(
+  expression: { readonly controlColor?: string },
+  style: ResolvedRunStyle,
+  cache: EquationLayoutCache
+): FaceCache {
+  const color = expression.controlColor;
+  if (color === undefined || color === style.color) return { style, cache };
+  let face = cache.controlFaces.get(color);
+  if (!face) {
+    face = { style: Object.freeze({ ...style, color }), cache: childCache(cache) };
+    cache.controlFaces.set(color, face);
+  }
+  return face;
+}
+
+/** The rule color of a structure, from its `m:ctrlPr`. */
+function ruleColor(expression: { readonly controlColor?: string }): { ruleColor?: string } {
+  return expression.controlColor === undefined ? {} : { ruleColor: expression.controlColor };
 }
 
 interface SharedEquationLayouts {
@@ -233,6 +283,11 @@ function geometryStyleToken(style: ResolvedRunStyle): string {
     resolved.ligatures?.contextual ? 1 : 0,
     resolved.ligatures?.historical ? 1 : 0,
     resolved.ligatures?.discretionary ? 1 : 0,
+    // Geometry carries the paint of its text runs, so a change of paint around the equation
+    // needs new geometry.
+    resolved.color ?? '',
+    resolved.highlight ?? '',
+    resolved.shading ?? '',
   ].join('|');
 }
 
@@ -445,17 +500,7 @@ function layoutText(
           : !display.mathematicalGlyphs &&
             (display.mathStyle === 'i' || display.mathStyle === 'bi'),
     });
-    formatted = {
-      style: face,
-      cache: {
-        textStyle: cache.textStyle,
-        surroundingSizePt: cache.surroundingSizePt,
-        display: cache.display,
-        styles: new Map(),
-        metrics: new Map(),
-        formats: new WeakMap(),
-      },
-    };
+    formatted = { style: face, cache: childCache(cache) };
     if (!formats) {
       formats = new Map();
       cache.formats.set(formatKey, formats);
@@ -540,71 +585,6 @@ function layoutArgument(
   return rowGeometry(geometries, metricsAt(measurer, style, 1, cache), spaces);
 }
 
-/** The typographic ascender and descender of the default math face, in ems. */
-const MATH_FACE_TYPO_ASCENT = 1593 / 2048;
-const MATH_FACE_TYPO_DESCENT = 455 / 2048;
-
-/**
- * One part of a stacked structure, with its text boxes trimmed to the typographic ascender
- * and descender of the math face, without the line gap that its font box adds above. Text in
- * another face and other structures keep their boxes. Glyphs keep their baselines.
- */
-function stackPart(node: EquationGeometry): EquationGeometry {
-  if (node.kind === 'text') {
-    // The requested family, not the drawn face: a substitute keeps the trim, which only shrinks.
-    if (node.runStyle?.fontFamily?.trim().toLowerCase() !== EQUATION_FONT_FAMILY.toLowerCase())
-      return node;
-    const ascent = Math.min(node.baseline, MATH_FACE_TYPO_ASCENT * node.fontSizePt);
-    const descent = Math.min(
-      node.box.height - node.baseline,
-      MATH_FACE_TYPO_DESCENT * node.fontSizePt
-    );
-    return Object.freeze({
-      ...node,
-      box: box(node.box.x, node.box.y, node.box.width, ascent + descent),
-      baseline: ascent,
-    });
-  }
-  if (node.kind !== 'row' || node.items.length === 0) return node;
-  const items = node.items.map(stackPart);
-  const baseline = Math.max(...items.map((item) => item.baseline));
-  const descent = Math.max(...items.map((item) => item.box.height - item.baseline));
-  return Object.freeze({
-    ...node,
-    items: Object.freeze(items.map((item) => shifted(item, item.box.x, baseline - item.baseline))),
-    box: box(node.box.x, node.box.y, node.box.width, baseline + descent),
-    baseline,
-  });
-}
-
-/**
- * A fraction in a display equation. Display style is not modelled yet: its parts take the
- * inline part size, and the fraction keeps the earlier padded placement, with full font boxes
- * for the parts and fixed gaps around the rule. The inline typographic trim would make a
- * display fraction shorter still, so it waits for display style.
- */
-function displayFraction(
-  numerator: EquationGeometry,
-  denominator: EquationGeometry,
-  em: number
-): EquationFractionGeometry {
-  const pad = Math.max(0.75, em * 0.08);
-  const gap = Math.max(0.75, em * 0.08);
-  const thickness = Math.max(0.6, em * 0.055);
-  const width = Math.max(numerator.box.width, denominator.box.width) + pad * 2;
-  const barY = numerator.box.height + gap;
-  const denominatorY = barY + thickness + gap;
-  const height = denominatorY + denominator.box.height;
-  return Object.freeze({
-    kind: 'fraction',
-    numerator: shifted(numerator, (width - numerator.box.width) / 2, 0),
-    denominator: shifted(denominator, (width - denominator.box.width) / 2, denominatorY),
-    bar: box(pad / 2, barY, width - pad, thickness),
-    box: box(0, 0, width, height),
-    baseline: Math.min(height, barY + thickness / 2 + em * 0.22),
-  });
-}
-
 function layoutExpression(
   expression: EquationExpression,
   measurer: TextMeasurer,
@@ -636,67 +616,32 @@ function layoutExpression(
     case 'fraction': {
       const resolved = scaledStyle(style, scale, cache);
       if (cache.display) {
-        return displayFraction(
-          layoutExpression(expression.numerator, measurer, style, scriptScale(scale), cache),
-          layoutExpression(expression.denominator, measurer, style, scriptScale(scale), cache),
-          resolved.fontSizePt
-        );
+        return Object.freeze({
+          ...displayFraction(
+            layoutExpression(expression.numerator, measurer, style, scriptScale(scale), cache),
+            layoutExpression(expression.denominator, measurer, style, scriptScale(scale), cache),
+            resolved.fontSizePt
+          ),
+          ...ruleColor(expression),
+        });
       }
-      const numerator = stackPart(
-        layoutExpression(expression.numerator, measurer, style, scriptScale(scale), cache)
-      );
-      const denominator = stackPart(
-        layoutExpression(expression.denominator, measurer, style, scriptScale(scale), cache)
-      );
-      // The rule is centred on the math axis. Each part sits at least a fixed shift from the
-      // baseline, and further when its ink would come closer to the rule than the minimum gap.
-      // The parts reach their typographic extents, and the rule spans the wider part.
-      const em = laterStructureSizePt(expression, scale, cache) ?? resolved.fontSizePt;
-      const axis = MATH_AXIS_HEIGHT * em;
-      const thickness = FRACTION_RULE_THICKNESS * em;
-      const numeratorShift = Math.max(
-        FRACTION_NUMERATOR_SHIFT_UP * em,
-        axis +
-          thickness / 2 +
-          FRACTION_NUMERATOR_GAP_MIN * em +
-          equationInk(numerator, measurer).descent
-      );
-      const denominatorShift = Math.max(
-        FRACTION_DENOMINATOR_SHIFT_DOWN * em,
-        FRACTION_DENOMINATOR_GAP_MIN * em +
-          thickness / 2 -
-          axis +
-          equationInk(denominator, measurer).ascent
-      );
-      const baseline = Math.max(numeratorShift + numerator.baseline, axis + thickness / 2);
-      const height =
-        baseline +
-        Math.max(
-          denominatorShift + denominator.box.height - denominator.baseline,
-          thickness / 2 - axis
-        );
-      const width = Math.max(numerator.box.width, denominator.box.width);
-      return Object.freeze({
-        kind: 'fraction',
-        numerator: shifted(
-          numerator,
-          (width - numerator.box.width) / 2,
-          baseline - numeratorShift - numerator.baseline
+      return layoutInlineFraction(
+        stackPart(
+          layoutExpression(expression.numerator, measurer, style, scriptScale(scale), cache)
         ),
-        denominator: shifted(
-          denominator,
-          (width - denominator.box.width) / 2,
-          baseline + denominatorShift - denominator.baseline
+        stackPart(
+          layoutExpression(expression.denominator, measurer, style, scriptScale(scale), cache)
         ),
-        bar: box(0, baseline - axis - thickness / 2, width, thickness),
-        box: box(0, 0, width, height),
-        baseline,
-      });
+        laterStructureSizePt(expression, scale, cache) ?? resolved.fontSizePt,
+        ruleColor(expression),
+        measurer
+      );
     }
     case 'radical': {
       const resolved = scaledStyle(style, scale, cache);
       const radicand = layoutExpression(expression.radicand, measurer, style, scale, cache);
-      const sign = textGeometry('text', '√', measurer, style, scale, cache);
+      const control = controlFace(expression, style, cache);
+      const sign = textGeometry('text', '√', measurer, control.style, scale, control.cache);
       const degree = expression.degree
         ? layoutExpression(expression.degree, measurer, style, scale * 0.55, cache)
         : undefined;
@@ -718,6 +663,7 @@ function layoutExpression(
         bar: box(radicandX, 0, radicand.box.width, barThickness),
         box: box(0, 0, radicandX + radicand.box.width, height),
         baseline,
+        ...ruleColor(expression),
       });
     }
     case 'bar': {
@@ -746,23 +692,30 @@ function layoutExpression(
         bar: box(0, barTop - top, body.box.width, thickness),
         box: box(0, 0, body.box.width, bottom - top),
         baseline: -top,
+        ...ruleColor(expression),
       });
     }
-    case 'delimiter':
+    case 'delimiter': {
+      const control = controlFace(expression, style, cache);
       return layoutDelimiter(
         expression,
         expression.items.map((item) => layoutExpression(item, measurer, style, scale, cache)),
-        (character) => textGeometry('text', character, measurer, style, scale, cache),
+        (character) =>
+          textGeometry('text', character, measurer, control.style, scale, control.cache),
         MATH_AXIS_HEIGHT * structureSizePt(expression, scale, cache),
         measurer
       );
+    }
     case 'borderBox':
-      return layoutBorderBox(
-        expression,
-        layoutExpression(expression.body, measurer, style, scale, cache),
-        structureSizePt(expression, scale, cache),
-        measurer
-      );
+      return Object.freeze({
+        ...layoutBorderBox(
+          expression,
+          layoutExpression(expression.body, measurer, style, scale, cache),
+          structureSizePt(expression, scale, cache),
+          measurer
+        ),
+        ...ruleColor(expression),
+      });
     case 'script': {
       const base = layoutExpression(expression.base, measurer, style, scale, cache);
       const subscript = expression.subscript
@@ -779,100 +732,41 @@ function layoutExpression(
     }
     case 'nary': {
       const resolved = scaledStyle(style, scale, cache);
-      const besideLimits = naryLimitsBeside(expression, cache.display);
+      const control = controlFace(expression, style, cache);
       // Display style is not modelled, so only a display operator draws enlarged.
-      const operator = textGeometry(
-        'text',
-        expression.operator,
-        measurer,
-        style,
-        cache.display ? scale * NARY_OPERATOR_SCALE : scale,
-        cache
-      );
-      const body = layoutExpression(expression.body, measurer, style, scale, cache);
-      const lower = expression.lowerLimit
-        ? layoutExpression(expression.lowerLimit, measurer, style, scriptScale(scale), cache)
-        : undefined;
-      const upper = expression.upperLimit
-        ? layoutExpression(expression.upperLimit, measurer, style, scriptScale(scale), cache)
-        : undefined;
-      const gap = Math.max(0.5, resolved.fontSizePt * 0.05);
-      if (besideLimits) {
-        // The limits attach to the operator exactly as a subscript and a superscript do.
-        const em = structureSizePt(expression, scale, cache);
-        const scripted = attachScripts(operator, lower, upper, em, measurer);
-        const bodyX = scripted.box.width + gap;
-        const top = Math.max(scripted.baseline, body.baseline);
-        const bottom = Math.max(
-          scripted.box.height - scripted.baseline,
-          body.box.height - body.baseline
+      const operatorScale = cache.display ? scale * NARY_OPERATOR_SCALE : scale;
+      const operatorAt = (factor: number) =>
+        textGeometry(
+          'text',
+          expression.operator,
+          measurer,
+          control.style,
+          operatorScale * factor,
+          control.cache
         );
-        const y = top - scripted.baseline;
-        return Object.freeze({
-          kind: 'nary',
-          operator: shifted(
-            scripted.base as EquationTextGeometry,
-            scripted.base.box.x,
-            scripted.base.box.y + y
-          ),
-          body: shifted(body, bodyX, top - body.baseline),
-          ...(scripted.subscript
-            ? {
-                lowerLimit: shifted(
-                  scripted.subscript,
-                  scripted.subscript.box.x,
-                  scripted.subscript.box.y + y
-                ),
-              }
-            : {}),
-          ...(scripted.superscript
-            ? {
-                upperLimit: shifted(
-                  scripted.superscript,
-                  scripted.superscript.box.x,
-                  scripted.superscript.box.y + y
-                ),
-              }
-            : {}),
-          box: box(0, 0, bodyX + body.box.width, top + bottom),
-          baseline: top,
-        });
-      }
-      const operatorWidth = Math.max(
-        operator.box.width,
-        lower?.box.width ?? 0,
-        upper?.box.width ?? 0
+      const shown = shownNaryParts(expression);
+      const limit = (part: EquationExpression | undefined) =>
+        part ? layoutExpression(part, measurer, style, scriptScale(scale), cache) : undefined;
+      const lower = limit(shown.lower);
+      const upper = limit(shown.upper);
+      return layoutNary(
+        expression,
+        {
+          operator: operatorAt(1),
+          operatorAt,
+          operatorSizePt: scaledStyle(control.style, scale, control.cache).fontSizePt,
+          body: layoutExpression(shown.body, measurer, style, scale, cache),
+          ...(lower ? { lower } : {}),
+          ...(upper ? { upper } : {}),
+        },
+        {
+          em: structureSizePt(expression, scale, cache),
+          axis: MATH_AXIS_HEIGHT * structureSizePt(expression, scale, cache),
+          gap: Math.max(0.5, resolved.fontSizePt * 0.05),
+          display: cache.display,
+        },
+        measurer
       );
-      const upperHeight = upper ? upper.box.height + gap : 0;
-      const operatorY = upperHeight;
-      const rawBaseline = operatorY + operator.baseline;
-      const lowerY = operatorY + operator.box.height + (lower ? gap : 0);
-      const bodyX = operatorWidth + gap;
-      const bodyY = rawBaseline - body.baseline;
-      const minTop = Math.min(0, operatorY, bodyY, lower ? lowerY : 0);
-      const shiftY = -minTop;
-      const baseline = rawBaseline + shiftY;
-      const height =
-        Math.max(
-          operatorY + operator.box.height,
-          lower ? lowerY + lower.box.height : 0,
-          bodyY + body.box.height
-        ) + shiftY;
-      return Object.freeze({
-        kind: 'nary',
-        operator: shifted(operator, (operatorWidth - operator.box.width) / 2, operatorY + shiftY),
-        body: shifted(body, bodyX, bodyY + shiftY),
-        ...(lower
-          ? {
-              lowerLimit: shifted(lower, (operatorWidth - lower.box.width) / 2, lowerY + shiftY),
-            }
-          : {}),
-        ...(upper
-          ? { upperLimit: shifted(upper, (operatorWidth - upper.box.width) / 2, shiftY) }
-          : {}),
-        box: box(0, 0, bodyX + body.box.width, height),
-        baseline,
-      });
     }
   }
 }
@@ -911,6 +805,7 @@ function layoutEquationWith(
     styles: new Map(),
     metrics: new Map(),
     formats: new WeakMap(),
+    controlFaces: new Map(),
   };
   const leaves: EquationExpression[] = [];
   collectLeaves([projection.expression], leaves);

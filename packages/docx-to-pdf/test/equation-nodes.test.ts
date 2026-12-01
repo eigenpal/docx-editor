@@ -162,3 +162,28 @@ test('a math run paints its own color and highlight', async () => {
     await pdf.loadingTask.destroy();
   }
 });
+
+test('control characters paint in their m:ctrlPr color, and a math run paints its shading', async () => {
+  const { result, pdf, operators } = await pageOf(
+    equation(
+      '<m:f><m:fPr><m:ctrlPr><w:rPr><w:color w:val="00B050"/></w:rPr></m:ctrlPr></m:fPr>' +
+        '<m:num><m:r><w:rPr><w:shd w:val="clear" w:color="auto" w:fill="FFC000"/></w:rPr>' +
+        '<m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>' +
+        '<m:nary><m:naryPr><m:chr m:val="∑"/><m:grow/>' +
+        '<m:ctrlPr><w:rPr><w:color w:val="0000FF"/></w:rPr></m:ctrlPr></m:naryPr>' +
+        '<m:sub/><m:sup/><m:e><m:r><m:t>k</m:t></m:r></m:e></m:nary>'
+    )
+  );
+  try {
+    expect(result.diagnostics.map((entry) => entry.code)).not.toContain('equation-fallback');
+    const colors = operators.fnArray
+      .map((op, index) => (op === OPS.setFillRGBColor ? operators.argsArray[index]?.[0] : null))
+      .filter((value): value is string => typeof value === 'string');
+    // The green fraction rule, the orange run shading, and the blue operator.
+    expect(colors).toContain('#00b050');
+    expect(colors).toContain('#ffc000');
+    expect(colors).toContain('#0000ff');
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+});

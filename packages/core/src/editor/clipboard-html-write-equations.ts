@@ -115,14 +115,22 @@ function ommlHtml(node: OoxmlNode, walk: Walk, depth: number): string {
     : `<m:${node.localName}${attribute}/>`;
 }
 
-function textTokens(text: string): string {
+/**
+ * The `mathcolor` attribute for a `w:color` (ISO/IEC 29500-1 17.3.2.6) or `m:ctrlPr` color:
+ * six hex digits. `auto` and other values add nothing.
+ */
+function colorAttribute(color: string | undefined): string {
+  return color !== undefined && /^[0-9A-Fa-f]{6}$/.test(color) ? ` mathcolor="#${color}"` : '';
+}
+
+function textTokens(text: string, attributes = ''): string {
   let out = '';
   for (const token of text.match(/\d+(?:\.\d+)?|\p{L}|\s+|./gu) ?? []) {
     if (/^\s+$/.test(token)) continue;
     const escaped = escapeXml(token);
-    if (/^\d/.test(token)) out += `<mn>${escaped}</mn>`;
-    else if (/^\p{L}$/u.test(token)) out += `<mi>${escaped}</mi>`;
-    else out += `<mo>${escaped}</mo>`;
+    if (/^\d/.test(token)) out += `<mn${attributes}>${escaped}</mn>`;
+    else if (/^\p{L}$/u.test(token)) out += `<mi${attributes}>${escaped}</mi>`;
+    else out += `<mo${attributes}>${escaped}</mo>`;
   }
   return out;
 }
@@ -131,18 +139,22 @@ function mathml(expression: EquationExpression, depth: number): string {
   if (depth > MAX_DEPTH) return '';
   const row = (inner: EquationExpression): string => `<mrow>${mathml(inner, depth + 1)}</mrow>`;
   switch (expression.kind) {
-    case 'text':
+    case 'text': {
+      const color = colorAttribute(expression.format?.color);
       return expression.format?.normalText
-        ? `<mtext>${escapeXml(expression.value)}</mtext>`
-        : textTokens(expression.value);
+        ? `<mtext${color}>${escapeXml(expression.value)}</mtext>`
+        : textTokens(expression.value, color);
+    }
     case 'fallback':
       return `<mtext>${escapeXml(expression.text)}</mtext>`;
     case 'row':
       return expression.items.map((item) => mathml(item, depth + 1)).join('');
-    case 'bar':
+    case 'bar': {
+      const bar = `<mo${colorAttribute(expression.controlColor)}>¯</mo>`;
       return expression.position === 'top'
-        ? `<mover accent="true">${row(expression.body)}<mo>¯</mo></mover>`
-        : `<munder accentunder="true">${row(expression.body)}<mo>¯</mo></munder>`;
+        ? `<mover accent="true">${row(expression.body)}${bar}</mover>`
+        : `<munder accentunder="true">${row(expression.body)}${bar}</munder>`;
+    }
     case 'borderBox': {
       const notation = [
         expression.hidden.top ? '' : 'top',
@@ -159,7 +171,8 @@ function mathml(expression: EquationExpression, depth: number): string {
       return `<menclose notation="${notation}">${row(expression.body)}</menclose>`;
     }
     case 'delimiter': {
-      const stretchy = expression.grow ? '' : ' stretchy="false"';
+      const stretchy =
+        (expression.grow ? '' : ' stretchy="false"') + colorAttribute(expression.controlColor);
       const fence = (character: string) =>
         character ? `<mo fence="true"${stretchy}>${escapeXml(character)}</mo>` : '';
       const separator = expression.separator
@@ -187,9 +200,16 @@ function mathml(expression: EquationExpression, depth: number): string {
       return base;
     }
     case 'nary': {
-      const operator = `<mo>${escapeXml(expression.operator)}</mo>`;
-      const lower = expression.lowerLimit ? row(expression.lowerLimit) : '';
-      const upper = expression.upperLimit ? row(expression.upperLimit) : '';
+      // `m:grow` (22.1.2.43) makes the operator stretchy. A hidden limit (`m:subHide`,
+      // 22.1.2.113; `m:supHide`, 22.1.2.115) does not appear, so the MathML leaves it out with
+      // its content, and the OMML half of the copy keeps the source.
+      const operator =
+        `<mo${expression.grow ? ' stretchy="true"' : ''}${colorAttribute(expression.controlColor)}>` +
+        `${escapeXml(expression.operator)}</mo>`;
+      const lower =
+        expression.lowerLimit && !expression.lowerLimitHidden ? row(expression.lowerLimit) : '';
+      const upper =
+        expression.upperLimit && !expression.upperLimitHidden ? row(expression.upperLimit) : '';
       const [both, under, over] =
         expression.limitLocation === 'subSup'
           ? ['msubsup', 'msub', 'msup']
