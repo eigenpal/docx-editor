@@ -189,3 +189,45 @@ test('a character typed over a picture replicates, and undo restores the picture
   converged();
   expect(firstParagraph(bob)).toBe('HeadqTail');
 });
+
+test('a picture inserted over a selected picture replicates, and undo restores it', async () => {
+  const { alice, bob, sync, converged, pause, resume } = await pair();
+  converged();
+  selectPicture(alice);
+  pause();
+  const result = await alice.executeImageCommand({
+    type: 'insertImage',
+    data: PNG_1X1,
+    mime: 'image/png',
+    widthPoints: 10,
+    heightPoints: 10,
+  });
+  expect(result).toMatchObject({ ok: true, changed: true });
+  // Bob types in the paragraph after it meanwhile.
+  const id = bob.surface!.session.paragraphIds()[1]!;
+  bob.surface!.setSelection({
+    anchor: { paragraphId: id, offset: 0 },
+    head: { paragraphId: id, offset: 0 },
+  });
+  expect(bob.exec({ type: 'insertText', text: 'B' }).ok).toBe(true);
+  sync();
+  resume();
+  converged();
+  for (const editor of [alice, bob]) expect(firstParagraph(editor)).toBe('Head￼Tail');
+  // The new picture took the place of the one named Square, on both sides.
+  expect(await documentXml(bob)).not.toContain('name="Square"');
+  expect(bob.query({ type: 'paragraphs' })[1]!.text).toBe('BSecond');
+
+  expect(alice.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+  converged();
+  expect(await documentXml(bob)).toContain('name="Square"');
+  expect(alice.exec({ type: 'redo' })).toMatchObject({ ok: true, changed: true });
+  converged();
+  expect(await documentXml(bob)).not.toContain('name="Square"');
+});
+
+async function documentXml(editor: Editor): Promise<string> {
+  return new TextDecoder().decode(
+    unzipSync(new Uint8Array(await editor.save()))['word/document.xml']
+  );
+}

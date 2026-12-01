@@ -1,6 +1,6 @@
-import { drawingPastePoint } from './drawing-paste-target.ts';
+import { drawingPastePoint, drawingReplacedByInsert } from './drawing-paste-target.ts';
 import { fitInsertExtent } from './image-insert-extent.ts';
-import { pointTargetRefusal } from './editor-point-target.ts';
+import { isSelectedDrawingPoint, pointTargetRefusal } from './editor-point-target.ts';
 import { SUGGESTING_IMAGE_REPLACE_REASON } from './opening-editing-mode.ts';
 import {
   hasBorderPayload,
@@ -493,11 +493,13 @@ function isStaleImageMutation(
 }
 
 /**
- * A picture inserted while a drawing is selected goes before its anchor run, where
+ * A picture inserted while a floating drawing is selected goes before its anchor run, where
  * `drawingPastePoint` sends it. In suggesting mode the tracked `insertDrawing` operation
  * refuses a point at another drawing's start, so the insert refuses up front with a reason.
  * Lifting that store rule would let a newer peer send operations an older peer refuses. A
- * copied drawing takes the fragment paste lane instead, which proposes it there.
+ * copied drawing takes the fragment paste lane instead, which proposes it there. A picture
+ * inserted while an inline drawing is selected replaces it (`drawingReplacedByInsert`); in
+ * suggesting mode it goes in after the proposed deletion, so this refusal does not apply.
  */
 export const PICTURE_SELECTED_INSERT_REASON =
   'in suggesting mode, a picture cannot be inserted while a drawing is selected; place the caret in text to insert a picture';
@@ -507,7 +509,11 @@ export const PICTURE_SELECTED_INSERT_REASON =
  * is selected (`PICTURE_SELECTED_INSERT_REASON`).
  */
 export function refusesPictureBesideDrawing(surface: PaginatedSurface): boolean {
-  return surface.editingMode() === 'suggest' && drawingPastePoint(surface) !== null;
+  return (
+    surface.editingMode() === 'suggest' &&
+    drawingPastePoint(surface) !== null &&
+    drawingReplacedByInsert(surface) === null
+  );
 }
 
 export function gateImageCommand(
@@ -914,6 +920,15 @@ async function runImageCommand(
     // With a drawing selected, the picture goes before the drawing's anchor run, wherever the
     // caret is on the drawing.
     const anchor = command.at ?? drawingPastePoint(surface) ?? surface.state().selection.anchor;
+    // A picture at a selected inline drawing replaces it, as inserted text replaces a selection.
+    // A point from a drop or a host names a place, not the selection: it replaces only a
+    // drawing the reader selected. The image-file paste lane's point names the selection.
+    const pointed = command.at !== undefined && !isSelectedDrawingPoint(command.at);
+    const replaced = drawingReplacedByInsert(surface, pointed);
+    const replaces =
+      replaced !== null &&
+      replaced.paragraphId === anchor.paragraphId &&
+      replaced.offset === anchor.offset;
     const current = () =>
       command.at
         ? editor.surface === surface &&
@@ -943,6 +958,7 @@ async function runImageCommand(
       heightPoints: fitted.heightPoints,
       expectedPackageRevision: expectedRevision,
       commitGuard: current,
+      ...(replaces ? { replaceDrawingNodeId: replaced.drawingNodeId } : {}),
       ...(command.title !== undefined ? { title: command.title } : {}),
       ...(command.description !== undefined ? { description: command.description } : {}),
       ...(command.hyperlink !== undefined ? { hyperlink: command.hyperlink } : {}),
@@ -957,6 +973,10 @@ async function runImageCommand(
         : null
       : isStaleImageMutation(editor, pre);
     if (stale) return stale;
+    // A proposed replacement keeps the struck drawing before the new picture: select the new.
+    if (result.ok && replaces && result.drawingNodeId && surface.editingMode() === 'suggest') {
+      surface.selectDrawing(result.drawingNodeId, anchor.paragraphId);
+    }
     if (!result.ok && command.at) {
       const targetRefusal = pointTargetRefusal(surface, command.at);
       if (targetRefusal) return targetRefusal;

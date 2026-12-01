@@ -7,7 +7,11 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
-import { leaveDrawingByOverlayKey, type DrawingOverlayKeys } from '../drawing-overlay-keys.ts';
+import {
+  leaveDrawingByOverlayKey,
+  overlayTakesPageKeys,
+  type DrawingOverlayKeys,
+} from '../drawing-overlay-keys.ts';
 import { drawingTypingKey } from '../drawing-typing-key.ts';
 import { SHAPE_URI, p, saved, text } from './shape-selection-fixture.ts';
 import {
@@ -174,6 +178,17 @@ describe('a typed character on the pages with an inline picture selected', () =>
     expect(surface.drawingSelectionIntent().kind).toBe('none');
   });
 
+  test('Enter replaces the picture with a paragraph break', async () => {
+    const opened = await open(body(INLINE_PICTURE));
+    const { editor, surface } = opened;
+    selectFirstDrawing(editor);
+    pages(opened).dispatchEvent(keydown({ key: 'Enter' }));
+    expect(bodyText(editor).slice(0, 2)).toEqual(['Alpha head', 'Alpha tail.']);
+    expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+    expect(bodyText(editor)[0]).toBe(`Alpha head${OBJ}Alpha tail.`);
+    expect(surface.state().selection.head.paragraphId).toBe(surface.session.paragraphIds()[0]);
+  });
+
   test('a floating picture swallows the character', async () => {
     const opened = await open(body(PICTURE));
     selectFirstDrawing(opened.editor);
@@ -201,5 +216,20 @@ describe('drawingTypingKey', () => {
     // Alt alone is an accelerator outside Apple platforms; Option composes on them.
     expect(drawingTypingKey(keys('f', { altKey: true }), false)).toBeNull();
     expect(drawingTypingKey(keys('ƒ', { altKey: true }), true)).toBe('character');
+  });
+});
+
+describe('overlayTakesPageKeys', () => {
+  test('is true for a selected drawing and false for a caret in text or a text box', async () => {
+    const { editor, surface } = await open(body(TEXT_BOX));
+    const paragraphId = surface.session.paragraphIds()[1]!;
+    surface.setSelection({ anchor: { paragraphId, offset: 1 }, head: { paragraphId, offset: 1 } });
+    expect(overlayTakesPageKeys(editor)).toBe(false);
+    selectFirstDrawing(editor);
+    expect(overlayTakesPageKeys(editor)).toBe(true);
+    // Typing opens the box with its text selected: its keys belong to the text now.
+    expect(leaveDrawingByOverlayKey(editor, keys('x'))).toBe('handled');
+    expect(surface.activeScope().kind).toBe('frame');
+    expect(overlayTakesPageKeys(editor)).toBe(false);
   });
 });

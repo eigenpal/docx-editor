@@ -14,6 +14,7 @@ import {
   beginInlineImageDrag,
   leaveGroupMember,
   leaveDrawingByOverlayKey,
+  overlayTakesPageKeys,
   drawingFramePressTarget,
   type DrawingFramePress,
   passDrawingFramePress,
@@ -194,9 +195,7 @@ export const ImageSelectionOverlay = defineComponent({
             : 'frame';
           focusRequestedForDrawingRef.value =
             press === 'text' ? null : press === 'frame' ? (drawingId ?? null) : press.drawingNodeId;
-          if (onFrame && press === 'frame') {
-            queueMicrotask(() => overlayRef.value?.focus({ preventScroll: true }));
-          }
+          if (onFrame && press === 'frame') queueMicrotask(() => instance.focus());
         };
         container.addEventListener('pointerdown', onPointerDown, { capture: true });
         onCleanup(() =>
@@ -345,7 +344,7 @@ export const ImageSelectionOverlay = defineComponent({
         bounds: active,
         accumulatedScrollPt: 0,
       };
-      overlayRef.value?.focus({ preventScroll: true });
+      editor.focus();
     };
 
     const commitSession = (
@@ -405,14 +404,19 @@ export const ImageSelectionOverlay = defineComponent({
         clearPreview();
         return;
       }
-      if (previewRef.value) return;
+      // A drag or resize in progress keeps every other key from the document.
+      if (previewRef.value) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       // Escape on a shape inside a group selects the group again.
       if (event.key === 'Escape' && leaveGroupMember(editor)) {
         event.preventDefault();
         event.stopPropagation();
         return;
       }
-      // Focus sits on the overlay, not the text surface, so history keys stop here unless
+      // Focus can sit on the overlay, not the text surface, so history keys stop here unless
       // the overlay forwards them. Undo usually reverts the resize or move just made.
       const history = historyShortcutOf(event);
       if (history) {
@@ -619,9 +623,38 @@ export const ImageSelectionOverlay = defineComponent({
       (nextTarget) => {
         if (!nextTarget || focusRequestedForDrawingRef.value !== nextTarget.id) return;
         focusRequestedForDrawingRef.value = null;
-        overlayRef.value?.focus({ preventScroll: true });
+        // The text surface keeps the keyboard for a selected drawing, so an input method
+        // composes in the document from the first key. The overlay takes its own keys below.
+        editorRef.value?.focus();
       },
       { flush: 'post' }
+    );
+
+    // Keys typed with the selection in the pages reach the overlay first, as if it had focus:
+    // nudge, resize, and the rest. Keys it does not take go on to the text.
+    watch(
+      () => props.containerRef.value,
+      (container, _, onCleanup) => {
+        if (!container) return;
+        const onKeyDown = (event: KeyboardEvent): void => {
+          const element = isElementNode(event.target) ? event.target : null;
+          if (
+            element?.closest('.docx-pages') &&
+            (!!previewRef.value || (!!editorRef.value && overlayTakesPageKeys(editorRef.value)))
+          ) {
+            // Tab moves the keyboard to the selection frame, and from there to its handles.
+            const tab = event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey;
+            if (tab && !event.metaKey && overlayRef.value) {
+              overlayRef.value.focus();
+              event.preventDefault();
+              event.stopPropagation();
+            } else onOverlayKeyDown(event);
+          }
+        };
+        container.addEventListener('keydown', onKeyDown, { capture: true });
+        onCleanup(() => container.removeEventListener('keydown', onKeyDown, { capture: true }));
+      },
+      { immediate: true }
     );
 
     const active = computed(() => preview.value?.bounds ?? target.value);

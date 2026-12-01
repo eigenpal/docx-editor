@@ -6,8 +6,9 @@
 // a character does, so pasted content replaces a selected one, as it replaces selected text:
 // text while a picture, a chart, a line, a whole group or a drawing canvas is selected, and a
 // copied drawing always. On a floating drawing (`wp:anchor`, §20.4.2.3), that content goes
-// immediately before the anchor run, in the anchor paragraph, and the drawing stays. A picture
-// FILE goes before either kind (`drawingPastePoint`): its insert is a separate command.
+// immediately before the anchor run, in the anchor paragraph, and the drawing stays. An inserted
+// or pasted picture FILE takes its own command, which replaces an inline drawing the same way
+// (`drawingReplacedByInsert`) and goes before a floating one (`drawingPastePoint`).
 //
 // Text pasted while a shape that can hold text is selected goes into the shape instead, and
 // replaces the text it holds. The editor writes it into the shape's text box story. A shape
@@ -163,6 +164,33 @@ export function drawingPastePoint(
   surface: PaginatedSurface
 ): { readonly paragraphId: string; readonly offset: number } | null {
   return selectedDrawingAt(surface)?.point ?? null;
+}
+
+/**
+ * The selected inline drawing that inserted content replaces, at its position, or null when
+ * none is selected, a floating one is, or a shape inside a group is. With `pointed`, for an
+ * insert at an explicit point, the reader must have selected the drawing. A picture inserted or
+ * pasted there replaces it, as pasted text does.
+ */
+export function drawingReplacedByInsert(
+  surface: PaginatedSurface,
+  pointed = false
+): {
+  readonly drawingNodeId: string;
+  readonly paragraphId: string;
+  readonly offset: number;
+} | null {
+  // With a point, only a drawing the reader selected: a drop at a drawing's position moves
+  // the caret there first, and that is not a selection to replace.
+  if (pointed && surface.drawingSelectionIntent().kind !== 'pointer') return null;
+  const target = drawingPasteTarget(surface, 'drawing');
+  const record = target?.kind === 'replace' ? resolveSelectedDrawingRecord(surface) : null;
+  if (!target || target.kind !== 'replace' || !record) return null;
+  return {
+    drawingNodeId: record.drawingNodeId,
+    paragraphId: target.paragraphId,
+    offset: target.offset,
+  };
 }
 
 /**

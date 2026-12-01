@@ -640,7 +640,33 @@ describe('docx-editor image commands', () => {
 });
 
 describe('inserting a picture while one is selected in suggesting mode', () => {
-  for (const wrap of ['inline', 'anchor'] as const)
+  test('replaces an inline picture as a proposed deletion and insertion', async () => {
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: inlinePictureDocument({ wrap: 'inline' }),
+      imageDecodePort: createTestImageDecodePort(),
+      author: 'Reviewer',
+      modules: [stubReviewModule()],
+    });
+    try {
+      expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' } as never).ok).toBe(true);
+      selectInlineDrawing(editor);
+      await settleDrawingResources(editor);
+      expect(toolbarCommandState(editor, 'image.insert')).toMatchObject({ enabled: true });
+      const result = await editor.executeImageCommand({
+        type: 'insertImage',
+        data: PNG_1X1,
+        mime: 'image/png',
+        widthPoints: 10,
+        heightPoints: 10,
+      });
+      expect(result).toMatchObject({ ok: true, changed: true });
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  for (const wrap of ['anchor'] as const)
     test(`is refused with a reason, a public code, and a disabled toolbar button (${wrap})`, async () => {
       const events: EditorDiagnostic[] = [];
       const editor = createDocxEditor({

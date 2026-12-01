@@ -346,7 +346,20 @@ export function createDrawingGestures(deps: {
         return;
       }
       // Text typed on a selected drawing replaces an inline one, or goes into a shape's text.
-      // The keymap or the input method then types over the selection this leaves.
+      // The keymap or the input method then types over the selection this leaves. Enter
+      // replaces an inline drawing with a paragraph break, as it replaces selected text.
+      if (plainEnter && !editing && selected.kind === 'pointer') {
+        const record = resolveSelectedDrawingRecord(deps.surface);
+        if (record?.kind === 'inlineDrawing' && deps.surface.editingMode() !== 'view') {
+          const { paragraphId, start } = record;
+          deps.surface.setSelection({
+            anchor: { paragraphId, offset: start },
+            head: { paragraphId, offset: start + 1 },
+          });
+          deps.setIntent({ kind: 'none' });
+          return;
+        }
+      }
       const typing = isKeyboardEvent(event)
         ? drawingTypingKey(event)
         : isInputEvent(event) && TYPING_INPUT_TYPES.has(event.inputType)

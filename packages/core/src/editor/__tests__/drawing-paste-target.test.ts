@@ -28,12 +28,10 @@ import {
   GROUP,
   LINE,
   SHAPE_URI,
-  anchor,
   documentBytes,
   p,
   saved,
   text,
-  wsp,
 } from './shape-selection-fixture.ts';
 import {
   PNG,
@@ -781,28 +779,6 @@ describe('a drawing in a note', () => {
   });
 });
 
-describe('a picture file while an inline picture is selected', () => {
-  test('goes in before the inline picture while editing, which stays', async () => {
-    const { editor, surface } = await open(body(INLINE_PICTURE));
-    const picture = selectFirstDrawing(editor);
-    const result = await editor.executeImageCommand({
-      type: 'insertImage',
-      data: PNG,
-      mime: 'image/png',
-      widthPoints: 10,
-      heightPoints: 10,
-    });
-    expect(result).toMatchObject({ ok: true, changed: true });
-    expect(bodyText(editor)[0]).toBe(`Alpha head${OBJ}${OBJ}Alpha tail.`);
-    const names = drawingNames(await saved(editor));
-    expect(names).toHaveLength(2);
-    expect(names[1]).toBe('Photo');
-    expect(findNode(surface.session.part(), picture)).not.toBeNull();
-    expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
-    expect(bodyText(editor)[0]).toBe(`Alpha head${OBJ}Alpha tail.`);
-  });
-});
-
 describe('a paste the store refuses, and a copied chart', () => {
   test('a text box whose text is a locked content control returns the store refusal', async () => {
     const locked = floating(
@@ -966,7 +942,7 @@ describe('a selected inline picture with the caret after it', () => {
     expect(bodyText(again.editor)[0]).toBe(`Alpha head${OBJ}Alpha tail.`);
   });
 
-  test('an inserted picture goes in before the picture', async () => {
+  test('an inserted picture replaces the picture', async () => {
     const { editor } = await caretAfterPicture();
     const result = await editor.executeImageCommand({
       type: 'insertImage',
@@ -978,9 +954,9 @@ describe('a selected inline picture with the caret after it', () => {
     expect(result).toMatchObject({ ok: true, changed: true });
     const xml = await saved(editor);
     const first = xml.slice(xml.indexOf('<w:body'), xml.indexOf('</w:p>'));
-    // The new picture comes first; the selected picture, named Photo, follows it.
-    expect(drawingNames(first)).toHaveLength(2);
-    expect(drawingNames(first)[1]).toBe('Photo');
+    // The new picture takes the place of the selected one, named Photo.
+    expect(drawingNames(first)).toHaveLength(1);
+    expect(drawingNames(first)).not.toContain('Photo');
     expect(first.indexOf('Alpha head')).toBeLessThan(first.indexOf('<w:drawing'));
   });
 });

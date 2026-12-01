@@ -360,3 +360,77 @@ test('a read-only document ignores a typed character on an inline picture', asyn
   await press(overlayRoot(view.container), { key: 'x' });
   expect(text(editor)).toBe('before\uFFFCafter');
 });
+
+describe('keys on the pages with a drawing selected', () => {
+  const pages = (container: HTMLElement) => container.querySelector<HTMLElement>('.docx-pages')!;
+
+  /** Mount, then select the drawing as a press does: the reader's own selection. */
+  async function mountPressed(document: Uint8Array) {
+    const mounted = await mount(document);
+    const surface = mounted.editor.surface!;
+    const id = selectedDrawingOverlayTargetOf(surface)!.id;
+    act(() => {
+      surface.selectDrawing(id, surface.session.paragraphIds()[0]!);
+    });
+    await settle();
+    return mounted;
+  }
+
+  test('a host selection at a drawing leaves text keys with the text', async () => {
+    const { editor, view } = await mount(pictureDocument());
+    await press(pages(view.container), { key: 'x' });
+    expect(text(editor)).toBe('before\uFFFCafter');
+  });
+
+  test('the overlay leaves the keyboard on the pages after the selection', async () => {
+    const { view } = await mount(pictureDocument());
+    expect(document.activeElement).not.toBe(overlayRoot(view.container));
+  });
+
+  test('a typed character replaces an inline picture', async () => {
+    const { editor, view } = await mountPressed(pictureDocument());
+    await press(pages(view.container), { key: 'x' });
+    expect(text(editor)).toBe('beforexafter');
+  });
+
+  test('an input method key composes in the pages over an inline picture', async () => {
+    const { editor, view } = await mountPressed(pictureDocument());
+    const unhandled = fireEvent.keyDown(pages(view.container), { key: 'Process', keyCode: 229 });
+    await settle();
+    expect(unhandled).toBe(true);
+    expect(selection(editor)).toEqual({ anchor: 6, head: 7 });
+  });
+
+  test('Tab moves the keyboard to the selection frame', async () => {
+    const { editor, view } = await mountPressed(pictureDocument());
+    await press(pages(view.container), { key: 'Tab' });
+    expect(document.activeElement).toBe(overlayRoot(view.container));
+    expect(text(editor)).toBe('before\uFFFCafter');
+  });
+
+  test('an arrow key nudges a floating picture', async () => {
+    const { editor, view } = await mountPressed(pictureDocument({ anchored: true }));
+    const revision = editor.surface!.session.packageRevision();
+    await press(pages(view.container), { key: 'ArrowRight' });
+    expect(editor.getSelectedImage()).not.toBeNull();
+    expect(editor.surface!.session.packageRevision()).toBeGreaterThan(revision);
+  });
+});
+
+test('a key on the pages during a resize leaves the document as it is', async () => {
+  const { editor, view } = await mount(pictureDocument());
+  const handle = view.container.querySelector<HTMLElement>(
+    '.docx-image-selection-overlay__handle'
+  )!;
+  const revision = editor.surface!.session.packageRevision();
+  fireEvent.pointerDown(handle, { clientX: 100, clientY: 100, pointerId: 4, button: 0 });
+  await settle();
+  const pages = view.container.querySelector<HTMLElement>('.docx-pages')!;
+  for (const key of ['Delete', 'x']) {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    pages.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  }
+  expect(editor.surface!.session.packageRevision()).toBe(revision);
+  fireEvent(window, new PointerEvent('pointercancel', { bubbles: true, pointerId: 4 }));
+});

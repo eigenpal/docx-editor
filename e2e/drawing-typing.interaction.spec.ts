@@ -79,7 +79,11 @@ async function select(page: Page, index: number, overlay = false): Promise<void>
     .click({ position: { x: 3, y: 3 } });
   await expect(page.locator(OVERLAY)).toHaveCount(1);
   if (overlay) await page.locator(OVERLAY).focus();
+  // Without that, the pages keep the keyboard, so an input method composes there.
+  else await expect.poll(() => page.evaluate(pagesFocused)).toBe(true);
 }
+
+const pagesFocused = () => !!document.activeElement?.closest('.docx-pages');
 
 const pagesText = (page: Page) =>
   page.evaluate(() => document.querySelector('.docx-pages')?.textContent ?? '');
@@ -154,6 +158,48 @@ for (const adapter of adapters) {
       await page.keyboard.press('x');
       await expect(page.locator(OVERLAY)).toBeFocused();
       expect(await pagesText(page)).toBe(before);
+    });
+
+    test('an arrow key from the pages nudges a floating picture', async ({ page }, testInfo) => {
+      await open(page, adapter.port(testInfo.config.metadata), drawingPasteFixture(), 1);
+      await select(page, 0);
+      const overlay = page.locator(`${OVERLAY} .docx-image-selection-overlay__frame`);
+      const before = await overlay.boundingBox();
+      await page.keyboard.press('ArrowRight');
+      await expect.poll(async () => (await overlay.boundingBox())?.x).toBeGreaterThan(before!.x);
+      await expect(page.locator(OVERLAY)).toHaveCount(1);
+      expect(await pagesText(page)).toContain('AlphaBravoCharlieDelta');
+    });
+
+    test('a pasted image file replaces a selected inline picture', async ({ page }, testInfo) => {
+      await open(page, adapter.port(testInfo.config.metadata), inlinePictureDocument(), 1);
+      await select(page, 0);
+      const name = () =>
+        page.evaluate(() =>
+          document
+            .querySelector('.docx-pages [data-drawing-node-id]')
+            ?.getAttribute('data-drawing-node-id')
+        );
+      const before = await name();
+      const prevented = await page.evaluate((base64) => {
+        const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+        const data = new DataTransfer();
+        data.items.add(new File([bytes], 'pasted.png', { type: 'image/png' }));
+        const event = new ClipboardEvent('paste', {
+          clipboardData: data,
+          bubbles: true,
+          cancelable: true,
+        });
+        (document.activeElement ?? document.body).dispatchEvent(event);
+        return event.defaultPrevented;
+      }, PNG_1X1.toString('base64'));
+      expect(prevented).toBe(true);
+      await expect.poll(name).not.toBe(before);
+      await expect(page.locator(PICTURES)).toHaveCount(1);
+      expect(await pagesText(page)).toBe('HeadTail');
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect.poll(name).toBe(before);
+      await expect(page.locator(PICTURES)).toHaveCount(1);
     });
   });
 }

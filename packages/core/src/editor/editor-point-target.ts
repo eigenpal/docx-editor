@@ -20,6 +20,19 @@ export function invalidatePointTargets(surface: PaginatedSurface): void {
 }
 
 const identities = new WeakMap<EditorPointPosition, PointIdentity>();
+/** Points captured at the selected drawing, as the image-file paste lane captures them. */
+const selectedDrawingPoints = new WeakSet<EditorPointPosition>();
+
+/** Mark a captured point as the selected drawing's: an insert there acts on that selection. */
+export function markSelectedDrawingPoint(position: EditorPointPosition): EditorPointPosition {
+  selectedDrawingPoints.add(position);
+  return position;
+}
+
+/** Whether a captured point names the selected drawing (`markSelectedDrawingPoint`). */
+export function isSelectedDrawingPoint(position: EditorPointPosition): boolean {
+  return selectedDrawingPoints.has(position);
+}
 
 /** Geometry and selection helpers for the mounted browser host. */
 export function createEditorPointMembers(

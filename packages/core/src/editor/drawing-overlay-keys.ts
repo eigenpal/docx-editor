@@ -96,3 +96,19 @@ export function leaveDrawingByOverlayKey(
   }
   return 'handled';
 }
+
+/**
+ * Whether a key typed in the pages goes to the drawing overlay first: the reader selected a
+ * drawing as an object. The pages keep the keyboard for a selected drawing, so an input method composes
+ * in the document; the overlay still takes its own keys, such as a nudge, from there. False
+ * while the caret is in text, including the text of an open text box.
+ *
+ * @public
+ */
+export function overlayTakesPageKeys(editor: Editor): boolean {
+  const surface = (editor as { surface?: PaginatedSurface | null }).surface;
+  if (!surface || surface.activeScope().kind === 'frame') return false;
+  // A drawing the reader selected; a caret a host write put at a drawing keeps text keys.
+  if (surface.drawingSelectionIntent().kind !== 'pointer') return false;
+  return resolveSelectedDrawingRecord(surface) !== null;
+}

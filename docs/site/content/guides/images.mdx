@@ -35,7 +35,8 @@ if (result.ok) {
 | TIFF, EMF, WMF | No | Rasterized when conversion succeeds, otherwise a labeled placeholder |
 | External `r:link` or `TargetMode="External"` | No | Placeholder; never loaded automatically |
 
-- If a drawing is selected, the new picture goes in before the selected drawing's anchor. In suggesting mode, the editor refuses this insertion and the toolbar shows the reason.
+- If an inline drawing is selected, the new picture replaces it in one undo step. In suggesting mode, the drawing deletion and the new picture are tracked changes.
+- If a floating drawing is selected, the new picture goes in before its anchor. In suggesting mode, the editor refuses this insertion and the toolbar shows the reason.
 - EMF and WMF previews use at most 2,048 pixels per side. Saving preserves the original image bytes.
 - PDF export of EMF and WMF needs the drawing module. For more information, see [Advanced drawing rendering](/docs/2.x/pro/drawing).
 - To use your own image decoder, pass an `ImageDecodePort` through the `imageDecodePort` prop on `DocxEditor` or the adapter's root component.
@@ -178,7 +179,7 @@ if (editor.can({ type: 'setImageWrapType', target: 'square' }).ok) {
 
 ## Use the keyboard on a selected drawing
 
-The selection frame of a drawing takes the keyboard. An inline drawing (`wp:inline`) holds one position in its paragraph, so the caret keys leave it:
+The pages keep the keyboard while a drawing is selected, so an input method composes in the document from the first key. The selection frame takes the keys that act on the drawing itself. An inline drawing (`wp:inline`) holds one position in its paragraph, so the caret keys leave it:
 
 - **Left Arrow** puts the caret before an inline drawing, and **Right Arrow** puts it after. In a right-to-left paragraph, the keys follow the visual direction.
 - **Up Arrow** and **Down Arrow** move the caret from an inline drawing to the line above or below.
@@ -190,11 +191,15 @@ The selection frame of a drawing takes the keyboard. An inline drawing (`wp:inli
 - Typed text replaces a selected inline drawing, as it replaces selected text. This includes text from an input method or a dead key. One undo step restores the drawing. In suggesting mode, the drawing deletion and the new text are tracked changes.
 - Typed text on a selected text box replaces the text of the box. The caret stays in the box.
 - A floating picture keeps a typed character, because its anchor is not where you see the picture. A read-only document ignores typed text.
+- **Enter** replaces a selected inline drawing with a paragraph break. On a text box, it enters the text of the box.
+- **Tab** moves the keyboard to the selection frame, and from there to its resize handles.
 - On Windows and Linux, **Alt** with a letter is a shortcut and types nothing.
 
-Pasted text and a copied drawing replace a selected inline drawing too. A pasted image file goes before the selected drawing.
+Pasted text, a copied drawing, and a pasted image file replace a selected inline drawing too.
 
-Focused chrome of your own can call `leaveDrawingByOverlayKey(editor, event)` from `@docx-editor.dev/core/editor` to give these keys to the text. Cancel the event when it returns `handled`. When it returns `composing`, the text has the keyboard, so let the event continue and the browser composes there.
+A picture that you insert or paste at a selected inline drawing replaces it. A drop at a drawing's position replaces it only when you selected that drawing.
+
+Chrome of your own can call `leaveDrawingByOverlayKey(editor, event)` from `@docx-editor.dev/core/editor` to give these keys to the text. For keys typed in the pages, ask `overlayTakesPageKeys(editor)` first: it is `true` only while the reader has a drawing selected as an object. Cancel the event when it returns `handled`. When it returns `composing`, the text has the keyboard, so let the event continue and the browser composes there.
 
 ## Format a shape
 
@@ -396,7 +401,7 @@ If a drawing is selected when you paste, the paste goes where the drawing is in 
 
 - An inline drawing (`wp:inline`) holds one position in its paragraph, as a character does. A copied drawing replaces it, as pasted content replaces selected text. One undo step restores it.
 - On a floating drawing (`wp:anchor`), a copied drawing goes in before the anchor, in the same paragraph, and the selected drawing stays.
-- An image file goes in before the selected drawing's anchor, inline or floating, as an inline picture. The selected drawing stays.
+- An image file goes in as an inline picture. It replaces a selected inline drawing, and goes in before the anchor of a floating one, which stays.
 - If the selected drawing is a picture, chart, line, group, or drawing canvas, text and formatted content replace an inline one, and go in before the anchor of a floating one. The caret shows after the pasted text.
 - If the selected drawing is a text box or a shape with text, pasted text replaces the text inside it. A line break or a tab alone also replaces it. The caret stays in the text box after the pasted text. Formatted content pastes as plain text there.
 - A text box takes only text. If the pasted content holds a picture and text, the editor refuses it. Use **Paste without formatting** to paste the text alone. Content that holds only a picture goes in before the anchor.
@@ -407,7 +412,7 @@ If a drawing is selected when you paste, the paste goes where the drawing is in 
 - To replace or hide the dialog, set `popups.imageInsertError`. A clipboard refusal passes a `title` that names the action. For more information, see [Customize dialogs](/docs/2.x/guides/customize-dialogs).
 - The editor reads the image file before it inserts the picture. If another participant edits the document during the read, the paste refuses and asks you to insert the image again.
 - Text pasted on a drawing in a header, a footer, or a table cell follows these rules. A copied drawing pastes only at a caret in the body text, so the editor refuses it in a header or footer.
-- In suggesting mode, each paste becomes a tracked change. This includes pasted content that holds a picture. The toolbar picture insert and a pasted picture file use the picture insert command. That command refuses while a drawing is selected, so a pasted image file refuses there. The shipped adapters disable the toolbar picture insert there.
+- In suggesting mode, each paste becomes a tracked change. This includes pasted content that holds a picture. The toolbar picture insert and a pasted picture file use the picture insert command. That command proposes the replacement of a selected inline drawing. It refuses while a floating drawing is selected, so a pasted image file refuses there, and the shipped adapters disable the toolbar picture insert.
 
 If you build your own selection overlay and it takes focus, pass its `copy`, `cut`, and `paste` events to the editor:
 

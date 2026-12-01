@@ -3584,6 +3584,9 @@ export function overlayHostOrigin(surfaceElement: HTMLElement | null): {
 };
 
 // @public
+export function overlayTakesPageKeys(editor: Editor): boolean;
+
+// @public
 export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartOps {
     activatedReviewKey(): string | null;
     activateReview(key: string, selection?: SemanticSelection, options?: {

@@ -592,7 +592,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Both adapters insert, paste, move, and resize inline PNG, JPEG, and GIF images within the active editing region. Typed or pasted text replaces a selected inline image; a pasted image file goes before a selected drawing. Drops show a destination caret, explain blocked positions, scroll near viewport edges, and accept image bytes from custom handlers.',
+      'Both adapters insert, paste, move, and resize inline PNG, JPEG, and GIF images within the active editing region. Typed text and pasted text or images replace a selected inline image. Drops show a destination caret, explain blocked positions, scroll near viewport edges, and accept image bytes from custom handlers.',
   },
   {
     id: 'images.anchored',

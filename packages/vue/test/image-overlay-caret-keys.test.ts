@@ -9,7 +9,11 @@ import { createApp, h } from 'vue';
 import { zipSync, strToU8 } from 'fflate';
 import type { Editor } from '@docx-editor.dev/core/contracts/editor';
 import type { DocxEditorInstance, ImageDecodePort } from '@docx-editor.dev/core/editor';
-import { resolveImageResourceLimits, validateRasterHeader } from '@docx-editor.dev/core/editor';
+import {
+  resolveImageResourceLimits,
+  selectedDrawingOverlayTargetOf,
+  validateRasterHeader,
+} from '@docx-editor.dev/core/editor';
 import { DocxEditorRoot } from '../src/editor/DocxEditorRoot';
 import { DocxEditorViewport } from '../src/editor/DocxEditorViewport';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent';
@@ -214,6 +218,112 @@ test('Alt with a letter outside Apple platforms types nothing', async () => {
     await flush();
     expect(text(editor)).toBe('before\uFFFCafter');
     expect(editor.getSelectedImage()).not.toBeNull();
+  } finally {
+    mounted.unmount();
+  }
+});
+
+test('keys on the pages reach the overlay: a character replaces an inline picture', async () => {
+  const mounted = mount();
+  try {
+    await flush();
+    const editor = mounted.editor();
+    await selectDrawing(editor);
+    pressSelect(editor);
+    await flush();
+    const pages = mounted.container.querySelector<HTMLElement>('.docx-pages')!;
+    const overlay = mounted.container.querySelector('.docx-image-selection-overlay');
+    expect(document.activeElement).not.toBe(overlay);
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'x' });
+    pages.dispatchEvent(event);
+    await flush();
+    expect(event.defaultPrevented).toBe(true);
+    expect(text(editor)).toBe('beforexafter');
+  } finally {
+    mounted.unmount();
+  }
+});
+
+test('an input method key on the pages composes over an inline picture', async () => {
+  const mounted = mount();
+  try {
+    await flush();
+    const editor = mounted.editor();
+    await selectDrawing(editor);
+    pressSelect(editor);
+    await flush();
+    const pages = mounted.container.querySelector<HTMLElement>('.docx-pages')!;
+    const event = new KeyboardEvent('keydown', {
+      bubbles: true,
+      cancelable: true,
+      key: 'Process',
+      keyCode: 229,
+    });
+    pages.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(caret(editor)).toEqual({ anchor: 6, head: 7 });
+  } finally {
+    mounted.unmount();
+  }
+});
+
+/** Select the drawing as a press does: the reader's own selection. */
+function pressSelect(editor: DocxEditorInstance): void {
+  const surface = editor.surface!;
+  const target = selectedDrawingOverlayTargetOf(surface);
+  if (!target) throw new Error('no drawing selected');
+  expect(surface.selectDrawing(target.id, surface.state().selection.head.paragraphId)).toBe(true);
+}
+
+test('Tab on the pages moves the keyboard to the selection frame', async () => {
+  const mounted = mount();
+  try {
+    await flush();
+    const editor = mounted.editor();
+    await selectDrawing(editor);
+    pressSelect(editor);
+    await flush();
+    const pages = mounted.container.querySelector<HTMLElement>('.docx-pages')!;
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Tab' });
+    pages.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement?.classList.contains('docx-image-selection-overlay')).toBe(true);
+    expect(text(editor)).toBe('before\uFFFCafter');
+  } finally {
+    mounted.unmount();
+  }
+});
+
+test('a key on the pages during a resize leaves the document as it is', async () => {
+  const mounted = mount();
+  try {
+    await flush();
+    const editor = mounted.editor();
+    await selectDrawing(editor);
+    await flush();
+    const handle = mounted.container.querySelector<HTMLElement>(
+      '.docx-image-selection-overlay__handle'
+    )!;
+    const revision = editor.surface!.session.packageRevision();
+    handle.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 100,
+        clientY: 100,
+        pointerId: 5,
+        button: 0,
+      })
+    );
+    await flush();
+    const pages = mounted.container.querySelector<HTMLElement>('.docx-pages')!;
+    for (const key of ['Delete', 'x']) {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      pages.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    }
+    expect(editor.surface!.session.packageRevision()).toBe(revision);
+    window.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: 5 }));
   } finally {
     mounted.unmount();
   }

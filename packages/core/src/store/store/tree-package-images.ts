@@ -49,6 +49,7 @@ import type {
 } from '../package/ooxml-tree.ts';
 import { docPrHyperlinkRelationshipId, setDocPrHyperlinkRelationship } from './tree-op-drawings.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
+import { insertionAuthor } from './tree-op-retraction.ts';
 import type { DrawingTreeDocOp, RevisionAttributionInput } from './tree-op-types.ts';
 import type { PackageTransactResult, StoryScope, TreePackageStore } from './tree-package-store.ts';
 import type { TransactionContext, TreeDocumentStore, TreeStoryRef } from './tree-store.ts';
@@ -70,6 +71,12 @@ export interface InsertImageInput {
   readonly hyperlink?: string;
   /** Present in suggesting mode: the inserted drawing's run goes into a `w:ins`. */
   readonly revision?: RevisionAttributionInput;
+  /**
+   * An inline drawing at `offset` that the picture replaces, in the same transaction. In
+   * suggesting mode the drawing is proposed for deletion (`w:del`) and the picture goes in
+   * after it; otherwise the drawing and its unused media go.
+   */
+  readonly replaceDrawingNodeId?: string;
   /**
    * Collaboration actor for the ids this insert mints — `wp:docPr/@id`, the image
    * relationship, and a hyperlink relationship when one is asked for.
@@ -381,6 +388,11 @@ export async function insertImage(
       }
 
       if (!ctx.applyPackage(() => pkg)) return null;
+      // After the package write, which replaces the story's package wholesale.
+      const replaced = input.replaceDrawingNodeId
+        ? removeReplacedDrawing(ctx, store, owner, input.replaceDrawingNodeId, input)
+        : null;
+      if (input.replaceDrawingNodeId && !replaced) return null;
 
       const drawing = buildInlinePictureDrawing({
         docPrId: embedded.docPrId,
@@ -396,13 +408,14 @@ export async function insertImage(
           op: 'insertDrawing',
           ...(input.bias ? { bias: input.bias } : {}),
           paragraphId: input.paragraphId,
-          offset: input.offset,
+          offset: replaced?.offset ?? input.offset,
           drawing: drawing as OoxmlDrawingNode,
           ...(input.revision ? { revision: input.revision } : {}),
         })
       ) {
         return null;
       }
+      replaced?.cleanup();
       return drawing.id;
     },
     {
@@ -541,6 +554,63 @@ export function deleteImage(
     );
     return drawingNodeId;
   });
+}
+
+/** The nodes from the part root down to the node `id`, the node excluded. */
+function ancestorsOf(part: OoxmlPart, id: string): OoxmlNode[] {
+  const path: OoxmlNode[] = [];
+  const walk = (node: OoxmlNode): boolean => {
+    if (node.id === id) return true;
+    if (node.kind === 'textValue') return false;
+    path.push(node);
+    for (const child of node.children) if (walk(child)) return true;
+    path.pop();
+    return false;
+  };
+  walk(part.root);
+  return path;
+}
+
+/**
+ * Remove the inline drawing a new picture replaces, inside the insert's transaction: delete it
+ * with its unused media, or in suggesting mode propose its deletion. Answers the offset the
+ * picture goes in at and the media cleanup to run after it, or null to refuse when the drawing
+ * is not at the insert point.
+ */
+function removeReplacedDrawing(
+  ctx: TransactionContext,
+  store: TreePackageStore,
+  owner: string,
+  drawingNodeId: string,
+  input: Pick<InsertImageInput, 'paragraphId' | 'offset' | 'revision'>
+): { readonly offset: number; readonly cleanup: () => void } | null {
+  const pkg = store.currentPackage();
+  const part = pkg.parts.get(owner);
+  const located = part ? locateDrawingModelUnit(part, drawingNodeId) : null;
+  if (!located) return null;
+  if (located.paragraphId !== input.paragraphId || located.start !== input.offset) return null;
+  // A drawing already proposed for deletion stays proposed; the picture goes in after it.
+  if (located.alreadyDeleted) return { offset: located.end, cleanup: () => {} };
+  if (input.revision) {
+    const { paragraphId, start, end } = located;
+    const op = { op: 'deleteText' as const, paragraphId, start, end, revision: input.revision };
+    // The author's own proposed insertion is taken back rather than struck: the drawing is
+    // gone then, and the picture goes in where it was.
+    const retracted = insertionAuthor(ancestorsOf(part!, drawingNodeId)) === input.revision.author;
+    return ctx.apply(op) ? { offset: retracted ? start : end, cleanup: () => {} } : null;
+  }
+  const projection = drawingProjection(pkg, owner, drawingNodeId);
+  const embedRel = projection?.picture?.embeddedRelationshipId ?? null;
+  const previousRel = embedRel ?? projection?.picture?.linkedRelationshipId ?? null;
+  const previousPart = embedRel !== null ? resolveEmbedMediaPart(pkg, owner, embedRel) : null;
+  if (!ctx.apply({ op: 'deleteDrawing', drawingNodeId })) return null;
+  return {
+    offset: located.start,
+    cleanup: () =>
+      ctx.applyPackage((current) =>
+        cleanupOrphanImageMedia(current, owner, previousPart, previousRel)
+      ),
+  };
 }
 
 /**
