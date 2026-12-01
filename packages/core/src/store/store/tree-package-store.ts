@@ -20,7 +20,7 @@ import type { OoxmlPart } from '../package/ooxml-tree.ts';
 import type { ContentLockPolicy } from '../package/ooxml-edit.ts';
 import { contentLockPolicyOf } from './content-lock-policy.ts';
 import { normalizeParagraphIdentity } from '../package/para-id.ts';
-import { runWithTransactionActor } from '../package/actor-scoped-ids.ts';
+import { runWithTransactionActor, transactionActorId } from '../package/actor-scoped-ids.ts';
 import { openStoryPartsOf, openStoryTokenOf } from './open-story-parts.ts';
 import { packageEditTouchesShell } from './package-shell-delta.ts';
 import { closeHistoryGroupsExcept, type HistoryGroup } from './history-group.ts';
@@ -731,13 +731,18 @@ export class TreePackageStore {
       readonly historyGroup?: HistoryGroup;
     } = {}
   ): PackageTransactResult {
-    // An edit with a collaboration actor never creates the styles part a new note needs: two
-    // participants who each created it would leave two styles relationships (§11.3.12).
-    const createStylesPart = options.actorId === undefined;
-    const commit = () => this.commitLifecycleOp(op, options.historyGroup, createStylesPart);
-    return runWithTransactionActor(options.actorId, () =>
-      runObservedStoreTransaction(this, commit, packageTransactionPublished, options.historyGroup)
-    );
+    return runWithTransactionActor(options.actorId, () => {
+      // A collaboration actor (passed or bound) never creates the note styles part: two
+      // participants who each created it would leave two styles relationships (§11.3.12).
+      const createStylesPart = transactionActorId() === undefined;
+      const commit = () => this.commitLifecycleOp(op, options.historyGroup, createStylesPart);
+      return runObservedStoreTransaction(
+        this,
+        commit,
+        packageTransactionPublished,
+        options.historyGroup
+      );
+    });
   }
 
   private commitLifecycleOp(
