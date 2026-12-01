@@ -2498,6 +2498,7 @@ export interface InsertTableOp {
     readonly revision?: RevisionAttributionInput;
     // (undocumented)
     readonly rows: number;
+    readonly splitAt?: number;
 }
 
 // @public (undocumented)

@@ -410,7 +410,11 @@ const TREE_OP_REACH: {
   // cell after it shifts. The TABLE is therefore the node they rearrange — naming only the row
   // or the grid column would ask permission of one cell while rewriting the rest around it.
   // These write BESIDE their anchor, never into it: the controls enclosing it answer them.
-  insertTable: (op) => ({ kind: 'nodes', targets: [{ nodeId: op.beforeParagraphId }] }),
+  // With `splitAt`, the table also splits its anchor there, so it is asked as that split is.
+  insertTable: (op) =>
+    op.splitAt === undefined
+      ? { kind: 'nodes', targets: [{ nodeId: op.beforeParagraphId }] }
+      : beside(op.beforeParagraphId, op.splitAt),
   insertParagraphBesideTable: (op) => ({ kind: 'nodes', targets: [{ nodeId: op.tableId }] }),
   // A move leaves one place and writes beside the anchor, so it is asked of both.
   moveTable: (op) => ({

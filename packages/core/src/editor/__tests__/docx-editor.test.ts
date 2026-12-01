@@ -225,8 +225,9 @@ describe('createDocxEditor', () => {
     if (!result.ok) expect(result.code).toBe('unsupported');
   });
 
-  test('insertTable commits a table before the caret paragraph and paints it', async () => {
+  test('insertTable at the start of a paragraph commits a table before it and paints it', async () => {
     const { editor, container } = mount(p('after'));
+    // The caret opens at offset 0. Other caret positions: `insert-table-at-caret.test.ts`.
     expect(editor.can({ type: 'insertTable', rows: 3, cols: 2 })).toEqual({ ok: true });
     expect(editor.exec({ type: 'insertTable', rows: 3, cols: 2 })).toMatchObject({ ok: true });
 
