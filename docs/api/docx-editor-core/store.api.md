@@ -1638,8 +1638,10 @@ export type EquationExpression = {
     readonly fontSizePt?: number;
     readonly format?: {
         readonly bold?: boolean;
+        readonly color?: string;
         readonly fontFamily?: string;
         readonly fontSizePt?: number;
+        readonly highlight?: string;
         readonly italic?: boolean;
         readonly literal?: boolean;
         readonly mathStyle?: 'p' | 'b' | 'i' | 'bi';
@@ -1666,11 +1668,14 @@ export type EquationExpression = {
     readonly superscript?: EquationExpression;
 } & EquationControlSource) | ({
     readonly body: EquationExpression;
+    readonly grow?: true;
     readonly kind: 'nary';
     readonly limitLocation?: 'undOvr' | 'subSup';
     readonly lowerLimit?: EquationExpression;
+    readonly lowerLimitHidden?: true;
     readonly operator: string;
     readonly upperLimit?: EquationExpression;
+    readonly upperLimitHidden?: true;
 } & EquationControlSource) | ({
     readonly closing: string;
     readonly grow: boolean;

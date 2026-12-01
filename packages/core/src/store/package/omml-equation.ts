@@ -15,9 +15,11 @@ import {
   DELIMITER_CHARACTERS,
   delimiterCharacter,
   equationStructureHasControlProperties,
+  isHiddenNaryLimit,
   isSupportedExpressionNode,
   mathOnOff,
   mathVal,
+  naryFlag,
 } from './omml-structure-support.ts';
 import {
   cloneEquationControl,
@@ -202,6 +204,7 @@ function collectFallbackText(node: OoxmlNode, state: ProjectionState, depth: num
   if (delimiter) appendProjectionText(state, delimiterCharacter(delimiter, 'begChr'));
   let argument = 0;
   for (const child of childrenOf(node)) {
+    if (isHiddenNaryLimit(node, child)) continue;
     if (delimiter && isMathElement(child, 'e') && argument++ > 0)
       appendProjectionText(state, delimiterCharacter(delimiter, 'sepChr'));
     collectFallbackText(child, state, depth + 1);
@@ -353,17 +356,22 @@ function projectStructured(
     const lower = namedChild(node, 'sub');
     const upper = namedChild(node, 'sup');
     const limitLocation = naryProperty(node, 'limLoc');
+    const hideLower = naryFlag(node, 'subHide');
+    const hideUpper = naryFlag(node, 'supHide');
     return Object.freeze({
       kind: 'nary',
       operator: appendProjectionText(state, naryOperator(node)),
       body: projectContainer(body, state, depth + 1),
-      ...(lower && childrenOf(lower).length > 0
+      ...(lower && !hideLower && childrenOf(lower).length > 0
         ? { lowerLimit: projectContainer(lower, state, depth + 1) }
         : {}),
-      ...(upper && childrenOf(upper).length > 0
+      ...(upper && !hideUpper && childrenOf(upper).length > 0
         ? { upperLimit: projectContainer(upper, state, depth + 1) }
         : {}),
       ...(limitLocation === 'undOvr' || limitLocation === 'subSup' ? { limitLocation } : {}),
+      ...(naryFlag(node, 'grow') ? { grow: true as const } : {}),
+      ...(hideLower ? { lowerLimitHidden: true as const } : {}),
+      ...(hideUpper ? { upperLimitHidden: true as const } : {}),
       ...controlSource(node, 'naryPr', state),
     });
   }

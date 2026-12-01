@@ -61,6 +61,17 @@ export type EquationExpression =
         readonly literal?: boolean;
         readonly normalText?: boolean;
         readonly mathStyle?: 'p' | 'b' | 'i' | 'bi';
+        /**
+         * Text color from `w:color` (ISO/IEC 29500-1 17.3.2.6): six hex digits in upper case,
+         * or `auto`. The run draws the `w:val` color. An `auto` run takes the color of the
+         * text around the equation.
+         */
+        readonly color?: string;
+        /**
+         * Highlight from `w:highlight` (ISO/IEC 29500-1 17.3.2.15): an `ST_HighlightColor`
+         * name. `none` draws no highlight.
+         */
+        readonly highlight?: string;
       };
     }
   | ({
@@ -98,6 +109,21 @@ export type EquationExpression =
        * paragraph is a display equation, as an `m:oMathPara` is, and follows this location.
        */
       readonly limitLocation?: 'undOvr' | 'subSup';
+      /**
+       * `m:grow` (ISO/IEC 29500-1 22.1.2.43) is on: the operator grows to the height of its
+       * operand. Layout draws the operator at its own size. Compact replacement refuses it.
+       */
+      readonly grow?: true;
+      /**
+       * `m:subHide` (ISO/IEC 29500-1 22.1.2.113) is on: the lower limit does not appear, so
+       * `lowerLimit` is not set and takes no space. Compact replacement refuses it.
+       */
+      readonly lowerLimitHidden?: true;
+      /**
+       * `m:supHide` (ISO/IEC 29500-1 22.1.2.115) is on: the upper limit does not appear, so
+       * `upperLimit` is not set and takes no space. Compact replacement refuses it.
+       */
+      readonly upperLimitHidden?: true;
     } & EquationControlSource)
   | ({
       /**

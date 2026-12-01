@@ -142,3 +142,23 @@ test('a delimiter character that cannot grow paints at its own size', async () =
     await pdf.loadingTask.destroy();
   }
 });
+
+test('a math run paints its own color and highlight', async () => {
+  const { result, pdf, operators } = await pageOf(
+    equation(
+      '<m:r><w:rPr><w:color w:val="C00000"/><w:highlight w:val="yellow"/></w:rPr><m:t>x</m:t></m:r>' +
+        '<m:r><m:t>y</m:t></m:r>'
+    )
+  );
+  try {
+    expect(result.diagnostics.map((entry) => entry.code)).not.toContain('equation-fallback');
+    const colors = operators.fnArray
+      .map((op, index) => (op === OPS.setFillRGBColor ? operators.argsArray[index]?.[0] : null))
+      .filter((value): value is string => typeof value === 'string');
+    // The yellow highlight fill and the red glyph color.
+    expect(colors).toContain('#ffff00');
+    expect(colors).toContain('#c00000');
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+});

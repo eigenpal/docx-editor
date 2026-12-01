@@ -13,6 +13,7 @@ import { TextWriter } from './text.ts';
 import { Work, color, number } from './context.ts';
 import { pageHeight, rect } from './context.ts';
 import { mergeEquationText } from './equation-text-merge.ts';
+import { HIGHLIGHTS } from './highlight-colors.ts';
 
 export function paintEquation(
   visit: SemanticSpanVisit,
@@ -39,6 +40,14 @@ export function paintEquation(
       case 'fallback': {
         if (g.kind === 'fallback')
           work.report('equation-fallback', 'Core uses fallback equation text', visit.page.index);
+        // A math run's own `w:highlight` (17.3.2.15) fills its box. The span fill already
+        // covers a highlight that the whole equation shares.
+        const highlight = g.runStyle?.highlight;
+        const fill = highlight && highlight !== visit.span.style.highlight && HIGHLIGHTS[highlight];
+        if (fill)
+          out.push(
+            `${color(fill)} rg ${rect(g.box, parentX - visit.page.box.x, parentY - visit.page.box.y, pageHeight(page), true)} f`
+          );
         const painted = text.paint(
           {
             ...visit,
@@ -60,6 +69,8 @@ export function paintEquation(
                       bold: g.runStyle.bold,
                       italic: g.runStyle.italic,
                       characterSpacingPt: g.runStyle.characterSpacingPt,
+                      // A math run's own `w:color` (17.3.2.6), or the equation's color.
+                      color: g.runStyle.color,
                     }
                   : { fontFamily: 'Cambria Math', fontFamilyEastAsia: 'Cambria Math' }),
                 fontSizePt: g.fontSizePt,

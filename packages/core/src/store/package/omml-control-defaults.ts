@@ -15,6 +15,10 @@ const MATH = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 export const EQUATION_DEFAULT_MATH_FONT = 'Cambria Math';
 
 const FONT_SLOTS: ReadonlySet<string> = new Set(['ascii', 'hAnsi', 'eastAsia', 'cs']);
+// `w:hint` (`ST_Hint`, 17.18.41) only chooses the slot of characters that two slots share.
+// Every slot of a default run names the math face, so the hint changes no glyph.
+const FONT_ATTRIBUTES: ReadonlySet<string> = new Set([...FONT_SLOTS, 'hint']);
+const FONT_HINTS: ReadonlySet<string> = new Set(['default', 'eastAsia', 'cs']);
 const LANGUAGE_SLOTS: ReadonlySet<string> = new Set(['val', 'eastAsia', 'bidi']);
 const ON_VALUES: ReadonlySet<string> = new Set(['1', 'true', 'on']);
 // A bounded language tag: no nested quantifiers, so no backtracking on file-derived text.
@@ -32,7 +36,7 @@ function wordElement(node: OoxmlNode, localName?: string): node is OoxmlElement 
 function wordAttributes(
   node: OoxmlElement,
   allowed: ReadonlySet<string>,
-  accept: (value: string) => boolean
+  accept: (value: string, name: string) => boolean
 ): boolean {
   const seen = new Set<string>();
   for (const attribute of node.attributes) {
@@ -40,7 +44,7 @@ function wordAttributes(
       attribute.namespaceUri !== WML_NAMESPACE_URI ||
       !allowed.has(attribute.localName) ||
       seen.has(attribute.localName) ||
-      !accept(attribute.value)
+      !accept(attribute.value, attribute.localName)
     )
       return false;
     seen.add(attribute.localName);
@@ -85,11 +89,17 @@ function readDefaultProperties(properties: OoxmlElement): DefaultProperties {
     seen.add(property.localName);
     switch (property.localName) {
       case 'rFonts':
-        if (!wordAttributes(property, FONT_SLOTS, (value) => value === EQUATION_DEFAULT_MATH_FONT))
+        if (
+          !wordAttributes(property, FONT_ATTRIBUTES, (value, name) =>
+            name === 'hint' ? FONT_HINTS.has(value) : value === EQUATION_DEFAULT_MATH_FONT
+          )
+        )
           return false;
         break;
       case 'i':
       case 'iCs':
+      // `w:noProof` (17.3.2.21) only stops proofing, so it changes no glyph either.
+      case 'noProof':
         if (!wordAttributes(property, new Set(['val']), (value) => ON_VALUES.has(value)))
           return false;
         break;
@@ -131,8 +141,8 @@ function readDefaultControl(node: OoxmlElement): DefaultProperties {
  * - The element is empty, or holds exactly one `w:rPr` (no tracked `w:ins`/`w:del` wrapper).
  * - `w:rPr` holds each of these at most once, and nothing else:
  *   - `w:rFonts` whose `w:ascii`, `w:hAnsi`, `w:eastAsia`, and `w:cs` are absent or name
- *     the math face ({@link EQUATION_DEFAULT_MATH_FONT});
- *   - `w:i` and `w:iCs`, on;
+ *     the math face ({@link EQUATION_DEFAULT_MATH_FONT}), with an optional `w:hint`;
+ *   - `w:i`, `w:iCs`, and `w:noProof`, on;
  *   - `w:sz` and `w:szCs`, one positive half-point value shared by both;
  *   - `w:lang` with bounded language tags.
  *

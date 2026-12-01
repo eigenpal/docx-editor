@@ -5,6 +5,7 @@ import { measureDisplayText, withFontFamily, type ResolvedRunStyle } from './run
 import type { LayoutBox, TextMeasurer } from './semantic-records.ts';
 import { equationDisplayText } from './equation-display-text.ts';
 import { equationFormatKerningMinPt } from '../store/package/omml-run-format.ts';
+import { equationRunPaint } from './equation-run-paint.ts';
 import { equationInk } from './equation-ink.ts';
 import { fitEquationLineExtent, type EquationTextBand } from './equation-line-extent.ts';
 import { attachScripts, box, naryLimitsBeside, shifted } from './equation-scripts.ts';
@@ -422,6 +423,7 @@ function layoutText(
     const face = Object.freeze({
       ...familyStyle,
       ...(kerningMinPt === undefined ? {} : { kerningMinPt, kerningEnabled: kerningMinPt > 0 }),
+      ...equationRunPaint(expression.format),
       fontSizePt: textSizePt(expression, familyStyle),
       // Mathematical alphanumeric glyphs already carry their style in this
       // regular face. Do not request a second italic or bold font program.

@@ -177,7 +177,7 @@ test.each([
 });
 
 test.each([
-  '<w:rPr><w:rFonts w:ascii="Face A" w:hint="eastAsia"/></w:rPr>',
+  '<w:rPr><w:rFonts w:ascii="Face A" w:hint="latin"/></w:rPr>',
   '<w:rPr><w:rFonts w:ascii="Face A" w:eastAsia=""/></w:rPr>',
   '<w:rPr><w:rFonts w:ascii="Face A" w:cs=" Face B"/></w:rPr>',
   '<w:rPr><w:rFonts w:asciiTheme="minorHAnsi"/></w:rPr>',
@@ -222,4 +222,21 @@ test.each([
   '<w:kern w:val="0"/><w:kern w:val="2"/>',
 ])('rejects invalid kerning properties %s', (properties) => {
   expect(equationRunFormat(run(`<w:rPr>${properties}</w:rPr>`))).toBeNull();
+});
+
+// `w:hint="eastAsia"` (ST_Hint, 17.18.41) can move characters that two slots share to the
+// `w:eastAsia` face. ASCII text has none of them.
+test.each([
+  ['ASCII text', 'al', { fontFamily: 'Face A' }],
+  ['non-ASCII text with no East Asian face', 'é', { fontFamily: 'Face A' }],
+])('reads an East Asian hint for %s', (_name, text, format) => {
+  const fonts = '<w:rFonts w:ascii="Face A" w:hAnsi="Face A" w:hint="eastAsia"/>';
+  expect(equationRunFormat(run(`<w:rPr>${fonts}</w:rPr>`, text))).toEqual(format);
+});
+
+test('refuses an East Asian hint when non-ASCII text could take a second face', () => {
+  const fonts =
+    '<w:rFonts w:ascii="Face A" w:hAnsi="Face A" w:eastAsia="Face B" w:hint="eastAsia"/>';
+  expect(equationRunFormat(run(`<w:rPr>${fonts}</w:rPr>`, 'al'))).toEqual({ fontFamily: 'Face A' });
+  expect(equationRunFormat(run(`<w:rPr>${fonts}</w:rPr>`, '…'))).toBeNull();
 });
