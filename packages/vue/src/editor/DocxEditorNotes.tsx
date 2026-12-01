@@ -469,15 +469,16 @@ export const DocxEditorNotesChrome = defineComponent({
         // The engine takes a fast double press; the tracker covers a slower system double click, a
         // tap, and a click from assistive technology. The keyboard never clicks the painted number:
         // it takes no focus. Hosts open a note with `setActiveScope`, and Escape leaves it.
-        const noteClicks = createNoteClickTracker();
+        // Viewing mode opens no note, as the engine refuses its own press there.
+        const noteClicks = createNoteClickTracker({
+          editingMode: () => editor.snapshot().editingMode,
+          activeScope: () => editor.getActiveScope(),
+        });
         const onPointerDown = (event: Event) => noteClicks.pointerDown(event as PointerEvent);
         const onClick = (event: Event) =>
           navigate(event, noteClicks.clickNavigation(event as MouseEvent));
         const onDoubleClick = (event: Event) =>
-          navigate(
-            event,
-            noteClicks.doubleClickNavigation(event as MouseEvent, editor.getActiveScope())
-          );
+          navigate(event, noteClicks.doubleClickNavigation(event as MouseEvent));
         const navigate = (event: Event, navigation: NoteNavigation | null) => {
           if (!navigation) return;
           event.preventDefault();
@@ -505,6 +506,11 @@ export const DocxEditorNotesChrome = defineComponent({
         const onPointerOver = (event: Event) => {
           const target = event.target as HTMLElement | null;
           if (!target || isTouchPrimary(target)) return;
+          // A tap opens the note at once, so touch shows no preview and no double-click hint.
+          if ((event as PointerEvent).pointerType === 'touch') {
+            clearPreview();
+            return;
+          }
           const refEl = target?.closest<HTMLElement>('[data-docx-note-ref]');
           if (!refEl?.dataset.docxNoteScope) {
             clearPreview();

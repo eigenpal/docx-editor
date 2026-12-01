@@ -53,13 +53,17 @@ Text, lists, tables, pictures, and bookmarks work inside a note. Comments need t
 
 ## Open a note from its reference
 
-Double-click a reference number in the body to open its note. Double-click the number at the start of the note to return to the body. One click on either number places the caret beside it, so text that you type next stays in that story. Viewing mode opens no note.
+Double-click a reference number in the body to open its note. Double-click the number at the start of the open note to return to the body. One click on either number places the caret beside it, so text that you type next stays in that story. In viewing mode, a click or a tap opens no note.
+
+A click or a double click on the reference of the open note does nothing, and the caret stays in the note. To return to the body, press Escape, click the body text, or double-click the number at the start of the note.
+
+When a note is not open, a double click on its number at the foot of the page opens the note and then returns to the body. To open a note, double-click its reference in the text, or click the note text.
 
 Two clicks count as a double click when they come within the system double-click speed or 500 ms, whichever is longer. On a touch screen, one tap opens the note or returns to the body. A click from assistive technology does the same.
 
 The engine reads only the double click within 500 ms. Slower double clicks, taps, and clicks from assistive technology need the packaged note controls: `DocxEditor.NotesChrome` in React or `DocxEditorNotesChrome` in Vue. The `<DocxEditor>` component mounts them unless you set `chrome={false}`.
 
-When you hold the pointer over a reference number, a preview shows the note text. The preview adds the hint **Double-click to open** when a double click opens the note. It omits the hint in viewing mode and on the reference of the open note.
+When you hold the pointer over a reference number, a preview shows the note text. The preview adds the hint **Double-click to open** when a double click opens the note. It omits the hint in viewing mode and on the reference of the open note. A touch pointer shows no preview, because a tap opens the note at once.
 
 The reference number does not take keyboard focus. To open a note from code, call `editor.setActiveScope({ kind: 'note', id: 'footnote:1' })`. Press Escape to return from a note to the body.
 

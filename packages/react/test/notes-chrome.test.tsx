@@ -175,19 +175,23 @@ const SLOW_GAP_MS = 800;
 const pagesOf = (element: HTMLElement): HTMLElement =>
   element.closest<HTMLElement>('.docx-pages') ?? element;
 
+let clockOffset = 0;
 async function mouseDoubleClick(
   targets: readonly [() => HTMLElement, () => HTMLElement],
-  gapMs: number
+  gapMs: number,
+  point: { clientX: number; clientY: number } = { clientX: 0, clientY: 0 }
 ): Promise<void> {
   const realNow = Date.now;
-  let now = realNow();
+  // Each double click starts its own click run: later than the engine window after the last.
+  clockOffset += 10_000;
+  let now = realNow() + clockOffset;
   Date.now = () => now;
   try {
     await act(async () => {
       for (const [index, target] of targets.entries()) {
         if (index > 0) now += gapMs;
-        fireEvent.pointerDown(target(), { pointerType: 'mouse', button: 0 });
-        fireEvent.pointerUp(target(), { pointerType: 'mouse', button: 0 });
+        fireEvent.pointerDown(target(), { pointerType: 'mouse', button: 0, ...point });
+        fireEvent.pointerUp(target(), { pointerType: 'mouse', button: 0, ...point });
         fireEvent.click(pagesOf(target()), { detail: index + 1 });
       }
       fireEvent.dblClick(pagesOf(targets[1]()), { detail: 2 });
@@ -482,6 +486,63 @@ describe('DocxEditor.NotesChrome', () => {
     await mouseDoubleClick([mark, mark], 100);
     expect(instance.getActiveScope()).toEqual({ kind: 'body' });
     expect(chromeCalls).toEqual([]);
+  });
+
+  test('viewing mode opens no note: a double click, a slow one, a tap, or a click without a press', async () => {
+    const { editor, container } = mountChrome(footnoteDoc());
+    await act(async () => {
+      expect(editor().exec({ type: 'setEditingMode', mode: 'viewing' }).ok).toBe(true);
+    });
+    const ref = () => container.querySelector('[data-docx-note-ref]') as HTMLElement;
+    await mouseDoubleClick([ref, ref], 100);
+    expect(editor().getActiveScope()).toEqual({ kind: 'body' });
+    await mouseDoubleClick([ref, ref], SLOW_GAP_MS);
+    expect(editor().getActiveScope()).toEqual({ kind: 'body' });
+    await act(async () => {
+      fireEvent.click(ref(), { detail: 0 });
+    });
+    expect(editor().getActiveScope()).toEqual({ kind: 'body' });
+    await act(async () => {
+      fireEvent.pointerDown(ref(), { pointerType: 'touch' });
+      fireEvent.click(ref(), { detail: 1 });
+    });
+    expect(editor().getActiveScope()).toEqual({ kind: 'body' });
+  });
+
+  test('a double click on the reference of the open note keeps the note and its caret', async () => {
+    const { editor, container } = mountChrome(footnoteDoc());
+    await act(async () => {
+      editor().setActiveScope({ kind: 'note', id: 'footnote:1' });
+    });
+    const start = editor().getSelectionRange()!;
+    const caret = { blockId: start.head.blockId, offset: start.head.offset + 3 };
+    await act(async () => {
+      expect(
+        editor().exec({ type: 'setSelection', range: { anchor: caret, head: caret } }).ok
+      ).toBe(true);
+    });
+    // The pages layer has a size, so a press that is not swallowed lands in the body text.
+    const ref = () => container.querySelector('[data-docx-note-ref]') as HTMLElement;
+    Object.defineProperty(pagesOf(ref()), 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({ left: 0, top: 0, right: 1000, bottom: 2000, width: 1000, height: 2000 }),
+    });
+    for (const gap of [100, SLOW_GAP_MS]) {
+      await mouseDoubleClick([ref, ref], gap, { clientX: 120, clientY: 100 });
+      expect(editor().getActiveScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+      expect(editor().getSelectionRange()?.head).toEqual(caret);
+    }
+  });
+
+  test('a touch pointer shows no preview: a tap opens the note at once', async () => {
+    const { view, container } = mountChrome(footnoteDoc('Tap preview'));
+    const ref = container.querySelector('[data-docx-note-ref]') as HTMLElement;
+    await act(async () => {
+      fireEvent.pointerOver(ref, { pointerType: 'touch' });
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    });
+    expect(view.queryByTestId('docx-notes-preview')).toBeNull();
+    expect(view.queryByTestId('docx-notes-preview-hint')).toBeNull();
   });
 
   test('context menu convert dispatches convertNote', async () => {

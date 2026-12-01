@@ -166,7 +166,11 @@ const noteMark = (container: HTMLElement) =>
  * captures the pointer on a press, so the clicks go to the pages layer, not to the number.
  */
 let clockOffset = 0;
-async function mouseDoubleClick(target: () => HTMLElement, gapMs: number): Promise<void> {
+async function mouseDoubleClick(
+  target: () => HTMLElement,
+  gapMs: number,
+  point: { clientX: number; clientY: number } = { clientX: 0, clientY: 0 }
+): Promise<void> {
   const pagesOf = (element: HTMLElement) => element.closest<HTMLElement>('.docx-pages') ?? element;
   const realNow = Date.now;
   // Each double click starts its own click run: later than the engine window after the last.
@@ -176,7 +180,13 @@ async function mouseDoubleClick(target: () => HTMLElement, gapMs: number): Promi
   try {
     for (const detail of [1, 2]) {
       if (detail > 1) now += gapMs;
-      const pointer = { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' };
+      const pointer = {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        pointerType: 'mouse',
+        ...point,
+      };
       target().dispatchEvent(new PointerEvent('pointerdown', pointer));
       target().dispatchEvent(new PointerEvent('pointerup', pointer));
       pagesOf(target()).dispatchEvent(
@@ -230,4 +240,62 @@ test('the preview hint shows only where a double click opens the note', async ()
   expect(editor().exec({ type: 'setEditingMode', mode: 'viewing' }).ok).toBe(true);
   await flush();
   expect(await hover()).toBeNull();
+});
+
+const scopeOf = (editor: DocxEditorInstance) => editor.getActiveScope();
+
+test('viewing mode opens no note: a double click, a slow one, a tap, or a click without a press', async () => {
+  const { container, editor } = await mount();
+  expect(editor().exec({ type: 'setEditingMode', mode: 'viewing' }).ok).toBe(true);
+  await flush();
+  await mouseDoubleClick(() => reference(container), 100);
+  expect(scopeOf(editor())).toEqual({ kind: 'body' });
+  await mouseDoubleClick(() => reference(container), 800);
+  expect(scopeOf(editor())).toEqual({ kind: 'body' });
+  reference(container).dispatchEvent(
+    new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 })
+  );
+  await flush();
+  expect(scopeOf(editor())).toEqual({ kind: 'body' });
+  reference(container).dispatchEvent(
+    new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })
+  );
+  reference(container).dispatchEvent(
+    new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+  );
+  await flush();
+  expect(scopeOf(editor())).toEqual({ kind: 'body' });
+});
+
+test('a double click on the reference of the open note keeps the note and its caret', async () => {
+  const { container, editor } = await mount();
+  editor().setActiveScope({ kind: 'note', id: 'footnote:1' });
+  await flush();
+  const start = editor().getSelectionRange()!;
+  const caret = { blockId: start.head.blockId, offset: start.head.offset + 3 };
+  expect(editor().exec({ type: 'setSelection', range: { anchor: caret, head: caret } }).ok).toBe(
+    true
+  );
+  await flush();
+  // The pages layer has a size, so a press that is not swallowed lands in the body text.
+  const pages = reference(container).closest<HTMLElement>('.docx-pages')!;
+  Object.defineProperty(pages, 'getBoundingClientRect', {
+    configurable: true,
+    value: () => ({ left: 0, top: 0, right: 1000, bottom: 2000, width: 1000, height: 2000 }),
+  });
+  for (const gap of [100, 800]) {
+    await mouseDoubleClick(() => reference(container), gap, { clientX: 120, clientY: 100 });
+    expect(scopeOf(editor())).toEqual({ kind: 'note', id: 'footnote:1' });
+    expect(editor().getSelectionRange()?.head).toEqual(caret);
+  }
+});
+
+test('a touch pointer shows no preview: a tap opens the note at once', async () => {
+  const { container } = await mount();
+  reference(container).dispatchEvent(
+    new PointerEvent('pointerover', { bubbles: true, pointerType: 'touch' })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  await flush();
+  expect(container.ownerDocument.querySelector('[data-testid="docx-notes-preview"]')).toBeNull();
 });

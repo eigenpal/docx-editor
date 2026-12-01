@@ -53,8 +53,8 @@ export function noteNavigationAt(
 
 /**
  * What a primary press on the pages does about note numbers: navigate (`enter` a note or
- * `exit` to the body), `swallow` a press that continues a click run that already navigated,
- * or `null` to take the ordinary lane.
+ * `exit` to the body), `swallow` a press that continues a click run that already navigated or
+ * that lands on the reference of the open note, or `null` to take the ordinary lane.
  */
 export type NotePressOutcome = NoteNavigation | { readonly kind: 'swallow' };
 
@@ -101,6 +101,12 @@ export function createNotePressTracker(): NotePressTracker {
       if (navigated && clicks() >= 2) return { kind: 'swallow' };
       navigated = false;
       const key = shiftKey ? null : noteNumberKey(target);
+      // The reference of the open note: a press there neither leaves the note nor moves the
+      // caret, so one click and a double click on it both keep the note as it is.
+      if (activeNote !== null && key === `ref:${activeNote}`) {
+        last = null;
+        return { kind: 'swallow' };
+      }
       navigated = key !== null && clicks() >= 2 && key === last;
       last = navigated ? null : key;
       if (!navigated) return null;

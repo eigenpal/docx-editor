@@ -392,6 +392,33 @@ describe('scoped note editing', () => {
     surface.destroy();
   });
 
+  test('a click or double click on the open note reference keeps the note and its caret', () => {
+    const { container, surface } = mount(noteDoc());
+    mockPagesRect(container);
+    const realNow = Date.now;
+    let now = realNow();
+    Date.now = () => now;
+    try {
+      expect(surface.enterNote('footnote:1')).toBe(true);
+      surface.navigate('right');
+      const caret = surface.state().selection.head;
+      for (const presses of [1, 2]) {
+        now += 2_000;
+        const events = Array.from({ length: presses }, () => press(noteRef(container)));
+        expect(events.every((event) => event.defaultPrevented)).toBe(true);
+        expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+        expect(surface.state().selection.head).toEqual(caret);
+      }
+      // A press on the body text still leaves the note.
+      now += 2_000;
+      press(container.querySelector<HTMLElement>('.docx-pages')!);
+      expect(surface.activeScope()).toEqual({ kind: 'body' });
+    } finally {
+      Date.now = realNow;
+    }
+    surface.destroy();
+  });
+
   test('entering a citation reveals its note instead of leaving an off-screen scope open', () => {
     const scroller = document.createElement('div');
     scroller.className = 'docx-editor__scroll-container';

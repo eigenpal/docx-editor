@@ -11,5 +11,6 @@ export {
   createNoteClickTracker,
   noteOpenHintShown,
   type NoteClickTracker,
+  type NoteClickTrackerOptions,
 } from './note-click-tracker.ts';
 export type { NoteNavigation } from './surface-pointer-note-press.ts';

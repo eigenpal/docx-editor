@@ -2,6 +2,7 @@
 // start of the note returns to the body. One click places the caret beside the reference, a
 // triple click does not leave the note again, and a double click slower than the engine's own
 // window still opens the note, because the adapter chrome reads the browser's `dblclick`.
+// Viewing mode opens no note, and a double click on the open note's own reference does nothing.
 
 import { expect, test, type Page } from '@playwright/test';
 import { PAINTED_PAGE } from './painted-page.ts';
@@ -156,4 +157,41 @@ test('the hover preview tells how to open the note', async ({ page }) => {
   const ref = await reference(page);
   await page.mouse.move(ref.x, ref.y);
   await expect(page.getByTestId('docx-notes-preview-hint')).toHaveText('Double-click to open');
+});
+
+test('a double click on the reference of the open note keeps the caret in the note', async ({
+  page,
+}) => {
+  // A whole page in view, so opening the note does not scroll the reference away.
+  await page.setViewportSize({ width: 1280, height: 2400 });
+  const ref = await reference(page);
+  await page.mouse.dblclick(ref.x, ref.y);
+  expect(await openNote(page)).toBe(ref.scope);
+  await page.keyboard.press('End');
+  await page.waitForTimeout(700);
+  await page.mouse.dblclick(ref.x, ref.y);
+  expect(await openNote(page)).toBe(ref.scope);
+  await page.keyboard.type('Q');
+  await settle(page);
+  expect((await noteText(page, ref.scope)).trimEnd()).toMatch(/Q$/);
+});
+
+test('viewing mode opens no note from a fast or a slow double click', async ({ page }) => {
+  const pill = page.getByTestId('editing-mode-trigger').first();
+  await pill.click();
+  await page.getByTestId('editing-mode-viewing').first().click();
+  await expect(pill).toHaveAttribute('data-mode', 'viewing');
+  const ref = await reference(page);
+  await page.mouse.dblclick(ref.x, ref.y);
+  expect(await openNote(page)).toBeNull();
+  await page.waitForTimeout(700);
+  await page.mouse.click(ref.x, ref.y);
+  await page.waitForTimeout(700);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  expect(await openNote(page)).toBeNull();
+  await page.mouse.move(ref.x - 200, ref.y - 200);
+  await page.mouse.move(ref.x, ref.y);
+  await expect(page.getByTestId('docx-notes-preview')).toBeVisible();
+  await expect(page.getByTestId('docx-notes-preview-hint')).toHaveCount(0);
 });

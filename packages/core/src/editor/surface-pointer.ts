@@ -722,9 +722,9 @@ export function createPointerController(
     });
     if (noteNavigation) {
       event.preventDefault();
-      // A press that continues a click run after its navigation does nothing more.
-      if (noteNavigation.kind === 'swallow') return;
       host.focus();
+      // A press that continues a navigated click run, or lands on the open note's reference.
+      if (noteNavigation.kind === 'swallow') return;
       if (noteNavigation.kind === 'enter') host.enterNote?.(noteNavigation.scopeId);
       else host.exitNote?.(true);
       return;

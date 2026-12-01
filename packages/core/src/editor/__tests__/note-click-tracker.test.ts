@@ -38,53 +38,63 @@ function mouse(type: 'click' | 'dblclick', target: Element, init: MouseEventInit
 // The engine captures the pointer on a press, so clicks arrive on the pages layer.
 const pages = document.createElement('div');
 
+/** A tracker over an editor state that the test sets. */
+function trackerOf(state: { mode?: string; scope?: ViewScope } = {}) {
+  return createNoteClickTracker({
+    editingMode: () => state.mode ?? 'editing',
+    activeScope: () => state.scope ?? BODY,
+  });
+}
+
 test('a slow double click on a reference opens its note once', () => {
-  const tracker = createNoteClickTracker();
+  const state: { scope: ViewScope } = { scope: BODY };
+  const tracker = trackerOf(state);
   const ref = number('data-docx-note-ref');
   tracker.pointerDown(pointerDown(ref));
   expect(tracker.clickNavigation(mouse('click', pages, { detail: 1 }))).toBeNull();
   tracker.pointerDown(pointerDown(ref));
   const dblclick = mouse('dblclick', pages, { detail: 2 });
-  expect(tracker.doubleClickNavigation(dblclick, BODY)).toEqual({
+  expect(tracker.doubleClickNavigation(dblclick)).toEqual({
     kind: 'enter',
     scopeId: 'footnote:1',
   });
   // The engine took a fast double click already: the editor is in the note.
-  expect(tracker.doubleClickNavigation(dblclick, NOTE)).toBeNull();
+  state.scope = NOTE;
+  expect(tracker.doubleClickNavigation(dblclick)).toBeNull();
 });
 
 test('a slow double click on the note mark returns to the body once', () => {
-  const tracker = createNoteClickTracker();
+  const state: { scope: ViewScope } = { scope: NOTE };
+  const tracker = trackerOf(state);
   const mark = number('data-docx-note-mark-back');
   tracker.pointerDown(pointerDown(mark));
   tracker.pointerDown(pointerDown(mark));
   const dblclick = mouse('dblclick', pages, { detail: 2 });
-  expect(tracker.doubleClickNavigation(dblclick, NOTE)).toEqual({ kind: 'exit' });
-  expect(tracker.doubleClickNavigation(dblclick, BODY)).toBeNull();
+  expect(tracker.doubleClickNavigation(dblclick)).toEqual({ kind: 'exit' });
+  state.scope = BODY;
+  expect(tracker.doubleClickNavigation(dblclick)).toBeNull();
 });
 
 test('a double click whose presses were not both on one number does not navigate', () => {
-  const tracker = createNoteClickTracker();
+  const tracker = trackerOf();
   tracker.pointerDown(pointerDown(document.createElement('span')));
   tracker.pointerDown(pointerDown(number('data-docx-note-ref')));
-  expect(tracker.doubleClickNavigation(mouse('dblclick', pages), BODY)).toBeNull();
+  expect(tracker.doubleClickNavigation(mouse('dblclick', pages))).toBeNull();
 });
 
 test('a Shift double click, or one after a secondary press, does not navigate', () => {
-  const tracker = createNoteClickTracker();
+  const tracker = trackerOf();
   const ref = number('data-docx-note-ref');
   tracker.pointerDown(pointerDown(ref));
   tracker.pointerDown(pointerDown(ref, { shiftKey: true }));
-  expect(tracker.doubleClickNavigation(mouse('dblclick', pages, { shiftKey: true }), BODY)).toBe(
-    null
-  );
+  expect(tracker.doubleClickNavigation(mouse('dblclick', pages, { shiftKey: true }))).toBeNull();
   tracker.pointerDown(pointerDown(ref, { button: 2 }));
   tracker.pointerDown(pointerDown(ref));
-  expect(tracker.doubleClickNavigation(mouse('dblclick', pages), BODY)).toBeNull();
+  expect(tracker.doubleClickNavigation(mouse('dblclick', pages))).toBeNull();
 });
 
 test('a tap and a click without a press navigate at once; a mouse click does not', () => {
-  const tracker = createNoteClickTracker();
+  const tracker = trackerOf();
   const ref = number('data-docx-note-ref');
   expect(tracker.clickNavigation(mouse('click', ref, { detail: 0 }))).toEqual({
     kind: 'enter',
@@ -96,7 +106,7 @@ test('a tap and a click without a press navigate at once; a mouse click does not
     scopeId: 'footnote:1',
   });
   // A double tap navigated on its first click already.
-  expect(tracker.doubleClickNavigation(mouse('dblclick', ref), BODY)).toBeNull();
+  expect(tracker.doubleClickNavigation(mouse('dblclick', ref))).toBeNull();
   tracker.pointerDown(pointerDown(ref));
   expect(tracker.clickNavigation(mouse('click', ref, { detail: 1 }))).toBeNull();
 });
@@ -108,15 +118,37 @@ test('a Control press on Apple platforms is a context click, not the first press
     value: 'MacIntel',
   });
   try {
-    const tracker = createNoteClickTracker();
+    const tracker = trackerOf();
     const ref = number('data-docx-note-ref');
     tracker.pointerDown(pointerDown(ref, { ctrlKey: true }));
     tracker.pointerDown(pointerDown(ref));
-    expect(tracker.doubleClickNavigation(mouse('dblclick', pages), BODY)).toBeNull();
+    expect(tracker.doubleClickNavigation(mouse('dblclick', pages))).toBeNull();
   } finally {
     if (original) Object.defineProperty(globalThis.navigator, 'platform', original);
     else delete (globalThis.navigator as { platform?: string }).platform;
   }
+});
+
+test('viewing mode opens no note: a tap, a click without a press, or a double click', () => {
+  const tracker = trackerOf({ mode: 'viewing' });
+  const ref = number('data-docx-note-ref');
+  expect(tracker.clickNavigation(mouse('click', ref, { detail: 0 }))).toBeNull();
+  tracker.pointerDown(pointerDown(ref, { pointerType: 'touch' }));
+  expect(tracker.clickNavigation(mouse('click', ref, { detail: 1 }))).toBeNull();
+  tracker.pointerDown(pointerDown(ref));
+  tracker.pointerDown(pointerDown(ref));
+  expect(tracker.doubleClickNavigation(mouse('dblclick', pages, { detail: 2 }))).toBeNull();
+});
+
+test('a tap, a click without a press, or a double click on the open note reference does nothing', () => {
+  const tracker = trackerOf({ scope: NOTE });
+  const ref = number('data-docx-note-ref');
+  expect(tracker.clickNavigation(mouse('click', ref, { detail: 0 }))).toBeNull();
+  tracker.pointerDown(pointerDown(ref, { pointerType: 'touch' }));
+  expect(tracker.clickNavigation(mouse('click', ref, { detail: 1 }))).toBeNull();
+  tracker.pointerDown(pointerDown(ref));
+  tracker.pointerDown(pointerDown(ref));
+  expect(tracker.doubleClickNavigation(mouse('dblclick', pages, { detail: 2 }))).toBeNull();
 });
 
 test('the preview hint shows only where a double click opens the note', () => {

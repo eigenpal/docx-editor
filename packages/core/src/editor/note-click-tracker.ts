@@ -16,7 +16,8 @@ import {
 
 /**
  * Reads the pointer events on the pages for note navigation. Feed it every `pointerdown` in the
- * capture phase, then ask it about each `click` and `dblclick`.
+ * capture phase, then ask it about each `click` and `dblclick`. It answers null in viewing
+ * mode, which opens no note, and for the reference of the open note, where a click does nothing.
  *
  * Shared adapter glue, not for hosts.
  *
@@ -31,7 +32,21 @@ export interface NoteClickTracker {
    * The navigation a `dblclick` asks for. Null unless both presses were on the same number,
    * and null when the editor is already there because the engine took the double click.
    */
-  doubleClickNavigation(event: MouseEvent, activeScope: ViewScope): NoteNavigation | null;
+  doubleClickNavigation(event: MouseEvent): NoteNavigation | null;
+}
+
+/**
+ * What the note click tracker reads from the editor at each click.
+ *
+ * Shared adapter glue, not for hosts.
+ *
+ * @internal
+ */
+export interface NoteClickTrackerOptions {
+  /** The editing mode now, as the snapshot's `editingMode` names it. */
+  readonly editingMode: () => string | undefined;
+  /** The scope editing is in now. */
+  readonly activeScope: () => ViewScope;
 }
 
 /**
@@ -41,7 +56,7 @@ export interface NoteClickTracker {
  *
  * @internal
  */
-export function createNoteClickTracker(): NoteClickTracker {
+export function createNoteClickTracker(options: NoteClickTrackerOptions): NoteClickTracker {
   let pointerType = '';
   // The note numbers under the last two primary presses, and the target of the last one. The
   // engine captures the pointer on a press, so the browser sends `click` and `dblclick` to the
@@ -49,6 +64,9 @@ export function createNoteClickTracker(): NoteClickTracker {
   let previousNumber: string | null = null;
   let lastNumber: string | null = null;
   let lastTarget: EventTarget | null = null;
+  // Viewing mode opens no note: the engine refuses its own press, and the chrome does the same.
+  const navigationAt = (target: EventTarget | null): NoteNavigation | null =>
+    options.editingMode() === 'viewing' ? null : noteNavigationAt(target, options.activeScope());
   return {
     pointerDown(event) {
       pointerType = event.pointerType ?? '';
@@ -59,15 +77,15 @@ export function createNoteClickTracker(): NoteClickTracker {
       lastTarget = event.target;
     },
     clickNavigation(event) {
-      return event.detail === 0 || pointerType === 'touch' ? noteNavigationAt(event.target) : null;
+      return event.detail === 0 || pointerType === 'touch' ? navigationAt(event.target) : null;
     },
-    doubleClickNavigation(event, activeScope) {
+    doubleClickNavigation(event) {
       // A tap navigated on its click. A Shift double click extends the selection.
       if (pointerType === 'touch' || event.shiftKey) return null;
       // A `dblclick` with no press behind it names its own target.
-      if (pointerType === '') return noteNavigationAt(event.target, activeScope);
+      if (pointerType === '') return navigationAt(event.target);
       if (lastNumber === null || lastNumber !== previousNumber) return null;
-      return noteNavigationAt(lastTarget, activeScope);
+      return navigationAt(lastTarget);
     },
   };
 }

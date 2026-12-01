@@ -2120,7 +2120,7 @@ export function createImageOverlayScrollPort(scroller: HTMLElement, paintScale: 
 export function createLayoutShaping(configuration: FontConfiguration, instrumentation?: LayoutShapingInstrumentation, execution?: FontShapingOptions): Promise<LayoutShapingOptions>;
 
 // @internal
-export function createNoteClickTracker(): NoteClickTracker;
+export function createNoteClickTracker(options: NoteClickTrackerOptions): NoteClickTracker;
 
 // @public
 export function cropPercentFromCropPermille(crop: ImageCropPermille): ImageCropPercent;
@@ -3416,8 +3416,14 @@ export const NO_MIXED_FIELDS: ParagraphDialogMixed;
 // @internal
 export interface NoteClickTracker {
     clickNavigation(event: MouseEvent): NoteNavigation | null;
-    doubleClickNavigation(event: MouseEvent, activeScope: ViewScope): NoteNavigation | null;
+    doubleClickNavigation(event: MouseEvent): NoteNavigation | null;
     pointerDown(event: PointerEvent): void;
+}
+
+// @internal
+export interface NoteClickTrackerOptions {
+    readonly activeScope: () => ViewScope;
+    readonly editingMode: () => string | undefined;
 }
 
 // @internal

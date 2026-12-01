@@ -87,3 +87,18 @@ test('a double press that goes where the editor already is, is swallowed', () =>
   expect(tracker.press(at(mark, 1))).toBeNull();
   expect(tracker.press(at(mark, 2))).toEqual({ kind: 'swallow' });
 });
+
+test('a press on the reference of the open note is swallowed; other references are not', () => {
+  const tracker = createNotePressTracker();
+  const own = number('data-docx-note-ref', 'footnote:1');
+  expect(tracker.press(at(own, 1, false, 'footnote:1'))).toEqual({ kind: 'swallow' });
+  expect(tracker.press(at(own, 2, false, 'footnote:1'))).toEqual({ kind: 'swallow' });
+  // A Shift press extends the selection as usual.
+  expect(tracker.press(at(own, 1, true, 'footnote:1'))).toBeNull();
+  const other = number('data-docx-note-ref', 'footnote:2');
+  expect(tracker.press(at(other, 1, false, 'footnote:1'))).toBeNull();
+  expect(tracker.press(at(other, 2, false, 'footnote:1'))).toEqual({
+    kind: 'enter',
+    scopeId: 'footnote:2',
+  });
+});
