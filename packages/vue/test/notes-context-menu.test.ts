@@ -223,6 +223,19 @@ test('a click without a press, from assistive technology, opens the note at once
   expect(editor().getActiveScope()).toEqual({ kind: 'note', id: 'footnote:1' });
 });
 
+test('the note menu closes when a click from assistive technology opens the note', async () => {
+  const { container, editor } = await mount();
+  await rightClick(reference(container));
+  expect(noteMenu(container)).not.toBeNull();
+  // No press comes before the click, so the press-outside dismissal does not run.
+  reference(container).dispatchEvent(
+    new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 })
+  );
+  await flush();
+  expect(editor().getActiveScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+  expect(noteMenu(container)).toBeNull();
+});
+
 test('the preview hint shows only where a double click opens the note', async () => {
   const { container, editor } = await mount();
   const hover = async () => {

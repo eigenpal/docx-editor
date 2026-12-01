@@ -75,7 +75,11 @@ function useNoteOpenHint(scopeId: string): boolean {
   return useEditorState(
     useCallback(
       (snapshot: EditorSnapshot) =>
-        noteOpenHintShown(snapshot.editingMode, snapshot.scope, scopeId),
+        noteOpenHintShown(
+          snapshot.editingMode === 'viewing',
+          snapshot.scope?.kind === 'note' ? snapshot.scope.id : null,
+          scopeId
+        ),
       [scopeId]
     )
   );

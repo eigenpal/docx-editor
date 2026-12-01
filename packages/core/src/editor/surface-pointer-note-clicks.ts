@@ -1,8 +1,9 @@
-// The clicks on a note number that the pointer press does not see, split from `surface-pointer.ts`.
+// The note lane of the pages layer, split from `surface-pointer.ts`.
 //
-// The press lane navigates on a double press within the engine's own multi-click window
-// (`surface-pointer-note-press.ts`). Three gestures never reach it, so the pages layer reads
-// the browser's `click` and `dblclick` for them:
+// The pointer controller hands each primary press here first. The press lane navigates on a
+// double press within the engine's own multi-click window (`surface-pointer-note-press.ts`).
+// Three gestures never reach it, so the pages layer reads the browser's `click` and
+// `dblclick` for them:
 //
 // - A tap. Touch keeps the browser's panning, so the press lane leaves touch alone, and a tap
 //   has no double click to wait for: it navigates on its `click`.
@@ -16,6 +17,8 @@
 import type { ViewScope } from '../contracts/editor-scope.ts';
 import { isContextClick } from './pointer-context-click.ts';
 import {
+  armPressDrag,
+  createNotePressTracker,
   noteNavigationAt,
   noteNumberKey,
   type NoteNavigation,
@@ -88,11 +91,35 @@ export interface NoteClickHost {
   exitNote?(restoreBody: boolean): void;
 }
 
+/** A primary press that the pointer controller hands to the note lane. */
+export interface NotePressRequest {
+  /** The press's place in its click run: 1 for a first press, 2 for a double, and so on. */
+  readonly clicks: () => number;
+  /** The scope id of the open note (`footnote:1`), or null when no note is open. */
+  readonly activeNote: string | null;
+  /** Start the ordinary selection drag of the press, at the move that passed the click slop. */
+  readonly startDrag: (move: PointerEvent) => void;
+}
+
+/** The note lane of one pages layer. */
+export interface NotePointerLane {
+  /**
+   * Read one primary press of the pointer controller. True when the note lane took it: a
+   * double click on a note number navigates, and a press on the open note's reference waits
+   * for a drag. One press on any other number takes the ordinary lane and places the caret.
+   */
+  press(event: PointerEvent, request: NotePressRequest): boolean;
+  /** Remove the listeners. */
+  destroy(): void;
+}
+
 /**
- * Listen on the pages layer for the note clicks. Element listeners move with the layer when
- * the surface moves to another window. Returns the removal.
+ * Listen on the pages layer for the note presses and clicks. Element listeners move with the
+ * layer when the surface moves to another window.
  */
-export function bindNoteClicks(pagesLayer: HTMLElement, host: NoteClickHost): () => void {
+export function bindNoteClicks(pagesLayer: HTMLElement, host: NoteClickHost): NotePointerLane {
+  const presses = createNotePressTracker();
+  let disarmDrag = (): void => {};
   const tracker = createNoteClickTracker({
     viewing: () => host.viewing?.() ?? false,
     activeScope: () => {
@@ -100,23 +127,52 @@ export function bindNoteClicks(pagesLayer: HTMLElement, host: NoteClickHost): ()
       return note ? { kind: 'note', id: note.scopeId } : { kind: 'body' };
     },
   });
-  const navigate = (event: MouseEvent, navigation: NoteNavigation | null): void => {
-    if (!navigation) return;
-    event.preventDefault();
+  const go = (navigation: NoteNavigation): void => {
     host.focus();
     if (navigation.kind === 'enter') host.enterNote?.(navigation.scopeId);
     else host.exitNote?.(true);
   };
-  const onPointerDown = (event: PointerEvent): void => tracker.pointerDown(event);
+  const navigate = (event: MouseEvent, navigation: NoteNavigation | null): void => {
+    if (!navigation) return;
+    event.preventDefault();
+    go(navigation);
+  };
+  const onPointerDown = (event: PointerEvent): void => {
+    disarmDrag();
+    // A secondary press, or a Control press on Apple platforms, ends a click run on a number.
+    if (event.button !== 0 || isContextClick(event)) presses.reset();
+    tracker.pointerDown(event);
+  };
   const onClick = (event: MouseEvent): void => navigate(event, tracker.clickNavigation(event));
   const onDoubleClick = (event: MouseEvent): void =>
     navigate(event, tracker.doubleClickNavigation(event));
   pagesLayer.addEventListener('pointerdown', onPointerDown, { capture: true });
   pagesLayer.addEventListener('click', onClick);
   pagesLayer.addEventListener('dblclick', onDoubleClick);
-  return () => {
-    pagesLayer.removeEventListener('pointerdown', onPointerDown, { capture: true });
-    pagesLayer.removeEventListener('click', onClick);
-    pagesLayer.removeEventListener('dblclick', onDoubleClick);
+  return {
+    press(event, { clicks, activeNote, startDrag }) {
+      const outcome = presses.press({
+        target: event.target as Element | null,
+        clicks,
+        shiftKey: event.shiftKey,
+        activeNote,
+        viewing: host.viewing?.() ?? false,
+      });
+      if (!outcome) return false;
+      event.preventDefault();
+      if (outcome.kind !== 'swallow') {
+        go(outcome);
+        return true;
+      }
+      host.focus();
+      if (outcome.drag) disarmDrag = armPressDrag(pagesLayer.ownerDocument, event, startDrag);
+      return true;
+    },
+    destroy() {
+      disarmDrag();
+      pagesLayer.removeEventListener('pointerdown', onPointerDown, { capture: true });
+      pagesLayer.removeEventListener('click', onClick);
+      pagesLayer.removeEventListener('dblclick', onDoubleClick);
+    },
   };
 }

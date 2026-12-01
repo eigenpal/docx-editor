@@ -2,6 +2,7 @@
 
 import { strToU8, zipSync } from 'fflate';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
+import type { PaginatedSurfaceOptions } from '../paginated-surface-options.ts';
 
 export const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 export const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -50,10 +51,13 @@ export function noteDoc(noteText = 'Note text', noteCount = 1): Uint8Array {
   });
 }
 
-export function mount(bytes: Uint8Array): { surface: PaginatedSurface; container: HTMLElement } {
+export function mount(
+  bytes: Uint8Array,
+  options: PaginatedSurfaceOptions = {}
+): { surface: PaginatedSurface; container: HTMLElement } {
   const container = document.createElement('div');
   document.body.append(container);
-  const result = mountPaginatedSurface(container, bytes, { scale: 1 });
+  const result = mountPaginatedSurface(container, bytes, { scale: 1, ...options });
   if (!result.ok) throw new Error(`${result.reason}: ${result.detail ?? ''}`);
   return { surface: result.surface, container };
 }

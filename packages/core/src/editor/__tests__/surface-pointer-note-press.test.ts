@@ -82,8 +82,8 @@ test('a double press that goes where the editor already is, is swallowed', () =>
   const ref = number('data-docx-note-ref');
   expect(tracker.press(at(ref, 1))).toBeNull();
   expect(tracker.press(at(ref, 1))).toBeNull();
-  expect(tracker.press(at(ref, 2, false, 'footnote:1'))).toEqual({ kind: 'swallow' });
-  expect(tracker.press(at(ref, 3, false, 'footnote:1'))).toEqual({ kind: 'swallow' });
+  expect(tracker.press(at(ref, 2, false, 'footnote:1'))).toEqual({ kind: 'swallow', drag: true });
+  expect(tracker.press(at(ref, 3, false, 'footnote:1'))).toEqual({ kind: 'swallow', drag: true });
   // The same for the note mark once the body is back.
   const mark = number('data-docx-note-mark-back');
   expect(tracker.press(at(mark, 1))).toBeNull();
@@ -93,8 +93,8 @@ test('a double press that goes where the editor already is, is swallowed', () =>
 test('a press on the reference of the open note is swallowed; other references are not', () => {
   const tracker = createNotePressTracker();
   const own = number('data-docx-note-ref', 'footnote:1');
-  expect(tracker.press(at(own, 1, false, 'footnote:1'))).toEqual({ kind: 'swallow' });
-  expect(tracker.press(at(own, 2, false, 'footnote:1'))).toEqual({ kind: 'swallow' });
+  expect(tracker.press(at(own, 1, false, 'footnote:1'))).toEqual({ kind: 'swallow', drag: true });
+  expect(tracker.press(at(own, 2, false, 'footnote:1'))).toEqual({ kind: 'swallow', drag: true });
   // A Shift press extends the selection as usual.
   expect(tracker.press(at(own, 1, true, 'footnote:1'))).toBeNull();
   const other = number('data-docx-note-ref', 'footnote:2');

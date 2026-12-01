@@ -77,7 +77,11 @@ export const DocxEditorNotePreview = defineComponent({
 function useNoteOpenHint(scopeId: () => string): Readonly<ShallowRef<boolean>> {
   return useEditorState(
     (snapshot: EditorSnapshot) =>
-      noteOpenHintShown(snapshot.editingMode, snapshot.scope, scopeId()),
+      noteOpenHintShown(
+        snapshot.editingMode === 'viewing',
+        snapshot.scope?.kind === 'note' ? snapshot.scope.id : null,
+        scopeId()
+      ),
     Object.is,
     { extraDeps: scopeId }
   );

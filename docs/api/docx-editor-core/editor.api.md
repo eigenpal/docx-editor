@@ -3414,7 +3414,7 @@ export const NO_MIXED_FIELDS: ParagraphDialogMixed;
 export function noteMenuScopeOf(target: EventTarget | null, activeScope: ViewScope | null): string | null;
 
 // @internal
-export function noteOpenHintShown(editingMode: DocumentEditingMode | undefined, activeScope: EditorScope | null, scopeId: string): boolean;
+export function noteOpenHintShown(viewing: boolean, activeNoteId: string | null, scopeId: string): boolean;
 
 // @public
 export function objectSlotOptions<K extends keyof ObjectSlotValueMap>(id: K): readonly ObjectSlotValueMap[K][];

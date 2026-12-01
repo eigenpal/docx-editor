@@ -232,10 +232,12 @@ export function DocxEditorNotesChrome({
     };
   }, [editor, clearPreview, t]);
 
-  // A note opened or closed, from any path: the preview of the reference is stale.
+  // A note opened or closed, from any path: the preview of the reference and an open note menu
+  // are stale. A tap or a click from assistive technology opens a note with the menu still open.
   const noteScopeId = noteScope?.id ?? null;
   useEffect(() => {
     clearPreview();
+    setMenu(null);
   }, [noteScopeId, clearPreview]);
 
   // Close the menu when the user moves on: a press outside, Escape, Tab, a scroll, or the

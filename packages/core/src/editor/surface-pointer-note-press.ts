@@ -8,6 +8,7 @@
 
 import type { ViewScope } from '../contracts/editor-scope.ts';
 import { isElementNode } from './host-realm.ts';
+import { MULTI_CLICK_SLOP_PX } from './surface-multi-click.ts';
 
 /**
  * Where a double click on a note number goes: `enter` opens a note, and `exit` returns to the
@@ -54,9 +55,12 @@ export function noteNavigationAt(
 /**
  * What a primary press on the pages does about note numbers: navigate (`enter` a note or
  * `exit` to the body), `swallow` a press that continues a click run that already navigated or
- * that lands on the reference of the open note, or `null` to take the ordinary lane.
+ * that lands on the reference of the open note, or `null` to take the ordinary lane. A swallowed
+ * press on the open note's reference has `drag`: when it moves past the click slop, it starts an
+ * ordinary selection from where it began.
  */
-export type NotePressOutcome = NoteNavigation | { readonly kind: 'swallow' };
+export type NotePressOutcome =
+  NoteNavigation | { readonly kind: 'swallow'; readonly drag?: boolean };
 
 /** A primary press on the pages, as the note press tracker reads it. */
 export interface NotePress {
@@ -114,7 +118,7 @@ export function createNotePressTracker(): NotePressTracker {
       // caret, so one click and a double click on it both keep the note as it is.
       if (activeNote !== null && key === `ref:${activeNote}`) {
         last = null;
-        return { kind: 'swallow' };
+        return { kind: 'swallow', drag: true };
       }
       navigated = key !== null && clicks() >= 2 && key === last;
       last = navigated ? null : key;
@@ -127,4 +131,36 @@ export function createNotePressTracker(): NotePressTracker {
       navigated = false;
     },
   };
+}
+
+/**
+ * Wait for a held press to move past the click slop, the distance that still counts as a click
+ * (`MULTI_CLICK_SLOP_PX`), and then hand the move to `onDrag`. A release or a cancel first ends
+ * the wait, so a press without movement does nothing. Returns the function that ends the wait.
+ */
+export function armPressDrag(
+  doc: Document,
+  press: Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY'>,
+  onDrag: (move: PointerEvent) => void
+): () => void {
+  const onMove = (move: PointerEvent): void => {
+    if (move.pointerId !== press.pointerId) return;
+    const dx = Math.abs(move.clientX - press.clientX);
+    const dy = Math.abs(move.clientY - press.clientY);
+    if (dx <= MULTI_CLICK_SLOP_PX && dy <= MULTI_CLICK_SLOP_PX) return;
+    disarm();
+    onDrag(move);
+  };
+  const onEnd = (end: PointerEvent): void => {
+    if (end.pointerId === press.pointerId) disarm();
+  };
+  function disarm(): void {
+    doc.removeEventListener('pointermove', onMove);
+    doc.removeEventListener('pointerup', onEnd);
+    doc.removeEventListener('pointercancel', onEnd);
+  }
+  doc.addEventListener('pointermove', onMove);
+  doc.addEventListener('pointerup', onEnd);
+  doc.addEventListener('pointercancel', onEnd);
+  return disarm;
 }

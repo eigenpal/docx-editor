@@ -7,7 +7,14 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { PaginatedSurface } from '../paginated-surface.ts';
-import { mockPagesRect, mount, noteDoc, noteRef, press } from './note-surface-fixture.ts';
+import {
+  BODY_POINT,
+  mockPagesRect,
+  mount,
+  noteDoc,
+  noteRef,
+  press,
+} from './note-surface-fixture.ts';
 
 /** Longer than the engine's multi-click window, and shorter than a slow system double click. */
 const SLOW_GAP_MS = 800;
@@ -193,6 +200,65 @@ describe('note reference clicks on the engine surface', () => {
     expect(surface.activeScope()).toEqual({ kind: 'body' });
     mouseDoubleClick(container, [first, first], SLOW_GAP_MS, { shiftKey: true });
     expect(surface.activeScope()).toEqual({ kind: 'body' });
+    surface.destroy();
+  });
+
+  test('native pointer mode: one click keeps the body, and a dblclick or a tap opens once', () => {
+    const { container, surface } = mount(noteDoc(), { pointer: 'native' });
+    mockPagesRect(container);
+    press(noteRef(container));
+    click(noteRef(container), 1);
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    const ref = () => noteRef(container);
+    const event = mouseDoubleClick(container, [ref, ref], 100);
+    expect(event.defaultPrevented).toBe(true);
+    expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+    // A second entry would put the caret back at the start of the note.
+    surface.navigate('right');
+    const caret = surface.state().selection.head;
+    pagesOf(container).dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
+    expect(surface.state().selection.head).toEqual(caret);
+    surface.exitNote();
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    expect(tap(noteRef(container)).defaultPrevented).toBe(true);
+    expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+    surface.navigate('right');
+    const tapCaret = surface.state().selection.head;
+    expect(tap(noteRef(container)).defaultPrevented).toBe(false);
+    expect(surface.state().selection.head).toEqual(tapCaret);
+    surface.destroy();
+  });
+
+  test('a drag from the reference of the open note selects once it passes the click slop', () => {
+    const { container, surface } = mount(noteDoc());
+    mockPagesRect(container);
+    const caret = openNoteWithCaret(surface);
+    const pointer = { bubbles: true, cancelable: true, button: 0, pointerId: 1 };
+    const down = (init: PointerEventInit): void => {
+      noteRef(container).dispatchEvent(
+        new PointerEvent('pointerdown', { ...pointer, pointerType: 'mouse', ...init })
+      );
+    };
+    const move = (type: string, init: PointerEventInit): void => {
+      document.dispatchEvent(new PointerEvent(type, { ...pointer, pointerType: 'mouse', ...init }));
+    };
+    // A press, and a move inside the slop, keep the note and its caret.
+    now += 10_000;
+    down(BODY_POINT);
+    move('pointermove', { clientX: BODY_POINT.clientX + 3, clientY: BODY_POINT.clientY });
+    move('pointerup', { clientX: BODY_POINT.clientX + 3, clientY: BODY_POINT.clientY });
+    expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+    expect(surface.state().selection.head).toEqual(caret);
+    // A move past the slop starts the ordinary selection from where the press began.
+    now += 10_000;
+    down(BODY_POINT);
+    move('pointermove', { clientX: 0, clientY: BODY_POINT.clientY });
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    const { anchor, head } = surface.state().selection;
+    expect(anchor.paragraphId).toBe(head.paragraphId);
+    expect(head.offset).toBe(0);
+    expect(anchor.offset).toBeGreaterThan(0);
+    move('pointerup', { clientX: 0, clientY: BODY_POINT.clientY });
     surface.destroy();
   });
 

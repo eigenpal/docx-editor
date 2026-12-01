@@ -458,6 +458,21 @@ describe('DocxEditor.NotesChrome', () => {
     expect(editor().getActiveScope()).toEqual({ kind: 'body' });
   });
 
+  test('the note menu closes when a click from assistive technology opens the note', async () => {
+    const { view, editor, container } = mountChrome(footnoteDoc());
+    const ref = container.querySelector('[data-docx-note-ref]') as HTMLElement;
+    await act(async () => {
+      fireEvent.contextMenu(ref);
+    });
+    expect(view.queryByTestId('docx-notes-menu')).not.toBeNull();
+    // No press comes before the click, so the press-outside dismissal does not run.
+    await act(async () => {
+      fireEvent.click(ref, { detail: 0 });
+    });
+    expect(editor().getActiveScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+    expect(view.queryByTestId('docx-notes-menu')).toBeNull();
+  });
+
   test('a slower double click, past the engine window, opens the note and returns', async () => {
     const { editor, container } = mountChrome(footnoteDoc());
     const ref = () => container.querySelector('[data-docx-note-ref]') as HTMLElement;

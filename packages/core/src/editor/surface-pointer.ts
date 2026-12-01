@@ -16,7 +16,6 @@ import { behindDrawingAt, repeatedPressOnObject, surfacePointAt } from './surfac
 // sits on screen, which is the one fact the records cannot carry; every position, band and
 // clamp comes from `semantic-hit-test.ts`.
 
-import { createNotePressTracker } from './surface-pointer-note-press.ts';
 import { bindNoteClicks } from './surface-pointer-note-clicks.ts';
 import { cellSelectionBetween, type CellSelection } from '../layout/semantic-cell-selection.ts';
 import { pressTakenByTextbox } from './surface-drawing-gestures.ts';
@@ -274,7 +273,6 @@ export function createPointerController(
   let layerRect: { left: number; top: number } | null = null;
   let clickCount = 0;
   let lastClickAt = 0;
-  const notePress = createNotePressTracker();
   let lastClickX = 0;
   let lastClickY = 0;
   let autoScrollHandle: number | null = null;
@@ -629,21 +627,20 @@ export function createPointerController(
     host.setSelection({ anchor: hit.position, head: hit.position }, hit.caret);
   }
 
-  const onPointerDown = (event: PointerEvent): void => {
+  // `drag`: the replay of a held press on the open note's reference that moved past the slop.
+  const onPointerDown = (event: PointerEvent, drag = false): void => {
     // Other non-primary buttons keep their native behaviour. A right-click, or a Control-click
     // on Apple platforms, places the caret only when it lands outside the selection; see
     // `placeCaretForSecondaryPress`. A Control-click is a primary press to the browser, whose
     // native mousedown would collapse the selection, so it is prevented as every engine press
     // is; the context menu still opens.
     if (isContextClick(event)) {
-      notePress.reset();
       const target = event.target as Element | null;
       if (!target?.closest?.('input, textarea, select')) event.preventDefault();
       placeCaretForSecondaryPress(event);
       return;
     }
     if (event.button !== 0) {
-      notePress.reset();
       placeCaretForSecondaryPress(event);
       return;
     }
@@ -713,26 +710,16 @@ export function createPointerController(
         : (event.target as Element | null)?.closest('[data-docx-hf]');
     const onFurniture = Boolean(furnitureDom || storyHit);
     const target = event.target as Element | null;
-    let pressClickCount: number | null = null;
+    let pressClickCount: number | null = drag ? 1 : null;
     const clicks = (): number => (pressClickCount ??= countClick(event));
 
     // A double click on a note number navigates; one press places the caret beside it.
-    const noteNavigation = notePress.press({
-      target,
-      clicks,
-      shiftKey: event.shiftKey,
-      activeNote: activeNote?.scopeId ?? null,
-      viewing: host.viewing?.() ?? false,
-    });
-    if (noteNavigation) {
-      event.preventDefault();
-      host.focus();
-      // A press that continues a navigated click run, or lands on the open note's reference.
-      if (noteNavigation.kind === 'swallow') return;
-      if (noteNavigation.kind === 'enter') host.enterNote?.(noteNavigation.scopeId);
-      else host.exitNote?.(true);
-      return;
-    }
+    const startDrag = (move: PointerEvent): void => {
+      onPointerDown(event, true);
+      onPointerMove(move);
+    };
+    const activeNoteId = activeNote?.scopeId ?? null;
+    if (!drag && noteLane.press(event, { clicks, activeNote: activeNoteId, startDrag })) return;
 
     // Clicking a painted note body enters its editing scope (not HF furniture).
     if (noteHit && !onFurniture) {
@@ -1072,9 +1059,9 @@ export function createPointerController(
     layerRect = null;
   };
 
+  // Note numbers: double presses, taps, clicks from assistive technology, and slow double clicks.
+  const noteLane = bindNoteClicks(pagesLayer, host);
   if (options.mode !== 'native') pagesLayer.addEventListener('pointerdown', onPointerDown);
-  // Taps, clicks from assistive technology, and slow double clicks on a note number.
-  const unbindNoteClicks = bindNoteClicks(pagesLayer, host);
   // Anything that can move the layer under a live pointer invalidates the cached origin: the
   // scroller this surface sits in, an ancestor or the window can scroll, and a resize
   // re-centres the page stack. Capture phase on the window, because a scroll on an inner
@@ -1092,7 +1079,7 @@ export function createPointerController(
     destroy() {
       endGesture();
       pagesLayer.removeEventListener('pointerdown', onPointerDown);
-      unbindNoteClicks();
+      noteLane.destroy();
       for (const remove of unlisten) remove();
     },
   };

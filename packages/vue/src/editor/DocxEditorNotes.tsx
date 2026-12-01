@@ -515,12 +515,15 @@ export const DocxEditorNotesChrome = defineComponent({
       { flush: 'post' }
     );
 
-    // A note opened or closed, from any path: the preview of the reference is stale. The engine
-    // surface opens a note from its reference: a double click, a tap, or a click from assistive
-    // technology.
+    // A note opened or closed, from any path: the preview of the reference and an open note menu
+    // are stale. The engine surface opens a note from its reference: a double click, a tap, or a
+    // click from assistive technology, which can arrive with the menu still open.
     watch(
       () => noteScope.value?.id ?? null,
-      () => clearPreview()
+      () => {
+        clearPreview();
+        menu.value = null;
+      }
     );
 
     // Close the menu when the user moves on: a press outside, Escape, Tab, a scroll, or the
