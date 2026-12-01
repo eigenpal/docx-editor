@@ -67,6 +67,8 @@ Over a selection that spans notes, copy and formatting work. Typing, deleting, p
 
 The packaged note controls convert a footnote to an endnote, or an endnote to a footnote. In edit mode, deleting a note removes its reference and body, then renumbers later notes.
 
+When another participant, an undo, or a script removes the open note or its reference, the note closes. The caret returns to the body where the reference was, or to the nearest paragraph that remains. The editor discards text that you type or compose in the removed note.
+
 In automation, `NoteItem.delete()` removes the note and its references. Run note deletion alone in its own sync, after all pending reads and writes.
 
 Suggesting mode refuses direct note deletion. Delete the reference to propose note removal.

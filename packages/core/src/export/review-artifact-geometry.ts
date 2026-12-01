@@ -173,6 +173,12 @@ function occurrencePageContentOffset(
       const area = occurrence.noteAreaKind === 'endnotes' ? page.endnotes : page.footnotes;
       // The first separator story from the top that holds the paragraph: the separator, a
       // later end-note run's separator, or the continuation notice.
+      //
+      // Known limit: the separator and a later run's separator paint the same separator note,
+      // so their paragraph ids are the same. The projection keys an occurrence by paragraph,
+      // page, and story lane, so the copies make one occurrence. A range collects rects from
+      // every copy (`collectIndexedRangeRects` walks each story), but a point marks only the
+      // first copy from the top.
       const stories = area ? noteAreaSeparators(area) : [];
       let box = area?.separator?.box;
       for (const story of [...stories].reverse()) {

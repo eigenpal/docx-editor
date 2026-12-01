@@ -364,7 +364,7 @@ import {
   isDocumentProtectionBatch,
   isWriteAwayFromCaret,
 } from './surface-hf-editing.ts';
-import { createNoteOps, laidOutNote, REVEAL_NOTE } from './surface-note-ops.ts';
+import { createNoteOps, laidOutNote, REMOVED_NOTE, REVEAL_NOTE } from './surface-note-ops.ts';
 import { notePropertiesStateOf, surfaceNoteReads } from './surface-note-state.ts';
 import { createDerivationPrewarmSteps, scheduleDerivationPrewarm } from './derivation-prewarm.ts';
 import { runWithTransactionActor } from '../store/package/actor-scoped-ids.ts';
@@ -3163,6 +3163,7 @@ export function mountPaginatedSurface(
   /** The refusal (the refresh, reported, when the guard skips `run`), or null: landed or no-op. */
   function commit(...args: Parameters<typeof commitNow>): string | null {
     if (refreshWriteBlocked(container)) return refuse(writeBlockReason(container));
+    if (noteOps?.removedNoteBlocksEdit()) return refuse(REMOVED_NOTE);
     const finish = beginSurfaceCommit(container);
     try {
       return commitNow(...args);
@@ -3603,11 +3604,10 @@ export function mountPaginatedSurface(
     setLastRejection: (reason) => {
       lastRejection = reason === null ? null : refuse(reason);
     },
-    schedule: (run) => {
-      timers.setTimeout(
-        fieldScope.wrap(() => destroyed || run()),
-        0
-      );
+    // A microtask: it runs after the commit returns and before any input event task, so no
+    // keystroke reaches a note that the document no longer holds.
+    afterCommit: (run) => {
+      globalThis.queueMicrotask(fieldScope.wrap(() => destroyed || run()));
     },
   });
 

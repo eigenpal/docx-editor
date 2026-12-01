@@ -132,6 +132,9 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
   let composing = false;
   /** The paragraph the composition started in, so the right one is reconciled. */
   let composingParagraph: string | null = null;
+  // The story the composition started in, as a key: a note that another participant removes
+  // closes under the composition, and its text then has nowhere to go.
+  let composingStory: string | null = null;
   /**
    * Whether this composition began over a range spanning more than one paragraph.
    *
@@ -664,6 +667,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
         selection.anchor.paragraphId !== selection.head.paragraphId ||
         (!carried && deps.compositionUsesTyping?.() === true);
       composingParagraph = selection.head.paragraphId;
+      composingStory = JSON.stringify(deps.storyScope());
       const collapsed =
         !composingAcrossParagraphs && selection.anchor.offset === selection.head.offset;
       const controlId = collapsed && !carried ? deps.insertOwner?.() : undefined;
@@ -697,8 +701,14 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
       const scope = deps.storyScope();
       const before = session.revisionFor(scope);
       let queued = false;
+      const startedIn = composingStory;
+      composingStory = null;
 
-      if (acrossParagraphs) {
+      // The story closed under the composition (a removed note): commit nothing, and the
+      // repaint below clears what the browser wrote.
+      const storyClosed = startedIn !== null && startedIn !== JSON.stringify(scope);
+
+      if (!storyClosed && acrossParagraphs) {
         // THE EVENT CARRIES THE ANSWER, so the painted DOM never has to be asked. `data` on
         // `compositionend` is the finished composed string, which is the one thing a
         // two-paragraph readback would have had to recover from a page the browser rewrote
@@ -712,7 +722,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
         landComposed();
         session.beginComposition(scope);
         if (text.length > 0) deps.replaceSelectionWith?.(text);
-      } else {
+      } else if (!storyClosed) {
         // The composed text is in the DOM and nowhere else. Read it back, diff it against
         // what the model holds for that paragraph, and commit the difference — the only
         // route by which an IME edit can reach the tree, since it could not be intercepted.

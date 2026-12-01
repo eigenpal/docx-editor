@@ -28,8 +28,11 @@ import {
   parseNoteScopeId,
   type NoteKind,
 } from '../store/package/note-nodes.ts';
-import { collectNoteReferences, resolveNotesPart } from '../store/package/note-references.ts';
+import { findNoteReference, resolveNotesPart } from '../store/package/note-references.ts';
 import { mapOffsetAcrossText } from '../collaboration/offset-mapping.ts';
+
+/** How many body paragraphs on each side of the reference are kept as fallback caret places. */
+const NEIGHBOURS = 8;
 
 export interface NoteOps {
   insertNote(noteKind: NoteKind): boolean;
@@ -70,6 +73,11 @@ export interface NoteOps {
   closeRemovedNote(): boolean;
   /** A transaction committed: check the open note with `closeRemovedNote` after it settles. */
   documentChanged(): void;
+  /**
+   * Whether an edit must be refused because the open note is gone. Runs a queued check at once,
+   * so an edit between a commit and its queued check never lands where the caret was carried.
+   */
+  removedNoteBlocksEdit(): boolean;
   activeNoteScope(): Extract<ViewScope, { kind: 'note' }> | null;
   activeNotePageIndex(): number | null;
   /**
@@ -122,15 +130,22 @@ export function createNoteOps(deps: {
   notify: () => void;
   lastRejection: () => string | null;
   setLastRejection: (reason: string | null) => void;
-  /** Run `run` in a later task, unless the surface is gone by then. */
-  schedule: (run: () => void) => void;
+  /** Run `run` after the current commit returns and before the next task, unless the surface is gone. */
+  afterCommit: (run: () => void) => void;
 }): NoteOps {
   let activeNote: Extract<ViewScope, { kind: 'note' }> | null = null;
   let activeNotePageIndex: number | null = null;
   let savedBodySelection: SemanticSelection | null = null;
   // Where the open note's reference was the last time the document was read, with the text of
   // its paragraph then, so a caret can be carried to that place after the reference is gone.
-  let referenceSite: { paragraphId: string; offset: number; text: string } | null = null;
+  // `before` and `after` name the nearest body paragraphs then, for a removed paragraph.
+  let referenceSite: {
+    paragraphId: string;
+    offset: number;
+    text: string;
+    before: readonly string[];
+    after: readonly string[];
+  } | null = null;
   let removedNoteCheckQueued = false;
   /** Body paragraph text in the offsets the ops and the reference hits use. */
   const textOf = (paragraphId: string): string =>
@@ -143,20 +158,22 @@ export function createNoteOps(deps: {
     const pkg = deps.session.currentPackage();
     const part = resolveNotesPart(pkg, parsed.noteKind);
     if (!part || !findNoteById(part.root, parsed.noteId)) return null;
-    return (
-      collectNoteReferences(deps.session.part()).find(
-        (hit) => hit.noteKind === parsed.noteKind && hit.noteId === parsed.noteId
-      ) ?? null
-    );
+    return findNoteReference(deps.session.part(), parsed.noteKind, parsed.noteId);
   };
 
   const recordReferenceSite = (): boolean => {
     const reference = openNoteReference();
     if (!reference) return false;
+    const ids = deps.session.paragraphIds();
+    const index = ids.indexOf(reference.paragraphId);
     referenceSite = {
       paragraphId: reference.paragraphId,
       offset: reference.atomOffset,
       text: textOf(reference.paragraphId),
+      // The next and the previous paragraphs, nearest first, a few of each: a deletion that
+      // removes the reference paragraph can remove its neighbours too.
+      after: index < 0 ? [] : ids.slice(index + 1, index + 1 + NEIGHBOURS),
+      before: index < 0 ? [] : ids.slice(Math.max(0, index - NEIGHBOURS), index).reverse(),
     };
     return true;
   };
@@ -175,8 +192,14 @@ export function createNoteOps(deps: {
     } else if (savedBodySelection && present.has(savedBodySelection.head.paragraphId)) {
       const { paragraphId, offset } = savedBodySelection.head;
       at = { paragraphId, offset: Math.min(offset, textOf(paragraphId).length) };
-    } else if (ids[0] !== undefined) {
-      at = { paragraphId: ids[0], offset: 0 };
+    } else {
+      // The paragraph is gone: the start of the next paragraph that is still there, else the
+      // end of the previous one, else the start of the document.
+      const next = referenceSite?.after.find((id) => present.has(id));
+      const previous = next ? undefined : referenceSite?.before.find((id) => present.has(id));
+      if (next) at = { paragraphId: next, offset: 0 };
+      else if (previous) at = { paragraphId: previous, offset: textOf(previous).length };
+      else if (ids[0] !== undefined) at = { paragraphId: ids[0], offset: 0 };
     }
     return at ? { anchor: { ...at }, head: { ...at } } : null;
   };
@@ -271,10 +294,18 @@ export function createNoteOps(deps: {
     deps.notify();
   };
 
+  // True while the open note closes: the caret moves, and buffered typing that flushes then
+  // was meant for the removed note.
+  let closing = false;
   const closeRemovedNote = (): boolean => {
     if (!activeNote || recordReferenceSite()) return false;
     const at = caretForRemovedReference();
-    exitNote(at !== null, at ?? undefined);
+    closing = true;
+    try {
+      exitNote(at !== null, at ?? undefined);
+    } finally {
+      closing = false;
+    }
     return true;
   };
 
@@ -361,10 +392,17 @@ export function createNoteOps(deps: {
       // Checked after the commit settles, never inside it: closing renders.
       if (!activeNote || removedNoteCheckQueued) return;
       removedNoteCheckQueued = true;
-      deps.schedule(() => {
+      deps.afterCommit(() => {
         removedNoteCheckQueued = false;
         closeRemovedNote();
       });
+    },
+
+    removedNoteBlocksEdit() {
+      if (closing) return true;
+      if (!removedNoteCheckQueued) return false;
+      removedNoteCheckQueued = false;
+      return closeRemovedNote();
     },
 
     activeNoteScope() {
@@ -390,6 +428,9 @@ export function createNoteOps(deps: {
     },
   };
 }
+
+/** The refusal of an edit made after another change removed the open note. */
+export const REMOVED_NOTE = 'The open note was removed, so the edit was not applied.';
 
 /** Scrolls a revealed note into view near the viewport edge. */
 export const REVEAL_NOTE = { block: 'nearest', offsetPx: 48 } as const;

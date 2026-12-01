@@ -15,7 +15,7 @@ const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 
-/** "Alpha" with footnote 1, then "Beta" with footnote 2 at offset 4. */
+/** "Alpha" with footnote 1, then "Beta" with footnote 2 at offset 4, then "Gamma". */
 function noteDoc(): Uint8Array {
   const cite = (id: number, text: string) =>
     `<w:p><w:r><w:t>${text}</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr>` +
@@ -41,7 +41,8 @@ function noteDoc(): Uint8Array {
       `<Relationships xmlns="${REL}"><Relationship Id="rIdFn" Type="${R}/footnotes" Target="footnotes.xml"/></Relationships>`
     ),
     'word/document.xml': strToU8(
-      `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${cite(1, 'Alpha')}${cite(2, 'Beta')}<w:sectPr/></w:body></w:document>`
+      `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${cite(1, 'Alpha')}${cite(2, 'Beta')}` +
+        '<w:p><w:r><w:t>Gamma</w:t></w:r></w:p><w:sectPr/></w:body></w:document>'
     ),
     'word/footnotes.xml': strToU8(`<w:footnotes xmlns:w="${W}">${footnotes}</w:footnotes>`),
   });
@@ -125,4 +126,62 @@ test('a change that keeps the note and its reference leaves the note open', asyn
   apply(surface, [{ op: 'deleteNote', noteKind: 'footnote', noteId: 1 } as TreeDocOp]);
   await settle();
   expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:2' });
+});
+
+test('a keystroke before the open note closes writes nothing and does not throw', async () => {
+  const surface = mount();
+  const beta = openSecondNote(surface);
+  apply(surface, [{ op: 'deleteNote', noteKind: 'footnote', noteId: 2 } as TreeDocOp]);
+  const afterDelete = surface.session.packageRevision();
+  // The same task as the commit, before the close runs: the editor still names the note.
+  expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:2' });
+  expect(() => surface.type('x')).not.toThrow();
+  expect(() => surface.deleteBackward()).not.toThrow();
+  await settle();
+  expect(surface.session.packageRevision()).toBe(afterDelete);
+  expect(surface.session.bodyText()).not.toContain('x');
+  expect(surface.session.storyText({ kind: 'notesPart', noteKind: 'footnote' })).not.toContain('x');
+  expect(surface.activeScope()).toEqual({ kind: 'body' });
+  expect(surface.state().selection.head.paragraphId).toBe(beta);
+});
+
+test('the open note closes before the next task', async () => {
+  const surface = mount();
+  openSecondNote(surface);
+  apply(surface, [{ op: 'deleteNote', noteKind: 'footnote', noteId: 2 } as TreeDocOp]);
+  // A microtask runs before any input event task that the browser queues.
+  await Promise.resolve();
+  expect(surface.activeScope()).toEqual({ kind: 'body' });
+});
+
+test('a removed reference paragraph and body caret paragraph: the caret goes to the next paragraph', async () => {
+  const surface = mount();
+  const [alpha, beta, gamma] = surface.session.paragraphIds();
+  openSecondNote(surface);
+  // The body caret saved when the note opened was in "Alpha".
+  apply(surface, [
+    { op: 'deleteBlock', blockId: alpha! } as TreeDocOp,
+    { op: 'deleteBlock', blockId: beta! } as TreeDocOp,
+  ]);
+  await settle();
+  expect(surface.activeScope()).toEqual({ kind: 'body' });
+  expect(surface.state().selection.head).toEqual({ paragraphId: gamma!, offset: 0 });
+});
+
+test('with no next paragraph left, the caret goes to the end of the previous one', async () => {
+  const surface = mount();
+  const [alpha, beta, gamma] = surface.session.paragraphIds();
+  surface.setSelection({
+    anchor: { paragraphId: gamma!, offset: 2 },
+    head: { paragraphId: gamma!, offset: 2 },
+  });
+  expect(surface.enterNote('footnote:2')).toBe(true);
+  apply(surface, [
+    { op: 'deleteBlock', blockId: gamma! } as TreeDocOp,
+    { op: 'deleteBlock', blockId: beta! } as TreeDocOp,
+  ]);
+  await settle();
+  expect(surface.activeScope()).toEqual({ kind: 'body' });
+  // The end of "Alpha", the reference atom, and "end".
+  expect(surface.state().selection.head).toEqual({ paragraphId: alpha!, offset: 9 });
 });
