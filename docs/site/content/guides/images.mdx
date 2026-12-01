@@ -194,9 +194,9 @@ The pages keep the keyboard while a drawing is selected. The selection frame tak
 - **Tab** moves the keyboard to the selection frame, and from there to its resize handles.
 - On Windows and Linux, **Alt** with a letter is a shortcut and types nothing.
 
-Pasted text, a copied drawing, and a pasted image file replace a selected inline drawing.
+Pasted text, a copied drawing, and a pasted image file replace an inline drawing that you selected with a click, or that code selected with `surface.selectDrawing`. A drawing that code selected with `setSelection`, or that an undo put the caret beside, stays, and the pasted content goes in before it.
 
-A picture that you insert or paste at a selected inline drawing replaces it. A drop at a drawing's position replaces it only when you selected that drawing.
+A picture that you insert or paste at such a drawing replaces it too. A drop at a drawing's position replaces it only when you selected that drawing.
 
 Chrome of your own can call `leaveDrawingByOverlayKey(editor, event)` from `@docx-editor.dev/core/editor` to give these keys to the text. For keys typed in the pages, ask `overlayTakesPageKeys(editor)` first: it is `true` only while the reader has a drawing selected as an object. Cancel the event when it returns `handled`. When it returns `composing`, the pages have the keyboard, so let the event continue. The browser composes there: a text box takes the composed text, and the pages drop it while a picture is selected.
 

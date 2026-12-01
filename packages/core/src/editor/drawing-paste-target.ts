@@ -42,6 +42,7 @@ import { paragraphLength } from '../store/store/tree-op-segments.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { resolveSelectedDrawingRecord } from './selected-drawing-record.ts';
 import { selectedGroupMember } from './group-member-selection.ts';
+import { selectedDrawingOverlayTargetOf } from './drawing-overlay-target.ts';
 import { textboxTakesCaret } from './textbox-caret-rules.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import type { createTextboxEditing } from './surface-textbox-editing.ts';
@@ -204,9 +205,18 @@ export function drawingPasteTarget(
   const selected = selectedDrawingAt(surface);
   if (!selected) return null;
   const { record } = selected;
-  // A shape selected inside a group is not the group: content goes beside the group then.
+  // Content replaces only a drawing the reader selected and sees selected: a press, or a
+  // `selectDrawing` call, names it, and its selection frame shows. A caret a host write or an
+  // undo left beside a drawing names none, and a drawing that cannot be selected shows no
+  // frame; content goes beside those, and the drawing stays. A shape selected inside a group
+  // is not the group: content goes beside the group then.
+  const intent = surface.drawingSelectionIntent();
   const replaces =
-    record.kind === 'inlineDrawing' && selectedGroupMember(surface, record.drawingNodeId) === null;
+    record.kind === 'inlineDrawing' &&
+    intent.kind === 'pointer' &&
+    intent.drawingNodeId === record.drawingNodeId &&
+    selectedGroupMember(surface, record.drawingNodeId) === null &&
+    selectedDrawingOverlayTargetOf(surface)?.id === record.drawingNodeId;
   const atAnchor: DrawingPasteTarget = { kind: replaces ? 'replace' : 'anchor', ...selected.point };
   if (content === 'drawing') return atAnchor;
   const part = partOfNodeId(surface.session, record.drawingNodeId) ?? surface.session.part();

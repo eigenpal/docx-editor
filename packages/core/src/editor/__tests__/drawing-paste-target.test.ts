@@ -7,6 +7,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
+import { selectedDrawingOverlayTargetOf } from '../drawing-overlay-target.ts';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
@@ -844,18 +845,19 @@ describe('a copied chart, and a refusal after the caret moved', () => {
     return xml.slice(xml.indexOf('<w:body'), xml.indexOf('</w:p>'));
   };
 
-  test('a copied chart replaces an inline picture with the caret after it', async () => {
+  test('a copied chart goes in before an inline picture with the caret after it', async () => {
     const { editor, surface } = await open(body(INLINE_PICTURE));
     const command = copyNewChart(editor);
     const paragraphId = surface.session.paragraphIds()[0]!;
     const after = { paragraphId, offset: 'Alpha head'.length + 1 };
+    // A host write selects the picture: its frame shows, but no reader selected it.
     surface.setSelection({ anchor: after, head: after });
     expect(editor.snapshot().image).not.toBeNull();
     expect(editor.exec(command)).toMatchObject({ ok: true, changed: true });
     const first = await firstParagraph(editor);
     expect(first.indexOf('c:chart')).toBeGreaterThan(first.indexOf('Alpha head'));
-    expect(first).not.toContain('name="Photo"');
-    expect(bodyText(editor)[0]).toBe(`Alpha head${OBJ}Alpha tail.`);
+    expect(first.indexOf('c:chart')).toBeLessThan(first.indexOf('name="Photo"'));
+    expect(bodyText(editor)[0]).toBe(`Alpha head${OBJ}${OBJ}Alpha tail.`);
   });
 
   test('a copied chart goes in before the anchor of a floating picture', async () => {
@@ -917,32 +919,36 @@ describe('an earlier paste refusal', () => {
 });
 
 describe('a selected inline picture with the caret after it', () => {
-  /** Select the inline picture with the caret at `start + 1`, as a right-half press leaves it. */
+  /**
+   * Select the inline picture with a host write that puts the caret at `start + 1`. The frame
+   * shows, but no reader selected the picture, so content goes in before it and it stays.
+   */
   async function caretAfterPicture() {
     const opened = await open(body(INLINE_PICTURE));
     const paragraphId = opened.surface.session.paragraphIds()[0]!;
     const after = { paragraphId, offset: 'Alpha head'.length + 1 };
     opened.surface.setSelection({ anchor: after, head: after });
     expect(opened.editor.snapshot().image).not.toBeNull();
+    expect(selectedDrawingOverlayTargetOf(opened.surface)).not.toBeNull();
     return opened;
   }
 
-  test('text and a copied drawing replace the picture, not the text after it', async () => {
+  test('text and a copied drawing go in before the picture, not after it', async () => {
     const { editor, surface } = await caretAfterPicture();
     expect(drawingPasteTarget(surface, 'text')).toMatchObject({ offset: 'Alpha head'.length });
     expect(editor.exec({ type: 'paste', text: 'ZULU' })).toMatchObject({ ok: true });
-    expect(bodyText(editor)[0]).toBe('Alpha headZULUAlpha tail.');
+    expect(bodyText(editor)[0]).toBe(`Alpha headZULU${OBJ}Alpha tail.`);
 
     const again = await caretAfterPicture();
     // Copy the selected picture, which stays selected with the caret after it.
     const copied = again.surface.copyFlavours();
     expect(again.surface.pasteRich(copied.text, copied.html)).toBe(true);
     const names = drawingNames(await saved(again.editor));
-    expect(names).toHaveLength(1);
-    expect(bodyText(again.editor)[0]).toBe(`Alpha head${OBJ}Alpha tail.`);
+    expect(names).toHaveLength(2);
+    expect(bodyText(again.editor)[0]).toBe(`Alpha head${OBJ}${OBJ}Alpha tail.`);
   });
 
-  test('an inserted picture replaces the picture', async () => {
+  test('an inserted picture goes in before the picture', async () => {
     const { editor } = await caretAfterPicture();
     const result = await editor.executeImageCommand({
       type: 'insertImage',
@@ -954,9 +960,9 @@ describe('a selected inline picture with the caret after it', () => {
     expect(result).toMatchObject({ ok: true, changed: true });
     const xml = await saved(editor);
     const first = xml.slice(xml.indexOf('<w:body'), xml.indexOf('</w:p>'));
-    // The new picture takes the place of the selected one, named Photo.
-    expect(drawingNames(first)).toHaveLength(1);
-    expect(drawingNames(first)).not.toContain('Photo');
+    // The new picture comes first; the selected picture, named Photo, follows it.
+    expect(drawingNames(first)).toHaveLength(2);
+    expect(drawingNames(first)[1]).toBe('Photo');
     expect(first.indexOf('Alpha head')).toBeLessThan(first.indexOf('<w:drawing'));
   });
 });

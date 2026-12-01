@@ -183,6 +183,14 @@ function selectInlineDrawing(editor: DocxEditorInstance, offset = 6): void {
   });
 }
 
+/** Select the inline drawing as a press does: the reader's own selection, which names it. */
+async function pressInlineDrawing(editor: DocxEditorInstance): Promise<void> {
+  selectInlineDrawing(editor);
+  await settleDrawingResources(editor);
+  const id = editor.snapshot().image!.id;
+  expect(editor.surface!.selectDrawing(id, drawingParagraphId(editor))).toBe(true);
+}
+
 async function settleDrawingResources(editor: DocxEditorInstance): Promise<void> {
   for (let attempt = 0; attempt < 50; attempt++) {
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -654,8 +662,7 @@ describe('inserting a picture while one is selected in suggesting mode', () => {
     });
     try {
       expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' } as never).ok).toBe(true);
-      selectInlineDrawing(editor);
-      await settleDrawingResources(editor);
+      await pressInlineDrawing(editor);
       expect(toolbarCommandState(editor, 'image.insert')).toMatchObject({ enabled: true });
       const result = await editor.executeImageCommand({
         type: 'insertImage',
@@ -680,8 +687,7 @@ describe('inserting a picture while one is selected in suggesting mode', () => {
     });
     try {
       expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' } as never).ok).toBe(true);
-      selectInlineDrawing(editor);
-      await settleDrawingResources(editor);
+      await pressInlineDrawing(editor);
       // The proposed picture would start at the second picture, where no insertion can start.
       expect(toolbarCommandState(editor, 'image.insert')).toMatchObject({ enabled: false });
       const result = await editor.executeImageCommand({
