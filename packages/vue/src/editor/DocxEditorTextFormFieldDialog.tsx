@@ -12,6 +12,7 @@ import {
 } from 'vue';
 import {
   TEXT_FORM_FORMATS,
+  isComposingKeyEvent,
   type TextFormFieldDialogSession,
   isHTMLElementNode,
 } from '@docx-editor.dev/core/editor';
@@ -243,7 +244,7 @@ const Impl = defineComponent({
           onKeydown={(e) => {
             if (
               e.key === 'Enter' &&
-              !e.isComposing &&
+              !isComposingKeyEvent(e) &&
               !(
                 isHTMLElementNode(e.target) &&
                 (e.target.localName === 'button' || e.target.localName === 'select')

@@ -1,3 +1,4 @@
+import { isComposingKeyEvent } from './input-method-keys.ts';
 import { TEXT_FORM_FORMATS } from '../store/store/text-form-field-options.ts';
 import { textFormLabels, textFormTranslate } from './text-form-field-translations.ts';
 import {
@@ -140,7 +141,11 @@ export function textFormFieldDialog(
   };
   apply.addEventListener('click', submit);
   panel.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.isComposing && isHTMLElementTag(event.target, 'input')) {
+    if (
+      event.key === 'Enter' &&
+      !isComposingKeyEvent(event) &&
+      isHTMLElementTag(event.target, 'input')
+    ) {
       event.preventDefault();
       submit();
     }

@@ -5,6 +5,7 @@
 import { defineComponent, ref, watch, type VNode } from 'vue';
 import type { DocxEditorChildren } from '../../docx-editor-children';
 import {
+  isComposingKeyEvent,
   CHART_INSERT_CHOICES,
   chartTypeIconPaths,
   chartTypeLabelKey,
@@ -55,7 +56,7 @@ export const ChartInsert = defineComponent({
         open.value = false;
       };
       const onKeyDown = (event: KeyboardEvent) => {
-        if (event.key !== 'Escape') return;
+        if (event.key !== 'Escape' || isComposingKeyEvent(event)) return;
         event.preventDefault();
         open.value = false;
         triggerRef.value?.focus();

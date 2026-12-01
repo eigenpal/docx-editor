@@ -14,7 +14,11 @@
 import { defineComponent, shallowRef, useId, watch, type CSSProperties, type PropType } from 'vue';
 import { scopeDispose } from '../scope-dispose';
 import type { BookmarkPlace, BookmarkSummary } from '@docx-editor.dev/core/contracts/editor';
-import { goToBookmarkGroups, goToBookmarkMatch } from '@docx-editor.dev/core/editor';
+import {
+  isComposingKeyEvent,
+  goToBookmarkGroups,
+  goToBookmarkMatch,
+} from '@docx-editor.dev/core/editor';
 import { MaterialSymbol } from '../../components/ui/Icons';
 import { selectDocumentAbsent } from '../document-presence';
 import { useDocxEditor } from '../context';
@@ -117,7 +121,7 @@ export const NavigationGoTo = defineComponent({
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing) return;
+      if (isComposingKeyEvent(event)) return;
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         goTo.move(event.key === 'ArrowDown' ? 1 : -1);

@@ -44,7 +44,7 @@ import { ImageTransformDropdown } from './ui/ImageTransformDropdown';
 import type { TableAction } from './ui/TableToolbar';
 import { cn } from '../lib/utils';
 import { EditorToolbarContext } from './EditorToolbarContext';
-import { hostDocumentOf, hostWindowOf } from '@docx-editor.dev/core/editor';
+import { hostDocumentOf, hostWindowOf, isComposingKeyEvent } from '@docx-editor.dev/core/editor';
 
 const ICON_SIZE = 18;
 
@@ -591,7 +591,7 @@ export function Toolbar(explicitProps: ToolbarProps) {
       // spelling) for live zoom during capture, and Word's subscript/superscript is bound to
       // the same chord below. Without this, a host that mounts this toolbar around the new
       // viewport got the zoom AND the script toggle from one keystroke.
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || isComposingKeyEvent(event)) return;
       const target = event.target as HTMLElement;
       const editorContainer = editorRef?.current;
       const barContainer = barRef.current;

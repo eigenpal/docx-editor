@@ -10,7 +10,12 @@ import type { ReactNode } from 'react';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import type { CSSProperties } from 'react';
 import { MaterialSymbol } from './MaterialSymbol';
-import { hostDocumentOf, hostWindowOf, listenForOutsidePress } from '@docx-editor.dev/core/editor';
+import {
+  isComposingKeyEvent,
+  hostDocumentOf,
+  hostWindowOf,
+  listenForOutsidePress,
+} from '@docx-editor.dev/core/editor';
 
 export interface MenuItem {
   icon?: string;
@@ -137,7 +142,7 @@ export function MenuDropdown({ label, items, disabled, showChevron = false }: Me
     if (!isOpen) return;
 
     function handleEscape(e: KeyboardEvent) {
-      if (e.key === 'Escape') closeMenu();
+      if (e.key === 'Escape' && !isComposingKeyEvent(e)) closeMenu();
     }
 
     // Close on scroll of any ancestor (dropdown position would be stale)

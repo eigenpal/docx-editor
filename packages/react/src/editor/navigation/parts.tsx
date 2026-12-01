@@ -24,6 +24,7 @@ import { findKeyShortcuts, goToKeyShortcuts, goToShortcutLabel } from './navigat
 // Aliased: this module also EXPORTS a component called `NavigationTab`, and the two
 // declarations would collide in the generated .d.ts.
 import type { NavigationTab as NavigationTabId } from './useNavigationPane';
+import { isComposingKeyEvent } from '@docx-editor.dev/core/editor';
 
 /** Shared props for the pane's structural parts. @public */
 export interface NavigationPartProps {
@@ -208,7 +209,7 @@ function SearchBox({
         autoFocus={autoFocus}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
-          if (!onEnter || event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+          if (!onEnter || event.key !== 'Enter' || isComposingKeyEvent(event.nativeEvent)) return;
           event.preventDefault();
           onEnter(event.shiftKey);
         }}

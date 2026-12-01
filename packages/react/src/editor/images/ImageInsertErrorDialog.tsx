@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import type { DocxEditorChildren } from '../../docx-editor-children';
 import { useTranslation } from '../../i18n';
 import { DialogFrame } from '../dialog-parts';
+import { isComposingKeyEvent } from '@docx-editor.dev/core/editor';
 
 /**
  * Why a picture could not be inserted, or why a copy, cut, or paste was refused. Replace it
@@ -44,7 +45,7 @@ export function DocxEditorImageInsertErrorDialog({
       style={style}
       onClose={onClose}
       onKeyDown={(event) => {
-        if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+        if (event.key === 'Enter' && !isComposingKeyEvent(event.nativeEvent)) {
           event.preventDefault();
           onClose();
         }

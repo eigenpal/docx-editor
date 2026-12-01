@@ -13,6 +13,7 @@ import {
   type VNode,
 } from 'vue';
 import {
+  isComposingKeyEvent,
   isHTMLElementNode,
   hostDocumentOf,
   hostWindowOf,
@@ -474,7 +475,7 @@ export const DocxEditorContextMenu = defineComponent({
           if (!panelRef.value?.contains(event.target as Node | null)) close();
         };
         const onKeyDown = (event: KeyboardEvent) => {
-          if (event.key === 'Escape') {
+          if (event.key === 'Escape' && !isComposingKeyEvent(event)) {
             event.preventDefault();
             close(true);
           } else if (event.key === 'Tab') {

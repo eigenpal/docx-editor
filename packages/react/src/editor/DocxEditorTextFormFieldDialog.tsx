@@ -1,7 +1,11 @@
 import { useEditorState } from './useEditorState';
 import { useEffect, useState } from 'react';
 import type { TextFormFieldDialogSession } from '@docx-editor.dev/core/editor';
-import { isHTMLElementNode, TEXT_FORM_FORMATS } from '@docx-editor.dev/core/editor';
+import {
+  isComposingKeyEvent,
+  isHTMLElementNode,
+  TEXT_FORM_FORMATS,
+} from '@docx-editor.dev/core/editor';
 import type { TextFormFieldOptions } from '@docx-editor.dev/core/store';
 import { useFormControlTranslate } from './form-control-translate';
 import {
@@ -120,6 +124,7 @@ function TextFormFieldForm({
       sessionSignal={session.signal}
       restoreFocus={false}
       onKeyDown={(event) => {
+        if (isComposingKeyEvent(event.nativeEvent)) return;
         if (event.key === 'Escape') {
           event.preventDefault();
           session.cancel();

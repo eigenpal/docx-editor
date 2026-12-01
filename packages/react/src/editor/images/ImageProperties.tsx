@@ -8,6 +8,7 @@ import type { RefObject } from '../../docx-editor-ref-object';
 import type { EditorSnapshot, SelectedImageState } from '@docx-editor.dev/core/contracts/editor';
 import type { DrawingPositionInput, ImageWrapTarget } from '@docx-editor.dev/core/editor';
 import {
+  isComposingKeyEvent,
   DRAWING_REL_FROM_H,
   DRAWING_REL_FROM_V,
   hostDocumentOf,
@@ -313,7 +314,7 @@ export function DocxEditorImagePropertiesDialog({
       dialog;
     initial.focus();
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !isComposingKeyEvent(event)) {
         event.preventDefault();
         dismiss();
         return;

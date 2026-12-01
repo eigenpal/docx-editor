@@ -19,7 +19,11 @@ import { useDocxEditor } from './context';
 import { useEditorState } from './useEditorState';
 import { selectDocumentAbsent } from './document-presence';
 import type { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
-import { editorHostDocument, isHTMLElementNode } from '@docx-editor.dev/core/editor';
+import {
+  isComposingKeyEvent,
+  editorHostDocument,
+  isHTMLElementNode,
+} from '@docx-editor.dev/core/editor';
 import { useWatermark } from './useWatermark';
 import {
   DEFAULT_WATERMARK_FIELDS,
@@ -357,6 +361,7 @@ function WatermarkDialogRoot({
         const target = event.target;
         if (
           event.key === 'Enter' &&
+          !isComposingKeyEvent(event.nativeEvent) &&
           isHTMLElementNode(target) &&
           target.localName === 'input' &&
           ((target as HTMLInputElement).type === 'text' ||

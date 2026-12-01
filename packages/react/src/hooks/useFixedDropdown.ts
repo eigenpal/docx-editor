@@ -9,6 +9,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import type { CSSProperties, RefObject } from 'react';
 import {
+  isComposingKeyEvent,
   hostDocumentOf,
   hostWindowOf,
   isElementNode,
@@ -86,7 +87,7 @@ export function useFixedDropdown({
     const ignoreScrollUntil = performance.now() + 150;
 
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !isComposingKeyEvent(e)) onClose();
     };
 
     const handleScroll = (e: Event) => {

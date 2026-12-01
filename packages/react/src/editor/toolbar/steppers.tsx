@@ -16,6 +16,7 @@ import type { ReactNode } from 'react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
 import {
+  isComposingKeyEvent,
   commandForSlotValue,
   FONT_SIZE_PRESETS_PT,
   listenForOutsidePress,
@@ -240,6 +241,7 @@ function ToolbarFontSizeImpl({ className, hidden }: ToolbarSlotPartProps) {
             }}
             onClick={() => setOpen(true)}
             onKeyDown={(event) => {
+              if (isComposingKeyEvent(event.nativeEvent)) return;
               if (event.key === 'Enter') {
                 event.preventDefault();
                 commitDraft();

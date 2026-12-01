@@ -1,5 +1,5 @@
 import { computed, defineComponent, ref, watch, type VNode } from 'vue';
-import { isDomNode, hostDocumentOf } from '@docx-editor.dev/core/editor';
+import { isComposingKeyEvent, isDomNode, hostDocumentOf } from '@docx-editor.dev/core/editor';
 import type { ImageWrapTarget } from '@docx-editor.dev/core/editor';
 import { useTranslation, type TranslationKey } from '../../i18n';
 import { useStableDocxId } from '../../lib/stable-id';
@@ -65,7 +65,7 @@ export const ImageWrap = defineComponent({
         open.value = false;
       };
       const onKeyDown = (event: KeyboardEvent) => {
-        if (event.key !== 'Escape') return;
+        if (event.key !== 'Escape' || isComposingKeyEvent(event)) return;
         event.preventDefault();
         open.value = false;
         triggerRef.value?.focus();

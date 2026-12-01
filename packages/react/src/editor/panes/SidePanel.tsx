@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import {
+  isComposingKeyEvent,
   focusChartPane,
   listenPaneRequests,
   paneTitleKey,
@@ -134,7 +135,13 @@ export function DocxEditorSidePanel({
       aria-label={title}
       data-pane={pane}
       onKeyDown={(e) => {
-        if (e.key !== 'Escape' || !onClose || e.defaultPrevented) return;
+        if (
+          e.key !== 'Escape' ||
+          !onClose ||
+          e.defaultPrevented ||
+          isComposingKeyEvent(e.nativeEvent)
+        )
+          return;
         e.preventDefault();
         close();
       }}

@@ -16,7 +16,7 @@ import { MaterialSymbol } from './MaterialSymbol';
 import { cn } from '../../lib/utils';
 import { useFixedDropdown } from '../../hooks/useFixedDropdown';
 import { useTranslation } from '../../i18n';
-import { hostWindowOf } from '@docx-editor.dev/core/editor';
+import { isComposingKeyEvent, hostWindowOf } from '@docx-editor.dev/core/editor';
 
 // ============================================================================
 // TYPES
@@ -170,6 +170,7 @@ export function FontSizePicker({
   // Handle input keydown
   const handleInputKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      if (isComposingKeyEvent(e.nativeEvent)) return;
       if (e.key === 'Enter') {
         e.preventDefault();
         handleInputBlur();

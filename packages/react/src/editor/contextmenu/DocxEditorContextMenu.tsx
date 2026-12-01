@@ -93,6 +93,7 @@ import {
 import { useChromeScopeClassName } from '../color-mode-context';
 import { chromeControlForSlot, chromeIcon } from '../toolbar/ToolbarButton';
 import {
+  isComposingKeyEvent,
   hostDocumentOf,
   hostWindowOf,
   isHTMLElementNode,
@@ -501,7 +502,7 @@ export function DocxEditorContextMenu({
       if (!panelRef.current?.contains(event.target as Node | null)) close();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !isComposingKeyEvent(event)) {
         event.preventDefault();
         close(true);
       } else if (event.key === 'Tab') {

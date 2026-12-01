@@ -3,6 +3,7 @@ import { computed, defineComponent, ref, watch, type PropType, type VNode } from
 import type { DocxEditorChildren } from '../../docx-editor-children';
 import type { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
 import {
+  isComposingKeyEvent,
   colorPickerGrid,
   commandForSlotValue,
   type ChromeSlotId,
@@ -256,7 +257,8 @@ const FontColorBody = defineComponent({
                     .slice(0, 6);
                 }}
                 onKeydown={(event: KeyboardEvent) => {
-                  if (event.key === 'Enter' && valid) props.apply(draft.value.toUpperCase());
+                  if (event.key === 'Enter' && valid && !isComposingKeyEvent(event))
+                    props.apply(draft.value.toUpperCase());
                 }}
               />
               <button

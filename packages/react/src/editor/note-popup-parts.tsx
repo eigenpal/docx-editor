@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
 import {
+  isComposingKeyEvent,
   focusMenuItemForKey,
   hostWindowOf,
   noteOpenHintShown,
@@ -156,6 +157,7 @@ export function DocxEditorNotesContextMenu({
       aria-label={t('notes.menuAriaLabel')}
       className={`docx-notes-menu${className ? ` ${className}` : ''}`}
       onKeyDown={(event) => {
+        if (isComposingKeyEvent(event.nativeEvent)) return;
         if (event.key === 'Escape') onClose();
         else if (focusMenuItemForKey(panelRef.current, event.key)) event.preventDefault();
       }}

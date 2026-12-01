@@ -6037,6 +6037,7 @@ export function mountPaginatedSurface(
   const { onDrawingPointerGesture, onDrawingKeyGesture, ...drawingKeys } = createDrawingGestures({
     surface,
     textbox: () => textboxEditing,
+    composing: () => selectionSync.isComposing(),
     intent: () => drawingIntent,
     setIntent: (intent) => setDrawingIntent(intent, true),
     behindDrawingAt: (x, y) => pointer?.behindDrawingAt(x, y) ?? null,

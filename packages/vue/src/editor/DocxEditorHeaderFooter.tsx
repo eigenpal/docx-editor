@@ -1,5 +1,9 @@
 import { computed, defineComponent, h, ref, watch, type CSSProperties, type PropType } from 'vue';
-import { isHTMLElementNode, listenForOutsidePress } from '@docx-editor.dev/core/editor';
+import {
+  isComposingKeyEvent,
+  isHTMLElementNode,
+  listenForOutsidePress,
+} from '@docx-editor.dev/core/editor';
 import type { EditorCommand } from '@docx-editor.dev/core/contracts/editor';
 import { useTranslation } from '../i18n';
 import type { TranslationKey } from '../i18n';
@@ -94,7 +98,7 @@ const DistanceField = defineComponent({
           toWrite = null;
         }}
         onKeydown={(event: KeyboardEvent) => {
-          if (event.key !== 'Enter' || event.isComposing) return;
+          if (event.key !== 'Enter' || isComposingKeyEvent(event)) return;
           event.preventDefault();
           commit();
           props.onDone();

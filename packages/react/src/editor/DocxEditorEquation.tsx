@@ -7,7 +7,7 @@ import { useTranslation } from '../i18n';
 import { useDocxEditor } from './context';
 import { absolutePointInScroller } from './scroller-geometry.ts';
 import { useEditorState } from './useEditorState.ts';
-import { isDomNode } from '@docx-editor.dev/core/editor';
+import { isComposingKeyEvent, isDomNode } from '@docx-editor.dev/core/editor';
 
 interface EquationPopupState {
   readonly activation: EquationActivation;
@@ -107,7 +107,7 @@ export function DocxEditorEquation() {
     const view = ownerDocument?.defaultView;
     if (!panel || !ownerDocument || !view) return undefined;
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || isComposingKeyEvent(event)) return;
       event.preventDefault();
       close(true);
     };
@@ -198,7 +198,7 @@ export function DocxEditorEquation() {
           )
         }
         onKeyDown={(event) => {
-          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+          if (event.key !== 'Enter' || isComposingKeyEvent(event.nativeEvent)) return;
           event.preventDefault();
           apply();
         }}

@@ -6,7 +6,7 @@
 // one the host declined is dropped there, so it cannot fire on some unrelated later open.
 
 import { nextTick, onMounted, onUnmounted, shallowRef, watch, type ShallowRef } from 'vue';
-import { isHTMLElementNode } from '@docx-editor.dev/core/editor';
+import { isComposingKeyEvent, isHTMLElementNode } from '@docx-editor.dev/core/editor';
 import { useDocxEditor } from '../context';
 import { scopeDispose } from '../scope-dispose';
 import type { NavigationIntents } from './navigation-context';
@@ -193,7 +193,7 @@ export function useNavigationFocus(
   );
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+    if (event.key !== 'Escape' || event.defaultPrevented || isComposingKeyEvent(event)) return;
     if (!pane.open.value) return;
     event.preventDefault();
     close();

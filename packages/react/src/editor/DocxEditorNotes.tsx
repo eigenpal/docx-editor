@@ -27,6 +27,7 @@ import { guardToolbarMousedown } from './toolbar/ToolbarButton';
 import { useNotePropertiesState, useNoteScopeState } from './useNoteScopeState';
 import { useScopedChromeAnchor } from './useScopedChromeAnchor';
 import {
+  isComposingKeyEvent,
   hostWindowOf,
   listenForMenuDismiss,
   listenForOutsidePress,
@@ -463,7 +464,7 @@ export function DocxEditorNotePropertiesDialog(
       style={{ zIndex: Z_INDEX.modal }}
       onClick={props.onClose}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') props.onClose();
+        if (event.key === 'Escape' && !isComposingKeyEvent(event.nativeEvent)) props.onClose();
       }}
     >
       <div

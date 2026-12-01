@@ -234,7 +234,6 @@ export {
   type TableChromeSlotId,
   type TableInteractionLabelKey,
 } from './table-chrome.ts';
-
 export {
   CHROME_GROUPS,
   CHROME_MENUS,
@@ -410,6 +409,7 @@ export {
   reviewPaneEntitledZoom,
   sameZoomMode,
 } from './zoom-fit.ts';
+export { isComposingKeyEvent } from './input-method-keys.ts';
 export {
   editorInstanceScope,
   hasOpenNestedPopup,

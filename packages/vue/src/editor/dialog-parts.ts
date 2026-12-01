@@ -1,5 +1,9 @@
 import { useDocxEditor } from './context';
-import { isHTMLElementNode, hostDocumentOf } from '@docx-editor.dev/core/editor';
+import {
+  isComposingKeyEvent,
+  isHTMLElementNode,
+  hostDocumentOf,
+} from '@docx-editor.dev/core/editor';
 import { useEditorState } from './useEditorState';
 import {
   cloneVNode,
@@ -309,7 +313,7 @@ export const NativeDialog = defineComponent({
           ...attrs,
           onKeydown: (event: KeyboardEvent) => {
             event.stopPropagation();
-            if (event.isComposing || event.defaultPrevented) return;
+            if (isComposingKeyEvent(event) || event.defaultPrevented) return;
             if (panel.value && trapTabWithin(panel.value, event)) {
               event.preventDefault();
               return;

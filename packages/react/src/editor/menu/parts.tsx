@@ -18,6 +18,7 @@ import type { ReactNode } from 'react';
 import { isValidElement, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import { mergeArrangement, unwrapFragment } from '../merge-arrangement';
 import {
+  isComposingKeyEvent,
   CHROME_MENUS,
   chromeProbeForSlot,
   chromeSlotIsToggle,
@@ -626,7 +627,11 @@ export function MenuSubmenu({
           queueMicrotask(() => {
             if (panelRef.current) focusEdge(panelItems(panelRef.current), 'first');
           });
-        } else if ((event.key === keys.close || event.key === 'Escape') && open) {
+        } else if (
+          (event.key === keys.close || event.key === 'Escape') &&
+          open &&
+          !isComposingKeyEvent(event.nativeEvent)
+        ) {
           event.preventDefault();
           event.stopPropagation();
           setOpen(false);
@@ -1050,7 +1055,7 @@ export function Menu({
             } else if (event.key === 'End') {
               event.preventDefault();
               focusEdge(items, 'last');
-            } else if (event.key === 'Escape') {
+            } else if (event.key === 'Escape' && !isComposingKeyEvent(event.nativeEvent)) {
               // Stopped here so the root's document listener does not ALSO close the bar
               // and race the focus restore below.
               event.preventDefault();
