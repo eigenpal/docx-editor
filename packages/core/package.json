@@ -94,7 +94,7 @@
     "typecheck": "bun check"
   },
   "devDependencies": {
-    "autoprefixer": "^10.6.2",
+    "autoprefixer": "^10.7.0",
     "cssnano": "^9.9.0",
     "postcss": "^8.5.33",
     "tailwindcss": "^3.4.1",
@@ -118,7 +118,7 @@
     "prosemirror-keymap": "^1.2.3",
     "prosemirror-model": "^1.25.13",
     "prosemirror-state": "^1.4.4",
-    "prosemirror-view": "^1.42.9",
+    "prosemirror-view": "^1.43.1",
     "utif2": "4.1.0"
   },
   "peerDependencies": {
