@@ -685,7 +685,8 @@
     "rightIndent": "Rechter Einzug",
     "topMargin": "Oberer Seitenrand",
     "bottomMargin": "Unterer Seitenrand",
-    "hangingIndent": "Hängender Einzug"
+    "hangingIndent": "Hängender Einzug",
+    "tabStop": "Tabstopp: {alignment}, {position}"
   },
   "loading": {
     "label": "Wird geladen"

@@ -475,4 +475,21 @@ describe('header and footer distances', () => {
     expect(distance(HEADER).value).toBe('1.25');
     expect(state().headerDistanceTwips).toBe(708);
   });
+
+  test('Enter writes the length, closes the menu, and returns focus to the header', async () => {
+    const { view, editor } = await openOptions('cm');
+    distance(HEADER).focus();
+    await act(async () => {
+      fireEvent.change(distance(HEADER), { target: { value: '2' } });
+    });
+    await act(async () => {
+      fireEvent.keyDown(distance(HEADER), { key: 'Enter' });
+    });
+    expect(state().headerDistanceTwips).toBe(1134);
+    expect(distance(HEADER)).toBeNull();
+    const pages = view.container.querySelector('.docx-pages');
+    expect(pages).not.toBeNull();
+    expect(document.activeElement).toBe(pages);
+    expect(editor().snapshot().scope?.kind).toBe('headerFooter');
+  });
 });

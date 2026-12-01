@@ -61,6 +61,8 @@ const DistanceField = defineComponent({
     },
     stored: { type: Number as PropType<number | undefined>, default: undefined },
     label: { type: String, required: true },
+    /** Enter: the length is written; close the menu and return focus to the document. */
+    onDone: { type: Function as PropType<() => void>, required: true },
   },
   setup(props) {
     const editorRef = useDocxEditor();
@@ -68,6 +70,14 @@ const DistanceField = defineComponent({
     // empty field clears it but keeps the typed length, so the field does not refill mid-edit.
     const typed = ref<number | null>(null);
     let toWrite: number | null = null;
+    const commit = (): void => {
+      const twips = toWrite;
+      toWrite = null;
+      typed.value = null;
+      // A length that reads as the shown one keeps the stored twips, so it writes nothing.
+      if (twips === null || twips === props.stored || !editorRef.value) return;
+      editorRef.value.exec({ type: 'setHeaderFooterOptions', [props.field]: twips });
+    };
     return () => (
       <MeasurementInput
         min={0}
@@ -81,14 +91,13 @@ const DistanceField = defineComponent({
         onEmpty={() => {
           toWrite = null;
         }}
-        onBlur={() => {
-          const twips = toWrite;
-          toWrite = null;
-          typed.value = null;
-          // A length that reads as the shown one keeps the stored twips, so it writes nothing.
-          if (twips === null || twips === props.stored || !editorRef.value) return;
-          editorRef.value.exec({ type: 'setHeaderFooterOptions', [props.field]: twips });
+        onKeydown={(event: KeyboardEvent) => {
+          if (event.key !== 'Enter' || event.isComposing) return;
+          event.preventDefault();
+          commit();
+          props.onDone();
         }}
+        onBlur={commit}
       />
     );
   },
@@ -134,6 +143,13 @@ const OptionsMenu = defineComponent({
       type: 'removeHeaderFooter',
       position: props.state.editing!,
     }));
+
+    // Back to the header or footer after Enter in a distance field, so typing and undo work
+    // at once. The editor keeps its scope and caret, and `focus()` does not scroll.
+    const finishInDocument = (): void => {
+      open.value = false;
+      editorRef.value?.focus();
+    };
 
     const titlePageGate = useCommandGate(titlePageCmd.value);
     const evenOddGate = useCommandGate(evenOddCmd.value);
@@ -241,6 +257,7 @@ const OptionsMenu = defineComponent({
                 field="headerDistanceTwips"
                 stored={props.state.headerDistanceTwips}
                 label={t('headerFooter.headerDistance')}
+                onDone={finishInDocument}
               />
               <span class="docx-hf-chrome__unit">{t(MEASUREMENT_UNIT_LABELS[unit.value])}</span>
             </label>
@@ -250,6 +267,7 @@ const OptionsMenu = defineComponent({
                 field="footerDistanceTwips"
                 stored={props.state.footerDistanceTwips}
                 label={t('headerFooter.footerDistance')}
+                onDone={finishInDocument}
               />
               <span class="docx-hf-chrome__unit">{t(MEASUREMENT_UNIT_LABELS[unit.value])}</span>
             </label>

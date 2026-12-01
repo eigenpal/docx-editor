@@ -92,6 +92,13 @@ function OptionsMenu(props: {
     [state.editing]
   );
 
+  // Back to the header or footer after Enter in a distance field, so typing and undo work
+  // at once. The editor keeps its scope and caret, and `focus()` does not scroll.
+  const finishInDocument = (): void => {
+    setOpen(false);
+    editor?.focus();
+  };
+
   const titlePageGate = useCommandGate(titlePageCmd);
   const evenOddGate = useCommandGate(evenOddCmd);
   const linkGate = useCommandGate(linkCmd);
@@ -192,6 +199,7 @@ function OptionsMenu(props: {
               field="headerDistanceTwips"
               stored={state.headerDistanceTwips}
               label={t('headerFooter.headerDistance')}
+              onDone={finishInDocument}
             />
             <span className="docx-hf-chrome__unit">{t(MEASUREMENT_UNIT_LABELS[unit])}</span>
           </label>
@@ -201,6 +209,7 @@ function OptionsMenu(props: {
               field="footerDistanceTwips"
               stored={state.footerDistanceTwips}
               label={t('headerFooter.footerDistance')}
+              onDone={finishInDocument}
             />
             <span className="docx-hf-chrome__unit">{t(MEASUREMENT_UNIT_LABELS[unit])}</span>
           </label>
@@ -291,18 +300,28 @@ export function DocxEditorHeaderFooterChrome({
 /**
  * One distance field of the options menu. It writes on blur, and only after an edit: a blur
  * that leaves the shown length, or an empty field, writes nothing and shows the stored length.
+ * Enter writes the length, closes the menu, and returns focus to the header or footer.
  */
 function DistanceField(props: {
   readonly field: 'headerDistanceTwips' | 'footerDistanceTwips';
   readonly stored: number | undefined;
   readonly label: string;
+  readonly onDone: () => void;
 }): ReactElement {
-  const { field, stored, label } = props;
+  const { field, stored, label, onDone } = props;
   const editor = useDocxEditor();
   // The typed length keeps the field on the typed text. The ref is the length to write: an
   // empty field clears it but keeps the typed length, so the field does not refill mid-edit.
   const [typed, setTyped] = useState<number | null>(null);
   const toWrite = useRef<number | null>(null);
+  const commit = (): void => {
+    const twips = toWrite.current;
+    toWrite.current = null;
+    setTyped(null);
+    // A length that reads as the shown one keeps the stored twips, so it writes nothing.
+    if (twips === null || twips === stored || !editor) return;
+    editor.exec({ type: 'setHeaderFooterOptions', [field]: twips });
+  };
   return (
     <MeasurementInput
       min={0}
@@ -316,14 +335,13 @@ function DistanceField(props: {
       onEmpty={() => {
         toWrite.current = null;
       }}
-      onBlur={() => {
-        const twips = toWrite.current;
-        toWrite.current = null;
-        setTyped(null);
-        // A length that reads as the shown one keeps the stored twips, so it writes nothing.
-        if (twips === null || twips === stored || !editor) return;
-        editor.exec({ type: 'setHeaderFooterOptions', [field]: twips });
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        commit();
+        onDone();
       }}
+      onBlur={commit}
     />
   );
 }

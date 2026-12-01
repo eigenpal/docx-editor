@@ -704,7 +704,8 @@
     "rightIndent": "दायां इंडेंट",
     "topMargin": "शीर्ष मार्जिन",
     "bottomMargin": "तल मार्जिन",
-    "hangingIndent": "हैंगिंग इंडेंट"
+    "hangingIndent": "हैंगिंग इंडेंट",
+    "tabStop": "टैब स्टॉप: {alignment}, {position}"
   },
   "loading": {
     "label": "लोड हो रहा है"

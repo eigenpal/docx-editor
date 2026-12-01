@@ -88,8 +88,11 @@ describe('the four indent handles', () => {
     const left = labelled(container, 'Left indent');
     expect(left.getAttribute('role')).toBe('slider');
     expect(left.getAttribute('aria-valuenow')).toBe('720');
-    expect(left.getAttribute('aria-valuetext')).toBe('0.50"');
-    expect(labelled(container, 'First line indent').getAttribute('aria-valuetext')).toBe('-0.25"');
+    // Outside a Root: inches, and the translated unit symbol.
+    expect(left.getAttribute('aria-valuetext')).toBe('0.5 in');
+    expect(labelled(container, 'First line indent').getAttribute('aria-valuetext')).toBe(
+      '-0.25 in'
+    );
   });
 
   test('the container is a GROUP, since it contains sliders', () => {

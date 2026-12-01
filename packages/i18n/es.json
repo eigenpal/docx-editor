@@ -1024,7 +1024,8 @@
     "leftIndent": "Sangría izquierda",
     "rightIndent": "Sangría derecha",
     "topMargin": "Margen superior",
-    "bottomMargin": "Margen inferior"
+    "bottomMargin": "Margen inferior",
+    "tabStop": "Tabulación: {alignment}, {position}"
   },
   "loading": {
     "label": "Cargando"

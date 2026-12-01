@@ -685,7 +685,8 @@
     "rightIndent": "Recuo direito",
     "topMargin": "Margem superior",
     "bottomMargin": "Margem inferior",
-    "hangingIndent": "Recuo deslocado"
+    "hangingIndent": "Recuo deslocado",
+    "tabStop": "Parada de tabulação: {alignment}, {position}"
   },
   "loading": {
     "label": "Carregando"

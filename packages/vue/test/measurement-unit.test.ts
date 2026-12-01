@@ -5,7 +5,17 @@
 import './dom-setup.ts';
 
 import { afterEach, describe, expect, test } from 'bun:test';
-import { createApp, defineComponent, h, nextTick, reactive, ref, type Component } from 'vue';
+import {
+  computed,
+  createApp,
+  defineComponent,
+  h,
+  nextTick,
+  provide,
+  reactive,
+  ref,
+  type Component,
+} from 'vue';
 import { zipSync, strToU8 } from 'fflate';
 import type { Editor } from '@docx-editor.dev/core/contracts/editor';
 import type { DocxEditorInstance, MeasurementUnit } from '@docx-editor.dev/core/editor';
@@ -14,8 +24,15 @@ import { DocxEditorViewport } from '../src/editor/DocxEditorViewport';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent';
 import { DocxEditorParagraphDialog } from '../src/editor/DocxEditorParagraphDialog';
 import { DocxEditorPageSetupDialog } from '../src/editor/DocxEditorPageSetup';
-import { DocxEditorHorizontalRuler } from '../src/editor/DocxEditorRulers';
-import { useMeasurementUnit } from '../src/editor/measurement-unit-context';
+import {
+  DocxEditorHorizontalRuler,
+  DocxEditorVerticalRuler,
+} from '../src/editor/DocxEditorRulers';
+import { HorizontalRuler } from '../src/components/ui/HorizontalRuler';
+import {
+  MeasurementUnitContext,
+  useMeasurementUnit,
+} from '../src/editor/measurement-unit-context';
 import { MeasurementInput, type MeasurementInputProps } from '../src/editor/MeasurementInput';
 import { LocaleProvider } from '../src/i18n';
 import { de, type PartialLocaleStrings } from '@docx-editor.dev/i18n';
@@ -87,6 +104,7 @@ function mount(initial: Settings, dialog: 'paragraph' | 'pageSetup' = 'paragraph
             default: () => [
               h(UnitProbe),
               h(DocxEditorHorizontalRuler),
+              h(DocxEditorVerticalRuler),
               h(DocxEditorViewport, null, {
                 default: () => [
                   h(DocxEditorContent),
@@ -184,11 +202,58 @@ describe('the Vue measurement unit', () => {
     const view = mount({ measurementUnit: 'cm' });
     await flush();
     const handle = view.container.querySelector('.docx-ruler-indent') as HTMLElement;
-    expect(handle.getAttribute('aria-valuetext')).toContain('cm');
+    expect(handle.getAttribute('aria-valuetext')).toBe('0 cm');
     view.settings.measurementUnit = 'inch';
     await flush();
     const after = view.container.querySelector('.docx-ruler-indent') as HTMLElement;
-    expect(after.getAttribute('aria-valuetext')).toContain('"');
+    expect(after.getAttribute('aria-valuetext')).toBe('0 in');
+  });
+
+  test('ruler text uses the Root locale, Latin digits, and the translated unit symbol', async () => {
+    const view = mount({ catalog: de, locale: 'de-DE' });
+    await flush();
+    const top = () =>
+      view.container.querySelector('.docx-ruler-marker-topMargin') as HTMLElement;
+    expect(top().getAttribute('aria-valuetext')).toBe('2,54 cm');
+    view.settings.locale = 'ar-EG';
+    await flush();
+    expect(top().getAttribute('aria-valuetext')).toBe('2.54 cm');
+    // A tab stop mark: the translated alignment and the formatted position.
+    const marks = document.createElement('div');
+    document.body.appendChild(marks);
+    const app = createApp({
+      render: () =>
+        h(LocaleProvider, { i18n: de }, () =>
+          h(
+            defineComponent({
+              setup() {
+                provide(
+                  MeasurementUnitContext,
+                  computed(() => ({ unit: 'cm' as const, locale: 'de-DE' }))
+                );
+                return () =>
+                  h(HorizontalRuler, {
+                    unit: 'cm',
+                    tabMarks: [{ position: 720, alignment: 'left' }],
+                  });
+              },
+            })
+          )
+        ),
+    });
+    app.mount(marks);
+    await flush();
+    expect(marks.querySelector('[title="Tabstopp: Links, 1,27 cm"]')).not.toBeNull();
+    app.unmount();
+    const english = document.createElement('div');
+    document.body.appendChild(english);
+    const plain = createApp({
+      render: () => h(HorizontalRuler, { tabMarks: [{ position: 720, alignment: 'right' }] }),
+    });
+    plain.mount(english);
+    await flush();
+    expect(english.querySelector('[title="Tab stop: Right, 0.5 in"]')).not.toBeNull();
+    plain.unmount();
   });
 
   test('Page Setup shows margins and page sizes in centimeters', async () => {

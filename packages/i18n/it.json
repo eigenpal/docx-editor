@@ -1033,7 +1033,8 @@
     "leftIndent": "Rientro sinistro",
     "rightIndent": "Rientro destro",
     "topMargin": "Margine superiore",
-    "bottomMargin": "Margine inferiore"
+    "bottomMargin": "Margine inferiore",
+    "tabStop": "Tabulazione: {alignment}, {position}"
   },
   "loading": {
     "label": "Caricamento"

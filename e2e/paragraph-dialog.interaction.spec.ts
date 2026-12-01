@@ -1,24 +1,20 @@
 // The Paragraph dialog — the one thing only a real browser can hold.
 //
-// Deliberately a single test. The rest of the dialog is covered by the unit suites, which
-// are cheap and run on every push; this spec is not wired into CI and exists to be run by
-// hand when the dialog's focus handling changes.
+// The rest of the dialog is covered by the unit suites, which are cheap and run on every
+// push; this spec is not wired into CI and exists to be run by hand when the dialog's focus
+// handling changes.
 //
-// What it guards, both of which this branch has shipped broken:
+// What it guards:
 //
-//   1. Closing must not MOVE the user. A restore that focuses the editing surface makes it
-//      scroll its own caret into view a frame later, which after a repaginating write
-//      throws the reader ~1800px away from the paragraph they just edited.
-//   2. Closing must not leave a SELECTION behind. Restoring the engine's paragraph-granular
-//      selection turns a caret into a whole-paragraph range, and the next keystroke then
-//      replaces the paragraph. That is data loss, not a cosmetic slip.
-//
-// The dialog therefore leaves the document alone on close, and these are the two things
-// that must stay true of it.
+//   1. Closing must not MOVE the user. A restore that scrolls the caret into view after a
+//      repaginating write throws the reader away from the paragraph they just edited.
+//   2. Closing must not leave a SELECTION behind. A caret restored as a whole-paragraph
+//      range makes the next keystroke replace the paragraph.
+//   3. OK returns focus to the document, so typing and undo work at once. Cancel returns it
+//      where it was before the dialog opened: here the document, because the toolbar keeps it.
 //
 // It cannot live with the unit tests. happy-dom does not reproduce what a browser does to a
-// selection on focus, so the same assertions there pass whether or not the code is right —
-// worse than no test. Two attempts at that are why this file exists.
+// selection or the scroll position on focus.
 //
 //   bunx playwright test --config e2e/editor-smoke.config.ts paragraph-dialog.interaction
 
@@ -117,16 +113,15 @@ test('closing the dialog moves neither the document nor the text', async ({ page
   await page.getByLabel('Before', { exact: true }).fill('24');
   await page.getByRole('button', { name: 'OK', exact: true }).click();
   await expect(page.locator(DIALOG)).toHaveCount(0);
-
   // The user is still looking at what they were looking at.
   expect(await scroller.evaluate((element) => element.scrollTop), 'OK scrolled the document').toBe(
     scrollBefore
   );
-  // And nothing is selected, so the next keystroke types rather than replaces. Weaker than
-  // it looks: with the dialog leaving the document alone there is usually no selection at
-  // all by this point, so this assertion holds trivially. It is kept as a tripwire for a
-  // future restore mechanism, not as proof the current one is safe.
-  expect((await caretState(page)).collapsed, 'OK left a selection behind').toBe(true);
+  // Focus is back in the document, on the caret the user left, so typing and undo work.
+  await expect(page.locator('.docx-pages').first()).toBeFocused();
+  const afterOk = await caretState(page);
+  expect(afterOk.collapsed, 'OK left a selection behind').toBe(true);
+  expect(afterOk.paragraph).toBe(before.paragraph);
   // The paragraph the dialog formatted still holds its text.
   expect(
     await page.evaluate(
@@ -135,9 +130,23 @@ test('closing the dialog moves neither the document nor the text', async ({ page
       before.paragraph
     )
   ).toBe(paragraphText);
+  // Typing reaches the caret, and undo reaches the document.
+  await page.keyboard.type('Q');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (id) => document.querySelector(`[data-paragraph-id="${CSS.escape(id!)}"]`)?.textContent,
+        before.paragraph
+      )
+    )
+    .toContain('Q');
+  await page.keyboard.press('ControlOrMeta+z');
+  // The second undo takes back the spacing: the dialog opens on the value from before OK.
+  await page.keyboard.press('ControlOrMeta+z');
+  await openParagraphDialog(page);
+  await expect(page.getByLabel('Before', { exact: true })).not.toHaveValue('24');
 
   // ── Cancel, also having typed ─────────────────────────────────────────────────────
-  await openParagraphDialog(page);
   await page.getByLabel('Before', { exact: true }).fill('36');
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.locator(DIALOG)).toHaveCount(0);
@@ -147,8 +156,31 @@ test('closing the dialog moves neither the document nor the text', async ({ page
     'Cancel scrolled the document'
   ).toBe(scrollBefore);
   expect((await caretState(page)).collapsed, 'Cancel left a selection behind').toBe(true);
-  // Not asserted: that the caret is still IN the paragraph. The dialog deliberately does
-  // not put focus back on the document — see the note on the React dialog's focus effect —
-  // so after either close path the user clicks once to resume typing. Writing that
-  // assertion would pin behaviour the dialog does not promise.
+  // Cancel returns focus where it was: the toolbar keeps focus in the document, so the
+  // document takes it back, and typing reaches the caret.
+  await expect(page.locator('.docx-pages').first()).toBeFocused();
+  expect((await caretState(page)).paragraph).toBe(before.paragraph);
+});
+
+test('OK from the Format menu returns focus to the document, so undo works', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 778 });
+  await page.goto(DEMO_URL, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector(PAINTED_PAGE, { timeout: 30_000 });
+  await clickIntoVisibleParagraph(page);
+  const before = await caretState(page);
+
+  await page.getByRole('menuitem', { name: 'Format', exact: true }).click();
+  await page.locator('[data-slot="paragraph.dialog"]').click();
+  await page.waitForSelector(DIALOG);
+  const opened = await page.getByLabel('Before', { exact: true }).inputValue();
+  await page.getByLabel('Before', { exact: true }).fill('24');
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(page.locator(DIALOG)).toHaveCount(0);
+
+  await expect(page.locator('.docx-pages').first()).toBeFocused();
+  expect((await caretState(page)).paragraph).toBe(before.paragraph);
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.getByRole('menuitem', { name: 'Format', exact: true }).click();
+  await page.locator('[data-slot="paragraph.dialog"]').click();
+  await expect(page.getByLabel('Before', { exact: true })).toHaveValue(opened);
 });

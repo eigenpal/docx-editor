@@ -85,7 +85,7 @@ Dialogs and rulers show lengths in inches or centimeters. Set `measurementUnit` 
 - Inches for `en-US`, `en-LR`, `my-MM`, a bare `en`, and a bare `my`, or when neither `locale` nor a catalog language is set.
 - Centimeters for all other locales, for example `en-GB` and `de-DE`.
 
-The unit applies to the Paragraph, Page Setup, and header and footer distance fields, and to rulers that have no `unit` prop. Page size options and tab stop positions use the number format of the same language, for example `1,27 cm` in German. The built-in fields are number inputs, so they take a number without a unit suffix. A field that you clear keeps its last length until you type a new one. The document and dialog draft values stay in twips, so the setting never changes saved files.
+The unit applies to the Paragraph, Page Setup, and header and footer distance fields, and to rulers that have no `unit` prop. Page size options, tab stop positions, and ruler tooltips and slider values use the number format of the same language, for example `1,27 cm` in German. Digits are always Latin, and the unit symbol comes from the catalog keys `units.inch` and `units.cm`. The built-in fields are number inputs, so they take a number without a unit suffix. A field that you clear keeps its last value until you type a new one. This includes the spacing fields in points. The document and dialog draft values stay in twips, so the setting never changes saved files.
 
 <FrameworkTabs>
 <Framework value="react">
@@ -104,7 +104,7 @@ The unit applies to the Paragraph, Page Setup, and header and footer distance fi
 </Framework>
 </FrameworkTabs>
 
-For a length field in your own dialog layout, use `MeasurementInput` from the adapter package. It converts between twips and the unit of the editor, and it keeps a cleared field until you type a new length. For an example, see [Customize dialogs](/docs/2.x/guides/customize-dialogs#connect-a-custom-input).
+For a length field in your own dialog layout, use `MeasurementInput` from the adapter package. It converts between twips and the unit of the editor, and it keeps a cleared field until you type a new length. Its props are `twips`, `unit`, `onLengthChange` (`@length-change` in Vue), and `onEmpty` (`@empty` in Vue). Other input attributes go to the `<input>` element. For an example and the prop details, see [Customize dialogs](/docs/2.x/guides/customize-dialogs#connect-a-custom-input).
 
 To show lengths in other controls, read `unit` and `locale` with `useMeasurementUnit()`. Convert with `twipsToMeasurement()`, `formatMeasurement()`, and `parseMeasurement()` from `@docx-editor.dev/core/editor`:
 

@@ -672,6 +672,95 @@ describe('the Vue Paragraph dialog Direction field', () => {
   });
 });
 
+describe('the Vue Paragraph dialog spacing fields', () => {
+  test('a cleared spacing field writes nothing, and blur shows the stored value', async () => {
+    const { container, app, open, editor } = mountDialog(
+      p('one', '<w:spacing w:before="240" w:after="120" w:line="360" w:lineRule="auto"/>')
+    );
+    try {
+      await flush();
+      open.value = true;
+      await flush();
+      const before = () => field(container, 'Before') as HTMLInputElement;
+      for (const label of ['Before', 'After', 'At']) {
+        type(field(container, label) as HTMLInputElement, '');
+        await flush();
+        // The cleared text stays while the field is edited, instead of a written 0.
+        expect((field(container, label) as HTMLInputElement).value).toBe('');
+      }
+      before().dispatchEvent(new Event('blur'));
+      await flush();
+      expect(before().value).toBe('12');
+      okButton(container).click();
+      await flush();
+      expect(editor().snapshot().canUndo).toBe(false);
+      expect(editor().surface!.formatting().spaceBeforePt).toBe(12);
+      expect(editor().surface!.formatting().spaceAfterPt).toBe(6);
+    } finally {
+      app.unmount();
+    }
+  });
+
+  test('a cleared field after a typed value keeps the typed value', async () => {
+    const { container, app, open, editor } = mountDialog(p('one', '<w:spacing w:before="240"/>'));
+    try {
+      await flush();
+      open.value = true;
+      await flush();
+      type(field(container, 'Before') as HTMLInputElement, '18');
+      await flush();
+      type(field(container, 'Before') as HTMLInputElement, '');
+      await flush();
+      okButton(container).click();
+      await flush();
+      expect(editor().surface!.formatting().spaceBeforePt).toBe(18);
+    } finally {
+      app.unmount();
+    }
+  });
+
+  test('a negative spacing shows the clamped 0', async () => {
+    const { container, app, open } = mountDialog(p('one', '<w:spacing w:before="240"/>'));
+    try {
+      await flush();
+      open.value = true;
+      await flush();
+      type(field(container, 'Before') as HTMLInputElement, '-4');
+      await flush();
+      expect((field(container, 'Before') as HTMLInputElement).value).toBe('0');
+    } finally {
+      app.unmount();
+    }
+  });
+
+  test('a cleared mixed spacing field goes back to mixed, so OK writes nothing', async () => {
+    const { container, app, open, editor } = mountDialog(
+      p('one', '<w:spacing w:before="240"/>') + p('two', '<w:spacing w:before="120"/>')
+    );
+    try {
+      await flush();
+      editor().surface!.selectAll();
+      await flush();
+      open.value = true;
+      await flush();
+      const before = () => field(container, 'Before') as HTMLInputElement;
+      expect(before().placeholder).toBe('Mixed');
+      type(before(), '30');
+      await flush();
+      expect(before().placeholder).toBe('');
+      type(before(), '');
+      await flush();
+      expect(before().placeholder).toBe('Mixed');
+      okButton(container).click();
+      await flush();
+      expect(editor().snapshot().canUndo).toBe(false);
+      expect(editor().surface!.formatting().spaceBeforePt).toBeNull();
+    } finally {
+      app.unmount();
+    }
+  });
+});
+
 /** Type text into a number field, the way an `input` event reports it. */
 function type(node: HTMLInputElement, text: string): void {
   node.value = text;

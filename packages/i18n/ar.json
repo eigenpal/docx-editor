@@ -1033,7 +1033,8 @@
     "leftIndent": "مسافة بادئة يسرى",
     "rightIndent": "مسافة بادئة يمنى",
     "topMargin": "الهامش العلوي",
-    "bottomMargin": "الهامش السفلي"
+    "bottomMargin": "الهامش السفلي",
+    "tabStop": "علامة جدولة: {alignment}، {position}"
   },
   "loading": {
     "label": "جارٍ التحميل"

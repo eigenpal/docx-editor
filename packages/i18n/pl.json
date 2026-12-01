@@ -685,7 +685,8 @@
     "rightIndent": "Wcięcie z prawej",
     "topMargin": "Margines górny",
     "bottomMargin": "Margines dolny",
-    "hangingIndent": "Wysunięcie"
+    "hangingIndent": "Wysunięcie",
+    "tabStop": "Tabulator: {alignment}, {position}"
   },
   "loading": {
     "label": "Ładowanie"

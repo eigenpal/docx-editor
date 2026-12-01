@@ -1024,7 +1024,8 @@
     "leftIndent": "左インデント",
     "rightIndent": "右インデント",
     "topMargin": "上余白",
-    "bottomMargin": "下余白"
+    "bottomMargin": "下余白",
+    "tabStop": "タブ位置: {alignment}、{position}"
   },
   "loading": {
     "label": "読み込み中"

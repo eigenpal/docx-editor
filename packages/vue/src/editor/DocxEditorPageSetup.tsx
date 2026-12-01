@@ -114,6 +114,10 @@ const PageSetupDialogImpl = defineComponent({
     const scope = ref<'document' | 'section'>('document');
     const refused = ref(false);
     const seeded = ref<'no' | 'loading' | 'yes'>('no');
+    // True when the dialog closes after OK: the frame then focuses the document, so typing
+    // and undo work at once. Cancel and Escape focus the control that opened the dialog.
+    // Read by the frame as it unmounts, so it is a plain object, not reactive state.
+    const returnToDocument = { value: false };
 
     watch(
       [() => props.open, () => setup.pageSetup.value],
@@ -121,6 +125,8 @@ const PageSetupDialogImpl = defineComponent({
         if (!open) {
           refused.value = false;
           seeded.value = 'no';
+          // A post-flush watcher: the frame has unmounted and read it by now.
+          returnToDocument.value = false;
           return;
         }
         const ps = setup.pageSetup.value;
@@ -171,7 +177,9 @@ const PageSetupDialogImpl = defineComponent({
         scope: scope.value,
       });
       refused.value = !accepted;
-      if (accepted) props.onClose();
+      if (!accepted) return;
+      returnToDocument.value = true;
+      props.onClose();
     };
 
     const fields = {
@@ -327,6 +335,7 @@ const PageSetupDialogImpl = defineComponent({
           kind="pageSetup"
           label={t('dialogs.pageSetup.title')}
           onClose={props.onClose}
+          returnToDocument={returnToDocument}
           class={props.className}
           style={props.style}
           onKeydown={(event: KeyboardEvent) => {

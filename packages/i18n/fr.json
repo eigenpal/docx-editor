@@ -704,7 +704,8 @@
     "rightIndent": "Retrait à droite",
     "topMargin": "Marge supérieure",
     "bottomMargin": "Marge inférieure",
-    "hangingIndent": "Retrait négatif"
+    "hangingIndent": "Retrait négatif",
+    "tabStop": "Taquet de tabulation : {alignment}, {position}"
   },
   "loading": {
     "label": "Chargement"

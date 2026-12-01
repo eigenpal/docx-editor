@@ -134,6 +134,15 @@ Use `MeasurementInput` for a length field. It shows the twips value in the unit 
 
 The field is controlled. Set `twips` to each reported length in the same update, as the example does through `setValue`. If `twips` keeps its old value, the field shows that value again.
 
+| Prop | Description |
+| --- | --- |
+| `twips` | Required. The length in twips, or `null` for an empty field, such as a mixed selection. |
+| `unit` | Optional. `'inch'` or `'cm'`. Defaults to the unit of the enclosing `Root`. |
+| `onLengthChange` (`@length-change` in Vue) | Receives each typed length in twips. Required in React. Partial text reports nothing. |
+| `onEmpty` (`@empty` in Vue) | Optional. Called when the field value is empty: a cleared field, or partial text such as `-`. |
+
+Other input attributes, such as `min`, `step`, `disabled`, `aria-label`, and `onBlur`, go to the `<input>` element.
+
 <FrameworkTabs variant="block">
 <Framework value="react">
 
@@ -229,6 +238,8 @@ Import `TopMargin` in `PageSetup.vue` and declare `const Field = Dialog.Field`. 
 Each hook returns `values`, `setValue(name, value)`, `errors`, `isEnabled`, `apply()`, and `cancel()`. Vue exposes state as refs. In the Paragraph draft, `setValue('special', 'firstLine')` or `setValue('special', 'hanging')` sets `specialBy` to 720 twips (0.5 in or 1.27 cm) when it is 0, as the packaged dialog does. Draft lengths are twips in every measurement unit; only the built-in fields convert them for display. For types, see [React hooks](/docs/2.x/react/hooks#dialog-draft-contexts) or [Vue composables](/docs/2.x/vue/composables#dialog-draft-contexts).
 
 Keep the default `Apply` and `Error` parts. Invalid values keep the dialog open and show an error.
+
+When the Paragraph or Page Setup dialog closes after OK, focus returns to the document, so you can type or undo at once. Cancel and Escape return focus to the control that opened the dialog.
 
 ## Customize specialized sessions
 

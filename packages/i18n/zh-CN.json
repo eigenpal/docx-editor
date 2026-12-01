@@ -685,7 +685,8 @@
     "rightIndent": "右缩进",
     "topMargin": "上边距",
     "bottomMargin": "下边距",
-    "hangingIndent": "悬挂缩进"
+    "hangingIndent": "悬挂缩进",
+    "tabStop": "制表位：{alignment}，{position}"
   },
   "loading": {
     "label": "正在加载"

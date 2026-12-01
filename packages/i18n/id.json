@@ -758,7 +758,8 @@
     "rightIndent": "Inden Kanan",
     "topMargin": "Margin Atas",
     "bottomMargin": "Margin Bawah",
-    "hangingIndent": "Indentasi gantung"
+    "hangingIndent": "Indentasi gantung",
+    "tabStop": "Perhentian tab: {alignment}, {position}"
   },
   "loading": {
     "label": "Memuat"

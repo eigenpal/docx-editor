@@ -841,3 +841,82 @@ describe('the Paragraph dialog Direction field', () => {
     expect(editor().surface!.formatting().indent?.right).toBe(-360);
   });
 });
+
+describe('the Paragraph dialog spacing fields', () => {
+  test('a cleared spacing field writes nothing, and blur shows the stored value', async () => {
+    const { view, editor, openDialog } = mountDialog(
+      p('one', '<w:spacing w:before="240" w:after="120" w:line="360" w:lineRule="auto"/>')
+    );
+    await openDialog();
+    const before = () => field(view, 'Before') as HTMLInputElement;
+    const after = () => field(view, 'After') as HTMLInputElement;
+    const at = () => field(view, 'At') as HTMLInputElement;
+    for (const input of [before(), after(), at()]) {
+      await act(async () => {
+        fireEvent.change(input, { target: { value: '' } });
+      });
+      // The cleared text stays while the field is edited, instead of a written 0.
+      expect(input.value).toBe('');
+    }
+    await act(async () => {
+      fireEvent.blur(before());
+    });
+    expect(before().value).toBe('12');
+    await act(async () => {
+      okButton(view).click();
+    });
+    expect(editor().snapshot().canUndo).toBe(false);
+    expect(editor().surface!.formatting().spaceBeforePt).toBe(12);
+    expect(editor().surface!.formatting().spaceAfterPt).toBe(6);
+  });
+
+  test('a cleared field after a typed value keeps the typed value', async () => {
+    const { view, editor, openDialog } = mountDialog(p('one', '<w:spacing w:before="240"/>'));
+    await openDialog();
+    const before = () => field(view, 'Before') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(before(), { target: { value: '18' } });
+    });
+    await act(async () => {
+      fireEvent.change(before(), { target: { value: '' } });
+    });
+    await act(async () => {
+      okButton(view).click();
+    });
+    expect(editor().surface!.formatting().spaceBeforePt).toBe(18);
+  });
+
+  test('a negative spacing shows the clamped 0', async () => {
+    const { view, openDialog } = mountDialog(p('one', '<w:spacing w:before="240"/>'));
+    await openDialog();
+    const before = () => field(view, 'Before') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(before(), { target: { value: '-4' } });
+    });
+    expect(before().value).toBe('0');
+  });
+
+  test('a cleared mixed spacing field goes back to mixed, so OK writes nothing', async () => {
+    const { view, editor, openDialog } = mountDialog(
+      p('one', '<w:spacing w:before="240"/>') + p('two', '<w:spacing w:before="120"/>')
+    );
+    await act(async () => {
+      editor().surface!.selectAll();
+    });
+    await openDialog();
+    const before = () => field(view, 'Before') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(before(), { target: { value: '30' } });
+    });
+    expect(before().placeholder).toBe('');
+    await act(async () => {
+      fireEvent.change(before(), { target: { value: '' } });
+    });
+    expect(before().placeholder).toBe('Mixed');
+    await act(async () => {
+      okButton(view).click();
+    });
+    expect(editor().snapshot().canUndo).toBe(false);
+    expect(editor().surface!.formatting().spaceBeforePt).toBeNull();
+  });
+});

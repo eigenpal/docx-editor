@@ -688,7 +688,8 @@
     "rightIndent": "Sağ girinti",
     "topMargin": "Üst kenar boşluğu",
     "bottomMargin": "Alt kenar boşluğu",
-    "hangingIndent": "Asılı girinti"
+    "hangingIndent": "Asılı girinti",
+    "tabStop": "Sekme durağı: {alignment}, {position}"
   },
   "loading": {
     "label": "Yükleniyor"

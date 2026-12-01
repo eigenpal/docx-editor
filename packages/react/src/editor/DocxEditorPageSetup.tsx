@@ -98,9 +98,14 @@ function PageSetupDialogRoot({
   // mounted open before the document finishes loading: the first non-null section
   // re-seeds once, so Apply can never stamp placeholder defaults over a real document.
   const seeded = useRef<'no' | 'loading' | 'yes'>('no');
+  // True when the dialog closes after OK: the frame then focuses the document, so typing and
+  // undo work at once. Cancel and Escape focus the control that opened the dialog.
+  const returnToDocument = useRef(false);
   useEffect(() => {
     if (!open) {
       seeded.current = 'no';
+      // After the frame's cleanup has read it: a host that keeps the dialog mounted reuses it.
+      returnToDocument.current = false;
       return;
     }
     // A document unload while open (host called `load()`) drops the section to null:
@@ -165,7 +170,9 @@ function PageSetupDialogRoot({
       scope,
     });
     setRefused(!accepted);
-    if (accepted) onClose();
+    if (!accepted) return;
+    returnToDocument.current = true;
+    onClose();
   }, [
     isEnabled,
     validDocument,
@@ -246,6 +253,7 @@ function PageSetupDialogRoot({
       className={className}
       style={style}
       panelRef={panelRef}
+      returnToDocument={returnToDocument}
       label={t('dialogs.pageSetup.title')}
       onClose={onClose}
       onKeyDown={(event) => {

@@ -1033,7 +1033,8 @@
     "leftIndent": "Left indent",
     "rightIndent": "Right indent",
     "topMargin": "Top margin",
-    "bottomMargin": "Bottom margin"
+    "bottomMargin": "Bottom margin",
+    "tabStop": "Tab stop: {alignment}, {position}"
   },
   "loading": {
     "label": "Loading"

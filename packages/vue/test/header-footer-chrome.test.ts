@@ -234,4 +234,26 @@ describe('header and footer distances', () => {
       mounted.unmount();
     }
   });
+
+  test('Enter writes the length, closes the menu, and returns focus to the header', async () => {
+    const { mounted, state } = await openOptions('cm');
+    try {
+      distance(HEADER).focus();
+      distance(HEADER).value = '2';
+      distance(HEADER).dispatchEvent(new Event('input', { bubbles: true }));
+      await flush();
+      distance(HEADER).dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      );
+      await flush();
+      expect(state().headerDistanceTwips).toBe(1134);
+      expect(distance(HEADER)).toBeNull();
+      const pages = mounted.container.querySelector('.docx-pages');
+      expect(pages).not.toBeNull();
+      expect(document.activeElement).toBe(pages);
+      expect(mounted.editor().snapshot().scope?.kind).toBe('headerFooter');
+    } finally {
+      mounted.unmount();
+    }
+  });
 });

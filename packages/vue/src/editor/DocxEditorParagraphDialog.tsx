@@ -44,6 +44,7 @@ import {
 import { formatMeasurement, MEASUREMENT_UNIT_LABELS } from '@docx-editor.dev/core/editor';
 import { useMeasurementUnit } from './measurement-unit-context';
 import { MeasurementInput } from './MeasurementInput';
+import { DialogNumberInput } from './dialog-number-input';
 
 const composition = createDialogComposition<
   ParagraphDialogFields,
@@ -127,6 +128,16 @@ const ParagraphDialogImpl = defineComponent({
     // control, and `aria-label` alone does not give them that. React uses `useId`; Vue has
     // no equivalent, and the instance uid is already unique per component.
     const fieldId = `docx-paragraph-${instance?.uid ?? 0}`;
+    // Where focus goes on close. OK returns it to the document, so typing and undo work at
+    // once: `editor.focus()` restores the caret the editor kept, offset-exact, and does not
+    // scroll. Cancel and Escape return it to the control that opened the dialog. Read by the
+    // frame as it unmounts, so it is a plain object, not reactive state.
+    const returnToDocument = { value: false };
+    /** Close after OK. */
+    const closeToDocument = (): void => {
+      returnToDocument.value = true;
+      props.onClose();
+    };
     // Seed from the selection when the dialog OPENS — not on every tick, or a concurrent
     // edit would fight the user's typing.
     watch(
@@ -134,12 +145,10 @@ const ParagraphDialogImpl = defineComponent({
       ([open, format]) => {
         if (!open) {
           seeded.value = false;
-          // Closing deliberately does NOT hand focus back to the document; see the note on
-          // the React twin's focus effect for the three mechanisms that were tried and why
-          // each was worse than leaving the document alone.
           return;
         }
         if (seeded.value || format === null) return;
+        returnToDocument.value = false;
         const seed = seedFields(format);
         alignment.value = seed.alignment;
         direction.value = seed.direction;
@@ -233,7 +242,7 @@ const ParagraphDialogImpl = defineComponent({
             );
       // Nothing moved, so there is nothing to write. Closing is the whole job.
       if (update === null) {
-        props.onClose();
+        closeToDocument();
         return;
       }
       // A refused write keeps the dialog OPEN rather than claiming a success that did not
@@ -241,7 +250,7 @@ const ParagraphDialogImpl = defineComponent({
       // broken rather than refused.
       if (paragraph.apply(update)) {
         refused.value = false;
-        props.onClose();
+        closeToDocument();
         return;
       }
       refused.value = true;
@@ -334,11 +343,12 @@ const ParagraphDialogImpl = defineComponent({
        * back to that disagreement, so OK writes nothing for it rather than the last typed
        * length.
        */
-      const restoreMixed = (key: 'indentLeft' | 'indentRight'): void => {
+      const restoreMixed = (
+        key: 'indentLeft' | 'indentRight' | 'spaceBefore' | 'spaceAfter'
+      ): void => {
         const seed = seedRef.value;
         if (!seedMixed.value[key] || seed === null) return;
-        if (key === 'indentLeft') indentLeft.value = seed.indentLeft;
-        else indentRight.value = seed.indentRight;
+        ({ indentLeft, indentRight, spaceBefore, spaceAfter })[key].value = seed[key];
         mixed.value = { ...mixed.value, [key]: true };
       };
 
@@ -386,25 +396,25 @@ const ParagraphDialogImpl = defineComponent({
       const pointRow = (
         labelKey: 'spaceBefore' | 'spaceAfter',
         value: number,
-        set: (points: number) => void,
-        mixedKey: keyof ParagraphDialogMixed
+        set: (points: number) => void
       ) => (
-        <div data-docx-part="field" data-docx-field={mixedKey} class="docx-dialog__row">
+        <div data-docx-part="field" data-docx-field={labelKey} class="docx-dialog__row">
           <label class="docx-dialog__label" for={`${fieldId}-${labelKey}`}>
             {t(`dialogs.paragraph.${labelKey}`)}
           </label>
-          <input
+          {/* An empty field writes nothing: blur shows the stored spacing again. */}
+          <DialogNumberInput
             id={`${fieldId}-${labelKey}`}
-            type="number"
             class="docx-dialog__input"
             min="0"
             step="1"
-            value={mixed.value[mixedKey] ? '' : value}
-            placeholder={mixed.value[mixedKey] ? blankLabel(mixedKey) : undefined}
-            onInput={(event) => {
-              resolve(mixedKey);
-              set(Math.max(0, Number((event.target as HTMLInputElement).value) || 0));
+            value={mixed.value[labelKey] ? null : value}
+            placeholder={mixed.value[labelKey] ? blankLabel(labelKey) : undefined}
+            onValueChange={(points: number) => {
+              resolve(labelKey);
+              set(Math.max(0, points));
             }}
+            onEmpty={() => restoreMixed(labelKey)}
             aria-label={t(`dialogs.paragraph.${labelKey}`)}
           />
           <span class="docx-dialog__unit">{t('dialogs.paragraph.unitPoints')}</span>
@@ -674,22 +684,12 @@ const ParagraphDialogImpl = defineComponent({
               </div>
               <div class="docx-dialog__column">
                 <div class="docx-dialog__section-label">{t('dialogs.paragraph.spacing')}</div>
-                {pointRow(
-                  'spaceBefore',
-                  spaceBefore.value,
-                  (points) => {
-                    spaceBefore.value = points;
-                  },
-                  'spaceBefore'
-                )}
-                {pointRow(
-                  'spaceAfter',
-                  spaceAfter.value,
-                  (points) => {
-                    spaceAfter.value = points;
-                  },
-                  'spaceAfter'
-                )}
+                {pointRow('spaceBefore', spaceBefore.value, (points) => {
+                  spaceBefore.value = points;
+                })}
+                {pointRow('spaceAfter', spaceAfter.value, (points) => {
+                  spaceAfter.value = points;
+                })}
                 <div data-docx-part="field" data-docx-field="lineRule" class="docx-dialog__row">
                   <label class="docx-dialog__label" for={`${fieldId}-lineSpacing`}>
                     {t('dialogs.paragraph.lineSpacing')}
@@ -732,9 +732,8 @@ const ParagraphDialogImpl = defineComponent({
                   <label class="docx-dialog__label" for={`${fieldId}-at`}>
                     {t('dialogs.paragraph.at')}
                   </label>
-                  <input
+                  <DialogNumberInput
                     id={`${fieldId}-at`}
-                    type="number"
                     class="docx-dialog__input"
                     // No `resolve` on this box: a number cannot say whether it means lines or
                     // points. The rule select owns that, so until a rule is picked this is
@@ -743,15 +742,11 @@ const ParagraphDialogImpl = defineComponent({
                     disabled={mixed.value.lineSpacing}
                     min="0.01"
                     step={lineRule.value === 'multiple' ? '0.01' : '1'}
-                    value={mixed.value.lineSpacing ? '' : lineValue.value}
-                    onInput={(event) => {
-                      const next = (event.target as HTMLInputElement).value.trim();
-                      lineValue.value =
-                        next === ''
-                          ? lineRule.value === 'multiple'
-                            ? 1.08
-                            : 12
-                          : Number(next) || 0;
+                    value={mixed.value.lineSpacing ? null : lineValue.value}
+                    // An empty box is not a value: the cleared field writes nothing, and blur
+                    // shows the stored value again.
+                    onValueChange={(next: number) => {
+                      lineValue.value = next;
                     }}
                     aria-label={t('dialogs.paragraph.at')}
                   />
@@ -809,6 +804,7 @@ const ParagraphDialogImpl = defineComponent({
           kind="paragraph"
           label={t('dialogs.paragraph.title')}
           onClose={props.onClose}
+          returnToDocument={returnToDocument}
           class={props.className}
           style={props.style}
           onKeydown={(event: KeyboardEvent) => {

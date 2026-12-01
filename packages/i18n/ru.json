@@ -763,7 +763,8 @@
     "rightIndent": "Отступ справа",
     "topMargin": "Верхнее поле",
     "bottomMargin": "Нижнее поле",
-    "hangingIndent": "Выступ"
+    "hangingIndent": "Выступ",
+    "tabStop": "Позиция табуляции: {alignment}, {position}"
   },
   "loading": {
     "label": "Загрузка"
