@@ -3,14 +3,14 @@
 import './dom-setup.ts';
 import { editorInstanceScope } from '@docx-editor.dev/core/editor';
 
-import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { createApp, createSSRApp, h, nextTick, ref } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import type { Editor } from '@docx-editor.dev/core/contracts/editor';
 import { DocxEditorRoot } from '../src/editor/DocxEditorRoot';
 import { DocxEditorViewport } from '../src/editor/DocxEditorViewport';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent';
-import { DocxEditorNotesChrome } from '../src/editor/DocxEditorNotes';
+import { DocxEditorNotePreview, DocxEditorNotesChrome } from '../src/editor/DocxEditorNotes';
 import { DocxEditorNavigation } from '../src/editor/navigation/DocxEditorNavigation';
 import { DocxEditorToolbar, ToolbarAction, ToolbarSeparator } from '../src/editor/toolbar';
 import {
@@ -308,6 +308,20 @@ describe('useDocxSource stale clearing', () => {
 });
 
 describe('scoped notes DOM lookup', () => {
+  test('the note preview tells how to open the note', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp({
+      render: () => h(DocxEditorNotePreview, { scopeId: 'footnote:1', text: 'Note', x: 0, y: 0 }),
+    });
+    app.mount(container);
+    await flush();
+    const hint = container.querySelector('[data-testid="docx-notes-preview-hint"]');
+    expect(hint?.textContent).toBe('Double-click to open');
+    app.unmount();
+    container.remove();
+  });
+
   test('two editors each paint their own pages root', async () => {
     const container = document.createElement('div');
     const editors: Editor[] = [];
@@ -350,17 +364,6 @@ describe('scoped notes DOM lookup', () => {
     expect(editorInstanceScope(firstChrome)).toBe(container.querySelector('.editor-one'));
     expect(editorInstanceScope(secondChrome)).toBe(container.querySelector('.editor-two'));
     expect(editors).toHaveLength(2);
-    const scopeSpies = editors.map((editor) => spyOn(editor, 'setActiveScope'));
-    const firstReference = document.createElement('button');
-    firstReference.dataset.docxNoteRef = '';
-    firstReference.dataset.docxNoteScope = 'footnote:1';
-    pagesRoots[0]?.appendChild(firstReference);
-    firstReference.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    const noteCalls = scopeSpies.flatMap((spy) =>
-      spy.mock.calls.filter(([scope]) => scope.kind === 'note')
-    );
-    expect(noteCalls).toEqual([[{ kind: 'note', id: 'footnote:1' }]]);
-    for (const spy of scopeSpies) spy.mockRestore();
     app.unmount();
     container.remove();
   });

@@ -290,10 +290,11 @@ export function changedFields(
     take('indentRightTwips', current.indentRight);
   // The kind and the magnitude are two controls over ONE value, so either one moving
   // rewrites it. Note that `none` and a magnitude of zero fold to the same signed zero,
-  // which is why the comparison is on the controls and not on the folded result.
+  // which is why the comparison is on the controls and not on the folded result. Under
+  // `none` the magnitude is hidden and is not part of the value, so it alone writes nothing.
   if (
     seed.special !== current.special ||
-    seed.specialBy !== current.specialBy ||
+    (current.special !== 'none' && seed.specialBy !== current.specialBy) ||
     resolved('special')
   )
     take('indentFirstLineTwips', signedFirstLineOf(current.special, current.specialBy));
@@ -311,7 +312,10 @@ export function changedFields(
       seed.lineValue !== current.lineValue ||
       resolved('lineSpacing'))
   )
-    take('lineSpacing', { rule: current.lineRule, value: current.lineValue });
+    take('lineSpacing', {
+      rule: current.lineRule,
+      value: clampLineSpacingValue(current.lineRule, current.lineValue),
+    });
   if (seed.contextualSpacing !== current.contextualSpacing || resolved('contextualSpacing'))
     take('contextualSpacing', current.contextualSpacing);
   if (seed.keepNext !== current.keepNext || resolved('keepNext'))
@@ -347,6 +351,55 @@ export function alignmentAfterDirectionChange(
   alignment: ParagraphDialogFields['alignment']
 ): ParagraphDialogFields['alignment'] {
   return alignment === 'left' ? 'right' : alignment === 'right' ? 'left' : alignment;
+}
+
+/**
+ * The range of the "At" field for one line-spacing rule.
+ *
+ * `w:line` (spacing, CT_Spacing; ECMA-376 Part 1, 17.3.1.33) holds 240ths of a line under the
+ * `multiple` rule and twentieths of a point under `exact` and `atLeast`. The minimum is the
+ * smallest value that writes a nonzero `w:line`. The maximum is 1584 pt, or 132 lines, the
+ * tallest value that `setParagraphFormat` accepts.
+ * @public
+ */
+export function lineSpacingLimits(rule: 'multiple' | 'exact' | 'atLeast'): {
+  readonly min: number;
+  readonly max: number;
+} {
+  return rule === 'multiple' ? { min: 0.01, max: 132 } : { min: 0.05, max: 1584 };
+}
+
+/**
+ * The "At" value moved into the range of its rule ({@link lineSpacingLimits}). A value below
+ * the minimum, such as 0, becomes the minimum, so OK never sends a value that the command
+ * refuses.
+ * @public
+ */
+export function clampLineSpacingValue(
+  rule: 'multiple' | 'exact' | 'atLeast',
+  value: number
+): number {
+  const { min, max } = lineSpacingLimits(rule);
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : min;
+}
+
+/**
+ * The "By" magnitude a first-line or hanging indent starts with: 720 twips, 0.5 in (1.27 cm).
+ * @public
+ */
+export const DEFAULT_SPECIAL_INDENT_TWIPS = 720;
+
+/**
+ * The "By" magnitude after the "Special" kind changes.
+ *
+ * A first-line or hanging indent of zero is no indent: `w:firstLine` and `w:hanging` hold the
+ * indent's length (ind, CT_Ind; ECMA-376 Part 1, 17.3.1.12). A switch to either kind from an
+ * empty magnitude therefore starts at {@link DEFAULT_SPECIAL_INDENT_TWIPS}. Every other switch
+ * keeps the length, so a length the user typed survives a trip through `none`.
+ * @public
+ */
+export function specialByAfterKindChange(kind: SpecialIndent, magnitudeTwips: number): number {
+  return kind !== 'none' && magnitudeTwips <= 0 ? DEFAULT_SPECIAL_INDENT_TWIPS : magnitudeTwips;
 }
 
 /** Add one stop, replacing any stop already at that position, and keep the list sorted. * @public

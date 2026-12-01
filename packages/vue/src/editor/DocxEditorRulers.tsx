@@ -24,12 +24,17 @@ import {
   useViewportClientWidth,
 } from './review-gutter';
 import { formatPx, twipsToPixels } from '../lib/units';
+import { useMeasurementUnit } from './measurement-unit-context';
 
 const selectZoom = (snapshot: EditorSnapshot): number => snapshot.zoom;
 const selectOpening = (snapshot: EditorSnapshot): boolean => snapshot.isOpening === true;
 
 /** @public */
 export interface DocxEditorRulerProps {
+  /**
+   * Measurement unit for tick labels and drag snapping. Defaults to the unit of the enclosing
+   * Root (`measurementUnit`, else the default for its `locale`).
+   */
   unit?: 'inch' | 'cm';
   className?: string;
   style?: CSSProperties;
@@ -135,6 +140,7 @@ export const DocxEditorHorizontalRuler = defineComponent({
     const opening = useEditorState(selectOpening);
     const { pageSetup, isEnabled } = usePageSetup();
     const zoom = useEditorState(selectZoom);
+    const { unit: rootUnit } = useMeasurementUnit();
     const marginDrag = useMarginDrag();
     const indentDrag = useIndentDrag();
     const shift = useNavigationShift();
@@ -186,7 +192,7 @@ export const DocxEditorHorizontalRuler = defineComponent({
             indentEditable={indentDrag.isEnabled.value}
             onIndentChange={indentDrag.preview}
             onIndentDragEnd={indentDrag.commit}
-            unit={props.unit ?? 'inch'}
+            unit={props.unit ?? rootUnit.value}
             className={props.className ?? ''}
             style={{
               ...props.style,
@@ -218,6 +224,7 @@ export const DocxEditorVerticalRuler = defineComponent({
     const documentAbsent = useEditorState(selectDocumentAbsent);
     const { pageSetup, isEnabled } = usePageSetup();
     const zoom = useEditorState(selectZoom);
+    const { unit: rootUnit } = useMeasurementUnit();
     const marginDrag = useMarginDrag();
     const shift = useNavigationShift();
     const reserved = useReviewGutter();
@@ -242,7 +249,7 @@ export const DocxEditorVerticalRuler = defineComponent({
           onTopMarginChange={marginDrag.preview('top')}
           onBottomMarginChange={marginDrag.preview('bottom')}
           onMarginDragEnd={marginDrag.commit}
-          unit={props.unit ?? 'inch'}
+          unit={props.unit ?? rootUnit.value}
           className={props.className ?? ''}
           style={props.style}
         />

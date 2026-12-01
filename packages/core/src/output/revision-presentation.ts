@@ -13,6 +13,7 @@
 import type { RevisionAttribution } from '../layout/revision-projection.ts';
 import type { BlockFragmentRecord, SemanticLayout } from '../layout/semantic-records.ts';
 import { blockContentSummary } from './block-content-summary.ts';
+import { noteAreaSeparators } from '../layout/note-area-boxes.ts';
 
 /** How many author slots the token ramp defines. */
 export const REVIEW_AUTHOR_SLOTS = 8;
@@ -468,8 +469,7 @@ export function authorSlotsOf(layout: SemanticLayout): ReadonlyMap<string, numbe
     for (const area of [page.footnotes, page.endnotes]) {
       if (!area) continue;
       // The separator is an authored story too, and `paintPageNoteAreas` paints it.
-      if (area.separator) fold(area.separator.fragments);
-      if (area.continuationNotice) fold(area.continuationNotice.fragments);
+      for (const separator of noteAreaSeparators(area)) fold(separator.fragments);
       for (const note of area.notes) fold(note.fragments);
     }
     // Text boxes: anchored on the page, and on the furniture stories that carry their own.

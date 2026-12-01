@@ -57,7 +57,11 @@ export function DialogProvider({
     if (active !== null) return;
     const target = opener.current;
     opener.current = null;
-    if (target?.isConnected) target.focus({ preventScroll: true });
+    if (!target?.isConnected) return;
+    // Only when focus is lost. A dialog that closed after OK has put it in the document.
+    const focused = target.ownerDocument.activeElement;
+    if (focused && focused !== target.ownerDocument.body) return;
+    target.focus({ preventScroll: true });
   }, [active]);
   useEffect(() => {
     if (!editor) return;

@@ -1,9 +1,21 @@
 import type { EditorDropEvent } from './editor-drop.ts';
 import type { ResolvedRevisionMarkup } from './revision-markup.ts';
-import type { EditorError, EditorSnapshot } from './editor.ts';
+import type { EditorSnapshot } from './editor.ts';
 import type { HistoryDiagnostic } from './editor-scope.ts';
 import type { EditorDiagnostic } from './diagnostics.ts';
 import type { RevisionBatchSkipDetail } from './types.ts';
+
+/**
+ * An error the engine raised, carrying a machine-readable `code` alongside the message.
+ *
+ * `code` is optional because an `Error` from deeper down (a parser, a codec) is surfaced as-is
+ * rather than wrapped in a fabricated code. The editor's own codes: `invalidTarget` (`attach`
+ * cannot mount there), `unsupported` (a source it refuses to open), and `hostCallback` (a host
+ * callback such as a bookmark mark's `decorate` threw; the editor kept its default behavior).
+ */
+export interface EditorError extends Error {
+  readonly code?: string;
+}
 
 /**
  * What `editor.on(...)` can be subscribed to, and what each handler receives.
@@ -52,7 +64,9 @@ export interface EditorEvents {
   /**
    * Observable editor state moved without a document change: the selection or its derived
    * formatting, the armed typing format, the open header or footer, the collaboration
-   * session's status, or the page count when pages finish laying out in the background.
+   * session's status, or the page count when pages finish laying out in the background. It
+   * also fires when a relayout changes the mark of the open note (`getNoteDisplayMark`), for
+   * example after a font loads in a document whose notes restart on each page.
    */
   selectionChange: (snapshot: EditorSnapshot) => void;
   error: (error: EditorError) => void;

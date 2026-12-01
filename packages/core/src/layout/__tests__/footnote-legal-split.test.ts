@@ -247,9 +247,9 @@ describe('legal footnote opening admission', () => {
         notes: firstNotes,
       });
       expect(counts(layout.pages[1]!)).toEqual({ body: firstNotes ? 0 : 1, notes: 6 - firstNotes });
-      expect(layout.pages[1]!.footnotes?.separator?.kind).toBe(
-        firstNotes ? 'continuationSeparator' : 'separator'
-      );
+      // Mode 15: a page that continues a footnote draws the separator (17.11.23), not the
+      // continuation separator (17.11.1).
+      expect(layout.pages[1]!.footnotes?.separator?.kind).toBe('separator');
       expect(layoutSemanticDocument(document, 0, options).pages).toEqual(layout.pages);
       expect(
         layoutSemanticDocument(document, 0, { ...options, session: createLayoutSession() }).pages

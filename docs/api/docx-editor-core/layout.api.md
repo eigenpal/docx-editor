@@ -2537,6 +2537,7 @@ export interface NoteAreaRecord {
     readonly fallbackReason?: string;
     // (undocumented)
     readonly kind: 'footnotes' | 'endnotes';
+    readonly laterSeparators?: readonly NonNullable<NoteAreaRecord['separator']>[];
     // (undocumented)
     readonly notes: readonly NoteStoryRecord[];
     // (undocumented)

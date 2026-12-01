@@ -138,7 +138,7 @@ import { replaceCommandRefusal } from './replace-command-capability.ts';
 import { reviewItemSpan } from './review-item-span.ts';
 import type { TextTarget } from './text-target.ts';
 import { createMountHistoryGroups } from './editor-history-groups.ts';
-import { createPublishSignal } from './surface-publish-signal.ts';
+import { createLayoutNotice, createPublishSignal } from './surface-publish-signal.ts';
 import { FORMAT_PAINTER_OFF } from './surface-format-painter-contract.ts';
 import { proposalCapabilityRefusal } from './proposal-capability.ts';
 import { drawingPasteRefusal } from './drawing-paste-target.ts';
@@ -240,6 +240,7 @@ import {
 import { scrollToDocumentStart } from './surface-pages.ts';
 import { openBodyStoryOf, textboxHostParagraphOf } from './review-story-entry.ts';
 import { createZoomLane, zoomFacadeMembers } from './docx-editor-zoom.ts';
+import { createActiveNoteRead, noteFacadeMembers } from './docx-editor-note-reads.ts';
 import {
   type CommandRefusal,
   createSuggestingConfigurationReporter,
@@ -419,16 +420,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   // What the last emitted tick reported, so a publish that moved nothing observable stays
   // quiet — and one that moved only surface state does not. See `surface-publish-signal.ts`.
   const publishSignal = createPublishSignal();
-  /** One page-count notice per task, after the render that moved it. */
-  let pagesNoticeQueued = false;
-  const pagesNotice = (): void => {
-    if (pagesNoticeQueued) return;
-    pagesNoticeQueued = true;
-    globalThis.queueMicrotask(() => {
-      pagesNoticeQueued = false;
-      if (!destroyed) emitSelectionChange();
-    });
-  };
+  const layoutNotice = createLayoutNotice(() => {
+    if (!destroyed) emitSelectionChange();
+  });
   /** The revision the last surface publish showed; see the idle anchor warm-up. */
   let lastPublishedRevision: number | undefined;
   const views = createEditorViews({
@@ -838,9 +832,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         // arming all move without it, and each has no other channel to a host.
         const moved = publishSignal.moved(state, surface);
         if (!reviewVisibilityMoved && moved === 'nothing') return;
-        // Only the page count: a background layout, still inside its render. Heard after it,
-        // so a host reading the snapshot cannot commit buffered typing in the middle of one.
-        if (!reviewVisibilityMoved && moved === 'pages') pagesNotice();
+        // Only layout reads (page count, open note's mark): a relayout, still inside its render.
+        // Heard after it, so a host read cannot commit buffered typing in the middle of one.
+        if (!reviewVisibilityMoved && moved === 'layout') layoutNotice();
         else emitSelectionChange();
       },
     } as PaginatedSurfaceOptions & { readonly onTrackedChange?: () => void });
@@ -1337,6 +1331,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   /** The right-click TOC context, reference-stable while the id holds — see support. */
   const tocContextOf = createTocContextCache();
   const chartStateOf = createChartStateCache();
+  const activeNoteOf = createActiveNoteRead(() => surface);
 
   function deriveSnapshot(): EditorSnapshot {
     const state = surface?.state() ?? null;
@@ -1401,6 +1396,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // Reference-stable from the surface, and a shared frozen constant when there is no
       // surface — the snapshot cache below compares this field with `===`.
       formatPainter: state?.formatPainter ?? FORMAT_PAINTER_OFF,
+      activeNote: activeNoteOf(),
     };
   }
 
@@ -2486,8 +2482,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     },
 
     getHeaderFooterState: () => surface?.headerFooterState() ?? null,
-    getNotePropertiesState: () => surface?.notePropertiesState?.() ?? null,
-    getNotePreviewText: (scopeId) => surface?.notePreviewText?.(scopeId) ?? null,
+    ...noteFacadeMembers(() => surface),
     setActiveScope(scope: ViewScope) {
       if (surface?.setActiveScope(scope)) bump();
     },

@@ -69,13 +69,48 @@ Interface language, regional formatting, paragraph direction, and shaping langua
 | --- | --- |
 | `LocaleProvider` `i18n` | Catalog for a composed editor or one region. `Root` has no `i18n` prop. |
 | Packaged `DocxEditor` `i18n` | Catalog for the packaged editor. |
-| `Root` `locale` | Regional date input and engine-generated labels. Default `en-US`. |
+| `Root` `locale` | Regional date input and engine-generated labels. `locale` has no default value. When it is unset, dates format as `en-US`, and the unit falls back to the catalog language. |
+| `Root` `measurementUnit` | Unit for lengths in dialogs and rulers. Default from `locale`, else the catalog language. |
 | `Root` `translate` | Drawing and form-control label resolver. |
 | `Root` `tableInteractionLabel` | Table insertion and select-handle labels. |
 | `t` on toolbar, menus, or review | Region label resolver. |
 | Font configuration `language` | Language-sensitive shaping. |
 
 For catalog imports and the locale list, see [@docx-editor.dev/i18n](/docs/2.x/i18n).
+
+## Choose the measurement unit
+
+Dialogs and rulers show lengths in inches or centimeters. Set `measurementUnit` to `'inch'` or `'cm'` on `DocxEditor` or `Root`. When you omit it, the editor uses the unit for `locale`. Without `locale`, it uses the `_lang` of the active catalog, so `i18n={de}` alone shows centimeters:
+
+- Inches for `en-US`, `en-LR`, `my-MM`, a bare `en`, and a bare `my`, or when neither `locale` nor a catalog language is set.
+- Centimeters for all other locales, for example `en-GB` and `de-DE`.
+
+The unit applies to the Paragraph, Page Setup, and header and footer distance fields, and to rulers that have no `unit` prop. Page size options, tab stop positions, and ruler tooltips and slider values use the number format of the same language, for example `1,27 cm` in German. Digits are always Latin, and the unit symbol comes from the catalog keys `units.inch` and `units.cm`. The built-in fields are number inputs, so they take a number without a unit suffix. A field that you clear keeps its last value until you type a new one. This includes the spacing fields in points. The document and dialog draft values stay in twips, so the setting never changes saved files.
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+<DocxEditor document={bytes} locale="en-US" measurementUnit="cm" />
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<DocxEditor :document="bytes" locale="en-US" measurement-unit="cm" />
+```
+
+</Framework>
+</FrameworkTabs>
+
+For a length field in your own dialog layout, use `MeasurementInput` from the adapter package. It converts between twips and the unit of the editor, and it keeps a cleared field until you type a new length. Its props are `twips`, `unit`, `onLengthChange` (`@length-change` in Vue), and `onEmpty` (`@empty` in Vue). Other input attributes go to the `<input>` element. For an example and the prop details, see [Customize dialogs](/docs/2.x/guides/customize-dialogs#connect-a-custom-input).
+
+To show lengths in other controls, read `unit` and `locale` with `useMeasurementUnit()`. Convert with `twipsToMeasurement()`, `formatMeasurement()`, and `parseMeasurement()` from `@docx-editor.dev/core/editor`:
+
+- `twipsToMeasurement()` gives a number for the `value` of a `type="number"` input.
+- `formatMeasurement(twips, unit, locale)` gives display text in the number format of `locale`.
+- `parseMeasurement()` reads typed text. It accepts a decimal comma and a unit suffix, such as `2 cm`, `1"`, `10 mm`, or `36 pt`, so a text input of your own can take any unit. A single `,` is always the decimal separator, so `1,234` reads as 1.234. It returns `null` for empty or partial text.
 
 ## Translate custom controls
 
@@ -120,6 +155,8 @@ Application labels belong in your own catalog. `Toolbar.Action` `label` takes re
 - Keep the nested key structure and placeholder names in a partial catalog. Set `_lang` for language-specific plural rules.
 - A region `t` must return a real string for every key. Fall back to the active catalog, never the key.
 - Changing `locale` or `translate` keeps the editor instance. Stored date formats stay unchanged.
+- Changing `measurementUnit`, or a `locale` or catalog that changes the default unit, converts open dialog fields. Their values stay the same.
+- The editor does not read the deprecated keys `dialogs.pageSetup.pageSizes.*` and `dialogs.paragraph.unitInches`. Put your text in `dialogs.pageSetup.pageSizeNames.*` (names only), `dialogs.pageSetup.pageSizeOption` (the name and size), and `units.inch`.
 - Interface language does not set paragraph direction. The `ar` and `he` catalogs mirror the interface. See [Right-to-left support](/docs/2.x/guides/right-to-left).
 
 ## See also

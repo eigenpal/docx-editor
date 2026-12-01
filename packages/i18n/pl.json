@@ -279,6 +279,16 @@
         "b5": "B5 (6,93\" × 9,84\")",
         "executive": "Executive (7,25\" × 10,5\")"
       },
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "Zastosuj do",
       "applyToDocument": "Cały dokument",
       "applyToSection": "Ta sekcja"
@@ -388,7 +398,9 @@
       "tabRemove": "Wyczyść",
       "tabStops": "Tabulatory",
       "tabPositionLabel": "{position} cal",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Wyczyść tabulator na pozycji {position} cali",
+      "tabRemoveAtCm": "Wyczyść tabulator na pozycji {position} cm",
       "refused": "Nie można tutaj zastosować tych wartości.",
       "tabMixed": "Zaznaczone akapity mają różne tabulatory.",
       "mixed": "Mieszane",
@@ -425,6 +437,10 @@
       "oneCell": "Podziel na co najmniej dwie komórki",
       "submit": "Podziel"
     }
+  },
+  "units": {
+    "inch": "cal",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Nieznany",
@@ -669,7 +685,8 @@
     "rightIndent": "Wcięcie z prawej",
     "topMargin": "Margines górny",
     "bottomMargin": "Margines dolny",
-    "hangingIndent": "Wysunięcie"
+    "hangingIndent": "Wysunięcie",
+    "tabStop": "Tabulator: {alignment}, {position}"
   },
   "loading": {
     "label": "Ładowanie"
@@ -896,6 +913,7 @@
     "scopeDocument": "Cały dokument",
     "scopeSection": "Ta sekcja",
     "previewFallback": "Przypis dolny",
+    "openHint": "Kliknij dwukrotnie, aby otworzyć",
     "chromeAriaLabel": "Edycja przypisu",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "Przypis dolny",

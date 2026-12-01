@@ -28,12 +28,14 @@ import {
   rulerTabPosition,
   SNAP_TWIPS_CM,
   SNAP_TWIPS_INCH,
+  TAB_ALIGNMENT_LABELS,
   type RulerIndent,
   type RulerIndentHandle,
   type RulerPageMetrics,
 } from '@docx-editor.dev/core/editor';
 import { twipsToPixels, pixelsToTwips, formatPx } from '../../lib/units';
 import { useTranslation } from '../../i18n';
+import { useRulerLengthText } from './ruler-length';
 
 // ============================================================================
 // TYPES
@@ -96,8 +98,6 @@ type MarkerType = 'leftMargin' | 'rightMargin' | RulerIndentHandle;
 
 const DEFAULT_PAGE_WIDTH_TWIPS = 12240;
 const DEFAULT_MARGIN_TWIPS = 1440;
-const TWIPS_PER_INCH = 1440;
-const TWIPS_PER_CM = 567;
 
 /** The band carrying the grey margin zones, the ticks and the labels. */
 const STRIP_HEIGHT = 20;
@@ -121,11 +121,6 @@ const FLUSH: RulerIndent = { left: 0, right: 0, firstLine: 0 };
 // ============================================================================
 // HELPERS
 // ============================================================================
-
-function formatValueForTooltip(twips: number, unit: 'inch' | 'cm'): string {
-  if (unit === 'inch') return (twips / TWIPS_PER_INCH).toFixed(2) + '"';
-  return (twips / TWIPS_PER_CM).toFixed(1) + ' cm';
-}
 
 /** The keyboard nudge: one grid step, or one twip with Shift for fine placement. */
 function nudgeStep(unit: 'inch' | 'cm', fine: boolean): number {
@@ -156,6 +151,7 @@ export function HorizontalRuler({
   onTabMarkRemove,
 }: HorizontalRulerProps): React.ReactElement {
   const { t } = useTranslation();
+  const lengthText = useRulerLengthText(unit);
   const [dragging, setDragging] = useState<MarkerType | null>(null);
   const [hoveredMarker, setHoveredMarker] = useState<MarkerType | null>(null);
   const [dragValue, setDragValue] = useState<number | null>(null);
@@ -312,7 +308,7 @@ export function HorizontalRuler({
     },
     label: t(labelKey),
     valueNow: value,
-    valueText: formatValueForTooltip(value, unit),
+    valueText: lengthText(value),
     pageWidthTwips,
   });
 
@@ -429,6 +425,10 @@ export function HorizontalRuler({
         <TabMarker
           key={tab.position}
           tabMark={tab}
+          label={t('ruler.tabStop', {
+            alignment: t(TAB_ALIGNMENT_LABELS[tab.alignment]),
+            position: lengthText(tab.position),
+          })}
           positionPx={twipsToPixels(rulerTabPosition(tab.position, page, current)) * zoom}
           onDoubleClick={() => onTabMarkRemove?.(tab.position)}
         />
@@ -458,7 +458,7 @@ export function HorizontalRuler({
 
       {/* Drag tooltip */}
       {dragging && dragValue !== null && dragPositionPx !== null && (
-        <DragTooltip value={formatValueForTooltip(dragValue, unit)} positionPx={dragPositionPx} />
+        <DragTooltip value={lengthText(dragValue)} positionPx={dragPositionPx} />
       )}
     </div>
   );
@@ -672,6 +672,8 @@ function DragTooltip({
 
 interface TabMarkerProps {
   tabMark: RulerTabStop;
+  /** The translated title: the alignment and the position. */
+  label: string;
   positionPx: number;
   onDoubleClick: () => void;
 }
@@ -684,7 +686,12 @@ const TAB_SYMBOLS: Record<string, string> = {
   bar: '|',
 };
 
-function TabMarker({ tabMark, positionPx, onDoubleClick }: TabMarkerProps): React.ReactElement {
+function TabMarker({
+  tabMark,
+  label,
+  positionPx,
+  onDoubleClick,
+}: TabMarkerProps): React.ReactElement {
   return (
     <div
       style={{
@@ -706,7 +713,7 @@ function TabMarker({ tabMark, positionPx, onDoubleClick }: TabMarkerProps): Reac
         e.stopPropagation();
         onDoubleClick();
       }}
-      title={`${tabMark.alignment} tab at ${(tabMark.position / 1440).toFixed(2)}"`}
+      title={label}
     >
       {TAB_SYMBOLS[tabMark.alignment] || 'L'}
     </div>
@@ -739,18 +746,6 @@ export function getRulerDimensions(
   const leftMargin = twipsToPixels(lm) * zoom;
   const rightMargin = twipsToPixels(rm) * zoom;
   return { width, leftMargin, rightMargin, contentWidth: width - leftMargin - rightMargin };
-}
-
-export function getMarginInUnits(marginTwips: number, unit: 'inch' | 'cm'): string {
-  return unit === 'inch'
-    ? (marginTwips / TWIPS_PER_INCH).toFixed(2) + '"'
-    : (marginTwips / TWIPS_PER_CM).toFixed(1) + ' cm';
-}
-
-export function parseMarginFromUnits(value: string, unit: 'inch' | 'cm'): number | null {
-  const num = parseFloat(value.replace(/[^\d.]/g, ''));
-  if (isNaN(num)) return null;
-  return Math.round(num * (unit === 'inch' ? TWIPS_PER_INCH : TWIPS_PER_CM));
 }
 
 export default HorizontalRuler;

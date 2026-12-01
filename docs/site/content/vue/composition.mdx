@@ -241,6 +241,7 @@ Each part reads enabled state, active state, and commands from the engine. For `
 | `fonts` | `FontConfiguration \| FontConfigurationFragment \| FontResolver` | Replaces fonts in place. |
 | `author` | `string` | Applies to later comments and changes. Existing revisions keep their authors. |
 | `locale` | `string` | Updates date input and labels. Defaults to `en-US`. |
+| `measurementUnit` | `'inch' \| 'cm'` | Updates lengths in dialogs and rulers. Defaults to the unit for `locale`, else for the catalog language. |
 | `mode` | `'edit' \| 'view' \| 'suggesting'` | Updates in place. |
 | `zoom`, `zoomMode` | `number`, `ZoomMode \| 'auto'` | Updates in place. |
 | `colorMode` | `'light' \| 'dark' \| 'system'` | Updates the chrome theme, including dialogs and pop-out windows. |

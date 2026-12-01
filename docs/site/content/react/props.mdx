@@ -46,7 +46,8 @@ For generated signatures, see the [React API reference](/docs/2.x/api/react).
 | `document` | `DocumentSource` | DOCX bytes, `'blank'`, or an existing `DocumentHandle`. |
 | `mode` | `'edit' \| 'view' \| 'suggesting'` | Editing mode. Updates without a remount. |
 | `author` | `string` | Author for later comments, replies, and tracked changes. Updates without a remount; existing revisions keep their authors. |
-| `locale` | `string` | BCP 47 locale for regional date input and generated labels, Defaults to `en-US`. Updates without a remount. |
+| `locale` | `string` | BCP 47 locale for regional date input and generated labels. No default value: dates format as `en-US` when it is unset. Updates without a remount. |
+| `measurementUnit` | `'inch' \| 'cm'` | Unit for lengths in dialogs and rulers. Defaults to inches for `en-US`, `en-LR`, `my-MM`, a bare `en`, and a bare `my`, and to centimeters for other locales. Without `locale`, the `i18n` language decides. Updates without a remount. See [Choose the measurement unit](/docs/2.x/customization/language#choose-the-measurement-unit). |
 | `zoom` | `number` | Fixed display scale. Updates without a remount. |
 | `zoomMode` | `ZoomMode \| 'auto'` | Scale source. The default `'auto'` fits the page width. |
 | `fieldResults` | `'atomic' \| 'editable'` | `'editable'` allows editing saved field results. Defaults to `'atomic'`. See [Edit saved field results](/docs/2.x/guides/fields#edit-saved-field-results). |

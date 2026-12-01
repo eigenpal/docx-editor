@@ -7,6 +7,7 @@ import { headerFooterAnchoredDrawingOrigin } from '../layout/header-footer-drawi
 import type { AnchoredDrawingRecord } from '../layout/drawing-layout.ts';
 import { xWithinLine } from '../layout/line-geometry.ts';
 import { lineSegments } from '../layout/line-segments.ts';
+import { noteAreaSeparators } from '../layout/note-area-boxes.ts';
 import type {
   SemanticReviewArtifactOccurrence,
   SemanticReviewArtifactOccurrenceGeometry,
@@ -170,11 +171,19 @@ function occurrencePageContentOffset(
     }
     case 'note-separator': {
       const area = occurrence.noteAreaKind === 'endnotes' ? page.endnotes : page.footnotes;
+      // The first separator story from the top that holds the paragraph: the separator, a
+      // later end-note run's separator, or the continuation notice.
+      //
+      // Known limit: the separator and a later run's separator paint the same separator note,
+      // so their paragraph ids are the same. The projection keys an occurrence by paragraph,
+      // page, and story lane, so the copies make one occurrence. A range collects rects from
+      // every copy (`collectIndexedRangeRects` walks each story), but a point marks only the
+      // first copy from the top.
+      const stories = area ? noteAreaSeparators(area) : [];
       let box = area?.separator?.box;
-      if (area?.continuationNotice) {
-        forEachStoryParagraphFragment(area.continuationNotice, (paragraph) => {
-          if (paragraph.paragraphId === occurrence.source.start.paragraphId)
-            box = area.continuationNotice!.box;
+      for (const story of [...stories].reverse()) {
+        forEachStoryParagraphFragment(story, (paragraph) => {
+          if (paragraph.paragraphId === occurrence.source.start.paragraphId) box = story.box;
         });
       }
       return box ? storyBoxContentOffset(page, box) : { x: 0, y: 0 };

@@ -27,6 +27,7 @@
         :document="bytes"
         author="Demo Reviewer"
         mode="edit"
+        :locale="demoLocale()"
         :zoom-mode="DEMO_ZOOM_MODE"
         :modules="proModules"
         :fonts="fonts ?? undefined"
@@ -141,7 +142,7 @@ import CitationDialog from './CitationDialog.vue';
 import { DEMO_CITATION, type CitationFormState } from './demoCitation';
 import { storedReviewPane } from '../../shared/review-settings';
 import { DEMO_ZOOM_MODE, saveRulers, storedRulers } from '../../shared/demo-view';
-import { demoCatalog, demoDirection } from '../../shared/demo-language';
+import { demoCatalog, demoDirection, demoLocale } from '../../shared/demo-language';
 
 void DocxEditorMenu;
 const DocxEditorToolbarZoom = DocxEditorToolbar.Zoom;

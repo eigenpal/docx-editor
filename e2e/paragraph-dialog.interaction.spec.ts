@@ -1,31 +1,48 @@
 // The Paragraph dialog — the one thing only a real browser can hold.
 //
-// Deliberately a single test. The rest of the dialog is covered by the unit suites, which
-// are cheap and run on every push; this spec is not wired into CI and exists to be run by
-// hand when the dialog's focus handling changes.
+// The rest of the dialog is covered by the unit suites. CI runs this spec in the browser job,
+// so the focus and scroll checks below guard every push.
 //
-// What it guards, both of which this branch has shipped broken:
+// What it guards:
 //
-//   1. Closing must not MOVE the user. A restore that focuses the editing surface makes it
-//      scroll its own caret into view a frame later, which after a repaginating write
-//      throws the reader ~1800px away from the paragraph they just edited.
-//   2. Closing must not leave a SELECTION behind. Restoring the engine's paragraph-granular
-//      selection turns a caret into a whole-paragraph range, and the next keystroke then
-//      replaces the paragraph. That is data loss, not a cosmetic slip.
+//   1. Closing must not MOVE the user. A restore that scrolls the caret into view after a
+//      repaginating write throws the reader away from the paragraph they just edited.
+//   2. Closing must not leave a SELECTION behind. A caret restored as a whole-paragraph
+//      range makes the next keystroke replace the paragraph.
+//   3. OK returns focus to the document, so typing and undo work at once. Cancel returns it
+//      where it was before the dialog opened: here the document, because the toolbar keeps it.
 //
-// The dialog therefore leaves the document alone on close, and these are the two things
-// that must stay true of it.
+// Each test runs on the React demo and on the Vue demo.
 //
 // It cannot live with the unit tests. happy-dom does not reproduce what a browser does to a
-// selection on focus, so the same assertions there pass whether or not the code is right —
-// worse than no test. Two attempts at that are why this file exists.
+// selection or the scroll position on focus.
 //
-//   bunx playwright test --config e2e/editor-smoke.config.ts paragraph-dialog.interaction
+//   bunx playwright test --config e2e/editor-smoke.config.ts e2e/paragraph-dialog.interaction.spec.ts
+//
+// To run it beside a dev server on the default ports, set `EDITOR_SMOKE_REACT_PORT` and
+// `EDITOR_SMOKE_VUE_PORT`.
 
 import { expect, test, type Page } from '@playwright/test';
 import { PAINTED_PAGE } from './painted-page.ts';
 
-const DEMO_URL = 'http://localhost:5273/';
+type Adapter = 'react' | 'vue';
+
+/** The React or Vue demo, on the port that `editor-smoke.config.ts` starts it on. */
+const demoUrl = (adapter: Adapter): string =>
+  `http://localhost:${test.info().config.metadata[`${adapter}Port`]}/`;
+
+/**
+ * Wait for two animation frames. A restore that scrolls runs in a frame after the close, so a
+ * scroll read right after the close could miss it.
+ */
+async function afterTwoFrames(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
 const DIALOG = '[role="dialog"][aria-label="Paragraph"]';
 
 interface CaretState {
@@ -87,68 +104,113 @@ async function openParagraphDialog(page: Page): Promise<void> {
   await page.waitForSelector(DIALOG);
 }
 
-test('closing the dialog moves neither the document nor the text', async ({ page }) => {
-  // An ordinary 13" viewport: the buttons have to be reachable without scrolling the form.
-  await page.setViewportSize({ width: 1440, height: 778 });
-  await page.goto(DEMO_URL, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector(PAINTED_PAGE, { timeout: 30_000 });
+for (const adapter of ['react', 'vue'] as const) {
+  test(`${adapter}: closing the dialog moves neither the document nor the text`, async ({
+    page,
+  }) => {
+    // An ordinary 13" viewport: the buttons have to be reachable without scrolling the form.
+    await page.setViewportSize({ width: 1440, height: 778 });
+    await page.goto(demoUrl(adapter), { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector(PAINTED_PAGE, { timeout: 30_000 });
 
-  // Deep enough into the document that a jump to the top is unmistakable.
-  const scroller = page.locator('.docx-editor__scroll-container').first();
-  await scroller.evaluate((element) => {
-    element.scrollTop = 3000;
-  });
-  await page.waitForTimeout(300);
-  await clickIntoVisibleParagraph(page);
+    // Deep enough into the document that a jump to the top is unmistakable.
+    const scroller = page.locator('.docx-editor__scroll-container').first();
+    await scroller.evaluate((element) => {
+      element.scrollTop = 3000;
+    });
+    await page.waitForTimeout(300);
+    await clickIntoVisibleParagraph(page);
 
-  const before = await caretState(page);
-  expect(before.paragraph).not.toBeNull();
-  expect(before.collapsed).toBe(true);
-  const paragraphText = await page.evaluate(
-    (id) => document.querySelector(`[data-paragraph-id="${CSS.escape(id!)}"]`)?.textContent ?? null,
-    before.paragraph
-  );
-  const scrollBefore = await scroller.evaluate((element) => element.scrollTop);
-
-  // ── OK, having typed, which is what moves the selection into a field ──────────────
-  await openParagraphDialog(page);
-  await expect(page.getByRole('button', { name: 'OK', exact: true })).toBeInViewport();
-  await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeInViewport();
-  await page.getByLabel('Before', { exact: true }).fill('24');
-  await page.getByRole('button', { name: 'OK', exact: true }).click();
-  await expect(page.locator(DIALOG)).toHaveCount(0);
-
-  // The user is still looking at what they were looking at.
-  expect(await scroller.evaluate((element) => element.scrollTop), 'OK scrolled the document').toBe(
-    scrollBefore
-  );
-  // And nothing is selected, so the next keystroke types rather than replaces. Weaker than
-  // it looks: with the dialog leaving the document alone there is usually no selection at
-  // all by this point, so this assertion holds trivially. It is kept as a tripwire for a
-  // future restore mechanism, not as proof the current one is safe.
-  expect((await caretState(page)).collapsed, 'OK left a selection behind').toBe(true);
-  // The paragraph the dialog formatted still holds its text.
-  expect(
-    await page.evaluate(
+    const before = await caretState(page);
+    expect(before.paragraph).not.toBeNull();
+    expect(before.collapsed).toBe(true);
+    const paragraphText = await page.evaluate(
       (id) =>
         document.querySelector(`[data-paragraph-id="${CSS.escape(id!)}"]`)?.textContent ?? null,
       before.paragraph
-    )
-  ).toBe(paragraphText);
+    );
+    const scrollBefore = await scroller.evaluate((element) => element.scrollTop);
 
-  // ── Cancel, also having typed ─────────────────────────────────────────────────────
-  await openParagraphDialog(page);
-  await page.getByLabel('Before', { exact: true }).fill('36');
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(page.locator(DIALOG)).toHaveCount(0);
+    // ── OK, having typed, which is what moves the selection into a field ──────────────
+    await openParagraphDialog(page);
+    await expect(page.getByRole('button', { name: 'OK', exact: true })).toBeInViewport();
+    await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeInViewport();
+    await page.getByLabel('Before', { exact: true }).fill('24');
+    await page.getByRole('button', { name: 'OK', exact: true }).click();
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    // The user is still looking at what they were looking at.
+    await afterTwoFrames(page);
+    expect(
+      await scroller.evaluate((element) => element.scrollTop),
+      'OK scrolled the document'
+    ).toBe(scrollBefore);
+    // Focus is back in the document, on the caret the user left, so typing and undo work.
+    await expect(page.locator('.docx-pages').first()).toBeFocused();
+    const afterOk = await caretState(page);
+    expect(afterOk.collapsed, 'OK left a selection behind').toBe(true);
+    expect(afterOk.paragraph).toBe(before.paragraph);
+    // The paragraph the dialog formatted still holds its text.
+    expect(
+      await page.evaluate(
+        (id) =>
+          document.querySelector(`[data-paragraph-id="${CSS.escape(id!)}"]`)?.textContent ?? null,
+        before.paragraph
+      )
+    ).toBe(paragraphText);
+    // Typing reaches the caret, and undo reaches the document.
+    await page.keyboard.type('Q');
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (id) => document.querySelector(`[data-paragraph-id="${CSS.escape(id!)}"]`)?.textContent,
+          before.paragraph
+        )
+      )
+      .toContain('Q');
+    await page.keyboard.press('ControlOrMeta+z');
+    // The second undo takes back the spacing: the dialog opens on the value from before OK.
+    await page.keyboard.press('ControlOrMeta+z');
+    await openParagraphDialog(page);
+    await expect(page.getByLabel('Before', { exact: true })).not.toHaveValue('24');
 
-  expect(
-    await scroller.evaluate((element) => element.scrollTop),
-    'Cancel scrolled the document'
-  ).toBe(scrollBefore);
-  expect((await caretState(page)).collapsed, 'Cancel left a selection behind').toBe(true);
-  // Not asserted: that the caret is still IN the paragraph. The dialog deliberately does
-  // not put focus back on the document — see the note on the React dialog's focus effect —
-  // so after either close path the user clicks once to resume typing. Writing that
-  // assertion would pin behaviour the dialog does not promise.
-});
+    // ── Cancel, also having typed ─────────────────────────────────────────────────────
+    await page.getByLabel('Before', { exact: true }).fill('36');
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    await afterTwoFrames(page);
+    expect(
+      await scroller.evaluate((element) => element.scrollTop),
+      'Cancel scrolled the document'
+    ).toBe(scrollBefore);
+    expect((await caretState(page)).collapsed, 'Cancel left a selection behind').toBe(true);
+    // Cancel returns focus where it was: the toolbar keeps focus in the document, so the
+    // document takes it back, and typing reaches the caret.
+    await expect(page.locator('.docx-pages').first()).toBeFocused();
+    expect((await caretState(page)).paragraph).toBe(before.paragraph);
+  });
+
+  test(`${adapter}: OK from the Format menu returns focus to the document, so undo works`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 778 });
+    await page.goto(demoUrl(adapter), { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector(PAINTED_PAGE, { timeout: 30_000 });
+    await clickIntoVisibleParagraph(page);
+    const before = await caretState(page);
+
+    await page.getByRole('menuitem', { name: 'Format', exact: true }).click();
+    await page.locator('[data-slot="paragraph.dialog"]').click();
+    await page.waitForSelector(DIALOG);
+    const opened = await page.getByLabel('Before', { exact: true }).inputValue();
+    await page.getByLabel('Before', { exact: true }).fill('24');
+    await page.getByRole('button', { name: 'OK', exact: true }).click();
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+
+    await expect(page.locator('.docx-pages').first()).toBeFocused();
+    expect((await caretState(page)).paragraph).toBe(before.paragraph);
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.getByRole('menuitem', { name: 'Format', exact: true }).click();
+    await page.locator('[data-slot="paragraph.dialog"]').click();
+    await expect(page.getByLabel('Before', { exact: true })).toHaveValue(opened);
+  });
+}

@@ -131,6 +131,8 @@ export {
   type RulerTick,
   type RulerUnit,
 } from './ruler-ticks.ts';
+// Display units for lengths in the chrome; every export is public.
+export * from './measurement-unit.ts';
 export {
   dragIndent,
   handlePosition,
@@ -416,12 +418,7 @@ export {
   type PopupEscapeOptions,
   type PopupFocusLeaveOptions,
 } from './popup-escape.ts';
-export {
-  focusMenuItemForKey,
-  listenForMenuDismiss,
-  noteMenuScopeOf,
-  type MenuDismissOptions,
-} from './note-context-menu.ts';
+export * from './note-chrome-exports.ts';
 export {
   computeImageResizeResult,
   createImageOverlayScrollPort,
@@ -526,28 +523,7 @@ export type {
   ParagraphFormatRead,
   ParagraphFormatUpdate,
 } from './paragraph-dialog-types.ts';
-export {
-  twipsToInches,
-  formatInches,
-  inchesToTwips,
-  type TabAlignment,
-  type TabLeaderName,
-  TAB_ALIGNMENT_LABELS,
-  type SpecialIndent,
-  specialOf,
-  signedFirstLineOf,
-  type ParagraphDialogFields,
-  seedFields,
-  type ParagraphDialogMixed,
-  type ParagraphFlagKey,
-  NO_MIXED_FIELDS,
-  mixedFieldsOf,
-  sameTabStops,
-  changedFields,
-  alignmentAfterDirectionChange,
-  withTabStop,
-  trapTabWithin,
-} from './paragraph-dialog-fields.ts';
+export * from './paragraph-dialog-exports.ts';
 export {
   SPLIT_CELL_FALLBACK_MAX,
   initialSplitCellCounts,
