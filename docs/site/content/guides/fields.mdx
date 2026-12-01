@@ -1,6 +1,6 @@
 ---
 title: 'Fields and cross-references'
-description: 'Configure field results, legacy form fields, and table of contents removal in the DOCX editor.'
+description: 'Configure field results, legacy form fields, and table of contents insertion and removal in the DOCX editor.'
 category: 'Guides'
 seoTitle: 'DOCX fields and cross-references'
 ---
@@ -181,6 +181,22 @@ With `pl-PL`, `01.02.2030` means February 1. ISO input (`2030-02-01`) works in e
 - A maximum length of `0` sets no length limit.
 
 `FORMCHECKBOX` and `FORMDROPDOWN` fields toggle or select in one undo step. Disabled fields and viewing mode refuse changes. Suggesting mode also refuses them, because the value has no tracked form. Entry and exit macros never run.
+
+## Insert a table of contents
+
+Run the `insertToc` command to insert a table of contents (TOC) at the caret in the document body:
+
+```ts
+editor.exec({ type: 'insertToc' });
+```
+
+The caret position selects where the TOC goes:
+
+- At the start of a paragraph, or in an empty paragraph: before the paragraph.
+- At the end of a paragraph: after the paragraph. If no paragraph follows, or the paragraph ends a section, an empty paragraph follows the TOC.
+- Inside the text: the paragraph splits, and the TOC goes between the two halves. If the paragraph is a heading, each half gets its own TOC entry.
+
+The split, the TOC, and its entries are one undo step and synchronize in collaboration sessions. In suggesting mode, the TOC is not a tracked change, so it never splits a paragraph. A caret inside the text puts the TOC before the paragraph. Headers, footers, notes, table cells, and content controls refuse the command.
 
 ## Remove a table of contents
 

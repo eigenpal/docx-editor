@@ -5487,6 +5487,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     }[];
     readonly instruction: string;
     readonly op: 'insertToc';
+    readonly splitAt?: number;
 } | InsertTextOp | DeleteTextOp | {
     readonly kind: 'ins' | 'del';
     readonly op: 'setParagraphMarkRevision';
