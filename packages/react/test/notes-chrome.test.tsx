@@ -351,6 +351,35 @@ describe('DocxEditor.NotesChrome', () => {
     expect(view.queryByTestId('docx-notes-preview')).toBeNull();
   });
 
+  test('the preview hint shows only where a double click opens the note', async () => {
+    const { view, editor, container } = mountChrome(footnoteDoc('Preview text'));
+    const hover = async () => {
+      await act(async () => {
+        fireEvent.pointerOver(container.querySelector('[data-docx-note-ref]') as HTMLElement);
+        await new Promise((resolve) => setTimeout(resolve, 450));
+      });
+      expect(view.getByTestId('docx-notes-preview').textContent).toContain('Preview text');
+    };
+    const hint = () => view.queryByTestId('docx-notes-preview-hint');
+    // The reference of the open note: a double click on it does nothing.
+    await act(async () => {
+      editor().setActiveScope({ kind: 'note', id: 'footnote:1' });
+    });
+    await hover();
+    expect(hint()).toBeNull();
+    await act(async () => {
+      editor().setActiveScope({ kind: 'body' });
+    });
+    await hover();
+    expect(hint()?.textContent).toBe('Double-click to open');
+    // Viewing mode opens no note.
+    await act(async () => {
+      expect(editor().exec({ type: 'setEditingMode', mode: 'viewing' }).ok).toBe(true);
+    });
+    await hover();
+    expect(hint()).toBeNull();
+  });
+
   test('touch primary skips hover preview', async () => {
     const original = window.matchMedia;
     window.matchMedia = ((query: string) => ({

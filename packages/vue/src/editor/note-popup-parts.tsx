@@ -1,14 +1,17 @@
-import { defineComponent, onMounted, ref, watch, type PropType } from 'vue';
+import { defineComponent, onMounted, ref, watch, type PropType, type ShallowRef } from 'vue';
+import type { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
 import {
   focusMenuItemForKey,
   hostWindowOf,
   isHTMLElementNode,
+  noteOpenHintShown,
   placeContextMenu,
 } from '@docx-editor.dev/core/editor';
 import { Z_INDEX } from '../styles/zIndex';
 import { formatPx } from '../lib/units';
 import { useTranslation } from '../i18n';
 import { guardToolbarMousedown } from './toolbar/ToolbarButton';
+import { useEditorState } from './useEditorState';
 /** Note hover preview content and viewport coordinates. @public */
 export interface DocxEditorNotePreviewProps {
   scopeId: string;
@@ -35,6 +38,8 @@ export const DocxEditorNotePreview = defineComponent({
   },
   setup(props) {
     const { t } = useTranslation();
+    // No hint where a double click does not open the note: viewing mode, or the open note.
+    const showHint = useNoteOpenHint(() => props.scopeId);
     return () => (
       <div
         role="tooltip"
@@ -59,13 +64,24 @@ export const DocxEditorNotePreview = defineComponent({
         }}
       >
         {props.text}
-        <div data-testid="docx-notes-preview-hint" style={NOTE_PREVIEW_HINT_STYLE}>
-          {t('notes.openHint')}
-        </div>
+        {showHint.value ? (
+          <div data-testid="docx-notes-preview-hint" style={NOTE_PREVIEW_HINT_STYLE}>
+            {t('notes.openHint')}
+          </div>
+        ) : null}
       </div>
     );
   },
 });
+/** Whether the preview of `scopeId` tells the reader to double-click the reference. */
+function useNoteOpenHint(scopeId: () => string): Readonly<ShallowRef<boolean>> {
+  return useEditorState(
+    (snapshot: EditorSnapshot) =>
+      noteOpenHintShown(snapshot.editingMode, snapshot.scope, scopeId()),
+    Object.is,
+    { extraDeps: scopeId }
+  );
+}
 /** Note context menu state and actions. @public */
 export interface DocxEditorNotesContextMenuProps {
   scopeId: string;

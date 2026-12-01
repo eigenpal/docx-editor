@@ -7,6 +7,7 @@
 // assistive technology, so both navigate at once.
 
 import type { ViewScope } from '../contracts/editor-scope.ts';
+import { isContextClick } from './pointer-context-click.ts';
 import {
   noteNavigationAt,
   noteNumberKey,
@@ -51,7 +52,8 @@ export function createNoteClickTracker(): NoteClickTracker {
   return {
     pointerDown(event) {
       pointerType = event.pointerType ?? '';
-      const primary = event.button === 0 && !event.shiftKey;
+      // A Control press on Apple platforms opens the context menu, as the engine reads it.
+      const primary = event.button === 0 && !event.shiftKey && !isContextClick(event);
       previousNumber = primary ? lastNumber : null;
       lastNumber = primary ? noteNumberKey(event.target) : null;
       lastTarget = event.target;
@@ -68,4 +70,22 @@ export function createNoteClickTracker(): NoteClickTracker {
       return noteNavigationAt(lastTarget, activeScope);
     },
   };
+}
+
+/**
+ * Whether the hover preview of a note reference tells the reader to double-click it. Viewing
+ * mode opens no note, and a double click on the reference of the open note does nothing.
+ * Pass the snapshot's `editingMode` and `scope`.
+ *
+ * Shared adapter glue, not for hosts.
+ *
+ * @internal
+ */
+export function noteOpenHintShown(
+  editingMode: string | undefined,
+  activeScope: { readonly kind: string; readonly id?: string } | null,
+  scopeId: string
+): boolean {
+  if (editingMode === 'viewing') return false;
+  return !(activeScope?.kind === 'note' && activeScope.id === scopeId);
 }

@@ -3431,6 +3431,12 @@ export type NoteNavigation = {
     readonly kind: 'exit';
 };
 
+// @internal
+export function noteOpenHintShown(editingMode: string | undefined, activeScope: {
+    readonly id?: string;
+    readonly kind: string;
+} | null, scopeId: string): boolean;
+
 // @public
 export function objectSlotOptions<K extends keyof ObjectSlotValueMap>(id: K): readonly ObjectSlotValueMap[K][];
 

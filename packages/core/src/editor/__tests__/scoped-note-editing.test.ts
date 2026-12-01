@@ -352,6 +352,31 @@ describe('scoped note editing', () => {
     surface.destroy();
   });
 
+  test('a fast third press after a slow double click keeps the caret in the open note', () => {
+    const { container, surface } = mount(noteDoc());
+    mockPagesRect(container);
+    const realNow = Date.now;
+    let now = realNow();
+    Date.now = () => now;
+    try {
+      // Two presses past the engine window, so the adapter's `dblclick` opens the note.
+      press(noteRef(container));
+      now += 800;
+      press(noteRef(container));
+      expect(surface.enterNote('footnote:1')).toBe(true);
+      surface.navigate('right');
+      const caret = surface.state().selection.head;
+      now += 100;
+      const third = press(noteRef(container));
+      expect(third.defaultPrevented).toBe(true);
+      expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+      expect(surface.state().selection.head).toEqual(caret);
+    } finally {
+      Date.now = realNow;
+    }
+    surface.destroy();
+  });
+
   test('note mark: one press stays in the note, a double press returns to the body', () => {
     const { container, surface } = mount(noteDoc());
     mockPagesRect(container);

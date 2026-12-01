@@ -65,6 +65,8 @@ export interface NotePress {
   readonly clicks: () => number;
   /** A Shift press extends the selection, so it never navigates. */
   readonly shiftKey: boolean;
+  /** The scope id of the open note (`footnote:1`), or null when no note is open. */
+  readonly activeNote: string | null;
 }
 
 /** The note press tracker of one pointer controller. */
@@ -79,6 +81,11 @@ export interface NotePressTracker {
  * Track presses on note numbers. A press returns the navigation when it completes a double
  * click on the same number.
  *
+ * A double press that would go where the editor already is, is swallowed too. The adapter
+ * chrome navigates on the browser's `dblclick` when the system double-click speed is slower
+ * than the engine's window, so the engine did not see that navigation. A fast third press then
+ * completes a double press here, and must not move the caret to the start of the open note.
+ *
  * Both presses must land on the same number: a fast press beside it, then one on it, starts a
  * double click on the text and must not open the note. Every press on a number is counted, so
  * the first of a pair is on record for the second. After a navigation, the presses that
@@ -89,14 +96,16 @@ export function createNotePressTracker(): NotePressTracker {
   let last: string | null = null;
   let navigated = false;
   return {
-    press({ target, clicks, shiftKey }) {
+    press({ target, clicks, shiftKey, activeNote }) {
       // The click counter starts a new run at 1 when a press is late or far from the last one.
       if (navigated && clicks() >= 2) return { kind: 'swallow' };
       navigated = false;
       const key = shiftKey ? null : noteNumberKey(target);
       navigated = key !== null && clicks() >= 2 && key === last;
       last = navigated ? null : key;
-      return navigated ? noteNavigationAt(target) : null;
+      if (!navigated) return null;
+      const scope: ViewScope = activeNote ? { kind: 'note', id: activeNote } : { kind: 'body' };
+      return noteNavigationAt(target, scope) ?? { kind: 'swallow' };
     },
     reset() {
       last = null;

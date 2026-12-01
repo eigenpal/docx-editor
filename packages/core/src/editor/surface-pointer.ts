@@ -64,7 +64,7 @@ import {
 } from './surface-scope.ts';
 import { autoScrollDelta } from './surface-drag-autoscroll.ts';
 import { hitNoteStoryAtSheetPoint, sameNoteStory } from './surface-note-story.ts';
-import { isApplePlatform } from '@docx-editor.dev/i18n';
+import { isContextClick } from './pointer-context-click.ts';
 
 /** Active header/footer scope as seen by the pointer layer. */
 export interface ActiveHeaderFooterPointerState {
@@ -583,10 +583,6 @@ export function createPointerController(
     '[data-docx-hf], [data-docx-cc-widget], [data-docx-note-ref], [data-drawing-paragraph-id], ' +
     '.docx-image-selection-overlay, .docx-drawing-textbox, input, textarea, select';
 
-  /** On Apple platforms Control with the primary button opens the context menu, as a right-click. */
-  const isContextClick = (event: PointerEvent): boolean =>
-    event.button === 0 && event.ctrlKey && !event.metaKey && isApplePlatform();
-
   /**
    * A secondary press in body text outside the selection moves the caret to the press, so the
    * context menu acts on the text under the pointer and not on a selection the user cannot
@@ -718,7 +714,12 @@ export function createPointerController(
     const clicks = (): number => (pressClickCount ??= countClick(event));
 
     // A double click on a note number navigates; one press places the caret beside it.
-    const noteNavigation = notePress.press({ target, clicks, shiftKey: event.shiftKey });
+    const noteNavigation = notePress.press({
+      target,
+      clicks,
+      shiftKey: event.shiftKey,
+      activeNote: activeNote?.scopeId ?? null,
+    });
     if (noteNavigation) {
       event.preventDefault();
       // A press that continues a click run after its navigation does nothing more.

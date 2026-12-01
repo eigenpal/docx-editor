@@ -16,10 +16,16 @@ function number(
   return element;
 }
 
-const at = (target: Element, clicks: number, shiftKey = false) => ({
+const at = (
+  target: Element,
+  clicks: number,
+  shiftKey = false,
+  activeNote: string | null = null
+) => ({
   target,
   clicks: () => clicks,
   shiftKey,
+  activeNote,
 });
 
 test('a double press on one reference opens its note, and the rest of the run is swallowed', () => {
@@ -36,8 +42,8 @@ test('a double press on one reference opens its note, and the rest of the run is
 test('a double press on the note mark returns to the body', () => {
   const tracker = createNotePressTracker();
   const mark = number('data-docx-note-mark-back');
-  expect(tracker.press(at(mark, 1))).toBeNull();
-  expect(tracker.press(at(mark, 2))).toEqual({ kind: 'exit' });
+  expect(tracker.press(at(mark, 1, false, 'footnote:1'))).toBeNull();
+  expect(tracker.press(at(mark, 2, false, 'footnote:1'))).toEqual({ kind: 'exit' });
 });
 
 test('a press beside the number, then one on it, does not navigate', () => {
@@ -65,4 +71,19 @@ test('reset forgets the first press of a pair', () => {
   expect(tracker.press(at(ref, 1))).toBeNull();
   tracker.reset();
   expect(tracker.press(at(ref, 2))).toBeNull();
+});
+
+test('a double press that goes where the editor already is, is swallowed', () => {
+  // A slow double click: the engine saw two first presses, and the adapter `dblclick`
+  // opened the note. A fast third press then completes a double press on the same reference.
+  const tracker = createNotePressTracker();
+  const ref = number('data-docx-note-ref');
+  expect(tracker.press(at(ref, 1))).toBeNull();
+  expect(tracker.press(at(ref, 1))).toBeNull();
+  expect(tracker.press(at(ref, 2, false, 'footnote:1'))).toEqual({ kind: 'swallow' });
+  expect(tracker.press(at(ref, 3, false, 'footnote:1'))).toEqual({ kind: 'swallow' });
+  // The same for the note mark once the body is back.
+  const mark = number('data-docx-note-mark-back');
+  expect(tracker.press(at(mark, 1))).toBeNull();
+  expect(tracker.press(at(mark, 2))).toEqual({ kind: 'swallow' });
 });

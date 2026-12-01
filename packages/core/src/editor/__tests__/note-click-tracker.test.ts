@@ -6,7 +6,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { expect, test } from 'bun:test';
 import type { ViewScope } from '../../contracts/editor-scope.ts';
-import { createNoteClickTracker } from '../note-click-tracker.ts';
+import { createNoteClickTracker, noteOpenHintShown } from '../note-click-tracker.ts';
 
 const BODY: ViewScope = { kind: 'body' };
 const NOTE: ViewScope = { kind: 'note', id: 'footnote:1' };
@@ -99,4 +99,29 @@ test('a tap and a click without a press navigate at once; a mouse click does not
   expect(tracker.doubleClickNavigation(mouse('dblclick', ref), BODY)).toBeNull();
   tracker.pointerDown(pointerDown(ref));
   expect(tracker.clickNavigation(mouse('click', ref, { detail: 1 }))).toBeNull();
+});
+
+test('a Control press on Apple platforms is a context click, not the first press of a pair', () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis.navigator, 'platform');
+  Object.defineProperty(globalThis.navigator, 'platform', {
+    configurable: true,
+    value: 'MacIntel',
+  });
+  try {
+    const tracker = createNoteClickTracker();
+    const ref = number('data-docx-note-ref');
+    tracker.pointerDown(pointerDown(ref, { ctrlKey: true }));
+    tracker.pointerDown(pointerDown(ref));
+    expect(tracker.doubleClickNavigation(mouse('dblclick', pages), BODY)).toBeNull();
+  } finally {
+    if (original) Object.defineProperty(globalThis.navigator, 'platform', original);
+    else delete (globalThis.navigator as { platform?: string }).platform;
+  }
+});
+
+test('the preview hint shows only where a double click opens the note', () => {
+  expect(noteOpenHintShown('editing', BODY, 'footnote:1')).toBe(true);
+  expect(noteOpenHintShown(undefined, { kind: 'note', id: 'footnote:2' }, 'footnote:1')).toBe(true);
+  expect(noteOpenHintShown('viewing', BODY, 'footnote:1')).toBe(false);
+  expect(noteOpenHintShown('editing', NOTE, 'footnote:1')).toBe(false);
 });

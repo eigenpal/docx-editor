@@ -1,7 +1,7 @@
 // A double click on a note reference opens the note, and a double click on the number at the
-// start of the note returns to the body. One click places the caret, a triple click does not
-// leave the note again, and a double click slower than the engine's own window still opens
-// the note, because the browser's `dblclick` follows the system double-click speed.
+// start of the note returns to the body. One click places the caret beside the reference, a
+// triple click does not leave the note again, and a double click slower than the engine's own
+// window still opens the note, because the adapter chrome reads the browser's `dblclick`.
 
 import { expect, test, type Page } from '@playwright/test';
 import { PAINTED_PAGE } from './painted-page.ts';
@@ -60,12 +60,61 @@ test.beforeEach(async ({ page }) => {
   await open(page);
 });
 
-test('one click places the caret; a fast double or triple click opens the note once', async ({
+/**
+ * The text of the paragraph that holds the reference, and where the reference sits in it. The
+ * composed demo exposes no editor object, so the test reads the painted text.
+ */
+async function referenceInText(page: Page, scope: string) {
+  return page
+    .locator(`[data-docx-note-ref][data-docx-note-scope="${scope}"]`)
+    .first()
+    .evaluate((ref: HTMLElement) => {
+      const fragments = [
+        ...ref.ownerDocument.querySelectorAll<HTMLElement>(
+          `.docx-paragraph-fragment[data-paragraph-id="${ref.dataset.paragraphId}"]`
+        ),
+      ];
+      let index = -1;
+      let text = '';
+      for (const fragment of fragments) {
+        if (fragment.contains(ref)) {
+          const before = ref.ownerDocument.createRange();
+          before.setStart(fragment, 0);
+          before.setEndBefore(ref);
+          index = text.length + before.toString().length;
+        }
+        text += fragment.textContent ?? '';
+      }
+      return { text, index, length: (ref.textContent ?? '').length };
+    });
+}
+
+/** The text of the open note. */
+async function noteText(page: Page, scope: string): Promise<string> {
+  return (
+    (await page
+      .locator(`[data-docx-note][data-docx-note-scope="${scope}"]`)
+      .first()
+      .textContent()) ?? ''
+  );
+}
+
+test('one click places the caret beside the reference; a fast double or triple click opens the note once', async ({
   page,
 }) => {
   const ref = await reference(page);
   await page.mouse.click(ref.x, ref.y);
   expect(await openNote(page)).toBeNull();
+  // The caret is in the body, on one side of the reference: typed text lands there.
+  const before = await referenceInText(page, ref.scope);
+  await page.keyboard.type('Q');
+  await settle(page);
+  const after = (await referenceInText(page, ref.scope)).text;
+  const at = (offset: number) => before.text.slice(0, offset) + 'Q' + before.text.slice(offset);
+  expect([at(before.index), at(before.index + before.length)]).toContain(after);
+  await page.keyboard.press('ControlOrMeta+z');
+  await settle(page);
+  expect((await referenceInText(page, ref.scope)).text).toBe(before.text);
   await page.waitForTimeout(700);
   await page.mouse.click(ref.x, ref.y, { clickCount: 3 });
   expect(await openNote(page)).toBe(ref.scope);
@@ -80,6 +129,27 @@ test('a double click slower than the engine window opens the note', async ({ pag
   await page.mouse.down({ clickCount: 2 });
   await page.mouse.up({ clickCount: 2 });
   expect(await openNote(page)).toBe(ref.scope);
+});
+
+test('a fast third press after a slow double click keeps the caret in the open note', async ({
+  page,
+}) => {
+  // A whole page in view, so opening the note does not scroll the reference away.
+  await page.setViewportSize({ width: 1280, height: 2400 });
+  const ref = await reference(page);
+  await page.mouse.click(ref.x, ref.y);
+  await page.waitForTimeout(700);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  expect(await openNote(page)).toBe(ref.scope);
+  await page.keyboard.press('End');
+  // The third press of the same click run is swallowed: the caret stays at the end of the note.
+  await page.mouse.down({ clickCount: 3 });
+  await page.mouse.up({ clickCount: 3 });
+  expect(await openNote(page)).toBe(ref.scope);
+  await page.keyboard.type('Q');
+  await settle(page);
+  expect((await noteText(page, ref.scope)).trimEnd()).toMatch(/Q$/);
 });
 
 test('the hover preview tells how to open the note', async ({ page }) => {
