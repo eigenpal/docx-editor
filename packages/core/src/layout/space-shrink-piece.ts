@@ -8,6 +8,7 @@ export function isSpaceShrinkWordPiece(piece: FieldAwarePiece): boolean {
     piece.measureText !== undefined ||
     piece.inlineDrawing ||
     piece.anchoredAtom ||
+    piece.advance ||
     piece.equation ||
     piece.noteSeparator ||
     // Form fields and page-number fields change after the line is decided.

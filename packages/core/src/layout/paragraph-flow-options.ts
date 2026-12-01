@@ -1,6 +1,7 @@
 // Options for `breakParagraph`. Re-exported from `paragraph-flow.ts`.
 
 import type { DocumentProperties, OoxmlProperty } from '@docx-editor.dev/core/store';
+import type { AdvanceShiftPlan } from './advance-field-flow.ts';
 import type { CellAnchorScope } from './cell-anchor-layout.ts';
 import type { CjkParagraphTypography } from './cjk-typography.ts';
 import type { ExclusionZone } from './drawing-exclusion.ts';
@@ -219,6 +220,11 @@ export interface ParagraphFlowOptions {
    * When omitted, falls back to the content `inheritedRunProperties` argument.
    */
   readonly markRunProperties?: readonly OoxmlProperty[];
+  /**
+   * The text ranges that ADVANCE fields move vertically, from an earlier break of the same
+   * paragraph. Set only by `breakParagraph` for its later passes; see `advance-field-flow.ts`.
+   */
+  readonly advanceShifts?: AdvanceShiftPlan;
 }
 
 /**

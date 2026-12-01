@@ -1,3 +1,4 @@
+import type { AdvanceFieldSpec } from './advance-field.ts';
 import type { UnsupportedContentRecord } from './unsupported-content.ts';
 // The unit layout measures: one run of text with everything paint will need to draw it.
 //
@@ -239,6 +240,11 @@ export interface FieldAwarePiece {
   /** Present when this piece is a field's displayed result; literal or projected. */
   readonly fieldAtom?: FieldAtomMarker;
   /**
+   * This zero-width piece marks an ADVANCE field (ECMA-376 Part 1, 17.16.5.2). Line layout
+   * moves the text after it on its line; see `advance-field-flow.ts`.
+   */
+  readonly advance?: AdvanceFieldSpec;
+  /**
    * The `w:rFonts` slot this piece's text resolves its face through; absent means the base
    * (ascii/hAnsi) slots. Set by {@link applyEastAsiaFontSlots}, and carried through to the
    * style spans, so every consumer that measures or paints the text resolves the face with
@@ -349,6 +355,7 @@ export function projectedPieceFields(extras: PieceEmitExtras | undefined) {
     ...(extras?.equationLayout ? { equationLayout: extras.equationLayout } : {}),
     ...(extras?.unsupported ? { unsupported: extras.unsupported } : {}),
     ...(extras?.fieldAtom ? { fieldAtom: extras.fieldAtom } : {}),
+    ...(extras?.advance ? { advance: extras.advance } : {}),
   };
 }
 
@@ -461,6 +468,8 @@ export interface PieceEmitExtras {
   readonly directivesOverride?: { readonly bidiDirectives?: readonly BidiDirective[] };
   /** Marks this piece as a field's displayed result, for the shading Word draws under one. */
   readonly fieldAtom?: FieldAtomMarker;
+  /** Marks the zero-width piece of an ADVANCE field; see {@link FieldAwarePiece.advance}. */
+  readonly advance?: AdvanceFieldSpec;
 }
 
 /**
@@ -476,6 +485,8 @@ export interface PieceEmitExtras {
 export interface PendingFieldProjection {
   /** Set from the instruction: ASK and SET display no result. */
   hidesResult?: boolean;
+  /** Set from the instruction: a modeled ADVANCE field (see `advance-field.ts`). */
+  advanceSpec?: AdvanceFieldSpec | null;
   hasNestedField?: boolean;
   characterStyleSpec?: import('./field-character-style.ts').CharacterStyleField | null;
   /** Allowlisted kind when live-projecting; null paints inert cached text at the atom. */

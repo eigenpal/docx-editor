@@ -17,7 +17,7 @@ export const MAX_FIELD_RESULT_BREAKS = 1_024;
 
 function splitsAtBreaks(piece: FieldAwarePiece): boolean {
   if (!piece.projected || piece.breakKind || piece.positionalTab) return false;
-  if (piece.inlineDrawing || piece.equation || piece.anchoredAtom) return false;
+  if (piece.inlineDrawing || piece.equation || piece.anchoredAtom || piece.advance) return false;
   if (piece.measureText !== undefined || piece.noteSeparator || piece.noteNav) return false;
   return piece.text.includes('\n') || piece.text.includes(PAGE_BREAK_CHAR);
 }

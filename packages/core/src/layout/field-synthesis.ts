@@ -1,4 +1,5 @@
 import { characterStyleFieldValue } from './field-character-style.ts';
+import { ADVANCE_MARKER_TEXT, type AdvanceFieldSpec } from './advance-field.ts';
 // The synthesis dispatch for one committed atomic complex field: given the pending state and the
 // document-global context, decide the single glyph run the field's reserved model unit paints.
 //
@@ -70,6 +71,8 @@ export interface AtomicFieldSynthesis {
    * the page the resolved target lands on. The caller carries this onto the span marker.
    */
   readonly pageRefField?: PageRefFieldProjection;
+  /** Present for an ADVANCE field: {@link text} is its zero-width marker, not a result. */
+  readonly advance?: AdvanceFieldSpec;
 }
 
 /** Document-global inputs the synthesis reads, none of them per-run. */
@@ -101,6 +104,12 @@ export function synthesizeAtomicField(
   pending: PendingFieldProjection,
   ctx: AtomicSynthesisContext
 ): AtomicFieldSynthesis | null {
+  // ADVANCE has no value (17.16.5.2): a saved result never shows, and the marker moves the text
+  // after it. A nested field in its code is not modeled and leaves the field as before.
+  if (pending.advanceSpec && !pending.hasNestedField) {
+    const { props, style } = pending;
+    return { text: ADVANCE_MARKER_TEXT, props, style, advance: pending.advanceSpec };
+  }
   const characterValue = characterStyleFieldValue(
     pending.hasNestedField ? null : pending.characterStyleSpec,
     ctx.pageContext
