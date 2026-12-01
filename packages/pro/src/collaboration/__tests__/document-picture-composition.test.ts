@@ -1,0 +1,124 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+// Text composed after an inline picture (`w:drawing`, CT_Drawing, ECMA-376 Part 1 17.3.3.9)
+// commits after the picture on both peers, and survives concurrent edits, undo, and reopen.
+import { afterEach, expect, test } from 'bun:test';
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import { collaborationModule } from '../collaboration-module.ts';
+import { createPeerHarness, zipDocument } from './document-peer-support.ts';
+import { packageFingerprint, saveReopenDigest } from './document-support.ts';
+
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+const harness = createPeerHarness('picture-composition', { offlineEditing: true });
+type Editor = ReturnType<typeof createDocxEditor>;
+const editors: Editor[] = [];
+const containers: HTMLElement[] = [];
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.destroy();
+  for (const container of containers.splice(0)) container.remove();
+  harness.cleanup();
+});
+
+const PICTURE =
+  '<w:r><w:drawing ' +
+  'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ' +
+  'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+  'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+  '<wp:inline><wp:extent cx="1270000" cy="127000"/><wp:docPr id="1" name="p1"/>' +
+  '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+  '<pic:pic><pic:nvPicPr><pic:cNvPr id="1" name=""/><pic:cNvPicPr/></pic:nvPicPr>' +
+  '<pic:blipFill><a:blip r:embed="rId9"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+  '<pic:spPr><a:xfrm><a:ext cx="1270000" cy="127000"/></a:xfrm><a:prstGeom prst="rect"/>' +
+  '</pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+
+function mount(options: Parameters<typeof createDocxEditor>[0]) {
+  const container = document.createElement('div');
+  document.body.append(container);
+  containers.push(container);
+  const editor = createDocxEditor({ ...options, container });
+  editors.push(editor);
+  return { editor, container };
+}
+
+function caret(editor: Editor, offset: number) {
+  const position = { paragraphId: editor.surface!.session.paragraphIds()[0]!, offset };
+  editor.surface!.setSelection({ anchor: position, head: position });
+}
+
+/** Compose `text` where the browser puts it after a picture that ends the line: in the line. */
+function composeAfterPicture(peer: ReturnType<typeof mount>, text: string, offset = 3) {
+  caret(peer.editor, offset);
+  const pages = peer.container.querySelector<HTMLElement>('.docx-pages')!;
+  pages.focus();
+  const spacer = peer.container.querySelector('.layout-line .docx-inline-drawing-advance')!;
+  const line = spacer.parentNode!;
+  const at = [...line.childNodes].indexOf(spacer) + 1;
+  document.getSelection()!.setBaseAndExtent(line, at, line, at);
+  pages.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+  const node = document.createTextNode(text);
+  peer.container.querySelector('.layout-line .docx-inline-drawing-advance')!.after(node);
+  document.getSelection()!.setBaseAndExtent(node, text.length, node, text.length);
+  pages.dispatchEvent(
+    new InputEvent('input', { bubbles: true, inputType: 'insertCompositionText' })
+  );
+  pages.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: text }));
+  peer.editor.surface!.flushPendingInput();
+}
+
+test('composition after an inline picture converges and survives undo and reopen', async () => {
+  const peers = await harness.pair(zipDocument(`<w:p><w:r><w:t>가나</w:t></w:r>${PICTURE}</w:p>`));
+  const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
+    peer.detach();
+    return mount({
+      document: peer.room.document,
+      modules: [collaborationModule({ session: peer.room.session })],
+    });
+  }) as [ReturnType<typeof mount>, ReturnType<typeof mount>];
+  const converge = () => {
+    peers.alice.room.session.flushPendingJournals();
+    peers.bob.room.session.flushPendingJournals();
+    expect(packageFingerprint(alice.editor.surface!.session.currentPackage())).toBe(
+      packageFingerprint(bob.editor.surface!.session.currentPackage())
+    );
+  };
+  const text = (peer: ReturnType<typeof mount>) => peer.editor.surface!.session.bodyText();
+  const picture = text(alice).slice(2);
+  expect(picture.length).toBe(1);
+
+  peers.pause();
+  composeAfterPicture(alice, '안녕');
+  caret(bob.editor, 0);
+  expect(bob.editor.exec({ type: 'insertText', text: 'x' }).ok).toBe(true);
+  peers.resume();
+  converge();
+  expect(text(alice)).toBe(`x가나${picture}안녕`);
+  expect(text(bob)).toBe(`x가나${picture}안녕`);
+
+  expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(text(bob)).toBe(`x가나${picture}`);
+  expect(alice.editor.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  expect(text(bob)).toBe(`x가나${picture}안녕`);
+
+  // A peer deletes the picture while the other composes after it: the composed text stays.
+  peers.pause();
+  composeAfterPicture(alice, '요', 4);
+  const id = bob.editor.surface!.session.paragraphIds()[0]!;
+  bob.editor.surface!.setSelection({
+    anchor: { paragraphId: id, offset: 3 },
+    head: { paragraphId: id, offset: 4 },
+  });
+  bob.editor.surface!.deleteBackward();
+  peers.resume();
+  converge();
+  expect(text(alice)).toBe('x가나요안녕');
+  const reopened = mount({ document: new Uint8Array(await bob.editor.save()) });
+  expect(saveReopenDigest(reopened.editor.surface!.session.currentPackage())).toEqual(
+    saveReopenDigest(bob.editor.surface!.session.currentPackage())
+  );
+});

@@ -21,6 +21,16 @@
 // at `compositionend` before anything repaints, so a retained run never keeps it. Layout
 // and the readback are untouched: the readback reads text, not style.
 //
+// Beside an inline picture the input method writes bare text into the painted LINE, past the
+// last run, and the picture's paint does not move with it:
+//
+//   - A line that holds runs paints with `font-size: 0` (its strut is the runs' business), so
+//     bare text after a picture at the end of a line has no size at all. The line takes the
+//     face of the run nearest the caret while the composition lasts.
+//   - A picture is painted absolutely over the inline spacer that reserves its advance. Text
+//     composed before the picture pushes the spacer along, and the picture used to stay where
+//     it was and cover the composed text. Each picture moves by as much as its own spacer.
+//
 // It is a preview, not a layout: composed text grows the run past its painted advance, into
 // the margin at the end of a line, and a table cell still clips at its own edge. The commit
 // at `compositionend` lays the text out where it belongs.
@@ -36,13 +46,14 @@ interface SavedClip {
 
 export interface CompositionPreview {
   /**
-   * Release the clip on the run the browser's selection is in, if it has one.
+   * Release the clip on the run the browser's selection is in, if it has one. Give bare
+   * composed text in a line a face, and carry the line's pictures along with their spacers.
    *
    * Called when a composition starts and after each composed change, because a repaint in
    * the middle of a composition (a collaborator's edit) replaces the run.
    */
   track(): void;
-  /** Put every released style back. Idempotent. */
+  /** Put every changed style back. Idempotent. */
   restore(): void;
 }
 
@@ -90,14 +101,113 @@ function elementOf(node: Node | null): Element | null {
   return node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
 }
 
+/** The inline face properties a bare-text line borrows from a run, as they were before. */
+interface SavedFace {
+  readonly fontSize: string;
+  readonly fontFamily: string;
+  readonly fontWeight: string;
+  readonly fontStyle: string;
+  readonly color: string;
+}
+
+const FACE_PROPERTIES = ['fontSize', 'fontFamily', 'fontWeight', 'fontStyle', 'color'] as const;
+
+const ADVANCE_SELECTOR = '.docx-inline-drawing-advance[data-drawing-paragraph-id]';
+
+/** Whether a line child is inline flow, rather than paint placed over the line. */
+function isFlow(element: HTMLElement): boolean {
+  return (
+    element.getAttribute('contenteditable') !== 'false' &&
+    element.dataset.drawingNodeId === undefined &&
+    element.dataset.docxAdvanceParagraphId === undefined
+  );
+}
+
+/** The run nearest a bare text node in a line: the one before it, else the one after it. */
+function nearestRun(text: Node): HTMLElement | null {
+  for (const step of ['previousSibling', 'nextSibling'] as const) {
+    for (let node = text[step]; node; node = node[step]) {
+      if (node.nodeType !== Node.ELEMENT_NODE || !isFlow(node as HTMLElement)) continue;
+      const element = node as HTMLElement;
+      // A link anchor holds runs: the one nearest the text is its last before, first after.
+      const runs = element.matches('[data-start]')
+        ? [element]
+        : [...element.querySelectorAll<HTMLElement>('[data-start]')];
+      const run = step === 'previousSibling' ? runs[runs.length - 1] : runs[0];
+      if (run?.style.fontSize) return run;
+    }
+  }
+  return null;
+}
+
+/** The painted line a composing text node sits in directly, with no run around it. */
+function bareTextLine(node: Node | null): HTMLElement | null {
+  if (!node || node.nodeType !== Node.TEXT_NODE) return null;
+  const parent = node.parentElement;
+  return parent?.dataset.lineId !== undefined ? parent : null;
+}
+
+/** The absolutely placed paint of the inline drawing a spacer reserves the advance of. */
+function paintsOfAdvance(line: HTMLElement, spacer: HTMLElement): HTMLElement[] {
+  const paragraphId = spacer.dataset.drawingParagraphId;
+  const start = spacer.dataset.drawingStart;
+  return [...line.children].filter(
+    (child): child is HTMLElement =>
+      (child as HTMLElement).dataset?.docxAdvanceParagraphId === paragraphId &&
+      (child as HTMLElement).dataset?.docxAdvanceStart === start
+  );
+}
+
 export function createCompositionPreview(pagesLayer: HTMLElement): CompositionPreview {
   const released = new Map<HTMLElement, SavedClip>();
+  const faces = new Map<HTMLElement, SavedFace>();
+  // Each spacer's offset as painted, read when the composition starts. Keyed by the line and
+  // the picture's model position, so a repaint before the first write keeps the origin.
+  const advanceOrigins = new Map<string, number>();
+  // Each moved picture paint, with the `translate` it had before.
+  const carried = new Map<HTMLElement, string>();
+
+  /** Give a zero-size line the face of its nearest run, so bare composed text shows. */
+  const showBareText = (line: HTMLElement, text: Node): void => {
+    if (faces.has(line) || parseFloat(line.style.fontSize || '1') !== 0) return;
+    const run = nearestRun(text);
+    if (!run) return;
+    const saved = {} as Record<(typeof FACE_PROPERTIES)[number], string>;
+    for (const property of FACE_PROPERTIES) {
+      saved[property] = line.style[property];
+      if (run.style[property]) line.style[property] = run.style[property];
+    }
+    faces.set(line, saved);
+  };
+
+  /** Move each picture on the line by as much as composed text moved its spacer. */
+  const carryPictures = (line: HTMLElement): void => {
+    for (const spacer of line.querySelectorAll<HTMLElement>(ADVANCE_SELECTOR)) {
+      if (spacer.parentElement !== line) continue;
+      const key = `${line.dataset.lineId}\n${spacer.dataset.drawingParagraphId}\n${spacer.dataset.drawingStart}`;
+      const origin = advanceOrigins.get(key);
+      if (origin === undefined) {
+        advanceOrigins.set(key, spacer.offsetLeft);
+        continue;
+      }
+      const shift = spacer.offsetLeft - origin;
+      for (const paint of paintsOfAdvance(line, spacer)) {
+        if (!carried.has(paint)) carried.set(paint, paint.style.translate);
+        paint.style.translate = shift === 0 ? carried.get(paint)! : `${shift}px 0`;
+      }
+    }
+  };
 
   return {
     track(): void {
       const selection = pagesLayer.ownerDocument.getSelection();
-      const anchor = elementOf(selection?.focusNode ?? null);
+      const focus = selection?.focusNode ?? null;
+      const anchor = elementOf(focus);
       if (!anchor || !pagesLayer.contains(anchor)) return;
+      const bareLine = bareTextLine(focus);
+      if (bareLine && focus) showBareText(bareLine, focus);
+      const line = anchor.closest<HTMLElement>('[data-line-id]');
+      if (line) carryPictures(line);
       // From the text up to its run, and no further: the line, the paragraph and the page
       // clip on purpose (a table cell keeps its content inside its borders).
       for (
@@ -115,6 +225,13 @@ export function createCompositionPreview(pagesLayer: HTMLElement): CompositionPr
     restore(): void {
       for (const [element, saved] of released) put(element, saved);
       released.clear();
+      for (const [line, saved] of faces) {
+        for (const property of FACE_PROPERTIES) line.style[property] = saved[property];
+      }
+      faces.clear();
+      for (const [paint, translate] of carried) paint.style.translate = translate;
+      carried.clear();
+      advanceOrigins.clear();
     },
   };
 }

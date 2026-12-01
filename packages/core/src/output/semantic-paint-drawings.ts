@@ -54,6 +54,7 @@ import { paintTextArt } from './semantic-paint-text-art.ts';
 import { paintTextboxStory } from './semantic-paint-textbox.ts';
 import type { AutomaticTextCss } from './semantic-paint-automatic-text.ts';
 import { applyAccessibility, positionedBox } from './semantic-paint-drawing-box.ts';
+import { markDrawingInert, withAdvance } from './semantic-paint-drawing-inert.ts';
 import {
   REVIEW_AUTHOR_SLOTS,
   revisionPresentationOf,
@@ -747,6 +748,7 @@ export function paintDrawingRecord(
 ): HTMLElement | null {
   const element = paintDrawingRecordElement(document, drawing, ctx, urlRegistry, origin);
   if (element) {
+    markDrawingInert(element);
     customDrawingPreview(
       element,
       drawing,
@@ -869,9 +871,8 @@ export function paintInlineDrawingsOnLine(
   const painted: HTMLElement[] = [];
   for (const drawing of line.drawings ?? []) {
     const element = paintDrawingRecord(document, drawing, ctx, urlRegistry, lineOrigin);
-    if (element) painted.push(element);
     const text = paintGroupTextboxStories(document, drawing, ctx, lineOrigin);
-    if (text) painted.push(text);
+    for (const box of [element, text]) if (box) painted.push(withAdvance(box, drawing, ctx));
   }
   return Object.freeze(painted);
 }
