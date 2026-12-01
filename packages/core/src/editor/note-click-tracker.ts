@@ -6,7 +6,8 @@
 // has no double click to wait for, and a click with no press behind it (`detail` 0) comes from
 // assistive technology, so both navigate at once.
 
-import type { ViewScope } from '../contracts/editor-scope.ts';
+import type { DocumentEditingMode } from '../contracts/editor-review.ts';
+import type { EditorScope, ViewScope } from '../contracts/editor-scope.ts';
 import { isContextClick } from './pointer-context-click.ts';
 import {
   noteNavigationAt,
@@ -44,7 +45,7 @@ export interface NoteClickTracker {
  */
 export interface NoteClickTrackerOptions {
   /** The editing mode now, as the snapshot's `editingMode` names it. */
-  readonly editingMode: () => string | undefined;
+  readonly editingMode: () => DocumentEditingMode | undefined;
   /** The scope editing is in now. */
   readonly activeScope: () => ViewScope;
 }
@@ -100,8 +101,8 @@ export function createNoteClickTracker(options: NoteClickTrackerOptions): NoteCl
  * @internal
  */
 export function noteOpenHintShown(
-  editingMode: string | undefined,
-  activeScope: { readonly kind: string; readonly id?: string } | null,
+  editingMode: DocumentEditingMode | undefined,
+  activeScope: EditorScope | null,
   scopeId: string
 ): boolean {
   if (editingMode === 'viewing') return false;

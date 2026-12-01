@@ -114,6 +114,8 @@ export interface PointerHost {
   activeHeaderFooter?(): ActiveHeaderFooterPointerState | null;
   /** When a footnote/endnote scope is open, the note the pointer should resolve against. */
   activeNote?(): { readonly scopeId: string; readonly pageIndex: number | null } | null;
+  /** Viewing mode: a double press on a note number selects text and opens no note. */
+  viewing?(): boolean;
   /** Double-click enter on painted furniture. */
   enterHeaderFooter?(info: EnterHeaderFooterPointerRequest): void;
   /**
@@ -719,6 +721,7 @@ export function createPointerController(
       clicks,
       shiftKey: event.shiftKey,
       activeNote: activeNote?.scopeId ?? null,
+      viewing: host.viewing?.() ?? false,
     });
     if (noteNavigation) {
       event.preventDefault();

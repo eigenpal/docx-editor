@@ -67,6 +67,8 @@ export interface NotePress {
   readonly shiftKey: boolean;
   /** The scope id of the open note (`footnote:1`), or null when no note is open. */
   readonly activeNote: string | null;
+  /** Viewing mode opens no note, so its presses all take the ordinary selection lane. */
+  readonly viewing: boolean;
 }
 
 /** The note press tracker of one pointer controller. */
@@ -96,7 +98,14 @@ export function createNotePressTracker(): NotePressTracker {
   let last: string | null = null;
   let navigated = false;
   return {
-    press({ target, clicks, shiftKey, activeNote }) {
+    press({ target, clicks, shiftKey, activeNote, viewing }) {
+      // Viewing mode opens no note: a double or triple press on a number selects text there,
+      // as it does everywhere else on the pages.
+      if (viewing) {
+        last = null;
+        navigated = false;
+        return null;
+      }
       // The click counter starts a new run at 1 when a press is late or far from the last one.
       if (navigated && clicks() >= 2) return { kind: 'swallow' };
       navigated = false;

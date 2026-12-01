@@ -324,6 +324,20 @@ describe('scoped note editing', () => {
     }
   });
 
+  test('viewing mode: a double press on a note reference selects the word', () => {
+    const { container, surface } = mount(noteDoc());
+    mockPagesRect(container);
+    surface.setEditingMode('view');
+    press(noteRef(container));
+    press(noteRef(container));
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    // The ordinary lane selects the word that holds the reference, as on any other text.
+    const { anchor, head } = surface.state().selection;
+    expect(anchor.paragraphId).toBe(head.paragraphId);
+    expect(head.offset - anchor.offset).toBeGreaterThan(0);
+    surface.destroy();
+  });
+
   test('a press on one reference, then on the next one, opens neither note', () => {
     const { container, surface } = mount(noteDoc('Note text', 2));
     mockPagesRect(container);

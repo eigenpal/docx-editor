@@ -3423,7 +3423,7 @@ export interface NoteClickTracker {
 // @internal
 export interface NoteClickTrackerOptions {
     readonly activeScope: () => ViewScope;
-    readonly editingMode: () => string | undefined;
+    readonly editingMode: () => DocumentEditingMode | undefined;
 }
 
 // @internal
@@ -3438,10 +3438,7 @@ export type NoteNavigation = {
 };
 
 // @internal
-export function noteOpenHintShown(editingMode: string | undefined, activeScope: {
-    readonly id?: string;
-    readonly kind: string;
-} | null, scopeId: string): boolean;
+export function noteOpenHintShown(editingMode: DocumentEditingMode | undefined, activeScope: EditorScope | null, scopeId: string): boolean;
 
 // @public
 export function objectSlotOptions<K extends keyof ObjectSlotValueMap>(id: K): readonly ObjectSlotValueMap[K][];

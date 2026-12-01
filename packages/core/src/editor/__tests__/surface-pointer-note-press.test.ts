@@ -20,12 +20,14 @@ const at = (
   target: Element,
   clicks: number,
   shiftKey = false,
-  activeNote: string | null = null
+  activeNote: string | null = null,
+  viewing = false
 ) => ({
   target,
   clicks: () => clicks,
   shiftKey,
   activeNote,
+  viewing,
 });
 
 test('a double press on one reference opens its note, and the rest of the run is swallowed', () => {
@@ -101,4 +103,16 @@ test('a press on the reference of the open note is swallowed; other references a
     kind: 'enter',
     scopeId: 'footnote:2',
   });
+});
+
+test('viewing mode never navigates or swallows, and forgets the presses it saw', () => {
+  const tracker = createNotePressTracker();
+  const ref = number('data-docx-note-ref');
+  const mark = number('data-docx-note-mark-back');
+  for (const clicks of [1, 2, 3])
+    expect(tracker.press(at(ref, clicks, false, null, true))).toBeNull();
+  expect(tracker.press(at(mark, 2, false, 'footnote:1', true))).toBeNull();
+  expect(tracker.press(at(ref, 1, false, 'footnote:1', true))).toBeNull();
+  // Back in editing mode, a press seen in viewing mode is not the first of a pair.
+  expect(tracker.press(at(ref, 2))).toBeNull();
 });

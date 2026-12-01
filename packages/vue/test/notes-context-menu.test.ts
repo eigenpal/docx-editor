@@ -219,6 +219,24 @@ test('a fast double click navigates once: the engine takes it, and dblclick does
   expect(chromeCalls).toEqual([]);
 });
 
+test('a slower double click, past the engine window, opens the note and returns', async () => {
+  const { container, editor } = await mount();
+  await mouseDoubleClick(() => reference(container), 800);
+  expect(editor().getActiveScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+  await mouseDoubleClick(() => noteMark(container), 800);
+  expect(editor().getActiveScope()).toEqual({ kind: 'body' });
+});
+
+test('a click without a press, from assistive technology, opens the note at once', async () => {
+  const { container, editor } = await mount();
+  // Assistive technology sends a click with `detail` 0.
+  reference(container).dispatchEvent(
+    new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 })
+  );
+  await flush();
+  expect(editor().getActiveScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+});
+
 test('the preview hint shows only where a double click opens the note', async () => {
   const { container, editor } = await mount();
   const hover = async () => {
