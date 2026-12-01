@@ -2373,6 +2373,15 @@ export function drawingFramePressTarget(editor: Editor, event: PointerEvent): Dr
 export type DrawingGraphicKind = 'picture' | 'chart' | 'diagram' | 'shape' | 'group' | 'textbox' | 'canvas' | 'graphic';
 
 // @public
+export interface DrawingOverlayKeys {
+    readonly altKey: boolean;
+    readonly ctrlKey: boolean;
+    readonly key: string;
+    readonly metaKey: boolean;
+    readonly shiftKey: boolean;
+}
+
+// @public
 export interface DrawingPositionInput {
     // (undocumented)
     readonly horizontalEmu?: number;
@@ -3273,6 +3282,9 @@ export function keepScrollAtInlineEnd(scroller: HTMLElement): () => void;
 export function layoutPointsToCssPixels(points: number, paintScale: number): number;
 
 // @public
+export function leaveDrawingByOverlayKey(editor: Editor, event: DrawingOverlayKeys): boolean;
+
+// @public
 export function leaveGroupMember(editor: Editor): boolean;
 
 // @public
@@ -3704,6 +3716,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
             readonly total: number;
         };
     };
+    leaveSelectedDrawing(command?: NavigationCommand, extend?: boolean): boolean;
     moveTo(container: HTMLElement, options?: {
         readonly focus?: boolean;
     }): void;

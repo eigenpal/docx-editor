@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "With an inline picture selected, the picture selection frame swallowed arrow keys and typed characters.",
+  "after": "Caret keys on a selected inline picture put the local caret beside it, and a typed character types before it through the ordinary typing lane.",
+  "reason": "The keys change only the local selection and the local drawing selection intent, which never enter shared state. Typed text goes through the existing surface typing lane, which the canonical primitive journal already replicates. Operation encoding, stored fields, identities, and repair rules do not change.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-inline-picture-caret-keys.test.ts",
+    "packages/react/test/image-overlay-caret-keys.test.tsx"
+  ],
+  "changeset": "inline-picture-arrow-keys",
+  "migration": null
+}

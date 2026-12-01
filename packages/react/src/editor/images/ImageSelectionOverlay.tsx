@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom';
 import {
   beginInlineImageDrag,
   leaveGroupMember,
+  leaveDrawingByOverlayKey,
   drawingFramePressTarget,
   type DrawingFramePress,
   passDrawingFramePress,
@@ -410,6 +411,12 @@ export function ImageSelectionOverlay({
         event.stopPropagation();
         // The frame goes with the drawing: the caret it leaves keeps the keyboard, for undo.
         if (editor.exec({ type: 'deleteImage' }).ok) editor.focus();
+        return;
+      }
+      // An arrow key on an inline picture, or a typed character, belongs to the text.
+      if (leaveDrawingByOverlayKey(editor, event)) {
+        event.preventDefault();
+        event.stopPropagation();
         return;
       }
       if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;

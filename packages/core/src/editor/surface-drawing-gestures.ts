@@ -13,6 +13,9 @@ import { isElementNode, isInputEvent, isKeyboardEvent, isPointerEvent } from './
 import { chordLetter, isPlainPasteChord } from './chord-letter.ts';
 import { MULTI_CLICK_MS, MULTI_CLICK_SLOP_PX } from './surface-multi-click.ts';
 import { pressSelectsGroupMember, selectedGroupMember } from './group-member-selection.ts';
+import { leaveSelectedDrawing } from './surface-drawing-leave.ts';
+import { caretKeyCommand } from './caret-key-command.ts';
+import type { NavigationCommand } from '@docx-editor.dev/core/layout';
 
 /**
  * The clipboard chords: Ctrl or Command with C, X or V, the plain-text paste chords (see
@@ -102,6 +105,8 @@ export function createDrawingGestures(deps: {
     lastPress = double ? null : { time, x, y };
     return { clientX: x, clientY: y, double };
   };
+  const leaveDrawing = (command?: NavigationCommand, extend?: boolean): boolean =>
+    leaveSelectedDrawing(deps.surface, deps.setIntent, command, extend);
   /** Select a drawing as an object, as a press on its border does. */
   const selectObject = (drawingNodeId: string, paragraphId: string): boolean => {
     if (!deps.surface.selectDrawing(drawingNodeId, paragraphId)) return false;
@@ -322,8 +327,21 @@ export function createDrawingGestures(deps: {
           return;
         }
       }
+      // A caret key on a selected inline drawing leaves it for the caret beside it.
+      const caretKey = isKeyboardEvent(event) ? caretKeyCommand(event) : null;
+      if (
+        caretKey &&
+        isKeyboardEvent(event) &&
+        deps.intent().kind === 'pointer' &&
+        leaveDrawing(caretKey, event.shiftKey)
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
       deps.setIntent({ kind: 'none' });
     },
+    leaveDrawing,
   };
 }
 

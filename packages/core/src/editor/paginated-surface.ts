@@ -5059,6 +5059,7 @@ export function mountPaginatedSurface(
     publishedLayout: () => currentLayout,
 
     drawingSelectionIntent: () => drawingIntent,
+    leaveSelectedDrawing: (command, extend) => leaveDrawing(command, extend),
 
     overlayCoordinates: () =>
       Object.freeze({
@@ -6049,7 +6050,7 @@ export function mountPaginatedSurface(
       flushLayout,
     }),
   });
-  const { onDrawingPointerGesture, onDrawingKeyGesture } = createDrawingGestures({
+  const { onDrawingPointerGesture, onDrawingKeyGesture, leaveDrawing } = createDrawingGestures({
     surface,
     textbox: () => textboxEditing,
     intent: () => drawingIntent,

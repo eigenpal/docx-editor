@@ -176,6 +176,21 @@ if (editor.can({ type: 'setImageWrapType', target: 'square' }).ok) {
 
 `snapshot().image.shapeFormat` reads the selected shape's fill and outline, or `null` for a picture. Each shape command is one undo step. Each completed drag or resize gesture is one undo step. Alternative text reads `@descr`, then `@title`. A picture with neither is decorative.
 
+## Use the keyboard on a selected drawing
+
+The selection frame of a drawing takes the keyboard. An inline drawing (`wp:inline`) holds one position in its paragraph, so the caret keys leave it:
+
+- **Left Arrow** puts the caret before an inline drawing, and **Right Arrow** puts it after. In a right-to-left paragraph, the keys follow the visual direction.
+- **Up Arrow** and **Down Arrow** move the caret from an inline drawing to the line above or below.
+- **Home**, **End**, and the word and line chords move the caret from an inline drawing as they do in text.
+- **Shift** with a caret key starts a text selection that includes the inline drawing.
+- On a floating drawing (`wp:anchor`), the arrow keys move the drawing by 1 point, or by 10 points with **Shift**.
+- **Alt** with an arrow key resizes the drawing.
+- **Delete** and **Backspace** delete the drawing.
+- A typed character on an inline drawing goes into the text before it, and the drawing stays. A read-only document ignores it.
+
+Focused chrome of your own can call `leaveDrawingByOverlayKey(editor, event)` from `@docx-editor.dev/core/editor` to give these keys to the text. It returns `true` when it handled the key; cancel the event then.
+
 ## Format a shape
 
 The **Format shape** pane sets the fill and outline of the selected shape, text box, line, or group. Open it with **Format shape** on the toolbar or in the context menu. A double-click on a text box still edits its text.

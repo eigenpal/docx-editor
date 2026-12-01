@@ -1,0 +1,164 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+// Caret keys and typing on a selected inline picture, between collaborating editors. The keys
+// only move the local caret; the text typed beside the picture replicates, converges, undoes,
+// redoes, survives save and reopen, and converges when the other participant deletes the
+// picture or types in the same paragraph meanwhile.
+import { afterEach, expect, test } from 'bun:test';
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { unzipSync, zipSync } from 'fflate';
+import { createDocxEditor, leaveDrawingByOverlayKey } from '@docx-editor.dev/core/editor';
+import { paragraphLinesFor } from '../../../../core/src/layout/paragraph-lines.ts';
+import { collaborationModule } from '../collaboration-module.ts';
+import { createPeerHarness, zipDocument } from './document-peer-support.ts';
+import { packageFingerprint, saveReopenDigest } from './document-support.ts';
+
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+const harness = createPeerHarness('inline-picture-caret-keys-room', { offlineEditing: true });
+type Editor = ReturnType<typeof createDocxEditor>;
+const editors: Editor[] = [];
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.destroy();
+  harness.cleanup();
+});
+
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+const PIC = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+const PICTURE =
+  '<w:r><w:drawing xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">' +
+  '<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="914400" cy="914400"/>' +
+  '<wp:docPr id="1" name="Square" descr="Square"/><wp:cNvGraphicFramePr/>' +
+  `<a:graphic xmlns:a="${A}"><a:graphicData uri="${PIC}"><pic:pic xmlns:pic="${PIC}">` +
+  '<pic:nvPicPr><pic:cNvPr id="1" name=""/><pic:cNvPicPr/></pic:nvPicPr>' +
+  '<pic:blipFill><a:blip r:embed="rIdImage"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+  '<pic:spPr><a:xfrm><a:ext cx="914400" cy="914400"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr>' +
+  '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+const PNG_1X1 = Uint8Array.from(
+  atob(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+  ),
+  (c) => c.charCodeAt(0)
+);
+const RELS =
+  '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+  `<Relationship Id="rIdImage" Type="${R}/image" Target="media/image1.png"/></Relationships>`;
+
+function mounted(peer: Awaited<ReturnType<typeof harness.pair>>['alice'], author: string): Editor {
+  peer.detach();
+  const editor = createDocxEditor({
+    container: document.createElement('div'),
+    document: peer.room.document,
+    author,
+    imageDecodePort: {
+      decode: async () => ({ pixelWidth: 1, pixelHeight: 1, dpiX: 96, dpiY: 96 }),
+    },
+    modules: [collaborationModule({ session: peer.room.session })],
+  });
+  editors.push(editor);
+  return editor;
+}
+
+async function pair() {
+  const parts = unzipSync(
+    zipDocument(
+      `<w:p><w:r><w:t>Head</w:t></w:r>${PICTURE}<w:r><w:t>Tail</w:t></w:r></w:p>` +
+        '<w:p><w:r><w:t>Second</w:t></w:r></w:p>',
+      {
+        documentRels: RELS,
+        overrides: '<Default Extension="png" ContentType="image/png"/>',
+      }
+    )
+  );
+  const peers = await harness.pair(zipSync({ ...parts, 'word/media/image1.png': PNG_1X1 }));
+  const alice = mounted(peers.alice, 'Alice');
+  const bob = mounted(peers.bob, 'Bob');
+  function sync() {
+    peers.alice.room.session.flushPendingJournals();
+    peers.bob.room.session.flushPendingJournals();
+  }
+  function converged() {
+    sync();
+    alice.surface!.layout();
+    bob.surface!.layout();
+    const left = alice.surface!.session.currentPackage();
+    const right = bob.surface!.session.currentPackage();
+    expect(packageFingerprint(right)).toBe(packageFingerprint(left));
+    expect(saveReopenDigest(right)).toEqual(saveReopenDigest(left));
+  }
+  return { alice, bob, sync, converged, pause: peers.pause, resume: peers.resume };
+}
+
+/** Select the inline picture in the first paragraph, as a press on it does. */
+function selectPicture(editor: Editor): void {
+  const surface = editor.surface!;
+  const paragraphId = surface.session.paragraphIds()[0]!;
+  const picture = paragraphLinesFor(surface.layout(), paragraphId)
+    .flatMap(({ line }) => line.drawings ?? [])
+    .find((drawing) => drawing.paragraphId === paragraphId);
+  expect(picture).toBeDefined();
+  expect(surface.selectDrawing(picture!.drawingNodeId, paragraphId)).toBe(true);
+  expect(editor.getSelectedImage()).not.toBeNull();
+}
+
+function key(editor: Editor, name: string): boolean {
+  return leaveDrawingByOverlayKey(editor, {
+    key: name,
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+  });
+}
+
+function firstParagraph(editor: Editor): string {
+  return editor.query({ type: 'paragraphs' })[0]!.text;
+}
+
+test('text typed after a picture left by ArrowRight replicates, undoes, and redoes', async () => {
+  const { alice, bob, sync, converged, pause, resume } = await pair();
+  converged();
+  selectPicture(alice);
+  pause();
+  expect(key(alice, 'ArrowRight')).toBe(true);
+  expect(alice.getSelectedImage()).toBeNull();
+  expect(alice.exec({ type: 'insertText', text: 'xyz' }).ok).toBe(true);
+  // Bob types in the same paragraph meanwhile.
+  const id = bob.surface!.session.paragraphIds()[0]!;
+  bob.surface!.setSelection({
+    anchor: { paragraphId: id, offset: 0 },
+    head: { paragraphId: id, offset: 0 },
+  });
+  expect(bob.exec({ type: 'insertText', text: 'B' }).ok).toBe(true);
+  sync();
+  resume();
+  converged();
+  for (const editor of [alice, bob]) expect(firstParagraph(editor)).toBe('BHead￼xyzTail');
+
+  expect(alice.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+  converged();
+  expect(firstParagraph(bob)).toBe('BHead￼Tail');
+  expect(alice.exec({ type: 'redo' })).toMatchObject({ ok: true, changed: true });
+  converged();
+  expect(firstParagraph(bob)).toBe('BHead￼xyzTail');
+});
+
+test('a character typed on a picture the other participant deletes converges', async () => {
+  const { alice, bob, sync, converged, pause, resume } = await pair();
+  converged();
+  selectPicture(alice);
+  selectPicture(bob);
+  pause();
+  expect(key(alice, 'q')).toBe(true);
+  expect(bob.exec({ type: 'deleteImage' }).ok).toBe(true);
+  sync();
+  resume();
+  converged();
+  // The character went in before the picture, so it stays when the picture goes.
+  for (const editor of [alice, bob]) expect(firstParagraph(editor)).toBe('HeadqTail');
+  // With the picture gone, a caret key on Alice's side no longer has a picture to leave.
+  expect(key(alice, 'ArrowLeft')).toBe(false);
+});
