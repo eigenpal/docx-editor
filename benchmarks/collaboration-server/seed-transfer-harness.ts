@@ -106,8 +106,6 @@ export interface SeedServerOptions {
   readonly document: Uint8Array;
   /** Wait this long, in ms, inside `onLoadDocument`, so connections can race the load. */
   readonly loadDelayMs?: () => number;
-  /** Send the loaded state to nobody before the first connection joins. Default true. */
-  readonly flushAfterLoad?: boolean;
   /** Refuse a known room whose state is missing. Default true; false seeds it again. */
   readonly refuseLostRooms?: boolean;
   /** Compact a stored room when it loads, whatever the gain, while this returns true. */
@@ -213,7 +211,8 @@ export async function startSeedServer(options: SeedServerOptions): Promise<SeedS
       return document;
     },
     async afterLoadDocument({ document }) {
-      if (options.flushAfterLoad !== false) document.flush();
+      // Hocuspocus 4.9 and later also flush here; 4.6 to 4.8 need this call.
+      document.flush();
     },
     async beforeHandleMessage(payload) {
       checkCollaborationRoomGeneration(payload);
