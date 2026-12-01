@@ -40,7 +40,7 @@ import {
   type HeaderFooterLifecycleOp,
 } from '../package/hf-lifecycle.ts';
 import {
-  applyNoteLifecycleOp,
+  applyNoteLifecycleOpWith,
   cascadeDeletedNoteReferences,
   isNoteLifecycleOp,
   type NoteLifecycleOp,
@@ -751,7 +751,7 @@ export class TreePackageStore {
     if (locked) return { ok: false, reason: locked };
 
     if (isNoteLifecycleOp(op)) {
-      const result = applyNoteLifecycleOp(before, op, { createStylesPart });
+      const result = applyNoteLifecycleOpWith(before, op, { createStylesPart });
       if (!result.ok) {
         return {
           ok: false,

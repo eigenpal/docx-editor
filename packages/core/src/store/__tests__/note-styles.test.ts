@@ -17,6 +17,7 @@ import {
 import { buildStyleCascadeTable, cascadeRunProperties } from '../../layout/style-cascade.ts';
 import { resolveRunStyle } from '../../layout/run-style.ts';
 import { stylesPartOf } from '../package/ooxml-indexes.ts';
+import { applyNoteLifecycleOpWith } from '../package/note-lifecycle.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -72,7 +73,7 @@ function insert(
   createStylesPart = false
 ): OoxmlPackage {
   const paragraph = firstParagraph(pkg.parts.get(pkg.mainDocumentPart)!.root)!;
-  const result = applyNoteLifecycleOp(
+  const result = applyNoteLifecycleOpWith(
     pkg,
     { op: 'insertNote', noteKind, paragraphId: paragraph.id, offset: 5 },
     { createStylesPart }
@@ -264,7 +265,7 @@ describe('converting notes defines the target kind styles', () => {
   test('a conversion in a document without a styles part creates one when allowed', () => {
     // A footnote that a session added without a styles part, converted by a solo edit.
     const pkg = insert(docx(null), 'footnote');
-    const converted = applyNoteLifecycleOp(
+    const converted = applyNoteLifecycleOpWith(
       pkg,
       { op: 'convertAllNotes', fromKind: 'footnote' },
       { createStylesPart: true }

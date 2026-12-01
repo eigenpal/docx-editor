@@ -218,6 +218,10 @@ export interface NoteLifecycleOptions {
    * budget is used. Truncation rejects the op with the original package unchanged.
    */
   readonly scanBudget?: NoteReferenceScanBudget;
+}
+
+/** The engine's options for one note lifecycle op: the public options and the store's own. */
+export interface NoteLifecycleApplyOptions extends NoteLifecycleOptions {
   /**
    * Whether an insert or a conversion may create the styles part (§11.3.12) when the document
    * has none, so the note styles it names exist. False by default. The store passes true only
@@ -238,6 +242,18 @@ export function applyNoteLifecycleOp(
   pkg: OoxmlPackage,
   op: NoteLifecycleOp,
   options?: NoteLifecycleOptions
+): NoteLifecycleResult {
+  return applyNoteLifecycleOpWith(pkg, op, options);
+}
+
+/**
+ * `applyNoteLifecycleOp` with the store's options. A caller outside the store never creates
+ * the styles part.
+ */
+export function applyNoteLifecycleOpWith(
+  pkg: OoxmlPackage,
+  op: NoteLifecycleOp,
+  options?: NoteLifecycleApplyOptions
 ): NoteLifecycleResult {
   if (!isNoteLifecycleOp(op)) return fail('invalidArgs', 'unknown-op');
   switch (op.op) {
@@ -261,7 +277,7 @@ export function applyNoteLifecycleOp(
 function applyInsertNote(
   pkg: OoxmlPackage,
   op: Extract<NoteLifecycleOp, { op: 'insertNote' }>,
-  options?: NoteLifecycleOptions
+  options?: NoteLifecycleApplyOptions
 ): NoteLifecycleResult {
   if (!isNoteKind(op.noteKind)) return fail('invalidArgs', 'noteKind');
   if (typeof op.paragraphId !== 'string' || op.paragraphId.length === 0) {
@@ -489,7 +505,7 @@ export function cascadeDeletedNoteReferences(
 function applyConvertNote(
   pkg: OoxmlPackage,
   op: Extract<NoteLifecycleOp, { op: 'convertNote' }>,
-  options?: NoteLifecycleOptions,
+  options?: NoteLifecycleApplyOptions,
   prescanned?: readonly NoteReferenceHit[]
 ): NoteLifecycleResult {
   if (!isNoteKind(op.fromKind)) return fail('invalidArgs', 'fromKind');
@@ -590,7 +606,7 @@ function referenceStillResolves(pkg: OoxmlPackage, hit: NoteReferenceHit): boole
 function applyConvertAllNotes(
   pkg: OoxmlPackage,
   op: Extract<NoteLifecycleOp, { op: 'convertAllNotes' }>,
-  options?: NoteLifecycleOptions
+  options?: NoteLifecycleApplyOptions
 ): NoteLifecycleResult {
   if (!isNoteKind(op.fromKind)) return fail('invalidArgs', 'fromKind');
   const sourcePart = resolveNotesPart(pkg, op.fromKind);
