@@ -55,12 +55,13 @@ function mouseDoubleClick(
   container: HTMLElement,
   targets: readonly [() => HTMLElement, () => HTMLElement],
   gapMs: number,
-  init: { shiftKey?: boolean } = {}
+  init: { shiftKey?: boolean; clientX?: number; clientY?: number } = {}
 ): MouseEvent {
   now += 10_000;
+  const { shiftKey, ...point } = init;
   for (const [index, target] of targets.entries()) {
     if (index > 0) now += gapMs;
-    press(target(), index > 0 ? init : {});
+    press(target(), index > 0 ? init : point);
     click(pagesOf(container), index + 1, index > 0 ? init : {});
   }
   const event = new MouseEvent('dblclick', {
@@ -71,6 +72,20 @@ function mouseDoubleClick(
   });
   pagesOf(container).dispatchEvent(event);
   return event;
+}
+
+/** The centre of the first span of the first note on page 1: its mark, in client points. */
+function markPoint(surface: PaginatedSurface): { clientX: number; clientY: number } {
+  const page = surface.layout().pages[0]!;
+  const note = page.footnotes!.notes[0]!;
+  const paragraph = note.fragments.find((block) => block.kind === 'paragraph');
+  if (paragraph?.kind !== 'paragraph') throw new Error('the note has no paragraph');
+  const line = paragraph.lines[0]!;
+  const span = line.spans[0]!;
+  return {
+    clientX: page.box.x + note.box.x + span.box.x + span.box.width / 2,
+    clientY: page.box.y + note.box.y + line.box.y + line.box.height / 2,
+  };
 }
 
 /** Open the note and move the caret off its start, where a second entry would put it back. */
@@ -239,8 +254,12 @@ describe('note reference clicks on the engine surface', () => {
         new PointerEvent('pointerdown', { ...pointer, pointerType: 'mouse', ...init })
       );
     };
+    // The primary button stays down through the moves.
     const move = (type: string, init: PointerEventInit): void => {
-      document.dispatchEvent(new PointerEvent(type, { ...pointer, pointerType: 'mouse', ...init }));
+      const buttons = type === 'pointermove' ? 1 : 0;
+      document.dispatchEvent(
+        new PointerEvent(type, { ...pointer, pointerType: 'mouse', buttons, ...init })
+      );
     };
     // A press, and a move inside the slop, keep the note and its caret.
     now += 10_000;
@@ -260,6 +279,22 @@ describe('note reference clicks on the engine surface', () => {
     expect(anchor.offset).toBeGreaterThan(0);
     move('pointerup', { clientX: 0, clientY: BODY_POINT.clientY });
     surface.destroy();
+  });
+
+  test('a double click on the mark of a closed note opens the note and stays there', () => {
+    for (const gapMs of [100, SLOW_GAP_MS]) {
+      const { container, surface } = mount(noteDoc());
+      mockPagesRect(container);
+      const point = markPoint(surface);
+      const mark = () => container.querySelector<HTMLElement>('[data-docx-note-mark-back]')!;
+      const event = mouseDoubleClick(container, [mark, mark], gapMs, point);
+      expect(event.defaultPrevented).toBe(false);
+      expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+      // With the note open, a double click on the mark returns to the body.
+      mouseDoubleClick(container, [mark, mark], gapMs, point);
+      expect(surface.activeScope()).toEqual({ kind: 'body' });
+      surface.destroy();
+    }
   });
 
   test('destroy removes the click listeners', () => {

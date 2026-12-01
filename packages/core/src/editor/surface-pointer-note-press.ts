@@ -8,6 +8,7 @@
 
 import type { ViewScope } from '../contracts/editor-scope.ts';
 import { isElementNode } from './host-realm.ts';
+import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import { MULTI_CLICK_SLOP_PX } from './surface-multi-click.ts';
 
 /**
@@ -100,9 +101,14 @@ export interface NotePressTracker {
  */
 export function createNotePressTracker(): NotePressTracker {
   let last: string | null = null;
+  // The open note at the last press, so a double press can tell whether its first press
+  // opened the note.
+  let lastActive: string | null = null;
   let navigated = false;
   return {
     press({ target, clicks, shiftKey, activeNote, viewing }) {
+      const activeBefore = lastActive;
+      lastActive = activeNote;
       // Viewing mode opens no note: a double or triple press on a number selects text there,
       // as it does everywhere else on the pages.
       if (viewing) {
@@ -115,14 +121,22 @@ export function createNotePressTracker(): NotePressTracker {
       navigated = false;
       const key = shiftKey ? null : noteNumberKey(target);
       // The reference of the open note: a press there neither leaves the note nor moves the
-      // caret, so one click and a double click on it both keep the note as it is.
+      // caret, so one click and a double click on it both keep the note as it is. The press
+      // still counts in its click run, so the press after it reads its place correctly.
       if (activeNote !== null && key === `ref:${activeNote}`) {
+        clicks();
         last = null;
         return { kind: 'swallow', drag: true };
       }
       navigated = key !== null && clicks() >= 2 && key === last;
       last = navigated ? null : key;
       if (!navigated) return null;
+      // The first press of the pair landed on the mark of a closed note and opened it. The
+      // second press stays there, so a double click on that mark does not open the note and
+      // then leave it at once.
+      if (activeNote !== null && key === `mark:${activeNote}` && activeBefore !== activeNote) {
+        return { kind: 'swallow' };
+      }
       const scope: ViewScope = activeNote ? { kind: 'note', id: activeNote } : { kind: 'body' };
       return noteNavigationAt(target, scope) ?? { kind: 'swallow' };
     },
@@ -135,16 +149,23 @@ export function createNotePressTracker(): NotePressTracker {
 
 /**
  * Wait for a held press to move past the click slop, the distance that still counts as a click
- * (`MULTI_CLICK_SLOP_PX`), and then hand the move to `onDrag`. A release or a cancel first ends
- * the wait, so a press without movement does nothing. Returns the function that ends the wait.
+ * (`MULTI_CLICK_SLOP_PX`), and then hand the move to `onDrag`. A release, a cancel, a move with
+ * no primary button down, or a blur of the window first ends the wait, so a press without
+ * movement does nothing. Returns the function that ends the wait.
  */
 export function armPressDrag(
   doc: Document,
   press: Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY'>,
-  onDrag: (move: PointerEvent) => void
+  onDrag: (move: PointerEvent) => void,
+  listeners?: Pick<SurfaceHostListeners, 'onWindow'>
 ): () => void {
   const onMove = (move: PointerEvent): void => {
     if (move.pointerId !== press.pointerId) return;
+    // No primary button is down: the release went to another window, or the browser lost it.
+    if ((move.buttons & 1) === 0) {
+      disarm();
+      return;
+    }
     const dx = Math.abs(move.clientX - press.clientX);
     const dy = Math.abs(move.clientY - press.clientY);
     if (dx <= MULTI_CLICK_SLOP_PX && dy <= MULTI_CLICK_SLOP_PX) return;
@@ -154,10 +175,13 @@ export function armPressDrag(
   const onEnd = (end: PointerEvent): void => {
     if (end.pointerId === press.pointerId) disarm();
   };
+  // A window that loses focus does not report the release, so the wait ends there too.
+  const unlistenBlur = listeners?.onWindow('blur', () => disarm()) ?? ((): void => {});
   function disarm(): void {
     doc.removeEventListener('pointermove', onMove);
     doc.removeEventListener('pointerup', onEnd);
     doc.removeEventListener('pointercancel', onEnd);
+    unlistenBlur();
   }
   doc.addEventListener('pointermove', onMove);
   doc.addEventListener('pointerup', onEnd);

@@ -16,6 +16,7 @@
 
 import type { ViewScope } from '../contracts/editor-scope.ts';
 import { isContextClick } from './pointer-context-click.ts';
+import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import {
   armPressDrag,
   createNotePressTracker,
@@ -57,6 +58,13 @@ export function createNoteClickTracker(options: NoteClickTrackerOptions): NoteCl
   let previousNumber: string | null = null;
   let lastNumber: string | null = null;
   let lastTarget: EventTarget | null = null;
+  // The open note at the first press of the pair: null for the body.
+  let previousNote: string | null = null;
+  let lastNote: string | null = null;
+  const openNote = (): string | null => {
+    const scope = options.activeScope();
+    return scope.kind === 'note' ? scope.id : null;
+  };
   const navigationAt = (target: EventTarget | null): NoteNavigation | null =>
     options.viewing() ? null : noteNavigationAt(target, options.activeScope());
   return {
@@ -67,6 +75,8 @@ export function createNoteClickTracker(options: NoteClickTrackerOptions): NoteCl
       previousNumber = primary ? lastNumber : null;
       lastNumber = primary ? noteNumberKey(event.target) : null;
       lastTarget = event.target;
+      previousNote = lastNote;
+      lastNote = openNote();
     },
     clickNavigation(event) {
       return event.detail === 0 || pointerType === 'touch' ? navigationAt(event.target) : null;
@@ -77,6 +87,9 @@ export function createNoteClickTracker(options: NoteClickTrackerOptions): NoteCl
       // A `dblclick` with no press behind it names its own target.
       if (pointerType === '') return navigationAt(event.target);
       if (lastNumber === null || lastNumber !== previousNumber) return null;
+      // The first press landed on the mark of a closed note and opened it: stay in the note.
+      const note = openNote();
+      if (note !== null && lastNumber === `mark:${note}` && previousNote !== note) return null;
       return navigationAt(lastTarget);
     },
   };
@@ -85,6 +98,8 @@ export function createNoteClickTracker(options: NoteClickTrackerOptions): NoteCl
 /** The pointer host members that the note clicks read and drive. */
 export interface NoteClickHost {
   focus(): void;
+  /** Window listeners that follow the pages to another window. */
+  readonly listeners?: Pick<SurfaceHostListeners, 'onWindow'>;
   viewing?(): boolean;
   activeNote?(): { readonly scopeId: string } | null;
   enterNote?(scopeId: string): void;
@@ -165,7 +180,8 @@ export function bindNoteClicks(pagesLayer: HTMLElement, host: NoteClickHost): No
         return true;
       }
       host.focus();
-      if (outcome.drag) disarmDrag = armPressDrag(pagesLayer.ownerDocument, event, startDrag);
+      if (outcome.drag)
+        disarmDrag = armPressDrag(pagesLayer.ownerDocument, event, startDrag, host.listeners);
       return true;
     },
     destroy() {

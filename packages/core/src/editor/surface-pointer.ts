@@ -170,8 +170,9 @@ export interface PointerHost {
 
 export interface PointerControllerOptions {
   /**
-   * `'engine'` resolves points from the layout records; `'native'` binds nothing and leaves
-   * the browser's own caret placement in charge.
+   * `'engine'` resolves points from the layout records; `'native'` leaves the browser's own
+   * caret placement in charge and binds only the click listeners that open a note from its
+   * number (a tap, a click from assistive technology, and `dblclick`).
    *
    * A switch on the primary input path, so a host that hits trouble in a browser this could
    * not be tested in has somewhere to go that is not "downgrade the package".

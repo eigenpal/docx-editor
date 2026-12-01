@@ -7,7 +7,9 @@
   "tests": [
     "packages/core/src/editor/__tests__/scoped-note-editing.test.ts",
     "packages/core/src/editor/__tests__/overlapping-furniture-dom-target.test.ts",
-    "packages/pro/src/collaboration/__tests__/document-note-renumbering.test.ts"
+    "packages/pro/src/collaboration/__tests__/document-note-renumbering.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-note-reference-double-click.test.ts",
+    "packages/core/src/editor/__tests__/surface-note-reference-clicks.test.ts"
   ],
   "changeset": "note-reference-double-click",
   "migration": null

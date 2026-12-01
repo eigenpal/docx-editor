@@ -3,8 +3,8 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
-import { expect, test } from 'bun:test';
-import { createNotePressTracker } from '../surface-pointer-note-press.ts';
+import { describe, expect, test } from 'bun:test';
+import { armPressDrag, createNotePressTracker } from '../surface-pointer-note-press.ts';
 
 function number(
   attribute: 'data-docx-note-ref' | 'data-docx-note-mark-back',
@@ -115,4 +115,80 @@ test('viewing mode never navigates or swallows, and forgets the presses it saw',
   expect(tracker.press(at(ref, 1, false, 'footnote:1', true))).toBeNull();
   // Back in editing mode, a press seen in viewing mode is not the first of a pair.
   expect(tracker.press(at(ref, 2))).toBeNull();
+});
+
+test('a double press on the mark of a closed note stays in the note that its first press opened', () => {
+  const tracker = createNotePressTracker();
+  const mark = number('data-docx-note-mark-back');
+  // The first press takes the ordinary lane, which opens the note under it.
+  expect(tracker.press(at(mark, 1))).toBeNull();
+  expect(tracker.press(at(mark, 2, false, 'footnote:1'))).toEqual({ kind: 'swallow' });
+  expect(tracker.press(at(mark, 3, false, 'footnote:1'))).toEqual({ kind: 'swallow' });
+  // With the note open at both presses, a double press returns to the body.
+  expect(tracker.press(at(mark, 1, false, 'footnote:1'))).toBeNull();
+  expect(tracker.press(at(mark, 2, false, 'footnote:1'))).toEqual({ kind: 'exit' });
+  // The mark of another note: its first press opens that note, so the pair stays there too.
+  const other = number('data-docx-note-mark-back', 'footnote:2');
+  expect(tracker.press(at(other, 1, false, 'footnote:1'))).toBeNull();
+  expect(tracker.press(at(other, 2, false, 'footnote:2'))).toEqual({ kind: 'swallow' });
+});
+
+test('a swallowed press on the open note reference still counts in its click run', () => {
+  const tracker = createNotePressTracker();
+  const own = number('data-docx-note-ref');
+  let counted = 0;
+  const outcome = tracker.press({
+    ...at(own, 1, false, 'footnote:1'),
+    clicks: () => {
+      counted += 1;
+      return 1;
+    },
+  });
+  expect(outcome).toEqual({ kind: 'swallow', drag: true });
+  expect(counted).toBe(1);
+});
+
+describe('armPressDrag', () => {
+  const pressAt = { pointerId: 1, clientX: 100, clientY: 100 };
+  const move = (init: PointerEventInit): PointerEvent =>
+    new PointerEvent('pointermove', { pointerId: 1, clientY: 100, ...init });
+
+  test('a move past the slop with the primary button down starts the drag once', () => {
+    const drags: PointerEvent[] = [];
+    armPressDrag(document, pressAt, (event) => drags.push(event));
+    document.dispatchEvent(move({ clientX: 103, buttons: 1 }));
+    expect(drags).toHaveLength(0);
+    document.dispatchEvent(move({ clientX: 140, buttons: 1 }));
+    document.dispatchEvent(move({ clientX: 160, buttons: 1 }));
+    expect(drags).toHaveLength(1);
+  });
+
+  test('a move with no button down ends the wait and starts no drag', () => {
+    const drags: PointerEvent[] = [];
+    armPressDrag(document, pressAt, (event) => drags.push(event));
+    document.dispatchEvent(move({ clientX: 140, buttons: 0 }));
+    document.dispatchEvent(move({ clientX: 160, buttons: 1 }));
+    expect(drags).toHaveLength(0);
+  });
+
+  test('a blur of the window ends the wait, and the blur listener is removed', () => {
+    const drags: PointerEvent[] = [];
+    const blurs: (() => void)[] = [];
+    let removed = 0;
+    const listeners = {
+      onWindow: (type: string, listener: () => void) => {
+        expect(type).toBe('blur');
+        blurs.push(listener);
+        return () => {
+          removed += 1;
+        };
+      },
+    } as unknown as Parameters<typeof armPressDrag>[3];
+    armPressDrag(document, pressAt, (event) => drags.push(event), listeners);
+    expect(blurs).toHaveLength(1);
+    blurs[0]!();
+    expect(removed).toBe(1);
+    document.dispatchEvent(move({ clientX: 160, buttons: 1 }));
+    expect(drags).toHaveLength(0);
+  });
 });
