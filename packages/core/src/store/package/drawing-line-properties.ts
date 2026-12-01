@@ -179,3 +179,31 @@ function isThemeLine(element: OoxmlElement | null | undefined): element is Ooxml
     element.localName === 'ln'
   );
 }
+
+/** `ST_LineWidth` (ECMA-376 Part 1, 20.1.10.35) is 0 to 20116800 EMU. */
+const MAX_LINE_WIDTH_EMU = 20_116_800;
+
+/**
+ * The authored width of an outline that paints nothing: `a:ln` (CT_LineProperties, ECMA-376
+ * Part 1, 20.1.2.2.24) with `a:noFill` (20.1.8.44) and a valid `@w`. The width still insets a
+ * text box's text by half, as a painted outline does, so the text sits and the box fits as
+ * with the outline painted. The standard defines no text inset for an outline at all; this
+ * layout rule keeps text at the same place whether or not the outline paints. Only a direct
+ * `@w` on a centered outline counts (see below). A width outside `ST_LineWidth` gives null, so
+ * no inset, where a painted outline clamps it. Null otherwise.
+ */
+export function unpaintedLineWidthEmu(ln: OoxmlElement | null): number | null {
+  if (!ln) return null;
+  const noFill = findDirectChild(ln.children, {
+    namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI,
+    localName: 'noFill',
+  });
+  if (!noFill) return null;
+  // Only a centered outline (`@algn` absent or `ctr`, ST_PenAlignment, 20.1.10.39) insets so.
+  // An inset outline (`in`) with no fill keeps a zero inset: its behavior is not modeled.
+  // A width from the style (`a:lnRef`) is not read either.
+  const align = schemaAttributeValue(ln.attributes, 'algn');
+  if (align !== undefined && align !== 'ctr') return null;
+  const width = parseEmu(schemaAttributeValue(ln.attributes, 'w'), false);
+  return width !== null && width > 0 && width <= MAX_LINE_WIDTH_EMU ? width : null;
+}

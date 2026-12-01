@@ -5312,6 +5312,7 @@ export interface TextboxStoryProjection {
     readonly strokeHex: string | null;
     readonly strokeInset?: true;
     readonly strokeWidthEmu: number;
+    readonly unpaintedStrokeWidthEmu?: number;
     readonly verticalAnchor: 'top' | 'center' | 'bottom';
 }
 

@@ -14,6 +14,7 @@ import type { InlineDrawingLayoutContext } from '../drawing-layout.ts';
 import { paragraphFragmentsOfBlocks } from '../semantic-record-queries.ts';
 import { fitGroupTextboxes } from '../group-textbox-fit.ts';
 import { ownParagraphFramedClearZones } from '../text-wrapping-break-clear.ts';
+import { textboxLayoutToken } from '../textbox-layout-token.ts';
 import { layoutHeaderFooterStory } from '../hf-layout.ts';
 import { displayedTextHeightEmu } from '../../editor/shape-drawings.ts';
 import type { TextboxStoryLayout } from '../textbox-story-layout.ts';
@@ -548,5 +549,53 @@ describe('a top-level text box that fits its text', () => {
     const { drawing, lineTop } = laidOut(shape(100, 1, NO_FIT));
     expect(drawing.height).toBe(100);
     expect(lineTop('Anchor')).toBeCloseTo(drawing.y + 100, 2);
+  });
+});
+
+describe('a text box outline with no fill', () => {
+  /** The outline width these tests use: 25400 EMU. */
+  const WIDE_EMU = 25_400;
+  const WIDE_PT = WIDE_EMU / PT;
+  /** A painted outline `widthEmu` wide. */
+  const solidOutline = (widthEmu: number) =>
+    `<a:ln w="${widthEmu}"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>`;
+  /** An outline with no fill; `attributes` replaces its width. */
+  const unfilledOutline = (attributes = `w="${WIDE_EMU}"`) =>
+    `<a:ln ${attributes}><a:noFill/></a:ln>`;
+  const fittedBox = (outline: string) => laidOut(shape(100, 1, FIT, outline)).drawing;
+
+  test('insets the text and fits the box by its width, as a painted outline does', () => {
+    const painted = fittedBox(solidOutline(WIDE_EMU));
+    const unpainted = fittedBox(unfilledOutline());
+    const none = fittedBox('');
+    expect(unpainted.height).toBeCloseTo(painted.height, 6);
+    expect(unpainted.height).toBeCloseTo(none.height + WIDE_PT, 6);
+    expect(unpainted.textboxStory!.contentOffset).toEqual(painted.textboxStory!.contentOffset);
+    expect(unpainted.textboxStory!.contentOffset.y).toBeCloseTo(INSET_PT + WIDE_PT / 2, 6);
+  });
+
+  test('fits a group member whose outline has no fill by the outline width', () => {
+    const member = textbox(0, 100, 1).replace(SOLID_OUTLINE, unfilledOutline());
+    const { drawing } = laidOut(group(block(0, 20) + member, 100));
+    const story = drawing.groupTextboxStories![0]!.story;
+    expect(drawing.height).toBeCloseTo(story.flowHeight + INSET_PT + INSET_PT + WIDE_PT, 2);
+  });
+
+  test('changes the layout token of the story, so a cached layout is not reused', () => {
+    const story = projectionOf(shape(100, 1, FIT, unfilledOutline())).textboxStory!;
+    const { unpaintedStrokeWidthEmu, ...withoutWidth } = story;
+    expect(unpaintedStrokeWidthEmu).toBe(WIDE_EMU);
+    expect(textboxLayoutToken(story)).not.toBe(textboxLayoutToken(withoutWidth));
+  });
+
+  test.each([
+    ['an inset outline', `w="${WIDE_EMU}" algn="in"`],
+    ['an outline with no width', ''],
+    ['a width out of range', 'w="99999999"'],
+  ])('keeps the unmodeled zero inset for %s', (_name, attributes) => {
+    const none = fittedBox('');
+    const drawing = fittedBox(unfilledOutline(attributes));
+    expect(drawing.height).toBeCloseTo(none.height, 6);
+    expect(drawing.textboxStory!.contentOffset).toEqual(none.textboxStory!.contentOffset);
   });
 });
