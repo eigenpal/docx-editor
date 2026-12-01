@@ -270,15 +270,16 @@
       "bottom": "नीचे",
       "left": "बाएं",
       "right": "दाएं",
-      "pageSizes": {
-        "letter": "Letter (8.5\" × 11\")",
-        "a4": "A4 (8.27\" × 11.69\")",
-        "legal": "Legal (8.5\" × 14\")",
-        "a3": "A3 (11.69\" × 16.54\")",
-        "a5": "A5 (5.83\" × 8.27\")",
-        "b5": "B5 (6.93\" × 9.84\")",
-        "executive": "Executive (7.25\" × 10.5\")"
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
       },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "इस पर लागू करें",
       "applyToDocument": "संपूर्ण दस्तावेज़",
       "applyToSection": "यह अनुभाग"
@@ -368,6 +369,7 @@
       "specialNone": "(कोई नहीं)",
       "title": "पैराग्राफ",
       "unitInches": "इंच",
+      "unitCentimeters": "सेमी",
       "unitPoints": "pt",
       "widowControl": "विडो/ऑर्फ़न नियंत्रण",
       "tabAdd": "सेट करें",
@@ -388,7 +390,9 @@
       "tabRemove": "साफ़ करें",
       "tabStops": "टैब स्टॉप",
       "tabPositionLabel": "{position} इंच",
+      "tabPositionLabelCm": "{position} सेमी",
       "tabRemoveAt": "{position} इंच पर टैब स्टॉप साफ़ करें",
+      "tabRemoveAtCm": "{position} सेमी पर टैब स्टॉप साफ़ करें",
       "refused": "ये मान यहाँ लागू नहीं हो सकते।",
       "tabMixed": "चयनित अनुच्छेदों के टैब स्टॉप अलग हैं।",
       "mixed": "मिश्रित",

@@ -364,15 +364,16 @@
       "applyTo": "تطبيق على",
       "applyToDocument": "المستند بأكمله",
       "applyToSection": "هذا المقطع",
-      "pageSizes": {
-        "letter": "Letter (8.5\" × 11\")",
-        "a4": "A4 (8.27\" × 11.69\")",
-        "legal": "Legal (8.5\" × 14\")",
-        "a3": "A3 (11.69\" × 16.54\")",
-        "a5": "A5 (5.83\" × 8.27\")",
-        "b5": "B5 (6.93\" × 9.84\")",
-        "executive": "Executive (7.25\" × 10.5\")"
-      }
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})"
     },
     "watermark": {
       "title": "علامة مائية",
@@ -461,6 +462,7 @@
       "widowControl": "التحكم في الأسطر الناقصة/الوحيدة",
       "pageBreakBefore": "فاصل صفحة قبل",
       "unitInches": "بوصة",
+      "unitCentimeters": "سم",
       "unitPoints": "نقطة",
       "ok": "موافق",
       "cancel": "إلغاء الأمر",
@@ -482,7 +484,9 @@
       "tabLeaderUnderscore": "مسطّر",
       "tabEmpty": "لم يتم تعيين علامات جدولة.",
       "tabPositionLabel": "{position} بوصة",
+      "tabPositionLabelCm": "{position} سم",
       "tabRemoveAt": "مسح علامة الجدولة عند {position} بوصة",
+      "tabRemoveAtCm": "مسح علامة الجدولة عند {position} سم",
       "refused": "لا يمكن تطبيق هذه القيم هنا.",
       "tabMixed": "تحتوي الفقرات المحددة على علامات جدولة مختلفة.",
       "mixed": "مختلط",

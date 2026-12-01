@@ -1,0 +1,213 @@
+// The display unit of chrome lengths, against the real engine: `measurementUnit` on Root, its
+// default from `locale`, and the fields that follow it. Lengths stay in twips; only the
+// fields convert.
+
+// MUST be first: happy-dom registration happens on import.
+import './dom-setup.ts';
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+import { afterEach, describe, expect, test } from 'bun:test';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { zipSync, strToU8 } from 'fflate';
+import type { DocxEditorInstance, MeasurementUnit } from '@docx-editor.dev/core/editor';
+import { DocxEditorRoot } from '../src/editor/DocxEditorRoot.tsx';
+import { DocxEditorViewport } from '../src/editor/DocxEditorViewport.tsx';
+import { DocxEditorContent } from '../src/editor/DocxEditorContent.tsx';
+import { DocxEditorParagraphDialog } from '../src/editor/DocxEditorParagraphDialog.tsx';
+import { DocxEditorPageSetupDialog } from '../src/editor/DocxEditorPageSetup.tsx';
+import { DocxEditorHorizontalRuler } from '../src/editor/DocxEditorRulers.tsx';
+import { useMeasurementUnit } from '../src/editor/measurement-unit-context.ts';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
+const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
+
+function docx(body: string): Uint8Array {
+  return zipSync({
+    '[Content_Types].xml': strToU8(
+      `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
+    ),
+    '_rels/.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
+    ),
+    'word/document.xml': strToU8(
+      `<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`
+    ),
+  });
+}
+
+const SOURCE = docx(
+  '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="1134"/></w:tabs></w:pPr><w:r><w:t>one</w:t></w:r></w:p>'
+);
+
+interface Settings {
+  measurementUnit?: MeasurementUnit;
+  locale?: string;
+}
+
+function UnitProbe() {
+  const { unit } = useMeasurementUnit();
+  return <span data-testid="unit">{unit}</span>;
+}
+
+/** Mount closed, then open: the dialog seeds from the selection when it opens. */
+function mount(settings: Settings, dialog: 'paragraph' | 'pageSetup' = 'paragraph') {
+  let instance: DocxEditorInstance | null = null;
+  const tree = (open: boolean, next: Settings) => (
+    <DocxEditorRoot
+      document={SOURCE}
+      {...next}
+      onReady={(editor) => {
+        instance = editor as DocxEditorInstance;
+      }}
+    >
+      <UnitProbe />
+      {dialog === 'paragraph' ? (
+        <DocxEditorParagraphDialog open={open} onClose={() => {}} />
+      ) : (
+        <DocxEditorPageSetupDialog open={open} onClose={() => {}} />
+      )}
+      <DocxEditorHorizontalRuler />
+      <DocxEditorViewport>
+        <DocxEditorContent />
+      </DocxEditorViewport>
+    </DocxEditorRoot>
+  );
+  let current = settings;
+  const view = render(tree(false, current));
+  return {
+    view,
+    editor: () => instance!,
+    open: async () => {
+      await act(async () => view.rerender(tree(true, current)));
+    },
+    update: async (next: Settings) => {
+      current = next;
+      await act(async () => view.rerender(tree(true, current)));
+    },
+  };
+}
+
+const field = (label: string) =>
+  document.querySelector(`[aria-label="${label}"]`) as HTMLInputElement | HTMLSelectElement;
+const unitOf = (label: string) =>
+  field(label).parentElement!.querySelector('.docx-dialog__unit')!.textContent;
+const okButton = () =>
+  [...document.querySelectorAll('button')].find((node) => node.textContent === 'OK')!;
+const probe = () => document.querySelector('[data-testid="unit"]')!.textContent;
+
+async function chooseFirstLine(): Promise<void> {
+  await act(async () => {
+    fireEvent.change(field('Special'), { target: { value: 'firstLine' } });
+  });
+}
+
+afterEach(cleanup);
+
+describe('the measurement unit', () => {
+  test('inches by default for en-US and for no locale', async () => {
+    for (const settings of [{}, { locale: 'en-US' }]) {
+      const { open } = mount(settings);
+      await open();
+      expect(probe()).toBe('inch');
+      await chooseFirstLine();
+      expect(field('By').value).toBe('0.5');
+      expect(unitOf('By')).toBe('in');
+      cleanup();
+    }
+  });
+
+  test('centimeters by default for a German locale', async () => {
+    const { open } = mount({ locale: 'de' });
+    await open();
+    expect(probe()).toBe('cm');
+    await chooseFirstLine();
+    expect(field('By').value).toBe('1.27');
+    expect(unitOf('By')).toBe('cm');
+  });
+
+  test('measurementUnit="cm" shows 1.27 cm for First line and stores 2 cm as 1134 twips', async () => {
+    const { open, editor } = mount({ measurementUnit: 'cm', locale: 'en-US' });
+    await open();
+    await chooseFirstLine();
+    expect(field('By').value).toBe('1.27');
+    expect(unitOf('Before text')).toBe('cm');
+    await act(async () => {
+      fireEvent.change(field('By'), { target: { value: '2' } });
+    });
+    await act(async () => {
+      okButton().click();
+    });
+    expect(editor().surface!.formatting().indent?.firstLine).toBe(1134);
+  });
+
+  test('a typed decimal comma is read as a length', async () => {
+    const { open, editor } = mount({ measurementUnit: 'cm' });
+    await open();
+    await act(async () => {
+      fireEvent.change(field('Before text'), { target: { value: '1,27' } });
+    });
+    expect(field('Before text').value).toBe('1.27');
+    await act(async () => {
+      okButton().click();
+    });
+    expect(editor().surface!.formatting().indent?.left).toBe(720);
+  });
+
+  test('tab stops list their positions in the unit', async () => {
+    const { open } = mount({ measurementUnit: 'cm' });
+    await open();
+    expect(document.body.textContent).toContain('2 cm');
+    expect(field('Clear the tab stop at 2 centimeters')).not.toBeNull();
+    expect(unitOf('Position')).toBe('cm');
+  });
+
+  test('changing the unit while the dialog is open converts the fields, not the values', async () => {
+    const { open, update } = mount({ measurementUnit: 'inch' });
+    await open();
+    await chooseFirstLine();
+    expect(field('By').value).toBe('0.5');
+    await update({ measurementUnit: 'cm' });
+    expect(field('By').value).toBe('1.27');
+    await update({ locale: 'en-US' });
+    expect(field('By').value).toBe('0.5');
+  });
+
+  test('the ruler follows the Root unit when it has no unit of its own', async () => {
+    const { view } = mount({ measurementUnit: 'cm' });
+    const handle = view.container.querySelector('.docx-ruler-indent') as HTMLElement;
+    expect(handle.getAttribute('aria-valuetext')).toContain('cm');
+    const inches = mount({ locale: 'en-US' });
+    const inchHandle = inches.view.container.querySelector('.docx-ruler-indent') as HTMLElement;
+    expect(inchHandle.getAttribute('aria-valuetext')).toContain('"');
+  });
+
+  test('Page Setup shows margins and page sizes in centimeters', async () => {
+    const { open, editor } = mount({ measurementUnit: 'cm' }, 'pageSetup');
+    await open();
+    expect(field('Top').value).toBe('2.54');
+    expect(unitOf('Top')).toBe('cm');
+    const size = field('Size') as HTMLSelectElement;
+    expect(size.options[0]!.textContent).toBe('Letter (21.59 × 27.94 cm)');
+    expect(size.options[1]!.textContent).toBe('A4 (21 × 29.7 cm)');
+    await act(async () => {
+      fireEvent.change(field('Top'), { target: { value: '2' } });
+    });
+    await act(async () => {
+      (document.querySelector('[data-docx-part="apply"]') as HTMLButtonElement).click();
+    });
+    expect(editor().getPageSetup()!.marginsTwips.top).toBe(1134);
+  });
+
+  test('Page Setup keeps inches for en-US', async () => {
+    const { open } = mount({ locale: 'en-US' }, 'pageSetup');
+    await open();
+    expect(field('Top').value).toBe('1');
+    expect((field('Size') as HTMLSelectElement).options[0]!.textContent).toBe(
+      'Letter (8.5 × 11 in)'
+    );
+  });
+});

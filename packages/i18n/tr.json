@@ -270,15 +270,16 @@
       "bottom": "Alt",
       "left": "Sol",
       "right": "Sağ",
-      "pageSizes": {
-        "letter": "Letter (8.5\" × 11\")",
-        "a4": "A4 (8.27\" × 11.69\")",
-        "legal": "Legal (8.5\" × 14\")",
-        "a3": "A3 (11.69\" × 16.54\")",
-        "a5": "A5 (5.83\" × 8.27\")",
-        "b5": "B5 (6.93\" × 9.84\")",
-        "executive": "Executive (7.25\" × 10.5\")"
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
       },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "Uygulama yeri",
       "applyToDocument": "Tüm belge",
       "applyToSection": "Bu bölüm"
@@ -368,6 +369,7 @@
       "specialNone": "(yok)",
       "title": "Paragraf",
       "unitInches": "inç",
+      "unitCentimeters": "cm",
       "unitPoints": "nk",
       "widowControl": "Tek kalan satırları önle",
       "tabAdd": "Ayarla",
@@ -388,7 +390,9 @@
       "tabRemove": "Temizle",
       "tabStops": "Sekme durakları",
       "tabPositionLabel": "{position} inç",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "{position} inç konumundaki sekme durağını temizle",
+      "tabRemoveAtCm": "{position} cm konumundaki sekme durağını temizle",
       "refused": "Bu değerler burada uygulanamaz.",
       "tabMixed": "Seçili paragrafların sekme durakları farklı.",
       "mixed": "Karışık",

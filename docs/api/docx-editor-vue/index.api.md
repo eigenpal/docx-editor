@@ -78,6 +78,7 @@ import { DocumentSearchNavigateOptions } from '@docx-editor.dev/core/editor';
 import { DocumentSearchOptions } from '@docx-editor.dev/core/editor';
 import { DocumentSource } from '@docx-editor.dev/core/contracts/editor';
 import * as _docx_editor_dev_core from '@docx-editor.dev/core';
+import * as _docx_editor_dev_core_editor from '@docx-editor.dev/core/editor';
 import * as _docx_editor_dev_core_layout from '@docx-editor.dev/core/layout';
 import * as _docx_editor_dev_i18n from '@docx-editor.dev/i18n';
 import { DocxDocument } from '@docx-editor.dev/core/contracts/types';
@@ -140,6 +141,7 @@ import { MarkedFontResolver } from '@docx-editor.dev/core/editor';
 import { MAX_RESOLVER_FAMILIES } from '@docx-editor.dev/core/editor';
 import { MaybeRef } from 'vue';
 import { MaybeRefOrGetter as MaybeRefOrGetter_2 } from 'vue';
+import { MeasurementUnit } from '@docx-editor.dev/core/editor';
 import { NavigateHighlightCommand } from '@docx-editor.dev/core/contracts/editor';
 import { NavigateToChangeOptions } from '@docx-editor.dev/core/editor';
 import { NavigationCommand } from '@docx-editor.dev/core/editor';
@@ -5636,6 +5638,7 @@ export interface DocxEditorProps {
     imageDecodePort?: ImageDecodePort;
     locale?: string;
     lockedControlNavigation?: LockedControlNavigation;
+    measurementUnit?: MeasurementUnit;
     // (undocumented)
     menu?: boolean | DocxEditorMenuProps;
     mode?: EditorMode;
@@ -5845,6 +5848,10 @@ export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<LockedControlNavigation>;
     };
+    measurementUnit: {
+        default: undefined;
+        type: PropType<MeasurementUnit>;
+    };
     mode: {
         default: undefined;
         type: PropType<'edit' | 'view' | 'suggesting'>;
@@ -5925,6 +5932,10 @@ export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<LockedControlNavigation>;
     };
+    measurementUnit: {
+        default: undefined;
+        type: PropType<MeasurementUnit>;
+    };
     mode: {
         default: undefined;
         type: PropType<'edit' | 'view' | 'suggesting'>;
@@ -5969,6 +5980,7 @@ export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
     imageDecodePort: ImageDecodePort;
     locale: string;
     lockedControlNavigation: LockedControlNavigation;
+    measurementUnit: _docx_editor_dev_core_editor.RulerUnit;
     mode: "edit" | "suggesting" | "view";
     modules: readonly EditorModule[];
     tableInteractionLabel: ((key: _docx_editor_dev_core.TableInteractionLabelKey) => string) | undefined;
@@ -6006,6 +6018,7 @@ export interface DocxEditorRootProps {
     imageDecodePort?: ImageDecodePort;
     locale?: string;
     lockedControlNavigation?: LockedControlNavigation;
+    measurementUnit?: MeasurementUnit;
     mode?: 'edit' | 'view' | 'suggesting';
     modules?: readonly EditorModule[];
     // (undocumented)
@@ -6034,7 +6047,6 @@ export interface DocxEditorRulerProps {
     className?: string;
     // (undocumented)
     style?: CSSProperties;
-    // (undocumented)
     unit?: 'inch' | 'cm';
 }
 
@@ -7647,6 +7659,8 @@ export { MAX_RESOLVER_FAMILIES }
 
 // @public
 export type MaybeRefOrGetter<T> = T | Ref<T> | (() => T);
+
+export { MeasurementUnit }
 
 // @public
 export interface MenuActionProps {
@@ -9734,6 +9748,14 @@ export interface UseHyperlinkPopupResult {
     readonly state: ComputedRef<HyperlinkPopupState>;
     // (undocumented)
     unlink: () => boolean;
+}
+
+// @public
+export function useMeasurementUnit(): UseMeasurementUnitReturn;
+
+// @public
+export interface UseMeasurementUnitReturn {
+    readonly unit: ComputedRef<MeasurementUnit>;
 }
 
 // @public (undocumented)

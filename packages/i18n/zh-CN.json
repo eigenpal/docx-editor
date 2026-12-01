@@ -270,15 +270,16 @@
       "bottom": "下",
       "left": "左",
       "right": "右",
-      "pageSizes": {
-        "letter": "信纸 (8.5\" × 11\")",
-        "a4": "A4 (8.27\" × 11.69\")",
-        "legal": "法律专用纸 (8.5\" × 14\")",
-        "a3": "A3 (11.69\" × 16.54\")",
-        "a5": "A5 (5.83\" × 8.27\")",
-        "b5": "B5 (6.93\" × 9.84\")",
-        "executive": "Executive (7.25\" × 10.5\")"
+      "pageSizeNames": {
+        "letter": "信纸",
+        "a4": "A4",
+        "legal": "法律专用纸",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
       },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "应用于",
       "applyToDocument": "整篇文档",
       "applyToSection": "本节"
@@ -368,6 +369,7 @@
       "specialNone": "（无）",
       "title": "段落",
       "unitInches": "英寸",
+      "unitCentimeters": "厘米",
       "unitPoints": "磅",
       "widowControl": "孤行控制",
       "tabAdd": "设置",
@@ -388,7 +390,9 @@
       "tabRemove": "清除",
       "tabStops": "制表位",
       "tabPositionLabel": "{position} 英寸",
+      "tabPositionLabelCm": "{position} 厘米",
       "tabRemoveAt": "清除位于 {position} 英寸处的制表位",
+      "tabRemoveAtCm": "清除位于 {position} 厘米处的制表位",
       "refused": "无法在此处应用这些值。",
       "tabMixed": "所选段落的制表位不同。",
       "mixed": "混合",

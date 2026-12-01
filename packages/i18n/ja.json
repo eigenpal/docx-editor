@@ -364,15 +364,16 @@
       "applyTo": "設定対象",
       "applyToDocument": "文書全体",
       "applyToSection": "このセクション",
-      "pageSizes": {
-        "letter": "Letter (8.5\" × 11\")",
-        "a4": "A4 (8.27\" × 11.69\")",
-        "legal": "Legal (8.5\" × 14\")",
-        "a3": "A3 (11.69\" × 16.54\")",
-        "a5": "A5 (5.83\" × 8.27\")",
-        "b5": "B5 (6.93\" × 9.84\")",
-        "executive": "Executive (7.25\" × 10.5\")"
-      }
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})"
     },
     "watermark": {
       "title": "透かし",
@@ -461,6 +462,7 @@
       "widowControl": "改ページ時 1 行残して段落を区切らない",
       "pageBreakBefore": "段落前で改ページする",
       "unitInches": "in",
+      "unitCentimeters": "cm",
       "unitPoints": "pt",
       "ok": "OK",
       "cancel": "キャンセル",
@@ -482,7 +484,9 @@
       "tabLeaderUnderscore": "下線",
       "tabEmpty": "タブ位置が設定されていません。",
       "tabPositionLabel": "{position} in",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "{position} インチのタブ位置をクリア",
+      "tabRemoveAtCm": "{position} センチメートルのタブ位置をクリア",
       "refused": "この位置には指定した値を適用できません。",
       "tabMixed": "選択した段落のタブ位置は統一されていません。",
       "mixed": "複数の値",

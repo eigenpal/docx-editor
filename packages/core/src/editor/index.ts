@@ -131,6 +131,8 @@ export {
   type RulerTick,
   type RulerUnit,
 } from './ruler-ticks.ts';
+// Display units for lengths in the chrome; every export is public.
+export * from './measurement-unit.ts';
 export {
   dragIndent,
   handlePosition,

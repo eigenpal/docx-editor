@@ -133,6 +133,7 @@ import { LocaleStrings } from '@docx-editor.dev/i18n';
 import { LockedControlNavigation } from '@docx-editor.dev/core/editor';
 import { MarkedFontResolver } from '@docx-editor.dev/core/editor';
 import { MAX_RESOLVER_FAMILIES } from '@docx-editor.dev/core/editor';
+import { MeasurementUnit } from '@docx-editor.dev/core/editor';
 import { NavigateHighlightCommand } from '@docx-editor.dev/core/contracts/editor';
 import { NavigateToChangeOptions } from '@docx-editor.dev/core/editor';
 import { NavigationCommand } from '@docx-editor.dev/core/editor';
@@ -1776,6 +1777,7 @@ export interface DocxEditorProps {
     readonly loadingIndicator?: DocxEditorChildren;
     locale?: string;
     lockedControlNavigation?: LockedControlNavigation;
+    measurementUnit?: MeasurementUnit;
     menu?: boolean | DocxEditorMenuProps;
     mode?: EditorMode;
     modules?: readonly EditorModule[];
@@ -1896,6 +1898,7 @@ export interface DocxEditorRootProps {
     imageDecodePort?: ImageDecodePort;
     locale?: string;
     lockedControlNavigation?: LockedControlNavigation;
+    measurementUnit?: MeasurementUnit;
     mode?: 'edit' | 'view' | 'suggesting';
     modules?: readonly EditorModule[];
     onChange?: (change: DocumentChange) => void;
@@ -2661,6 +2664,8 @@ export { MAX_RESOLVER_FAMILIES }
 
 // @public
 export type MaybeRefOrGetter<T> = T;
+
+export { MeasurementUnit }
 
 // @public
 export interface MenuActionProps {
@@ -4089,6 +4094,14 @@ export interface UseHyperlinkPopupResult {
     // (undocumented)
     readonly state: HyperlinkPopupState;
     unlink: () => boolean;
+}
+
+// @public
+export function useMeasurementUnit(): UseMeasurementUnitReturn;
+
+// @public
+export interface UseMeasurementUnitReturn {
+    readonly unit: MeasurementUnit;
 }
 
 // @public

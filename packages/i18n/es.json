@@ -364,15 +364,16 @@
       "applyTo": "Aplicar a",
       "applyToDocument": "Todo el documento",
       "applyToSection": "Esta sección",
-      "pageSizes": {
-        "letter": "Carta (8.5\" × 11\")",
-        "a4": "A4 (8.27\" × 11.69\")",
-        "legal": "Legal (8.5\" × 14\")",
-        "a3": "A3 (11.69\" × 16.54\")",
-        "a5": "A5 (5.83\" × 8.27\")",
-        "b5": "B5 (6.93\" × 9.84\")",
-        "executive": "Ejecutivo (7.25\" × 10.5\")"
-      }
+      "pageSizeNames": {
+        "letter": "Carta",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Ejecutivo"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})"
     },
     "watermark": {
       "title": "Marca de agua",
@@ -461,6 +462,7 @@
       "widowControl": "Control de líneas viudas y huérfanas",
       "pageBreakBefore": "Salto de página anterior",
       "unitInches": "pulg.",
+      "unitCentimeters": "cm",
       "unitPoints": "pto",
       "ok": "Aceptar",
       "cancel": "Cancelar",
@@ -482,7 +484,9 @@
       "tabLeaderUnderscore": "Subrayado",
       "tabEmpty": "No hay tabulaciones definidas.",
       "tabPositionLabel": "{position} pulg.",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Eliminar la tabulación en {position} pulgadas",
+      "tabRemoveAtCm": "Eliminar la tabulación en {position} centímetros",
       "refused": "Esos valores no se pueden aplicar aquí.",
       "tabMixed": "Los párrafos seleccionados tienen tabulaciones distintas.",
       "mixed": "Mixto",

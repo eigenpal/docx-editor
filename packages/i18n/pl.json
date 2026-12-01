@@ -270,15 +270,16 @@
       "bottom": "Dolny",
       "left": "Lewy",
       "right": "Prawy",
-      "pageSizes": {
-        "letter": "Letter (8,5\" × 11\")",
-        "a4": "A4 (8,27\" × 11,69\")",
-        "legal": "Legal (8,5\" × 14\")",
-        "a3": "A3 (11,69\" × 16,54\")",
-        "a5": "A5 (5,83\" × 8,27\")",
-        "b5": "B5 (6,93\" × 9,84\")",
-        "executive": "Executive (7,25\" × 10,5\")"
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
       },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "Zastosuj do",
       "applyToDocument": "Cały dokument",
       "applyToSection": "Ta sekcja"
@@ -368,6 +369,7 @@
       "specialNone": "(brak)",
       "title": "Akapit",
       "unitInches": "cal",
+      "unitCentimeters": "cm",
       "unitPoints": "pkt",
       "widowControl": "Kontrola bękartów i wdów",
       "tabAdd": "Ustaw",
@@ -388,7 +390,9 @@
       "tabRemove": "Wyczyść",
       "tabStops": "Tabulatory",
       "tabPositionLabel": "{position} cal",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Wyczyść tabulator na pozycji {position} cali",
+      "tabRemoveAtCm": "Wyczyść tabulator na pozycji {position} cm",
       "refused": "Nie można tutaj zastosować tych wartości.",
       "tabMixed": "Zaznaczone akapity mają różne tabulatory.",
       "mixed": "Mieszane",

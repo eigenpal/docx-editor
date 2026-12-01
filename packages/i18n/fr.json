@@ -270,15 +270,16 @@
       "bottom": "Bas",
       "left": "Gauche",
       "right": "Droite",
-      "pageSizes": {
-        "letter": "Lettre US (21,6 × 27,9 cm)",
-        "a4": "A4 (21 × 29,7 cm)",
-        "legal": "Standard juridique US (21,6 × 35,6 cm)",
-        "a3": "A3 (29,7 × 42 cm)",
-        "a5": "A5 (14,8 × 21 cm)",
-        "b5": "B5 (17,6 × 25 cm)",
-        "executive": "Executive (18,4 × 26,7 cm)"
+      "pageSizeNames": {
+        "letter": "Lettre US",
+        "a4": "A4",
+        "legal": "Standard juridique US",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
       },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "Appliquer à",
       "applyToDocument": "À tout le document",
       "applyToSection": "À cette section"
@@ -368,6 +369,7 @@
       "specialNone": "(aucun)",
       "title": "Paragraphe",
       "unitInches": "po",
+      "unitCentimeters": "cm",
       "unitPoints": "pt",
       "widowControl": "Éviter veuves et orphelines",
       "tabAdd": "Définir",
@@ -388,7 +390,9 @@
       "tabRemove": "Effacer",
       "tabStops": "Taquets de tabulation",
       "tabPositionLabel": "{position} po",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Effacer le taquet de tabulation à {position} pouces",
+      "tabRemoveAtCm": "Effacer le taquet de tabulation à {position} centimètres",
       "refused": "Ces valeurs ne peuvent pas être appliquées ici.",
       "tabMixed": "Les paragraphes sélectionnés ont des taquets de tabulation différents.",
       "mixed": "Mixte",

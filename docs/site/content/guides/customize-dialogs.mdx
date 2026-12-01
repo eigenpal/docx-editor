@@ -128,25 +128,34 @@ If an entry is `false`, the editor does not open it. For `bookmark`, the command
 
 ## Connect a custom input
 
-Put the input in a named `Field`, and call the draft hook in a component under the dialog provider. This example edits the top margin in inches.
+Put the input in a named `Field`, and call the draft hook in a component under the dialog provider. This example edits the top margin in the measurement unit of the editor. Draft values stay in twips.
 
 <FrameworkTabs variant="block">
 <Framework value="react">
 
 ```tsx
-import { usePageSetupDialog } from '@docx-editor.dev/react';
+import {
+  MEASUREMENT_UNIT_LABELS,
+  parseMeasurement,
+  twipsToMeasurement,
+} from '@docx-editor.dev/core/editor';
+import { useMeasurementUnit, usePageSetupDialog, useTranslation } from '@docx-editor.dev/react';
 
 function TopMargin() {
   const { values, setValue, isEnabled } = usePageSetupDialog();
+  const { unit } = useMeasurementUnit();
+  const { t } = useTranslation();
   return (
     <label>
-      Top margin (inches)
+      Top margin ({t(MEASUREMENT_UNIT_LABELS[unit])})
       <input
         type="number"
         step="0.1"
-        value={values.marginTop / 1440}
+        value={twipsToMeasurement(values.marginTop, unit)}
         disabled={!isEnabled}
-        onChange={(event) => setValue('marginTop', Math.round(Number(event.target.value) * 1440))}
+        onChange={(event) =>
+          setValue('marginTop', Math.max(0, parseMeasurement(event.target.value, unit) ?? 0))
+        }
       />
     </label>
   );
@@ -168,22 +177,29 @@ Create `TopMargin.vue`:
 
 ```vue
 <script setup lang="ts">
-import { usePageSetupDialog } from '@docx-editor.dev/vue';
+import {
+  MEASUREMENT_UNIT_LABELS,
+  parseMeasurement,
+  twipsToMeasurement,
+} from '@docx-editor.dev/core/editor';
+import { useMeasurementUnit, usePageSetupDialog, useTranslation } from '@docx-editor.dev/vue';
 
 const { values, setValue, isEnabled } = usePageSetupDialog();
+const { unit } = useMeasurementUnit();
+const { t } = useTranslation();
 function update(event: Event) {
   const input = event.target as HTMLInputElement;
-  setValue('marginTop', Math.round(Number(input.value) * 1440));
+  setValue('marginTop', Math.max(0, parseMeasurement(input.value, unit.value) ?? 0));
 }
 </script>
 
 <template>
   <label>
-    Top margin (inches)
+    Top margin ({{ t(MEASUREMENT_UNIT_LABELS[unit]) }})
     <input
       type="number"
       step="0.1"
-      :value="values.marginTop / 1440"
+      :value="twipsToMeasurement(values.marginTop, unit)"
       :disabled="!isEnabled"
       @input="update"
     />
@@ -210,7 +226,7 @@ Import `TopMargin` in `PageSetup.vue` and declare `const Field = Dialog.Field`. 
 | `useRevisionMarkupDialog()`   | Track changes options. Also provides `reset()`.         |
 | `useCompareDocumentsDialog()` | Compare documents                                       |
 
-Each hook returns `values`, `setValue(name, value)`, `errors`, `isEnabled`, `apply()`, and `cancel()`. Vue exposes state as refs. In the Paragraph draft, `setValue('special', 'firstLine')` or `setValue('special', 'hanging')` sets `specialBy` to 720 twips (0.5 in) when it is 0, as the packaged dialog does. For types, see [React hooks](/docs/2.x/react/hooks#dialog-draft-contexts) or [Vue composables](/docs/2.x/vue/composables#dialog-draft-contexts).
+Each hook returns `values`, `setValue(name, value)`, `errors`, `isEnabled`, `apply()`, and `cancel()`. Vue exposes state as refs. In the Paragraph draft, `setValue('special', 'firstLine')` or `setValue('special', 'hanging')` sets `specialBy` to 720 twips (0.5 in or 1.27 cm) when it is 0, as the packaged dialog does. Draft lengths are twips in every measurement unit; only the built-in fields convert them for display. For types, see [React hooks](/docs/2.x/react/hooks#dialog-draft-contexts) or [Vue composables](/docs/2.x/vue/composables#dialog-draft-contexts).
 
 Keep the default `Apply` and `Error` parts. Invalid values keep the dialog open and show an error.
 

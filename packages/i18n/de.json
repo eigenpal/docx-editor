@@ -270,15 +270,16 @@
       "bottom": "Unten",
       "left": "Links",
       "right": "Rechts",
-      "pageSizes": {
-        "letter": "Letter (8,5\" × 11\")",
-        "a4": "A4 (8,27\" × 11,69\")",
-        "legal": "Legal (8,5\" × 14\")",
-        "a3": "A3 (11,69\" × 16,54\")",
-        "a5": "A5 (5,83\" × 8,27\")",
-        "b5": "B5 (6,93\" × 9,84\")",
-        "executive": "Executive (7,25\" × 10,5\")"
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
       },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "Übernehmen für",
       "applyToDocument": "Gesamtes Dokument",
       "applyToSection": "Aktuellen Abschnitt"
@@ -368,6 +369,7 @@
       "specialNone": "(ohne)",
       "title": "Absatz",
       "unitInches": "Zoll",
+      "unitCentimeters": "cm",
       "unitPoints": "pt",
       "widowControl": "Absatzkontrolle",
       "tabAdd": "Festlegen",
@@ -388,7 +390,9 @@
       "tabRemove": "Löschen",
       "tabStops": "Tabstopps",
       "tabPositionLabel": "{position} Zoll",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Tabstopp bei {position} Zoll löschen",
+      "tabRemoveAtCm": "Tabstopp bei {position} cm löschen",
       "refused": "Diese Werte können hier nicht angewendet werden.",
       "tabMixed": "Die ausgewählten Absätze haben unterschiedliche Tabstopps.",
       "mixed": "Gemischt",

@@ -29,13 +29,10 @@ import {
   alignmentAfterDirectionChange,
   specialByAfterKindChange,
   changedFields,
-  formatInches,
-  inchesToTwips,
   mixedFieldsOf,
   NO_MIXED_FIELDS,
   seedFields,
   TAB_ALIGNMENT_LABELS,
-  twipsToInches,
   withTabStop,
   type ParagraphDialogFields,
   type ParagraphDialogMixed,
@@ -44,6 +41,13 @@ import {
   type TabAlignment,
   type TabLeaderName,
 } from './paragraph-dialog-fields';
+import {
+  formatMeasurement,
+  MEASUREMENT_UNIT_LABELS,
+  parseMeasurement,
+  twipsToMeasurement,
+} from '@docx-editor.dev/core/editor';
+import { useMeasurementUnit } from './measurement-unit-context';
 
 const composition = createDialogComposition<
   ParagraphDialogFields,
@@ -87,6 +91,8 @@ const ParagraphDialogImpl = defineComponent({
     const { t } = useTranslation();
     const currentGeneration = useDialogGeneration(() => props.open, props.onClose);
     const paragraph = useParagraphFormat();
+    // Display only: every length below stays in twips, and only the fields convert.
+    const { unit } = useMeasurementUnit();
 
     const alignment = ref<'left' | 'center' | 'right' | 'justify'>('left');
     const direction = ref<'ltr' | 'rtl'>('ltr');
@@ -325,7 +331,7 @@ const ParagraphDialogImpl = defineComponent({
         mixed.value = { ...mixed.value, [key]: false };
       };
 
-      const inchRow = (
+      const lengthRow = (
         labelKey: 'beforeText' | 'afterText' | 'by' | 'tabPosition',
         value: number,
         set: (twips: number) => void,
@@ -346,15 +352,15 @@ const ParagraphDialogImpl = defineComponent({
             min="0"
             step="0.1"
             {...(labelKey === 'tabPosition' ? { 'data-docx-tab-entry': '' } : {})}
-            value={mixedKey && mixed.value[mixedKey] ? '' : twipsToInches(value)}
+            value={mixedKey && mixed.value[mixedKey] ? '' : twipsToMeasurement(value, unit.value)}
             placeholder={mixedKey && mixed.value[mixedKey] ? blankLabel(mixedKey) : undefined}
             onInput={(event) => {
               if (mixedKey) resolve(mixedKey);
-              set(inchesToTwips(Number((event.target as HTMLInputElement).value) || 0));
+              set(parseMeasurement((event.target as HTMLInputElement).value, unit.value) ?? 0);
             }}
             aria-label={t(`dialogs.paragraph.${labelKey}`)}
           />
-          <span class="docx-dialog__unit">{t('dialogs.paragraph.unitInches')}</span>
+          <span class="docx-dialog__unit">{t(MEASUREMENT_UNIT_LABELS[unit.value])}</span>
         </div>
       );
 
@@ -473,7 +479,7 @@ const ParagraphDialogImpl = defineComponent({
                 </div>
 
                 <div class="docx-dialog__section-label">{t('dialogs.paragraph.indentation')}</div>
-                {inchRow(
+                {lengthRow(
                   'beforeText',
                   indentLeft.value,
                   (twips) => {
@@ -481,7 +487,7 @@ const ParagraphDialogImpl = defineComponent({
                   },
                   'indentLeft'
                 )}
-                {inchRow(
+                {lengthRow(
                   'afterText',
                   indentRight.value,
                   (twips) => {
@@ -510,7 +516,7 @@ const ParagraphDialogImpl = defineComponent({
                   </select>
                 </div>
                 {special.value !== 'none'
-                  ? inchRow(
+                  ? lengthRow(
                       'by',
                       specialBy.value,
                       (twips) => {
@@ -536,9 +542,12 @@ const ParagraphDialogImpl = defineComponent({
                     tabStops.value.map((stop) => (
                       <div key={stop.positionTwips} class="docx-dialog__row">
                         <span class="docx-dialog__label docx-dialog__tab-position">
-                          {t('dialogs.paragraph.tabPositionLabel', {
-                            position: formatInches(stop.positionTwips),
-                          })}
+                          {t(
+                            unit.value === 'cm'
+                              ? 'dialogs.paragraph.tabPositionLabelCm'
+                              : 'dialogs.paragraph.tabPositionLabel',
+                            { position: formatMeasurement(stop.positionTwips, unit.value) }
+                          )}
                         </span>
                         <span class="docx-dialog__tab-description">
                           {t(TAB_ALIGNMENT_LABELS[stop.alignment])}
@@ -549,16 +558,19 @@ const ParagraphDialogImpl = defineComponent({
                           onClick={() => {
                             tabStops.value = tabStops.value.filter((entry) => entry !== stop);
                           }}
-                          aria-label={t('dialogs.paragraph.tabRemoveAt', {
-                            position: formatInches(stop.positionTwips),
-                          })}
+                          aria-label={t(
+                            unit.value === 'cm'
+                              ? 'dialogs.paragraph.tabRemoveAtCm'
+                              : 'dialogs.paragraph.tabRemoveAt',
+                            { position: formatMeasurement(stop.positionTwips, unit.value) }
+                          )}
                         >
                           {t('dialogs.paragraph.tabRemove')}
                         </button>
                       </div>
                     ))
                   )}
-                  {inchRow('tabPosition', newTabPosition.value, (twips) => {
+                  {lengthRow('tabPosition', newTabPosition.value, (twips) => {
                     newTabPosition.value = Math.max(0, twips);
                   })}
                   <div class="docx-dialog__row">

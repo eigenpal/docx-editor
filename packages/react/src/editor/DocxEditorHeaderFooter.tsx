@@ -13,10 +13,15 @@ import type { TranslationKey } from '../i18n';
 import { Z_INDEX } from '../styles/zIndex';
 import { useDocxEditor } from './context';
 import { guardToolbarMousedown } from './toolbar/ToolbarButton';
-import { inchesToTwips, twipsToInches } from './header-footer-units';
+import { useMeasurementUnit } from './measurement-unit-context';
 import { useHeaderFooterState } from './useHeaderFooterState';
 import { useScopedChromeAnchor } from './useScopedChromeAnchor';
-import { listenForOutsidePress } from '@docx-editor.dev/core/editor';
+import {
+  listenForOutsidePress,
+  MEASUREMENT_UNIT_LABELS,
+  parseMeasurement,
+  twipsToMeasurement,
+} from '@docx-editor.dev/core/editor';
 
 /** Props for `DocxEditor.HeaderFooterChrome`. @public */
 export interface DocxEditorHeaderFooterChromeProps {
@@ -62,15 +67,17 @@ function OptionsMenu(props: {
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
-  const [headerInches, setHeaderInches] = useState('');
-  const [footerInches, setFooterInches] = useState('');
+  // Display only: the distances stay in twips, and only the fields convert.
+  const { unit } = useMeasurementUnit();
+  const [headerDistance, setHeaderDistance] = useState('');
+  const [footerDistance, setFooterDistance] = useState('');
 
   useEffect(() => {
     if (!open) return;
     if (state.headerDistanceTwips === undefined || state.footerDistanceTwips === undefined) return;
-    setHeaderInches(String(twipsToInches(state.headerDistanceTwips)));
-    setFooterInches(String(twipsToInches(state.footerDistanceTwips)));
-  }, [open, state.headerDistanceTwips, state.footerDistanceTwips]);
+    setHeaderDistance(String(twipsToMeasurement(state.headerDistanceTwips, unit)));
+    setFooterDistance(String(twipsToMeasurement(state.footerDistanceTwips, unit)));
+  }, [open, state.headerDistanceTwips, state.footerDistanceTwips, unit]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -106,12 +113,9 @@ function OptionsMenu(props: {
 
   const applyDistance = (field: 'headerDistanceTwips' | 'footerDistanceTwips', raw: string) => {
     if (!editor) return;
-    const inches = Number.parseFloat(raw);
-    if (!Number.isFinite(inches)) return;
-    editor.exec({
-      type: 'setHeaderFooterOptions',
-      [field]: inchesToTwips(inches),
-    });
+    const twips = parseMeasurement(raw, unit);
+    if (twips === null) return;
+    editor.exec({ type: 'setHeaderFooterOptions', [field]: twips });
   };
 
   return (
@@ -209,11 +213,11 @@ function OptionsMenu(props: {
               min={0}
               step={0.01}
               aria-label={t('headerFooter.headerDistance')}
-              value={headerInches}
-              onChange={(event) => setHeaderInches(event.target.value)}
-              onBlur={() => applyDistance('headerDistanceTwips', headerInches)}
+              value={headerDistance}
+              onChange={(event) => setHeaderDistance(event.target.value)}
+              onBlur={() => applyDistance('headerDistanceTwips', headerDistance)}
             />
-            <span className="docx-hf-chrome__unit">in</span>
+            <span className="docx-hf-chrome__unit">{t(MEASUREMENT_UNIT_LABELS[unit])}</span>
           </label>
           <label className="docx-hf-chrome__menu-row docx-hf-chrome__menu-row--distance">
             <span>{t('headerFooter.footerDistance')}</span>
@@ -222,11 +226,11 @@ function OptionsMenu(props: {
               min={0}
               step={0.01}
               aria-label={t('headerFooter.footerDistance')}
-              value={footerInches}
-              onChange={(event) => setFooterInches(event.target.value)}
-              onBlur={() => applyDistance('footerDistanceTwips', footerInches)}
+              value={footerDistance}
+              onChange={(event) => setFooterDistance(event.target.value)}
+              onBlur={() => applyDistance('footerDistanceTwips', footerDistance)}
             />
-            <span className="docx-hf-chrome__unit">in</span>
+            <span className="docx-hf-chrome__unit">{t(MEASUREMENT_UNIT_LABELS[unit])}</span>
           </label>
           <div className="docx-hf-chrome__menu-separator" role="separator" />
           <button

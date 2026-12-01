@@ -70,6 +70,7 @@ Pass a comparator for an object slice. Common fields include `page`, `selection`
 | `useEditorCaret()` | `{ blockId, offset } \| null` | Caret position. Also carries `paragraphId` for `at` parameters. |
 | `useEditorHostDocument()` | `Document \| null` | Document that holds the pages, also in a pop-out window. `null` on the server. |
 | `useEditorColorMode()` | `{ colorMode }` | `'light'` or `'dark'`. `'light'` outside a root. |
+| `useMeasurementUnit()` | `{ unit }` | `'inch'` or `'cm'`, the unit of lengths in the chrome. `'inch'` outside a root. |
 
 `selectionChange` also fires when other state moves without a document change, such as the page count. Compare `snapshot.selection` with the previous value before you react.
 

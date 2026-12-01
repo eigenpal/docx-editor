@@ -46,6 +46,11 @@ export {
   type ResolvedColorMode,
   type UseEditorColorModeReturn,
 } from './editor/color-mode-context';
+export {
+  useMeasurementUnit,
+  type UseMeasurementUnitReturn,
+} from './editor/measurement-unit-context';
+export type { MeasurementUnit } from '@docx-editor.dev/core/editor';
 export { LOADING_SNAPSHOT } from './editor/loading-snapshot';
 // Context-fed chrome parts (also reachable as `DocxEditor.HorizontalRuler` /
 // `.VerticalRuler` / `.DocumentOutline`): thin reactive wrappers over the props-driven

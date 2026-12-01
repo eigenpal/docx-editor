@@ -1,0 +1,188 @@
+/* eslint-disable react-hooks/rules-of-hooks -- Vue composables in defineComponent setup */
+// The Vue twin of `packages/react/test/measurement-unit.test.tsx`: `measurementUnit` on
+// Root, its default from `locale`, and the fields that follow it.
+
+import './dom-setup.ts';
+
+import { afterEach, describe, expect, test } from 'bun:test';
+import { createApp, defineComponent, h, nextTick, reactive, ref } from 'vue';
+import { zipSync, strToU8 } from 'fflate';
+import type { Editor } from '@docx-editor.dev/core/contracts/editor';
+import type { DocxEditorInstance, MeasurementUnit } from '@docx-editor.dev/core/editor';
+import { DocxEditorRoot } from '../src/editor/DocxEditorRoot';
+import { DocxEditorViewport } from '../src/editor/DocxEditorViewport';
+import { DocxEditorContent } from '../src/editor/DocxEditorContent';
+import { DocxEditorParagraphDialog } from '../src/editor/DocxEditorParagraphDialog';
+import { DocxEditorPageSetupDialog } from '../src/editor/DocxEditorPageSetup';
+import { DocxEditorHorizontalRuler } from '../src/editor/DocxEditorRulers';
+import { useMeasurementUnit } from '../src/editor/measurement-unit-context';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
+const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
+
+const SOURCE = zipSync({
+  '[Content_Types].xml': strToU8(
+    `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
+  ),
+  '_rels/.rels': strToU8(
+    `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
+  ),
+  'word/document.xml': strToU8(
+    `<w:document xmlns:w="${W}"><w:body>` +
+      '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="1134"/></w:tabs></w:pPr><w:r><w:t>one</w:t></w:r></w:p>' +
+      '</w:body></w:document>'
+  ),
+});
+
+async function flush(): Promise<void> {
+  await nextTick();
+  for (let i = 0; i < 10; i++) await new Promise((r) => queueMicrotask(r));
+  await new Promise((r) => setTimeout(r, 150));
+}
+
+interface Settings {
+  measurementUnit?: MeasurementUnit;
+  locale?: string;
+}
+
+const UnitProbe = defineComponent({
+  setup() {
+    const { unit } = useMeasurementUnit();
+    return () => h('span', { 'data-testid': 'unit' }, unit.value);
+  },
+});
+
+function mount(initial: Settings, dialog: 'paragraph' | 'pageSetup' = 'paragraph') {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const open = ref(false);
+  const settings = reactive<Settings>({ ...initial });
+  const ready: DocxEditorInstance[] = [];
+  const app = createApp({
+    render: () =>
+      h(
+        DocxEditorRoot,
+        {
+          document: SOURCE,
+          ...(settings.measurementUnit !== undefined
+            ? { measurementUnit: settings.measurementUnit }
+            : {}),
+          ...(settings.locale !== undefined ? { locale: settings.locale } : {}),
+          onReady: (editor: Editor) => ready.push(editor as DocxEditorInstance),
+        },
+        {
+          default: () => [
+            h(UnitProbe),
+            h(DocxEditorHorizontalRuler),
+            h(DocxEditorViewport, null, {
+              default: () => [
+                h(DocxEditorContent),
+                h(dialog === 'paragraph' ? DocxEditorParagraphDialog : DocxEditorPageSetupDialog, {
+                  open: open.value,
+                  onClose: () => {
+                    open.value = false;
+                  },
+                }),
+              ],
+            }),
+          ],
+        }
+      ),
+  });
+  app.mount(container);
+  return {
+    container,
+    open,
+    settings,
+    editor: () => ready[0]!,
+  };
+}
+
+const field = (label: string) =>
+  document.querySelector(`[aria-label="${label}"]`) as HTMLInputElement | HTMLSelectElement;
+const unitOf = (label: string) =>
+  field(label).parentElement!.querySelector('.docx-dialog__unit')!.textContent;
+const probe = () => document.querySelector('[data-testid="unit"]')!.textContent;
+
+async function setValue(label: string, value: string, event: 'input' | 'change'): Promise<void> {
+  const node = field(label);
+  node.value = value;
+  node.dispatchEvent(new Event(event, { bubbles: true }));
+  await flush();
+}
+
+async function openAndChooseFirstLine(view: ReturnType<typeof mount>): Promise<void> {
+  await flush();
+  view.open.value = true;
+  await flush();
+  await setValue('Special', 'firstLine', 'change');
+}
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+describe('the Vue measurement unit', () => {
+  test('inches by default for no locale', async () => {
+    const view = mount({});
+    await openAndChooseFirstLine(view);
+    expect(probe()).toBe('inch');
+    expect(field('By').value).toBe('0.5');
+    expect(unitOf('By')).toBe('in');
+  });
+
+  test('centimeters by default for a German locale', async () => {
+    const view = mount({ locale: 'de' });
+    await openAndChooseFirstLine(view);
+    expect(probe()).toBe('cm');
+    expect(field('By').value).toBe('1.27');
+    expect(unitOf('By')).toBe('cm');
+  });
+
+  test('measurementUnit="cm" stores 2 cm as 1134 twips, and lists tab stops in cm', async () => {
+    const view = mount({ measurementUnit: 'cm', locale: 'en-US' });
+    await openAndChooseFirstLine(view);
+    expect(field('By').value).toBe('1.27');
+    expect(document.body.textContent).toContain('2 cm');
+    expect(field('Clear the tab stop at 2 centimeters')).not.toBeNull();
+    await setValue('By', '2', 'input');
+    const ok = [...document.querySelectorAll('button')].find((b) => b.textContent === 'OK')!;
+    ok.click();
+    await flush();
+    expect(view.editor().surface!.formatting().indent?.firstLine).toBe(1134);
+  });
+
+  test('changing the unit while the dialog is open converts the fields', async () => {
+    const view = mount({ measurementUnit: 'inch' });
+    await openAndChooseFirstLine(view);
+    expect(field('By').value).toBe('0.5');
+    view.settings.measurementUnit = 'cm';
+    await flush();
+    expect(field('By').value).toBe('1.27');
+  });
+
+  test('the ruler follows the Root unit when it has no unit of its own', async () => {
+    const view = mount({ measurementUnit: 'cm' });
+    await flush();
+    const handle = view.container.querySelector('.docx-ruler-indent') as HTMLElement;
+    expect(handle.getAttribute('aria-valuetext')).toContain('cm');
+    view.settings.measurementUnit = 'inch';
+    await flush();
+    const after = view.container.querySelector('.docx-ruler-indent') as HTMLElement;
+    expect(after.getAttribute('aria-valuetext')).toContain('"');
+  });
+
+  test('Page Setup shows margins and page sizes in centimeters', async () => {
+    const view = mount({ measurementUnit: 'cm' }, 'pageSetup');
+    await flush();
+    view.open.value = true;
+    await flush();
+    expect(field('Top').value).toBe('2.54');
+    expect(unitOf('Top')).toBe('cm');
+    const size = field('Size') as HTMLSelectElement;
+    expect(size.options[1]!.textContent).toBe('A4 (21 × 29.7 cm)');
+  });
+});

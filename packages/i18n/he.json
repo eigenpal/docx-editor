@@ -271,15 +271,16 @@
       "bottom": "תחתון",
       "left": "שמאל",
       "right": "ימין",
-      "pageSizes": {
-        "letter": "Letter (8.5\" × 11\")",
-        "a4": "A4 (8.27\" × 11.69\")",
-        "legal": "Legal (8.5\" × 14\")",
-        "a3": "A3 (11.69\" × 16.54\")",
-        "a5": "A5 (5.83\" × 8.27\")",
-        "b5": "B5 (6.93\" × 9.84\")",
-        "executive": "Executive (7.25\" × 10.5\")"
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
       },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "החל על",
       "applyToDocument": "כל המסמך",
       "applyToSection": "מקטע זה"
@@ -369,6 +370,7 @@
       "specialNone": "(ללא)",
       "title": "פסקה",
       "unitInches": "אינץ׳",
+      "unitCentimeters": "ס״מ",
       "unitPoints": "נק'",
       "widowControl": "בקרת שורות מיותמות",
       "tabAdd": "קבע",
@@ -389,7 +391,9 @@
       "tabRemove": "נקה",
       "tabStops": "עצירות טאב",
       "tabPositionLabel": "{position} אינץ׳",
+      "tabPositionLabelCm": "{position} ס״מ",
       "tabRemoveAt": "נקה את עצירת הטאב במיקום {position} אינץ׳",
+      "tabRemoveAtCm": "נקה את עצירת הטאב במיקום {position} ס״מ",
       "refused": "לא ניתן להחיל ערכים אלה כאן.",
       "tabMixed": "לפסקאות שנבחרו יש עצירות טאב שונות.",
       "mixed": "מעורב",

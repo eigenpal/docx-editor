@@ -47,6 +47,11 @@ export {
   type ResolvedColorMode,
   type UseEditorColorModeReturn,
 } from './editor/color-mode-context';
+export {
+  useMeasurementUnit,
+  type UseMeasurementUnitReturn,
+} from './editor/measurement-unit-context';
+export type { MeasurementUnit } from '@docx-editor.dev/core/editor';
 export { LOADING_SNAPSHOT } from '@docx-editor.dev/core/editor';
 
 export { useEditorCommand, type EditorCommandState } from './editor/useEditorCommand';

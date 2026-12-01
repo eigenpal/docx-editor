@@ -1,5 +1,11 @@
 import type { DocxEditorChildren } from '../docx-editor-children';
-import { isHTMLElementNode } from '@docx-editor.dev/core/editor';
+import {
+  formatMeasurement,
+  isHTMLElementNode,
+  MEASUREMENT_UNIT_LABELS,
+  parseMeasurement,
+  twipsToMeasurement,
+} from '@docx-editor.dev/core/editor';
 import {
   Fragment,
   computed,
@@ -19,24 +25,23 @@ import {
 } from './dialog-parts';
 import { useTranslation } from '../i18n';
 import { usePageSetup } from './usePageSetup';
+import { useMeasurementUnit } from './measurement-unit-context';
 
 const PAGE_SIZES = [
-  { labelKey: 'dialogs.pageSetup.pageSizes.letter' as const, width: 12240, height: 15840 },
-  { labelKey: 'dialogs.pageSetup.pageSizes.a4' as const, width: 11906, height: 16838 },
-  { labelKey: 'dialogs.pageSetup.pageSizes.legal' as const, width: 12240, height: 20160 },
-  { labelKey: 'dialogs.pageSetup.pageSizes.a3' as const, width: 16838, height: 23811 },
-  { labelKey: 'dialogs.pageSetup.pageSizes.a5' as const, width: 8391, height: 11906 },
-  { labelKey: 'dialogs.pageSetup.pageSizes.b5' as const, width: 9979, height: 14175 },
-  { labelKey: 'dialogs.pageSetup.pageSizes.executive' as const, width: 10440, height: 15120 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.letter' as const, width: 12240, height: 15840 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.a4' as const, width: 11906, height: 16838 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.legal' as const, width: 12240, height: 20160 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.a3' as const, width: 16838, height: 23811 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.a5' as const, width: 8391, height: 11906 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.b5' as const, width: 9979, height: 14175 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.executive' as const, width: 10440, height: 15120 },
 ] as const;
 
-const TWIPS_PER_INCH = 1440;
+/** 22 in, the largest margin the field offers. */
+const MAX_MARGIN_TWIPS = 31680;
 const DEFAULT_WIDTH = 12240;
 const DEFAULT_HEIGHT = 15840;
 const DEFAULT_MARGIN = 1440;
-
-const twipsToInches = (twips: number): number => Math.round((twips / TWIPS_PER_INCH) * 100) / 100;
-const inchesToTwips = (inches: number): number => Math.round(inches * TWIPS_PER_INCH);
 
 function findPageSizeIndex(w: number, h: number): number {
   const pw = Math.min(w, h);
@@ -95,6 +100,8 @@ const PageSetupDialogImpl = defineComponent({
   },
   setup(props, { slots }) {
     const { t } = useTranslation();
+    // Display only: the draft stays in twips, and only the fields convert.
+    const { unit } = useMeasurementUnit();
     const currentGeneration = useDialogGeneration(() => props.open, props.onClose);
     const setup = usePageSetup();
     const pageWidth = ref(DEFAULT_WIDTH);
@@ -201,7 +208,7 @@ const PageSetupDialogImpl = defineComponent({
           <span class="docx-dialog__label">{label}</span>
           {cloneVNode(input, { 'aria-label': label })}
           {name.startsWith('margin') ? (
-            <span class="docx-dialog__unit">{t('dialogs.paragraph.unitInches')}</span>
+            <span class="docx-dialog__unit">{t(MEASUREMENT_UNIT_LABELS[unit.value])}</span>
           ) : null}
         </label>
       );
@@ -226,7 +233,14 @@ const PageSetupDialogImpl = defineComponent({
                 }
               >
                 {PAGE_SIZES.map((size, i) => (
-                  <option value={i}>{t(size.labelKey)}</option>
+                  <option value={i}>
+                    {t('dialogs.pageSetup.pageSizeOption', {
+                      name: t(size.labelKey),
+                      width: formatMeasurement(size.width, unit.value),
+                      height: formatMeasurement(size.height, unit.value),
+                      unit: t(MEASUREMENT_UNIT_LABELS[unit.value]),
+                    })}
+                  </option>
                 ))}
                 {sizeIndex < 0 ? <option value={-1}>{t('dialogs.pageSetup.custom')}</option> : null}
               </select>
@@ -260,13 +274,13 @@ const PageSetupDialogImpl = defineComponent({
                   class="docx-dialog__input"
                   type="number"
                   min={0}
-                  max={22}
+                  max={twipsToMeasurement(MAX_MARGIN_TWIPS, unit.value)}
                   step={0.1}
-                  value={twipsToInches(fields[name].value)}
+                  value={twipsToMeasurement(fields[name].value, unit.value)}
                   onInput={(e) => {
                     fields[name].value = Math.max(
                       0,
-                      inchesToTwips(Number((e.target as HTMLInputElement).value) || 0)
+                      parseMeasurement((e.target as HTMLInputElement).value, unit.value) ?? 0
                     );
                   }}
                 />

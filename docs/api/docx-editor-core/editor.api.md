@@ -2173,6 +2173,9 @@ export const DEFAULT_WATERMARK_FONT = "Calibri";
 export function defaultChromeGroups(): readonly ChromeGroup[];
 
 // @public
+export function defaultMeasurementUnit(locale?: string): MeasurementUnit;
+
+// @public
 export function defaultTableLabel(key: TableInteractionLabelKey): string;
 
 // @public
@@ -2768,6 +2771,9 @@ export interface FontUrlSource {
 export const formatInches: (twips: number) => string;
 
 // @public
+export function formatMeasurement(twips: number, unit: MeasurementUnit, locale?: string): string;
+
+// @public
 export function formattingBarChromeGroups(image: ImageContext | null, options?: FormattingBarOptions): readonly ChromeGroup[];
 
 // @public
@@ -3361,6 +3367,18 @@ export const MAX_CHART_SERIES = 255;
 
 // @public
 export const MAX_RESOLVER_FAMILIES = 64;
+
+// @public
+export const MEASUREMENT_UNIT_LABELS: {
+    readonly cm: 'dialogs.paragraph.unitCentimeters';
+    readonly inch: 'dialogs.paragraph.unitInches';
+};
+
+// @public
+export function measurementToTwips(value: number, unit: MeasurementUnit): number;
+
+// @public
+export type MeasurementUnit = RulerUnit;
 
 // @public
 export interface MenuDismissOptions {
@@ -4213,6 +4231,9 @@ export function parseChartValue(text: string): number | null | undefined;
 
 // @public
 export function parseIsoDate(value: string): Date | null;
+
+// @public
+export function parseMeasurement(text: string, unit: MeasurementUnit): number | null;
 
 // @public
 export function partOfNodeId(session: Pick<TreeDocxSessionView, 'currentPackage' | 'part'> & Partial<Pick<TreeDocxSessionView, 'storyParts'>>, nodeId: string | undefined): OoxmlPart | null;
@@ -6079,6 +6100,9 @@ export const TWIPS_PER_INCH = 1440;
 
 // @public (undocumented)
 export const twipsToInches: (twips: number) => number;
+
+// @public
+export function twipsToMeasurement(twips: number, unit: MeasurementUnit): number;
 
 // @public
 export interface UnsupportedElement {
