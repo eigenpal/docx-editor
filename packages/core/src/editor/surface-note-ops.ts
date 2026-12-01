@@ -147,6 +147,7 @@ export function createNoteOps(deps: {
     after: readonly string[];
   } | null = null;
   let removedNoteCheckQueued = false;
+  let refusingAfterRemovedNote = false;
   /** Body paragraph text in the offsets the ops and the reference hits use. */
   const textOf = (paragraphId: string): string =>
     paragraphTextOf(deps.session.part(), paragraphId) ?? '';
@@ -399,10 +400,17 @@ export function createNoteOps(deps: {
     },
 
     removedNoteBlocksEdit() {
-      if (closing) return true;
+      if (closing || refusingAfterRemovedNote) return true;
       if (!removedNoteCheckQueued) return false;
       removedNoteCheckQueued = false;
-      return closeRemovedNote();
+      if (!closeRemovedNote()) return false;
+      // The rest of this task was typed into the note that is gone: refuse it too, so a second
+      // keystroke never lands in the body the caret was carried to. Real input is a new task.
+      refusingAfterRemovedNote = true;
+      deps.afterCommit(() => {
+        refusingAfterRemovedNote = false;
+      });
+      return true;
     },
 
     activeNoteScope() {
