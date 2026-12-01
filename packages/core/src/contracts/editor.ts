@@ -40,6 +40,8 @@ import type { EditorParagraphText, ReplaceAcceptedTextCommand } from './editor-p
 export type * from './editor-paragraph-text.ts';
 import type { HyperlinkInfo, PageSetup } from './editor-read-models.ts';
 export type { HyperlinkInfo, PageSetup } from './editor-read-models.ts';
+import type { EditorNoteReads } from './editor-note-reads.ts';
+export type { EditorNoteReads } from './editor-note-reads.ts';
 import type { EditorReviewHits } from './editor-review-hits.ts';
 import type { ReviewItemQuery } from './editor-review-query.ts';
 export type { ReviewItemQuery } from './editor-review-query.ts';
@@ -283,6 +285,7 @@ export interface Editor
   extends
     EditorAnchorNavigation,
     EditorHighlights,
+    EditorNoteReads,
     EditorParagraphText,
     EditorReviewHits,
     EditorSelectionReads {
@@ -486,9 +489,6 @@ export interface Editor
 
   /** Resolved and authored note properties for the caret section — properties dialog read-model. */
   getNotePropertiesState(): NotePropertiesState | null;
-
-  /** Plain-text note preview for hover chrome. */
-  getNotePreviewText(scopeId: string): string | null;
 
   /** Tracked changes in the document — body AND header/footer stories. */
   getTrackedChanges(): readonly {

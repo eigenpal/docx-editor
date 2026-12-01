@@ -26,15 +26,23 @@ const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 
-function footnoteDoc(noteText = 'Note text', settings?: string): Uint8Array {
+function footnoteDoc(
+  noteText = 'Note text',
+  settings?: string,
+  note: { readonly id?: number; readonly sectPr?: string; readonly customMark?: boolean } = {}
+): Uint8Array {
+  const id = note.id ?? 1;
+  const reference = note.customMark
+    ? `<w:footnoteReference w:customMarkFollows="1" w:id="${id}"/><w:t>*</w:t>`
+    : `<w:footnoteReference w:id="${id}"/>`;
   const body =
     `<w:p><w:r><w:t>Body</w:t></w:r>` +
     `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr>` +
-    `<w:footnoteReference w:id="1"/></w:r></w:p>`;
+    `${reference}</w:r></w:p>`;
   const footnotes =
     `<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>` +
     `<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>` +
-    `<w:footnote w:id="1"><w:p><w:r><w:footnoteRef/><w:t>${noteText}</w:t></w:r></w:p></w:footnote>`;
+    `<w:footnote w:id="${id}"><w:p><w:r><w:footnoteRef/><w:t>${noteText}</w:t></w:r></w:p></w:footnote>`;
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}">` +
@@ -60,7 +68,7 @@ function footnoteDoc(noteText = 'Note text', settings?: string): Uint8Array {
       ? {}
       : { 'word/settings.xml': strToU8(`<w:settings xmlns:w="${W}">${settings}</w:settings>`) }),
     'word/document.xml': strToU8(
-      `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}<w:sectPr/></w:body></w:document>`
+      `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}${note.sectPr ?? '<w:sectPr/>'}</w:body></w:document>`
     ),
     'word/footnotes.xml': strToU8(`<w:footnotes xmlns:w="${W}">${footnotes}</w:footnotes>`),
   });
@@ -152,6 +160,12 @@ function PropertiesProbe(): null {
   return null;
 }
 
+async function flush(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+}
+
 async function enterFootnote(editor: DocxEditorInstance): Promise<void> {
   await act(async () => {
     editor.setActiveScope({ kind: 'note', id: 'footnote:1' });
@@ -193,6 +207,34 @@ describe('DocxEditor.NotesChrome', () => {
     expect(banner.getAttribute('aria-label')).toBe('Note editing');
     expect(banner.textContent).toContain('Footnote');
     expect(banner.textContent).toContain('1');
+  });
+
+  test('banner names the note by its displayed mark, not its w:id', async () => {
+    const sectPr =
+      '<w:sectPr><w:footnotePr><w:numFmt w:val="lowerRoman"/><w:numStart w:val="3"/>' +
+      '</w:footnotePr></w:sectPr>';
+    const { view, editor, container } = mountChrome(
+      footnoteDoc('Note text', undefined, { id: 5737, sectPr })
+    );
+    await flush();
+    const ref = container.querySelector('[data-docx-note-ref]') as HTMLElement;
+    expect(ref.textContent).toBe('iii');
+    expect(editor().getNoteDisplayMark('footnote:5737')).toBe('iii');
+    await act(async () => {
+      editor().setActiveScope({ kind: 'note', id: 'footnote:5737' });
+    });
+    const banner = view.getByTestId('docx-notes-banner');
+    expect(banner.textContent).toContain('Footnote iii');
+    expect(banner.textContent).not.toContain('5737');
+  });
+
+  test('banner names a note with a custom mark by its kind alone', async () => {
+    const { view, editor } = mountChrome(footnoteDoc('Note text', undefined, { customMark: true }));
+    await flush();
+    expect(editor().getNoteDisplayMark('footnote:1')).toBeNull();
+    await enterFootnote(editor());
+    const title = view.getByTestId('docx-notes-banner').querySelector('.docx-context-bar__title');
+    expect(title?.textContent).toBe('Footnote');
   });
 
   test('endnote scope shows endnote label', async () => {

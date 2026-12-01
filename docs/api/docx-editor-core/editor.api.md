@@ -3710,6 +3710,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
     // (undocumented)
     navigate(command: NavigationCommand, extend?: boolean): void;
     readonly navigation: SurfaceNavigation;
+    noteDisplayMark(scopeId: string): string | null;
     notePreviewText(scopeId: string): string | null;
     notePropertiesState(): NotePropertiesStateSnapshot | null;
     overlayCoordinates(): SurfaceOverlayCoordinates;

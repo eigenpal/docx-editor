@@ -365,7 +365,7 @@ import {
   isWriteAwayFromCaret,
 } from './surface-hf-editing.ts';
 import { createNoteOps } from './surface-note-ops.ts';
-import { notePropertiesStateOf, notePreviewTextOf } from './surface-note-state.ts';
+import { notePropertiesStateOf, surfaceNoteReads } from './surface-note-state.ts';
 import { createDerivationPrewarmSteps, scheduleDerivationPrewarm } from './derivation-prewarm.ts';
 import { runWithTransactionActor } from '../store/package/actor-scoped-ids.ts';
 import {
@@ -5598,7 +5598,8 @@ export function mountPaginatedSurface(
       };
       return result;
     },
-    notePreviewText: (scopeId) => notePreviewTextOf(session, scopeId),
+    // The mark reads layout: flush first, as every synchronous geometry read does.
+    ...surfaceNoteReads(session, () => (flushPendingInputAndLayout(), currentLayout)),
     applyTableCommandPlan(plan: TableCommandPlan): ExecResult {
       if (!plan.ok) {
         return { ok: false, code: plan.code, reason: plan.reason };

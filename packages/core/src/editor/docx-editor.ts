@@ -240,6 +240,7 @@ import {
 import { scrollToDocumentStart } from './surface-pages.ts';
 import { openBodyStoryOf, textboxHostParagraphOf } from './review-story-entry.ts';
 import { createZoomLane, zoomFacadeMembers } from './docx-editor-zoom.ts';
+import { noteFacadeMembers } from './docx-editor-note-reads.ts';
 import {
   type CommandRefusal,
   createSuggestingConfigurationReporter,
@@ -2486,8 +2487,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     },
 
     getHeaderFooterState: () => surface?.headerFooterState() ?? null,
-    getNotePropertiesState: () => surface?.notePropertiesState?.() ?? null,
-    getNotePreviewText: (scopeId) => surface?.notePreviewText?.(scopeId) ?? null,
+    ...noteFacadeMembers(() => surface),
     setActiveScope(scope: ViewScope) {
       if (surface?.setActiveScope(scope)) bump();
     },
