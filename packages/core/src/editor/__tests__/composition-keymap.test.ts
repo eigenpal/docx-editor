@@ -4,7 +4,7 @@
 // Escape cancels it. The keymap acted on these keys too: Backspace that emptied a composition
 // also deleted the committed character before it, and Enter split the paragraph ahead of the
 // committed syllable. Chromium reports such a key as `isComposing` with `keyCode` 229 (`key` is
-// `Process` on Windows). Safari sends the key that commits a composition after `compositionend`,
+// `Process` on some platforms). Safari sends the key that commits a composition after `compositionend`,
 // with `keyCode` 229 and `isComposing` false. Any other `keyCode` 229 key stays the keymap's.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -178,6 +178,29 @@ describe('the key that commits a composition', () => {
     const event = keyDown(pages, { key: 'Enter', keyCode: 229, isComposing: false });
     expect(event.defaultPrevented).toBe(true);
     expect(surface.session.paragraphIds()).toHaveLength(2);
+  });
+
+  test('Tab that commits a syllable also types its tab after the syllable', () => {
+    const { surface, pages } = mount(paragraph('안녕하세'), 4);
+    const write = startComposition(pages);
+    write('요');
+    pages.dispatchEvent(compositionEvent('compositionend', '요'));
+    const event = keyDown(pages, { key: 'Tab', keyCode: 229, isComposing: false });
+    expect(event.defaultPrevented).toBe(true);
+    surface.flushPendingInput();
+    expect(surface.session.bodyText()).toBe('안녕하세요\t');
+  });
+
+  test('Escape that ends a composition does not also disarm the format painter', () => {
+    const { surface, pages } = mount(paragraph('cafe'), 4);
+    expect(surface.formatPainter.press()).toBe(true);
+    const write = startComposition(pages);
+    write('´');
+    write('');
+    pages.dispatchEvent(compositionEvent('compositionend', ''));
+    const event = keyDown(pages, { key: 'Escape', keyCode: 229, isComposing: false });
+    expect(event.defaultPrevented).toBe(false);
+    expect(surface.formatPainter.state().mode).not.toBe('off');
   });
 
   test("a keyCode 229 key long after the commit is the keymap's", () => {

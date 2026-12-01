@@ -229,9 +229,10 @@ export interface SurfaceSelectionSync {
    * `Unidentified`, `keyCode` 229) does not.
    *
    * Answers whether the input method owns the key: a composition is active (this surface's
-   * state, or `isComposing`), or it is the `keyCode` 229 key that committed the composition
-   * just before. No keymap, form field, or checkbox command may then act on it. The key is not
-   * prevented: an edit the input method passes on arrives as `beforeinput`.
+   * state, or `isComposing`), or it is the `keyCode` 229 Enter, Escape, Backspace, or Delete
+   * that committed the composition just before. The surface then skips its form field,
+   * checkbox, and keymap commands for the key. A commit Tab or arrow key still acts. The key is
+   * not prevented: an edit the input method passes on arrives as `beforeinput`.
    */
   noteKeyDown(event: KeyboardEvent): boolean;
   /** Whether the browser's selection is the user's, not an input method's correction. */
