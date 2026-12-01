@@ -1,7 +1,8 @@
-// Typed text on a selected drawing, in a real browser, in both demos. Typed text replaces a
-// selected inline picture (`wp:inline`, ECMA-376 Part 1 §20.4.2.8), from the keyboard and from
-// an input method, and goes into a selected text box (`w:txbxContent`, §20.4.2.38). A floating
-// picture (`wp:anchor`, §20.4.2.3) keeps the key. CDP drives composition; no native IME runs.
+// Typed text on a selected drawing, in a real browser, in both demos. A selected inline picture
+// (`wp:inline`, ECMA-376 Part 1 §20.4.2.8) ignores a typed character, Enter, and an input
+// method composition, and stays selected; Backspace deletes it. Typed text goes after the text
+// of a selected text box (`w:txbxContent`, §20.4.2.38). A floating picture (`wp:anchor`,
+// §20.4.2.3) keeps the key. CDP drives composition; no native IME runs.
 
 import { expect, test, type Page } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
@@ -99,58 +100,77 @@ const adapters = [
 for (const adapter of adapters) {
   test.describe(`${adapter.name}: typing on a selected drawing`, () => {
     for (const where of ['the pages', 'the overlay'] as const) {
-      test(`a key replaces an inline picture from ${where}, and undo restores it`, async ({
+      test(`a key and Enter leave an inline picture selected from ${where}`, async ({
         page,
       }, testInfo) => {
         await open(page, adapter.port(testInfo.config.metadata), inlinePictureDocument(), 1);
         await select(page, 0, where === 'the overlay');
         await page.keyboard.type('xy');
-        await expect.poll(() => pagesText(page)).toBe('HeadxyTail');
-        await expect(page.locator(PICTURES)).toHaveCount(0);
-        // One undo step takes the typing back, and the picture with it.
-        await page.keyboard.press('ControlOrMeta+z');
-        await expect(page.locator(PICTURES)).toHaveCount(1);
+        await page.keyboard.press('Enter');
+        await expect(page.locator(OVERLAY)).toHaveCount(1);
         expect(await pagesText(page)).toBe('HeadTail');
+        await expect(page.locator(PICTURES)).toHaveCount(1);
+        // The picture still takes its keys: an arrow key leaves it, and typing lands there.
+        await page.keyboard.press('ArrowRight');
+        await expect(page.locator(OVERLAY)).toHaveCount(0);
+        await page.keyboard.type('z');
+        await expect.poll(() => pagesText(page)).toBe('HeadzTail');
       });
 
-      test(`an input method composes over an inline picture from ${where}`, async ({
+      test(`an input method composition leaves an inline picture selected from ${where}`, async ({
         page,
       }, testInfo) => {
         await open(page, adapter.port(testInfo.config.metadata), inlinePictureDocument(), 1);
         await select(page, 0, where === 'the overlay');
         const client = await page.context().newCDPSession(page);
-        // The key an input method takes first, then its composition and commit.
-        await client.send('Input.dispatchKeyEvent', {
-          type: 'rawKeyDown',
-          key: 'Process',
-          code: 'KeyK',
-          windowsVirtualKeyCode: 229,
-          nativeVirtualKeyCode: 229,
-        });
-        expect(await page.evaluate(() => !!document.activeElement?.closest('.docx-pages'))).toBe(
-          true
-        );
-        for (const text of ['ㅎ', '하', '한']) {
-          await client.send('Input.imeSetComposition', {
-            text,
-            selectionStart: text.length,
-            selectionEnd: text.length,
+        const compose = async () => {
+          // The key an input method takes first, then its composition and commit.
+          await client.send('Input.dispatchKeyEvent', {
+            type: 'rawKeyDown',
+            key: 'Process',
+            code: 'KeyK',
+            windowsVirtualKeyCode: 229,
+            nativeVirtualKeyCode: 229,
           });
-        }
-        await client.send('Input.insertText', { text: '한' });
+          for (const text of ['ㅎ', '하', '한']) {
+            await client.send('Input.imeSetComposition', {
+              text,
+              selectionStart: text.length,
+              selectionEnd: text.length,
+            });
+          }
+          await client.send('Input.insertText', { text: '한' });
+        };
+        await compose();
+        await expect.poll(() => pagesText(page)).toBe('HeadTail');
+        await expect(page.locator(OVERLAY)).toHaveCount(1);
+        await expect(page.locator(PICTURES)).toHaveCount(1);
+        // After an arrow key leaves the picture, the input method composes in the text.
+        await page.keyboard.press('ArrowRight');
+        await expect(page.locator(OVERLAY)).toHaveCount(0);
+        await compose();
         await expect.poll(() => pagesText(page)).toBe('Head한Tail');
+        await expect(page.locator(PICTURES)).toHaveCount(1);
+      });
+
+      test(`Backspace deletes an inline picture from ${where}`, async ({ page }, testInfo) => {
+        await open(page, adapter.port(testInfo.config.metadata), inlinePictureDocument(), 1);
+        await select(page, 0, where === 'the overlay');
+        await page.keyboard.press('Backspace');
         await expect(page.locator(PICTURES)).toHaveCount(0);
+        expect(await pagesText(page)).toBe('HeadTail');
+        await page.keyboard.press('ControlOrMeta+z');
+        await expect(page.locator(PICTURES)).toHaveCount(1);
       });
     }
 
-    test('a key goes into a selected text box, and a floating picture keeps it', async ({
+    test('a key goes after the text of a selected text box, and a floating picture keeps it', async ({
       page,
     }, testInfo) => {
       await open(page, adapter.port(testInfo.config.metadata), drawingPasteFixture(), 1);
       await select(page, 2, true);
       await page.keyboard.type('New');
-      await expect.poll(() => pagesText(page)).toContain('New');
-      expect(await pagesText(page)).not.toContain('Boxed');
+      await expect.poll(() => pagesText(page)).toContain('BoxedNew');
       expect(await pagesText(page)).toContain('AlphaBravoCharlieDelta');
 
       await select(page, 0, true);

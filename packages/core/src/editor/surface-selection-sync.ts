@@ -130,6 +130,8 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
    * anchor and aborts or duplicates the session) and reconciles once when it ends.
    */
   let composing = false;
+  /** Whether this composition's text goes when it ends (`compositionDropped`). */
+  let composingDropped = false;
   /** The paragraph the composition started in, so the right one is reconciled. */
   let composingParagraph: string | null = null;
   /**
@@ -656,6 +658,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
       // test of this would pass with the call removed.
       adoptPendingUserSelection();
       composing = true;
+      composingDropped = deps.compositionDropped?.() === true;
       const selection = deps.selection();
       // Over the last composition's unpainted commit the layout is a pass behind; the caret is
       // just past text that commit placed, so neither a prompt nor a control can claim it.
@@ -698,7 +701,12 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
       const before = session.revisionFor(scope);
       let queued = false;
 
-      if (acrossParagraphs) {
+      if (composingDropped) {
+        // A selected drawing keeps the keys: nothing commits, and the render below removes
+        // the text the input method painted.
+        composingDropped = false;
+        landComposed();
+      } else if (acrossParagraphs) {
         // THE EVENT CARRIES THE ANSWER, so the painted DOM never has to be asked. `data` on
         // `compositionend` is the finished composed string, which is the one thing a
         // two-paragraph readback would have had to recover from a page the browser rewrote

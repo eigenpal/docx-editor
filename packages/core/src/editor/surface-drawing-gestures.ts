@@ -13,10 +13,14 @@ import { isElementNode, isInputEvent, isKeyboardEvent, isPointerEvent } from './
 import { chordLetter, isPlainPasteChord } from './chord-letter.ts';
 import { MULTI_CLICK_MS, MULTI_CLICK_SLOP_PX } from './surface-multi-click.ts';
 import { pressSelectsGroupMember, selectedGroupMember } from './group-member-selection.ts';
-import { leaveSelectedDrawing, selectDrawingForTyping } from './surface-drawing-leave.ts';
+import {
+  leaveSelectedDrawing,
+  selectDrawingForTyping,
+  selectedDrawingKeepsText,
+} from './surface-drawing-leave.ts';
 import { caretKeyCommand } from './caret-key-command.ts';
 import { drawingTypingKey } from './drawing-typing-key.ts';
-import { drawingPasteTarget } from './drawing-paste-target.ts';
+import { selectTextBoxForPaste } from './drawing-paste-target.ts';
 import type { NavigationCommand } from '@docx-editor.dev/core/layout';
 
 /**
@@ -41,6 +45,14 @@ function isClipboardChord(event: KeyboardEvent): boolean {
 const PASTE_INPUT_TYPES: ReadonlySet<string> = new Set([
   'insertFromPaste',
   'insertFromPasteAsQuotation',
+]);
+
+/** The input types of a composition in progress. */
+const COMPOSITION_INPUT_TYPES: ReadonlySet<string> = new Set([
+  'insertCompositionText',
+  'deleteCompositionText',
+  'insertFromComposition',
+  'deleteByComposition',
 ]);
 
 /** The input types that type text without a key the keydown lane saw first. */
@@ -302,7 +314,8 @@ export function createDrawingGestures(deps: {
         plainEnter &&
         !editing &&
         selected.kind === 'pointer' &&
-        textbox?.enterDrawing(selected.drawingNodeId)
+        // The caret goes after the box's text, as text typed on the box goes.
+        selectTextBoxForPaste(deps.surface, textbox, selected.drawingNodeId, 'end')
       ) {
         deps.setIntent({ kind: 'none' });
         event.preventDefault();
@@ -346,38 +359,30 @@ export function createDrawingGestures(deps: {
         event.stopImmediatePropagation();
         return;
       }
-      // Text typed on a selected drawing replaces an inline one, or goes into a shape's text.
-      // The keymap or the input method then types over the selection this leaves. Enter
-      // replaces an inline drawing with a paragraph break, as it replaces selected text.
-      if (plainEnter && !editing && selected.kind === 'pointer') {
-        // Not a shape selected inside a group: the group is not what the reader selected.
-        const target = drawingPasteTarget(deps.surface, 'text');
-        if (target?.kind === 'replace') {
-          const { paragraphId, offset } = target;
-          deps.surface.setSelection({
-            anchor: { paragraphId, offset },
-            head: { paragraphId, offset: offset + 1 },
-          });
-          deps.setIntent({ kind: 'none' });
-          return;
-        }
+      // Text typed on a selected shape that holds text goes after that text; the keymap or
+      // the input method types it there. On any other selected drawing, such as a picture, a
+      // typed character and Enter do nothing, and the drawing stays selected. A composition
+      // cannot be cancelled at its key, so the pages drop its text when it ends
+      // (`selectedDrawingKeepsText`). A document open for viewing keeps its keys, such as
+      // Space, which scrolls.
+      // The input events of a composition on a selected drawing: it stays selected.
+      if (isInputEvent(event) && COMPOSITION_INPUT_TYPES.has(event.inputType)) {
+        if (deps.intent().kind === 'pointer' && selectedDrawingKeepsText(deps.surface)) return;
       }
       const typing = isKeyboardEvent(event)
-        ? drawingTypingKey(event)
+        ? plainEnter
+          ? 'character'
+          : drawingTypingKey(event)
         : isInputEvent(event) && TYPING_INPUT_TYPES.has(event.inputType)
           ? 'character'
           : null;
-      if (typing && deps.intent().kind === 'pointer') {
-        if (drawingForTyping()) return;
-        // A floating picture takes no text: its anchor is not where the reader sees it. A
-        // document open for viewing keeps its keys, such as Space, which scrolls.
-        if (
-          typing === 'character' &&
-          deps.surface.editingMode() !== 'view' &&
-          resolveSelectedDrawingRecord(deps.surface)
-        ) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
+      if (typing && !editing && deps.intent().kind === 'pointer') {
+        if (!plainEnter && drawingForTyping()) return;
+        if (deps.surface.editingMode() !== 'view' && resolveSelectedDrawingRecord(deps.surface)) {
+          if (typing === 'character') {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          }
           return;
         }
       }
@@ -385,6 +390,8 @@ export function createDrawingGestures(deps: {
     },
     leaveSelectedDrawing: leaveDrawing,
     selectDrawingForTyping: drawingForTyping,
+    /** Whether a composition that starts now leaves the document as it is. */
+    selectedDrawingKeepsText: (): boolean => selectedDrawingKeepsText(deps.surface),
   };
 }
 

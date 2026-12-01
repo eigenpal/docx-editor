@@ -1,11 +1,11 @@
 // Leave a selected drawing for a text caret, as a caret key does, or give it to typed text.
 //
 // An inline drawing (`wp:inline`, CT_Inline, ECMA-376 Part 1 §20.4.2.8) holds one position
-// in its run, "like a character glyph", so a selected one is a one-character selection: a
-// caret key collapses it to its visual side or moves from it, and typed text replaces it. A
-// floating drawing (`wp:anchor`, CT_Anchor, §20.4.2.3) keeps its caret keys, which nudge it.
-// Text typed on a shape that holds text (`w:txbxContent`, CT_TxbxContent, §20.4.2.38) goes
-// into that text, as a paste does.
+// in its run, "like a character glyph", so a caret key collapses a selected one to its visual
+// side or moves from it. A floating drawing (`wp:anchor`, CT_Anchor, §20.4.2.3) keeps its
+// caret keys, which nudge it. Text typed on a shape that holds text (`w:txbxContent`,
+// CT_TxbxContent, §20.4.2.38) goes after that text. A selected picture is an object, not
+// text: a typed character, Enter, or a composition leaves it as it is, and stays selected.
 
 import type { NavigationCommand } from '@docx-editor.dev/core/layout';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
@@ -68,15 +68,10 @@ const BACKWARD: ReadonlySet<NavigationCommand> = new Set([
 ]);
 
 /**
- * Make typed text replace the selected drawing, as typed text replaces a selected range.
- *
- * An inline drawing becomes a text selection of its one position, so the next character,
- * composition, or paste replaces it in one undo step; in suggesting mode the drawing is
- * proposed for deletion. A shape that holds text opens with its text selected, so the text
- * replaces that text. False, with the selection kept, when no drawing is selected, the
- * document is open for viewing, the drawing is a floating picture, or the shape refuses text:
- * a floating picture's anchor is not where the reader sees it, so text there would be lost to
- * view, and replacing the picture would delete content the keystroke cannot show.
+ * Give typed text to the selected drawing: a shape that holds text opens with the caret
+ * after its last character, so the text typed next follows its text. False, with the
+ * drawing kept selected, for any other drawing, such as a picture, and when the document is
+ * open for viewing or the shape refuses text.
  */
 export function selectDrawingForTyping(
   surface: PaginatedSurface,
@@ -84,17 +79,18 @@ export function selectDrawingForTyping(
   setIntent: (intent: DrawingSelectionIntent) => void
 ): boolean {
   const target = drawingPasteTarget(surface, 'text');
-  if (!target) return false;
-  if (target.kind === 'textBox') {
-    if (!selectTextBoxForPaste(surface, textbox, target.drawingNodeId)) return false;
-    setIntent({ kind: 'none' });
-    return true;
-  }
-  if (target.kind !== 'replace') return false;
-  surface.setSelection({
-    anchor: { paragraphId: target.paragraphId, offset: target.offset },
-    head: { paragraphId: target.paragraphId, offset: target.offset + 1 },
-  });
+  if (target?.kind !== 'textBox') return false;
+  if (!selectTextBoxForPaste(surface, textbox, target.drawingNodeId, 'end')) return false;
   setIntent({ kind: 'none' });
   return true;
+}
+
+/**
+ * Whether the reader selected a drawing as an object, so typed text and compositions leave
+ * the document as it is. The text of an open text box takes them.
+ */
+export function selectedDrawingKeepsText(surface: PaginatedSurface): boolean {
+  if (surface.activeScope().kind === 'frame') return false;
+  if (surface.drawingSelectionIntent().kind !== 'pointer') return false;
+  return resolveSelectedDrawingRecord(surface) !== null;
 }

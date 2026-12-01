@@ -433,7 +433,7 @@ export const ImageSelectionOverlay = defineComponent({
         if (editor.exec({ type: 'deleteImage' }).ok) editor.focus();
         return;
       }
-      // An arrow key on an inline picture, or typed text, belongs to the text.
+      // A caret key leaves an inline picture; typed text goes into a text box, not a picture.
       const outcome = leaveDrawingByOverlayKey(editor, event);
       // A composition continues in the text, which has the keyboard now.
       if (outcome === 'composing') return;

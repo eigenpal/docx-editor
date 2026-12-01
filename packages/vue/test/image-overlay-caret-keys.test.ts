@@ -1,6 +1,7 @@
 // Caret keys and typing on the focused picture overlay — parity with the React adapter. An
 // inline picture is one position in its paragraph, so an arrow key leaves it for the caret
-// beside it, and a typed character replaces it.
+// beside it. A selected picture is an object: a typed character, Enter, and an input method
+// key leave it selected and change nothing.
 
 import './dom-setup.ts';
 
@@ -173,36 +174,34 @@ for (const [init, anchor, head] of [
   });
 }
 
-test('a typed character replaces an inline picture, and undo restores it', async () => {
+test('a typed character and Enter do nothing, and the picture stays selected', async () => {
   const mounted = mount();
   try {
     await flush();
     const editor = mounted.editor();
     await selectDrawing(editor);
     expect(overlayKey(mounted.container, { key: 'x' }).defaultPrevented).toBe(true);
+    overlayKey(mounted.container, { key: 'Enter' });
     await flush();
-    expect(text(editor)).toBe('beforexafter');
-    expect(editor.getSelectedImage()).toBeNull();
-    editor.exec({ type: 'undo' });
     expect(text(editor)).toBe('before\uFFFCafter');
+    expect(editor.getSelectedImage()).not.toBeNull();
+    expect(caret(editor)).toEqual({ anchor: 6, head: 6 });
   } finally {
     mounted.unmount();
   }
 });
 
-test('an input method key on an inline picture composes in the text over it', async () => {
+test('an input method key on an inline picture leaves it selected', async () => {
   const mounted = mount();
   try {
     await flush();
     const editor = mounted.editor();
     await selectDrawing(editor);
-    // Not cancelled: the browser composes in the text, which has the keyboard now.
-    expect(overlayKey(mounted.container, { key: 'Process', keyCode: 229 }).defaultPrevented).toBe(
-      false
-    );
-    expect(document.activeElement?.classList.contains('docx-pages')).toBe(true);
-    expect(caret(editor)).toEqual({ anchor: 6, head: 7 });
+    overlayKey(mounted.container, { key: 'Process', keyCode: 229 });
+    await flush();
     expect(text(editor)).toBe('before\uFFFCafter');
+    expect(editor.getSelectedImage()).not.toBeNull();
+    expect(caret(editor)).toEqual({ anchor: 6, head: 6 });
   } finally {
     mounted.unmount();
   }
@@ -223,7 +222,7 @@ test('Alt with a letter outside Apple platforms types nothing', async () => {
   }
 });
 
-test('keys on the pages reach the overlay: a character replaces an inline picture', async () => {
+test('keys on the pages reach the overlay: a character and Enter leave the picture selected', async () => {
   const mounted = mount();
   try {
     await flush();
@@ -234,17 +233,20 @@ test('keys on the pages reach the overlay: a character replaces an inline pictur
     const pages = mounted.container.querySelector<HTMLElement>('.docx-pages')!;
     const overlay = mounted.container.querySelector('.docx-image-selection-overlay');
     expect(document.activeElement).not.toBe(overlay);
-    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'x' });
-    pages.dispatchEvent(event);
-    await flush();
-    expect(event.defaultPrevented).toBe(true);
-    expect(text(editor)).toBe('beforexafter');
+    for (const key of ['x', 'Enter']) {
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key });
+      pages.dispatchEvent(event);
+      await flush();
+      expect(event.defaultPrevented).toBe(true);
+    }
+    expect(text(editor)).toBe('before\uFFFCafter');
+    expect(editor.surface!.drawingSelectionIntent().kind).toBe('pointer');
   } finally {
     mounted.unmount();
   }
 });
 
-test('an input method key on the pages composes over an inline picture', async () => {
+test('an input method key on the pages keeps an inline picture selected', async () => {
   const mounted = mount();
   try {
     await flush();
@@ -260,8 +262,10 @@ test('an input method key on the pages composes over an inline picture', async (
       keyCode: 229,
     });
     pages.dispatchEvent(event);
+    // Not cancelled, which the browser cannot do: the pages drop the composition's text.
     expect(event.defaultPrevented).toBe(false);
-    expect(caret(editor)).toEqual({ anchor: 6, head: 7 });
+    expect(editor.surface!.drawingSelectionIntent().kind).toBe('pointer');
+    expect(caret(editor)).toEqual({ anchor: 6, head: 6 });
   } finally {
     mounted.unmount();
   }

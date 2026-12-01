@@ -676,8 +676,8 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
    */
   leaveSelectedDrawing(command: NavigationCommand, extend?: boolean): boolean;
   /**
-   * Make typed text replace the selected drawing: an inline drawing becomes a text range, and
-   * a shape that holds text opens with its text selected. False when the drawing refuses text.
+   * Give typed text to the selected drawing: a shape that holds text opens with the caret
+   * after its text. False for a picture or a shape that refuses text, which stays selected.
    */
   selectDrawingForTyping(): boolean;
   /**

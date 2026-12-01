@@ -226,13 +226,15 @@ export function drawingPasteTarget(
 }
 
 /**
- * Enter the text box of the selected drawing and select all of its text, so the paste that
- * follows replaces it. False when the box cannot be entered.
+ * Enter the text box of the selected drawing. With `all`, select all of its text, so the
+ * paste that follows replaces it; with `end`, put the caret after its last character, so
+ * typed text follows its text. False when the box cannot be entered.
  */
 export function selectTextBoxForPaste(
   surface: PaginatedSurface,
   textbox: ReturnType<typeof createTextboxEditing> | null,
-  drawingNodeId: string
+  drawingNodeId: string,
+  at: 'all' | 'end' = 'all'
 ): boolean {
   const anchorParagraphId = surface.state().selection.anchor.paragraphId;
   if (!textbox?.enterDrawing(drawingNodeId)) return false;
@@ -247,9 +249,10 @@ export function selectTextBoxForPaste(
     surface.selectDrawing(drawingNodeId, anchorParagraphId);
     return false;
   }
+  const end = { paragraphId: last, offset: paragraphLength(paragraph) };
   surface.setSelection({
-    anchor: { paragraphId: first, offset: 0 },
-    head: { paragraphId: last, offset: paragraphLength(paragraph) },
+    anchor: at === 'all' ? { paragraphId: first, offset: 0 } : end,
+    head: end,
   });
   return true;
 }

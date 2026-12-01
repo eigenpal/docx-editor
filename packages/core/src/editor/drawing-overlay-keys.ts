@@ -6,6 +6,7 @@ import { caretKeyCommand } from './caret-key-command.ts';
 import { drawingTypingKey } from './drawing-typing-key.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { resolveSelectedDrawingRecord } from './selected-drawing-record.ts';
+import { selectedDrawingKeepsText } from './surface-drawing-leave.ts';
 
 /** Key and modifier state of one keydown on the drawing overlay, from a DOM or framework event. */
 export interface DrawingOverlayKeys {
@@ -32,9 +33,10 @@ export interface DrawingOverlayKeys {
 /**
  * What the adapter does with a key after {@link leaveDrawingByOverlayKey}.
  *
- * - `handled`: the text took the key. Cancel the event.
- * - `composing`: an input method or a dead key starts a composition. The text has the
- *   keyboard now; let the event continue, so the browser composes there.
+ * - `handled`: the text took the key, or the selected picture ignores it. Cancel the event.
+ * - `composing`: an input method or a dead key starts a composition. The pages have the
+ *   keyboard now; let the event continue, so the browser composes there. A text box takes
+ *   the composed text; with a picture selected, the pages drop it.
  * - `unhandled`: the key is the overlay's own, such as an arrow key on a floating drawing.
  *
  * @public
@@ -49,10 +51,12 @@ export type DrawingOverlayKeyOutcome = 'handled' | 'composing' | 'unhandled';
  * line above or below. Home, End, and the Ctrl, Command, and Shift forms move as they do in
  * the text.
  *
- * Typed text replaces a selected inline drawing, as it replaces selected text, in one undo
- * step. On a shape that holds text, such as a text box, it replaces the shape's text. A
- * floating picture, a read-only document, and a shape that refuses text keep the key. Alt
- * alone with a letter is an accelerator outside Apple platforms, and types nothing.
+ * Typed text on a shape that holds text, such as a text box, goes after the shape's text,
+ * and the caret stays in that text. On any other drawing, such as a picture, a typed
+ * character does nothing: the key is `handled`, and the drawing stays selected. An input
+ * method key there is `composing`; the pages drop the text the composition paints. A
+ * read-only document keeps the key. Alt alone with a letter is an accelerator outside Apple
+ * platforms, and types nothing.
  *
  * Alt with an arrow key and every key on a floating drawing are `unhandled`, so the adapter
  * can resize or nudge the drawing.
@@ -75,25 +79,20 @@ export function leaveDrawingByOverlayKey(
   }
   const typing = drawingTypingKey(event);
   // A read-only document takes no text; the key stays with the frame.
-  if (!typing || !editor.snapshot().editable) return 'unhandled';
-  const drawing = resolveSelectedDrawingRecord(surface);
-  if (!drawing || !surface.selectDrawingForTyping()) return 'unhandled';
+  if (!typing || !editor.snapshot().editable || surface.editingMode() === 'view')
+    return 'unhandled';
+  if (!resolveSelectedDrawingRecord(surface)) return 'unhandled';
+  if (!surface.selectDrawingForTyping()) {
+    if (typing === 'character') return 'handled';
+    // An input method composes where the keyboard is: the pages, which drop its text.
+    editor.focus();
+    return 'composing';
+  }
   editor.focus();
   if (typing === 'composition') return 'composing';
-  const revision = surface.session.packageRevision();
   // The typing lane, so the keys that follow in the text join this one in one undo step.
   surface.enqueueType(event.key);
   surface.flushPendingInput();
-  // A refused character, such as one in a locked content control, keeps an inline drawing
-  // selected, so the next key acts on it again. A text box keeps its open text.
-  const inBody = surface.state().selection.head.paragraphId === drawing.paragraphId;
-  if (
-    drawing.kind === 'inlineDrawing' &&
-    inBody &&
-    surface.session.packageRevision() === revision
-  ) {
-    surface.selectDrawing(drawing.drawingNodeId, drawing.paragraphId);
-  }
   return 'handled';
 }
 
@@ -107,8 +106,6 @@ export function leaveDrawingByOverlayKey(
  */
 export function overlayTakesPageKeys(editor: Editor): boolean {
   const surface = (editor as { surface?: PaginatedSurface | null }).surface;
-  if (!surface || surface.activeScope().kind === 'frame') return false;
   // A drawing the reader selected; a caret a host write put at a drawing keeps text keys.
-  if (surface.drawingSelectionIntent().kind !== 'pointer') return false;
-  return resolveSelectedDrawingRecord(surface) !== null;
+  return !!surface && selectedDrawingKeepsText(surface);
 }

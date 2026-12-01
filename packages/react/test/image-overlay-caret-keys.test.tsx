@@ -1,6 +1,7 @@
 // Caret keys and typing on the focused picture overlay. An inline picture is one position in
-// its paragraph, so the arrow keys leave it for the caret beside it and typed text replaces
-// it; a floating picture keeps its arrow keys, which move it.
+// its paragraph, so the arrow keys leave it for the caret beside it. A selected picture is an
+// object: a typed character, Enter, and an input method key leave it selected and change
+// nothing. A floating picture keeps its arrow keys, which move it.
 
 // MUST be first: happy-dom registration happens on import.
 import './dom-setup.ts';
@@ -281,29 +282,21 @@ describe('caret keys on a selected inline picture', () => {
     }
   });
 
-  test('a typed character replaces the picture, and undo restores it', async () => {
+  test('a typed character and Enter do nothing, and the picture stays selected', async () => {
     const { editor, view } = await mount(pictureDocument());
-    await press(overlayRoot(view.container), { key: 'x' });
-    expect(text(editor)).toBe('beforexafter');
-    expect(editor.getSelectedImage()).toBeNull();
-    act(() => {
-      editor.exec({ type: 'undo' });
-    });
+    for (const key of ['x', 'Enter']) await press(overlayRoot(view.container), { key });
     expect(text(editor)).toBe('before\uFFFCafter');
+    expect(editor.getSelectedImage()).not.toBeNull();
+    expect(selection(editor)).toEqual({ anchor: 6, head: 6 });
   });
 
-  test('an input method key composes in the text over the picture', async () => {
+  test('an input method key leaves the document as it is, and the picture stays selected', async () => {
     const { editor, view } = await mount(pictureDocument());
-    // Not cancelled: the browser composes in the text, which has the keyboard now.
-    const unhandled = fireEvent.keyDown(overlayRoot(view.container), {
-      key: 'Process',
-      keyCode: 229,
-    });
+    fireEvent.keyDown(overlayRoot(view.container), { key: 'Process', keyCode: 229 });
     await settle();
-    expect(unhandled).toBe(true);
-    expect(document.activeElement?.classList.contains('docx-pages')).toBe(true);
-    expect(selection(editor)).toEqual({ anchor: 6, head: 7 });
     expect(text(editor)).toBe('before\uFFFCafter');
+    expect(editor.getSelectedImage()).not.toBeNull();
+    expect(selection(editor)).toEqual({ anchor: 6, head: 6 });
   });
 
   test('Alt with a letter outside Apple platforms types nothing', async () => {
@@ -346,11 +339,11 @@ test('arrow keys still nudge a selected floating picture', async () => {
   expect(selection(editor)).toEqual({ anchor: 6, head: 6 });
 });
 
-test('a typed character on a floating picture does not reach the text', async () => {
+test('a typed character on a floating picture does nothing', async () => {
   const { editor, view } = await mount(pictureDocument({ anchored: true }));
   const unhandled = fireEvent.keyDown(overlayRoot(view.container), { key: 'x' });
   await settle();
-  expect(unhandled).toBe(true);
+  expect(unhandled).toBe(false);
   expect(text(editor)).toBe('before\uFFFCafter');
   expect(editor.getSelectedImage()).not.toBeNull();
 });
@@ -387,18 +380,22 @@ describe('keys on the pages with a drawing selected', () => {
     expect(document.activeElement).not.toBe(overlayRoot(view.container));
   });
 
-  test('a typed character replaces an inline picture', async () => {
+  test('a typed character and Enter leave an inline picture selected', async () => {
     const { editor, view } = await mountPressed(pictureDocument());
-    await press(pages(view.container), { key: 'x' });
-    expect(text(editor)).toBe('beforexafter');
+    for (const key of ['x', 'Enter']) await press(pages(view.container), { key });
+    expect(text(editor)).toBe('before\uFFFCafter');
+    expect(editor.surface!.drawingSelectionIntent().kind).toBe('pointer');
+    expect(editor.getSelectedImage()).not.toBeNull();
   });
 
-  test('an input method key composes in the pages over an inline picture', async () => {
+  test('an input method key on the pages keeps an inline picture selected', async () => {
     const { editor, view } = await mountPressed(pictureDocument());
+    // Not cancelled, which the browser cannot do: the pages drop the composition's text.
     const unhandled = fireEvent.keyDown(pages(view.container), { key: 'Process', keyCode: 229 });
     await settle();
     expect(unhandled).toBe(true);
-    expect(selection(editor)).toEqual({ anchor: 6, head: 7 });
+    expect(editor.surface!.drawingSelectionIntent().kind).toBe('pointer');
+    expect(selection(editor)).toEqual({ anchor: 6, head: 6 });
   });
 
   test('Tab moves the keyboard to the selection frame', async () => {

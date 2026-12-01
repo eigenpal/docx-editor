@@ -179,7 +179,7 @@ if (editor.can({ type: 'setImageWrapType', target: 'square' }).ok) {
 
 ## Use the keyboard on a selected drawing
 
-The pages keep the keyboard while a drawing is selected, so an input method composes in the document from the first key. The selection frame takes the keys that act on the drawing itself. An inline drawing (`wp:inline`) holds one position in its paragraph, so the caret keys leave it:
+The pages keep the keyboard while a drawing is selected. The selection frame takes the keys that act on the drawing itself. An inline drawing (`wp:inline`) holds one position in its paragraph, so the caret keys leave it:
 
 - **Left Arrow** puts the caret before an inline drawing, and **Right Arrow** puts it after. In a right-to-left paragraph, the keys follow the visual direction.
 - **Up Arrow** and **Down Arrow** move the caret from an inline drawing to the line above or below.
@@ -188,18 +188,17 @@ The pages keep the keyboard while a drawing is selected, so an input method comp
 - On a floating drawing (`wp:anchor`), the arrow keys move the drawing by 1 point, or by 10 points with **Shift**.
 - **Alt** with an arrow key resizes the drawing.
 - **Delete** and **Backspace** delete the drawing.
-- Typed text replaces a selected inline drawing, as it replaces selected text. This includes text from an input method or a dead key. One undo step restores the drawing. In suggesting mode, the drawing deletion and the new text are tracked changes.
-- Typed text on a selected text box replaces the text of the box. The caret stays in the box.
-- A floating picture keeps a typed character, because its anchor is not where you see the picture. A read-only document ignores typed text.
-- **Enter** replaces a selected inline drawing with a paragraph break. On a text box, it enters the text of the box.
+- A selected picture ignores a typed character, **Enter**, and text from an input method or a dead key. The picture stays selected, so the next key still acts on it. To type beside the picture, press an arrow key first.
+- Typed text on a selected text box goes after the text of the box. The caret stays in the box. **Enter** puts the caret after the text of the box and types nothing.
+- A read-only document ignores typed text.
 - **Tab** moves the keyboard to the selection frame, and from there to its resize handles.
 - On Windows and Linux, **Alt** with a letter is a shortcut and types nothing.
 
-Pasted text, a copied drawing, and a pasted image file replace a selected inline drawing too.
+Pasted text, a copied drawing, and a pasted image file replace a selected inline drawing.
 
 A picture that you insert or paste at a selected inline drawing replaces it. A drop at a drawing's position replaces it only when you selected that drawing.
 
-Chrome of your own can call `leaveDrawingByOverlayKey(editor, event)` from `@docx-editor.dev/core/editor` to give these keys to the text. For keys typed in the pages, ask `overlayTakesPageKeys(editor)` first: it is `true` only while the reader has a drawing selected as an object. Cancel the event when it returns `handled`. When it returns `composing`, the text has the keyboard, so let the event continue and the browser composes there.
+Chrome of your own can call `leaveDrawingByOverlayKey(editor, event)` from `@docx-editor.dev/core/editor` to give these keys to the text. For keys typed in the pages, ask `overlayTakesPageKeys(editor)` first: it is `true` only while the reader has a drawing selected as an object. Cancel the event when it returns `handled`. When it returns `composing`, the pages have the keyboard, so let the event continue. The browser composes there: a text box takes the composed text, and the pages drop it while a picture is selected.
 
 ## Format a shape
 

@@ -3,10 +3,12 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// Caret keys and typing on a selected inline picture, between collaborating editors. The keys
-// only move the local caret; text typed beside the picture or over it replicates, converges,
-// undoes, redoes, survives save and reopen, and converges when the other participant deletes
-// the picture or types in the same paragraph meanwhile.
+// Caret keys and typing on a selected inline drawing, between collaborating editors. The keys
+// only move the local caret. A typed character on a selected picture changes nothing, and the
+// picture stays selected. Text typed on a selected text box goes after its text. Text typed
+// beside the picture, the text box edit, and a picture pasted over the selected one replicate,
+// converge, undo, redo, and survive save and reopen, while the other participant deletes the
+// drawing or types meanwhile.
 import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { unzipSync, zipSync } from 'fflate';
@@ -37,6 +39,17 @@ const PICTURE =
   '<pic:blipFill><a:blip r:embed="rIdImage"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
   '<pic:spPr><a:xfrm><a:ext cx="914400" cy="914400"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr>' +
   '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+/** An inline text box that holds the text `Box`. */
+const TEXT_BOX =
+  '<w:r><w:drawing xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">' +
+  '<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="914400" cy="457200"/>' +
+  `<wp:docPr id="2" name="Box"/><a:graphic xmlns:a="${A}">` +
+  '<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">' +
+  '<wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">' +
+  '<wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="914400" cy="457200"/>' +
+  '</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr>' +
+  '<wps:txbx><w:txbxContent><w:p><w:r><w:t>Box</w:t></w:r></w:p></w:txbxContent></wps:txbx>' +
+  '<wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
 const PNG_1X1 = Uint8Array.from(
   atob(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
@@ -62,10 +75,10 @@ function mounted(peer: Awaited<ReturnType<typeof harness.pair>>['alice'], author
   return editor;
 }
 
-async function pair() {
+async function pair(drawing = PICTURE) {
   const parts = unzipSync(
     zipDocument(
-      `<w:p><w:r><w:t>Head</w:t></w:r>${PICTURE}<w:r><w:t>Tail</w:t></w:r></w:p>` +
+      `<w:p><w:r><w:t>Head</w:t></w:r>${drawing}<w:r><w:t>Tail</w:t></w:r></w:p>` +
         '<w:p><w:r><w:t>Second</w:t></w:r></w:p>',
       {
         documentRels: RELS,
@@ -146,24 +159,25 @@ test('text typed after a picture left by ArrowRight replicates, undoes, and redo
   expect(firstParagraph(bob)).toBe('BHead￼xyzTail');
 });
 
-test('a character typed on a picture the other participant deletes converges', async () => {
+test('a character on a selected picture changes nothing while the other participant deletes it', async () => {
   const { alice, bob, sync, converged, pause, resume } = await pair();
   converged();
   selectPicture(alice);
   selectPicture(bob);
   pause();
   expect(key(alice, 'q')).toBe('handled');
+  expect(firstParagraph(alice)).toBe('Head￼Tail');
+  expect(alice.getSelectedImage()).not.toBeNull();
   expect(bob.exec({ type: 'deleteImage' }).ok).toBe(true);
   sync();
   resume();
   converged();
-  // Both removed the picture, and the character Alice typed over it stays.
-  for (const editor of [alice, bob]) expect(firstParagraph(editor)).toBe('HeadqTail');
+  for (const editor of [alice, bob]) expect(firstParagraph(editor)).toBe('HeadTail');
   // With the picture gone, a caret key on Alice's side no longer has a picture to leave.
   expect(key(alice, 'ArrowLeft')).toBe('unhandled');
 });
 
-test('a character typed over a picture replicates, and undo restores the picture', async () => {
+test('a picture kept by a typed character deletes, undoes, and redoes for both', async () => {
   const { alice, bob, sync, converged, pause, resume } = await pair();
   converged();
   selectPicture(alice);
@@ -179,16 +193,51 @@ test('a character typed over a picture replicates, and undo restores the picture
   sync();
   resume();
   converged();
-  for (const editor of [alice, bob]) expect(firstParagraph(editor)).toBe('HeadqTail');
-
+  for (const editor of [alice, bob]) expect(firstParagraph(editor)).toBe('Head￼Tail');
+  expect(bob.query({ type: 'paragraphs' })[1]!.text).toBe('BSecond');
+  // The picture is still selected, so Delete removes it.
+  expect(alice.exec({ type: 'deleteImage' }).ok).toBe(true);
+  converged();
+  expect(firstParagraph(bob)).toBe('HeadTail');
   expect(alice.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
   converged();
   expect(firstParagraph(bob)).toBe('Head￼Tail');
-  expect(bob.query({ type: 'paragraphs' })[1]!.text).toBe('BSecond');
   expect(alice.exec({ type: 'redo' })).toMatchObject({ ok: true, changed: true });
   converged();
-  expect(firstParagraph(bob)).toBe('HeadqTail');
+  expect(firstParagraph(bob)).toBe('HeadTail');
 });
+
+test('a character typed on a selected text box goes after its text for both', async () => {
+  const { alice, bob, sync, converged, pause, resume } = await pair(TEXT_BOX);
+  converged();
+  selectPicture(alice);
+  pause();
+  expect(key(alice, 'x')).toBe('handled');
+  // Bob types in the paragraph after it meanwhile.
+  const id = bob.surface!.session.paragraphIds()[1]!;
+  bob.surface!.setSelection({
+    anchor: { paragraphId: id, offset: 0 },
+    head: { paragraphId: id, offset: 0 },
+  });
+  expect(bob.exec({ type: 'insertText', text: 'B' }).ok).toBe(true);
+  sync();
+  resume();
+  converged();
+  expect(boxText(await documentXml(bob))).toBe('Boxx');
+  expect(bob.query({ type: 'paragraphs' })[1]!.text).toBe('BSecond');
+  expect(alice.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+  converged();
+  expect(boxText(await documentXml(bob))).toBe('Box');
+  expect(alice.exec({ type: 'redo' })).toMatchObject({ ok: true, changed: true });
+  converged();
+  expect(boxText(await documentXml(bob))).toBe('Boxx');
+});
+
+/** The text of the first text box in `xml`. */
+function boxText(xml: string): string {
+  const box = /<w:txbxContent>(.*?)<\/w:txbxContent>/s.exec(xml)?.[1] ?? '';
+  return [...box.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((match) => match[1]).join('');
+}
 
 test('a picture inserted over a selected picture replicates, and undo restores it', async () => {
   const { alice, bob, sync, converged, pause, resume } = await pair();

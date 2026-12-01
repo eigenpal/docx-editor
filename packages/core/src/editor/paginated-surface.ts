@@ -3478,6 +3478,7 @@ export function mountPaginatedSurface(
     modelTextOf: (id) => paragraphTextOf(partOfNodeId(session, id) ?? session.part(), id),
     insertOwner: () => insertOwnerOf(contentControlAtCaret()),
     compositionUsesTyping: () => typingSelectionPlan().composesAsTyping === true,
+    compositionDropped: () => drawingKeys.selectedDrawingKeepsText(),
     promptLanding: typedLanding,
     // The composition readback writes through the SAME lane as every other edit. Calling the
     // session directly skipped `trackedOps` and `writeRefusal`, so IME text in suggesting
@@ -5055,7 +5056,6 @@ export function mountPaginatedSurface(
       renderOverlay();
     },
     retainedSelection: () => retainedSelection,
-
     publishedLayout: () => currentLayout,
 
     drawingSelectionIntent: () => drawingIntent,
