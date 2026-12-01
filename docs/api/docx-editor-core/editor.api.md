@@ -3233,6 +3233,9 @@ export const isChartChromeSlot: (id: string) => id is ChartChromeSlotId;
 // @public
 export function isChromePrintShortcut(event: KeyboardEvent): boolean;
 
+// @internal
+export function isComposingKeyEvent(event: KeyboardEvent): boolean;
+
 // @public
 export function isDomNode(value: unknown): value is Node;
 
