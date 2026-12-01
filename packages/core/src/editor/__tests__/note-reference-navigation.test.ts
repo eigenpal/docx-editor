@@ -6,7 +6,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { expect, test } from 'bun:test';
 import type { ViewScope } from '../../contracts/editor-scope.ts';
-import { createNoteClickTracker, noteOpenHintShown } from '../note-click-tracker.ts';
+import { createNoteClickTracker, noteOpenHintShown } from '../note-reference-navigation.ts';
 
 const BODY: ViewScope = { kind: 'body' };
 const NOTE: ViewScope = { kind: 'note', id: 'footnote:1' };
