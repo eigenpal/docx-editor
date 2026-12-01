@@ -23,7 +23,7 @@ import {
   revisionFacingPages,
   revisionParagraphMarkVisible,
 } from './surface-revision-markup.ts';
-import { createDrawingGestures } from './surface-drawing-gestures.ts';
+import { createDrawingGestures, drawingKeyMethods } from './surface-drawing-gestures.ts';
 import { createTextboxEditing } from './surface-textbox-editing.ts';
 import { storyOutsideTextbox, textboxOwnerDeps } from './surface-textbox-owner.ts';
 import { createCaretComplexScriptResolver } from './surface-complex-script.ts';
@@ -3480,6 +3480,7 @@ export function mountPaginatedSurface(
     modelTextOf: (id) => paragraphTextOf(partOfNodeId(session, id) ?? session.part(), id),
     insertOwner: () => insertOwnerOf(contentControlAtCaret()),
     compositionUsesTyping: () => typingSelectionPlan().composesAsTyping === true,
+    compositionDropped: () => drawingKeys.selectedDrawingKeepsText(),
     promptLanding: typedLanding,
     // The composition readback writes through the SAME lane as every other edit. Calling the
     // session directly skipped `trackedOps` and `writeRefusal`, so IME text in suggesting
@@ -5050,10 +5051,10 @@ export function mountPaginatedSurface(
       renderOverlay();
     },
     retainedSelection: () => retainedSelection,
-
     publishedLayout: () => currentLayout,
 
     drawingSelectionIntent: () => drawingIntent,
+    ...drawingKeyMethods(() => drawingKeys),
 
     overlayCoordinates: () =>
       Object.freeze({
@@ -6033,7 +6034,7 @@ export function mountPaginatedSurface(
       flushLayout,
     }),
   });
-  const { onDrawingPointerGesture, onDrawingKeyGesture } = createDrawingGestures({
+  const { onDrawingPointerGesture, onDrawingKeyGesture, ...drawingKeys } = createDrawingGestures({
     surface,
     textbox: () => textboxEditing,
     intent: () => drawingIntent,

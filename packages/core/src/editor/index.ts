@@ -389,6 +389,8 @@ export {
   type SelectedDrawingOverlayTarget,
 } from './docx-editor-images.ts';
 export { selectedDrawingOverlayTargetOf } from './drawing-overlay-target.ts';
+export { leaveDrawingByOverlayKey, overlayTakesPageKeys } from './drawing-overlay-keys.ts';
+export type { DrawingOverlayKeyOutcome, DrawingOverlayKeys } from './drawing-overlay-keys.ts';
 export { historyShortcutOf, type HistoryShortcutKeys } from './history-shortcut.ts';
 export * from './clipboard-exports.ts';
 export { surfaceExtent, type SurfaceExtent } from './surface-pages.ts';
@@ -549,29 +551,24 @@ export {
   isoDateOf,
   parseIsoDate,
   shiftMonth,
-} from './content-control-calendar.ts';
-export type {
-  CalendarDay,
-  CalendarMonth,
-  CalendarMonthOptions,
-} from './content-control-calendar.ts';
-
-export {
   calendarDateForKey,
   calendarDateText,
   calendarDateFromText,
+  calendarMonthNames,
+  type CalendarDay,
+  type CalendarMonth,
+  type CalendarMonthOptions,
 } from './content-control-calendar.ts';
+
 export {
   positionContentControlPopup,
   observeContentControlPopup,
   contentControlPopupKeyDown,
+  contentControlPopupOpener,
 } from './content-control-popup-behavior.ts';
 export { createContentControlListNavigation } from './content-control-list-navigation.ts';
 export type { ContentControlListNavigation } from './content-control-list-navigation.ts';
 
-export { calendarMonthNames } from './content-control-calendar.ts';
-
-export { contentControlPopupOpener } from './content-control-popup-behavior.ts';
 export { CONTENT_CONTROL_PICTURE_ACCEPT } from './content-control-picture-widget.ts';
 
 export {

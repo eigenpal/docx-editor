@@ -43,6 +43,7 @@ import {
   type SemanticSelection,
 } from '@docx-editor.dev/core/layout';
 import { directParagraphsInCells } from '../layout/semantic-cell-selection.ts';
+import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { retractedLengthOf, retractedRangesOf } from '../store/store/tree-op-retraction.ts';
 import { trackedReplacementLanding } from './surface-tracked-ops.ts';
 import { retractsOwnParagraphMark } from '../store/store/tree-op-tracked-marks.ts';
@@ -510,9 +511,28 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     const collapsed = anchor.paragraphId === head.paragraphId && anchor.offset === head.offset;
     const landed = collapsed && !planCells() && insertLanding(head) !== null;
     // Assigned, not spread: a spread would read the plan's lazy `replaceAt` getter.
-    if (plan.outsidePromptId !== undefined || landed)
+    if (plan.outsidePromptId !== undefined || landed || (!collapsed && rangeHoldsInlineDrawing()))
       Object.assign(plan, { composesAsTyping: true });
     return plan;
+  }
+
+  /**
+   * Whether the selection, in one paragraph, holds an inline drawing (`wp:inline`, ECMA-376
+   * Part 1 §20.4.2.8). The browser composes over such a range without removing the drawing's
+   * painted element, so the readback cannot see the drawing go: the composition commits through
+   * typing instead, which replaces the whole range.
+   */
+  function rangeHoldsInlineDrawing(): boolean {
+    const { anchor, head } = deps.selection();
+    if (anchor.paragraphId !== head.paragraphId) return false;
+    const from = Math.min(anchor.offset, head.offset);
+    const to = Math.max(anchor.offset, head.offset);
+    return paragraphLinesFor(deps.layout(), head.paragraphId).some(({ line }) =>
+      (line.drawings ?? []).some(
+        (drawing) =>
+          drawing.paragraphId === head.paragraphId && drawing.start >= from && drawing.start < to
+      )
+    );
   }
 
   function promptTypingPlan(): RangeDeletionPlan & { readonly outsidePromptId?: string } {

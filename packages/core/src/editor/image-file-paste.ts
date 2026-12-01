@@ -8,7 +8,7 @@
 
 import { clipboardPasteLandsContent } from './clipboard-file-lane.ts';
 import { drawingPastePoint } from './drawing-paste-target.ts';
-import { capturePointPosition } from './editor-point-target.ts';
+import { capturePointPosition, markSelectedDrawingPoint } from './editor-point-target.ts';
 import { refusesPictureBesideDrawing } from './docx-editor-images.ts';
 import { resolveSelectedDrawingRecord } from './selected-drawing-record.ts';
 import { IMAGE_INSERT_PROBE } from './toolbar-commands.ts';
@@ -79,7 +79,9 @@ export function imageFilePastePlan(
   if (!judged.ok) {
     return refusesPictureBesideDrawing(surface) ? { at: undefined, refusal: judged } : null;
   }
-  return { at: point ? capturePointPosition(surface, point) : undefined };
+  // The point names the selected drawing: the insert acts on that selection, and replaces an
+  // inline drawing, as the toolbar insert does.
+  return { at: point ? markSelectedDrawingPoint(capturePointPosition(surface, point)) : undefined };
 }
 
 /** The selection overlay, which an insert beside its drawing ends. */

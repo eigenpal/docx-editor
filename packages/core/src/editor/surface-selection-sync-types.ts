@@ -37,6 +37,11 @@ export interface SurfaceSelectionSyncDeps {
   insertOwner?(): string | undefined;
   compositionUsesTyping?(): boolean;
   /**
+   * Whether a composition that starts now leaves the document as it is: a drawing is selected
+   * as an object, so the composed text has no place. Its painted text goes when it ends.
+   */
+  compositionDropped?(): boolean;
+  /**
    * The caret offset after `length` characters land at `offset`. Text inserted at a prompt's
    * edge replaces the prompt, so it lands where the prompt began, not at `offset`.
    */
