@@ -364,8 +364,8 @@ import {
   isDocumentProtectionBatch,
   isWriteAwayFromCaret,
 } from './surface-hf-editing.ts';
-import { createNoteOps } from './surface-note-ops.ts';
-import { notePropertiesStateOf, notePreviewTextOf } from './surface-note-state.ts';
+import { createNoteOps, laidOutNote, REMOVED_NOTE, REVEAL_NOTE } from './surface-note-ops.ts';
+import { notePropertiesStateOf, surfaceNoteReads } from './surface-note-state.ts';
 import { createDerivationPrewarmSteps, scheduleDerivationPrewarm } from './derivation-prewarm.ts';
 import { runWithTransactionActor } from '../store/package/actor-scoped-ids.ts';
 import {
@@ -1913,6 +1913,7 @@ export function mountPaginatedSurface(
       );
     } else remoteCaret.noteLocal();
     scheduler.notify(modelChange);
+    noteOps?.documentChanged();
   });
   const collaborationPort = collaborationSession
     ? session.collaborationPort(collaborationSession.documentId)
@@ -3162,6 +3163,7 @@ export function mountPaginatedSurface(
   /** The refusal (the refresh, reported, when the guard skips `run`), or null: landed or no-op. */
   function commit(...args: Parameters<typeof commitNow>): string | null {
     if (refreshWriteBlocked(container)) return refuse(writeBlockReason(container));
+    if (noteOps?.removedNoteBlocksEdit()) return refuse(REMOVED_NOTE);
     const finish = beginSurfaceCommit(container);
     try {
       return commitNow(...args);
@@ -3593,23 +3595,19 @@ export function mountPaginatedSurface(
       // The note just inserted only exists in the post-commit layout, which the commit
       // may have deferred under input pressure.
       flushLayout();
-      for (const page of currentLayout.pages) {
-        const note = [...(page.footnotes?.notes ?? []), ...(page.endnotes?.notes ?? [])].find(
-          (candidate) => candidate.scopeId === scopeId
-        );
-        if (!note) continue;
-        scrollToContentY(note.box.y, note.box.height, {
-          block: 'nearest',
-          offsetPx: 48,
-        });
-        return page.index;
-      }
-      return null;
+      const found = laidOutNote(currentLayout, scopeId);
+      if (found) scrollToContentY(found.note.box.y, found.note.box.height, REVEAL_NOTE);
+      return found?.pageIndex ?? null;
     },
     notify: () => options.onChange?.(currentState()),
     lastRejection: () => lastRejection,
     setLastRejection: (reason) => {
       lastRejection = reason === null ? null : refuse(reason);
+    },
+    // A microtask: it runs after the commit returns and before any input event task, so no
+    // keystroke reaches a note that the document no longer holds.
+    afterCommit: (run) => {
+      globalThis.queueMicrotask(fieldScope.wrap(() => destroyed || run()));
     },
   });
 
@@ -5598,7 +5596,8 @@ export function mountPaginatedSurface(
       };
       return result;
     },
-    notePreviewText: (scopeId) => notePreviewTextOf(session, scopeId),
+    // The mark reads layout: flush first, as every synchronous geometry read does.
+    ...surfaceNoteReads(session, () => (flushPendingInputAndLayout(), currentLayout)),
     applyTableCommandPlan(plan: TableCommandPlan): ExecResult {
       if (!plan.ok) {
         return { ok: false, code: plan.code, reason: plan.reason };

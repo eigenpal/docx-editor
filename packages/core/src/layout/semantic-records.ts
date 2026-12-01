@@ -940,11 +940,9 @@ export interface NoteStoryRecord {
 }
 
 /**
- * Footnote / endnote area on one page: separator + stacked note stories.
- *
- * `placement` records how the area was positioned. `fallbackReason` is set when the
- * bounded reflow loop exhausted and layout kept the reference with its note on a later
- * page (D12 named fallback).
+ * Footnote / endnote area on one page: separator + stacked note stories. `placement` records
+ * how the area was positioned. `fallbackReason` is set when the bounded reflow loop exhausted
+ * and layout kept the reference with its note on a later page (D12 named fallback).
  */
 export interface NoteAreaRecord {
   readonly kind: 'footnotes' | 'endnotes';
@@ -963,6 +961,8 @@ export interface NoteAreaRecord {
   };
   /** Authored furniture below a note that continues on the next page. */
   readonly continuationNotice?: NonNullable<NoteAreaRecord['separator']>;
+  /** The separators of later end-note runs on this page (sections that end here), in order. */
+  readonly laterSeparators?: readonly NonNullable<NoteAreaRecord['separator']>[];
   readonly notes: readonly NoteStoryRecord[];
   readonly fallbackReason?: string;
 }

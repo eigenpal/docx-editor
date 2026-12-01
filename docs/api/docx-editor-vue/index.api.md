@@ -7,6 +7,7 @@
 import { acceptedOffsetFromText } from '@docx-editor.dev/core/editor';
 import { AcceptedTextRange } from '@docx-editor.dev/core/contracts/editor';
 import { acceptedTextRanges } from '@docx-editor.dev/core/editor';
+import { ActiveNoteScope } from '@docx-editor.dev/core/contracts/editor';
 import { AllowedComponentProps } from 'vue';
 import { AnchorHighlightAnimation } from '@docx-editor.dev/core/contracts/editor';
 import { AnchorHighlightOptions } from '@docx-editor.dev/core/contracts/editor';
@@ -247,7 +248,6 @@ import { Translations } from '@docx-editor.dev/i18n';
 import { UnsupportedElement } from '@docx-editor.dev/core/editor';
 import { UnsupportedElementLayout } from '@docx-editor.dev/core/editor';
 import { UnsupportedElementRule } from '@docx-editor.dev/core/editor';
-import { ViewScope } from '@docx-editor.dev/core/contracts/editor';
 import { VNode } from 'vue';
 import { VNodeChild } from 'vue';
 import { VNodeProps } from 'vue';
@@ -263,6 +263,8 @@ export { acceptedOffsetFromText }
 export { AcceptedTextRange }
 
 export { acceptedTextRanges }
+
+export { ActiveNoteScope }
 
 export { AnchorHighlightAnimation }
 
@@ -9782,10 +9784,8 @@ export function useNavigationShift(): ShallowRef<number>;
 // @public (undocumented)
 export function useNotePropertiesState(): ShallowRef<NotePropertiesState | null>;
 
-// @public (undocumented)
-export function useNoteScopeState(): ShallowRef<Extract<ViewScope, {
-    kind: 'note';
-}> | null>;
+// @public
+export function useNoteScopeState(): ShallowRef<ActiveNoteScope | null>;
 
 // @public
 export function useObjectControl<K extends ObjectSlotId>(slotId: K): UseObjectControlReturn<K>;

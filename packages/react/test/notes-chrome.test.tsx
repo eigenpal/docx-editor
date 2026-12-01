@@ -17,24 +17,38 @@ import { DocxEditorContent } from '../src/editor/DocxEditorContent.tsx';
 import { DocxEditorNotesChrome, useNoteScopeProbe } from '../src/editor/DocxEditorNotes.tsx';
 import {
   useNotePropertiesState,
+  type ActiveNoteScope,
   type NotePropertiesState,
 } from '../src/editor/useNoteScopeState.ts';
 import { DocxEditorToolbar } from '../src/editor/toolbar/index.ts';
+import {
+  eachPageNoteSource,
+  measureWith,
+  MOVING_NOTE,
+} from '../../core/src/editor/__tests__/note-display-mark-relayout.fixture.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 
-function footnoteDoc(noteText = 'Note text', settings?: string): Uint8Array {
+function footnoteDoc(
+  noteText = 'Note text',
+  settings?: string,
+  note: { readonly id?: number; readonly sectPr?: string; readonly customMark?: boolean } = {}
+): Uint8Array {
+  const id = note.id ?? 1;
+  const reference = note.customMark
+    ? `<w:footnoteReference w:customMarkFollows="1" w:id="${id}"/><w:t>*</w:t>`
+    : `<w:footnoteReference w:id="${id}"/>`;
   const body =
     `<w:p><w:r><w:t>Body</w:t></w:r>` +
     `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr>` +
-    `<w:footnoteReference w:id="1"/></w:r></w:p>`;
+    `${reference}</w:r></w:p>`;
   const footnotes =
     `<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>` +
     `<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>` +
-    `<w:footnote w:id="1"><w:p><w:r><w:footnoteRef/><w:t>${noteText}</w:t></w:r></w:p></w:footnote>`;
+    `<w:footnote w:id="${id}"><w:p><w:r><w:footnoteRef/><w:t>${noteText}</w:t></w:r></w:p></w:footnote>`;
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}">` +
@@ -60,7 +74,7 @@ function footnoteDoc(noteText = 'Note text', settings?: string): Uint8Array {
       ? {}
       : { 'word/settings.xml': strToU8(`<w:settings xmlns:w="${W}">${settings}</w:settings>`) }),
     'word/document.xml': strToU8(
-      `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}<w:sectPr/></w:body></w:document>`
+      `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}${note.sectPr ?? '<w:sectPr/>'}</w:body></w:document>`
     ),
     'word/footnotes.xml': strToU8(`<w:footnotes xmlns:w="${W}">${footnotes}</w:footnotes>`),
   });
@@ -152,6 +166,12 @@ function PropertiesProbe(): null {
   return null;
 }
 
+async function flush(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+}
+
 async function enterFootnote(editor: DocxEditorInstance): Promise<void> {
   await act(async () => {
     editor.setActiveScope({ kind: 'note', id: 'footnote:1' });
@@ -229,6 +249,75 @@ describe('DocxEditor.NotesChrome', () => {
     expect(banner.getAttribute('aria-label')).toBe('Note editing');
     expect(banner.textContent).toContain('Footnote');
     expect(banner.textContent).toContain('1');
+  });
+
+  test('banner names the note by its displayed mark, not its w:id', async () => {
+    const sectPr =
+      '<w:sectPr><w:footnotePr><w:numFmt w:val="lowerRoman"/><w:numStart w:val="3"/>' +
+      '</w:footnotePr></w:sectPr>';
+    const { view, editor, container } = mountChrome(
+      footnoteDoc('Note text', undefined, { id: 5737, sectPr })
+    );
+    await flush();
+    const ref = container.querySelector('[data-docx-note-ref]') as HTMLElement;
+    expect(ref.textContent).toBe('iii');
+    expect(editor().getNoteDisplayMark('footnote:5737')).toBe('iii');
+    await act(async () => {
+      editor().setActiveScope({ kind: 'note', id: 'footnote:5737' });
+    });
+    const banner = view.getByTestId('docx-notes-banner');
+    expect(banner.textContent).toContain('Footnote iii');
+    expect(banner.textContent).not.toContain('5737');
+  });
+
+  test('banner names a note with a custom mark by its kind alone', async () => {
+    const { view, editor } = mountChrome(footnoteDoc('Note text', undefined, { customMark: true }));
+    await flush();
+    expect(editor().getNoteDisplayMark('footnote:1')).toBeNull();
+    await enterFootnote(editor());
+    const title = view.getByTestId('docx-notes-banner').querySelector('.docx-context-bar__title');
+    expect(title?.textContent).toBe('Footnote');
+  });
+
+  test('banner follows a relayout that renumbers the open note without an edit', async () => {
+    // Notes restart on each page (numRestart, ECMA-376 Part 1, 17.11.19): new font metrics move
+    // the note to page 2, where it is the first note, with no revision and no caret move.
+    const { view, editor } = mountChrome(eachPageNoteSource());
+    await flush();
+    await act(async () => {
+      measureWith(editor(), 3);
+      editor().setActiveScope({ kind: 'note', id: MOVING_NOTE });
+    });
+    const title = () =>
+      view.getByTestId('docx-notes-banner').querySelector('.docx-context-bar__title')?.textContent;
+    expect(title()).toBe('Footnote 2');
+    await act(async () => measureWith(editor(), 6));
+    await flush();
+    expect(title()).toBe('Footnote 1');
+  });
+
+  test('useNoteScopeState reports the displayed mark and follows a relayout', async () => {
+    const probe = () =>
+      (globalThis as unknown as { __notesProbe?: ActiveNoteScope | null }).__notesProbe;
+    const { editor } = mountChrome(eachPageNoteSource(), <SelectorProbe />);
+    await flush();
+    expect(probe()).toBeNull();
+    // `getNoteDisplayMark` lays out pending input first. A render must never take that path.
+    const flushingRead = editor().getNoteDisplayMark.bind(editor());
+    let flushingReads = 0;
+    editor().getNoteDisplayMark = (scopeId) => (flushingReads++, flushingRead(scopeId));
+    await act(async () => {
+      measureWith(editor(), 3);
+      editor().setActiveScope({ kind: 'note', id: MOVING_NOTE });
+    });
+    const first = probe();
+    expect(first).toEqual({ kind: 'note', id: MOVING_NOTE, displayMark: '2' });
+    await act(async () => editor().setZoom(1.1));
+    expect(probe()).toBe(first);
+    await act(async () => measureWith(editor(), 6));
+    await flush();
+    expect(probe()).toEqual({ kind: 'note', id: MOVING_NOTE, displayMark: '1' });
+    expect(flushingReads).toBe(0);
   });
 
   test('endnote scope shows endnote label', async () => {

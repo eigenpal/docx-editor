@@ -269,6 +269,7 @@ export { useHeaderFooterState, type HeaderFooterState } from './editor/useHeader
 export {
   useNotePropertiesState,
   useNoteScopeState,
+  type ActiveNoteScope,
   type NotePropertiesState,
 } from './editor/useNoteScopeState';
 // The link popover (also reachable as `DocxEditor.HyperLink`) and its headless hook. The

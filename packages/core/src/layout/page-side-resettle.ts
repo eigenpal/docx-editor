@@ -16,6 +16,7 @@
 // distance to the text.
 
 import { shiftAnchoredDrawing } from './drawing-overlap.ts';
+import { mapNoteAreaBoxes } from './note-area-boxes.ts';
 import type { OverflowPageShell } from './page-furniture-insets.ts';
 import { readParagraphFrame, translateParagraphFragment } from './paragraph-frame.ts';
 import { strippedStoryProjections } from './published-story-projections.ts';
@@ -33,20 +34,7 @@ const NO_TABLES: ReadonlySet<string> = new Set();
 
 function moveNoteArea(area: NoteAreaRecord, dx: number): NoteAreaRecord {
   const move = (box: LayoutBox): LayoutBox => ({ ...box, x: box.x + dx });
-  return {
-    ...area,
-    box: move(area.box),
-    ...(area.separator ? { separator: { ...area.separator, box: move(area.separator.box) } } : {}),
-    ...(area.continuationNotice
-      ? {
-          continuationNotice: {
-            ...area.continuationNotice,
-            box: move(area.continuationNotice.box),
-          },
-        }
-      : {}),
-    notes: area.notes.map((note) => ({ ...note, box: move(note.box) })),
-  };
+  return mapNoteAreaBoxes(area, move);
 }
 
 /** `block` and every box in it, `dx` points sideways; `held` collects its paragraph ids. */

@@ -592,15 +592,21 @@ export const DocxEditorNotesChrome = defineComponent({
       if (!editorRef.value) return null;
 
       const parsedActive = noteScope.value ? parseNoteScopeId(noteScope.value.id) : null;
-      const regionLabel = parsedActive
-        ? t('notes.editingRegion', {
-            kind:
-              parsedActive.noteKind === 'footnote'
-                ? t('notes.footnoteKind')
-                : t('notes.endnoteKind'),
-            number: parsedActive.noteId,
-          })
+      const activeKind = parsedActive
+        ? parsedActive.noteKind === 'footnote'
+          ? t('notes.footnoteKind')
+          : t('notes.endnoteKind')
         : null;
+      // The label names the note by the mark the pages show, never by its id: `w:id` only pairs
+      // the note with its reference (ECMA-376 Part 1, 17.11.10) and is random in a shared room.
+      // A note with a custom mark, or one not laid out yet, is named by its kind alone.
+      const activeMark = noteScope.value?.displayMark ?? null;
+      const regionLabel =
+        activeKind === null
+          ? null
+          : activeMark === null
+            ? activeKind
+            : t('notes.editingRegion', { kind: activeKind, number: activeMark });
 
       const propertiesProps: DocxEditorNotePropertiesDialogProps = {
         onClose: () => {

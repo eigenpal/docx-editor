@@ -7,6 +7,7 @@
 import { acceptedOffsetFromText } from '@docx-editor.dev/core/editor';
 import { AcceptedTextRange } from '@docx-editor.dev/core/contracts/editor';
 import { acceptedTextRanges } from '@docx-editor.dev/core/editor';
+import { ActiveNoteScope } from '@docx-editor.dev/core/contracts/editor';
 import { AnchorHighlightAnimation } from '@docx-editor.dev/core/contracts/editor';
 import { AnchorHighlightOptions } from '@docx-editor.dev/core/contracts/editor';
 import { BookmarkSortOrder } from '@docx-editor.dev/core/editor';
@@ -242,7 +243,6 @@ import { Translations } from '@docx-editor.dev/i18n';
 import { UnsupportedElement } from '@docx-editor.dev/core/editor';
 import { UnsupportedElementLayout } from '@docx-editor.dev/core/editor';
 import { UnsupportedElementRule } from '@docx-editor.dev/core/editor';
-import { ViewScope } from '@docx-editor.dev/core/contracts/editor';
 import { Watermark } from '@docx-editor.dev/core/contracts/editor';
 import { WatermarkState } from '@docx-editor.dev/core/contracts/editor';
 import { WORD_DEFAULT_FONT } from '@docx-editor.dev/core/editor';
@@ -253,6 +253,8 @@ export { acceptedOffsetFromText }
 export { AcceptedTextRange }
 
 export { acceptedTextRanges }
+
+export { ActiveNoteScope }
 
 export { AnchorHighlightAnimation }
 
@@ -4132,9 +4134,7 @@ export function useNavigationShift(): number;
 export function useNotePropertiesState(): NotePropertiesState | null;
 
 // @public
-export function useNoteScopeState(): Extract<ViewScope, {
-    kind: 'note';
-}> | null;
+export function useNoteScopeState(): ActiveNoteScope | null;
 
 // @public
 export function useObjectControl<K extends ObjectSlotId>(slotId: K): UseObjectControlReturn<K>;

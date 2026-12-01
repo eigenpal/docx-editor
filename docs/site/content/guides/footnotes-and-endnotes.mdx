@@ -41,11 +41,17 @@ Use `note.body` to edit a note. Separate writes to different notes with `context
 
 In the browser, these APIs expose the active note:
 
-| API                      | Purpose                                      |
-| ------------------------ | -------------------------------------------- |
-| `useNoteScopeState()`    | Reads the active note scope in React or Vue. |
-| `DocxEditor.NotesChrome` | Packaged note controls for React.            |
-| `DocxEditorNotesChrome`  | Packaged note controls for Vue.              |
+| API                             | Purpose                                                       |
+| ------------------------------- | ------------------------------------------------------------- |
+| `useNoteScopeState()`           | Reads the active note and its displayed mark in React or Vue. |
+| `editor.snapshot().activeNote`  | Holds the active note and its displayed mark.                 |
+| `editor.getNoteDisplayMark(id)` | Reads the number or symbol the pages show for a note.         |
+| `DocxEditor.NotesChrome`        | Packaged note controls for React.                             |
+| `DocxEditorNotesChrome`         | Packaged note controls for Vue.                               |
+
+The id in a note scope, such as `footnote:5737`, only pairs the note with its reference. To name a note to a person, use the `displayMark` field of `useNoteScopeState()`, or call `getNoteDisplayMark`. The mark is `null` in two cases: the note has a custom mark, or no laid-out page holds the note yet. The packaged note controls then show the note kind alone.
+
+The mark can change without an edit when notes restart on each page, for example after a font loads. `useNoteScopeState()` and `snapshot().activeNote` follow these changes. They read the laid-out pages and do not lay out pending input, so you can read them in a render. `getNoteDisplayMark` lays out pending input first. If you call it yourself, read the mark again on each `change` and `selectionChange` event.
 
 `Paragraph.delete()` removes one paragraph of a note, and deleting a table inside a note removes it. Each note keeps at least one paragraph. Deleting its last paragraph fails with `NotSupported` and `edit.content-required`, so call `Paragraph.clear()` instead. The first paragraph of a note holds the note's reference number, and deleting that paragraph removes the number with it.
 
@@ -76,6 +82,8 @@ Over a selection that spans notes, copy and formatting work. Typing, deleting, p
 ## Convert or delete a note
 
 The packaged note controls convert a footnote to an endnote, or an endnote to a footnote. In edit mode, deleting a note removes its reference and body, then renumbers later notes.
+
+When another participant, an undo, or a script removes the open note or its reference, the note closes. The caret returns to the body where the reference was, or to the nearest paragraph that remains. The editor discards text that you type or compose in the removed note.
 
 In automation, `NoteItem.delete()` removes the note and its references. Run note deletion alone in its own sync, after all pending reads and writes.
 

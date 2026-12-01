@@ -219,6 +219,7 @@ const NOTE_AREA_FIELD_ROLES = {
   separator: 'story',
   notes: 'story',
   continuationNotice: 'story',
+  laterSeparators: 'story',
   fallbackReason: 'metadata',
 } as const satisfies Record<keyof NoteAreaRecord, StoryFieldRole>;
 
@@ -232,6 +233,7 @@ const TRAVERSED_NOTE_AREA_STORY_FIELDS = {
   separator: true,
   notes: true,
   continuationNotice: true,
+  laterSeparators: true,
 } as const satisfies Record<NoteAreaStoryField, true>;
 const NOTE_AREA_STORY_FIELDS = Object.freeze(
   Object.keys(TRAVERSED_NOTE_AREA_STORY_FIELDS) as NoteAreaStoryField[]
@@ -254,17 +256,21 @@ function forEachNoteAreaStory(
     switch (field) {
       case 'separator':
       case 'continuationNotice':
-        if (area[field]) {
+      case 'laterSeparators': {
+        const single = field === 'laterSeparators' ? undefined : area[field];
+        const hosts = field === 'laterSeparators' ? (area.laterSeparators ?? []) : [];
+        for (const host of single ? [single] : hosts) {
           visit({
             page,
             story: 'note-separator',
-            host: area[field],
-            ...storyGeometry(area[field].box),
+            host,
+            ...storyGeometry(host.box),
             noteScopeId: null,
             noteAreaKind,
           });
         }
         break;
+      }
       case 'notes':
         for (const note of area.notes) {
           // The PageRecord field is the page-level authority for the published story kind. This
