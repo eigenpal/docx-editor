@@ -312,7 +312,7 @@ describe('DocxEditor.NotesChrome', () => {
     expect(prevented).toBe(true);
 
     await act(async () => {
-      fireEvent.click(ref);
+      fireEvent.dblClick(ref);
     });
     expect(view.queryByTestId('docx-notes-preview')).toBeNull();
   });
@@ -342,18 +342,54 @@ describe('DocxEditor.NotesChrome', () => {
     window.matchMedia = original;
   });
 
-  test('click reference enters note scope; mark-back returns to body', async () => {
+  test('one click on a reference keeps the body; double click enters the note and returns', async () => {
     const { editor, container } = mountChrome(footnoteDoc());
     const ref = container.querySelector('[data-docx-note-ref]') as HTMLElement;
     await act(async () => {
-      fireEvent.click(ref);
+      fireEvent.click(ref, { detail: 1 });
+    });
+    expect(editor().getActiveScope()).toEqual({ kind: 'body' });
+    await act(async () => {
+      fireEvent.dblClick(ref);
     });
     expect(editor().getActiveScope()).toEqual({ kind: 'note', id: 'footnote:1' });
 
     const markBack = container.querySelector('[data-docx-note-mark-back]') as HTMLElement;
     expect(markBack).toBeTruthy();
     await act(async () => {
-      fireEvent.click(markBack);
+      fireEvent.click(markBack, { detail: 1 });
+    });
+    expect(editor().getActiveScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+    await act(async () => {
+      fireEvent.dblClick(markBack);
+    });
+    expect(editor().getActiveScope()).toEqual({ kind: 'body' });
+  });
+
+  test('a tap or an activation without a press opens the note at once', async () => {
+    const { editor, container } = mountChrome(footnoteDoc());
+    const ref = container.querySelector('[data-docx-note-ref]') as HTMLElement;
+    // Assistive technology and the keyboard send a click with `detail` 0.
+    await act(async () => {
+      fireEvent.click(ref, { detail: 0 });
+    });
+    expect(editor().getActiveScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+    await act(async () => {
+      editor().setActiveScope({ kind: 'body' });
+    });
+    // A tap: the engine leaves touch presses to the browser, so the click navigates.
+    await act(async () => {
+      fireEvent.pointerDown(ref, { pointerType: 'touch' });
+      fireEvent.click(ref, { detail: 1 });
+    });
+    expect(editor().getActiveScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+    await act(async () => {
+      editor().setActiveScope({ kind: 'body' });
+    });
+    // A mouse double click belongs to the engine, which checks both presses hit the number.
+    await act(async () => {
+      fireEvent.pointerDown(ref, { pointerType: 'mouse', clientX: -50, clientY: -50 });
+      fireEvent.dblClick(ref, { detail: 2 });
     });
     expect(editor().getActiveScope()).toEqual({ kind: 'body' });
   });

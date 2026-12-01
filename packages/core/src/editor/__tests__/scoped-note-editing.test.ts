@@ -219,8 +219,7 @@ describe('scoped note editing', () => {
     surface.destroy();
   });
 
-  test('root listener: body note-ref pointerdown enters note scope; Escape returns body', () => {
-    const { container, surface } = mount(noteDoc());
+  function mockPagesRect(container: HTMLElement): HTMLElement {
     const pages = container.querySelector<HTMLElement>('.docx-pages')!;
     Object.defineProperty(pages, 'getBoundingClientRect', {
       configurable: true,
@@ -236,8 +235,10 @@ describe('scoped note editing', () => {
       }),
     });
     pages.focus();
-    const ref = container.querySelector('[data-docx-note-ref]') as HTMLElement;
-    expect(ref?.dataset.docxNoteScope).toBe('footnote:1');
+    return pages;
+  }
+
+  function press(target: HTMLElement): PointerEvent {
     const event = new PointerEvent('pointerdown', {
       bubbles: true,
       cancelable: true,
@@ -247,12 +248,70 @@ describe('scoped note editing', () => {
       clientX: 10,
       clientY: 10,
     });
-    ref.dispatchEvent(event);
-    expect(event.defaultPrevented).toBe(true);
+    target.dispatchEvent(event);
+    target.dispatchEvent(
+      new PointerEvent('pointerup', {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        pointerId: 1,
+        pointerType: 'mouse',
+        clientX: 10,
+        clientY: 10,
+      })
+    );
+    return event;
+  }
+
+  test('one press on a body note reference keeps the caret in the body', () => {
+    const { container, surface } = mount(noteDoc());
+    mockPagesRect(container);
+    const ref = container.querySelector('[data-docx-note-ref]') as HTMLElement;
+    expect(ref?.dataset.docxNoteScope).toBe('footnote:1');
+    press(ref);
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    const notesBefore = surface.session.storyText({ kind: 'notesPart', noteKind: 'footnote' });
+    surface.type('X');
+    expect(surface.session.storyText({ kind: 'notesPart', noteKind: 'footnote' })).toBe(
+      notesBefore
+    );
+    expect(surface.session.storyText({ kind: 'body' })).toContain('X');
+    surface.destroy();
+  });
+
+  test('root listener: double press on a note reference enters the note; Escape returns body', () => {
+    const { container, surface } = mount(noteDoc());
+    const pages = mockPagesRect(container);
+    const ref = container.querySelector('[data-docx-note-ref]') as HTMLElement;
+    press(ref);
+    const second = press(container.querySelector('[data-docx-note-ref]') as HTMLElement);
+    expect(second.defaultPrevented).toBe(true);
     expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:1' });
     pages.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
     );
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    surface.destroy();
+  });
+
+  test('a press beside a note reference, then one on it, does not open the note', () => {
+    const { container, surface } = mount(noteDoc());
+    const pages = mockPagesRect(container);
+    press(pages);
+    press(container.querySelector('[data-docx-note-ref]') as HTMLElement);
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    surface.destroy();
+  });
+
+  test('note mark: one press stays in the note, a double press returns to the body', () => {
+    const { container, surface } = mount(noteDoc());
+    mockPagesRect(container);
+    expect(surface.enterNote('footnote:1')).toBe(true);
+    const mark = container.querySelector('[data-docx-note-mark-back]') as HTMLElement;
+    expect(mark).toBeTruthy();
+    press(mark);
+    expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+    press(container.querySelector('[data-docx-note-mark-back]') as HTMLElement);
     expect(surface.activeScope()).toEqual({ kind: 'body' });
     surface.destroy();
   });

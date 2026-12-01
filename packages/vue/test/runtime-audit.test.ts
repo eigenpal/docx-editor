@@ -355,11 +355,43 @@ describe('scoped notes DOM lookup', () => {
     firstReference.dataset.docxNoteRef = '';
     firstReference.dataset.docxNoteScope = 'footnote:1';
     pagesRoots[0]?.appendChild(firstReference);
-    firstReference.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    // One click places the caret; only a double click opens the note.
+    firstReference.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+    );
+    expect(
+      scopeSpies.flatMap((spy) => spy.mock.calls.filter(([scope]) => scope.kind === 'note'))
+    ).toEqual([]);
+    firstReference.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
     const noteCalls = scopeSpies.flatMap((spy) =>
       spy.mock.calls.filter(([scope]) => scope.kind === 'note')
     );
     expect(noteCalls).toEqual([[{ kind: 'note', id: 'footnote:1' }]]);
+    // A click with no press behind it, as assistive technology sends, navigates at once.
+    firstReference.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(
+      scopeSpies.flatMap((spy) => spy.mock.calls.filter(([scope]) => scope.kind === 'note'))
+    ).toHaveLength(2);
+    // A tap: the engine leaves touch presses to the browser, so the click navigates.
+    firstReference.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })
+    );
+    firstReference.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+    );
+    expect(
+      scopeSpies.flatMap((spy) => spy.mock.calls.filter(([scope]) => scope.kind === 'note'))
+    ).toHaveLength(3);
+    // A mouse double click belongs to the engine, which checks both presses hit the number.
+    firstReference.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })
+    );
+    firstReference.dispatchEvent(
+      new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 })
+    );
+    expect(
+      scopeSpies.flatMap((spy) => spy.mock.calls.filter(([scope]) => scope.kind === 'note'))
+    ).toHaveLength(3);
     for (const spy of scopeSpies) spy.mockRestore();
     app.unmount();
     container.remove();

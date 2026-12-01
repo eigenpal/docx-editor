@@ -16,6 +16,7 @@ import { behindDrawingAt, repeatedPressOnObject, surfacePointAt } from './surfac
 // sits on screen, which is the one fact the records cannot carry; every position, band and
 // clamp comes from `semantic-hit-test.ts`.
 
+import { createNotePressTracker } from './surface-pointer-note-press.ts';
 import { cellSelectionBetween, type CellSelection } from '../layout/semantic-cell-selection.ts';
 import { pressTakenByTextbox } from './surface-drawing-gestures.ts';
 import { MULTI_CLICK_MS, MULTI_CLICK_SLOP_PX } from './surface-multi-click.ts';
@@ -270,6 +271,7 @@ export function createPointerController(
   let layerRect: { left: number; top: number } | null = null;
   let clickCount = 0;
   let lastClickAt = 0;
+  const notePress = createNotePressTracker();
   let lastClickX = 0;
   let lastClickY = 0;
   let autoScrollHandle: number | null = null;
@@ -710,22 +712,17 @@ export function createPointerController(
         : (event.target as Element | null)?.closest('[data-docx-hf]');
     const onFurniture = Boolean(furnitureDom || storyHit);
     const target = event.target as Element | null;
-    const noteRefEl = target?.closest<HTMLElement>('[data-docx-note-ref]');
-    const noteMarkBackEl = target?.closest<HTMLElement>('[data-docx-note-mark-back]');
     let pressClickCount: number | null = null;
     const clicks = (): number => (pressClickCount ??= countClick(event));
 
-    // Body citation → note; note mark → body (DOM attrs from paint, not React-only).
-    if (noteRefEl?.dataset.docxNoteScope) {
+    // A double click on a note number navigates; one press places the caret beside it.
+    const noteNavigation = notePress(target, clicks);
+    if (noteNavigation) {
+      clickCount = 0; // The pair is spent: the next press in the opened story is a first click.
       event.preventDefault();
       host.focus();
-      host.enterNote?.(noteRefEl.dataset.docxNoteScope);
-      return;
-    }
-    if (noteMarkBackEl) {
-      event.preventDefault();
-      host.focus();
-      host.exitNote?.(true);
+      if (noteNavigation.kind === 'enter') host.enterNote?.(noteNavigation.scopeId);
+      else host.exitNote?.(true);
       return;
     }
 

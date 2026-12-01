@@ -183,7 +183,24 @@ export function DocxEditorNotesChrome({
       chromeRef.current?.closest('.docx-editor');
     if (!root) return undefined;
 
+    // A double click navigates between a note reference and its note. One mouse or pen click
+    // is an ordinary caret placement, so text typed next stays in the story that was clicked.
+    // A tap, or a click with no press behind it (`detail` 0, as assistive technology and the
+    // keyboard send), has no double click to wait for, so it navigates at once.
+    let lastPointerType = '';
+    const onPointerDown = (event: Event) => {
+      lastPointerType = (event as PointerEvent).pointerType ?? '';
+    };
     const onClick = (event: Event) => {
+      if ((event as MouseEvent).detail === 0 || lastPointerType === 'touch') navigate(event);
+    };
+    // The engine navigates on a mouse or pen double press, and only when both presses land on
+    // the same number, and the click above navigates a tap. A `dblclick` navigates only when
+    // no pointer press came before it, so it never repeats either path.
+    const onDoubleClick = (event: Event) => {
+      if (lastPointerType === '') navigate(event);
+    };
+    const navigate = (event: Event) => {
       const target = event.target as HTMLElement | null;
       if (!target) return;
       const ref = target.closest<HTMLElement>('[data-docx-note-ref]');
@@ -235,12 +252,16 @@ export function DocxEditorNotesChrome({
       hideTimer.current = { win, handle };
     };
 
+    root.addEventListener('pointerdown', onPointerDown, true);
     root.addEventListener('click', onClick);
+    root.addEventListener('dblclick', onDoubleClick);
     root.addEventListener('contextmenu', onContextMenu, true);
     root.addEventListener('pointerover', onPointerOver);
     root.addEventListener('scroll', clearPreview, true);
     return () => {
+      root.removeEventListener('pointerdown', onPointerDown, true);
       root.removeEventListener('click', onClick);
+      root.removeEventListener('dblclick', onDoubleClick);
       root.removeEventListener('contextmenu', onContextMenu, true);
       root.removeEventListener('pointerover', onPointerOver);
       root.removeEventListener('scroll', clearPreview, true);
