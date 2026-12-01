@@ -576,7 +576,7 @@
       "dependencies": {
         "@docx-editor.dev/i18n": "^2.41.1",
         "bidi-js": "1.1.0",
-        "emf-converter": "4.29.0",
+        "emf-converter": "5.0.0",
         "fast-xml-parser": "^5.12.1",
         "fflate": "^0.8.2",
         "harfbuzzjs": "1.6.4",
@@ -720,7 +720,7 @@
       "name": "@docx-editor.dev/pro",
       "version": "2.41.1",
       "dependencies": {
-        "emf-converter": "4.29.0",
+        "emf-converter": "5.0.0",
         "y-protocols": "^1.0.7",
       },
       "devDependencies": {
@@ -2394,7 +2394,7 @@
 
     "electron-to-chromium": ["electron-to-chromium@1.5.492", "", {}, "sha512-4uMs7omhajKiud0GqALLTazS/zyvHLTLmDWVTR+e6BnyJo5bSNrph/JoRWEFJJmY75ct9hCiSGsbFF9fLe5gDw=="],
 
-    "emf-converter": ["emf-converter@4.29.0", "", { "peerDependencies": { "@napi-rs/canvas": "^1.0.9" }, "optionalPeers": ["@napi-rs/canvas"], "bin": { "emf-converter": "dist/cli.mjs" } }, "sha512-HbgmPdxE3dQYEkLtvWrKgDKlys0dZwVgbZoj3dCE6/TKJdQxuUKmN3xnDJG6v8dGTdkHHZYoeg82UQ3qELMfIg=="],
+    "emf-converter": ["emf-converter@5.0.0", "", { "peerDependencies": { "@napi-rs/canvas": "^1.0.9" }, "optionalPeers": ["@napi-rs/canvas"], "bin": { "emf-converter": "dist/cli.mjs" } }, "sha512-0GbBR8MgiVxS5aEoSG1u9O9I2NBHGc5AcLe01uq055AKf9Bxr3J482wY6rGbGYyQc42KSI6roYgA4DH1Aao+1g=="],
 
     "emoji-regex": ["emoji-regex@8.0.0", "", {}, "sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A=="],
 
