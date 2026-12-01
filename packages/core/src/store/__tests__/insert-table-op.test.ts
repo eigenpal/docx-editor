@@ -208,7 +208,7 @@ describe('insertTable', () => {
         child.kind === 'textValue'
           ? '#'
           : child.kind === 'paragraph'
-            ? `p:${serializeOoxmlPart({ ...part, root: child as never }).replace(/<[^>]+>/g, '')}`
+            ? `p:${[...serializeOoxmlPart({ ...part, root: child as never }).matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((match) => match[1]).join('')}`
             : child.localName
       );
 
