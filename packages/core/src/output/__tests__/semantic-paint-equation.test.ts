@@ -208,3 +208,24 @@ test('draws a delimiter grown around a fraction by scaling its characters vertic
     expect(part.style.transform).toBe('');
   }
 });
+
+describe('equation control color and run shading paint', () => {
+  test('rules paint in the m:ctrlPr color and a shaded run paints its fill', () => {
+    const { container } = layoutAndPaint(
+      '<w:p><m:oMath><m:f><m:fPr><m:ctrlPr><w:rPr><w:color w:val="FF0000"/></w:rPr></m:ctrlPr>' +
+        '</m:fPr><m:num><m:r><w:rPr><w:shd w:val="clear" w:color="auto" w:fill="FFC000"/>' +
+        '</w:rPr><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>' +
+        '<m:bar><m:e><m:r><m:t>x</m:t></m:r></m:e></m:bar></m:oMath></w:p>'
+    );
+    const bars = [...container.querySelectorAll<HTMLElement>('.docx-equation-fraction-bar')];
+    expect(bars.map((bar) => bar.style.backgroundColor)).toEqual(['#FF0000']);
+    // A rule without a control color takes the text color.
+    expect(
+      container.querySelector<HTMLElement>('.docx-equation-bar')!.style.backgroundColor
+    ).not.toContain('FF0000');
+    const shaded = [...container.querySelectorAll<HTMLElement>('.docx-equation-text')].find(
+      (node) => node.textContent === '𝑎'
+    );
+    expect(shaded?.style.backgroundColor).toBe('#FFC000');
+  });
+});

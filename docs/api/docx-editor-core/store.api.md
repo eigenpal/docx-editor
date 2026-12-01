@@ -1626,6 +1626,7 @@ export interface EquationBoxStrikes {
 
 // @public
 export interface EquationControlSource {
+    readonly controlColor?: string;
     readonly controlFontSizePt?: number;
     readonly controlProperties?: true;
 }
@@ -1646,6 +1647,7 @@ export type EquationExpression = {
         readonly literal?: boolean;
         readonly mathStyle?: 'p' | 'b' | 'i' | 'bi';
         readonly normalText?: boolean;
+        readonly shading?: EquationRunShading;
     };
     readonly kind: 'text';
     readonly value: string;
@@ -1696,6 +1698,14 @@ export type EquationExpression = {
 
 // @public
 export function equationExpressionToLinearMath(expression: EquationExpression): string;
+
+// @public
+export interface EquationRunShading {
+    readonly color?: string;
+    readonly fill?: string;
+    readonly pattern: string;
+    readonly themeColor?: string;
+}
 
 // @public
 export function equationsOfAtom(node: OoxmlNode): readonly OoxmlGenericElementNode[];

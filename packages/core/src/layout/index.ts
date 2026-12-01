@@ -440,6 +440,7 @@ export {
   type EquationGeometry,
   type EquationNaryGeometry,
   type EquationRadicalGeometry,
+  type EquationRuleColor,
   type EquationRowGeometry,
   type EquationScriptGeometry,
   type EquationSpanRecord,

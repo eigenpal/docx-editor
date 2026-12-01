@@ -5,6 +5,7 @@
 
 import { XML_NAMESPACE_URI } from './ooxml-shared.ts';
 import {
+  equationControlColor,
   equationControlFontSizePt,
   equationRunFormat,
   equationMathChild as namedChild,
@@ -59,6 +60,7 @@ export type {
   EquationBoxStrikes,
   EquationControlSource,
   EquationExpression,
+  EquationRunShading,
 } from './omml-equation-expression.ts';
 import type { EquationControlSource, EquationExpression } from './omml-equation-expression.ts';
 
@@ -196,27 +198,18 @@ function collectFallbackText(node: OoxmlNode, state: ProjectionState, depth: num
   if (delimiter) appendProjectionText(state, delimiterCharacter(delimiter, 'endChr'));
 }
 
-function projectItems(
-  node: OoxmlGenericElementNode,
-  state: ProjectionState,
-  depth: number,
-  skipLocalName?: string
-): EquationExpression[] {
-  const expressions: EquationExpression[] = [];
-  for (const child of childrenOf(node)) {
-    if (skipLocalName && isMathElement(child, skipLocalName)) continue;
-    expressions.push(projectNode(child, state, depth + 1));
-  }
-  return expressions;
-}
-
 function projectContainer(
   node: OoxmlGenericElementNode,
   state: ProjectionState,
   depth: number,
   skipLocalName?: string
 ): EquationExpression {
-  return frozenRow(projectItems(node, state, depth, skipLocalName));
+  const expressions: EquationExpression[] = [];
+  for (const child of childrenOf(node)) {
+    if (skipLocalName && isMathElement(child, skipLocalName)) continue;
+    expressions.push(projectNode(child, state, depth + 1));
+  }
+  return frozenRow(expressions);
 }
 
 function controlSource(
@@ -227,11 +220,13 @@ function controlSource(
   const property = namedChild(node, propertyName);
   const control = property ? namedChild(property, 'ctrlPr') : null;
   const controlFontSizePt = control ? equationControlFontSizePt(control) : undefined;
+  const controlColor = control ? equationControlColor(control) : undefined;
   return {
     ...(!state.defaultControls && equationStructureHasControlProperties(node, propertyName)
       ? { controlProperties: true as const }
       : {}),
     ...(controlFontSizePt === undefined ? {} : { controlFontSizePt }),
+    ...(controlColor === undefined ? {} : { controlColor }),
   };
 }
 
@@ -348,32 +343,22 @@ function projectStructured(
     const lower = namedChild(node, 'sub');
     const upper = namedChild(node, 'sup');
     const limitLocation = naryProperty(node, 'limLoc');
-    const hideLower = naryFlag(node, 'subHide');
-    const hideUpper = naryFlag(node, 'supHide');
-    const operator = appendProjectionText(state, naryOperator(node));
-    const bodyItems = projectItems(body, state, depth + 1);
-    const lowerItems = lower ? projectItems(lower, state, depth + 1) : [];
-    const upperItems = upper ? projectItems(upper, state, depth + 1) : [];
-    // `m:subHide` (22.1.2.113) and `m:supHide` (22.1.2.115) say that a limit does not appear,
-    // so an empty hidden limit draws nothing and takes no space. The subclauses do not say
-    // what happens to content in a hidden limit. Other DOCX applications still draw it, in the
-    // next place that shows, in source order: the upper limit, then the body. So does this.
-    const shownUpper = hideUpper ? [] : [...(hideLower ? lowerItems : []), ...upperItems];
-    const shownBody = [
-      ...(hideLower && hideUpper ? lowerItems : []),
-      ...(hideUpper ? upperItems : []),
-      ...bodyItems,
-    ];
+    // A hidden limit (`m:subHide`, `m:supHide`) keeps its source content. Layout decides
+    // where that content draws.
     return Object.freeze({
       kind: 'nary',
-      operator,
-      body: frozenRow(shownBody),
-      ...(!hideLower && lowerItems.length > 0 ? { lowerLimit: frozenRow(lowerItems) } : {}),
-      ...(shownUpper.length > 0 ? { upperLimit: frozenRow(shownUpper) } : {}),
+      operator: appendProjectionText(state, naryOperator(node)),
+      body: projectContainer(body, state, depth + 1),
+      ...(lower && childrenOf(lower).length > 0
+        ? { lowerLimit: projectContainer(lower, state, depth + 1) }
+        : {}),
+      ...(upper && childrenOf(upper).length > 0
+        ? { upperLimit: projectContainer(upper, state, depth + 1) }
+        : {}),
       ...(limitLocation === 'undOvr' || limitLocation === 'subSup' ? { limitLocation } : {}),
       ...(naryFlag(node, 'grow') ? { grow: true as const } : {}),
-      ...(hideLower ? { lowerLimitHidden: true as const } : {}),
-      ...(hideUpper ? { upperLimitHidden: true as const } : {}),
+      ...(naryFlag(node, 'subHide') ? { lowerLimitHidden: true as const } : {}),
+      ...(naryFlag(node, 'supHide') ? { upperLimitHidden: true as const } : {}),
       ...controlSource(node, 'naryPr', state),
     });
   }

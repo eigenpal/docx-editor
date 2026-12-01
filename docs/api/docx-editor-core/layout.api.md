@@ -1120,7 +1120,7 @@ export function enumerateDocumentSections(part: OoxmlPart, displayMode?: Revisio
 export function enumerateDocumentSectionsBounded(part: OoxmlPart, displayMode?: RevisionDisplayMode, authorFilter?: RevisionAuthorFilter): DocumentSectionsEnumeration;
 
 // @public (undocumented)
-export interface EquationBarGeometry extends EquationGeometryBase {
+export interface EquationBarGeometry extends EquationGeometryBase, EquationRuleColor {
     // (undocumented)
     readonly bar: LayoutBox;
     // (undocumented)
@@ -1130,7 +1130,7 @@ export interface EquationBarGeometry extends EquationGeometryBase {
 }
 
 // @public (undocumented)
-export interface EquationBorderBoxGeometry extends EquationGeometryBase {
+export interface EquationBorderBoxGeometry extends EquationGeometryBase, EquationRuleColor {
     // (undocumented)
     readonly body: EquationGeometry;
     readonly diagonals: readonly EquationDiagonal[];
@@ -1165,7 +1165,7 @@ export interface EquationDiagonal {
 }
 
 // @public (undocumented)
-export interface EquationFractionGeometry extends EquationGeometryBase {
+export interface EquationFractionGeometry extends EquationGeometryBase, EquationRuleColor {
     // (undocumented)
     readonly bar: LayoutBox;
     // (undocumented)
@@ -1194,7 +1194,7 @@ export interface EquationNaryGeometry extends EquationGeometryBase {
 }
 
 // @public (undocumented)
-export interface EquationRadicalGeometry extends EquationGeometryBase {
+export interface EquationRadicalGeometry extends EquationGeometryBase, EquationRuleColor {
     // (undocumented)
     readonly bar: LayoutBox;
     // (undocumented)
@@ -1213,6 +1213,12 @@ export interface EquationRowGeometry extends EquationGeometryBase {
     readonly items: readonly EquationGeometry[];
     // (undocumented)
     readonly kind: 'row';
+}
+
+// @public
+export interface EquationRuleColor {
+    // (undocumented)
+    readonly ruleColor?: string;
 }
 
 // @public (undocumented)
