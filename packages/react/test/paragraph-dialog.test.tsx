@@ -226,6 +226,36 @@ describe('the Paragraph dialog', () => {
     expect(xmlOf(badEditor())).not.toContain('w:ind');
   });
 
+  test('an At value below the field minimum is clamped, so OK applies instead of refusing', async () => {
+    for (const [rule, typed, line] of [
+      ['exact', '0', '1'],
+      ['multiple', '-2', '2'],
+    ] as const) {
+      const { view, editor, closes, openDialog } = mountDialog(p('alpha'));
+      await act(async () => {
+        editor().surface!.selectAll();
+      });
+      await openDialog();
+      await act(async () => {
+        fireEvent.change(field(view, 'Line spacing'), { target: { value: rule } });
+      });
+      await act(async () => {
+        fireEvent.change(field(view, 'At'), { target: { value: typed } });
+      });
+      await act(async () => {
+        fireEvent.blur(field(view, 'At'));
+      });
+      // The field shows the value that OK writes.
+      expect(field(view, 'At').value).toBe(rule === 'exact' ? '0.05' : '0.01');
+      await act(async () => {
+        okButton(view).click();
+      });
+      expect(closes()).toBe(1);
+      expect(xmlOf(editor())).toContain(`w:line="${line}"`);
+      cleanup();
+    }
+  });
+
   test('changing the line-spacing rule re-bases the value, so lines are not read as points', async () => {
     // The value means LINES under Multiple and POINTS otherwise. Carrying 1 into
     // "Exactly" would ask for a 1pt line box and swallow the text.

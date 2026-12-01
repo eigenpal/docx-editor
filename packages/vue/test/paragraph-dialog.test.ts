@@ -733,6 +733,37 @@ describe('the Vue Paragraph dialog spacing fields', () => {
     }
   });
 
+  test('an At value below the field minimum is clamped, so OK applies instead of refusing', async () => {
+    for (const [rule, typed, shown, value] of [
+      ['exact', '0', '0.05', 0.05],
+      ['multiple', '-2', '0.01', 0.01],
+    ] as const) {
+      const { container, app, open, editor } = mountDialog(p('one'));
+      try {
+        await flush();
+        open.value = true;
+        await flush();
+        const select = field(container, 'Line spacing') as HTMLSelectElement;
+        select.value = rule;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        await flush();
+        const at = () => field(container, 'At') as HTMLInputElement;
+        type(at(), typed);
+        await flush();
+        at().dispatchEvent(new Event('blur'));
+        await flush();
+        // The field shows the value that OK writes.
+        expect(at().value).toBe(shown);
+        okButton(container).click();
+        await flush();
+        expect(document.querySelector('[data-docx-dialog="paragraph"]')).toBeNull();
+        expect(editor().surface!.formatting().lineSpacing).toEqual({ rule, value });
+      } finally {
+        app.unmount();
+      }
+    }
+  });
+
   test('a cleared mixed spacing field goes back to mixed, so OK writes nothing', async () => {
     const { container, app, open, editor } = mountDialog(
       p('one', '<w:spacing w:before="240"/>') + p('two', '<w:spacing w:before="120"/>')

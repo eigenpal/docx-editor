@@ -29,6 +29,8 @@ import {
   alignmentAfterDirectionChange,
   specialByAfterKindChange,
   changedFields,
+  clampLineSpacingValue,
+  lineSpacingLimits,
   mixedFieldsOf,
   NO_MIXED_FIELDS,
   seedFields,
@@ -138,6 +140,16 @@ const ParagraphDialogImpl = defineComponent({
       returnToDocument.value = true;
       props.onClose();
     };
+    // Clear the flag once the dialog closes, so a dialog that reopens before it can seed does
+    // not send Cancel to the document. A post-flush watcher: the frame has unmounted and read
+    // it by now, as in Page Setup.
+    watch(
+      () => props.open,
+      (open) => {
+        if (!open) returnToDocument.value = false;
+      },
+      { flush: 'post' }
+    );
     // Seed from the selection when the dialog OPENS — not on every tick, or a concurrent
     // edit would fight the user's typing.
     watch(
@@ -740,9 +752,15 @@ const ParagraphDialogImpl = defineComponent({
                     // disabled — typing 16 here over a mixed selection used to write sixteen
                     // line-heights.
                     disabled={mixed.value.lineSpacing}
-                    min="0.01"
+                    min={String(lineSpacingLimits(lineRule.value).min)}
+                    max={String(lineSpacingLimits(lineRule.value).max)}
                     step={lineRule.value === 'multiple' ? '0.01' : '1'}
                     value={mixed.value.lineSpacing ? null : lineValue.value}
+                    // A value out of range shows the nearest one it writes once the field
+                    // loses focus; OK clamps it in `changedFields` too.
+                    onBlur={() => {
+                      lineValue.value = clampLineSpacingValue(lineRule.value, lineValue.value);
+                    }}
                     // An empty box is not a value: the cleared field writes nothing, and blur
                     // shows the stored value again.
                     onValueChange={(next: number) => {

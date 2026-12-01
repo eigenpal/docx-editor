@@ -160,6 +160,23 @@ describe('focus after a dialog closes (Vue)', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  test('after OK, Cancel in the reopened Paragraph dialog returns focus to the trigger', async () => {
+    view = mountEditorTree(() => h(DocxEditorMenu), SOURCE);
+    await flush();
+    const editor = view.editor();
+    await openFromMenu(view, editor, 'format', 'paragraph.dialog');
+    await type('Before', '24');
+    button('OK').click();
+    await flush();
+    expect(document.activeElement).toBe(pages(view));
+    // The OK of the first session must not decide where the second one returns focus.
+    const trigger = await openFromMenu(view, editor, 'format', 'paragraph.dialog');
+    button('Cancel').click();
+    await flush();
+    expect(document.querySelector('[data-docx-dialog="paragraph"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
   test('Cancel over a focused document returns focus and the caret to the document', async () => {
     // The toolbar keeps focus in the document when it opens a dialog.
     const open = ref(false);

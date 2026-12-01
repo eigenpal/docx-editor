@@ -20,6 +20,8 @@ export {
   changedFields,
   alignmentAfterDirectionChange,
   DEFAULT_SPECIAL_INDENT_TWIPS,
+  lineSpacingLimits,
+  clampLineSpacingValue,
   specialByAfterKindChange,
   withTabStop,
   trapTabWithin,

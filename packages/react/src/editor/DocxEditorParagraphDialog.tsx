@@ -27,6 +27,8 @@ import {
   alignmentAfterDirectionChange,
   specialByAfterKindChange,
   changedFields,
+  clampLineSpacingValue,
+  lineSpacingLimits,
   mixedFieldsOf,
   NO_MIXED_FIELDS,
   seedFields,
@@ -800,9 +802,13 @@ function ParagraphDialogRoot({
                     <DialogNumberInput
                       id={`${fieldId}-at`}
                       className="docx-dialog__input"
-                      min={0.01}
+                      min={lineSpacingLimits(lineRule).min}
+                      max={lineSpacingLimits(lineRule).max}
                       step={lineRule === 'multiple' ? 0.01 : 1}
                       value={mixed.lineSpacing ? null : lineValue}
+                      // A value out of range shows the nearest one it writes once the field
+                      // loses focus; OK clamps it in `changedFields` too.
+                      onBlur={() => setLineValue((value) => clampLineSpacingValue(lineRule, value))}
                       // An empty box is not a value: select-all-then-retype is how a number
                       // field is edited, so the cleared field writes nothing and blur shows
                       // the stored value again.

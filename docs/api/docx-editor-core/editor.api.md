@@ -1669,6 +1669,9 @@ export function chromeSlotId(group: {
 export function chromeSlotIsToggle(slotId: ChromeSlotId): boolean;
 
 // @public
+export function clampLineSpacingValue(rule: 'multiple' | 'exact' | 'atLeast', value: number): number;
+
+// @public
 export interface ClearAnchorHighlightOptions {
     readonly animation?: boolean | AnchorHighlightAnimation;
 }
@@ -3286,6 +3289,12 @@ export function leaveGroupMember(editor: Editor): boolean;
 
 // @public
 export const LINE_SPACING_PRESETS: readonly number[];
+
+// @public
+export function lineSpacingLimits(rule: 'multiple' | 'exact' | 'atLeast'): {
+    readonly max: number;
+    readonly min: number;
+};
 
 // @public
 export interface LineSpacingMenuRow {

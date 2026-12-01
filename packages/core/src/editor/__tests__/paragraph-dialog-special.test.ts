@@ -1,9 +1,12 @@
-// The "Special" indent of the Paragraph dialog: the length a kind change leaves in "By".
+// The "Special" indent of the Paragraph dialog: the length a kind change leaves in "By". And
+// the range of the "At" line-spacing value.
 
 import { describe, expect, test } from 'bun:test';
 import {
   changedFields,
+  clampLineSpacingValue,
   DEFAULT_SPECIAL_INDENT_TWIPS,
+  lineSpacingLimits,
   NO_MIXED_FIELDS,
   seedFields,
   signedFirstLineOf,
@@ -40,5 +43,27 @@ describe('specialByAfterKindChange', () => {
       NO_MIXED_FIELDS
     );
     expect(firstLine?.indentFirstLineTwips).toBe(720);
+  });
+});
+
+describe('the At line-spacing value', () => {
+  test('each rule has a range whose ends write a nonzero w:line no taller than 1584 pt', () => {
+    expect(lineSpacingLimits('multiple')).toEqual({ min: 0.01, max: 132 });
+    expect(lineSpacingLimits('exact')).toEqual({ min: 0.05, max: 1584 });
+    expect(Math.round(lineSpacingLimits('multiple').min * 240)).toBeGreaterThan(0);
+    expect(Math.round(lineSpacingLimits('atLeast').min * 20)).toBeGreaterThan(0);
+    expect(lineSpacingLimits('multiple').max * 240).toBe(31_680);
+    expect(lineSpacingLimits('atLeast').max * 20).toBe(31_680);
+  });
+
+  test('OK sends a value out of range as the nearest end of the range', () => {
+    expect(clampLineSpacingValue('exact', 0)).toBe(0.05);
+    expect(clampLineSpacingValue('multiple', -3)).toBe(0.01);
+    expect(clampLineSpacingValue('multiple', 500)).toBe(132);
+    expect(clampLineSpacingValue('atLeast', Number.NaN)).toBe(0.05);
+    expect(clampLineSpacingValue('exact', 12)).toBe(12);
+    const seed = seedFields({ lineSpacing: { rule: 'exact', value: 12 } } as ParagraphFormatRead);
+    const update = changedFields(seed, { ...seed, lineValue: 0 }, NO_MIXED_FIELDS);
+    expect(update?.lineSpacing).toEqual({ rule: 'exact', value: 0.05 });
   });
 });
