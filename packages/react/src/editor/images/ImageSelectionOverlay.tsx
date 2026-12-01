@@ -589,11 +589,11 @@ export function ImageSelectionOverlay({
     if (!container) return undefined;
     const onKeyDown = (event: KeyboardEvent): void => {
       const element = isElementNode(event.target) ? event.target : null;
-      if (
-        !element?.closest('.docx-pages') ||
-        !(!!previewRef.current || (!!editor && overlayTakesPageKeys(editor)))
-      )
-        return;
+      if (!element?.closest('.docx-pages') || !editor) return;
+      // A drag takes the keys while its drawing is still selected; a remote edit can remove it.
+      const drag = previewRef.current?.session.drawingNodeId;
+      const dragging = !!drag && selectedDrawingOverlayTargetOf(editor.surface)?.id === drag;
+      if (!dragging && !overlayTakesPageKeys(editor)) return;
       // Tab moves the keyboard to the selection frame, and from there to its handles.
       const tab = event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey;
       if (tab && !event.metaKey && overlayRef.current) overlayRef.current.focus();
