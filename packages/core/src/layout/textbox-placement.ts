@@ -5,6 +5,7 @@ import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 import type { InlineDrawingLayoutInput } from './drawing-layout.ts';
 import type { TextboxStoryLayouter } from './inline-textbox-flow.ts';
 import type { TextboxStoryLayout } from './textbox-story-layout.ts';
+import { fitGroupTextboxes } from './group-textbox-fit.ts';
 
 const EMU_PER_POINT = 12_700;
 
@@ -14,7 +15,7 @@ const EMU_PER_POINT = 12_700;
  * Only the extent width changes, so frame alignment (center, right, inside, outside) resolves
  * against the box the text actually occupies. Returns the input unchanged otherwise.
  */
-export function textboxPlacementProjection(
+function textboxPlacementProjection(
   projection: DrawingProjection,
   story: TextboxStoryLayout | null | undefined
 ): DrawingProjection {
@@ -34,38 +35,100 @@ export function textboxPlacementProjection(
   });
 }
 
-/** Placed inline projections per layouter: one layout pass reuses each fitted box. */
-const fittedByLayouter = new WeakMap<
+/**
+ * Placed projections per layouter. Break synthesizes a paragraph's zones once per line, and
+ * one layouter serves one layout pass, so each box that sizes itself lays out once per pass.
+ */
+const placedByLayouter = new WeakMap<
   TextboxStoryLayouter,
   WeakMap<DrawingProjection, DrawingProjection>
 >();
 
 /**
- * `pieces` with each inline DrawingML text box that fits its text sized to that text, so its
- * line reserves the fitted box. The same array when no piece holds such a box.
+ * Whether the drawing is a group with a text box member that fits its text, so layout sizes
+ * the group by its members ({@link fitGroupTextboxes}). The projection records the bottom of
+ * the members that keep their box only for such a group.
+ */
+export function groupFitsToText(projection: DrawingProjection): boolean {
+  return projection.groupFixedMembersBottomEmu !== undefined;
+}
+
+/** Whether the drawing's size comes from its text: a text box or a group member that fits. */
+function sizedByText(projection: DrawingProjection): boolean {
+  const story = projection.textboxStory;
+  return story?.noWrap === true || story?.fitHeightToText === true || groupFitsToText(projection);
+}
+
+/** Laid-out stories per layouter, so placement and the record share one layout per pass. */
+const storiesByLayouter = new WeakMap<
+  TextboxStoryLayouter,
+  WeakMap<DrawingProjection, TextboxStoryLayout | null>
+>();
+
+/** The drawing's own text box story as `layoutTextboxStory` lays it out, once per pass. */
+export function textboxStoryOf(
+  projection: DrawingProjection,
+  layoutTextboxStory: TextboxStoryLayouter | undefined
+): TextboxStoryLayout | null | undefined {
+  if (!projection.textboxStory || !layoutTextboxStory) return undefined;
+  let stories = storiesByLayouter.get(layoutTextboxStory);
+  if (!stories) {
+    stories = new WeakMap();
+    storiesByLayouter.set(layoutTextboxStory, stories);
+  }
+  let story = stories.get(projection);
+  if (story === undefined) {
+    story = layoutTextboxStory(projection);
+    stories.set(projection, story);
+  }
+  return story;
+}
+
+/**
+ * The projection at the size its text gives it: a text box whose story sizes the box, or a
+ * group whose text box members fit their text ({@link fitGroupTextboxes}). Placement, paint,
+ * wrap zones, line heights and table cells all read this size. The input itself for any other
+ * drawing, or without a layouter.
+ */
+export function textSizedProjection(
+  projection: DrawingProjection,
+  layoutTextboxStory: TextboxStoryLayouter | undefined
+): DrawingProjection {
+  if (!layoutTextboxStory || !sizedByText(projection)) return projection;
+  let placed = placedByLayouter.get(layoutTextboxStory);
+  if (!placed) {
+    placed = new WeakMap();
+    placedByLayouter.set(layoutTextboxStory, placed);
+  }
+  let result = placed.get(projection);
+  if (!result) {
+    const story = textboxStoryOf(projection, layoutTextboxStory);
+    result = fitGroupTextboxes(textboxPlacementProjection(projection, story), layoutTextboxStory);
+    placed.set(projection, result);
+  }
+  return result;
+}
+
+/**
+ * `pieces` with each inline DrawingML text box that fits its text, and each inline group whose
+ * text box members fit theirs, sized to that text, so its line reserves the fitted box. The
+ * same array when no piece holds such a drawing.
  */
 export function withFittedInlineTextboxes<
   P extends { readonly inlineDrawing?: InlineDrawingLayoutInput },
 >(pieces: P[], layoutTextboxStory: TextboxStoryLayouter | undefined): P[] {
-  const fits = (piece: P) => piece.inlineDrawing?.projection.textboxStory?.drawingFit === true;
+  const fits = (piece: P) => {
+    const projection = piece.inlineDrawing?.projection;
+    return (
+      projection !== undefined &&
+      (projection.textboxStory?.drawingFit === true || groupFitsToText(projection))
+    );
+  };
   if (!layoutTextboxStory || !pieces.some(fits)) return pieces;
-  let placed = fittedByLayouter.get(layoutTextboxStory);
-  if (!placed) {
-    placed = new WeakMap();
-    fittedByLayouter.set(layoutTextboxStory, placed);
-  }
-  const cache = placed;
   return pieces.map((piece) => {
     const drawing = piece.inlineDrawing;
     if (!drawing || !fits(piece)) return piece;
-    let projection = cache.get(drawing.projection);
-    if (!projection) {
-      projection = textboxPlacementProjection(
-        drawing.projection,
-        layoutTextboxStory(drawing.projection)
-      );
-      cache.set(drawing.projection, projection);
-    }
+    const projection = textSizedProjection(drawing.projection, layoutTextboxStory);
     return projection === drawing.projection
       ? piece
       : { ...piece, inlineDrawing: Object.freeze({ ...drawing, projection }) };

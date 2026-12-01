@@ -172,6 +172,13 @@ export interface VectorShapeComponent {
    */
   readonly picturesBelow?: number;
   /**
+   * In a group: the position, in document order, of the `wps:wsp` member that paints this
+   * component among the group's members (`flattenGroupMembers`), so layout can follow a member
+   * whose box fits its text (`fitGroupTextboxes`). Absent elsewhere.
+   * @internal
+   */
+  readonly groupMemberIndex?: number;
+  /**
    * How far the stroked path lies outside the geometry by design, in EMU: a picture outline
    * runs half its width outside the picture, so the whole stroke stays off the picture.
    */
@@ -811,7 +818,7 @@ export function projectTextboxStory(
   );
   if (!story) return story;
   // `a:spAutoFit` resizes a top-level box to its text, inline or anchored, turned or not. A
-  // group member keeps its member size: the group's own extent places every member.
+  // group member fits through its group instead (`fitsText` in group-textbox-projection.ts).
   const fitted: TextboxStoryProjection =
     story.autofit === 'shape' ? { ...story, fitHeightToText: true, drawingFit: true } : story;
   const spPr = shapeProperties(wsp);
@@ -863,24 +870,7 @@ export function projectWspTextboxStory(
     anchorRaw === 'ctr' ? 'center' : anchorRaw === 'b' ? 'bottom' : ('top' as const);
   const noWrap = bodyPr ? schemaAttributeValue(bodyPr.attributes, 'wrap') === 'none' : false;
   const vert = bodyPr ? schemaAttributeValue(bodyPr.attributes, 'vert') : undefined;
-  let autofit: TextboxStoryProjection['autofit'] = 'none';
-  if (bodyPr) {
-    if (
-      findDirectChild(bodyPr.children, {
-        namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI,
-        localName: 'spAutoFit',
-      })
-    ) {
-      autofit = 'shape';
-    } else if (
-      findDirectChild(bodyPr.children, {
-        namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI,
-        localName: 'normAutofit',
-      })
-    ) {
-      autofit = 'normal';
-    }
-  }
+  const autofit = textBodyAutofit(bodyPr);
 
   const spPr = findDirectChild(wsp.children, {
     namespaceUri: WPS_NAMESPACE_URI,
@@ -930,4 +920,19 @@ export function projectWspTextboxStory(
     strokeWidthEmu,
     ...(outline?.dash ? { strokeDash: outline.dash } : {}),
   };
+}
+
+/**
+ * The autofit of a text body (`wps:bodyPr`, CT_TextBodyProperties, ECMA-376 Part 1,
+ * 20.4.2.22): `a:spAutoFit` (shape, 21.1.2.1.4) or `a:normAutofit` (normal, 21.1.2.1.3); none
+ * otherwise.
+ */
+export function textBodyAutofit(
+  bodyPr: OoxmlElement | null | undefined
+): TextboxStoryProjection['autofit'] {
+  if (!bodyPr) return 'none';
+  const has = (localName: string) =>
+    findDirectChild(bodyPr.children, { namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI, localName });
+  if (has('spAutoFit')) return 'shape';
+  return has('normAutofit') ? 'normal' : 'none';
 }

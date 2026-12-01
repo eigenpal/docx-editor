@@ -55,6 +55,31 @@ export interface GroupMemberBox {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+  /** The group's saved height in points (`wp:extent`), which `y` and `height` divide. */
+  readonly groupHeightPt: number;
+}
+
+/**
+ * The member boxes as fractions of the group as laid out. A group whose text box members fit
+ * their text (`fitGroupTextboxes`) lays out at another height than its saved extent: each box
+ * keeps its place in points, and a member whose story fits its box to its text (its story
+ * reports `extentHeight`) takes the height of its laid-out box.
+ */
+function laidOutBoxes(
+  boxes: readonly GroupMemberBox[],
+  record: DrawingOverlayFrame['record']
+): readonly GroupMemberBox[] {
+  const { height } = record.geometry.contentBounds;
+  const saved = boxes[0]?.groupHeightPt ?? height;
+  if (!(height > 0) || !(saved > 0)) return boxes;
+  const stories = record.groupTextboxStories ?? [];
+  if (Math.abs(saved - height) < 1e-6 && stories.length === 0) return boxes;
+  return boxes.map((box) => {
+    const story = stories.find((candidate) => candidate.memberNodeId === box.id);
+    const memberHeight =
+      story?.story.extentHeight !== undefined ? story.box.height : box.height * saved;
+    return { ...box, y: (box.y * saved) / height, height: memberHeight / height };
+  });
 }
 
 /** Why wrap, alt text, and the other drawing properties refuse on a shape inside a group. */
@@ -153,6 +178,7 @@ export function groupMemberBoxes(
       y: place.offset.y / (cy * scaleY),
       width: (place.extent.cx * place.scaleX) / (cx * scaleX),
       height: (place.extent.cy * place.scaleY) / (cy * scaleY),
+      groupHeightPt: (cy * scaleY) / 12_700,
     });
   }
   return boxes.length > 0 ? boxes : null;
@@ -227,7 +253,8 @@ export function memberOverlayFields<T extends { canResize: boolean; canMove: boo
   caps: T
 ): T | (T & { x: number; y: number; width: number; height: number; memberId: string }) {
   const memberId = selectedGroupMember(surface, drawingNodeId);
-  const box = memberId ? memberBox(surface, drawingNodeId, memberId) : null;
+  const saved = memberId ? memberBox(surface, drawingNodeId, memberId) : null;
+  const box = saved ? laidOutBoxes([saved], frame.record)[0]! : null;
   if (!memberId || !box) return caps;
   const content = frame.record.geometry.contentBounds;
   const paint = frame.record.paintBounds;
@@ -303,7 +330,8 @@ export function selectGroupMemberAt(
 ): boolean {
   // A group that paints its fallback (or a placeholder) shows no shapes of its own to pick.
   if (!frame.record.vectorShape) return false;
-  const boxes = groupMemberBoxes(partOf(surface, drawingNodeId), drawingNodeId);
+  const saved = groupMemberBoxes(partOf(surface, drawingNodeId), drawingNodeId);
+  const boxes = saved ? laidOutBoxes(saved, frame.record) : null;
   if (!boxes || rect.width <= 0 || rect.height <= 0) return false;
   const content = frame.record.geometry.contentBounds;
   const paint = frame.record.paintBounds;

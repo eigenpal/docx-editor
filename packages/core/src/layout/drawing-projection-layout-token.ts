@@ -51,6 +51,7 @@ export function drawingProjectionLayoutToken(projection: DrawingProjection): str
     wrap: projection.wrap,
     textboxStory: projection.textboxStory ? textboxLayoutToken(projection.textboxStory) : '',
     groupTextboxes: groupTextboxesLayoutToken(projection.groupTextboxes),
+    groupFixedMembersBottomEmu: String(projection.groupFixedMembersBottomEmu ?? ''),
     chartSummary: projection.chartSummary
       ? framedTokenJoin([
           projection.chartSummary.title ?? '',

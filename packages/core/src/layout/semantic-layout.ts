@@ -1614,6 +1614,7 @@ function* layoutBlocksPass(
     paragraphTop: (id, y) => y - paragraphDrawingWrap.displacement(pages.length, id),
     columnIndex: () => flowColumnIndex,
     frameBase: anchorFrameBase,
+    ...(hostedStory ? { layoutTextboxStory: hostedStory.layoutTextboxStoryFor } : {}),
   });
 
   const clipLineDrawing = (drawing: InlineDrawingRecord): InlineDrawingRecord =>

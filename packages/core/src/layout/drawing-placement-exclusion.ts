@@ -229,6 +229,7 @@ export function createLinePlacementZones<Entry extends PlacedParagraphEntry>(sto
   readonly paragraphTop: (paragraphId: string, startY: number) => number;
   readonly columnIndex: () => number;
   readonly frameBase: () => NonNullable<PlacementOptions['frameBase']>;
+  readonly layoutTextboxStory?: PlacementOptions['layoutTextboxStory'];
 }) {
   return (
     entry: Entry,
@@ -254,6 +255,7 @@ export function createLinePlacementZones<Entry extends PlacedParagraphEntry>(sto
       displayMode: story.displayMode,
       ...(story.revisionAuthorFilter ? { revisionAuthorFilter: story.revisionAuthorFilter } : {}),
       frameBase: story.frameBase(),
+      ...(story.layoutTextboxStory ? { layoutTextboxStory: story.layoutTextboxStory } : {}),
       pageZones,
       brokenLines,
       lineIndex,

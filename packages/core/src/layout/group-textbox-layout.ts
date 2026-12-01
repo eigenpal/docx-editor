@@ -41,9 +41,11 @@ export interface GroupTextboxStoryRecord {
  * The projection a member story lays out from: the box its story lays out in as the extent
  * (see {@link GroupTextboxProjection.frameEmu}), its story as
  * the drawing's story, and its node id so line ids and cache producers stay per member. The
- * group's frame is fixed, so the member is never placed or resized from its story.
+ * member is never placed from its story. A member that fits its text
+ * ({@link GroupTextboxProjection.fitsText}) takes the height of its story, never clips, and
+ * anchors its text at the top, as a top-level box that fits its text does.
  */
-function memberProjection(
+export function memberProjection(
   projection: DrawingProjection,
   member: GroupTextboxProjection
 ): DrawingProjection {
@@ -51,8 +53,15 @@ function memberProjection(
     ...projection,
     drawingNodeId: member.memberNodeId,
     extentEmu: Object.freeze({ cx: member.frameEmu.cx, cy: member.frameEmu.cy }),
-    textboxStory: member.story,
+    textboxStory: member.fitsText
+      ? Object.freeze({
+          ...member.story,
+          fitHeightToText: true as const,
+          drawingFit: true as const,
+        })
+      : member.story,
     groupTextboxes: undefined,
+    groupFixedMembersBottomEmu: undefined,
     // A member floats in the group frame; an inline group still lays unwrapped text unwrapped.
     wrap: 'inFront' as const,
   });
@@ -114,6 +123,8 @@ export function groupTextboxesLayoutToken(
         String(member.frameEmu.cx),
         String(member.frameEmu.cy),
         String(member.rotationDegrees),
+        member.fitsText ? 'fit' : '',
+        String(member.memberIndex ?? ''),
         textboxLayoutToken(member.story),
       ])
     )

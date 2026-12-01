@@ -25,7 +25,7 @@ import {
   overlayFrameTurnOf,
   shapePictureCommandRefusal,
   selectedShapeFormat,
-  fittedTextboxHeightEmu,
+  displayedTextHeightEmu,
   textFitRelease,
   shapeFrameWraps,
   shapeKeepsGeometrySize,
@@ -217,7 +217,7 @@ export function selectedImageStateOf(surface: PaginatedSurface | null): Selected
     id: record.drawingNodeId,
     kind: projection.kind,
     widthEmu: projection.extentEmu.cx,
-    heightEmu: fittedTextboxHeightEmu(record) ?? projection.extentEmu.cy,
+    heightEmu: displayedTextHeightEmu(record, projection) ?? projection.extentEmu.cy,
     crop: cropPercentFromSourceCrop(record.crop),
     rotationDegrees: transform.rotationDegrees || (record.vectorShape?.rotationDegrees ?? 0),
     wrap: wrapOf(record),
@@ -1239,7 +1239,9 @@ export function freshSelectedDrawingOverlayTarget(
     kind: record.kind === 'inlineDrawing' ? 'inline' : 'anchored',
     widthEmu: projection?.extentEmu.cx ?? pointsToEmu(frame.width),
     heightEmu:
-      fittedTextboxHeightEmu(record) ?? projection?.extentEmu.cy ?? pointsToEmu(frame.height),
+      displayedTextHeightEmu(record, projection) ??
+      projection?.extentEmu.cy ??
+      pointsToEmu(frame.height),
     position: projection ? positionInputOf(projection) : null,
     anchorFrameOrigin,
     transform: record.transform,

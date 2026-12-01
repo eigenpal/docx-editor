@@ -49,6 +49,7 @@ export function wrapFootprintProjection(projection: DrawingProjection): DrawingP
           groupPictureLayers: undefined,
           textboxStory: null,
           groupTextboxes: undefined,
+          groupFixedMembersBottomEmu: undefined,
           legacyGraphic: undefined,
           footprintOnly: true as const,
         })
