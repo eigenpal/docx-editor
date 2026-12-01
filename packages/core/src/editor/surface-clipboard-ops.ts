@@ -169,10 +169,11 @@ export interface SurfaceClipboardDeps {
   /** Leave the text box a paste entered, and select its drawing again. */
   leaveTextBoxForPaste?(drawingNodeId: string, paragraphId: string): void;
   /**
-   * Put a collapsed caret at the point a paste beside a selected drawing goes. Returns a
-   * function that selects that drawing again, for a paste that then lands nothing.
+   * Put a collapsed caret at the point a paste beside a selected drawing goes, or select the
+   * `length` positions from it that a paste replaces. Returns a function that selects that
+   * drawing again, for a paste that then lands nothing.
    */
-  placeCaretForPaste?(paragraphId: string, offset: number): (() => void) | null;
+  placeCaretForPaste?(paragraphId: string, offset: number, length?: number): (() => void) | null;
 }
 
 export interface SurfaceClipboardOps {
@@ -225,6 +226,12 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
       const { from } = deps.orderedRange();
       if (from.paragraphId === target.paragraphId && from.offset === target.offset) return null;
       return deps.placeCaretForPaste?.(target.paragraphId, target.offset) ?? null;
+    }
+    // The inline drawing as a one-position text range, which the paste replaces. A plain
+    // payload that holds nothing insertable lands nothing, so the drawing stays.
+    if (target.kind === 'replace') {
+      if (!html && !drawingCopy && insertableText(text) === '') return null;
+      return deps.placeCaretForPaste?.(target.paragraphId, target.offset, 1) ?? null;
     }
     if (target.kind === 'refused') {
       refuse(target.reason);

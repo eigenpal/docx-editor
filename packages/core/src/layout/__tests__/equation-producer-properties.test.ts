@@ -19,6 +19,7 @@ import {
   type OoxmlNode,
 } from '@docx-editor.dev/core/store';
 import { layoutEquation, type EquationGeometry } from '../equation-layout.ts';
+import { shownNaryParts } from '../equation-nary.ts';
 import { createFixedMeasurer } from '../fixed-measurer.ts';
 import { resolveRunStyle } from '../run-style.ts';
 
@@ -167,28 +168,35 @@ describe('n-ary properties', () => {
     expect(expression.kind).toBe('nary');
     if (expression.kind !== 'nary') return;
     expect(expression.lowerLimitHidden).toBe(hidden ? true : undefined);
-    expect(values(expression.lowerLimit)).toEqual(hidden ? [] : ['0']);
+    // The projection keeps the source limits.
+    expect(values(expression.lowerLimit)).toEqual(['0']);
+    expect(values(expression.upperLimit)).toEqual(['1']);
     // Content in the hidden lower limit draws before the upper limit.
-    expect(values(expression.upperLimit)).toEqual(hidden ? ['0', '1'] : ['1']);
-    expect(values(expression.body)).toEqual(['x']);
+    const shown = shownNaryParts(expression);
+    expect(values(shown.lower)).toEqual(hidden ? [] : ['0']);
+    expect(values(shown.upper)).toEqual(hidden ? ['0', '1'] : ['1']);
+    expect(values(shown.body)).toEqual(['x']);
   });
 
   test('content in a hidden upper limit draws before the body', () => {
     const upper = project(integral('<m:supHide m:val="1"/>', zero, one)).expression;
     expect(upper).toMatchObject({ kind: 'nary', upperLimitHidden: true });
     if (upper.kind !== 'nary') return;
-    expect(upper.upperLimit).toBeUndefined();
-    expect(values(upper.lowerLimit)).toEqual(['0']);
-    expect(values(upper.body)).toEqual(['1', 'x']);
+    expect(values(upper.upperLimit)).toEqual(['1']);
+    const shown = shownNaryParts(upper);
+    expect(shown.upper).toBeUndefined();
+    expect(values(shown.lower)).toEqual(['0']);
+    expect(values(shown.body)).toEqual(['1', 'x']);
   });
 
   test('with both places hidden, the content of both limits draws before the body', () => {
     const both = project(integral('<m:subHide/><m:supHide/>', zero, one));
     expect(both.expression).toMatchObject({ lowerLimitHidden: true, upperLimitHidden: true });
     if (both.expression.kind !== 'nary') return;
-    expect(both.expression.lowerLimit).toBeUndefined();
-    expect(both.expression.upperLimit).toBeUndefined();
-    expect(values(both.expression.body)).toEqual(['0', '1', 'x']);
+    const shown = shownNaryParts(both.expression);
+    expect(shown.lower).toBeUndefined();
+    expect(shown.upper).toBeUndefined();
+    expect(values(shown.body)).toEqual(['0', '1', 'x']);
     // The equation text keeps every drawn character, in source order.
     expect(both.fallbackText).toBe('∫01x');
   });

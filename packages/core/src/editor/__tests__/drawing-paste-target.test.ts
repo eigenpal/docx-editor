@@ -1,11 +1,13 @@
-// Where a paste goes while a drawing is selected. Content goes in immediately before the
-// selected drawing's anchor run; text pasted while a text box is selected replaces the text box's
-// text; a shape with no text refuses text with a reason. Every paste lane asks the same question.
+// Where a paste goes while a drawing is selected. Content replaces a selected inline drawing,
+// and goes in immediately before a floating drawing's anchor run; text pasted while a text box
+// is selected replaces the text box's text; a shape with no text refuses text with a reason. A
+// picture file goes in before either kind. Every paste lane asks the same question.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
+import { selectedDrawingOverlayTargetOf } from '../drawing-overlay-target.ts';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
@@ -27,12 +29,10 @@ import {
   GROUP,
   LINE,
   SHAPE_URI,
-  anchor,
   documentBytes,
   p,
   saved,
   text,
-  wsp,
 } from './shape-selection-fixture.ts';
 import {
   PNG,
@@ -173,11 +173,23 @@ describe('a picture, line or group selected', () => {
     expect(bodyText(editor)[0]).toBe(`Alpha headZULU${OBJ}Alpha tail.`);
   });
 
-  test('an inline picture stays, and the text goes in before it', async () => {
-    const { editor } = await open(body(INLINE_PICTURE));
+  test('text replaces an inline picture, and one undo restores the picture', async () => {
+    const { editor, surface } = await open(body(INLINE_PICTURE));
+    selectFirstDrawing(editor);
+    expect(drawingPasteTarget(surface, 'text')).toMatchObject({ kind: 'replace' });
+    expect(editor.exec({ type: 'paste', text: 'ZULU' })).toMatchObject({ ok: true });
+    expect(bodyText(editor)[0]).toBe('Alpha headZULUAlpha tail.');
+    expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+    expect(bodyText(editor)[0]).toBe(`Alpha head${OBJ}Alpha tail.`);
+  });
+
+  test('suggesting mode proposes the inline picture deletion and the pasted text', async () => {
+    const { editor } = await open(body(INLINE_PICTURE), 'suggest');
     selectFirstDrawing(editor);
     expect(editor.exec({ type: 'paste', text: 'ZULU' })).toMatchObject({ ok: true });
-    expect(bodyText(editor)[0]).toBe(`Alpha headZULU${OBJ}Alpha tail.`);
+    const xml = await saved(editor);
+    expect(xml).toMatch(/<w:del [^>]*>(?:(?!<\/w:del>).)*<w:drawing/s);
+    expect(xml).toMatch(/<w:ins [^>]*>(?:(?!<\/w:ins>).)*ZULU/s);
   });
 
   test('a picture file goes in before the anchor run while editing', async () => {
@@ -409,6 +421,25 @@ describe('a shape with no text selected', () => {
       reason: GROUP_MEMBER_PASTE_REASON,
     });
     expect(await saved(editor)).toBe(before);
+  });
+
+  test('a copied drawing replaces an inline group, but not for a shape selected in it', async () => {
+    const graphic = GROUP.slice(GROUP.indexOf('<a:graphic>'), GROUP.indexOf('</a:graphic>') + 12);
+    const inlineGroup =
+      `<w:r><w:drawing><wp:inline><wp:extent cx="2540000" cy="508000"/>` +
+      `<wp:docPr id="3" name="Group"/>${graphic}</wp:inline></w:drawing></w:r>`;
+    const { editor, surface } = await open(body(inlineGroup));
+    const group = selectFirstDrawing(editor);
+    expect(drawingPasteTarget(surface, 'drawing')).toMatchObject({ kind: 'replace' });
+    const shapes: string[] = [];
+    const visit = (node: OoxmlNode) => {
+      if (node.kind === 'textValue') return;
+      if ((node as { localName?: string }).localName === 'wsp') shapes.push(node.id);
+      node.children.forEach(visit);
+    };
+    visit(findNode(surface.session.part(), group)!);
+    expect(surface.selectDrawingMember(shapes[0]!)).toBe(true);
+    expect(drawingPasteTarget(surface, 'drawing')).toMatchObject({ kind: 'anchor' });
   });
 });
 
@@ -692,11 +723,7 @@ describe('a drawing outside the body text', () => {
     expect(cellSurface.selectDrawing(drawingIds[0]!, cellParagraph)).toBe(true);
     expect(pictureDoc.editor.snapshot().image?.id).toBe(drawingIds[0]);
     expect(pictureDoc.editor.exec({ type: 'paste', text: 'ZULU' })).toMatchObject({ ok: true });
-    expect(bodyText(pictureDoc.editor)).toEqual([
-      `Cell headZULU${OBJ}Cell tail`,
-      'Next cell',
-      'After',
-    ]);
+    expect(bodyText(pictureDoc.editor)).toEqual(['Cell headZULUCell tail', 'Next cell', 'After']);
 
     const boxDoc = await open(table(TEXT_BOX));
     selectFirstDrawing(boxDoc.editor);
@@ -750,28 +777,6 @@ describe('a drawing in a note', () => {
     walk(part.root, '');
     expect(surface.selectDrawing(drawings[0]!.id, drawings[0]!.paragraphId)).toBe(false);
     expect(drawingPasteTarget(surface, 'text')).toBeNull();
-  });
-});
-
-describe('a picture file while an inline picture is selected', () => {
-  test('goes in before the inline picture while editing, which stays', async () => {
-    const { editor, surface } = await open(body(INLINE_PICTURE));
-    const picture = selectFirstDrawing(editor);
-    const result = await editor.executeImageCommand({
-      type: 'insertImage',
-      data: PNG,
-      mime: 'image/png',
-      widthPoints: 10,
-      heightPoints: 10,
-    });
-    expect(result).toMatchObject({ ok: true, changed: true });
-    expect(bodyText(editor)[0]).toBe(`Alpha head${OBJ}${OBJ}Alpha tail.`);
-    const names = drawingNames(await saved(editor));
-    expect(names).toHaveLength(2);
-    expect(names[1]).toBe('Photo');
-    expect(findNode(surface.session.part(), picture)).not.toBeNull();
-    expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
-    expect(bodyText(editor)[0]).toBe(`Alpha head${OBJ}Alpha tail.`);
   });
 });
 
@@ -845,6 +850,7 @@ describe('a copied chart, and a refusal after the caret moved', () => {
     const command = copyNewChart(editor);
     const paragraphId = surface.session.paragraphIds()[0]!;
     const after = { paragraphId, offset: 'Alpha head'.length + 1 };
+    // A host write selects the picture: its frame shows, but no reader selected it.
     surface.setSelection({ anchor: after, head: after });
     expect(editor.snapshot().image).not.toBeNull();
     expect(editor.exec(command)).toMatchObject({ ok: true, changed: true });
@@ -913,13 +919,17 @@ describe('an earlier paste refusal', () => {
 });
 
 describe('a selected inline picture with the caret after it', () => {
-  /** Select the inline picture with the caret at `start + 1`, as a right-half press leaves it. */
+  /**
+   * Select the inline picture with a host write that puts the caret at `start + 1`. The frame
+   * shows, but no reader selected the picture, so content goes in before it and it stays.
+   */
   async function caretAfterPicture() {
     const opened = await open(body(INLINE_PICTURE));
     const paragraphId = opened.surface.session.paragraphIds()[0]!;
     const after = { paragraphId, offset: 'Alpha head'.length + 1 };
     opened.surface.setSelection({ anchor: after, head: after });
     expect(opened.editor.snapshot().image).not.toBeNull();
+    expect(selectedDrawingOverlayTargetOf(opened.surface)).not.toBeNull();
     return opened;
   }
 

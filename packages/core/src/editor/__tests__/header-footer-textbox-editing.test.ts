@@ -662,8 +662,9 @@ test('Escape leaves a header box with the box selected; Enter goes back into its
     expect(selected?.canMove).toBe(true);
     key(container, 'Enter');
     expect(surface.activeScope().kind).toBe('frame');
-    expect(editor.exec({ type: 'insertText', text: 'again ' }).ok).toBe(true);
-    expect(await partText(editor, 'word/header1.xml')).toContain('again header box');
+    // The caret goes after the box's text.
+    expect(editor.exec({ type: 'insertText', text: ' again' }).ok).toBe(true);
+    expect(await partText(editor, 'word/header1.xml')).toContain('header box again');
     key(container, 'Escape');
     key(container, 'Delete');
     expect(await partText(editor, 'word/header1.xml')).not.toContain('header box');

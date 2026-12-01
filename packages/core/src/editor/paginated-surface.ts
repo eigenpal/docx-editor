@@ -23,7 +23,7 @@ import {
   revisionFacingPages,
   revisionParagraphMarkVisible,
 } from './surface-revision-markup.ts';
-import { createDrawingGestures } from './surface-drawing-gestures.ts';
+import { createDrawingGestures, drawingKeyMethods } from './surface-drawing-gestures.ts';
 import { createTextboxEditing } from './surface-textbox-editing.ts';
 import { storyOutsideTextbox, textboxOwnerDeps } from './surface-textbox-owner.ts';
 import { createCaretComplexScriptResolver } from './surface-complex-script.ts';
@@ -50,7 +50,6 @@ import {
   tocForElement,
   tocAtPosition,
   TOC_READ_ONLY_REFUSAL,
-  tocBlockAnchor,
   selectionTouchesTocRange,
   opTouchesTocRange,
   batchTouchesTocRange,
@@ -58,7 +57,8 @@ import {
   tocProtectsParagraph,
 } from './surface-toc-ranges.ts';
 import { tocBoundaryForLayout } from './surface-toc-boundary.ts';
-import { insertTableAnchor } from './insert-table-anchor.ts';
+import { insertBlockAnchor } from './insert-block-anchor.ts';
+import { insertTocOp, splitsTocSource } from './surface-toc-insert.ts';
 import { tocCommandRefusal } from './toc-command-refusal.ts';
 import { settleTocMotion, tocMotionEscape } from './surface-toc-navigation.ts';
 import { resolveTocSources } from '../store/package/toc-sources.ts';
@@ -143,7 +143,6 @@ import {
   parentNodeOf,
   ORIGIN_IDS,
   paragraphTextOf,
-  parseTocInstruction,
   planTocEntries,
   resolveTocRowHeadings,
   validateTreeOp,
@@ -3481,6 +3480,7 @@ export function mountPaginatedSurface(
     modelTextOf: (id) => paragraphTextOf(partOfNodeId(session, id) ?? session.part(), id),
     insertOwner: () => insertOwnerOf(contentControlAtCaret()),
     compositionUsesTyping: () => typingSelectionPlan().composesAsTyping === true,
+    compositionDropped: () => drawingKeys.selectedDrawingKeepsText(),
     promptLanding: typedLanding,
     // The composition readback writes through the SAME lane as every other edit. Calling the
     // session directly skipped `trackedOps` and `writeRefusal`, so IME text in suggesting
@@ -4052,7 +4052,7 @@ export function mountPaginatedSurface(
    */
   function insertTableOp(rows: number, cols: number) {
     if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1) return null;
-    const anchor = insertTableAnchor(session, selection.head, hiddenMarks.lineFirst);
+    const anchor = insertBlockAnchor(session, selection.head, hiddenMarks.lineFirst);
     if (anchor === null) return null;
     const section = structure.sectionPropertiesAt(selection.head.paragraphId);
     const contentWidth = sectionTextAreaTwips(section, session.settingsRoot()).widthTwips;
@@ -4123,49 +4123,44 @@ export function mountPaginatedSurface(
     return committed;
   }
 
-  const INSERT_TOC_INSTRUCTION = 'TOC \\o "1-3" \\h';
-
-  function insertTocOp() {
-    const instruction = parseTocInstruction(INSERT_TOC_INSTRUCTION);
-    const beforeParagraphId = tocBlockAnchor(session.part(), hiddenMarks.lineFirst(selection.head));
-    if (!instruction || beforeParagraphId === null) return null;
-    const outline = session.documentOutline();
-    const plan = planTocEntries(
-      session.part(),
-      outline,
-      instruction,
-      pageNumbersFor(
-        surface.layout(),
-        outline.map((entry) => entry.blockId)
-      ),
-      tocParagraphIds(),
-      // Planning runs BEFORE the transaction, so no ambient actor is bound yet. Passed
-      // explicitly, the `_Toc` names two peers mint concurrently land in separate stripes
-      // instead of colliding on one name that then anchors both hyperlinks.
-      collaborationSession?.identity.actorId
-    );
-    return {
-      op: 'insertToc' as const,
-      beforeParagraphId,
-      instruction: INSERT_TOC_INSTRUCTION,
+  const planInsertToc = () =>
+    insertTocOp({
+      session,
+      head: selection.head,
+      lineFirst: hiddenMarks.lineFirst,
+      suggesting: editingMode === 'suggest',
+      pageNumbers: (ids) => pageNumbersFor(surface.layout(), ids),
+      tocParagraphIds: tocParagraphIds(),
+      actorId: collaborationSession?.identity.actorId,
       alias: tocLabels?.title ?? 'TOC',
-      entries: plan.entries,
-      bookmarksToCreate: plan.bookmarksToCreate,
-    };
-  }
+    });
 
   function canInsertToc(): boolean {
     if (editingMode === 'view' || !session.editable || selectionTouchesToc()) return false;
-    const op = insertTocOp();
+    const op = planInsertToc();
     return op !== null && !opTouchesToc(op) && validateTreeOp(session.part(), op) === null;
   }
 
   function insertToc(): boolean {
     if (!canInsertToc()) return false;
-    const op = insertTocOp();
+    const op = planInsertToc();
     if (!op) return false;
     const existing = new Set(detectBodyTocs(session.part()).map((toc) => toc.id));
-    const inserted = applyJournaledOps([op], selectionMark(), undefined, BODY_STORY);
+    // A split heading becomes two headings, so its entries are planned again in the same
+    // undo step. Otherwise only the page numbers converge, as their own step.
+    const replan = splitsTocSource(op);
+    let created: DetectedToc | undefined;
+    let replanned = true;
+    const inserted = commitHistoryGroup.around(
+      surface,
+      () => {
+        const result = applyJournaledOps([op], selectionMark(), undefined, BODY_STORY);
+        created = detectBodyTocs(session.part()).find((toc) => !existing.has(toc.id));
+        if (result.committed && replan && created) replanned = refreshToc(created.id, 'entire');
+        return result;
+      },
+      (result) => result.committed
+    );
     if (!inserted.committed) {
       lastRejection = refuse(
         inserted.reason ?? 'the table of contents could not be inserted',
@@ -4173,8 +4168,9 @@ export function mountPaginatedSurface(
       );
       return false;
     }
-    const created = detectBodyTocs(session.part()).find((toc) => !existing.has(toc.id));
-    return created ? refreshToc(created.id, 'pageNumbers') : true;
+    // A refused replan keeps its reason in `lastRejection`, and the command reports it.
+    if (!created || replan) return replanned;
+    return refreshToc(created.id, 'pageNumbers');
   }
 
   function refreshToc(tocId?: string, mode: 'entire' | 'pageNumbers' = 'entire'): boolean {
@@ -5055,10 +5051,10 @@ export function mountPaginatedSurface(
       renderOverlay();
     },
     retainedSelection: () => retainedSelection,
-
     publishedLayout: () => currentLayout,
 
     drawingSelectionIntent: () => drawingIntent,
+    ...drawingKeyMethods(() => drawingKeys),
 
     overlayCoordinates: () =>
       Object.freeze({
@@ -6038,7 +6034,7 @@ export function mountPaginatedSurface(
       flushLayout,
     }),
   });
-  const { onDrawingPointerGesture, onDrawingKeyGesture } = createDrawingGestures({
+  const { onDrawingPointerGesture, onDrawingKeyGesture, ...drawingKeys } = createDrawingGestures({
     surface,
     textbox: () => textboxEditing,
     composing: () => selectionSync.isComposing(),

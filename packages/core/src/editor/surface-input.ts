@@ -8,7 +8,6 @@
 
 import { chordLetter, isGoToChord, isPlainPasteChord } from './chord-letter.ts';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
-import type { NavigationCommand } from '@docx-editor.dev/core/layout';
 import { paragraphTextOf } from '@docx-editor.dev/core/store';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 
@@ -22,6 +21,7 @@ import { collapsedAt } from './surface-selection-ops.ts';
 import { paintedTextIn, type CompositionSpanChanges } from './surface-composition-readback.ts';
 import type { ImeDeletionPlan } from './surface-ime-deletion.ts';
 import { historyShortcutOf } from './history-shortcut.ts';
+import { caretKeyCommand } from './caret-key-command.ts';
 import { surfaceCrossNoteRefusal } from './surface-note-story.ts';
 import {
   moveByTabInTable,
@@ -29,24 +29,13 @@ import {
   tabTypesTabInCell,
 } from './surface-table-tab.ts';
 
-const NAVIGATION: Record<string, NavigationCommand> = {
-  ArrowLeft: 'left',
-  ArrowRight: 'right',
-  ArrowUp: 'up',
-  ArrowDown: 'down',
-  Home: 'lineStart',
-  End: 'lineEnd',
-};
-
 /**
  * Whether the keymap answers this key on read-only pages: a selection extended with Shift, or
  * select-all. An unshifted caret key would walk a caret nobody sees, so the browser keeps it
  * and scrolls the document, as it does on any page that is not editable.
  */
 function keySelectsReadOnly(event: KeyboardEvent): boolean {
-  if (NAVIGATION[event.key] || event.key === 'PageUp' || event.key === 'PageDown') {
-    return event.shiftKey;
-  }
+  if (caretKeyCommand(event)) return event.shiftKey;
   return (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a';
 }
 
@@ -273,46 +262,9 @@ export function createKeyDownHandler(
     // Engine-driven navigation owns caret motion in body AND open furniture. Furniture
     // stops come from story-scoped layout geometry (tab advances, projected fields), so
     // the browser never walks a painted `\t` width as if it were model offsets.
-    const command = NAVIGATION[event.key];
+    const command = caretKeyCommand(event);
     if (command) {
-      let scoped: NavigationCommand = command;
-      if (event.key === 'Home' || event.key === 'End') {
-        // Ctrl/Cmd+Home and End address the document rather than the line.
-        if (accel) scoped = event.key === 'Home' ? 'documentStart' : 'documentEnd';
-      } else if (
-        (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
-        // Word-wise motion: Alt on macOS, Ctrl elsewhere. Both are accepted rather than
-        // sniffing the platform, so a mac keyboard on Linux still behaves.
-        (event.altKey || event.ctrlKey)
-      ) {
-        scoped = event.key === 'ArrowLeft' ? 'wordLeft' : 'wordRight';
-      } else if (event.metaKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-        // Cmd+Arrow is the LINE gesture on macOS, where most keyboards carry no Home/End
-        // key — binding line motion to those alone left it unreachable, and this branch
-        // fell through to character motion that then preventDefault'd the native one.
-        // Keyed on Cmd specifically, not on `accel`: Ctrl+Arrow is word motion above.
-        scoped = event.key === 'ArrowLeft' ? 'lineStart' : 'lineEnd';
-      } else if (accel && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-        scoped = event.key === 'ArrowUp' ? 'documentStart' : 'documentEnd';
-      }
-      surface.navigate(scoped, event.shiftKey);
-      event.preventDefault();
-      return;
-    }
-    if (event.key === 'PageUp' || event.key === 'PageDown') {
-      // A page is a real unit here — every caret stop knows its sheet — so this moves ONE
-      // page. Ctrl/Cmd is Word's jump to the document edge. Open furniture stays within the
-      // story stops (single-sheet furniture → document edge of that story).
-      surface.navigate(
-        accel
-          ? event.key === 'PageUp'
-            ? 'documentStart'
-            : 'documentEnd'
-          : event.key === 'PageUp'
-            ? 'pageUp'
-            : 'pageDown',
-        event.shiftKey
-      );
+      surface.navigate(command, event.shiftKey);
       event.preventDefault();
       return;
     }

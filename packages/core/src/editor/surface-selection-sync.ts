@@ -134,6 +134,8 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
    * anchor and aborts or duplicates the session) and reconciles once when it ends.
    */
   let composing = false;
+  /** Whether this composition's text goes when it ends (`compositionDropped`). */
+  let composingDropped = false;
   /** The paragraph the composition started in, so the right one is reconciled. */
   let composingParagraph: string | null = null;
   // The story the composition started in, as a key: a note that another participant removes
@@ -664,6 +666,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
       // test of this would pass with the call removed.
       adoptPendingUserSelection();
       composing = true;
+      composingDropped = deps.compositionDropped?.() === true;
       const selection = deps.selection();
       // Over the last composition's unpainted commit the layout is a pass behind; the caret is
       // just past text that commit placed, so neither a prompt nor a control can claim it.
@@ -709,11 +712,14 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
       const startedIn = composingStory;
       composingStory = null;
 
-      // The story closed under the composition (a removed note): commit nothing, and the
-      // repaint below clears what the browser wrote.
-      const storyClosed = startedIn !== null && startedIn !== JSON.stringify(scope);
+      // The story closed under the composition (a removed note), or a drawing selected as an
+      // object keeps the keys (`compositionDropped`): commit nothing, and the repaint below
+      // clears what the browser wrote.
+      const dropped =
+        composingDropped || (startedIn !== null && startedIn !== JSON.stringify(scope));
+      composingDropped = false;
 
-      if (!storyClosed && acrossParagraphs) {
+      if (!dropped && acrossParagraphs) {
         // THE EVENT CARRIES THE ANSWER, so the painted DOM never has to be asked. `data` on
         // `compositionend` is the finished composed string, which is the one thing a
         // two-paragraph readback would have had to recover from a page the browser rewrote
@@ -727,7 +733,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
         landComposed();
         session.beginComposition(scope);
         if (text.length > 0) deps.replaceSelectionWith?.(text);
-      } else if (!storyClosed) {
+      } else if (!dropped) {
         // The composed text is in the DOM and nowhere else. Read it back, diff it against
         // what the model holds for that paragraph, and commit the difference — the only
         // route by which an IME edit can reach the tree, since it could not be intercepted.

@@ -201,6 +201,12 @@ export type TreeDocOp =
        */
       readonly op: 'insertToc';
       readonly beforeParagraphId: string;
+      /**
+       * Split the anchor at this UTF-16 offset first, and insert the TOC between the halves,
+       * as `InsertTableOp.splitAt` does. The anchor keeps the text before the offset, so a
+       * bookmark the op creates in it wraps that text only.
+       */
+      readonly splitAt?: number;
       readonly instruction: string;
       readonly alias: string;
       readonly entries: readonly {

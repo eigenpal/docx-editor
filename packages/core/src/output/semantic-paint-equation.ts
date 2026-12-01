@@ -33,6 +33,16 @@ function place(
   element.style.height = `${geometry.height * scale}px`;
 }
 
+const HEX_COLOR = /^[0-9A-Fa-f]{6}$/;
+
+/**
+ * The paint of a rule: its `m:ctrlPr` color (ISO/IEC 29500-1 22.1.2.23), or the text color.
+ * The color is checked again here, at the sink.
+ */
+function ruleFill(color: string | undefined): string {
+  return color !== undefined && HEX_COLOR.test(color) ? `#${color}` : 'currentColor';
+}
+
 function rule(
   document: Document,
   className: string,
@@ -42,7 +52,8 @@ function rule(
     readonly width: number;
     readonly height: number;
   },
-  scale: number
+  scale: number,
+  color?: string
 ): HTMLElement {
   const element = document.createElement('span');
   element.className = className;
@@ -53,7 +64,7 @@ function rule(
   element.style.top = `${geometry.y * scale}px`;
   element.style.width = `${geometry.width * scale}px`;
   element.style.height = `${geometry.height * scale}px`;
-  element.style.backgroundColor = 'currentColor';
+  element.style.backgroundColor = ruleFill(color);
   element.style.pointerEvents = 'none';
   return element;
 }
@@ -65,7 +76,8 @@ function diagonal(
   x: number,
   y: number,
   thickness: number,
-  scale: number
+  scale: number,
+  color?: string
 ): HTMLElement {
   const length = Math.hypot(line.x2 - line.x1, line.y2 - line.y1);
   const angle = Math.atan2(line.y2 - line.y1, line.x2 - line.x1);
@@ -73,7 +85,8 @@ function diagonal(
     document,
     'docx-equation-box-strike',
     { x: x + line.x1, y: y + line.y1 - thickness / 2, width: length, height: thickness },
-    scale
+    scale,
+    color
   );
   element.style.transformOrigin = `0 ${(thickness / 2) * scale}px`;
   element.style.transform = `rotate(${angle}rad)`;
@@ -281,7 +294,8 @@ function paintNode(
           document,
           'docx-equation-fraction-bar',
           { ...node.bar, x: x + node.bar.x, y: y + node.bar.y },
-          scale
+          scale,
+          node.ruleColor
         )
       );
       paintNode(
@@ -328,7 +342,8 @@ function paintNode(
           document,
           'docx-equation-radical-bar',
           { ...node.bar, x: x + node.bar.x, y: y + node.bar.y },
-          scale
+          scale,
+          node.ruleColor
         )
       );
       paintNode(
@@ -362,7 +377,8 @@ function paintNode(
           document,
           'docx-equation-bar',
           { ...node.bar, x: x + node.bar.x, y: y + node.bar.y },
-          scale
+          scale,
+          node.ruleColor
         )
       );
       break;
@@ -415,11 +431,12 @@ function paintNode(
             document,
             'docx-equation-box-rule',
             { ...stroke, x: x + stroke.x, y: y + stroke.y },
-            scale
+            scale,
+            node.ruleColor
           )
         );
       for (const line of node.diagonals)
-        host.append(diagonal(document, line, x, y, node.thickness, scale));
+        host.append(diagonal(document, line, x, y, node.thickness, scale, node.ruleColor));
       break;
     case 'script':
       paintNode(

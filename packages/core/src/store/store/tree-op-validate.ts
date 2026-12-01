@@ -415,8 +415,8 @@ export function validateTreeOp(
     return validateInsertFragment(part, op);
   }
 
-  if (op.op === 'insertTable') {
-    // A split anchor is judged as the split it performs first, then as the table it places.
+  if (op.op === 'insertTable' || op.op === 'insertToc') {
+    // A split anchor is judged as the split it performs first, then as the block it places.
     if (op.splitAt !== undefined) {
       const split = validateTreeOp(
         part,
@@ -425,12 +425,11 @@ export function validateTreeOp(
       );
       if (split) return split;
     }
-    return validateInsertTable(part, op);
+    return op.op === 'insertTable' ? validateInsertTable(part, op) : validateInsertToc(part, op);
   }
   if (op.op === 'moveTable') return validateMoveTable(part, op);
   if (op.op === 'insertParagraphBesideTable') return validateInsertParagraphBesideTable(part, op);
 
-  if (op.op === 'insertToc') return validateInsertToc(part, op);
   if (op.op === 'replaceTocResult') return validateReplaceTocResult(part, op);
   if (op.op === 'removeToc') return validateRemoveToc(part, op);
   if (op.op === 'rewriteTocPageNumbers') return validateRewriteTocPageNumbers(part, op);

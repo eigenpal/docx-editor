@@ -54,7 +54,7 @@ import {
   TEXT_DEPS,
 } from './tree-op-nodes.ts';
 import type { InsertTableOp } from './table-placement-op-types.ts';
-import type { TreeDocOp, TreeOpEffect, TreeOpRejection, TreeOpResult } from './tree-op-types.ts';
+import type { TreeOpEffect, TreeOpRejection, TreeOpResult } from './tree-op-types.ts';
 import {
   invalidRevisionAttribution,
   type RevisionAttributionInput,
@@ -411,61 +411,4 @@ export function applyInsertTable(
   };
 
   return fromEdit(insertChildren(part, parent.id, index, inserted, options), effect);
-}
-
-/**
- * Insert a table, first splitting its anchor at `op.splitAt` when the op names an offset.
- *
- * One op rather than a split followed by an insert: the insert must name the paragraph the
- * split mints, and that id exists only once the split has run. The table then goes before
- * that new paragraph, so the text before the offset stays above the table and the rest
- * follows it. A table (`w:tbl`, `CT_Tbl`, ECMA-376 Part 1, 17.4.37) is never the last
- * block of a cell (17.4.65) or of the body. A `w:sectPr` in the anchor's mark moves to the
- * new paragraph (17.6.18), so the table stays in the anchor's section.
- *
- * A tracked insert splits with `splitParagraphMany`, which marks the new paragraph mark
- * inserted (`w:ins`, 17.13.5.20): rejecting the table and that mark rejoins the text.
- * `apply` is the full op pipeline, passed in because it imports this module.
- */
-export function applyInsertTableAt(
-  part: OoxmlPart,
-  op: InsertTableOp,
-  options: EditOptions | undefined,
-  apply: (part: OoxmlPart, op: TreeDocOp, options?: EditOptions) => TreeOpResult
-): TreeOpResult {
-  const { splitAt, ...placed } = op;
-  if (splitAt === undefined) return applyInsertTable(part, op, options);
-  const split = apply(
-    part,
-    op.revision
-      ? {
-          op: 'splitParagraphMany',
-          paragraphId: op.beforeParagraphId,
-          offsets: [splitAt],
-          revision: op.revision,
-        }
-      : { op: 'splitParagraph', paragraphId: op.beforeParagraphId, offset: splitAt },
-    options
-  );
-  if (!split.ok) return split;
-  const tail = split.effect.split?.tail ?? split.effect.splits?.[0]?.tail;
-  if (tail === undefined) return { ok: false, reason: 'tree-invariant' };
-  const table = apply(split.part, { ...placed, beforeParagraphId: tail }, options);
-  if (!table.ok) return table;
-  const splitEffect = split.effect;
-  const tableEffect = table.effect;
-  return {
-    ok: true,
-    part: table.part,
-    effect: {
-      dirty: [...new Set([...splitEffect.dirty, ...tableEffect.dirty])],
-      created: [...splitEffect.created, ...tableEffect.created],
-      deleted: [...splitEffect.deleted, ...tableEffect.deleted],
-      ...(splitEffect.split ? { split: splitEffect.split } : {}),
-      ...(splitEffect.splits ? { splits: splitEffect.splits } : {}),
-      dependencyKeys: TEXT_DEPS,
-      impact: 'flow-structural',
-      ...(tableEffect.caret ? { caret: tableEffect.caret } : {}),
-    },
-  };
 }

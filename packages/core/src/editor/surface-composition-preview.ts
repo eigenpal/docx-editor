@@ -31,9 +31,18 @@
 //     composed before the picture pushes the spacer along, and the picture used to stay where
 //     it was and cover the composed text. Each picture moves by as much as its own spacer.
 //
+// On a line that paint places run by run (a line with right-to-left text), each run keeps a
+// fixed box, and `surface-composition-bidi.ts` moves the paint beside it instead.
+//
 // It is a preview, not a layout: composed text grows the run past its painted advance, into
 // the margin at the end of a line, and a table cell still clips at its own edge. The commit
 // at `compositionend` lays the text out where it belongs.
+
+import {
+  createBidiCompositionPreview,
+  isPlacedLine,
+  isPlacedRun,
+} from './surface-composition-bidi.ts';
 
 /** The inline style properties a release changes, as they were before it. */
 interface SavedClip {
@@ -63,7 +72,7 @@ function clipsText(element: HTMLElement): boolean {
   return (style.clipPath !== '' && style.clipPath !== 'none') || style.overflow === 'hidden';
 }
 
-function release(element: HTMLElement): SavedClip {
+function release(element: HTMLElement, keepWidth: boolean): SavedClip {
   const { style } = element;
   const saved: SavedClip = {
     clipPath: style.clipPath,
@@ -76,8 +85,11 @@ function release(element: HTMLElement): SavedClip {
   style.overflow = 'visible';
   if (saved.width !== '') {
     // The run grows with what is composed into it, and never shrinks below its own advance.
-    style.minWidth = saved.width;
-    style.width = 'auto';
+    // A placed run keeps its box: the bidi preview moves its neighbors instead.
+    if (!keepWidth) {
+      style.minWidth = saved.width;
+      style.width = 'auto';
+    }
     // A tab keeps exactly its reserved advance, so the composed text starts where the next
     // character will be painted. In a box of its own a tab advances to the first stop, which
     // `tab-size` places.
@@ -160,6 +172,7 @@ function paintsOfAdvance(line: HTMLElement, spacer: HTMLElement): HTMLElement[] 
 
 export function createCompositionPreview(pagesLayer: HTMLElement): CompositionPreview {
   const released = new Map<HTMLElement, SavedClip>();
+  const bidi = createBidiCompositionPreview();
   const faces = new Map<HTMLElement, SavedFace>();
   // How far each picture paint sits from its spacer as painted, read when the composition
   // starts. Keyed by the line, the picture's model position, and the paint's index, so a
@@ -210,8 +223,12 @@ export function createCompositionPreview(pagesLayer: HTMLElement): CompositionPr
       if (!anchor || !pagesLayer.contains(anchor)) return;
       const bareLine = bareTextLine(focus);
       if (bareLine && focus) showBareText(bareLine, focus);
+      const placedBare = bareLine !== null && isPlacedLine(bareLine);
+      const run = anchor.closest<HTMLElement>('[data-start]');
+      const placed = run !== null && pagesLayer.contains(run) && isPlacedRun(run);
       const line = anchor.closest<HTMLElement>('[data-line-id]');
-      if (line) carryPictures(line);
+      // A placed run keeps its box, so no spacer moves: the bidi preview moves the pictures.
+      if (line && !placed && !placedBare) carryPictures(line);
       // From the text up to its run, and no further: the line, the paragraph and the page
       // clip on purpose (a table cell keeps its content inside its borders).
       for (
@@ -221,14 +238,18 @@ export function createCompositionPreview(pagesLayer: HTMLElement): CompositionPr
       ) {
         const html = element as HTMLElement;
         if (html.style && !released.has(html) && clipsText(html)) {
-          released.set(html, release(html));
+          // A placed run keeps its width: a wider box would move the runs after it in flow.
+          released.set(html, release(html, placed));
         }
         if (html.dataset?.start !== undefined || html.dataset?.lineId !== undefined) break;
       }
+      if (placed) bidi.track(run);
+      else if (placedBare) bidi.trackBareText(focus as Text, bareLine);
     },
     restore(): void {
       for (const [element, saved] of released) put(element, saved);
       released.clear();
+      bidi.restore();
       for (const [line, saved] of faces) {
         for (const property of FACE_PROPERTIES) line.style[property] = saved[property];
       }

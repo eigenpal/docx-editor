@@ -671,6 +671,16 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
    */
   drawingSelectionIntent(): DrawingSelectionIntent;
   /**
+   * Leave the selected inline drawing for a text caret, as a caret key does: Left and Right
+   * put the caret on that visual side, and Up and Down move from it. False for a floating one.
+   */
+  leaveSelectedDrawing(command: NavigationCommand, extend?: boolean): boolean;
+  /**
+   * Give typed text to the selected drawing: a shape that holds text opens with the caret
+   * after its text. False for a picture or a shape that refuses text, which stays selected.
+   */
+  selectDrawingForTyping(): boolean;
+  /**
    * Paint-scale coordinate context for overlay chrome.
    *
    * Internal seam — not part of the public editor contract. Image overlay uses the same

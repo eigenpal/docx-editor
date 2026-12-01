@@ -1,10 +1,14 @@
 // Where a paste goes while a drawing is selected: the ONE answer every paste lane asks, plain
 // text, HTML, an editor fragment, a copied drawing or chart, and a picture file alike.
 //
-// A selected drawing is a collapsed caret at the start of its anchor run. Content goes there,
-// immediately before the anchor run, in the anchor paragraph: a copied drawing or a picture
-// always, and text while a picture, a chart, a line, a whole group or a drawing canvas is
-// selected. The selected drawing stays where it is.
+// A selected drawing is a collapsed caret at the start of its anchor run. An inline drawing
+// (`wp:inline`, CT_Inline, ECMA-376 Part 1 §20.4.2.8) holds one position of its paragraph, as
+// a character does, so pasted content replaces a selected one, as it replaces selected text:
+// text while a picture, a chart, a line, a whole group or a drawing canvas is selected, and a
+// copied drawing always. On a floating drawing (`wp:anchor`, §20.4.2.3), that content goes
+// immediately before the anchor run, in the anchor paragraph, and the drawing stays. An inserted
+// or pasted picture FILE takes its own command, which replaces an inline drawing the same way
+// (`drawingReplacedByInsert`) and goes before a floating one (`drawingPastePoint`).
 //
 // Text pasted while a shape that can hold text is selected goes into the shape instead, and
 // replaces the text it holds. The editor writes it into the shape's text box story. A shape
@@ -38,6 +42,7 @@ import { paragraphLength } from '../store/store/tree-op-segments.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { resolveSelectedDrawingRecord } from './selected-drawing-record.ts';
 import { selectedGroupMember } from './group-member-selection.ts';
+import { selectedDrawingOverlayTargetOf } from './drawing-overlay-target.ts';
 import { textboxTakesCaret } from './textbox-caret-rules.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import type { createTextboxEditing } from './surface-textbox-editing.ts';
@@ -60,6 +65,8 @@ export type DrawingPasteContent = 'text' | 'drawing';
 export type DrawingPasteTarget =
   /** Immediately before the selected drawing's anchor run, in its anchor paragraph. */
   | { readonly kind: 'anchor'; readonly paragraphId: string; readonly offset: number }
+  /** Over the selected inline drawing at `offset`, which the paste replaces. */
+  | { readonly kind: 'replace'; readonly paragraphId: string; readonly offset: number }
   /** Into the selected shape's text box story, replacing its text. */
   | { readonly kind: 'textBox'; readonly drawingNodeId: string }
   /** Nowhere: the paste refuses with this reason. */
@@ -161,6 +168,33 @@ export function drawingPastePoint(
 }
 
 /**
+ * The selected inline drawing that inserted content replaces, at its position, or null when
+ * none is selected, a floating one is, or a shape inside a group is. With `pointed`, for an
+ * insert at an explicit point, the reader must have selected the drawing. A picture inserted or
+ * pasted there replaces it, as pasted text does.
+ */
+export function drawingReplacedByInsert(
+  surface: PaginatedSurface,
+  pointed = false
+): {
+  readonly drawingNodeId: string;
+  readonly paragraphId: string;
+  readonly offset: number;
+} | null {
+  // With a point, only a drawing the reader selected: a drop at a drawing's position moves
+  // the caret there first, and that is not a selection to replace.
+  if (pointed && surface.drawingSelectionIntent().kind !== 'pointer') return null;
+  const target = drawingPasteTarget(surface, 'drawing');
+  const record = target?.kind === 'replace' ? resolveSelectedDrawingRecord(surface) : null;
+  if (!target || target.kind !== 'replace' || !record) return null;
+  return {
+    drawingNodeId: record.drawingNodeId,
+    paragraphId: target.paragraphId,
+    offset: target.offset,
+  };
+}
+
+/**
  * Where a paste of `content` goes while a drawing is selected, or null when no drawing is
  * selected or the document is open for viewing. Every paste lane asks this before it lands.
  */
@@ -171,7 +205,19 @@ export function drawingPasteTarget(
   const selected = selectedDrawingAt(surface);
   if (!selected) return null;
   const { record } = selected;
-  const atAnchor: DrawingPasteTarget = { kind: 'anchor', ...selected.point };
+  // Content replaces only a drawing the reader selected and sees selected: a press, or a
+  // `selectDrawing` call, names it, and its selection frame shows. A caret a host write or an
+  // undo left beside a drawing names none, and a drawing that cannot be selected shows no
+  // frame; content goes beside those, and the drawing stays. A shape selected inside a group
+  // is not the group: content goes beside the group then.
+  const intent = surface.drawingSelectionIntent();
+  const replaces =
+    record.kind === 'inlineDrawing' &&
+    intent.kind === 'pointer' &&
+    intent.drawingNodeId === record.drawingNodeId &&
+    selectedGroupMember(surface, record.drawingNodeId) === null &&
+    selectedDrawingOverlayTargetOf(surface)?.id === record.drawingNodeId;
+  const atAnchor: DrawingPasteTarget = { kind: replaces ? 'replace' : 'anchor', ...selected.point };
   if (content === 'drawing') return atAnchor;
   const part = partOfNodeId(surface.session, record.drawingNodeId) ?? surface.session.part();
   const drawing = findNode(part, record.drawingNodeId);
@@ -190,13 +236,15 @@ export function drawingPasteTarget(
 }
 
 /**
- * Enter the text box of the selected drawing and select all of its text, so the paste that
- * follows replaces it. False when the box cannot be entered.
+ * Enter the text box of the selected drawing. With `all`, select all of its text, so the
+ * paste that follows replaces it; with `end`, put the caret after its last character, so
+ * typed text follows its text. False when the box cannot be entered.
  */
 export function selectTextBoxForPaste(
   surface: PaginatedSurface,
   textbox: ReturnType<typeof createTextboxEditing> | null,
-  drawingNodeId: string
+  drawingNodeId: string,
+  at: 'all' | 'end' = 'all'
 ): boolean {
   const anchorParagraphId = surface.state().selection.anchor.paragraphId;
   if (!textbox?.enterDrawing(drawingNodeId)) return false;
@@ -211,9 +259,10 @@ export function selectTextBoxForPaste(
     surface.selectDrawing(drawingNodeId, anchorParagraphId);
     return false;
   }
+  const end = { paragraphId: last, offset: paragraphLength(paragraph) };
   surface.setSelection({
-    anchor: { paragraphId: first, offset: 0 },
-    head: { paragraphId: last, offset: paragraphLength(paragraph) },
+    anchor: at === 'all' ? { paragraphId: first, offset: 0 } : end,
+    head: end,
   });
   return true;
 }
@@ -336,10 +385,12 @@ export function drawingClipboardDeps(
     drawingPasteTarget: (text, html, drawingCopy) =>
       pasteTargetOf(surface(), text, html, drawingCopy),
     selectTextBoxForPaste: (id) => selectTextBoxForPaste(surface(), mount().textbox, id),
-    placeCaretForPaste: (paragraphId, offset) => {
+    placeCaretForPaste: (paragraphId, offset, length = 0) => {
       const record = resolveSelectedDrawingRecord(surface());
-      const at = { paragraphId, offset };
-      surface().setSelection({ anchor: at, head: at });
+      surface().setSelection({
+        anchor: { paragraphId, offset },
+        head: { paragraphId, offset: offset + length },
+      });
       return record ? () => surface().selectDrawing(record.drawingNodeId, paragraphId) : null;
     },
     leaveTextBoxForPaste: (id, paragraphId) => {

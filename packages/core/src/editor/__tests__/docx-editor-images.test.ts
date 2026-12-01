@@ -78,6 +78,8 @@ function inlinePictureDocument(
     readonly graphicFramePr?: string;
     /** Paragraphs before the one that holds the drawing. */
     readonly before?: string;
+    /** Two copies of the drawing, side by side. */
+    readonly twice?: boolean;
   } = {}
 ): Uint8Array {
   const embed = options.embed ?? 'rIdImage';
@@ -115,7 +117,9 @@ function inlinePictureDocument(
 
   const runs = options.drawingFirst
     ? `<w:r><w:drawing>${drawingInner}</w:drawing></w:r><w:r><w:t>after</w:t></w:r>`
-    : `<w:r><w:t>before</w:t></w:r><w:r><w:drawing>${drawingInner}</w:drawing></w:r><w:r><w:t>after</w:t></w:r>`;
+    : `<w:r><w:t>before</w:t></w:r><w:r><w:drawing>${drawingInner}</w:drawing></w:r>` +
+      (options.twice ? `<w:r><w:drawing>${drawingInner}</w:drawing></w:r>` : '') +
+      '<w:r><w:t>after</w:t></w:r>';
   const body =
     `<w:document xmlns:w="${W}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:r="${R}">` +
     `<w:body>${options.before ?? ''}<w:p>${options.pPr ?? ''}${runs}</w:p></w:body></w:document>`;
@@ -177,6 +181,14 @@ function selectInlineDrawing(editor: DocxEditorInstance, offset = 6): void {
     anchor: { paragraphId, offset },
     head: { paragraphId, offset },
   });
+}
+
+/** Select the inline drawing as a press does: the reader's own selection, which names it. */
+async function pressInlineDrawing(editor: DocxEditorInstance): Promise<void> {
+  selectInlineDrawing(editor);
+  await settleDrawingResources(editor);
+  const id = editor.snapshot().image!.id;
+  expect(editor.surface!.selectDrawing(id, drawingParagraphId(editor))).toBe(true);
 }
 
 async function settleDrawingResources(editor: DocxEditorInstance): Promise<void> {
@@ -640,7 +652,58 @@ describe('docx-editor image commands', () => {
 });
 
 describe('inserting a picture while one is selected in suggesting mode', () => {
-  for (const wrap of ['inline', 'anchor'] as const)
+  test('replaces an inline picture as a proposed deletion and insertion', async () => {
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: inlinePictureDocument({ wrap: 'inline' }),
+      imageDecodePort: createTestImageDecodePort(),
+      author: 'Reviewer',
+      modules: [stubReviewModule()],
+    });
+    try {
+      expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' } as never).ok).toBe(true);
+      await pressInlineDrawing(editor);
+      expect(toolbarCommandState(editor, 'image.insert')).toMatchObject({ enabled: true });
+      const result = await editor.executeImageCommand({
+        type: 'insertImage',
+        data: PNG_1X1,
+        mime: 'image/png',
+        widthPoints: 10,
+        heightPoints: 10,
+      });
+      expect(result).toMatchObject({ ok: true, changed: true });
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  test('is refused with a reason when another picture follows the selected one', async () => {
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: inlinePictureDocument({ wrap: 'inline', twice: true }),
+      imageDecodePort: createTestImageDecodePort(),
+      author: 'Reviewer',
+      modules: [stubReviewModule()],
+    });
+    try {
+      expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' } as never).ok).toBe(true);
+      await pressInlineDrawing(editor);
+      // The proposed picture would start at the second picture, where no insertion can start.
+      expect(toolbarCommandState(editor, 'image.insert')).toMatchObject({ enabled: false });
+      const result = await editor.executeImageCommand({
+        type: 'insertImage',
+        data: PNG_1X1,
+        mime: 'image/png',
+        widthPoints: 10,
+        heightPoints: 10,
+      });
+      expect(result).toMatchObject({ ok: false, reason: PICTURE_SELECTED_INSERT_REASON });
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  for (const wrap of ['anchor'] as const)
     test(`is refused with a reason, a public code, and a disabled toolbar button (${wrap})`, async () => {
       const events: EditorDiagnostic[] = [];
       const editor = createDocxEditor({
