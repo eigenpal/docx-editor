@@ -1,5 +1,6 @@
 import { renderPopup } from './popup-renderer';
 import {
+  isComposingKeyEvent,
   hostWindowOf,
   isHTMLElementNode,
   listenForMenuDismiss,
@@ -193,7 +194,7 @@ export const DocxEditorNotePropertiesDialog = defineComponent({
           style={{ zIndex: Z_INDEX.modal }}
           onClick={props.onClose}
           onKeydown={(event) => {
-            if (event.key === 'Escape') props.onClose();
+            if (event.key === 'Escape' && !isComposingKeyEvent(event)) props.onClose();
           }}
         >
           <div

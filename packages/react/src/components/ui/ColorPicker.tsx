@@ -12,6 +12,7 @@ import { useFixedDropdown } from '../../hooks/useFixedDropdown';
 import { MaterialSymbol } from './MaterialSymbol';
 import { useTranslation } from '../../i18n';
 import type { TranslationKey } from '../../i18n';
+import { isComposingKeyEvent } from '@docx-editor.dev/core/editor';
 
 // ============================================================================
 // TYPES
@@ -719,7 +720,7 @@ export function ColorPicker({
                   setCustomHex(e.target.value.replace(/[^0-9A-Fa-f]/g, '').slice(0, 6))
                 }
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleCustomApply();
+                  if (e.key === 'Enter' && !isComposingKeyEvent(e.nativeEvent)) handleCustomApply();
                 }}
                 onMouseDown={(e) => {
                   e.stopPropagation();

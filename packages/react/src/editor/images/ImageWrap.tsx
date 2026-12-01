@@ -11,7 +11,7 @@ import { useToolbarLabel } from '../toolbar/toolbar-context';
 import { chromeControlForSlot, chromeIcon, guardToolbarMousedown } from '../toolbar/ToolbarButton';
 import { Slot } from '../toolbar/Slot';
 import { PanelRowContent, triggerClassName, usePanelRow } from '../toolbar/panel-row';
-import { hostDocumentOf, isDomNode } from '@docx-editor.dev/core/editor';
+import { isComposingKeyEvent, hostDocumentOf, isDomNode } from '@docx-editor.dev/core/editor';
 
 const WRAP_OPTIONS: readonly {
   readonly value: ImageWrapTarget;
@@ -69,7 +69,7 @@ export function ImageWrap({ className, hidden, asChild, children }: ImageWrapPro
       setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || isComposingKeyEvent(event)) return;
       event.preventDefault();
       setOpen(false);
       triggerRef.current?.focus();

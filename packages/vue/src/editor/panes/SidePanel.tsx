@@ -9,6 +9,7 @@
 
 import { defineComponent, ref, watch, type PropType } from 'vue';
 import {
+  isComposingKeyEvent,
   focusChartPane,
   listenPaneRequests,
   paneTitleKey,
@@ -159,7 +160,13 @@ export const DocxEditorSidePanel = defineComponent({
           aria-label={title}
           data-pane={pane}
           onKeydown={(e: KeyboardEvent) => {
-            if (e.key !== 'Escape' || !props.onClose || e.defaultPrevented) return;
+            if (
+              e.key !== 'Escape' ||
+              !props.onClose ||
+              e.defaultPrevented ||
+              isComposingKeyEvent(e)
+            )
+              return;
             e.preventDefault();
             closePanel();
           }}

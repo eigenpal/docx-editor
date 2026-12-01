@@ -226,6 +226,13 @@ describe('the Vue Paragraph dialog', () => {
         true
       );
 
+      // An Escape that an input method owns cancels the composition, not the dialog.
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true })
+      );
+      await flush();
+      expect(open.value).toBe(true);
+
       panel!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await flush();
       expect(open.value).toBe(false);

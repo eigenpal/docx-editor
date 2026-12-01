@@ -270,6 +270,49 @@ describe('DocxEditor.HyperLink', () => {
     expect(mounted.editor().surface!.hyperlinks.linkAtCaret()?.href).toBe('https://typed.example');
   });
 
+  test('Enter that an input method owns does not apply the URL', () => {
+    const mounted = mount(PLAIN);
+    select(mounted, 6, 13);
+    pressCommandK(mounted);
+    const url = mounted.view.getByTestId('hyperlink-popup-url-input') as HTMLInputElement;
+    act(() => {
+      fireEvent.change(url, { target: { value: 'https://typed.example' } });
+      // An ordinary key lets the document classify the keys that commit a composition.
+      fireEvent.keyDown(url, { key: 'Shift' });
+    });
+    // Enter during the composition commits the conversion, not the dialog.
+    act(() => {
+      fireEvent.keyDown(url, { key: 'Enter', isComposing: true });
+    });
+    expect(mounted.view.queryByTestId('hyperlink-popup')).not.toBeNull();
+    // Safari sends the commit Enter after `compositionend`, with keyCode 229.
+    act(() => {
+      fireEvent.compositionEnd(url);
+      fireEvent.keyDown(url, { key: 'Enter', keyCode: 229 });
+    });
+    expect(mounted.view.queryByTestId('hyperlink-popup')).not.toBeNull();
+    caret(mounted, 8);
+    expect(mounted.editor().surface!.hyperlinks.linkAtCaret()).toBeNull();
+    // The next Enter is the user's own and applies the link.
+    select(mounted, 6, 13);
+    act(() => {
+      fireEvent.keyDown(url, { key: 'Enter' });
+    });
+    expect(mounted.view.queryByTestId('hyperlink-popup')).toBeNull();
+    caret(mounted, 8);
+    expect(mounted.editor().surface!.hyperlinks.linkAtCaret()?.href).toBe('https://typed.example');
+  });
+
+  test('Escape during a composition does not dismiss it', () => {
+    const mounted = mount(LINKED);
+    caret(mounted, 8);
+    clickLink(mounted, 'Example');
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape', isComposing: true });
+    });
+    expect(mounted.view.queryByTestId('hyperlink-popup')).not.toBeNull();
+  });
+
   test('a caret inside a word opens with that word, and Enter links the word', () => {
     const mounted = mount(PLAIN);
     caret(mounted, 8);

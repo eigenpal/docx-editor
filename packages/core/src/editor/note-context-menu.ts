@@ -6,6 +6,7 @@
 // and table actions. The note menu claims its press with `preventDefault()`, and the document
 // menu leaves a press that is already handled alone.
 
+import { isComposingKeyEvent } from './input-method-keys.ts';
 import type { ViewScope } from '../contracts/editor.ts';
 import { hostDocumentOf, hostWindowOf, isDomNode, isElementNode } from './host-realm.ts';
 
@@ -66,7 +67,7 @@ export function listenForMenuDismiss(options: MenuDismissOptions): () => void {
     if (!inside(event)) options.close(false);
   };
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.isComposing) return;
+    if (isComposingKeyEvent(event)) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();

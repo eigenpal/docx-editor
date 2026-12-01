@@ -11,6 +11,7 @@ import { textboxPaintsPastFrame, textboxPressReaches } from '../layout/vector-sh
 const THIN_LINE_PT = 1;
 import { isElementNode, isInputEvent, isKeyboardEvent, isPointerEvent } from './host-realm.ts';
 import { chordLetter, isPlainPasteChord } from './chord-letter.ts';
+import { isComposingKeyEvent } from './input-method-keys.ts';
 import { MULTI_CLICK_MS, MULTI_CLICK_SLOP_PX } from './surface-multi-click.ts';
 import { pressSelectsGroupMember, selectedGroupMember } from './group-member-selection.ts';
 
@@ -64,6 +65,8 @@ export function pressTakenByTextbox(event: Event): boolean {
 export function createDrawingGestures(deps: {
   surface: PaginatedSurface;
   textbox(): ReturnType<typeof createTextboxEditing> | null;
+  /** Whether an input method composes in the pages (the surface's own state). */
+  composing(): boolean;
   intent(): DrawingSelectionIntent;
   setIntent(intent: DrawingSelectionIntent): void;
   /**
@@ -240,6 +243,10 @@ export function createDrawingGestures(deps: {
     },
     onDrawingKeyGesture(event: Event): void {
       if (isKeyboardEvent(event) && NON_DESELECTING_KEYS.has(event.key)) return;
+      // A key the input method owns is not an object gesture. Escape during a composition in a
+      // text box (`w:txbxContent`, CT_TxbxContent, ECMA-376 Part 1 §20.4.2.38) cancels the
+      // composition and keeps the box open for editing; Backspace edits the composed text.
+      if (isKeyboardEvent(event) && (deps.composing() || isComposingKeyEvent(event))) return;
       // Copy and cut act on the selected object, and a paste goes where the selected object
       // sends it (`drawingPasteTarget`): the clipboard event that follows the chord or the
       // paste input needs the object still selected.

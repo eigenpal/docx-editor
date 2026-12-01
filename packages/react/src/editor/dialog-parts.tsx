@@ -1,4 +1,4 @@
-import { trapTabWithin } from '@docx-editor.dev/core/editor';
+import { isComposingKeyEvent, trapTabWithin } from '@docx-editor.dev/core/editor';
 import { useDocxEditor } from './context';
 import { deferredNotifier } from './useEditorState';
 import {
@@ -349,11 +349,12 @@ export function DialogFrame({
         event.stopPropagation();
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+        if (event.key === 'Escape' && !isComposingKeyEvent(event.nativeEvent)) {
           event.preventDefault();
           closeRef.current();
         } else if (trapTabWithin(event.currentTarget, event.nativeEvent)) event.preventDefault();
-        else if (!event.nativeEvent.isComposing && !event.defaultPrevented) onKeyDown?.(event);
+        else if (!isComposingKeyEvent(event.nativeEvent) && !event.defaultPrevented)
+          onKeyDown?.(event);
         event.stopPropagation();
       }}
     >

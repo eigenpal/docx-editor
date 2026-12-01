@@ -47,7 +47,11 @@ import {
 } from './useHyperlinkPopup';
 import { Slot } from './toolbar/Slot';
 import { useDocxEditor } from './context';
-import { hostDocumentOf, listenForOutsidePress } from '@docx-editor.dev/core/editor';
+import {
+  isComposingKeyEvent,
+  hostDocumentOf,
+  listenForOutsidePress,
+} from '@docx-editor.dev/core/editor';
 
 /** Keeps the caret: a mousedown that bubbles to the editor moves it. Inputs are exempt. */
 function guardMousedown(event: React.MouseEvent): void {
@@ -138,7 +142,7 @@ function HyperLinkRoot({ className, asChild, hidden, children, preset = true }: 
   useEffect(() => {
     if (state.mode === 'closed') return undefined;
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || isComposingKeyEvent(event)) return;
       event.preventDefault();
       close();
       returnFocus();
@@ -493,6 +497,7 @@ function HyperLinkFields({ className, hidden }: HyperLinkPartProps) {
 
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
+      if (isComposingKeyEvent(event.nativeEvent)) return;
       if (event.key === 'Enter') {
         event.preventDefault();
         // A refused draft keeps the panel open, and focus with it, so the value can be fixed.

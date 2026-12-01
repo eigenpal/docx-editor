@@ -15,6 +15,7 @@ import { flattenChildren } from '../../lib/flattenChildren';
 import { useStableDocxId } from '../../lib/stable-id';
 import { docxSlotOf, mergeArrangement, unwrapFragment } from '../merge-arrangement';
 import {
+  isComposingKeyEvent,
   chromeSlotIsToggle,
   CHROME_MENUS,
   chromeProbeForSlot,
@@ -935,7 +936,7 @@ export const Menu = defineComponent({
                 } else if (event.key === 'End') {
                   event.preventDefault();
                   focusEdge(items, 'last');
-                } else if (event.key === 'Escape') {
+                } else if (event.key === 'Escape' && !isComposingKeyEvent(event)) {
                   event.preventDefault();
                   event.stopPropagation();
                   closeToTrigger();

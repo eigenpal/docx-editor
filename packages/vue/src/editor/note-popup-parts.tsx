@@ -1,6 +1,7 @@
 import { defineComponent, onMounted, ref, watch, type PropType, type ShallowRef } from 'vue';
 import type { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
 import {
+  isComposingKeyEvent,
   focusMenuItemForKey,
   hostWindowOf,
   isHTMLElementNode,
@@ -178,6 +179,7 @@ export const DocxEditorNotesContextMenu = defineComponent({
         }}
         onMousedown={guardToolbarMousedown}
         onKeydown={(event) => {
+          if (isComposingKeyEvent(event)) return;
           if (event.key === 'Escape') props.onClose();
           else if (focusMenuItemForKey(panelRef.value, event.key)) event.preventDefault();
         }}

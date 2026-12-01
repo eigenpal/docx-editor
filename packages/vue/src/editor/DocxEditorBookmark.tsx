@@ -4,6 +4,7 @@
 
 import type { DocxEditorChildren } from '../docx-editor-children';
 import {
+  isComposingKeyEvent,
   bookmarkDialogInitialName,
   bookmarkDialogNameState,
   bookmarkDialogRows,
@@ -358,7 +359,7 @@ const OpenBookmarkDialog = defineComponent({
           onKeydown={(event: KeyboardEvent) => {
             if (
               event.key === 'Enter' &&
-              !event.isComposing &&
+              !isComposingKeyEvent(event) &&
               isHTMLElementNode(event.target) &&
               event.target.localName === 'input' &&
               event.target.getAttribute('type') === 'text'

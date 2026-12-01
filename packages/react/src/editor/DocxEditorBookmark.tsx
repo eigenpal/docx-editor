@@ -17,6 +17,7 @@ import {
 import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import {
+  isComposingKeyEvent,
   bookmarkDialogInitialName,
   bookmarkDialogNameState,
   bookmarkDialogRows,
@@ -193,7 +194,7 @@ function OpenBookmarkDialog({
       onKeyDown={(event) => {
         if (
           event.key === 'Enter' &&
-          !event.nativeEvent.isComposing &&
+          !isComposingKeyEvent(event.nativeEvent) &&
           event.keyCode !== 229 &&
           isHTMLElementNode(event.target) &&
           event.target.localName === 'input' &&

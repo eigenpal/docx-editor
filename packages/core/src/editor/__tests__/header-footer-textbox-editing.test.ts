@@ -679,6 +679,32 @@ test('Escape leaves a header box with the box selected; Enter goes back into its
   }
 });
 
+test('Escape during a composition in a box cancels only the composition', () => {
+  const { editor, container, destroy } = open(
+    docx({ header: drawingBox('header box', 7, 457200) })
+  );
+  const escape = (fields: { keyCode: number; isComposing: boolean }): void => {
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    for (const [name, value] of Object.entries(fields))
+      Object.defineProperty(event, name, { value, configurable: true });
+    container.querySelector('.docx-page')!.dispatchEvent(event);
+  };
+  try {
+    const surface = editor.surface!;
+    expect(surface.setActiveScope(frameMatch(editor, 'header box').scope!)).toBe(true);
+    escape({ keyCode: 229, isComposing: true });
+    expect(surface.activeScope().kind).toBe('frame');
+    // Safari sends the Escape that cancels a composition after `compositionend`.
+    document.body.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    escape({ keyCode: 229, isComposing: false });
+    expect(surface.activeScope().kind).toBe('frame');
+    escape({ keyCode: 27, isComposing: false });
+    expect(surface.activeScope().kind).toBe('headerFooter');
+  } finally {
+    destroy();
+  }
+});
+
 test('a double press on a header box whose text takes no caret selects the box', () => {
   const { editor, container, destroy } = open(docx({ header: vmlBox('vertical box', true) }));
   try {

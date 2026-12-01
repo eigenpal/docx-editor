@@ -42,6 +42,7 @@ import {
   type TabLeaderName,
 } from './paragraph-dialog-fields';
 import {
+  isComposingKeyEvent,
   formatMeasurement,
   isHTMLElementNode,
   MEASUREMENT_UNIT_LABELS,
@@ -471,6 +472,7 @@ function ParagraphDialogRoot({
       label={t('dialogs.paragraph.title')}
       onClose={onClose}
       onKeyDown={(event) => {
+        if (isComposingKeyEvent(event.nativeEvent)) return;
         if (event.key === 'Escape') onClose();
         // Enter is the form's default submit, EXCEPT on a control that owns the key.
         //

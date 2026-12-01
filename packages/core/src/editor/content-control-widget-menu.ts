@@ -3,6 +3,7 @@
 // calendar model, styled by the `docx-content-control-menu` / `-calendar` rules in the core
 // stylesheet, which is also what the adapter defaults reuse so one theme covers both.
 
+import { isComposingKeyEvent } from './input-method-keys.ts';
 import type { TranslationKey } from '@docx-editor.dev/i18n';
 import {
   calendarMonth,
@@ -206,7 +207,7 @@ export function buildContentControlListMenu(
     free.setAttribute('aria-expanded', 'true');
     free.setAttribute('aria-controls', list.id);
     free.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter' || event.isComposing) return;
+      if (event.key !== 'Enter' || isComposingKeyEvent(event)) return;
       event.preventDefault();
       commitMenuValue(host, menu, controlId, free.value);
     });
@@ -345,7 +346,7 @@ export function buildContentControlCalendar(
     year.dataset.docxPart = 'year';
     year.dataset.docxCalendarNav = 'year';
     year.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && !event.isComposing) {
+      if (event.key === 'Enter' && !isComposingKeyEvent(event)) {
         event.preventDefault();
         year.blur();
       }
@@ -429,7 +430,7 @@ export function buildContentControlCalendar(
       }
     };
     input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && !event.isComposing) {
+      if (event.key === 'Enter' && !isComposingKeyEvent(event)) {
         event.preventDefault();
         applyDraft();
       }
@@ -477,7 +478,7 @@ export function buildContentControlCalendar(
     stopPress(button);
     button.addEventListener('click', () => commit(day.iso));
     button.addEventListener('keydown', (event) => {
-      if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (isComposingKeyEvent(event) || event.altKey || event.ctrlKey || event.metaKey) return;
       const iso = calendarDateForKey(day.iso, event.key, host.locale(), event.shiftKey);
       if (!iso) return;
       event.preventDefault();

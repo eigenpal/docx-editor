@@ -1,5 +1,6 @@
 import { defineComponent, ref, watch, type CSSProperties, type PropType } from 'vue';
 import type { InvalidTextFormFieldSession } from '@docx-editor.dev/core/editor';
+import { isComposingKeyEvent } from '@docx-editor.dev/core/editor';
 import type { DocxEditorChildren } from '../docx-editor-children';
 import { NativeDialog } from './dialog-parts';
 import { useFormControlTranslate } from './form-control-translate';
@@ -47,7 +48,7 @@ export const DocxEditorInvalidTextFormFieldDialog = defineComponent({
           restoreFocus={false}
           dismissOutside={false}
           onKeydown={(event) => {
-            if (event.key === 'Enter' && !event.isComposing) {
+            if (event.key === 'Enter' && !isComposingKeyEvent(event)) {
               event.preventDefault();
               props.session.acknowledge();
             }

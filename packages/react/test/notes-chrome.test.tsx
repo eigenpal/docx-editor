@@ -724,6 +724,27 @@ describe('DocxEditor.NotesChrome', () => {
     ).toBe(true);
   });
 
+  test('properties dialog stays open on an Escape that an input method owns', async () => {
+    const { view, editor } = mountChrome(footnoteDoc());
+    await enterFootnote(editor());
+    await act(async () => {
+      fireEvent.click(view.getByTestId('docx-notes-options'));
+    });
+    await act(async () => {
+      fireEvent.click(view.getByTestId('docx-notes-properties'));
+    });
+    const dialog = view.getByTestId('docx-notes-properties-dialog');
+    const field = dialog.querySelector('input') ?? dialog;
+    act(() => {
+      fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
+    });
+    expect(view.queryByTestId('docx-notes-properties-dialog')).not.toBeNull();
+    act(() => {
+      fireEvent.keyDown(field, { key: 'Escape' });
+    });
+    expect(view.queryByTestId('docx-notes-properties-dialog')).toBeNull();
+  });
+
   test('properties dialog marks values inherited unless the section authors them', async () => {
     // settings.xml numbering does not apply, so it does not count as an authored value.
     const { view, editor } = mountChrome(

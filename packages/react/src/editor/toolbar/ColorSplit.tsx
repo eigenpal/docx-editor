@@ -20,6 +20,7 @@ import type { ReactNode } from 'react';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  isComposingKeyEvent,
   colorPickerGrid,
   commandForSlotValue,
   listenForOutsidePress,
@@ -282,7 +283,8 @@ function FontColorBody(props: PopupBodyProps) {
               setDraft(event.target.value.replace(/[^0-9A-Fa-f]/g, '').slice(0, 6))
             }
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && valid) apply(draft.toUpperCase());
+              if (event.key === 'Enter' && valid && !isComposingKeyEvent(event.nativeEvent))
+                apply(draft.toUpperCase());
             }}
           />
           <button

@@ -19,6 +19,7 @@ import {
   type Ref,
 } from 'vue';
 import {
+  isComposingKeyEvent,
   colorPickerGrid,
   colorPickFromHexText,
   colorPickHex,
@@ -342,7 +343,7 @@ const ColorPickerHexInput = defineComponent({
             error.value = false;
           }}
           onKeydown={(event: KeyboardEvent) => {
-            if (event.key !== 'Enter') return;
+            if (event.key !== 'Enter' || isComposingKeyEvent(event)) return;
             event.preventDefault();
             event.stopPropagation();
             commit();
@@ -450,7 +451,7 @@ const ColorPickerContent = defineComponent({
               event.preventDefault();
               return;
             }
-            if (event.key !== 'Escape') return;
+            if (event.key !== 'Escape' || isComposingKeyEvent(event)) return;
             event.preventDefault();
             event.stopPropagation();
             context.setOpen(false);

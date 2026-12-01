@@ -1,3 +1,4 @@
+import { isComposingKeyEvent } from './input-method-keys.ts';
 import { isElementNode } from './host-realm.ts';
 
 /**
@@ -35,7 +36,7 @@ export function armContentControlMenuDismiss(
     onOutsidePress();
   };
   const onKey = (event: KeyboardEvent): void => {
-    if (event.key !== 'Escape' || event.isComposing) return;
+    if (event.key !== 'Escape' || isComposingKeyEvent(event)) return;
     event.preventDefault();
     cleanup();
     if (menu.parentNode === null) return;

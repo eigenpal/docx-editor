@@ -29,7 +29,7 @@ import type {
   NavigationTab as NavigationTabId,
   UseNavigationPaneResult,
 } from './useNavigationPane';
-import { hostWindowOf, isHTMLElementNode } from '@docx-editor.dev/core/editor';
+import { isComposingKeyEvent, hostWindowOf, isHTMLElementNode } from '@docx-editor.dev/core/editor';
 
 /** @internal */
 export interface NavigationFocus {
@@ -218,7 +218,11 @@ export function useNavigationFocus(
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) {
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        isComposingKeyEvent(event.nativeEvent)
+      ) {
         return;
       }
       if (!paneRef.current.open) return;

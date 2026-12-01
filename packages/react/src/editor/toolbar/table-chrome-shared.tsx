@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { useEffect, useId, type RefObject } from 'react';
 import {
+  isComposingKeyEvent,
   editorInstanceScope,
   hostDocumentOf,
   isHTMLElementNode,
@@ -90,7 +91,7 @@ export function useTableMenuKeyboard(
     queueMicrotask(focusInitial);
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (event.defaultPrevented || isComposingKeyEvent(event) || event.keyCode === 229) return;
       const list = items();
       if (event.key === 'Escape') {
         event.preventDefault();

@@ -9,6 +9,7 @@ import {
   type VNodeChild,
 } from 'vue';
 import {
+  isComposingKeyEvent,
   calendarMonthNames,
   calendarDateForKey,
   calendarDateText,
@@ -222,7 +223,7 @@ export const ContentControlWidgetDay = defineComponent({
   setup(props, { slots, attrs }) {
     const widget = useContentControlWidget();
     const roam = (event: KeyboardEvent) => {
-      if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (isComposingKeyEvent(event) || event.altKey || event.ctrlKey || event.metaKey) return;
       const next = calendarDateForKey(
         props.day.iso,
         event.key,
@@ -444,7 +445,7 @@ export const ContentControlWidgetInput = definePart(
       'aria-controls': widget.kind.value === 'comboBox' ? widget.listId : undefined,
       'aria-autocomplete': widget.kind.value === 'comboBox' ? 'list' : undefined,
       onKeydown: (event: KeyboardEvent) => {
-        if (event.key !== 'Enter' || event.isComposing) return;
+        if (event.key !== 'Enter' || isComposingKeyEvent(event)) return;
         event.preventDefault();
         event.stopPropagation();
         if (widget.kind.value === 'date') widget.applyDateText();
@@ -568,7 +569,7 @@ export const ContentControlWidgetYear = definePart(
       'aria-label': t('contentControl.calendar.year'),
       key: widget.calendar.value.year,
       onKeydown: (event: KeyboardEvent) => {
-        if (event.key === 'Enter' && !event.isComposing) {
+        if (event.key === 'Enter' && !isComposingKeyEvent(event)) {
           event.preventDefault();
           (event.currentTarget as HTMLInputElement).blur();
         }

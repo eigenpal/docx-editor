@@ -15,6 +15,7 @@ import {
 import { useCallback, useId, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 import {
+  isComposingKeyEvent,
   initialSplitCellCounts,
   isHTMLElementNode,
   readSplitCellCounts,
@@ -162,7 +163,7 @@ function OpenSplitCellDialog({
       onKeyDown={(event) => {
         if (
           event.key === 'Enter' &&
-          !event.nativeEvent.isComposing &&
+          !isComposingKeyEvent(event.nativeEvent) &&
           event.keyCode !== 229 &&
           isHTMLElementNode(event.target) &&
           event.target.localName === 'input'

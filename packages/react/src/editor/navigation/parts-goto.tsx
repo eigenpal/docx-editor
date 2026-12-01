@@ -13,7 +13,11 @@
 import { useEffect, useId, useRef } from 'react';
 import type { KeyboardEvent, ReactElement, ReactNode } from 'react';
 import type { BookmarkPlace, BookmarkSummary } from '@docx-editor.dev/core/contracts/editor';
-import { goToBookmarkGroups, goToBookmarkMatch } from '@docx-editor.dev/core/editor';
+import {
+  isComposingKeyEvent,
+  goToBookmarkGroups,
+  goToBookmarkMatch,
+} from '@docx-editor.dev/core/editor';
 import { MaterialSymbol } from '../../components/ui/Icons';
 import { selectDocumentAbsent } from '../document-presence';
 import { useDocxEditor } from '../context';
@@ -107,7 +111,7 @@ export function NavigationGoTo({ className, style }: NavigationPartProps): React
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
+    if (isComposingKeyEvent(event.nativeEvent)) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       goTo.move(event.key === 'ArrowDown' ? 1 : -1);

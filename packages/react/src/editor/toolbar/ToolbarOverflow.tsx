@@ -23,6 +23,7 @@ import {
 } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {
+  isComposingKeyEvent,
   chromeSlotIsToggle,
   hasOpenNestedPopup,
   listenForOutsidePress,
@@ -244,7 +245,8 @@ export function ToolbarOverflow({ sections, className }: ToolbarOverflowProps) {
   }, [open]);
 
   const onPanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (event.key !== 'Escape' || event.defaultPrevented || isComposingKeyEvent(event.nativeEvent))
+      return;
     event.preventDefault();
     close(true);
   };

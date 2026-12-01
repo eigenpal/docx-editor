@@ -1,5 +1,6 @@
 import type { DocxEditorChildren } from '../docx-editor-children';
 import {
+  isComposingKeyEvent,
   formatMeasurement,
   isHTMLElementNode,
   MEASUREMENT_UNIT_LABELS,
@@ -341,7 +342,7 @@ const PageSetupDialogImpl = defineComponent({
           onKeydown={(event: KeyboardEvent) => {
             if (
               event.key === 'Enter' &&
-              !event.isComposing &&
+              !isComposingKeyEvent(event) &&
               !(
                 isHTMLElementNode(event.target) &&
                 (event.target.localName === 'button' || event.target.localName === 'select')

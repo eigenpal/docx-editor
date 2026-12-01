@@ -2,6 +2,7 @@ import { warnMissingSubmenuLabel } from './menu-warnings';
 import { defineComponent, provide, ref, watch, type PropType } from 'vue';
 import type { DocxEditorChildren } from '../../docx-editor-children';
 import {
+  isComposingKeyEvent,
   type ChromeMenuItemEntry,
   type ChromeSlotId,
   hostDocumentOf,
@@ -123,7 +124,11 @@ export const MenuSubmenu = defineComponent({
               queueMicrotask(() => {
                 if (panelRef.value) focusEdge(panelItems(panelRef.value), 'first');
               });
-            } else if ((event.key === keys.close || event.key === 'Escape') && open.value) {
+            } else if (
+              (event.key === keys.close || event.key === 'Escape') &&
+              open.value &&
+              !isComposingKeyEvent(event)
+            ) {
               event.preventDefault();
               event.stopPropagation();
               open.value = false;

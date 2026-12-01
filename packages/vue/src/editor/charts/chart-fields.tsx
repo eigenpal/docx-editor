@@ -5,6 +5,7 @@
 import { defineComponent, ref, watch, type PropType } from 'vue';
 import { useTranslation, type TranslationKey } from '../../i18n';
 import { useStableDocxId } from '../../lib/stable-id';
+import { isComposingKeyEvent } from '@docx-editor.dev/core/editor';
 
 /** A translator with a plain string key, as the core helpers take it. */
 export function useChartTranslate(): (
@@ -72,6 +73,7 @@ export const ChartField = defineComponent({
             }}
             onBlur={commit}
             onKeydown={(e: KeyboardEvent) => {
+              if (isComposingKeyEvent(e)) return;
               if (e.key === 'Enter') commit();
               if (e.key === 'Escape' && draft.value !== null) {
                 e.stopPropagation();

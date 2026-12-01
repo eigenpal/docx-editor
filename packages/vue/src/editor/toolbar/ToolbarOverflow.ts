@@ -11,6 +11,7 @@ import {
   type VNode,
 } from 'vue';
 import {
+  isComposingKeyEvent,
   chromeSlotIsToggle,
   hasOpenNestedPopup,
   listenForPopupEscape,
@@ -292,7 +293,12 @@ export const ToolbarOverflow = defineComponent({
                       }
                     : undefined,
                   onKeydown: (event: KeyboardEvent) => {
-                    if (event.key !== 'Escape' || event.defaultPrevented) return;
+                    if (
+                      event.key !== 'Escape' ||
+                      event.defaultPrevented ||
+                      isComposingKeyEvent(event)
+                    )
+                      return;
                     event.preventDefault();
                     close(true);
                   },

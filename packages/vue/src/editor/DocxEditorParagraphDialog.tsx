@@ -1,5 +1,5 @@
 import type { DocxEditorChildren } from '../docx-editor-children';
-import { isHTMLElementNode } from '@docx-editor.dev/core/editor';
+import { isComposingKeyEvent, isHTMLElementNode } from '@docx-editor.dev/core/editor';
 // The Paragraph dialog — the Vue twin of the React part. Alignment, indentation with its
 // Special/By pair, spacing with its line-spacing rule and value, and the flags. The whole
 // form is written back as ONE `setParagraphFormat` on OK, so the dialog is a single undo
@@ -828,7 +828,7 @@ const ParagraphDialogImpl = defineComponent({
           onKeydown={(event: KeyboardEvent) => {
             if (
               event.key !== 'Enter' ||
-              event.isComposing ||
+              isComposingKeyEvent(event) ||
               (isHTMLElementNode(event.target) &&
                 (event.target.localName === 'button' || event.target.localName === 'select'))
             )

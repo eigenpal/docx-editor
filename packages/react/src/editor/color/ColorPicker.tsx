@@ -27,6 +27,7 @@ import type {
 } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  isComposingKeyEvent,
   colorPickerGrid,
   colorPickFromHexText,
   colorPickHex,
@@ -334,7 +335,7 @@ function ColorPickerHexInput({ className }: ColorPickerHexInputProps): ReactElem
           setError(false);
         }}
         onKeyDown={(event) => {
-          if (event.key !== 'Enter') return;
+          if (event.key !== 'Enter' || isComposingKeyEvent(event.nativeEvent)) return;
           event.preventDefault();
           event.stopPropagation();
           commit();
@@ -441,7 +442,7 @@ const ColorPickerContent = forwardRef<HTMLDivElement, ColorPickerContentProps>(
             event.preventDefault();
             return;
           }
-          if (event.key !== 'Escape') return;
+          if (event.key !== 'Escape' || isComposingKeyEvent(event.nativeEvent)) return;
           event.preventDefault();
           event.stopPropagation();
           setOpen(false);

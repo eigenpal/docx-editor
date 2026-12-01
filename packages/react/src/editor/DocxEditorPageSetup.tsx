@@ -17,6 +17,7 @@ import type { ReactElement } from 'react';
 import { useTranslation } from '../i18n';
 import { usePageSetup } from './usePageSetup';
 import {
+  isComposingKeyEvent,
   formatMeasurement,
   isHTMLElementNode,
   MEASUREMENT_UNIT_LABELS,
@@ -257,6 +258,7 @@ function PageSetupDialogRoot({
       label={t('dialogs.pageSetup.title')}
       onClose={onClose}
       onKeyDown={(event) => {
+        if (isComposingKeyEvent(event.nativeEvent)) return;
         if (event.key === 'Escape') onClose();
         if (
           event.key === 'Enter' &&
