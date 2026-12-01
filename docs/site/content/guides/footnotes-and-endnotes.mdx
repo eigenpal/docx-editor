@@ -22,6 +22,8 @@ editor.exec({ type: 'insertNote', noteKind: 'footnote' });
 
 React and Vue share these slots. The **Insert** menu offers the same commands. In suggesting mode, the inserted reference is tracked.
 
+The reference number uses the note reference character style, and the note body uses the note text paragraph style. If the document does not define these styles, the first insert adds them: a superscript reference style and a 10-point text style. Existing styles with the built-in ID or name stay unchanged. A document without a styles part gets no styles.
+
 ## Read and edit notes
 
 Use the Office.js-shaped `Body.footnotes` and `Body.endnotes` collections in automation. Read note text in two batches:
@@ -59,7 +61,7 @@ Over a selection that spans notes, copy and formatting work. Typing, deleting, p
 
 ## Convert or delete a note
 
-The packaged note controls convert a footnote to an endnote, or an endnote to a footnote. In edit mode, deleting a note removes its reference and body, then renumbers later notes.
+The packaged note controls convert a footnote to an endnote, or an endnote to a footnote. A conversion moves the reference and text styles to those of the target kind, and adds them when they are missing. In edit mode, deleting a note removes its reference and body, then renumbers later notes.
 
 In automation, `NoteItem.delete()` removes the note and its references. Run note deletion alone in its own sync, after all pending reads and writes.
 

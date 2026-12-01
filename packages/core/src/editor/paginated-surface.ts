@@ -3567,6 +3567,7 @@ export function mountPaginatedSurface(
       textboxEditing?.exit();
     },
     applyOps,
+    collaborative: !!collaborationSession,
     commit,
     selection: () => selection,
     selectionMark: () => selectionMark(),

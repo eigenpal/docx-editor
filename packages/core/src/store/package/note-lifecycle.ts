@@ -35,8 +35,6 @@ import {
   findNoteById,
   noteIdOf,
   noteKindOf,
-  noteRefKindOf,
-  noteReferenceKindOf,
   noteTypeOf,
   type NoteKind,
   NOTE_ID_MAX,
@@ -72,7 +70,18 @@ import {
   type NoteReferenceHit,
   type NoteReferenceScanBudget,
 } from './note-references.ts';
-import { isValidXmlText } from './sinks.ts';
+import { escapeXmlAttribute, isValidXmlText } from './sinks.ts';
+import {
+  builtinNoteReferenceStyleId,
+  withNoteStyles,
+  type NoteStyleIds,
+} from './note-style-edit.ts';
+import {
+  rewriteParagraphNoteTextStyle,
+  rewriteRunNoteReferenceStyle,
+  withConversionStyles,
+  type NoteStyleRename,
+} from './note-conversion-styles.ts';
 import { applyInsertTrackedRun } from '../store/tree-op-tracked.ts';
 import { paragraphOffsetIndex } from '../store/tree-op-segments.ts';
 import { fieldEdgeChildIndex, placeAtFieldEdge } from '../store/tree-op-field-edge.ts';
@@ -88,79 +97,6 @@ const ENDNOTES_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/rela
 const FOOTNOTES_CT = 'application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml';
 const ENDNOTES_CT = 'application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml';
 const MAX_SECTIONS = 4_096;
-
-/** Built-in Word character styles for note marks — not user theme aliases. */
-const BUILTIN_NOTE_REFERENCE_STYLE: Readonly<Record<NoteKind, string>> = {
-  footnote: 'FootnoteReference',
-  endnote: 'EndnoteReference',
-};
-
-function isWmlValAttribute(attr: {
-  readonly localName: string;
-  readonly namespaceUri: string;
-}): boolean {
-  return (
-    attr.localName === 'val' &&
-    (attr.namespaceUri === WML_NAMESPACE_URI || attr.namespaceUri === '')
-  );
-}
-
-/**
- * Rewrite `w:rStyle/@w:val` on a run that directly holds a note citation or body mark.
- *
- * Matching rule (bounded): only when the run contains a `noteReference` / `noteRef` atom
- * (typed or generic `w:footnoteReference`, `w:endnoteReference`, `w:footnoteRef`,
- * `w:endnoteRef`) AND a WML-namespaced `w:rPr/w:rStyle` whose WML `@w:val` exactly equals
- * the source kind's built-in style (`FootnoteReference` / `EndnoteReference`). Foreign
- * namespace `rStyle` / `val` attributes are preserved byte-for-byte. Custom style ids,
- * absent `rPr`, and absent `rStyle` are left unchanged — Word does not require a character
- * style on note marks for validity; layout resolves marks through element type + cascade
- * defaults.
- */
-function rewriteRunBuiltinNoteReferenceStyle(
-  run: OoxmlNode,
-  fromKind: NoteKind,
-  toKind: NoteKind
-): OoxmlNode {
-  if (run.kind !== 'run' || fromKind === toKind) return run;
-  if (!run.children.some((child) => isNoteRefAtomInRun(child))) return run;
-
-  const fromStyle = BUILTIN_NOTE_REFERENCE_STYLE[fromKind];
-  const toStyle = BUILTIN_NOTE_REFERENCE_STYLE[toKind];
-
-  let changed = false;
-  const children = run.children.map((child) => {
-    if (child.kind !== 'runProperties') return child;
-    let propsChanged = false;
-    const props = child.children.map((prop) => {
-      if (
-        prop.kind !== 'generic' ||
-        prop.namespaceUri !== WML_NAMESPACE_URI ||
-        prop.localName !== 'rStyle'
-      ) {
-        return prop;
-      }
-      const hasFromVal = prop.attributes.some(
-        (attr) => isWmlValAttribute(attr) && attr.value === fromStyle
-      );
-      if (!hasFromVal) return prop;
-      propsChanged = true;
-      changed = true;
-      return {
-        ...prop,
-        attributes: prop.attributes.map((attr) =>
-          isWmlValAttribute(attr) && attr.value === fromStyle ? { ...attr, value: toStyle } : attr
-        ),
-      };
-    });
-    return propsChanged ? { ...child, children: props } : child;
-  });
-  return changed ? ({ ...run, children } as OoxmlNode) : run;
-}
-
-function isNoteRefAtomInRun(node: OoxmlNode): boolean {
-  return noteReferenceKindOf(node) !== null || noteRefKindOf(node) !== null;
-}
 
 /** How far a note lifecycle op reaches — which parts a caller must expect to have changed. */
 export type NoteLifecycleImpact = 'flow-structural' | 'global';
@@ -338,7 +274,10 @@ function applyInsertNote(
   const length = paragraphLength(paragraph);
   if (op.offset > length) return fail('invalidArgs', 'offset-out-of-range');
 
-  let next = pkg;
+  // The note styles the new note names (§17.7.4.17), added to an existing styles part when the
+  // document lacks them, so the reference mark is superscript and the note text is set small.
+  const styled = withNoteStyles(pkg, op.noteKind, { createPart: false });
+  let next = styled.package;
   const ensured = ensureNotesPart(next, op.noteKind);
   if (!ensured.ok) return ensured;
   next = ensured.package;
@@ -350,7 +289,7 @@ function applyInsertNote(
   const noteId = allocateNoteId(notesPart.root);
   if (noteId === null) return fail('invalidArgs', 'note-id-exhausted');
 
-  const bodyXml = emptyNoteXml(op.noteKind, noteId);
+  const bodyXml = emptyNoteXml(op.noteKind, noteId, styled.ids);
   const bodyRead = readOoxmlPart(bodyXml, {
     name: notesPart.name,
     contentType: notesPart.contentType,
@@ -379,7 +318,7 @@ function applyInsertNote(
   }
 
   const refLocal = op.noteKind === 'footnote' ? 'footnoteReference' : 'endnoteReference';
-  const styleVal = op.noteKind === 'footnote' ? 'FootnoteReference' : 'EndnoteReference';
+  const styleVal = styled.ids.reference ?? builtinNoteReferenceStyleId(op.noteKind);
   // Suggesting proposes the CITATION: the reference run goes through the tracked-insert
   // core, which owns every placement rule typed text follows — the `w:ins` wrapper,
   // extending the author's own pending insertion, adopting the adjacent deletion of a
@@ -559,7 +498,9 @@ function applyConvertNote(
   const plannedHits = plannedReferenceHits(pkg, op.fromKind, op.noteId, options, prescanned);
   if (!plannedHits) return fail('tree-invariant', 'reference-scan-truncated');
 
-  let next = pkg;
+  // The target kind's note styles, so a converted mark keeps its superscript.
+  const styled = withConversionStyles(pkg, op.fromKind, toKind);
+  let next = styled.package;
   const ensured = ensureNotesPart(next, toKind);
   if (!ensured.ok) return ensured;
   next = ensured.package;
@@ -573,7 +514,7 @@ function applyConvertNote(
   // Fresh copy into target part with rewritten localName + id.
   const targetNextId = createNodeIdAllocator(targetPart);
   const moved = bindMissingPrefixes(
-    rewriteNoteNode(sourceNote, op.fromKind, toKind, newId, targetNextId),
+    rewriteNoteNode(sourceNote, toKind, styled.rename, newId, targetNextId),
     namespaceBindingsAt(targetPart, targetPart.root)
   );
   const appended = insertChildren(targetPart, targetPart.root.id, targetPart.root.children.length, [
@@ -593,7 +534,7 @@ function applyConvertNote(
   }
 
   // Rewrite every previously planned reference of the old kind/id to the new kind/id.
-  const rewritten = rewriteReferencesEverywhere(next, op.fromKind, toKind, newId, plannedHits);
+  const rewritten = rewriteReferencesEverywhere(next, toKind, styled.rename, newId, plannedHits);
   if (!rewritten) return fail('tree-invariant', 'reference-rewrite');
   next = rewritten;
 
@@ -799,16 +740,21 @@ function emptyNotesPart(
   return read.ok ? read.part : null;
 }
 
-function emptyNoteXml(noteKind: NoteKind, noteId: number): string {
+function emptyNoteXml(noteKind: NoteKind, noteId: number, styles: NoteStyleIds): string {
   const root = noteKind === 'footnote' ? 'footnotes' : 'endnotes';
   const el = noteKind === 'footnote' ? 'footnote' : 'endnote';
   const ref = noteKind === 'footnote' ? 'footnoteRef' : 'endnoteRef';
-  const style = noteKind === 'footnote' ? 'FootnoteReference' : 'EndnoteReference';
-  // Engine literals only — noteId is a validated integer.
+  // A style id can come from the file (a style matched by name), so it is escaped.
+  const style = escapeXmlAttribute(styles.reference ?? builtinNoteReferenceStyleId(noteKind));
+  const paragraphStyle = styles.text
+    ? `<w:pPr><w:pStyle w:val="${escapeXmlAttribute(styles.text)}"/></w:pPr>`
+    : '';
+  // Engine literals, escaped style ids, and a validated integer noteId only.
   return (
     `<w:${root} xmlns:w="${W}">` +
     `<w:${el} w:id="${noteId}">` +
     `<w:p>` +
+    paragraphStyle +
     `<w:r><w:rPr><w:rStyle w:val="${style}"/></w:rPr><w:${ref}/></w:r>` +
     `<w:r><w:t xml:space="preserve"></w:t></w:r>` +
     `</w:p>` +
@@ -1209,8 +1155,8 @@ function runIsNoteReferenceOnly(run: OoxmlElement, refId: string): boolean {
  */
 function rewriteReferencesEverywhere(
   pkg: OoxmlPackage,
-  fromKind: NoteKind,
   toKind: NoteKind,
+  rename: NoteStyleRename,
   toId: number,
   plannedHits: readonly { readonly partName: string; readonly nodeId: string }[]
 ): OoxmlPackage | null {
@@ -1246,7 +1192,7 @@ function rewriteReferencesEverywhere(
       working = replaced.part;
       const parentRun = findOwningRun(working, nodeId);
       if (parentRun) {
-        const styledRun = rewriteRunBuiltinNoteReferenceStyle(parentRun, fromKind, toKind);
+        const styledRun = rewriteRunNoteReferenceStyle(parentRun, rename);
         if (styledRun !== parentRun) {
           const runReplaced = replaceNode(working, parentRun.id, styledRun);
           if (!runReplaced.ok) return null;
@@ -1263,8 +1209,8 @@ function rewriteReferencesEverywhere(
 
 function rewriteNoteNode(
   source: OoxmlNode,
-  fromKind: NoteKind,
   toKind: NoteKind,
+  rename: NoteStyleRename,
   newId: number,
   nextId: () => string
 ): OoxmlNode {
@@ -1311,7 +1257,9 @@ function rewriteNoteNode(
       children: mappedChildren,
     } as OoxmlNode;
     if (node.kind === 'run') {
-      result = rewriteRunBuiltinNoteReferenceStyle(result, fromKind, toKind);
+      result = rewriteRunNoteReferenceStyle(result, rename);
+    } else if (node.kind === 'paragraph') {
+      result = rewriteParagraphNoteTextStyle(result, rename);
     }
     return result;
   };
