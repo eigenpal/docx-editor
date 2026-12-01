@@ -149,6 +149,11 @@ describe('math run properties', () => {
 describe('n-ary properties', () => {
   const limit = run(FONT, 'a');
 
+  const zero = run(FONT, '0');
+  const one = run(FONT, '1');
+  const values = (expression: EquationExpression | undefined) =>
+    expression ? texts(expression).map((text) => text.value) : [];
+
   test.each([
     ['a bare element', '<m:subHide/>', true],
     ['1', '<m:subHide m:val="1"/>', true],
@@ -157,34 +162,58 @@ describe('n-ary properties', () => {
     ['0', '<m:subHide m:val="0"/>', false],
     ['false', '<m:subHide m:val="false"/>', false],
     ['off', '<m:subHide m:val="off"/>', false],
-  ])('m:subHide spelled %s hides the lower limit: %p', (_name, property, hidden) => {
-    const expression = project(integral(property, limit, limit)).expression;
+  ])('m:subHide spelled %s hides the lower limit place: %p', (_name, property, hidden) => {
+    const expression = project(integral(property, zero, one)).expression;
     expect(expression.kind).toBe('nary');
     if (expression.kind !== 'nary') return;
-    expect(expression.lowerLimit === undefined).toBe(hidden);
     expect(expression.lowerLimitHidden).toBe(hidden ? true : undefined);
-    expect(expression.upperLimit).toBeDefined();
+    expect(values(expression.lowerLimit)).toEqual(hidden ? [] : ['0']);
+    // Content in the hidden lower limit draws before the upper limit.
+    expect(values(expression.upperLimit)).toEqual(hidden ? ['0', '1'] : ['1']);
+    expect(values(expression.body)).toEqual(['x']);
   });
 
-  test('m:supHide hides the upper limit, and both can hide', () => {
-    const upper = project(integral('<m:supHide m:val="1"/>', limit, limit)).expression;
+  test('content in a hidden upper limit draws before the body', () => {
+    const upper = project(integral('<m:supHide m:val="1"/>', zero, one)).expression;
     expect(upper).toMatchObject({ kind: 'nary', upperLimitHidden: true });
-    expect(upper.kind === 'nary' && upper.upperLimit).toBeUndefined();
-    const both = project(integral('<m:subHide/><m:supHide/>', limit, limit));
-    expect(both.expression).toMatchObject({ lowerLimitHidden: true, upperLimitHidden: true });
-    // The hidden limits are not part of the equation text either.
-    expect(both.fallbackText).toBe('∫x');
+    if (upper.kind !== 'nary') return;
+    expect(upper.upperLimit).toBeUndefined();
+    expect(values(upper.lowerLimit)).toEqual(['0']);
+    expect(values(upper.body)).toEqual(['1', 'x']);
   });
 
-  test('a hidden limit takes no space', () => {
-    const hidden = layout(integral('<m:subHide/><m:supHide/>', limit, limit));
-    const bare = layout(integral(''));
+  test('with both places hidden, the content of both limits draws before the body', () => {
+    const both = project(integral('<m:subHide/><m:supHide/>', zero, one));
+    expect(both.expression).toMatchObject({ lowerLimitHidden: true, upperLimitHidden: true });
+    if (both.expression.kind !== 'nary') return;
+    expect(both.expression.lowerLimit).toBeUndefined();
+    expect(both.expression.upperLimit).toBeUndefined();
+    expect(values(both.expression.body)).toEqual(['0', '1', 'x']);
+    // The equation text keeps every drawn character, in source order.
+    expect(both.fallbackText).toBe('∫01x');
+  });
+
+  test('a hidden empty limit takes no space', () => {
+    const hidden = layout(integral('<m:subHide/><m:supHide/>'));
+    const bare = layout(integral('', '', ''));
+    const operatorOnly = layout(
+      `<m:nary><m:naryPr><m:chr m:val="∫"/></m:naryPr><m:e>${run(FONT)}</m:e></m:nary>`
+    );
     expect(hidden.kind).toBe('nary');
     if (hidden.kind !== 'nary') return;
     expect(hidden.lowerLimit).toBeUndefined();
     expect(hidden.upperLimit).toBeUndefined();
     expect(hidden.box).toEqual(bare.box);
-    expect(hidden.baseline).toBe(bare.baseline);
+    expect(hidden.box).toEqual(operatorOnly.box);
+    expect(hidden.baseline).toBe(operatorOnly.baseline);
+    expect(project(integral('<m:subHide/><m:supHide/>')).fallbackText).toBe('∫x');
+  });
+
+  test('a hidden limit with content takes the space of the place it moves to', () => {
+    const moved = layout(integral('<m:subHide/>', zero, one));
+    const written = layout(integral('', '', zero + one));
+    expect(moved.box).toEqual(written.box);
+    expect(moved.baseline).toBe(written.baseline);
   });
 
   test('m:grow is accepted, and the operator keeps its size', () => {

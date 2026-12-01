@@ -115,13 +115,16 @@ export type EquationExpression =
        */
       readonly grow?: true;
       /**
-       * `m:subHide` (ISO/IEC 29500-1 22.1.2.113) is on: the lower limit does not appear, so
-       * `lowerLimit` is not set and takes no space. Compact replacement refuses it.
+       * `m:subHide` (ISO/IEC 29500-1 22.1.2.113) is on: the place of the lower limit does not
+       * appear, so `lowerLimit` is not set and takes no space. Content in the hidden limit
+       * draws at the start of `upperLimit`, or of `body` when the upper limit is hidden too.
+       * Compact replacement refuses it.
        */
       readonly lowerLimitHidden?: true;
       /**
-       * `m:supHide` (ISO/IEC 29500-1 22.1.2.115) is on: the upper limit does not appear, so
-       * `upperLimit` is not set and takes no space. Compact replacement refuses it.
+       * `m:supHide` (ISO/IEC 29500-1 22.1.2.115) is on: the place of the upper limit does not
+       * appear, so `upperLimit` is not set and takes no space. Content in the hidden limit
+       * draws at the start of `body`. Compact replacement refuses it.
        */
       readonly upperLimitHidden?: true;
     } & EquationControlSource)

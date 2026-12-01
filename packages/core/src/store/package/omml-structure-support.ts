@@ -182,14 +182,20 @@ export function naryFlag(
   return property !== null && mathOnOff(namedChild(property, flag));
 }
 
-/**
- * True when `child` is the `m:sub` or `m:sup` of an `m:nary` whose `m:subHide`
- * (22.1.2.113) or `m:supHide` (22.1.2.115) is on. That limit does not appear.
- */
-export function isHiddenNaryLimit(parent: OoxmlNode, child: OoxmlNode): boolean {
-  if (!isMathElement(parent, 'nary')) return false;
-  if (isMathElement(child, 'sub')) return naryFlag(parent, 'subHide');
-  return isMathElement(child, 'sup') && naryFlag(parent, 'supHide');
+/** The operator of an `m:nary` that names no `m:chr`. */
+const DEFAULT_NARY_OPERATOR = '\u222b';
+
+/** The `m:val` of one `m:naryPr` property of an `m:nary`, when present. */
+export function naryProperty(node: OoxmlGenericElementNode, name: string): string | undefined {
+  const property = namedChild(node, 'naryPr');
+  return (property ? namedChild(property, name) : null)?.attributes.find(
+    (attribute) => attribute.namespaceUri === MATH && attribute.localName === 'val'
+  )?.value;
+}
+
+/** The operator an `m:nary` draws. Without `m:chr` it stands for an integral. */
+export function naryOperator(node: OoxmlGenericElementNode): string {
+  return naryProperty(node, 'chr') ?? DEFAULT_NARY_OPERATOR;
 }
 
 /** True when every node belongs to the projected Office Math subset. */
