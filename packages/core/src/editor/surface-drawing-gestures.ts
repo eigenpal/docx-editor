@@ -16,6 +16,7 @@ import { pressSelectsGroupMember, selectedGroupMember } from './group-member-sel
 import { leaveSelectedDrawing, selectDrawingForTyping } from './surface-drawing-leave.ts';
 import { caretKeyCommand } from './caret-key-command.ts';
 import { drawingTypingKey } from './drawing-typing-key.ts';
+import { drawingPasteTarget } from './drawing-paste-target.ts';
 import type { NavigationCommand } from '@docx-editor.dev/core/layout';
 
 /**
@@ -349,12 +350,13 @@ export function createDrawingGestures(deps: {
       // The keymap or the input method then types over the selection this leaves. Enter
       // replaces an inline drawing with a paragraph break, as it replaces selected text.
       if (plainEnter && !editing && selected.kind === 'pointer') {
-        const record = resolveSelectedDrawingRecord(deps.surface);
-        if (record?.kind === 'inlineDrawing' && deps.surface.editingMode() !== 'view') {
-          const { paragraphId, start } = record;
+        // Not a shape selected inside a group: the group is not what the reader selected.
+        const target = drawingPasteTarget(deps.surface, 'text');
+        if (target?.kind === 'replace') {
+          const { paragraphId, offset } = target;
           deps.surface.setSelection({
-            anchor: { paragraphId, offset: start },
-            head: { paragraphId, offset: start + 1 },
+            anchor: { paragraphId, offset },
+            head: { paragraphId, offset: offset + 1 },
           });
           deps.setIntent({ kind: 'none' });
           return;

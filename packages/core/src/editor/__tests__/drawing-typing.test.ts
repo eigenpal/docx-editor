@@ -13,7 +13,9 @@ import {
   type DrawingOverlayKeys,
 } from '../drawing-overlay-keys.ts';
 import { drawingTypingKey } from '../drawing-typing-key.ts';
-import { SHAPE_URI, p, saved, text } from './shape-selection-fixture.ts';
+import type { OoxmlNode } from '@docx-editor.dev/core/store';
+import { findNode } from '../../store/package/ooxml-edit.ts';
+import { GROUP, SHAPE_URI, p, saved, text } from './shape-selection-fixture.ts';
 import {
   BOX_TEXT,
   INLINE_PICTURE,
@@ -187,6 +189,27 @@ describe('a typed character on the pages with an inline picture selected', () =>
     expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
     expect(bodyText(editor)[0]).toBe(`Alpha head${OBJ}Alpha tail.`);
     expect(surface.state().selection.head.paragraphId).toBe(surface.session.paragraphIds()[0]);
+  });
+
+  test('Enter on a shape selected inside an inline group keeps the group', async () => {
+    const graphic = GROUP.slice(GROUP.indexOf('<a:graphic>'), GROUP.indexOf('</a:graphic>') + 12);
+    const inlineGroup =
+      '<w:r><w:drawing><wp:inline><wp:extent cx="2540000" cy="508000"/>' +
+      `<wp:docPr id="3" name="Group"/>${graphic}</wp:inline></w:drawing></w:r>`;
+    const opened = await open(body(inlineGroup));
+    const { editor, surface } = opened;
+    const group = selectFirstDrawing(editor);
+    const shape = (findNode(surface.session.part(), group) as { children: OoxmlNode[] }).children;
+    const shapes: string[] = [];
+    const visit = (node: OoxmlNode) => {
+      if (node.kind === 'textValue') return;
+      if ((node as { localName?: string }).localName === 'wsp') shapes.push(node.id);
+      node.children.forEach(visit);
+    };
+    shape.forEach(visit);
+    expect(surface.selectDrawingMember(shapes[0]!)).toBe(true);
+    pages(opened).dispatchEvent(keydown({ key: 'Enter' }));
+    expect(findNode(surface.session.part(), group)).not.toBeNull();
   });
 
   test('a floating picture swallows the character', async () => {
