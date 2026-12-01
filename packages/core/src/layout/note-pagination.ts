@@ -28,6 +28,7 @@ import {
   placeContinuationNotice,
 } from './note-continuation-notice.ts';
 import { carriedPieceMark, noteCarryKey, noteCarryRest, type NoteCarryMap } from './note-carry.ts';
+import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import type { OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import { fragmentOwnsPosition, fragmentParagraphs } from './line-segments.ts';
 import type { DocumentSection } from './section-properties.ts';
@@ -941,8 +942,14 @@ function buildFootnoteArea(
   const notes: NoteStoryRecord[] = [];
   let stackHeight = 0;
   let fragmentBudget = MAX_NOTE_AREA_FRAGMENTS;
+  // A page that continues a footnote from an earlier page draws the continuation separator
+  // (continuationSeparator, CT_Empty; ECMA-376 Part 1, 17.11.1) in the legacy modes. From mode
+  // 15 on it draws the separator (separator, CT_Empty; 17.11.23), as every other footnote area.
   const separatorKind =
-    continuationCarry.size > 0 ? ('continuationSeparator' as const) : ('separator' as const);
+    continuationCarry.size > 0 &&
+    !hasCompatibilityRule(input.compatibilityMode, 'noteContinuationKeepsSeparator')
+      ? ('continuationSeparator' as const)
+      : ('separator' as const);
   const maxSepHeight = Math.max(0, page.contentBox.height);
   const fetchSeparator = (kind: 'separator' | 'continuationSeparator'): NoteSeparatorLayout =>
     separatorLayoutOf(
@@ -1818,7 +1825,11 @@ function placeEndnotesFromPage(
   let carry: NoteCarryMap = new Map();
   let index = startIndex;
   let created = 0;
-  let separatorKind: 'separator' | 'continuationSeparator' = 'separator';
+  // The first page of the run that holds endnote content draws the separator (separator,
+  // CT_Empty; ECMA-376 Part 1, 17.11.23), also when it is not the page of the references.
+  // Every later page of the run draws the continuation separator (continuationSeparator,
+  // CT_Empty; 17.11.1), also when its first note opens there whole.
+  let placedEndnotes = false;
   // Tracks the first later-section page as overflow sheets are inserted before it.
   let stopBefore = options?.stopBeforeIndex ?? Number.POSITIVE_INFINITY;
   const sectionStart = options?.sectionStartIndex ?? startIndex;
@@ -1858,7 +1869,7 @@ function placeEndnotesFromPage(
       continue;
     }
     const built = buildEndnoteArea(page, pending, input, noteMarks, placement, carry, reasons, {
-      separatorKind,
+      separatorKind: placedEndnotes ? 'continuationSeparator' : 'separator',
       ...(separatorCache ? { separatorCache } : {}),
       ...(options.noteLayoutCache ? { noteLayoutCache: options.noteLayoutCache } : {}),
     });
@@ -1866,6 +1877,7 @@ function placeEndnotesFromPage(
     pending = built.remainingRefs;
     const notesPlaced = built.area?.notes.length ?? 0;
     if (built.area) {
+      placedEndnotes = true;
       const prev = nextPages[index]!;
       nextPages[index] = {
         ...prev,
@@ -1886,7 +1898,6 @@ function placeEndnotesFromPage(
     } else if (!built.area && carry.size === 0 && pending.length > 0) {
       // No room on this page — advance / create the next (still before later sections).
       index += 1;
-      separatorKind = 'separator';
       continue;
     }
     // Empty overflow sheet that placed nothing while work remains: stall (tall separator).
@@ -1900,7 +1911,6 @@ function placeEndnotesFromPage(
       break;
     }
     if (carry.size > 0 || pending.length > 0) {
-      separatorKind = 'continuationSeparator';
       index += 1;
       continue;
     }

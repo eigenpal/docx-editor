@@ -450,7 +450,8 @@ interface NoteSpec {
 function carriedNoteLayout(
   kind: 'footnote' | 'endnote',
   bodyLines: number,
-  specs: readonly NoteSpec[]
+  specs: readonly NoteSpec[],
+  compatibilityMode?: number
 ) {
   const body = Array.from(
     { length: bodyLines - 1 },
@@ -517,11 +518,13 @@ function carriedNoteLayout(
     documentEndnoteProps: endnoteProps,
     measurer: createFixedMeasurer(),
     producer: 'note-carried-whole',
+    ...(compatibilityMode !== undefined ? { compatibilityMode } : {}),
   };
   const layout = layoutSemanticDocument(part, 1, {
     measurer: notes.measurer,
     notes,
     producer: 'note-carried-whole',
+    ...(compatibilityMode !== undefined ? { compatibilityMode } : {}),
   });
   return layout.pages.flatMap((page) => {
     const area = kind === 'footnote' ? page.footnotes : page.endnotes;
@@ -570,14 +573,13 @@ describe('an endnote carried to the next page', () => {
     expect(note.fragments.length).toBe(3);
   });
 
-  // The mark rule does not change the separator. This locks the separator kind from before the
-  // rule: the page that an endnote moves to whole draws the continuation separator
-  // (continuationSeparator, ECMA-376 Part 1, 17.11.1), and not the separator.
-  test('keeps the continuation separator when it moves whole', () => {
-    const placed = carriedNoteLayout('endnote', 21, [{ lines: 3 }]);
-    expect(placed.map(({ page, separator }) => [page, separator])).toEqual([
-      [1, 'continuationSeparator'],
-    ]);
+  // No endnote content is on page 0, so page 1 is the first page of the run. It draws the
+  // separator (separator, ECMA-376 Part 1, 17.11.23), not the continuation separator (17.11.1).
+  test('draws the separator on the first page that holds endnotes', () => {
+    for (const mode of [undefined, 14, 15]) {
+      const placed = carriedNoteLayout('endnote', 21, [{ lines: 3 }], mode);
+      expect(placed.map(({ page, separator }) => [page, separator])).toEqual([[1, 'separator']]);
+    }
   });
 
   test('marks only its first piece when it splits', () => {
@@ -594,6 +596,27 @@ describe('an endnote carried to the next page', () => {
       'i'
     );
     expect(pieces.map(({ page }) => page)).toEqual([1, 2]);
+  });
+
+  // Every later page of the run draws the continuation separator (17.11.1), whether a note
+  // continues there or opens there whole, in every compatibility mode.
+  test('draws the continuation separator on the later pages of the run', () => {
+    for (const mode of [undefined, 14, 15]) {
+      // The run opens on page 1 and the note continues on page 2.
+      const fresh = carriedNoteLayout('endnote', 21, [{ lines: 30 }], mode);
+      expect(fresh.map(({ page, separator }) => [page, separator])).toEqual([
+        [1, 'separator'],
+        [2, 'continuationSeparator'],
+      ]);
+      // The first note fills page 0; the second one opens whole on page 1.
+      const whole = carriedNoteLayout('endnote', 12, [{ lines: 12 }, { lines: 3 }], mode);
+      const pages = new Map(whole.map(({ page, separator }) => [page, separator]));
+      expect(pages.get(0)).toBe('separator');
+      expect(pages.get(1)).toBe('continuationSeparator');
+      expect(whole.find(({ note }) => note.scopeId === 'endnote:8')!.note.continuation).toBe(
+        undefined
+      );
+    }
   });
 
   test('keeps its mark when it carries over two pages before a line fits', () => {
@@ -632,6 +655,24 @@ describe('a footnote carried to the next page', () => {
     const placed = carriedNoteLayout('footnote', 1, [{ lines: 60 }, { lines: 3 }]);
     const pieces = expectOneOpening(placed, 'footnote:8', '2');
     expect(pieces[0]!.page).toBeGreaterThan(0);
+  });
+
+  // A page that continues a footnote draws the continuation separator (continuationSeparator,
+  // ECMA-376 Part 1, 17.11.1) in the legacy modes, and the separator (17.11.23) from mode 15 on.
+  test('draws the separator kind of its compatibility mode on the continuation page', () => {
+    for (const [mode, kind] of [
+      [undefined, 'continuationSeparator'],
+      [12, 'continuationSeparator'],
+      [14, 'continuationSeparator'],
+      [15, 'separator'],
+      [16, 'separator'],
+    ] as const) {
+      const placed = carriedNoteLayout('footnote', 1, [{ lines: 60 }], mode);
+      const kinds = [...new Map(placed.map(({ page, separator }) => [page, separator]))];
+      expect(kinds.length).toBeGreaterThan(1);
+      expect(kinds[0]).toEqual([0, 'separator']);
+      for (const [, separator] of kinds.slice(1)) expect(separator).toBe(kind);
+    }
   });
 
   test('with a custom mark opens on its first piece', () => {
