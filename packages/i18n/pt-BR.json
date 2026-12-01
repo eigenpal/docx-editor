@@ -368,8 +368,6 @@
       "specialHanging": "Deslocamento",
       "specialNone": "(nenhum)",
       "title": "Parágrafo",
-      "unitInches": "pol",
-      "unitCentimeters": "cm",
       "unitPoints": "pt",
       "widowControl": "Controle de linhas órfãs/viúvas",
       "tabAdd": "Definir",
@@ -429,6 +427,10 @@
       "oneCell": "Divida em pelo menos duas células",
       "submit": "Dividir"
     }
+  },
+  "units": {
+    "inch": "pol",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Desconhecido",

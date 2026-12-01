@@ -19,6 +19,7 @@ import { useScopedChromeAnchor } from './useScopedChromeAnchor';
 import {
   listenForOutsidePress,
   MEASUREMENT_UNIT_LABELS,
+  measurementToTwips,
   parseMeasurement,
   twipsToMeasurement,
 } from '@docx-editor.dev/core/editor';
@@ -115,6 +116,14 @@ function OptionsMenu(props: {
     if (!editor) return;
     const twips = parseMeasurement(raw, unit);
     if (twips === null) return;
+    // The field shows a rounded length: 708 twips reads 1.25 cm, which is 709. A blur that
+    // leaves that length as shown writes nothing, so it never moves the distance.
+    const current = state[field];
+    if (
+      current !== undefined &&
+      twips === measurementToTwips(twipsToMeasurement(current, unit), unit)
+    )
+      return;
     editor.exec({ type: 'setHeaderFooterOptions', [field]: twips });
   };
 

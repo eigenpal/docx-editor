@@ -368,8 +368,6 @@
       "specialHanging": "悬挂缩进",
       "specialNone": "（无）",
       "title": "段落",
-      "unitInches": "英寸",
-      "unitCentimeters": "厘米",
       "unitPoints": "磅",
       "widowControl": "孤行控制",
       "tabAdd": "设置",
@@ -429,6 +427,10 @@
       "oneCell": "请至少拆分为两个单元格",
       "submit": "拆分"
     }
+  },
+  "units": {
+    "inch": "英寸",
+    "cm": "厘米"
   },
   "comments": {
     "unknown": "未知",

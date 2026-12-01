@@ -41,13 +41,9 @@ import {
   type TabAlignment,
   type TabLeaderName,
 } from './paragraph-dialog-fields';
-import {
-  formatMeasurement,
-  MEASUREMENT_UNIT_LABELS,
-  parseMeasurement,
-  twipsToMeasurement,
-} from '@docx-editor.dev/core/editor';
+import { formatMeasurement, MEASUREMENT_UNIT_LABELS } from '@docx-editor.dev/core/editor';
 import { useMeasurementUnit } from './measurement-unit-context';
+import { LengthInput } from './LengthInput';
 
 const composition = createDialogComposition<
   ParagraphDialogFields,
@@ -92,7 +88,7 @@ const ParagraphDialogImpl = defineComponent({
     const currentGeneration = useDialogGeneration(() => props.open, props.onClose);
     const paragraph = useParagraphFormat();
     // Display only: every length below stays in twips, and only the fields convert.
-    const { unit } = useMeasurementUnit();
+    const { unit, locale } = useMeasurementUnit();
 
     const alignment = ref<'left' | 'center' | 'right' | 'justify'>('left');
     const direction = ref<'ltr' | 'rtl'>('ltr');
@@ -327,8 +323,9 @@ const ParagraphDialogImpl = defineComponent({
           ? t('dialogs.paragraph.notShown')
           : t('dialogs.paragraph.mixed');
 
+      // No write when already resolved: a keystroke that keeps the length re-renders nothing.
       const resolve = (key: keyof ParagraphDialogMixed): void => {
-        mixed.value = { ...mixed.value, [key]: false };
+        if (mixed.value[key]) mixed.value = { ...mixed.value, [key]: false };
       };
 
       const lengthRow = (
@@ -345,18 +342,19 @@ const ParagraphDialogImpl = defineComponent({
           <label class="docx-dialog__label" for={`${fieldId}-${labelKey}`}>
             {t(`dialogs.paragraph.${labelKey}`)}
           </label>
-          <input
+          <LengthInput
             id={`${fieldId}-${labelKey}`}
-            type="number"
             class="docx-dialog__input"
             min="0"
             step="0.1"
             {...(labelKey === 'tabPosition' ? { 'data-docx-tab-entry': '' } : {})}
-            value={mixedKey && mixed.value[mixedKey] ? '' : twipsToMeasurement(value, unit.value)}
+            unit={unit.value}
+            // Empty, not a fabricated number, when the selection disagrees.
+            twips={mixedKey && mixed.value[mixedKey] ? null : value}
             placeholder={mixedKey && mixed.value[mixedKey] ? blankLabel(mixedKey) : undefined}
-            onInput={(event) => {
+            onLength={(twips: number) => {
               if (mixedKey) resolve(mixedKey);
-              set(parseMeasurement((event.target as HTMLInputElement).value, unit.value) ?? 0);
+              set(twips);
             }}
             aria-label={t(`dialogs.paragraph.${labelKey}`)}
           />
@@ -546,7 +544,13 @@ const ParagraphDialogImpl = defineComponent({
                             unit.value === 'cm'
                               ? 'dialogs.paragraph.tabPositionLabelCm'
                               : 'dialogs.paragraph.tabPositionLabel',
-                            { position: formatMeasurement(stop.positionTwips, unit.value) }
+                            {
+                              position: formatMeasurement(
+                                stop.positionTwips,
+                                unit.value,
+                                locale.value
+                              ),
+                            }
                           )}
                         </span>
                         <span class="docx-dialog__tab-description">
@@ -562,7 +566,13 @@ const ParagraphDialogImpl = defineComponent({
                             unit.value === 'cm'
                               ? 'dialogs.paragraph.tabRemoveAtCm'
                               : 'dialogs.paragraph.tabRemoveAt',
-                            { position: formatMeasurement(stop.positionTwips, unit.value) }
+                            {
+                              position: formatMeasurement(
+                                stop.positionTwips,
+                                unit.value,
+                                locale.value
+                              ),
+                            }
                           )}
                         >
                           {t('dialogs.paragraph.tabRemove')}

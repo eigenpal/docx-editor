@@ -461,8 +461,6 @@
       "keepLines": "إبقاء الأسطر معًا",
       "widowControl": "التحكم في الأسطر الناقصة/الوحيدة",
       "pageBreakBefore": "فاصل صفحة قبل",
-      "unitInches": "بوصة",
-      "unitCentimeters": "سم",
       "unitPoints": "نقطة",
       "ok": "موافق",
       "cancel": "إلغاء الأمر",
@@ -520,6 +518,10 @@
       "oneCell": "قسّم إلى خليتين على الأقل",
       "submit": "تقسيم"
     }
+  },
+  "units": {
+    "inch": "بوصة",
+    "cm": "سم"
   },
   "comments": {
     "unknown": "غير معروف",

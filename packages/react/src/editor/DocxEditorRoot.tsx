@@ -121,9 +121,9 @@ export interface DocxEditorRootProps {
   /**
    * The unit the chrome shows lengths in: the Paragraph, Page Setup, and header and footer
    * distance fields, and the rulers when they have no `unit` of their own. Omitted, it follows
-   * `locale`: inches for `en-US` and no locale, centimeters for most others (see
-   * `defaultMeasurementUnit`). Display only: the document and dialog field values stay in twips.
-   * Changes apply without a remount.
+   * `locale`, else the `_lang` of the catalog from `LocaleProvider`: inches for `en-US`, a bare
+   * `en`, or neither, and centimeters for most others (see `defaultMeasurementUnit`). Display
+   * only: the document and dialog field values stay in twips. Changes apply without a remount.
    */
   measurementUnit?: MeasurementUnit;
   /** Live drawing and form-control labels; defaults to the active catalogue. */
@@ -319,7 +319,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     children,
   } = props;
   const chromeDark = useResolvedDark(colorMode);
-  const { t: catalogT } = useTranslation();
+  const { t: catalogT, lang: catalogLang } = useTranslation();
   const defaultTranslate = useCallback(
     (key: string, params?: Record<string, string | number>) =>
       catalogT(key as TranslationKey, params),
@@ -631,7 +631,17 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     return () => unsupportedRegistry.connect(null);
   }, [unsupportedRegistry, editor]);
 
-  const unit = measurementUnit ?? defaultMeasurementUnit(locale);
+  // The catalog language stands in for a missing `locale`, so `i18n={de}` alone shows
+  // centimeters in German number format. A stray unit from plain JavaScript falls back too.
+  const lengthLocale = locale ?? catalogLang;
+  const lengthUnit =
+    measurementUnit === 'inch' || measurementUnit === 'cm'
+      ? measurementUnit
+      : defaultMeasurementUnit(lengthLocale);
+  const measurement = useMemo(
+    () => ({ unit: lengthUnit, locale: lengthLocale }),
+    [lengthUnit, lengthLocale]
+  );
 
   return (
     // The resolved colour mode, for the parts that put `.docx-editor` on themselves.
@@ -651,7 +661,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
                       <PopupConfigProvider value={props.popups}>
                         <ImageInsertProvider>
                           {/* Around the dialogs, which show lengths in this unit. */}
-                          <MeasurementUnitContext.Provider value={unit}>
+                          <MeasurementUnitContext.Provider value={measurement}>
                             <DialogProvider popups={props.popups}>{children}</DialogProvider>
                           </MeasurementUnitContext.Provider>
                         </ImageInsertProvider>

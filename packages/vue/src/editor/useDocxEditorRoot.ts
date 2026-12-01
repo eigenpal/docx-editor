@@ -90,9 +90,9 @@ export interface DocxEditorRootProps {
   /**
    * The unit the chrome shows lengths in: the Paragraph, Page Setup, and header and footer
    * distance fields, and the rulers when they have no `unit` of their own. Omitted, it follows
-   * `locale`: inches for `en-US` and no locale, centimeters for most others (see
-   * `defaultMeasurementUnit`). Display only: the document and dialog field values stay in twips.
-   * Changes apply without a remount.
+   * `locale`, else the `_lang` of the catalog from `LocaleProvider`: inches for `en-US`, a bare
+   * `en`, or neither, and centimeters for most others (see `defaultMeasurementUnit`). Display
+   * only: the document and dialog field values stay in twips. Changes apply without a remount.
    */
   measurementUnit?: MeasurementUnit;
   /** Live drawing and form-control labels. Defaults to the active catalogue. */
@@ -216,19 +216,26 @@ export function useDocxEditorRootOwner(
   provide(editorContentElementKey, shallowRef<HTMLElement | null>(null));
   provide(navigationLayoutKey, createNavigationLayoutStore());
   provide(docxEditorRootOwnerKey, true);
-  provide(
-    MeasurementUnitContext,
-    computed(() => {
-      const { measurementUnit, locale } = toValue(props);
-      return measurementUnit ?? defaultMeasurementUnit(locale);
-    })
-  );
   const unsupportedRegistry = createUnsupportedElementRegistry();
   provide(UnsupportedElementRegistryContext, unsupportedRegistry);
   const revisionStyleRegistry = createRevisionStyleRegistry();
   provide(RevisionStyleRegistryContext, revisionStyleRegistry);
 
   const translation = useTranslation();
+  // The catalog language stands in for a missing `locale`, so `i18n={de}` alone shows
+  // centimeters in German number format. A stray unit from plain JavaScript falls back too.
+  provide(
+    MeasurementUnitContext,
+    computed(() => {
+      const { measurementUnit, locale } = toValue(props);
+      const lengthLocale = locale ?? translation.lang;
+      const unit =
+        measurementUnit === 'inch' || measurementUnit === 'cm'
+          ? measurementUnit
+          : defaultMeasurementUnit(lengthLocale);
+      return { unit, locale: lengthLocale };
+    })
+  );
   const translateResolver = computed(() => {
     translation.catalogue.value;
     const custom = toValue(props).translate;

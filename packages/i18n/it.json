@@ -461,8 +461,6 @@
       "keepLines": "Mantieni righe insieme",
       "widowControl": "Controllo righe isolate",
       "pageBreakBefore": "Interruzione di pagina prima",
-      "unitInches": "in",
-      "unitCentimeters": "cm",
       "unitPoints": "pt",
       "ok": "OK",
       "cancel": "Annulla",
@@ -520,6 +518,10 @@
       "oneCell": "Dividi in almeno due celle",
       "submit": "Dividi"
     }
+  },
+  "units": {
+    "inch": "in",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Sconosciuto",

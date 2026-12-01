@@ -3370,15 +3370,15 @@ export const MAX_RESOLVER_FAMILIES = 64;
 
 // @public
 export const MEASUREMENT_UNIT_LABELS: {
-    readonly cm: 'dialogs.paragraph.unitCentimeters';
-    readonly inch: 'dialogs.paragraph.unitInches';
+    readonly cm: 'units.cm';
+    readonly inch: 'units.inch';
 };
 
 // @public
 export function measurementToTwips(value: number, unit: MeasurementUnit): number;
 
 // @public
-export type MeasurementUnit = RulerUnit;
+export type MeasurementUnit = 'inch' | 'cm';
 
 // @public
 export interface MenuDismissOptions {
@@ -4873,7 +4873,7 @@ export interface RulerTick {
 }
 
 // @public
-export type RulerUnit = 'inch' | 'cm';
+export type RulerUnit = MeasurementUnit;
 
 // @public
 export function runChromeExport(editor: Pick<Editor, 'save'> & Partial<Pick<DocxEditorInstance, 'snapshot' | 'getReviewAuthors' | 'getFieldDate'>>, format: ChromeExportFormat, handlers?: ChromeExportHandlers, settings?: ChromePrintSettings): Promise<ChromeExportResult>;

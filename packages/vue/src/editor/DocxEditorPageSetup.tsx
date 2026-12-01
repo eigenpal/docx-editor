@@ -3,7 +3,6 @@ import {
   formatMeasurement,
   isHTMLElementNode,
   MEASUREMENT_UNIT_LABELS,
-  parseMeasurement,
   twipsToMeasurement,
 } from '@docx-editor.dev/core/editor';
 import {
@@ -26,6 +25,7 @@ import {
 import { useTranslation } from '../i18n';
 import { usePageSetup } from './usePageSetup';
 import { useMeasurementUnit } from './measurement-unit-context';
+import { LengthInput } from './LengthInput';
 
 const PAGE_SIZES = [
   { labelKey: 'dialogs.pageSetup.pageSizeNames.letter' as const, width: 12240, height: 15840 },
@@ -101,7 +101,7 @@ const PageSetupDialogImpl = defineComponent({
   setup(props, { slots }) {
     const { t } = useTranslation();
     // Display only: the draft stays in twips, and only the fields convert.
-    const { unit } = useMeasurementUnit();
+    const { unit, locale } = useMeasurementUnit();
     const currentGeneration = useDialogGeneration(() => props.open, props.onClose);
     const setup = usePageSetup();
     const pageWidth = ref(DEFAULT_WIDTH);
@@ -236,8 +236,8 @@ const PageSetupDialogImpl = defineComponent({
                   <option value={i}>
                     {t('dialogs.pageSetup.pageSizeOption', {
                       name: t(size.labelKey),
-                      width: formatMeasurement(size.width, unit.value),
-                      height: formatMeasurement(size.height, unit.value),
+                      width: formatMeasurement(size.width, unit.value, locale.value),
+                      height: formatMeasurement(size.height, unit.value, locale.value),
                       unit: t(MEASUREMENT_UNIT_LABELS[unit.value]),
                     })}
                   </option>
@@ -270,18 +270,15 @@ const PageSetupDialogImpl = defineComponent({
               return field(
                 name,
                 t(`dialogs.pageSetup.${side}`),
-                <input
+                <LengthInput
                   class="docx-dialog__input"
-                  type="number"
                   min={0}
                   max={twipsToMeasurement(MAX_MARGIN_TWIPS, unit.value)}
                   step={0.1}
-                  value={twipsToMeasurement(fields[name].value, unit.value)}
-                  onInput={(e) => {
-                    fields[name].value = Math.max(
-                      0,
-                      parseMeasurement((e.target as HTMLInputElement).value, unit.value) ?? 0
-                    );
+                  unit={unit.value}
+                  twips={fields[name].value}
+                  onLength={(twips: number) => {
+                    fields[name].value = Math.max(0, twips);
                   }}
                 />
               );

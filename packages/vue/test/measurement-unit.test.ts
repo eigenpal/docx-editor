@@ -16,6 +16,8 @@ import { DocxEditorParagraphDialog } from '../src/editor/DocxEditorParagraphDial
 import { DocxEditorPageSetupDialog } from '../src/editor/DocxEditorPageSetup';
 import { DocxEditorHorizontalRuler } from '../src/editor/DocxEditorRulers';
 import { useMeasurementUnit } from '../src/editor/measurement-unit-context';
+import { LocaleProvider } from '../src/i18n';
+import { de, type PartialLocaleStrings } from '@docx-editor.dev/i18n';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -32,7 +34,8 @@ const SOURCE = zipSync({
   ),
   'word/document.xml': strToU8(
     `<w:document xmlns:w="${W}"><w:body>` +
-      '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="1134"/></w:tabs></w:pPr><w:r><w:t>one</w:t></w:r></w:p>' +
+      '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/><w:tab w:val="left" w:pos="1134"/></w:tabs></w:pPr>' +
+      '<w:r><w:t>one</w:t></w:r></w:p>' +
       '</w:body></w:document>'
   ),
 });
@@ -46,12 +49,17 @@ async function flush(): Promise<void> {
 interface Settings {
   measurementUnit?: MeasurementUnit;
   locale?: string;
+  /** A catalog for a `LocaleProvider` around the Root. */
+  catalog?: PartialLocaleStrings;
 }
 
 const UnitProbe = defineComponent({
   setup() {
-    const { unit } = useMeasurementUnit();
-    return () => h('span', { 'data-testid': 'unit' }, unit.value);
+    const { unit, locale } = useMeasurementUnit();
+    return () => [
+      h('span', { 'data-testid': 'unit' }, unit.value),
+      h('span', { 'data-testid': 'locale' }, locale.value ?? 'none'),
+    ];
   },
 });
 
@@ -63,33 +71,38 @@ function mount(initial: Settings, dialog: 'paragraph' | 'pageSetup' = 'paragraph
   const ready: DocxEditorInstance[] = [];
   const app = createApp({
     render: () =>
-      h(
-        DocxEditorRoot,
-        {
-          document: SOURCE,
-          ...(settings.measurementUnit !== undefined
-            ? { measurementUnit: settings.measurementUnit }
-            : {}),
-          ...(settings.locale !== undefined ? { locale: settings.locale } : {}),
-          onReady: (editor: Editor) => ready.push(editor as DocxEditorInstance),
-        },
-        {
-          default: () => [
-            h(UnitProbe),
-            h(DocxEditorHorizontalRuler),
-            h(DocxEditorViewport, null, {
-              default: () => [
-                h(DocxEditorContent),
-                h(dialog === 'paragraph' ? DocxEditorParagraphDialog : DocxEditorPageSetupDialog, {
-                  open: open.value,
-                  onClose: () => {
-                    open.value = false;
-                  },
-                }),
-              ],
-            }),
-          ],
-        }
+      h(LocaleProvider, settings.catalog ? { i18n: settings.catalog } : {}, () =>
+        h(
+          DocxEditorRoot,
+          {
+            document: SOURCE,
+            ...(settings.measurementUnit !== undefined
+              ? { measurementUnit: settings.measurementUnit }
+              : {}),
+            ...(settings.locale !== undefined ? { locale: settings.locale } : {}),
+            onReady: (editor: Editor) => ready.push(editor as DocxEditorInstance),
+          },
+          {
+            default: () => [
+              h(UnitProbe),
+              h(DocxEditorHorizontalRuler),
+              h(DocxEditorViewport, null, {
+                default: () => [
+                  h(DocxEditorContent),
+                  h(
+                    dialog === 'paragraph' ? DocxEditorParagraphDialog : DocxEditorPageSetupDialog,
+                    {
+                      open: open.value,
+                      onClose: () => {
+                        open.value = false;
+                      },
+                    }
+                  ),
+                ],
+              }),
+            ],
+          }
+        )
       ),
   });
   app.mount(container);
@@ -106,6 +119,9 @@ const field = (label: string) =>
 const unitOf = (label: string) =>
   field(label).parentElement!.querySelector('.docx-dialog__unit')!.textContent;
 const probe = () => document.querySelector('[data-testid="unit"]')!.textContent;
+const localeProbe = () => document.querySelector('[data-testid="locale"]')!.textContent;
+const okButton = () =>
+  [...document.querySelectorAll('button')].find((b) => b.textContent === 'OK')!;
 
 async function setValue(label: string, value: string, event: 'input' | 'change'): Promise<void> {
   const node = field(label);
@@ -149,8 +165,7 @@ describe('the Vue measurement unit', () => {
     expect(document.body.textContent).toContain('2 cm');
     expect(field('Clear the tab stop at 2 centimeters')).not.toBeNull();
     await setValue('By', '2', 'input');
-    const ok = [...document.querySelectorAll('button')].find((b) => b.textContent === 'OK')!;
-    ok.click();
+    okButton().click();
     await flush();
     expect(view.editor().surface!.formatting().indent?.firstLine).toBe(1134);
   });
@@ -184,5 +199,70 @@ describe('the Vue measurement unit', () => {
     expect(unitOf('Top')).toBe('cm');
     const size = field('Size') as HTMLSelectElement;
     expect(size.options[1]!.textContent).toBe('A4 (21 × 29.7 cm)');
+  });
+
+  test('without locale, the catalog language picks the unit and the number format', async () => {
+    mount({ catalog: de });
+    await flush();
+    expect(probe()).toBe('cm');
+    expect(localeProbe()).toBe('de');
+    document.body.innerHTML = '';
+    mount({ catalog: de, locale: 'en-US' });
+    await flush();
+    expect(probe()).toBe('inch');
+    expect(localeProbe()).toBe('en-US');
+  });
+
+  test('display text uses the Root locale; number inputs keep a dot', async () => {
+    const view = mount({ locale: 'de-DE' });
+    await openAndChooseFirstLine(view);
+    expect(document.body.textContent).toContain('1,27 cm');
+    expect(field('Clear the tab stop at 1,27 centimeters')).not.toBeNull();
+    expect(field('By').value).toBe('1.27');
+    document.body.innerHTML = '';
+    const setup = mount({ locale: 'de-DE' }, 'pageSetup');
+    await flush();
+    setup.open.value = true;
+    await flush();
+    expect((field('Size') as HTMLSelectElement).options[1]!.textContent).toBe('A4 (21 × 29,7 cm)');
+    expect(field('Top').value).toBe('2.54');
+  });
+
+  test('a cleared length field keeps its last length', async () => {
+    const view = mount({ measurementUnit: 'cm' });
+    await openAndChooseFirstLine(view);
+    // A partial number stays as typed instead of snapping to a length.
+    await setValue('Before text', '1.', 'input');
+    expect(field('Before text').value).toBe('1.');
+    await setValue('Before text', '1.27', 'input');
+    await setValue('Before text', '', 'input');
+    expect(field('Before text').value).toBe('');
+    await setValue('By', '', 'input');
+    okButton().click();
+    await flush();
+    expect(view.editor().surface!.formatting().indent?.left).toBe(720);
+    expect(view.editor().surface!.formatting().indent?.firstLine).toBe(720);
+  });
+
+  test('a cleared Page Setup margin keeps its last length', async () => {
+    const view = mount({ measurementUnit: 'cm' }, 'pageSetup');
+    await flush();
+    view.open.value = true;
+    await flush();
+    await setValue('Top', '', 'input');
+    (document.querySelector('[data-docx-part="apply"]') as HTMLButtonElement).click();
+    await flush();
+    expect(view.editor().getPageSetup()!.marginsTwips.top).toBe(1440);
+  });
+
+  test('exponent text from a number input is a length', async () => {
+    const view = mount({ measurementUnit: 'inch' });
+    await flush();
+    view.open.value = true;
+    await flush();
+    await setValue('Before text', '1e0', 'input');
+    okButton().click();
+    await flush();
+    expect(view.editor().surface!.formatting().indent?.left).toBe(1440);
   });
 });

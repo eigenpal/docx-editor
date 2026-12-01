@@ -461,8 +461,6 @@
       "keepLines": "Conservar líneas juntas",
       "widowControl": "Control de líneas viudas y huérfanas",
       "pageBreakBefore": "Salto de página anterior",
-      "unitInches": "pulg.",
-      "unitCentimeters": "cm",
       "unitPoints": "pto",
       "ok": "Aceptar",
       "cancel": "Cancelar",
@@ -520,6 +518,10 @@
       "oneCell": "Divide en al menos dos celdas",
       "submit": "Dividir"
     }
+  },
+  "units": {
+    "inch": "pulg.",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Desconocido",

@@ -153,9 +153,11 @@ function TopMargin() {
         step="0.1"
         value={twipsToMeasurement(values.marginTop, unit)}
         disabled={!isEnabled}
-        onChange={(event) =>
-          setValue('marginTop', Math.max(0, parseMeasurement(event.target.value, unit) ?? 0))
-        }
+        onChange={(event) => {
+          // Null while the field is empty, so clearing it to retype keeps the margin.
+          const twips = parseMeasurement(event.target.value, unit);
+          if (twips !== null) setValue('marginTop', Math.max(0, twips));
+        }}
       />
     </label>
   );
@@ -189,7 +191,9 @@ const { unit } = useMeasurementUnit();
 const { t } = useTranslation();
 function update(event: Event) {
   const input = event.target as HTMLInputElement;
-  setValue('marginTop', Math.max(0, parseMeasurement(input.value, unit.value) ?? 0));
+  // Null while the field is empty, so clearing it to retype keeps the margin.
+  const twips = parseMeasurement(input.value, unit.value);
+  if (twips !== null) setValue('marginTop', Math.max(0, twips));
 }
 </script>
 

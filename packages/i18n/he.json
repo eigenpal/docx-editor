@@ -369,8 +369,6 @@
       "specialHanging": "תלויה",
       "specialNone": "(ללא)",
       "title": "פסקה",
-      "unitInches": "אינץ׳",
-      "unitCentimeters": "ס״מ",
       "unitPoints": "נק'",
       "widowControl": "בקרת שורות מיותמות",
       "tabAdd": "קבע",
@@ -430,6 +428,10 @@
       "oneCell": "פצלו לשני תאים לפחות",
       "submit": "פיצול"
     }
+  },
+  "units": {
+    "inch": "אינץ׳",
+    "cm": "ס״מ"
   },
   "comments": {
     "unknown": "לא ידוע",

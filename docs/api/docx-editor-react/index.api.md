@@ -4101,6 +4101,7 @@ export function useMeasurementUnit(): UseMeasurementUnitReturn;
 
 // @public
 export interface UseMeasurementUnitReturn {
+    readonly locale: string | undefined;
     readonly unit: MeasurementUnit;
 }
 

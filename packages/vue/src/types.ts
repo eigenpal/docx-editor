@@ -137,8 +137,9 @@ export interface DocxEditorProps {
   locale?: string;
   /**
    * The unit the chrome shows lengths in: the Paragraph, Page Setup, and header and footer
-   * distance fields, and the rulers. Omitted, it follows `locale`: inches for `en-US` and no
-   * locale, centimeters for most others (see `defaultMeasurementUnit`). Display only: the
+   * distance fields, and the rulers. Omitted, it follows `locale`, else the `_lang` of `i18n`:
+   * inches for `en-US`, a bare `en`, or neither, and centimeters for most others (see
+   * `defaultMeasurementUnit`), so `i18n={de}` alone shows centimeters. Display only: the
    * document and dialog field values stay in twips. Changes apply without a remount.
    */
   measurementUnit?: MeasurementUnit;

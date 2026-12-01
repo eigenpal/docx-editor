@@ -75,6 +75,10 @@ describe('formatMeasurement', () => {
     expect(formatMeasurement(1440, 'inch', 'en-US')).toBe('1');
   });
 
+  test('a malformed locale falls back to the default number format', () => {
+    expect(formatMeasurement(720, 'cm', 'de_DE')).toBe(formatMeasurement(720, 'cm'));
+  });
+
   test('inches agree with formatInches', () => {
     expect(formatMeasurement(1000, 'inch')).toBe(formatInches(1000));
   });
@@ -104,6 +108,18 @@ describe('parseMeasurement', () => {
     expect(parseMeasurement('36 pt', 'cm')).toBe(720);
   });
 
+  test('reads the exponent text a number input can report', () => {
+    expect(parseMeasurement('1e2', 'inch')).toBe(144000);
+    expect(parseMeasurement('5E-1', 'inch')).toBe(720);
+    expect(parseMeasurement('1.27e0', 'cm')).toBe(720);
+    expect(parseMeasurement('-.5e1', 'cm')).toBe(-2835);
+  });
+
+  test('refuses a length past the number range', () => {
+    expect(parseMeasurement('1e400', 'inch')).toBeNull();
+    expect(parseMeasurement('9e307', 'inch')).toBeNull();
+  });
+
   test('keeps the sign and never returns negative zero', () => {
     expect(parseMeasurement('-1', 'inch')).toBe(-1440);
     expect(Object.is(parseMeasurement('-0', 'cm'), 0)).toBe(true);
@@ -120,7 +136,11 @@ describe('parseMeasurement', () => {
       '1.234,5',
       '1 2',
       '2 km',
-      '1e3',
+      '1e',
+      'e3',
+      '1e3 cm',
+      '0x10',
+      'Infinity',
       'NaN',
       '9'.repeat(40),
     ])
@@ -129,6 +149,6 @@ describe('parseMeasurement', () => {
 });
 
 test('each unit has a label key', () => {
-  expect(MEASUREMENT_UNIT_LABELS.inch).toBe('dialogs.paragraph.unitInches');
-  expect(MEASUREMENT_UNIT_LABELS.cm).toBe('dialogs.paragraph.unitCentimeters');
+  expect(MEASUREMENT_UNIT_LABELS.inch).toBe('units.inch');
+  expect(MEASUREMENT_UNIT_LABELS.cm).toBe('units.cm');
 });

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { h } from 'vue';
 import { zipSync, strToU8 } from 'fflate';
-import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
+import type { DocxEditorInstance, MeasurementUnit } from '@docx-editor.dev/core/editor';
 import { DocxEditorHeaderFooterChrome } from '../src/editor/DocxEditorHeaderFooter.tsx';
 import { pressCancelledPages } from './helpers/cancelled-press.ts';
 import { flush, mountEditorTree } from './helpers/mount.ts';
@@ -13,7 +13,7 @@ const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 
 const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
 
-function docxWithHeader(headerText = 'Hdr'): Uint8Array {
+function docxWithHeader(headerText = 'Hdr', sectionProperties = ''): Uint8Array {
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}">` +
@@ -33,18 +33,20 @@ function docxWithHeader(headerText = 'Hdr'): Uint8Array {
     'word/document.xml': strToU8(
       `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>` +
         p('Body') +
-        `<w:p><w:pPr><w:sectPr><w:headerReference w:type="default" r:id="rId10"/></w:sectPr></w:pPr></w:p>` +
+        `<w:p><w:pPr><w:sectPr><w:headerReference w:type="default" r:id="rId10"/>${sectionProperties}</w:sectPr></w:pPr></w:p>` +
         '<w:sectPr/></w:body></w:document>'
     ),
     'word/header1.xml': strToU8(`<w:hdr xmlns:w="${W}">${p(headerText)}</w:hdr>`),
   });
 }
 
-function mountChrome(source: Uint8Array) {
+function mountChrome(source: Uint8Array, rootProps: Record<string, unknown> = {}) {
   return mountEditorTree(
     () => [],
     source,
-    () => [h(DocxEditorHeaderFooterChrome)]
+    () => [h(DocxEditorHeaderFooterChrome)],
+    undefined,
+    rootProps
   );
 }
 
@@ -130,6 +132,85 @@ describe('DocxEditorHeaderFooterChrome', () => {
       await flush();
       expect(event.defaultPrevented).toBe(true);
       expect(menu()).toBeNull();
+    } finally {
+      mounted.unmount();
+    }
+  });
+});
+
+// 708 twips: a distance that no two-decimal centimeter or inch value shows exactly.
+const DISTANCES_708 =
+  '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/>';
+
+describe('header and footer distances', () => {
+  const HEADER = 'Header distance from edge';
+  const FOOTER = 'Footer distance from edge';
+  const distance = (label: string) =>
+    document.querySelector(`[aria-label="${label}"]`) as HTMLInputElement;
+
+  async function openOptions(measurementUnit: MeasurementUnit) {
+    const mounted = mountChrome(docxWithHeader('Hdr', DISTANCES_708), { measurementUnit });
+    await flush();
+    mounted.editor().exec({ type: 'editHeaderFooter', position: 'header' });
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await flush();
+    const trigger = [...mounted.container.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Options')
+    ) as HTMLButtonElement;
+    trigger.click();
+    await flush();
+    const state = () => mounted.editor().surface!.headerFooterState()!;
+    return { mounted, state };
+  }
+
+  async function blur(label: string, value?: string): Promise<void> {
+    const input = distance(label);
+    if (value !== undefined) {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await flush();
+    }
+    input.dispatchEvent(new FocusEvent('blur'));
+    await flush();
+  }
+
+  for (const [unit, shown, typed, twips] of [
+    ['cm', '1.25', '2', 1134],
+    ['inch', '0.49', '1', 1440],
+  ] as const) {
+    test(`${unit}: a blur without an edit writes nothing`, async () => {
+      const { mounted, state } = await openOptions(unit);
+      try {
+        expect(distance(HEADER).value).toBe(shown);
+        expect(distance(FOOTER).value).toBe(shown);
+        await blur(HEADER);
+        await blur(FOOTER);
+        expect(state().headerDistanceTwips).toBe(708);
+        expect(state().footerDistanceTwips).toBe(708);
+      } finally {
+        mounted.unmount();
+      }
+    });
+
+    test(`${unit}: an edit writes the typed length`, async () => {
+      const { mounted, state } = await openOptions(unit);
+      try {
+        await blur(HEADER, typed);
+        expect(state().headerDistanceTwips).toBe(twips);
+        expect(state().footerDistanceTwips).toBe(708);
+        await blur(FOOTER, typed);
+        expect(state().footerDistanceTwips).toBe(twips);
+      } finally {
+        mounted.unmount();
+      }
+    });
+  }
+
+  test('a cleared field writes nothing on blur', async () => {
+    const { mounted, state } = await openOptions('cm');
+    try {
+      await blur(HEADER, '');
+      expect(state().headerDistanceTwips).toBe(708);
     } finally {
       mounted.unmount();
     }

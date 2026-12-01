@@ -20,10 +20,10 @@ import {
   formatMeasurement,
   isHTMLElementNode,
   MEASUREMENT_UNIT_LABELS,
-  parseMeasurement,
   twipsToMeasurement,
 } from '@docx-editor.dev/core/editor';
 import { useMeasurementUnit } from './measurement-unit-context';
+import { LengthInput } from './LengthInput';
 
 /**
  * Common page sizes in twips, PORTRAIT-normalized (width < height). Matching tolerates
@@ -80,7 +80,7 @@ function PageSetupDialogRoot({
   const validDocument = useDialogDocument(open, onClose);
   const { pageSetup, isEnabled, apply } = usePageSetup();
   // Display only: the draft stays in twips, and only the fields convert.
-  const { unit } = useMeasurementUnit();
+  const { unit, locale } = useMeasurementUnit();
   const unitLabel = t(MEASUREMENT_UNIT_LABELS[unit]);
   const [pageWidth, setPageWidth] = useState(DEFAULT_WIDTH);
   const [pageHeight, setPageHeight] = useState(DEFAULT_HEIGHT);
@@ -196,14 +196,14 @@ function PageSetupDialogRoot({
       className="docx-dialog__row"
     >
       <label className="docx-dialog__label">{t(`dialogs.pageSetup.${labelKey}`)}</label>
-      <input
-        type="number"
+      <LengthInput
         className="docx-dialog__input"
         min={0}
         max={twipsToMeasurement(MAX_MARGIN_TWIPS, unit)}
         step={0.1}
-        value={twipsToMeasurement(value, unit)}
-        onChange={(event) => set(Math.max(0, parseMeasurement(event.target.value, unit) ?? 0))}
+        unit={unit}
+        twips={value}
+        onLength={(twips) => set(Math.max(0, twips))}
         aria-label={t(`dialogs.pageSetup.${labelKey}`)}
       />
       <span className="docx-dialog__unit">{unitLabel}</span>
@@ -287,8 +287,8 @@ function PageSetupDialogRoot({
                     <option key={size.labelKey} value={index}>
                       {t('dialogs.pageSetup.pageSizeOption', {
                         name: t(size.labelKey),
-                        width: formatMeasurement(size.width, unit),
-                        height: formatMeasurement(size.height, unit),
+                        width: formatMeasurement(size.width, unit, locale),
+                        height: formatMeasurement(size.height, unit, locale),
                         unit: unitLabel,
                       })}
                     </option>

@@ -461,8 +461,6 @@
       "keepLines": "段落を分割しない",
       "widowControl": "改ページ時 1 行残して段落を区切らない",
       "pageBreakBefore": "段落前で改ページする",
-      "unitInches": "in",
-      "unitCentimeters": "cm",
       "unitPoints": "pt",
       "ok": "OK",
       "cancel": "キャンセル",
@@ -520,6 +518,10 @@
       "oneCell": "2 つ以上のセルに分割してください",
       "submit": "分割"
     }
+  },
+  "units": {
+    "inch": "in",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "不明",

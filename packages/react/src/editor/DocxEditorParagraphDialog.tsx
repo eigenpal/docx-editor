@@ -43,10 +43,9 @@ import {
   formatMeasurement,
   isHTMLElementNode,
   MEASUREMENT_UNIT_LABELS,
-  parseMeasurement,
-  twipsToMeasurement,
 } from '@docx-editor.dev/core/editor';
 import { useMeasurementUnit } from './measurement-unit-context';
+import { LengthInput } from './LengthInput';
 
 /** Props for `DocxEditor.ParagraphDialog`. @public */
 export interface DocxEditorParagraphDialogProps extends DialogCustomizationProps {
@@ -78,10 +77,8 @@ function ParagraphDialogRoot({
   const validDocument = useDialogDocument(open, onClose);
   const { format, isEnabled, apply } = useParagraphFormat();
   // Display only: every length below stays in twips, and only the fields convert.
-  const { unit } = useMeasurementUnit();
+  const { unit, locale } = useMeasurementUnit();
   const unitLabel = t(MEASUREMENT_UNIT_LABELS[unit]);
-  /** A typed length that cannot be negative: the "By" magnitude and a tab position. */
-  const lengthOf = (text: string): number => Math.max(0, parseMeasurement(text, unit) ?? 0);
 
   const [alignment, setAlignment] = useState<'left' | 'center' | 'right' | 'justify'>('left');
   const [direction, setDirection] = useState<'ltr' | 'rtl'>('ltr');
@@ -292,8 +289,9 @@ function ParagraphDialogRoot({
    * `changedFields` has to be told, or setting a mixed selection to the value it was
    * already displaying writes nothing and the paragraphs stay disagreeing.
    */
+  // Same state when already resolved: a keystroke that keeps the length re-renders nothing.
   const resolve = (key: keyof ParagraphDialogMixed): void =>
-    setMixed((previous) => ({ ...previous, [key]: false }));
+    setMixed((previous) => (previous[key] ? { ...previous, [key]: false } : previous));
 
   const lengthRow = (
     labelKey: 'beforeText' | 'afterText',
@@ -305,19 +303,19 @@ function ParagraphDialogRoot({
       <label className="docx-dialog__label" htmlFor={`${fieldId}-${labelKey}`}>
         {t(`dialogs.paragraph.${labelKey}`)}
       </label>
-      <input
+      <LengthInput
         id={`${fieldId}-${labelKey}`}
-        type="number"
         className="docx-dialog__input"
         min={0}
         step={0.1}
+        unit={unit}
         // Empty, not a fabricated number, when the selection disagrees.
-        value={mixed[mixedKey] ? '' : twipsToMeasurement(value, unit)}
+        twips={mixed[mixedKey] ? null : value}
         placeholder={mixed[mixedKey] ? blankLabel(mixedKey) : undefined}
-        onChange={(event) => {
-          resolve(mixedKey);
+        onLength={(twips) => {
           // Not clamped: a negative indent is valid and moves the text past the margin.
-          set(parseMeasurement(event.target.value, unit) ?? 0);
+          resolve(mixedKey);
+          set(twips);
         }}
         aria-label={t(`dialogs.paragraph.${labelKey}`)}
       />
@@ -590,17 +588,17 @@ function ParagraphDialogRoot({
                       <label className="docx-dialog__label" htmlFor={`${fieldId}-by`}>
                         {t('dialogs.paragraph.by')}
                       </label>
-                      <input
+                      <LengthInput
                         id={`${fieldId}-by`}
-                        type="number"
                         className="docx-dialog__input"
                         min={0}
                         step={0.1}
-                        value={mixed.special ? '' : twipsToMeasurement(specialBy, unit)}
+                        unit={unit}
+                        twips={mixed.special ? null : specialBy}
                         placeholder={mixed.special ? blankLabel('special') : undefined}
-                        onChange={(event) => {
+                        onLength={(twips) => {
                           resolve('special');
-                          setSpecialBy(lengthOf(event.target.value));
+                          setSpecialBy(Math.max(0, twips));
                         }}
                         aria-label={t('dialogs.paragraph.by')}
                       />
@@ -630,7 +628,7 @@ function ParagraphDialogRoot({
                               unit === 'cm'
                                 ? 'dialogs.paragraph.tabPositionLabelCm'
                                 : 'dialogs.paragraph.tabPositionLabel',
-                              { position: formatMeasurement(stop.positionTwips, unit) }
+                              { position: formatMeasurement(stop.positionTwips, unit, locale) }
                             )}
                           </span>
                           <span className="docx-dialog__tab-description">
@@ -644,7 +642,7 @@ function ParagraphDialogRoot({
                               unit === 'cm'
                                 ? 'dialogs.paragraph.tabRemoveAtCm'
                                 : 'dialogs.paragraph.tabRemoveAt',
-                              { position: formatMeasurement(stop.positionTwips, unit) }
+                              { position: formatMeasurement(stop.positionTwips, unit, locale) }
                             )}
                           >
                             {t('dialogs.paragraph.tabRemove')}
@@ -656,14 +654,14 @@ function ParagraphDialogRoot({
                       <label className="docx-dialog__label" htmlFor={`${fieldId}-tabPosition`}>
                         {t('dialogs.paragraph.tabPosition')}
                       </label>
-                      <input
+                      <LengthInput
                         id={`${fieldId}-tabPosition`}
-                        type="number"
                         className="docx-dialog__input"
                         min={0}
                         step={0.1}
-                        value={twipsToMeasurement(newTabPosition, unit)}
-                        onChange={(event) => setNewTabPosition(lengthOf(event.target.value))}
+                        unit={unit}
+                        twips={newTabPosition}
+                        onLength={(twips) => setNewTabPosition(Math.max(0, twips))}
                         aria-label={t('dialogs.paragraph.tabPosition')}
                         data-docx-tab-entry=""
                       />

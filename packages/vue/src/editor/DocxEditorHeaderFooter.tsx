@@ -8,6 +8,7 @@ import { useDocxEditor } from './context';
 import { guardToolbarMousedown } from './toolbar/ToolbarButton';
 import {
   MEASUREMENT_UNIT_LABELS,
+  measurementToTwips,
   parseMeasurement,
   twipsToMeasurement,
 } from '@docx-editor.dev/core/editor';
@@ -120,6 +121,14 @@ const OptionsMenu = defineComponent({
       if (!editorRef.value) return;
       const twips = parseMeasurement(raw, unit.value);
       if (twips === null) return;
+      // The field shows a rounded length: 708 twips reads 1.25 cm, which is 709. A blur that
+      // leaves that length as shown writes nothing, so it never moves the distance.
+      const current = props.state[field];
+      const shown =
+        current === undefined
+          ? undefined
+          : measurementToTwips(twipsToMeasurement(current, unit.value), unit.value);
+      if (twips === shown) return;
       editorRef.value.exec({ type: 'setHeaderFooterOptions', [field]: twips });
     };
 

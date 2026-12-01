@@ -368,8 +368,6 @@
       "specialHanging": "Asılı",
       "specialNone": "(yok)",
       "title": "Paragraf",
-      "unitInches": "inç",
-      "unitCentimeters": "cm",
       "unitPoints": "nk",
       "widowControl": "Tek kalan satırları önle",
       "tabAdd": "Ayarla",
@@ -429,6 +427,10 @@
       "oneCell": "En az iki hücreye bölün",
       "submit": "Böl"
     }
+  },
+  "units": {
+    "inch": "inç",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Bilinmiyor",

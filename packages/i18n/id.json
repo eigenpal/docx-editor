@@ -368,8 +368,6 @@
       "specialHanging": "Gantung",
       "specialNone": "(tidak ada)",
       "title": "Paragraf",
-      "unitInches": "inci",
-      "unitCentimeters": "cm",
       "unitPoints": "pt",
       "widowControl": "Kontrol Widow/Orphan",
       "tabAdd": "Tetapkan",
@@ -429,6 +427,10 @@
       "oneCell": "Bagi menjadi sedikitnya dua sel",
       "submit": "Bagi"
     }
+  },
+  "units": {
+    "inch": "inci",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Tidak Diketahui",

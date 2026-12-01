@@ -401,8 +401,6 @@
       "tabRemoveAtCm": "Очистить позицию табуляции на {position} см",
       "tabStops": "Позиции табуляции",
       "title": "Абзац",
-      "unitInches": "дюйм",
-      "unitCentimeters": "см",
       "unitPoints": "pt",
       "widowControl": "Запретить висячие строки"
     },
@@ -434,6 +432,10 @@
       "oneCell": "Разделите хотя бы на две ячейки",
       "submit": "Разделить"
     }
+  },
+  "units": {
+    "inch": "дюйм",
+    "cm": "см"
   },
   "comments": {
     "resolve": "Разрешить",

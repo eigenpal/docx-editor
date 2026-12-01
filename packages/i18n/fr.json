@@ -368,8 +368,6 @@
       "specialHanging": "Négatif",
       "specialNone": "(aucun)",
       "title": "Paragraphe",
-      "unitInches": "po",
-      "unitCentimeters": "cm",
       "unitPoints": "pt",
       "widowControl": "Éviter veuves et orphelines",
       "tabAdd": "Définir",
@@ -429,6 +427,10 @@
       "oneCell": "Fractionnez en au moins deux cellules",
       "submit": "Fractionner"
     }
+  },
+  "units": {
+    "inch": "po",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Inconnu",

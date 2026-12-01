@@ -18,6 +18,8 @@ import { DocxEditorParagraphDialog } from '../src/editor/DocxEditorParagraphDial
 import { DocxEditorPageSetupDialog } from '../src/editor/DocxEditorPageSetup.tsx';
 import { DocxEditorHorizontalRuler } from '../src/editor/DocxEditorRulers.tsx';
 import { useMeasurementUnit } from '../src/editor/measurement-unit-context.ts';
+import { LocaleProvider } from '../src/i18n/index.ts';
+import { de, type PartialLocaleStrings } from '@docx-editor.dev/i18n';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -40,41 +42,51 @@ function docx(body: string): Uint8Array {
 }
 
 const SOURCE = docx(
-  '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="1134"/></w:tabs></w:pPr><w:r><w:t>one</w:t></w:r></w:p>'
+  '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/><w:tab w:val="left" w:pos="1134"/></w:tabs></w:pPr>' +
+    '<w:r><w:t>one</w:t></w:r></w:p>'
 );
 
 interface Settings {
   measurementUnit?: MeasurementUnit;
   locale?: string;
+  /** A catalog for a `LocaleProvider` around the Root. */
+  catalog?: PartialLocaleStrings;
 }
 
 function UnitProbe() {
-  const { unit } = useMeasurementUnit();
-  return <span data-testid="unit">{unit}</span>;
+  const { unit, locale } = useMeasurementUnit();
+  return (
+    <>
+      <span data-testid="unit">{unit}</span>
+      <span data-testid="locale">{locale ?? 'none'}</span>
+    </>
+  );
 }
 
 /** Mount closed, then open: the dialog seeds from the selection when it opens. */
 function mount(settings: Settings, dialog: 'paragraph' | 'pageSetup' = 'paragraph') {
   let instance: DocxEditorInstance | null = null;
-  const tree = (open: boolean, next: Settings) => (
-    <DocxEditorRoot
-      document={SOURCE}
-      {...next}
-      onReady={(editor) => {
-        instance = editor as DocxEditorInstance;
-      }}
-    >
-      <UnitProbe />
-      {dialog === 'paragraph' ? (
-        <DocxEditorParagraphDialog open={open} onClose={() => {}} />
-      ) : (
-        <DocxEditorPageSetupDialog open={open} onClose={() => {}} />
-      )}
-      <DocxEditorHorizontalRuler />
-      <DocxEditorViewport>
-        <DocxEditorContent />
-      </DocxEditorViewport>
-    </DocxEditorRoot>
+  const tree = (open: boolean, { catalog, ...next }: Settings) => (
+    <LocaleProvider i18n={catalog}>
+      <DocxEditorRoot
+        document={SOURCE}
+        {...next}
+        onReady={(editor) => {
+          instance = editor as DocxEditorInstance;
+        }}
+      >
+        <UnitProbe />
+        {dialog === 'paragraph' ? (
+          <DocxEditorParagraphDialog open={open} onClose={() => {}} />
+        ) : (
+          <DocxEditorPageSetupDialog open={open} onClose={() => {}} />
+        )}
+        <DocxEditorHorizontalRuler />
+        <DocxEditorViewport>
+          <DocxEditorContent />
+        </DocxEditorViewport>
+      </DocxEditorRoot>
+    </LocaleProvider>
   );
   let current = settings;
   const view = render(tree(false, current));
@@ -98,6 +110,17 @@ const unitOf = (label: string) =>
 const okButton = () =>
   [...document.querySelectorAll('button')].find((node) => node.textContent === 'OK')!;
 const probe = () => document.querySelector('[data-testid="unit"]')!.textContent;
+const localeProbe = () => document.querySelector('[data-testid="locale"]')!.textContent;
+const change = async (label: string, value: string) => {
+  await act(async () => {
+    fireEvent.change(field(label), { target: { value } });
+  });
+};
+const pressOk = async () => {
+  await act(async () => {
+    okButton().click();
+  });
+};
 
 async function chooseFirstLine(): Promise<void> {
   await act(async () => {
@@ -149,6 +172,11 @@ describe('the measurement unit', () => {
     await open();
     await act(async () => {
       fireEvent.change(field('Before text'), { target: { value: '1,27' } });
+    });
+    // The typed text stays while the field is edited; blur shows the length.
+    expect(field('Before text').value).toBe('1,27');
+    await act(async () => {
+      fireEvent.blur(field('Before text'));
     });
     expect(field('Before text').value).toBe('1.27');
     await act(async () => {
@@ -209,5 +237,65 @@ describe('the measurement unit', () => {
     expect((field('Size') as HTMLSelectElement).options[0]!.textContent).toBe(
       'Letter (8.5 × 11 in)'
     );
+  });
+
+  test('without locale, the catalog language picks the unit and the number format', async () => {
+    const { open } = mount({ catalog: de });
+    await open();
+    expect(probe()).toBe('cm');
+    expect(localeProbe()).toBe('de');
+    cleanup();
+    const explicit = mount({ catalog: de, locale: 'en-US' });
+    await explicit.open();
+    expect(probe()).toBe('inch');
+    expect(localeProbe()).toBe('en-US');
+  });
+
+  test('display text uses the Root locale; number inputs keep a dot', async () => {
+    const { open } = mount({ locale: 'de-DE' });
+    await open();
+    expect(document.body.textContent).toContain('1,27 cm');
+    expect(field('Clear the tab stop at 1,27 centimeters')).not.toBeNull();
+    await chooseFirstLine();
+    expect(field('By').value).toBe('1.27');
+    cleanup();
+    const setup = mount({ locale: 'de-DE' }, 'pageSetup');
+    await setup.open();
+    expect((field('Size') as HTMLSelectElement).options[1]!.textContent).toBe('A4 (21 × 29,7 cm)');
+    expect(field('Top').value).toBe('2.54');
+  });
+
+  test('a cleared length field keeps its last length', async () => {
+    const { open, editor } = mount({ measurementUnit: 'cm' });
+    await open();
+    // A partial number stays as typed instead of snapping to a length.
+    await change('Before text', '1.');
+    expect(field('Before text').value).toBe('1.');
+    await change('Before text', '1.27');
+    await change('Before text', '');
+    expect(field('Before text').value).toBe('');
+    await chooseFirstLine();
+    await change('By', '');
+    await pressOk();
+    expect(editor().surface!.formatting().indent?.left).toBe(720);
+    expect(editor().surface!.formatting().indent?.firstLine).toBe(720);
+  });
+
+  test('a cleared Page Setup margin keeps its last length', async () => {
+    const { open, editor } = mount({ measurementUnit: 'cm' }, 'pageSetup');
+    await open();
+    await change('Top', '');
+    await act(async () => {
+      (document.querySelector('[data-docx-part="apply"]') as HTMLButtonElement).click();
+    });
+    expect(editor().getPageSetup()!.marginsTwips.top).toBe(1440);
+  });
+
+  test('exponent text from a number input is a length', async () => {
+    const { open, editor } = mount({ measurementUnit: 'inch' });
+    await open();
+    await change('Before text', '1e0');
+    await pressOk();
+    expect(editor().surface!.formatting().indent?.left).toBe(1440);
   });
 });

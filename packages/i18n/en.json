@@ -461,8 +461,6 @@
       "keepLines": "Keep lines together",
       "widowControl": "Widow/Orphan control",
       "pageBreakBefore": "Page break before",
-      "unitInches": "in",
-      "unitCentimeters": "cm",
       "unitPoints": "pt",
       "ok": "OK",
       "cancel": "Cancel",
@@ -520,6 +518,10 @@
       "oneCell": "Split into at least two cells",
       "submit": "Split"
     }
+  },
+  "units": {
+    "inch": "in",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Unknown",

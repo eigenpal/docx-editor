@@ -368,8 +368,6 @@
       "specialHanging": "हैंगिंग",
       "specialNone": "(कोई नहीं)",
       "title": "पैराग्राफ",
-      "unitInches": "इंच",
-      "unitCentimeters": "सेमी",
       "unitPoints": "pt",
       "widowControl": "विडो/ऑर्फ़न नियंत्रण",
       "tabAdd": "सेट करें",
@@ -429,6 +427,10 @@
       "oneCell": "कम से कम दो सेल में विभाजित करें",
       "submit": "विभाजित करें"
     }
+  },
+  "units": {
+    "inch": "इंच",
+    "cm": "सेमी"
   },
   "comments": {
     "unknown": "अज्ञात",
