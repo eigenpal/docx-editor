@@ -167,6 +167,37 @@ export function mathOnOff(node: OoxmlGenericElementNode | null): boolean {
   return value === undefined || TRUE_VALUES.has(value);
 }
 
+/** The on/off properties of `m:naryPr`. */
+const NARY_FLAGS = Object.freeze(['grow', 'subHide', 'supHide'] as const);
+
+/**
+ * Whether an on/off property of an `m:nary`'s `m:naryPr` is on: `m:grow`, `m:subHide`, or
+ * `m:supHide`. An absent property is off; a present one without `m:val` is on.
+ */
+export function naryFlag(
+  node: OoxmlGenericElementNode,
+  flag: (typeof NARY_FLAGS)[number]
+): boolean {
+  const property = namedChild(node, 'naryPr');
+  return property !== null && mathOnOff(namedChild(property, flag));
+}
+
+/** The operator of an `m:nary` that names no `m:chr`. */
+const DEFAULT_NARY_OPERATOR = '\u222b';
+
+/** The `m:val` of one `m:naryPr` property of an `m:nary`, when present. */
+export function naryProperty(node: OoxmlGenericElementNode, name: string): string | undefined {
+  const property = namedChild(node, 'naryPr');
+  return (property ? namedChild(property, name) : null)?.attributes.find(
+    (attribute) => attribute.namespaceUri === MATH && attribute.localName === 'val'
+  )?.value;
+}
+
+/** The operator an `m:nary` draws. Without `m:chr` it stands for an integral. */
+export function naryOperator(node: OoxmlGenericElementNode): string {
+  return naryProperty(node, 'chr') ?? DEFAULT_NARY_OPERATOR;
+}
+
 /** True when every node belongs to the projected Office Math subset. */
 export function isSupportedExpressionNode(node: OoxmlNode): boolean {
   if (node.kind === 'textValue') return true;
@@ -258,17 +289,29 @@ export function isSupportedExpressionNode(node: OoxmlNode): boolean {
     );
   }
   if (node.localName === 'nary') {
+    // `CT_NaryPr` (22.1.2.72): `m:chr`, `m:limLoc`, and the on/off `m:grow` (22.1.2.43),
+    // `m:subHide` (22.1.2.113), and `m:supHide` (22.1.2.115).
     return (
       hasOnlyMathChildren(node, { naryPr: OPTIONAL, sub: OPTIONAL, sup: OPTIONAL, e: REQUIRED }) &&
       propertyIsSupported(
         namedChild(node, 'naryPr'),
-        { chr: OPTIONAL, limLoc: OPTIONAL },
+        {
+          chr: OPTIONAL,
+          limLoc: OPTIONAL,
+          grow: OPTIONAL,
+          subHide: OPTIONAL,
+          supHide: OPTIONAL,
+        },
         (property) => {
           const character = namedChild(property, 'chr');
           const limitLocation = namedChild(property, 'limLoc');
           return (
             (!character || hasOnlyMathVal(character)) &&
-            (!limitLocation || hasOnlyMathVal(limitLocation, NARY_LIMIT_LOCATIONS))
+            (!limitLocation || hasOnlyMathVal(limitLocation, NARY_LIMIT_LOCATIONS)) &&
+            NARY_FLAGS.every((flag) => {
+              const value = namedChild(property, flag);
+              return !value || isOnOffProperty(value);
+            })
           );
         }
       ) &&

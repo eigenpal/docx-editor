@@ -26,6 +26,13 @@ export interface EquationRunFormat {
    * turns kerning off.
    */
   readonly kerningMinPt?: number;
+  /**
+   * `w:color` (17.3.2.6): a six-digit hex RGB color in upper case, or `auto`. A theme color
+   * beside it is kept in the source; the run draws the `w:val` color, as body text does.
+   */
+  readonly color?: string;
+  /** `w:highlight` (17.3.2.15): an `ST_HighlightColor` name. `none` draws no highlight. */
+  readonly highlight?: string;
 }
 
 /**
@@ -58,6 +65,126 @@ type MutableRunFormat = { -readonly [K in keyof EquationRunFormat]: EquationRunF
 const FONT_SLOTS: readonly FontSlot[] = ['ascii', 'hAnsi', 'eastAsia', 'cs'];
 
 /**
+ * The theme attributes of `w:rFonts` (`CT_Fonts`, 17.3.2.26) and the slot each one names.
+ * A theme font replaces the face of the slot's explicit attribute.
+ */
+const THEME_FONT_SLOTS: ReadonlyMap<string, FontSlot> = new Map([
+  ['asciiTheme', 'ascii'],
+  ['hAnsiTheme', 'hAnsi'],
+  ['eastAsiaTheme', 'eastAsia'],
+  ['cstheme', 'cs'],
+]);
+/** `ST_Theme` (17.18.96). */
+const THEME_FONTS: ReadonlySet<string> = new Set([
+  'majorEastAsia',
+  'majorBidi',
+  'majorAscii',
+  'majorHAnsi',
+  'minorEastAsia',
+  'minorBidi',
+  'minorAscii',
+  'minorHAnsi',
+]);
+/** `ST_Hint` (17.18.41). */
+const FONT_HINTS: ReadonlySet<string> = new Set(['default', 'eastAsia', 'cs']);
+/** `ST_HighlightColor` (17.18.40). */
+const HIGHLIGHT_COLORS: ReadonlySet<string> = new Set([
+  'black',
+  'blue',
+  'cyan',
+  'green',
+  'magenta',
+  'red',
+  'yellow',
+  'white',
+  'darkBlue',
+  'darkCyan',
+  'darkGreen',
+  'darkMagenta',
+  'darkRed',
+  'darkYellow',
+  'darkGray',
+  'lightGray',
+  'none',
+]);
+const HEX_COLOR = /^[0-9A-Fa-f]{6}$/;
+const HEX_BYTE = /^[0-9A-Fa-f]{2}$/;
+// `ST_ThemeColor` names: bounded word characters, no backtracking on file-derived text.
+const THEME_COLOR = /^[A-Za-z0-9]{1,32}$/;
+
+/**
+ * The one `w:val` of a property, or undefined when the property has children, another
+ * attribute, or no `w:val`.
+ */
+function onlyWordVal(property: OoxmlElement): string | undefined {
+  const attribute = property.attributes[0];
+  return property.children.length === 0 &&
+    property.attributes.length === 1 &&
+    attribute?.namespaceUri === WML_NAMESPACE_URI &&
+    attribute.localName === 'val'
+    ? attribute.value
+    : undefined;
+}
+
+/**
+ * Read `w:color` (`CT_Color`, 17.3.2.6): the `w:val` hex color or `auto`, and optional theme
+ * attributes. Undefined means unsupported source.
+ */
+function readColor(property: OoxmlElement): string | undefined {
+  if (property.children.length !== 0) return undefined;
+  let color: string | undefined;
+  const seen = new Set<string>();
+  for (const attribute of property.attributes) {
+    const name = attribute.localName;
+    const value = attribute.value;
+    if (attribute.namespaceUri !== WML_NAMESPACE_URI || seen.has(name)) return undefined;
+    seen.add(name);
+    if (name === 'val' && (value === 'auto' || HEX_COLOR.test(value)))
+      color = value === 'auto' ? value : value.toUpperCase();
+    else if (name === 'themeColor' && THEME_COLOR.test(value)) continue;
+    else if ((name === 'themeTint' || name === 'themeShade') && HEX_BYTE.test(value)) continue;
+    else return undefined;
+  }
+  return color;
+}
+
+/**
+ * Read `w:rFonts` (`CT_Fonts`, 17.3.2.26) into `fonts`. A slot that a theme attribute names
+ * maps to null: the face comes from the theme part, which this lane does not read. `w:hint`
+ * only chooses the slot of characters that two slots share; the caller reads it through
+ * `hint`.
+ */
+function readFonts(
+  property: OoxmlElement,
+  fonts: Map<FontSlot, string | null>,
+  notes: RunPropertyNotes
+): boolean {
+  if (property.children.length !== 0) return false;
+  const seen = new Set<string>();
+  const themed: FontSlot[] = [];
+  for (const attr of property.attributes) {
+    const name = attr.localName;
+    if (attr.namespaceUri !== WML_NAMESPACE_URI || seen.has(name)) return false;
+    seen.add(name);
+    const slot = FONT_SLOTS.find((candidate) => candidate === name);
+    const themeSlot = THEME_FONT_SLOTS.get(name);
+    if (slot !== undefined) {
+      if (attr.value.length === 0 || attr.value.trim() !== attr.value) return false;
+      fonts.set(slot, attr.value);
+    } else if (themeSlot !== undefined) {
+      if (!THEME_FONTS.has(attr.value)) return false;
+      themed.push(themeSlot);
+    } else if (name !== 'hint' || !FONT_HINTS.has(attr.value)) {
+      return false;
+    } else {
+      notes.eastAsiaHint = attr.value === 'eastAsia';
+    }
+  }
+  for (const slot of themed) fonts.set(slot, null);
+  return true;
+}
+
+/**
  * The `w:rFonts` slots that the characters of `text` draw through, with the slot policy that
  * text layout uses (`classifyFontSlot`). Common characters, such as spaces, punctuation, and
  * operators, take a neighbour's slot, so they add no slot beside strong text. Text of only
@@ -87,12 +214,22 @@ function textFontSlots(text: string): ReadonlySet<FontSlot> {
  * Arabic, and Thai, and `w:hAnsi` for other Latin, Greek, and Cyrillic text. So Latin text
  * keeps its Latin face beside a different East Asian or complex-script face. A slot that
  * names no face does not choose the run face, so `w:cs` alone gives ASCII digits no face.
+ * A slot that names a theme font (null) gives its text no known face, so the result is null.
  */
-function runFace(fonts: ReadonlyMap<FontSlot, string>, text: string): string | undefined | null {
+function runFace(
+  fonts: ReadonlyMap<FontSlot, string | null>,
+  text: string,
+  eastAsiaHint: boolean
+): string | undefined | null {
   let face: string | undefined;
-  for (const slot of textFontSlots(text)) {
+  const slots = new Set(textFontSlots(text));
+  // An East Asian hint can move any shared character of non-ASCII text to `w:eastAsia`.
+  if (eastAsiaHint && /[^\u0000-\u007f]/u.test(text)) slots.add('eastAsia');
+  for (const slot of slots) {
     const family = fonts.get(slot);
     if (family === undefined) continue;
+    // A theme face is not known here, so text drawn through it keeps the bounded fallback.
+    if (family === null) return null;
     if (face !== undefined && face !== family) return null;
     face = family;
   }
@@ -100,14 +237,28 @@ function runFace(fonts: ReadonlyMap<FontSlot, string>, text: string): string | u
 }
 
 /**
- * Whether run properties name formatting for complex-script characters only: `w:bCs`, or a
+ * Notes that the run property reader records for its caller. `named`: the properties name
+ * formatting for complex-script characters only: `w:bCs`, or a
  * `w:szCs` that differs from `w:sz` (ISO/IEC 29500-1 17.3.2.2, 17.3.2.39). The lane does not
  * draw it, so it is supported only where no complex-script character can take it: run text
  * without one, and control properties, whose control characters are math operators. (`w:iCs`
  * is part of the default math formatting, which the default reader accepts.)
  */
-interface ComplexScriptFormatting {
+interface RunPropertyNotes {
   named: boolean;
+  /**
+   * The properties name source that no format field carries: `w:noProof`, or a `w:rFonts`
+   * hint or theme font. Such a run needs a format or the default rule, so that compact
+   * replacement never writes the source away.
+   */
+  sourceOnly?: boolean;
+  /**
+   * `w:hint="eastAsia"` (`ST_Hint`, 17.18.41): characters that two slots share can take the
+   * `w:eastAsia` face. ASCII text has no such character.
+   */
+  eastAsiaHint?: boolean;
+  /** `w:iCs` is present. Alone beside default properties, it is default math formatting. */
+  italicComplexScript?: boolean;
 }
 
 /**
@@ -121,8 +272,8 @@ function readRunProperties(
   child: OoxmlElement,
   word: boolean,
   format: MutableRunFormat,
-  fonts: Map<FontSlot, string> = new Map(),
-  complexScript: ComplexScriptFormatting = { named: false }
+  fonts: Map<FontSlot, string | null> = new Map(),
+  complexScript: RunPropertyNotes = { named: false }
 ): boolean {
   if (child.attributes.length !== 0) return false;
   const namespace = word ? WML_NAMESPACE_URI : MATH;
@@ -137,19 +288,9 @@ function readRunProperties(
       return false;
     properties.add(property.localName);
     if (word && property.localName === 'rFonts') {
-      if (property.children.length !== 0) return false;
-      for (const attr of property.attributes) {
-        const slot = FONT_SLOTS.find((name) => name === attr.localName);
-        if (
-          attr.namespaceUri !== namespace ||
-          slot === undefined ||
-          fonts.has(slot) ||
-          attr.value.length === 0 ||
-          attr.value.trim() !== attr.value
-        )
-          return false;
-        fonts.set(slot, attr.value);
-      }
+      if (!readFonts(property, fonts, complexScript)) return false;
+      if (property.attributes.some((attr) => !FONT_SLOTS.some((slot) => slot === attr.localName)))
+        complexScript.sourceOnly = true;
     } else if (word && (property.localName === 'sz' || property.localName === 'szCs')) {
       const attribute = property.attributes[0];
       if (
@@ -164,9 +305,25 @@ function readRunProperties(
       if (size !== undefined && size !== points) complexScript.named = true;
       size = points;
       if (property.localName === 'sz') format.fontSizePt = points;
-    } else if (word && property.localName === 'bCs') {
+    } else if (word && (property.localName === 'bCs' || property.localName === 'iCs')) {
+      // `w:iCs` beside default properties is default math formatting (see the default
+      // reader); beside other properties it is complex-script formatting that the lane does
+      // not draw.
       if (toggle(property, namespace) === null) return false;
       complexScript.named = true;
+      if (property.localName === 'iCs') complexScript.italicComplexScript = true;
+    } else if (word && property.localName === 'noProof') {
+      // `w:noProof` (17.3.2.21) only stops proofing. It takes no part in layout.
+      if (toggle(property, namespace) === null) return false;
+      complexScript.sourceOnly = true;
+    } else if (word && property.localName === 'color') {
+      const color = readColor(property);
+      if (color === undefined) return false;
+      format.color = color;
+    } else if (word && property.localName === 'highlight') {
+      const highlight = onlyWordVal(property);
+      if (highlight === undefined || !HIGHLIGHT_COLORS.has(highlight)) return false;
+      format.highlight = highlight;
     } else if (word && property.localName === 'kern') {
       const attribute = property.attributes[0];
       if (
@@ -237,8 +394,8 @@ export function equationRunFormat(run: OoxmlElement): EquationRunFormat | null {
 function readRunFormat(run: OoxmlElement): EquationRunFormat | null {
   if (run.attributes.length !== 0) return null;
   const format: MutableRunFormat = {};
-  const fonts = new Map<FontSlot, string>();
-  const complexScript: ComplexScriptFormatting = { named: false };
+  const fonts = new Map<FontSlot, string | null>();
+  const complexScript: RunPropertyNotes = { named: false };
   const seen = new Set<string>();
   let text = '';
   for (const child of run.children) {
@@ -255,13 +412,18 @@ function readRunFormat(run: OoxmlElement): EquationRunFormat | null {
     if (!readRunProperties(child, word, format, fonts, complexScript)) return null;
   }
   if (complexScript.named && textFontSlots(text).has('cs')) return null;
-  const face = runFace(fonts, text);
+  // A run that only default properties format keeps the default reader's decision.
+  if (complexScript.italicComplexScript && equationRunPropertiesAreDefault(run)) return null;
+  const face = runFace(fonts, text, complexScript.eastAsiaHint === true);
   if (face === null) return null;
   if (face !== undefined) format.fontFamily = face;
-  // A format keeps compact replacement refused, so a language or complex-script formatting is
-  // never written away. A run whose only other properties are default leaves the decision to
-  // the default reader.
-  if (Object.keys(format).length === 0 && (complexScript.named || runNamesLanguage(run)))
+  // A format keeps compact replacement refused, so a language, complex-script formatting, or
+  // other source without a format field is never written away. A run whose only other
+  // properties are default leaves the decision to the default reader.
+  if (
+    Object.keys(format).length === 0 &&
+    (complexScript.named || complexScript.sourceOnly || runNamesLanguage(run))
+  )
     return null;
   return Object.freeze(format);
 }
@@ -346,7 +508,7 @@ export function equationControlPropertiesAreSupported(
 
 /** One control `w:rPr` within the math run allowlist, checked against its control characters. */
 function controlRunProperties(properties: OoxmlElement, characters: string): boolean {
-  const complexScript: ComplexScriptFormatting = { named: false };
+  const complexScript: RunPropertyNotes = { named: false };
   if (!readRunProperties(properties, true, {}, new Map(), complexScript)) return false;
   return !complexScript.named || !textFontSlots(characters).has('cs');
 }

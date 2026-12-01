@@ -64,3 +64,24 @@ test('normal text without a resolved paragraph face uses the surface default fac
   expect(nodes[0]?.style.fontFamily).toContain('Host Default');
   expect(nodes[1]?.style.fontFamily).toContain('Cambria Math');
 });
+
+test('paints the color and highlight of each math run (17.3.2.6, 17.3.2.15)', () => {
+  const read = readOoxmlPart(
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
+      'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body><w:p>' +
+      '<m:oMath><m:r><w:rPr><w:color w:val="C00000"/><w:highlight w:val="yellow"/></w:rPr>' +
+      '<m:t>x</m:t></m:r><m:r><m:t>y</m:t></m:r></m:oMath></w:p></w:body></w:document>',
+    { name: '/word/document.xml', contentType: 'app/xml' }
+  );
+  if (!read.ok) throw new Error(read.reason);
+  const layout = layoutSemanticDocument(read.part, 1, { measurer: createFixedMeasurer(6, 14) });
+  const container = document.createElement('div');
+  paintSemanticLayout(container, layout, { scale: 1 });
+  const nodes = Array.from(container.querySelectorAll<HTMLElement>('.docx-equation-text'));
+  expect(nodes.map((node) => node.textContent)).toEqual(['𝑥', '𝑦']);
+  expect(container.querySelector('.docx-equation-fallback')).toBeNull();
+  expect(nodes[0]?.style.color).toBe('#C00000');
+  expect(nodes[0]?.dataset.highlight).toBe('yellow');
+  expect(nodes[1]?.style.color).toBe('');
+  expect(nodes[1]?.dataset.highlight).toBeUndefined();
+});

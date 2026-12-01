@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An equation whose math runs or control properties held w:color, w:highlight, w:noProof, a w:rFonts hint, a theme font for a script the run text does not use, or whose m:naryPr held m:grow, m:subHide, or m:supHide drew as plain fallback text.",
+  "after": "Those equations draw as math. Runs draw their color and highlight, hidden n-ary limits do not appear, and m:grow is accepted. Compact equation replacement refuses equations with this formatting or these n-ary properties, so their source stays unchanged.",
+  "reason": "The change only widens the read-only projection of stored OMML and the layout and paint of that projection. Stored OMML, operation encoding, stored fields, identities, and repair rules do not change. Peers project the same shared tree to the same expression. Compact replacement refuses more equations, which a peer sees only as a local refusal.",
+  "tests": [
+    "packages/core/src/layout/__tests__/equation-producer-properties.test.ts",
+    "packages/core/src/editor/__tests__/surface-equation-source-format.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-equation-source-editors.test.ts"
+  ],
+  "changeset": "omml-producer-properties",
+  "migration": null
+}

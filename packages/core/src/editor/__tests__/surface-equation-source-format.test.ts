@@ -12,6 +12,10 @@ const FULL_RUN =
 const fraction = (properties: string | null) =>
   `<m:f><m:fPr><m:ctrlPr>${properties === null ? '' : `<w:rPr>${properties}</w:rPr>`}` +
   `</m:ctrlPr></m:fPr><m:num>${run()}</m:num><m:den>${run()}</m:den></m:f>`;
+const HINTED = '<w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math" w:hint="eastAsia"/>';
+const sum = (properties: string, lower: string) =>
+  `<m:nary><m:naryPr><m:chr m:val="∑"/>${properties}</m:naryPr><m:sub>${lower}</m:sub>` +
+  `<m:sup>${run()}</m:sup><m:e>${run()}</m:e></m:nary>`;
 const cases = [
   ['plain', run(), false],
   ['font', run('<w:rPr><w:rFonts w:ascii="Public Math" w:hAnsi="Public Math"/></w:rPr>'), true],
@@ -99,6 +103,14 @@ const cases = [
     run(`<m:rPr><m:sty m:val="p"/></m:rPr><w:rPr>${DEFAULT}</w:rPr>`),
     true,
   ],
+  ['run color', run('<w:rPr><w:color w:val="C00000"/></w:rPr>'), true],
+  ['run highlight', run('<w:rPr><w:highlight w:val="yellow"/></w:rPr>'), true],
+  ['control color', fraction(`${DEFAULT}<w:color w:val="C00000"/>`), true],
+  ['default run properties with a font hint', run(`<w:rPr>${HINTED}<w:i/></w:rPr>`), false],
+  ['a hidden lower limit', sum('<m:subHide/>', ''), true],
+  ['a hidden upper limit', sum('<m:supHide m:val="on"/>', run()), true],
+  ['a growing operator', sum('<m:grow m:val="1"/>', run()), true],
+  ['limits that are not hidden', sum('<m:subHide m:val="off"/><m:grow m:val="0"/>', run()), false],
   ['unknown', '<m:unknown/>', false],
 ] as const;
 

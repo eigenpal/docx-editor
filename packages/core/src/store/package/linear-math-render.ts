@@ -28,6 +28,10 @@ function reversible(value: EquationExpression): boolean {
         value.operator === '∑' &&
         // Compact syntax writes limits below and above, so it has no spelling for `subSup`.
         value.limitLocation !== 'subSup' &&
+        // Nor for `m:grow`, `m:subHide`, or `m:supHide`.
+        !value.grow &&
+        !value.lowerLimitHidden &&
+        !value.upperLimitHidden &&
         reversible(value.body) &&
         (!value.lowerLimit || reversible(value.lowerLimit)) &&
         (!value.upperLimit || reversible(value.upperLimit))

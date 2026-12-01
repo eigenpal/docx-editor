@@ -53,6 +53,7 @@ import { markerMarkBox, markerRevisions } from './marker-markup.ts';
 import * as pane from './markup-pane.ts';
 import { ImageWriter } from './images.ts';
 import { paintEquation } from './equations.ts';
+import { HIGHLIGHTS } from './highlight-colors.ts';
 import { groupMemberStoryOf, openMemberClip } from './group-text.ts';
 
 /**
@@ -180,24 +181,6 @@ function decorations(
   }
   return out;
 }
-const HIGHLIGHTS: Record<string, string> = {
-  yellow: 'FFFF00',
-  green: '00FF00',
-  cyan: '00FFFF',
-  magenta: 'FF00FF',
-  blue: '0000FF',
-  red: 'FF0000',
-  darkBlue: '000080',
-  darkCyan: '008080',
-  darkGreen: '008000',
-  darkMagenta: '800080',
-  darkRed: '800000',
-  darkYellow: '808000',
-  darkGray: '808080',
-  lightGray: 'C0C0C0',
-  black: '000000',
-  white: 'FFFFFF',
-};
 
 export async function paint(
   doc: PDFDocument,
