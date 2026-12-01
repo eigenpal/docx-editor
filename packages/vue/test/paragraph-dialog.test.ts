@@ -580,4 +580,59 @@ describe('the Vue Paragraph dialog Direction field', () => {
       app.unmount();
     }
   });
+
+  test('a cleared mixed indent goes back to mixed, so OK writes nothing', async () => {
+    const { container, app, open, editor } = mountDialog(
+      p('one', '<w:ind w:left="720"/>') + p('two', '<w:ind w:left="1440"/>')
+    );
+    try {
+      await flush();
+      editor().surface!.selectAll();
+      await flush();
+      open.value = true;
+      await flush();
+      const before = () => field(container, 'Before text') as HTMLInputElement;
+      expect(before().value).toBe('');
+      type(before(), '2');
+      await flush();
+      type(before(), '');
+      await flush();
+      // The placeholder says the selection disagrees again.
+      expect(before().placeholder).toBe('Mixed');
+      okButton(container).click();
+      await flush();
+      expect(editor().snapshot().canUndo).toBe(false);
+      expect(editor().surface!.formatting().indent?.mixed.left).toBe(true);
+    } finally {
+      app.unmount();
+    }
+  });
+
+  test('Before text and After text take a negative indent', async () => {
+    const { container, app, open, editor } = mountDialog(p('one'));
+    try {
+      await flush();
+      open.value = true;
+      await flush();
+      const before = field(container, 'Before text') as HTMLInputElement;
+      const after = field(container, 'After text') as HTMLInputElement;
+      expect(before.hasAttribute('min')).toBe(false);
+      expect(after.hasAttribute('min')).toBe(false);
+      type(before, '-0.5');
+      type(after, '-0.25');
+      await flush();
+      okButton(container).click();
+      await flush();
+      expect(editor().surface!.formatting().indent?.left).toBe(-720);
+      expect(editor().surface!.formatting().indent?.right).toBe(-360);
+    } finally {
+      app.unmount();
+    }
+  });
 });
+
+/** Type text into a number field, the way an `input` event reports it. */
+function type(node: HTMLInputElement, text: string): void {
+  node.value = text;
+  node.dispatchEvent(new Event('input', { bubbles: true }));
+}

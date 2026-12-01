@@ -30,8 +30,19 @@ export interface MeasurementInputProps extends Omit<
   readonly twips: number | null;
   /** The unit of the field. Defaults to the unit of the enclosing Root (`useMeasurementUnit`). */
   readonly unit?: MeasurementUnit;
-  /** Each typed text that is a length, in twips. Empty or partial text reports nothing. */
-  readonly onLength: (twips: number) => void;
+  /**
+   * Each typed text that is a length, in twips. Partial text reports nothing.
+   *
+   * The field is controlled: set `twips` to the reported length in the same update. If
+   * `twips` stays the same, the field shows that length again and the typed text is lost.
+   */
+  readonly onLengthChange: (twips: number) => void;
+  /**
+   * The field holds no number: the user cleared it, or the browser reports partial text such
+   * as `-` as empty. No length is reported, so `twips` keeps its value unless you change it
+   * here, for example to `null` to show an empty field again.
+   */
+  readonly onClear?: () => void;
 }
 
 /** Typed text, the length in twips that it gave the field, and the length before the edit. */
@@ -43,9 +54,11 @@ interface Draft {
 
 /**
  * A number input that shows a twips length in the measurement unit and reports typed lengths
- * in twips. Use it in custom dialog layouts. A field that is cleared, or holds a partial
- * number, keeps the typed text and reports nothing, so the length stays. A value that the
- * rounded display does not change (708 twips shows 1.25 cm) reports the original twips.
+ * in twips. Use it in custom dialog layouts. A field that is cleared, or holds partial text
+ * such as `-`, keeps the typed text and reports no length, so the length stays. A cleared
+ * field calls `onClear`. A value that the rounded display does not change (708 twips
+ * shows 1.25 cm) reports the original twips. Update `twips` with each reported length, or
+ * the field shows the old length again.
  *
  * @example
  * ```tsx
@@ -55,7 +68,7 @@ interface Draft {
  *   min={0}
  *   step={0.1}
  *   aria-label="Top margin"
- *   onLength={(twips) => setValue('marginTop', Math.max(0, twips))}
+ *   onLengthChange={(twips) => setValue('marginTop', Math.max(0, twips))}
  * />
  * ```
  *
@@ -64,7 +77,8 @@ interface Draft {
 export function MeasurementInput({
   twips,
   unit,
-  onLength,
+  onLengthChange,
+  onClear,
   onBlur,
   ...rest
 }: MeasurementInputProps): ReactElement {
@@ -97,7 +111,8 @@ export function MeasurementInput({
             ? seed
             : typed;
         setDraft({ text, twips: length ?? twips, seed });
-        if (length !== null) onLength(length);
+        if (length !== null) onLengthChange(length);
+        else if (text.trim() === '') onClear?.();
       }}
       onBlur={(event) => {
         setDraft(null);

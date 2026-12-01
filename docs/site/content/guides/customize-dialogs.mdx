@@ -130,7 +130,9 @@ If an entry is `false`, the editor does not open it. For `bookmark`, the command
 
 Put the input in a named `Field`, and call the draft hook in a component under the dialog provider. This example edits the top margin in the measurement unit of the editor. Draft values stay in twips.
 
-Use `MeasurementInput` for a length field. It shows the twips value in the unit of the editor and reports typed lengths in twips. While you type, it keeps a cleared field or a partial number such as `1.` and reports nothing, so the margin keeps its last length. A plain controlled `type="number"` input writes the old value back when you clear it.
+Use `MeasurementInput` for a length field. It shows the twips value in the unit of the editor and reports typed lengths in twips. While you type, it keeps a cleared field or partial text such as `-` and reports no length, so the margin keeps its last length. A cleared field also calls `onClear` (`@clear` in Vue). A plain controlled `type="number"` input writes the old value back when you clear it.
+
+The field is controlled. Set `twips` to each reported length in the same update, as the example does through `setValue`. If `twips` keeps its old value, the field shows that value again.
 
 <FrameworkTabs variant="block">
 <Framework value="react">
@@ -156,7 +158,7 @@ function TopMargin() {
         min={0}
         step={0.1}
         disabled={!isEnabled}
-        onLength={(twips) => setValue('marginTop', Math.max(0, twips))}
+        onLengthChange={(twips) => setValue('marginTop', Math.max(0, twips))}
       />
     </label>
   );
@@ -199,7 +201,7 @@ const { t } = useTranslation();
       min="0"
       step="0.1"
       :disabled="!isEnabled"
-      @length="(twips: number) => setValue('marginTop', Math.max(0, twips))"
+      @length-change="(twips: number) => setValue('marginTop', Math.max(0, twips))"
     />
   </label>
 </template>

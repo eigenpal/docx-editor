@@ -5,7 +5,7 @@
 import './dom-setup.ts';
 
 import { afterEach, describe, expect, test } from 'bun:test';
-import { createApp, defineComponent, h, nextTick, reactive, ref } from 'vue';
+import { createApp, defineComponent, h, nextTick, reactive, ref, type Component } from 'vue';
 import { zipSync, strToU8 } from 'fflate';
 import type { Editor } from '@docx-editor.dev/core/contracts/editor';
 import type { DocxEditorInstance, MeasurementUnit } from '@docx-editor.dev/core/editor';
@@ -16,7 +16,7 @@ import { DocxEditorParagraphDialog } from '../src/editor/DocxEditorParagraphDial
 import { DocxEditorPageSetupDialog } from '../src/editor/DocxEditorPageSetup';
 import { DocxEditorHorizontalRuler } from '../src/editor/DocxEditorRulers';
 import { useMeasurementUnit } from '../src/editor/measurement-unit-context';
-import { MeasurementInput } from '../src/editor/MeasurementInput';
+import { MeasurementInput, type MeasurementInputProps } from '../src/editor/MeasurementInput';
 import { LocaleProvider } from '../src/i18n';
 import { de, type PartialLocaleStrings } from '@docx-editor.dev/i18n';
 
@@ -279,6 +279,22 @@ describe('the Vue measurement unit', () => {
     expect(field('Position').value).toBe('0');
   });
 
+  test('Enter and Set in a cleared tab stop position add no stop', async () => {
+    const view = mount({ measurementUnit: 'cm' });
+    await flush();
+    view.open.value = true;
+    await flush();
+    await setValue('Position', '3', 'input');
+    await setValue('Position', '', 'input');
+    field('Position').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await flush();
+    expect(field('Clear the tab stop at 3 centimeters')).toBeNull();
+    [...document.querySelectorAll('button')].find((b) => b.textContent === 'Set')!.click();
+    await flush();
+    expect(field('Clear the tab stop at 3 centimeters')).toBeNull();
+    expect(field('Position').value).toBe('');
+  });
+
   test('a clamped length shows the clamped value, and OK writes it', async () => {
     const view = mount({ measurementUnit: 'cm' });
     await openAndChooseFirstLine(view);
@@ -291,21 +307,23 @@ describe('the Vue measurement unit', () => {
 });
 
 describe('the Vue MeasurementInput', () => {
-  function harness(initial: number, unit?: MeasurementUnit) {
+  /** Mount one field. The props are typed apart from `h()`, whose overloads cannot infer them. */
+  function mountInput(props: () => MeasurementInputProps & Record<string, unknown>): void {
     const container = document.createElement('div');
     document.body.appendChild(container);
+    createApp({ render: () => h(MeasurementInput as Component, props()) }).mount(container);
+  }
+
+  function harness(initial: number, unit?: MeasurementUnit) {
     const twips = ref(initial);
-    createApp({
-      render: () =>
-        h(MeasurementInput, {
-          'aria-label': 'Length',
-          twips: twips.value,
-          ...(unit ? { unit } : {}),
-          onLength: (next: number) => {
-            twips.value = next;
-          },
-        }),
-    }).mount(container);
+    mountInput(() => ({
+      'aria-label': 'Length',
+      twips: twips.value,
+      ...(unit ? { unit } : {}),
+      onLengthChange: (next: number) => {
+        twips.value = next;
+      },
+    }));
     return twips;
   }
 
@@ -322,6 +340,36 @@ describe('the Vue MeasurementInput', () => {
   test('without a unit, it uses the inch default outside a Root', async () => {
     harness(720);
     await nextTick();
+    expect(field('Length').value).toBe('0.5');
+  });
+
+  test('a cleared field emits clear and reports no length', async () => {
+    const lengths: number[] = [];
+    let clears = 0;
+    mountInput(() => ({
+      'aria-label': 'Length',
+      twips: 720,
+      unit: 'inch',
+      onLengthChange: (next: number) => lengths.push(next),
+      onClear: () => (clears += 1),
+    }));
+    await nextTick();
+    await setValue('Length', '1.', 'input');
+    expect(clears).toBe(0);
+    await setValue('Length', '', 'input');
+    expect(clears).toBe(1);
+    expect(lengths).toEqual([1440]);
+  });
+
+  test('a host that keeps twips shows the old length again', async () => {
+    mountInput(() => ({
+      'aria-label': 'Length',
+      twips: 720,
+      unit: 'inch',
+      onLengthChange: () => {},
+    }));
+    await nextTick();
+    await setValue('Length', '2', 'input');
     expect(field('Length').value).toBe('0.5');
   });
 });

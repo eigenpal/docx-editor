@@ -97,7 +97,8 @@ function ParagraphDialogRoot({
   const [pageBreakBefore, setPageBreakBefore] = useState(false);
   const [tabStops, setTabStops] = useState<readonly ParagraphTabStop[]>([]);
   const [clearedAllTabStops, setClearedAll] = useState(false);
-  const [newTabPosition, setNewTabPosition] = useState(0);
+  // `null` while the user has cleared the field: Set and Enter then add no stop.
+  const [newTabPosition, setNewTabPosition] = useState<number | null>(0);
   const [newTabAlignment, setNewTabAlignment] = useState<TabAlignment>('left');
   const [newTabLeader, setNewTabLeader] = useState<TabLeaderName>('none');
   const [mixed, setMixed] = useState<ParagraphDialogMixed>(NO_MIXED_FIELDS);
@@ -263,6 +264,7 @@ function ParagraphDialogRoot({
    * anything used to add a real `0 in` row that OK then wrote to the document.
    */
   const setTabStop = useCallback((): boolean => {
+    if (newTabPosition === null) return false;
     const positionTwips = Math.round(newTabPosition);
     if (positionTwips <= 0) return false;
     setMixed((previous) => ({ ...previous, tabStops: false }));
@@ -292,31 +294,42 @@ function ParagraphDialogRoot({
   // Same state when already resolved: a keystroke that keeps the length re-renders nothing.
   const resolve = (key: keyof ParagraphDialogMixed): void =>
     setMixed((previous) => (previous[key] ? { ...previous, [key]: false } : previous));
+  /**
+   * A cleared length field over a setting the selection disagreed about on open goes back
+   * to that disagreement, so OK writes nothing for it rather than the last typed length.
+   */
+  const restoreMixed = (key: 'indentLeft' | 'indentRight'): void => {
+    const seed = seedRef.current;
+    if (!seedMixedRef.current[key] || seed === null) return;
+    (key === 'indentLeft' ? setIndentLeft : setIndentRight)(seed[key]);
+    setMixed((previous) => ({ ...previous, [key]: true }));
+  };
 
   const lengthRow = (
     labelKey: 'beforeText' | 'afterText',
     value: number,
     set: (twips: number) => void,
-    mixedKey: keyof ParagraphDialogMixed
+    mixedKey: 'indentLeft' | 'indentRight'
   ) => (
     <div data-docx-part="field" data-docx-field={mixedKey} className="docx-dialog__row">
       <label className="docx-dialog__label" htmlFor={`${fieldId}-${labelKey}`}>
         {t(`dialogs.paragraph.${labelKey}`)}
       </label>
+      {/* No `min`: a negative indent is valid and moves the text past the margin. */}
       <MeasurementInput
         id={`${fieldId}-${labelKey}`}
         className="docx-dialog__input"
-        min={0}
         step={0.1}
         unit={unit}
         // Empty, not a fabricated number, when the selection disagrees.
         twips={mixed[mixedKey] ? null : value}
         placeholder={mixed[mixedKey] ? blankLabel(mixedKey) : undefined}
-        onLength={(twips) => {
+        onLengthChange={(twips) => {
           // Not clamped: a negative indent is valid and moves the text past the margin.
           resolve(mixedKey);
           set(twips);
         }}
+        onClear={() => restoreMixed(mixedKey)}
         aria-label={t(`dialogs.paragraph.${labelKey}`)}
       />
       <span className="docx-dialog__unit">{unitLabel}</span>
@@ -596,7 +609,7 @@ function ParagraphDialogRoot({
                         unit={unit}
                         twips={mixed.special ? null : specialBy}
                         placeholder={mixed.special ? blankLabel('special') : undefined}
-                        onLength={(twips) => {
+                        onLengthChange={(twips) => {
                           resolve('special');
                           setSpecialBy(Math.max(0, twips));
                         }}
@@ -624,6 +637,7 @@ function ParagraphDialogRoot({
                       tabStops.map((stop) => (
                         <div key={stop.positionTwips} className="docx-dialog__row">
                           <span className="docx-dialog__label docx-dialog__tab-position">
+                            {/* Unsuffixed keys are the inch forms; `Cm` keys are centimeters. */}
                             {t(
                               unit === 'cm'
                                 ? 'dialogs.paragraph.tabPositionLabelCm'
@@ -638,6 +652,7 @@ function ParagraphDialogRoot({
                             type="button"
                             className="docx-dialog__button"
                             onClick={() => setTabStops(tabStops.filter((entry) => entry !== stop))}
+                            // Unsuffixed keys are the inch forms; `Cm` keys are centimeters.
                             aria-label={t(
                               unit === 'cm'
                                 ? 'dialogs.paragraph.tabRemoveAtCm'
@@ -661,7 +676,8 @@ function ParagraphDialogRoot({
                         step={0.1}
                         unit={unit}
                         twips={newTabPosition}
-                        onLength={(twips) => setNewTabPosition(Math.max(0, twips))}
+                        onLengthChange={(twips) => setNewTabPosition(Math.max(0, twips))}
+                        onClear={() => setNewTabPosition(null)}
                         aria-label={t('dialogs.paragraph.tabPosition')}
                         data-docx-tab-entry=""
                       />

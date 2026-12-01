@@ -203,7 +203,7 @@ function PageSetupDialogRoot({
         step={0.1}
         unit={unit}
         twips={value}
-        onLength={(twips) => set(Math.max(0, twips))}
+        onLengthChange={(twips) => set(Math.max(0, twips))}
         aria-label={t(`dialogs.pageSetup.${labelKey}`)}
       />
       <span className="docx-dialog__unit">{unitLabel}</span>

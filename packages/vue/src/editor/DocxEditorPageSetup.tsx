@@ -277,7 +277,7 @@ const PageSetupDialogImpl = defineComponent({
                   step={0.1}
                   unit={unit.value}
                   twips={fields[name].value}
-                  onLength={(twips: number) => {
+                  onLengthChange={(twips: number) => {
                     fields[name].value = Math.max(0, twips);
                   }}
                 />

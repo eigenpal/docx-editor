@@ -34,11 +34,14 @@ interface Draft {
 const MeasurementInputImpl = defineComponent({
   name: 'DocxMeasurementInput',
   props: {
-    twips: { type: Number as PropType<number | null>, default: null },
+    twips: { type: Number as PropType<number | null>, required: true },
     unit: { type: String as PropType<MeasurementUnit | undefined>, default: undefined },
-    onLength: { type: Function as PropType<(twips: number) => void>, required: true },
   },
-  setup(props) {
+  emits: {
+    lengthChange: (_twips: number) => true,
+    clear: () => true,
+  },
+  setup(props, { emit }) {
     const rootUnit = useMeasurementUnit().unit;
     const unit = computed(() => props.unit ?? rootUnit.value);
     const draft = ref<Draft | null>(null);
@@ -47,40 +50,51 @@ const MeasurementInputImpl = defineComponent({
       draft.value = null;
     });
     // A length that the typed text does not give replaces the text.
-    const current = computed(() =>
-      draft.value !== null && draft.value.twips === props.twips ? draft.value : null
+    watch(
+      () => props.twips,
+      (twips) => {
+        if (draft.value !== null && draft.value.twips !== twips) draft.value = null;
+      }
     );
-    watch(current, (next) => {
-      if (next === null) draft.value = null;
-    });
-    return () => (
-      <input
-        type="number"
-        value={
-          current.value?.text ??
-          (props.twips === null ? '' : twipsToMeasurement(props.twips, unit.value))
-        }
-        onInput={(event) => {
-          const text = (event.target as HTMLInputElement).value;
-          const typed = parseMeasurement(text, unit.value);
-          // The field shows a rounded length: 708 twips reads 1.25 cm, which is 709. Text that
-          // reads as the length shown before the edit keeps its twips, so arrow-key steps up
-          // and back down never move it.
-          const seed = current.value === null ? props.twips : current.value.seed;
-          const length =
-            typed !== null &&
-            seed !== null &&
-            typed === measurementToTwips(twipsToMeasurement(seed, unit.value), unit.value)
-              ? seed
-              : typed;
-          draft.value = { text, twips: length ?? props.twips, seed };
-          if (length !== null) props.onLength(length);
-        }}
-        onBlur={() => {
-          draft.value = null;
-        }}
-      />
-    );
+    /** The draft while it still gives the shown length. */
+    const currentDraft = (): Draft | null =>
+      draft.value !== null && draft.value.twips === props.twips ? draft.value : null;
+    return () => {
+      // Read `draft` itself, not a computed over it: a host that keeps the same `twips` after
+      // a reported length changes no computed value, and the field must render the old
+      // length again rather than keep the typed text.
+      const current = currentDraft();
+      return (
+        <input
+          type="number"
+          value={
+            current?.text ??
+            (props.twips === null ? '' : twipsToMeasurement(props.twips, unit.value))
+          }
+          onInput={(event) => {
+            const text = (event.target as HTMLInputElement).value;
+            const typed = parseMeasurement(text, unit.value);
+            // The field shows a rounded length: 708 twips reads 1.25 cm, which is 709. Text
+            // that reads as the length shown before the edit keeps its twips, so arrow-key
+            // steps up and back down never move it.
+            const editing = currentDraft();
+            const seed = editing === null ? props.twips : editing.seed;
+            const length =
+              typed !== null &&
+              seed !== null &&
+              typed === measurementToTwips(twipsToMeasurement(seed, unit.value), unit.value)
+                ? seed
+                : typed;
+            draft.value = { text, twips: length ?? props.twips, seed };
+            if (length !== null) emit('lengthChange', length);
+            else if (text.trim() === '') emit('clear');
+          }}
+          onBlur={() => {
+            draft.value = null;
+          }}
+        />
+      );
+    };
   },
 });
 
@@ -99,17 +113,28 @@ export interface MeasurementInputProps extends Omit<
   /** The unit of the field. Defaults to the unit of the enclosing Root (`useMeasurementUnit`). */
   readonly unit?: MeasurementUnit;
   /**
-   * Each typed text that is a length, in twips (`@length` in a template). Empty or partial
+   * Each typed text that is a length, in twips (`@length-change` in a template). Partial
    * text reports nothing.
+   *
+   * The field is controlled: set `twips` to the reported length in the same update. If
+   * `twips` stays the same, the field shows that length again and the typed text is lost.
    */
-  readonly onLength: (twips: number) => void;
+  readonly onLengthChange?: (twips: number) => void;
+  /**
+   * The field holds no number (`@clear` in a template): the user cleared it, or the browser
+   * reports partial text such as `-` as empty. No length is reported, so `twips` keeps its
+   * value unless you change it here, for example to `null` to show an empty field again.
+   */
+  readonly onClear?: () => void;
 }
 
 /**
  * A number input that shows a twips length in the measurement unit and reports typed lengths
- * in twips. Use it in custom dialog layouts. A field that is cleared, or holds a partial
- * number, keeps the typed text and reports nothing, so the length stays. A value that the
- * rounded display does not change (708 twips shows 1.25 cm) reports the original twips.
+ * in twips. Use it in custom dialog layouts. A field that is cleared, or holds partial text
+ * such as `-`, keeps the typed text and reports no length, so the length stays. A cleared
+ * field emits `clear`. A value that the rounded display does not change (708 twips
+ * shows 1.25 cm) reports the original twips. Update `twips` with each reported length, or
+ * the field shows the old length again.
  *
  * @example
  * ```vue
@@ -118,7 +143,7 @@ export interface MeasurementInputProps extends Omit<
  *   min="0"
  *   step="0.1"
  *   aria-label="Top margin"
- *   @length="(twips) => setValue('marginTop', Math.max(0, twips))"
+ *   @length-change="(twips) => setValue('marginTop', Math.max(0, twips))"
  * />
  * ```
  *

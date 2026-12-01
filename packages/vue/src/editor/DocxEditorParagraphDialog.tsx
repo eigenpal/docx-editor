@@ -107,7 +107,8 @@ const ParagraphDialogImpl = defineComponent({
     const pageBreakBefore = ref(false);
     const tabStops = ref<readonly ParagraphTabStop[]>([]);
     const clearedAllTabStops = ref(false);
-    const newTabPosition = ref(0);
+    // `null` while the user has cleared the field: Set and Enter then add no stop.
+    const newTabPosition = ref<number | null>(0);
     const newTabAlignment = ref<TabAlignment>('left');
     const newTabLeader = ref<TabLeaderName>('none');
     const seeded = ref(false);
@@ -185,6 +186,7 @@ const ParagraphDialogImpl = defineComponent({
      * typing anything used to add a real `0 in` row that OK then wrote to the document.
      */
     const setTabStop = (): boolean => {
+      if (newTabPosition.value === null) return false;
       const positionTwips = Math.round(newTabPosition.value);
       if (positionTwips <= 0) return false;
       mixed.value = { ...mixed.value, tabStops: false };
@@ -327,12 +329,24 @@ const ParagraphDialogImpl = defineComponent({
       const resolve = (key: keyof ParagraphDialogMixed): void => {
         if (mixed.value[key]) mixed.value = { ...mixed.value, [key]: false };
       };
+      /**
+       * A cleared length field over a setting the selection disagreed about on open goes
+       * back to that disagreement, so OK writes nothing for it rather than the last typed
+       * length.
+       */
+      const restoreMixed = (key: 'indentLeft' | 'indentRight'): void => {
+        const seed = seedRef.value;
+        if (!seedMixed.value[key] || seed === null) return;
+        if (key === 'indentLeft') indentLeft.value = seed.indentLeft;
+        else indentRight.value = seed.indentRight;
+        mixed.value = { ...mixed.value, [key]: true };
+      };
 
       const lengthRow = (
         labelKey: 'beforeText' | 'afterText' | 'by' | 'tabPosition',
-        value: number,
+        value: number | null,
         set: (twips: number) => void,
-        mixedKey?: keyof ParagraphDialogMixed
+        mixedKey?: 'indentLeft' | 'indentRight' | 'special'
       ) => (
         <div
           data-docx-part="field"
@@ -342,19 +356,26 @@ const ParagraphDialogImpl = defineComponent({
           <label class="docx-dialog__label" for={`${fieldId}-${labelKey}`}>
             {t(`dialogs.paragraph.${labelKey}`)}
           </label>
+          {/* No `min` on the indents: a negative indent is valid and moves the text past the
+              margin. */}
           <MeasurementInput
             id={`${fieldId}-${labelKey}`}
             class="docx-dialog__input"
-            min="0"
+            {...(labelKey === 'by' || labelKey === 'tabPosition' ? { min: '0' } : {})}
             step="0.1"
             {...(labelKey === 'tabPosition' ? { 'data-docx-tab-entry': '' } : {})}
             unit={unit.value}
             // Empty, not a fabricated number, when the selection disagrees.
             twips={mixedKey && mixed.value[mixedKey] ? null : value}
             placeholder={mixedKey && mixed.value[mixedKey] ? blankLabel(mixedKey) : undefined}
-            onLength={(twips: number) => {
+            onLengthChange={(twips: number) => {
               if (mixedKey) resolve(mixedKey);
               set(twips);
+            }}
+            onClear={() => {
+              // The By field shows only once a kind is chosen, which resolves `special`.
+              if (mixedKey === 'indentLeft' || mixedKey === 'indentRight') restoreMixed(mixedKey);
+              else if (labelKey === 'tabPosition') newTabPosition.value = null;
             }}
             aria-label={t(`dialogs.paragraph.${labelKey}`)}
           />
@@ -540,6 +561,7 @@ const ParagraphDialogImpl = defineComponent({
                     tabStops.value.map((stop) => (
                       <div key={stop.positionTwips} class="docx-dialog__row">
                         <span class="docx-dialog__label docx-dialog__tab-position">
+                          {/* Unsuffixed keys are the inch forms; `Cm` keys are centimeters. */}
                           {t(
                             unit.value === 'cm'
                               ? 'dialogs.paragraph.tabPositionLabelCm'
@@ -562,6 +584,7 @@ const ParagraphDialogImpl = defineComponent({
                           onClick={() => {
                             tabStops.value = tabStops.value.filter((entry) => entry !== stop);
                           }}
+                          // Unsuffixed keys are the inch forms; `Cm` keys are centimeters.
                           aria-label={t(
                             unit.value === 'cm'
                               ? 'dialogs.paragraph.tabRemoveAtCm'

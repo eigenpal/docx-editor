@@ -312,6 +312,25 @@ describe('the measurement unit', () => {
     expect(field('Position').value).toBe('0');
   });
 
+  test('Enter and Set in a cleared tab stop position add no stop', async () => {
+    const { open } = mount({ measurementUnit: 'cm' });
+    await open();
+    await change('Position', '3');
+    await change('Position', '');
+    await act(async () => {
+      fireEvent.keyDown(field('Position'), { key: 'Enter' });
+    });
+    expect(field('Clear the tab stop at 3 centimeters')).toBeNull();
+    const set = [...document.querySelectorAll('button')].find(
+      (node) => node.textContent === 'Set'
+    )!;
+    await act(async () => {
+      set.click();
+    });
+    expect(field('Clear the tab stop at 3 centimeters')).toBeNull();
+    expect(field('Position').value).toBe('');
+  });
+
   test('a clamped length shows the clamped value, and OK writes it', async () => {
     const { open, editor } = mount({ measurementUnit: 'cm' });
     await open();
@@ -328,7 +347,12 @@ describe('MeasurementInput', () => {
     const [twips, setTwips] = useState(props.initial);
     return (
       <>
-        <MeasurementInput aria-label="Length" twips={twips} unit={props.unit} onLength={setTwips} />
+        <MeasurementInput
+          aria-label="Length"
+          twips={twips}
+          unit={props.unit}
+          onLengthChange={setTwips}
+        />
         <span data-testid="twips">{twips}</span>
       </>
     );
@@ -346,6 +370,33 @@ describe('MeasurementInput', () => {
 
   test('without a unit, it uses the inch default outside a Root', async () => {
     render(<Harness initial={720} />);
+    expect(field('Length').value).toBe('0.5');
+  });
+
+  test('a cleared field calls onClear and reports no length', async () => {
+    const lengths: number[] = [];
+    let clears = 0;
+    render(
+      <MeasurementInput
+        aria-label="Length"
+        twips={720}
+        unit="inch"
+        onLengthChange={(twips) => lengths.push(twips)}
+        onClear={() => (clears += 1)}
+      />
+    );
+    await change('Length', '1.');
+    expect(clears).toBe(0);
+    await change('Length', '');
+    expect(clears).toBe(1);
+    expect(lengths).toEqual([1440]);
+  });
+
+  test('a host that keeps twips shows the old length again', async () => {
+    render(
+      <MeasurementInput aria-label="Length" twips={720} unit="inch" onLengthChange={() => {}} />
+    );
+    await change('Length', '2');
     expect(field('Length').value).toBe('0.5');
   });
 });

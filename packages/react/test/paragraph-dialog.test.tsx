@@ -795,4 +795,49 @@ describe('the Paragraph dialog Direction field', () => {
     expect(editor().snapshot().formatting?.direction).toBe('rtl');
     expect(editor().snapshot().formatting?.disagrees?.direction).toBe(false);
   });
+
+  test('a cleared mixed indent goes back to mixed, so OK writes nothing', async () => {
+    const { view, editor, openDialog } = mountDialog(
+      p('one', '<w:ind w:left="720"/>') + p('two', '<w:ind w:left="1440"/>')
+    );
+    await act(async () => {
+      editor().surface!.selectAll();
+    });
+    await openDialog();
+    const before = () => field(view, 'Before text') as HTMLInputElement;
+    expect(before().value).toBe('');
+    await act(async () => {
+      fireEvent.change(before(), { target: { value: '2' } });
+    });
+    await act(async () => {
+      fireEvent.change(before(), { target: { value: '' } });
+    });
+    // The placeholder says the selection disagrees again.
+    expect(before().placeholder).toBe('Mixed');
+    await act(async () => {
+      okButton(view).click();
+    });
+    expect(editor().snapshot().canUndo).toBe(false);
+    expect(editor().surface!.formatting().indent?.mixed.left).toBe(true);
+  });
+
+  test('Before text and After text take a negative indent', async () => {
+    const { view, editor, openDialog } = mountDialog(p('one'));
+    await openDialog();
+    const before = field(view, 'Before text') as HTMLInputElement;
+    const after = field(view, 'After text') as HTMLInputElement;
+    expect(before.hasAttribute('min')).toBe(false);
+    expect(after.hasAttribute('min')).toBe(false);
+    await act(async () => {
+      fireEvent.change(before, { target: { value: '-0.5' } });
+    });
+    await act(async () => {
+      fireEvent.change(after, { target: { value: '-0.25' } });
+    });
+    await act(async () => {
+      okButton(view).click();
+    });
+    expect(editor().surface!.formatting().indent?.left).toBe(-720);
+    expect(editor().surface!.formatting().indent?.right).toBe(-360);
+  });
 });
