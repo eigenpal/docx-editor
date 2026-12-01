@@ -2161,6 +2161,9 @@ export const DEFAULT_REVIEW_PANE: ResolvedReviewPane;
 export const DEFAULT_REVISION_MARKUP: ResolvedRevisionMarkup;
 
 // @public
+export const DEFAULT_SPECIAL_INDENT_TWIPS = 720;
+
+// @public
 export const DEFAULT_TABLE_CHROME_DRAFT: TableChromeDraft;
 
 // @public
@@ -5338,6 +5341,9 @@ export function sniffImageMime(bytes: Uint8Array): RenderableImageMime | Preserv
 
 // @public
 export function sourceCropFromCropPercent(crop: ImageCropPercent): SourceCrop;
+
+// @public
+export function specialByAfterKindChange(kind: SpecialIndent, magnitudeTwips: number): number;
 
 // @public
 export type SpecialIndent = 'none' | 'firstLine' | 'hanging';

@@ -27,6 +27,7 @@ import { useTranslation } from '../i18n';
 import { useParagraphFormat, type ParagraphTabStop } from './useParagraphFormat';
 import {
   alignmentAfterDirectionChange,
+  specialByAfterKindChange,
   changedFields,
   formatInches,
   inchesToTwips,
@@ -249,6 +250,11 @@ const ParagraphDialogImpl = defineComponent({
         alignment.value = alignmentAfterDirectionChange(alignment.value);
       direction.value = next;
     };
+    // The preset field and a custom layout's `setValue('special', …)` share one rule for the length.
+    const changeSpecial = (kind: SpecialIndent): void => {
+      special.value = kind;
+      specialBy.value = specialByAfterKindChange(kind, specialBy.value);
+    };
     const fields = {
       alignment,
       direction,
@@ -280,6 +286,7 @@ const ParagraphDialogImpl = defineComponent({
       isEnabled: paragraph.isEnabled,
       setValue: (name, value) => {
         if (name === 'direction') changeDirection(value as 'ltr' | 'rtl');
+        else if (name === 'special') changeSpecial(value as SpecialIndent);
         else (fields[name] as { value: unknown }).value = value;
         if (name === 'lineRule')
           lineValue.value =
@@ -492,7 +499,7 @@ const ParagraphDialogImpl = defineComponent({
                     value={mixed.value.special ? '' : special.value}
                     onChange={(event) => {
                       resolve('special');
-                      special.value = (event.target as HTMLSelectElement).value as SpecialIndent;
+                      changeSpecial((event.target as HTMLSelectElement).value as SpecialIndent);
                     }}
                     aria-label={t('dialogs.paragraph.special')}
                   >

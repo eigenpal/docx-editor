@@ -210,7 +210,7 @@ Import `TopMargin` in `PageSetup.vue` and declare `const Field = Dialog.Field`. 
 | `useRevisionMarkupDialog()`   | Track changes options. Also provides `reset()`.         |
 | `useCompareDocumentsDialog()` | Compare documents                                       |
 
-Each hook returns `values`, `setValue(name, value)`, `errors`, `isEnabled`, `apply()`, and `cancel()`. Vue exposes state as refs. For types, see [React hooks](/docs/2.x/react/hooks#dialog-draft-contexts) or [Vue composables](/docs/2.x/vue/composables#dialog-draft-contexts).
+Each hook returns `values`, `setValue(name, value)`, `errors`, `isEnabled`, `apply()`, and `cancel()`. Vue exposes state as refs. In the Paragraph draft, `setValue('special', 'firstLine')` or `setValue('special', 'hanging')` sets `specialBy` to 720 twips (0.5 in) when it is 0, as the packaged dialog does. For types, see [React hooks](/docs/2.x/react/hooks#dialog-draft-contexts) or [Vue composables](/docs/2.x/vue/composables#dialog-draft-contexts).
 
 Keep the default `Apply` and `Error` parts. Invalid values keep the dialog open and show an error.
 

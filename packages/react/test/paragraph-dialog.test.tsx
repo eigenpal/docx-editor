@@ -386,6 +386,79 @@ describe('the Paragraph dialog', () => {
     expect(editor().surface!.formatting().indent?.mixed.firstLine).toBe(false);
   });
 
+  test('choosing First line or Hanging starts at 0.5 in, and switching keeps the length', async () => {
+    // A kind with a zero length is no indent, so OK wrote `w:firstLine="0"` and changed nothing.
+    const { view, editor, openDialog } = mountDialog(p('one'));
+    await openDialog();
+    const special = field(view, 'Special') as HTMLSelectElement;
+    await act(async () => {
+      fireEvent.change(special, { target: { value: 'firstLine' } });
+    });
+    const by = () => field(view, 'By') as HTMLInputElement;
+    expect(by().value).toBe('0.5');
+    await act(async () => {
+      fireEvent.change(by(), { target: { value: '0.3' } });
+    });
+    await act(async () => {
+      fireEvent.change(special, { target: { value: 'hanging' } });
+    });
+    expect(by().value).toBe('0.3');
+    await act(async () => {
+      okButton(view).click();
+    });
+    expect(xmlOf(editor())).toContain('w:hanging="432"');
+  });
+
+  test('choosing First line writes the default length on OK', async () => {
+    const { view, editor, openDialog } = mountDialog(p('one'));
+    await openDialog();
+    await act(async () => {
+      fireEvent.change(field(view, 'Special') as HTMLSelectElement, {
+        target: { value: 'firstLine' },
+      });
+    });
+    await act(async () => {
+      okButton(view).click();
+    });
+    expect(editor().surface!.formatting().indent?.firstLine).toBe(720);
+  });
+
+  test('a round trip from (none) through First line back to (none) writes nothing', async () => {
+    const { view, editor, openDialog } = mountDialog(p('one'));
+    const before = xmlOf(editor());
+    await openDialog();
+    const special = field(view, 'Special') as HTMLSelectElement;
+    await act(async () => {
+      fireEvent.change(special, { target: { value: 'firstLine' } });
+    });
+    await act(async () => {
+      fireEvent.change(special, { target: { value: 'none' } });
+    });
+    await act(async () => {
+      okButton(view).click();
+    });
+    expect(xmlOf(editor())).toBe(before);
+  });
+
+  test('a length typed for First line survives a trip through (none)', async () => {
+    const { view, openDialog } = mountDialog(p('one'));
+    await openDialog();
+    const special = field(view, 'Special') as HTMLSelectElement;
+    await act(async () => {
+      fireEvent.change(special, { target: { value: 'firstLine' } });
+    });
+    await act(async () => {
+      fireEvent.change(field(view, 'By') as HTMLInputElement, { target: { value: '0.3' } });
+    });
+    await act(async () => {
+      fireEvent.change(special, { target: { value: 'none' } });
+    });
+    await act(async () => {
+      fireEvent.change(special, { target: { value: 'firstLine' } });
+    });
+    expect((field(view, 'By') as HTMLInputElement).value).toBe('0.3');
+  });
+
   test('a mixed line-spacing RULE opens empty, so a point value is not read as lines', async () => {
     // The rule fabricated "Multiple" over a disagreement. Typing 16 into "At" then meant
     // sixteen line-heights instead of sixteen points — the unit came from a value the user

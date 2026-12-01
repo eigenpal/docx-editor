@@ -319,6 +319,37 @@ describe('the Vue Paragraph dialog', () => {
   });
 });
 
+describe('the Vue Paragraph dialog Special indent', () => {
+  test('choosing First line or Hanging starts at 0.5 in, and switching keeps the length', async () => {
+    const { container, app, open, editor } = mountDialog(p('alpha'));
+    try {
+      await flush();
+      open.value = true;
+      await flush();
+      const choose = async (kind: string) => {
+        const special = field(container, 'Special') as HTMLSelectElement;
+        special.value = kind;
+        special.dispatchEvent(new Event('change', { bubbles: true }));
+        await flush();
+      };
+      await choose('firstLine');
+      const by = () => field(container, 'By') as HTMLInputElement;
+      expect(by().value).toBe('0.5');
+      by().value = '0.3';
+      by().dispatchEvent(new Event('input', { bubbles: true }));
+      by().dispatchEvent(new Event('change', { bubbles: true }));
+      await flush();
+      await choose('hanging');
+      expect(by().value).toBe('0.3');
+      okButton(container).click();
+      await flush();
+      expect(serializeOoxmlPart(editor().surface!.session.part())).toContain('w:hanging="432"');
+    } finally {
+      app.unmount();
+    }
+  });
+});
+
 describe('Vue dialog composition', () => {
   test('replaces Apply with asChild while preserving the command and default fields', async () => {
     const mounted = mountDialog(p('alpha'), {
@@ -345,6 +376,41 @@ describe('Vue dialog composition', () => {
       await flush();
       expect(mounted.open.value).toBe(false);
       expect(mounted.editor().snapshot().formatting?.spaceBeforePt).toBe(18);
+    } finally {
+      mounted.app.unmount();
+    }
+  });
+  test('a custom layout that chooses First line starts at the same default length', async () => {
+    const Custom = defineComponent({
+      setup() {
+        // Vue composables run in setup; this is not a React hook.
+        // eslint-disable-next-line react-hooks/rules-of-hooks
+        const dialog = useParagraphDialog();
+        return () =>
+          h(
+            'button',
+            { 'data-custom-control': '', onClick: () => dialog.setValue('special', 'firstLine') },
+            String(dialog.values.value.specialBy)
+          );
+      },
+    });
+    const mounted = mountDialog(p('alpha'), {
+      preset: false,
+      children: () => [h(Custom), h(DocxEditorParagraphDialog.Apply)],
+    });
+    try {
+      await flush();
+      mounted.open.value = true;
+      await flush();
+      const control = document.querySelector('[data-custom-control]') as HTMLButtonElement;
+      control.click();
+      await flush();
+      expect(control.textContent).toBe('720');
+      (document.querySelector('[data-docx-part="apply"]') as HTMLButtonElement).click();
+      await flush();
+      expect(serializeOoxmlPart(mounted.editor().surface!.session.part())).toContain(
+        'w:firstLine="720"'
+      );
     } finally {
       mounted.app.unmount();
     }

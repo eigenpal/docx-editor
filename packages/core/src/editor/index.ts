@@ -526,28 +526,7 @@ export type {
   ParagraphFormatRead,
   ParagraphFormatUpdate,
 } from './paragraph-dialog-types.ts';
-export {
-  twipsToInches,
-  formatInches,
-  inchesToTwips,
-  type TabAlignment,
-  type TabLeaderName,
-  TAB_ALIGNMENT_LABELS,
-  type SpecialIndent,
-  specialOf,
-  signedFirstLineOf,
-  type ParagraphDialogFields,
-  seedFields,
-  type ParagraphDialogMixed,
-  type ParagraphFlagKey,
-  NO_MIXED_FIELDS,
-  mixedFieldsOf,
-  sameTabStops,
-  changedFields,
-  alignmentAfterDirectionChange,
-  withTabStop,
-  trapTabWithin,
-} from './paragraph-dialog-fields.ts';
+export * from './paragraph-dialog-exports.ts';
 export {
   SPLIT_CELL_FALLBACK_MAX,
   initialSplitCellCounts,

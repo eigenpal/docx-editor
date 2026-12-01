@@ -19,6 +19,8 @@ export {
   sameTabStops,
   changedFields,
   alignmentAfterDirectionChange,
+  DEFAULT_SPECIAL_INDENT_TWIPS,
+  specialByAfterKindChange,
   withTabStop,
   trapTabWithin,
 } from '@docx-editor.dev/core/editor';

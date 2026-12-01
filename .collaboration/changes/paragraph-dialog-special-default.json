@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Choosing First line or Hanging in the Paragraph dialog kept the length at 0, so OK wrote a zero indent.",
+  "after": "Choosing First line or Hanging starts at 720 twips, and switching between them keeps the length.",
+  "reason": "Only the local dialog draft changes. The dialog applies the same paragraph formatting command, so shared nodes, operations, and package serialization remain unchanged.",
+  "tests": [
+    "packages/react/test/paragraph-dialog.test.tsx",
+    "packages/vue/test/paragraph-dialog.test.ts"
+  ],
+  "changeset": "paragraph-dialog-special-default",
+  "migration": null
+}

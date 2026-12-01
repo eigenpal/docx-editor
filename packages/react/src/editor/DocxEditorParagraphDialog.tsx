@@ -25,6 +25,7 @@ import { useTranslation } from '../i18n';
 import { useParagraphFormat, type ParagraphTabStop } from './useParagraphFormat';
 import {
   alignmentAfterDirectionChange,
+  specialByAfterKindChange,
   changedFields,
   formatInches,
   inchesToTwips,
@@ -391,12 +392,17 @@ function ParagraphDialogRoot({
       setAlignment(alignmentAfterDirectionChange);
     setDirection(next);
   };
+  // The preset field and a custom layout's `setValue('special', …)` share one rule for the length.
+  const changeSpecial = (kind: SpecialIndent): void => {
+    setSpecial(kind);
+    setSpecialBy((by) => specialByAfterKindChange(kind, by));
+  };
   const setters = {
     alignment: setAlignment,
     direction: changeDirection,
     indentLeft: setIndentLeft,
     indentRight: setIndentRight,
-    special: setSpecial,
+    special: changeSpecial,
     specialBy: setSpecialBy,
     spaceBefore: setSpaceBefore,
     spaceAfter: setSpaceAfter,
@@ -555,7 +561,7 @@ function ParagraphDialogRoot({
                       value={mixed.special ? '' : special}
                       onChange={(event) => {
                         resolve('special');
-                        setSpecial(event.target.value as SpecialIndent);
+                        changeSpecial(event.target.value as SpecialIndent);
                       }}
                       aria-label={t('dialogs.paragraph.special')}
                     >
