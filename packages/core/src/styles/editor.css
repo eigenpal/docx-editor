@@ -1010,6 +1010,13 @@ a.docx-hyperlink:focus-visible {
   user-select: none;
 }
 
+/* Furniture text on the editing surface is generated content (`setFurnitureText`). Paint adopts
+   the same rule in its own sheet; this copy keeps the text visible when a host moves the
+   editor into another document before the next paint. `attr()` shows the value as plain text. */
+.docx-page [data-docx-marker-text]::before {
+  content: attr(data-docx-marker-text);
+}
+
 /* Content-control boundary furniture — overlay only; never contributes layout. */
 .docx-content-control-boundary {
   box-sizing: border-box;

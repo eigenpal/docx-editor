@@ -14,6 +14,7 @@ import {
   revisionPresentationOf,
   type RevisionStyleContext,
 } from './revision-presentation.ts';
+import { setFurnitureText } from './semantic-paint-furniture-text.ts';
 
 /** Paragraph terminators follow the base direction, outside the physical text band. */
 export function lineTerminatorEdge(
@@ -118,7 +119,8 @@ export function paintManualLineBreak(
   lineElement: HTMLElement,
   scale: number,
   colors?: RevisionStyleContext,
-  paragraphRtl = false
+  paragraphRtl = false,
+  options: { readonly textAsAttribute?: boolean } = {}
 ): void {
   const glyph = document.createElement('span');
   const last = line.spans[line.spans.length - 1];
@@ -126,7 +128,7 @@ export function paintManualLineBreak(
   glyph.dataset.docxMarker = '';
   glyph.setAttribute('aria-hidden', 'true');
   glyph.contentEditable = 'false';
-  glyph.textContent = '\u21b5';
+  setFurnitureText(glyph, '\u21b5', options.textAsAttribute);
   glyph.style.pointerEvents = 'none';
   glyph.style.userSelect = 'none';
   glyph.style.color = 'var(--doc-revision-format)';
@@ -150,7 +152,8 @@ export function paintParagraphMark(
   revisions: readonly RevisionAttribution[],
   colors: RevisionStyleContext | undefined,
   markup?: ResolvedRevisionMarkup,
-  kindColors = false
+  kindColors = false,
+  textAsAttribute = false
 ): HTMLElement {
   // ONE glyph however many decisions stand on it: there is one pilcrow, and drawing a second
   // beside it would read as a second paragraph break. A REMOVAL wins the face when a mark
@@ -164,7 +167,7 @@ export function paintParagraphMark(
     glyph.className = 'docx-paragraph-mark';
     glyph.setAttribute('aria-hidden', 'true');
     glyph.contentEditable = 'false';
-    glyph.textContent = '\u00b6';
+    setFurnitureText(glyph, '\u00b6', textAsAttribute);
     glyph.style.pointerEvents = 'none';
     glyph.style.color = 'var(--doc-revision-format)';
     return glyph;
@@ -181,7 +184,7 @@ export function paintParagraphMark(
   // ids alone cannot say which decision each one is.
   glyph.dataset.revisionIds = revisions.map((revision) => revision.id).join(' ');
   glyph.dataset.revisionKinds = revisions.map((revision) => revision.kind).join(' ');
-  glyph.textContent = '\u00b6';
+  setFurnitureText(glyph, '\u00b6', textAsAttribute);
   glyph.style.pointerEvents = 'none';
   const removes = markRevisionRemovesMark(shown);
   // Under author colouring the glyph follows its author, like the spans beside it; the
@@ -208,8 +211,8 @@ export function paintParagraphMark(
     glyph.style.color = '';
     const mark = revisionMarkupStyle(markup, shown.kind).mark;
     if (mark === 'hidden') glyph.style.visibility = 'hidden';
-    if (mark === 'caret') glyph.textContent = '^';
-    if (mark === 'pound') glyph.textContent = '#';
+    if (mark === 'caret') setFurnitureText(glyph, '^', textAsAttribute);
+    if (mark === 'pound') setFurnitureText(glyph, '#', textAsAttribute);
     paintRevisionMarkup(
       glyph,
       markup,
