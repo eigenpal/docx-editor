@@ -1,0 +1,16 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Furniture text (list numbers, paragraph and line-break marks, break labels) was a DOM text node on the editing surface, and a paragraph ending in a field result or note reference had no editable caret position after it.",
+  "after": "The editing surface draws that furniture text from an attribute, and a paragraph that ends in such an atom paints an editable empty anchor at the atom end. Composed text reaches the model through the existing readback.",
+  "reason": "Paint and DOM selection mapping only. Document operations, shared identities, synchronization, and the collaboration format remain unchanged; composed text commits as the same tree ops as typed text.",
+  "tests": [
+    "packages/core/src/editor/__tests__/atom-caret-anchor.test.ts",
+    "packages/core/src/editor/__tests__/composition-readback.test.ts",
+    "packages/pro/src/collaboration/__tests__/break-marks.test.ts",
+    "e2e/collaboration.interaction.spec.ts",
+    "e2e/furniture-composition.interaction.spec.ts"
+  ],
+  "changeset": "list-marker-composition",
+  "migration": null
+}

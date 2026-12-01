@@ -116,7 +116,7 @@ describe('list markers in a right-to-left paragraph', () => {
     paintSemanticLayout(host, layoutOf('<w:bidi/>', {}), { scale: 1 });
     const glyph = host.querySelector<HTMLElement>('.docx-list-marker > span')!;
     expect(glyph.dir).toBe('rtl');
-    expect(glyph.dataset.docxMarkerText).toBe('1.');
+    expect(glyph.textContent).toBe('1.');
   });
 
   test('a left-to-right paragraph publishes no pieces', () => {

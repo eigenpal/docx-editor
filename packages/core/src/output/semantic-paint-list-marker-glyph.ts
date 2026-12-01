@@ -35,17 +35,3 @@ export function listMarkerGlyphBand(fragment: ParagraphFragmentRecord): ListMark
   const glyphBand = Math.min(band, marker.box.height);
   return { leading, glyphBand, trailing: Math.max(0, marker.box.height - glyphBand) };
 }
-
-/**
- * Show list marker text without a text node in the editable line.
- *
- * The core stylesheet draws the attribute value as generated content
- * (`.docx-list-marker [data-docx-marker-text]::before`). A marker text node in a non-editable
- * span near an empty editable line makes the browser lose an input-method composition that
- * starts in that line, so the composed characters are dropped (#2227). Generated content is
- * not a DOM node, so the composition stays in the line. `attr()` shows the value as plain
- * text: the value is never parsed as markup or as CSS.
- */
-export function mountListMarkerText(host: HTMLElement, text: string): void {
-  host.dataset.docxMarkerText = text;
-}

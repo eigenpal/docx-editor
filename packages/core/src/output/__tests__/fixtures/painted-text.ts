@@ -2,7 +2,7 @@
  * The text a reader sees in painted pages, in document order.
  *
  * Same as `textContent`, but it also reads list marker text. Paint keeps that text in the
- * `data-docx-marker-text` attribute, and the core stylesheet draws it as generated content,
+ * `data-docx-marker-text` attribute, and the painted-text sheet draws it as generated content,
  * so `textContent` does not include it.
  */
 export function paintedText(root: Node): string {

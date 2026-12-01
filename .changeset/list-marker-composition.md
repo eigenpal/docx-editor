@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-Composition with an input method at the start of an empty list item, or of the empty paragraph after a list item, keeps every composed character. The core stylesheet now draws list marker text, so pages from `paintSemanticLayout` need that stylesheet to show their markers. Fixes #2227
+Composition with an input method keeps every composed character, and keeps it in place, in an empty list item, in an empty paragraph that shows its paragraph mark or a section break label, on the line after a shown line break, and after a field result or note reference that ends a paragraph. List numbers and formatting marks look the same as before and need no extra stylesheet. Fixes #2227
