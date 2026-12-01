@@ -15,6 +15,7 @@ import {
   segmentsOf,
   type OoxmlNode,
   type OoxmlParagraphNode,
+  type StoryScope,
   type TreeDocOp,
 } from '@docx-editor.dev/core/store';
 import type { ViewScope } from '../contracts/editor.ts';
@@ -29,6 +30,9 @@ import {
   type NoteKind,
 } from '../store/package/note-nodes.ts';
 import { findNoteReference, resolveNotesPart } from '../store/package/note-references.ts';
+import { noteStylesFor } from '../store/package/note-style-edit.ts';
+import { applyNoteLifecycleOp, type NoteLifecycleOp } from '../store/package/note-lifecycle.ts';
+import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import { mapOffsetAcrossText } from '../collaboration/offset-mapping.ts';
 
 /** How many body paragraphs on each side of the reference are kept as fallback caret places. */
@@ -99,8 +103,16 @@ export function createNoteOps(deps: {
   applyOps: (
     ops: readonly TreeDocOp[],
     before?: { paragraphId: string; start: number; end: number } | null,
-    after?: { paragraphId: string; start: number; end: number } | null
+    after?: { paragraphId: string; start: number; end: number } | null,
+    scope?: StoryScope,
+    checkSelection?: boolean,
+    packageEdits?: readonly ((pkg: OoxmlPackage) => OoxmlPackage)[]
   ) => TreeApplyResult;
+  /**
+   * Whether the editor is in a collaboration session. A session commits document setup edits
+   * on their own, outside shared undo (see `markDocumentSetupEdit`).
+   */
+  collaborative?: boolean;
   commit: (
     run: () => TreeApplyResult | boolean,
     selectionAfter?: () => SemanticSelection | null
@@ -213,12 +225,36 @@ export function createNoteOps(deps: {
     return at ? { anchor: { ...at }, head: { ...at } } : null;
   };
 
+  /**
+   * The note styles a lifecycle op names. The op defines missing ones itself, in its own undo
+   * step. In a collaboration session they commit first as document setup instead: a
+   * participant's undo of the note must not take the styles from notes added since. A session
+   * never creates the styles part.
+   */
+  const setupFor = (op: TreeDocOp, noteKind: NoteKind | null): TreeApplyResult | null => {
+    if (!deps.collaborative || noteKind === null) return null;
+    const pkg = deps.session.currentPackage();
+    const { edit } = noteStylesFor(pkg, noteKind, { createPart: false });
+    // An op the store refuses adds nothing, so its styles stay out of the document too.
+    if (!edit || !applyNoteLifecycleOp(pkg, op as NoteLifecycleOp).ok) return null;
+    // An insert writes at the caret, so the setup takes the same caret checks and refuses
+    // where the insert would. A conversion writes away from the caret and takes none.
+    const atCaret = op.op === 'insertNote';
+    return deps.applyOps([], undefined, undefined, { kind: 'body' }, atCaret, [edit]);
+  };
+
   const commitLifecycle = (
     ops: TreeDocOp | readonly TreeDocOp[],
-    selectionAfter?: () => SemanticSelection | null
+    selectionAfter?: () => SemanticSelection | null,
+    styledKind: NoteKind | null = null
   ): boolean => {
     deps.setLastRejection(null);
     deps.commit(() => {
+      const setup = Array.isArray(ops) ? null : setupFor(ops as TreeDocOp, styledKind);
+      if (setup?.rejected) {
+        deps.setLastRejection(String(setup.reason ?? 'rejected'));
+        return setup;
+      }
       const result = deps.applyOps(Array.isArray(ops) ? ops : [ops], deps.selectionMark());
       if (result.rejected) {
         deps.setLastRejection(String(result.reason ?? 'rejected'));
@@ -357,7 +393,8 @@ export function createNoteOps(deps: {
         () => {
           const after = { paragraphId: start.paragraphId, offset: start.offset + 1 };
           return { anchor: after, head: after };
-        }
+        },
+        noteKind
       );
       if (!inserted) {
         // A note is a package-level op, so it cannot share a transaction with the deletion
@@ -376,11 +413,21 @@ export function createNoteOps(deps: {
     },
 
     convertNote(fromKind, noteId) {
-      return commitLifecycle({ op: 'convertNote', fromKind, noteId } as TreeDocOp);
+      return commitLifecycle(
+        { op: 'convertNote', fromKind, noteId } as TreeDocOp,
+        undefined,
+        otherNoteKind(fromKind)
+      );
     },
 
     convertAllNotes(fromKind) {
-      return commitLifecycle({ op: 'convertAllNotes', fromKind } as TreeDocOp);
+      return commitLifecycle(
+        { op: 'convertAllNotes', fromKind } as TreeDocOp,
+        undefined,
+        normalNoteIds(deps.session.currentPackage(), fromKind).size > 0
+          ? otherNoteKind(fromKind)
+          : null
+      );
     },
 
     setNoteProperties(args) {
@@ -448,6 +495,10 @@ export function createNoteOps(deps: {
       activeNotePageIndex = pageIndex;
     },
   };
+}
+
+function otherNoteKind(kind: NoteKind): NoteKind {
+  return kind === 'footnote' ? 'endnote' : 'footnote';
 }
 
 /** The refusal of an edit made after another change removed the open note. */
