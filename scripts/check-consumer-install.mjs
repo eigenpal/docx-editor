@@ -17,13 +17,14 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const tempRoot = mkdtempSync(path.join(tmpdir(), 'docx-editor-consumers-'));
 const packDir = path.join(tempRoot, 'packs');
 const reactAppDir = path.join(tempRoot, 'react-app');
 const vueAppDir = path.join(tempRoot, 'vue-app');
+const nextAppDir = path.join(tempRoot, 'next-app');
 const stagedPackagesDir = path.join(tempRoot, 'staged-packages');
 
 const bumpRank = { patch: 1, minor: 2, major: 3 };
@@ -175,6 +176,47 @@ function assertNoConverters(appDir) {
   if (installed.length)
     throw new Error(`Editor installation includes converters: ${installed.join(', ')}`);
   console.log('Editor installation contains no Markdown or PDF converter.');
+}
+
+// Serves the built Next.js app and asks for the page that renders the editor. The server
+// must answer 200 with the page's own markup; a crash in server rendering answers 500.
+async function assertNextPageRenders(appDir, env) {
+  const port = 3900 + Math.floor(Math.random() * 100);
+  const nextBin = path.join(appDir, 'node_modules/next/dist/bin/next');
+  const server = spawn(process.execPath, [nextBin, 'start', '--port', String(port)], {
+    cwd: appDir,
+    env: { ...process.env, ...env },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let log = '';
+  server.stdout.on('data', (chunk) => (log += chunk));
+  server.stderr.on('data', (chunk) => (log += chunk));
+  try {
+    const deadline = Date.now() + 60_000;
+    let lastError;
+    while (Date.now() < deadline) {
+      if (server.exitCode !== null) break;
+      try {
+        const response = await fetch(`http://127.0.0.1:${port}/`);
+        const html = await response.text();
+        if (response.status !== 200) {
+          throw new Error(`Next.js consumer page answered ${response.status}`);
+        }
+        if (!html.includes('data-consumer="next"')) {
+          throw new Error('Next.js consumer page is missing its server-rendered markup');
+        }
+        return;
+      } catch (error) {
+        lastError = error;
+        if (error instanceof Error && error.message.startsWith('Next.js consumer page')) break;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+    }
+    process.stderr.write(log);
+    throw lastError ?? new Error('next start exited before it served the page');
+  } finally {
+    server.kill();
+  }
 }
 
 try {
@@ -500,10 +542,129 @@ createApp({ render: () => h(DocxEditor, { modules: [telemetry.module] }) }).moun
   assertNoConverters(vueAppDir);
   run('npm', ['run', 'build'], { cwd: vueAppDir });
   console.log('Fresh Vue consumer install/build passed.');
+
+  // Next.js renders a client component on the server too, so it resolves every package with
+  // the `node` condition, where Vite above takes `browser`. That is how 2.42.0 broke: the
+  // Node build of emf-converter 5.0.0 imported the optional `@napi-rs/canvas` addon with no
+  // bundler directive, and Turbopack refused to build any Next.js app that rendered the
+  // editor. Build with both bundlers Next.js ships, without the optional addon installed,
+  // then serve the page, because a bundle can build and still fail when the server renders it.
+  mkdirSync(path.join(nextAppDir, 'app'), { recursive: true });
+  writeFileSync(
+    path.join(nextAppDir, 'package.json'),
+    JSON.stringify(
+      {
+        private: true,
+        scripts: {
+          build: 'next build',
+          'build:webpack': 'next build --webpack',
+          start: 'next start',
+        },
+        dependencies: {},
+        devDependencies: {},
+      },
+      null,
+      2
+    )
+  );
+  writeFileSync(
+    path.join(nextAppDir, 'app/layout.tsx'),
+    `import type { ReactNode } from 'react';
+import '@docx-editor.dev/core/styles/editor.css';
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  );
+}
+`
+  );
+  writeFileSync(
+    path.join(nextAppDir, 'app/editor.tsx'),
+    `'use client';
+import { DocxEditor } from '@docx-editor.dev/react';
+import * as Engine from '@docx-editor.dev/core';
+import * as EngineEditor from '@docx-editor.dev/core/editor';
+import * as Pro from '@docx-editor.dev/pro';
+import * as ProReact from '@docx-editor.dev/pro/react';
+
+const exportedSurfaceChecks = [Engine, EngineEditor, Pro, ProReact];
+console.assert(exportedSurfaceChecks.every((entry) => typeof entry === 'object' && entry !== null));
+
+export default function Editor() {
+  return <DocxEditor />;
+}
+`
+  );
+  writeFileSync(
+    path.join(nextAppDir, 'app/page.tsx'),
+    `import Editor from './editor';
+
+export default function Page() {
+  return (
+    <main data-consumer="next">
+      <Editor />
+    </main>
+  );
+}
+`
+  );
+  writeFileSync(
+    path.join(nextAppDir, 'tsconfig.json'),
+    JSON.stringify(
+      {
+        compilerOptions: {
+          strict: true,
+          target: 'ES2022',
+          lib: ['dom', 'dom.iterable', 'esnext'],
+          module: 'ESNext',
+          moduleResolution: 'Bundler',
+          jsx: 'react-jsx',
+          noEmit: true,
+          isolatedModules: true,
+          esModuleInterop: true,
+          resolveJsonModule: true,
+          skipLibCheck: true,
+          plugins: [{ name: 'next' }],
+        },
+        include: ['next-env.d.ts', '**/*.ts', '**/*.tsx', '.next/types/**/*.ts'],
+        exclude: ['node_modules'],
+      },
+      null,
+      2
+    )
+  );
+  run(
+    'npm',
+    [
+      'install',
+      '--ignore-scripts',
+      'next',
+      'react',
+      'react-dom',
+      'yjs',
+      'y-protocols',
+      '@types/react',
+      '@types/react-dom',
+      '@types/node',
+      'typescript',
+      ...tarballs,
+    ],
+    { cwd: nextAppDir }
+  );
+  assertNoConverters(nextAppDir);
+  const nextEnv = { NEXT_TELEMETRY_DISABLED: '1' };
+  run('npm', ['run', 'build:webpack'], { cwd: nextAppDir, env: nextEnv });
+  // Turbopack is the default bundler; build it last so `next start` serves its output.
+  run('npm', ['run', 'build'], { cwd: nextAppDir, env: nextEnv });
+  await assertNextPageRenders(nextAppDir, nextEnv);
+  console.log('Fresh Next.js consumer build (Turbopack and webpack) and server render passed.');
 } finally {
   if (process.env.KEEP_CONSUMER_INSTALL_TEMP !== '1') {
     rmSync(tempRoot, { recursive: true, force: true });
   } else {
-    console.log(`Kept temp apps at ${reactAppDir} and ${vueAppDir}`);
+    console.log(`Kept temp apps at ${reactAppDir}, ${vueAppDir}, and ${nextAppDir}`);
   }
 }
