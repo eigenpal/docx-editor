@@ -17,7 +17,11 @@ import { MeasurementInput } from './MeasurementInput';
 import { useMeasurementUnit } from './measurement-unit-context';
 import { useHeaderFooterState } from './useHeaderFooterState';
 import { useScopedChromeAnchor } from './useScopedChromeAnchor';
-import { listenForOutsidePress, MEASUREMENT_UNIT_LABELS } from '@docx-editor.dev/core/editor';
+import {
+  isComposingKeyEvent,
+  listenForOutsidePress,
+  MEASUREMENT_UNIT_LABELS,
+} from '@docx-editor.dev/core/editor';
 
 /** Props for `DocxEditor.HeaderFooterChrome`. @public */
 export interface DocxEditorHeaderFooterChromeProps {
@@ -338,7 +342,7 @@ function DistanceField(props: {
         toWrite.current = null;
       }}
       onKeyDown={(event) => {
-        if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+        if (event.key !== 'Enter' || isComposingKeyEvent(event.nativeEvent)) return;
         event.preventDefault();
         commit();
         onDone();

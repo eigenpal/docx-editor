@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "During an input method composition, Escape in a text box left the text box, and Enter or Escape in dialog and widget fields submitted or closed them.",
+  "after": "Keys that an input method owns, including the commit key that follows the composition, reach only the composition in text boxes, dialogs, and widgets.",
+  "reason": "The change only stops local key handlers from acting during a composition. Edits still use the existing operations, so released participants read the shared data and updates with the same meaning.",
+  "tests": [
+    "packages/core/src/editor/__tests__/input-method-keys.test.ts",
+    "packages/core/src/editor/__tests__/header-footer-textbox-editing.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-composition-keys.test.ts"
+  ],
+  "changeset": "ime-composition-dialog-keys",
+  "migration": null
+}
