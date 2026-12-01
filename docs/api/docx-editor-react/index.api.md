@@ -124,6 +124,7 @@ import { HTMLAttributes } from 'react';
 import { ImageDecodePort } from '@docx-editor.dev/core/editor';
 import { ImageWrapTarget } from '@docx-editor.dev/core/editor';
 import { IndentFormatting } from '@docx-editor.dev/core/contracts/editor';
+import { InputHTMLAttributes } from 'react';
 import { InvalidTextFormFieldSession } from '@docx-editor.dev/core/editor';
 import { isFontResolver } from '@docx-editor.dev/core/editor';
 import { loadFonts } from '@docx-editor.dev/core/editor';
@@ -134,6 +135,7 @@ import { LocaleStrings } from '@docx-editor.dev/i18n';
 import { LockedControlNavigation } from '@docx-editor.dev/core/editor';
 import { MarkedFontResolver } from '@docx-editor.dev/core/editor';
 import { MAX_RESOLVER_FAMILIES } from '@docx-editor.dev/core/editor';
+import { MeasurementUnit } from '@docx-editor.dev/core/editor';
 import { NavigateHighlightCommand } from '@docx-editor.dev/core/contracts/editor';
 import { NavigateToChangeOptions } from '@docx-editor.dev/core/editor';
 import { NavigationCommand } from '@docx-editor.dev/core/editor';
@@ -1778,6 +1780,7 @@ export interface DocxEditorProps {
     readonly loadingIndicator?: DocxEditorChildren;
     locale?: string;
     lockedControlNavigation?: LockedControlNavigation;
+    measurementUnit?: MeasurementUnit;
     menu?: boolean | DocxEditorMenuProps;
     mode?: EditorMode;
     modules?: readonly EditorModule[];
@@ -1898,6 +1901,7 @@ export interface DocxEditorRootProps {
     imageDecodePort?: ImageDecodePort;
     locale?: string;
     lockedControlNavigation?: LockedControlNavigation;
+    measurementUnit?: MeasurementUnit;
     mode?: 'edit' | 'view' | 'suggesting';
     modules?: readonly EditorModule[];
     onChange?: (change: DocumentChange) => void;
@@ -2663,6 +2667,19 @@ export { MAX_RESOLVER_FAMILIES }
 
 // @public
 export type MaybeRefOrGetter<T> = T;
+
+// @public
+export function MeasurementInput(input: MeasurementInputProps): ReactElement;
+
+// @public
+export interface MeasurementInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange'> {
+    readonly onEmpty?: () => void;
+    readonly onLengthChange: (twips: number) => void;
+    readonly twips: number | null;
+    readonly unit?: MeasurementUnit;
+}
+
+export { MeasurementUnit }
 
 // @public
 export interface MenuActionProps {
@@ -4091,6 +4108,15 @@ export interface UseHyperlinkPopupResult {
     // (undocumented)
     readonly state: HyperlinkPopupState;
     unlink: () => boolean;
+}
+
+// @public
+export function useMeasurementUnit(): UseMeasurementUnitReturn;
+
+// @public
+export interface UseMeasurementUnitReturn {
+    readonly locale: string | undefined;
+    readonly unit: MeasurementUnit;
 }
 
 // @public

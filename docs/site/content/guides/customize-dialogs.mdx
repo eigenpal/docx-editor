@@ -128,25 +128,46 @@ If an entry is `false`, the editor does not open it. For `bookmark`, the command
 
 ## Connect a custom input
 
-Put the input in a named `Field`, and call the draft hook in a component under the dialog provider. This example edits the top margin in inches.
+Put the input in a named `Field`, and call the draft hook in a component under the dialog provider. This example edits the top margin in the measurement unit of the editor. Draft values stay in twips.
+
+Use `MeasurementInput` for a length field. It shows the twips value in the unit of the editor and reports typed lengths in twips. While you type, it keeps a cleared field or partial text such as `-` and reports no length, so the margin keeps its last length. A field with an empty value also calls `onEmpty` (`@empty` in Vue), for a cleared field and for partial text such as `-`. A plain controlled `type="number"` input writes the old value back when you clear it.
+
+The field is controlled. Set `twips` to each reported length in the same update, as the example does through `setValue`. If `twips` keeps its old value, the field shows that value again.
+
+| Prop | Description |
+| --- | --- |
+| `twips` | Required. The length in twips, or `null` for an empty field, such as a mixed selection. |
+| `unit` | Optional. `'inch'` or `'cm'`. Defaults to the unit of the enclosing `Root`. |
+| `onLengthChange` (`@length-change` in Vue) | Receives each typed length in twips. Required in React. Partial text reports nothing. |
+| `onEmpty` (`@empty` in Vue) | Optional. Called when the field value is empty: a cleared field, or partial text such as `-`. |
+
+Other input attributes, such as `min`, `step`, `disabled`, `aria-label`, and `onBlur`, go to the `<input>` element.
 
 <FrameworkTabs variant="block">
 <Framework value="react">
 
 ```tsx
-import { usePageSetupDialog } from '@docx-editor.dev/react';
+import { MEASUREMENT_UNIT_LABELS } from '@docx-editor.dev/core/editor';
+import {
+  MeasurementInput,
+  useMeasurementUnit,
+  usePageSetupDialog,
+  useTranslation,
+} from '@docx-editor.dev/react';
 
 function TopMargin() {
   const { values, setValue, isEnabled } = usePageSetupDialog();
+  const { unit } = useMeasurementUnit();
+  const { t } = useTranslation();
   return (
     <label>
-      Top margin (inches)
-      <input
-        type="number"
-        step="0.1"
-        value={values.marginTop / 1440}
+      Top margin ({t(MEASUREMENT_UNIT_LABELS[unit])})
+      <MeasurementInput
+        twips={values.marginTop}
+        min={0}
+        step={0.1}
         disabled={!isEnabled}
-        onChange={(event) => setValue('marginTop', Math.round(Number(event.target.value) * 1440))}
+        onLengthChange={(twips) => setValue('marginTop', Math.max(0, twips))}
       />
     </label>
   );
@@ -168,24 +189,29 @@ Create `TopMargin.vue`:
 
 ```vue
 <script setup lang="ts">
-import { usePageSetupDialog } from '@docx-editor.dev/vue';
+import { MEASUREMENT_UNIT_LABELS } from '@docx-editor.dev/core/editor';
+import {
+  MeasurementInput,
+  useMeasurementUnit,
+  usePageSetupDialog,
+  useTranslation,
+} from '@docx-editor.dev/vue';
 
 const { values, setValue, isEnabled } = usePageSetupDialog();
-function update(event: Event) {
-  const input = event.target as HTMLInputElement;
-  setValue('marginTop', Math.round(Number(input.value) * 1440));
-}
+const { unit } = useMeasurementUnit();
+// Keep the object: it follows a locale change, and a destructured `t` does not.
+const i18n = useTranslation();
 </script>
 
 <template>
   <label>
-    Top margin (inches)
-    <input
-      type="number"
+    Top margin ({{ i18n.t(MEASUREMENT_UNIT_LABELS[unit]) }})
+    <MeasurementInput
+      :twips="values.marginTop"
+      min="0"
       step="0.1"
-      :value="values.marginTop / 1440"
       :disabled="!isEnabled"
-      @input="update"
+      @length-change="(twips: number) => setValue('marginTop', Math.max(0, twips))"
     />
   </label>
 </template>
@@ -210,9 +236,11 @@ Import `TopMargin` in `PageSetup.vue` and declare `const Field = Dialog.Field`. 
 | `useRevisionMarkupDialog()`   | Track changes options. Also provides `reset()`.         |
 | `useCompareDocumentsDialog()` | Compare documents                                       |
 
-Each hook returns `values`, `setValue(name, value)`, `errors`, `isEnabled`, `apply()`, and `cancel()`. Vue exposes state as refs. For types, see [React hooks](/docs/2.x/react/hooks#dialog-draft-contexts) or [Vue composables](/docs/2.x/vue/composables#dialog-draft-contexts).
+Each hook returns `values`, `setValue(name, value)`, `errors`, `isEnabled`, `apply()`, and `cancel()`. Vue exposes state as refs. In the Paragraph draft, `setValue('special', 'firstLine')` or `setValue('special', 'hanging')` sets `specialBy` to 720 twips (0.5 in or 1.27 cm) when it is 0, as the packaged dialog does. Draft lengths are twips in every measurement unit; only the built-in fields convert them for display. For types, see [React hooks](/docs/2.x/react/hooks#dialog-draft-contexts) or [Vue composables](/docs/2.x/vue/composables#dialog-draft-contexts).
 
 Keep the default `Apply` and `Error` parts. Invalid values keep the dialog open and show an error.
+
+When the Paragraph or Page Setup dialog closes after OK, focus returns to the document, so you can type or undo at once. Cancel and Escape return focus to the control that opened the dialog. A toolbar control keeps focus in the document when it opens a dialog, so Cancel and Escape return focus and the caret to the document.
 
 ## Customize specialized sessions
 

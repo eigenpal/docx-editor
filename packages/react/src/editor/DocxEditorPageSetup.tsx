@@ -16,26 +16,31 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useTranslation } from '../i18n';
 import { usePageSetup } from './usePageSetup';
-import { isHTMLElementNode } from '@docx-editor.dev/core/editor';
+import {
+  formatMeasurement,
+  isHTMLElementNode,
+  MEASUREMENT_UNIT_LABELS,
+  twipsToMeasurement,
+} from '@docx-editor.dev/core/editor';
+import { useMeasurementUnit } from './measurement-unit-context';
+import { MeasurementInput } from './MeasurementInput';
 
 /**
  * Common page sizes in twips, PORTRAIT-normalized (width < height). Matching tolerates
  * ±20 twips and ignores orientation, so a landscape A4 still reads as "A4".
  */
 const PAGE_SIZES = [
-  { labelKey: 'dialogs.pageSetup.pageSizes.letter' as const, width: 12240, height: 15840 },
-  { labelKey: 'dialogs.pageSetup.pageSizes.a4' as const, width: 11906, height: 16838 },
-  { labelKey: 'dialogs.pageSetup.pageSizes.legal' as const, width: 12240, height: 20160 },
-  { labelKey: 'dialogs.pageSetup.pageSizes.a3' as const, width: 16838, height: 23811 },
-  { labelKey: 'dialogs.pageSetup.pageSizes.a5' as const, width: 8391, height: 11906 },
-  { labelKey: 'dialogs.pageSetup.pageSizes.b5' as const, width: 9979, height: 14175 },
-  { labelKey: 'dialogs.pageSetup.pageSizes.executive' as const, width: 10440, height: 15120 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.letter' as const, width: 12240, height: 15840 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.a4' as const, width: 11906, height: 16838 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.legal' as const, width: 12240, height: 20160 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.a3' as const, width: 16838, height: 23811 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.a5' as const, width: 8391, height: 11906 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.b5' as const, width: 9979, height: 14175 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.executive' as const, width: 10440, height: 15120 },
 ] as const;
 
-const TWIPS_PER_INCH = 1440;
-
-const twipsToInches = (twips: number): number => Math.round((twips / TWIPS_PER_INCH) * 100) / 100;
-const inchesToTwips = (inches: number): number => Math.round(inches * TWIPS_PER_INCH);
+/** 22 in, the largest margin the field offers. */
+const MAX_MARGIN_TWIPS = 31680;
 
 function findPageSizeIndex(w: number, h: number): number {
   const pw = Math.min(w, h);
@@ -58,8 +63,8 @@ const DEFAULT_HEIGHT = 15840;
 const DEFAULT_MARGIN = 1440;
 
 /**
- * Page Setup dialog: size preset, orientation, margins in inches. Reads the section
- * through `usePageSetup()` and applies the whole form as one undoable command.
+ * Page Setup dialog: size preset, orientation, and margins in the Root's measurement unit.
+ * Reads the section through `usePageSetup()` and applies the whole form as one undoable command.
  *
  * @public
  */
@@ -74,6 +79,9 @@ function PageSetupDialogRoot({
   const { t } = useTranslation();
   const validDocument = useDialogDocument(open, onClose);
   const { pageSetup, isEnabled, apply } = usePageSetup();
+  // Display only: the draft stays in twips, and only the fields convert.
+  const { unit, locale } = useMeasurementUnit();
+  const unitLabel = t(MEASUREMENT_UNIT_LABELS[unit]);
   const [pageWidth, setPageWidth] = useState(DEFAULT_WIDTH);
   const [pageHeight, setPageHeight] = useState(DEFAULT_HEIGHT);
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait');
@@ -90,9 +98,14 @@ function PageSetupDialogRoot({
   // mounted open before the document finishes loading: the first non-null section
   // re-seeds once, so Apply can never stamp placeholder defaults over a real document.
   const seeded = useRef<'no' | 'loading' | 'yes'>('no');
+  // True when the dialog closes after OK: the frame then focuses the document, so typing and
+  // undo work at once. Cancel and Escape focus the control that opened the dialog.
+  const returnToDocument = useRef(false);
   useEffect(() => {
     if (!open) {
       seeded.current = 'no';
+      // After the frame's cleanup has read it: a host that keeps the dialog mounted reuses it.
+      returnToDocument.current = false;
       return;
     }
     // A document unload while open (host called `load()`) drops the section to null:
@@ -157,7 +170,9 @@ function PageSetupDialogRoot({
       scope,
     });
     setRefused(!accepted);
-    if (accepted) onClose();
+    if (!accepted) return;
+    returnToDocument.current = true;
+    onClose();
   }, [
     isEnabled,
     validDocument,
@@ -188,17 +203,17 @@ function PageSetupDialogRoot({
       className="docx-dialog__row"
     >
       <label className="docx-dialog__label">{t(`dialogs.pageSetup.${labelKey}`)}</label>
-      <input
-        type="number"
+      <MeasurementInput
         className="docx-dialog__input"
         min={0}
-        max={22}
+        max={twipsToMeasurement(MAX_MARGIN_TWIPS, unit)}
         step={0.1}
-        value={twipsToInches(value)}
-        onChange={(event) => set(Math.max(0, inchesToTwips(Number(event.target.value) || 0)))}
+        unit={unit}
+        twips={value}
+        onLengthChange={(twips) => set(Math.max(0, twips))}
         aria-label={t(`dialogs.pageSetup.${labelKey}`)}
       />
-      <span className="docx-dialog__unit">{t('dialogs.paragraph.unitInches')}</span>
+      <span className="docx-dialog__unit">{unitLabel}</span>
     </div>
   );
 
@@ -238,6 +253,7 @@ function PageSetupDialogRoot({
       className={className}
       style={style}
       panelRef={panelRef}
+      returnToDocument={returnToDocument}
       label={t('dialogs.pageSetup.title')}
       onClose={onClose}
       onKeyDown={(event) => {
@@ -277,7 +293,12 @@ function PageSetupDialogRoot({
                 >
                   {PAGE_SIZES.map((size, index) => (
                     <option key={size.labelKey} value={index}>
-                      {t(size.labelKey)}
+                      {t('dialogs.pageSetup.pageSizeOption', {
+                        name: t(size.labelKey),
+                        width: formatMeasurement(size.width, unit, locale),
+                        height: formatMeasurement(size.height, unit, locale),
+                        unit: unitLabel,
+                      })}
                     </option>
                   ))}
                   {sizeIndex < 0 && <option value={-1}>{t('dialogs.pageSetup.custom')}</option>}

@@ -308,7 +308,7 @@ import { createSurfaceCaret } from './surface-caret.ts';
 import { createSurfaceBookmarks, storyContentBox } from './surface-bookmarks.ts';
 import { defaultTableLabel, type TableInteractionLabelKey } from './table-chrome.ts';
 import { createSurfaceTableInteraction } from './surface-table-interaction.ts';
-import { focusPagesLayerInPlace } from './surface-focus.ts';
+import { focusPagesLayerInPlace, focusSurfaceInPlace } from './surface-focus.ts';
 import { createSurfaceFormat } from './surface-format.ts';
 import { createSurfaceFormatPainter } from './surface-format-painter.ts';
 import { authoredRunPropertiesAt, type SurfaceProperty } from './surface-formatting.ts';
@@ -5705,20 +5705,8 @@ export function mountPaginatedSurface(
       actorId: () => collaborationSession?.identity.actorId,
     }),
 
-    // `preventScroll`: the pages layer is the WHOLE document tall, and focusing it scrolls
-    // it into view — to its top. The first click anywhere in a long document therefore
-    // threw the reader back to page 1 before the caret it had just placed could be seen.
-    // The caret is positioned from layout regardless, so nothing needs the browser's scroll.
-    focus: () => {
-      // An already-focused surface may have a newer native selection or active IME
-      // composition. A redundant focus request must not overwrite either with the model.
-      if (pagesLayer.ownerDocument.activeElement === pagesLayer) return;
-      focusPagesLayerInPlace(pagesLayer);
-      // Returning from a toolbar input can place the browser caret at the document's
-      // start. Restore the saved model range before selectionchange adopts that caret
-      // and follows it into view (including when no formatting command was executed).
-      selectionSync.mirrorToDom(true);
-    },
+    // No browser scroll, and the model caret back in the DOM: see `focusSurfaceInPlace`.
+    focus: () => focusSurfaceInPlace(pagesLayer, () => selectionSync.mirrorToDom(true)),
     setTableInteractionLabel(resolver) {
       tableLabelState.resolve = resolver;
     },

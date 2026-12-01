@@ -372,7 +372,17 @@
         "a5": "A5 (5.83\" × 8.27\")",
         "b5": "B5 (6.93\" × 9.84\")",
         "executive": "Ejecutivo (7.25\" × 10.5\")"
-      }
+      },
+      "pageSizeNames": {
+        "letter": "Carta",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Ejecutivo"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})"
     },
     "watermark": {
       "title": "Marca de agua",
@@ -482,7 +492,9 @@
       "tabLeaderUnderscore": "Subrayado",
       "tabEmpty": "No hay tabulaciones definidas.",
       "tabPositionLabel": "{position} pulg.",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Eliminar la tabulación en {position} pulgadas",
+      "tabRemoveAtCm": "Eliminar la tabulación en {position} centímetros",
       "refused": "Esos valores no se pueden aplicar aquí.",
       "tabMixed": "Los párrafos seleccionados tienen tabulaciones distintas.",
       "mixed": "Mixto",
@@ -516,6 +528,10 @@
       "oneCell": "Divide en al menos dos celdas",
       "submit": "Dividir"
     }
+  },
+  "units": {
+    "inch": "pulg.",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Desconocido",
@@ -1008,7 +1024,8 @@
     "leftIndent": "Sangría izquierda",
     "rightIndent": "Sangría derecha",
     "topMargin": "Margen superior",
-    "bottomMargin": "Margen inferior"
+    "bottomMargin": "Margen inferior",
+    "tabStop": "Tabulación: {alignment}, {position}"
   },
   "loading": {
     "label": "Cargando"

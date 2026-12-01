@@ -6,6 +6,7 @@ import type {
   ContentLockPolicy,
   FontShapingOptions,
   LockedControlNavigation,
+  MeasurementUnit,
 } from '@docx-editor.dev/core/editor';
 import { formControlTranslateKey } from './form-control-translate';
 import { warnFieldResultsChanged } from './field-results-warning';
@@ -40,6 +41,7 @@ import type {
 } from '@docx-editor.dev/core/contracts/editor';
 import {
   createDocxEditor,
+  defaultMeasurementUnit,
   defaultTableLabel,
   resolveZoomMode,
   resolveRevisionMarkup,
@@ -61,6 +63,7 @@ import {
   type ReviewRailRegistry,
 } from './context';
 import { deferredTick } from './deferred-notifier';
+import { MeasurementUnitContext } from './measurement-unit-context';
 import type { DocxEditorChildren } from '../docx-editor-children';
 import { createNavigationLayoutStore, navigationLayoutKey } from './navigation/navigation-layout';
 import {
@@ -84,6 +87,14 @@ export interface DocxEditorRootProps {
    * For UI translations, wrap Root and its chrome in LocaleProvider with an i18n catalog.
    */
   locale?: string;
+  /**
+   * The unit the chrome shows lengths in: the Paragraph, Page Setup, and header and footer
+   * distance fields, and the rulers when they have no `unit` of their own. Omitted, it follows
+   * `locale`, else the `_lang` of the catalog from `LocaleProvider`: inches for `en-US`, a bare
+   * `en`, or neither, and centimeters for most others (see `defaultMeasurementUnit`). Display
+   * only: the document and dialog field values stay in twips. Changes apply without a remount.
+   */
+  measurementUnit?: MeasurementUnit;
   /** Live drawing and form-control labels. Defaults to the active catalogue. */
   translate?: (key: string, params?: Record<string, string | number>) => string;
   /** Construction-time capability modules. Later array changes need a remount. */
@@ -211,6 +222,20 @@ export function useDocxEditorRootOwner(
   provide(RevisionStyleRegistryContext, revisionStyleRegistry);
 
   const translation = useTranslation();
+  // The catalog language stands in for a missing `locale`, so `i18n={de}` alone shows
+  // centimeters in German number format. A stray unit from plain JavaScript falls back too.
+  provide(
+    MeasurementUnitContext,
+    computed(() => {
+      const { measurementUnit, locale } = toValue(props);
+      const lengthLocale = locale ?? translation.lang;
+      const unit =
+        measurementUnit === 'inch' || measurementUnit === 'cm'
+          ? measurementUnit
+          : defaultMeasurementUnit(lengthLocale);
+      return { unit, locale: lengthLocale };
+    })
+  );
   const translateResolver = computed(() => {
     translation.catalogue.value;
     const custom = toValue(props).translate;

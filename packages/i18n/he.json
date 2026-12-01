@@ -280,6 +280,16 @@
         "b5": "B5 (6.93\" × 9.84\")",
         "executive": "Executive (7.25\" × 10.5\")"
       },
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "החל על",
       "applyToDocument": "כל המסמך",
       "applyToSection": "מקטע זה"
@@ -389,7 +399,9 @@
       "tabRemove": "נקה",
       "tabStops": "עצירות טאב",
       "tabPositionLabel": "{position} אינץ׳",
+      "tabPositionLabelCm": "{position} ס״מ",
       "tabRemoveAt": "נקה את עצירת הטאב במיקום {position} אינץ׳",
+      "tabRemoveAtCm": "נקה את עצירת הטאב במיקום {position} ס״מ",
       "refused": "לא ניתן להחיל ערכים אלה כאן.",
       "tabMixed": "לפסקאות שנבחרו יש עצירות טאב שונות.",
       "mixed": "מעורב",
@@ -426,6 +438,10 @@
       "oneCell": "פצלו לשני תאים לפחות",
       "submit": "פיצול"
     }
+  },
+  "units": {
+    "inch": "אינץ׳",
+    "cm": "ס״מ"
   },
   "comments": {
     "unknown": "לא ידוע",
@@ -670,7 +686,8 @@
     "rightIndent": "כניסה ימנית",
     "topMargin": "שוליים עליונים",
     "bottomMargin": "שוליים תחתונים",
-    "hangingIndent": "כניסה תלויה"
+    "hangingIndent": "כניסה תלויה",
+    "tabStop": "עצירת טאב: {alignment}, {position}"
   },
   "loading": {
     "label": "טוען"

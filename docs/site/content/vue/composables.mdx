@@ -77,6 +77,7 @@ Templates unwrap only top-level refs:
 | `useEditorCaret()` | `ShallowRef<{ blockId, offset } \| null>` | Caret position. Also carries `paragraphId` for `at` parameters. |
 | `useEditorHostDocument()` | `Readonly<ShallowRef<Document \| null>>` | Document that holds the pages, also in a pop-out window. `null` on the server. |
 | `useEditorColorMode()` | `{ colorMode: ComputedRef }` | `'light'` or `'dark'`. `'light'` outside a root. |
+| `useMeasurementUnit()` | `{ unit, locale }` (`ComputedRef`s) | `'inch'` or `'cm'`, the unit of lengths in the chrome, and the language tag for `formatMeasurement`. `'inch'` outside a root. |
 
 `selectionChange` also fires when other state moves without a document change, such as the page count. Compare `snapshot.selection` with the previous value before you react.
 

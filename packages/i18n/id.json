@@ -279,6 +279,16 @@
         "b5": "B5 (17,6 × 25 cm)",
         "executive": "Executive (18,42 × 26,67 cm)"
       },
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "Terapkan ke",
       "applyToDocument": "Seluruh dokumen",
       "applyToSection": "Bagian ini"
@@ -388,7 +398,9 @@
       "tabRemove": "Hapus",
       "tabStops": "Perhentian tab",
       "tabPositionLabel": "{position} inci",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Hapus perhentian tab pada {position} inci",
+      "tabRemoveAtCm": "Hapus perhentian tab pada {position} cm",
       "refused": "Nilai tersebut tidak dapat diterapkan di sini.",
       "tabMixed": "Paragraf yang dipilih memiliki perhentian tab yang berbeda.",
       "mixed": "Campuran",
@@ -425,6 +437,10 @@
       "oneCell": "Bagi menjadi sedikitnya dua sel",
       "submit": "Bagi"
     }
+  },
+  "units": {
+    "inch": "inci",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Tidak Diketahui",
@@ -742,7 +758,8 @@
     "rightIndent": "Inden Kanan",
     "topMargin": "Margin Atas",
     "bottomMargin": "Margin Bawah",
-    "hangingIndent": "Indentasi gantung"
+    "hangingIndent": "Indentasi gantung",
+    "tabStop": "Perhentian tab: {alignment}, {position}"
   },
   "loading": {
     "label": "Memuat"

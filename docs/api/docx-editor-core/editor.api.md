@@ -1669,6 +1669,9 @@ export function chromeSlotId(group: {
 export function chromeSlotIsToggle(slotId: ChromeSlotId): boolean;
 
 // @public
+export function clampLineSpacingValue(rule: 'multiple' | 'exact' | 'atLeast', value: number): number;
+
+// @public
 export interface ClearAnchorHighlightOptions {
     readonly animation?: boolean | AnchorHighlightAnimation;
 }
@@ -2161,6 +2164,9 @@ export const DEFAULT_REVIEW_PANE: ResolvedReviewPane;
 export const DEFAULT_REVISION_MARKUP: ResolvedRevisionMarkup;
 
 // @public
+export const DEFAULT_SPECIAL_INDENT_TWIPS = 720;
+
+// @public
 export const DEFAULT_TABLE_CHROME_DRAFT: TableChromeDraft;
 
 // @public
@@ -2168,6 +2174,9 @@ export const DEFAULT_WATERMARK_FONT = "Calibri";
 
 // @public
 export function defaultChromeGroups(): readonly ChromeGroup[];
+
+// @public
+export function defaultMeasurementUnit(locale?: string): MeasurementUnit;
 
 // @public
 export function defaultTableLabel(key: TableInteractionLabelKey): string;
@@ -2765,6 +2774,9 @@ export interface FontUrlSource {
 export const formatInches: (twips: number) => string;
 
 // @public
+export function formatMeasurement(twips: number, unit: MeasurementUnit, locale?: string): string;
+
+// @public
 export function formattingBarChromeGroups(image: ImageContext | null, options?: FormattingBarOptions): readonly ChromeGroup[];
 
 // @public
@@ -3279,6 +3291,12 @@ export function leaveGroupMember(editor: Editor): boolean;
 export const LINE_SPACING_PRESETS: readonly number[];
 
 // @public
+export function lineSpacingLimits(rule: 'multiple' | 'exact' | 'atLeast'): {
+    readonly max: number;
+    readonly min: number;
+};
+
+// @public
 export interface LineSpacingMenuRow {
     readonly command: Extract<EditorCommand, {
         type: 'setLineSpacing';
@@ -3358,6 +3376,18 @@ export const MAX_CHART_SERIES = 255;
 
 // @public
 export const MAX_RESOLVER_FAMILIES = 64;
+
+// @public
+export const MEASUREMENT_UNIT_LABELS: {
+    readonly cm: 'units.cm';
+    readonly inch: 'units.inch';
+};
+
+// @public
+export function measurementToTwips(value: number, unit: MeasurementUnit): number;
+
+// @public
+export type MeasurementUnit = 'inch' | 'cm';
 
 // @public
 export interface MenuDismissOptions {
@@ -4216,6 +4246,9 @@ export function parseChartValue(text: string): number | null | undefined;
 export function parseIsoDate(value: string): Date | null;
 
 // @public
+export function parseMeasurement(text: string, unit: MeasurementUnit): number | null;
+
+// @public
 export function partOfNodeId(session: Pick<TreeDocxSessionView, 'currentPackage' | 'part'> & Partial<Pick<TreeDocxSessionView, 'storyParts'>>, nodeId: string | undefined): OoxmlPart | null;
 
 // @public
@@ -4853,7 +4886,7 @@ export interface RulerTick {
 }
 
 // @public
-export type RulerUnit = 'inch' | 'cm';
+export type RulerUnit = MeasurementUnit;
 
 // @public
 export function runChromeExport(editor: Pick<Editor, 'save'> & Partial<Pick<DocxEditorInstance, 'snapshot' | 'getReviewAuthors' | 'getFieldDate'>>, format: ChromeExportFormat, handlers?: ChromeExportHandlers, settings?: ChromePrintSettings): Promise<ChromeExportResult>;
@@ -5342,6 +5375,9 @@ export function sniffImageMime(bytes: Uint8Array): RenderableImageMime | Preserv
 
 // @public
 export function sourceCropFromCropPercent(crop: ImageCropPercent): SourceCrop;
+
+// @public
+export function specialByAfterKindChange(kind: SpecialIndent, magnitudeTwips: number): number;
 
 // @public
 export type SpecialIndent = 'none' | 'firstLine' | 'hanging';
@@ -6077,6 +6113,9 @@ export const TWIPS_PER_INCH = 1440;
 
 // @public (undocumented)
 export const twipsToInches: (twips: number) => number;
+
+// @public
+export function twipsToMeasurement(twips: number, unit: MeasurementUnit): number;
 
 // @public
 export interface UnsupportedElement {

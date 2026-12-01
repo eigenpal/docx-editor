@@ -372,7 +372,17 @@
         "a5": "A5 (5,83\" × 8,27\")",
         "b5": "B5 (6,93\" × 9,84\")",
         "executive": "Executive (7,25\" × 10,5\")"
-      }
+      },
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})"
     },
     "watermark": {
       "title": "Filigrana",
@@ -482,7 +492,9 @@
       "tabLeaderUnderscore": "Sottolineato",
       "tabEmpty": "Nessuna tabulazione impostata.",
       "tabPositionLabel": "{position} in",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Cancella la tabulazione a {position} pollici",
+      "tabRemoveAtCm": "Cancella la tabulazione a {position} centimetri",
       "refused": "Questi valori non possono essere applicati qui.",
       "tabMixed": "I paragrafi selezionati hanno tabulazioni diverse.",
       "mixed": "Misto",
@@ -516,6 +528,10 @@
       "oneCell": "Dividi in almeno due celle",
       "submit": "Dividi"
     }
+  },
+  "units": {
+    "inch": "in",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Sconosciuto",
@@ -1017,7 +1033,8 @@
     "leftIndent": "Rientro sinistro",
     "rightIndent": "Rientro destro",
     "topMargin": "Margine superiore",
-    "bottomMargin": "Margine inferiore"
+    "bottomMargin": "Margine inferiore",
+    "tabStop": "Tabulazione: {alignment}, {position}"
   },
   "loading": {
     "label": "Caricamento"

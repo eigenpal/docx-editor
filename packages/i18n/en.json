@@ -372,7 +372,17 @@
         "a5": "A5 (5.83\" × 8.27\")",
         "b5": "B5 (6.93\" × 9.84\")",
         "executive": "Executive (7.25\" × 10.5\")"
-      }
+      },
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})"
     },
     "watermark": {
       "title": "Watermark",
@@ -482,7 +492,9 @@
       "tabLeaderUnderscore": "Underlined",
       "tabEmpty": "No tab stops set.",
       "tabPositionLabel": "{position} in",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Clear the tab stop at {position} inches",
+      "tabRemoveAtCm": "Clear the tab stop at {position} centimeters",
       "refused": "Those values cannot be applied here.",
       "tabMixed": "The selected paragraphs have different tab stops.",
       "mixed": "Mixed",
@@ -516,6 +528,10 @@
       "oneCell": "Split into at least two cells",
       "submit": "Split"
     }
+  },
+  "units": {
+    "inch": "in",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Unknown",
@@ -1017,7 +1033,8 @@
     "leftIndent": "Left indent",
     "rightIndent": "Right indent",
     "topMargin": "Top margin",
-    "bottomMargin": "Bottom margin"
+    "bottomMargin": "Bottom margin",
+    "tabStop": "Tab stop: {alignment}, {position}"
   },
   "loading": {
     "label": "Loading"

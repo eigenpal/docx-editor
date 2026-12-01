@@ -279,6 +279,16 @@
         "b5": "B5 (6,93\" × 9,84\")",
         "executive": "Executivo (7,25\" × 10,5\")"
       },
+      "pageSizeNames": {
+        "letter": "Carta",
+        "a4": "A4",
+        "legal": "Ofício",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executivo"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "Aplicar a",
       "applyToDocument": "Documento inteiro",
       "applyToSection": "Esta seção"
@@ -388,7 +398,9 @@
       "tabRemove": "Limpar",
       "tabStops": "Paradas de tabulação",
       "tabPositionLabel": "{position} pol",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Limpar a parada de tabulação em {position} polegadas",
+      "tabRemoveAtCm": "Limpar a parada de tabulação em {position} centímetros",
       "refused": "Esses valores não podem ser aplicados aqui.",
       "tabMixed": "Os parágrafos selecionados têm paradas de tabulação diferentes.",
       "mixed": "Misto",
@@ -425,6 +437,10 @@
       "oneCell": "Divida em pelo menos duas células",
       "submit": "Dividir"
     }
+  },
+  "units": {
+    "inch": "pol",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Desconhecido",
@@ -669,7 +685,8 @@
     "rightIndent": "Recuo direito",
     "topMargin": "Margem superior",
     "bottomMargin": "Margem inferior",
-    "hangingIndent": "Recuo deslocado"
+    "hangingIndent": "Recuo deslocado",
+    "tabStop": "Parada de tabulação: {alignment}, {position}"
   },
   "loading": {
     "label": "Carregando"

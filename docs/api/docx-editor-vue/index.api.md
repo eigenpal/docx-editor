@@ -65,6 +65,7 @@ import { createFontSource } from '@docx-editor.dev/core/editor';
 import { CSSProperties } from 'vue';
 import { DEFAULT_FONT } from '@docx-editor.dev/core/editor';
 import { deferFonts } from '@docx-editor.dev/core/editor';
+import { DefineComponent } from 'vue';
 import { defineFontResolver } from '@docx-editor.dev/core/editor';
 import { DocumentChange } from '@docx-editor.dev/core/contracts/editor';
 import { DocumentHandle } from '@docx-editor.dev/core/contracts/editor';
@@ -129,6 +130,7 @@ import { ImageDecodePort } from '@docx-editor.dev/core/editor';
 import { ImageWrapTarget } from '@docx-editor.dev/core/editor';
 import { IndentFormatting } from '@docx-editor.dev/core/contracts/editor';
 import { InjectionKey } from 'vue';
+import { InputHTMLAttributes } from 'vue';
 import { InvalidTextFormFieldSession } from '@docx-editor.dev/core/editor';
 import { isFontResolver } from '@docx-editor.dev/core/editor';
 import { loadFonts } from '@docx-editor.dev/core/editor';
@@ -141,6 +143,7 @@ import { MarkedFontResolver } from '@docx-editor.dev/core/editor';
 import { MAX_RESOLVER_FAMILIES } from '@docx-editor.dev/core/editor';
 import { MaybeRef } from 'vue';
 import { MaybeRefOrGetter as MaybeRefOrGetter_2 } from 'vue';
+import { MeasurementUnit } from '@docx-editor.dev/core/editor';
 import { NavigateHighlightCommand } from '@docx-editor.dev/core/contracts/editor';
 import { NavigateToChangeOptions } from '@docx-editor.dev/core/editor';
 import { NavigationCommand } from '@docx-editor.dev/core/editor';
@@ -5638,6 +5641,7 @@ export interface DocxEditorProps {
     imageDecodePort?: ImageDecodePort;
     locale?: string;
     lockedControlNavigation?: LockedControlNavigation;
+    measurementUnit?: MeasurementUnit;
     // (undocumented)
     menu?: boolean | DocxEditorMenuProps;
     mode?: EditorMode;
@@ -5847,6 +5851,10 @@ export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<LockedControlNavigation>;
     };
+    measurementUnit: {
+        default: undefined;
+        type: PropType<MeasurementUnit>;
+    };
     mode: {
         default: undefined;
         type: PropType<'edit' | 'view' | 'suggesting'>;
@@ -5927,6 +5935,10 @@ export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<LockedControlNavigation>;
     };
+    measurementUnit: {
+        default: undefined;
+        type: PropType<MeasurementUnit>;
+    };
     mode: {
         default: undefined;
         type: PropType<'edit' | 'view' | 'suggesting'>;
@@ -5971,6 +5983,7 @@ export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
     imageDecodePort: ImageDecodePort;
     locale: string;
     lockedControlNavigation: LockedControlNavigation;
+    measurementUnit: MeasurementUnit;
     mode: "edit" | "suggesting" | "view";
     modules: readonly EditorModule[];
     tableInteractionLabel: ((key: _docx_editor_dev_core.TableInteractionLabelKey) => string) | undefined;
@@ -6008,6 +6021,7 @@ export interface DocxEditorRootProps {
     imageDecodePort?: ImageDecodePort;
     locale?: string;
     lockedControlNavigation?: LockedControlNavigation;
+    measurementUnit?: MeasurementUnit;
     mode?: 'edit' | 'view' | 'suggesting';
     modules?: readonly EditorModule[];
     // (undocumented)
@@ -6036,7 +6050,6 @@ export interface DocxEditorRulerProps {
     className?: string;
     // (undocumented)
     style?: CSSProperties;
-    // (undocumented)
     unit?: 'inch' | 'cm';
 }
 
@@ -7649,6 +7662,19 @@ export { MAX_RESOLVER_FAMILIES }
 
 // @public
 export type MaybeRefOrGetter<T> = T | Ref<T> | (() => T);
+
+// @public
+export const MeasurementInput: DefineComponent<MeasurementInputProps>;
+
+// @public
+export interface MeasurementInputProps extends Omit<InputHTMLAttributes, 'type' | 'value' | 'onInput'> {
+    readonly onEmpty?: () => void;
+    readonly onLengthChange?: (twips: number) => void;
+    readonly twips: number | null;
+    readonly unit?: MeasurementUnit;
+}
+
+export { MeasurementUnit }
 
 // @public
 export interface MenuActionProps {
@@ -9736,6 +9762,15 @@ export interface UseHyperlinkPopupResult {
     readonly state: ComputedRef<HyperlinkPopupState>;
     // (undocumented)
     unlink: () => boolean;
+}
+
+// @public
+export function useMeasurementUnit(): UseMeasurementUnitReturn;
+
+// @public
+export interface UseMeasurementUnitReturn {
+    readonly locale: ComputedRef<string | undefined>;
+    readonly unit: ComputedRef<MeasurementUnit>;
 }
 
 // @public (undocumented)
