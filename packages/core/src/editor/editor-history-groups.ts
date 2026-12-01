@@ -36,6 +36,11 @@ const GROUPABLE = new Set<EditorCommand['type']>([
   'applyFormatting',
   'splitParagraph',
   'mergeParagraphs',
+  // Every paste lane (plain text, fragment, external HTML, chart copy) and table insertion
+  // land in one transaction that carries the group, in any story.
+  'paste',
+  'pasteWithoutFormatting',
+  'insertTable',
   'removeTabMark',
   'toggleMark',
   'setMarkAttr',

@@ -4362,6 +4362,7 @@ export function mountPaginatedSurface(
       trackedOps,
       trackedChangeLanded: () => runtimeOptions.onTrackedChange?.(),
       revisionDisplayMode,
+      historyGroup: () => commitHistoryGroup.value,
       commit,
       ...drawingClipboardDeps(() => ({ surface, textbox: textboxEditing })),
     });

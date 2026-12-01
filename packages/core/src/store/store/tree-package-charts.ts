@@ -193,6 +193,13 @@ export interface DuplicateChartInput {
   readonly priorOps?: readonly TreeDocOp[];
   readonly expectedPackageRevision?: number;
   readonly actorId?: string;
+  /**
+   * The store history group token the copy is a frame of, set by the editor surface for a
+   * grouped paste. Hosts leave it unset: the copy is then its own undo step. Typed `symbol`
+   * because the editor entry re-exports this input beside its own `HistoryGroup` handle.
+   * @internal
+   */
+  readonly historyGroup?: symbol;
 }
 
 /**
@@ -210,6 +217,7 @@ export function duplicateChart(
       ? { expectedPackageRevision: input.expectedPackageRevision }
       : {}),
     ...(input.actorId ? { actorId: input.actorId } : {}),
+    ...(input.historyGroup !== undefined ? { historyGroup: input.historyGroup } : {}),
   };
   const outcome = transactPackageImage(
     store,

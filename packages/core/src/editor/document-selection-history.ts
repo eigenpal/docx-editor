@@ -63,11 +63,19 @@ export class DocumentSelectionHistory {
     if (!this.position) return () => {};
     const revision = this.revision();
     const before = this.save();
+    const previous = this.position.current();
     return () => {
-      const key = this.position!.current();
+      const position = this.position!;
+      const key = position.current();
       if (!key || revision === this.revision()) return;
+      // A frame that extended a history group replaced the top entry: the group keeps the
+      // selection its first frame started from.
+      const replaced = previous !== null && previous !== key && position.merged?.(previous);
       this.entries.set(key, {
-        before: this.entries.get(key)?.before ?? before,
+        before:
+          this.entries.get(key)?.before ??
+          (replaced ? this.entries.get(previous)?.before : undefined) ??
+          before,
         after: this.save(),
       });
       this.lastClosed = { key, revision: this.revision() };

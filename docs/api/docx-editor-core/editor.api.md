@@ -2460,6 +2460,8 @@ export interface DuplicateChartInput {
     readonly bias?: 'left' | 'right';
     // (undocumented)
     readonly expectedPackageRevision?: number;
+    // @internal
+    readonly historyGroup?: symbol;
     // (undocumented)
     readonly offset: number;
     // (undocumented)
