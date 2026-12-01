@@ -146,19 +146,27 @@ export function createNoteOps(deps: {
     before: readonly string[];
     after: readonly string[];
   } | null = null;
+  // Whether the open note had a body reference when it opened. A note without one (an
+  // unreferenced note opened through the API) stays open until the note itself is removed.
+  let openedWithReference = false;
   let removedNoteCheckQueued = false;
   let refusingAfterRemovedNote = false;
   /** Body paragraph text in the offsets the ops and the reference hits use. */
   const textOf = (paragraphId: string): string =>
     paragraphTextOf(deps.session.part(), paragraphId) ?? '';
 
+  /** Whether the notes part still holds the open note. */
+  const openNoteExists = (): boolean => {
+    const parsed = activeNote ? parseNoteScopeId(activeNote.id) : null;
+    if (!parsed) return false;
+    const part = resolveNotesPart(deps.session.currentPackage(), parsed.noteKind);
+    return Boolean(part && findNoteById(part.root, parsed.noteId));
+  };
+
   /** The body reference of the open note, or null when the note or its reference is gone. */
   const openNoteReference = () => {
     const parsed = activeNote ? parseNoteScopeId(activeNote.id) : null;
-    if (!parsed) return null;
-    const pkg = deps.session.currentPackage();
-    const part = resolveNotesPart(pkg, parsed.noteKind);
-    if (!part || !findNoteById(part.root, parsed.noteId)) return null;
+    if (!parsed || !openNoteExists()) return null;
     return findNoteReference(deps.session.part(), parsed.noteKind, parsed.noteId);
   };
 
@@ -255,7 +263,7 @@ export function createNoteOps(deps: {
     };
     activeNotePageIndex = Number.isInteger(pageIndex) ? pageIndex! : null;
     referenceSite = null;
-    recordReferenceSite();
+    openedWithReference = recordReferenceSite();
     if (position) {
       deps.setSelection({ anchor: position, head: position });
     } else {
@@ -300,6 +308,8 @@ export function createNoteOps(deps: {
   let closing = false;
   const closeRemovedNote = (): boolean => {
     if (!activeNote || recordReferenceSite()) return false;
+    // The reference is missing: close only when the note is gone or the reference was removed.
+    if (openNoteExists() && !openedWithReference) return false;
     const at = caretForRemovedReference();
     closing = true;
     try {
@@ -427,6 +437,9 @@ export function createNoteOps(deps: {
       if (!parsed || !open || parsed.noteKind !== open.noteKind) return;
       activeNote = { kind: 'note', id: formatNoteScopeId(parsed.noteKind, parsed.noteId) };
       activeNotePageIndex = Number.isInteger(pageIndex) ? pageIndex : activeNotePageIndex;
+      // The removal check and the caret carried after a removal follow the note now open.
+      referenceSite = null;
+      openedWithReference = recordReferenceSite();
     },
 
     setActiveNotePageIndex(pageIndex) {

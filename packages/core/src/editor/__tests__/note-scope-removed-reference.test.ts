@@ -15,7 +15,7 @@ const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 
-/** "Alpha" with footnote 1, then "Beta" with footnote 2 at offset 4, then "Gamma". */
+/** "Alpha" with footnote 1, then "Beta" with footnote 2 at offset 4, then "Gamma"; footnote 3 has no reference. */
 function noteDoc(): Uint8Array {
   const cite = (id: number, text: string) =>
     `<w:p><w:r><w:t>${text}</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr>` +
@@ -25,7 +25,9 @@ function noteDoc(): Uint8Array {
   const footnotes =
     `<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>` +
     note(1, 'One') +
-    note(2, 'Two');
+    note(2, 'Two') +
+    // A note no body reference points at, which the API can still open.
+    note(3, 'Three');
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}">` +
@@ -184,4 +186,32 @@ test('with no next paragraph left, the caret goes to the end of the previous one
   expect(surface.activeScope()).toEqual({ kind: 'body' });
   // The end of "Alpha", the reference atom, and "end".
   expect(surface.state().selection.head).toEqual({ paragraphId: alpha!, offset: 9 });
+});
+
+test('a note that never had a reference stays open while it is edited', async () => {
+  const surface = mount();
+  expect(surface.enterNote('footnote:3')).toBe(true);
+  surface.type('a');
+  surface.type('b');
+  await settle();
+  surface.type('c');
+  await settle();
+  expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:3' });
+  expect(surface.session.storyText({ kind: 'notesPart', noteKind: 'footnote' })).toContain('abc');
+  expect(surface.session.bodyText()).not.toContain('abc');
+
+  // Removing the note itself still closes it.
+  apply(surface, [{ op: 'deleteNote', noteKind: 'footnote', noteId: 3 } as TreeDocOp]);
+  await settle();
+  expect(surface.activeScope()).toEqual({ kind: 'body' });
+});
+
+test('opening another note moves the removal check to that note', async () => {
+  const surface = mount();
+  const beta = openSecondNote(surface);
+  expect(surface.enterNote('footnote:1')).toBe(true);
+  apply(surface, [{ op: 'deleteNote', noteKind: 'footnote', noteId: 1 } as TreeDocOp]);
+  await settle();
+  expect(surface.activeScope()).toEqual({ kind: 'body' });
+  expect(surface.state().selection.head.paragraphId).not.toBe(beta);
 });
