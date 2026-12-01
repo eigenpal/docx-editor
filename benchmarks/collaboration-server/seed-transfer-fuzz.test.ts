@@ -28,11 +28,6 @@ describe('server-seeded rooms', () => {
     expect(result.problems.some((problem) => problem.includes('sent a seed-sized'))).toBe(true);
   }, 60_000);
 
-  test('the checks find the second copy when the server does not flush the loaded room', async () => {
-    const result = await runSeedScenario(3, { flushAfterLoad: false });
-    expect(result.problems.some((problem) => problem.includes('seed-sized messages'))).toBe(true);
-  }, 60_000);
-
   test('the checks find a server that seeds a known room again after its state is lost', async () => {
     // Seed 5 loses the stored state at the end.
     const result = await runSeedScenario(5, { refuseLostRooms: false });

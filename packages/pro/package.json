@@ -1,6 +1,6 @@
 {
   "name": "@docx-editor.dev/pro",
-  "version": "2.41.1",
+  "version": "2.42.0",
   "description": "Commercial capabilities for @docx-editor.dev: the review module (comments, tracked changes, markup rendering), custom inline nodes, realtime collaboration, and advanced drawing rendering.",
   "sideEffects": false,
   "type": "module",
@@ -80,9 +80,9 @@
     "license:add": "license-check-and-add add -f license-check.json"
   },
   "peerDependencies": {
-    "@docx-editor.dev/core": "~2.41.0",
-    "@docx-editor.dev/react": "~2.41.0",
-    "@docx-editor.dev/vue": "~2.41.0",
+    "@docx-editor.dev/core": "~2.42.0",
+    "@docx-editor.dev/react": "~2.42.0",
+    "@docx-editor.dev/vue": "~2.42.0",
     "react": "^18.0.0 || ^19.0.0",
     "react-dom": "^18.0.0 || ^19.0.0",
     "vue": "^3.3.0",
@@ -117,7 +117,7 @@
     }
   },
   "dependencies": {
-    "emf-converter": "4.29.0",
+    "emf-converter": "5.0.4",
     "y-protocols": "^1.0.7"
   },
   "devDependencies": {
@@ -127,8 +127,8 @@
     "@docx-editor.dev/react": "workspace:*",
     "@docx-editor.dev/vue": "workspace:*",
     "@happy-dom/global-registrator": "^21.0.4",
-    "@hocuspocus/provider": "^4.8.0",
-    "@hocuspocus/server": "^4.8.0",
+    "@hocuspocus/provider": "^4.9.0",
+    "@hocuspocus/server": "^4.9.0",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.0",
     "fflate": "^0.8.2",
