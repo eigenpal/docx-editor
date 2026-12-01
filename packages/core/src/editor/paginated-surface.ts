@@ -4149,12 +4149,13 @@ export function mountPaginatedSurface(
     // undo step. Otherwise only the page numbers converge, as their own step.
     const replan = splitsTocSource(op);
     let created: DetectedToc | undefined;
+    let replanned = true;
     const inserted = commitHistoryGroup.around(
       surface,
       () => {
         const result = applyJournaledOps([op], selectionMark(), undefined, BODY_STORY);
         created = detectBodyTocs(session.part()).find((toc) => !existing.has(toc.id));
-        if (result.committed && replan && created) refreshToc(created.id, 'entire');
+        if (result.committed && replan && created) replanned = refreshToc(created.id, 'entire');
         return result;
       },
       (result) => result.committed
@@ -4166,7 +4167,8 @@ export function mountPaginatedSurface(
       );
       return false;
     }
-    if (!created || replan) return true;
+    // A refused replan keeps its reason in `lastRejection`, and the command reports it.
+    if (!created || replan) return replanned;
     return refreshToc(created.id, 'pageNumbers');
   }
 

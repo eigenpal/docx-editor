@@ -33,12 +33,15 @@ export interface TocInsertDeps {
 /**
  * The op that inserts a table of contents at the caret, or null when no place is valid.
  *
- * A table of contents is a building block that goes in its own paragraphs (`w:behavior`
- * `p`, `CT_DocPartBehavior`, `ST_DocPartBehavior`, ECMA-376 Part 1, 17.12.1). Inside the
- * text, the caret's paragraph splits, and the table of contents goes between the halves.
+ * The table of contents is a block content control (`w:sdt`, `CT_SdtBlock`, ECMA-376 Part 1,
+ * 17.5.2.29) for a built-in document part (`w:docPartObj`, 17.5.2.13). Such parts go in
+ * their own paragraphs (`w:behavior` `p`, `CT_DocPartBehavior`, `ST_DocPartBehavior`,
+ * 17.12.1). Inside the text, the caret's paragraph splits, and the table of contents goes
+ * between the halves.
  *
  * In suggesting mode the table of contents is not a tracked insertion, so it does not split
- * the paragraph either: a caret inside the text puts it before the paragraph. Planning runs
+ * the paragraph either. Where the rules call for a split, inside the text or at the end of
+ * the last paragraph of a section, it goes before the caret's paragraph. Planning runs
  * before the transaction, so the collaboration actor is passed explicitly: the `_Toc` names
  * that two participants mint at the same time then land in separate stripes.
  */

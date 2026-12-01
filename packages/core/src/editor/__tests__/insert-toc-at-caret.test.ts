@@ -223,6 +223,16 @@ describe('insertToc in suggesting mode', () => {
   });
 });
 
+describe('insertToc in suggesting mode at the end of the last paragraph', () => {
+  test('the TOC goes before the paragraph, since the split it needs is not tracked', async () => {
+    const editor = mount(h1('Alpha') + p('Hello world'), { author: 'Reviewer' });
+    expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' } as never).ok).toBe(true);
+    caret(editor, 1, 11);
+    insert(editor);
+    expect(await blocks(editor)).toEqual(['Alpha', '[toc]', 'Hello world']);
+  });
+});
+
 describe('insertToc outside the body', () => {
   test('a caret in a table cell refuses the TOC', () => {
     const editor = mount(

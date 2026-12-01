@@ -196,7 +196,7 @@ The caret position selects where the TOC goes:
 - At the end of a paragraph: after the paragraph. If no paragraph follows, or the paragraph ends a section, an empty paragraph follows the TOC.
 - Inside the text: the paragraph splits, and the TOC goes between the two halves. If the paragraph is a heading, each half gets its own TOC entry.
 
-The split, the TOC, and its entries are one undo step and synchronize in collaboration sessions. In suggesting mode, the TOC is not a tracked change, so it never splits a paragraph. A caret inside the text puts the TOC before the paragraph. Headers, footers, notes, table cells, and content controls refuse the command.
+The split, the TOC, and its entries are one undo step and synchronize in collaboration sessions. In suggesting mode, the TOC is not a tracked change, so it never splits a paragraph. Where the rules above split the paragraph, the TOC goes before it. Headers, footers, notes, table cells, and content controls refuse the command.
 
 ## Remove a table of contents
 
