@@ -354,9 +354,10 @@ function projectStructured(
     const bodyItems = projectItems(body, state, depth + 1);
     const lowerItems = lower ? projectItems(lower, state, depth + 1) : [];
     const upperItems = upper ? projectItems(upper, state, depth + 1) : [];
-    // `m:subHide` (22.1.2.113) and `m:supHide` (22.1.2.115) hide the place of a limit, so an
-    // empty hidden limit draws nothing and takes no space. Content in a hidden limit still
-    // draws, in the next place that shows, in source order: the upper limit, then the body.
+    // `m:subHide` (22.1.2.113) and `m:supHide` (22.1.2.115) say that a limit does not appear,
+    // so an empty hidden limit draws nothing and takes no space. The subclauses do not say
+    // what happens to content in a hidden limit. Other DOCX applications still draw it, in the
+    // next place that shows, in source order: the upper limit, then the body. So does this.
     const shownUpper = hideUpper ? [] : [...(hideLower ? lowerItems : []), ...upperItems];
     const shownBody = [
       ...(hideLower && hideUpper ? lowerItems : []),
