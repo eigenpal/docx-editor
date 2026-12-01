@@ -3,7 +3,7 @@
 // alignment, cell margins, borders, shading, paragraph and run properties) in compatibility
 // modes 15, 14, and 12, as the default style and when a table names it. The name decides,
 // not the id: a default style with another name applies as written. "Table Normal" names the
-// same built-in style.
+// same built-in style, unless `w:customStyle` marks it user-defined (ECMA-376 Part 1, 17.7.4.17).
 
 import { expect, test } from 'bun:test';
 import { readOoxmlPart } from '@docx-editor.dev/core/store';
@@ -41,6 +41,8 @@ interface Probe {
   /** `w:tblStyle`, when the table names the style itself. */
   readonly tableStyle?: string;
   readonly mode?: number;
+  /** `w:customStyle` on the style: a user-defined style. */
+  readonly custom?: boolean;
 }
 
 /** The first cell of a table laid out under one default table style. */
@@ -50,10 +52,12 @@ function firstCell({
   authored = AUTHORED,
   tableStyle = '',
   mode = 15,
+  custom = false,
 }: Probe) {
   const styles = read(
     '/word/styles.xml',
-    `<w:styles xmlns:w="${W}"><w:style w:type="table" w:default="1" w:styleId="${id}">` +
+    `<w:styles xmlns:w="${W}"><w:style w:type="table" w:default="1"` +
+      `${custom ? ' w:customStyle="1"' : ''} w:styleId="${id}">` +
       `<w:name w:val="${name}"/>${authored}</w:style></w:styles>`
   );
   const document = read(
@@ -105,6 +109,14 @@ test('the name "Table Normal" is the same built-in style, in that spelling only'
   const lower = firstCell({ name: 'table normal' });
   expect(lower.tableX).toBeGreaterThan(0);
   expect(lower.inset).toBeCloseTo(1.5, 6);
+});
+
+test('a user-defined style named "Table Normal" applies as written', () => {
+  const custom = firstCell({ name: 'Table Normal', custom: true });
+  expect(custom.tableX).toBeGreaterThan(0);
+  // No cell margin: only half of the 3pt border sits between the edge and the text.
+  expect(custom.inset).toBeCloseTo(1.5, 6);
+  expect(custom.bold).toBe(true);
 });
 
 test('the same style under another name applies as written', () => {
