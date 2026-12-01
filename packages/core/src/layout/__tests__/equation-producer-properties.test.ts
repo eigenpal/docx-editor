@@ -274,6 +274,6 @@ describe('compact replacement keeps run properties that no format field carries'
     });
     if (!replaced.ok) throw new Error(replaced.reason);
     const saved = serializeOoxmlPart(replaced.part);
-    expect(saved.match(new RegExp(properties.replace(/[/]/g, '\\/'), 'g'))?.length).toBe(2);
+    expect(saved.split(properties).length - 1).toBe(2);
   });
 });
