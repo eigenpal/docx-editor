@@ -379,7 +379,7 @@ describe('copying equations to other applications', () => {
       '<m:e><m:r><m:t>y</m:t></m:r></m:e>';
     const source = mount(
       `<w:p xmlns:m="${M}"><m:oMath><m:nary><m:naryPr><m:chr m:val="∑"/>` +
-        `<m:subHide m:val="1"/></m:naryPr>${limits}</m:nary></m:oMath></w:p>`
+        `<m:subHide m:val="maybe"/></m:naryPr>${limits}</m:nary></m:oMath></w:p>`
     );
     putCaret(source.surface, 0);
     source.surface.selectAll();

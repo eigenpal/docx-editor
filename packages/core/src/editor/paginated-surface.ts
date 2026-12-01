@@ -58,6 +58,7 @@ import {
   tocProtectsParagraph,
 } from './surface-toc-ranges.ts';
 import { tocBoundaryForLayout } from './surface-toc-boundary.ts';
+import { insertTableAnchor } from './insert-table-anchor.ts';
 import { tocCommandRefusal } from './toc-command-refusal.ts';
 import { settleTocMotion, tocMotionEscape } from './surface-toc-navigation.ts';
 import { resolveTocSources } from '../store/package/toc-sources.ts';
@@ -3570,6 +3571,7 @@ export function mountPaginatedSurface(
       textboxEditing?.exit();
     },
     applyOps,
+    collaborative: !!collaborationSession,
     commit,
     selection: () => selection,
     selectionMark: () => selectionMark(),
@@ -4051,8 +4053,8 @@ export function mountPaginatedSurface(
    */
   function insertTableOp(rows: number, cols: number) {
     if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1) return null;
-    const beforeParagraphId = tocBlockAnchor(session.part(), hiddenMarks.lineFirst(selection.head));
-    if (beforeParagraphId === null) return null;
+    const anchor = insertTableAnchor(session, selection.head, hiddenMarks.lineFirst);
+    if (anchor === null) return null;
     const section = structure.sectionPropertiesAt(selection.head.paragraphId);
     const contentWidth = sectionTextAreaTwips(section, session.settingsRoot()).widthTwips;
     // A section whose margins swallow the page still gets a usable table rather than a
@@ -4063,7 +4065,7 @@ export function mountPaginatedSurface(
     );
     return {
       op: 'insertTable' as const,
-      beforeParagraphId,
+      ...anchor,
       rows,
       cols,
       columnWidthTwips,
@@ -5981,9 +5983,9 @@ export function mountPaginatedSurface(
   );
   const lockFeedback = createLockedDeletionFeedback(container, () => translate, surface);
   const onKeyDown = (event: KeyboardEvent): void => {
-    selectionSync.noteKeyDown(event);
+    const inputMethodKey = selectionSync.noteKeyDown(event);
     directionChord.keydown(event);
-    if (legacyDropdownInteraction?.keydown(event)) return;
+    if (legacyDropdownInteraction?.keydown(event) || inputMethodKey) return;
     // The browser may have moved its caret without delivering the queued `selectionchange`
     // yet. Close that window before a command resolves its TreeDocOp from model selection.
     if (!event.defaultPrevented) selectionSync.adoptBeforeInput();

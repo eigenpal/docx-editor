@@ -237,14 +237,16 @@ describe('#190 composition at offset 0 of an empty paragraph', () => {
 
 describe('painted furniture is never composed into the document', () => {
   test('an empty LIST item commits the composed text without its marker', () => {
-    // The marker is painted inside the paragraph fragment and carries the numbering glyph.
-    // Reading the fragment's text content wholesale would have written "1." into the list
-    // item as real characters — and the next repaint would number it "2." beside them.
+    // The marker is painted inside the paragraph fragment and carries the numbering glyph as
+    // generated content. Reading the fragment's text content wholesale must never write
+    // "1." into the list item as real characters.
     withSurface(docx(LIST_ITEM), (surface, container) => {
       const id = surface.session.paragraphIds()[0]!;
       caretAt(surface, id, 0);
-      const marker = container.querySelector('.docx-list-marker');
-      expect(marker?.textContent).toBe('1.');
+      const marker = container.querySelector<HTMLElement>(
+        '.docx-list-marker [data-docx-marker-text]'
+      );
+      expect(marker?.dataset.docxMarkerText).toBe('1.');
       compose(container, (scope) => composeIntoLine(scope, id, COMPOSED));
       expect(surface.session.bodyText()).toBe(COMPOSED);
     });

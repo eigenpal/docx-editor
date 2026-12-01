@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Inserting or converting a note named the note reference style without defining it in the styles part.",
+  "after": "Inserting or converting a note adds the missing note reference and note text styles to an existing styles part, and the new note paragraph names the note text style. Outside a session, a document without a styles part gets a new styles part in the same operation.",
+  "reason": "The store adds the styles inside the local note lifecycle operation, and the editor commits them first as document setup outside shared undo in a session. A session never creates the styles part, because two participants who each created it would leave two styles relationships: the store creates the part only for an operation without a collaboration actor, whether the caller passes the actor or binds it around the call. Peers share the resulting tree state through the canonical primitive journal, not a replay of the operation. The existing duplicate setup style repair merges copies that participants add while apart. Operation encoding, stored fields, identities, and repair rules do not change.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-note-styles.test.ts",
+    "packages/core/src/editor/__tests__/note-styles-insert.test.ts",
+    "packages/core/src/store/__tests__/note-styles.test.ts",
+    "packages/core/src/automation/__tests__/server-host-lifecycle-actor.test.ts"
+  ],
+  "changeset": "note-styles-on-insert",
+  "migration": null
+}

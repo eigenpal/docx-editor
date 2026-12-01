@@ -144,6 +144,10 @@ export function opTouchesTocRange(
   if (ranges.length === 0) return false;
   // A block before a paragraph inside an existing TOC would land in its field.
   if (op.op === 'insertToc' || op.op === 'insertTable') {
+    // A split anchor is a TOC paragraph cut in two: any TOC paragraph refuses it.
+    if (op.op === 'insertTable' && op.splitAt !== undefined) {
+      return ranges.some((r) => r.paragraphId === op.beforeParagraphId);
+    }
     return tocRefusesInsertBefore(part, op.beforeParagraphId);
   }
   const reach = treeOpReach(op);

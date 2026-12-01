@@ -140,6 +140,9 @@ function expressionNeedsSourcePreservation(expression: EquationExpression): bool
     case 'nary':
       return (
         expression.limitLocation === 'subSup' ||
+        expression.grow === true ||
+        expression.lowerLimitHidden === true ||
+        expression.upperLimitHidden === true ||
         expressionNeedsSourcePreservation(expression.body) ||
         (expression.lowerLimit !== undefined &&
           expressionNeedsSourcePreservation(expression.lowerLimit)) ||

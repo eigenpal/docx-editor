@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "During an input method composition, the keymap also ran Backspace, Delete, Enter, and Tab. A peer sent an extra deletion or paragraph split with the composed text.",
+  "after": "Keys that an input method owns reach only the composition. The peer sends only the composed edit, through the existing text operations.",
+  "reason": "The change only stops a local editor from emitting spurious edits. It uses the existing operations, so released participants read the shared data and updates with the same meaning.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-composition-keys.test.ts",
+    "packages/core/src/editor/__tests__/composition-keymap.test.ts"
+  ],
+  "changeset": "ime-composition-keys",
+  "migration": null
+}

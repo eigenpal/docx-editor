@@ -56,6 +56,25 @@ export type {
  */
 const INPUT_METHOD_ECHO_MS = 250;
 
+/**
+ * How long after `compositionend` a `keyCode` 229 keydown is the key that committed the
+ * composition. Safari sends that key after `compositionend`, with `isComposing` false.
+ */
+const COMMIT_KEY_MS = 500;
+
+/**
+ * The commit keys whose whole effect belongs to the input method. Enter only commits a
+ * conversion, or its line break arrives as `beforeinput`. Escape only cancels. Backspace and
+ * Delete edit the composed text. Any other commit key (Tab, an arrow) commits AND does its own
+ * action, as it does in Chromium, which sends that key again after `compositionend`.
+ */
+const INPUT_METHOD_COMMIT_KEYS: ReadonlySet<string> = new Set([
+  'Enter',
+  'Escape',
+  'Backspace',
+  'Delete',
+]);
+
 export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): SurfaceSelectionSync {
   const { pagesLayer, session } = deps;
   /** The selection's document is the pages' own, wherever they are now. */
@@ -132,6 +151,8 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
   let composing = false;
   /** Whether this composition's text goes when it ends (`compositionDropped`). */
   let composingDropped = false;
+  /** When the last composition ended, for the commit key that can follow it (`noteKeyDown`). */
+  let compositionEndedAt = Number.NEGATIVE_INFINITY;
   /** The paragraph the composition started in, so the right one is reconciled. */
   let composingParagraph: string | null = null;
   // The story the composition started in, as a key: a note that another participant removes
@@ -574,6 +595,16 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
     noteKeyDown(event) {
       if (event.key !== 'Unidentified' && event.keyCode !== 229 && !event.isComposing)
         inputMethodEchoUntil = Number.NEGATIVE_INFINITY;
+      if (composing || event.isComposing) return true;
+      // The commit key is the first keydown after `compositionend`, so any key closes the
+      // window, and a second press is the user's again. Event times, not the clock now: the
+      // work `compositionend` does must not count against the window.
+      const committing =
+        event.keyCode === 229 &&
+        INPUT_METHOD_COMMIT_KEYS.has(event.key) &&
+        event.timeStamp - compositionEndedAt <= COMMIT_KEY_MS;
+      compositionEndedAt = Number.NEGATIVE_INFINITY;
+      return committing;
     },
 
     browserSelectionTrusted: () => !inputMethodEchoing() || gestureSinceInputMethodEdit,
@@ -686,6 +717,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
 
     onCompositionEnd: (event?: CompositionEvent): void => {
       composing = false;
+      compositionEndedAt = event?.timeStamp ?? Number.NEGATIVE_INFINITY;
       composingWritten = false;
       deps.holdPaint?.(false);
       const paragraphId = composingParagraph ?? deps.selection().head.paragraphId;

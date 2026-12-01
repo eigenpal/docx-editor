@@ -92,6 +92,10 @@ export const PAINTED_TEXT_CSS = [
   `${INLINE} { ${INHERIT} vertical-align: baseline; ${BOX} }`,
   `${PARTS} { ${INHERIT} vertical-align: baseline; ${BOX} }`,
   `${MEASURED} { ${TEXT} vertical-align: baseline; ${BOX} }`,
+  // Furniture text on the editing surface: generated content, not a text node beside an
+  // editable line (`setFurnitureText`). `attr()` shows the value as plain text. It takes the
+  // text values of the element it belongs to, so a host rule on `::before` cannot move it.
+  `${PAGE} [data-docx-marker-text]::before { content: attr(data-docx-marker-text); ${INHERIT} ${BOX} }`,
 ].join('\n');
 
 const adopted = new WeakMap<object, CSSStyleSheet | HTMLStyleElement>();

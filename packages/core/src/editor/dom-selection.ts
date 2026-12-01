@@ -16,7 +16,10 @@
 // style. Nothing here derives geometry, so the layout records remain the only answer to
 // where anything is; this only decides WHICH characters the user gestured over.
 
-import { PARAGRAPH_BOUNDARY_CLASS } from '../output/semantic-paragraph-boundary.ts';
+import {
+  ATOM_CARET_ANCHOR_CLASS,
+  PARAGRAPH_BOUNDARY_CLASS,
+} from '../output/semantic-paragraph-boundary.ts';
 import type { SemanticPosition, SemanticSelection } from '@docx-editor.dev/core/layout';
 
 /** A painted span carries the source range it was laid out from. */
@@ -595,6 +598,9 @@ function fieldBoundaryPoint(
         ending = span;
     }
   }
+  // An atom that ends its paragraph has an editable anchor after it: the caret goes inside.
+  const anchor = ending?.nextElementSibling;
+  if (anchor?.classList.contains(ATOM_CARET_ANCHOR_CLASS)) return { node: anchor, offset: 0 };
   return ending?.parentNode
     ? { node: ending.parentNode, offset: [...ending.parentNode.childNodes].indexOf(ending) + 1 }
     : null;

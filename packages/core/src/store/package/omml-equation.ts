@@ -18,6 +18,9 @@ import {
   isSupportedExpressionNode,
   mathOnOff,
   mathVal,
+  naryFlag,
+  naryOperator,
+  naryProperty,
 } from './omml-structure-support.ts';
 import {
   cloneEquationControl,
@@ -43,9 +46,6 @@ export const DEFAULT_OMML_LIMITS = Object.freeze({
   maxNodes: 256,
   maxTextLength: 512,
 });
-
-/** The operator of an `m:nary` that names no `m:chr`. */
-const DEFAULT_NARY_OPERATOR = '\u222b';
 
 /** Shared work limits for untrusted OMML and linear-math input. */
 export interface OmmlLimits {
@@ -175,20 +175,6 @@ function fallbackOf(node: OoxmlNode, state: ProjectionState, depth: number): Equ
   return Object.freeze({ kind: 'fallback', text: text || (state.truncated ? '…' : '') });
 }
 
-/** The `m:val` of one `m:naryPr` property of an `m:nary`, when present. */
-function naryProperty(node: OoxmlGenericElementNode, name: string): string | undefined {
-  const property = namedChild(node, 'naryPr');
-  return (property ? namedChild(property, name) : null)?.attributes.find(
-    (attribute) =>
-      attribute.namespaceUri === OFFICE_MATH_NAMESPACE_URI && attribute.localName === 'val'
-  )?.value;
-}
-
-/** The operator an `m:nary` draws. Without `m:chr` it stands for an integral. */
-function naryOperator(node: OoxmlGenericElementNode): string {
-  return naryProperty(node, 'chr') ?? DEFAULT_NARY_OPERATOR;
-}
-
 function collectFallbackText(node: OoxmlNode, state: ProjectionState, depth: number): void {
   if (!enterProjectionNode(state, depth)) return;
   if (node.kind === 'textValue') {
@@ -210,18 +196,27 @@ function collectFallbackText(node: OoxmlNode, state: ProjectionState, depth: num
   if (delimiter) appendProjectionText(state, delimiterCharacter(delimiter, 'endChr'));
 }
 
+function projectItems(
+  node: OoxmlGenericElementNode,
+  state: ProjectionState,
+  depth: number,
+  skipLocalName?: string
+): EquationExpression[] {
+  const expressions: EquationExpression[] = [];
+  for (const child of childrenOf(node)) {
+    if (skipLocalName && isMathElement(child, skipLocalName)) continue;
+    expressions.push(projectNode(child, state, depth + 1));
+  }
+  return expressions;
+}
+
 function projectContainer(
   node: OoxmlGenericElementNode,
   state: ProjectionState,
   depth: number,
   skipLocalName?: string
 ): EquationExpression {
-  const expressions: EquationExpression[] = [];
-  for (const child of childrenOf(node)) {
-    if (skipLocalName && isMathElement(child, skipLocalName)) continue;
-    expressions.push(projectNode(child, state, depth + 1));
-  }
-  return frozenRow(expressions);
+  return frozenRow(projectItems(node, state, depth, skipLocalName));
 }
 
 function controlSource(
@@ -353,17 +348,32 @@ function projectStructured(
     const lower = namedChild(node, 'sub');
     const upper = namedChild(node, 'sup');
     const limitLocation = naryProperty(node, 'limLoc');
+    const hideLower = naryFlag(node, 'subHide');
+    const hideUpper = naryFlag(node, 'supHide');
+    const operator = appendProjectionText(state, naryOperator(node));
+    const bodyItems = projectItems(body, state, depth + 1);
+    const lowerItems = lower ? projectItems(lower, state, depth + 1) : [];
+    const upperItems = upper ? projectItems(upper, state, depth + 1) : [];
+    // `m:subHide` (22.1.2.113) and `m:supHide` (22.1.2.115) say that a limit does not appear,
+    // so an empty hidden limit draws nothing and takes no space. The subclauses do not say
+    // what happens to content in a hidden limit. Other DOCX applications still draw it, in the
+    // next place that shows, in source order: the upper limit, then the body. So does this.
+    const shownUpper = hideUpper ? [] : [...(hideLower ? lowerItems : []), ...upperItems];
+    const shownBody = [
+      ...(hideLower && hideUpper ? lowerItems : []),
+      ...(hideUpper ? upperItems : []),
+      ...bodyItems,
+    ];
     return Object.freeze({
       kind: 'nary',
-      operator: appendProjectionText(state, naryOperator(node)),
-      body: projectContainer(body, state, depth + 1),
-      ...(lower && childrenOf(lower).length > 0
-        ? { lowerLimit: projectContainer(lower, state, depth + 1) }
-        : {}),
-      ...(upper && childrenOf(upper).length > 0
-        ? { upperLimit: projectContainer(upper, state, depth + 1) }
-        : {}),
+      operator,
+      body: frozenRow(shownBody),
+      ...(!hideLower && lowerItems.length > 0 ? { lowerLimit: frozenRow(lowerItems) } : {}),
+      ...(shownUpper.length > 0 ? { upperLimit: frozenRow(shownUpper) } : {}),
       ...(limitLocation === 'undOvr' || limitLocation === 'subSup' ? { limitLocation } : {}),
+      ...(naryFlag(node, 'grow') ? { grow: true as const } : {}),
+      ...(hideLower ? { lowerLimitHidden: true as const } : {}),
+      ...(hideUpper ? { upperLimitHidden: true as const } : {}),
       ...controlSource(node, 'naryPr', state),
     });
   }

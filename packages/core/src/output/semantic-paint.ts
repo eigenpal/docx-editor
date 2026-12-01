@@ -26,6 +26,8 @@ import { applyRevisionPresentation } from './semantic-paint-revisions.ts';
 import type { ResolvedRevisionMarkup } from '../contracts/revision-markup.ts';
 import { appendEmptyLineAnchor, emptyLineBand } from './semantic-paint-empty-line.ts';
 import { paintListMarkerPicture } from './semantic-paint-list-marker-picture.ts';
+import { listMarkerGlyphBand } from './semantic-paint-list-marker-glyph.ts';
+import { setFurnitureText } from './semantic-paint-furniture-text.ts';
 import { paintNoteSeparatorSpan } from './semantic-paint-note-rule.ts';
 import { paintRunBorders } from './semantic-paint-run-borders.ts';
 import { isRunKerningEnabled, kernsText } from '../layout/run-kerning.ts';
@@ -408,6 +410,7 @@ type DrawingPaintHostContext = PaintContext &
     readonly urlRegistry?: DrawingUrlRegistry | null;
     readonly changeBars?: ChangeBarsMode;
     readonly changeBarsToggle?: boolean;
+    readonly furnitureTextAsAttribute?: boolean; // See `paintSemanticLayoutWithAuthorSlots`.
     /** Per-page discriminator for drawing element reuse (see DrawingPaintContext). */
     readonly paintInstance?: string;
   };
@@ -1208,7 +1211,9 @@ function paintLine(
   fills?.mount(element);
   paintRunBorders(document, element, line, scale);
   if (ctx.showParagraphMarks && line.manualBreakAfter)
-    paintManualLineBreak(document, line, element, scale, ctx.revisionStyles, paragraphRtl);
+    paintManualLineBreak(document, line, element, scale, ctx.revisionStyles, paragraphRtl, {
+      textAsAttribute: ctx.furnitureTextAsAttribute,
+    });
   const drawingCtx = drawingContextOf(asResolvedPaintContext(ctx));
   if (line.drawings && line.drawings.length > 0) {
     for (const painted of paintInlineDrawingsOnLine(
@@ -1343,7 +1348,8 @@ function paintFragment(
  * Paint a list marker from layout-published geometry.
  *
  * Inert to editing/selection (`data-docx-marker`), same exclusion class as header/footer
- * furniture. Text is `textContent` only; face styles come from the resolved marker style.
+ * furniture. The text is a text node, or the `data-docx-marker-text` attribute on the editing
+ * surface (see `setFurnitureText`); face styles come from the resolved marker style.
  */
 function paintListMarker(
   document: Document,
@@ -1352,10 +1358,10 @@ function paintListMarker(
 ): HTMLElement {
   const marker = fragment.marker!;
   const scale = ctx.scale;
-  const picture = paintListMarkerPicture(document, fragment, asResolvedPaintContext(ctx));
+  const resolved = asResolvedPaintContext(ctx);
+  const picture = paintListMarkerPicture(document, fragment, resolved);
   if (picture) return picture;
-  // The marker belongs to the paragraph's FIRST line, which is the line it is drawn beside.
-  const leading = fragment.lines[0]?.leading ?? 0;
+  const { leading, glyphBand, trailing } = listMarkerGlyphBand(fragment);
   const element = positioned(document, 'span', marker.box, scale);
   element.className = 'docx-list-marker';
   element.dataset.docxMarker = '';
@@ -1366,23 +1372,6 @@ function paintListMarker(
   element.style.display = 'block';
   element.style.overflow = 'visible';
   element.style.whiteSpace = 'pre';
-  // Mirror `paintLine`: content band at the top (plus any above-leading), auto extras as
-  // padding-bottom so the marker shares the text baseline on spaced lines.
-  const firstLine = fragment.lines[0];
-  // The same band `paintLine` gives the text beside it, including its EMPTY-line arm: a list
-  // item with no runs — the one Enter has just opened, and every blank item in a list — has
-  // no spans to take a height from, and `Math.max` over none collapsed the band to zero. The
-  // browser then centred the marker glyph on a zero-height line box and drew it half a line
-  // ABOVE its own row, overlapping the item before it until the next edit repainted.
-  const band = firstLine
-    ? Math.max(
-        leading,
-        ...firstLine.spans.map((span) => span.box.height + leading),
-        emptyLineBand(firstLine)
-      )
-    : marker.box.height;
-  const glyphBand = Math.min(band, marker.box.height);
-  const trailing = Math.max(0, marker.box.height - glyphBand);
   element.style.fontSize = '0';
   element.style.boxSizing = 'border-box';
   element.style.paddingBottom = `${trailing * scale}px`;
@@ -1396,7 +1385,8 @@ function paintListMarker(
   glyph.style.lineHeight = `${(glyphBand - leading) * scale}px`;
   applyRunFaceStyle(glyph, marker.style, ctx);
   if (marker.pieces) glyph.dir = 'rtl'; // A right-to-left marker: `1.` shows as `.1`.
-  mountRunText(document, glyph, marker.text, marker.style, scale);
+  const host = mountRunText(document, glyph, '', marker.style, scale);
+  setFurnitureText(host, marker.text, resolved.furnitureTextAsAttribute);
   element.append(glyph);
   return element;
 }
@@ -2109,7 +2099,7 @@ export function paintSemanticLayout(
   layout: SemanticLayout,
   options: PaintOptions = {}
 ): void {
-  paintSemanticLayoutWithAuthorSlots(container, layout, options);
+  paintSemanticLayoutWithAuthorSlots(container, layout, options, undefined, 'text');
 }
 
 /**
@@ -2117,13 +2107,19 @@ export function paintSemanticLayout(
  *
  * Internal editor-to-output seam. Standalone consumers use {@link paintSemanticLayout}.
  *
+ * The editing surface puts the text of list markers, paragraph and line-break marks, and
+ * break labels in an attribute that the engine sheet draws (see `setFurnitureText`). Such a
+ * text node near an empty editable line makes the browser lose an input-method composition
+ * there (#2227). Standalone paint keeps the text nodes.
+ *
  * @internal
  */
 export function paintSemanticLayoutWithAuthorSlots(
   container: HTMLElement,
   layout: SemanticLayout,
   options: PaintOptions,
-  authorSlots?: ReadonlyMap<string, number>
+  authorSlots?: ReadonlyMap<string, number>,
+  furnitureText: 'text' | 'attribute' = 'attribute'
 ): void {
   captureUnsupportedElementFocus(container);
   adoptPaintedTextSheet(container);
@@ -2191,6 +2187,7 @@ export function paintSemanticLayoutWithAuthorSlots(
     ...(options.showParagraphMarks ? { breakMarks: breakMarksOfLayout(layout, breakStrings) } : {}),
     changeBars: options.changeBars ?? 'all-markup',
     changeBarsToggle: options.changeBarsToggle ?? false,
+    furnitureTextAsAttribute: furnitureText === 'attribute',
     ...(options.shadeFormFields !== undefined ? { shadeFormFields: options.shadeFormFields } : {}),
     ...(revisionStyles ? { revisionStyles } : {}),
     ...(revisionCellStyles ? { revisionCellStyles } : {}),
@@ -2232,7 +2229,7 @@ export function paintSemanticLayoutWithAuthorSlots(
     `markup:${JSON.stringify(options.revisionMarkup)}|facing:${options.facingPages}|rev:${revisionStyleContextKey(revisionStyles)}|cells:${revisionStyleContextKey(revisionCellStyles)}|marks:${options.showParagraphMarks ?? false}|` +
     // A reused page keeps its painted labels, so the labels and the section kinds key reuse.
     `${resolved.breakMarks ? `breaks:${breakMarkStringsCacheToken(breakStrings)}:${resolved.breakMarks.token}|` : ''}` +
-    `bars:${resolved.changeBars}:${resolved.changeBarsToggle}`;
+    `bars:${resolved.changeBars}:${resolved.changeBarsToggle}|furnitureText:${furnitureText}`;
   const previous = retainedPaints.get(container);
   const parametersUnchanged = previous?.parameters === parameters;
   const reusable = parametersUnchanged

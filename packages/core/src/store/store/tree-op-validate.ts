@@ -416,6 +416,15 @@ export function validateTreeOp(
   }
 
   if (op.op === 'insertTable') {
+    // A split anchor is judged as the split it performs first, then as the table it places.
+    if (op.splitAt !== undefined) {
+      const split = validateTreeOp(
+        part,
+        { op: 'splitParagraph', paragraphId: op.beforeParagraphId, offset: op.splitAt },
+        options
+      );
+      if (split) return split;
+    }
     return validateInsertTable(part, op);
   }
   if (op.op === 'moveTable') return validateMoveTable(part, op);

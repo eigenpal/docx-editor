@@ -20,7 +20,7 @@ import type { OoxmlPart } from '../package/ooxml-tree.ts';
 import type { ContentLockPolicy } from '../package/ooxml-edit.ts';
 import { contentLockPolicyOf } from './content-lock-policy.ts';
 import { normalizeParagraphIdentity } from '../package/para-id.ts';
-import { runWithTransactionActor } from '../package/actor-scoped-ids.ts';
+import { runWithTransactionActor, transactionActorId } from '../package/actor-scoped-ids.ts';
 import { openStoryPartsOf, openStoryTokenOf } from './open-story-parts.ts';
 import { packageEditTouchesShell } from './package-shell-delta.ts';
 import { closeHistoryGroupsExcept, type HistoryGroup } from './history-group.ts';
@@ -40,7 +40,7 @@ import {
   type HeaderFooterLifecycleOp,
 } from '../package/hf-lifecycle.ts';
 import {
-  applyNoteLifecycleOp,
+  applyNoteLifecycleOpWith,
   cascadeDeletedNoteReferences,
   isNoteLifecycleOp,
   type NoteLifecycleOp,
@@ -731,15 +731,24 @@ export class TreePackageStore {
       readonly historyGroup?: HistoryGroup;
     } = {}
   ): PackageTransactResult {
-    const commit = () => this.commitLifecycleOp(op, options.historyGroup);
-    return runWithTransactionActor(options.actorId, () =>
-      runObservedStoreTransaction(this, commit, packageTransactionPublished, options.historyGroup)
-    );
+    return runWithTransactionActor(options.actorId, () => {
+      // A collaboration actor (passed or bound) never creates the note styles part: two
+      // participants who each created it would leave two styles relationships (§11.3.12).
+      const createStylesPart = transactionActorId() === undefined;
+      const commit = () => this.commitLifecycleOp(op, options.historyGroup, createStylesPart);
+      return runObservedStoreTransaction(
+        this,
+        commit,
+        packageTransactionPublished,
+        options.historyGroup
+      );
+    });
   }
 
   private commitLifecycleOp(
     op: HeaderFooterLifecycleOp | NoteLifecycleOp | TreeDocOp,
-    historyGroup?: HistoryGroup
+    historyGroup?: HistoryGroup,
+    createStylesPart = false
   ): PackageTransactResult {
     const before = this.currentPackage();
 
@@ -747,7 +756,7 @@ export class TreePackageStore {
     if (locked) return { ok: false, reason: locked };
 
     if (isNoteLifecycleOp(op)) {
-      const result = applyNoteLifecycleOp(before, op);
+      const result = applyNoteLifecycleOpWith(before, op, { createStylesPart });
       if (!result.ok) {
         return {
           ok: false,

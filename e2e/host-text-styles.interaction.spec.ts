@@ -45,14 +45,20 @@ async function mount(page: Page, fixture: string) {
 function textBoxes(page: Page) {
   return page.evaluate(() => {
     const first = document.querySelector('.docx-page')!;
-    const holders = [...first.querySelectorAll<HTMLElement>('.docx-line *, .docx-list-marker *')].filter((element) =>
-      [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent !== '')
+    // The editing surface draws furniture text from `data-docx-marker-text`, not a text node.
+    const holders = [
+      ...first.querySelectorAll<HTMLElement>('.docx-line *, .docx-list-marker *'),
+    ].filter(
+      (element) =>
+        element.hasAttribute('data-docx-marker-text') ||
+        [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent !== '')
     );
     // Relative to the page: a host rule may move the whole page, and the caret moves with it.
     const page = first.getBoundingClientRect();
     return holders.map((element) => {
       const box = element.getBoundingClientRect();
-      const name = `${element.tagName.toLowerCase()}.${element.className} "${element.textContent}"`;
+      const text = element.getAttribute('data-docx-marker-text') ?? element.textContent;
+      const name = `${element.tagName.toLowerCase()}.${element.className} "${text}"`;
       return [name, box.left - page.left, box.top - page.top, box.width, box.height] as const;
     });
   });

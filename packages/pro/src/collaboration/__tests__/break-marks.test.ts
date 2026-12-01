@@ -60,9 +60,12 @@ function caret(client: Peer, index: number, offset: number) {
 }
 
 function labels(client: Peer): string[] {
-  return [...client.container.querySelectorAll('.docx-break-mark-label')]
-    .map((label) => label.textContent!)
-    .sort();
+  return (
+    [...client.container.querySelectorAll('.docx-break-mark-label')]
+      // The editing surface draws label text from an attribute (`setFurnitureText`).
+      .map((label) => label.getAttribute('data-docx-marker-text') ?? label.textContent!)
+      .sort()
+  );
 }
 
 async function fingerprint(client: Peer) {

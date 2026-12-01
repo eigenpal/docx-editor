@@ -25,6 +25,16 @@ import {
   paintParagraphMark,
   seatTerminatorMark,
 } from './semantic-paragraph-marks.ts';
+import { setFurnitureText } from './semantic-paint-furniture-text.ts';
+
+/** The direction of a label's first strong character, as `dir="auto"` resolves it. */
+function labelDirection(text: string): 'ltr' | 'rtl' {
+  const strong =
+    /([\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff])|[A-Za-z\u00c0-\u02af\u0370-\u058f\u0900-\u1fff\u3040-\uffef]/u.exec(
+      text
+    );
+  return strong?.[1] ? 'rtl' : 'ltr';
+}
 
 /** Localized break labels; adapters supply i18n-backed implementations. */
 export interface BreakMarkStrings {
@@ -160,6 +170,7 @@ export function paintBreakMarks(
     readonly scale: number;
     readonly colors?: RevisionStyleContext;
     readonly boundary?: boolean;
+    readonly textAsAttribute?: boolean;
   }
 ): { readonly left: number; readonly right: number; readonly rtl: boolean } | null {
   if (labels.length === 0) return null;
@@ -199,10 +210,11 @@ export function paintBreakMarks(
     applyBreakRevision(segment, revisions, options.colors);
     const label = document.createElement('span');
     label.className = 'docx-break-mark-label';
-    label.textContent = text;
+    setFurnitureText(label, text, options.textAsAttribute);
     // The label is UI text, not document text: it takes the direction of its own language,
     // so a right-to-left label keeps its parentheses in place inside a left-to-right page.
-    label.dir = 'auto';
+    // `dir="auto"` reads text nodes only, so a label drawn from its attribute states it.
+    label.dir = options.textAsAttribute ? labelDirection(text) : 'auto';
     label.style.unicodeBidi = 'isolate';
     label.style.flex = '0 1 auto';
     label.style.minWidth = '0';
@@ -261,6 +273,7 @@ function paintFragmentBreakMarks(
     readonly paragraphRtl: boolean;
     readonly scale: number;
     readonly colors?: RevisionStyleContext;
+    readonly textAsAttribute?: boolean;
   }
 ): { readonly replacesPilcrow: boolean; readonly pilcrowAt?: { x: number; rtl: boolean } } {
   const lastIndex = fragment.lines.length - 1;
@@ -319,6 +332,8 @@ export function paintParagraphEndFurniture(
     readonly revisionKindColors?: boolean;
     /** A paint with no editing identity: nothing reads its text through an input method. */
     readonly unbound?: boolean;
+    /** Furniture text as an attribute: see `setFurnitureText`. */
+    readonly furnitureTextAsAttribute?: boolean;
   },
   scale: number
 ): void {
@@ -330,6 +345,7 @@ export function paintParagraphEndFurniture(
       ? paintFragmentBreakMarks(document, fragment, lineElements, ctx.breakMarks, {
           paragraphRtl: rtl,
           scale,
+          textAsAttribute: ctx.furnitureTextAsAttribute,
           ...(ctx.revisionStyles ? { colors: ctx.revisionStyles } : {}),
         })
       : null;
@@ -341,7 +357,8 @@ export function paintParagraphEndFurniture(
     fragment.markRevisions ?? [],
     ctx.revisionStyles,
     ctx.revisionMarkup,
-    ctx.revisionKindColors
+    ctx.revisionKindColors,
+    ctx.furnitureTextAsAttribute
   );
   const last = fragment.lines[fragment.lines.length - 1];
   const lastElement = lineElements[lineElements.length - 1];

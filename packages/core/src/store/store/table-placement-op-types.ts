@@ -20,6 +20,16 @@ export interface InsertTableOp {
   readonly columnWidthTwips: number;
   /** Propose the complete table through native row and cell insertion revisions. */
   readonly revision?: RevisionAttributionInput;
+  /**
+   * Split the anchor paragraph at this UTF-16 offset first, and insert the table between
+   * the two halves, in the same op.
+   *
+   * The anchor keeps the text before the offset. A new paragraph (`w:p`, `CT_P`, ECMA-376
+   * Part 1, 17.3.1.22) takes the rest and follows the table, so the table never ends its
+   * story. An offset at the end of the anchor mints an empty paragraph after the table.
+   * With `revision`, the new paragraph mark is a tracked insertion (17.13.5.20).
+   */
+  readonly splitAt?: number;
 }
 
 export interface MoveTableOp {
