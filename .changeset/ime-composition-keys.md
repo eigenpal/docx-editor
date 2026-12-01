@@ -1,5 +1,5 @@
 ---
-'@docx-editor.dev/pro': patch
+'@docx-editor.dev/core': patch
 ---
 
 Backspace, Delete, Enter, Tab, and Escape during an input method composition now edit only the composition. Backspace that empties a composition no longer deletes the character before it, and Enter that commits one no longer splits the paragraph. Fixes #2226
