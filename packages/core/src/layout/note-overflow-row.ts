@@ -14,8 +14,9 @@
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import type { NoteReferenceLineBand } from './note-fragment-geometry.ts';
 import type { NoteStoryLayout } from './note-layout.ts';
+import { noteCarryRest, type NoteCarry } from './note-carry.ts';
 import { splitNoteFragments, type NoteSplitReasons } from './note-splitting.ts';
-import type { BlockFragmentRecord, NoteStoryRecord, PageRecord } from './semantic-records.ts';
+import type { NoteStoryRecord, PageRecord } from './semantic-records.ts';
 
 /** Whether `band` is a table row taller than its page's content band, placed whole. */
 export function referenceRowOverflowsPage(
@@ -49,11 +50,7 @@ export function overflowRowNote(
   reasons: NoteSplitReasons
 ): {
   readonly note?: NoteStoryRecord;
-  readonly carry?: {
-    fragments: readonly BlockFragmentRecord[];
-    height: number;
-    mark: string | null;
-  };
+  readonly carry?: NoteCarry;
 } {
   const keep = first ? firstNoteLineBottomPt(laid) : 0;
   const split = splitNoteFragments(laid, keep, { fullContentHeight: keep, reasons });
@@ -78,7 +75,7 @@ export function overflowRowNote(
       : {}),
     ...(split.tail.length > 0
       ? {
-          carry: { fragments: split.tail, height: split.tailHeight, mark: placed ? null : mark },
+          carry: noteCarryRest(split, mark),
         }
       : {}),
   };

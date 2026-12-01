@@ -41,14 +41,16 @@ Use `note.body` to edit a note. Separate writes to different notes with `context
 
 In the browser, these APIs expose the active note:
 
-| API                             | Purpose                                      |
-| ------------------------------- | -------------------------------------------- |
-| `useNoteScopeState()`           | Reads the active note scope in React or Vue. |
-| `editor.getNoteDisplayMark(id)` | Reads the number or symbol the pages show.   |
-| `DocxEditor.NotesChrome`        | Packaged note controls for React.            |
-| `DocxEditorNotesChrome`         | Packaged note controls for Vue.              |
+| API                             | Purpose                                                       |
+| ------------------------------- | ------------------------------------------------------------- |
+| `useNoteScopeState()`           | Reads the active note and its displayed mark in React or Vue. |
+| `editor.getNoteDisplayMark(id)` | Reads the number or symbol the pages show for a note.         |
+| `DocxEditor.NotesChrome`        | Packaged note controls for React.                             |
+| `DocxEditorNotesChrome`         | Packaged note controls for Vue.                               |
 
-The id in a note scope, such as `footnote:5737`, only pairs the note with its reference. Use `getNoteDisplayMark` to name a note to a person. It returns `null` for a note with a custom mark. The packaged note controls then show the note kind alone. The mark can change without an edit when notes restart on each page, for example after a font loads. Read the mark again on each `change` and `selectionChange` event.
+The id in a note scope, such as `footnote:5737`, only pairs the note with its reference. To name a note to a person, use the `displayMark` field of `useNoteScopeState()`, or call `getNoteDisplayMark`. The mark is `null` in two cases: the note has a custom mark, or no laid-out page holds the note yet. The packaged note controls then show the note kind alone.
+
+The mark can change without an edit when notes restart on each page, for example after a font loads. `useNoteScopeState()` follows these changes. If you call `getNoteDisplayMark` yourself, read the mark again on each `change` and `selectionChange` event.
 
 `Paragraph.delete()` removes one paragraph of a note, and deleting a table inside a note removes it. Each note keeps at least one paragraph. Deleting its last paragraph fails with `NotSupported` and `edit.content-required`, so call `Paragraph.clear()` instead. The first paragraph of a note holds the note's reference number, and deleting that paragraph removes the number with it.
 

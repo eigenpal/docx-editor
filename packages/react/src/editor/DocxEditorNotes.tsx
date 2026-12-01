@@ -16,14 +16,13 @@ export type {
 // Hover preview mousedown is prevented so it cannot steal the caret. Touch skips preview
 // and navigates only.
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import type { EditorCommand } from '@docx-editor.dev/core/contracts/editor';
 import { useTranslation } from '../i18n';
 import { Z_INDEX } from '../styles/zIndex';
 import { useDocxEditor } from './context';
 import { guardToolbarMousedown } from './toolbar/ToolbarButton';
-import { deferredNotifier } from './useEditorState';
 import { useNotePropertiesState, useNoteScopeState } from './useNoteScopeState';
 import { useScopedChromeAnchor } from './useScopedChromeAnchor';
 import {
@@ -146,25 +145,6 @@ export function DocxEditorNotesChrome({
   const { t } = useTranslation();
   const editor = useDocxEditor();
   const noteScope = useNoteScopeState();
-  // The label names the note by the mark the pages show. The scope id holds `w:id`, which only
-  // pairs the note with its reference (ECMA-376 Part 1, 17.11.10) and is random in a shared room.
-  // Read on every editor event, not through the snapshot: a peer's edit can renumber the open
-  // note while every snapshot field stays the same.
-  const activeMark = useSyncExternalStore(
-    useCallback(
-      (onStoreChange: () => void) => {
-        if (!editor) return () => {};
-        const notify = deferredNotifier(onStoreChange);
-        const unsubscribes = [editor.on('change', notify), editor.on('selectionChange', notify)];
-        return () => {
-          for (const off of unsubscribes) off();
-        };
-      },
-      [editor]
-    ),
-    () => (noteScope ? (editor?.getNoteDisplayMark(noteScope.id) ?? null) : null),
-    () => null
-  );
   const [preview, setPreview] = useState<NotePreview | null>(null);
   const [menu, setMenu] = useState<{
     scopeId: string;
@@ -343,7 +323,10 @@ export function DocxEditorNotesChrome({
       ? t('notes.footnoteKind')
       : t('notes.endnoteKind')
     : null;
-  // A note with a custom mark, or one not laid out yet, is named by its kind alone.
+  // The label names the note by the mark the pages show, never by its id: `w:id` only pairs
+  // the note with its reference (ECMA-376 Part 1, 17.11.10) and is random in a shared room. A
+  // note with a custom mark, or one not laid out yet, is named by its kind alone.
+  const activeMark = noteScope?.displayMark ?? null;
   const regionLabel =
     activeKind === null
       ? null

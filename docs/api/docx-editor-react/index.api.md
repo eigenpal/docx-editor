@@ -254,6 +254,13 @@ export { AcceptedTextRange }
 
 export { acceptedTextRanges }
 
+// @public
+export type ActiveNoteScope = Extract<ViewScope, {
+    kind: 'note';
+}> & {
+    readonly displayMark: string | null;
+};
+
 export { AnchorHighlightAnimation }
 
 export { AnchorHighlightOptions }
@@ -4132,9 +4139,7 @@ export function useNavigationShift(): number;
 export function useNotePropertiesState(): NotePropertiesState | null;
 
 // @public
-export function useNoteScopeState(): Extract<ViewScope, {
-    kind: 'note';
-}> | null;
+export function useNoteScopeState(): ActiveNoteScope | null;
 
 // @public
 export function useObjectControl<K extends ObjectSlotId>(slotId: K): UseObjectControlReturn<K>;

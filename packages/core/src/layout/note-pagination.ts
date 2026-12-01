@@ -27,6 +27,7 @@ import {
   noteAreaKeepsNoticeRoom,
   placeContinuationNotice,
 } from './note-continuation-notice.ts';
+import { carriedPieceMark, noteCarryKey, noteCarryRest, type NoteCarryMap } from './note-carry.ts';
 import type { OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import { fragmentOwnsPosition, fragmentParagraphs } from './line-segments.ts';
 import type { DocumentSection } from './section-properties.ts';
@@ -439,20 +440,6 @@ export interface NotesAttachResult {
   readonly fallbackReasons: readonly NotePaginationFallbackReason[];
   /** Mark context used for the final body projection (for incremental cache tokens). */
   readonly noteMarks: NoteMarkContext;
-}
-
-type NoteCarryMap = Map<
-  string,
-  { fragments: readonly BlockFragmentRecord[]; height: number; mark: string | null }
->;
-
-/** The notes a carry continues and how much of each is left, as a comparable string. */
-function noteCarryKey(carry: NoteCarryMap): string {
-  let key = '';
-  for (const [scope, { fragments, height, mark }] of carry) {
-    key += `${scope}:${height}:${fragments.length}:${mark ?? ''};`;
-  }
-  return key;
 }
 
 /**
@@ -1007,9 +994,7 @@ function buildFootnoteArea(
         noteKind: 'footnote',
         noteId,
         scopeId,
-        // A note carried whole keeps its mark: this page opens it.
-        mark: carry.mark,
-        ...(carry.mark === null ? { continuation: true } : {}),
+        ...carriedPieceMark(carry),
         box: {
           x: page.contentBox.x,
           y: 0,
@@ -1038,8 +1023,7 @@ function buildFootnoteArea(
           noteKind: 'footnote',
           noteId,
           scopeId,
-          mark: carry.mark,
-          ...(carry.mark === null ? { continuation: true } : {}),
+          ...carriedPieceMark(carry),
           box: {
             x: page.contentBox.x,
             y: 0,
@@ -1051,12 +1035,7 @@ function buildFootnoteArea(
         stackHeight += split.headHeight;
       }
       if (split.tail.length > 0) {
-        // A note that places nothing here still opens later, with its mark.
-        nextCarry.set(scopeId, {
-          fragments: split.tail,
-          height: split.tailHeight,
-          mark: split.head.length > 0 ? null : carry.mark,
-        });
+        nextCarry.set(scopeId, noteCarryRest(split, carry.mark, carry.opened));
       } else {
         nextCarry.delete(scopeId);
       }
@@ -1208,12 +1187,7 @@ function buildFootnoteArea(
         if (end !== undefined) splitEndPt = Math.min(splitEndPt ?? end, end);
       }
       if (split.tail.length > 0) {
-        // A note that places nothing here opens on a later page, with its mark.
-        nextCarry.set(laid.scopeId, {
-          fragments: split.tail,
-          height: split.tailHeight,
-          mark: split.head.length > 0 || ref.customMarkFollows ? null : mark,
-        });
+        nextCarry.set(laid.scopeId, noteCarryRest(split, ref.customMarkFollows ? null : mark));
       }
     }
   }
@@ -1562,9 +1536,7 @@ function buildEndnoteArea(
         noteKind,
         noteId,
         scopeId,
-        // A note carried whole keeps its mark: this page opens it.
-        mark: carry.mark,
-        ...(carry.mark === null ? { continuation: true } : {}),
+        ...carriedPieceMark(carry),
         box: { x: page.contentBox.x, y: 0, width: contentWidth, height: carry.height },
         fragments: carry.fragments,
       });
@@ -1588,20 +1560,14 @@ function buildEndnoteArea(
           noteKind,
           noteId,
           scopeId,
-          mark: carry.mark,
-          ...(carry.mark === null ? { continuation: true } : {}),
+          ...carriedPieceMark(carry),
           box: { x: page.contentBox.x, y: 0, width: contentWidth, height: split.headHeight },
           fragments: split.head,
         });
         stackHeight += split.headHeight;
       }
       if (split.tail.length > 0) {
-        // A note that places nothing here still opens later, with its mark.
-        nextCarry.set(scopeId, {
-          fragments: split.tail,
-          height: split.tailHeight,
-          mark: split.head.length > 0 ? null : carry.mark,
-        });
+        nextCarry.set(scopeId, noteCarryRest(split, carry.mark, carry.opened));
       } else {
         nextCarry.delete(scopeId);
       }
@@ -1665,11 +1631,7 @@ function buildEndnoteArea(
       if (split.tail.length > 0) {
         // A note that places nothing here opens on a later page, with its mark: the mark
         // (endnoteRef, ECMA-376 Part 1, 17.11.6; footnoteRef, 17.11.13) starts the note.
-        nextCarry.set(laid.scopeId, {
-          fragments: split.tail,
-          height: split.tailHeight,
-          mark: split.head.length > 0 || ref.customMarkFollows ? null : mark,
-        });
+        nextCarry.set(laid.scopeId, noteCarryRest(split, ref.customMarkFollows ? null : mark));
       }
       remainingRefs.push(...refs.slice(i + 1));
       break;

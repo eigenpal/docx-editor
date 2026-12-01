@@ -54,3 +54,28 @@ test('new font metrics that renumber the open note notify the host', async () =>
   await Promise.resolve();
   expect(heard).toEqual(['1', '2']);
 });
+
+test('opening and closing a note notifies the host once each', async () => {
+  const editor = createDocxEditor({
+    container: document.createElement('div'),
+    document: eachPageNoteSource(),
+  });
+  open.push(editor);
+  if (!editor.surface) throw new Error('surface failed to mount');
+  measureWith(editor, 3);
+  await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  const heard: (string | null)[] = [];
+  editor.on('selectionChange', () => heard.push(editor.getNoteDisplayMark(MOVING_NOTE)));
+  // The mark goes from null (no note open) to the open note's mark in the same move.
+  editor.setActiveScope({ kind: 'note', id: MOVING_NOTE });
+  await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(heard).toEqual(['2']);
+
+  editor.setActiveScope({ kind: 'body' });
+  await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(heard).toEqual(['2', '2']);
+});

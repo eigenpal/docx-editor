@@ -1,11 +1,16 @@
+/* eslint-disable react-hooks/rules-of-hooks -- Vue composables in defineComponent setup */
 // The Vue twin of the banner label tests in `packages/react/test/notes-chrome.test.tsx`.
 
 import './dom-setup.ts';
 import { afterEach, expect, test } from 'bun:test';
-import { createApp, h } from 'vue';
+import { createApp, defineComponent, h, type ShallowRef } from 'vue';
 import { zipSync, strToU8 } from 'fflate';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
 import { DocxEditor } from '../src/components/DocxEditor';
+import { DocxEditorRoot } from '../src/editor/DocxEditorRoot';
+import { DocxEditorViewport } from '../src/editor/DocxEditorViewport';
+import { DocxEditorContent } from '../src/editor/DocxEditorContent';
+import { useNoteScopeState, type ActiveNoteScope } from '../src/editor/useNoteScopeState';
 import { flush } from './helpers/fixtures';
 import {
   eachPageNoteSource,
@@ -108,4 +113,53 @@ test('the banner follows a relayout that renumbers the open note without an edit
   measureWith(editor(), 6);
   await flush();
   expect(title(container)).toBe('Footnote 1');
+});
+
+test('useNoteScopeState reports the displayed mark and follows a relayout', async () => {
+  let state: ShallowRef<ActiveNoteScope | null> | null = null;
+  const Probe = defineComponent({
+    setup() {
+      state = useNoteScopeState();
+      return () => null;
+    },
+  });
+  const container = document.createElement('div');
+  document.body.append(container);
+  let instance: DocxEditorInstance | null = null;
+  const app = createApp({
+    render: () =>
+      h(
+        DocxEditorRoot,
+        {
+          document: eachPageNoteSource(),
+          onReady: (editor: unknown) => {
+            instance = editor as DocxEditorInstance;
+          },
+        },
+        {
+          default: () =>
+            h(DocxEditorViewport, null, { default: () => [h(Probe), h(DocxEditorContent)] }),
+        }
+      ),
+  });
+  app.mount(container);
+  cleanups.push(() => {
+    app.unmount();
+    container.remove();
+  });
+  await flush();
+  const editor = instance! as DocxEditorInstance;
+  const current = () => (state as ShallowRef<ActiveNoteScope | null> | null)?.value;
+  expect(current()).toBeNull();
+  measureWith(editor, 3);
+  editor.setActiveScope({ kind: 'note', id: MOVING_NOTE });
+  await flush();
+  const first = current();
+  expect(first).toEqual({ kind: 'note', id: MOVING_NOTE, displayMark: '2' });
+  editor.setZoom(1.1);
+  await flush();
+  expect(current()).toBe(first);
+  measureWith(editor, 6);
+  await flush();
+  expect(current()).toEqual({ kind: 'note', id: MOVING_NOTE, displayMark: '1' });
 });

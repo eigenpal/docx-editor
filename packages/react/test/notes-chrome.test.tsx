@@ -17,6 +17,7 @@ import { DocxEditorContent } from '../src/editor/DocxEditorContent.tsx';
 import { DocxEditorNotesChrome, useNoteScopeProbe } from '../src/editor/DocxEditorNotes.tsx';
 import {
   useNotePropertiesState,
+  type ActiveNoteScope,
   type NotePropertiesState,
 } from '../src/editor/useNoteScopeState.ts';
 import { DocxEditorToolbar } from '../src/editor/toolbar/index.ts';
@@ -257,6 +258,25 @@ describe('DocxEditor.NotesChrome', () => {
     await act(async () => measureWith(editor(), 6));
     await flush();
     expect(title()).toBe('Footnote 1');
+  });
+
+  test('useNoteScopeState reports the displayed mark and follows a relayout', async () => {
+    const probe = () =>
+      (globalThis as unknown as { __notesProbe?: ActiveNoteScope | null }).__notesProbe;
+    const { editor } = mountChrome(eachPageNoteSource(), <SelectorProbe />);
+    await flush();
+    expect(probe()).toBeNull();
+    await act(async () => {
+      measureWith(editor(), 3);
+      editor().setActiveScope({ kind: 'note', id: MOVING_NOTE });
+    });
+    const first = probe();
+    expect(first).toEqual({ kind: 'note', id: MOVING_NOTE, displayMark: '2' });
+    await act(async () => editor().setZoom(1.1));
+    expect(probe()).toBe(first);
+    await act(async () => measureWith(editor(), 6));
+    await flush();
+    expect(probe()).toEqual({ kind: 'note', id: MOVING_NOTE, displayMark: '1' });
   });
 
   test('endnote scope shows endnote label', async () => {

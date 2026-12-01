@@ -25,7 +25,6 @@ import { useTranslation } from '../i18n';
 import { Z_INDEX } from '../styles/zIndex';
 import { useDocxEditor } from './context';
 import { guardToolbarMousedown } from './toolbar/ToolbarButton';
-import { useEditorState } from './useEditorState';
 import { useNotePropertiesState, useNoteScopeState } from './useNoteScopeState';
 import { useScopedChromeAnchor } from './useScopedChromeAnchor';
 
@@ -406,13 +405,6 @@ export const DocxEditorNotesChrome = defineComponent({
     const { t } = useTranslation();
     const editorRef = useDocxEditor();
     const noteScope = useNoteScopeState();
-    // The label names the note by the mark the pages show. The scope id holds `w:id`, which only
-    // pairs the note with its reference (ECMA-376 Part 1, 17.11.10) and is random in a shared room.
-    const activeMark = useEditorState(() => {
-      const editor = editorRef.value;
-      const scope = editor?.getActiveScope();
-      return editor && scope?.kind === 'note' ? editor.getNoteDisplayMark(scope.id) : null;
-    });
     const preview = ref<NotePreview | null>(null);
     const menu = ref<{ scopeId: string; x: number; y: number } | null>(null);
     const propsOpen = ref(false);
@@ -611,13 +603,16 @@ export const DocxEditorNotesChrome = defineComponent({
           ? t('notes.footnoteKind')
           : t('notes.endnoteKind')
         : null;
+      // The label names the note by the mark the pages show, never by its id: `w:id` only pairs
+      // the note with its reference (ECMA-376 Part 1, 17.11.10) and is random in a shared room.
       // A note with a custom mark, or one not laid out yet, is named by its kind alone.
+      const activeMark = noteScope.value?.displayMark ?? null;
       const regionLabel =
         activeKind === null
           ? null
-          : activeMark.value === null
+          : activeMark === null
             ? activeKind
-            : t('notes.editingRegion', { kind: activeKind, number: activeMark.value });
+            : t('notes.editingRegion', { kind: activeKind, number: activeMark });
 
       const propertiesProps: DocxEditorNotePropertiesDialogProps = {
         onClose: () => {

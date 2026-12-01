@@ -101,6 +101,7 @@ export { useHeaderFooterState, type HeaderFooterState } from './editor/useHeader
 export {
   useNotePropertiesState,
   useNoteScopeState,
+  type ActiveNoteScope,
   type NotePropertiesState,
 } from './editor/useNoteScopeState';
 

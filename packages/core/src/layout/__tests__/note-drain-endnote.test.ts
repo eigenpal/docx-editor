@@ -434,26 +434,50 @@ describe('footnote drain vs endnote placement', () => {
   });
 });
 
+/** One note: its line count, and whether its reference shows its own mark. */
+interface NoteSpec {
+  readonly lines: number;
+  readonly customMark?: boolean;
+}
+
 /**
- * One section whose body ends `bodyLines` single-line paragraphs down a 288pt column, with
- * one document-end endnote of `noteLines` lines cited in the last paragraph.
+ * One section whose body ends `bodyLines` single-line paragraphs down a 288pt column. Its last
+ * paragraph cites one note of `kind` per spec, with ids 7, 8, and so on. Endnotes go to the
+ * document end. A custom mark (`w:customMarkFollows`) replaces the automatic number with the
+ * text after the reference. Returns each placed piece of a note with its page.
  */
-function carriedEndnoteLayout(bodyLines: number, noteLines: number) {
+function carriedNoteLayout(
+  kind: 'footnote' | 'endnote',
+  bodyLines: number,
+  specs: readonly NoteSpec[]
+) {
   const body = Array.from(
     { length: bodyLines - 1 },
     (_, i) => `<w:p><w:r><w:t>Line ${i}</w:t></w:r></w:p>`
   ).join('');
-  const note = Array.from(
-    { length: noteLines },
-    (_, i) =>
-      `<w:p><w:r>${i === 0 ? '<w:endnoteRef/>' : ''}<w:t>Endnote line ${i}</w:t></w:r></w:p>`
-  ).join('');
+  const references = specs
+    .map((spec, n) =>
+      spec.customMark
+        ? `<w:${kind}Reference w:customMarkFollows="1" w:id="${7 + n}"/><w:t>*</w:t>`
+        : `<w:${kind}Reference w:id="${7 + n}"/>`
+    )
+    .join('');
+  const stories = specs
+    .map((spec, n) => {
+      const paragraphs = Array.from({ length: spec.lines }, (_, i) => {
+        const opening = i > 0 ? '' : spec.customMark ? '<w:t>*</w:t>' : `<w:${kind}Ref/>`;
+        return `<w:p><w:r>${opening}<w:t>Note line ${i}</w:t></w:r></w:p>`;
+      }).join('');
+      return `<w:${kind} w:id="${7 + n}">${paragraphs}</w:${kind}>`;
+    })
+    .join('');
+  const partName = `${kind}s`;
   const bytes = zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}">` +
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
         '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
-        '<Override PartName="/word/endnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml"/>' +
+        `<Override PartName="/word/${partName}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${partName}+xml"/>` +
         '</Types>'
     ),
     '_rels/.rels': strToU8(
@@ -461,21 +485,21 @@ function carriedEndnoteLayout(bodyLines: number, noteLines: number) {
     ),
     'word/_rels/document.xml.rels': strToU8(
       `<Relationships xmlns="${REL}">` +
-        `<Relationship Id="rIdEn" Type="${R}/endnotes" Target="endnotes.xml"/></Relationships>`
+        `<Relationship Id="rIdNotes" Type="${R}/${partName}" Target="${partName}.xml"/></Relationships>`
     ),
     'word/document.xml': strToU8(
       `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}` +
-        `<w:p><w:r><w:t>Cited</w:t><w:endnoteReference w:id="7"/></w:r></w:p>` +
+        `<w:p><w:r><w:t>Cited</w:t>${references}</w:r></w:p>` +
         `<w:sectPr><w:pgSz w:w="12240" w:h="7200"/>` +
         `<w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr>` +
         '</w:body></w:document>'
     ),
-    'word/endnotes.xml': strToU8(
-      `<w:endnotes xmlns:w="${W}">` +
-        `<w:endnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:endnote>` +
-        `<w:endnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:endnote>` +
-        `<w:endnote w:id="7">${note}</w:endnote>` +
-        '</w:endnotes>'
+    [`word/${partName}.xml`]: strToU8(
+      `<w:${partName} xmlns:w="${W}">` +
+        `<w:${kind} w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:${kind}>` +
+        `<w:${kind} w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:${kind}>` +
+        stories +
+        `</w:${partName}>`
     ),
   });
   const loaded = readOoxmlPackage(bytes);
@@ -484,23 +508,48 @@ function carriedEndnoteLayout(bodyLines: number, noteLines: number) {
   const footnoteProps = resolveFootnoteProperties(undefined, undefined);
   const endnoteProps = resolveEndnoteProperties(undefined, undefined);
   const notes: NotesLayoutInput = {
-    footnotesPart: null,
-    endnotesPart: resolveNotesPart(loaded.package, 'endnote'),
+    footnotesPart: kind === 'footnote' ? resolveNotesPart(loaded.package, 'footnote') : null,
+    endnotesPart: kind === 'endnote' ? resolveNotesPart(loaded.package, 'endnote') : null,
     footnotePropsBySection: [footnoteProps],
     endnotePropsBySection: [endnoteProps],
     documentFootnoteProps: footnoteProps,
     documentEndnoteProps: endnoteProps,
     measurer: createFixedMeasurer(),
-    producer: 'endnote-carried-whole',
+    producer: 'note-carried-whole',
   };
   const layout = layoutSemanticDocument(part, 1, {
     measurer: notes.measurer,
     notes,
-    producer: 'endnote-carried-whole',
+    producer: 'note-carried-whole',
   });
   return layout.pages.flatMap((page) =>
-    (page.endnotes?.notes ?? []).map((note) => ({ page: page.index, note }))
+    ((kind === 'footnote' ? page.footnotes : page.endnotes)?.notes ?? []).map((note) => ({
+      page: page.index,
+      note,
+    }))
   );
+}
+
+/**
+ * The pieces of one note in page order. Exactly the first piece opens the note: it shows the
+ * mark (null for a custom mark) and is not a continuation. Every later piece continues it.
+ */
+function expectOneOpening(
+  placed: ReturnType<typeof carriedNoteLayout>,
+  scopeId: string,
+  mark: string | null
+) {
+  const pieces = placed.filter(({ note }) => note.scopeId === scopeId);
+  expect(pieces.length).toBeGreaterThan(0);
+  expect(pieces.filter(({ note }) => note.continuation !== true)).toHaveLength(1);
+  const [first, ...rest] = pieces as [(typeof pieces)[number], ...typeof pieces];
+  expect(first.note.mark).toBe(mark);
+  expect(first.note.continuation).toBeUndefined();
+  for (const { note } of rest) {
+    expect(note.mark).toBeNull();
+    expect(note.continuation).toBe(true);
+  }
+  return pieces;
 }
 
 // The endnote mark (endnoteRef, ECMA-376 Part 1, 17.11.6) repeats the number of its reference
@@ -508,7 +557,7 @@ function carriedEndnoteLayout(bodyLines: number, noteLines: number) {
 // 17.11.2). It belongs to the page that opens the note, wherever that page is.
 describe('an endnote carried to the next page', () => {
   test('keeps its mark when no line fits on the last body page', () => {
-    const placed = carriedEndnoteLayout(21, 3);
+    const placed = carriedNoteLayout('endnote', 21, [{ lines: 3 }]);
     expect(placed).toHaveLength(1);
     const [{ page, note }] = placed as [(typeof placed)[number]];
     expect(page).toBe(1);
@@ -519,13 +568,65 @@ describe('an endnote carried to the next page', () => {
   });
 
   test('marks only its first piece when it splits', () => {
-    const placed = carriedEndnoteLayout(12, 12);
+    const placed = carriedNoteLayout('endnote', 12, [{ lines: 12 }]);
     expect(placed.length).toBeGreaterThan(1);
-    expect(placed[0]!.note.mark).toBe('i');
-    expect(placed[0]!.note.continuation).toBeUndefined();
-    for (const { note } of placed.slice(1)) {
-      expect(note.mark).toBeNull();
-      expect(note.continuation).toBe(true);
-    }
+    expect(placed[0]!.page).toBe(0);
+    expectOneOpening(placed, 'endnote:7', 'i');
+  });
+
+  test('keeps its mark when it carries whole and then splits', () => {
+    const pieces = expectOneOpening(
+      carriedNoteLayout('endnote', 21, [{ lines: 30 }]),
+      'endnote:7',
+      'i'
+    );
+    expect(pieces.map(({ page }) => page)).toEqual([1, 2]);
+  });
+
+  test('keeps its mark when it carries over two pages before a line fits', () => {
+    // The first endnote fills the rest of page 0 and all of pages 1 and 2, so the second one
+    // places no line until page 3, and then splits onto page 4.
+    const placed = carriedNoteLayout('endnote', 12, [{ lines: 60 }, { lines: 30 }]);
+    expect(
+      placed.filter(({ note }) => note.scopeId === 'endnote:7').map(({ page }) => page)
+    ).toEqual([0, 1, 2, 3]);
+    const pieces = expectOneOpening(placed, 'endnote:8', 'ii');
+    expect(pieces.map(({ page }) => page)).toEqual([3, 4]);
+  });
+
+  // A custom mark (customMarkFollows, ST_OnOff, on endnoteReference, 17.11.7) shows no
+  // automatic number, so the opening piece has no mark. It is still not a continuation.
+  test('with a custom mark opens on its first piece when it carries whole', () => {
+    const placed = carriedNoteLayout('endnote', 21, [{ lines: 3, customMark: true }]);
+    expect(placed).toHaveLength(1);
+    expectOneOpening(placed, 'endnote:7', null);
+  });
+
+  test('with a custom mark opens on its first piece after two carries and a split', () => {
+    const placed = carriedNoteLayout('endnote', 12, [
+      { lines: 60 },
+      { lines: 30, customMark: true },
+    ]);
+    const pieces = expectOneOpening(placed, 'endnote:8', null);
+    expect(pieces.map(({ page }) => page)).toEqual([3, 4]);
+  });
+});
+
+// The same holds for a footnote (footnoteReference, CT_FtnEdnRef, 17.11.14) that a longer
+// footnote pushes whole off the page of its reference.
+describe('a footnote carried to the next page', () => {
+  test('keeps its mark on its first piece', () => {
+    const placed = carriedNoteLayout('footnote', 1, [{ lines: 60 }, { lines: 3 }]);
+    const pieces = expectOneOpening(placed, 'footnote:8', '2');
+    expect(pieces[0]!.page).toBeGreaterThan(0);
+  });
+
+  test('with a custom mark opens on its first piece', () => {
+    const placed = carriedNoteLayout('footnote', 1, [
+      { lines: 60 },
+      { lines: 3, customMark: true },
+    ]);
+    const pieces = expectOneOpening(placed, 'footnote:8', null);
+    expect(pieces[0]!.page).toBeGreaterThan(0);
   });
 });

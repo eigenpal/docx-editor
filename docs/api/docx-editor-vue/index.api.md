@@ -264,6 +264,13 @@ export { AcceptedTextRange }
 
 export { acceptedTextRanges }
 
+// @public
+export type ActiveNoteScope = Extract<ViewScope, {
+    kind: 'note';
+}> & {
+    readonly displayMark: string | null;
+};
+
 export { AnchorHighlightAnimation }
 
 export { AnchorHighlightOptions }
@@ -9782,10 +9789,8 @@ export function useNavigationShift(): ShallowRef<number>;
 // @public (undocumented)
 export function useNotePropertiesState(): ShallowRef<NotePropertiesState | null>;
 
-// @public (undocumented)
-export function useNoteScopeState(): ShallowRef<Extract<ViewScope, {
-    kind: 'note';
-}> | null>;
+// @public
+export function useNoteScopeState(): ShallowRef<ActiveNoteScope | null>;
 
 // @public
 export function useObjectControl<K extends ObjectSlotId>(slotId: K): UseObjectControlReturn<K>;
