@@ -5993,9 +5993,9 @@ export function mountPaginatedSurface(
   );
   const lockFeedback = createLockedDeletionFeedback(container, () => translate, surface);
   const onKeyDown = (event: KeyboardEvent): void => {
-    selectionSync.noteKeyDown(event);
+    const inputMethodKey = selectionSync.noteKeyDown(event);
     directionChord.keydown(event);
-    if (legacyDropdownInteraction?.keydown(event)) return;
+    if (legacyDropdownInteraction?.keydown(event) || inputMethodKey) return;
     // The browser may have moved its caret without delivering the queued `selectionchange`
     // yet. Close that window before a command resolves its TreeDocOp from model selection.
     if (!event.defaultPrevented) selectionSync.adoptBeforeInput();

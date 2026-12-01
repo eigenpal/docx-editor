@@ -56,6 +56,12 @@ export type {
  */
 const INPUT_METHOD_ECHO_MS = 250;
 
+/**
+ * How long after `compositionend` a `keyCode` 229 keydown is the key that committed the
+ * composition. Safari sends that key after `compositionend`, with `isComposing` false.
+ */
+const COMMIT_KEY_MS = 500;
+
 export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): SurfaceSelectionSync {
   const { pagesLayer, session } = deps;
   /** The selection's document is the pages' own, wherever they are now. */
@@ -130,6 +136,8 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
    * anchor and aborts or duplicates the session) and reconciles once when it ends.
    */
   let composing = false;
+  /** When the last composition ended, for the commit key that can follow it (`noteKeyDown`). */
+  let compositionEndedAt = Number.NEGATIVE_INFINITY;
   /** The paragraph the composition started in, so the right one is reconciled. */
   let composingParagraph: string | null = null;
   /**
@@ -569,6 +577,14 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
     noteKeyDown(event) {
       if (event.key !== 'Unidentified' && event.keyCode !== 229 && !event.isComposing)
         inputMethodEchoUntil = Number.NEGATIVE_INFINITY;
+      if (composing || event.isComposing) return true;
+      // The commit key is the first keydown after `compositionend`, so any key closes the
+      // window, and a second press is the user's again. Event times, not the clock now: the
+      // work `compositionend` does must not count against the window.
+      const committing =
+        event.keyCode === 229 && event.timeStamp - compositionEndedAt <= COMMIT_KEY_MS;
+      compositionEndedAt = Number.NEGATIVE_INFINITY;
+      return committing;
     },
 
     browserSelectionTrusted: () => !inputMethodEchoing() || gestureSinceInputMethodEdit,
@@ -679,6 +695,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
 
     onCompositionEnd: (event?: CompositionEvent): void => {
       composing = false;
+      compositionEndedAt = event?.timeStamp ?? Number.NEGATIVE_INFINITY;
       composingWritten = false;
       deps.holdPaint?.(false);
       const paragraphId = composingParagraph ?? deps.selection().head.paragraphId;
