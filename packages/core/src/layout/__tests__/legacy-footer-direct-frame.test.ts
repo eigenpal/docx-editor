@@ -82,14 +82,28 @@ test('unsupported direct footer decorations and paragraph geometry retain ordina
     content.replace('w:firstLine="720"', 'w:hanging="720"'),
     content.replace('w:firstLine="720"', 'w:firstLine="-720"'),
     content.replace('w:firstLine="720"', 'w:firstLine="8000"'),
-    content.replace('w:firstLine="720"', 'w:firstLine="720" w:left="200"'),
-    content.replace('w:line="360"', 'w:before="200" w:line="360"'),
     content.replace(frame, frame + '<w:pBdr><w:bottom w:val="single"/></w:pBdr>'),
-    content.replace('</w:pPr></w:p>', '</w:pPr><w:r><w:t>Footer note</w:t></w:r></w:p>'),
-    content.replace(' PAGE ', ' NUMPAGES '),
   ]) {
     const story = layoutHeaderFooterStory(partOf(xml), 400, measurer, 'unsupported');
     expect(story.fragments[1]!.box.y).toBeGreaterThan(0);
+  }
+});
+
+test('indents, spacing, another field or text beside it keep a self-sized frame out of flow', () => {
+  for (const xml of [
+    content.replace('w:firstLine="720"', 'w:firstLine="720" w:left="200"'),
+    content.replace('w:line="360"', 'w:before="200" w:line="360"'),
+    content.replace('</w:pPr></w:p>', '</w:pPr><w:r><w:t>Footer note</w:t></w:r></w:p>'),
+    content.replace(' PAGE ', ' NUMPAGES '),
+  ]) {
+    const [number, anchor] = layoutHeaderFooterStory(
+      partOf(xml),
+      400,
+      measurer,
+      'beside'
+    ).fragments;
+    expect(number!.kind === 'paragraph' && number!.outOfFlow).toBe(true);
+    expect(anchor!.box.y).toBe(0);
   }
 });
 

@@ -118,7 +118,6 @@ test('story frames that would meet the story text, or lack a fixed geometry, sta
     text('FRAME', frame().replace('w:x="6400"', 'w:x="1400"').replace('w:y="960"', 'w:y="0"')) +
       text('ANCHOR'),
     text('FRAME', frame('w:xAlign="right"')) + text('ANCHOR'),
-    text('FRAME', frame()),
   ]) {
     const { paragraphs } = lay(content);
     expect(paragraphs.some((paragraph) => paragraph.outOfFlow)).toBe(false);
@@ -422,8 +421,7 @@ test('page-number frames that wrap text out of place, follow page parity, or spa
   for (const content of [
     // A frame that wraps text and has a fixed width holds no fields.
     number(frame('w:wrap="around"')),
-    // Direct indents and borders shape the frame's own paragraph, so it keeps its flow.
-    number(framePr('around') + '<w:ind w:left="200"/>'),
+    // Borders paint outside the frame's one line, so that frame keeps its flow.
     number(framePr('around') + '<w:pBdr><w:bottom w:val="single"/></w:pBdr>'),
     // Inside and outside alignment follow odd and even pages.
     number(framePr('none', 'outside')),
