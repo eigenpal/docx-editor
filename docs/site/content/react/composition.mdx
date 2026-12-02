@@ -233,7 +233,7 @@ Packaged chrome already applies this rule.
 - The `file.pageSetup` and `paragraph.dialog` slots do not open a dialog. Their `execute()` returns `false`.
 - Use `snapshot().isLoading`, not `isOpening`, to mount content conditionally. Both flags can read `false` briefly while the instance changes.
 - Place `Navigation` inside `Viewport`, or beside it in a row with `position: relative`.
-- Navigation overlays the page when less than 320 pixels remain beside it. Visible review space reduces that room. With review `overflow: 'scroll'`, only the marker strip counts.
+- Navigation overlays the page when less than 320 pixels remain beside it. Under a fit zoom mode, it also overlays the page when the widest page at the mode's `minZoom` does not fit beside it. Visible review space reduces that room. With review `overflow: 'scroll'`, only the marker strip counts.
 - Give the viewport's parent `position: relative` for `PageNumber`. An indicator inside the viewport renders into that parent.
 - With the context-menu preset enabled, unmatched children appear after the packaged rows.
 - A `DocxEditorReview` root callback cannot include sibling root parts. To add them, put the callback on `DocxEditorReview.List`.

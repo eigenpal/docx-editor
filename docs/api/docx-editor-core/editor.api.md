@@ -2814,6 +2814,9 @@ export const FIT_WIDTH_ZOOM_MODE: ZoomMode;
 // @internal
 export function fitBelowCap(mode: ZoomMode | undefined, zoom: number): boolean;
 
+// @internal
+export function fitZoomFloor(mode: ZoomMode | undefined): number | null;
+
 // @public
 export function focusChartPane(pane: HTMLElement | null): void;
 

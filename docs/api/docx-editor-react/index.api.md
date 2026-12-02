@@ -2839,7 +2839,7 @@ export function NavigationHeader(input: NavigationPartProps): ReactElement;
 export function NavigationHeadings(input: NavigationPartProps): ReactElement;
 
 // @public
-export function navigationPaneOverlays(viewportWidth: number, reservation: number): boolean;
+export function navigationPaneOverlays(viewportWidth: number, reservation: number, pageWidthAtFloor?: number): boolean;
 
 // @public
 export function navigationPaneReservation(paneWidth?: number): number;

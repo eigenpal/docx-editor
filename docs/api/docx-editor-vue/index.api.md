@@ -7940,7 +7940,7 @@ export const NavigationHeadings: vue.DefineComponent<vue.ExtractPropTypes<{
 }, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
 
 // @public
-export function navigationPaneOverlays(viewportWidth: number, reservation: number): boolean;
+export function navigationPaneOverlays(viewportWidth: number, reservation: number, pageWidthAtFloor?: number): boolean;
 
 // @public
 export function navigationPaneReservation(paneWidth?: number): number;

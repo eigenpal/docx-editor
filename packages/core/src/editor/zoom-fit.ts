@@ -147,9 +147,7 @@ export function reviewPaneEntitledZoom(
   if (overflow === 'shrinkPage') {
     // The fit's lower bound. `fitZoom` lets that bound win when it exceeds the cap, so the
     // entitlement is the lower bound in every case.
-    return mode.minZoom !== undefined && Number.isFinite(mode.minZoom)
-      ? clampToRange(mode.minZoom)
-      : ZOOM_MIN;
+    return fitZoomBounds(mode.minZoom, mode.maxZoom).lower;
   }
   return mode.maxZoom !== undefined && mode.maxZoom < ZOOM_MAX ? mode.maxZoom : null;
 }
@@ -249,6 +247,19 @@ function fitZoomBounds(
 export function fitBelowCap(mode: ZoomMode | undefined, zoom: number): boolean {
   if (mode?.type !== 'fit') return false;
   return zoom < fitZoomBounds(mode.minZoom, mode.maxZoom).upper;
+}
+
+/**
+ * The smallest scale a fit mode may take, as {@link fitZoom} applies it, or `null` for a
+ * fixed mode. A page narrower than the room at this scale fits; a wider one scrolls sideways.
+ *
+ * Shared adapter glue for the navigation pane, not for hosts.
+ *
+ * @internal
+ */
+export function fitZoomFloor(mode: ZoomMode | undefined): number | null {
+  if (mode?.type !== 'fit') return null;
+  return fitZoomBounds(mode.minZoom, mode.maxZoom).lower;
 }
 
 function clampToRange(zoom: number): number {

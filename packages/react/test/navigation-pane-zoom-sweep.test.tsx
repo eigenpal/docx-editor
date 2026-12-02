@@ -6,8 +6,8 @@
 // width range for the behavior a reader sees:
 //
 // - opening the pane settles on one zoom and one shift, after at most one zoom change;
-// - the page never sits under the pane, and a docked page sits no further from it than the
-//   fit's own gutter;
+// - the page never sits under the pane, never scrolls sideways beside it, and a docked page
+//   sits no further from it than the fit's own gutter;
 // - closing the pane restores the zoom from before;
 // - resizing with the pane open settles at every width, and the zoom only ever moves in the
 //   direction of the resize.
@@ -216,6 +216,9 @@ async function sweep(source: Uint8Array, mode: ZoomMode | 'auto'): Promise<strin
       const box = width - open.shift;
       const left = open.shift + Math.max(0, (box - pageWidth * open.zoom) / 2);
       if (left < RESERVATION - 0.5) breaches.push(`open at ${width}: page under the pane`);
+      // A page beside the pane fits there: no sideways scroll from opening the pane.
+      if (pageWidth * open.zoom > box + 0.5)
+        breaches.push(`open at ${width}: page scrolls sideways`);
       // A docked fit keeps its gutter, plus at most half a percent of page from quantizing.
       if (open.shift > 0 && left > RESERVATION + FIT_GUTTER + (pageWidth * 0.01) / 2 + 0.5)
         breaches.push(`open at ${width}: page ${(left - RESERVATION).toFixed(1)}px from the pane`);

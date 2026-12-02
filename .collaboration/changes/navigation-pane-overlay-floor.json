@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Under a fitted zoom, an open navigation pane docked beside the page whenever 320px of room was left, even when the page at the fit's minZoom was wider than that room and scrolled sideways.",
+  "after": "Under a fitted zoom, the pane covers the page when the page at the fit's minZoom does not fit beside the pane. Fixed zoom keeps docking.",
+  "reason": "View state only. Whether the pane covers or moves the page depends on the local viewport, the local zoom mode, and the unscaled page width. None of it is written to the document tree, shared state, operations, awareness, or saved output, so participants with different viewports edit the same document as before.",
+  "tests": [
+    "packages/core/src/editor/__tests__/zoom-fit.test.ts",
+    "packages/react/test/navigation-pane-host.test.tsx",
+    "packages/vue/test/navigation-pane-host.test.ts",
+    "packages/react/test/navigation-pane-zoom-sweep.test.tsx"
+  ],
+  "changeset": "navigation-pane-overlay-floor",
+  "migration": null
+}
