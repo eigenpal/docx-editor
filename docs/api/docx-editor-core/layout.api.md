@@ -3948,7 +3948,7 @@ export interface ScriptItem {
     readonly direction: TextDirection;
     // (undocumented)
     readonly from: number;
-    readonly script: 'Zyyy' | 'Latn' | 'Grek' | 'Cyrl' | 'Hani' | 'Hebr' | 'Arab' | 'Deva' | 'Beng' | 'Thai' | 'Khmr';
+    readonly script: 'Zyyy' | 'Latn' | 'Grek' | 'Cyrl' | 'Hani' | 'Hebr' | 'Arab' | 'Deva' | 'Beng' | 'Guru' | 'Gujr' | 'Orya' | 'Taml' | 'Telu' | 'Knda' | 'Mlym' | 'Sinh' | 'Thai' | 'Laoo' | 'Tibt' | 'Mymr' | 'Khmr';
     // (undocumented)
     readonly slot: FontSlot;
     // (undocumented)

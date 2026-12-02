@@ -33,7 +33,18 @@ export interface ScriptItem {
     | 'Arab'
     | 'Deva'
     | 'Beng'
+    | 'Guru'
+    | 'Gujr'
+    | 'Orya'
+    | 'Taml'
+    | 'Telu'
+    | 'Knda'
+    | 'Mlym'
+    | 'Sinh'
     | 'Thai'
+    | 'Laoo'
+    | 'Tibt'
+    | 'Mymr'
     | 'Khmr';
   readonly slot: FontSlot;
 }
