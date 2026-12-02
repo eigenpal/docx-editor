@@ -171,6 +171,61 @@ for (const order of [
     });
   }
 
+  // Known limit: a peer splits the paragraph a paste over a selection created, then the paste
+  // is undone. Every character comes back, but the peer's new paragraph shows before the
+  // paragraphs the undo lists again, not after them in document order (expected here:
+  // ['ab', 'cd', 'ef', 'Z.'] and ['abcd', 'efghij', 'klm', 'nop', 'Z.']). The order comes from
+  // where the undo lists the joined paragraphs again. These cases pin the current order.
+  for (const [own, from, to, lines, split, undone] of [
+    [
+      ['ab', 'cdef'],
+      [0, 1],
+      [1, 1],
+      ['X', 'Y'],
+      [1, 2],
+      ['ab', 'ef', 'cd', 'Z.'],
+    ],
+    [
+      ['abcd', 'efghij', 'klmnop'],
+      [0, 0],
+      [2, 1],
+      ['A', 'B', 'CD'],
+      [2, 4],
+      ['abcd', 'nop', 'efghij', 'klm', 'Z.'],
+    ],
+  ] as const) {
+    test(`a peer splits the pasted paragraph, then the paste is undone: ${own.length} paragraphs, client ids alice ${order.alice}, bob ${order.bob}`, async () => {
+      const bytes = zipDocument(`${own.map(paragraph).join('')}${paragraph('Z.')}<w:sectPr/>`);
+      const pair = await harness.pair(bytes);
+      pair.alice.detach();
+      const alice = createDocxEditor({
+        container: document.createElement('div'),
+        document: pair.alice.room.document,
+        author: 'Alice',
+        modules: [reviewModule(), collaborationModule({ session: pair.alice.room.session })],
+      });
+      editors.push(alice);
+      later();
+      expect(apply(alice, { from, to, lines, peer: null })).toBe(true);
+      pair.alice.room.session.flushPendingJournals();
+      harness.apply(pair.bob, [
+        {
+          op: 'splitParagraph',
+          paragraphId: harness.paragraphIdAt(pair.bob, split[0]),
+          offset: split[1],
+        },
+      ]);
+      const edited = texts(alice.surface!.session.currentPackage());
+      for (const type of PHASES) {
+        alice.exec({ type });
+        pair.alice.room.session.flushPendingJournals();
+        const shown = texts(alice.surface!.session.currentPackage());
+        expect(shown).toEqual(type === 'undo' ? [...undone] : edited);
+        expect(texts(harness.packageOf(pair.bob))).toEqual(shown);
+      }
+    });
+  }
+
   for (let seed = 1; seed <= CASES; seed += 1) {
     test(`seed ${seed}, client ids alice ${order.alice}, bob ${order.bob}`, async () => {
       const next = random(seed * 2654435761);
