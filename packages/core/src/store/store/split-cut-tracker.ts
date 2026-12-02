@@ -58,7 +58,7 @@ import type { TreeDocOp, TreeOpEffect, TreeOpResult } from './tree-op-types.ts';
 /** Paragraphs one transaction follows, at most. More are left without a recorded split. */
 const MAX_TRACKED_PARAGRAPHS = 64;
 /** Characters of one paragraph the tracker follows, at most. A longer one is not followed. */
-export const MAX_TRACKED_LENGTH = 1 << 20;
+const MAX_TRACKED_LENGTH = 1 << 20;
 /** Characters one transaction's checks read, at most. Past it, nothing more is recorded. */
 const MAX_CHECKED_CHARACTERS = 1 << 22;
 
@@ -228,7 +228,7 @@ class SplitCutTracker implements SplitCutSource {
       return;
     }
     const entry = this.entryOf(op.paragraphId);
-    if (entry?.valid) follow(entry, op.paragraphId, op, null, null, shown, this.owns);
+    if (entry?.valid) applyOp(entry, op.paragraphId, op, null, null, shown, this.owns);
   }
 
   note(partName: string, applied: TreeDocOp, after: OoxmlPart, effect: TreeOpEffect): void {
@@ -256,7 +256,7 @@ class SplitCutTracker implements SplitCutSource {
     } else if (target !== null) {
       const entry = this.tracked.get(target);
       if (entry?.valid) {
-        follow(entry, target, op, after, effect, suggestedDeletion(op, after), this.owns);
+        applyOp(entry, target, op, after, effect, suggestedDeletion(op, after), this.owns);
       }
       if (entry?.valid && entry.cut !== undefined) {
         for (const id of effect.created) this.productOf.set(id, target);
@@ -381,7 +381,7 @@ function start(partName: string, paragraph: OoxmlNode | null, id: string, budget
 }
 
 /** Apply an op's change to the tracked text, as the op describes it. */
-function follow(
+function applyOp(
   entry: Tracked,
   id: string,
   op: TreeDocOp,

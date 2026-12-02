@@ -1,11 +1,13 @@
 // The split tracker (split-cut-tracker.ts) runs in every transaction of an observed store. Until a
 // transaction splits a paragraph (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22), it keeps the edited
 // paragraphs' old nodes and reads no text: typing in a long paragraph costs what it costs with
-// no observer. Its own file, because it replaces the paragraph text read for the whole file and
-// counts the characters each read returns.
-import { expect, mock, test } from 'bun:test';
+// no observer. Its own file, because it replaces the paragraph text read and counts the
+// characters each read returns; it puts the real module back when the file ends, so a run of
+// every file in one process reads text as before.
+import { afterAll, expect, mock, test } from 'bun:test';
 import * as modelText from '../store/paragraph-model-text.ts';
 
+const realModule = { ...modelText };
 const realText = modelText.paragraphModelTextOf;
 let charactersRead = 0;
 void mock.module('../store/paragraph-model-text.ts', () => ({
@@ -16,6 +18,9 @@ void mock.module('../store/paragraph-model-text.ts', () => ({
     return text;
   },
 }));
+afterAll(() => {
+  void mock.module('../store/paragraph-model-text.ts', () => realModule);
+});
 
 const { flushPendingCanonicalJournals, observeCanonicalPrimitiveJournal } =
   await import('../../collaboration/primitive-journal.ts');

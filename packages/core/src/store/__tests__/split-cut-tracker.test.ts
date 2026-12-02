@@ -13,7 +13,6 @@ import {
 import type { CanonicalSplitCut } from '../package/canonical-primitive-journal.ts';
 import type { OoxmlNode } from '../package/ooxml-tree.ts';
 import type { TreeDocOp } from '../store/tree-ops.ts';
-import { MAX_TRACKED_LENGTH } from '../store/split-cut-tracker.ts';
 import {
   openStore,
   paragraphIds,
@@ -167,7 +166,8 @@ describe('split cuts', () => {
   });
 
   test('an insert past the tracked length leaves no record and does not throw', () => {
-    const long = 'a'.repeat(Math.max(1_000_000, MAX_TRACKED_LENGTH));
+    // Past the tracked length of a paragraph, 2^20 characters.
+    const long = 'a'.repeat((1 << 20) + 1);
     const { cuts } = cutsOf(([id]) => [
       { op: 'insertText', paragraphId: id!, offset: 2, text: long },
       { op: 'splitParagraphMany', paragraphId: id!, offsets: [3] },

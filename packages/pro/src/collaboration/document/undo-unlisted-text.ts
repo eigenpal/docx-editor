@@ -153,25 +153,16 @@ function paragraphRecordOf(nodes: Y.Map<Y.Map<unknown>>, item: Y.Item): Y.Map<un
  * participant deleted that paragraph meanwhile, the join has nowhere to go: the moved text
  * would go back into a deleted paragraph and show nowhere. So when every paragraph the step
  * took text from is deleted, the undo keeps each paragraph the step listed that shows text it
- * moved: its listing entry, its record fields, and the copies it holds. Text the step typed
- * there still goes. A paragraph the step deleted itself, as a paste over a selection deletes
- * the paragraphs it joins, does not count: the undo lists it again, and the text goes back.
+ * moved out of them: its listing entry, its record fields, and those copies. Text the step
+ * typed there still goes. A paragraph the step deleted itself, as a paste over a selection
+ * deletes the paragraphs it joins, does not count: the undo lists it again, and the text it
+ * held goes back there.
  */
 export function undoKeeps(
   doc: Y.Doc,
   nodes: Y.Map<Y.Map<unknown>>,
   step: unknown
 ): ((item: Y.Item) => boolean) | null {
-  const sources = new Set<Y.Map<unknown>>();
-  for (const run of deleteSetRuns((step as { deletions?: unknown } | undefined)?.deletions)) {
-    for (let clock = run.clock; clock < run.clock + run.length;) {
-      const item = structAt(doc, { client: run.client, clock });
-      if (!item) break;
-      clock = item.id.clock + item.length;
-      const record = paragraphRecordOf(nodes, item);
-      if (record) sources.add(record);
-    }
-  }
   const insertions = deleteSetRuns((step as { insertions?: unknown } | undefined)?.insertions);
   // The step's own deletion of the record, when no later write replaced it: the undo takes it
   // back.
@@ -183,15 +174,29 @@ export function undoKeeps(
       (run) => run.client === client && clock >= run.clock && clock < run.clock + run.length
     );
   };
-  if (
-    sources.size === 0 ||
-    [...sources].some((record) => !nodeRecordTombstoned(record) || deletedByStep(record))
-  ) {
+  // The paragraphs the step took text from, but for those it deleted itself.
+  const sources = new Set<Y.Map<unknown>>();
+  for (const run of deleteSetRuns((step as { deletions?: unknown } | undefined)?.deletions)) {
+    for (let clock = run.clock; clock < run.clock + run.length;) {
+      const item = structAt(doc, { client: run.client, clock });
+      if (!item) break;
+      clock = item.id.clock + item.length;
+      const record = paragraphRecordOf(nodes, item);
+      if (record && !deletedByStep(record)) sources.add(record);
+    }
+  }
+  if (sources.size === 0 || [...sources].some((record) => !nodeRecordTombstoned(record))) {
     return null;
   }
   const marks = textMarksOf(doc);
-  const isCopy = (item: Y.Item): boolean =>
-    marks.origin('move', item.id.client, item.id.clock) !== null;
+  // A copy the undo keeps: its original is in one of those deleted paragraphs.
+  const isKeptCopy = (item: Y.Item): boolean => {
+    const origin = marks.origin('move', item.id.client, item.id.clock);
+    if (origin === null) return false;
+    const original = structAt(doc, { client: origin.client, clock: origin.clock });
+    const record = original ? paragraphRecordOf(nodes, original) : null;
+    return record !== null && sources.has(record);
+  };
   const keptIds = new Set<string>();
   const keptTexts = new Set<unknown>();
   for (const ids of listedBy(doc, nodes, step).values()) {
@@ -199,7 +204,7 @@ export function undoKeeps(
       const text = nodes.get(id)?.get(INLINE_FIELD);
       if (!(text instanceof Y.Text)) continue;
       for (let item = firstItem(text); item; item = item.right) {
-        if (item.deleted || !isCopy(item)) continue;
+        if (item.deleted || !isKeptCopy(item)) continue;
         keptIds.add(id);
         keptTexts.add(text);
         break;
@@ -211,7 +216,7 @@ export function undoKeeps(
   const keptRecords = new Set<unknown>([...keptIds].map((id) => nodes.get(id)));
   return (item) => {
     const parent = item.parent as unknown;
-    if (keptTexts.has(parent)) return isCopy(item);
+    if (keptTexts.has(parent)) return isKeptCopy(item);
     if (keptRecords.has(parent)) return true;
     if (!(parent instanceof Y.Array) || fieldOf(parent) !== NODE_CHILDREN_FIELD) return false;
     const listed = item.content.getContent();
