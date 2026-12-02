@@ -43,6 +43,24 @@ const anchorsByParagraphMemo = new WeakMap<
   ReadonlyMap<string, readonly PositionedTableAnchor[]>
 >();
 
+const sharedAnchorTablesMemo = new WeakMap<readonly PositionedTableAnchor[], ReadonlySet<string>>();
+
+/** True when another positioned table waits for the same anchor as `tableId`. */
+export function sharesAnchor(
+  positionedTables: readonly PositionedTableAnchor[],
+  tableId: string
+): boolean {
+  let shared = sharedAnchorTablesMemo.get(positionedTables);
+  if (!shared) {
+    const ids = new Set<string>();
+    for (const group of positionedTablesByAnchor(positionedTables).values())
+      if (group.length > 1) for (const anchor of group) ids.add(anchor.table.id);
+    shared = ids;
+    sharedAnchorTablesMemo.set(positionedTables, shared);
+  }
+  return shared.has(tableId);
+}
+
 export function positionedTablesByAnchor(
   positionedTables: readonly PositionedTableAnchor[]
 ): ReadonlyMap<string, readonly PositionedTableAnchor[]> {
