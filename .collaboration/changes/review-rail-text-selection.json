@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A press on review rail or balloon text was cancelled, so the text could not be selected or copied.",
+  "after": "A press on review rail or balloon text keeps its default action, so the text can be selected and copied; controls keep the guard.",
+  "reason": "Only local review interface press handling changes. Shared nodes, operations, review items, and package serialization remain unchanged.",
+  "tests": [
+    "packages/pro/src/__tests__/review-text-selection.test.ts",
+    "packages/pro/src/__tests__/review-card-click-selection.test.tsx",
+    "packages/pro/src/__tests__/review-card-click-selection-vue.test.ts"
+  ],
+  "changeset": "review-rail-text-selection",
+  "migration": null
+}
