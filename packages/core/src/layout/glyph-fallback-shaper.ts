@@ -173,8 +173,10 @@ export function withGlyphFallbacks(
     // A joining script falls back per cluster too when every missing cluster is a character no
     // join passes through, such as a checkbox symbol after an Arabic word: the face keeps the
     // letters, and only the symbol moves.
+    // The Brahmic and Southeast Asian scripts shape each orthographic syllable as one cluster,
+    // so a moved cluster keeps its syllable whole. A full stop that the face lacks moves alone.
     if (
-      /^(Latn|Cyrl|Grek|Hebr|Hani|Hira|Kana|Hang|Zyyy|Zinh)$/.test(input.environment.script) ||
+      PER_CLUSTER_FALLBACK_SCRIPT.test(input.environment.script) ||
       (/^(Arab|Syrc|Nkoo|Mong)$/.test(input.environment.script) &&
         movedClustersAreNonJoining(input.text, primary, emoji))
     ) {
@@ -216,6 +218,10 @@ export function withGlyphFallbacks(
     shaper: preservesShapingFace(shaping.shaper) ? markMissingGlyphFallbackShaper(shaper) : shaper,
   };
 }
+
+/** Scripts whose runs fall back per cluster: a moved cluster never severs a join. */
+const PER_CLUSTER_FALLBACK_SCRIPT =
+  /^(Latn|Cyrl|Grek|Hebr|Hani|Hira|Kana|Hang|Zyyy|Zinh|Deva|Beng|Guru|Gujr|Orya|Taml|Telu|Knda|Mlym|Sinh|Thai|Laoo|Tibt|Mymr|Khmr)$/;
 
 /** Letters of the joining scripts, the tatweel, and the join controls: what a join passes through. */
 const JOINING = /[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Nko}\p{Script=Mongolian}ـ‌‍]/u;

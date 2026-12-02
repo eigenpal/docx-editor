@@ -9,6 +9,9 @@ import { readOoxmlPart } from '../../store/index.ts';
 import { classifyFontSlot, hasComplexScriptText } from '../../store/package/font-slot-classes.ts';
 import { bidiPieces } from '../rtl-paragraph.ts';
 import type { FieldAwarePiece } from '../field-pieces.ts';
+import { withGlyphFallbacks } from '../glyph-fallback-shaper.ts';
+import type { LayoutShapingOptions } from '../shaped-measurer.ts';
+import { createShapingEnvironment } from '../shaped-run.ts';
 import { linesOf } from '../semantic-records.ts';
 import { layoutSemanticDocument } from '../semantic-layout.ts';
 import {
@@ -127,6 +130,21 @@ describe('left-to-right paragraph itemization', () => {
     expect(bidiPieces([field], false)).toEqual([field]);
   });
 
+  test('a danda takes the script of the text beside it', () => {
+    // U+0964 and U+0965 are Common characters that the Indic scripts share.
+    for (const text of ['আমি বাংলা বলি। তুমি', 'தமிழ்॥', 'नमस्ते।']) {
+      const pieces = [piece(text, 0)];
+      expect(bidiPieces(pieces, false)).toBe(pieces);
+    }
+  });
+
+  test('a right-to-left paragraph gives Tamil text its own script item', () => {
+    const pieces = bidiPieces([piece('שלום தமிழ்', 0)], true);
+    const tamil = pieces.find((item) => item.text === 'தமிழ்');
+    expect(tamil?.style.shaping).toMatchObject({ script: 'Taml', direction: 'ltr' });
+    expect(pieces.find((item) => item.text === 'שלום')?.style.shaping?.script).toBe('Hebr');
+  });
+
   test('a Latin, Greek or Han paragraph keeps its pieces unchanged', () => {
     for (const text of ['Plain text', 'Ελληνικά', '中文']) {
       const pieces = [piece(text, 0)];
@@ -189,5 +207,106 @@ describe('shaped width of a left-to-right Devanagari paragraph', async () => {
       measurer.measure('Plain', { ...style, shaping: { ...shaping, script: 'Latn' } }),
       6
     );
+  });
+
+  test('a character the face lacks falls back alone, and the syllables keep the face', () => {
+    // The fixture face has no full stop. Only that cluster moves to the fallback face, so the
+    // Devanagari syllables keep their own shaping, as in a run with no missing character.
+    const fallbackBytes = new Uint8Array(
+      readFileSync(new URL('./fixtures/fonts/DejaVuSans.ttf', import.meta.url))
+    );
+    const fallbackRequest = { family: 'DejaVu Sans', weight: 400, style: 'normal' } as const;
+    const fonts = createFontResourceSnapshot({
+      epoch: 1,
+      maxFontBytes: bytes.byteLength + fallbackBytes.byteLength,
+      resources: [
+        { request, id: 'deva', bytes, hash: sha256FontBytes(bytes), faceIndex: 0 },
+        {
+          request: fallbackRequest,
+          id: 'dejavu',
+          bytes: fallbackBytes,
+          hash: sha256FontBytes(fallbackBytes),
+          faceIndex: 0,
+        },
+      ],
+      validateFont: harfBuzzFontValidator,
+    });
+    const primary = fonts.resolve(request);
+    const fallbackFace = fonts.resolve(fallbackRequest);
+    if (primary instanceof FontResolutionError) throw primary;
+    if (fallbackFace instanceof FontResolutionError) throw fallbackFace;
+    const shaper = withGlyphFallbacks(
+      { fonts, shaper: createHarfBuzzTextShaper() } as unknown as LayoutShapingOptions,
+      [fallbackRequest]
+    ).shaper;
+    const measureIn = (face: typeof primary) =>
+      createShapedMeasurer({
+        shaper,
+        resolveFont: () => face,
+        fallback: createFixedMeasurer(6, 14),
+        shapingLibrary: HARFBUZZ_SHAPING_LIBRARY,
+        unicodeDataVersion: '16.0.0',
+      });
+    const devanagari = measureIn(primary).measure(text, { ...style, shaping });
+    const fullStop = measureIn(fallbackFace).measure('.', {
+      ...style,
+      fontFamily: fallbackRequest.family,
+    });
+    expect(measureIn(primary).measure(`${text}.`, style)).toBeCloseTo(devanagari + fullStop, 3);
+  });
+
+  test('digits, punctuation and emoji in a Devanagari run keep their own faces', () => {
+    // The run's face has no Devanagari; the letters fall back one cluster at a time, and the
+    // characters that the run's face draws stay in it.
+    const face = (path: string) => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
+    const faces: Record<string, Uint8Array> = {
+      Text: face('./fixtures/fonts/DejaVuSans.ttf'),
+      Deva: bytes,
+      Emoji: face('../../../../fonts/assets/TwemojiMozilla.ttf'),
+    };
+    const fonts = createFontResourceSnapshot({
+      epoch: 1,
+      maxFontBytes: 8_000_000,
+      resources: Object.entries(faces).map(([family, data]) => ({
+        request: { family, weight: 400, style: 'normal' },
+        id: family,
+        bytes: data,
+        hash: sha256FontBytes(data),
+        faceIndex: 0,
+      })),
+      validateFont: harfBuzzFontValidator,
+    });
+    const textFace = fonts.resolve({ family: 'Text', weight: 400, style: 'normal' });
+    if (textFace instanceof FontResolutionError) throw textFace;
+    const shaper = withGlyphFallbacks(
+      { fonts, shaper: createHarfBuzzTextShaper() } as unknown as LayoutShapingOptions,
+      ['Deva', 'Emoji'].map((family) => ({ family, weight: 400, style: 'normal' }) as const)
+    ).shaper;
+    const run = shaper.shape({
+      text: 'नमस्ते 42, 😀\uFE0F.',
+      fontSizeHalfPoints: 24,
+      bidiLevel: 0,
+      environment: createShapingEnvironment({
+        font: textFace,
+        variationAxes: {},
+        shapingLibrary: HARFBUZZ_SHAPING_LIBRARY,
+        unicodeDataVersion: '16.0.0',
+        normalization: 'none',
+        script: 'Deva',
+        language: 'hi',
+        direction: 'ltr',
+        features: {},
+        fallbackOrder: [],
+        fixedPointScale: 1000,
+        roundingMode: 'halfAwayFromZero',
+      }),
+    });
+    expect(run.glyphs.some((glyph) => glyph.id === 0)).toBe(false);
+    expect(run.fontSpans.map((span) => span.font.request.family)).toEqual([
+      'Deva',
+      'Text',
+      'Emoji',
+      'Text',
+    ]);
   });
 });

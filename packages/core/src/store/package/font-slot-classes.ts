@@ -108,6 +108,9 @@ export function classifyFontSlot(codePoint: number): FontSlotClass | null | unde
   // The Brahmic blocks and the Southeast Asian scripts. Each one shapes with its own script
   // rules (reordering, conjuncts, mark placement), so a run of it must reach the shaper with
   // its own script, never the paragraph default.
+  // The danda and double danda (U+0964, U+0965) are Common: Bengali, Gurmukhi, Tamil and the
+  // other Indic scripts use them too. They take the script of the text beside them.
+  if (codePoint === 0x0964 || codePoint === 0x0965) return null;
   const complex = complexScriptOf(codePoint);
   if (complex) return { slot: 'cs', script: complex };
   if (inRange(codePoint, 0x0370, 0x03ff) || inRange(codePoint, 0x1f00, 0x1fff)) {
@@ -173,7 +176,8 @@ export function classifyFontSlot(codePoint: number): FontSlotClass | null | unde
  * did before them.
  */
 const COMPLEX_SCRIPT_BLOCKS: readonly (readonly [number, number, FontSlotClass['script']])[] = [
-  [0x0900, 0x097f, 'Deva'],
+  [0x0900, 0x0963, 'Deva'],
+  [0x0966, 0x097f, 'Deva'],
   [0x0980, 0x09ff, 'Beng'],
   [0x0a00, 0x0a7f, 'Guru'],
   [0x0a80, 0x0aff, 'Gujr'],
