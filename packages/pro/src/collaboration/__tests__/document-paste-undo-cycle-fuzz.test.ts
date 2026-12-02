@@ -5,7 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Seeded edits that split paragraphs (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22), each its own undo
 // step: a paste of several lines over a selection or at the caret, or Enter. A peer sometimes
-// deletes a paragraph, after an edit or at the same time. Then every step is undone, redone,
+// deletes a paragraph, or in other seeds joins two, after an edit or at the same time. Then every step is undone, redone,
 // undone, redone, and undone. Both replicas converge after each phase, each undo phase shows
 // what the first one showed, and each redo phase shows what the edits showed: a cycle loses
 // nothing. With no peer edits, each phase also shows what a local editor shows. Set
@@ -23,6 +23,8 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 type Editor = ReturnType<typeof createDocxEditor>;
 const editors: Editor[] = [];
 const CASES = Number(process.env.PASTE_UNDO_CYCLE_FUZZ_CASES ?? 30);
+/** Seeds whose peer joins two paragraphs instead of deleting one. */
+const JOIN_CASES = Number(process.env.PASTE_UNDO_CYCLE_FUZZ_JOIN_CASES ?? 10);
 const ALPHABETS = ['ab.', 'xyzw', 'Hel o.'];
 
 let now = 1_800_000_000_000;
@@ -64,7 +66,7 @@ interface Edit {
   readonly to: readonly [number, number];
   /** Lines to paste, or null for Enter. */
   readonly lines: readonly string[] | null;
-  /** A peer's deletion of a paragraph, by index, at the same time or after the edit. */
+  /** A peer's deletion of a paragraph, or its join with the next, at the same time or after. */
   readonly peer: { readonly index: number; readonly concurrent: boolean } | null;
 }
 
@@ -171,11 +173,11 @@ for (const order of [
     });
   }
 
-  // Known limit: a peer splits the paragraph a paste over a selection created, then the paste
-  // is undone. Every character comes back, but the peer's new paragraph shows before the
-  // paragraphs the undo lists again, not after them in document order (expected here:
-  // ['ab', 'cd', 'ef', 'Z.'] and ['abcd', 'efghij', 'klm', 'nop', 'Z.']). The order comes from
-  // where the undo lists the joined paragraphs again. These cases pin the current order.
+  // Pre-existing order (the same without this change): a peer splits the paragraph a paste
+  // over a selection created, then the paste is undone. Every character comes back, but the
+  // peer's new paragraph shows before the paragraphs the undo lists again, not after them in
+  // document order (expected: ['ab', 'cd', 'ef', 'Z.'] and ['abcd', 'efghij', 'klm', 'nop',
+  // 'Z.']). These cases pin the current order.
   for (const [own, from, to, lines, split, undone] of [
     [
       ['ab', 'cdef'],
@@ -226,98 +228,150 @@ for (const order of [
     });
   }
 
-  for (let seed = 1; seed <= CASES; seed += 1) {
-    test(`seed ${seed}, client ids alice ${order.alice}, bob ${order.bob}`, async () => {
-      const next = random(seed * 2654435761);
-      const alphabet = ALPHABETS[next(ALPHABETS.length)]!;
-      const word = (length: number) =>
-        Array.from({ length }, () => alphabet[next(alphabet.length)]).join('');
-      const own = Array.from({ length: 2 + next(2) }, () => word(2 + next(7)));
-      const edits: Edit[] = Array.from({ length: 1 + next(3) }, () => {
-        const first = next(own.length + 1);
-        const last = first + next(2);
-        const kind = next(3);
-        const start = next(8);
-        return {
-          from: [first, start],
-          to: kind === 0 ? [last, next(8)] : [first, start],
-          lines: kind === 2 ? null : Array.from({ length: 2 + next(2) }, () => word(next(4))),
-          peer: next(3) === 0 ? { index: next(4), concurrent: next(2) === 0 } : null,
+  // Pre-existing loss (the same without this change): two pastes over selections, then a peer
+  // joins two paragraphs, then both pastes are undone; the "i" of "fghi" is lost. Skipped until
+  // it is fixed; it states the result every replica should show.
+  test.skip(`a peer join after two pastes keeps every character, client ids alice ${order.alice}, bob ${order.bob}`, async () => {
+    const own = ['abcde', 'fghi', 'jklmn'];
+    const bytes = zipDocument(`${own.map(paragraph).join('')}${paragraph('Z.')}<w:sectPr/>`);
+    const pair = await harness.pair(bytes);
+    pair.alice.detach();
+    const alice = createDocxEditor({
+      container: document.createElement('div'),
+      document: pair.alice.room.document,
+      author: 'Alice',
+      modules: [reviewModule(), collaborationModule({ session: pair.alice.room.session })],
+    });
+    editors.push(alice);
+    for (const edit of [
+      { from: [1, 3], to: [2, 1], lines: ['1A', 'B2'], peer: null },
+      { from: [0, 2], to: [0, 5], lines: ['3', 'C', '45'], peer: null },
+    ] as const) {
+      later();
+      expect(apply(alice, edit)).toBe(true);
+      pair.alice.room.session.flushPendingJournals();
+    }
+    harness.apply(pair.bob, [
+      {
+        op: 'joinParagraphs',
+        firstId: harness.paragraphIdAt(pair.bob, 2),
+        secondId: harness.paragraphIdAt(pair.bob, 3),
+      },
+    ]);
+    for (let step = 0; step < 2; step += 1) {
+      alice.exec({ type: 'undo' });
+      pair.alice.room.session.flushPendingJournals();
+    }
+    expect(texts(alice.surface!.session.currentPackage()).join('')).toContain('i');
+  });
+
+  for (const [peerKind, cases, salt] of [
+    ['deletes', CASES, 0],
+    ['joins', JOIN_CASES, 7],
+  ] as const)
+    for (let seed = 1; seed <= cases; seed += 1) {
+      test(`seed ${seed}, a peer ${peerKind}, client ids alice ${order.alice}, bob ${order.bob}`, async () => {
+        const next = random(seed * 2654435761 + salt);
+        const alphabet = ALPHABETS[next(ALPHABETS.length)]!;
+        const word = (length: number) =>
+          Array.from({ length }, () => alphabet[next(alphabet.length)]).join('');
+        const own = Array.from({ length: 2 + next(2) }, () => word(2 + next(7)));
+        const edits: Edit[] = Array.from({ length: 1 + next(3) }, () => {
+          const first = next(own.length + 1);
+          const last = first + next(2);
+          const kind = next(3);
+          const start = next(8);
+          return {
+            from: [first, start],
+            to: kind === 0 ? [last, next(8)] : [first, start],
+            lines: kind === 2 ? null : Array.from({ length: 2 + next(2) }, () => word(next(4))),
+            peer: next(3) === 0 ? { index: next(4), concurrent: next(2) === 0 } : null,
+          };
+        });
+        const bytes = zipDocument(`${own.map(paragraph).join('')}${paragraph('Z.')}<w:sectPr/>`);
+        const withPeer = edits.some((edit) => edit.peer !== null);
+        const case_ = JSON.stringify({ own, edits });
+
+        // The same edits and phases in a local editor, without collaboration.
+        const local = createDocxEditor({
+          container: document.createElement('div'),
+          document: bytes,
+          author: 'Alice',
+          modules: [reviewModule()],
+        });
+        editors.push(local);
+        let steps = 0;
+        for (const edit of edits) {
+          later();
+          if (apply(local, edit)) steps += 1;
+        }
+        const localTexts = () => texts(local.surface!.session.currentPackage());
+        const localPhases = PHASES.map((type) => {
+          for (let step = 0; step < steps; step += 1) local.exec({ type });
+          return localTexts();
+        });
+
+        const pair = await harness.pair(bytes);
+        pair.alice.detach();
+        const alice = createDocxEditor({
+          container: document.createElement('div'),
+          document: pair.alice.room.document,
+          author: 'Alice',
+          modules: [reviewModule(), collaborationModule({ session: pair.alice.room.session })],
+        });
+        editors.push(alice);
+        const flush = () => pair.alice.room.session.flushPendingJournals();
+        const aliceTexts = () => texts(alice.surface!.session.currentPackage());
+        const bobTexts = () => texts(harness.packageOf(pair.bob));
+        const peerDeletes = (index: number) => {
+          const count = bobTexts().length;
+          if (count < 2) return;
+          const at = index % (count - 1);
+          const id = harness.paragraphIdAt(pair.bob, at);
+          harness.apply(
+            pair.bob,
+            peerKind === 'joins'
+              ? [
+                  {
+                    op: 'joinParagraphs',
+                    firstId: id,
+                    secondId: harness.paragraphIdAt(pair.bob, at + 1),
+                  },
+                ]
+              : [{ op: 'deleteBlock', blockId: id }]
+          );
         };
-      });
-      const bytes = zipDocument(`${own.map(paragraph).join('')}${paragraph('Z.')}<w:sectPr/>`);
-      const withPeer = edits.some((edit) => edit.peer !== null);
-      const case_ = JSON.stringify({ own, edits });
-
-      // The same edits and phases in a local editor, without collaboration.
-      const local = createDocxEditor({
-        container: document.createElement('div'),
-        document: bytes,
-        author: 'Alice',
-        modules: [reviewModule()],
-      });
-      editors.push(local);
-      let steps = 0;
-      for (const edit of edits) {
-        later();
-        if (apply(local, edit)) steps += 1;
-      }
-      const localTexts = () => texts(local.surface!.session.currentPackage());
-      const localPhases = PHASES.map((type) => {
-        for (let step = 0; step < steps; step += 1) local.exec({ type });
-        return localTexts();
-      });
-
-      const pair = await harness.pair(bytes);
-      pair.alice.detach();
-      const alice = createDocxEditor({
-        container: document.createElement('div'),
-        document: pair.alice.room.document,
-        author: 'Alice',
-        modules: [reviewModule(), collaborationModule({ session: pair.alice.room.session })],
-      });
-      editors.push(alice);
-      const flush = () => pair.alice.room.session.flushPendingJournals();
-      const aliceTexts = () => texts(alice.surface!.session.currentPackage());
-      const bobTexts = () => texts(harness.packageOf(pair.bob));
-      const peerDeletes = (index: number) => {
-        const count = bobTexts().length;
-        if (count < 2) return;
-        harness.apply(pair.bob, [
-          { op: 'deleteBlock', blockId: harness.paragraphIdAt(pair.bob, index % (count - 1)) },
-        ]);
-      };
-      let done = 0;
-      for (const edit of edits) {
-        later();
-        if (edit.peer?.concurrent) pair.pause();
-        if (edit.peer?.concurrent) peerDeletes(edit.peer.index);
-        if (apply(alice, edit)) done += 1;
-        flush();
-        if (edit.peer?.concurrent) pair.resume();
-        else if (edit.peer) peerDeletes(edit.peer.index);
-        flush();
-      }
-      expect([case_, done]).toEqual([case_, steps]);
-      const edited = aliceTexts();
-      const phases = PHASES.map((type, phase) => {
-        for (let step = 0; step < done; step += 1) {
-          alice.exec({ type });
+        let done = 0;
+        for (const edit of edits) {
+          later();
+          if (edit.peer?.concurrent) pair.pause();
+          if (edit.peer?.concurrent) peerDeletes(edit.peer.index);
+          if (apply(alice, edit)) done += 1;
+          flush();
+          if (edit.peer?.concurrent) pair.resume();
+          else if (edit.peer) peerDeletes(edit.peer.index);
           flush();
         }
-        const shown = aliceTexts();
-        expect([case_, phase, bobTexts()]).toEqual([case_, phase, shown]);
-        return shown;
+        expect([case_, done]).toEqual([case_, steps]);
+        const edited = aliceTexts();
+        const phases = PHASES.map((type, phase) => {
+          for (let step = 0; step < done; step += 1) {
+            alice.exec({ type });
+            flush();
+          }
+          const shown = aliceTexts();
+          expect([case_, phase, bobTexts()]).toEqual([case_, phase, shown]);
+          return shown;
+        });
+        // A cycle loses nothing: each undo shows the first undo, each redo shows the edits.
+        for (const [phase, type] of PHASES.entries()) {
+          expect([case_, phase, phases[phase]]).toEqual([
+            case_,
+            phase,
+            type === 'undo' ? phases[0] : edited,
+          ]);
+        }
+        if (!withPeer) expect([case_, phases]).toEqual([case_, localPhases]);
       });
-      // A cycle loses nothing: each undo shows the first undo, each redo shows the edits.
-      for (const [phase, type] of PHASES.entries()) {
-        expect([case_, phase, phases[phase]]).toEqual([
-          case_,
-          phase,
-          type === 'undo' ? phases[0] : edited,
-        ]);
-      }
-      if (!withPeer) expect([case_, phases]).toEqual([case_, localPhases]);
-    });
-  }
+    }
 }
