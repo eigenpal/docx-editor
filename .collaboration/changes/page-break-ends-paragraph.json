@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An inserted page break added only the break run, and the caret stayed after it in the same paragraph, on the earlier page. A page break chord during an input method composition was dropped.",
+  "after": "An inserted page break sends a split at the caret, then the break at the end of the head paragraph, in one transaction, with the mark properties and follower style that Enter writes. The caret starts the new paragraph. A chord during a composition inserts the break after the commit. The DOM selection after a break resolves to the following text, and PAGEREF counts the text after break-only paragraphs that a bookmark continues past.",
+  "reason": "The edit is composed of existing operations (setParagraphMarkProperties, splitParagraph, insertPageBreak) that released participants already apply with the same meaning. No shared node, identity, message, or repair rule changes. Caret placement, DOM selection, the composition chord, and the PAGEREF page are local or derived from the shared tree the same way on every participant.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/break-marks.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-toc-leading-page-break.test.ts",
+    "packages/pro/src/collaboration/__tests__/content-control-prompt-delete-editors.test.ts",
+    "packages/core/src/editor/__tests__/page-break-caret.test.ts"
+  ],
+  "changeset": "page-break-ends-paragraph",
+  "migration": null
+}
