@@ -219,7 +219,8 @@ describe('the Word keymap', () => {
 
     const page = paragraphs();
     createKeyDownHandler(page)(key({ key: 'Enter', ctrlKey: true }));
-    expect(page.session.paragraphIds().length).toBe(1);
+    // A page break also ends its paragraph, so the caret starts the next page (#2286).
+    expect(page.session.paragraphIds().length).toBe(2);
     expect(JSON.stringify(page.session.part().root)).toContain('page');
   });
 

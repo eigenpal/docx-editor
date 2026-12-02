@@ -325,6 +325,7 @@ import { createReviewViewState } from './surface-review-view.ts';
 import { selectionsEqual } from './dom-selection.ts';
 import { createSurfaceSelectionSync } from './surface-selection-sync.ts';
 import { createSurfaceStructure } from './surface-structure.ts';
+import { createCompositionPageBreak } from './surface-composition-page-break.ts';
 import { listDefinitionReads } from './list-level-geometry.ts';
 // Deep import, not the store barrel: re-exporting a bound from there pulls the whole store
 // namespace into the published editor-api surface for one number.
@@ -743,6 +744,37 @@ export function mountPaginatedSurface(
     return armedAtCaret()?.properties ?? null;
   }
 
+  /**
+   * The caret run's face for a split at `position` (Enter, a page break), and its mark write on
+   * an END split: an empty tail has no run to inherit from, and stored marks vanish on a click
+   * away. Authored properties only: a heading's inherited size must not reach the next style.
+   */
+  function splitFace(position: SemanticPosition) {
+    const { paragraphId, offset } = position;
+    const armed = armedAtCaret() ?? {
+      properties: authoredRunPropertiesAt(
+        partOfNodeId(session, paragraphId) ?? session.part(),
+        paragraphId,
+        offset,
+        revisionDisplayMode(),
+        revisionFilter()
+      ),
+      base: [],
+    };
+    const markProperties = mergedRunWrite(
+      armed.base,
+      armed.properties,
+      complexScriptAtCaret(paragraphId, offset)
+    );
+    const ends = splitEndsTheParagraph(position);
+    const markOps: TreeDocOp[] =
+      ends && editingMode === 'edit' && markProperties.length > 0
+        ? [{ op: 'setParagraphMarkProperties', paragraphId, properties: markProperties }]
+        : [];
+    // An END split starts the style's `w:next` follower (§17.7.4.10): no heading after a heading.
+    const tailStyleId = ends ? nextStyle.followerStyleId(paragraphId) : undefined;
+    return { armed, markProperties, markOps, tailStyleId };
+  }
   /** The full armed state — properties AND captured base — anchored at the current caret. */
   function armedAtCaret(): ArmedFormat | null {
     return armedFormatAt(pendingFormats, selection);
@@ -1327,7 +1359,7 @@ export function mountPaginatedSurface(
     // Structural edits retain the armed typing format at the resulting caret.
     commit: (run, nextSelection, options) =>
       commit(run, nextSelection, {
-        rearmPending: armedAtCaret() ?? undefined,
+        rearmPending: options?.rearmPending ?? armedAtCaret() ?? undefined,
         ...(options?.keepCellSelection ? { keepCellSelection: true } : {}),
       }),
     orderedStart: () => orderedStart(),
@@ -1337,6 +1369,9 @@ export function mountPaginatedSurface(
     deleteSelectionPlan: () => deleteSelectionPlan(),
     typingSelectionPlan: () => typingSelectionPlan(),
     retainPromptBoundary: (id) => retainPromptBoundary(id),
+    splitTailNow,
+    splitFace,
+    activeScopeKind: () => surface.activeScope().kind,
     paragraphTextOf: (paragraphId) => textOf(paragraphId),
     // Resolved through `w:numStyleLink` the way LAYOUT resolves markers (§17.9.21):
     // against the raw index a delegating definition has no levels of its own, so every
@@ -4648,45 +4683,7 @@ export function mountPaginatedSurface(
       // strike and the proposed break read as one decision instead of two.
       const plan = deleteSelectionPlan();
       const position = plan.replaceAt ?? plan.collapseTo;
-      // Enter carries the caret run's direct formatting even when no toolbar command is
-      // armed (select text, resize it, then place the caret after it). An empty tail has
-      // no run to inherit from. Capture authored properties only, so a heading's inherited
-      // size does not override the following paragraph's style.
-      const armed = armedAtCaret() ?? {
-        properties: authoredRunPropertiesAt(
-          partOfNodeId(session, position.paragraphId) ?? session.part(),
-          position.paragraphId,
-          position.offset,
-          revisionDisplayMode(),
-          revisionFilter()
-        ),
-        base: [],
-      };
-      // Word's `w:next`: Enter at the END of a paragraph starts one in the style that
-      // paragraph's style names as its follower, which is what stops a heading from being
-      // followed by a second heading.
-      const endsParagraph = splitEndsTheParagraph(position);
-      const tailStyleId = endsParagraph
-        ? nextStyle.followerStyleId(position.paragraphId)
-        : undefined;
-      // Persist the insertion face on the marks of an end split. Stored marks alone
-      // disappear on a click away and cannot give the empty tail its line height.
-      // Only direct properties are copied, leaving the follower style free to inherit.
-      const markProperties = mergedRunWrite(
-        armed.base,
-        armed.properties,
-        complexScriptAtCaret(position.paragraphId, position.offset)
-      );
-      const markOps: TreeDocOp[] =
-        endsParagraph && editingMode === 'edit' && markProperties.length > 0
-          ? [
-              {
-                op: 'setParagraphMarkProperties',
-                paragraphId: position.paragraphId,
-                properties: markProperties,
-              },
-            ]
-          : [];
+      const { armed, markProperties, markOps, tailStyleId } = splitFace(position);
       const splitOp: TreeDocOp = {
         op: 'splitParagraph',
         paragraphId: position.paragraphId,
@@ -5755,7 +5752,7 @@ export function mountPaginatedSurface(
         pagesLayer.removeEventListener('compositionstart', onCompositionStart);
         inputMethod.repair.destroy();
         lockFeedback.dispose();
-        pagesLayer.removeEventListener('compositionend', onCompositionEnd);
+        pagesLayer.removeEventListener('compositionend', onCompositionEndThenBreak);
         viewportBinding?.destroy();
         hostListeners.clear();
         hosting.destroy();
@@ -5873,6 +5870,8 @@ export function mountPaginatedSurface(
   // surface-input.ts, the selection mirror and the IME lane in surface-selection-sync.ts.
   // The document-level selection listener runs in this editor's field-result mode too.
   const { onSelectionChange, onCompositionEnd } = fieldScope.methods({ ...selectionSync });
+  const compositionPageBreak = createCompositionPageBreak(surface, pagesLayer, () => destroyed);
+  const onCompositionEndThenBreak = compositionPageBreak.afterCompositionEnd(onCompositionEnd);
   // The IME owns the DOM from compositionstart on; buffered plain typing must be in the
   // document before that handover, not woven into the readback. The handover is of the
   // PAINTED DOM, so a layout pass or paint a commit deferred under input pressure must land
@@ -5991,6 +5990,7 @@ export function mountPaginatedSurface(
   const onKeyDown = (event: KeyboardEvent): void => {
     const inputMethodKey = selectionSync.noteKeyDown(event);
     directionChord.keydown(event);
+    if (compositionPageBreak.keydown(event, inputMethodKey, selectionSync.isComposing())) return;
     if (legacyDropdownInteraction?.keydown(event) || inputMethodKey) return;
     // The browser may have moved its caret without delivering the queued `selectionchange`
     // yet. Close that window before a command resolves its TreeDocOp from model selection.
@@ -6069,7 +6069,7 @@ export function mountPaginatedSurface(
   pagesLayer.addEventListener('cut', onCut as EventListener);
   pagesLayer.addEventListener('paste', onPaste as EventListener);
   pagesLayer.addEventListener('compositionstart', onCompositionStart);
-  pagesLayer.addEventListener('compositionend', onCompositionEnd);
+  pagesLayer.addEventListener('compositionend', onCompositionEndThenBreak);
 
   // Selection, scroll and viewport size, from whichever window the pages live in.
   viewportBinding = bindSurfaceViewport({

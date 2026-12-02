@@ -29,7 +29,7 @@ const INERT_MARKERS: ReadonlySet<string> = new Set([
   'commentRangeEnd',
 ]);
 
-const isInertMarker = (child: OoxmlNode): boolean =>
+export const isInertMarker = (child: OoxmlNode): boolean =>
   child.kind !== 'textValue' &&
   child.namespaceUri === WML_NAMESPACE_URI &&
   INERT_MARKERS.has(child.localName) &&
@@ -39,7 +39,7 @@ const isInertMarker = (child: OoxmlNode): boolean =>
  * Run content that takes no width: a zero-length `w:t` and the saved last-rendered page break,
  * which records an earlier layout and breaks nothing. A space is text.
  */
-const isInertRunPart = (part: OoxmlNode): boolean => {
+export const isInertRunPart = (part: OoxmlNode): boolean => {
   if (part.kind === 'runProperties') return true;
   if (part.kind === 'textValue' || part.namespaceUri !== WML_NAMESPACE_URI) return false;
   if (part.localName === 't') {

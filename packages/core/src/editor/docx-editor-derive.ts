@@ -1,3 +1,4 @@
+import { PAGE_BREAK_SCOPE_REFUSAL } from './surface-section-breaks.ts';
 import { textboxInsertionRefusal } from './textbox-commands.ts';
 import { tocAtPosition } from './surface-toc-ranges.ts';
 import { replacesSelection, surfaceCrossNoteRefusal } from './surface-note-story.ts';
@@ -598,7 +599,7 @@ export function gateCommand(
         refusal: {
           ok: false,
           code: 'unsupported',
-          reason: 'a page break can only be inserted in the editable document body',
+          reason: PAGE_BREAK_SCOPE_REFUSAL,
         },
       };
     }

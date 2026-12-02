@@ -25,6 +25,9 @@ import {
   type StyleCascadeTable,
 } from '@docx-editor.dev/core/layout';
 import { createListNumberingOps } from './list-numbering-ops.ts';
+import { withSplitSelection } from './surface-commit-state.ts';
+import type { ArmedFormat } from './caret-format-state.ts';
+import { pageBreakOps, type SplitFace } from './surface-page-break-ops.ts';
 import { type ListSwitchDeps, type ListSwitchReads } from './surface-list-switch.ts';
 import { indentSidesOf, isOutlineStyle, styleNumberedIndentSides } from './list-level-geometry.ts';
 import { listToggleOps } from './surface-list-toggle.ts';
@@ -77,6 +80,7 @@ const PARAGRAPH_FLAG_PROPERTIES = [
 import type { RangeDeletionPlan } from './surface-selection-ops.ts';
 import {
   LOCKED_CONTENT_BREAK_REFUSAL,
+  PAGE_BREAK_SCOPE_REFUSAL,
   TABLE_CELL_BREAK_REFUSAL,
   landedBreakRefusal,
   sectionBreakGate,
@@ -97,7 +101,7 @@ export interface SurfaceStructureDeps extends ListSwitchReads {
   commit(
     run: () => TreeApplyResult | boolean,
     nextSelection?: () => SemanticSelection | null,
-    options?: { readonly keepCellSelection?: boolean }
+    options?: { readonly keepCellSelection?: boolean; readonly rearmPending?: ArmedFormat }
   ): void;
   orderedStart(): SemanticPosition;
   orderedRange(): { from: SemanticPosition; to: SemanticPosition };
@@ -114,6 +118,12 @@ export interface SurfaceStructureDeps extends ListSwitchReads {
   deleteSelectionPlan(): RangeDeletionPlan;
   typingSelectionPlan?(): RangeDeletionPlan & { readonly outsidePromptId?: string };
   retainPromptBoundary?(controlId?: string): void;
+  /** The paragraph a split's minted tail is now: a collaboration session can rename it. */
+  splitTailNow?(tail: string, head: string): string | null;
+  /** The scope the caret edits, as the command gate reads it: a text box is `frame`. */
+  activeScopeKind?(): string;
+  /** Enter's caret run face for a split at `position`: its mark write and the format to rearm. */
+  splitFace?(position: SemanticPosition): SplitFace & { readonly armed: ArmedFormat };
   /** The model text of one paragraph, for telling an empty list item from a filled one. */
   paragraphTextOf(paragraphId: string): string;
   /** Whether `numId` declares `level`, for refusing a demote that would erase the marker. */
@@ -557,24 +567,39 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     const plan: RangeDeletionPlan & { readonly outsidePromptId?: string } =
       deps.typingSelectionPlan?.() ?? deleteSelectionPlan();
     const start = plan.replaceAt ?? plan.collapseTo;
-    commit(
-      () =>
-        applyOps(
-          [
-            ...plan.ops,
-            {
-              op,
-              paragraphId: start.paragraphId,
-              offset: start.offset,
-              ...(plan.outsidePromptId ? { bias: 'left' as const } : {}),
-            },
-          ],
-          selectionMark()
+    const endsParagraph = op === 'insertPageBreak';
+    // Only the body paginates. The command gate refuses this too; the keymap arrives here.
+    if (endsParagraph && (deps.activeScopeKind?.() ?? deps.storyScope().kind) !== 'body') {
+      deps.publishRefusal?.(PAGE_BREAK_SCOPE_REFUSAL);
+      return;
+    }
+    const face = endsParagraph ? deps.splitFace?.(start) : undefined;
+    const bias = plan.outsidePromptId ? ('left' as const) : undefined;
+    const unit: TreeDocOp = { op, ...start, ...(bias ? { bias } : {}) };
+    const { withFace, withoutFace } = endsParagraph
+      ? pageBreakOps(plan.ops, start, bias, face)
+      : { withFace: [...plan.ops, unit], withoutFace: [] };
+    const apply = (): TreeApplyResult => {
+      const result = applyOps(withFace, selectionMark());
+      const retry = result.rejected && withoutFace.length < withFace.length;
+      return retry && withoutFace.length > 0 ? applyOps(withoutFace, selectionMark()) : result;
+    };
+    withSplitSelection(
+      session,
+      start.paragraphId,
+      (splitSelection) =>
+        commit(
+          apply,
+          () => {
+            deps.retainPromptBoundary?.(plan.outsidePromptId);
+            // The caret starts the new paragraph, on the page after the break.
+            return endsParagraph
+              ? splitSelection()
+              : collapsedAt({ ...start, offset: start.offset + 1 });
+          },
+          face ? { rearmPending: face.armed } : undefined
         ),
-      () => {
-        deps.retainPromptBoundary?.(plan.outsidePromptId);
-        return collapsedAt({ ...start, offset: start.offset + 1 });
-      }
+      deps.splitTailNow
     );
   }
 
