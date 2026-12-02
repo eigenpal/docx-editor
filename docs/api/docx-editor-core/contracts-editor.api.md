@@ -43,6 +43,7 @@ export interface AnchorHighlightOptions {
 
 // @public
 export interface AuthoredNoteNumbering {
+    readonly format?: string;
     // (undocumented)
     readonly numFmt?: string;
     // (undocumented)
@@ -2546,6 +2547,7 @@ export interface ReplaceDocumentRequest {
 
 // @public
 export interface ResolvedNoteNumbering {
+    readonly format?: string;
     // (undocumented)
     readonly numFmt: string;
     // (undocumented)

@@ -1275,7 +1275,7 @@ export interface EquationTextGeometry extends EquationGeometryBase {
 export function everyStoryOrder(layout: SemanticLayout): string[];
 
 // @public
-export function expandLvlText(lvlText: string, counters: readonly number[], formats: readonly string[]): string;
+export function expandLvlText(lvlText: string, counters: readonly number[], formats: readonly (string | LevelNumberFormat)[]): string;
 
 // @public
 export function exportSourceRangeOf(span: StyleSpanRecord): SourceRange | null;
@@ -1618,6 +1618,9 @@ export function forEachStoryParagraphFragment(story: StoryDrawingHost, visit: (f
 }>, rootDrawingOrigin?: RootDrawingOrigin): void;
 
 // @public
+export function formatCustomNumFmt(format: string | undefined, value: number): string;
+
+// @public
 export function formatDecimal(value: number): string;
 
 // @public
@@ -1630,7 +1633,7 @@ export function formatLowerLetter(value: number): string;
 export function formatLowerRoman(value: number): string;
 
 // @public
-export function formatNumFmt(numFmt: string, value: number): string;
+export function formatNumFmt(numFmt: string, value: number, format?: string): string;
 
 // @public
 export function formatPageNumber(value: number, format: string | undefined): string;
@@ -2280,6 +2283,12 @@ export interface LeadingBreakTextStart {
 export function leadingBreakTextStarts(pages: readonly PageRecord[]): ReadonlyMap<string, LeadingBreakTextStart>;
 
 // @public
+export interface LevelNumberFormat {
+    readonly format?: string;
+    readonly numFmt: string;
+}
+
+// @public
 export interface LevelOverride {
     readonly level?: NumberingLevel;
     // (undocumented)
@@ -2744,6 +2753,7 @@ export interface NumberingIndex {
 
 // @public
 export interface NumberingLevel {
+    readonly format?: string;
     // (undocumented)
     readonly ilvl: number;
     // (undocumented)
@@ -2754,7 +2764,6 @@ export interface NumberingLevel {
     readonly lvlRestart?: number;
     // (undocumented)
     readonly lvlText: string;
-    // (undocumented)
     readonly numFmt: string;
     readonly picBulletId?: string;
     readonly pStyle?: string;

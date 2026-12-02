@@ -8,6 +8,7 @@
 // on save.
 // This module is store/layout-shared and does not mutate trees.
 
+import { customNumberFormatOf } from './custom-number-format.ts';
 import { parseNoteId } from './note-nodes.ts';
 import { WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
@@ -25,6 +26,8 @@ export type NoteNumRestart = 'continuous' | 'eachSect' | 'eachPage';
 export interface AuthoredNoteProperties {
   readonly pos?: string;
   readonly numFmt?: string;
+  /** `w:numFmt/@w:format` when `numFmt` is `custom` (CT_NumFmt, 17.11.17 and 17.11.18). */
+  readonly format?: string;
   readonly numStart?: number;
   readonly numRestart?: string;
 }
@@ -33,6 +36,8 @@ export interface AuthoredNoteProperties {
 export interface ResolvedFootnoteProperties {
   readonly pos: FootnotePosition;
   readonly numFmt: string;
+  /** `w:numFmt/@w:format` when `numFmt` is `custom`: the custom number format of the marks. */
+  readonly format?: string;
   readonly numStart: number;
   readonly numRestart: NoteNumRestart;
 }
@@ -41,6 +46,8 @@ export interface ResolvedFootnoteProperties {
 export interface ResolvedEndnoteProperties {
   readonly pos: EndnotePosition;
   readonly numFmt: string;
+  /** `w:numFmt/@w:format` when `numFmt` is `custom`: the custom number format of the marks. */
+  readonly format?: string;
   readonly numStart: number;
   readonly numRestart: NoteNumRestart;
 }
@@ -109,6 +116,7 @@ export function parseAuthoredNoteProperties(
   const authored: {
     pos?: string;
     numFmt?: string;
+    format?: string;
     numStart?: number;
     numRestart?: string;
   } = {};
@@ -127,6 +135,8 @@ export function parseAuthoredNoteProperties(
     const val = attribute(numFmt, 'val');
     if (val !== undefined) {
       authored.numFmt = val;
+      const format = customNumberFormatOf(val, attribute(numFmt, 'format'));
+      if (format !== undefined) authored.format = format;
       any = true;
     }
   }
@@ -275,6 +285,7 @@ export function resolveFootnoteProperties(
   return {
     pos,
     numFmt: section?.numFmt ?? DEFAULT_FOOTNOTE_PROPERTIES.numFmt,
+    ...(section?.format !== undefined ? { format: section.format } : {}),
     numStart: section?.numStart ?? DEFAULT_FOOTNOTE_PROPERTIES.numStart,
     numRestart: resolveRestart(section?.numRestart, DEFAULT_FOOTNOTE_PROPERTIES.numRestart),
   };
@@ -303,6 +314,7 @@ export function resolveEndnoteProperties(
   return {
     pos,
     numFmt: section?.numFmt ?? DEFAULT_ENDNOTE_PROPERTIES.numFmt,
+    ...(section?.format !== undefined ? { format: section.format } : {}),
     numStart: section?.numStart ?? DEFAULT_ENDNOTE_PROPERTIES.numStart,
     numRestart: resolveRestart(section?.numRestart, DEFAULT_ENDNOTE_PROPERTIES.numRestart),
   };

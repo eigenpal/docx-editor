@@ -406,6 +406,7 @@ export {
   MAX_MARKER_TEXT_LENGTH,
   clampListValue,
   expandLvlText,
+  formatCustomNumFmt,
   formatDecimal,
   formatDecimalZero,
   formatLowerLetter,
@@ -413,6 +414,7 @@ export {
   formatNumFmt,
   formatUpperLetter,
   formatUpperRoman,
+  type LevelNumberFormat,
 } from './numbering-format.ts';
 export {
   createListCounterState,

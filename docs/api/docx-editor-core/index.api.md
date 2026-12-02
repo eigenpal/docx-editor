@@ -61,6 +61,7 @@ export interface AttachOptions {
 
 // @public
 export interface AuthoredNoteNumbering {
+    readonly format?: string;
     // (undocumented)
     readonly numFmt?: string;
     // (undocumented)
@@ -4362,6 +4363,7 @@ export type ResolvedChromePrintSettings = Required<ChromePrintSettings>;
 
 // @public
 export interface ResolvedNoteNumbering {
+    readonly format?: string;
     // (undocumented)
     readonly numFmt: string;
     // (undocumented)

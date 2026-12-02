@@ -10,7 +10,7 @@ import {
   type NumberingIndex,
   type NumberingLevel,
 } from './numbering-index.ts';
-import { expandLvlText } from './numbering-format.ts';
+import { expandLvlText, type LevelNumberFormat } from './numbering-format.ts';
 import type { ListNumLevel } from './field-listnum.ts';
 
 /**
@@ -85,15 +85,18 @@ function restartLevelsOfNum(index: NumberingIndex, numId: string): ReadonlySet<n
   return levels;
 }
 
+/** The format of a level the definition does not have. */
+const DECIMAL: LevelNumberFormat = { numFmt: 'decimal' };
+
 function levelFormats(
   index: NumberingIndex,
   numId: string,
   starts: readonly number[]
-): { formats: string[]; starts: number[] } {
-  const formats: string[] = [];
+): { formats: LevelNumberFormat[]; starts: number[] } {
+  const formats: LevelNumberFormat[] = [];
   for (let ilvl = 0; ilvl <= 8; ilvl += 1) {
     const resolved = resolveNumberingLevel(index, numId, ilvl);
-    formats.push(resolved?.level.numFmt ?? 'decimal');
+    formats.push(resolved?.level ?? DECIMAL);
   }
   return { formats, starts: [...starts] };
 }
@@ -105,9 +108,14 @@ function levelFormats(
  * "display it as decimal" would invent one. ONE helper for marker expansion and for
  * cross-reference composition below, so the two renderings of the same number cannot drift.
  */
-function legalEffectiveFormats(formats: readonly string[], isLgl: boolean): readonly string[] {
+function legalEffectiveFormats(
+  formats: readonly LevelNumberFormat[],
+  isLgl: boolean
+): readonly LevelNumberFormat[] {
   if (!isLgl) return formats;
-  return formats.map((format) => (format === 'bullet' || format === 'none' ? format : 'decimal'));
+  return formats.map((format) =>
+    format.numFmt === 'bullet' || format.numFmt === 'none' ? format : DECIMAL
+  );
 }
 
 /**
@@ -317,7 +325,7 @@ export function createListCounterState(index: NumberingIndex): ListCounterState 
     const expand = counters.map((value, index) =>
       initialized![index] ? value : (levelOf(index)?.start ?? 1)
     );
-    const formats = counters.map((_, index) => levelOf(index)?.numFmt ?? 'decimal');
+    const formats = counters.map((_, index) => levelOf(index) ?? DECIMAL);
     if (level.vanish || level.numFmt === 'bullet') return null;
     return expandLvlText(level.lvlText, expand, legalEffectiveFormats(formats, !!level.isLgl));
   });
@@ -472,11 +480,11 @@ export function composeFullContextNumber(
   const { ilvl, expandCounters } = source;
   if (ilvl < 0 || ilvl > 8) return null;
   const levels: (NumberingLevel | null)[] = [];
-  const formats: string[] = [];
+  const formats: LevelNumberFormat[] = [];
   for (let lvl = 0; lvl <= 8; lvl += 1) {
     const resolved = source.levels[lvl] ?? null;
     levels.push(lvl <= ilvl ? resolved : null);
-    formats.push(resolved?.numFmt ?? 'decimal');
+    formats.push(resolved ?? DECIMAL);
   }
   const numbered = (level: NumberingLevel | null): level is NumberingLevel =>
     level !== null &&
