@@ -261,8 +261,9 @@ export function computeImageResizeResult(options: {
   const widthScale = widthPt / startWidthPt;
   const heightScale = heightPt / startHeightPt;
 
-  const axesSwapped =
-    options.kind === 'inline' && Math.abs(options.transform.rotationDegrees % 180) === 90;
+  // A quarter-turned picture shows its turned box, inline or floating
+  // (`layout/turned-float-layout.ts`): a screen axis of the frame is the other extent axis.
+  const axesSwapped = Math.abs(options.transform.rotationDegrees % 180) === 90;
   const previewWidth = Math.max(
     1,
     axesSwapped
@@ -283,23 +284,33 @@ export function computeImageResizeResult(options: {
   if (screenHandle.includes('n'))
     previewY = options.startBounds.y + options.startBounds.height - previewHeight;
 
+  // Where the extent's left and top move to, as a frame value: a position stores the extent,
+  // and `anchorFrameOrigin` maps the frame's start to the extent's start. A turned floating
+  // picture turns about the extent centre, so its extent keeps the preview's centre.
+  const turnedFloat = options.kind === 'anchored' && axesSwapped;
+  const left = turnedFloat
+    ? previewX + (previewWidth - options.startBounds.width) / 2 - (widthPt - startWidthPt) / 2
+    : previewX;
+  const top = turnedFloat
+    ? previewY + (previewHeight - options.startBounds.height) / 2 - (heightPt - startHeightPt) / 2
+    : previewY;
+  const movesX =
+    screenHandle.includes('w') || (turnedFloat && Math.abs(left - options.startBounds.x) > 1e-9);
+  const movesY =
+    screenHandle.includes('n') || (turnedFloat && Math.abs(top - options.startBounds.y) > 1e-9);
   let position: DrawingPositionInput | null = null;
   if (
     options.kind === 'anchored' &&
     options.startPosition &&
-    (screenHandle.includes('w') ||
-      screenHandle.includes('n') ||
+    (movesX ||
+      movesY ||
       (options.anchorFrameOrigin &&
         ((options.startPosition.horizontalEmu === undefined && widthPt !== startWidthPt) ||
           (options.startPosition.verticalEmu === undefined && heightPt !== startHeightPt))))
   ) {
     if (options.startPosition.mode === 'simple') {
-      const deltaXEmu = screenHandle.includes('w')
-        ? pointsToEmu(previewX - options.startBounds.x)
-        : 0;
-      const deltaYEmu = screenHandle.includes('n')
-        ? pointsToEmu(previewY - options.startBounds.y)
-        : 0;
+      const deltaXEmu = movesX ? pointsToEmu(left - options.startBounds.x) : 0;
+      const deltaYEmu = movesY ? pointsToEmu(top - options.startBounds.y) : 0;
       position = Object.freeze({
         mode: 'simple' as const,
         horizontalEmu: (options.startPosition.horizontalEmu ?? 0) + deltaXEmu,
@@ -314,26 +325,22 @@ export function computeImageResizeResult(options: {
         ...(options.startPosition.relativeToV !== undefined
           ? { relativeToV: options.startPosition.relativeToV }
           : {}),
-        ...(screenHandle.includes('w') ||
+        ...(movesX ||
         (options.startPosition.horizontalEmu === undefined && widthPt !== startWidthPt)
-          ? { horizontalEmu: pointsToEmu(previewX - options.anchorFrameOrigin.x) }
+          ? { horizontalEmu: pointsToEmu(left - options.anchorFrameOrigin.x) }
           : options.startPosition.horizontalEmu !== undefined
             ? { horizontalEmu: options.startPosition.horizontalEmu }
             : {}),
-        ...(screenHandle.includes('n') ||
+        ...(movesY ||
         (options.startPosition.verticalEmu === undefined && heightPt !== startHeightPt)
-          ? { verticalEmu: pointsToEmu(previewY - options.anchorFrameOrigin.y) }
+          ? { verticalEmu: pointsToEmu(top - options.anchorFrameOrigin.y) }
           : options.startPosition.verticalEmu !== undefined
             ? { verticalEmu: options.startPosition.verticalEmu }
             : {}),
       });
     } else {
-      const deltaXEmu = screenHandle.includes('w')
-        ? pointsToEmu(previewX - options.startBounds.x)
-        : 0;
-      const deltaYEmu = screenHandle.includes('n')
-        ? pointsToEmu(previewY - options.startBounds.y)
-        : 0;
+      const deltaXEmu = movesX ? pointsToEmu(left - options.startBounds.x) : 0;
+      const deltaYEmu = movesY ? pointsToEmu(top - options.startBounds.y) : 0;
       position = Object.freeze({
         mode: 'frame' as const,
         ...(options.startPosition.horizontalEmu !== undefined
@@ -396,6 +403,12 @@ export interface FinalizedImageOverlayInteraction extends ImageResizeResult {
   readonly position: DrawingPositionInput | null;
 }
 
+/** The stored offset, or the shown one when the float shows more than half a point away. */
+function shownOffsetEmu(stored: number | undefined, shownPt: number): number {
+  const shown = pointsToEmu(shownPt);
+  return stored !== undefined && Math.abs(stored - shown) <= pointsToEmu(0.5) ? stored : shown;
+}
+
 /** Recompute the committed overlay result from release pointer coordinates. */
 export function finalizeImageOverlayInteraction(options: {
   readonly session: ImageInteractionSession;
@@ -416,9 +429,12 @@ export function finalizeImageOverlayInteraction(options: {
         options.session.startPosition.mode === 'frame' && options.anchorFrameOrigin
           ? {
               ...options.session.startPosition,
-              horizontalEmu:
-                options.session.startPosition.horizontalEmu ??
-                pointsToEmu(options.session.startBounds.x - options.anchorFrameOrigin.x),
+              // A wrapping float can show away from its stored offset: it stays inside the page
+              // or its cell (`layout/float-placement.ts`). The drag moves what is shown.
+              horizontalEmu: shownOffsetEmu(
+                options.session.startPosition.horizontalEmu,
+                options.session.startBounds.x - options.anchorFrameOrigin.x
+              ),
               verticalEmu:
                 options.session.startPosition.verticalEmu ??
                 pointsToEmu(options.session.startBounds.y - options.anchorFrameOrigin.y),

@@ -1216,11 +1216,14 @@ export function freshSelectedDrawingOverlayTarget(
   // The frame origins are in the record's own coordinates, which for a header or footer
   // drawing on a story-relative axis are the story's. The overlay frame is in page-content
   // coordinates, so the origin moves by the same shift: none for a body or page-relative axis.
+  // A position stores the extent's left and top, so the frame's start maps to the extent's
+  // start (`record.x`), not to its painted outline: a turned picture or an effect extent
+  // paints past the extent, and the outline's edge stored as an offset would move it.
   const anchorFrameOrigin =
     record.kind === 'anchoredDrawing'
       ? Object.freeze({
-          x: record.horizontalFrameOrigin + frame.x - record.paintBounds.x,
-          y: record.verticalFrameOrigin + frame.y - record.paintBounds.y,
+          x: record.horizontalFrameOrigin + frame.x - record.x,
+          y: record.verticalFrameOrigin + frame.y - record.y,
         })
       : null;
   return Object.freeze({

@@ -23,19 +23,25 @@ test.each([90, 270, -90])(
   }
 );
 
-test('anchored quarter-turn resize retains existing extent axes', () => {
-  const result = computeImageResizeResult({
-    handle: 'e',
-    startWidthEmu: pointsToEmu(30),
-    startHeightEmu: pointsToEmu(90),
-    startBounds: { x: 10, y: 20, width: 34, height: 96 },
-    startPosition: null,
-    deltaXPt: 10,
-    deltaYPt: 0,
-    transform: { rotationDegrees: 90, flipHorizontal: false, flipVertical: false },
-    preserveAspect: false,
-    kind: 'anchored',
-  });
-  expect(result.previewBounds.width).toBe(34);
-  expect(result.previewBounds.height).toBeCloseTo((96 * 100) / 90, 8);
-});
+// An anchored picture turned a quarter turn (`a:xfrm/@rot`, CT_Transform2D, ECMA-376 Part 1,
+// 20.1.7.6) shows its turned box as its frame, so its right handle grows the extent's height.
+test.each([90, 270, -90])(
+  'anchored quarter-turn %s resize previews use exchanged axes',
+  (rotationDegrees) => {
+    const result = computeImageResizeResult({
+      handle: 'e',
+      startWidthEmu: pointsToEmu(30),
+      startHeightEmu: pointsToEmu(90),
+      startBounds: { x: 10, y: 20, width: 96, height: 34 },
+      startPosition: null,
+      deltaXPt: 10,
+      deltaYPt: 0,
+      transform: { rotationDegrees, flipHorizontal: false, flipVertical: false },
+      preserveAspect: false,
+      kind: 'anchored',
+    });
+    expect(result.widthEmu).toBe(pointsToEmu(30));
+    expect(result.heightEmu).toBe(pointsToEmu(100));
+    expect(result.previewBounds).toEqual({ x: 10, y: 20, width: 106, height: 34 });
+  }
+);
