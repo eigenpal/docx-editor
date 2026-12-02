@@ -87,6 +87,20 @@ describe('inserting a page break', () => {
     expect(surface.state().selection.head).toEqual({ paragraphId: ids[1]!, offset: 0 });
   });
 
+  test('keeps the caret run formatting for the text typed on the next page', () => {
+    const surface = mount(
+      '<w:p><w:r><w:rPr><w:b/><w:sz w:val="48"/></w:rPr><w:t>Hello</w:t></w:r></w:p>'
+    );
+    putCaret(surface, 5);
+    surface.insertPageBreak();
+    surface.type('x');
+    surface.flushPendingInput();
+    const xml = serializeOoxmlPart(surface.session.part());
+    expect(xml).toMatch(
+      /<w:p[ >](?:(?!<\/w:p>).)*<w:b\/><w:sz w:val="48"\/><\/w:rPr><w:t>x<\/w:t>/
+    );
+  });
+
   test('Ctrl+Enter splits after the break', () => {
     const surface = mount(paragraph('Hello'));
     putCaret(surface, 5);

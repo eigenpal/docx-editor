@@ -117,6 +117,8 @@ export interface SurfaceStructureDeps extends ListSwitchReads {
   retainPromptBoundary?(controlId?: string): void;
   /** The paragraph a split's minted tail is now: a collaboration session can rename it. */
   splitTailNow?(tail: string, head: string): string | null;
+  /** Enter's mark write for a split at `position`: an empty tail keeps the caret run's face. */
+  splitMarkOps?(position: SemanticPosition): readonly TreeDocOp[];
   /** The model text of one paragraph, for telling an empty list item from a filled one. */
   paragraphTextOf(paragraphId: string): string;
   /** Whether `numId` declares `level`, for refusing a demote that would erase the marker. */
@@ -570,7 +572,10 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     const ops: TreeDocOp[] = [
       ...plan.ops,
       ...(endsParagraph
-        ? [{ op: 'splitParagraph' as const, paragraphId: start.paragraphId, offset: start.offset }]
+        ? [
+            ...(deps.splitMarkOps?.(start) ?? []),
+            { op: 'splitParagraph' as const, paragraphId: start.paragraphId, offset: start.offset },
+          ]
         : []),
       {
         op,

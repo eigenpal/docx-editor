@@ -332,6 +332,20 @@ describe('the page-break chord during a composition', () => {
     expect(surface.session.bodyText()).toBe('cafe\f\n');
   });
 
+  test('a chord that the input method does not commit on leaves no break for a later commit', () => {
+    const { surface, pages } = mount(paragraph('안녕하세'), 4);
+    const write = startComposition(pages);
+    write('ㅇ');
+    keyDown(pages, { key: 'Enter', ...CHROMIUM_MAC, ctrlKey: true });
+    // The composition goes on, and a plain Enter commits it later.
+    keyDown(pages, { key: 'ㅛ', ...CHROMIUM_MAC });
+    write('요');
+    keyDown(pages, { key: 'Enter', ...CHROMIUM_MAC });
+    pages.dispatchEvent(compositionEvent('compositionend', '요'));
+    surface.flushPendingInput();
+    expect(surface.session.bodyText()).toBe('안녕하세요');
+  });
+
   test('a plain Enter during a composition inserts no page break', () => {
     const { surface, pages } = mount(paragraph('안녕하세'), 4);
     const write = startComposition(pages);
