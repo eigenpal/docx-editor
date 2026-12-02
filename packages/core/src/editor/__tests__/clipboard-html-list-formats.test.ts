@@ -17,7 +17,8 @@ const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const WML = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
 
 /** A copied fragment: one list paragraph in a one-level list with `numFmt`. */
-function copiedList(numFmt: string): string {
+function copiedList(numFmt: string, format?: string): string {
+  const formatAttribute = format === undefined ? '' : ` w:format="${format}"`;
   const entries = new Map<string, Uint8Array>([
     [
       '[Content_Types].xml',
@@ -48,7 +49,7 @@ function copiedList(numFmt: string): string {
       'word/numbering.xml',
       strToU8(
         `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="0">` +
-          `<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${numFmt}"/></w:lvl>` +
+          `<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${numFmt}"${formatAttribute}/></w:lvl>` +
           '</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>'
       ),
     ],
@@ -94,6 +95,16 @@ describe('list number formats in clipboard HTML', () => {
     // A receiver then shows the right number in another script, never a wrong number.
     expect(copiedList('koreanDigital')).toContain('<ol style="list-style-type:decimal">');
     expect(copiedList('aiueo')).toContain('<ol style="list-style-type:decimal">');
+  });
+
+  test('copy writes leading-zero decimal for a two-digit custom format', () => {
+    // CT_NumFmt `w:format` (ECMA-376 Part 1, 17.9.17). CSS has no wider zero-padded style.
+    expect(copiedList('custom', '01, 02, 03, ...')).toContain(
+      '<ol style="list-style-type:decimal-leading-zero">'
+    );
+    expect(copiedList('custom', '001, 002, 003, ...')).toContain(
+      '<ol style="list-style-type:decimal">'
+    );
   });
 
   test('paste reads a CSS counter style back to its number format', () => {

@@ -34,6 +34,14 @@ import {
   noteMenuScopeOf,
 } from '@docx-editor.dev/core/editor';
 
+/**
+ * The number format the dialog writes. It cannot choose `custom`, whose `w:format` it does not
+ * show, so an unchanged custom format is left out of the command. Each section keeps its own.
+ */
+function keptNumFmt(numFmt: string): { readonly numFmt?: string } {
+  return numFmt === 'custom' ? {} : { numFmt };
+}
+
 const NOTE_SCOPE_RE = /^(footnote|endnote):(-?\d{1,10})$/;
 
 function parseNoteScopeId(
@@ -620,12 +628,12 @@ export function DocxEditorNotePropertiesDialog(
                 scope,
                 sectionIndex: scope === 'section' ? engineState?.sectionIndex : undefined,
                 footnote: {
-                  numFmt: footnoteFmt,
+                  ...keptNumFmt(footnoteFmt),
                   numRestart: footnoteRestart,
                   position: footnotePosition,
                 },
                 endnote: {
-                  numFmt: endnoteFmt,
+                  ...keptNumFmt(endnoteFmt),
                   numRestart: endnoteRestart,
                   position: endnotePosition,
                 },

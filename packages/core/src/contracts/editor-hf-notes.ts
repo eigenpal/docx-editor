@@ -41,6 +41,8 @@ export type NoteKind = 'footnote' | 'endnote';
 export interface AuthoredNoteNumbering {
   readonly pos?: string;
   readonly numFmt?: string;
+  /** The `w:numFmt/@w:format` custom number format, present only when `numFmt` is `custom`. */
+  readonly format?: string;
   readonly numStart?: number;
   readonly numRestart?: string;
 }
@@ -53,6 +55,11 @@ export interface AuthoredNoteNumbering {
 export interface ResolvedNoteNumbering {
   readonly pos: string;
   readonly numFmt: string;
+  /**
+   * The custom number format of the marks, such as `001, 002, 003, ...`. Present only when
+   * `numFmt` is `custom` and the properties name a format.
+   */
+  readonly format?: string;
   readonly numStart: number;
   readonly numRestart: string;
 }

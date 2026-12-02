@@ -116,6 +116,7 @@ type NoteProps = ResolvedFootnoteProperties | ResolvedEndnoteProperties;
 const NOTE_PROP_FIELDS = Object.keys({
   pos: true,
   numFmt: true,
+  format: true,
   numStart: true,
   numRestart: true,
 } satisfies Record<

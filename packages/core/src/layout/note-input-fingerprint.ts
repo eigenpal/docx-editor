@@ -96,10 +96,14 @@ function hasDefinedInputWithRole(input: NotesLayoutInput, role: NotesMemoInputRo
 function fingerprintNoteProps(props: {
   readonly pos: string;
   readonly numFmt: string;
+  readonly format?: string;
   readonly numStart: number;
   readonly numRestart: string;
 }): string {
-  return `${props.pos},${props.numFmt},${props.numStart},${props.numRestart}`;
+  // The custom format is file text, so it is framed by its length: a comma in it cannot make
+  // two different property sets read as one.
+  const format = props.format ?? '';
+  return `${props.pos},${props.numFmt},${props.numStart},${props.numRestart},${format.length}:${format}`;
 }
 
 /**

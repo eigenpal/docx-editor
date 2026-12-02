@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "List levels and note properties ignored w:format, so custom formats showed decimal. A list format edit merged into a level and kept a wrapped custom w:numFmt or a stale w:format beside the new value.",
+  "after": "Readers resolve custom zero-padded formats, including a w:numFmt inside mc:AlternateContent. A list format edit writes one plain w:numFmt in the list's replacement level, without the wrapper or w:format. Clipboard HTML copies a two-digit custom list as leading-zero decimal.",
+  "reason": "Shared operations, identities, and the store format are unchanged. The edit writes a standard w:numFmt that released readers already understand, and the read changes affect only layout and copy output.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-list-custom-number-format.test.ts",
+    "packages/core/src/automation/__tests__/list-authoring.test.ts",
+    "packages/core/src/layout/__tests__/numbering-format-custom.test.ts"
+  ],
+  "changeset": "custom-number-format",
+  "migration": null
+}

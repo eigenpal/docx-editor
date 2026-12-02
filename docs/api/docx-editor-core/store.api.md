@@ -157,6 +157,7 @@ export function authoredFootnotePropertiesFromSectPr(sectPr: OoxmlNode | null | 
 
 // @public
 export interface AuthoredNoteProperties {
+    readonly format?: string;
     // (undocumented)
     readonly numFmt?: string;
     // (undocumented)
@@ -4535,6 +4536,7 @@ export function resolveContentTypeOf(pkg: OoxmlPackage, partName: string): strin
 
 // @public
 export interface ResolvedEndnoteProperties {
+    readonly format?: string;
     // (undocumented)
     readonly numFmt: string;
     // (undocumented)
@@ -4547,6 +4549,7 @@ export interface ResolvedEndnoteProperties {
 
 // @public
 export interface ResolvedFootnoteProperties {
+    readonly format?: string;
     // (undocumented)
     readonly numFmt: string;
     // (undocumented)

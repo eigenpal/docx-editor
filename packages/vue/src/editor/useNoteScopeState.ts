@@ -41,6 +41,7 @@ function authoredNoteNumberingEqual(
   return (
     a.pos === b.pos &&
     a.numFmt === b.numFmt &&
+    a.format === b.format &&
     a.numStart === b.numStart &&
     a.numRestart === b.numRestart
   );
@@ -53,6 +54,7 @@ function notePropertiesSideEqual(
   return (
     a.resolved.pos === b.resolved.pos &&
     a.resolved.numFmt === b.resolved.numFmt &&
+    a.resolved.format === b.resolved.format &&
     a.resolved.numStart === b.resolved.numStart &&
     a.resolved.numRestart === b.resolved.numRestart &&
     authoredNoteNumberingEqual(a.documentAuthored, b.documentAuthored) &&

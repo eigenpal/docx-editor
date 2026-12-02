@@ -12,6 +12,7 @@ import {
   automationListLevelExists,
 } from '../list-authoring.ts';
 import { docx } from './support/protocol.ts';
+import { buildNumberingIndex, resolveNumberingLevel } from '../../layout/numbering-index.ts';
 
 function initial(): OoxmlPackage {
   const read = readOoxmlPackage(docx('<w:p><w:r><w:t>Preserve me</w:t></w:r></w:p>'));
@@ -103,3 +104,66 @@ test('new lists complete incomplete imported templates through private instance 
     expect(automationListLevelExists(saved, created.numId, level)).toBe(true);
   expect(automationListLevelExists(saved, initialList.numId, 1)).toBe(false);
 });
+
+const CUSTOM_FORMAT_LEVELS = [
+  ['after', ''],
+  ['before', '<w:numFmt w:val="decimal"/>'],
+] as const;
+
+test('a numbering edit drops the custom format of a direct custom level', () => {
+  const list = createAutomationList(initial())!;
+  const files = unzipSync(writeOoxmlPackage(list.pkg));
+  files['word/numbering.xml'] = strToU8(
+    strFromU8(files['word/numbering.xml']!).replace(
+      /(<w:lvl w:ilvl="0">[\s\S]*?)<w:numFmt w:val="bullet"\/>/,
+      '$1<w:numFmt w:val="custom" w:format="001, 002, 003, ..."/>'
+    )
+  );
+  const imported = readOoxmlPackage(zipSync(files));
+  if (!imported.ok) throw new Error('import fixture');
+  const edited = formatAutomationListLevel(imported.package, list.numId, 0, {
+    numbering: 'UpperRoman',
+  })!;
+  const replacement = xml(reopened(edited)).match(
+    /<w:lvlOverride w:ilvl="0">[\s\S]*?<\/w:lvlOverride>/
+  )![0];
+  expect(replacement).toContain('<w:numFmt w:val="upperRoman"/>');
+  expect(replacement).not.toContain('w:format');
+});
+
+test.each(CUSTOM_FORMAT_LEVELS)(
+  'a numbering edit replaces the custom format that a level reads from mc:AlternateContent (direct format %s it)',
+  (_, direct) => {
+    const list = createAutomationList(initial())!;
+    const files = unzipSync(writeOoxmlPackage(list.pkg));
+    const MC = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
+    const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
+    files['word/numbering.xml'] = strToU8(
+      strFromU8(files['word/numbering.xml']!)
+        .replace('<w:numbering ', `<w:numbering xmlns:mc="${MC}" xmlns:w14="${W14}" `)
+        .replace(
+          /(<w:lvl w:ilvl="0">[\s\S]*?)<w:numFmt w:val="bullet"\/>/,
+          `$1${direct}<mc:AlternateContent><mc:Choice Requires="w14"><w:numFmt w:val="custom" w:format="001, 002, 003, ..."/></mc:Choice><mc:Fallback><w:numFmt w:val="decimal"/></mc:Fallback></mc:AlternateContent>`
+        )
+    );
+    const imported = readOoxmlPackage(zipSync(files));
+    if (!imported.ok) throw new Error('import fixture');
+    const levelOf = (pkg: OoxmlPackage) => {
+      const index = buildNumberingIndex(pkg.parts.get('/word/numbering.xml')!.root);
+      return resolveNumberingLevel(index, list.numId, 0)!.level;
+    };
+    expect(levelOf(imported.package)).toMatchObject({
+      numFmt: 'custom',
+      format: '001, 002, 003, ...',
+    });
+    const edited = formatAutomationListLevel(imported.package, list.numId, 0, {
+      numbering: 'UpperRoman',
+    })!;
+    const saved = reopened(edited);
+    expect(levelOf(saved).numFmt).toBe('upperRoman');
+    // The edit writes the list's own replacement level, which holds one plain format.
+    const replacement = xml(saved).match(/<w:lvlOverride w:ilvl="0">[\s\S]*?<\/w:lvlOverride>/)![0];
+    expect(replacement).not.toContain('mc:AlternateContent');
+    expect(replacement.match(/<w:numFmt /g)).toEqual(['<w:numFmt ']);
+  }
+);

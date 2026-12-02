@@ -113,7 +113,7 @@ export function deriveNoteDisplayMarksResolved(
     inPage += 1;
     marks.push({
       noteId: site.noteId,
-      mark: formatNumFmt(properties.numFmt, displayNumber),
+      mark: formatNumFmt(properties.numFmt, displayNumber, properties.format),
       displayNumber,
     });
   }

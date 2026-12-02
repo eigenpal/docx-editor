@@ -657,7 +657,7 @@ function selectEachPageReservedMarkText(
     if (fn.numRestart === 'eachPage') {
       usesEachPage = true;
       for (let i = 0; i < MAX_EACH_PAGE_MARK_CANDIDATES; i += 1) {
-        const text = formatNumFmt(fn.numFmt, fn.numStart + i);
+        const text = formatNumFmt(fn.numFmt, fn.numStart + i, fn.format);
         if (text.length > 0) candidates.add(text);
       }
     }
@@ -665,7 +665,7 @@ function selectEachPageReservedMarkText(
     if (en.numRestart === 'eachPage') {
       usesEachPage = true;
       for (let i = 0; i < MAX_EACH_PAGE_MARK_CANDIDATES; i += 1) {
-        const text = formatNumFmt(en.numFmt, en.numStart + i);
+        const text = formatNumFmt(en.numFmt, en.numStart + i, en.format);
         if (text.length > 0) candidates.add(text);
       }
     }

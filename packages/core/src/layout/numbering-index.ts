@@ -7,7 +7,12 @@ import { withNumberingParagraphProperties } from './numbering-paragraph-properti
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import type { OoxmlProperty } from '../store/store/tree-op-types.ts';
 import { readTwipsMeasure, WML_NAMESPACE_URI } from '@docx-editor.dev/core/store';
+import {
+  emptyNamespaceScope,
+  namespaceScopeForNode,
+} from '../store/package/drawing-projection-walk.ts';
 import { propertiesOfRunContainer } from './field-projection.ts';
+import { readLevelNumberFormat } from './numbering-level-num-fmt.ts';
 import {
   readNumberingPictureBullets,
   type NumberingPictureBullet,
@@ -80,7 +85,13 @@ export interface NumberingLevelIndent {
 export interface NumberingLevel {
   readonly ilvl: number;
   readonly start: number;
+  /** `w:numFmt/@w:val` (§17.9.17), read through an `mc:AlternateContent` wrapper. */
   readonly numFmt: string;
+  /**
+   * `w:numFmt/@w:format` when `numFmt` is `custom`: the custom number format, such as
+   * `0001, 0002, 0003, ...`. Absent for every other format.
+   */
+  readonly format?: string;
   readonly lvlText: string;
   readonly lvlJc: ListMarkerAlign;
   readonly suff: ListSuffix;
@@ -302,7 +313,10 @@ function toggleOn(props: readonly OoxmlProperty[], localName: string): boolean {
   return false;
 }
 
-function parseLevel(lvl: OoxmlElement): NumberingLevel | null {
+function parseLevel(
+  lvl: OoxmlElement,
+  parentScope: ReadonlyMap<string, string>
+): NumberingLevel | null {
   const ilvlRaw = integerAttr(attr(lvl, 'ilvl'));
   if (ilvlRaw === null || ilvlRaw < 0 || ilvlRaw > 8) return null;
 
@@ -313,8 +327,7 @@ function parseLevel(lvl: OoxmlElement): NumberingLevel | null {
     if (parsed !== null && parsed >= 0) startVal = Math.min(parsed, 9999);
   }
 
-  const numFmtNode = child(lvl, 'numFmt');
-  const numFmtVal = (numFmtNode ? attr(numFmtNode, 'val') : undefined) ?? 'decimal';
+  const { numFmt, format } = readLevelNumberFormat(lvl, namespaceScopeForNode(parentScope, lvl));
 
   const lvlTextNode = child(lvl, 'lvlText');
   const lvlText = lvlTextNode ? (attr(lvlTextNode, 'val') ?? '') : '';
@@ -348,7 +361,8 @@ function parseLevel(lvl: OoxmlElement): NumberingLevel | null {
     {
       ilvl: ilvlRaw,
       start: startVal,
-      numFmt: numFmtVal.length > 64 ? 'decimal' : numFmtVal,
+      numFmt,
+      ...(format !== undefined ? { format } : {}),
       lvlText: lvlText.length > 64 ? lvlText.slice(0, 64) : lvlText,
       lvlJc,
       suff,
@@ -364,16 +378,20 @@ function parseLevel(lvl: OoxmlElement): NumberingLevel | null {
   );
 }
 
-function parseAbstractNum(node: OoxmlElement): AbstractNumDefinition | null {
+function parseAbstractNum(
+  node: OoxmlElement,
+  parentScope: ReadonlyMap<string, string>
+): AbstractNumDefinition | null {
   const abstractNumId = attr(node, 'abstractNumId');
   if (abstractNumId === undefined || abstractNumId.length === 0 || abstractNumId.length > 64) {
     return null;
   }
   const levels = new Map<number, NumberingLevel>();
+  const scope = namespaceScopeForNode(parentScope, node);
   for (const childNode of node.children) {
     if (!isWml(childNode, 'lvl')) continue;
     if (levels.size >= 9) break;
-    const level = parseLevel(childNode);
+    const level = parseLevel(childNode, scope);
     if (level && !levels.has(level.ilvl)) levels.set(level.ilvl, level);
   }
   const numStyleLink = linkTarget(node, 'numStyleLink');
@@ -397,7 +415,10 @@ export function abstractNumNameOf(definition: AbstractNumDefinition): string | u
   return (definition as { [abstractNumNameKey]?: string })[abstractNumNameKey]?.toLowerCase();
 }
 
-function parseOverride(node: OoxmlElement): { ilvl: number; override: LevelOverride } | null {
+function parseOverride(
+  node: OoxmlElement,
+  parentScope: ReadonlyMap<string, string>
+): { ilvl: number; override: LevelOverride } | null {
   const ilvl = integerAttr(attr(node, 'ilvl'));
   if (ilvl === null || ilvl < 0 || ilvl > 8) return null;
   const startNode = child(node, 'startOverride');
@@ -407,7 +428,9 @@ function parseOverride(node: OoxmlElement): { ilvl: number; override: LevelOverr
     if (parsed !== null && parsed >= 0) startOverride = Math.min(parsed, 9999);
   }
   const lvlNode = child(node, 'lvl');
-  const level = lvlNode ? (parseLevel(lvlNode) ?? undefined) : undefined;
+  const level = lvlNode
+    ? (parseLevel(lvlNode, namespaceScopeForNode(parentScope, node)) ?? undefined)
+    : undefined;
   if (startOverride === undefined && level === undefined) {
     return { ilvl, override: {} };
   }
@@ -420,7 +443,10 @@ function parseOverride(node: OoxmlElement): { ilvl: number; override: LevelOverr
   };
 }
 
-function parseNum(node: OoxmlElement): NumDefinition | null {
+function parseNum(
+  node: OoxmlElement,
+  parentScope: ReadonlyMap<string, string>
+): NumDefinition | null {
   const numId = attr(node, 'numId');
   if (numId === undefined || numId.length === 0 || numId.length > 64) return null;
   const absRef = child(node, 'abstractNumId');
@@ -428,10 +454,11 @@ function parseNum(node: OoxmlElement): NumDefinition | null {
   if (!abstractNumId || abstractNumId.length > 64) return null;
 
   const overrides = new Map<number, LevelOverride>();
+  const scope = namespaceScopeForNode(parentScope, node);
   for (const childNode of node.children) {
     if (!isWml(childNode, 'lvlOverride')) continue;
     if (overrides.size >= MAX_LVL_OVERRIDES) break;
-    const parsed = parseOverride(childNode);
+    const parsed = parseOverride(childNode, scope);
     if (parsed && !overrides.has(parsed.ilvl)) overrides.set(parsed.ilvl, parsed.override);
   }
   return { numId, abstractNumId, overrides };
@@ -459,13 +486,15 @@ export function buildNumberingIndex(
     return { abstractNums, nums };
   }
 
+  // Prefixes in scope, so an `mc:Choice` in a level resolves the namespaces it requires.
+  const scope = namespaceScopeForNode(emptyNamespaceScope(), root);
   let abstractCount = 0;
   let numCount = 0;
   for (const childNode of root.children) {
     if (isWml(childNode, 'abstractNum')) {
       if (abstractCount >= MAX_NUMBERING_DEFINITIONS) continue;
       abstractCount += 1;
-      const def = parseAbstractNum(childNode);
+      const def = parseAbstractNum(childNode, scope);
       if (def && !abstractNums.has(def.abstractNumId)) {
         abstractNums.set(def.abstractNumId, def);
       }
@@ -474,7 +503,7 @@ export function buildNumberingIndex(
     if (isWml(childNode, 'num')) {
       if (numCount >= MAX_NUMBERING_DEFINITIONS) continue;
       numCount += 1;
-      const def = parseNum(childNode);
+      const def = parseNum(childNode, scope);
       if (def && !nums.has(def.numId)) nums.set(def.numId, def);
     }
   }
