@@ -193,12 +193,19 @@ describe('scoped note editing', () => {
     surface.destroy();
   });
 
-  test('a note with text opens with the caret right after its mark', () => {
-    const { surface } = mount(noteDoc());
-    expect(surface.enterNote('footnote:1')).toBe(true);
-    expect(surface.state().selection.anchor.offset).toBe(1);
-    surface.destroy();
-  });
+  // The caret moves past the space only when the space is all of the note text.
+  for (const [noteText, offset] of [
+    ['Note text', 1],
+    [' Note text', 1],
+    [' ', 2],
+  ] as const) {
+    test(`a note that holds ${JSON.stringify(noteText)} opens with the caret at ${offset}`, () => {
+      const { surface } = mount(noteDoc(noteText));
+      expect(surface.enterNote('footnote:1')).toBe(true);
+      expect(surface.state().selection.anchor.offset).toBe(offset);
+      surface.destroy();
+    });
+  }
 
   test('undo reverts a note-scoped type in one step', () => {
     const { surface } = mount(noteDoc());

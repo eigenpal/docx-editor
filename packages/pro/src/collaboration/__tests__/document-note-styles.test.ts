@@ -315,6 +315,7 @@ describe('a new note starts with a space for every participant', () => {
     while (ctx.left.exec({ type: 'undo' }).ok) await ctx.settle();
     for (const editor of [ctx.left, ctx.right]) {
       expect(bodyRunStyles(packageOf(editor))).toEqual([]);
+      expect(lastNoteText(editor) ?? '').not.toContain('hello');
       expect(editor.surface!.session.storyText({ kind: 'body' })).toStartWith('XAlpha');
     }
     while (ctx.left.exec({ type: 'redo' }).ok) await ctx.settle();

@@ -553,7 +553,7 @@ export function firstEditableNoteOffset(paragraph: OoxmlParagraphNode): number {
 function noteTextStartOffset(paragraph: OoxmlParagraphNode): number {
   const offset = firstEditableNoteOffset(paragraph);
   const text = paragraphModelTextOf(paragraph);
-  return text.length === offset + 1 && text[offset] === ' ' ? offset + 1 : offset;
+  return offset > 0 && text.length === offset + 1 && text[offset] === ' ' ? offset + 1 : offset;
 }
 
 function normalNoteIds(
