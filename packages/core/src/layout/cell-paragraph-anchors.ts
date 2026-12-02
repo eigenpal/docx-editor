@@ -101,6 +101,7 @@ export function publishCellParagraphAnchors(
  * mode shows it.
  */
 interface ParagraphAnchorEntry {
+  readonly atomId: string;
   readonly projection: DrawingProjection;
   readonly start: number;
   readonly revisions: readonly RevisionAttribution[];
@@ -146,7 +147,14 @@ function paragraphAnchorEntries(
     const frame = vertical.relativeFrom;
     // A negative paragraph offset stops at the cell top; a line offset counts from its line.
     const top = frame === 'paragraph' ? Math.max(0, offset) : offset;
-    entries.push({ projection, start, revisions: atom.revisions, frame, offset: top });
+    entries.push({
+      atomId: atom.atomId,
+      projection,
+      start,
+      revisions: atom.revisions,
+      frame,
+      offset: top,
+    });
   }
   const frozen = Object.freeze(entries);
   entriesByParagraph.set(paragraph, frozen);
@@ -160,10 +168,13 @@ function paragraphAnchorEntries(
  * it is drawn.
  */
 function withReach(entry: ParagraphAnchorEntry, deps: TableFlowDeps): ParagraphAnchorReach {
-  const projection = textSizedProjection(entry.projection, deps.hostedStory?.layoutTextboxStoryFor);
+  // The cache outlives a settings edit, which keeps the paragraph node but can change how a
+  // turned object lays out. The current drawing context holds that, so read the projection again.
+  const current = deps.inlineDrawingLayout?.projectionForAtom?.(entry.atomId) ?? entry.projection;
+  const projection = textSizedProjection(current, deps.hostedStory?.layoutTextboxStoryFor);
   // A turned object ends at the bottom of its turned box (`turned-float-layout.ts`).
   const reach = layoutBoxBottomBelowExtentTop(projection, measureInlineDrawing(projection));
-  return { ...entry, reach: entry.offset + reach };
+  return { ...entry, projection: current, reach: entry.offset + reach };
 }
 
 /**

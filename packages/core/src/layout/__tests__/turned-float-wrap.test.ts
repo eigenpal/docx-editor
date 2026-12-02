@@ -126,18 +126,25 @@ describe('wrap types and distances around a turned box', () => {
     expect(lines[0]!.box.y).toBeLessThan(130);
   });
 
-  test('top-and-bottom wrap aligned to its paragraph clears the turned box', async () => {
-    // `wp:align` (20.4.2.2) aligns the turned box, so its band starts at the box top.
-    const { drawing, lines } = await layOutTurnedFloat({
-      mode: 15,
-      float: { wrap: '<wp:wrapTopAndBottom/>', vertical: align('V', 'paragraph', 'top') },
+  for (const story of ['body', 'cell'] as const) {
+    test(`top-and-bottom wrap aligned to its paragraph clears the turned box in the ${story}`, async () => {
+      // `wp:align` (20.4.2.2) aligns the turned box, so its band starts at the box top.
+      const { drawing, lines: all } = await layOutTurnedFloat({
+        mode: 15,
+        story,
+        float: { wrap: '<wp:wrapTopAndBottom/>', vertical: align('V', 'paragraph', 'top') },
+      });
+      // The first page's lines: they run down the page until the text moves to the next one.
+      const next = all.findIndex((line, index) => index > 0 && line.box.y < all[index - 1]!.box.y);
+      const lines = next < 0 ? all : all.slice(0, next);
+      const box = turnedBox(drawing);
+      expect(linesAcross(lines, box.top, box.bottom)).toHaveLength(0);
+      const below = lines.filter((line) => line.box.y >= box.top);
+      expect(below[0]!.box.y).toBeGreaterThanOrEqual(box.bottom - 1e-6);
+      expect(below[0]!.box.y).toBeLessThan(box.bottom + 22);
+      if (story === 'body') expect(box.top).toBeCloseTo(0, 5);
     });
-    const box = turnedBox(drawing);
-    expect(box.top).toBeCloseTo(0, 5);
-    expect(linesAcross(lines, box.top, box.bottom)).toHaveLength(0);
-    expect(lines[0]!.box.y).toBeGreaterThanOrEqual(box.bottom - 1e-6);
-    expect(lines[0]!.box.y).toBeLessThan(box.bottom + 22);
-  });
+  }
 
   test('an offset float wraps text around its turned box about the extent centre', async () => {
     const { drawing, lines } = await layOutTurnedFloat({

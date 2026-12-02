@@ -16,7 +16,11 @@ import {
   shownImagePosition,
 } from '../surface-overlay-coordinates.ts';
 import { computeMovedImagePosition } from '../image-overlay-geometry.ts';
-import { align, turnedFloatDocx } from '../../layout/__tests__/turned-float-fixture.ts';
+import {
+  align,
+  layOutTurnedFloat,
+  turnedFloatDocx,
+} from '../../layout/__tests__/turned-float-fixture.ts';
 import { EMU, pressOn } from './shape-selection-fixture.ts';
 
 /** A 108 by 360 pt picture turned 90 degrees, its turned box aligned to the right margin. */
@@ -223,3 +227,18 @@ test('a resize of a picture turned 30 degrees keeps the extent centre under the 
   const position = result.position as { horizontalEmu: number };
   expect(position.horizontalEmu / EMU).toBeCloseTo(centre - result.widthEmu / EMU / 2, 4);
 });
+
+// The overlay reads `turnedFrame` from the laid-out geometry (`turnedPaintBox`), so every story
+// that publishes a floating picture must carry it: the body, a header, and a table cell.
+for (const story of ['body', 'header', 'cell'] as const) {
+  test(`a turned picture in the ${story} lays out with its turned paint box`, async () => {
+    const turned = await layOutTurnedFloat({ mode: 15, story, float: { kind: 'picture' } });
+    expect(turned.drawing.geometry.turnedPaintBox).toBe(true);
+    const upright = await layOutTurnedFloat({
+      mode: 15,
+      story,
+      float: { kind: 'picture', rot: 0 },
+    });
+    expect(upright.drawing.geometry.turnedPaintBox).toBeUndefined();
+  });
+}

@@ -47,14 +47,28 @@ function textBox(rot: number, position = ALIGNED): string {
 
 const words = 'word '.repeat(400).trim();
 
-function packageFor(options: { rot: number; mode?: number; position?: typeof ALIGNED }) {
+interface PackageOptions {
+  readonly rot: number;
+  readonly mode?: number;
+  readonly position?: typeof ALIGNED;
+  /** Put the text box in a one-cell table, with the words in a body paragraph below it. */
+  readonly inCell?: boolean;
+}
+
+function packageFor(options: PackageOptions) {
   const settings =
     options.mode === undefined
       ? null
       : `<w:settings xmlns:w="${W}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${options.mode}"/></w:compat></w:settings>`;
+  const box = textBox(options.rot, options.position);
+  const body = options.inCell
+    ? `<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="8000"/></w:tblGrid>` +
+      `<w:tr><w:tc><w:tcPr><w:tcW w:w="8000" w:type="dxa"/></w:tcPr><w:p>${box}</w:p></w:tc></w:tr></w:tbl>` +
+      `<w:p><w:r><w:t>${words}</w:t></w:r></w:p>`
+    : `<w:p>${box}<w:r><w:t>${words}</w:t></w:r></w:p>`;
   const document =
     `<w:document xmlns:w="${W}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:wps="${WPS}"><w:body>` +
-    `<w:p>${textBox(options.rot, options.position)}<w:r><w:t>${words}</w:t></w:r></w:p></w:body></w:document>`;
+    `${body}</w:body></w:document>`;
   const loaded = readOoxmlPackage(
     zipSync({
       '[Content_Types].xml': strToU8(
@@ -206,15 +220,58 @@ test('a new compatibility mode on a laid-out document changes the turned layout'
   expect(before.x + before.width).toBeCloseTo(CONTENT_WIDTH, 5);
   // The same package with only a mode 15 settings part, as a settings edit gives it: the
   // pictures and relationships stay, so the drawing slot must see the mode change itself.
-  const pkg = session.reader.currentPackage();
+  session.replace(withMode(session.reader.currentPackage(), 15));
+  const after = layoutWith(session.reader, session.bundle).drawing;
+  expect(after.x + after.width / 2 + 180).toBeCloseTo(CONTENT_WIDTH, 5);
+});
+
+/** A package with only its settings part replaced by one that declares `mode`. */
+function withMode(pkg: Package, mode: number): Package {
   const settings = readOoxmlPart(
-    `<w:settings xmlns:w="${W}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`,
+    `<w:settings xmlns:w="${W}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/></w:compat></w:settings>`,
     { name: '/word/settings.xml', contentType: `${TYPE}.settings+xml` }
   );
   if (!settings.ok) throw new Error(settings.reason);
-  session.replace({ ...pkg, parts: new Map(pkg.parts).set('/word/settings.xml', settings.part) });
-  const after = layoutWith(session.reader, session.bundle).drawing;
-  expect(after.x + after.width / 2 + 180).toBeCloseTo(CONTENT_WIDTH, 5);
+  return { ...pkg, parts: new Map(pkg.parts).set('/word/settings.xml', settings.part) };
+}
+
+/** The top of the first body line below the table: the row ends below the cell's object. */
+function firstLineBelowCell(session: ReturnType<typeof sessionOver>): number {
+  const result = layoutSemanticDocument(session.reader.part(), 0, {
+    measurer: createFixedMeasurer(6, 12),
+    inlineDrawingLayout: session.bundle.bodyContext,
+    geometry: {
+      width: PAGE.width,
+      height: PAGE.height,
+      margin: { top: PAGE.margin, bottom: PAGE.margin, left: PAGE.margin, right: PAGE.margin },
+    },
+  });
+  const line = linesOf(result).find((candidate) =>
+    candidate.spans.some((span) => span.text.includes('word'))
+  );
+  return line!.box.y;
+}
+
+test('a new compatibility mode changes the room a turned object takes in a table cell', () => {
+  // A paragraph-relative offset (`wp:posOffset`, 20.4.2.12) of 0: the row grows to the bottom
+  // of the box the object lays out by, which the mode decides.
+  const position = {
+    h: '<wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>',
+    v: '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>',
+  };
+  const fresh = (mode: number) =>
+    firstLineBelowCell(sessionOver(packageFor({ rot: 5_400_000, mode, position, inCell: true })));
+  for (const [from, to] of [
+    [15, 12],
+    [12, 15],
+  ] as const) {
+    const session = sessionOver(packageFor({ rot: 5_400_000, mode: from, position, inCell: true }));
+    expect(firstLineBelowCell(session)).toBeCloseTo(fresh(from), 5);
+    session.replace(withMode(session.reader.currentPackage(), to));
+    expect(firstLineBelowCell(session)).toBeCloseTo(fresh(to), 5);
+  }
+  // The turned box ends 126 pt above the extent bottom.
+  expect(fresh(12) - fresh(15)).toBeCloseTo(126, 5);
 });
 
 test('modes 11, 14, and 15 and later apply the turned layout rule', () => {
