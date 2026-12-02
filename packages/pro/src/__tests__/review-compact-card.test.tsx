@@ -102,6 +102,13 @@ async function waitFor(predicate: () => boolean, attempts = 40): Promise<void> {
   for (let i = 0; i < attempts && !predicate(); i++) await settle(25);
 }
 
+/** Dispatches a cancelable press on `target` and reports whether the rail cancelled it. */
+function pressCancelled(target: Element): boolean {
+  const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
+  target.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
 function HostThread() {
   const item = useReviewItem();
   return <div data-testid="host-thread">{item?.text}</div>;
@@ -138,6 +145,30 @@ describe('the compact card', () => {
     // next test comes from the host's hidden part, not from the fixture.
     const card = await openCompactCard(<DocxEditorReview />);
     expect(card.querySelector('[data-testid="review-reply-input"]')).not.toBeNull();
+  });
+
+  test('card text keeps its press default, so the reader can select and copy it', async () => {
+    // The rail guard cancels presses so the document keeps its caret. It must not cancel a
+    // press on card text: that blocks native text selection, and with it copy (#2293).
+    const card = await openCompactCard(<DocxEditorReview />);
+    const text = card.querySelector('.docx-review__text') as HTMLElement;
+    const author = card.querySelector('.docx-review__author') as HTMLElement;
+    expect(text.textContent).toBe('Check this.');
+    expect(pressCancelled(text)).toBe(false);
+    expect(pressCancelled(author)).toBe(false);
+    // Controls keep the guard: a press on one must not take the document caret.
+    const action = card.querySelector('button') as HTMLButtonElement;
+    expect(pressCancelled(action)).toBe(true);
+    const rail = card.closest('[data-testid="review-rail"]') as HTMLElement;
+    const marker = rail.querySelector('[data-testid="review-marker"]') as HTMLElement;
+    expect(pressCancelled(marker)).toBe(true);
+    // The reply box keeps the guard around its input, so focus stays in the field, and so
+    // does the bare card: a press on its padding keeps the document caret.
+    const replyBox = card.querySelector('.docx-review__reply-box') as HTMLElement;
+    expect(replyBox).not.toBeNull();
+    expect(pressCancelled(replyBox)).toBe(true);
+    const cardRoot = card.querySelector('[data-testid="review-card"]') as HTMLElement;
+    expect(pressCancelled(cardRoot)).toBe(true);
   });
 
   test('renders the List part overrides and host children', async () => {

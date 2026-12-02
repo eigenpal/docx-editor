@@ -52,7 +52,12 @@ import {
 import { useReviewStableId } from './stable-id.ts';
 import type { ReviewItemView } from './useReview.ts';
 import { authorCardStyle, authorSlot } from './review-author-styles.ts';
-import { isCardControl, keepsPressFocus } from '../review/card-controls.ts';
+import {
+  endsTextSelection,
+  isCardControl,
+  keepsPressFocus,
+  notePressSelection,
+} from '../review/card-controls.ts';
 
 const { ReviewResolve, ReviewReopen } = createCommentResolutionParts({
   useRail: useCardRail,
@@ -82,6 +87,7 @@ export const ReviewEmpty = markPart(
           <div
             class={`docx-review__empty${props.className ? ` ${props.className}` : ''}`}
             data-testid="review-empty"
+            data-review-selectable=""
           >
             {slots.default?.() ?? t('review.empty')}
           </div>
@@ -679,12 +685,16 @@ export const ReviewCard = markPart(
           ...(!resolvedCollapsible
             ? {
                 onMousedown: (event: MouseEvent) => {
+                  notePressSelection(event.currentTarget as HTMLElement);
                   if (keepsPressFocus(event.target)) return;
                   (event.currentTarget as HTMLElement).focus({ preventScroll: true });
                 },
                 onClick: (event: MouseEvent) => {
-                  if (isCardControl(event.target)) return;
-                  if (!entry.isActive) review.setActive(entry.key);
+                  // A drag that selected card text is a copy gesture, not an activation. Read it
+                  // first: the check also clears this press's record.
+                  const selecting = endsTextSelection(event.currentTarget as HTMLElement);
+                  if (selecting || isCardControl(event.target) || entry.isActive) return;
+                  review.setActive(entry.key);
                 },
                 onKeydown: (event: KeyboardEvent) => {
                   if (event.target !== event.currentTarget) return;
