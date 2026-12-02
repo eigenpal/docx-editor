@@ -103,7 +103,7 @@ for (let seed = 1; seed <= CASES; seed += 1) {
       const alphabet = ALPHABETS[next(ALPHABETS.length)]!;
       const own = Array.from({ length: 3 }, () => word(next, alphabet, next(7)));
       const lines = Array.from({ length: 2 + next(4) }, () =>
-        word(next, alphabet.replace('\t', ''), next(6))
+        word(next, alphabet.replaceAll('\t', ''), next(6))
       );
       const asHtml = next(2) === 0;
       const shape = FRAGMENT_SHAPES[next(FRAGMENT_SHAPES.length)]!;

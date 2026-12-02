@@ -81,7 +81,7 @@ for (let seed = 1; seed <= CASES; seed += 1) {
     const alphabet = ALPHABETS[next(ALPHABETS.length)]!;
     const own = word(next, alphabet, 1 + next(9));
     const lines = Array.from({ length: 2 + next(3) }, () =>
-      word(next, alphabet.replace('\t', ''), next(5))
+      word(next, alphabet.replaceAll('\t', ''), next(5))
     );
     const asHtml = next(2) === 0;
     const shape = FRAGMENT_SHAPES[next(FRAGMENT_SHAPES.length)]!;
