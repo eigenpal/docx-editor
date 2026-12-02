@@ -92,7 +92,7 @@
     "textBoxPicturePaste": "Un cuadro de texto solo admite texto. Pega sin formato para pegar solo el texto.",
     "shapePasteText": "Esta forma no tiene texto en el que pegar. Coloca el cursor en el texto para pegar.",
     "textBoxPaste": "El texto de este cuadro de texto no se puede editar. Coloca el cursor en el texto para pegar.",
-    "equationMatrix": "No puedes editar esta matriz en formato lineal, porque su alineación, espaciado o configuración de marcadores de posición no tienen forma lineal. Elimina la ecuación o edítala en otra aplicación DOCX.",
+    "equationMatrix": "No puedes editar esta matriz en formato lineal, porque su alineación, espaciado o configuración de marcadores de posición no tienen forma lineal.",
     "equationMatrixCell": "No puedes editar esta matriz en formato lineal, porque una celda contiene texto como & o @ o un paréntesis sin cerrar.",
     "equationMatrixDelimiter": "Solo puedes editar un delimitador en formato lineal como un par de signos de agrupación alrededor de una matriz, sin otra configuración de delimitador.",
     "equationMatrixFence": "No puedes editar estos caracteres delimitadores en formato lineal. Alrededor de una matriz, usa (), [], || o ‖‖.",

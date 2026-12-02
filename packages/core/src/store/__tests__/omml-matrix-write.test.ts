@@ -401,6 +401,17 @@ describe('source property markup', () => {
     expect(written(brackets, '[■(x&b)]')).toContain('<m:begChr m:val="["/><m:endChr m:val="]"/>');
   });
 
+  test('stays only while the column count is the same', () => {
+    // `m:count` (22.1.2.21) counts columns, so a group of two cannot describe three or one.
+    const centered = `<m:m><m:mPr>${group('center')}</m:mPr>${row}</m:m>`;
+    const inserted = written(centered, '■(a&b&c)');
+    expect(inserted).not.toContain('<m:count');
+    expect(inserted).toContain('<m:t>c</m:t>');
+    expect(written(centered, '■(a)')).not.toContain('<m:count');
+    // A row insert keeps the column count, so the group stays.
+    expect(written(centered, '■(a&b@c&d)')).toContain(group('center'));
+  });
+
   test('is written in schema order when the source order is invalid', () => {
     // `CT_MPr` (22.1.2.68) puts `m:baseJc` before `m:mcs`.
     const reordered = `<m:m><m:mPr>${group('center')}<m:baseJc m:val="center"/></m:mPr>${row}</m:m>`;

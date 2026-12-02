@@ -23,22 +23,49 @@ The popover is read-only for an equation that compact text cannot spell, and it 
 
 ## Change an equation through the expression API
 
-`surface.equations` reads each equation as an `EquationExpression` tree. To change one cell of a matrix, copy the tree, replace the cell, and write the copy back:
+`surface.equations` reads each equation as an `EquationExpression` tree of plain data. A matrix often sits inside a row and a delimiter, as in `A=(■(a&b@c&d))`. To change one cell, copy the tree with the changed matrix, and write the copy back to the same equation:
 
 ```ts
+import type { EquationExpression } from '@docx-editor.dev/core';
+
+type Matrix = Extract<EquationExpression, { kind: 'matrix' }>;
+
+/** A copy of `tree` in which `change` replaces the first matrix, at any depth. */
+function withFirstMatrix(tree: EquationExpression, change: (matrix: Matrix) => Matrix) {
+  let found = false;
+  const visit = (value: unknown): unknown => {
+    if (found || value === null || typeof value !== 'object') return value;
+    if (Array.isArray(value)) return value.map(visit);
+    if ((value as { kind?: unknown }).kind === 'matrix') {
+      found = true;
+      return change(value as Matrix);
+    }
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, visit(entry)]));
+  };
+  const copy = visit(tree) as EquationExpression;
+  return found ? copy : null;
+}
+
 const equations = editor.surface!.equations;
 const equation = equations.equationAtCaret();
-if (equation?.expression.kind === 'matrix') {
-  const matrix = equation.expression;
-  const rows = matrix.rows.map((row) => [...row]);
-  rows[0]![1] = { kind: 'text', value: 'x' };
-  const changed = { ...matrix, rows };
-
+const changed =
+  equation &&
+  withFirstMatrix(equation.expression, (matrix) => ({
+    ...matrix,
+    rows: matrix.rows.map((row, index) =>
+      index === 0
+        ? row.map((cell, column) => (column === 1 ? { kind: 'text', value: 'x' } : cell))
+        : row
+    ),
+  }));
+if (equation && changed) {
   const check = equations.can(equation.id, 'replaceExpression', changed);
   if (check.ok) equations.applyEquation(equation.id, changed);
   else console.warn(check.reason, check.rejection);
 }
 ```
+
+Write an expression back to the equation that you read it from. Text sizes depend on the default formatting of that equation, so another equation can refuse the same expression as `unwritable`.
 
 An unchanged expression writes nothing. Unchanged content keeps its identity, so a one-cell edit replaces only the changed text. These constructs write back:
 

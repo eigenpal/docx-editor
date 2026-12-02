@@ -39,14 +39,28 @@ function structures(root: OoxmlNode, localName: string): OoxmlGenericElementNode
   return found;
 }
 
+/** The number of cells (`m:e`) in the first row (`m:mr`, 22.1.2.69) of a matrix. */
+function columnCount(node: OoxmlGenericElementNode): number {
+  const row = node.children.find((child) => isMath(child, 'mr'));
+  return row && row.kind === 'generic'
+    ? row.children.filter((cell) => isMath(cell, 'e')).length
+    : 0;
+}
+
 /**
  * What the properties of a matrix mean. For a compact write, a column group that only centers
- * means none; an expression write names its column groups exactly.
+ * means none; an expression write names its column groups exactly. The meaning includes the
+ * column count, because a column group counts columns (`m:count`, 22.1.2.21): after a column
+ * insert or delete, the source groups no longer describe the matrix, so they are not carried.
  */
 function matrixMeaning(node: OoxmlGenericElementNode, compact: boolean): string {
   const properties = equationMatrixProperties(node);
   const centered = properties.columns.every((group) => group.justification === 'center');
-  return JSON.stringify({ ...properties, columns: compact && centered ? [] : properties.columns });
+  return JSON.stringify({
+    ...properties,
+    columns: compact && centered ? [] : properties.columns,
+    columnCount: columnCount(node),
+  });
 }
 
 /** What the properties of a delimiter mean: its characters, growth, and shape. */

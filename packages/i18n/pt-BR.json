@@ -1112,7 +1112,7 @@
     "textBoxPicturePaste": "Uma caixa de texto aceita apenas texto. Cole sem formatação para colar apenas o texto.",
     "shapePasteText": "Esta forma não tem texto para colar. Coloque o cursor no texto para colar.",
     "textBoxPaste": "O texto desta caixa de texto não pode ser editado. Coloque o cursor no texto para colar.",
-    "equationMatrix": "Não é possível editar esta matriz em matemática linear, porque as configurações de alinhamento, espaçamento ou espaço reservado não têm forma linear. Exclua a equação ou edite-a em outro aplicativo DOCX.",
+    "equationMatrix": "Não é possível editar esta matriz em matemática linear, porque as configurações de alinhamento, espaçamento ou espaço reservado não têm forma linear.",
     "equationMatrixCell": "Não é possível editar esta matriz em matemática linear, porque uma célula contém texto como & ou @ ou um parêntese sem par.",
     "equationMatrixDelimiter": "Só é possível editar um delimitador em matemática linear como um par de parênteses em volta de uma matriz, sem outras configurações de delimitador.",
     "equationMatrixFence": "Não é possível editar estes caracteres delimitadores em matemática linear. Em volta de uma matriz, use (), [], || ou ‖‖.",

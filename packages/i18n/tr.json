@@ -1112,7 +1112,7 @@
     "textBoxPicturePaste": "Metin kutusu yalnızca metin alır. Yalnızca metni yapıştırmak için biçimlendirmeden yapıştırın.",
     "shapePasteText": "Bu şeklin yapıştırılacak metni yok. Yapıştırmak için imleci metne yerleştirin.",
     "textBoxPaste": "Bu metin kutusundaki metin düzenlenemez. Yapıştırmak için imleci metne yerleştirin.",
-    "equationMatrix": "Bu matrisi doğrusal matematikte düzenleyemezsiniz, çünkü hizalama, aralık veya yer tutucu ayarlarının doğrusal biçimi yok. Denklemi silin veya başka bir DOCX uygulamasında düzenleyin.",
+    "equationMatrix": "Bu matrisi doğrusal matematikte düzenleyemezsiniz, çünkü hizalama, aralık veya yer tutucu ayarlarının doğrusal biçimi yok.",
     "equationMatrixCell": "Bu matrisi doğrusal matematikte düzenleyemezsiniz, çünkü bir hücrede & veya @ gibi bir metin ya da eşleşmeyen bir parantez var.",
     "equationMatrixDelimiter": "Bir sınırlayıcıyı doğrusal matematikte yalnızca bir matrisin çevresindeki tek bir parantez çifti olarak, başka sınırlayıcı ayarı olmadan düzenleyebilirsiniz.",
     "equationMatrixFence": "Bu sınırlayıcı karakterleri doğrusal matematikte düzenleyemezsiniz. Bir matrisin çevresinde (), [], || veya ‖‖ kullanın.",
