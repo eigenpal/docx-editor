@@ -1120,7 +1120,8 @@
     "equationMatrixRagged": "Donnez le même nombre de cellules à chaque ligne de la matrice.",
     "equationTooLarge": "Cette équation est trop grande. Utilisez moins de parties imbriquées ou répétées.",
     "equationTextTooLong": "Cette équation est trop longue. Utilisez au plus 512 caractères.",
-    "equationMatrixTooLarge": "Une matrice peut avoir au plus 64 lignes et 64 colonnes."
+    "equationMatrixTooLarge": "Une matrice peut avoir au plus 64 lignes et 64 colonnes.",
+    "equationTooLargeToEdit": "Cette équation est trop grande pour être modifiée en mode linéaire."
   },
   "equationPopup": {
     "apply": "Appliquer",

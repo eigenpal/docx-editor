@@ -208,6 +208,33 @@ describe('atomic equation editing', () => {
     container.remove();
   });
 
+  test('names the size limit when a drawn matrix is too large for compact text', () => {
+    // A 16 by 16 matrix in parentheses draws, but its compact form needs 514 characters.
+    const matrixOf = (size: number) => {
+      const cell = '<m:e><m:r><m:t>a</m:t></m:r></m:e>';
+      const row = `<m:mr>${cell.repeat(size)}</m:mr>`;
+      return `<m:d><m:e><m:m>${row.repeat(size)}</m:m></m:e></m:d>`;
+    };
+    const large = mounted(undefined, matrixOf(16));
+    const equation = large.editor.surface!.equations.equationAtCaret()!;
+    expect(equation.expression.kind).toBe('delimiter');
+    expect(equation.linear).toBe('');
+    expect(large.editor.surface!.equations.can(equation.id, 'replace')).toEqual({
+      ok: false,
+      code: 'unsupported',
+      reason: 'this equation is too large to edit as compact linear text',
+    });
+    large.editor.destroy();
+    large.container.remove();
+    // A smaller matrix keeps its compact form.
+    const small = mounted(undefined, matrixOf(12));
+    const smaller = small.editor.surface!.equations.equationAtCaret()!;
+    expect(smaller.linear.startsWith('(■(')).toBe(true);
+    expect(small.editor.surface!.equations.can(smaller.id, 'replace')).toEqual({ ok: true });
+    small.editor.destroy();
+    small.container.remove();
+  });
+
   test('while suggesting, refuses replace and proposes remove as a tracked deletion', async () => {
     const { editor } = mounted('Revision Author');
     const surface = editor.surface!;

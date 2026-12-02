@@ -26,8 +26,8 @@ import { isValidXmlText } from './sinks.ts';
  *   (`m:m`, ECMA-376 Part 1, 22.1.2.60) draws only with rows of the same length.
  * - `matrix-size`: a matrix has more than 64 rows or 64 columns, which the editor cannot draw.
  * - `unwritable`: the expression holds content that the writer cannot write so that it reads
- *   back the same, such as run `format`, `controlProperties`, a `fallback`, or a property
- *   value outside its OMML simple type.
+ *   back the same, such as a run `format` that no run of the equation has,
+ *   `controlProperties`, a `fallback`, or a property value outside its OMML simple type.
  *
  * @public
  */

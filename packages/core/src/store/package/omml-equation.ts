@@ -36,6 +36,7 @@ import {
 } from './omml-expression-check.ts';
 import { renderReversibleLinearMath } from './linear-math-render.ts';
 import { keepSourceStructureProperties } from './omml-compact-properties.ts';
+import { formatKey, formattedRunsOf } from './omml-formatted-runs.ts';
 import {
   equationMatrixProperties,
   equationMatrixPropertyNodes,
@@ -584,6 +585,11 @@ interface EmitContext {
    * compact replacement leaves this off and writes `undOvr`, the location it draws.
    */
   readonly sourceLimitLocation?: true;
+  /**
+   * Run properties of the replaced equation by the `format` they mean (see {@link formatKey}).
+   * A text expression with a `format` takes a copy of the properties of a run that has it.
+   */
+  readonly formattedRuns?: ReadonlyMap<string, readonly OoxmlNode[]>;
 }
 
 function mathAttribute(localName: string, value: string): OoxmlAttribute {
@@ -656,9 +662,18 @@ function structure(
 }
 
 /** One emitted run. Schema order puts `w:rPr` (after any `m:rPr`) before `m:t`. */
-function textRun(value: string, context: EmitContext): OoxmlNode {
+function textRun(value: string, context: EmitContext, format?: object): OoxmlNode {
   const { nextId, runProperties } = context;
-  const properties = runProperties ? [cloneEquationControl(runProperties, nextId)] : [];
+  // A formatted text takes the run properties of a source run with the same format; the
+  // read-back check then confirms that the written run means that format.
+  const source = format ? context.formattedRuns?.get(formatKey(format)) : undefined;
+  const properties = source
+    ? source.map((child) =>
+        child.kind === 'textValue' ? child : cloneEquationControl(child, nextId)
+      )
+    : runProperties
+      ? [cloneEquationControl(runProperties, nextId)]
+      : [];
   return mathElement(
     'r',
     [...properties, mathElement('t', [textValue(value, nextId)], nextId, textAttributes(value))],
@@ -677,7 +692,7 @@ function expressionNodes(
     case 'row':
       return expression.items.flatMap((child) => expressionNodes(child, context));
     case 'text':
-      return [textRun(expression.value, context)];
+      return [textRun(expression.value, context, expression.format)];
     case 'fallback':
       return [textRun(expression.text, context)];
     case 'bar': {
@@ -907,6 +922,7 @@ export function equationExpressionReplacementOmml(
       control: defaults?.controls.kind === 'default' ? defaults.controls.control : null,
       runProperties: defaults?.runs.kind === 'default' ? defaults.runs.properties : null,
       sourceLimitLocation: true,
+      ...(replacing ? { formattedRuns: formattedRunsOf(replacing, resolved) } : {}),
     });
   } catch {
     // A field of a type that the walk does not check (a matrix column group that is not a

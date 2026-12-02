@@ -129,6 +129,20 @@ const cases = [
   ['unknown', '<m:unknown/>', false],
 ] as const;
 
+/** Cases whose run formats the expression write copies from the runs of the same equation. */
+const RUN_FORMAT_WRITES = new Set([
+  'font',
+  'font slots that name different faces',
+  'literal',
+  'normal',
+  'a bare run beside default run properties',
+  'italic on only some runs',
+  'run properties with different sizes',
+  'default run properties with a math style',
+  'run color',
+  'run highlight',
+]);
+
 for (const [name, body, protectedSource] of cases) {
   test(`compact replacement preserves ${name} source before tree writes`, () => {
     const parsed = readOoxmlPart(
@@ -193,10 +207,12 @@ for (const [name, body, protectedSource] of cases) {
     expect(ops.can(equation.id, 'remove').ok).toBe(true);
     // An expression write covers every structure, so source formatting does not refuse it.
     // Without an expression, `can` reports whether the current expression writes back: bars,
-    // delimiters, and matrices do; run formatting, non-default controls, hidden limits, a
-    // growing operator, and unknown content do not.
+    // delimiters, matrices, and run formats that a run of the equation has (the write copies
+    // that run's properties) do; non-default controls, hidden limits, a growing operator, and
+    // unknown content do not.
     const writesBack =
       ['bar', 'delimiter', 'spaced matrix'].includes(name) ||
+      RUN_FORMAT_WRITES.has(name) ||
       (!protectedSource && name !== 'unknown');
     expect(ops.can(equation.id, 'replaceExpression')).toEqual(
       writesBack

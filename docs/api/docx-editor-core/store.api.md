@@ -1720,6 +1720,9 @@ export function equationExpressionReplacementOmml(expression: unknown, nextId: N
 // @public
 export function equationExpressionToLinearMath(expression: EquationExpression): string;
 
+// @internal
+export function equationLinearMathLimit(expression: EquationExpression): 'depth-limit' | 'node-limit' | 'text-limit' | null;
+
 // @public
 export interface EquationMatrixColumnGroup {
     readonly count: number;

@@ -15,8 +15,8 @@ import type { EquationExpression } from '../package/omml-equation-expression.ts'
  *   writes every structure that the expression model has, a matrix (`m:m`, 22.1.2.60) among
  *   them. The operation is refused with `invalid-property-value` when the expression fails a
  *   bound (`DEFAULT_OMML_LIMITS`), holds a string that XML text cannot carry, or does not read
- *   back the same after it is written (for example run `format`, ragged matrix rows, or a
- *   value outside its OMML simple type). The refusal `detail` is the
+ *   back the same after it is written (for example a run `format` that no run of the
+ *   equation has, or a value outside its OMML simple type). The refusal `detail` is the
  *   `EquationExpressionRejection`; `EquationOps.can(id, 'replaceExpression', x)` returns it
  *   without a write. A `linear` that parses but writes more OMML than the limits allow names
  *   the limit (`node-limit`, `depth-limit`) in `detail`; `EquationOps.can(id, 'replace', text)`

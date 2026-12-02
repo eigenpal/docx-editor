@@ -100,7 +100,8 @@
     "equationMatrixRagged": "Assegna a ogni riga della matrice lo stesso numero di celle.",
     "equationTooLarge": "Questa equazione è troppo grande. Usa meno parti annidate o ripetute.",
     "equationTextTooLong": "Questa equazione è troppo lunga. Usa al massimo 512 caratteri.",
-    "equationMatrixTooLarge": "Una matrice può avere al massimo 64 righe e 64 colonne."
+    "equationMatrixTooLarge": "Una matrice può avere al massimo 64 righe e 64 colonne.",
+    "equationTooLargeToEdit": "Questa equazione è troppo grande per essere modificata in matematica lineare."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

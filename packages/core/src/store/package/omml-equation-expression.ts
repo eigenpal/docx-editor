@@ -62,8 +62,10 @@ export interface EquationRunShading {
  * `EquationOps.applyEquation`. `EquationOps.can(id, 'replaceExpression', copy)` checks the
  * copy without a write.
  *
- * Some fields only report source markup and cannot be written: `fallback` nodes, the
- * `format` of a text node, and `controlProperties`. An expression that holds one of them is
+ * Some fields only report source markup and cannot be written: `fallback` nodes and
+ * `controlProperties`. The `format` of a text node can be written when a run of the same
+ * equation already has that format: the write copies that run's properties. To add text in
+ * an equation whose runs have formats, copy the `format` of a neighbor. Other content is
  * refused as `unwritable` (see `EquationExpressionRejection`). A write must also read back as
  * the same tree, so a value outside its OMML simple type is refused the same way.
  *

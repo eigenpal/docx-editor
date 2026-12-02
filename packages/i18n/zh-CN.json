@@ -1120,7 +1120,8 @@
     "equationMatrixRagged": "请让矩阵的每一行包含相同数量的单元格。",
     "equationTooLarge": "此公式太大。请减少嵌套或重复的部分。",
     "equationTextTooLong": "此公式太长。请最多使用 512 个字符。",
-    "equationMatrixTooLarge": "矩阵最多可以有 64 行和 64 列。"
+    "equationMatrixTooLarge": "矩阵最多可以有 64 行和 64 列。",
+    "equationTooLargeToEdit": "此公式太大，无法以线性格式编辑。"
   },
   "equationPopup": {
     "apply": "应用",

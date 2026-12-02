@@ -63,6 +63,7 @@
     "equationTooLarge": "This equation is too large. Use fewer nested or repeated parts.",
     "equationTextTooLong": "This equation is too long. Use at most 512 characters.",
     "equationMatrixTooLarge": "A matrix can have at most 64 rows and 64 columns.",
+    "equationTooLargeToEdit": "This equation is too large to edit in the linear math field.",
     "equationSuggesting": "Editing an equation is unavailable in suggesting mode",
     "equationSuggestingDisplay": "In suggesting mode, remove the whole equation block instead of one equation",
     "pictureSelected": "In suggesting mode, a picture can't be inserted while a drawing is selected. Place the caret in text to insert a picture.",

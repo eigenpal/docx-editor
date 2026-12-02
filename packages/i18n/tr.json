@@ -1120,7 +1120,8 @@
     "equationMatrixRagged": "Matrisin her satırına aynı sayıda hücre verin.",
     "equationTooLarge": "Bu denklem çok büyük. Daha az iç içe veya yinelenen bölüm kullanın.",
     "equationTextTooLong": "Bu denklem çok uzun. En fazla 512 karakter kullanın.",
-    "equationMatrixTooLarge": "Bir matris en fazla 64 satır ve 64 sütun içerebilir."
+    "equationMatrixTooLarge": "Bir matris en fazla 64 satır ve 64 sütun içerebilir.",
+    "equationTooLargeToEdit": "Bu denklem doğrusal matematikte düzenlemek için çok büyük."
   },
   "equationPopup": {
     "apply": "Uygula",

@@ -110,6 +110,8 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'the linear text is too large for one equation': 'disabledReason.equationTooLarge',
   'the linear text is longer than 512 characters': 'disabledReason.equationTextTooLong',
   'a matrix can have at most 64 rows and 64 columns': 'disabledReason.equationMatrixTooLarge',
+  'this equation is too large to edit as compact linear text':
+    'disabledReason.equationTooLargeToEdit',
   'equation replacement is not supported in suggesting mode': 'disabledReason.equationSuggesting',
   'in suggesting mode, remove the whole equation block rather than one equation':
     'disabledReason.equationSuggestingDisplay',

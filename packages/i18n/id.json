@@ -1120,7 +1120,8 @@
     "equationMatrixRagged": "Buat setiap baris matriks memiliki jumlah sel yang sama.",
     "equationTooLarge": "Persamaan ini terlalu besar. Gunakan lebih sedikit bagian bersarang atau berulang.",
     "equationTextTooLong": "Persamaan ini terlalu panjang. Gunakan paling banyak 512 karakter.",
-    "equationMatrixTooLarge": "Matriks dapat memiliki paling banyak 64 baris dan 64 kolom."
+    "equationMatrixTooLarge": "Matriks dapat memiliki paling banyak 64 baris dan 64 kolom.",
+    "equationTooLargeToEdit": "Persamaan ini terlalu besar untuk diedit dalam matematika linear."
   },
   "equationPopup": {
     "apply": "Terapkan",

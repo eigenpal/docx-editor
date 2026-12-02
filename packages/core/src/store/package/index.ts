@@ -689,3 +689,4 @@ export { isElement } from './drawing-projection-walk.ts';
 export { lowerDrawingTextBody } from './drawingml-text-lowering.ts';
 export { schemaAttributeValue } from './ooxml-drawing-rules.ts';
 export { shapeThemeCacheToken } from './theme-color-resolution.ts';
+export { equationLinearMathLimit } from './omml-linear-limit.ts';

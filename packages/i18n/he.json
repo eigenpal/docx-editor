@@ -1121,7 +1121,8 @@
     "equationMatrixRagged": "ודאו שבכל שורה של המטריצה יש אותו מספר תאים.",
     "equationTooLarge": "המשוואה גדולה מדי. השתמשו בפחות חלקים מקוננים או חוזרים.",
     "equationTextTooLong": "המשוואה ארוכה מדי. השתמשו ב-512 תווים לכל היותר.",
-    "equationMatrixTooLarge": "מטריצה יכולה לכלול עד 64 שורות ו-64 עמודות."
+    "equationMatrixTooLarge": "מטריצה יכולה לכלול עד 64 שורות ו-64 עמודות.",
+    "equationTooLargeToEdit": "המשוואה גדולה מדי לעריכה בכתיב ליניארי."
   },
   "equationPopup": {
     "apply": "החלה",

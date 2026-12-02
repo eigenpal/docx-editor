@@ -100,7 +100,8 @@
     "equationMatrixRagged": "Haz que todas las filas de la matriz tengan el mismo número de celdas.",
     "equationTooLarge": "Esta ecuación es demasiado grande. Usa menos partes anidadas o repetidas.",
     "equationTextTooLong": "Esta ecuación es demasiado larga. Usa 512 caracteres como máximo.",
-    "equationMatrixTooLarge": "Una matriz puede tener como máximo 64 filas y 64 columnas."
+    "equationMatrixTooLarge": "Una matriz puede tener como máximo 64 filas y 64 columnas.",
+    "equationTooLargeToEdit": "Esta ecuación es demasiado grande para editarla en formato lineal."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

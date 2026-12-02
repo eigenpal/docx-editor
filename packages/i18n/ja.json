@@ -100,7 +100,8 @@
     "equationMatrixRagged": "行列のすべての行のセル数をそろえてください。",
     "equationTooLarge": "この数式は大きすぎます。入れ子や繰り返しの部分を減らしてください。",
     "equationTextTooLong": "この数式は長すぎます。512 文字以内にしてください。",
-    "equationMatrixTooLarge": "行列は最大 64 行 64 列までです。"
+    "equationMatrixTooLarge": "行列は最大 64 行 64 列までです。",
+    "equationTooLargeToEdit": "この数式は大きすぎるため、線形形式で編集できません。"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",

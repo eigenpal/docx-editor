@@ -691,3 +691,65 @@ test('a concurrent edit in rows that move and change is lost, never moved into a
     harness.cleanup();
   }
 }, 20000);
+
+/** `expression` with the text of one matrix cell changed, keeping that cell's `format`. */
+function withFormattedCell(
+  expression: EquationExpression,
+  row: number,
+  column: number,
+  value: string
+): EquationExpression {
+  if (expression.kind !== 'matrix') throw new Error('expected a matrix');
+  const rows = expression.rows.map((cells, index) =>
+    index === row
+      ? cells.map((entry, at) =>
+          at === column && entry.kind === 'text' ? { ...entry, value } : entry
+        )
+      : cells
+  ) as EquationExpression[][];
+  return { ...expression, rows };
+}
+
+test('peers that edit differently formatted cells through expressions keep each run format', async () => {
+  // Bold and plain runs share no default, so every text carries a `format` that the
+  // write copies from a run of the same format (`m:r`, ECMA-376 Part 1, 22.1.2.87).
+  const bold = (text: string) => `<m:e><m:r><w:rPr><w:b/></w:rPr><m:t>${text}</m:t></m:r></m:e>`;
+  const math =
+    `<m:m><m:mr>${bold('a')}${cell('b')}</m:mr>` + `<m:mr>${cell('c')}${bold('d')}</m:mr></m:m>`;
+  const { harness, peers, left, right, id, settle } = await pairOn(
+    'equation-matrix-formatted',
+    smallSource(math)
+  );
+  try {
+    const read = left.surface.equations.equationById(id)!.expression;
+    expect(JSON.stringify(read)).toContain('"bold":true');
+    peers.pause();
+    expect(left.surface.equations.applyEquation(id, withFormattedCell(read, 0, 0, 'x'))).toBe(true);
+    expect(right.surface.equations.applyEquation(id, withFormattedCell(read, 0, 1, 'y'))).toBe(
+      true
+    );
+    peers.resume();
+    settle();
+    const saved = xml(left);
+    expect(saved).toContain('<m:r><w:rPr><w:b/></w:rPr><m:t>x</m:t></m:r>');
+    expect(saved).toContain('<m:r><m:t>y</m:t></m:r>');
+    expect(cellsOf(left)).toEqual([
+      ['x', 'y'],
+      ['c', 'd'],
+    ]);
+    expect(geometry(left)).toEqual(geometry(right));
+    // Each peer undoes its own edit; the source cells come back with their formats.
+    left.surface.undo();
+    right.surface.undo();
+    settle();
+    expect(cellsOf(right)).toEqual([
+      ['a', 'b'],
+      ['c', 'd'],
+    ]);
+    expect(xml(right)).toContain('<m:r><w:rPr><w:b/></w:rPr><m:t>a</m:t></m:r>');
+  } finally {
+    destroy(left);
+    destroy(right);
+    harness.cleanup();
+  }
+}, 20000);

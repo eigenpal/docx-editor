@@ -7,6 +7,7 @@ import {
   OFFICE_MATH_NAMESPACE_URI,
   equationExpressionReplacementOmml,
   equationExpressionToLinearMath,
+  equationLinearMathLimit,
   equationsOfAtom,
   findNode,
   parentNodeOf as parentOf,
@@ -24,6 +25,7 @@ import {
 } from '@docx-editor.dev/core/store';
 import { isElementNode } from './host-realm.ts';
 import {
+  COMPACT_FORM_TOO_LARGE_REFUSAL,
   COMPACT_SIZE_REFUSAL,
   COMPACT_SYNTAX_REFUSAL,
   COMPACT_TEXT_REFUSAL,
@@ -516,10 +518,14 @@ export function createEquationOps(deps: EquationOpsDeps): EquationOps {
       equation.linear === '' &&
       equation.fallbackText !== ''
     ) {
+      // A form that only the size limits stop, such as a 16 by 16 matrix, says so first.
+      const tooLarge = equationLinearMathLimit(equation.expression) !== null;
       return {
         ok: false,
         code: 'unsupported',
-        reason: compactStructureRefusal(equation.expression) ?? NO_LINEAR_FORM_EQUATION_REFUSAL,
+        reason: tooLarge
+          ? COMPACT_FORM_TOO_LARGE_REFUSAL
+          : (compactStructureRefusal(equation.expression) ?? NO_LINEAR_FORM_EQUATION_REFUSAL),
       };
     }
     const [op] =

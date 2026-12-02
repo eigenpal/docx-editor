@@ -1120,7 +1120,8 @@
     "equationMatrixRagged": "Każdy wiersz macierzy musi mieć tyle samo komórek.",
     "equationTooLarge": "To równanie jest za duże. Użyj mniej zagnieżdżonych lub powtórzonych części.",
     "equationTextTooLong": "To równanie jest za długie. Użyj najwyżej 512 znaków.",
-    "equationMatrixTooLarge": "Macierz może mieć najwyżej 64 wiersze i 64 kolumny."
+    "equationMatrixTooLarge": "Macierz może mieć najwyżej 64 wiersze i 64 kolumny.",
+    "equationTooLargeToEdit": "To równanie jest za duże, aby edytować je w formacie liniowym."
   },
   "equationPopup": {
     "apply": "Zastosuj",

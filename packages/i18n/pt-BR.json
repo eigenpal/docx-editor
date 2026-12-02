@@ -1120,7 +1120,8 @@
     "equationMatrixRagged": "Dê a cada linha da matriz o mesmo número de células.",
     "equationTooLarge": "Esta equação é grande demais. Use menos partes aninhadas ou repetidas.",
     "equationTextTooLong": "Esta equação é longa demais. Use no máximo 512 caracteres.",
-    "equationMatrixTooLarge": "Uma matriz pode ter no máximo 64 linhas e 64 colunas."
+    "equationMatrixTooLarge": "Uma matriz pode ter no máximo 64 linhas e 64 colunas.",
+    "equationTooLargeToEdit": "Esta equação é grande demais para ser editada em matemática linear."
   },
   "equationPopup": {
     "apply": "Aplicar",

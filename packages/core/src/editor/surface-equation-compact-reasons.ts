@@ -7,6 +7,7 @@
 
 import {
   equationExpressionToLinearMath,
+  equationLinearMathLimit,
   type EquationExpression,
 } from '@docx-editor.dev/core/store';
 
@@ -32,6 +33,9 @@ export const COMPACT_SYNTAX_REFUSAL = 'the linear text is not a valid equation';
 export const COMPACT_SIZE_REFUSAL = 'the linear text is too large for one equation';
 /** Typed compact text longer than the 512 characters of one equation. */
 export const COMPACT_TEXT_REFUSAL = 'the linear text is longer than 512 characters';
+/** An equation whose compact linear form passes the limits of compact input. */
+export const COMPACT_FORM_TOO_LARGE_REFUSAL =
+  'this equation is too large to edit as compact linear text';
 /** A typed matrix with more than 64 rows or 64 columns, which the projection cannot draw. */
 export const MATRIX_SIZE_REFUSAL = 'a matrix can have at most 64 rows and 64 columns';
 
@@ -97,7 +101,11 @@ export function compactStructureRefusal(expression: EquationExpression): string 
           if (equationExpressionToLinearMath(cell) === '') return null;
         }
       }
-      return equationExpressionToLinearMath(expression) === '' ? MATRIX_CELL_REFUSAL : null;
+      if (equationExpressionToLinearMath(expression) !== '') return null;
+      // Every cell has a form, so the matrix fails either the size limits or its cell text.
+      return equationLinearMathLimit(expression) !== null
+        ? COMPACT_FORM_TOO_LARGE_REFUSAL
+        : MATRIX_CELL_REFUSAL;
     }
     case 'row':
       return expression.items.map(compactStructureRefusal).find(Boolean) ?? null;

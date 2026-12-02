@@ -482,3 +482,73 @@ test('a compact write past the node limit names the limit in detail', () => {
   });
   expect(result).toEqual({ ok: false, reason: 'invalid-property-value', detail: 'node-limit' });
 });
+
+describe('formatted runs', () => {
+  // One bold run and one plain run, so the runs share no default and each text has a format.
+  const source = parse(
+    documentOf(
+      '<m:oMath><m:m><m:mr>' +
+        '<m:e><m:r><w:rPr><w:b/></w:rPr><m:t>a</m:t></m:r></m:e>' +
+        '<m:e><m:r><m:t>b</m:t></m:r></m:e>' +
+        '</m:mr></m:m></m:oMath>'
+    )
+  );
+  const read = expressionOf(source) as Extract<EquationExpression, { kind: 'matrix' }>;
+  const [bold, plain] = read.rows[0]! as Extract<EquationExpression, { kind: 'text' }>[];
+
+  test('keep the run properties of a format that the equation already has', () => {
+    expect(bold!.format?.bold).toBe(true);
+    const changed = {
+      ...read,
+      rows: [
+        [
+          { ...bold!, value: 'x' },
+          { ...plain!, value: 'y' },
+        ],
+      ],
+    };
+    const result = applyTreeOp(source, {
+      op: 'setMathEquation',
+      equationId: equationOf(source).id,
+      expression: changed,
+    });
+    if (!result.ok) throw new Error(result.reason);
+    const saved = serializeOoxmlPart(result.part);
+    expect(saved).toContain('<m:r><w:rPr><w:b/></w:rPr><m:t>x</m:t></m:r>');
+    expect(saved).toContain('<m:r><m:t>y</m:t></m:r>');
+    expect(expressionOf(result.part)).toEqual(changed);
+  });
+
+  test('refuse a format that no run of the equation has', () => {
+    const italic = { ...bold!, format: { ...bold!.format, bold: false, italic: true } };
+    let next = 0;
+    expect(
+      equationExpressionReplacementOmml(
+        { ...read, rows: [[italic, plain!]] },
+        () => `f${++next}`,
+        equationOf(source)
+      )
+    ).toEqual({ ok: false, reason: 'unwritable' });
+  });
+});
+
+test('a format whose runs differ in other markup is not copied to another run', () => {
+  // Both plain runs mean the same format but name different languages (`w:lang`), so a
+  // write cannot tell which run's markup a text keeps, and it is refused.
+  const part = parse(
+    documentOf(
+      '<m:oMath><m:r><w:rPr><w:b/></w:rPr><m:t>a</m:t></m:r>' +
+        '<m:r><w:rPr><w:lang w:val="en-US"/></w:rPr><m:t>b</m:t></m:r>' +
+        '<m:r><w:rPr><w:lang w:val="pl-PL"/></w:rPr><m:t>c</m:t></m:r></m:oMath>'
+    )
+  );
+  const read = expressionOf(part) as Extract<EquationExpression, { kind: 'row' }>;
+  const items = read.items as Extract<EquationExpression, { kind: 'text' }>[];
+  expect(items[1]!.format).toEqual(items[2]!.format);
+  let next = 0;
+  const changed = { ...read, items: [items[0]!, items[1]!, { ...items[2]!, value: 'z' }] };
+  expect(equationExpressionReplacementOmml(changed, () => `g${++next}`, equationOf(part))).toEqual({
+    ok: false,
+    reason: 'unwritable',
+  });
+});
