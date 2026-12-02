@@ -302,6 +302,54 @@ describe('the review sidebar', () => {
     expect(replies[0]!.textContent).toContain('Grace Hopper');
   });
 
+  test('a drag over card text selects it without activating; a plain click activates', async () => {
+    // #2293: card text is selectable and copyable. A press that makes a new selection is a
+    // copy gesture; a click that leaves the selection as it was is an activation.
+    let instance: DocxEditorInstance | null = null;
+    const view = render(
+      <DocxEditorRoot
+        document={COMMENTED_SOURCE}
+        modules={[reviewModule()]}
+        onReady={(editor) => {
+          instance = editor as DocxEditorInstance;
+        }}
+      >
+        <DocxEditorViewport>
+          <DocxEditorContent />
+          <DocxEditorReview />
+        </DocxEditorViewport>
+      </DocxEditorRoot>
+    );
+    const editor = instance!;
+    await act(async () => {
+      editor.setActiveReviewItem(null);
+    });
+    const card = view.getAllByTestId('review-card')[0]!;
+    const text = card.querySelector('.docx-review__text')!;
+    expect(card.hasAttribute('data-active')).toBe(false);
+
+    const selection = document.getSelection()!;
+    selection.removeAllRanges();
+    const press = (): boolean => !fireEvent.mouseDown(text);
+    expect(press()).toBe(false);
+    const range = document.createRange();
+    range.setStart(text.firstChild!, 0);
+    range.setEnd(text.firstChild!, 5);
+    selection.addRange(range);
+    await act(async () => {
+      fireEvent.click(text);
+    });
+    expect(String(selection)).toBe('Check');
+    expect(view.getAllByTestId('review-card')[0]!.hasAttribute('data-active')).toBe(false);
+
+    expect(press()).toBe(false);
+    await act(async () => {
+      fireEvent.click(text);
+    });
+    expect(view.getAllByTestId('review-card')[0]!.hasAttribute('data-active')).toBe(true);
+    selection.removeAllRanges();
+  });
+
   test('a reply can be deleted on its own, and its control is scoped to the reply', async () => {
     let instance: DocxEditorInstance | null = null;
     const view = render(

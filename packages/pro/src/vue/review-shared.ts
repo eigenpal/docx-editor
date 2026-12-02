@@ -6,6 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 
 import { Fragment, isVNode, type VNode } from 'vue';
 import type { EditorSnapshot, ReviewItemQuery } from '@docx-editor.dev/core/contracts/editor';
+import { pressSelectsText } from '../review/card-controls.ts';
 
 export const selectDocumentAbsent = (snapshot: EditorSnapshot) =>
   snapshot.isLoading || snapshot.parseError !== null || snapshot.pageSetup == null;
@@ -43,6 +44,8 @@ export { idsOf, isThreadedReply } from '../review/review-roots.ts';
 export function guardMousedown(event: MouseEvent): void {
   const tag = (event.target as HTMLElement | null)?.tagName;
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  // Card and balloon text stays selectable and copyable: only controls keep the guard.
+  if (pressSelectsText(event.target)) return;
   event.preventDefault();
 }
 
