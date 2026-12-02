@@ -296,6 +296,8 @@ export function formatAutomationListLevel(
         attributes: [
           ...previous.attributes.filter(
             (attribute) =>
+              // A new format drops the old custom `w:format` with the old `w:val`.
+              !(name === 'numFmt' && attribute.localName === 'format') &&
               !node.attributes.some(
                 (authored) =>
                   authored.namespaceUri === attribute.namespaceUri &&

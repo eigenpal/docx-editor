@@ -29,6 +29,14 @@ import { guardToolbarMousedown } from './toolbar/ToolbarButton';
 import { useNotePropertiesState, useNoteScopeState } from './useNoteScopeState';
 import { useScopedChromeAnchor } from './useScopedChromeAnchor';
 
+/**
+ * The number format the dialog writes. It cannot choose `custom`, whose `w:format` it does not
+ * show, so an unchanged custom format is left out of the command. Each section keeps its own.
+ */
+function keptNumFmt(numFmt: string): { readonly numFmt?: string } {
+  return numFmt === 'custom' ? {} : { numFmt };
+}
+
 const NOTE_SCOPE_RE = /^(footnote|endnote):(-?\d{1,10})$/;
 
 function parseNoteScopeId(
@@ -370,12 +378,12 @@ export const DocxEditorNotePropertiesDialog = defineComponent({
                     scope: scope.value,
                     sectionIndex: scope.value === 'section' ? state?.sectionIndex : undefined,
                     footnote: {
-                      numFmt: footnoteFmt.value,
+                      ...keptNumFmt(footnoteFmt.value),
                       numRestart: footnoteRestart.value,
                       position: footnotePosition.value,
                     },
                     endnote: {
-                      numFmt: endnoteFmt.value,
+                      ...keptNumFmt(endnoteFmt.value),
                       numRestart: endnoteRestart.value,
                       position: endnotePosition.value,
                     },

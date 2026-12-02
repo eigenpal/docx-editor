@@ -110,6 +110,27 @@ const CUSTOM_FORMAT_LEVELS = [
   ['before', '<w:numFmt w:val="decimal"/>'],
 ] as const;
 
+test('a numbering edit drops the custom format of a direct custom level', () => {
+  const list = createAutomationList(initial())!;
+  const files = unzipSync(writeOoxmlPackage(list.pkg));
+  files['word/numbering.xml'] = strToU8(
+    strFromU8(files['word/numbering.xml']!).replace(
+      /(<w:lvl w:ilvl="0">[\s\S]*?)<w:numFmt w:val="bullet"\/>/,
+      '$1<w:numFmt w:val="custom" w:format="001, 002, 003, ..."/>'
+    )
+  );
+  const imported = readOoxmlPackage(zipSync(files));
+  if (!imported.ok) throw new Error('import fixture');
+  const edited = formatAutomationListLevel(imported.package, list.numId, 0, {
+    numbering: 'UpperRoman',
+  })!;
+  const replacement = xml(reopened(edited)).match(
+    /<w:lvlOverride w:ilvl="0">[\s\S]*?<\/w:lvlOverride>/
+  )![0];
+  expect(replacement).toContain('<w:numFmt w:val="upperRoman"/>');
+  expect(replacement).not.toContain('w:format');
+});
+
 test.each(CUSTOM_FORMAT_LEVELS)(
   'a numbering edit replaces the custom format that a level reads from mc:AlternateContent (direct format %s it)',
   (_, direct) => {
