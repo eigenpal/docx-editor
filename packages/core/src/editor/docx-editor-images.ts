@@ -12,7 +12,6 @@ import { commandProtectionRefusal } from './command-protection.ts';
 import * as member from './group-member-selection.ts';
 import { inlineToFloatingPosition } from './inline-wrap-placement.ts';
 import { reanchorMovedDrawing } from './drawing-reanchor.ts';
-import { preserveWrapExtentOps, type WrapExtentOverrides } from './image-wrap-extent.ts';
 import { reportCommandResult } from './command-reporting.ts';
 import {
   chartDrawingRefusal,
@@ -336,27 +335,28 @@ function drawingOpsResult(
   return null;
 }
 
-/** Keeps an inline picture where it is when a wrap change makes it float. */
+/**
+ * Keeps an inline picture where it is when a wrap change makes it float. A floating picture
+ * keeps its extent (`wp:extent`) and turns about its centre, as an inline one does, so the
+ * float keeps the extent that `ops` leave it and the centre of the inline picture.
+ */
 function keepPlaceWhenFloated(
   surface: PaginatedSurface,
   drawingNodeId: string,
-  wrap: ImageWrapTarget
+  wrap: ImageWrapTarget,
+  ops: readonly DrawingTreeDocOp[]
 ): DrawingTreeDocOp[] {
   if (wrap === 'inline') return [];
-  const position = inlineToFloatingPosition(surface.layout(), drawingNodeId);
-  return position ? [{ op: 'positionDrawing', drawingNodeId, position }] : [];
-}
-
-function preserveWrapExtent(
-  surface: PaginatedSurface,
-  wrap: ImageWrapTarget,
-  ops: DrawingTreeDocOp[],
-  overrides?: WrapExtentOverrides
-): void {
+  const resize = ops.find((op) => op.op === 'resizeDrawing' && op.drawingNodeId === drawingNodeId);
   const record = resolveSelectedDrawingRecord(surface);
-  const projection = record && projectDrawingForRecord(surface, record);
-  if (!projection) return;
-  preserveWrapExtentOps(projection, wrap, ops, overrides, record!.drawingNodeId);
+  const extentEmu =
+    resize?.op === 'resizeDrawing'
+      ? resize.extentEmu
+      : record?.drawingNodeId === drawingNodeId
+        ? projectDrawingForRecord(surface, record)?.extentEmu
+        : undefined;
+  const position = inlineToFloatingPosition(surface.layout(), drawingNodeId, extentEmu);
+  return position ? [{ op: 'positionDrawing', drawingNodeId, position }] : [];
 }
 
 function applyDrawingOps(
@@ -610,17 +610,6 @@ export function gateImageCommand(
   if (!image) {
     return { ok: false, code: 'notFound', reason: 'no drawing is selected' };
   }
-  const wrapTarget =
-    command.type === 'setImageWrapType'
-      ? command.target
-      : command.type === 'setImageProperties'
-        ? command.wrap
-        : undefined;
-  if (wrapTarget !== undefined && image.locks.resize) {
-    const resizing: DrawingTreeDocOp[] = [];
-    preserveWrapExtent(surface, wrapTarget, resizing);
-    if (resizing.length) return { ok: false, code: 'locked', reason: 'the drawing size is locked' };
-  }
   // Suggesting proposes a deletion and applies property edits (size, position, wrap, crop,
   // alt text) directly: OOXML records no tracked form for a drawing's properties, so they
   // are never proposals. Replacing the picture is refused by `asyncImageExecutionGate`.
@@ -820,12 +809,9 @@ export function execImageCommand(
     case 'setImageWrapType': {
       const resolved = selectedOrRequestedId(surface, command);
       if ('ok' in resolved) return resolved;
-      const ops: DrawingTreeDocOp[] = [];
-      preserveWrapExtent(surface, command.target, ops);
       return applyDrawingOps(surface, [
-        ...ops,
         { op: 'setDrawingWrap', drawingNodeId: resolved.id, wrap: command.target },
-        ...keepPlaceWhenFloated(surface, resolved.id, command.target),
+        ...keepPlaceWhenFloated(surface, resolved.id, command.target, []),
       ]);
     }
     case 'transformImage': {
@@ -890,9 +876,8 @@ export function execImageCommand(
         });
       }
       if (command.wrap !== undefined) {
-        preserveWrapExtent(surface, command.wrap, ops, command);
         ops.push({ op: 'setDrawingWrap', drawingNodeId: resolved.id, wrap: command.wrap });
-        ops.push(...keepPlaceWhenFloated(surface, resolved.id, command.wrap));
+        ops.push(...keepPlaceWhenFloated(surface, resolved.id, command.wrap, ops));
       }
       if (propertiesCommandHasPositionFields(command)) {
         const position = positionInputFromPropertiesCommand(command, image);

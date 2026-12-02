@@ -226,9 +226,11 @@ export function turnedPicturePaintBox(
 ): LayoutBox | null {
   const turn = projection.layoutTurn;
   if (!turn || !paintsInTurnedBox(projection)) return null;
+  // A quarter turn swaps the sides exactly: the cosine of 90° is not exactly 0 in floating point.
+  const quarter = ((turn.rotationDegrees % 180) + 180) % 180;
   const radians = (turn.rotationDegrees * Math.PI) / 180;
-  const cos = Math.abs(Math.cos(radians));
-  const sin = Math.abs(Math.sin(radians));
+  const cos = quarter === 90 ? 0 : quarter === 0 ? 1 : Math.abs(Math.cos(radians));
+  const sin = quarter === 90 ? 1 : quarter === 0 ? 0 : Math.abs(Math.sin(radians));
   const width = extentBox.width * cos + extentBox.height * sin;
   const height = extentBox.width * sin + extentBox.height * cos;
   return {
