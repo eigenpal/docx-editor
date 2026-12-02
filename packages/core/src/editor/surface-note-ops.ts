@@ -34,6 +34,7 @@ import { noteStylesFor } from '../store/package/note-style-edit.ts';
 import { applyNoteLifecycleOp, type NoteLifecycleOp } from '../store/package/note-lifecycle.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import { mapOffsetAcrossText } from '../collaboration/offset-mapping.ts';
+import { paragraphModelTextOf } from '../store/store/paragraph-model-text.ts';
 
 /** How many body paragraphs on each side of the reference are kept as fallback caret places. */
 const NEIGHBOURS = 8;
@@ -309,7 +310,7 @@ export function createNoteOps(deps: {
       );
       const first = paragraphs.find((paragraph) => ids.has(paragraph.id));
       if (first) {
-        const offset = firstEditableNoteOffset(first);
+        const offset = noteTextStartOffset(first, paragraphs.length === 1);
         deps.setSelection({
           anchor: { paragraphId: first.id, offset },
           head: { paragraphId: first.id, offset },
@@ -541,6 +542,19 @@ function paragraphsOfNote(note: OoxmlNode): OoxmlParagraphNode[] {
 export function firstEditableNoteOffset(paragraph: OoxmlParagraphNode): number {
   const first = segmentsOf(paragraph)[0];
   return first && isNoteRefNode(first.node) ? first.end : 0;
+}
+
+/**
+ * Where the caret goes when a note opens with no position: after the reference mark, and also
+ * after the space that follows it when that space is the only note text. A new note is the mark
+ * (`w:footnoteRef`, ECMA-376 Part 1, 17.11.13; `w:endnoteRef`, 17.11.6) and one space, so the
+ * next typed character goes after the space, also when the note is opened again before typing.
+ */
+function noteTextStartOffset(paragraph: OoxmlParagraphNode, onlyParagraph: boolean): number {
+  const offset = firstEditableNoteOffset(paragraph);
+  if (offset === 0 || !onlyParagraph) return offset;
+  const text = paragraphModelTextOf(paragraph);
+  return text.length === offset + 1 && text[offset] === ' ' ? offset + 1 : offset;
 }
 
 function normalNoteIds(

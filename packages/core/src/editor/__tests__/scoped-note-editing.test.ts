@@ -160,20 +160,59 @@ describe('scoped note editing', () => {
     editor.detach();
   });
 
-  test('insertNote opens the new note after its generated mark', () => {
+  // A new note is the reference mark (`w:footnoteRef`, ECMA-376 Part 1, 17.11.13;
+  // `w:endnoteRef`, 17.11.6) and one space, and the caret goes after the space.
+  for (const noteKind of ['footnote', 'endnote'] as const) {
+    test(`insertNote opens the new ${noteKind} after its mark and a space`, () => {
+      const { surface } = mount(noteDoc());
+      expect(surface.insertNote(noteKind)).toBe(true);
+      const scope = surface.activeScope();
+      expect(scope.kind).toBe('note');
+      if (scope.kind !== 'note') throw new Error('new note did not open');
+      expect(scope.id).toMatch(new RegExp(`^${noteKind}:\\d+$`));
+      expect(surface.state().selection.anchor.offset).toBe(2);
+      surface.type('New note');
+      // U+FFFC stands for the mark in story text. The new note is the last one.
+      const text = surface.session.storyText({ kind: 'notesPart', noteKind });
+      expect(text.split('\n').at(-1)).toBe('\uFFFC New note');
+      surface.destroy();
+    });
+  }
+
+  test('a new note opened again before typing keeps the caret after its space', () => {
     const { surface } = mount(noteDoc());
-    expect(surface.insertNote('endnote')).toBe(true);
+    expect(surface.insertNote('footnote')).toBe(true);
     const scope = surface.activeScope();
-    expect(scope.kind).toBe('note');
     if (scope.kind !== 'note') throw new Error('new note did not open');
-    expect(scope.id).toMatch(/^endnote:\d+$/);
-    expect(surface.state().selection.anchor.offset).toBe(1);
-    surface.type('New endnote');
-    expect(surface.session.storyText({ kind: 'notesPart', noteKind: 'endnote' })).toContain(
-      'New endnote'
-    );
+    surface.exitNote();
+    expect(surface.enterNote(scope.id)).toBe(true);
+    expect(surface.state().selection.anchor.offset).toBe(2);
+    surface.type('Later');
+    const text = surface.session.storyText({ kind: 'notesPart', noteKind: 'footnote' });
+    expect(text.split('\n').at(-1)).toBe('\uFFFC Later');
     surface.destroy();
   });
+
+  test('a note whose first paragraph holds only a space opens before the space', () => {
+    const { surface } = mount(noteDoc(' </w:t></w:r></w:p><w:p><w:r><w:t>Second'));
+    expect(surface.enterNote('footnote:1')).toBe(true);
+    expect(surface.state().selection.anchor.offset).toBe(1);
+    surface.destroy();
+  });
+
+  // The caret moves past the space only when the space is all of the note text.
+  for (const [noteText, offset] of [
+    ['Note text', 1],
+    [' Note text', 1],
+    [' ', 2],
+  ] as const) {
+    test(`a note that holds ${JSON.stringify(noteText)} opens with the caret at ${offset}`, () => {
+      const { surface } = mount(noteDoc(noteText));
+      expect(surface.enterNote('footnote:1')).toBe(true);
+      expect(surface.state().selection.anchor.offset).toBe(offset);
+      surface.destroy();
+    });
+  }
 
   test('undo reverts a note-scoped type in one step', () => {
     const { surface } = mount(noteDoc());

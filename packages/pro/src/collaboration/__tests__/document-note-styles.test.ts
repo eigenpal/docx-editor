@@ -260,3 +260,80 @@ describe('a new note adds the note styles for every participant', () => {
     }
   });
 });
+
+// A new note is its reference mark (`w:footnoteRef`, ECMA-376 Part 1, 17.11.13) and one space,
+// and the caret goes after the space. U+FFFC stands for the mark in story text.
+/** How many note reference marks the footnotes part holds: one for each normal note. */
+function noteMarks(pkg: OoxmlPackage): number {
+  let count = 0;
+  for (const part of pkg.parts.values()) {
+    if (part.root.localName !== 'footnotes') continue;
+    walk(part.root, (node: OoxmlNode) => {
+      if (node.kind !== 'textValue' && node.localName === 'footnoteRef') count += 1;
+    });
+  }
+  return count;
+}
+
+describe('a new note starts with a space for every participant', () => {
+  const lastNoteText = (editor: DocxEditorInstance) =>
+    editor
+      .surface!.session.storyText({ kind: 'notesPart', noteKind: 'footnote' })
+      ?.split('\n')
+      .at(-1);
+
+  test('typed note text and a concurrent body edit converge, undo, and save', async () => {
+    const ctx = await pair(STYLED_SOURCE);
+    const paragraphId = ctx.left.surface!.session.paragraphIds()[0]!;
+    ctx.left.surface!.setSelection({
+      anchor: { paragraphId, offset: 5 },
+      head: { paragraphId, offset: 5 },
+    });
+    expect(ctx.left.exec({ type: 'insertNote', noteKind: 'footnote' } as never).ok).toBe(true);
+    await ctx.settle();
+    expect(lastNoteText(ctx.right)).toBe('\uFFFC ');
+    expect(noteMarks(packageOf(ctx.right))).toBe(1);
+
+    ctx.offline();
+    ctx.left.surface!.type('hello');
+    const rightBody = ctx.right.surface!.session.paragraphIds()[0]!;
+    ctx.right.surface!.setSelection({
+      anchor: { paragraphId: rightBody, offset: 0 },
+      head: { paragraphId: rightBody, offset: 0 },
+    });
+    ctx.right.surface!.type('X');
+    await ctx.reconnect();
+    for (const editor of [ctx.left, ctx.right]) {
+      expect(lastNoteText(editor)).toBe('\uFFFC hello');
+      expect(editor.surface!.session.storyText({ kind: 'body' })).toStartWith('XAlpha');
+    }
+
+    const { createDocxEditor } = await import('@docx-editor.dev/core/editor');
+    const container = document.createElement('div');
+    document.body.append(container);
+    const reopened = createDocxEditor({
+      container,
+      document: new Uint8Array(await ctx.right.save()),
+    });
+    cleanups.push(() => {
+      reopened.destroy();
+      container.remove();
+    });
+    for (let attempt = 0; attempt < 50 && !reopened.surface; attempt += 1)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(reopened.surface).toBeDefined();
+    expect(lastNoteText(reopened)).toBe('\uFFFC hello');
+
+    // Undo takes back the typed text, then the note with its space.
+    while (ctx.left.exec({ type: 'undo' }).ok) await ctx.settle();
+    for (const editor of [ctx.left, ctx.right]) {
+      expect(bodyRunStyles(packageOf(editor))).toEqual([]);
+      expect(noteMarks(packageOf(editor))).toBe(0);
+      expect(editor.surface!.session.storyText({ kind: 'body' })).toStartWith('XAlpha');
+    }
+    while (ctx.left.exec({ type: 'redo' }).ok) await ctx.settle();
+    for (const editor of [ctx.left, ctx.right]) {
+      expect(lastNoteText(editor)).toBe('\uFFFC hello');
+    }
+  });
+});

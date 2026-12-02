@@ -27,7 +27,7 @@ export function noteDoc(noteText = 'Note text', noteCount = 1): Uint8Array {
     ids
       .map(
         (id) =>
-          `<w:footnote w:id="${id}"><w:p><w:r><w:footnoteRef/><w:t>${noteText}</w:t></w:r></w:p></w:footnote>`
+          `<w:footnote w:id="${id}"><w:p><w:r><w:footnoteRef/><w:t xml:space="preserve">${noteText}</w:t></w:r></w:p></w:footnote>`
       )
       .join('');
   return zipSync({
