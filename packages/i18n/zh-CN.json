@@ -1118,7 +1118,9 @@
     "equationMatrixFence": "无法以线性格式编辑这些分隔符字符。在矩阵两侧，请使用 ()、[]、|| 或 ‖‖。",
     "equationMatrixNotationText": "无法以线性格式编辑此公式，因为其文本包含会开始矩阵的 ■( 或 \\matrix(。",
     "equationMatrixRagged": "请让矩阵的每一行包含相同数量的单元格。",
-    "equationTooLarge": "此公式太大。请减少文本或嵌套部分，或使矩阵不超过 64 行和 64 列。"
+    "equationTooLarge": "此公式太大。请减少嵌套或重复的部分。",
+    "equationTextTooLong": "此公式太长。请最多使用 512 个字符。",
+    "equationMatrixTooLarge": "矩阵最多可以有 64 行和 64 列。"
   },
   "equationPopup": {
     "apply": "应用",

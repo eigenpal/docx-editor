@@ -98,7 +98,9 @@
     "equationMatrixFence": "No puedes editar estos caracteres delimitadores en formato lineal. Alrededor de una matriz, usa (), [], || o ‖‖.",
     "equationMatrixNotationText": "No puedes editar esta ecuación en formato lineal, porque su texto contiene ■( o \\matrix(, que inicia una matriz.",
     "equationMatrixRagged": "Haz que todas las filas de la matriz tengan el mismo número de celdas.",
-    "equationTooLarge": "Esta ecuación es demasiado grande. Usa menos texto, menos partes anidadas o una matriz de 64 filas y 64 columnas como máximo."
+    "equationTooLarge": "Esta ecuación es demasiado grande. Usa menos partes anidadas o repetidas.",
+    "equationTextTooLong": "Esta ecuación es demasiado larga. Usa 512 caracteres como máximo.",
+    "equationMatrixTooLarge": "Una matriz puede tener como máximo 64 filas y 64 columnas."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

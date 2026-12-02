@@ -2710,7 +2710,7 @@ export type EquationExpression = {
 export function equationExpressionRefusal(rejection: EquationExpressionRejection): string;
 
 // @public
-export type EquationExpressionRejection = 'invalid-expression' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix' | 'unwritable';
+export type EquationExpressionRejection = 'invalid-expression' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix' | 'matrix-size' | 'unwritable';
 
 // @public
 export interface EquationMatrixColumnGroup {
@@ -2727,7 +2727,10 @@ export interface EquationMatrixSpacing {
 // @public
 export interface EquationOps {
     applyEquation(equationId: string, equation: string | EquationExpression): boolean;
-    can(equationId: string, action: EquationAction, input?: string | EquationExpression): EquationCanResult;
+    can(equationId: string, action: 'replace', text?: string): EquationCanResult;
+    can(equationId: string, action: 'replaceExpression', expression?: EquationExpression): EquationCanResult;
+    can(equationId: string, action: 'remove'): EquationCanResult;
+    can(equationId: string, action: EquationAction): EquationCanResult;
     // (undocumented)
     equationAtCaret(): SurfaceEquation | null;
     // (undocumented)

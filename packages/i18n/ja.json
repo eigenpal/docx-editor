@@ -98,7 +98,9 @@
     "equationMatrixFence": "これらの区切り文字は線形形式で編集できません。行列を囲むには、()、[]、||、または ‖‖ を使用してください。",
     "equationMatrixNotationText": "テキストに行列を開始する ■( または \\matrix( が含まれているため、この数式は線形形式で編集できません。",
     "equationMatrixRagged": "行列のすべての行のセル数をそろえてください。",
-    "equationTooLarge": "この数式は大きすぎます。テキストや入れ子の部分を減らすか、行列を 64 行 64 列以内にしてください。"
+    "equationTooLarge": "この数式は大きすぎます。入れ子や繰り返しの部分を減らしてください。",
+    "equationTextTooLong": "この数式は長すぎます。512 文字以内にしてください。",
+    "equationMatrixTooLarge": "行列は最大 64 行 64 列までです。"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",

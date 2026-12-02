@@ -1118,7 +1118,9 @@
     "equationMatrixFence": "Diese Begrenzungszeichen können in linearer Form nicht bearbeitet werden. Verwenden Sie um eine Matrix (), [], || oder ‖‖.",
     "equationMatrixNotationText": "Diese Gleichung kann nicht in linearer Form bearbeitet werden, da ihr Text ■( oder \\matrix( enthält, womit eine Matrix beginnt.",
     "equationMatrixRagged": "Geben Sie jeder Zeile der Matrix dieselbe Anzahl von Zellen.",
-    "equationTooLarge": "Diese Gleichung ist zu groß. Verwenden Sie weniger Text, weniger verschachtelte Teile oder eine Matrix mit höchstens 64 Zeilen und 64 Spalten."
+    "equationTooLarge": "Diese Gleichung ist zu groß. Verwenden Sie weniger verschachtelte oder wiederholte Teile.",
+    "equationTextTooLong": "Diese Gleichung ist zu lang. Verwenden Sie höchstens 512 Zeichen.",
+    "equationMatrixTooLarge": "Eine Matrix kann höchstens 64 Zeilen und 64 Spalten haben."
   },
   "equationPopup": {
     "apply": "Übernehmen",

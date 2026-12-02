@@ -1118,7 +1118,9 @@
     "equationMatrixFence": "Bu sınırlayıcı karakterleri doğrusal matematikte düzenleyemezsiniz. Bir matrisin çevresinde (), [], || veya ‖‖ kullanın.",
     "equationMatrixNotationText": "Bu denklemi doğrusal matematikte düzenleyemezsiniz, çünkü metni bir matris başlatan ■( veya \\matrix( içeriyor.",
     "equationMatrixRagged": "Matrisin her satırına aynı sayıda hücre verin.",
-    "equationTooLarge": "Bu denklem çok büyük. Daha az metin, daha az iç içe bölüm veya en fazla 64 satır ve 64 sütunlu bir matris kullanın."
+    "equationTooLarge": "Bu denklem çok büyük. Daha az iç içe veya yinelenen bölüm kullanın.",
+    "equationTextTooLong": "Bu denklem çok uzun. En fazla 512 karakter kullanın.",
+    "equationMatrixTooLarge": "Bir matris en fazla 64 satır ve 64 sütun içerebilir."
   },
   "equationPopup": {
     "apply": "Uygula",

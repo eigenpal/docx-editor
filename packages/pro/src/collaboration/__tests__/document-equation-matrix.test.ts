@@ -5,7 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Matrices (`m:m`, ECMA-376 Part 1, 22.1.2.60) in an equation. They draw from the shared tree, so
 // both peers draw the same rows and columns through edits, history, deletion, reconnect and
-// reopen, and the source keeps the matrix because compact replacement refuses to rewrite it.
+// reopen, and saving keeps the `m:m` markup.
 import { expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { strFromU8, unzipSync } from 'fflate';

@@ -152,8 +152,8 @@ describe('setMathEquation with an expression', () => {
       'unwritable',
     ],
     ['a fallback', { kind: 'fallback', text: 'a' }, 'unwritable'],
-    ['65 rows', matrix(Array.from({ length: 65 }, () => [text('a')])), 'node-limit'],
-    ['65 columns', matrix([Array.from({ length: 65 }, () => text('a'))]), 'node-limit'],
+    ['65 rows', matrix(Array.from({ length: 65 }, () => [text('a')])), 'matrix-size'],
+    ['65 columns', matrix([Array.from({ length: 65 }, () => text('a'))]), 'matrix-size'],
     [
       'a 46 by 46 matrix of empty cells, past the node limit',
       matrix(

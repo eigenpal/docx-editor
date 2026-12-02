@@ -117,7 +117,7 @@ const reversibleLinearMathCache = new WeakMap<EquationExpression, string>();
 
 /**
  * Why compact input is refused. `ragged-matrix`: the rows of a `■(…)` matrix hold different
- * numbers of cells. `node-limit` also covers a matrix with more than 64 rows or 64 columns.
+ * numbers of cells. `matrix-size`: a matrix has more than 64 rows or 64 columns.
  */
 export type LinearMathRejection =
   | 'empty'
@@ -126,7 +126,8 @@ export type LinearMathRejection =
   | 'depth-limit'
   | 'node-limit'
   | 'text-limit'
-  | 'ragged-matrix';
+  | 'ragged-matrix'
+  | 'matrix-size';
 
 export type LinearMathParseResult =
   | { readonly ok: true; readonly expression: EquationExpression }

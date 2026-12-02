@@ -1712,7 +1712,7 @@ export type EquationExpressionOmmlResult = {
 };
 
 // @public
-export type EquationExpressionRejection = 'invalid-expression' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix' | 'unwritable';
+export type EquationExpressionRejection = 'invalid-expression' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix' | 'matrix-size' | 'unwritable';
 
 // @public
 export function equationExpressionReplacementOmml(expression: unknown, nextId: NextNodeId, replacing: OoxmlNode | null, limits?: OmmlLimits): EquationExpressionOmmlResult;
@@ -2828,7 +2828,7 @@ export type LinearMathParseResult = {
 };
 
 // @public
-export type LinearMathRejection = 'empty' | 'invalid-syntax' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix';
+export type LinearMathRejection = 'empty' | 'invalid-syntax' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix' | 'matrix-size';
 
 // @public
 export function linearMathToOmml(input: string, nextId: NextNodeId, limits?: OmmlLimits): LinearMathOmmlResult;

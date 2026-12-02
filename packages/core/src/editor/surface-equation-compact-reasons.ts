@@ -28,11 +28,12 @@ export const MATRIX_NOTATION_TEXT_REFUSAL =
 export const MATRIX_RAGGED_REFUSAL = 'every row of a matrix needs the same number of cells';
 /** Typed compact text that does not parse, such as `x^` or an unclosed `■(`. */
 export const COMPACT_SYNTAX_REFUSAL = 'the linear text is not a valid equation';
-/**
- * Typed compact text past the equation limits: too much text, too deep, too many nodes, or a
- * matrix with more than 64 rows or 64 columns.
- */
+/** Typed compact text past the depth or node limit of one equation. */
 export const COMPACT_SIZE_REFUSAL = 'the linear text is too large for one equation';
+/** Typed compact text longer than the 512 characters of one equation. */
+export const COMPACT_TEXT_REFUSAL = 'the linear text is longer than 512 characters';
+/** A typed matrix with more than 64 rows or 64 columns, which the projection cannot draw. */
+export const MATRIX_SIZE_REFUSAL = 'a matrix can have at most 64 rows and 64 columns';
 
 /** The fence pairs that compact text spells around a matrix (see `linear-math-parse.ts`). */
 const FENCES: ReadonlyMap<string, string> = new Map([

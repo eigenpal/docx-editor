@@ -24,6 +24,7 @@ import { isValidXmlText } from './sinks.ts';
  *   written OMML elements, which outnumber the expression nodes.
  * - `ragged-matrix`: the rows of a matrix hold different numbers of cells. A matrix
  *   (`m:m`, ECMA-376 Part 1, 22.1.2.60) draws only with rows of the same length.
+ * - `matrix-size`: a matrix has more than 64 rows or 64 columns, which the editor cannot draw.
  * - `unwritable`: the expression holds content that the writer cannot write so that it reads
  *   back the same, such as run `format`, `controlProperties`, a `fallback`, or a property
  *   value outside its OMML simple type.
@@ -37,6 +38,7 @@ export type EquationExpressionRejection =
   | 'node-limit'
   | 'text-limit'
   | 'ragged-matrix'
+  | 'matrix-size'
   | 'unwritable';
 
 const CHILD_FIELDS: Readonly<Record<string, readonly string[]>> = {
@@ -154,11 +156,15 @@ class ExpressionWalk {
   }
 
   /** The elements of a plain array, read once each after its length is bounded. */
-  private list(value: unknown, limit = this.limits.maxNodes): readonly unknown[] | null {
+  private list(
+    value: unknown,
+    limit = this.limits.maxNodes,
+    over: EquationExpressionRejection = 'node-limit'
+  ): readonly unknown[] | null {
     if (!Array.isArray(value)) return null;
     const length = Reflect.getOwnPropertyDescriptor(value, 'length')?.value as unknown;
     if (typeof length !== 'number') throw new Rejected('invalid-expression');
-    if (length > limit) throw new Rejected('node-limit');
+    if (length > limit) throw new Rejected(over);
     return Array.from({ length }, (_, index) => {
       const descriptor = Reflect.getOwnPropertyDescriptor(value, index);
       if (!descriptor || !('value' in descriptor)) throw new Rejected('invalid-expression');
@@ -166,8 +172,12 @@ class ExpressionWalk {
     });
   }
 
-  private items(value: unknown, limit?: number): readonly unknown[] {
-    const items = this.list(value, limit);
+  private items(
+    value: unknown,
+    limit?: number,
+    over?: EquationExpressionRejection
+  ): readonly unknown[] {
+    const items = this.list(value, limit, over);
     if (!items) throw new Rejected('invalid-expression');
     return items;
   }
@@ -201,9 +211,9 @@ class ExpressionWalk {
         const items = this.items(entry).map((item) => this.expression(item, depth + 1));
         put(copy, field, Object.freeze(items));
       } else if (field === 'rows') {
-        const rows = this.items(entry, MAX_EQUATION_MATRIX_ROWS).map((row) =>
+        const rows = this.items(entry, MAX_EQUATION_MATRIX_ROWS, 'matrix-size').map((row) =>
           Object.freeze(
-            this.items(row, MAX_EQUATION_MATRIX_COLUMNS).map((cell) =>
+            this.items(row, MAX_EQUATION_MATRIX_COLUMNS, 'matrix-size').map((cell) =>
               this.expression(cell, depth + 2)
             )
           )

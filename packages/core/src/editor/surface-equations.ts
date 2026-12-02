@@ -26,7 +26,9 @@ import { isElementNode } from './host-realm.ts';
 import {
   COMPACT_SIZE_REFUSAL,
   COMPACT_SYNTAX_REFUSAL,
+  COMPACT_TEXT_REFUSAL,
   MATRIX_RAGGED_REFUSAL,
+  MATRIX_SIZE_REFUSAL,
   compactStructureRefusal,
 } from './surface-equation-compact-reasons.ts';
 
@@ -283,17 +285,23 @@ export interface EquationOps {
   /**
    * Whether equation chrome can run an action, with the engine-owned refusal reason.
    *
-   * With `replace` and compact text in `input`, it also checks without a write that the text
-   * parses. Chrome calls it after a refused `applyEquation` to say why, for example that the
-   * rows of a typed matrix differ in length. With `replaceExpression`, it checks that the
-   * expression in `input` writes back, or the current expression of the equation when `input`
-   * is omitted. A refusal of the input has code `invalid`.
+   * With `replace` and compact `text`, it also checks without a write that the text parses.
+   * Chrome calls it after a refused `applyEquation` to say why, for example that the rows of a
+   * typed matrix differ in length. With `replaceExpression`, it checks that `expression`
+   * writes back, or the current expression of the equation when `expression` is omitted. A
+   * refusal of the text or the expression has code `invalid`.
    */
+  can(equationId: string, action: 'replace', text?: string): EquationCanResult;
+  /** Whether `expression`, or the current expression when omitted, can replace the equation. */
   can(
     equationId: string,
-    action: EquationAction,
-    input?: string | EquationExpression
+    action: 'replaceExpression',
+    expression?: EquationExpression
   ): EquationCanResult;
+  /** Whether the equation can be removed. */
+  can(equationId: string, action: 'remove'): EquationCanResult;
+  /** Whether equation chrome can run `action`, without a check of new content. */
+  can(equationId: string, action: EquationAction): EquationCanResult;
   /**
    * Replace the equation as one undo step. A string is compact linear text. An expression,
    * such as `SurfaceEquation.expression` with one cell changed, writes any structure of the
@@ -548,9 +556,12 @@ export function createEquationOps(deps: EquationOpsDeps): EquationOps {
     switch (rejection) {
       case 'ragged-matrix':
         return { ok: false, code: 'invalid', reason: MATRIX_RAGGED_REFUSAL, rejection };
+      case 'matrix-size':
+        return { ok: false, code: 'invalid', reason: MATRIX_SIZE_REFUSAL, rejection };
+      case 'text-limit':
+        return { ok: false, code: 'invalid', reason: COMPACT_TEXT_REFUSAL, rejection };
       case 'depth-limit':
       case 'node-limit':
-      case 'text-limit':
         return { ok: false, code: 'invalid', reason: COMPACT_SIZE_REFUSAL, rejection };
       case 'invalid-xml-text':
         return { ok: false, code: 'invalid', reason: COMPACT_SYNTAX_REFUSAL, rejection };

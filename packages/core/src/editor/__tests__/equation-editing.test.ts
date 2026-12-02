@@ -142,19 +142,30 @@ describe('atomic equation editing', () => {
     expect(equations.can(equation.id, 'replace', '■(a&b@c)')).toEqual(ragged);
     // The projection draws at most 64 rows and 64 columns, so a larger typed matrix is refused
     // before it is written as text that only shows its fallback.
-    const tooLarge = (rejection: string) => ({
+    const matrixSize = {
+      ok: false,
+      code: 'invalid',
+      reason: 'a matrix can have at most 64 rows and 64 columns',
+      rejection: 'matrix-size',
+    };
+    const wide = `■(${Array.from({ length: 65 }, () => 'a').join('&')})`;
+    const tall = `■(${Array.from({ length: 65 }, () => 'a').join('@')})`;
+    expect(equations.can(equation.id, 'replace', wide)).toEqual(matrixSize);
+    expect(equations.can(equation.id, 'replace', tall)).toEqual(matrixSize);
+    const widest = `■(${Array.from({ length: 64 }, () => 'a').join('&')})`;
+    expect(equations.can(equation.id, 'replace', widest)).toEqual({ ok: true });
+    expect(equations.can(equation.id, 'replace', 'a'.repeat(513))).toEqual({
+      ok: false,
+      code: 'invalid',
+      reason: 'the linear text is longer than 512 characters',
+      rejection: 'text-limit',
+    });
+    expect(equations.can(equation.id, 'replace', `${'{'.repeat(30)}a${'}'.repeat(30)}`)).toEqual({
       ok: false,
       code: 'invalid',
       reason: 'the linear text is too large for one equation',
-      rejection,
+      rejection: 'depth-limit',
     });
-    const wide = `■(${Array.from({ length: 65 }, () => 'a').join('&')})`;
-    const tall = `■(${Array.from({ length: 65 }, () => 'a').join('@')})`;
-    expect(equations.can(equation.id, 'replace', wide)).toEqual(tooLarge('node-limit'));
-    expect(equations.can(equation.id, 'replace', tall)).toEqual(tooLarge('node-limit'));
-    const widest = `■(${Array.from({ length: 64 }, () => 'a').join('&')})`;
-    expect(equations.can(equation.id, 'replace', widest)).toEqual({ ok: true });
-    expect(equations.can(equation.id, 'replace', 'a'.repeat(513))).toEqual(tooLarge('text-limit'));
     expect(equations.can(equation.id, 'replace', '\\matrix(a&b@c&d)')).toEqual({ ok: true });
     expect(equations.can(equation.id, 'replace', 'x')).toEqual({ ok: true });
     // The apply refuses with the same reason, and writes nothing.
@@ -163,7 +174,7 @@ describe('atomic equation editing', () => {
     expect(equations.applyEquation(equation.id, '■(a&b@c)')).toBe(false);
     expect(surface.state().lastRejection).toBe(ragged.reason);
     expect(equations.applyEquation(equation.id, wide)).toBe(false);
-    expect(surface.state().lastRejection).toBe(tooLarge('node-limit').reason);
+    expect(surface.state().lastRejection).toBe(matrixSize.reason);
     expect(surface.session.packageRevision()).toBe(revision);
   });
 

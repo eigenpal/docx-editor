@@ -1118,7 +1118,9 @@
     "equationMatrixFence": "Impossible de modifier ces caractères de délimitation en mode linéaire. Autour d'une matrice, utilisez (), [], || ou ‖‖.",
     "equationMatrixNotationText": "Impossible de modifier cette équation en mode linéaire, car son texte contient ■( ou \\matrix(, qui commence une matrice.",
     "equationMatrixRagged": "Donnez le même nombre de cellules à chaque ligne de la matrice.",
-    "equationTooLarge": "Cette équation est trop grande. Utilisez moins de texte, moins de parties imbriquées ou une matrice d'au plus 64 lignes et 64 colonnes."
+    "equationTooLarge": "Cette équation est trop grande. Utilisez moins de parties imbriquées ou répétées.",
+    "equationTextTooLong": "Cette équation est trop longue. Utilisez au plus 512 caractères.",
+    "equationMatrixTooLarge": "Une matrice peut avoir au plus 64 lignes et 64 colonnes."
   },
   "equationPopup": {
     "apply": "Appliquer",

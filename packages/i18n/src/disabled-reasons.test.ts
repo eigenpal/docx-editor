@@ -143,6 +143,8 @@ test.each([
   'every row of a matrix needs the same number of cells',
   'the linear text is not a valid equation',
   'the linear text is too large for one equation',
+  'the linear text is longer than 512 characters',
+  'a matrix can have at most 64 rows and 64 columns',
   'equation replacement is not supported in suggesting mode',
   'in suggesting mode, remove the whole equation block rather than one equation',
 ])('the equation popover refusal %s is translatable', (reason) => {

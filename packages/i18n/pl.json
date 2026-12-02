@@ -1118,7 +1118,9 @@
     "equationMatrixFence": "Tych znaków ograniczników nie można edytować w formacie liniowym. Wokół macierzy użyj (), [], || lub ‖‖.",
     "equationMatrixNotationText": "Nie można edytować tego równania w formacie liniowym, ponieważ jego tekst zawiera ■( lub \\matrix(, co rozpoczyna macierz.",
     "equationMatrixRagged": "Każdy wiersz macierzy musi mieć tyle samo komórek.",
-    "equationTooLarge": "To równanie jest za duże. Użyj mniej tekstu, mniej zagnieżdżonych części lub macierzy o najwyżej 64 wierszach i 64 kolumnach."
+    "equationTooLarge": "To równanie jest za duże. Użyj mniej zagnieżdżonych lub powtórzonych części.",
+    "equationTextTooLong": "To równanie jest za długie. Użyj najwyżej 512 znaków.",
+    "equationMatrixTooLarge": "Macierz może mieć najwyżej 64 wiersze i 64 kolumny."
   },
   "equationPopup": {
     "apply": "Zastosuj",

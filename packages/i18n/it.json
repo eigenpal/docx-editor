@@ -93,12 +93,14 @@
     "shapePasteText": "Questa forma non contiene testo in cui incollare. Posiziona il cursore nel testo per incollare.",
     "textBoxPaste": "Il testo di questa casella di testo non può essere modificato. Posiziona il cursore nel testo per incollare.",
     "equationMatrix": "Non puoi modificare questa matrice in matematica lineare, perché le sue impostazioni di allineamento, spaziatura o segnaposto non hanno una forma lineare.",
-    "equationMatrixCell": "Non puoi modificare questa matrice in matematica lineare, perché una cella contiene testo come & o @ o una parentesi non chiusa.",
+    "equationMatrixCell": "Non puoi modificare questa matrice in matematica lineare, perché una cella contiene testo come & o @ o una parentesi senza corrispondenza.",
     "equationMatrixDelimiter": "Puoi modificare un delimitatore in matematica lineare solo come una coppia di parentesi attorno a una matrice, senza altre impostazioni del delimitatore.",
     "equationMatrixFence": "Non puoi modificare questi caratteri delimitatori in matematica lineare. Attorno a una matrice, usa (), [], || o ‖‖.",
     "equationMatrixNotationText": "Non puoi modificare questa equazione in matematica lineare, perché il suo testo contiene ■( o \\matrix(, che inizia una matrice.",
     "equationMatrixRagged": "Assegna a ogni riga della matrice lo stesso numero di celle.",
-    "equationTooLarge": "Questa equazione è troppo grande. Usa meno testo, meno parti annidate o una matrice di al massimo 64 righe e 64 colonne."
+    "equationTooLarge": "Questa equazione è troppo grande. Usa meno parti annidate o ripetute.",
+    "equationTextTooLong": "Questa equazione è troppo lunga. Usa al massimo 512 caratteri.",
+    "equationMatrixTooLarge": "Una matrice può avere al massimo 64 righe e 64 colonne."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

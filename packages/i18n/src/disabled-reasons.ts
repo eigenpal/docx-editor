@@ -108,6 +108,8 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   // Keyed on `COMPACT_SYNTAX_REFUSAL`: the popover's own text already says to check the syntax.
   'the linear text is not a valid equation': 'equationPopup.refused',
   'the linear text is too large for one equation': 'disabledReason.equationTooLarge',
+  'the linear text is longer than 512 characters': 'disabledReason.equationTextTooLong',
+  'a matrix can have at most 64 rows and 64 columns': 'disabledReason.equationMatrixTooLarge',
   'equation replacement is not supported in suggesting mode': 'disabledReason.equationSuggesting',
   'in suggesting mode, remove the whole equation block rather than one equation':
     'disabledReason.equationSuggestingDisplay',
