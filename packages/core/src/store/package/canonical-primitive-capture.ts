@@ -12,6 +12,7 @@ import type {
   CanonicalNodeDescriptor,
   CanonicalPrimitiveEffect,
   CanonicalPrimitiveJournal,
+  CanonicalSplitCut,
 } from './canonical-primitive-journal.ts';
 import {
   bindCanonicalPrimitiveJournalListeners,
@@ -35,6 +36,15 @@ interface CaptureFrame {
   /** Opened inside `runOutsideSharedUndo`: the journal is marked to stay out of undo. */
   readonly outsideUndo: boolean;
   suppressDepth: number;
+  /** What the transaction knows of its paragraph splits (`split-cut-tracker.ts`), if any. */
+  splitCuts: SplitCutSource | null;
+}
+
+/** The splits one transaction recorded, read when its journal publishes. @internal */
+export interface SplitCutSource {
+  cuts(): readonly CanonicalSplitCut[];
+  /** A write the source cannot follow changed these parts: it records no split in them. */
+  forget(partNames: Iterable<string>): void;
 }
 
 let outsideUndoArmed = false;
@@ -67,6 +77,17 @@ export function canonicalPrimitiveJournalAllocationCount(): number {
 
 function topFrame(): CaptureFrame | undefined {
   return frames[frames.length - 1];
+}
+
+/**
+ * The split record of the transaction being captured, made with `create` on first use, or
+ * null when no observed transaction runs: an unobserved edit records nothing. @internal
+ */
+export function splitCutSlot<T extends SplitCutSource>(create: () => T): T | null {
+  const frame = topFrame();
+  if (!frame || !frame.observed || frame.suppressDepth !== 0) return null;
+  frame.splitCuts ??= create();
+  return frame.splitCuts as T;
 }
 
 /** Length of the current observed frame's effect list. Used to drop a capture that then failed. */
@@ -140,7 +161,7 @@ function pushFrame(observed: boolean, historyGroup: HistoryGroup | undefined): v
   if (observed) allocationCount += 1;
   const outsideUndo = outsideUndoArmed;
   outsideUndoArmed = false;
-  frames.push({ observed, effects, historyGroup, outsideUndo, suppressDepth: 0 });
+  frames.push({ observed, effects, historyGroup, outsideUndo, suppressDepth: 0, splitCuts: null });
 }
 
 function popFrame(): CaptureFrame | undefined {
@@ -166,7 +187,13 @@ export function runObservedStoreTransaction<T>(
     const result = run();
     const frame = popFrame();
     if (observed && frame?.effects && committed(result)) {
-      publishCanonicalPrimitiveJournal(store, frame.effects, frame.historyGroup, frame.outsideUndo);
+      publishCanonicalPrimitiveJournal(
+        store,
+        frame.effects,
+        frame.historyGroup,
+        frame.outsideUndo,
+        frame.splitCuts?.cuts() ?? []
+      );
     }
     return result;
   } catch (error) {

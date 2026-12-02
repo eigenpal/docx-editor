@@ -23,6 +23,7 @@ import {
   splitProductsOf,
 } from './split-text-recording.ts';
 import type { CanonicalPrimitiveJournal } from '@docx-editor.dev/core/collaboration/replication';
+import type { SplitCut } from './paragraph-text-split-diff.ts';
 import type { LogicalId } from './identity.ts';
 import { sharedEffect, type SharedEffect, type SharedNodeDescriptor } from './shared-effect.ts';
 import {
@@ -569,7 +570,9 @@ export function applyPrimitiveJournal(
   given: CanonicalPrimitiveJournal,
   routed?: InlinePlan | null,
   /** Typing the projection found it can write straight to its paragraph's text. */
-  typed?: TypedInsert
+  typed?: TypedInsert,
+  /** Where the edit split paragraphs, as the store recorded it (`splitCutsOfJournal`). */
+  cuts: readonly SplitCut[] = []
 ): ApplyJournalResult {
   if (typed) {
     let written = false;
@@ -637,7 +640,7 @@ export function applyPrimitiveJournal(
     return { ok: false, code: error.code, detail: error.detail };
   }
   try {
-    applyPlannedJournal(registry, effects, planned, plan, tokens);
+    applyPlannedJournal(registry, effects, planned, plan, tokens, cuts);
   } finally {
     endSplitPointEdit();
   }
@@ -649,7 +652,8 @@ function applyPlannedJournal(
   effects: ReturnType<typeof sharedEffect>[],
   planned: Exclude<ReturnType<typeof planJournal>, { ok: unknown }>,
   plan: InlinePlan | null | undefined,
-  tokens: ReadonlyMap<LogicalId, Token[]>
+  tokens: ReadonlyMap<LogicalId, Token[]>,
+  cuts: readonly SplitCut[]
 ): void {
   registry.doc.transact(() => {
     // Inside the transaction, so the flag is set before Yjs can deliver the events that clear
@@ -702,7 +706,7 @@ function applyPlannedJournal(
     const removed = deleteCopiesOfRemoved(registry, planned.removed);
     const nested = textOfRemovedContainers(registry, planned, formerChildren);
     const written: InlineWritten = plan
-      ? applyInlinePlan(registry, plan, tokens, new Set(planned.removed))
+      ? applyInlinePlan(registry, plan, tokens, new Set(planned.removed), cuts)
       : { copied: new Set<string>(), deleted: new Set<string>(), embedded: new Set<string>() };
     recordRelocatedMarkers(
       registry,

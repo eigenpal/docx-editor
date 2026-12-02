@@ -38,9 +38,10 @@ import type {
   CollaborationSelectionMove,
   CollaborationStatusSnapshot,
 } from '@docx-editor.dev/core/collaboration';
-import type {
-  CanonicalPrimitiveJournal,
-  CollaborationDocumentPort,
+import {
+  splitCutsOfJournal,
+  type CanonicalPrimitiveJournal,
+  type CollaborationDocumentPort,
 } from '@docx-editor.dev/core/collaboration/replication';
 import {
   createCollaborationStatusTracker,
@@ -558,6 +559,24 @@ class DocumentSession implements DocumentCollaborationSession {
     // Enforce admission here too, before minting identities or publishing document/blob data.
     if (!this.canWriteSharedState()) return;
     const translated = this.identityMap.translate(journal);
+    // Where the edit split paragraphs, in shared identities (`split-cut-tracker.ts` in core).
+    const resolve = (id: string) => this.identityMap.resolve(id);
+    const cuts = splitCutsOfJournal(journal).map((cut) => ({
+      ...cut,
+      paragraphId: resolve(cut.paragraphId),
+      nodeId: cut.nodeId === null ? null : resolve(cut.nodeId),
+      joined: cut.joined.map((joined) => ({
+        ...joined,
+        paragraphId: resolve(joined.paragraphId),
+        nodeId: joined.nodeId === null ? null : resolve(joined.nodeId),
+      })),
+      products: cut.products.map(resolve),
+      deleted: cut.deleted.map((text) => ({
+        ...text,
+        paragraphId: resolve(text.paragraphId),
+        nodeId: resolve(text.nodeId),
+      })),
+    }));
     const memberRefusal = prepareMemberRootJournal(this.materializer, translated, () =>
       awaitingUpdates(this.ydoc)
     );
@@ -596,7 +615,8 @@ class DocumentSession implements DocumentCollaborationSession {
           this.registry,
           shared,
           projected.plan,
-          projected.typed
+          projected.typed,
+          cuts
         );
         if (!result.ok) {
           transient = result.transient === true;

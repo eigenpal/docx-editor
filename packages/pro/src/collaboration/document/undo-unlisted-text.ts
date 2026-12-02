@@ -19,8 +19,14 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import * as Y from 'yjs';
 import type { LogicalId } from './identity.ts';
 import { keyId } from './registry-node-reads.ts';
-import { isNodeMap, NODE_CHILDREN_FIELD, nodeRecordTombstoned } from './schema.ts';
+import {
+  isNodeMap,
+  NODE_CHILDREN_FIELD,
+  NODE_DELETED_FIELD,
+  nodeRecordTombstoned,
+} from './schema.ts';
 import { INLINE_FIELD } from './paragraph-text.ts';
+import { itemIdentity, type Identity } from './paragraph-text-identity.ts';
 import { textMarksOf } from './paragraph-text-marks.ts';
 import { deleteSetRuns, fieldOf, firstItem, holderItem, structAt } from './yjs-items.ts';
 
@@ -150,28 +156,65 @@ function paragraphRecordOf(nodes: Y.Map<Y.Map<unknown>>, item: Y.Item): Y.Map<un
  * took text from is deleted, the undo keeps each paragraph the step listed that shows text it
  * moved: its listing entry, its record fields, and the copies it holds. Text the step typed
  * there still goes.
+ *
+ * A paragraph the step deleted itself, as a paste over a selection deletes the paragraphs it
+ * joins, is listed again by the undo, and the text the step deleted there shows there again.
+ * So when the step deleted every such paragraph itself, the undo keeps nothing. Otherwise it
+ * drops only a copy whose every character has the identity of a character the step deleted
+ * from such a paragraph: that text shows in the paragraph again. Every other copy stays.
  */
 export function undoKeeps(
   doc: Y.Doc,
   nodes: Y.Map<Y.Map<unknown>>,
   step: unknown
 ): ((item: Y.Item) => boolean) | null {
+  const insertions = deleteSetRuns((step as { insertions?: unknown } | undefined)?.insertions);
+  // The step's own deletion of the record, when no later write replaced it: the undo takes it
+  // back.
+  const deletedByStep = (record: Y.Map<unknown>): boolean => {
+    const holder = record._map.get(NODE_DELETED_FIELD);
+    if (!holder || holder.deleted) return false;
+    const { client, clock } = holder.id;
+    return insertions.some(
+      (run) => run.client === client && clock >= run.clock && clock < run.clock + run.length
+    );
+  };
+  // The paragraphs the step took text from, and the deleted text of those the step deleted.
   const sources = new Set<Y.Map<unknown>>();
+  const restored: { readonly text: Y.Text; readonly item: Y.Item }[] = [];
   for (const run of deleteSetRuns((step as { deletions?: unknown } | undefined)?.deletions)) {
     for (let clock = run.clock; clock < run.clock + run.length;) {
       const item = structAt(doc, { client: run.client, clock });
       if (!item) break;
       clock = item.id.clock + item.length;
       const record = paragraphRecordOf(nodes, item);
-      if (record) sources.add(record);
+      if (!record) continue;
+      sources.add(record);
+      if (deletedByStep(record)) restored.push({ text: item.parent as Y.Text, item });
     }
   }
   if (sources.size === 0 || [...sources].some((record) => !nodeRecordTombstoned(record))) {
     return null;
   }
+  if ([...sources].every(deletedByStep)) return null;
   const marks = textMarksOf(doc);
   const isCopy = (item: Y.Item): boolean =>
     marks.origin('move', item.id.client, item.id.clock) !== null;
+  // The identities of the characters the step deleted from paragraphs the undo lists again.
+  const back = new Set<Identity>();
+  for (const { text, item } of restored) {
+    for (let offset = 0; offset < item.length; offset += 1) {
+      back.add(itemIdentity(text, item, offset));
+    }
+  }
+  const shownAgain = (item: Y.Item): boolean => {
+    const text = item.parent as Y.Text;
+    for (let offset = 0; offset < item.length; offset += 1) {
+      if (!back.has(itemIdentity(text, item, offset))) return false;
+    }
+    return back.size > 0;
+  };
+  const isKeptCopy = (item: Y.Item): boolean => isCopy(item) && !shownAgain(item);
   const keptIds = new Set<string>();
   const keptTexts = new Set<unknown>();
   for (const ids of listedBy(doc, nodes, step).values()) {
@@ -179,7 +222,7 @@ export function undoKeeps(
       const text = nodes.get(id)?.get(INLINE_FIELD);
       if (!(text instanceof Y.Text)) continue;
       for (let item = firstItem(text); item; item = item.right) {
-        if (item.deleted || !isCopy(item)) continue;
+        if (item.deleted || !isKeptCopy(item)) continue;
         keptIds.add(id);
         keptTexts.add(text);
         break;
@@ -191,7 +234,7 @@ export function undoKeeps(
   const keptRecords = new Set<unknown>([...keptIds].map((id) => nodes.get(id)));
   return (item) => {
     const parent = item.parent as unknown;
-    if (keptTexts.has(parent)) return isCopy(item);
+    if (keptTexts.has(parent)) return isKeptCopy(item);
     if (keptRecords.has(parent)) return true;
     if (!(parent instanceof Y.Array) || fieldOf(parent) !== NODE_CHILDREN_FIELD) return false;
     const listed = item.content.getContent();

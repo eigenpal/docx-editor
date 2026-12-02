@@ -1,0 +1,20 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A paste of two or more paragraphs, list items, or a table, at the caret or over a selection, in editing or suggesting mode, could leave characters that the pasted text shared with the old text in the wrong paragraph on every replica, or show them twice. The undo of a paste over a selection that joined paragraphs could keep the paragraph the paste created and leave the restored paragraph without its end. An undo after a redo of two chained splits could hide the text the second split moved, on every replica.",
+  "after": "The store records, beside each journal, where its transaction split a paragraph: the first old character the split moved, the paragraphs the split created, the paragraphs a join of the transaction merged in with the first of their old characters the split moved, and the old text it removed. Text that suggesting mode marks deleted stays in its paragraph and moves with the split; text a suggestion removes, as its author's own insertion, counts as removed, and a suggested merge that joins two paragraphs counts as a join. The shared-text writer keeps the old text before the cut in the paragraph, moves the rest into the paragraphs the split created, and deletes the removed text. A journal without the record, as an undo's, is written as before, and a split that a peer's concurrent join reaches keeps its earlier behavior. An undo keeps a paragraph its step created when every paragraph the step took text from is deleted, unless the step deleted all of them itself: the undo lists those again. It drops only a copy whose characters the step deleted from a paragraph it deleted itself, which shows that text again; every other copy stays. An undo records a copy that a redo wrote again by its own item, as it records any copy, so it no longer hides the text the undo puts back. Unchanged and pre-existing: when a peer splits the paragraph that a paste over a selection created and the paste is undone, the peer's new paragraph shows before the re-listed joined paragraphs; no text is lost.",
+  "reason": "The writer changes only which shared-text operations it chooses for a local edit: which characters it keeps, moves with an origin, or deletes. It uses the existing move encoding and origin attribute, and it writes no new field, record type, or identity form. Released participants read the result as before. A peer that does not record splits writes its own edits as before. The undo change only narrows when the undoing replica keeps a created paragraph listed; it uses the existing listing and deletion fields.",
+  "tests": [
+    "packages/core/src/store/__tests__/split-cut-tracker-cost.test.ts",
+    "packages/core/src/store/__tests__/split-cut-tracker.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-paste-selection-fuzz.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-paste-split-fuzz.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-paste-split-kept-letter.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-paste-undo-cycle-fuzz.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-split-deleted-source.test.ts",
+    "packages/pro/src/collaboration/__tests__/paragraph-text-move-matching.test.ts",
+    "packages/pro/src/collaboration/__tests__/paragraph-text-split-diff.test.ts"
+  ],
+  "changeset": "paste-split-kept-letter",
+  "migration": null
+}
