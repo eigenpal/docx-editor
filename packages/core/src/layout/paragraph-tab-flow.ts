@@ -362,7 +362,7 @@ export function tabContextFor(input: {
   readonly zonesActive: boolean;
   readonly rtl: boolean;
   /** Cached equation layouter for inline `m:oMath` atoms inside the following segment. */
-  readonly equationLayoutOf?: (piece: Piece) => EquationSpanRecord | null;
+  readonly equationLayoutOf: (piece: Piece) => EquationSpanRecord | null;
   /** See `TabContext.reopenedPastIndent`. */
   readonly reopenedPastIndent?: boolean;
 }): TabContext {

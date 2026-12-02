@@ -9,7 +9,7 @@ import { PAGE_BREAK_CHAR, type OoxmlProperty } from '@docx-editor.dev/core/store
 import type { FieldAwarePiece, PositionalTab } from './field-projection.ts';
 import type { TabLeader } from './paragraph-tabs.ts';
 import { measureInlineDrawing } from './drawing-layout.ts';
-import { createEquationLayouter, type EquationSpanRecord } from './equation-layout.ts';
+import type { EquationSpanRecord } from './equation-layout.ts';
 import { canChopPiece } from './layout-owned-piece.ts';
 import { displayText, runStylesEqual, type ResolvedRunStyle } from './run-style.ts';
 import { styleForFontSlot } from './script-itemization.ts';
@@ -291,8 +291,12 @@ export function measureFollowingTabSegment(
   pieceIndex: number,
   offsetInPiece: number,
   measurer: TextMeasurer,
-  pageBreaksIgnored = false,
-  equationLayoutOf?: (piece: Piece) => EquationSpanRecord | null
+  pageBreaksIgnored: boolean,
+  /**
+   * The paragraph's cached equation layouter, so an inline equation (`m:oMath`, ECMA-376 Part 1,
+   * 22.1.2.77) measures the same width that it takes when it is placed on the line.
+   */
+  equationLayoutOf: (piece: Piece) => EquationSpanRecord | null
 ): {
   width: number;
   inkWidth: number;
@@ -304,7 +308,6 @@ export function measureFollowingTabSegment(
   let inkWidth = 0;
   let decimalOffset = 0;
   let sawDecimal = false;
-  let fallbackEquationLayouter: ReturnType<typeof createEquationLayouter> | undefined;
   // The first number before the first `.`: whether the walk is inside it, and the advance to its
   // end once a character that is not part of it follows.
   let inNumber = false;
@@ -335,14 +338,7 @@ export function measureFollowingTabSegment(
       : piece.inlineDrawing
         ? measureInlineDrawing(piece.inlineDrawing.projection).totalWidth
         : piece.equation
-          ? (
-              equationLayoutOf?.(piece) ??
-              (fallbackEquationLayouter ??= createEquationLayouter(measurer))(
-                piece.equation,
-                piece.style,
-                piece.equationLayout
-              )
-            ).geometry.box.width
+          ? equationLayoutOf(piece)!.geometry.box.width
           : undefined;
     if (atomWidth !== undefined) {
       if (inNumber && numberEnd === undefined && !sawDecimal) numberEnd = width;
