@@ -227,7 +227,7 @@ try {
 
 If a later command fails, the commands before it stay applied as one undo step. Call `exec({ type: 'undo' })` after `end()` to take them back.
 
-A grouped paste joins the group in the body, a table cell, a header, a footer, a note, or a text box. Outside the body and table cells, HTML pastes as plain text. A paste that lands nothing leaves the group open.
+A grouped paste joins the group in the body, a table cell, a header, a footer, a note, or a text box. Outside the body and table cells, HTML pastes as plain text, except a copied chart. A paste that lands nothing leaves the group open.
 
 Read `result.history?.kind`:
 
