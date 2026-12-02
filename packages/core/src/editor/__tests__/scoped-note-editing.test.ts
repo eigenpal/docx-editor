@@ -179,6 +179,27 @@ describe('scoped note editing', () => {
     });
   }
 
+  test('a new note opened again before typing keeps the caret after its space', () => {
+    const { surface } = mount(noteDoc());
+    expect(surface.insertNote('footnote')).toBe(true);
+    const scope = surface.activeScope();
+    if (scope.kind !== 'note') throw new Error('new note did not open');
+    surface.exitNote();
+    expect(surface.enterNote(scope.id)).toBe(true);
+    expect(surface.state().selection.anchor.offset).toBe(2);
+    surface.type('Later');
+    const text = surface.session.storyText({ kind: 'notesPart', noteKind: 'footnote' });
+    expect(text.split('\n').at(-1)).toBe('\uFFFC Later');
+    surface.destroy();
+  });
+
+  test('a note with text opens with the caret right after its mark', () => {
+    const { surface } = mount(noteDoc());
+    expect(surface.enterNote('footnote:1')).toBe(true);
+    expect(surface.state().selection.anchor.offset).toBe(1);
+    surface.destroy();
+  });
+
   test('undo reverts a note-scoped type in one step', () => {
     const { surface } = mount(noteDoc());
     expect(surface.enterNote('footnote:1')).toBe(true);

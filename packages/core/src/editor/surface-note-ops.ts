@@ -269,18 +269,6 @@ export function createNoteOps(deps: {
     scopeId: string,
     position?: { paragraphId: string; offset: number },
     pageIndex?: number
-  ): boolean => openNote(scopeId, position, pageIndex, false);
-
-  /**
-   * Open a note. Without a `position`, the caret goes to the start of the note text, after the
-   * reference mark. With `afterLeadingSpace`, it also goes past one space that follows the mark:
-   * a new note has that space, and the next typed character goes after it.
-   */
-  const openNote = (
-    scopeId: string,
-    position: { paragraphId: string; offset: number } | undefined,
-    pageIndex: number | undefined,
-    afterLeadingSpace: boolean
   ): boolean => {
     const parsed = parseNoteScopeId(scopeId);
     if (!parsed) {
@@ -322,8 +310,7 @@ export function createNoteOps(deps: {
       );
       const first = paragraphs.find((paragraph) => ids.has(paragraph.id));
       if (first) {
-        let offset = firstEditableNoteOffset(first);
-        if (afterLeadingSpace && paragraphModelTextOf(first)[offset] === ' ') offset += 1;
+        const offset = noteTextStartOffset(first);
         deps.setSelection({
           anchor: { paragraphId: first.id, offset },
           head: { paragraphId: first.id, offset },
@@ -419,9 +406,7 @@ export function createNoteOps(deps: {
       }
       const afterIds = normalNoteIds(deps.session.currentPackage(), noteKind);
       const noteId = [...afterIds].find((id) => !beforeIds.has(id));
-      return noteId === undefined
-        ? true
-        : openNote(formatNoteScopeId(noteKind, noteId), undefined, undefined, true);
+      return noteId === undefined ? true : enterNote(formatNoteScopeId(noteKind, noteId));
     },
 
     deleteNote(noteKind, noteId) {
@@ -557,6 +542,18 @@ function paragraphsOfNote(note: OoxmlNode): OoxmlParagraphNode[] {
 export function firstEditableNoteOffset(paragraph: OoxmlParagraphNode): number {
   const first = segmentsOf(paragraph)[0];
   return first && isNoteRefNode(first.node) ? first.end : 0;
+}
+
+/**
+ * Where the caret goes when a note opens with no position: after the reference mark, and also
+ * after the space that follows it when that space is the only note text. A new note is the mark
+ * (`w:footnoteRef`, ECMA-376 Part 1, 17.11.13; `w:endnoteRef`, 17.11.6) and one space, so the
+ * next typed character goes after the space, also when the note is opened again before typing.
+ */
+function noteTextStartOffset(paragraph: OoxmlParagraphNode): number {
+  const offset = firstEditableNoteOffset(paragraph);
+  const text = paragraphModelTextOf(paragraph);
+  return text.length === offset + 1 && text[offset] === ' ' ? offset + 1 : offset;
 }
 
 function normalNoteIds(

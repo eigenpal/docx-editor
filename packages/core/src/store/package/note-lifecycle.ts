@@ -316,7 +316,7 @@ function applyInsertNote(
   const noteId = allocateNoteId(notesPart.root);
   if (noteId === null) return fail('invalidArgs', 'note-id-exhausted');
 
-  const bodyXml = emptyNoteXml(op.noteKind, noteId, styled.ids);
+  const bodyXml = newNoteXml(op.noteKind, noteId, styled.ids);
   const bodyRead = readOoxmlPart(bodyXml, {
     name: notesPart.name,
     contentType: notesPart.contentType,
@@ -769,7 +769,7 @@ function emptyNotesPart(
   return read.ok ? read.part : null;
 }
 
-function emptyNoteXml(noteKind: NoteKind, noteId: number, styles: NoteStyleIds): string {
+function newNoteXml(noteKind: NoteKind, noteId: number, styles: NoteStyleIds): string {
   const root = noteKind === 'footnote' ? 'footnotes' : 'endnotes';
   const el = noteKind === 'footnote' ? 'footnote' : 'endnote';
   const ref = noteKind === 'footnote' ? 'footnoteRef' : 'endnoteRef';

@@ -279,7 +279,7 @@ describe('a new note starts with a space for every participant', () => {
     });
     expect(ctx.left.exec({ type: 'insertNote', noteKind: 'footnote' } as never).ok).toBe(true);
     await ctx.settle();
-    expect(lastNoteText(ctx.right)).toBe('￼ ');
+    expect(lastNoteText(ctx.right)).toBe('\uFFFC ');
 
     ctx.offline();
     ctx.left.surface!.type('hello');
@@ -291,7 +291,7 @@ describe('a new note starts with a space for every participant', () => {
     ctx.right.surface!.type('X');
     await ctx.reconnect();
     for (const editor of [ctx.left, ctx.right]) {
-      expect(lastNoteText(editor)).toBe('￼ hello');
+      expect(lastNoteText(editor)).toBe('\uFFFC hello');
       expect(editor.surface!.session.storyText({ kind: 'body' })).toStartWith('XAlpha');
     }
 
@@ -308,7 +308,8 @@ describe('a new note starts with a space for every participant', () => {
     });
     for (let attempt = 0; attempt < 50 && !reopened.surface; attempt += 1)
       await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(lastNoteText(reopened)).toBe('￼ hello');
+    expect(reopened.surface).toBeDefined();
+    expect(lastNoteText(reopened)).toBe('\uFFFC hello');
 
     // Undo takes back the typed text, then the note with its space.
     while (ctx.left.exec({ type: 'undo' }).ok) await ctx.settle();
@@ -318,7 +319,7 @@ describe('a new note starts with a space for every participant', () => {
     }
     while (ctx.left.exec({ type: 'redo' }).ok) await ctx.settle();
     for (const editor of [ctx.left, ctx.right]) {
-      expect(lastNoteText(editor)).toBe('￼ hello');
+      expect(lastNoteText(editor)).toBe('\uFFFC hello');
     }
   });
 });
