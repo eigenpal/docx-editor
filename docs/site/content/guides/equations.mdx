@@ -75,11 +75,13 @@ An unchanged expression writes nothing. Unchanged content keeps its identity, so
 - Fractions, radicals, scripts, and n-ary operators with `undOvr` or `subSup` limit locations, without `m:grow` or hidden limits.
 - Text runs with the equation's one shared default formatting, or with a `format` that another run of the same equation already has. To add text in an equation whose runs have formats, copy the `format` of a neighboring text node.
 
-A text with a `format` takes a copy of the properties of a run with that format. A copy never moves markup that the format does not hold, such as the language (`w:lang`) or a theme color name. When the formatted runs of an equation differ in such markup, a write with formatted text is refused as `unwritable`.
+A text with a `format` takes a copy of the properties of a run with that format. A copy never moves markup that the format does not hold, such as the language (`w:lang`) or a theme color name. When the formatted runs of an equation differ in such markup, or no run has the `format`, a write with formatted text is refused as `run-format`.
+
+A format change can leave every run of the equation with the shared default formatting. The text then reads back without a `format`, so write it without one.
 
 A write replaces the whole equation with the expression. Content that the expression does not hold, such as a tracked insertion inside the equation, is not kept. In suggesting mode, a replacement is refused.
 
-`can(id, 'replaceExpression', expression)` names other content as an `EquationExpressionRejection`, such as `ragged-matrix` or `unwritable`. Without an expression, `can(id, 'replaceExpression')` checks whether the current expression of the equation writes back unchanged. For compact text, `can(id, 'replace', text)` gives the reason that `applyEquation` refuses the text.
+`can(id, 'replaceExpression', expression)` names other content as an `EquationExpressionRejection`, such as `ragged-matrix`, `run-format`, or `unwritable`. Without an expression, `can(id, 'replaceExpression')` checks whether the current expression of the equation writes back unchanged. For compact text, `can(id, 'replace', text)` gives the reason that `applyEquation` refuses the text.
 
 ## Concurrent equation edits
 

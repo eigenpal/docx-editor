@@ -36,7 +36,8 @@ import {
 } from './omml-expression-check.ts';
 import { renderReversibleLinearMath } from './linear-math-render.ts';
 import { keepSourceStructureProperties } from './omml-compact-properties.ts';
-import { formatKey, formattedRunsOf } from './omml-formatted-runs.ts';
+import { formatKey, formattedRunsOf, textFormats } from './omml-formatted-runs.ts';
+import { writtenLimitReason } from './omml-linear-limit.ts';
 import {
   equationMatrixProperties,
   equationMatrixPropertyNodes,
@@ -861,26 +862,6 @@ export function equationExpressionToOmml(
   });
 }
 
-/**
- * Which limit the written OMML passes when its projection stops: depth (from the `m:oMath`
- * at 1), element count, or else the text that the projection collects.
- */
-function writtenLimitReason(
-  equation: OoxmlNode,
-  limits: ResolvedOmmlLimits
-): 'depth-limit' | 'node-limit' | 'text-limit' {
-  let nodes = 0;
-  let depthExceeded = false;
-  const visit = (node: OoxmlNode, depth: number): void => {
-    nodes += 1;
-    if (depth > limits.maxDepth) depthExceeded = true;
-    if (node.kind !== 'textValue') for (const child of node.children) visit(child, depth + 1);
-  };
-  visit(equation, 1);
-  if (depthExceeded) return 'depth-limit';
-  return nodes > limits.maxNodes ? 'node-limit' : 'text-limit';
-}
-
 /** The result of writing a supplied expression as OMML. */
 export type EquationExpressionOmmlResult =
   | {
@@ -915,6 +896,7 @@ export function equationExpressionReplacementOmml(
   const defaults = replacing
     ? equationDefaultFormatting(replacing, resolved.maxNodes, resolved.maxDepth)
     : null;
+  const formattedRuns = replacing ? formattedRunsOf(replacing, resolved) : new Map();
   let equation: OoxmlGenericElementNode;
   try {
     equation = ommlEquationFromExpression(input, {
@@ -922,7 +904,7 @@ export function equationExpressionReplacementOmml(
       control: defaults?.controls.kind === 'default' ? defaults.controls.control : null,
       runProperties: defaults?.runs.kind === 'default' ? defaults.runs.properties : null,
       sourceLimitLocation: true,
-      ...(replacing ? { formattedRuns: formattedRunsOf(replacing, resolved) } : {}),
+      formattedRuns,
     });
   } catch {
     // A field of a type that the walk does not check (a matrix column group that is not a
@@ -934,7 +916,9 @@ export function equationExpressionReplacementOmml(
     return Object.freeze({ ok: false, reason: writtenLimitReason(equation, resolved) });
   }
   if (!sameEquationExpression(input, projection.expression)) {
-    return Object.freeze({ ok: false, reason: 'unwritable' });
+    // A text format that the write could not copy names its own rejection.
+    const uncopied = textFormats(input).some((format) => !formattedRuns.has(formatKey(format)));
+    return Object.freeze({ ok: false, reason: uncopied ? 'run-format' : 'unwritable' });
   }
   // Property markup of `replacing` that means the same values stays. It adds elements, so the
   // limits are checked again on the result that the store writes.

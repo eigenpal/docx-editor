@@ -1712,7 +1712,7 @@ export type EquationExpressionOmmlResult = {
 };
 
 // @public
-export type EquationExpressionRejection = 'invalid-expression' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix' | 'matrix-size' | 'unwritable';
+export type EquationExpressionRejection = 'invalid-expression' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix' | 'matrix-size' | 'run-format' | 'unwritable';
 
 // @internal
 export function equationExpressionReplacementOmml(expression: unknown, nextId: NextNodeId, replacing: OoxmlNode | null, limits?: OmmlLimits): EquationExpressionOmmlResult;

@@ -3272,7 +3272,7 @@ export type EquationExpression = {
 };
 
 // @public
-export type EquationExpressionRejection = 'invalid-expression' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix' | 'matrix-size' | 'unwritable';
+export type EquationExpressionRejection = 'invalid-expression' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix' | 'matrix-size' | 'run-format' | 'unwritable';
 
 // @public
 export interface EquationMatrixColumnGroup {

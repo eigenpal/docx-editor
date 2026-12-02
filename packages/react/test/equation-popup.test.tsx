@@ -111,6 +111,7 @@ describe('default React equation popover', () => {
 
     const input = mounted.view.getByTestId('equation-popup-input') as HTMLInputElement;
     expect(input.value).toBe('x^{2}');
+    expect(input.getAttribute('dir')).toBe('ltr');
     expect(mounted.editor().surface!.retainedSelection()).not.toBeNull();
     const equationId = mounted.editor().surface!.equations.equationAtCaret()!.id;
 

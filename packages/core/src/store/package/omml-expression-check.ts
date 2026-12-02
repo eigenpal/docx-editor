@@ -25,9 +25,12 @@ import { isValidXmlText } from './sinks.ts';
  * - `ragged-matrix`: the rows of a matrix hold different numbers of cells. A matrix
  *   (`m:m`, ECMA-376 Part 1, 22.1.2.60) draws only with rows of the same length.
  * - `matrix-size`: a matrix has more than 64 rows or 64 columns, which the editor cannot draw.
+ * - `run-format`: a text `format` that the write cannot copy from a run of the equation. No
+ *   run has that format, or the formatted runs differ in markup that no format holds, such as
+ *   `w:lang`, so a copy could move that markup to another text.
  * - `unwritable`: the expression holds content that the writer cannot write so that it reads
- *   back the same, such as a run `format` that no run of the equation has,
- *   `controlProperties`, a `fallback`, or a property value outside its OMML simple type.
+ *   back the same, such as `controlProperties`, a `fallback`, or a property value outside its
+ *   OMML simple type.
  *
  * @public
  */
@@ -39,6 +42,7 @@ export type EquationExpressionRejection =
   | 'text-limit'
   | 'ragged-matrix'
   | 'matrix-size'
+  | 'run-format'
   | 'unwritable';
 
 const CHILD_FIELDS: Readonly<Record<string, readonly string[]>> = {

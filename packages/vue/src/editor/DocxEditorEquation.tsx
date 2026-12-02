@@ -218,6 +218,8 @@ export const DocxEditorEquation = defineComponent({
         },
         class: 'docx-equation-popup__input',
         'data-testid': 'equation-popup-input',
+        // Linear math is left-to-right notation in every locale.
+        dir: 'ltr',
         value: current.draft,
         placeholder: t('equationPopup.placeholder'),
         spellcheck: false,

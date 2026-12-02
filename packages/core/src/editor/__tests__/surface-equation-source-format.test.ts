@@ -147,6 +147,12 @@ const RUN_FORMAT_WRITES = new Set([
   'run highlight',
 ]);
 
+/** Cases whose runs differ in markup that no format holds, such as `w:lang`. */
+const RUN_FORMAT_REFUSALS = new Set([
+  'a bare run beside default run properties',
+  'run properties with different languages',
+]);
+
 for (const [name, body, protectedSource] of cases) {
   test(`compact replacement preserves ${name} source before tree writes`, () => {
     const parsed = readOoxmlPart(
@@ -218,14 +224,16 @@ for (const [name, body, protectedSource] of cases) {
       ['bar', 'delimiter', 'spaced matrix'].includes(name) ||
       RUN_FORMAT_WRITES.has(name) ||
       (!protectedSource && name !== 'unknown');
+    // Runs that differ in markup outside their format offer no copy (`run-format`).
+    const rejection = RUN_FORMAT_REFUSALS.has(name) ? 'run-format' : 'unwritable';
     expect(ops.can(equation.id, 'replaceExpression')).toEqual(
       writesBack
         ? { ok: true }
         : {
             ok: false,
             code: 'invalid',
-            reason: equationExpressionRefusal('unwritable'),
-            rejection: 'unwritable',
+            reason: equationExpressionRefusal(rejection),
+            rejection,
           }
     );
     mode = 'suggest';

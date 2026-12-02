@@ -82,6 +82,7 @@ describe('default Vue equation popover', () => {
       '[data-testid="equation-popup-input"]'
     ) as HTMLInputElement;
     expect(field.value).toBe('x^{2}');
+    expect(field.getAttribute('dir')).toBe('ltr');
     expect(view.editor().surface!.retainedSelection()).not.toBeNull();
     const equationId = view.editor().surface!.equations.equationAtCaret()!.id;
 

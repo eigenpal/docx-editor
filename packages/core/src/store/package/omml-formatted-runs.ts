@@ -87,7 +87,12 @@ export function formattedRunsOf(
   let mixed = false;
   let visited = 0;
   const visit = (node: OoxmlNode): void => {
-    if (mixed || node.kind === 'textValue' || ++visited > limits.maxNodes) return;
+    if (mixed || node.kind === 'textValue') return;
+    // Past the node limit, unvisited runs cannot be compared, so no copy is offered.
+    if (++visited > limits.maxNodes) {
+      mixed = true;
+      return;
+    }
     if (isMath(node, 'r')) {
       const format = equationRunFormat(node);
       const markup = hiddenMarkupOf(node);
@@ -106,4 +111,20 @@ export function formattedRunsOf(
   };
   visit(equation);
   return mixed ? new Map() : runs;
+}
+
+/** The `format` of each text in a checked expression, which is bounded plain data. */
+export function textFormats(expression: unknown, found: object[] = []): object[] {
+  if (Array.isArray(expression)) {
+    for (const item of expression) textFormats(item, found);
+  } else if (expression !== null && typeof expression === 'object') {
+    const record = expression as { kind?: unknown; format?: unknown };
+    if (record.kind === 'text' && record.format !== null && typeof record.format === 'object') {
+      found.push(record.format);
+    }
+    for (const [key, value] of Object.entries(expression)) {
+      if (key !== 'format') textFormats(value, found);
+    }
+  }
+  return found;
 }

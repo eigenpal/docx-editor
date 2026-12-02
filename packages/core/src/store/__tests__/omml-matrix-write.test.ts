@@ -149,7 +149,7 @@ describe('setMathEquation with an expression', () => {
     [
       'run format that the writer cannot write',
       { kind: 'text', value: 'a', format: { bold: true } },
-      'unwritable',
+      'run-format',
     ],
     ['a fallback', { kind: 'fallback', text: 'a' }, 'unwritable'],
     ['65 rows', matrix(Array.from({ length: 65 }, () => [text('a')])), 'matrix-size'],
@@ -528,7 +528,7 @@ describe('formatted runs', () => {
         () => `f${++next}`,
         equationOf(source)
       )
-    ).toEqual({ ok: false, reason: 'unwritable' });
+    ).toEqual({ ok: false, reason: 'run-format' });
   });
 });
 
@@ -549,7 +549,7 @@ test('a format whose runs differ in other markup is not copied to another run', 
   const changed = { ...read, items: [items[0]!, items[1]!, { ...items[2]!, value: 'z' }] };
   expect(equationExpressionReplacementOmml(changed, () => `g${++next}`, equationOf(part))).toEqual({
     ok: false,
-    reason: 'unwritable',
+    reason: 'run-format',
   });
 });
 
@@ -579,7 +579,7 @@ describe('markup that a run format does not hold', () => {
     let next = 0;
     expect(
       equationExpressionReplacementOmml(swapped(part), () => `h${++next}`, equationOf(part))
-    ).toEqual({ ok: false, reason: 'unwritable' });
+    ).toEqual({ ok: false, reason: 'run-format' });
   });
 
   test('stays when every run holds the same such markup', () => {
