@@ -229,16 +229,14 @@ describe('a page break in a text box', () => {
       editor.surface!.setSelection({ anchor: at, head: at });
       expect(editor.can({ type: 'insertBreak', kind: 'page' }).ok).toBe(false);
       const before = serializeOoxmlPart(editor.surface!.session.part());
-      container
-        .querySelector('.docx-pages')!
-        .dispatchEvent(
-          new KeyboardEvent('keydown', {
-            key: 'Enter',
-            ctrlKey: true,
-            bubbles: true,
-            cancelable: true,
-          })
-        );
+      container.querySelector('.docx-pages')!.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
       expect(serializeOoxmlPart(editor.surface!.session.part())).toBe(before);
       expect(editor.surface!.state().lastRejection).toBe(
         'a page break can only be inserted in the editable document body'
@@ -271,4 +269,80 @@ describe('a page break in suggesting mode', () => {
     expect(xml).toMatch(/<w:ins [^>]*><w:r><w:rPr><w:b\/><\/w:rPr><w:t>x<\/w:t>/);
     expect(surface.state().selection.head.paragraphId).toBe(surface.session.paragraphIds()[1]);
   });
+});
+
+describe('a page break at the end of a heading', () => {
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  const TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
+  const styled = (): Uint8Array =>
+    zipSync({
+      '[Content_Types].xml': strToU8(
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          `<Override PartName="/word/document.xml" ContentType="${TYPE}.document.main+xml"/>` +
+          `<Override PartName="/word/styles.xml" ContentType="${TYPE}.styles+xml"/></Types>`
+      ),
+      '_rels/.rels': strToU8(
+        `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
+      ),
+      'word/_rels/document.xml.rels': strToU8(
+        `<Relationships xmlns="${REL}"><Relationship Id="rId2" Type="${R}/styles" Target="styles.xml"/></Relationships>`
+      ),
+      'word/styles.xml': strToU8(
+        `<w:styles xmlns:w="${W}">` +
+          '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>' +
+          '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/>' +
+          '<w:next w:val="Normal"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style></w:styles>'
+      ),
+      'word/document.xml': strToU8(
+        `<w:document xmlns:w="${W}"><w:body>` +
+          '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Title</w:t></w:r></w:p>' +
+          '</w:body></w:document>'
+      ),
+    });
+
+  test('starts the next paragraph in the style that the heading names to follow it', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const opened = mountPaginatedSurface(container, styled(), { scale: 1 });
+    if (!opened.ok) throw new Error(opened.reason);
+    mounted.push({ surface: opened.surface, container });
+    putCaret(opened.surface, 5);
+    opened.surface.insertPageBreak();
+    const xml = serializeOoxmlPart(opened.surface.session.part());
+    const [head, tail] = xml.split('</w:p>');
+    expect(head).toContain('<w:pStyle w:val="Heading1"/>');
+    expect(head).toContain('<w:br w:type="page"/>');
+    expect(tail).not.toContain('Heading1');
+  });
+});
+
+describe('a refused break', () => {
+  for (const kind of ['page', 'line'] as const) {
+    test(`exec reports a ${kind} break that locked content refuses`, () => {
+      const container = document.createElement('div');
+      document.body.append(container);
+      const editor = createDocxEditor({
+        container,
+        document: docx(
+          '<w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>' +
+            paragraph('Locked') +
+            '</w:sdtContent></w:sdt>' +
+            paragraph('After')
+        ),
+      });
+      try {
+        const paragraphId = editor.surface!.session.paragraphIds()[0]!;
+        const at = { paragraphId, offset: 3 };
+        editor.surface!.setSelection({ anchor: at, head: at });
+        expect(editor.exec({ type: 'insertBreak', kind })).toMatchObject({ ok: false });
+        expect(editor.surface!.session.bodyText()).toBe('Locked\nAfter');
+      } finally {
+        editor.destroy();
+        container.remove();
+      }
+    });
+  }
 });

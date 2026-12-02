@@ -99,11 +99,16 @@ describe('paragraphStartPages', () => {
     expect(startPageIndexes(layout)).toEqual([0, 0]);
   });
 
-  test('a paragraph made only of a page break keeps the page of its first fragment', () => {
+  test('a paragraph made only of a page break starts on the page of the text after it', () => {
     const layout = layoutOf(
       paragraph(text('First')) + paragraph(PAGE_BREAK) + paragraph(text('Last'))
     );
-    expect(startPageIndexes(layout)).toEqual([0, 0, 1]);
+    expect(startPageIndexes(layout)).toEqual([0, 1, 1]);
+  });
+
+  test('a final paragraph made only of a page break keeps the page of its first fragment', () => {
+    const layout = layoutOf(paragraph(text('First')) + paragraph(PAGE_BREAK));
+    expect(startPageIndexes(layout)).toEqual([0, 0]);
   });
 
   test('an unwanted paragraph is not reported', () => {
@@ -211,6 +216,19 @@ describe('PAGEREF to a paragraph that opens with a page break', () => {
 
   test('an empty cache paints the page of the target text', () => {
     const layout = layoutOf(pageRef('') + bookmarked(PAGE_BREAK + text('Target')));
+    expect(layout.pages).toHaveLength(2);
+    expect(textsOf(layout)).toContain('page 2');
+  });
+
+  test('a bookmark that starts in a paragraph made only of a page break names the next page', () => {
+    // Inserting a page break at the start of a bookmarked heading leaves this shape.
+    const layout = layoutOf(
+      pageRef('') +
+        '<w:p><w:bookmarkStart w:id="1" w:name="target"/>' +
+        PAGE_BREAK +
+        '</w:p>' +
+        `<w:p>${text('Target')}<w:bookmarkEnd w:id="1"/></w:p>`
+    );
     expect(layout.pages).toHaveLength(2);
     expect(textsOf(layout)).toContain('page 2');
   });

@@ -73,8 +73,15 @@ export function leadingBreakTextStarts(
 
 const breakOnlyTargetMemos = new WeakMap<
   readonly PageRecord[],
-  ReadonlyMap<string, { readonly paragraphId: string; readonly offset: number }>
+  ReadonlyMap<string, BreakOnlyTarget>
 >();
+
+/** Where the text after a paragraph made only of breaks starts, and on which page. */
+interface BreakOnlyTarget {
+  readonly paragraphId: string;
+  readonly offset: number;
+  readonly page: PageRecord;
+}
 
 /**
  * The text that follows each body paragraph made only of page or column breaks, by paragraph id.
@@ -84,10 +91,10 @@ const breakOnlyTargetMemos = new WeakMap<
  */
 function breakOnlyParagraphTargets(
   pages: readonly PageRecord[]
-): ReadonlyMap<string, { readonly paragraphId: string; readonly offset: number }> {
+): ReadonlyMap<string, BreakOnlyTarget> {
   const memo = breakOnlyTargetMemos.get(pages);
   if (memo) return memo;
-  const targets = new Map<string, { paragraphId: string; offset: number }>();
+  const targets = new Map<string, BreakOnlyTarget>();
   const opened = new Set<string>();
   let pending: string[] = [];
   for (const page of pages) {
@@ -100,7 +107,9 @@ function breakOnlyParagraphTargets(
       }
       opened.add(id);
       for (const waiting of pending) {
-        if (waiting !== id) targets.set(waiting, { paragraphId: id, offset: fragment.range.start });
+        if (waiting !== id) {
+          targets.set(waiting, { paragraphId: id, offset: fragment.range.start, page });
+        }
       }
       pending = [];
     }
@@ -128,21 +137,26 @@ export function pastLeadingBreaks(
       ? { paragraphId: position.paragraphId, offset: start.offset }
       : position;
   }
-  return breakOnlyParagraphTargets(pages).get(position.paragraphId) ?? position;
+  const target = breakOnlyParagraphTargets(pages).get(position.paragraphId);
+  return target ? { paragraphId: target.paragraphId, offset: target.offset } : position;
 }
 
 /**
  * The page on which each wanted paragraph starts, in page order.
  *
  * That is the page of the paragraph's first fragment that is not break-only, so a heading
- * that opens with a page break starts on the page of its text. A paragraph whose fragments
- * are all break-only keeps the page of its first fragment.
+ * that opens with a page break starts on the page of its text. A paragraph made only of
+ * breaks takes the page of the text after it: inserting a page break at the start of a
+ * bookmarked heading leaves the bookmark start in such a paragraph, and a page reference to
+ * that bookmark names the page of the heading (`PAGEREF`, ECMA-376 Part 1 §17.16.5.45). A
+ * paragraph made only of breaks with no text after it keeps the page of its first fragment.
  */
 export function paragraphStartPages(
   pages: readonly PageRecord[],
   wanted: ReadonlySet<string>
 ): ReadonlyMap<string, PageRecord> {
   const textStarts = leadingBreakTextStarts(pages);
+  const breakOnly = breakOnlyParagraphTargets(pages);
   const result = new Map<string, PageRecord>();
   for (const page of pages) {
     if (result.size >= wanted.size) break;
@@ -152,7 +166,7 @@ export function paragraphStartPages(
       // Skip the break-only fragments in front of the text.
       const textStart = textStarts.get(id);
       if (textStart && fragment.fragmentIndex < textStart.fragmentIndex) continue;
-      result.set(id, page);
+      result.set(id, breakOnly.get(id)?.page ?? page);
     }
   }
   return result;

@@ -107,9 +107,10 @@ test('peers list a heading that opens with a page break on the page of its text'
       changed: false,
     });
 
-    // Offline, Alice removes the break while Bob types in the same heading.
+    // Offline, Alice removes the break while Bob types in the same heading. The break ends its
+    // own paragraph, in front of the heading paragraph.
     peers.pause();
-    const breakParagraph = secondHeading();
+    const breakParagraph = surface(alice).session.paragraphIds().at(-2)!;
     surface(alice).setSelection({
       anchor: { paragraphId: breakParagraph, offset: 0 },
       head: { paragraphId: breakParagraph, offset: 1 },
@@ -117,8 +118,8 @@ test('peers list a heading that opens with a page break on the page of its text'
     surface(alice).deleteBackward();
     const bobHeading = surface(bob).session.paragraphIds().at(-1)!;
     surface(bob).setSelection({
-      anchor: { paragraphId: bobHeading, offset: 15 },
-      head: { paragraphId: bobHeading, offset: 15 },
+      anchor: { paragraphId: bobHeading, offset: 14 },
+      head: { paragraphId: bobHeading, offset: 14 },
     });
     surface(bob).type(' now');
     peers.resume();

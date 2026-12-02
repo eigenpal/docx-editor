@@ -766,11 +766,14 @@ export function mountPaginatedSurface(
       armed.properties,
       complexScriptAtCaret(paragraphId, offset)
     );
+    const ends = splitEndsTheParagraph(position);
     const markOps: TreeDocOp[] =
-      splitEndsTheParagraph(position) && editingMode === 'edit' && markProperties.length > 0
+      ends && editingMode === 'edit' && markProperties.length > 0
         ? [{ op: 'setParagraphMarkProperties', paragraphId, properties: markProperties }]
         : [];
-    return { armed, markProperties, markOps };
+    // An END split starts the style's `w:next` follower (§17.7.4.10): no heading after a heading.
+    const tailStyleId = ends ? nextStyle.followerStyleId(paragraphId) : undefined;
+    return { armed, markProperties, markOps, tailStyleId };
   }
   /** The full armed state — properties AND captured base — anchored at the current caret. */
   function armedAtCaret(): ArmedFormat | null {
@@ -4680,14 +4683,7 @@ export function mountPaginatedSurface(
       // strike and the proposed break read as one decision instead of two.
       const plan = deleteSelectionPlan();
       const position = plan.replaceAt ?? plan.collapseTo;
-      const { armed, markProperties, markOps } = splitFace(position);
-      // Word's `w:next`: Enter at the END of a paragraph starts one in the style that
-      // paragraph's style names as its follower, which is what stops a heading from being
-      // followed by a second heading.
-      const endsParagraph = splitEndsTheParagraph(position);
-      const tailStyleId = endsParagraph
-        ? nextStyle.followerStyleId(position.paragraphId)
-        : undefined;
+      const { armed, markProperties, markOps, tailStyleId } = splitFace(position);
       const splitOp: TreeDocOp = {
         op: 'splitParagraph',
         paragraphId: position.paragraphId,

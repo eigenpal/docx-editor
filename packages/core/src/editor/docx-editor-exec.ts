@@ -348,11 +348,15 @@ export function execEditorCommand(
       }
       // `page` has its own tree op and its own `w:br w:type="page"`. Falling through
       // to a line break here made Ctrl+Enter silently insert the wrong element.
-      if (command.kind === 'page') {
-        mounted.insertPageBreak();
-        break;
+      {
+        // A break the surface refuses (locked content, a refused split) publishes its reason.
+        // Read the refusal this call made, so `exec` does not report a write that never landed.
+        const before = mounted.refusalCount();
+        if (command.kind === 'page') mounted.insertPageBreak();
+        else mounted.insertLineBreak();
+        const refused = mounted.refusalSince(before);
+        if (refused !== null) return { ok: false, code: 'invalidArgs', reason: refused };
       }
-      mounted.insertLineBreak();
       break;
     case 'insertHyperlink': {
       // `#name` is a bookmark in this document; anything else is an external target and

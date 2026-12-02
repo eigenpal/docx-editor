@@ -27,6 +27,7 @@ import {
 import { createListNumberingOps } from './list-numbering-ops.ts';
 import { withSplitSelection } from './surface-commit-state.ts';
 import type { ArmedFormat } from './caret-format-state.ts';
+import { pageBreakOps, type SplitFace } from './surface-page-break-ops.ts';
 import { type ListSwitchDeps, type ListSwitchReads } from './surface-list-switch.ts';
 import { indentSidesOf, isOutlineStyle, styleNumberedIndentSides } from './list-level-geometry.ts';
 import { listToggleOps } from './surface-list-toggle.ts';
@@ -122,10 +123,7 @@ export interface SurfaceStructureDeps extends ListSwitchReads {
   /** The scope the caret edits, as the command gate reads it: a text box is `frame`. */
   activeScopeKind?(): string;
   /** Enter's caret run face for a split at `position`: its mark write and the format to rearm. */
-  splitFace?(position: SemanticPosition): {
-    readonly armed: ArmedFormat;
-    readonly markOps: readonly TreeDocOp[];
-  };
+  splitFace?(position: SemanticPosition): SplitFace & { readonly armed: ArmedFormat };
   /** The model text of one paragraph, for telling an empty list item from a filled one. */
   paragraphTextOf(paragraphId: string): string;
   /** Whether `numId` declares `level`, for refusing a demote that would erase the marker. */
@@ -569,12 +567,6 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     const plan: RangeDeletionPlan & { readonly outsidePromptId?: string } =
       deps.typingSelectionPlan?.() ?? deleteSelectionPlan();
     const start = plan.replaceAt ?? plan.collapseTo;
-    // A page break (`w:br w:type="page"`, CT_Br, ECMA-376 Part 1 §17.3.3.1, ST_BrType
-    // §17.18.4) also ends its paragraph (§17.3.1.22) in the same transaction. Kept in one
-    // paragraph, the mark and the empty rest of the line stayed on the earlier page, so the
-    // caret and the next typed or composed text stayed there too (#2286). The split comes
-    // FIRST, at the caret, so it is the same split Enter makes there and passes the same
-    // gates; the break then closes the head paragraph.
     const endsParagraph = op === 'insertPageBreak';
     // Only the body paginates. The command gate refuses this too; the keymap arrives here.
     if (endsParagraph && (deps.activeScopeKind?.() ?? deps.storyScope().kind) !== 'body') {
@@ -582,27 +574,22 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
       return;
     }
     const face = endsParagraph ? deps.splitFace?.(start) : undefined;
-    const ops: TreeDocOp[] = [
-      ...plan.ops,
-      ...(endsParagraph
-        ? [
-            ...(face?.markOps ?? []),
-            { op: 'splitParagraph' as const, paragraphId: start.paragraphId, offset: start.offset },
-          ]
-        : []),
-      {
-        op,
-        paragraphId: start.paragraphId,
-        offset: start.offset,
-        ...(plan.outsidePromptId ? { bias: 'left' as const } : {}),
-      },
-    ];
+    const bias = plan.outsidePromptId ? ('left' as const) : undefined;
+    const unit: TreeDocOp = { op, ...start, ...(bias ? { bias } : {}) };
+    const { withFace, withoutFace } = endsParagraph
+      ? pageBreakOps(plan.ops, start, bias, face)
+      : { withFace: [...plan.ops, unit], withoutFace: [] };
+    const apply = (): TreeApplyResult => {
+      const result = applyOps(withFace, selectionMark());
+      const retry = result.rejected && withoutFace.length < withFace.length;
+      return retry && withoutFace.length > 0 ? applyOps(withoutFace, selectionMark()) : result;
+    };
     withSplitSelection(
       session,
       start.paragraphId,
       (splitSelection) =>
         commit(
-          () => applyOps(ops, selectionMark()),
+          apply,
           () => {
             deps.retainPromptBoundary?.(plan.outsidePromptId);
             // The caret starts the new paragraph, on the page after the break.
