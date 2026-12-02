@@ -92,12 +92,12 @@
     "textBoxPicturePaste": "Una casella di testo accetta solo testo. Incolla senza formattazione per incollare solo il testo.",
     "shapePasteText": "Questa forma non contiene testo in cui incollare. Posiziona il cursore nel testo per incollare.",
     "textBoxPaste": "Il testo di questa casella di testo non può essere modificato. Posiziona il cursore nel testo per incollare.",
-    "equationMatrix": null,
-    "equationMatrixCell": null,
-    "equationMatrixDelimiter": null,
-    "equationMatrixFence": null,
-    "equationMatrixNotationText": null,
-    "equationMatrixRagged": null
+    "equationMatrix": "Non puoi modificare questa matrice in matematica lineare, perché le sue impostazioni di allineamento, spaziatura o segnaposto non hanno una forma lineare. Elimina l’equazione o modificala in un’altra applicazione DOCX.",
+    "equationMatrixCell": "Non puoi modificare questa matrice in matematica lineare, perché una cella contiene testo come & o @ o una parentesi non chiusa.",
+    "equationMatrixDelimiter": "Puoi modificare un delimitatore in matematica lineare solo come una coppia di parentesi attorno a una matrice, senza altre impostazioni del delimitatore.",
+    "equationMatrixFence": "Non puoi modificare questi caratteri delimitatori in matematica lineare. Attorno a una matrice, usa (), [], || o ‖‖.",
+    "equationMatrixNotationText": "Non puoi modificare questa equazione in matematica lineare, perché il suo testo contiene ■( o \\matrix(, che inizia una matrice.",
+    "equationMatrixRagged": "Assegna a ogni riga della matrice lo stesso numero di celle."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -905,7 +905,7 @@
   "equationPopup": {
     "title": "Modifica equazione",
     "inputLabel": "Matematica lineare",
-    "placeholder": "Inserisci un’equazione",
+    "placeholder": "Inserisci un’equazione, ad esempio \\matrix(a&b@c&d)",
     "apply": "Applica",
     "delete": "Elimina",
     "refused": "Non è stato possibile applicare l’equazione. Controlla la sintassi e riprova."

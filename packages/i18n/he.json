@@ -1113,18 +1113,18 @@
     "textBoxPicturePaste": "תיבת טקסט מקבלת טקסט בלבד. הדביקו ללא עיצוב כדי להדביק את הטקסט בלבד.",
     "shapePasteText": "בצורה זו אין טקסט להדבקה. מקמו את הסמן בטקסט כדי להדביק.",
     "textBoxPaste": "לא ניתן לערוך את הטקסט בתיבת טקסט זו. מקמו את הסמן בטקסט כדי להדביק.",
-    "equationMatrix": null,
-    "equationMatrixCell": null,
-    "equationMatrixDelimiter": null,
-    "equationMatrixFence": null,
-    "equationMatrixNotationText": null,
-    "equationMatrixRagged": null
+    "equationMatrix": "לא ניתן לערוך מטריצה זו בכתיב ליניארי, כי להגדרות היישור, הריווח או מציין המיקום שלה אין צורה ליניארית. מחק את המשוואה או ערוך אותה ביישום DOCX אחר.",
+    "equationMatrixCell": "לא ניתן לערוך מטריצה זו בכתיב ליניארי, כי תא מכיל טקסט כגון & או @ או סוגר ללא התאמה.",
+    "equationMatrixDelimiter": "ניתן לערוך תוחם בכתיב ליניארי רק כזוג סוגריים אחד סביב מטריצה, ללא הגדרות תוחם אחרות.",
+    "equationMatrixFence": "לא ניתן לערוך את תווי התוחם האלה בכתיב ליניארי. סביב מטריצה, השתמש ב-(), [], || או ‖‖.",
+    "equationMatrixNotationText": "לא ניתן לערוך משוואה זו בכתיב ליניארי, כי הטקסט שלה מכיל ■( או \\matrix(, שמתחילים מטריצה.",
+    "equationMatrixRagged": "ודא שבכל שורה של המטריצה יש אותו מספר תאים."
   },
   "equationPopup": {
     "apply": "החלה",
     "delete": "מחק",
     "inputLabel": "כתיב מתמטי ליניארי",
-    "placeholder": "הזן משוואה",
+    "placeholder": "הזן משוואה, לדוגמה \\matrix(a&b@c&d)",
     "refused": "לא ניתן להחיל משוואה זו. בדוק את התחביר ונסה שוב.",
     "title": "ערוך משוואה"
   },

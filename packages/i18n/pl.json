@@ -1112,18 +1112,18 @@
     "textBoxPicturePaste": "Pole tekstowe przyjmuje tylko tekst. Wklej bez formatowania, aby wkleić sam tekst.",
     "shapePasteText": "Ten kształt nie zawiera tekstu, do którego można wkleić. Umieść kursor w tekście, aby wkleić.",
     "textBoxPaste": "Tekstu w tym polu tekstowym nie można edytować. Umieść kursor w tekście, aby wkleić.",
-    "equationMatrix": null,
-    "equationMatrixCell": null,
-    "equationMatrixDelimiter": null,
-    "equationMatrixFence": null,
-    "equationMatrixNotationText": null,
-    "equationMatrixRagged": null
+    "equationMatrix": "Nie można edytować tej macierzy w formacie liniowym, ponieważ jej ustawienia wyrównania, odstępów lub symboli zastępczych nie mają postaci liniowej. Usuń równanie lub edytuj je w innej aplikacji DOCX.",
+    "equationMatrixCell": "Nie można edytować tej macierzy w formacie liniowym, ponieważ komórka zawiera tekst, taki jak & lub @, albo niezamknięty nawias.",
+    "equationMatrixDelimiter": "Ogranicznik można edytować w formacie liniowym tylko jako jedną parę nawiasów wokół macierzy, bez innych ustawień ogranicznika.",
+    "equationMatrixFence": "Tych znaków ograniczników nie można edytować w formacie liniowym. Wokół macierzy użyj (), [], || lub ‖‖.",
+    "equationMatrixNotationText": "Nie można edytować tego równania w formacie liniowym, ponieważ jego tekst zawiera ■( lub \\matrix(, co rozpoczyna macierz.",
+    "equationMatrixRagged": "Każdy wiersz macierzy musi mieć tyle samo komórek."
   },
   "equationPopup": {
     "apply": "Zastosuj",
     "delete": "Usuń",
     "inputLabel": "Równanie w formacie liniowym",
-    "placeholder": "Wprowadź równanie",
+    "placeholder": "Wprowadź równanie, na przykład \\matrix(a&b@c&d)",
     "refused": "Nie można zastosować tego równania. Sprawdź składnię i spróbuj ponownie.",
     "title": "Edytuj równanie"
   },

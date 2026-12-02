@@ -1112,18 +1112,18 @@
     "textBoxPicturePaste": "Une zone de texte n’accepte que du texte. Collez sans mise en forme pour coller le texte seul.",
     "shapePasteText": "Cette forme ne contient pas de texte où coller. Placez le curseur dans le texte pour coller.",
     "textBoxPaste": "Le texte de cette zone de texte ne peut pas être modifié. Placez le curseur dans le texte pour coller.",
-    "equationMatrix": null,
-    "equationMatrixCell": null,
-    "equationMatrixDelimiter": null,
-    "equationMatrixFence": null,
-    "equationMatrixNotationText": null,
-    "equationMatrixRagged": null
+    "equationMatrix": "Impossible de modifier cette matrice en mode linéaire, car ses paramètres d'alignement, d'espacement ou d'espace réservé n'ont pas de forme linéaire. Supprimez l'équation ou modifiez-la dans une autre application DOCX.",
+    "equationMatrixCell": "Impossible de modifier cette matrice en mode linéaire, car une cellule contient du texte comme & ou @, ou une parenthèse non fermée.",
+    "equationMatrixDelimiter": "En mode linéaire, un délimiteur ne peut être modifié que sous la forme d'une paire de séparateurs autour d'une matrice, sans autre paramètre de délimiteur.",
+    "equationMatrixFence": "Impossible de modifier ces caractères de délimitation en mode linéaire. Autour d'une matrice, utilisez (), [], || ou ‖‖.",
+    "equationMatrixNotationText": "Impossible de modifier cette équation en mode linéaire, car son texte contient ■( ou \\matrix(, qui commence une matrice.",
+    "equationMatrixRagged": "Donnez le même nombre de cellules à chaque ligne de la matrice."
   },
   "equationPopup": {
     "apply": "Appliquer",
     "delete": "Supprimer",
     "inputLabel": "Équation linéaire",
-    "placeholder": "Saisissez une équation",
+    "placeholder": "Saisissez une équation, par exemple \\matrix(a&b@c&d)",
     "refused": "Cette équation n’a pas pu être appliquée. Vérifiez la syntaxe et réessayez.",
     "title": "Modifier l’équation"
   },

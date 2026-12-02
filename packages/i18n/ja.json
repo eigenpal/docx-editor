@@ -92,12 +92,12 @@
     "textBoxPicturePaste": "テキスト ボックスにはテキストのみを入力できます。テキストだけを貼り付けるには、書式なしで貼り付けてください。",
     "shapePasteText": "この図形には貼り付け先のテキストがありません。貼り付けるには、テキスト内にカーソルを置いてください。",
     "textBoxPaste": "このテキスト ボックスのテキストは編集できません。貼り付けるには、テキスト内にカーソルを置いてください。",
-    "equationMatrix": null,
-    "equationMatrixCell": null,
-    "equationMatrixDelimiter": null,
-    "equationMatrixFence": null,
-    "equationMatrixNotationText": null,
-    "equationMatrixRagged": null
+    "equationMatrix": "この行列は配置、間隔、またはプレースホルダーの設定に行形式がないため、行形式で編集できません。数式を削除するか、別の DOCX アプリケーションで編集してください。",
+    "equationMatrixCell": "セルに & や @、または対応のないかっこなどのテキストが含まれているため、この行列は行形式で編集できません。",
+    "equationMatrixDelimiter": "区切り記号は、行列を囲む 1 組のかっこで、ほかの区切り記号の設定がない場合にのみ行形式で編集できます。",
+    "equationMatrixFence": "これらの区切り文字は行形式で編集できません。行列を囲むには、()、[]、||、または ‖‖ を使用してください。",
+    "equationMatrixNotationText": "テキストに行列を開始する ■( または \\matrix( が含まれているため、この数式は行形式で編集できません。",
+    "equationMatrixRagged": "行列のすべての行のセル数をそろえてください。"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -905,7 +905,7 @@
   "equationPopup": {
     "title": "数式の編集",
     "inputLabel": "数式（行形式）",
-    "placeholder": "数式を入力",
+    "placeholder": "数式を入力（例: \\matrix(a&b@c&d)）",
     "apply": "適用",
     "delete": "削除",
     "refused": "数式を適用できませんでした。構文を確認して、もう一度お試しください。"

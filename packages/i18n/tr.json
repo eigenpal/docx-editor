@@ -1112,18 +1112,18 @@
     "textBoxPicturePaste": "Metin kutusu yalnızca metin alır. Yalnızca metni yapıştırmak için biçimlendirmeden yapıştırın.",
     "shapePasteText": "Bu şeklin yapıştırılacak metni yok. Yapıştırmak için imleci metne yerleştirin.",
     "textBoxPaste": "Bu metin kutusundaki metin düzenlenemez. Yapıştırmak için imleci metne yerleştirin.",
-    "equationMatrix": null,
-    "equationMatrixCell": null,
-    "equationMatrixDelimiter": null,
-    "equationMatrixFence": null,
-    "equationMatrixNotationText": null,
-    "equationMatrixRagged": null
+    "equationMatrix": "Bu matrisi doğrusal matematikte düzenleyemezsiniz, çünkü hizalama, aralık veya yer tutucu ayarlarının doğrusal biçimi yok. Denklemi silin veya başka bir DOCX uygulamasında düzenleyin.",
+    "equationMatrixCell": "Bu matrisi doğrusal matematikte düzenleyemezsiniz, çünkü bir hücrede & veya @ gibi bir metin ya da eşleşmeyen bir parantez var.",
+    "equationMatrixDelimiter": "Bir sınırlayıcıyı doğrusal matematikte yalnızca bir matrisin çevresindeki tek bir parantez çifti olarak, başka sınırlayıcı ayarı olmadan düzenleyebilirsiniz.",
+    "equationMatrixFence": "Bu sınırlayıcı karakterleri doğrusal matematikte düzenleyemezsiniz. Bir matrisin çevresinde (), [], || veya ‖‖ kullanın.",
+    "equationMatrixNotationText": "Bu denklemi doğrusal matematikte düzenleyemezsiniz, çünkü metni bir matris başlatan ■( veya \\matrix( içeriyor.",
+    "equationMatrixRagged": "Matrisin her satırına aynı sayıda hücre verin."
   },
   "equationPopup": {
     "apply": "Uygula",
     "delete": "Sil",
     "inputLabel": "Doğrusal matematik",
-    "placeholder": "Bir denklem girin",
+    "placeholder": "Bir denklem girin, örneğin \\matrix(a&b@c&d)",
     "refused": "Bu denklem uygulanamadı. Söz dizimini kontrol edip yeniden deneyin.",
     "title": "Denklemi düzenle"
   },
