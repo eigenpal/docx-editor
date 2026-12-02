@@ -127,3 +127,58 @@ test('two editors label concurrent page and section breaks through undo, delete 
     b.destroy();
   }
 });
+
+// A page break ends its paragraph, and the caret starts the next one (#2286).
+test('a page break that splits a paragraph converges while the other editor types in it', async () => {
+  const a = await peer('Alice'),
+    b = await peer('Bob', a);
+  let rejoined: Peer | undefined;
+  const texts = (client: Peer) => client.editor.surface!.session.bodyText().split('\n');
+  try {
+    caret(a, 0, 'Alpha'.length);
+    expect(a.editor.exec({ type: 'insertBreak', kind: 'page' })).toMatchObject({ ok: true });
+    const head = a.editor.surface!.state().selection.head;
+    expect(head).toEqual({ paragraphId: a.editor.surface!.session.paragraphIds()[1]!, offset: 0 });
+    // Bob types in the half that moves to the new paragraph, and Alice types at her caret.
+    caret(b, 0, 'Alpha paragraph'.length);
+    expect(b.editor.exec({ type: 'insertText', text: ' end' })).toMatchObject({ ok: true });
+    expect(a.editor.exec({ type: 'insertText', text: 'Next' })).toMatchObject({ ok: true });
+    sync(a, b);
+    await converged(a, b, ['Page break']);
+    expect(texts(a).slice(0, 2)).toEqual(['Alpha\f', 'Next paragraph end']);
+
+    // Undo takes back Alice's typing, then the break and the split together.
+    expect(a.editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+    expect(a.editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+    sync(a, b);
+    await converged(a, b, []);
+    expect(texts(b)[0]).toBe('Alpha paragraph end');
+    expect(a.editor.exec({ type: 'redo' })).toMatchObject({ ok: true, changed: true });
+    sync(a, b);
+    await converged(a, b, ['Page break']);
+    expect(texts(b).slice(0, 2)).toEqual(['Alpha\f', ' paragraph end']);
+
+    // Bob deletes the break while Alice types in the paragraph after it.
+    const surface = b.editor.surface!;
+    const paragraphId = surface.session.paragraphIds()[0]!;
+    expect(
+      surface.setSelection({
+        anchor: { paragraphId, offset: 'Alpha'.length },
+        head: { paragraphId, offset: 'Alpha'.length + 1 },
+      })
+    ).not.toBe(false);
+    expect(surface.deleteSelection()).toBe(true);
+    caret(a, 1, 0);
+    expect(a.editor.exec({ type: 'insertText', text: 'X' })).toMatchObject({ ok: true });
+    sync(a, b);
+    await converged(a, b, []);
+    expect(texts(a).slice(0, 2)).toEqual(['Alpha', 'X paragraph end']);
+
+    rejoined = await peer('Rejoined', a);
+    expect(await fingerprint(rejoined)).toBe(await fingerprint(a));
+  } finally {
+    rejoined?.destroy();
+    a.destroy();
+    b.destroy();
+  }
+});

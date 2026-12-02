@@ -325,6 +325,7 @@ import { createReviewViewState } from './surface-review-view.ts';
 import { selectionsEqual } from './dom-selection.ts';
 import { createSurfaceSelectionSync } from './surface-selection-sync.ts';
 import { createSurfaceStructure } from './surface-structure.ts';
+import { createCompositionPageBreak } from './surface-composition-page-break.ts';
 import { listDefinitionReads } from './list-level-geometry.ts';
 // Deep import, not the store barrel: re-exporting a bound from there pulls the whole store
 // namespace into the published editor-api surface for one number.
@@ -1337,6 +1338,7 @@ export function mountPaginatedSurface(
     deleteSelectionPlan: () => deleteSelectionPlan(),
     typingSelectionPlan: () => typingSelectionPlan(),
     retainPromptBoundary: (id) => retainPromptBoundary(id),
+    splitTailNow,
     paragraphTextOf: (paragraphId) => textOf(paragraphId),
     // Resolved through `w:numStyleLink` the way LAYOUT resolves markers (§17.9.21):
     // against the raw index a delegating definition has no levels of its own, so every
@@ -5755,7 +5757,7 @@ export function mountPaginatedSurface(
         pagesLayer.removeEventListener('compositionstart', onCompositionStart);
         inputMethod.repair.destroy();
         lockFeedback.dispose();
-        pagesLayer.removeEventListener('compositionend', onCompositionEnd);
+        pagesLayer.removeEventListener('compositionend', onCompositionEndThenBreak);
         viewportBinding?.destroy();
         hostListeners.clear();
         hosting.destroy();
@@ -5873,6 +5875,14 @@ export function mountPaginatedSurface(
   // surface-input.ts, the selection mirror and the IME lane in surface-selection-sync.ts.
   // The document-level selection listener runs in this editor's field-result mode too.
   const { onSelectionChange, onCompositionEnd } = fieldScope.methods({ ...selectionSync });
+  // A page-break chord pressed during a composition goes in after the composed text commits.
+  const compositionPageBreak = createCompositionPageBreak({
+    insertPageBreak: () => surface.insertPageBreak(),
+    editable: () =>
+      !destroyed && surface.editingMode() !== 'view' && pagesLayer.contentEditable !== 'false',
+    now,
+  });
+  const onCompositionEndThenBreak = compositionPageBreak.afterCompositionEnd(onCompositionEnd);
   // The IME owns the DOM from compositionstart on; buffered plain typing must be in the
   // document before that handover, not woven into the readback. The handover is of the
   // PAINTED DOM, so a layout pass or paint a commit deferred under input pressure must land
@@ -5991,6 +6001,7 @@ export function mountPaginatedSurface(
   const onKeyDown = (event: KeyboardEvent): void => {
     const inputMethodKey = selectionSync.noteKeyDown(event);
     directionChord.keydown(event);
+    if (compositionPageBreak.keydown(event, inputMethodKey, selectionSync.isComposing())) return;
     if (legacyDropdownInteraction?.keydown(event) || inputMethodKey) return;
     // The browser may have moved its caret without delivering the queued `selectionchange`
     // yet. Close that window before a command resolves its TreeDocOp from model selection.
@@ -6069,7 +6080,7 @@ export function mountPaginatedSurface(
   pagesLayer.addEventListener('cut', onCut as EventListener);
   pagesLayer.addEventListener('paste', onPaste as EventListener);
   pagesLayer.addEventListener('compositionstart', onCompositionStart);
-  pagesLayer.addEventListener('compositionend', onCompositionEnd);
+  pagesLayer.addEventListener('compositionend', onCompositionEndThenBreak);
 
   // Selection, scroll and viewport size, from whichever window the pages live in.
   viewportBinding = bindSurfaceViewport({

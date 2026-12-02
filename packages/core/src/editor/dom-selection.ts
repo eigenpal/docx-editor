@@ -562,12 +562,26 @@ function domPointFromPosition(
       }
     }
   }
+  // A point right after a break is the weakest answer: the text after the break, on another
+  // page or column, is the same model position and is where the caret is drawn (#2286).
+  let afterBreak: DomPoint | null = null;
   for (const searchRoot of spanSearchRoots(root, preferredPageIndex)) {
     const point = domPointFromPositionIn(searchRoot, position);
-    if (point) return point;
+    if (point && !point.afterBreak) return point;
+    afterBreak ??= point;
   }
-  return null;
+  return afterBreak && { node: afterBreak.node, offset: afterBreak.offset };
 }
+
+/** A DOM point, flagged when it only sits at the end of a line, column, or page break span. */
+interface DomPoint {
+  readonly node: Node;
+  readonly offset: number;
+  readonly afterBreak?: boolean;
+}
+
+/** The painted text of a `w:br` (ECMA-376 Part 1 §17.3.3.1): `\n`, or `\f` for a page break. */
+const BREAK_TEXT_END = /[\n\f]$/;
 
 /** Keep field endpoints outside their inert cache, including a field-only paragraph. */
 function fieldBoundaryPoint(
@@ -606,14 +620,11 @@ function fieldBoundaryPoint(
     : null;
 }
 
-function domPointFromPositionIn(
-  searchRoot: Element,
-  position: SemanticPosition
-): { node: Node; offset: number } | null {
+function domPointFromPositionIn(searchRoot: Element, position: SemanticPosition): DomPoint | null {
   const { spans, spacers } = paragraphSpansAndSpacers(searchRoot, position.paragraphId);
   const fieldBoundary = fieldBoundaryPoint(spans, position);
   if (fieldBoundary) return fieldBoundary;
-  let fallback: { node: Node; offset: number } | null = null;
+  let fallback: DomPoint | null = null;
   let painted = false;
   for (const span of spans) {
     const identity = identityOf(span);
@@ -644,7 +655,9 @@ function domPointFromPositionIn(
         offset: Math.min(position.offset - identity.start, length),
       };
       if (position.offset < end) return point;
-      fallback = point;
+      fallback = BREAK_TEXT_END.test(span.textContent ?? '')
+        ? { ...point, afterBreak: true }
+        : point;
     }
   }
   const spacerAt = (start: number) =>

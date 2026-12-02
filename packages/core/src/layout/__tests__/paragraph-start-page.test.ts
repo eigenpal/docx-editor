@@ -150,6 +150,44 @@ describe('pastLeadingBreaks', () => {
     });
   });
 
+  test('moves a position in a paragraph made only of a page break to the next text', () => {
+    // Inserting a page break at the start of a heading leaves this shape: the break ends its
+    // own paragraph, and the heading text starts the next page.
+    const layout = layoutOf(
+      paragraph(text('First')) + paragraph(PAGE_BREAK) + paragraph(text('Second'))
+    );
+    const ids = layout.pages.flatMap((page) =>
+      paragraphFragmentsOf(page).map((f) => f.paragraphId)
+    );
+    const [, breakOnly, second] = [...new Set(ids)];
+    expect(pastLeadingBreaks(layout.pages, { paragraphId: breakOnly!, offset: 0 })).toEqual({
+      paragraphId: second!,
+      offset: 0,
+    });
+    // The text start of a following paragraph that opens with its own break is after it.
+    const chained = layoutOf(
+      paragraph(text('First')) + paragraph(PAGE_BREAK) + paragraph(PAGE_BREAK + text('Second'))
+    );
+    const chainedIds = [
+      ...new Set(
+        chained.pages.flatMap((page) => paragraphFragmentsOf(page).map((f) => f.paragraphId))
+      ),
+    ];
+    expect(pastLeadingBreaks(chained.pages, { paragraphId: chainedIds[1]!, offset: 0 })).toEqual({
+      paragraphId: chainedIds[2]!,
+      offset: 1,
+    });
+  });
+
+  test('keeps a position in a final paragraph made only of a page break', () => {
+    const layout = layoutOf(paragraph(text('First')) + paragraph(PAGE_BREAK));
+    const paragraphId = lastParagraphId(layout);
+    expect(pastLeadingBreaks(layout.pages, { paragraphId, offset: 0 })).toEqual({
+      paragraphId,
+      offset: 0,
+    });
+  });
+
   test('keeps a position in a paragraph without a leading break', () => {
     const layout = layoutOf(paragraph(text('Only')));
     const paragraphId = lastParagraphId(layout);

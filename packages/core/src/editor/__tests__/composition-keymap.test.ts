@@ -43,7 +43,14 @@ function compositionEvent(type: string, data = ''): CompositionEvent {
 /** A keydown with the fields an engine sets; happy-dom does not take them all from the init. */
 function keyDown(
   pages: HTMLElement,
-  fields: { key: string; keyCode: number; isComposing: boolean; timeStamp?: number }
+  fields: {
+    key: string;
+    keyCode: number;
+    isComposing: boolean;
+    timeStamp?: number;
+    ctrlKey?: boolean;
+    metaKey?: boolean;
+  }
 ): KeyboardEvent {
   const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: fields.key });
   for (const [name, value] of Object.entries(fields))
@@ -262,5 +269,76 @@ describe('the key that commits a composition', () => {
     );
     expect(surface.session.paragraphIds()).toHaveLength(2);
     expect(surface.session.bodyText()).toBe('안녕하세요\n');
+  });
+});
+
+// Chromium on macOS sends Ctrl/Cmd+Enter during a composition as a composing keydown, commits
+// the composition, and sends no second keydown. The break goes in after the commit (#2286).
+describe('the page-break chord during a composition', () => {
+  for (const [name, modifier] of [
+    ['Ctrl+Enter', { ctrlKey: true }],
+    ['Cmd+Enter', { metaKey: true }],
+  ] as const) {
+    test(`${name} commits the syllable, then inserts the break once`, () => {
+      const { surface, pages } = mount(paragraph('안녕하세'), 4);
+      const write = startComposition(pages);
+      write('요');
+      const event = keyDown(pages, { key: 'Enter', ...CHROMIUM_MAC, ...modifier });
+      expect(event.defaultPrevented).toBe(false);
+      expect(surface.session.paragraphIds()).toHaveLength(1);
+      pages.dispatchEvent(compositionEvent('compositionend', '요'));
+      surface.flushPendingInput();
+      const ids = surface.session.paragraphIds();
+      expect(ids).toHaveLength(2);
+      expect(surface.session.bodyText()).toBe('안녕하세요\f\n');
+      expect(surface.state().selection.head).toEqual({ paragraphId: ids[1]!, offset: 0 });
+    });
+  }
+
+  test('a repeat of the chord after the commit does not insert a second break', () => {
+    const { surface, pages } = mount(paragraph('안녕하세'), 4);
+    const write = startComposition(pages);
+    write('요');
+    keyDown(pages, { key: 'Enter', ...CHROMIUM_MAC, ctrlKey: true });
+    pages.dispatchEvent(compositionEvent('compositionend', '요'));
+    const repeat = keyDown(pages, { key: 'Enter', keyCode: 13, isComposing: false, ctrlKey: true });
+    expect(repeat.defaultPrevented).toBe(true);
+    expect(surface.session.paragraphIds()).toHaveLength(2);
+    // The next press is the user's again.
+    keyDown(pages, { key: 'Enter', keyCode: 13, isComposing: false, ctrlKey: true });
+    expect(surface.session.paragraphIds()).toHaveLength(3);
+  });
+
+  test('the chord as the commit key after compositionend inserts the break', () => {
+    const { surface, pages } = mount(paragraph('変'), 1);
+    const write = startComposition(pages);
+    write('か');
+    write('化');
+    pages.dispatchEvent(compositionEvent('compositionend', '化'));
+    keyDown(pages, { key: 'Enter', keyCode: 229, isComposing: false, ctrlKey: true });
+    surface.flushPendingInput();
+    expect(surface.session.paragraphIds()).toHaveLength(2);
+    expect(surface.session.bodyText()).toBe('変化\f\n');
+  });
+
+  test('a cancelled composition still takes the break, at the caret', () => {
+    const { surface, pages } = mount(paragraph('cafe'), 4);
+    const write = startComposition(pages);
+    write('´');
+    keyDown(pages, { key: 'Enter', ...CHROMIUM_MAC, ctrlKey: true });
+    write('');
+    pages.dispatchEvent(compositionEvent('compositionend', ''));
+    surface.flushPendingInput();
+    expect(surface.session.bodyText()).toBe('cafe\f\n');
+  });
+
+  test('a plain Enter during a composition inserts no page break', () => {
+    const { surface, pages } = mount(paragraph('안녕하세'), 4);
+    const write = startComposition(pages);
+    write('요');
+    keyDown(pages, { key: 'Enter', ...CHROMIUM_MAC });
+    pages.dispatchEvent(compositionEvent('compositionend', '요'));
+    surface.flushPendingInput();
+    expect(surface.session.paragraphIds()).toHaveLength(1);
   });
 });

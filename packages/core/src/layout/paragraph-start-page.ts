@@ -71,21 +71,64 @@ export function leadingBreakTextStarts(
   return starts;
 }
 
+const breakOnlyTargetMemos = new WeakMap<
+  readonly PageRecord[],
+  ReadonlyMap<string, { readonly paragraphId: string; readonly offset: number }>
+>();
+
 /**
- * Move a position inside a paragraph's leading breaks to the start of its text.
+ * The text that follows each body paragraph made only of page or column breaks, by paragraph id.
+ *
+ * Such a paragraph lays out at the bottom of a page, and the next paragraph's text starts the
+ * page after it. A paragraph with no text after it in the same story has no entry.
+ */
+function breakOnlyParagraphTargets(
+  pages: readonly PageRecord[]
+): ReadonlyMap<string, { readonly paragraphId: string; readonly offset: number }> {
+  const memo = breakOnlyTargetMemos.get(pages);
+  if (memo) return memo;
+  const targets = new Map<string, { paragraphId: string; offset: number }>();
+  const opened = new Set<string>();
+  let pending: string[] = [];
+  for (const page of pages) {
+    for (const fragment of paragraphFragmentsOf(page)) {
+      const id = fragment.paragraphId;
+      if (opened.has(id)) continue;
+      if (isBreakOnlyFragment(fragment)) {
+        if (!pending.includes(id)) pending.push(id);
+        continue;
+      }
+      opened.add(id);
+      for (const waiting of pending) {
+        if (waiting !== id) targets.set(waiting, { paragraphId: id, offset: fragment.range.start });
+      }
+      pending = [];
+    }
+  }
+  breakOnlyTargetMemos.set(pages, targets);
+  return targets;
+}
+
+/**
+ * Move a position inside leading breaks to the start of the text after them.
  *
  * A bookmark at the front of a heading that opens with a page break sits before the break, at
- * the bottom of the previous page. A jump to it shows the heading text instead. Any other
- * position comes back unchanged.
+ * the bottom of the previous page. A jump to it shows the heading text instead. The same holds
+ * for a bookmark that starts in a paragraph made only of breaks: inserting a page break at the
+ * start of a heading leaves the bookmark start there, in front of the heading paragraph. Any
+ * other position comes back unchanged.
  */
 export function pastLeadingBreaks(
   pages: readonly PageRecord[],
   position: { readonly paragraphId: string; readonly offset: number }
 ): { readonly paragraphId: string; readonly offset: number } {
   const start = leadingBreakTextStarts(pages).get(position.paragraphId);
-  return start && position.offset < start.offset
-    ? { paragraphId: position.paragraphId, offset: start.offset }
-    : position;
+  if (start) {
+    return position.offset < start.offset
+      ? { paragraphId: position.paragraphId, offset: start.offset }
+      : position;
+  }
+  return breakOnlyParagraphTargets(pages).get(position.paragraphId) ?? position;
 }
 
 /**

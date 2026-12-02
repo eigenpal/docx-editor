@@ -25,6 +25,7 @@ import {
   type StyleCascadeTable,
 } from '@docx-editor.dev/core/layout';
 import { createListNumberingOps } from './list-numbering-ops.ts';
+import { withSplitSelection } from './surface-commit-state.ts';
 import { type ListSwitchDeps, type ListSwitchReads } from './surface-list-switch.ts';
 import { indentSidesOf, isOutlineStyle, styleNumberedIndentSides } from './list-level-geometry.ts';
 import { listToggleOps } from './surface-list-toggle.ts';
@@ -114,6 +115,8 @@ export interface SurfaceStructureDeps extends ListSwitchReads {
   deleteSelectionPlan(): RangeDeletionPlan;
   typingSelectionPlan?(): RangeDeletionPlan & { readonly outsidePromptId?: string };
   retainPromptBoundary?(controlId?: string): void;
+  /** The paragraph a split's minted tail is now: a collaboration session can rename it. */
+  splitTailNow?(tail: string, head: string): string | null;
   /** The model text of one paragraph, for telling an empty list item from a filled one. */
   paragraphTextOf(paragraphId: string): string;
   /** Whether `numId` declares `level`, for refusing a demote that would erase the marker. */
@@ -557,24 +560,40 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     const plan: RangeDeletionPlan & { readonly outsidePromptId?: string } =
       deps.typingSelectionPlan?.() ?? deleteSelectionPlan();
     const start = plan.replaceAt ?? plan.collapseTo;
-    commit(
-      () =>
-        applyOps(
-          [
-            ...plan.ops,
-            {
-              op,
-              paragraphId: start.paragraphId,
-              offset: start.offset,
-              ...(plan.outsidePromptId ? { bias: 'left' as const } : {}),
-            },
-          ],
-          selectionMark()
+    // A page break (`w:br w:type="page"`, CT_Br, ECMA-376 Part 1 §17.3.3.1, ST_BrType
+    // §17.18.4) also ends its paragraph (§17.3.1.22) in the same transaction. Kept in one
+    // paragraph, the mark and the empty rest of the line stayed on the earlier page, so the
+    // caret and the next typed or composed text stayed there too (#2286). The split comes
+    // FIRST, at the caret, so it is the same split Enter makes there and passes the same
+    // gates; the break then closes the head paragraph.
+    const endsParagraph = op === 'insertPageBreak';
+    const ops: TreeDocOp[] = [
+      ...plan.ops,
+      ...(endsParagraph
+        ? [{ op: 'splitParagraph' as const, paragraphId: start.paragraphId, offset: start.offset }]
+        : []),
+      {
+        op,
+        paragraphId: start.paragraphId,
+        offset: start.offset,
+        ...(plan.outsidePromptId ? { bias: 'left' as const } : {}),
+      },
+    ];
+    withSplitSelection(
+      session,
+      start.paragraphId,
+      (splitSelection) =>
+        commit(
+          () => applyOps(ops, selectionMark()),
+          () => {
+            deps.retainPromptBoundary?.(plan.outsidePromptId);
+            // The caret starts the new paragraph, on the page after the break.
+            return endsParagraph
+              ? splitSelection()
+              : collapsedAt({ ...start, offset: start.offset + 1 });
+          }
         ),
-      () => {
-        deps.retainPromptBoundary?.(plan.outsidePromptId);
-        return collapsedAt({ ...start, offset: start.offset + 1 });
-      }
+      deps.splitTailNow
     );
   }
 

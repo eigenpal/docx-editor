@@ -179,10 +179,16 @@ describe('table of contents for a heading that opens with a page break', () => {
       changed: true,
     });
     expect(await tocPages(editor)).toEqual({ 'First heading': '1', 'Second heading': '2' });
-    // The bookmark was written before the break existed, so it sits in front of it. A click
-    // on the entry still lands on the heading text, not on the break at the bottom of page 1.
+    // The break ends its own paragraph, and the bookmark start stays in that paragraph, in
+    // front of the heading. A click on the entry still lands on the heading text, not on the
+    // break at the bottom of page 1.
+    const headingText = editor.surface!.session.paragraphIds().at(-1)!;
+    expect(headingText).not.toBe(second);
     clickEntry(editor, 'Second heading');
-    expect(editor.surface!.state().selection.head).toEqual({ paragraphId: second, offset: 1 });
+    expect(editor.surface!.state().selection.head).toEqual({
+      paragraphId: headingText,
+      offset: 0,
+    });
     // Go To Bookmark shows the heading text too, and selects the whole bookmark, break
     // included. The link jump puts the text a margin below the top; Go To Bookmark centers it,
     // which scrolls further. Centering the break at the bottom of page 1 would scroll less.
