@@ -15,6 +15,7 @@ import {
   ZOOM_MIN,
   fitBelowCap,
   fitZoom,
+  fitZoomFloor,
   isFitMode,
   resolveZoomMode,
   reviewPaneEntitledZoom,
@@ -272,6 +273,26 @@ describe('fitBelowCap', () => {
         ...(mode.maxZoom !== undefined ? { maxZoom: mode.maxZoom } : {}),
       })!;
       expect(fitBelowCap(mode, capped)).toBe(false);
+    }
+  });
+});
+
+describe('fitZoomFloor', () => {
+  test('is the lower bound the fit applies, or null for a fixed mode', () => {
+    expect(fitZoomFloor(FIXED_ZOOM_MODE)).toBeNull();
+    expect(fitZoomFloor(undefined)).toBeNull();
+    expect(fitZoomFloor(AUTO_ZOOM_MODE)).toBe(AUTO_ZOOM_FLOOR);
+    expect(fitZoomFloor({ type: 'fit', fit: 'pageWidth' })).toBe(ZOOM_MIN);
+    expect(fitZoomFloor({ type: 'fit', fit: 'pageWidth', minZoom: Number.NaN })).toBe(ZOOM_MIN);
+    expect(fitZoomFloor({ type: 'fit', fit: 'pageWidth', minZoom: 10 })).toBe(ZOOM_MAX);
+  });
+
+  test('agrees with the scale fitZoom lands on in a box too small for the page', () => {
+    for (const minZoom of [0.25, 0.5, 0.75]) {
+      const mode = { type: 'fit', fit: 'pageWidth', minZoom, maxZoom: 1 } as const;
+      expect(fitZoom({ availableWidthPx: 10, pageWidthPx: 800, minZoom, maxZoom: 1 })).toBe(
+        fitZoomFloor(mode)
+      );
     }
   });
 });

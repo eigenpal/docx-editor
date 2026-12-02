@@ -142,14 +142,21 @@ function Host({
   translate,
   navigation = {},
   pane = true,
+  zoom,
 }: {
   pane?: boolean;
+  /** A fixed scale; the default is the automatic fit. */
+  zoom?: number;
   source?: Uint8Array;
   translate?: (key: string) => string;
   navigation?: Parameters<typeof DocxEditorNavigation>[0];
 }) {
   return (
-    <DocxEditorRoot document={source} {...(translate ? { translate } : {})}>
+    <DocxEditorRoot
+      document={source}
+      {...(translate ? { translate } : {})}
+      {...(zoom !== undefined ? { zoom } : {})}
+    >
       <DocxEditorViewport>
         {pane ? <DocxEditorNavigation {...navigation} /> : null}
         <DocxEditorContent />
@@ -517,11 +524,11 @@ describe('narrow viewports', () => {
   });
 
   test('the review rail counts: room the rail takes is not room beside the pane', async () => {
-    scrollerWidth = 700;
+    scrollerWidth = 760;
     const { container } = render(<Host />);
     await settle();
     const scroller = q(container, '.docx-editor__scroll-container');
-    // 700 less the 328px reservation leaves 372px, enough on its own; a 300px rail does not.
+    // 760 less the 328px reservation leaves 432px, enough on its own; a 300px rail does not.
     scroller.style.setProperty('padding-inline-end', '300px');
     act(() => {
       q(container, '.docx-nav__toggle').click();
@@ -531,8 +538,27 @@ describe('narrow viewports', () => {
   });
 
   test('without a rail the same viewport docks the pane', async () => {
+    scrollerWidth = 760;
+    const { container } = render(<Host navigation={{ defaultOpen: true }} />);
+    await settle();
+    expect(q(container, '.docx-nav').classList.contains('docx-nav--overlay')).toBe(false);
+  });
+
+  // 700 less the reservation leaves 372px. The automatic fit cannot shrink a Letter page
+  // below 50% (408px), so a docked pane would leave the page scrolling sideways.
+  test('a page that does not fit beside the pane at the fit floor is overlaid', async () => {
     scrollerWidth = 700;
     const { container } = render(<Host navigation={{ defaultOpen: true }} />);
+    await settle();
+    expect(q(container, '.docx-nav').classList.contains('docx-nav--overlay')).toBe(true);
+    const scroller = q(container, '.docx-editor__scroll-container');
+    expect(scroller.style.getPropertyValue('--docx-nav-shift')).toBe('0px');
+  });
+
+  // A fixed scale is the reader's choice, and scrolling sideways to it is expected.
+  test('a fixed scale on the same viewport docks the pane', async () => {
+    scrollerWidth = 700;
+    const { container } = render(<Host zoom={1} navigation={{ defaultOpen: true }} />);
     await settle();
     expect(q(container, '.docx-nav').classList.contains('docx-nav--overlay')).toBe(false);
   });

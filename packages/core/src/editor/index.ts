@@ -403,6 +403,7 @@ export {
   AUTO_ZOOM_MODE,
   FIT_WIDTH_ZOOM_MODE,
   fitBelowCap,
+  fitZoomFloor,
   ZOOM_MAX,
   ZOOM_MIN,
   resolveZoomMode,

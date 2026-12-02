@@ -12,7 +12,7 @@
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorSnapshot, PageSetup } from '@docx-editor.dev/core/contracts/editor';
-import { fitBelowCap, hostWindowOf } from '@docx-editor.dev/core/editor';
+import { fitBelowCap, fitZoomFloor, hostWindowOf } from '@docx-editor.dev/core/editor';
 import { twipsToPixels } from '../../lib/units';
 import { ReviewRailContext, useDocxEditor } from '../context';
 import { useEditorState } from '../useEditorState';
@@ -36,6 +36,8 @@ export interface PaneGeometry {
   readonly reviewPaneOpen: boolean;
   /** Whether the pane docks: a fit below its cap. See `navigationShift`'s `docked`. */
   readonly fitting: boolean;
+  /** The smallest scale the zoom mode may take, or `null` for a fixed mode. */
+  readonly floor: number | null;
 }
 
 /**
@@ -59,6 +61,7 @@ export const selectPaneGeometry = (snapshot: EditorSnapshot): PaneGeometry => {
     // sits at most `FIT_GUTTER_PX` past the reservation, or exactly on it when it is wider
     // than the padded box. That is a fixed point.
     fitting: fitBelowCap(mode, snapshot.zoom),
+    floor: fitZoomFloor(mode),
   };
 };
 
@@ -66,6 +69,7 @@ const samePageGeometry = (a: PaneGeometry, b: PaneGeometry) =>
   a.zoom === b.zoom &&
   a.reviewPaneOpen === b.reviewPaneOpen &&
   a.fitting === b.fitting &&
+  a.floor === b.floor &&
   a.pageSetup?.pageWidthTwips === b.pageSetup?.pageWidthTwips;
 
 const selectPageCount = (snapshot: EditorSnapshot): number => snapshot.page.total;
@@ -101,8 +105,9 @@ export interface UseNavigationPaneResult {
   readonly shift: number;
   /**
    * Whether the open pane covers the page instead of moving it. True on a viewport too
-   * narrow to show a readable page beside the pane (see `NAVIGATION_PANE_MIN_PAGE_ROOM`);
-   * `shift` is then 0, and `DocxEditor.Navigation` closes after a heading or result is picked.
+   * narrow to show a readable page beside the pane (see `NAVIGATION_PANE_MIN_PAGE_ROOM`), and
+   * under a fitted zoom when the page does not fit beside the pane even at the fit's
+   * `minZoom`. `shift` is then 0, and `DocxEditor.Navigation` closes after a heading or result is picked.
    */
   readonly overlay: boolean;
 }
@@ -152,7 +157,7 @@ export function useNavigationPane(options: UseNavigationPaneOptions = {}): UseNa
   const store = useNavigationLayoutStore();
   const viewport = useNavigationViewportElement();
   const rail = useContext(ReviewRailContext);
-  const { pageSetup, zoom, reviewPaneOpen, fitting } = useEditorState(
+  const { pageSetup, zoom, reviewPaneOpen, fitting, floor } = useEditorState(
     selectPaneGeometry,
     samePageGeometry
   );
@@ -227,7 +232,14 @@ export function useNavigationPane(options: UseNavigationPaneOptions = {}): UseNa
   // The review rail takes the inline-end padding, so the room beside the pane is the width
   // left after it. A scrolling review column counts only its visible marker strip.
   const visibleEnd = visibleInlineEndReservation(reviewGutter, inlineEndReservation);
-  const overlay = open && navigationPaneOverlays(viewportWidth - visibleEnd, reservation);
+  // The page stack at a fit's floor. A fit that cannot fit the page beside the pane even
+  // there overlays instead. Unscaled widths and the mode's floor only, never the live zoom.
+  const pageAtFloor =
+    floor !== null && pageWidthTwips !== null
+      ? Math.max(widestPage ?? 0, twipsToPixels(pageWidthTwips)) * floor
+      : 0;
+  const overlay =
+    open && navigationPaneOverlays(viewportWidth - visibleEnd, reservation, pageAtFloor);
 
   const shift = useMemo(() => {
     if (!open || overlay) return 0;

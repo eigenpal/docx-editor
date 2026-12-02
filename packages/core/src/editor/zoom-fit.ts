@@ -251,6 +251,19 @@ export function fitBelowCap(mode: ZoomMode | undefined, zoom: number): boolean {
   return zoom < fitZoomBounds(mode.minZoom, mode.maxZoom).upper;
 }
 
+/**
+ * The smallest scale a fit mode may take, as {@link fitZoom} applies it, or `null` for a
+ * fixed mode. A page narrower than the room at this scale fits; a wider one scrolls sideways.
+ *
+ * Shared adapter glue for the navigation pane, not for hosts.
+ *
+ * @internal
+ */
+export function fitZoomFloor(mode: ZoomMode | undefined): number | null {
+  if (mode?.type !== 'fit') return null;
+  return fitZoomBounds(mode.minZoom, mode.maxZoom).lower;
+}
+
 function clampToRange(zoom: number): number {
   return Math.min(Math.max(zoom, ZOOM_MIN), ZOOM_MAX);
 }
