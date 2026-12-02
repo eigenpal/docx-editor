@@ -105,6 +105,8 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'compact linear text cannot spell text that starts a matrix':
     'disabledReason.equationMatrixNotationText',
   'every row of a matrix needs the same number of cells': 'disabledReason.equationMatrixRagged',
+  // Keyed on `COMPACT_SYNTAX_REFUSAL`: the popover's own text already says to check the syntax.
+  'the linear text is not a valid equation': 'equationPopup.refused',
   'equation replacement is not supported in suggesting mode': 'disabledReason.equationSuggesting',
   'in suggesting mode, remove the whole equation block rather than one equation':
     'disabledReason.equationSuggestingDisplay',

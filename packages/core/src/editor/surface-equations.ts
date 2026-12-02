@@ -24,6 +24,7 @@ import {
 } from '@docx-editor.dev/core/store';
 import { isElementNode } from './host-realm.ts';
 import {
+  COMPACT_SYNTAX_REFUSAL,
   MATRIX_RAGGED_REFUSAL,
   compactStructureRefusal,
 } from './surface-equation-compact-reasons.ts';
@@ -251,10 +252,17 @@ export type EquationCanResult =
   | { readonly ok: true }
   | {
       readonly ok: false;
-      /** `invalid`: the expression passed to `can` or `applyEquation` cannot be written. */
+      /**
+       * `invalid`: the compact text or the expression passed to `can` or `applyEquation`
+       * cannot be written.
+       */
       readonly code: 'locked' | 'notFound' | 'unsupported' | 'invalid';
+      /** An engine sentence; `localizeDisabledReason` from the i18n package translates it. */
       readonly reason: string;
-      /** With `invalid`: which check the expression failed. */
+      /**
+       * With `invalid`: which check the expression failed. Compact text sets it only for
+       * `ragged-matrix`; its other syntax errors have no rejection.
+       */
       readonly rejection?: EquationExpressionRejection;
     };
 
@@ -270,16 +278,19 @@ export interface EquationOps {
   equationsInCaretParagraph(): SurfaceEquation[];
   equationAtCaret(): SurfaceEquation | null;
   equationById(equationId: string): SurfaceEquation | null;
-  /** Whether equation chrome can run an action, with the engine-owned refusal reason. */
   /**
-   * With `replaceExpression`, it also checks without a write that `expression` writes back,
-   * or the current expression of the equation when `expression` is omitted. A refusal has
-   * code `invalid` and the specific `rejection`.
+   * Whether equation chrome can run an action, with the engine-owned refusal reason.
+   *
+   * With `replace` and compact text in `input`, it also checks without a write that the text
+   * parses. Chrome calls it after a refused `applyEquation` to say why, for example that the
+   * rows of a typed matrix differ in length. With `replaceExpression`, it checks that the
+   * expression in `input` writes back, or the current expression of the equation when `input`
+   * is omitted. A refusal of the input has code `invalid`.
    */
   can(
     equationId: string,
     action: EquationAction,
-    expression?: EquationExpression
+    input?: string | EquationExpression
   ): EquationCanResult;
   /**
    * Replace the equation as one undo step. A string is compact linear text. An expression,
@@ -288,7 +299,8 @@ export interface EquationOps {
    * back the same after it is written is refused before any write: the result is false, and
    * the commit listeners receive the reason from {@link equationExpressionRefusal}, which ends
    * with the `EquationExpressionRejection`. Call `can(id, 'replaceExpression', expression)`
-   * first to get the rejection as a value.
+   * first to get the rejection as a value. Compact text that does not parse is refused the
+   * same way; `can(id, 'replace', text)` gives its reason.
    *
    * Concurrent edits: each write keeps the identity of the content that it does not change, so
    * in collaboration these merge: edits of different cells, also against a row insert, a row
@@ -305,7 +317,7 @@ export interface EquationOps {
    * - A column insert against a concurrent row insert leaves ragged rows (text fallback).
    * - With identical rows or cells, a delete can remove a different one of them.
    *
-   * See https://docx-editor.dev/docs/2.x/docx-fidelity#equations.
+   * See https://docx-editor.dev/docs/2.x/guides/equations#concurrent-equation-edits.
    */
   applyEquation(equationId: string, equation: string | EquationExpression): boolean;
   removeEquation(equationId: string): boolean;
@@ -524,17 +536,32 @@ export function createEquationOps(deps: EquationOpsDeps): EquationOps {
     const reason = op ? deps.writeRefusal(op) : null;
     return reason === null ? { ok: true } : { ok: false, code: 'locked', reason };
   };
+  /** Whether typed compact text parses; an unchanged linear form always does. */
+  const checkText = (equation: SurfaceEquation, input: string): EquationCanResult => {
+    if (equation.supported && equation.linear === input) return { ok: true };
+    const parsed = parseLinearMath(input);
+    if (parsed.ok) return { ok: true };
+    // Typed rows of unequal length get their own reason, which names what to change.
+    return parsed.reason === 'ragged-matrix'
+      ? { ok: false, code: 'invalid', reason: MATRIX_RAGGED_REFUSAL, rejection: 'ragged-matrix' }
+      : { ok: false, code: 'invalid', reason: COMPACT_SYNTAX_REFUSAL };
+  };
   const capability = (
     equationId: string,
     action: EquationAction,
-    expression?: EquationExpression
+    input?: string | EquationExpression
   ): EquationCanResult => {
     const equation = byId(equationId);
     if (!equation) return { ok: false, code: 'notFound', reason: 'no equation with that id' };
     const base = baseCapability(equation, action);
-    if (!base.ok || action !== 'replaceExpression') return base;
-    // Without an expression, the question is whether the current one writes back.
-    const checked = checkExpression(equation, expression ?? equation.expression);
+    if (!base.ok) return base;
+    if (action === 'replace') {
+      return typeof input === 'string' ? checkText(equation, input) : base;
+    }
+    if (action !== 'replaceExpression') return base;
+    // Without an expression, the question is whether the current one writes back. A string
+    // is not an expression, and the check refuses it as `invalid-expression`.
+    const checked = checkExpression(equation, (input ?? equation.expression) as EquationExpression);
     return checked.ok ? { ok: true } : checked;
   };
   const refuse = (result: Exclude<EquationCanResult, { readonly ok: true }>): false => {
@@ -567,14 +594,9 @@ export function createEquationOps(deps: EquationOpsDeps): EquationOps {
         const expression = checked.expression;
         return transact(equation, [{ op: 'setMathEquation', equationId, expression }]);
       }
-      const allowed = capability(equationId, 'replace');
+      const allowed = capability(equationId, 'replace', input);
       if (!allowed.ok) return refuse(allowed);
       if (equation.supported && equation.linear === input) return true;
-      // Typed rows of unequal length get their own reason; other parse refusals keep the op's.
-      const parsed = parseLinearMath(input);
-      if (!parsed.ok && parsed.reason === 'ragged-matrix') {
-        return refuse({ ok: false, code: 'invalid', reason: MATRIX_RAGGED_REFUSAL });
-      }
       return transact(equation, [{ op: 'setMathEquation', equationId, linear: input }]);
     },
     removeEquation(equationId) {

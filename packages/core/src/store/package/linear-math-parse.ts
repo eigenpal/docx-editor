@@ -6,8 +6,8 @@
 // A delimiter (`m:d`, 22.1.2.24) around a matrix is recognized only when an opening fence comes
 // right before the matrix and the matching closing fence comes right after it: `(■(…))`,
 // `[■(…)]`, `|■(…)|`, or `‖■(…)‖`. The fences become `m:begChr` and `m:endChr` (22.1.2.10,
-// 22.1.2.33). Braces keep their grouping meaning, and every other fence character stays text. Inside a cell, `(` and `)` must balance, and `&`, `@`, and an
-// unbalanced `)` end the cell.
+// 22.1.2.33). Braces keep their grouping meaning, and every other fence character stays text.
+// Inside a cell, `(` and `)` must balance, and `&`, `@`, and an unbalanced `)` end the cell.
 
 import type { EquationExpression } from './omml-equation-expression.ts';
 import type { LinearMathRejection, ResolvedOmmlLimits } from './omml-equation.ts';

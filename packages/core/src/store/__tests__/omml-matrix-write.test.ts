@@ -135,7 +135,7 @@ describe('setMathEquation with an expression', () => {
   });
 
   test.each([
-    ['ragged rows', parens(matrix([[text('a'), text('b')], [text('c')]])), 'unwritable'],
+    ['ragged rows', parens(matrix([[text('a'), text('b')], [text('c')]])), 'ragged-matrix'],
     [
       'a row spacing rule outside ST_SpacingRule',
       matrix([[text('a')]], { rowSpacing: { rule: 7 as 0, value: 0 } }),

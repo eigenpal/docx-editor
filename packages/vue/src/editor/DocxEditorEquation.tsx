@@ -13,7 +13,8 @@ interface EquationPopupState {
   readonly activation: EquationActivation;
   readonly mountGeneration: number;
   readonly draft: string;
-  readonly error: boolean;
+  /** The localized reason of the last refused apply or delete, or null. */
+  readonly error: string | null;
 }
 
 /** Keeps button chrome from moving the document caret. Inputs retain normal focus behavior. */
@@ -80,7 +81,7 @@ export const DocxEditorEquation = defineComponent({
               activation,
               mountGeneration: editor.mountGeneration,
               draft: activation.equation.linear,
-              error: false,
+              error: null,
             };
           },
         });
@@ -177,13 +178,19 @@ export const DocxEditorEquation = defineComponent({
       const current = state.value;
       const equations = editorRef.value?.surface?.equations;
       if (!current || !equations || !mutationAvailability.value.replaceEnabled) return false;
-      const applied = equations.applyEquation(
-        current.activation.equation.id,
-        linear ?? current.draft
-      );
-      if (applied) close(true);
-      else state.value = { ...current, error: true };
-      return applied;
+      const equationId = current.activation.equation.id;
+      const draft = linear ?? current.draft;
+      const applied = equations.applyEquation(equationId, draft);
+      if (applied) {
+        close(true);
+        return true;
+      }
+      // The engine says why the typed text was refused, for example ragged matrix rows.
+      const check = equations.can(equationId, 'replace', draft);
+      const reason = !check.ok && check.code === 'invalid' ? check.reason : null;
+      const error = localizeDisabledReason(reason, t) ?? t('equationPopup.refused');
+      state.value = { ...current, error };
+      return false;
     };
 
     const remove = (): boolean => {
@@ -192,7 +199,7 @@ export const DocxEditorEquation = defineComponent({
       if (!current || !equations || !mutationAvailability.value.removeEnabled) return false;
       const removed = equations.removeEquation(current.activation.equation.id);
       if (removed) close(true);
-      else state.value = { ...current, error: true };
+      else state.value = { ...current, error: t('equationPopup.refused') };
       return removed;
     };
 
@@ -225,7 +232,7 @@ export const DocxEditorEquation = defineComponent({
           state.value = {
             ...active,
             draft: (event.target as HTMLInputElement).value,
-            error: false,
+            error: null,
           };
         },
         onKeydown: (event: KeyboardEvent) => {
@@ -263,7 +270,7 @@ export const DocxEditorEquation = defineComponent({
               data-testid="equation-popup-error"
               role="alert"
             >
-              {t('equationPopup.refused')}
+              {current.error}
             </div>
           ) : null,
           mutationAvailability.value.reason ? (

@@ -22,9 +22,11 @@ import { isValidXmlText } from './sinks.ts';
  * - `depth-limit`, `node-limit`, `text-limit`: the expression, or the OMML written from it,
  *   is larger than the equation limits (`DEFAULT_OMML_LIMITS`). The node limit counts the
  *   written OMML elements, which outnumber the expression nodes.
+ * - `ragged-matrix`: the rows of a matrix hold different numbers of cells. A matrix
+ *   (`m:m`, ECMA-376 Part 1, 22.1.2.60) draws only with rows of the same length.
  * - `unwritable`: the expression holds content that the writer cannot write so that it reads
- *   back the same, such as run `format`, `controlProperties`, a `fallback`, ragged matrix
- *   rows, or a property value outside its OMML simple type.
+ *   back the same, such as run `format`, `controlProperties`, a `fallback`, or a property
+ *   value outside its OMML simple type.
  *
  * @public
  */
@@ -34,6 +36,7 @@ export type EquationExpressionRejection =
   | 'depth-limit'
   | 'node-limit'
   | 'text-limit'
+  | 'ragged-matrix'
   | 'unwritable';
 
 const CHILD_FIELDS: Readonly<Record<string, readonly string[]>> = {
@@ -205,6 +208,9 @@ class ExpressionWalk {
             )
           )
         );
+        if (rows.some((row) => row.length !== rows[0]!.length)) {
+          throw new Rejected('ragged-matrix');
+        }
         put(copy, field, Object.freeze(rows));
       } else if (entry !== undefined) {
         put(copy, field, this.expression(entry, depth + 1));

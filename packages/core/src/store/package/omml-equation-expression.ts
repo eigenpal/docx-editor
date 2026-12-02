@@ -49,6 +49,26 @@ export interface EquationRunShading {
   readonly themeColor?: string;
 }
 
+/**
+ * One equation (`m:oMath`, ECMA-376 Part 1, 22.1.2.77) as a bounded tree of plain data.
+ *
+ * Each `kind` stands for one OMML structure: `row` for a sequence, `text` for a run (`m:r`),
+ * and `bar`, `fraction`, `radical`, `script` (sub- and superscripts), `nary`, `delimiter`,
+ * `matrix`, and `borderBox` for the structure of that name. `fallback` stands for content
+ * outside the model, as its plain text.
+ *
+ * Read the current tree from `SurfaceEquation.expression`. To change an equation, copy the
+ * tree, change the structures or text that you need, and pass the copy to
+ * `EquationOps.applyEquation`. `EquationOps.can(id, 'replaceExpression', copy)` checks the
+ * copy without a write.
+ *
+ * Some fields only report source markup and cannot be written: `fallback` nodes, the
+ * `format` of a text node, and `controlProperties`. An expression that holds one of them is
+ * refused as `unwritable` (see `EquationExpressionRejection`). A write must also read back as
+ * the same tree, so a value outside its OMML simple type is refused the same way.
+ *
+ * @public
+ */
 export type EquationExpression =
   | { readonly kind: 'row'; readonly items: readonly EquationExpression[] }
   | {
@@ -231,11 +251,15 @@ export type EquationExpression =
     } & EquationControlSource)
   | { readonly kind: 'fallback'; readonly text: string };
 
-/** The edges of an `m:borderBox` that its properties hide. */
+/** The edges of an `m:borderBox` (22.1.2.11) that its properties (22.1.2.12) hide. */
 export interface EquationBoxEdges {
+  /** `m:hideTop` (22.1.2.47): the top edge is not drawn. */
   readonly top: boolean;
+  /** `m:hideBot` (22.1.2.44): the bottom edge is not drawn. */
   readonly bottom: boolean;
+  /** `m:hideLeft` (22.1.2.45): the left edge is not drawn. */
   readonly left: boolean;
+  /** `m:hideRight` (22.1.2.46): the right edge is not drawn. */
   readonly right: boolean;
 }
 

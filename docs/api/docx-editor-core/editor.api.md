@@ -2605,13 +2605,9 @@ export function equationAtPosition(equations: readonly SurfaceEquation[], positi
 
 // @public
 export interface EquationBoxEdges {
-    // (undocumented)
     readonly bottom: boolean;
-    // (undocumented)
     readonly left: boolean;
-    // (undocumented)
     readonly right: boolean;
-    // (undocumented)
     readonly top: boolean;
 }
 
@@ -2636,7 +2632,7 @@ export interface EquationControlSource {
     readonly controlProperties?: true;
 }
 
-// @public (undocumented)
+// @public
 export type EquationExpression = {
     readonly items: readonly EquationExpression[];
     readonly kind: 'row';
@@ -2714,7 +2710,7 @@ export type EquationExpression = {
 export function equationExpressionRefusal(rejection: EquationExpressionRejection): string;
 
 // @public
-export type EquationExpressionRejection = 'invalid-expression' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'unwritable';
+export type EquationExpressionRejection = 'invalid-expression' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix' | 'unwritable';
 
 // @public
 export interface EquationMatrixColumnGroup {
@@ -2731,7 +2727,7 @@ export interface EquationMatrixSpacing {
 // @public
 export interface EquationOps {
     applyEquation(equationId: string, equation: string | EquationExpression): boolean;
-    can(equationId: string, action: EquationAction, expression?: EquationExpression): EquationCanResult;
+    can(equationId: string, action: EquationAction, input?: string | EquationExpression): EquationCanResult;
     // (undocumented)
     equationAtCaret(): SurfaceEquation | null;
     // (undocumented)

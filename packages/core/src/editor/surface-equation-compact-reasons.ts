@@ -26,6 +26,8 @@ export const MATRIX_NOTATION_TEXT_REFUSAL =
   'compact linear text cannot spell text that starts a matrix';
 /** Typed rows that hold different numbers of cells. */
 export const MATRIX_RAGGED_REFUSAL = 'every row of a matrix needs the same number of cells';
+/** Typed compact text that does not parse, such as `x^` or an unclosed `■(`. */
+export const COMPACT_SYNTAX_REFUSAL = 'the linear text is not a valid equation';
 
 /** The fence pairs that compact text spells around a matrix (see `linear-math-parse.ts`). */
 const FENCES: ReadonlyMap<string, string> = new Map([

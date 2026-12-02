@@ -141,6 +141,7 @@ test.each([
   'compact linear text cannot spell the text of a matrix cell',
   'compact linear text cannot spell text that starts a matrix',
   'every row of a matrix needs the same number of cells',
+  'the linear text is not a valid equation',
   'equation replacement is not supported in suggesting mode',
   'in suggesting mode, remove the whole equation block rather than one equation',
 ])('the equation popover refusal %s is translatable', (reason) => {

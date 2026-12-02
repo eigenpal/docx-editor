@@ -1606,13 +1606,9 @@ export function ensureNumberingLevel(pkg: OoxmlPackage, numId: string, level: nu
 
 // @public
 export interface EquationBoxEdges {
-    // (undocumented)
     readonly bottom: boolean;
-    // (undocumented)
     readonly left: boolean;
-    // (undocumented)
     readonly right: boolean;
-    // (undocumented)
     readonly top: boolean;
 }
 
@@ -1631,7 +1627,7 @@ export interface EquationControlSource {
     readonly controlProperties?: true;
 }
 
-// @public (undocumented)
+// @public
 export type EquationExpression = {
     readonly items: readonly EquationExpression[];
     readonly kind: 'row';
@@ -1716,7 +1712,7 @@ export type EquationExpressionOmmlResult = {
 };
 
 // @public
-export type EquationExpressionRejection = 'invalid-expression' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'unwritable';
+export type EquationExpressionRejection = 'invalid-expression' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix' | 'unwritable';
 
 // @public
 export function equationExpressionReplacementOmml(expression: unknown, nextId: NextNodeId, replacing: OoxmlNode | null, limits?: OmmlLimits): EquationExpressionOmmlResult;

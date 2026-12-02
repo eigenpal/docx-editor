@@ -1,0 +1,64 @@
+---
+title: 'Equations'
+description: 'Edit OMML equations and matrices in the equation popover or through the expression API, and know how concurrent equation edits merge.'
+category: 'Guides'
+---
+
+The editor draws OMML equations (`m:oMath`) inline and as display equations. You can change an equation in two ways: type compact linear text in the equation popover, or write a changed expression tree from code. Each change is one undo step. For the structures that the editor draws, see [DOCX fidelity](/docs/2.x/docx-fidelity#equations).
+
+## Type a matrix in the popover
+
+Click an equation to open the popover. Type a matrix as `■(a&b@c&d)`, or as `\matrix(a&b@c&d)` in ASCII:
+
+- `&` separates the cells of a row.
+- `@` separates the rows.
+- Every row needs the same number of cells.
+- In a cell, parentheses must balance.
+
+To put the matrix in a delimiter, type the fence pair right around it: `(■(…))`, `[■(…)]`, `|■(…)|`, or `‖■(…)‖`. Braces keep their grouping meaning, so a matrix in brace delimiters is read-only in the popover. Other fence characters stay text.
+
+An edit keeps the source markup of default values, such as a centered column group (`m:mcs`) or explicit parentheses (`m:begChr`, `m:endChr`). When the popover refuses the text, it says why, for example when the rows of a matrix hold different numbers of cells.
+
+The popover is read-only for an equation that compact text cannot spell, and it shows the reason. This applies, for example, to a matrix with its own alignment or spacing. Change such an equation through the expression API.
+
+## Change an equation through the expression API
+
+`surface.equations` reads each equation as an `EquationExpression` tree. To change one cell of a matrix, copy the tree, replace the cell, and write the copy back:
+
+```ts
+const equations = editor.surface!.equations;
+const equation = equations.equationAtCaret();
+if (equation?.expression.kind === 'matrix') {
+  const matrix = equation.expression;
+  const rows = matrix.rows.map((row) => [...row]);
+  rows[0]![1] = { kind: 'text', value: 'x' };
+  const changed = { ...matrix, rows };
+
+  const check = equations.can(equation.id, 'replaceExpression', changed);
+  if (check.ok) equations.applyEquation(equation.id, changed);
+  else console.warn(check.reason, check.rejection);
+}
+```
+
+An unchanged expression writes nothing. Unchanged content keeps its identity, so a one-cell edit replaces only the changed text. These constructs write back:
+
+- Matrices with all of their `m:mPr` properties, delimiters, bars, and border boxes.
+- Fractions, radicals, scripts, and n-ary operators with `undOvr` or `subSup` limit locations, without `m:grow` or hidden limits.
+- Text runs with the equation's one shared default formatting.
+
+`can(id, 'replaceExpression', expression)` names other content as an `EquationExpressionRejection`, such as `ragged-matrix` or `unwritable`. For compact text, `can(id, 'replace', text)` gives the reason that `applyEquation` refuses the text.
+
+## Concurrent equation edits
+
+In collaboration, edits to different cells merge. This also applies when one participant inserts or deletes a row, or changes several neighbor rows in one write. Rows that keep their order keep a concurrent edit when other rows move.
+
+These limits apply to concurrent equation edits:
+
+- Two replacements of the same cell keep both new values in that cell.
+- When both participants change the structure at the same place, both changes stay.
+- A row that one participant moves loses a concurrent edit inside it.
+- A write that moves rows and also changes them, or that changes every cell of a row, loses a concurrent edit inside those rows.
+- A write carries no move information, so a concurrent edit can follow the place of its cell instead of its content. This happens in a matrix with one column, in rows that hold an identical cell at the same index, such as repeated zeros, and in columns that a write moves and changes.
+- A write that puts the matrix inside another structure, such as a fraction, loses a concurrent cell edit.
+- A column insert against a concurrent row insert leaves rows of unequal length, which show the text fallback.
+- When rows or cells are identical, a delete can remove a different one of them, with any concurrent edit inside it.

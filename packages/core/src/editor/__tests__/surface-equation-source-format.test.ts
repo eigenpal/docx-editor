@@ -265,15 +265,21 @@ test('an expression that cannot be written is refused with its rejection before 
   const refusal = {
     ok: false,
     code: 'invalid',
-    reason: equationExpressionRefusal('unwritable'),
-    rejection: 'unwritable',
+    reason: equationExpressionRefusal('ragged-matrix'),
+    rejection: 'ragged-matrix',
   };
   expect(ops.can(equation.id, 'replaceExpression', ragged)).toEqual(refusal);
   expect(ops.applyEquation(equation.id, ragged)).toBe(false);
   expect(ops.applyEquation(equation.id, { kind: 'text', value: 'a\u0001' })).toBe(false);
   expect(writes).toBe(0);
   expect(commits).toEqual([
-    { committed: false, rejected: true, opCount: 0, reason: refusal.reason, detail: 'unwritable' },
+    {
+      committed: false,
+      rejected: true,
+      opCount: 0,
+      reason: refusal.reason,
+      detail: 'ragged-matrix',
+    },
     {
       committed: false,
       rejected: true,

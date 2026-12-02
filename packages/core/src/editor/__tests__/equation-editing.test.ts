@@ -120,6 +120,36 @@ describe('atomic equation editing', () => {
     expect(editor.surface!.equations.equationById(equation.id)?.linear).toBe('x');
   });
 
+  test('says why typed compact text is refused, before and after the apply', () => {
+    const { editor } = mounted();
+    const surface = editor.surface!;
+    const equations = surface.equations;
+    const equation = equations.equationAtCaret()!;
+    const revision = surface.session.packageRevision();
+    const syntax = {
+      ok: false,
+      code: 'invalid',
+      reason: 'the linear text is not a valid equation',
+    };
+    const ragged = {
+      ok: false,
+      code: 'invalid',
+      reason: 'every row of a matrix needs the same number of cells',
+      rejection: 'ragged-matrix',
+    };
+    expect(equations.can(equation.id, 'replace', 'x^')).toEqual(syntax);
+    expect(equations.can(equation.id, 'replace', '■(')).toEqual(syntax);
+    expect(equations.can(equation.id, 'replace', '■(a&b@c)')).toEqual(ragged);
+    expect(equations.can(equation.id, 'replace', '\\matrix(a&b@c&d)')).toEqual({ ok: true });
+    expect(equations.can(equation.id, 'replace', 'x')).toEqual({ ok: true });
+    // The apply refuses with the same reason, and writes nothing.
+    expect(equations.applyEquation(equation.id, 'x^')).toBe(false);
+    expect(surface.state().lastRejection).toBe(syntax.reason);
+    expect(equations.applyEquation(equation.id, '■(a&b@c)')).toBe(false);
+    expect(surface.state().lastRejection).toBe(ragged.reason);
+    expect(surface.session.packageRevision()).toBe(revision);
+  });
+
   test('while suggesting, refuses replace and proposes remove as a tracked deletion', async () => {
     const { editor } = mounted('Revision Author');
     const surface = editor.surface!;

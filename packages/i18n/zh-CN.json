@@ -1112,11 +1112,11 @@
     "textBoxPicturePaste": "文本框只能包含文本。请使用无格式粘贴以仅粘贴文本。",
     "shapePasteText": "此形状没有可粘贴到的文本。请将光标放在文本中以粘贴。",
     "textBoxPaste": "无法编辑此文本框中的文本。请将光标放在文本中以粘贴。",
-    "equationMatrix": "无法在线性公式中编辑此矩阵，因为它的对齐、间距或占位符设置没有线性形式。请删除该公式，或在其他 DOCX 应用程序中编辑。",
-    "equationMatrixCell": "无法在线性公式中编辑此矩阵，因为某个单元格包含 & 或 @ 等文本，或包含不成对的括号。",
-    "equationMatrixDelimiter": "只有当分隔符是矩阵两侧的一对括号且没有其他分隔符设置时，才能在线性公式中编辑。",
-    "equationMatrixFence": "无法在线性公式中编辑这些分隔符字符。在矩阵两侧，请使用 ()、[]、|| 或 ‖‖。",
-    "equationMatrixNotationText": "无法在线性公式中编辑此公式，因为其文本包含会开始矩阵的 ■( 或 \\matrix(。",
+    "equationMatrix": "无法以线性格式编辑此矩阵，因为它的对齐、间距或占位符设置没有线性形式。请删除该公式，或在其他 DOCX 应用程序中编辑。",
+    "equationMatrixCell": "无法以线性格式编辑此矩阵，因为某个单元格包含 & 或 @ 等文本，或包含不成对的括号。",
+    "equationMatrixDelimiter": "只有当分隔符是矩阵两侧的一对括号且没有其他分隔符设置时，才能以线性格式编辑。",
+    "equationMatrixFence": "无法以线性格式编辑这些分隔符字符。在矩阵两侧，请使用 ()、[]、|| 或 ‖‖。",
+    "equationMatrixNotationText": "无法以线性格式编辑此公式，因为其文本包含会开始矩阵的 ■( 或 \\matrix(。",
     "equationMatrixRagged": "请让矩阵的每一行包含相同数量的单元格。"
   },
   "equationPopup": {

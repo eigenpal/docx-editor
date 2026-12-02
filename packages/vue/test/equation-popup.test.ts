@@ -128,6 +128,25 @@ describe('default Vue equation popover', () => {
     view.unmount();
   });
 
+  test('names ragged matrix rows when it refuses the typed text', async () => {
+    const view = mount();
+    await flush();
+    await open(view);
+
+    input(view, '■(a&b@c)');
+    await nextTick();
+    click(view, 'equation-popup-apply');
+    await nextTick();
+    const alert = view.container.querySelector<HTMLElement>('[role="alert"]')!;
+    expect(alert.textContent).toBe('Give every row of the matrix the same number of cells.');
+    // Typing clears the reason; the equation is unchanged.
+    input(view, '■(a&b@c&d)');
+    await nextTick();
+    expect(view.container.querySelector('[role="alert"]')).toBeNull();
+    expect(view.editor().surface!.equations.equationAtCaret()?.linear).toBe('x^{2}');
+    view.unmount();
+  });
+
   test('closes outside without restoring focus and deletes with focus restoration', async () => {
     const view = mount();
     await flush();

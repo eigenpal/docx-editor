@@ -35,7 +35,7 @@ import type { EquationExpression } from '../package/omml-equation-expression.ts'
  * - A column insert against a concurrent row insert leaves ragged rows (text fallback).
  * - With identical rows or cells, a delete can remove a different one of them.
  *
- * See https://docx-editor.dev/docs/2.x/docx-fidelity#equations.
+ * See https://docx-editor.dev/docs/2.x/guides/equations#concurrent-equation-edits.
  */
 export type SetMathEquationOp =
   | {
