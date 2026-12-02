@@ -1,0 +1,17 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An undo could lose text or misorder paragraphs after a peer edit. When a peer split the paragraph that a paste over a selection created, the undo of the paste showed the peer's new paragraph before the paragraphs it listed again. When a peer joined a paragraph that the undo of a paste then took out, a later undo put deleted characters back into the paragraph the join deleted, where they showed nowhere. One undo step that split a paragraph and then the paragraph that split created kept nothing when a peer deleted the first paragraph, and so did a step that took text from a paragraph a peer deleted and from a live one.",
+  "after": "Rule 1, undo writes: an undo keeps a copy its step wrote when another participant deleted the source paragraph and the text would show nowhere else. No other paragraph shows the text or the text before it, and the paragraph where it was first typed is not listed. Copies of a live paragraph's text go back to that paragraph. Rule 2, text reads: a character put back into a deleted paragraph shows after the nearest character it followed that another paragraph shows. Rule 3, order reads: a paragraph split off a paragraph that an undo unlisted shows after the paragraph its split points name, when its split moved text and the undo's author listed that paragraph again. A drag shows a paragraph where the drag put it.",
+  "reason": "The read rules only choose how existing items show; they write nothing and give no stored field a new meaning, so the shared data stays compatible. The shared state keeps its form: no new field, record type, mark, or identity form, and every write uses the existing listing, text, and mark encodings. The undo writes the same kinds of items as before and only keeps more of its own copies listed, which released readers read as ordinary listed text. The two read rules use item IDs, origins, deleted flags, split points, and marks, which every replica holds alike, so every replica of this release shows one result. A released participant in the same room reads the same data with its earlier rules: it shows the earlier paragraph order after such an undo and does not show a character put back into a paragraph a peer's join deleted, as before this change. Its edits project against its own view and write valid shared updates, which this release reads with the new rules. No shared data changes meaning.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-paste-undo-cycle-fuzz.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-kept-copy.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-relisted-split-order.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-split-deleted-source.test.ts",
+    "packages/pro/src/collaboration/__tests__/paragraph-text-follow-chain.test.ts",
+    "packages/pro/src/collaboration/__tests__/split-relisted-order-cost.test.ts"
+  ],
+  "changeset": "collab-undo-peer-edits",
+  "migration": null
+}

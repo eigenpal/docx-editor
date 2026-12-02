@@ -175,7 +175,13 @@ export function stepHistory(
               popped as YjsStep | undefined,
               () => history.undo()
             ),
-          undoKeeps(registry.doc, registry.schema.nodes, popped)
+          undoKeeps(
+            registry.doc,
+            registry.schema.nodes,
+            popped,
+            (identity) => registry.inline.follow.holdersOf(identity),
+            (id) => registry.listingParents(id as LogicalId).length > 0
+          )
         );
       } else
         whileSteppingReplaced(registry.doc, registry.schema, popped as YjsStep | undefined, () =>

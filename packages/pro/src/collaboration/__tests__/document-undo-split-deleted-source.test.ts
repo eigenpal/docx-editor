@@ -145,10 +145,108 @@ for (const order of [
       expect(texts(alice)).toEqual(['First part. ', 'part.', 'Next.']);
     });
 
-    // Seeded chains of two or three splits, each its own step, and a peer's deletion of one or
-    // two paragraphs. Each undo rejoins text: it keeps every character the peer left.
-    for (let seed = 1; seed <= 100; seed += 1) {
-      test(`seeded chained splits and peer deletions, seed ${seed}`, async () => {
+    // One step splits the paragraph and then the paragraph that split created. The second
+    // split moves copies the first one wrote, which no undo puts back, so the undo keeps both
+    // paragraphs the step created.
+    test('two splits in one step, then a peer deletes the split paragraph', async () => {
+      const { alice, bob } = await harness.pair(document_('First part. Second part.', 'Next.'));
+      later();
+      harness.apply(alice, [
+        { op: 'splitParagraph', paragraphId: harness.paragraphIdAt(alice, 0), offset: 12 },
+      ]);
+      harness.apply(alice, [
+        { op: 'splitParagraph', paragraphId: harness.paragraphIdAt(alice, 1), offset: 7 },
+      ]);
+      harness.apply(bob, [{ op: 'deleteBlock', blockId: harness.paragraphIdAt(bob, 0) }]);
+      for (const step of ['undo', 'redo', 'undo'] as const) {
+        expect(step === 'undo' ? alice.room.session.undo() : alice.room.session.redo()).toBe(true);
+        harness.expectConverged(alice, bob);
+        expect(texts(alice)).toEqual(['Second ', 'part.', 'Next.']);
+      }
+    });
+
+    // The same step while the peer deletes the split paragraph at the same time: the peer saw
+    // all of its text, so the copies show nothing, and the undo keeps no empty paragraph.
+    test('two splits in one step while a peer deletes the split paragraph', async () => {
+      const pair = await harness.pair(document_('First part. Second part.', 'Next.'));
+      const { alice, bob } = pair;
+      later();
+      pair.pause();
+      harness.apply(alice, [
+        { op: 'splitParagraph', paragraphId: harness.paragraphIdAt(alice, 0), offset: 12 },
+      ]);
+      harness.apply(alice, [
+        { op: 'splitParagraph', paragraphId: harness.paragraphIdAt(alice, 1), offset: 7 },
+      ]);
+      harness.apply(bob, [{ op: 'deleteBlock', blockId: harness.paragraphIdAt(bob, 0) }]);
+      pair.resume();
+      expect(alice.room.session.undo()).toBe(true);
+      harness.expectConverged(alice, bob);
+      expect(texts(alice)).toEqual(['Next.']);
+    });
+
+    // One step splits the paragraph and deletes text from the new one; a peer then joins the
+    // split paragraph into the one before it. The undo joins all the text back after the
+    // text the join copied, and keeps no part of the new paragraph.
+    test('a split and a deletion in one step, then a peer joins the split paragraph away', async () => {
+      const { alice, bob } = await harness.pair(document_('abc', 'ghijkl', 'Z'));
+      later();
+      harness.apply(alice, [
+        { op: 'splitParagraph', paragraphId: harness.paragraphIdAt(alice, 1), offset: 1 },
+      ]);
+      harness.apply(alice, [
+        { op: 'deleteText', paragraphId: harness.paragraphIdAt(alice, 2), start: 1, end: 4 },
+      ]);
+      expect(texts(alice)).toEqual(['abc', 'g', 'hl', 'Z']);
+      harness.apply(bob, [
+        {
+          op: 'joinParagraphs',
+          firstId: harness.paragraphIdAt(bob, 0),
+          secondId: harness.paragraphIdAt(bob, 1),
+        },
+      ]);
+      expect(alice.room.session.undo()).toBe(true);
+      harness.expectConverged(alice, bob);
+      expect(texts(alice)).toEqual(['abcghijkl', 'Z']);
+    });
+
+    // A step splits a paragraph an earlier step created, and a peer deletes the paragraph the
+    // split emptied. The text is first typed in a listed paragraph, which shows it again, so
+    // each undo restores the document exactly and keeps no extra paragraph.
+    test('a split of a paragraph an earlier step created, after a peer deletes the emptied one', async () => {
+      const { alice, bob } = await harness.pair(document_('..', 'aabbbb.a', 'Z.'));
+      later();
+      harness.apply(alice, [
+        { op: 'splitParagraph', paragraphId: harness.paragraphIdAt(alice, 1), offset: 5 },
+      ]);
+      later();
+      harness.apply(alice, [
+        { op: 'splitParagraph', paragraphId: harness.paragraphIdAt(alice, 2), offset: 0 },
+      ]);
+      harness.apply(alice, [
+        { op: 'splitParagraph', paragraphId: harness.paragraphIdAt(alice, 0), offset: 0 },
+      ]);
+      expect(texts(alice)).toEqual(['', '..', 'aabbb', '', 'b.a', 'Z.']);
+      harness.apply(bob, [{ op: 'deleteBlock', blockId: harness.paragraphIdAt(bob, 3) }]);
+      expect(alice.room.session.undo()).toBe(true);
+      harness.expectConverged(alice, bob);
+      expect(texts(alice)).toEqual(['..', 'aabbbb.a', 'Z.']);
+      for (const step of ['undo', 'redo', 'undo'] as const) {
+        expect(step === 'undo' ? alice.room.session.undo() : alice.room.session.redo()).toBe(true);
+        harness.expectConverged(alice, bob);
+        expect(lettersOf(texts(alice))).toBe(lettersOf(['..', 'aabbbb.a', 'Z.']));
+        if (step === 'undo') expect(texts(alice)).toEqual(['..', 'aabbbb.a', 'Z.']);
+      }
+      const carol = await harness.join(bob, 'carol');
+      expect(texts(carol)).toEqual(['..', 'aabbbb.a', 'Z.']);
+    });
+
+    // Seeded chains of two or three splits, each its own step or, in odd seeds of the second
+    // hundred, all in one step, and a peer's deletion of one or two paragraphs. Each undo
+    // rejoins text: it keeps every character the peer left.
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const oneStep = seed > 100 && seed % 2 === 1;
+      test(`seeded chained splits${oneStep ? ' in one step' : ''} and peer deletions, seed ${seed}`, async () => {
         const next = random(seed * 2654435761);
         const word = (length: number) => Array.from({ length }, () => 'ab. '[next(4)]).join('');
         const { alice, bob } = await harness.pair(document_(word(6 + next(8)), word(3 + next(5))));
@@ -156,7 +254,7 @@ for (const order of [
         for (let index = 0; index < splits; index += 1) {
           const lines = texts(alice);
           const paragraph = next(lines.length);
-          later();
+          if (!oneStep || index === 0) later();
           harness.apply(alice, [
             {
               op: 'splitParagraph',
@@ -174,7 +272,7 @@ for (const order of [
         }
         harness.expectConverged(alice, bob);
         const left = lettersOf(texts(alice));
-        for (let index = 0; index < splits; index += 1) {
+        for (let index = 0; index < (oneStep ? 1 : splits); index += 1) {
           alice.room.session.undo();
           harness.expectConverged(alice, bob);
           expect([seed, index, lettersOf(texts(alice))]).toEqual([seed, index, left]);
