@@ -42,7 +42,11 @@ import {
 } from './drawing-shape-geometry.ts';
 import { groupFillSpansMembers, withResolvedGroupFill } from './drawing-group-fill.ts';
 import { projectGroupVectorMembers } from './drawing-group-vector-members.ts';
-import { readLineProperties, readStyleReferenceIndex } from './drawing-line-properties.ts';
+import {
+  readLineProperties,
+  readStyleReferenceIndex,
+  unpaintedLineWidthEmu,
+} from './drawing-line-properties.ts';
 import {
   directFill,
   resolveColorNode,
@@ -232,6 +236,12 @@ export interface TextboxStoryProjection {
   readonly strokeHex: string | null;
   /** Outline width in EMU; 0 when absent. */
   readonly strokeWidthEmu: number;
+  /**
+   * The width of an outline with no fill (`unpaintedLineWidthEmu`): it paints nothing, and
+   * still insets the text by half its width. Absent when the outline paints or has no width.
+   * @internal
+   */
+  readonly unpaintedStrokeWidthEmu?: number;
   /** The shape around a legacy VML story; absent for an upright rectangle. */
   readonly legacyFrame?: TextboxLegacyFrame;
   /** The outline is centred on the shape edge, half outside the extent, as VML strokes it. */
@@ -901,6 +911,7 @@ export function projectWspTextboxStory(
       ? readLineProperties(wsp, ln, resolveStyleMatrixReference, styleStroke?.matrix)
       : null;
   const strokeWidthEmu = outline?.widthEmu ?? 0;
+  const unpaintedWidth = strokeHex === null ? unpaintedLineWidthEmu(ln) : null;
 
   return {
     contentNodeId: content.id,
@@ -918,6 +929,7 @@ export function projectWspTextboxStory(
     fillHex,
     strokeHex,
     strokeWidthEmu,
+    ...(unpaintedWidth !== null ? { unpaintedStrokeWidthEmu: unpaintedWidth } : {}),
     ...(outline?.dash ? { strokeDash: outline.dash } : {}),
   };
 }

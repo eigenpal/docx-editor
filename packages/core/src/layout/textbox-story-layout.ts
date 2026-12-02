@@ -567,9 +567,15 @@ export function layoutTextboxStory(
   const extentHeight = emuToPoints(projection.extentEmu.cy);
   const strokeWidthPt = emuToPoints(story.strokeWidthEmu);
   // The outline is centered on the shape edge, so its inner half also insets the text; an
-  // inset pen lies wholly inside and insets it by its full width.
+  // inset pen lies wholly inside and insets it by its full width. An outline with no fill
+  // (`a:ln` with `a:noFill`, CT_LineProperties, ECMA-376 Part 1, 20.1.2.2.24) paints nothing
+  // and still insets the text by half its authored width.
   const outlineInset =
-    story.strokeHex !== null ? (story.strokeInset ? strokeWidthPt : strokeWidthPt / 2) : 0;
+    story.strokeHex !== null
+      ? story.strokeInset
+        ? strokeWidthPt
+        : strokeWidthPt / 2
+      : emuToPoints(story.unpaintedStrokeWidthEmu ?? 0) / 2;
   // A legacy shape's text area sits inside its outline: an oval, a round rectangle, a preset.
   const legacy = story.legacyFrame;
   const area = legacy?.textAreaEmu;

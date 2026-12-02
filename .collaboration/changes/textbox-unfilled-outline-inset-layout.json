@@ -1,0 +1,10 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A text box whose a:ln outline had a:noFill laid its text out with no inset.",
+  "after": "A centered a:ln outline with a:noFill and a valid @w insets the text box text by half the width, and a box that fits its text grows by the width.",
+  "reason": "The change only reads the stored a:ln attributes into the read-only text box projection and lays it out. Stored XML, operation encoding, stored fields, identities, and repair rules do not change, and nothing writes the inset back. Peers project the same shared tree to the same text box geometry.",
+  "tests": ["packages/core/src/layout/__tests__/group-textbox-fit.test.ts"],
+  "changeset": "textbox-unfilled-outline-inset",
+  "migration": null
+}
