@@ -148,7 +148,9 @@ export class EditorHistoryGroups {
   ): Extract<CanResult, { ok: false }> | null {
     const invalid = this.validate(options);
     if (invalid || options?.historyGroup === undefined) return invalid;
-    if (!GROUPABLE.has(command.type)) {
+    // `replaceEmbeddedObject` runs through `executeImageCommand`, which binds its one
+    // synchronous write to the group after the preview decodes.
+    if (!GROUPABLE.has(command.type) && command.type !== 'replaceEmbeddedObject') {
       return {
         ok: false,
         code: 'unsupported',

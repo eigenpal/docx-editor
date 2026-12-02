@@ -256,9 +256,7 @@ export function calendarMonthTitle(year: number, month: number, locale?: string)
 export function calendarWeekdays(locale?: string): readonly string[];
 
 // @public
-export function canExecuteImageCommand(command: Extract<EditorCommand, {
-    type: 'insertImage' | 'replaceImage';
-}>, surface: PaginatedSurface | null): CanResult;
+export function canExecuteImageCommand(command: ImageByteCommand, surface: PaginatedSurface | null): CanResult;
 
 // @public
 export function canMoveInlineImage(editor: Editor, drawingNodeId: string): boolean;
@@ -2583,6 +2581,28 @@ export function editSelectedChartData(editor: Editor | null, chart: SelectedChar
 // @public
 export function editSelectedShape(editor: Editor | null, image: SelectedImageState | null, change: ShapePaneChange, themeHexes?: readonly string[]): ExecResult;
 
+// @internal
+export interface EmbeddedObjectLanes {
+    replace(scope: StoryScope, input: EmbeddedObjectReplacement, options?: ImageTransactOptions): ImageIntentResult;
+    replacePictureTracked(scope: StoryScope, input: TrackedPictureReplacement, options?: ImageTransactOptions): ImageIntentResult;
+}
+
+// @internal
+export interface EmbeddedObjectReplacement {
+    readonly data: Uint8Array;
+    readonly drawingNodeId: string;
+    readonly heightPoints?: number;
+    readonly originalHeightPoints?: number;
+    readonly originalWidthPoints?: number;
+    readonly preview: {
+        readonly bytes: Uint8Array;
+        readonly mime: SupportedImageMime;
+    };
+    readonly progId?: string;
+    readonly revision?: RevisionAttributionInput;
+    readonly widthPoints?: number;
+}
+
 // @public
 export const EMU_PER_POINT = 12700;
 
@@ -2758,9 +2778,7 @@ export function execSelectedChart(editor: Editor | null, chart: SelectedChartSta
 export function execSelectedShape(editor: Editor | null, image: SelectedImageState | null, command: SelectedShapeCommand): ExecResult;
 
 // @public
-export function executeImageCommand(editor: DocxEditorInstance, command: Extract<EditorCommand, {
-    type: 'insertImage' | 'replaceImage';
-}>): Promise<ExecResult>;
+export function executeImageCommand(editor: DocxEditorInstance, command: ImageByteCommand): Promise<ExecResult>;
 
 // @public
 export type FieldResultsMode = 'atomic' | 'editable';
@@ -3182,6 +3200,11 @@ export const IMAGE_OVERLAY_NUDGE_SHIFT_PT = 10;
 export const IMAGE_WRAP_TARGETS: readonly ImageWrapTarget[];
 
 // @public
+export type ImageByteCommand = Extract<EditorCommand, {
+    type: 'insertImage' | 'replaceImage' | 'replaceEmbeddedObject';
+}>;
+
+// @public
 export type ImageContext = SelectedImageState;
 
 // @public
@@ -3313,6 +3336,14 @@ export interface ImageResourceLimits {
     readonly maxPixels: number;
     // (undocumented)
     readonly maxPolygonPoints: number;
+}
+
+// @internal
+export interface ImageTransactOptions {
+    readonly actorId?: string;
+    readonly commitGuard?: () => boolean;
+    readonly expectedPackageRevision?: number;
+    readonly historyGroup?: symbol;
 }
 
 // @public
@@ -3750,7 +3781,7 @@ export function overlayHostOrigin(surfaceElement: HTMLElement | null): {
 export function overlayTakesPageKeys(editor: Editor): boolean;
 
 // @public
-export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartOps {
+export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartOps, SurfaceEmbeddedObjectOps {
     activatedReviewKey(): string | null;
     activateReview(key: string, selection?: SemanticSelection, options?: {
         readonly allowExcluded?: boolean;
@@ -3870,6 +3901,8 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
     imageDecodePort(): ImageDecodePort;
     // (undocumented)
     insertImage(input: SurfaceInsertImageInput): Promise<ImageIntentResult>;
+    // @internal
+    insertImageRefusal(input: SurfaceInsertImagePoint): string | null;
     insertLineBreak(): void;
     insertNote(noteKind: 'footnote' | 'endnote'): boolean;
     insertPageBreak(): void;
@@ -5593,6 +5626,27 @@ export interface SurfaceChartOps {
 }
 
 // @public
+export interface SurfaceEmbeddedObjectOps {
+    replaceEmbeddedObject(input: SurfaceEmbeddedObjectReplacement, options: SurfaceReplacementOptions): Promise<ImageIntentResult>;
+    replaceImageTracked(drawingNodeId: string, bytes: Uint8Array, mime: SupportedImageMime, options: SurfaceReplacementOptions): Promise<ImageIntentResult>;
+}
+
+// @public
+export interface SurfaceEmbeddedObjectReplacement {
+    readonly data: Uint8Array;
+    readonly drawingNodeId: string;
+    readonly heightPoints?: number;
+    readonly originalHeightPoints?: number;
+    readonly originalWidthPoints?: number;
+    readonly preview: {
+        readonly data: Uint8Array;
+        readonly mime: SupportedImageMime;
+    };
+    readonly progId?: string;
+    readonly widthPoints?: number;
+}
+
+// @public
 export interface SurfaceEquation {
     // (undocumented)
     readonly end: number;
@@ -5703,6 +5757,9 @@ export interface SurfaceIndentAndListOps {
 // @public
 export type SurfaceInsertImageInput = Omit<InsertImageInput, 'decodePort' | 'actorId'>;
 
+// @internal
+export type SurfaceInsertImagePoint = Pick<InsertImageInput, 'paragraphId' | 'offset' | 'replaceDrawingNodeId'>;
+
 // @public
 export interface SurfaceNavigation {
     // (undocumented)
@@ -5768,6 +5825,15 @@ export interface SurfacePointHit {
     readonly x: number;
     // (undocumented)
     readonly y: number;
+}
+
+// @public
+export interface SurfaceReplacementOptions {
+    readonly bind?: (write: () => ImageIntentResult) => ImageIntentResult;
+    readonly commitGuard?: () => boolean;
+    readonly expectedPackageRevision?: number;
+    readonly scope: StoryScope;
+    readonly selectCopy?: () => boolean;
 }
 
 // @public
@@ -6142,6 +6208,14 @@ export type TrackedChangeFilterMode = 'accept' | 'reject';
 export type TrackedChangePredicate = (revision: ReviewRevisionItem) => boolean;
 
 // @internal
+export interface TrackedPictureReplacement {
+    readonly bytes: Uint8Array;
+    readonly drawingNodeId: string;
+    readonly mime: SupportedImageMime;
+    readonly revision: RevisionAttributionInput;
+}
+
+// @internal
 export function trailingGapCost(width: number, gap: number): number;
 
 // @public
@@ -6197,6 +6271,8 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
     readonly editable: boolean;
     effectiveRunDefaults(paragraphId: string, runProperties?: readonly RunPropertyLike[]): StyleRunDefaults;
     embeddedFonts(): readonly EmbeddedFont[];
+    // @internal
+    embeddedObjects(): EmbeddedObjectLanes;
     // (undocumented)
     endComposition(): void;
     ensureHyperlinkRelationship(url: string, scope?: StoryScope): string | null;

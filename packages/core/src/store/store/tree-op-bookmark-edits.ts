@@ -173,9 +173,14 @@ export function withBookmarkEditRules(
     op.op === 'insertHardBreak' ||
     op.op === 'insertPageBreak' ||
     op.op === 'insertDrawing' ||
+    op.op === 'insertEmbeddedObject' ||
     op.op === 'insertFragment'
   ) {
     if (!touchesBookmarks(part, op.paragraphId)) return apply();
+    // An anchored insert names its place: right after its anchor, before any marker that
+    // follows it, so a copy stays inside the bookmark that held the original.
+    if ((op.op === 'insertDrawing' || op.op === 'insertEmbeddedObject') && op.afterNodeId)
+      return apply();
     // Read BEFORE applying: the op moves the node index to its new tree, and a lookup in the
     // old one afterwards indexed the whole part again, on every keystroke.
     const atOffset = paragraphMarkers(part, op.paragraphId).filter(

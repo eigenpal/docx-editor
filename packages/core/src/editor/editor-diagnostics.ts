@@ -94,6 +94,7 @@ const FACADE_COMMANDS: ReadonlySet<string> = new Set<EditorCommand['type']>([
   'rejectAllRevisions',
   'rejectRevision',
   'replaceDocument',
+  'replaceEmbeddedObject',
   'replaceImage',
   'replyComment',
   'resolveComment',

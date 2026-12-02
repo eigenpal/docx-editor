@@ -562,6 +562,13 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
   /** Insert a chart, or edit the chart part behind a chart drawing, as one package undo unit. */
   charts(): import('../store/store/tree-package-charts.ts').ChartLanes;
 
+  /**
+   * Replace an embedded object or, tracked, a picture, as one package undo unit. Use the editor's
+   * `replaceEmbeddedObject` and `replaceImage` commands instead.
+   * @internal
+   */
+  embeddedObjects(): import('../store/store/tree-package-embedded-objects.ts').EmbeddedObjectLanes;
+
   /** Land a clipboard fragment (resource merge + blocks) as one package undo unit. */
   applyFragmentPaste(
     scope: StoryScope,

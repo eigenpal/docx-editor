@@ -96,9 +96,8 @@ describe('word-features — images lane honesty', () => {
     expect(row.editing).toBe('partial');
     expect(row.rendering).toBe('full');
     expect(row.roundTrip).toBe('full');
-    expect(row.notes).toMatch(/insertion and deletion/);
-    expect(row.notes).toMatch(/property edits apply directly without tracked changes/);
-    expect(row.notes).toMatch(/suggesting mode refuses picture replacement/);
+    expect(row.notes).toMatch(/Property edits apply directly/);
+    expect(row.notes).toMatch(/tracks image insertion, deletion, and replacement/);
   });
 
   test('crop renders fully; React-only properties editing is partial', () => {

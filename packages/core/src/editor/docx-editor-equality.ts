@@ -246,6 +246,7 @@ const SNAPSHOT_FIELDS = {
   tocContext: 'compared',
   image: 'compared',
   chart: 'compared',
+  embeddedObject: 'compared',
   page: 'compared',
   canUndo: 'compared',
   canRedo: 'compared',

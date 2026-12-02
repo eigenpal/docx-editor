@@ -90,6 +90,7 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'this table has a cell the editor cannot place in the grid':
     'disabledReason.tableGridUnplaceable',
   'image changes are not supported in suggesting mode': 'disabledReason.imageSuggesting',
+  'this picture cannot be replaced as a tracked change': 'disabledReason.imageTrackedReplace',
   // Keyed on the equation lane's `can` refusals, which the equation popover shows.
   'compact linear editing cannot preserve this equation source formatting':
     'disabledReason.equationSourceFormatting',
@@ -118,6 +119,57 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   // Keyed on `PICTURE_SELECTED_INSERT_REASON` in the engine's image lane.
   'in suggesting mode, a picture cannot be inserted while a drawing is selected; place the caret in text to insert a picture':
     'disabledReason.pictureSelected',
+  // Keyed on `INSERT_POSITION_REASON`, `INSERT_FIELD_RESULT_REASON`, and `INSERT_TABLE_REASON`
+  // in the engine's `image-byte-command-gates.ts`; the sentences must stay the same.
+  "a picture cannot go inside another author's suggestion here; move the caret out of the link or content control":
+    'disabledReason.pictureInsertForeign',
+  'a picture cannot be inserted here; move the caret': 'disabledReason.pictureInsertRefused',
+  'tracked changes need a non-empty author': 'disabledReason.trackedAuthor',
+  // Keyed on `TOC_READ_ONLY_REFUSAL` and `TOC_BLOCK_REFUSAL` in `surface-toc-ranges.ts`.
+  'the table of contents is generated and read-only': 'disabledReason.tocReadOnly',
+  'this would land inside the table of contents; add a paragraph after this line first':
+    'disabledReason.tocBlock',
+  // Keyed on `INVALID_PICTURE_REASON` and `INVALID_PREVIEW_REASON` in `editor-point-target.ts`.
+  'the picture is not a valid image of a supported type': 'disabledReason.pictureInvalid',
+  'the preview is not a valid picture of a supported type': 'disabledReason.previewInvalid',
+  'a picture cannot go here; move the caret away from the field or note reference':
+    'disabledReason.pictureInsertPosition',
+  'a picture cannot be inserted inside a field result; place the caret outside the field':
+    'disabledReason.pictureInsertFieldResult',
+  'a picture cannot be inserted inside text in a table cell; move the caret to the start or end of the cell text':
+    'disabledReason.pictureInsertTableCell',
+  // Keyed on `MODE_CHANGED_REASON` in the engine's `image-byte-command-gates.ts`.
+  'the editing mode changed; run the command again': 'disabledReason.editingModeChanged',
+  // Keyed on `FIELD_RESULT_REASON`, `REPLACE_POSITION_REASON`, and `CROWDED_PARAGRAPH_REASON`
+  // in `image-byte-command-gates.ts`, and `LINKED_REASON` in `embedded-objects.ts`.
+  'suggesting mode cannot propose a replacement inside a field result':
+    'disabledReason.replaceFieldResult',
+  'suggesting mode cannot propose the replacement at this position':
+    'disabledReason.replacePosition',
+  'suggesting mode cannot propose a replacement in a paragraph this large, with more than 128 pictures and objects or too much content; replace it in editing mode':
+    'disabledReason.replaceCrowded',
+  'a linked object keeps its external target and cannot be replaced': 'disabledReason.objectLinked',
+  // Keyed on the object replacement reasons in `embedded-objects.ts`, and the composition
+  // refusal in `image-byte-command-gates.ts`.
+  'this embedded object has no position of its own in the text, so suggesting mode cannot propose its replacement':
+    'disabledReason.replaceNoPosition',
+  'a picture content control holds one picture, so suggesting mode cannot propose a replacement':
+    'disabledReason.replacePictureControl',
+  'an object in this part cannot take a new data part': 'disabledReason.objectOwner',
+  'the markup of this embedded object is too large or too deeply nested to rewrite':
+    'disabledReason.objectTooLarge',
+  'this embedded object refers to an external or missing part, so suggesting mode cannot propose a copy of it':
+    'disabledReason.replaceUnresolved',
+  'the package has no free name for a new data part': 'disabledReason.objectNoPartName',
+  'the relationships of the part that holds this object cannot be written':
+    'disabledReason.objectRelationships',
+  'this embedded object has no preview and data to replace': 'disabledReason.objectNoParts',
+  'this embedded object is a tracked deletion': 'disabledReason.objectTrackedDeletion',
+  'text is being composed; try again after it ends': 'disabledReason.textComposing',
+  // Keyed on `MOVE_SOURCE_REASON` and `MOVE_DESTINATION_REASON` in `embedded-objects.ts`.
+  'this embedded object is the source of a tracked move': 'disabledReason.objectMoveSource',
+  'suggesting mode cannot propose a replacement inside a tracked move; replace it in editing mode':
+    'disabledReason.replaceMoveDestination',
   'the insert target is stale; insert the image again': 'imageInsert.errors.staleTarget',
   'the insert target story is no longer active': 'imageInsert.errors.staleTarget',
   'the insert target is no longer attached': 'imageInsert.errors.staleTarget',

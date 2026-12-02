@@ -478,7 +478,7 @@ export {
   type ImageResourceLimits,
 } from '../store/runtime/limits.ts';
 export type { HyperlinkOps, SurfaceHyperlink } from './surface-hyperlinks.ts';
-export type { SurfaceInsertImageInput } from './surface-image-ops.ts';
+export type { SurfaceInsertImageInput, SurfaceInsertImagePoint } from './surface-image-ops.ts';
 export {
   equationAtPosition,
   equationExpressionRefusal,
@@ -938,6 +938,18 @@ export {
   type PaneSectionIds,
 } from './pane-sections.ts';
 export type { SurfaceChartOps } from './surface-chart-ops.ts';
+export type {
+  SurfaceEmbeddedObjectOps,
+  SurfaceEmbeddedObjectReplacement,
+  SurfaceReplacementOptions,
+} from './surface-embedded-object-ops.ts';
+export type {
+  EmbeddedObjectLanes,
+  EmbeddedObjectReplacement,
+  TrackedPictureReplacement,
+} from '../store/store/tree-package-embedded-objects.ts';
+export type { ImageTransactOptions } from '../store/store/tree-package-images.ts';
+export type { ImageByteCommand } from '../contracts/embedded-object.ts';
 export type {
   ChartCopySource,
   ChartIntentResult,

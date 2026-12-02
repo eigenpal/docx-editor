@@ -7,8 +7,8 @@
   "baseGitCommitDate": "2026-08-24 14:45:47 +0200",
   "inventoryNote": "Kinds, reach, properties, chrome slots, and lifecycle sets are taken from the implementation after rebase onto origin/main. Main added replaceStoryBlocks, setMathEquation, removeMathEquation, and insertFragment (rich-clipboard-fidelity).",
   "counts": {
-    "treeDocOpKinds": 98,
-    "singlePartApply": 84,
+    "treeDocOpKinds": 99,
+    "singlePartApply": 85,
     "headerFooterLifecycle": 7,
     "noteLifecycle": 5,
     "treeDocOpUnsupported": 2,
@@ -110,6 +110,7 @@
       "insertFragment",
       "moveInlineDrawing",
       "insertDrawing",
+      "insertEmbeddedObject",
       "replaceDrawingResource",
       "deleteDrawing",
       "resizeDrawing",
@@ -228,6 +229,7 @@
     "insertFragment",
     "moveInlineDrawing",
     "insertDrawing",
+    "insertEmbeddedObject",
     "replaceDrawingResource",
     "deleteDrawing",
     "resizeDrawing",
@@ -1086,7 +1088,7 @@
       "commitPath": "applyTreeOp",
       "storyScopes": ["body", "headerFooter", "notesPart"],
       "storyParity": "same",
-      "commandExposure": ["insertImage", "insertTextBox"],
+      "commandExposure": ["insertImage", "insertTextBox", "replaceImage"],
       "chromeSlots": ["image.insert", "insert.textBox"],
       "packageIntents": [
         "withBinaryPart",
@@ -1094,6 +1096,15 @@
         "withRelationship",
         "withContentTypeOverride"
       ],
+      "openSpec": ["typed-drawings-and-images"]
+    },
+    {
+      "kind": "insertEmbeddedObject",
+      "commitPath": "applyTreeOp",
+      "storyScopes": ["body", "headerFooter", "notesPart"],
+      "storyParity": "same",
+      "commandExposure": ["replaceEmbeddedObject"],
+      "packageIntents": ["withBinaryPart", "withEmbeddedImage", "withRelationship"],
       "openSpec": ["typed-drawings-and-images"]
     },
     {

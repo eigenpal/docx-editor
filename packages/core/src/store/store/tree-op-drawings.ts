@@ -71,12 +71,17 @@ import {
   legacyVmlDrawingOp,
   legacyVmlGeometryRejection,
 } from './tree-op-legacy-vml-geometry.ts';
-
-import { applyInsertTrackedRun, build as buildTrackedNode } from './tree-op-tracked.ts';
+import {
+  anchoredInsertRejection,
+  applyAnchoredTrackedRun,
+  applyInsertEmbeddedObject,
+  applyTrackedRunInsert,
+  insertPointRejection,
+  validateInsertEmbeddedObject,
+  withDrawingNamespaceBindings,
+} from './tree-op-embedded-object.ts';
 import { invalidRevisionAttribution } from './tree-op-types.ts';
-import { insertRunPayloadAtOffset, offsetInsideAtomicSegment } from './tree-op-insert-offset.ts';
-import { isTableNested } from './tree-op-section-address.ts';
-import { isParagraph, paragraphLength, segmentsOf, splitsSurrogate } from './tree-op-segments.ts';
+import { insertRunPayloadAtOffset } from './tree-op-insert-offset.ts';
 import type {
   DrawingTreeDocOp,
   TreeOpEffect,
@@ -383,52 +388,32 @@ export function validateDrawingOp(part: OoxmlPart, op: DrawingTreeDocOp): TreeOp
   switch (op.op) {
     case 'moveInlineDrawing':
       return validateMoveInlineDrawing(part, op);
+    case 'insertEmbeddedObject':
+      return validateInsertEmbeddedObject(part, op);
     case 'insertDrawing': {
-      if (op.bias !== undefined && op.bias !== 'left' && op.bias !== 'right')
+      if (op.afterNodeId !== undefined && !op.revision) return 'invalid-property-value';
+      const point =
+        op.afterNodeId !== undefined
+          ? anchoredInsertRejection(part, op.paragraphId, op.offset, op.afterNodeId)
+          : insertPointRejection(part, op.paragraphId, op.offset, op.bias);
+      if (point) return point;
+      const drawing = op.drawing;
+      if (drawing?.kind !== 'drawing' || !anchorRootOf(drawing)) return 'not-a-drawing';
+      if (op.runProperties && (!op.revision || op.runProperties.kind !== 'runProperties'))
         return 'invalid-property-value';
-      const paragraph = findNode(part, op.paragraphId);
-      if (!paragraph) return 'unknown-paragraph';
-      if (!isParagraph(paragraph)) return 'not-a-paragraph';
-      const len = paragraphLength(paragraph);
-      if (!Number.isInteger(op.offset) || op.offset < 0 || op.offset > len)
-        return 'offset-out-of-range';
-      if (splitsSurrogate(paragraph, op.offset)) return 'splits-surrogate-pair';
-      if (offsetInsideAtomicSegment(paragraph, op.offset)) return 'invalid-range';
-      const boundary = segmentsOf(paragraph).find((segment) => segment.start === op.offset);
-      // A drawing's start is a run-child boundary: the new drawing goes in before it.
-      const besideDrawing = boundary?.node.kind === 'drawing' && !op.revision;
-      if (
-        !besideDrawing &&
-        boundary?.removeNodeIds &&
-        boundary.removeNodeIds.length > 0 &&
-        boundary.node.kind !== 'textValue' &&
-        boundary.node.kind !== 'tab' &&
-        boundary.node.kind !== 'hardBreak'
-      ) {
-        return 'invalid-range';
-      }
-      if (op.drawing.kind !== 'drawing') return 'not-a-drawing';
-      const anchor = anchorRootOf(op.drawing);
-      if (!anchor) return 'not-a-drawing';
       // A chart drawing names a chart part that the same transaction adds (`insertChart`).
       // A diagram drawing keeps the parts its `dgm:relIds` name (`moveInlineDrawing`, a drag).
-      const chart = holdsChartGraphic(op.drawing) || holdsDiagramGraphic(op.drawing);
-      const projection = chart ? null : projectionOf(part, op.drawing);
+      const chart = holdsChartGraphic(drawing) || holdsDiagramGraphic(drawing);
+      const projection = chart ? null : projectionOf(part, drawing);
       if (
         !chart &&
         (!projection ||
-          (projection.picture === null &&
-            !projection.textboxStory &&
-            !holdsShapeGraphic(op.drawing)))
+          (projection.picture === null && !projection.textboxStory && !holdsShapeGraphic(drawing)))
       )
         return 'not-a-picture-drawing';
       // `CT_TrackChange` requires `@w:author` to attribute and resolve the proposal.
       if (op.revision !== undefined && invalidRevisionAttribution(op.revision)) {
         return 'invalid-property-value';
-      }
-      if (isTableNested(part, op.paragraphId) && op.offset !== len && op.offset !== 0) {
-        const boundary = segmentsOf(paragraph).find((segment) => segment.start === op.offset);
-        if (!boundary) return 'cross-cell-drawing';
       }
       return null;
     }
@@ -1444,20 +1429,6 @@ export function drawingWithPosition(
   } as Partial<OoxmlDrawingNode>);
 }
 
-function withDrawingNamespaceBindings(drawing: OoxmlDrawingNode): OoxmlDrawingNode {
-  const bindings = [
-    { prefix: 'wp', namespaceUri: WP_NAMESPACE_URI },
-    { prefix: 'a', namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI },
-    { prefix: 'pic', namespaceUri: PIC_NAMESPACE_URI },
-    { prefix: 'r', namespaceUri: RELATIONSHIPS_NAMESPACE_URI },
-  ];
-  const merged = [...drawing.namespaceBindings];
-  for (const binding of bindings) {
-    if (!merged.some((existing) => existing.prefix === binding.prefix)) merged.push(binding);
-  }
-  return replaceNodeShallow(drawing, { namespaceBindings: merged });
-}
-
 function replaceDrawingAnchor(
   part: OoxmlPart,
   drawing: OoxmlDrawingNode,
@@ -1489,46 +1460,34 @@ export function applyDrawingOp(
   switch (op.op) {
     case 'moveInlineDrawing':
       return applyMoveInlineDrawing(part, op, options);
+    case 'insertEmbeddedObject':
+      return applyInsertEmbeddedObject(part, op, options);
     case 'insertDrawing': {
       const paragraph = findNode(part, op.paragraphId) as OoxmlParagraphNode;
-      // Tracked: the drawing's run goes into a `w:ins` through the SAME placement typed text
-      // follows (own-insertion extension, relocation past struck words), so suggesting mode
-      // proposes the picture rather than committing an unattributed edit. The drawing clones
-      // inside the tracked mint — a second allocator over the same part would collide.
-      if (op.revision) {
-        let clonedId: string | null = null;
-        const result = applyInsertTrackedRun(
+      // Tracked: the drawing's run goes into a `w:ins`, so suggesting mode proposes it.
+      if (op.revision && op.afterNodeId !== undefined)
+        return applyAnchoredTrackedRun(
           part,
-          paragraph,
-          op.offset,
-          (mint) => {
-            const cloned = withDrawingNamespaceBindings(
-              cloneWithNewIds(op.drawing, mint) as OoxmlDrawingNode
-            );
-            clonedId = cloned.id;
-            return buildTrackedNode(mint(), 'run', 'r', [], [cloned]);
-          },
+          op.paragraphId,
+          op.afterNodeId,
+          op.drawing,
           op.revision,
+          op.runProperties,
+          options
+        );
+      if (op.revision)
+        return applyTrackedRunInsert(
+          part,
+          op.paragraphId,
+          op.offset,
+          op.drawing,
+          op.revision,
+          op.runProperties,
           options,
-          1,
           op.bias
         );
-        if (!result.ok) return result;
-        // The tracked apply reports the text-lane effect; a drawing insert moves geometry
-        // beyond the line, so it keeps the drawing op's own impact and created set.
-        return {
-          ...result,
-          effect: {
-            dirty: [paragraph.id, ...(clonedId !== null ? [clonedId] : [])],
-            created: clonedId !== null ? [clonedId] : [],
-            deleted: [],
-            dependencyKeys: TEXT_DEPS,
-            impact: drawingOpImpact(op),
-          },
-        };
-      }
       const cloned = withDrawingNamespaceBindings(
-        cloneWithNewIds(op.drawing, nextId) as OoxmlDrawingNode
+        cloneWithNewIds(op.drawing, nextId) as typeof op.drawing
       );
       const edited = insertRunPayloadAtOffset(
         part,

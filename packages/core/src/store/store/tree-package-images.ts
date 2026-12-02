@@ -49,11 +49,14 @@ import type {
 } from '../package/ooxml-tree.ts';
 import { docPrHyperlinkRelationshipId, setDocPrHyperlinkRelationship } from './tree-op-drawings.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
+import { parentOf } from './tree-op-nodes.ts';
+import { readEmbeddedObjectMarkup } from '../package/embedded-object.ts';
 import { insertionAuthor } from './tree-op-retraction.ts';
-import type { DrawingTreeDocOp, RevisionAttributionInput } from './tree-op-types.ts';
+import type { DrawingTreeDocOp, RevisionAttributionInput, TreeDocOp } from './tree-op-types.ts';
+import { applyTreeOp } from './tree-ops.ts';
+import { currentFieldResultsMode, withFieldResultsMode } from '../package/field-result-mode.ts';
 import type { PackageTransactResult, StoryScope, TreePackageStore } from './tree-package-store.ts';
 import type { TransactionContext, TreeDocumentStore, TreeStoryRef } from './tree-store.ts';
-import type { HistoryGroup } from './history-group.ts';
 
 export interface InsertImageInput {
   /** Explicit left bias inserts before a leading prompt. */
@@ -153,9 +156,11 @@ function resolveEmbedMediaPart(
   return resolved.mode === 'internal' ? resolved.partName : null;
 }
 
-/** Options of a package drawing transaction. */
+/** Options of a package drawing transaction. @internal */
 export interface ImageTransactOptions {
+  /** The package revision the edit was planned against. A different revision refuses it. */
   readonly expectedPackageRevision?: number;
+  /** Runs before the commit. False refuses the edit, for example when the target moved. */
   readonly commitGuard?: () => boolean;
   /**
    * Collaboration actor handed to `storyStore.transact`, which binds it for the whole
@@ -163,8 +168,8 @@ export interface ImageTransactOptions {
    * mint all read the same actor without an argument of their own.
    */
   readonly actorId?: string;
-  /** The history group the unit is a frame of; omitted, the unit is its own undo step. */
-  readonly historyGroup?: HistoryGroup;
+  /** The store history group token (a symbol) the unit is a frame of; omitted, its own step. */
+  readonly historyGroup?: symbol;
 }
 
 /**
@@ -262,10 +267,12 @@ function commitPackageImage(
   }
   if (!result.change) return { ok: true, change: null };
 
+  // A drawing, or an embedded object that a tracked replacement inserted as a run child.
   const createdDrawingId = result.change.created.find((id) => {
     const part = storyStore.part;
     const node = findNode(part, id);
-    return node?.kind === 'drawing';
+    if (node?.kind === 'drawing') return true;
+    return !!node && parentOf(part, id)?.kind === 'run' && !!readEmbeddedObjectMarkup(node);
   });
   if (createdDrawingId) drawingNodeId = createdDrawingId;
 
@@ -354,6 +361,9 @@ export async function insertImage(
   if (blocked) return blocked;
 
   const ownerPartName = resolved.story.partName;
+  // The caller's field-result mode, taken before the await leaves it behind: field results
+  // change the paragraph offsets the insert addresses (`w:fldChar`, Part 1, 17.16.18).
+  const fieldResults = currentFieldResultsMode();
   const validated = await validateEmbeddedImageForCommit(input.decodePort, input.bytes, input.mime);
   if (!validated.ok) {
     return {
@@ -378,60 +388,62 @@ export async function insertImage(
 
   let createdMediaPart = preflight.partName;
 
-  const outcome = transactPackageImage(
-    store,
-    scope,
-    (ctx, owner) => {
-      let pkg = store.currentPackage();
-      const embedded = withEmbeddedImage(pkg, owner, { bytes: committedBytes, mime: input.mime });
-      if (!embedded.ok) return null;
-      pkg = embedded.pkg;
-      createdMediaPart = embedded.partName;
+  const outcome = withFieldResultsMode(fieldResults, () =>
+    transactPackageImage(
+      store,
+      scope,
+      (ctx, owner) => {
+        let pkg = store.currentPackage();
+        const embedded = withEmbeddedImage(pkg, owner, { bytes: committedBytes, mime: input.mime });
+        if (!embedded.ok) return null;
+        pkg = embedded.pkg;
+        createdMediaPart = embedded.partName;
 
-      let hyperlinkRelationshipId: string | undefined;
-      if (input.hyperlink) {
-        const ensured = ensureHyperlinkRelationship(pkg, input.hyperlink, owner);
-        if (!ensured) return null;
-        pkg = ensured.pkg;
-        hyperlinkRelationshipId = ensured.relationshipId;
+        let hyperlinkRelationshipId: string | undefined;
+        if (input.hyperlink) {
+          const ensured = ensureHyperlinkRelationship(pkg, input.hyperlink, owner);
+          if (!ensured) return null;
+          pkg = ensured.pkg;
+          hyperlinkRelationshipId = ensured.relationshipId;
+        }
+
+        if (!ctx.applyPackage(() => pkg)) return null;
+        // After the package write, which replaces the story's package wholesale.
+        const replaced = input.replaceDrawingNodeId
+          ? removeReplacedDrawing(ctx, store, owner, input.replaceDrawingNodeId, input)
+          : null;
+        if (input.replaceDrawingNodeId && !replaced) return null;
+
+        const drawing = buildInlinePictureDrawing({
+          docPrId: embedded.docPrId,
+          relationshipId: embedded.relationshipId,
+          extentEmu: { cx, cy },
+          ...(input.title !== undefined ? { title: input.title } : {}),
+          ...(input.description !== undefined ? { description: input.description } : {}),
+          ...(hyperlinkRelationshipId ? { hyperlinkRelationshipId } : {}),
+        });
+
+        if (
+          !ctx.apply({
+            op: 'insertDrawing',
+            ...(input.bias ? { bias: input.bias } : {}),
+            paragraphId: input.paragraphId,
+            offset: replaced?.offset ?? input.offset,
+            drawing: drawing as OoxmlDrawingNode,
+            ...(input.revision ? { revision: input.revision } : {}),
+          })
+        ) {
+          return null;
+        }
+        replaced?.cleanup();
+        return drawing.id;
+      },
+      {
+        expectedPackageRevision: input.expectedPackageRevision,
+        ...(input.commitGuard ? { commitGuard: input.commitGuard } : {}),
+        ...(input.actorId ? { actorId: input.actorId } : {}),
       }
-
-      if (!ctx.applyPackage(() => pkg)) return null;
-      // After the package write, which replaces the story's package wholesale.
-      const replaced = input.replaceDrawingNodeId
-        ? removeReplacedDrawing(ctx, store, owner, input.replaceDrawingNodeId, input)
-        : null;
-      if (input.replaceDrawingNodeId && !replaced) return null;
-
-      const drawing = buildInlinePictureDrawing({
-        docPrId: embedded.docPrId,
-        relationshipId: embedded.relationshipId,
-        extentEmu: { cx, cy },
-        ...(input.title !== undefined ? { title: input.title } : {}),
-        ...(input.description !== undefined ? { description: input.description } : {}),
-        ...(hyperlinkRelationshipId ? { hyperlinkRelationshipId } : {}),
-      });
-
-      if (
-        !ctx.apply({
-          op: 'insertDrawing',
-          ...(input.bias ? { bias: input.bias } : {}),
-          paragraphId: input.paragraphId,
-          offset: replaced?.offset ?? input.offset,
-          drawing: drawing as OoxmlDrawingNode,
-          ...(input.revision ? { revision: input.revision } : {}),
-        })
-      ) {
-        return null;
-      }
-      replaced?.cleanup();
-      return drawing.id;
-    },
-    {
-      expectedPackageRevision: input.expectedPackageRevision,
-      ...(input.commitGuard ? { commitGuard: input.commitGuard } : {}),
-      ...(input.actorId ? { actorId: input.actorId } : {}),
-    }
+    )
   );
 
   if (!outcome.ok) return outcome;
@@ -581,6 +593,82 @@ function ancestorsOf(part: OoxmlPart, id: string): OoxmlNode[] {
 }
 
 /**
+ * How a new picture replaces the inline drawing `drawingNodeId`: the op that removes it, or in
+ * suggesting mode proposes its deletion (`w:del`, ECMA-376 Part 1, 17.13.5.14), and the offset
+ * the picture goes in at. `op` is null for a drawing already proposed for deletion. Null when
+ * the drawing is not at the insert point.
+ */
+export function replacedDrawingPlan(
+  part: OoxmlPart,
+  drawingNodeId: string,
+  input: Pick<InsertImageInput, 'paragraphId' | 'offset' | 'revision'>
+): { readonly op: TreeDocOp | null; readonly offset: number } | null {
+  const located = locateDrawingModelUnit(part, drawingNodeId);
+  if (!located) return null;
+  if (located.paragraphId !== input.paragraphId || located.start !== input.offset) return null;
+  // A drawing already proposed for deletion stays proposed; the picture goes in after it.
+  if (located.alreadyDeleted) return { op: null, offset: located.end };
+  if (!input.revision) return { op: { op: 'deleteDrawing', drawingNodeId }, offset: located.start };
+  const { paragraphId, start, end } = located;
+  // The author's own proposed insertion is taken back rather than struck: the drawing is
+  // gone then, and the picture goes in where it was.
+  const retracted = insertionAuthor(ancestorsOf(part, drawingNodeId)) === input.revision.author;
+  return {
+    op: { op: 'deleteText', paragraphId, start, end, revision: input.revision },
+    offset: retracted ? start : end,
+  };
+}
+
+let insertImageDryRuns = 0;
+/** How many insert dry runs have run, for tests of the editor's cache. @internal */
+export const insertImageDryRunCount = (): number => insertImageDryRuns;
+
+/**
+ * Why `insertImage` would refuse `input` in `part`, or null. The dry run applies the insert's
+ * own ops, the removal of a replaced drawing and `insertDrawing` with a stand-in picture, so it
+ * answers what the write will: a field, a note reference, or an atom it cannot go into.
+ */
+export function insertImageRefusal(
+  part: OoxmlPart,
+  input: Pick<
+    InsertImageInput,
+    'paragraphId' | 'offset' | 'bias' | 'revision' | 'replaceDrawingNodeId'
+  >
+): string | null {
+  const plan = input.replaceDrawingNodeId
+    ? replacedDrawingPlan(part, input.replaceDrawingNodeId, input)
+    : null;
+  if (input.replaceDrawingNodeId && !plan) return 'replaced-drawing-not-at-insert-point';
+  insertImageDryRuns += 1;
+  // No whole-part validation: the dry run reads only whether the ops apply. The write validates.
+  const options = { deferValidation: true } as const;
+  let working = part;
+  if (plan?.op) {
+    const removed = applyTreeOp(working, plan.op, options);
+    if (!removed.ok) return removed.reason;
+    working = removed.part;
+  }
+  const drawing = buildInlinePictureDrawing({
+    docPrId: 1,
+    relationshipId: 'rId1',
+    extentEmu: { cx: 12700, cy: 12700 },
+  });
+  const inserted = applyTreeOp(
+    working,
+    {
+      op: 'insertDrawing',
+      ...(input.bias ? { bias: input.bias } : {}),
+      paragraphId: input.paragraphId,
+      offset: plan?.offset ?? input.offset,
+      drawing: drawing as OoxmlDrawingNode,
+      ...(input.revision ? { revision: input.revision } : {}),
+    },
+    options
+  );
+  return inserted.ok ? null : inserted.reason;
+}
+
+/**
  * Remove the inline drawing a new picture replaces, inside the insert's transaction: delete it
  * with its unused media, or in suggesting mode propose its deletion. Answers the offset the
  * picture goes in at and the media cleanup to run after it, or null to refuse when the drawing
@@ -595,26 +683,17 @@ function removeReplacedDrawing(
 ): { readonly offset: number; readonly cleanup: () => void } | null {
   const pkg = store.currentPackage();
   const part = pkg.parts.get(owner);
-  const located = part ? locateDrawingModelUnit(part, drawingNodeId) : null;
-  if (!located) return null;
-  if (located.paragraphId !== input.paragraphId || located.start !== input.offset) return null;
-  // A drawing already proposed for deletion stays proposed; the picture goes in after it.
-  if (located.alreadyDeleted) return { offset: located.end, cleanup: () => {} };
-  if (input.revision) {
-    const { paragraphId, start, end } = located;
-    const op = { op: 'deleteText' as const, paragraphId, start, end, revision: input.revision };
-    // The author's own proposed insertion is taken back rather than struck: the drawing is
-    // gone then, and the picture goes in where it was.
-    const retracted = insertionAuthor(ancestorsOf(part!, drawingNodeId)) === input.revision.author;
-    return ctx.apply(op) ? { offset: retracted ? start : end, cleanup: () => {} } : null;
-  }
+  const plan = part ? replacedDrawingPlan(part, drawingNodeId, input) : null;
+  if (!plan) return null;
+  if (plan.op === null) return { offset: plan.offset, cleanup: () => {} };
+  if (input.revision) return ctx.apply(plan.op) ? { offset: plan.offset, cleanup: () => {} } : null;
   const projection = drawingProjection(pkg, owner, drawingNodeId);
   const embedRel = projection?.picture?.embeddedRelationshipId ?? null;
   const previousRel = embedRel ?? projection?.picture?.linkedRelationshipId ?? null;
   const previousPart = embedRel !== null ? resolveEmbedMediaPart(pkg, owner, embedRel) : null;
-  if (!ctx.apply({ op: 'deleteDrawing', drawingNodeId })) return null;
+  if (!ctx.apply(plan.op)) return null;
   return {
-    offset: located.start,
+    offset: plan.offset,
     cleanup: () =>
       ctx.applyPackage((current) =>
         cleanupOrphanImageMedia(current, owner, previousPart, previousRel)

@@ -23,6 +23,7 @@ import type {
 import type { ParagraphTabStop } from '../../contracts/types.ts';
 import type { ContentControlLock } from '../package/content-control-nodes.ts';
 import type { OoxmlDrawingNode, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import type { InsertEmbeddedObjectOp } from './tree-op-embedded-object.ts';
 import type {
   DrawingLocksInput,
   DrawingPositionInput,
@@ -1017,9 +1018,13 @@ export type TreeDocOp =
       readonly paragraphId: string;
       readonly offset: number;
       readonly drawing: OoxmlDrawingNode;
-      /** Present in suggesting mode: the drawing's run goes into a `w:ins` as one proposal. */
+      /** Suggesting: the run goes into a `w:ins`, with `runProperties` (Part 1, 17.3.2.28). */
       readonly revision?: RevisionAttributionInput;
+      readonly runProperties?: import('../package/ooxml-tree.ts').OoxmlRunPropertiesNode;
+      /** Suggesting: put the `w:ins` right after this run or tracked change, in its container. */
+      readonly afterNodeId?: string;
     }
+  | InsertEmbeddedObjectOp
   | {
       readonly op: 'replaceDrawingResource';
       readonly drawingNodeId: string;
@@ -1151,6 +1156,7 @@ export type DrawingTreeDocOp = Extract<
     readonly op:
       | 'moveInlineDrawing'
       | 'insertDrawing'
+      | 'insertEmbeddedObject'
       | 'replaceDrawingResource'
       | 'deleteDrawing'
       | 'resizeDrawing'

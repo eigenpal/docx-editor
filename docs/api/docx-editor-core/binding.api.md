@@ -47,7 +47,7 @@ export interface DocumentStyleEntry {
 
 // @public
 export type DrawingTreeDocOp = Extract<TreeDocOp, {
-    readonly op: 'moveInlineDrawing' | 'insertDrawing' | 'replaceDrawingResource' | 'deleteDrawing' | 'resizeDrawing' | 'cropDrawing' | 'positionDrawing' | 'setDrawingWrap' | 'setDrawingMetadata' | 'setDrawingLocks' | 'transformDrawing' | 'setShapeFormat';
+    readonly op: 'moveInlineDrawing' | 'insertDrawing' | 'insertEmbeddedObject' | 'replaceDrawingResource' | 'deleteDrawing' | 'resizeDrawing' | 'cropDrawing' | 'positionDrawing' | 'setDrawingWrap' | 'setDrawingMetadata' | 'setDrawingLocks' | 'transformDrawing' | 'setShapeFormat';
 }>;
 
 // @public
@@ -66,6 +66,36 @@ export interface DuplicateChartInput {
     readonly priorOps?: readonly TreeDocOp[];
     // (undocumented)
     readonly source: ChartCopySource;
+}
+
+// @internal
+export interface EmbeddedObjectLanes {
+    replace(scope: StoryScope, input: EmbeddedObjectReplacement, options?: ImageTransactOptions): ImageIntentResult;
+    replacePictureTracked(scope: StoryScope, input: TrackedPictureReplacement, options?: ImageTransactOptions): ImageIntentResult;
+}
+
+// @internal
+export interface EmbeddedObjectReplacement {
+    readonly data: Uint8Array;
+    readonly drawingNodeId: string;
+    readonly heightPoints?: number;
+    readonly originalHeightPoints?: number;
+    readonly originalWidthPoints?: number;
+    readonly preview: {
+        readonly bytes: Uint8Array;
+        readonly mime: SupportedImageMime;
+    };
+    readonly progId?: string;
+    readonly revision?: RevisionAttributionInput;
+    readonly widthPoints?: number;
+}
+
+// @internal
+export interface ImageTransactOptions {
+    readonly actorId?: string;
+    readonly commitGuard?: () => boolean;
+    readonly expectedPackageRevision?: number;
+    readonly historyGroup?: symbol;
 }
 
 // @public
@@ -137,6 +167,14 @@ export type StoryScope = {
 
 // @public
 export type StoryTargetRejection = 'unknown-scope' | 'dangling-relationship' | 'wrong-relationship-type' | 'external-relationship' | 'bad-relationship-target' | 'missing-part' | 'not-a-story-part' | 'too-many-story-stores';
+
+// @internal
+export interface TrackedPictureReplacement {
+    readonly bytes: Uint8Array;
+    readonly drawingNodeId: string;
+    readonly mime: SupportedImageMime;
+    readonly revision: RevisionAttributionInput;
+}
 
 // @public
 export type TreeApplyOptions = Pick<TransactOptions, 'origin' | 'actorId' | 'operationId' | 'recordsHistory'> & {
@@ -210,6 +248,8 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
     readonly editable: boolean;
     effectiveRunDefaults(paragraphId: string, runProperties?: readonly RunPropertyLike[]): StyleRunDefaults;
     embeddedFonts(): readonly EmbeddedFont[];
+    // @internal
+    embeddedObjects(): EmbeddedObjectLanes;
     // (undocumented)
     endComposition(): void;
     ensureHyperlinkRelationship(url: string, scope?: StoryScope): string | null;

@@ -1,7 +1,16 @@
 // What a drawing op is and how far it reaches: the op family, its layout impact, and the
 // effect a committed drawing edit reports.
 
-import type { OoxmlPart } from '../package/ooxml-tree.ts';
+import {
+  WP_NAMESPACE_URI,
+  type OoxmlElement,
+  type OoxmlNode,
+  type OoxmlPart,
+} from '../package/ooxml-tree.ts';
+import { MC_NAMESPACE_URI, WML_NAMESPACE_URI } from '../package/ooxml-shared.ts';
+import { isRunLevelMcAlternateContent } from '../package/drawing-projection.ts';
+import { readEmbeddedObjectMarkup } from '../package/embedded-object.ts';
+import { isLegacyVmlAtom } from '../package/legacy-vml-projection.ts';
 import { paragraphContainingNode, TEXT_DEPS } from './tree-op-nodes.ts';
 import type { DrawingTreeDocOp, ImpactClass, TreeDocOp, TreeOpEffect } from './tree-op-types.ts';
 
@@ -14,6 +23,7 @@ export function drawingOpImpact(op: DrawingTreeDocOp): ImpactClass {
       return 'text-local';
     case 'moveInlineDrawing':
     case 'insertDrawing':
+    case 'insertEmbeddedObject':
     case 'deleteDrawing':
     case 'resizeDrawing':
     case 'cropDrawing':
@@ -51,6 +61,7 @@ export function isDrawingTreeDocOp(op: TreeDocOp): op is DrawingTreeDocOp {
   return (
     op.op === 'moveInlineDrawing' ||
     op.op === 'insertDrawing' ||
+    op.op === 'insertEmbeddedObject' ||
     op.op === 'replaceDrawingResource' ||
     op.op === 'deleteDrawing' ||
     op.op === 'resizeDrawing' ||
@@ -104,3 +115,110 @@ export const SHAPE_FRAME_EDITS: ReadonlySet<DrawingTreeDocOp['op']> = new Set([
   'deleteDrawing',
   'setDrawingMetadata',
 ]);
+
+/**
+ * Whether `node` is a run child that a new drawing can go directly before: a drawing, an
+ * embedded object (`w:object`, ECMA-376 Part 1, 17.3.3.19), a VML shape (`w:pict`, Part 4,
+ * 14.3.2.2), or a run-level `mc:AlternateContent` (Part 3, 7.5). A field or a note reference
+ * is not: content at its start belongs to the text before it.
+ */
+export function isRunChildDrawingAtom(node: OoxmlNode): boolean {
+  return (
+    node.kind === 'drawing' ||
+    isRunLevelMcAlternateContent(node) ||
+    isLegacyVmlAtom(node) ||
+    readEmbeddedObjectMarkup(node) !== null
+  );
+}
+
+/** The two namespaces whose elements open `CT_Object` and `CT_Picture` (ECMA-376 Part 4). */
+const VML_NAMESPACES: ReadonlySet<string> = new Set([
+  'urn:schemas-microsoft-com:vml',
+  'urn:schemas-microsoft-com:office:office',
+]);
+/**
+ * The children after the VML of Transitional `CT_Object` (Part 1, 17.3.3.19, with the VML that
+ * the Part 4 schema allows first): `w:drawing`, then one of `w:control`, `w:objectLink`,
+ * `w:objectEmbed`, or `w:movie`. Each name maps to its place in that order.
+ */
+const OBJECT_ORDER: ReadonlyMap<string, number> = new Map([
+  ['drawing', 1],
+  ['control', 2],
+  ['objectLink', 2],
+  ['objectEmbed', 2],
+  ['movie', 2],
+]);
+/** The children after the VML of Transitional `CT_Picture` (`w:pict`, Part 4, 14.3.2.2). */
+const PICT_ORDER: ReadonlyMap<string, number> = new Map([
+  ['movie', 1],
+  ['control', 2],
+]);
+
+const asElement = (node: OoxmlNode): OoxmlElement | null =>
+  node.kind !== 'textValue' && 'localName' in node ? (node as OoxmlElement) : null;
+const elementChildren = (node: OoxmlElement): OoxmlElement[] =>
+  node.children.flatMap((child) => asElement(child) ?? []);
+
+/** Whether `kids` follow `order`: VML first, then each later child once, in schema order. */
+function inSchemaOrder(kids: readonly OoxmlElement[], order: ReadonlyMap<string, number>) {
+  let place = 0;
+  for (const kid of kids) {
+    if (VML_NAMESPACES.has(kid.namespaceUri)) {
+      if (place > 0) return false;
+      continue;
+    }
+    const next = kid.namespaceUri === WML_NAMESPACE_URI ? order.get(kid.localName) : undefined;
+    if (next === undefined || next <= place) return false;
+    place = next;
+  }
+  return true;
+}
+
+/** Whether `branches` are one or more `mc:Choice` then at most one `mc:Fallback` (Part 3, 7.5). */
+function alternateBranches(branches: readonly OoxmlElement[]): boolean {
+  const names = branches.map((b) => (b.namespaceUri === MC_NAMESPACE_URI ? b.localName : ''));
+  const fallback = names.indexOf('Fallback');
+  return (
+    names.length > 0 &&
+    names[0] === 'Choice' &&
+    names.every((name, at) => name === 'Choice' || (name === 'Fallback' && at === fallback)) &&
+    (fallback === -1 || fallback === names.length - 1)
+  );
+}
+
+/**
+ * Whether `node` has the shape of embedded object markup in Transitional order: a `w:object`
+ * (`CT_Object`) or a `w:pict` (`CT_Picture`), or a run-level `mc:AlternateContent` whose
+ * branches hold only those or a `w:drawing` preview. A tracked insert takes no other node.
+ */
+export function isEmbeddedObjectMarkupShape(element: OoxmlNode, depth = 0): boolean {
+  const node = asElement(element);
+  if (!node || depth > 2) return false;
+  const kids = elementChildren(node);
+  if (node.namespaceUri === MC_NAMESPACE_URI && node.localName === 'AlternateContent')
+    return (
+      alternateBranches(kids) &&
+      kids.every((branch) =>
+        elementChildren(branch).every((inner) => isEmbeddedObjectMarkupShape(inner, depth + 1))
+      )
+    );
+  if (node.namespaceUri !== WML_NAMESPACE_URI) return false;
+  // A branch can hold a DrawingML preview (`w:drawing`, Part 1, 17.3.3.9) beside a `w:object`.
+  // `CT_Drawing` holds one or more `wp:inline` or `wp:anchor` elements, and nothing else.
+  if (depth > 0 && node.localName === 'drawing')
+    return (
+      kids.length > 0 &&
+      kids.every(
+        (kid) =>
+          kid.namespaceUri === WP_NAMESPACE_URI &&
+          (kid.localName === 'inline' || kid.localName === 'anchor')
+      )
+    );
+  if (node.localName === 'object') return inSchemaOrder(kids, OBJECT_ORDER);
+  return node.localName === 'pict' && inSchemaOrder(kids, PICT_ORDER);
+}
+
+/** Whether a tracked `insertDrawing` can take `node`: embedded object markup of type `embed`. */
+export function isTrackedObjectInsert(node: OoxmlNode): boolean {
+  return isEmbeddedObjectMarkupShape(node) && readEmbeddedObjectMarkup(node)?.type === 'embed';
+}

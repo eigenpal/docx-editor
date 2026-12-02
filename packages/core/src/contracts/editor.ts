@@ -144,13 +144,9 @@ import type { ImageCropPercent } from '../store/package/image-crop-units.ts';
 import type { ImageContext, SelectedImageState } from './editor-image-state.ts';
 import type { SetShapeFillCommand, SetShapeOutlineCommand } from './editor-shape-format.ts';
 export type * from './editor-shape-format.ts';
-import type {
-  EditorChartCommands,
-  EditorChartQueries,
-  EditorChartQueryResults,
-  SelectedChartState,
-} from './chart.ts';
+import type * as Chart from './chart.ts';
 import type { BookmarkSummary, EditorBookmarkCommands } from './editor-bookmarks.ts';
+import type * as Embedded from './embedded-object.ts';
 export type * from './types';
 export type * from './interaction';
 export type * from './editor-hf-notes.ts';
@@ -159,6 +155,7 @@ export type * from './editor-bookmarks.ts';
 export type * from './editor-image-state.ts';
 export type * from './diagnostics.ts';
 export type * from './chart.ts';
+export type * from './embedded-object.ts';
 export type { ImageCropPercent } from '../store/package/image-crop-units.ts';
 
 // Everything below is named by a signature IN this file, so it has to be nameable FROM this
@@ -316,18 +313,15 @@ export interface Editor
   exec(command: EditorCommand, options?: EditorExecOptions): ExecResult;
   /** Dry run: reports whether `exec` would apply. Never reports `changed`. */
   can(command: EditorCommand, options?: EditorExecOptions): CanResult;
-  /**
-   * Dry run for byte commands that require {@link Editor.executeImageCommand}.
-   * Generic {@link Editor.can} on `insertImage` / `replaceImage` refuses with an async-path
-   * reason; this method answers whether async execution can proceed right now.
-   */
+  /** Dry run of a byte command for {@link Editor.executeImageCommand}; `can` refuses them. */
   canExecuteImageCommand(
-    command: Extract<EditorCommand, { type: 'insertImage' | 'replaceImage' }>,
-    options?: { scope?: EditorScope }
+    command: Embedded.ImageByteCommand,
+    options?: { scope?: EditorScope } & HistoryGroupOptions
   ): CanResult;
-  /** Insert or replace picture bytes as one package undo unit. */
+  /** Insert or replace picture or object bytes as one undo unit; a group is for objects only. */
   executeImageCommand(
-    command: Extract<EditorCommand, { type: 'insertImage' | 'replaceImage' }>
+    command: Embedded.ImageByteCommand,
+    options?: HistoryGroupOptions
   ): Promise<ExecResult>;
   /**
    * Whether a formatting command is currently APPLIED at the selection — distinct from
@@ -968,7 +962,8 @@ export interface EditorCommands
     EditorNoteCommands,
     EditorFormatPainterCommands,
     EditorBookmarkCommands,
-    EditorChartCommands {
+    Chart.EditorChartCommands,
+    Embedded.EditorEmbeddedObjectCommands {
   /** Switch how edits are written. A view command: it changes no document state. */
   setEditingMode: { mode: DocumentEditingMode };
   /**
@@ -1471,7 +1466,8 @@ export type EditorCommand = {
  * Extends {@link DocQueries} with the reads that only mean something against a live, laid-out
  * document: the selection, its formatting, the table or hyperlink under the caret.
  */
-export interface EditorQueries extends DocQueries, EditorChartQueries {
+export interface EditorQueries
+  extends DocQueries, Chart.EditorChartQueries, Embedded.EditorEmbeddedObjectQueries {
   selection: Record<never, never>;
   selectionFormatting: Record<never, never>;
   tableContext: Record<never, never>;
@@ -1496,7 +1492,11 @@ export type EditorQuery = {
 }[keyof EditorQueries];
 
 /** What each editor query returns. Keyed identically to `EditorQueries`. */
-export interface EditorQueryResults extends DocQueryResults, EditorChartQueryResults {
+export interface EditorQueryResults
+  extends
+    DocQueryResults,
+    Chart.EditorChartQueryResults,
+    Embedded.EditorEmbeddedObjectQueryResults {
   selection: DocRange | null;
   selectionFormatting: RunFormatting | null;
   tableContext: TableContext | null;
@@ -1584,7 +1584,9 @@ export interface EditorSnapshot {
   readonly tocContext: { readonly id: string } | null;
   readonly image: ImageContext | null;
   /** The selected chart, while exactly one chart drawing is selected; else null. */
-  readonly chart: SelectedChartState | null;
+  readonly chart: Chart.SelectedChartState | null;
+  /** The selected embedded object, while one is selected; else null. Optional and additive. */
+  readonly embeddedObject?: Embedded.EmbeddedObjectInfo | null;
   readonly page: { readonly current: number; readonly total: number };
   /**
    * Whether undo/redo have anything to apply, derived from the session's history.

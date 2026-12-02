@@ -138,6 +138,7 @@ const TOC_POLICIES: Readonly<Record<EditorCommand['type'], TocPolicy>> = {
   replaceAcceptedText: NONE,
   replaceAllMatches: NONE,
   replaceDocument: NONE,
+  replaceEmbeddedObject: NONE,
   replaceImage: NONE,
   replaceMatch: { kind: 'text', atTarget: true },
   replaceText: TEXT,

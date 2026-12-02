@@ -240,6 +240,7 @@ export { formsProtectionEnabled, sectionProtectsForms } from './tree-op-content-
 export type { InsertTextOp, DeleteTextOp } from './text-edit-op-types.ts';
 export type { InsertComplexFieldOp, InsertPageFieldOp } from './tree-op-field-insert.ts';
 export type { SetFieldResultOp } from './tree-op-field-result-write.ts';
+export type { InsertEmbeddedObjectOp } from './tree-op-embedded-object.ts';
 export type { InsertEquationOp } from './tree-op-equation-insert.ts';
 export type { SetMathEquationOp } from './tree-op-math-equation.ts';
 export type {

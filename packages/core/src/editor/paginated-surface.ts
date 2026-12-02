@@ -3187,6 +3187,11 @@ export function mountPaginatedSurface(
           readonly rearmPending?: ArmedFormat;
           /** Queued composed text: it precedes the type buffer, and may leave its publish. */
           readonly composed?: { readonly publish: boolean };
+          /**
+           * The post-edit caret selects the drawing at it, as a host selection write does:
+           * a proposed picture or object copy stays selected, also after undo and redo.
+           */
+          readonly selectsDrawing?: boolean;
         }
       | undefined = {}
   ): string | null {
@@ -3247,7 +3252,10 @@ export function mountPaginatedSurface(
           // An edit placed a TEXT caret — typing beside an anchored image must not ring it.
           // Image property edits commit with no selectionAfter, so a resize or move drag
           // keeps its object selection, exactly as Word does.
-          setDrawingIntent({ kind: 'none' }, false);
+          setDrawingIntent(
+            options?.selectsDrawing ? { kind: 'programmatic' } : { kind: 'none' },
+            false
+          );
           desiredX = null;
           caretFollowPending = true;
         }
@@ -5693,6 +5701,8 @@ export function mountPaginatedSurface(
       trackedDate: revisionDateNow,
       decodePort: () => decodePort,
       actorId: () => collaborationSession?.identity.actorId,
+      historyGroup: () => commitHistoryGroup.value,
+      inFieldScope: fieldScope.run,
     }),
     ...createChartOps({
       session,

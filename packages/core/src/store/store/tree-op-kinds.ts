@@ -83,6 +83,7 @@ export const TREE_DOC_OP_KINDS = [
   'insertFragment',
   'moveInlineDrawing',
   'insertDrawing',
+  'insertEmbeddedObject',
   'replaceDrawingResource',
   'deleteDrawing',
   'resizeDrawing',

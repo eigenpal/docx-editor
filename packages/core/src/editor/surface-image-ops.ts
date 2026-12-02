@@ -7,15 +7,21 @@ import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core
 import type { SemanticSelection } from '@docx-editor.dev/core/layout';
 import type { StoryScope } from '@docx-editor.dev/core/store';
 import type { ImageDecodePort, SupportedImageMime } from '../store/package/image-resources.ts';
-import type {
-  InsertImageInput,
-  ApplyImagePropertiesInput,
-  ImageIntentResult,
+import { scopedInsertImageRefusal } from '../store/store/insert-image-scope.ts';
+import {
+  type InsertImageInput,
+  type ApplyImagePropertiesInput,
+  type ImageIntentResult,
 } from '../store/store/tree-package-images.ts';
 import type { DrawingTreeDocOp } from '../store/store/tree-op-types.ts';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import { resizesDiagram } from '../store/store/tree-package-diagram-frame.ts';
 import { partOfNodeId } from './surface-scope.ts';
+import { currentFieldResultsMode } from '../store/package/field-result-mode.ts';
+import {
+  createEmbeddedObjectOps,
+  type SurfaceEmbeddedObjectOps,
+} from './surface-embedded-object-ops.ts';
 
 /**
  * What a host may set on a surface image insert.
@@ -26,7 +32,18 @@ import { partOfNodeId } from './surface-scope.ts';
  */
 export type SurfaceInsertImageInput = Omit<InsertImageInput, 'decodePort' | 'actorId'>;
 
+/** Where a surface image insert goes, for its dry run. @internal */
+export type SurfaceInsertImagePoint = Pick<
+  InsertImageInput,
+  'paragraphId' | 'offset' | 'replaceDrawingNodeId'
+>;
+
 const VIEWING_REFUSAL = 'the document is open for viewing';
+/**
+ * A fixed date for the insert dry run. The date can decide where a tracked insert goes next to
+ * the author's own recent suggestion, but not whether it applies.
+ */
+const DRY_RUN_DATE = '2000-01-01T00:00:00Z';
 const SUGGESTING_IMAGE_REFUSAL = 'image changes are not supported in suggesting mode';
 const TRACKED_AUTHOR_REFUSAL = 'tracked changes need a non-empty author';
 
@@ -39,7 +56,8 @@ export function createImageOps(deps: {
   ) => TreeApplyResult;
   commit: (
     run: () => TreeApplyResult | boolean,
-    selectionAfter?: () => SemanticSelection | null
+    selectionAfter?: () => SemanticSelection | null,
+    options?: { readonly selectsDrawing?: boolean }
   ) => void;
   storyScope: () => StoryScope;
   outsidePromptAt?: (paragraphId: string, offset: number) => boolean;
@@ -56,11 +74,16 @@ export function createImageOps(deps: {
    * wrap here would be unbound by the time `wp:docPr/@id` is taken.
    */
   actorId: () => string | undefined;
-}): {
+  /** The history group of the command in flight, for the embedded object lanes. */
+  historyGroup?: () => import('../store/store/history-group.ts').HistoryGroup | undefined;
+  /** Run a write in the editor's field-result mode, which an await leaves behind. */
+  inFieldScope?: <T>(run: () => T) => T;
+}): SurfaceEmbeddedObjectOps & {
   applyDrawingOps: (ops: readonly DrawingTreeDocOp[]) => TreeApplyResult;
   applyImageProperties: (input: ApplyImagePropertiesInput) => ImageIntentResult;
   deleteImage: (drawingNodeId: string) => ImageIntentResult;
   insertImage: (input: SurfaceInsertImageInput) => Promise<ImageIntentResult>;
+  insertImageRefusal: (input: SurfaceInsertImagePoint) => string | null;
   replaceImage: (
     drawingNodeId: string,
     bytes: Uint8Array,
@@ -71,6 +94,7 @@ export function createImageOps(deps: {
     }
   ) => Promise<ImageIntentResult>;
 } {
+  let lastDryRun: { part: object; key: string; result: string | null } | null = null;
   function refuseViewing(): TreeApplyResult {
     return {
       committed: false,
@@ -81,6 +105,11 @@ export function createImageOps(deps: {
   }
 
   return {
+    ...createEmbeddedObjectOps({
+      ...deps,
+      historyGroup: deps.historyGroup ?? (() => undefined),
+      inFieldScope: deps.inFieldScope ?? ((run) => run()),
+    }),
     applyDrawingOps(ops) {
       if (deps.editingMode() === 'view') return refuseViewing();
       // Suggesting applies drawing geometry (size, position, wrap, crop, alt text) directly:
@@ -164,6 +193,35 @@ export function createImageOps(deps: {
           ...(result.ok ? {} : { reason: result.detail ?? result.reason }),
         };
       });
+      return result;
+    },
+
+    insertImageRefusal(input) {
+      if (deps.editingMode() === 'view') return VIEWING_REFUSAL;
+      const tracked = deps.editingMode() === 'suggest';
+      const author = deps.author();
+      if (tracked && !author) return TRACKED_AUTHOR_REFUSAL;
+      const part = partOfNodeId(deps.session, input.paragraphId);
+      if (!part) return 'unknown-paragraph';
+      const bias = deps.outsidePromptAt?.(input.paragraphId, input.offset) ? 'left' : undefined;
+      // Parts are immutable, so the part, the point, the attribution, and the field-result mode
+      // name the answer: a toolbar that asks on every render runs one dry run per change.
+      const key = [
+        input.paragraphId,
+        input.offset,
+        input.replaceDrawingNodeId ?? '',
+        tracked ? author : '',
+        bias ?? '',
+        currentFieldResultsMode(),
+      ].join('\u0000');
+      if (lastDryRun?.part === part && lastDryRun.key === key) return lastDryRun.result;
+      // The same bias and attribution as `insertImage`, so the dry run answers what it will.
+      const result = scopedInsertImageRefusal(part, {
+        ...input,
+        ...(bias ? { bias } : {}),
+        ...(tracked ? { revision: { author: author!, date: DRY_RUN_DATE } } : {}),
+      });
+      lastDryRun = { part, key, result };
       return result;
     },
 

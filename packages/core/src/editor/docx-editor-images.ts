@@ -1,7 +1,13 @@
 import { drawingPastePoint, drawingReplacedByInsert } from './drawing-paste-target.ts';
 import { fitInsertExtent } from './image-insert-extent.ts';
-import { isSelectedDrawingPoint, pointTargetRefusal } from './editor-point-target.ts';
-import { SUGGESTING_IMAGE_REPLACE_REASON } from './opening-editing-mode.ts';
+import {
+  STALE_INSERT_TARGET_REASON,
+  isSelectedDrawingPoint,
+  pointTargetRefusal,
+} from './editor-point-target.ts';
+import { canReplaceEmbeddedObject, replaceEmbeddedObject } from './embedded-objects.ts';
+import * as gates from './image-byte-command-gates.ts';
+import type { EditorHistoryGroups } from './editor-history-groups.ts';
 import {
   hasBorderPayload,
   positionCommandHasFields,
@@ -41,6 +47,8 @@ import type {
   CanResult,
   EditorCommand,
   ExecResult,
+  HistoryGroupOptions,
+  ImageByteCommand,
   ImageContext,
   SelectedImageState,
 } from '../contracts/editor.ts';
@@ -48,7 +56,6 @@ import { findDrawingOverlayFrameInLayout } from '../layout/semantic-hit-test.ts'
 import { editedTextboxOverlayFrame, textboxTextEditable } from './textbox-overlay-frame.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
-import { isParagraph, segmentsOf } from '../store/store/tree-op-segments.ts';
 import type {
   DrawingPositionInput,
   DrawingTransform,
@@ -99,7 +106,7 @@ export {
 import { pointsToEmu, type ImageResizeHandle } from './image-overlay-geometry.ts';
 import { tocCommandRefusal } from './toc-command-refusal.ts';
 
-const IMAGE_ASYNC_COMMAND_TYPES = new Set(['insertImage', 'replaceImage']);
+const IMAGE_ASYNC_COMMAND_TYPES = new Set(['insertImage', 'replaceImage', 'replaceEmbeddedObject']);
 const IMAGE_COMMAND_TYPES = new Set([
   'insertImage',
   'replaceImage',
@@ -404,15 +411,11 @@ export function isImageCommand(command: EditorCommand): boolean {
   return IMAGE_COMMAND_TYPES.has(command.type);
 }
 
-export function isAsyncImageCommand(
-  command: EditorCommand
-): command is Extract<EditorCommand, { type: 'insertImage' | 'replaceImage' }> {
+export function isAsyncImageCommand(command: EditorCommand): command is ImageByteCommand {
   return IMAGE_ASYNC_COMMAND_TYPES.has(command.type);
 }
 
-export function asyncImageCommandRefusal(
-  command: Extract<EditorCommand, { type: 'insertImage' | 'replaceImage' }>
-): ExecResult {
+export function asyncImageCommandRefusal(command: ImageByteCommand): ExecResult {
   return {
     ok: false,
     code: 'unsupported',
@@ -420,24 +423,12 @@ export function asyncImageCommandRefusal(
   };
 }
 
-function asyncImageExecutionGate(
-  surface: PaginatedSurface | null,
-  commandType: 'insertImage' | 'replaceImage'
-): ExecResult | null {
+function asyncImageExecutionGate(surface: PaginatedSurface | null): ExecResult | null {
   if (!surface) return { ok: false, code: 'notFound', reason: 'no document is loaded' };
-  const mode = surface.editingMode();
-  if (mode === 'view') {
+  // Suggesting inserts a picture as a TRACKED insertion (the surface lane wraps it in `w:ins`),
+  // and proposes a replacement as a deletion of the old run and an insertion of the new one.
+  if (surface.editingMode() === 'view') {
     return { ok: false, code: 'locked', reason: 'the document is open for viewing' };
-  }
-  // Suggesting inserts a picture as a TRACKED insertion (the surface lane wraps it in
-  // `w:ins`); replacing one still refuses — swapping bytes inside an existing drawing has
-  // no tracked-change representation.
-  if (mode === 'suggest' && commandType === 'replaceImage') {
-    return {
-      ok: false,
-      code: 'invalidArgs',
-      reason: SUGGESTING_IMAGE_REPLACE_REASON,
-    };
   }
   return null;
 }
@@ -495,44 +486,26 @@ function isStaleImageMutation(
 
 /**
  * A picture inserted while a floating drawing is selected goes before its anchor run, where
- * `drawingPastePoint` sends it. In suggesting mode the tracked `insertDrawing` operation
- * refuses a point at another drawing's start, so the insert refuses up front with a reason.
- * Lifting that store rule would let a newer peer send operations an older peer refuses. A
- * copied drawing takes the fragment paste lane instead, which proposes it there. A picture
- * inserted while an inline drawing is selected replaces it (`drawingReplacedByInsert`); in
- * suggesting mode it goes in after the proposed deletion, so this refusal does not apply.
+ * `drawingPastePoint` sends it. Suggesting mode refuses that insert up front with this reason
+ * (`refusesPictureBesideDrawing`). A copied drawing takes the fragment paste lane instead,
+ * which proposes it there. A picture inserted while an inline drawing is selected replaces it
+ * (`drawingReplacedByInsert`), or goes in before it, so this refusal does not apply.
  */
 export const PICTURE_SELECTED_INSERT_REASON =
   'in suggesting mode, a picture cannot be inserted while a drawing is selected; place the caret in text to insert a picture';
 
 /**
- * Whether the editor refuses a picture with no point here: in suggesting mode, while a drawing
- * is selected (`PICTURE_SELECTED_INSERT_REASON`).
+ * Whether the editor refuses a picture with no point here: in suggesting mode, while a floating
+ * drawing is selected (`PICTURE_SELECTED_INSERT_REASON`). Its insert point is the drawing's
+ * anchor run, away from where the drawing shows, so a reviewer could not see where the proposal
+ * lands. An inline drawing allows it: the proposal is a `w:ins` (CT_RunTrackChange, ECMA-376
+ * Part 1, 17.13.5.18) at the drawing's start, or right after the `w:del` (17.13.5.14) of a
+ * drawing it replaces, also when another drawing follows.
  */
 export function refusesPictureBesideDrawing(surface: PaginatedSurface): boolean {
   if (surface.editingMode() !== 'suggest' || drawingPastePoint(surface) === null) return false;
-  const replaced = drawingReplacedByInsert(surface);
-  return replaced === null || drawingFollows(surface, replaced);
-}
-
-/**
- * Whether another drawing starts right after the drawing a picture replaces. A proposed
- * picture goes in after the struck one (`w:del`, CT_RunTrackChange, ECMA-376 Part 1
- * §17.13.5.14), and a proposed insertion cannot start at a drawing.
- */
-function drawingFollows(
-  surface: PaginatedSurface,
-  replaced: {
-    readonly drawingNodeId: string;
-    readonly paragraphId: string;
-    readonly offset: number;
-  }
-): boolean {
-  const part = partOfNodeId(surface.session, replaced.drawingNodeId) ?? surface.session.part();
-  const paragraph = findNode(part, replaced.paragraphId);
-  if (!paragraph || !isParagraph(paragraph)) return false;
-  const next = segmentsOf(paragraph).find((segment) => segment.start === replaced.offset + 1);
-  return next?.node.kind === 'drawing';
+  const record = resolveSelectedDrawingRecord(surface);
+  return record !== null && 'anchorParagraphId' in record;
 }
 
 /** The selected inline drawing that `command` replaces at its position, or null. */
@@ -552,6 +525,24 @@ function drawingReplacedByImage(
     : null;
 }
 
+/**
+ * The refusal of a picture insert at its point, from a dry run of the insert's own ops, or null
+ * when the write would succeed there. The gate and the image-file paste lane both read it.
+ */
+export function insertImageDryRunRefusal(
+  surface: PaginatedSurface,
+  command: Extract<EditorCommand, { type: 'insertImage' }>
+): Extract<ExecResult, { ok: false }> | null {
+  const replaced = drawingReplacedByImage(surface, command);
+  const point = gates.pictureInsertPoint(surface, command);
+  const dry = surface.insertImageRefusal({
+    paragraphId: point.paragraphId,
+    offset: point.offset,
+    ...(replaced ? { replaceDrawingNodeId: replaced.drawingNodeId } : {}),
+  });
+  return dry === null ? null : gates.insertRefusal(dry);
+}
+
 export function gateImageCommand(
   command: EditorCommand,
   surface: PaginatedSurface | null
@@ -568,10 +559,8 @@ export function gateImageCommand(
       const stale = pointTargetRefusal(surface, command.at);
       if (stale) return stale;
     }
-    const replaced = drawingReplacedByImage(surface, command);
     const besideDrawing = !command.at && refusesPictureBesideDrawing(surface);
-    const tracked = surface.editingMode() === 'suggest';
-    if (besideDrawing || (tracked && replaced && drawingFollows(surface, replaced))) {
+    if (besideDrawing) {
       return { ok: false, code: 'invalidArgs', reason: PICTURE_SELECTED_INSERT_REASON };
     }
     // A picture at the selection or the drop point would land inside generated TOC text.
@@ -586,7 +575,7 @@ export function gateImageCommand(
     if (command.widthPoints <= 0 || command.heightPoints <= 0) {
       return { ok: false, code: 'invalidArgs', reason: 'insertImage dimensions must be positive' };
     }
-    return null;
+    return insertImageDryRunRefusal(surface, command);
   }
   const shapeRefusal = shapePictureCommandRefusal(
     command,
@@ -623,7 +612,7 @@ export function gateImageCommand(
   }
   // Suggesting proposes a deletion and applies property edits (size, position, wrap, crop,
   // alt text) directly: OOXML records no tracked form for a drawing's properties, so they
-  // are never proposals. Replacing the picture is refused by `asyncImageExecutionGate`.
+  // are never proposals. `replaceImage` proposes a tracked swap (see `runImageCommand`).
   switch (command.type) {
     case 'deleteImage':
       if (image.locks.select) {
@@ -765,25 +754,48 @@ export function gateImageCommand(
 /**
  * Whether an insert or replace would be accepted — the `can` half of the can-before-exec pair.
  *
- * Refuses in suggesting mode, since an image property edit has no tracked-change representation.
+ * In suggesting mode a replacement is a tracked swap, so a picture it cannot swap is refused.
  */
 export function canExecuteImageCommand(
-  command: Extract<EditorCommand, { type: 'insertImage' | 'replaceImage' }>,
+  command: ImageByteCommand,
   surface: PaginatedSurface | null
 ): CanResult {
-  const modeGate = asyncImageExecutionGate(surface, command.type);
+  return canExecuteImageByteCommand(command, surface, undefined, undefined);
+}
+
+/** `canExecuteImageCommand` that also checks `options.historyGroup` against `groups`. */
+export function canExecuteImageByteCommand(
+  command: ImageByteCommand,
+  surface: PaginatedSurface | null,
+  options: HistoryGroupOptions | undefined,
+  groups: EditorHistoryGroups | undefined
+): CanResult {
+  const grouping = gates.imageGroupRefusal(command, options, groups);
+  if (grouping) return grouping;
+  if (command.type === 'replaceEmbeddedObject') return canReplaceEmbeddedObject(surface, command);
+  const modeGate = asyncImageExecutionGate(surface);
   if (modeGate) return modeGate;
   const gate = gateImageCommand(command, surface);
   if (gate) return gate;
-  return { ok: true };
+  if (command.type !== 'replaceImage' || !surface) return { ok: true };
+  const target = selectedOrRequestedId(surface, command);
+  const tracked = surface.editingMode() === 'suggest';
+  return (
+    ('ok' in target ? null : gates.pictureReplaceRefusal(surface, target.id, tracked)) ?? {
+      ok: true,
+    }
+  );
 }
 
 export function canAsyncImageCommand(
-  command: Extract<EditorCommand, { type: 'insertImage' | 'replaceImage' }>,
+  command: ImageByteCommand,
   surface: PaginatedSurface | null
 ): CanResult {
-  const gate = gateImageCommand(command, surface);
-  if (gate) return gate;
+  const gate =
+    command.type === 'replaceEmbeddedObject'
+      ? canReplaceEmbeddedObject(surface, command)
+      : gateImageCommand(command, surface);
+  if (gate && !gate.ok) return gate;
   return asyncImageCommandRefusal(command);
 }
 
@@ -934,31 +946,43 @@ export function execImageCommand(
  * be projected — the one editor command that cannot complete synchronously. It runs outside
  * `exec`, so it reports a refusal to the editor's diagnostics itself.
  */
-export async function executeImageCommand(
+export function executeImageCommand(
   editor: DocxEditorInstance,
-  command: Extract<EditorCommand, { type: 'insertImage' | 'replaceImage' }>
+  command: ImageByteCommand
 ): Promise<ExecResult> {
-  const result = await runImageCommand(editor, command);
+  return executeImageByteCommand(editor, command, undefined, undefined);
+}
+
+/** {@link executeImageCommand} with the history group the editor facade binds. */
+export async function executeImageByteCommand(
+  editor: DocxEditorInstance,
+  command: ImageByteCommand,
+  options: HistoryGroupOptions | undefined,
+  groups: EditorHistoryGroups | undefined
+): Promise<ExecResult> {
+  const result =
+    command.type === 'replaceEmbeddedObject'
+      ? await replaceEmbeddedObject(editor, command, options, groups)
+      : (gates.imageGroupRefusal(command, options, groups) ??
+        (await runImageCommand(editor, command)));
   reportCommandResult(editor, command, result);
   return result;
 }
 
 async function runImageCommand(
   editor: DocxEditorInstance,
-  command: Extract<EditorCommand, { type: 'insertImage' | 'replaceImage' }>
+  command: Exclude<ImageByteCommand, { type: 'replaceEmbeddedObject' }>
 ): Promise<ExecResult> {
   const surface = editor.surface;
   if (!surface) return { ok: false, code: 'notFound', reason: 'no document is loaded' };
-  const modeGate = asyncImageExecutionGate(surface, command.type);
+  const modeGate = asyncImageExecutionGate(surface);
   if (modeGate) return modeGate;
   const gate = gateImageCommand(command, surface);
   if (gate) return gate;
   const pre = captureImageMutationPreconditions(editor);
   if (!pre) return { ok: false, code: 'notFound', reason: 'no document is loaded' };
   if (command.type === 'insertImage') {
-    // With a drawing selected, the picture goes before the drawing's anchor run, wherever the
-    // caret is on the drawing.
-    const anchor = command.at ?? drawingPastePoint(surface) ?? surface.state().selection.anchor;
+    const anchor = gates.pictureInsertPoint(surface, command);
     // A picture at a selected inline drawing replaces it, as inserted text replaces a selection.
     const replaced = drawingReplacedByImage(surface, command);
     const replaces = replaced !== null;
@@ -1005,6 +1029,9 @@ async function runImageCommand(
           }
         : null
       : isStaleImageMutation(editor, pre);
+    // The caret or the document moved while the picture decoded: the insert target is stale.
+    if (stale && !stale.ok && stale.reason === 'stale drawing selection')
+      return { ok: false, code: 'notFound', reason: STALE_INSERT_TARGET_REASON };
     if (stale) return stale;
     // A proposed replacement keeps the struck drawing before the new picture: select the new.
     if (result.ok && replaces && result.drawingNodeId && surface.editingMode() === 'suggest') {
@@ -1014,20 +1041,22 @@ async function runImageCommand(
       const targetRefusal = pointTargetRefusal(surface, command.at);
       if (targetRefusal) return targetRefusal;
     }
-    if (!result.ok) {
-      return {
-        ok: false,
-        code: 'invalidArgs',
-        reason:
-          result.detail === 'stale-package-epoch'
-            ? 'stale package revision'
-            : (result.detail ?? result.reason ?? 'insertImage was refused'),
-      };
-    }
+    // A peer edit during the decode, with no revision from the caller, is a stale target too.
+    if (
+      !result.ok &&
+      (result.detail ?? result.reason) === 'stale-package-epoch' &&
+      command.expectedPackageRevision === undefined
+    )
+      return { ok: false, code: 'notFound', reason: STALE_INSERT_TARGET_REASON };
+    if (!result.ok) return gates.insertRefusal(result.detail ?? result.reason);
     return { ok: true, changed: result.change !== null };
   }
   const resolved = selectedOrRequestedId(surface, command);
   if ('ok' in resolved) return resolved;
+  const tracked = surface.editingMode() === 'suggest';
+  // The same gate as `canExecuteImageCommand`, so the two always agree.
+  const refusal = gates.pictureReplaceRefusal(surface, resolved.id, tracked);
+  if (refusal && !refusal.ok) return refusal;
   const expectedRevision = command.expectedPackageRevision ?? pre.packageRevision;
   if (
     command.expectedPackageRevision !== undefined &&
@@ -1036,30 +1065,32 @@ async function runImageCommand(
     return { ok: false, code: 'notFound', reason: 'stale package revision' };
   }
   const mime = (command.mime ?? 'image/png') as SupportedImageMime;
-  const result = await surface.replaceImage(resolved.id, command.data, mime, {
-    expectedPackageRevision: expectedRevision,
-    commitGuard: () =>
-      isStaleImageMutation(editor, pre, {
-        requireDrawing: true,
-        drawingNodeId: resolved.id,
-      }) === null,
-  });
-  const stale = isStaleImageMutation(editor, pre, {
-    requireDrawing: true,
-    drawingNodeId: resolved.id,
-  });
+  const guard = () =>
+    isStaleImageMutation(editor, pre, { requireDrawing: true, drawingNodeId: resolved.id }) ===
+    null;
+  // Suggesting proposes the new bytes as a deletion of the picture's run and an insertion of a
+  // copy that shows them (`w:del` and `w:ins`, ECMA-376 Part 1, 17.13.5.14 and 17.13.5.18).
+  const result = tracked
+    ? await surface.replaceImageTracked(resolved.id, command.data, mime, {
+        scope: surface.storyScope(),
+        commitGuard: guard,
+        ...(command.expectedPackageRevision !== undefined
+          ? { expectedPackageRevision: command.expectedPackageRevision }
+          : {}),
+      })
+    : await surface.replaceImage(resolved.id, command.data, mime, {
+        expectedPackageRevision: expectedRevision,
+        commitGuard: guard,
+      });
+  // A proposal moved the caret to the copy inside its commit; the guard checked the target.
+  const stale =
+    tracked && result.ok
+      ? null
+      : isStaleImageMutation(editor, pre, { requireDrawing: true, drawingNodeId: resolved.id });
   if (stale) return stale;
-  if (!result.ok) {
-    return {
-      ok: false,
-      code: 'invalidArgs',
-      reason:
-        result.detail === 'stale-package-epoch'
-          ? 'stale package revision'
-          : (result.detail ?? result.reason ?? 'replaceImage was refused'),
-    };
-  }
-  return { ok: true, changed: result.change !== null };
+  return result.ok
+    ? { ok: true, changed: result.change !== null }
+    : gates.replaceFailure(result, tracked);
 }
 
 /** How far one arrow-key press nudges a selected image, in points. */

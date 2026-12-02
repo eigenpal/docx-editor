@@ -36,7 +36,8 @@ if (result.ok) {
 | External `r:link` or `TargetMode="External"` | No | Placeholder; never loaded automatically |
 
 - If an inline drawing is selected, the new picture replaces it in one undo step. In suggesting mode, the drawing deletion and the new picture are tracked changes.
-- If a floating drawing is selected, the new picture goes in before its anchor. In suggesting mode, the editor refuses this insertion and the toolbar shows the reason.
+- If a floating drawing is selected, the new picture goes in before its anchor. In suggesting mode, the editor refuses this insertion, also when the caret was placed at the anchor, and the toolbar shows the reason.
+- With the caret in text, the new picture goes in at the caret, also right after a picture, a shape, or an object. A selection that your code sets at a drawing's start, or right after it, selects that drawing, so the new picture goes in before it, as pasted content does. A picture cannot go in at the start of a field, right before a note reference, inside a field result, inside text in a table cell, or in a content control bound to data; the command refuses with a stable reason, and `canExecuteImageCommand` gives the same answer. A pasted image file at such a point shows the same reason.
 - EMF and WMF previews use at most 2,048 pixels per side. Saving preserves the original image bytes.
 - PDF export of EMF and WMF needs the drawing module. For more information, see [Advanced drawing rendering](/docs/2.x/pro/drawing).
 - To use your own image decoder, pass an `ImageDecodePort` through the `imageDecodePort` prop on `DocxEditor` or the adapter's root component.
@@ -199,6 +200,101 @@ Pasted text, a copied drawing, and a pasted image file replace an inline drawing
 A picture that you insert or paste at such a drawing replaces it too. A drop at a drawing's position replaces it only when you selected that drawing.
 
 Chrome of your own can call `leaveDrawingByOverlayKey(editor, event)` from `@docx-editor.dev/core/editor` to give these keys to the text. For keys typed in the pages, ask `overlayTakesPageKeys(editor)` first: it is `true` only while the reader has a drawing selected as an object. Cancel the event when it returns `handled`. When it returns `composing`, the pages have the keyboard, so let the event continue. The browser composes there: a text box takes the composed text, and the pages drop it while a picture is selected.
+
+## Read and replace embedded objects
+
+An embedded object (`w:object`) shows a preview picture and holds data that another application reads. The editor shows the preview and never runs the data.
+
+List the objects in the body, headers, footers, and notes, or read one with the bytes of its parts:
+
+```ts
+const objects = editor.query({ type: 'embeddedObjects' }); // EmbeddedObjectInfo[]
+const object = editor.query({ type: 'embeddedObject', drawingNodeId: objects[0].drawingNodeId });
+// object.progId, object.widthPoints, object.preview?.bytes, object.data?.bytes
+```
+
+A click on an object selects it. Read the selected object from `snapshot().embeddedObject`, or with `useEditorState((s) => s.embeddedObject)`. The `embeddedObject` query without `drawingNodeId` also reads the selected object.
+
+| Field | Meaning |
+| --- | --- |
+| `form` | `vml` for a VML preview shape, `drawingml` for a `w:drawing` preview |
+| `progId`, `type`, `drawAspect` | The owning application, `embed` or `link`, and `content` or `icon` |
+| `title`, `description` | The preview title and the alternative text, each cut to 256 UTF-16 code units |
+| `widthPoints`, `heightPoints` | The displayed size |
+| `originalWidthPoints`, `originalHeightPoints` | The original size (`w:dxaOrig`, `w:dyaOrig`) |
+| `preview`, `data` | The content type and size of each part. `data` is `null` for a linked object. |
+| `dataStorage` | `compound` for an OLE compound file, `package` for a ZIP package, `null` for a linked object |
+| `revision` | `insert`, `delete`, `moveFrom`, or `moveTo` inside a tracked change |
+| `replaceable`, `reason`, `reasonDetail` | Whether `replaceEmbeddedObject` can write the object in the current editing mode, and why not: `linked`, `locked`, or `unsupported`, with a cause such as `bound`, `field-result`, `crowded`, `move-source`, or `move-destination` |
+
+Everything that the queries return comes from the file, so treat it as untrusted: never run the data bytes, and never render `progId`, `title`, or `description` as HTML. The listing walks at most 2,000,000 nodes in each story part, so a larger story can list fewer objects than it holds.
+
+Replace the preview and the data of one object through `executeImageCommand`. The object keeps its place and its size, unless you give both `widthPoints` and `heightPoints`. The replacement is one undo step and can join a history group:
+
+```ts
+const group = editor.beginHistoryGroup();
+try {
+  const result = await editor.executeImageCommand(
+    {
+      type: 'replaceEmbeddedObject',
+      drawingNodeId,
+      preview: { data: pngBytes, mime: 'image/png' }, // PNG, JPEG, GIF, BMP, or WebP
+      data: oleBytes, // the same storage as the current data, at most 64 MiB
+      progId: 'Package',
+    },
+    { historyGroup: group }
+  );
+} finally {
+  group.end();
+}
+```
+
+- The preview is a PNG, JPEG, GIF, BMP, or WebP picture. Convert a vector preview, such as EMF, before you replace the object.
+- The new data has the object's `dataStorage`: an OLE compound file for `compound`, a ZIP package for `package`. A package keeps its content type, so a new `progId` must name an application that opens that content type.
+- In suggesting mode, the replacement is a tracked deletion of the old object and a tracked insertion of the new one, right after it. Accept keeps the new object, and reject brings back the old one. The new object stays in the old one's hyperlink or content control, and beside the same shapes, pictures, and objects. It never moves into a following hyperlink, content control, or field. A replacement of your own pending suggestion replaces it in place, and a replacement inside another author's pending suggestion goes in at the old object's position.
+- The old preview and data parts are removed when nothing else references them. In a very large header, footer, or story, where the editor cannot check every reference, the old parts stay in the saved file. If the editing mode changes while the preview is checked, the command is refused as stale and nothing changes. A suggested replacement of your own pending suggestion drops the parts of that suggestion. After you accept or reject a suggested replacement, the parts of the object that left the document stay in the saved file.
+- A linked object refuses with `unsupported`. Its external target is never read or changed.
+- An object or picture inside a content control that locks its content refuses with `locked`. In suggesting mode, a picture content control refuses a replacement with `unsupported`, because it holds one picture.
+- Suggesting mode refuses to replace a `w:object` that holds only a DrawingML preview (`w:drawing` with `w:objectEmbed`), because a tracked deletion and insertion need a position in the text, and that object has none. Replace it in editing mode. An `mc:AlternateContent` object with a VML branch has a position, so suggesting mode replaces it, also when it reports `form: 'drawingml'`.
+- Suggesting mode refuses to replace an object or a picture in a field (between `w:fldChar` `begin` and `end`, also when the field spans paragraphs, or in a `w:fldSimple`), because the field owns its instruction and its result. Replace it in editing mode.
+- The original size (`w:dxaOrig`, `w:dyaOrig`) stays unless you give both `originalWidthPoints` and `originalHeightPoints`. An object in a `w:pict` has no original size, so it refuses them with `invalidArgs`. Each side of a size is 0.05 points (one twip) to 1584 points.
+- An object whose markup is too large or too deeply nested to rewrite reports `replaceable: false` and refuses with `unsupported`.
+- An object in a tracked deletion, or the source of a tracked move (`w:moveFrom`), refuses with `unsupported` in both modes. Accepting the move keeps the destination, so a replaced source would be lost. In suggesting mode, a picture or an object in a tracked move destination (`w:moveTo`) refuses with `unsupported`; replace it in editing mode.
+- An object or picture in a content control bound to data (`w:dataBinding`) refuses with `bound` in both modes, because the data owns that content.
+- Suggesting mode refuses to replace an object whose markup names an external or missing part other than its preview and data, such as a linked picture, because the proposed copy would name it too. Replace it in editing mode, which keeps the link.
+- Suggesting mode refuses to replace a picture or an object in a paragraph that holds more than 128 pictures and objects, or so much content that checking each object would take too long. Replace it in editing mode.
+- Refusals have stable codes and reasons: `locked` for viewing, locked content, or input composition; `notFound` when the target, the document (`stale package revision`), or the editing mode changed; `invalidArgs` for invalid arguments; `unsupported` for a replacement the object or its position cannot take. A suggesting-mode refusal has the diagnostic code `edit.tracked-image-replace-unsupported`.
+- `replaceable` uses the same checks as `canExecuteImageCommand`, so the two agree for valid arguments. Branch on `reasonDetail` to offer the next step, and show the command's reason with `localizeDisabledReason` from `@docx-editor.dev/i18n`:
+
+```ts
+import { createT, en, localizeDisabledReason } from '@docx-editor.dev/i18n';
+
+const t = createT(en);
+// Causes that only suggesting mode refuses: a person can replace the object in editing mode.
+const EDITING_MODE_ONLY = new Set([
+  'field-result',
+  'no-position',
+  'picture-control',
+  'unresolved-part',
+  'crowded',
+  'move-destination',
+]);
+const [object] = editor.query({ type: 'embeddedObjects' });
+if (object && !object.replaceable) {
+  const check = editor.canExecuteImageCommand({
+    type: 'replaceEmbeddedObject',
+    drawingNodeId: object.drawingNodeId,
+    preview: { data: pngBytes, mime: 'image/png' },
+    data: oleBytes,
+  });
+  const message = check.ok ? null : localizeDisabledReason(check.reason, t);
+  if (object.reasonDetail && EDITING_MODE_ONLY.has(object.reasonDetail)) {
+    // Offer to replace it in editing mode.
+  }
+}
+```
+
+- In a collaboration session, the new parts and the new markup reach every participant.
 
 ## Format a shape
 
@@ -442,7 +538,7 @@ The editor forgets its copy when the window loses focus or the page runs another
 - External images never load automatically. Open, layout, paint, and save make no network request. Only an explicit user action embeds an external target.
 - Embedded image bytes pass signature checks and size limits before decoding. SVG paints in a static image mode: its scripts never run and its external references never load.
 - Drawing hyperlinks (`a:hlinkClick`) need an explicit gesture and pass through `sanitizeHref`.
-- With tracking on, image insertion and deletion record tracked changes. Property edits (size, position, wrap, crop, alt text, and links) apply directly, because they have no tracked form. Replacing a picture is refused.
+- With tracking on, image insertion and deletion record tracked changes. Property edits (size, position, wrap, crop, alt text, and links) apply directly, because they have no tracked form. Replacing a picture records a tracked deletion of the old picture and a tracked insertion of the new one. A picture content control or a field result replaces its picture only with tracking off, and refuses with `unsupported` in suggesting mode.
 - PDF export does not apply brightness, contrast, grayscale, or black-and-white adjustments.
 - Picture commands do not address members of a shape group.
 - Copy and cut refuse a text selection that contains a chart or an embedded object.
