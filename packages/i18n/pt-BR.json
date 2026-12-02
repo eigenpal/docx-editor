@@ -1117,7 +1117,8 @@
     "equationMatrixDelimiter": "Só é possível editar um delimitador em matemática linear como um par de parênteses em volta de uma matriz, sem outras configurações de delimitador.",
     "equationMatrixFence": "Não é possível editar estes caracteres delimitadores em matemática linear. Em volta de uma matriz, use (), [], || ou ‖‖.",
     "equationMatrixNotationText": "Não é possível editar esta equação em matemática linear, porque o texto contém ■( ou \\matrix(, que inicia uma matriz.",
-    "equationMatrixRagged": "Dê a cada linha da matriz o mesmo número de células."
+    "equationMatrixRagged": "Dê a cada linha da matriz o mesmo número de células.",
+    "equationTooLarge": "Esta equação é grande demais. Use menos texto, menos partes aninhadas ou uma matriz de no máximo 64 linhas e 64 colunas."
   },
   "equationPopup": {
     "apply": "Aplicar",

@@ -1113,11 +1113,12 @@
     "shapePasteText": "Ten kształt nie zawiera tekstu, do którego można wkleić. Umieść kursor w tekście, aby wkleić.",
     "textBoxPaste": "Tekstu w tym polu tekstowym nie można edytować. Umieść kursor w tekście, aby wkleić.",
     "equationMatrix": "Nie można edytować tej macierzy w formacie liniowym, ponieważ jej ustawienia wyrównania, odstępów lub symboli zastępczych nie mają postaci liniowej.",
-    "equationMatrixCell": "Nie można edytować tej macierzy w formacie liniowym, ponieważ komórka zawiera tekst, taki jak & lub @, albo niezamknięty nawias.",
+    "equationMatrixCell": "Nie można edytować tej macierzy w formacie liniowym, ponieważ komórka zawiera tekst, taki jak & lub @, albo nawias bez pary.",
     "equationMatrixDelimiter": "Ogranicznik można edytować w formacie liniowym tylko jako jedną parę nawiasów wokół macierzy, bez innych ustawień ogranicznika.",
     "equationMatrixFence": "Tych znaków ograniczników nie można edytować w formacie liniowym. Wokół macierzy użyj (), [], || lub ‖‖.",
     "equationMatrixNotationText": "Nie można edytować tego równania w formacie liniowym, ponieważ jego tekst zawiera ■( lub \\matrix(, co rozpoczyna macierz.",
-    "equationMatrixRagged": "Każdy wiersz macierzy musi mieć tyle samo komórek."
+    "equationMatrixRagged": "Każdy wiersz macierzy musi mieć tyle samo komórek.",
+    "equationTooLarge": "To równanie jest za duże. Użyj mniej tekstu, mniej zagnieżdżonych części lub macierzy o najwyżej 64 wierszach i 64 kolumnach."
   },
   "equationPopup": {
     "apply": "Zastosuj",

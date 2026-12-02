@@ -11,6 +11,7 @@
 
 import type { EquationExpression } from './omml-equation-expression.ts';
 import type { LinearMathRejection, ResolvedOmmlLimits } from './omml-equation.ts';
+import { MAX_EQUATION_MATRIX_COLUMNS, MAX_EQUATION_MATRIX_ROWS } from './omml-structure-support.ts';
 import { isValidXmlText } from './sinks.ts';
 
 /** A rejection of compact input, with its reason. @internal */
@@ -286,6 +287,11 @@ class LinearMathParser {
     }
     if (rows.some((cells) => cells.length !== rows[0]!.length)) {
       throw new LinearMathError('ragged-matrix');
+    }
+    // The projection draws at most 64 rows and 64 columns; a larger matrix would be written
+    // and then show only its text fallback.
+    if (rows.length > MAX_EQUATION_MATRIX_ROWS || rows[0]!.length > MAX_EQUATION_MATRIX_COLUMNS) {
+      throw new LinearMathError('node-limit');
     }
     return this.make(
       {

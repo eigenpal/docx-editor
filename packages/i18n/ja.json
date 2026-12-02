@@ -97,7 +97,8 @@
     "equationMatrixDelimiter": "区切り記号は、行列を囲む 1 組のかっこで、ほかの区切り記号の設定がない場合にのみ線形形式で編集できます。",
     "equationMatrixFence": "これらの区切り文字は線形形式で編集できません。行列を囲むには、()、[]、||、または ‖‖ を使用してください。",
     "equationMatrixNotationText": "テキストに行列を開始する ■( または \\matrix( が含まれているため、この数式は線形形式で編集できません。",
-    "equationMatrixRagged": "行列のすべての行のセル数をそろえてください。"
+    "equationMatrixRagged": "行列のすべての行のセル数をそろえてください。",
+    "equationTooLarge": "この数式は大きすぎます。テキストや入れ子の部分を減らすか、行列を 64 行 64 列以内にしてください。"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",

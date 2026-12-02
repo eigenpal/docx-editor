@@ -17,7 +17,9 @@ Click an equation to open the popover. Type a matrix as `■(a&b@c&d)`, or as `\
 
 To put the matrix in a delimiter, type the fence pair right around it: `(■(…))`, `[■(…)]`, `|■(…)|`, or `‖■(…)‖`. Braces keep their grouping meaning, so a matrix in brace delimiters is read-only in the popover. Other fence characters stay text.
 
-An edit keeps the source markup of default values, such as a centered column group (`m:mcs`) or explicit parentheses (`m:begChr`, `m:endChr`). When the popover refuses the text, it says why, for example when the rows of a matrix hold different numbers of cells.
+An edit keeps the source markup of default values, such as a centered column group (`m:mcs`) or explicit parentheses (`m:begChr`, `m:endChr`). When the popover refuses the text, it says why, for example when the rows of a matrix hold different numbers of cells. A matrix can have at most 64 rows and 64 columns, and an equation at most 512 characters of text.
+
+An equation whose own text contains `■(` or `\matrix(` is read-only in the popover, because that text would start a matrix.
 
 The popover is read-only for an equation that compact text cannot spell, and it shows the reason. This applies, for example, to a matrix with its own alignment or spacing. Change such an equation through the expression API.
 
@@ -73,7 +75,7 @@ An unchanged expression writes nothing. Unchanged content keeps its identity, so
 - Fractions, radicals, scripts, and n-ary operators with `undOvr` or `subSup` limit locations, without `m:grow` or hidden limits.
 - Text runs with the equation's one shared default formatting.
 
-`can(id, 'replaceExpression', expression)` names other content as an `EquationExpressionRejection`, such as `ragged-matrix` or `unwritable`. For compact text, `can(id, 'replace', text)` gives the reason that `applyEquation` refuses the text.
+`can(id, 'replaceExpression', expression)` names other content as an `EquationExpressionRejection`, such as `ragged-matrix` or `unwritable`. Without an expression, `can(id, 'replaceExpression')` checks whether the current expression of the equation writes back unchanged. For compact text, `can(id, 'replace', text)` gives the reason that `applyEquation` refuses the text.
 
 ## Concurrent equation edits
 

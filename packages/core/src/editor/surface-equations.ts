@@ -24,6 +24,7 @@ import {
 } from '@docx-editor.dev/core/store';
 import { isElementNode } from './host-realm.ts';
 import {
+  COMPACT_SIZE_REFUSAL,
   COMPACT_SYNTAX_REFUSAL,
   MATRIX_RAGGED_REFUSAL,
   compactStructureRefusal,
@@ -260,8 +261,9 @@ export type EquationCanResult =
       /** An engine sentence; `localizeDisabledReason` from the i18n package translates it. */
       readonly reason: string;
       /**
-       * With `invalid`: which check the expression failed. Compact text sets it only for
-       * `ragged-matrix`; its other syntax errors have no rejection.
+       * With `invalid`: which check the expression or compact text failed. Compact text sets
+       * it for ragged rows, the size limits, and text that XML cannot carry; its other syntax
+       * errors have no rejection.
        */
       readonly rejection?: EquationExpressionRejection;
     };
@@ -541,10 +543,20 @@ export function createEquationOps(deps: EquationOpsDeps): EquationOps {
     if (equation.supported && equation.linear === input) return { ok: true };
     const parsed = parseLinearMath(input);
     if (parsed.ok) return { ok: true };
-    // Typed rows of unequal length get their own reason, which names what to change.
-    return parsed.reason === 'ragged-matrix'
-      ? { ok: false, code: 'invalid', reason: MATRIX_RAGGED_REFUSAL, rejection: 'ragged-matrix' }
-      : { ok: false, code: 'invalid', reason: COMPACT_SYNTAX_REFUSAL };
+    const rejection = parsed.reason;
+    // Ragged rows and the size limits get their own reasons, which say what to change.
+    switch (rejection) {
+      case 'ragged-matrix':
+        return { ok: false, code: 'invalid', reason: MATRIX_RAGGED_REFUSAL, rejection };
+      case 'depth-limit':
+      case 'node-limit':
+      case 'text-limit':
+        return { ok: false, code: 'invalid', reason: COMPACT_SIZE_REFUSAL, rejection };
+      case 'invalid-xml-text':
+        return { ok: false, code: 'invalid', reason: COMPACT_SYNTAX_REFUSAL, rejection };
+      default:
+        return { ok: false, code: 'invalid', reason: COMPACT_SYNTAX_REFUSAL };
+    }
   };
   const capability = (
     equationId: string,

@@ -1117,7 +1117,8 @@
     "equationMatrixDelimiter": "Bir sınırlayıcıyı doğrusal matematikte yalnızca bir matrisin çevresindeki tek bir parantez çifti olarak, başka sınırlayıcı ayarı olmadan düzenleyebilirsiniz.",
     "equationMatrixFence": "Bu sınırlayıcı karakterleri doğrusal matematikte düzenleyemezsiniz. Bir matrisin çevresinde (), [], || veya ‖‖ kullanın.",
     "equationMatrixNotationText": "Bu denklemi doğrusal matematikte düzenleyemezsiniz, çünkü metni bir matris başlatan ■( veya \\matrix( içeriyor.",
-    "equationMatrixRagged": "Matrisin her satırına aynı sayıda hücre verin."
+    "equationMatrixRagged": "Matrisin her satırına aynı sayıda hücre verin.",
+    "equationTooLarge": "Bu denklem çok büyük. Daha az metin, daha az iç içe bölüm veya en fazla 64 satır ve 64 sütunlu bir matris kullanın."
   },
   "equationPopup": {
     "apply": "Uygula",

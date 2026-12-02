@@ -1113,11 +1113,12 @@
     "shapePasteText": "Diese Form enthält keinen Text zum Einfügen. Setzen Sie den Cursor in den Text, um einzufügen.",
     "textBoxPaste": "Der Text in diesem Textfeld kann nicht bearbeitet werden. Setzen Sie den Cursor in den Text, um einzufügen.",
     "equationMatrix": "Diese Matrix kann nicht in linearer Form bearbeitet werden, da ihre Ausrichtungs-, Abstands- oder Platzhaltereinstellungen keine lineare Form haben.",
-    "equationMatrixCell": "Diese Matrix kann nicht in linearer Form bearbeitet werden, da eine Zelle Text wie & oder @ oder eine nicht geschlossene Klammer enthält.",
+    "equationMatrixCell": "Diese Matrix kann nicht in linearer Form bearbeitet werden, da eine Zelle Text wie & oder @ oder eine Klammer ohne Gegenstück enthält.",
     "equationMatrixDelimiter": "Ein Begrenzungszeichen kann in linearer Form nur als ein Klammerpaar um eine Matrix ohne weitere Begrenzungseinstellungen bearbeitet werden.",
     "equationMatrixFence": "Diese Begrenzungszeichen können in linearer Form nicht bearbeitet werden. Verwenden Sie um eine Matrix (), [], || oder ‖‖.",
     "equationMatrixNotationText": "Diese Gleichung kann nicht in linearer Form bearbeitet werden, da ihr Text ■( oder \\matrix( enthält, womit eine Matrix beginnt.",
-    "equationMatrixRagged": "Geben Sie jeder Zeile der Matrix dieselbe Anzahl von Zellen."
+    "equationMatrixRagged": "Geben Sie jeder Zeile der Matrix dieselbe Anzahl von Zellen.",
+    "equationTooLarge": "Diese Gleichung ist zu groß. Verwenden Sie weniger Text, weniger verschachtelte Teile oder eine Matrix mit höchstens 64 Zeilen und 64 Spalten."
   },
   "equationPopup": {
     "apply": "Übernehmen",

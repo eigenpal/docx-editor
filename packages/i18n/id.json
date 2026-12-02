@@ -1117,7 +1117,8 @@
     "equationMatrixDelimiter": "Anda hanya dapat mengedit pembatas dalam matematika linear sebagai satu pasang tanda kurung di sekitar matriks, tanpa pengaturan pembatas lain.",
     "equationMatrixFence": "Anda tidak dapat mengedit karakter pembatas ini dalam matematika linear. Di sekitar matriks, gunakan (), [], ||, atau ‖‖.",
     "equationMatrixNotationText": "Anda tidak dapat mengedit persamaan ini dalam matematika linear, karena teksnya berisi ■( atau \\matrix(, yang memulai matriks.",
-    "equationMatrixRagged": "Buat setiap baris matriks memiliki jumlah sel yang sama."
+    "equationMatrixRagged": "Buat setiap baris matriks memiliki jumlah sel yang sama.",
+    "equationTooLarge": "Persamaan ini terlalu besar. Gunakan lebih sedikit teks, lebih sedikit bagian bersarang, atau matriks dengan paling banyak 64 baris dan 64 kolom."
   },
   "equationPopup": {
     "apply": "Terapkan",
