@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A new note was its reference mark and an empty text run, and the caret went right after the mark.",
+  "after": "A new note is its reference mark and a text run with one space, and the caret goes after the space.",
+  "reason": "Only the content that the inserting participant writes changes: a text run with one space. Peers share the resulting tree state through the canonical primitive journal, not a replay of the operation, and released participants already read, sync, and save such a run as ordinary note text. Operation encoding, stored fields, identities, and repair rules do not change. Caret placement is local.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-note-styles.test.ts",
+    "packages/core/src/editor/__tests__/scoped-note-editing.test.ts",
+    "e2e/note-composition.interaction.spec.ts"
+  ],
+  "changeset": "new-note-leading-space",
+  "migration": null
+}

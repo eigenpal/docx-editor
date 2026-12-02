@@ -778,6 +778,9 @@ function emptyNoteXml(noteKind: NoteKind, noteId: number, styles: NoteStyleIds):
   const paragraphStyle = styles.text
     ? `<w:pPr><w:pStyle w:val="${escapeXmlAttribute(styles.text)}"/></w:pPr>`
     : '';
+  // The note text starts with one space after the reference mark (`w:footnoteRef`, ECMA-376
+  // Part 1, 17.11.13; `w:endnoteRef`, 17.11.6), in its own run (`w:t`, CT_Text, 17.3.3.31),
+  // so typed text does not touch the mark. `xml:space="preserve"` keeps that space.
   // Engine literals, escaped style ids, and a validated integer noteId only.
   return (
     `<w:${root} xmlns:w="${W}">` +
@@ -785,7 +788,7 @@ function emptyNoteXml(noteKind: NoteKind, noteId: number, styles: NoteStyleIds):
     `<w:p>` +
     paragraphStyle +
     `<w:r><w:rPr><w:rStyle w:val="${style}"/></w:rPr><w:${ref}/></w:r>` +
-    `<w:r><w:t xml:space="preserve"></w:t></w:r>` +
+    `<w:r><w:t xml:space="preserve"> </w:t></w:r>` +
     `</w:p>` +
     `</w:${el}>` +
     `</w:${root}>`

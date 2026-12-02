@@ -34,6 +34,7 @@ import { noteStylesFor } from '../store/package/note-style-edit.ts';
 import { applyNoteLifecycleOp, type NoteLifecycleOp } from '../store/package/note-lifecycle.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import { mapOffsetAcrossText } from '../collaboration/offset-mapping.ts';
+import { paragraphModelTextOf } from '../store/store/paragraph-model-text.ts';
 
 /** How many body paragraphs on each side of the reference are kept as fallback caret places. */
 const NEIGHBOURS = 8;
@@ -268,6 +269,18 @@ export function createNoteOps(deps: {
     scopeId: string,
     position?: { paragraphId: string; offset: number },
     pageIndex?: number
+  ): boolean => openNote(scopeId, position, pageIndex, false);
+
+  /**
+   * Open a note. Without a `position`, the caret goes to the start of the note text, after the
+   * reference mark. With `afterLeadingSpace`, it also goes past one space that follows the mark:
+   * a new note has that space, and the next typed character goes after it.
+   */
+  const openNote = (
+    scopeId: string,
+    position: { paragraphId: string; offset: number } | undefined,
+    pageIndex: number | undefined,
+    afterLeadingSpace: boolean
   ): boolean => {
     const parsed = parseNoteScopeId(scopeId);
     if (!parsed) {
@@ -309,7 +322,8 @@ export function createNoteOps(deps: {
       );
       const first = paragraphs.find((paragraph) => ids.has(paragraph.id));
       if (first) {
-        const offset = firstEditableNoteOffset(first);
+        let offset = firstEditableNoteOffset(first);
+        if (afterLeadingSpace && paragraphModelTextOf(first)[offset] === ' ') offset += 1;
         deps.setSelection({
           anchor: { paragraphId: first.id, offset },
           head: { paragraphId: first.id, offset },
@@ -405,7 +419,9 @@ export function createNoteOps(deps: {
       }
       const afterIds = normalNoteIds(deps.session.currentPackage(), noteKind);
       const noteId = [...afterIds].find((id) => !beforeIds.has(id));
-      return noteId === undefined ? true : enterNote(formatNoteScopeId(noteKind, noteId));
+      return noteId === undefined
+        ? true
+        : openNote(formatNoteScopeId(noteKind, noteId), undefined, undefined, true);
     },
 
     deleteNote(noteKind, noteId) {
