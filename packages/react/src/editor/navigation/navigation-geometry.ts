@@ -128,8 +128,8 @@ export const NAVIGATION_PANE_MIN_PAGE_ROOM = 320;
  * Whether an open pane overlays the page rather than moving it.
  *
  * True when the room beside the reservation is narrower than
- * {@link NAVIGATION_PANE_MIN_PAGE_ROOM}, or narrower than `narrowestPage`: the page at the
- * smallest scale it can take. A fit at its floor that still does not fit beside the pane
+ * {@link NAVIGATION_PANE_MIN_PAGE_ROOM}, or narrower than `pageWidthAtFloor`: the widest page
+ * at the smallest scale a fitted zoom can take. A fit at its floor that still does not fit beside the pane
  * would leave a small page and a horizontal scroll bar. Covering the page reads better.
  *
  * Uses the viewport's client width and the page's unscaled width only, never a padding the
@@ -139,10 +139,10 @@ export const NAVIGATION_PANE_MIN_PAGE_ROOM = 320;
 export function navigationPaneOverlays(
   viewportWidth: number,
   reservation: number,
-  narrowestPage = 0
+  pageWidthAtFloor = 0
 ): boolean {
   if (!Number.isFinite(viewportWidth) || viewportWidth <= 0) return false;
   if (!Number.isFinite(reservation) || reservation <= 0) return false;
-  const page = Number.isFinite(narrowestPage) && narrowestPage > 0 ? narrowestPage : 0;
+  const page = Number.isFinite(pageWidthAtFloor) && pageWidthAtFloor > 0 ? pageWidthAtFloor : 0;
   return viewportWidth - reservation < Math.max(NAVIGATION_PANE_MIN_PAGE_ROOM, page);
 }

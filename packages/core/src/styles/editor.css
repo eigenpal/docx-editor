@@ -6266,7 +6266,8 @@ a.docx-hyperlink:focus-visible {
 }
 
 /* Narrow viewports: the pane covers the page instead of pushing it off screen. The
- * adapter sets the class below `NAVIGATION_PANE_MIN_PAGE_ROOM` and publishes no shift.
+ * adapter sets the class below `NAVIGATION_PANE_MIN_PAGE_ROOM`, or under a fitted zoom when
+ * the page at the fit's floor does not fit beside the pane, and publishes no shift.
  * The panel spans the viewport less the inset on each side. */
 .docx-editor .docx-nav--overlay {
   width: 100%;

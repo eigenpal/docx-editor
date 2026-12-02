@@ -10,7 +10,15 @@
 // setup and zoom, NOT a DOM query for a painted page: a pane opened before the first paint
 // would otherwise measure nothing and settle a frame later, which reads as a flinch.
 
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { EditorSnapshot, PageSetup } from '@docx-editor.dev/core/contracts/editor';
 import { fitBelowCap, fitZoomFloor, hostWindowOf } from '@docx-editor.dev/core/editor';
 import { twipsToPixels } from '../../lib/units';
@@ -24,7 +32,7 @@ import {
   navigationShift,
 } from './navigation-geometry';
 import { useNavigationLayoutStore, useNavigationViewportElement } from './navigation-layout';
-import { trackWidestPage, type WidestPageTracker } from './navigation-widest-page';
+import { trackWidestPage, widestPagePx, type WidestPageTracker } from './navigation-widest-page';
 
 /** The pane's tabs: the outline, Find, and Go to (bookmarks). */
 export type NavigationTab = 'headings' | 'find' | 'goto';
@@ -175,8 +183,9 @@ export function useNavigationPane(options: UseNavigationPaneOptions = {}): UseNa
   // `open` is a dependency as well as `viewport`: a window resized while the pane was
   // closed leaves no observation to react to (a hidden or throttled tab delivers no
   // ResizeObserver callbacks at all), and opening onto a stale width would put the page
-  // in the wrong place for one frame. Opening always re-measures.
-  useEffect(() => {
+  // in the wrong place for one frame. Opening always re-measures, before paint: the width
+  // decides whether the pane covers the page, and a first frame from a stale width flashes.
+  useLayoutEffect(() => {
     if (!viewport) {
       setViewportWidth(0);
       setInlineEndReservation(0);
@@ -217,6 +226,12 @@ export function useNavigationPane(options: UseNavigationPaneOptions = {}): UseNa
   // only while the pane is open; page-count steps and caret-section changes nudge a settled
   // re-read, and the tracker itself listens for document changes.
   const widestTracker = useRef<WidestPageTracker | null>(null);
+  // Opening reads the widest page again before paint. The width decides whether the pane
+  // covers the page, so a first frame from a previous open's value, or from none, flashes.
+  // Before the first layout there are no pages, and the tracker below reads after paint.
+  useLayoutEffect(() => {
+    if (open && editor) setWidestPage(widestPagePx(editor.getPageGeometry()));
+  }, [open, editor]);
   useEffect(() => {
     if (!open || !editor) return undefined;
     const tracker = trackWidestPage(editor, setWidestPage, () => viewport);

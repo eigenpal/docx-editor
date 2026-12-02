@@ -147,9 +147,7 @@ export function reviewPaneEntitledZoom(
   if (overflow === 'shrinkPage') {
     // The fit's lower bound. `fitZoom` lets that bound win when it exceeds the cap, so the
     // entitlement is the lower bound in every case.
-    return mode.minZoom !== undefined && Number.isFinite(mode.minZoom)
-      ? clampToRange(mode.minZoom)
-      : ZOOM_MIN;
+    return fitZoomBounds(mode.minZoom, mode.maxZoom).lower;
   }
   return mode.maxZoom !== undefined && mode.maxZoom < ZOOM_MAX ? mode.maxZoom : null;
 }

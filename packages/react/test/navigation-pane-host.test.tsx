@@ -503,6 +503,13 @@ describe('narrow viewports', () => {
     expect(navigationPaneOverlays(reservation + NAVIGATION_PANE_MIN_PAGE_ROOM, reservation)).toBe(
       false
     );
+    // A page wider than the minimum room raises the threshold to its own width.
+    expect(navigationPaneOverlays(reservation + 407, reservation, 408)).toBe(true);
+    expect(navigationPaneOverlays(reservation + 408, reservation, 408)).toBe(false);
+    // A narrower page never lowers it, and a width that is not a positive number is ignored.
+    expect(navigationPaneOverlays(reservation + 319, reservation, 100)).toBe(true);
+    for (const width of [Number.NaN, -1, 0, Number.POSITIVE_INFINITY])
+      expect(navigationPaneOverlays(reservation + 400, reservation, width)).toBe(false);
     expect(navigationPaneOverlays(0, reservation)).toBe(false);
   });
 

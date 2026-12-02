@@ -278,7 +278,7 @@ Packaged chrome already applies this rule.
 - The `file.pageSetup` and `paragraph.dialog` slots do not open a dialog. Their `execute()` returns `false`.
 - Use `isLoading`, not `isOpening`, to mount content conditionally. Both flags can read `false` briefly while the instance changes.
 - Place `DocxEditorNavigation` inside `DocxEditorViewport`, or beside it in a row with `position: relative`.
-- `DocxEditorNavigation` overlays the page when less than 320 pixels remain beside it. Visible review space reduces that room. With review `overflow: 'scroll'`, only the marker strip counts.
+- `DocxEditorNavigation` overlays the page when less than 320 pixels remain beside it. Under a fit zoom mode, it also overlays the page when the widest page at the mode's `minZoom` does not fit beside it. Visible review space reduces that room. With review `overflow: 'scroll'`, only the marker strip counts.
 - Give the viewport's parent `position: relative` for `DocxEditorPageNumber`. An indicator inside the viewport renders into that parent.
 - With the context-menu preset enabled, unmatched children appear after the packaged rows.
 - Do not set `z-index` on the workspace row or viewport. It can trap the context menu under other chrome.
