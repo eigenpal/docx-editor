@@ -55,16 +55,6 @@ const TABLE =
   '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>' +
   `${tr(tc(p('A1'), 3000) + tc(p('B1'), 3000))}${tr(tc(p('A2'), 3000) + tc(p('B2'), 3000))}</w:tbl>`;
 
-const NESTED_TABLE =
-  '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
-  `${tr(
-    tc(
-      '<w:tbl><w:tblGrid><w:gridCol w:w="1500"/><w:gridCol w:w="1500"/></w:tblGrid>' +
-        `${tr(tc(p('I1')) + tc(p('I2')))}</w:tbl>` +
-        p('outer')
-    ) + tc(p('right'))
-  )}</w:tbl>`;
-
 const NESTED_INDENTED =
   `${p('lead')}` +
   '<w:tbl><w:tblPr><w:tblInd w:w="720" w:type="dxa"/></w:tblPr>' +
@@ -1340,7 +1330,6 @@ describe('surface table interaction furniture', () => {
       anchor: { paragraphId: b1, offset: 1 },
       head: { paragraphId: b1, offset: 1 },
     });
-    const selectionBefore = mounted.surface.state().selection;
     const layout = mounted.surface.layout();
     const table = tableOnPage(layout);
     const cell = table.rows[0]!.cells[0]!;

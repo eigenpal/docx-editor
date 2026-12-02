@@ -16,7 +16,7 @@ import {
 import { drawingTypingKey } from '../drawing-typing-key.ts';
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
 import { findNode } from '../../store/package/ooxml-edit.ts';
-import { GROUP, SHAPE_URI, p, saved, text } from './shape-selection-fixture.ts';
+import { GROUP, SHAPE_URI, saved } from './shape-selection-fixture.ts';
 import {
   BOX_TEXT,
   INLINE_PICTURE,

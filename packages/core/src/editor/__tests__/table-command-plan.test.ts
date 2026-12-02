@@ -24,7 +24,6 @@ import {
   lowerColorValueForFill,
   resolveThemeColorHex,
   applyThemeTint,
-  applyThemeShade,
 } from '../color-value-lower.ts';
 import { selectCellRectangle } from './paginated-surface-fixtures.ts';
 import {

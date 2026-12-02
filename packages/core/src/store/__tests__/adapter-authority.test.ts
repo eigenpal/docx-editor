@@ -4,8 +4,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { PACKAGES_ROOT } from './lane-paths.ts';
 
 const PACKAGES_DIR = PACKAGES_ROOT;

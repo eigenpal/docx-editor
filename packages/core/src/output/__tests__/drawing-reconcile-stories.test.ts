@@ -13,10 +13,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import { createDocxEditor, type DocxEditorInstance } from '../../editor/docx-editor.ts';
-import {
-  collectUsedDrawingElementKeys,
-  collectUsedDrawingResourceKeys,
-} from '../semantic-paint-drawings.ts';
+import { collectUsedDrawingElementKeys } from '../semantic-paint-drawings.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';

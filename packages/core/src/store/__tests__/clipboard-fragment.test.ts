@@ -21,7 +21,6 @@ import {
   extractFragmentPackage,
   type FragmentCoverage,
 } from '../store/clipboard-fragment-extract.ts';
-import { carriesRevisionId } from '../store/tree-op-revision-ids.ts';
 import { normalizedBodySignatures, referencedNoteSignatures } from './clipboard-fragment-oracle.ts';
 import { paragraphLength } from '../store/tree-op-segments.ts';
 import { attributeValueOf } from '../store/tree-op-nodes.ts';

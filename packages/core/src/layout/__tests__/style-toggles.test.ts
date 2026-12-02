@@ -37,13 +37,6 @@ function paragraphPPr(body: string) {
   );
 }
 
-const HEADING1_LAST =
-  `<w:style w:type="paragraph" w:styleId="Heading1">` +
-  `<w:name w:val="Heading 1"/><w:basedOn w:val="Normal"/>` +
-  `<w:pPr><w:spacing w:before="360" w:after="200"/></w:pPr>` +
-  `<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:b/>` +
-  `<w:color w:val="1B3A5C"/><w:sz w:val="36"/></w:rPr></w:style>`;
-
 describe('toggle properties combine across the levels of the style hierarchy', () => {
   test('character style toggles use XOR while direct formatting stays absolute', () => {
     const styles =

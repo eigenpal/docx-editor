@@ -13,7 +13,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
   docx,
-  handleAt,
   handlesAt,
   open,
   refusal,

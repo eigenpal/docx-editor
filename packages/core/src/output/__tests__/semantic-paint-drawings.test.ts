@@ -146,7 +146,6 @@ function readyRecordFromXml(
     ownerPartName: OWNER,
     limits: DEFAULT_DRAWING_PROJECTION_LIMITS,
   })!;
-  const width = emuToPoints(projection.extentEmu.cx);
   const height = emuToPoints(projection.extentEmu.cy);
   return buildInlineDrawingRecord({
     input: {
@@ -169,7 +168,7 @@ function paintRecord(
   drawing: InlineDrawingRecord,
   port: PaintImageUrlPort | undefined
 ): HTMLElement {
-  const { port: urlPort, created } = fakeUrlPort();
+  const { port: urlPort } = fakeUrlPort();
   const usePort = port ?? urlPort;
   const registry = {
     urlForReady: (
