@@ -47,7 +47,7 @@ export interface NavigationShiftInput {
    */
   readonly inlineStartReservation?: number;
   /**
-   * Whether the page's WIDTH follows the padding right now.
+   * Whether the pane docks: the shift is the full reservation whenever the gutter is short.
    *
    * This turns the answer binary, and it has to. The proportional branch below assumes a page
    * of fixed width sitting in a shrinking box, so padding P moves it by P/2. Where the page is
@@ -56,11 +56,12 @@ export interface NavigationShiftInput {
    * document chase each other every frame and never settle. Docked or not is a fixed point;
    * anything in between is not.
    *
-   * NOT "a fit mode is selected". The default fit is capped at 100%, and on any container with
-   * room for the sheet it sits AT that cap with the page a fixed width — exactly the case the
-   * proportional branch was written for. Reading the mode alone docked those containers too
-   * and pushed the page up to 128px further right than the pane needed. The question is
-   * whether the fit is BINDING, which is `zoom < maxZoom`.
+   * The rule is "a fit below its cap", the floor included. At the cap the page has a fixed
+   * width on any container with room for it, and the proportional shift moves it only as far
+   * as the pane needs. At the floor the page also has a fixed width, but undocking there is
+   * NOT safe: the smaller proportional shift can leave room for a fit above the floor, which
+   * docks again, and the zoom alternates on every frame. Docked at the floor, the page lands
+   * at most `FIT_GUTTER_PX` past the reservation.
    */
   readonly docked?: boolean;
 }
