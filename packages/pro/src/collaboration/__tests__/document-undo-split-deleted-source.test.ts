@@ -7,7 +7,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // §17.3.1.22) it came from. When a peer deleted that paragraph meanwhile, the undo keeps the
 // paragraph the split created with the text it moved, so no text is lost. A paragraph the same
 // step deleted itself is listed again by the undo, and its text goes back there.
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import type { TreeDocOp } from '@docx-editor.dev/core/store';
 import {
   createPeerHarness,
@@ -22,6 +22,26 @@ const document_ = (...texts: string[]) =>
     texts.map((text) => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`).join('') +
       '<w:sectPr/>'
   );
+
+let now = 1_800_000_000_000;
+/** Move past the shared undo manager's capture window, so the next edit is its own step. */
+function later(): void {
+  now += 2_000;
+  setSystemTime(new Date(now));
+}
+
+function random(seed: number): (limit: number) => number {
+  let state = seed >>> 0 || 1;
+  return (limit) => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) % limit;
+  };
+}
+
+/** The characters of all paragraphs, sorted: what no rejoin may add or lose. */
+const lettersOf = (lines: readonly string[]) => [...lines.join('')].sort().join('');
 
 function texts(peer: Peer): string[] {
   const found: string[] = [];
@@ -42,7 +62,10 @@ for (const order of [
       { offlineEditing: true },
       order
     );
-    afterEach(() => harness.cleanup());
+    afterEach(() => {
+      harness.cleanup();
+      setSystemTime();
+    });
 
     test('a peer deletes the paragraph a split took text from, then the split is undone', async () => {
       const { alice, bob } = await harness.pair(document_('First part. Second part.', 'Next.'));
@@ -85,6 +108,77 @@ for (const order of [
         expect(alice.room.session.undo()).toBe(true);
         harness.expectConverged(alice, bob);
         expect(texts(alice)).toEqual(['Second part.', 'Gone text.', 'Next.']);
+      });
+    }
+
+    // Each split is its own undo step, and the second splits the paragraph the first created.
+    // The text the second split moved is a copy of a copy.
+    const chained = async () => {
+      const pair = await harness.pair(document_('First part. Second part.', 'Next.'));
+      const { alice } = pair;
+      later();
+      harness.apply(alice, [
+        { op: 'splitParagraph', paragraphId: harness.paragraphIdAt(alice, 0), offset: 12 },
+      ]);
+      later();
+      harness.apply(alice, [
+        { op: 'splitParagraph', paragraphId: harness.paragraphIdAt(alice, 1), offset: 7 },
+      ]);
+      return pair;
+    };
+
+    test('chained splits, then a peer deletes both split paragraphs', async () => {
+      const { alice, bob } = await chained();
+      harness.apply(bob, [{ op: 'deleteBlock', blockId: harness.paragraphIdAt(bob, 0) }]);
+      harness.apply(bob, [{ op: 'deleteBlock', blockId: harness.paragraphIdAt(bob, 0) }]);
+      expect(texts(alice)).toEqual(['part.', 'Next.']);
+      expect(alice.room.session.undo()).toBe(true);
+      harness.expectConverged(alice, bob);
+      expect(texts(alice)).toEqual(['part.', 'Next.']);
+    });
+
+    test('chained splits, then a peer deletes the paragraph the second split took text from', async () => {
+      const { alice, bob } = await chained();
+      harness.apply(bob, [{ op: 'deleteBlock', blockId: harness.paragraphIdAt(bob, 1) }]);
+      expect(alice.room.session.undo()).toBe(true);
+      harness.expectConverged(alice, bob);
+      expect(texts(alice)).toEqual(['First part. ', 'part.', 'Next.']);
+    });
+
+    // Seeded chains of two or three splits, each its own step, and a peer's deletion of one or
+    // two paragraphs. Each undo rejoins text: it keeps every character the peer left.
+    for (let seed = 1; seed <= 100; seed += 1) {
+      test(`seeded chained splits and peer deletions, seed ${seed}`, async () => {
+        const next = random(seed * 2654435761);
+        const word = (length: number) => Array.from({ length }, () => 'ab. '[next(4)]).join('');
+        const { alice, bob } = await harness.pair(document_(word(6 + next(8)), word(3 + next(5))));
+        const splits = 2 + next(2);
+        for (let index = 0; index < splits; index += 1) {
+          const lines = texts(alice);
+          const paragraph = next(lines.length);
+          later();
+          harness.apply(alice, [
+            {
+              op: 'splitParagraph',
+              paragraphId: harness.paragraphIdAt(alice, paragraph),
+              offset: next(lines[paragraph]!.length + 1),
+            },
+          ]);
+        }
+        for (let count = 1 + next(2); count > 0; count -= 1) {
+          const lines = texts(bob);
+          if (lines.length < 2) break;
+          harness.apply(bob, [
+            { op: 'deleteBlock', blockId: harness.paragraphIdAt(bob, next(lines.length)) },
+          ]);
+        }
+        harness.expectConverged(alice, bob);
+        const left = lettersOf(texts(alice));
+        for (let index = 0; index < splits; index += 1) {
+          alice.room.session.undo();
+          harness.expectConverged(alice, bob);
+          expect([seed, index, lettersOf(texts(alice))]).toEqual([seed, index, left]);
+        }
       });
     }
   });

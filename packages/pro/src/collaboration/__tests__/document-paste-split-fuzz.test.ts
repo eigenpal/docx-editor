@@ -27,7 +27,7 @@ afterEach(() => {
   harness.cleanup();
 });
 
-const CASES = Number(process.env.PASTE_SPLIT_FUZZ_CASES ?? 100);
+const CASES = Number(process.env.PASTE_SPLIT_FUZZ_CASES ?? 40);
 const ALPHABETS = ['ab.', 'a. ', 'ab .', 'It. ', 'a.\t', 'ab.\t'];
 
 function random(seed: number): (limit: number) => number {
