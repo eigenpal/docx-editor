@@ -58,7 +58,7 @@ async function tocPages(editor: Editor): Promise<Record<string, string>> {
   return pages;
 }
 
-test('peers list a heading that opens with a page break on the page of its text', async () => {
+test('peers list a heading after an inserted page break on the page of its text', async () => {
   const harness = createPeerHarness('toc-leading-page-break', { offlineEditing: true });
   const peers = await harness.pair(bytes());
   const editors = [peers.alice, peers.bob].map((peer) => {

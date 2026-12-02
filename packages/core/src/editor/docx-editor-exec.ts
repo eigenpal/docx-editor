@@ -1,3 +1,4 @@
+import { diagnosticCodeOfRefusal } from './diagnostic-codes.ts';
 import { insertTextbox } from './textbox-commands.ts';
 import { execChartCommand } from './chart-commands.ts';
 import { execSetWatermark } from './docx-editor-watermark.ts';
@@ -355,7 +356,10 @@ export function execEditorCommand(
         if (command.kind === 'page') mounted.insertPageBreak();
         else mounted.insertLineBreak();
         const refused = mounted.refusalSince(before);
-        if (refused !== null) return { ok: false, code: 'invalidArgs', reason: refused };
+        if (refused !== null) {
+          const locked = diagnosticCodeOfRefusal(refused) === 'edit.protected-content';
+          return { ok: false, code: locked ? 'locked' : 'invalidArgs', reason: refused };
+        }
       }
       break;
     case 'insertHyperlink': {

@@ -123,6 +123,7 @@ import { cacheProjection } from './bounded-projection-cache.ts';
 import { storyRowParagraphs } from './story-paragraph-walk.ts';
 import { walkStoryParagraphs, type ResolvedListItem } from './list-resolve.ts';
 import { listNumValuesOf } from './list-resolve-listnum.ts';
+import { bookmarkPageParagraph, followingParagraphs } from './bookmark-break-target.ts';
 
 /** Ceiling on live-resolved REF fields per story; fields past it keep their cached results. */
 const MAX_REF_FIELDS_PER_STORY = 512;
@@ -620,10 +621,13 @@ function buildRefFieldContext(
     }
   }
   const targets = new Map<string, OoxmlElement>();
+  const following = followingParagraphs(blocks);
   for (const scan of blockScans) {
     if (!scan.bookmarkOwners) continue;
     for (const [name, paragraph] of scan.bookmarkOwners) {
-      if (referenced.has(name) && !targets.has(name)) targets.set(name, paragraph);
+      if (referenced.has(name) && !targets.has(name)) {
+        targets.set(name, bookmarkPageParagraph(paragraph, name, following));
+      }
     }
   }
 

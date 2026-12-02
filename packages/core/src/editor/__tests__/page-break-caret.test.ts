@@ -337,7 +337,10 @@ describe('a refused break', () => {
         const paragraphId = editor.surface!.session.paragraphIds()[0]!;
         const at = { paragraphId, offset: 3 };
         editor.surface!.setSelection({ anchor: at, head: at });
-        expect(editor.exec({ type: 'insertBreak', kind })).toMatchObject({ ok: false });
+        expect(editor.exec({ type: 'insertBreak', kind })).toMatchObject({
+          ok: false,
+          code: 'locked',
+        });
         expect(editor.surface!.session.bodyText()).toBe('Locked\nAfter');
       } finally {
         editor.destroy();
