@@ -1,7 +1,7 @@
 {
   "impact": "compatible",
   "fields": [],
-  "before": "A rich or chart paste dropped the history group of its command, so local undo and the shared undo capture window could merge it with other edits. Paste and table insertion refused a historyGroup.",
+  "before": "A rich or chart paste dropped the history group of its command. Locally it was always its own undo step and could not join a group. In collaboration, the shared undo capture window could merge it with nearby edits. Paste and table insertion refused a historyGroup.",
   "after": "Every paste lane and table insertion carry the command's history group into their package undo unit and local journal. A grouped split and paste or table is one undo step; an ungrouped paste is its own undo step.",
   "reason": "History groups are local journal metadata outside replicated state. The pastes publish the same canonical primitive journals and tree edits, so released participants read the same shared data and updates. Only how each participant groups its own undo items changes.",
   "tests": [
