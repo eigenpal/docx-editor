@@ -69,7 +69,7 @@ import {
 } from './field-projection.ts';
 import { DEFAULT_REVISION_DISPLAY_MODE, revisionsVisible } from './revision-projection.ts';
 import type { ParagraphLayoutCache } from './layout-cache.ts';
-import { cjkChopCutAllowedAt, wordBoundaries } from './cjk-line-break.ts';
+import { characterCutAllowedAt, cjkChopCutAllowedAt, wordBoundaries } from './cjk-line-break.ts';
 import {
   cjkParagraphBreaks,
   protectedSeamAfter,
@@ -84,7 +84,7 @@ import {
   cjkSeamNaturalWidths,
   type LineLocalAdvances,
 } from './cjk-spacing.ts';
-import { lineEndMarksMayHang, resolveCjkTypography } from './cjk-typography.ts';
+import { breaksAtCharacters, lineEndMarksMayHang, resolveCjkTypography } from './cjk-typography.ts';
 import {
   automaticTextSpan,
   candidateAutomaticGap,
@@ -145,6 +145,7 @@ import { placeableContentSuffixes, type Piece } from './paragraph-piece-metrics.
 // The pending-line record and its budget/freeze helpers live in pending-line.ts;
 // re-exported so every existing import through this module stays stable.
 import {
+  emptyPendingLine,
   coalesceIdeographicSpans,
   growLineMetrics,
   growLineMetricsForText,
@@ -268,7 +269,7 @@ export function breakParagraph(
   const replayScope = cellTabReplayScope(flow?.cellAnchorScope, rawPieces);
   const endsParagraph = lineEndAt(pieces);
   const paragraphFinal = paragraphFinalAt(pieces);
-  const endSpacesAt = lineEndSpaces.paragraphEndSpacesOf(pieces, paragraphRtl, measurer);
+  const endRoomAt = lineEndSpaces.paragraphEndSpacesOf(pieces, paragraphRtl, measurer, typography);
   const cjkBreaks = cjkParagraphBreaks(pieces, typography);
   const tabWordBreaks = tabWordBreaksFor(cjkBreaks);
   const clusterTail = graphemeContinuationWidth(pieces, measurer, typography);
@@ -317,17 +318,9 @@ export function breakParagraph(
   let previousLineCut = false; // The last line closed inside a word the oversized cut split.
   // How far the text after the line's tabs may run (`TabFlowPolicy.segmentRight`); 0 without one.
   let segmentRight = 0;
-  let line: PendingLine = {
-    spans: [],
-    start: startOffset,
-    end: startOffset,
-    drawings: [],
-    width: 0,
-    height: 0,
-    baseline: 0,
-    leading: 0,
-    trailingSpacing: 0,
-  };
+  // Lines break at characters: spaces are content, and a field result divides at the margin.
+  const charactersBreak = breaksAtCharacters(typography);
+  let line: PendingLine = emptyPendingLine(startOffset, typography);
   const anchorLineTopByModelStart = new Map<number, number>();
 
   // The break-time wrap synthesis follows the published records (`paragraph-own-anchors.ts`).
@@ -905,17 +898,7 @@ export function breakParagraph(
     segmentRight = 0;
     pictureRunBand = undefined;
     underlinedObjectDescent = 0;
-    line = {
-      spans: [],
-      drawings: [],
-      start: line.end,
-      end: line.end,
-      width: 0,
-      height: 0,
-      baseline: 0,
-      leading: 0,
-      trailingSpacing: 0,
-    };
+    line = emptyPendingLine(line.end, typography);
     recordTopAndBottomAnchorsOnOpeningLine();
     applyTopAndBottomSkipIfNeeded();
   };
@@ -1302,14 +1285,16 @@ export function breakParagraph(
         protectedSeamAfter(cjkBreaks, pieces, pieceIndex, boundary, candidate);
       const protectedEnd =
         opticalParagraph && !sameParagraphAnchorStarts.length && groupContinues();
-      const endSpaces = endSpacesAt(pieceIndex, boundary, candidate, lineAvailable());
+      const endSpaces = endRoomAt(pieceIndex, boundary, candidate, lineAvailable());
       // A joined space (`joinedAt`) keeps its advance; in a group that opens its line it hangs.
       const joinedEnd = cjkBreaks?.joinedAt(piece, boundary) === true && !wordOpensLine();
-      // Spaces that take room still hang where they would not fit even on a fresh line.
+      // Paragraph-end spaces that take room hang where a fresh line cannot hold them either.
+      // Under character breaks every space is text (`breaksAtCharacters`).
       const keepsEnd =
         protectedEnd ||
         joinedEnd ||
         keepsLineEndSpaces(piece) ||
+        charactersBreak ||
         (endSpaces.takesRoom && line.width + width <= lineAvailable() + 0.001);
       const clipsWordEnd = !layoutOwned && piece.measureText === undefined && !keepsEnd;
       const naturalWidth = width;
@@ -1445,17 +1430,19 @@ export function breakParagraph(
         else if (hangs) overflows = false;
       const borrowsSpace = shrinkFit !== false;
       // Leading tabs define the opening word's remaining measure. Chop the word
-      // there instead of closing a line that contains only those tabs.
-      const chopsAfterLeadingTabs =
+      // there instead of closing a line that contains only those tabs. A field result, which
+      // keeps its words in one piece, divides at the margin when lines break at characters.
+      const chopsInPlace =
         overflows &&
         canChopWord &&
-        !paragraphRtl &&
-        segmentRight === 0 &&
-        canChopAfterTabs() &&
-        wordFollowsOnlyTabs(line, wordStartSpan);
+        ((charactersBreak && layoutOwned) ||
+          (!paragraphRtl &&
+            segmentRight === 0 &&
+            canChopAfterTabs() &&
+            wordFollowsOnlyTabs(line, wordStartSpan)));
       if (
         (!opensWord && penLeftWord()) ||
-        (overflows && !borrowsSpace && holdsContent() && !chopsAfterLeadingTabs)
+        (overflows && !borrowsSpace && holdsContent() && !chopsInPlace)
       ) {
         // Trailing spaces hang at a line end, so only the word's ink needs room where it goes.
         const inkWidth =
@@ -1532,7 +1519,7 @@ export function breakParagraph(
       if (
         canChopWord &&
         !hangs &&
-        (!holdsContent() || (!opensWord && wordOpensLine()) || chopsAfterLeadingTabs) &&
+        (!holdsContent() || (!opensWord && wordOpensLine()) || chopsInPlace) &&
         width + followingCluster + automaticGap() >
           remainingLineWidth() +
             OVERFLOW_TOLERANCE_PT +
@@ -1590,8 +1577,11 @@ export function breakParagraph(
           // Kinsoku vetoes measured cuts: 天。地。人。 must not chop onto a leading 。.
           cutAllowedAt: textBreaks
             ? (_text, index) => textBreaks.cutAllowed(piece, consumed, index)
-            : cjkChopCutAllowedAt,
+            : charactersBreak && layoutOwned
+              ? characterCutAllowedAt(typography.kinsoku)
+              : cjkChopCutAllowedAt,
           finalMarkHangs: hangsAtLineEnd,
+          characterBreaks: charactersBreak && layoutOwned,
         });
         if (chopped.finalMarkHangs) hangs = true;
         remaining = chopped.text;

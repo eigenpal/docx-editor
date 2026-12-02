@@ -11,6 +11,7 @@ import type { TextMeasurer } from './semantic-records.ts';
 import type { FontSlot } from './script-itemization.ts';
 import { isRunKerningEnabled } from './run-kerning.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
+import { breaksAtCharacters } from './cjk-typography.ts';
 
 /**
  * Spaces that may hang/clip at a line end instead of wrapping onto a new line: U+0020, U+3000,
@@ -131,7 +132,8 @@ function endSpacesTakeRoom(style: StyleSpanRecord['style'], paragraphRtl: boolea
  * `takesRoom`: only spaces follow, and the candidate's own run keeps them on the line, so they
  * neither hang nor clip. `room`: the advance of the following spaces that take room, which the
  * last word must fit together with, or the line keeps a word that wraps. Both are off when
- * anything else follows the candidate.
+ * anything else follows the candidate. Where spaces take room as characters
+ * (`breaksAtCharacters`), they are placed on their own, so the last word needs no room for them.
  */
 export function paragraphEndSpacesOf<
   P extends {
@@ -142,8 +144,10 @@ export function paragraphEndSpacesOf<
 >(
   pieces: readonly P[],
   paragraphRtl: boolean,
-  measurer: TextMeasurer
+  measurer: TextMeasurer,
+  typography: Parameters<typeof breaksAtCharacters>[0]
 ): (index: number, offset: number, candidate: string, lineWidth: number) => EndSpaces {
+  const placedAsCharacters = breaksAtCharacters(typography);
   // The paragraph's last visible character, found once: only spaces follow a position at or
   // past it, so each candidate's test is a comparison and a long space run stays linear.
   let lastIndex = -1;
@@ -167,6 +171,7 @@ export function paragraphEndSpacesOf<
     const takesRoom = endSpacesTakeRoom(pieces[index]!.style, paragraphRtl);
     // Only the last word needs the room; a space candidate is itself one of the spaces.
     if (isCollapsibleLineEndWhitespace(candidate)) return takesRoom ? TAKES_ROOM : NO_END_SPACES;
+    if (placedAsCharacters) return NO_END_SPACES;
     let room = 0;
     for (let at = index; at < pieces.length; at++) {
       const text = at === index ? pieces[at]!.text.slice(offset) : pieces[at]!.text;

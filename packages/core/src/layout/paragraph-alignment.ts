@@ -23,6 +23,12 @@ import { closingRunBorderPad } from './run-border-advance.ts';
 import { hangTrailingFixedWidthSpaces, isFixedWidthSpaceRun } from './fixed-width-spaces.ts';
 import { alignBidiTrailingSpaces, bidiTrailingSpaces } from './bidi-trailing-spaces.ts';
 import {
+  alignCharacterBreakLine,
+  justifyBeforeEndSpaces,
+  lineSpacesAreContent,
+  spreadLineWithEndSpaces,
+} from './character-break-alignment.ts';
+import {
   alignBidiPassageSpans,
   alignPassageSpans,
   isMirroredPassageList,
@@ -144,11 +150,42 @@ function alignLogicalSpans(
   hangingPunctuationAdvance: number,
   floor?: SpaceShrinkFloor,
   keepsBalancedSpaces = false,
-  closedByBreak = endsInBreak(spans)
+  closedByBreak = endsInBreak(spans),
+  spacesAreContent = false
 ): readonly StyleSpanRecord[] {
   if (spans.length === 0) return spans;
   // An unbounded line (a measuring pass) has no far edge to align or justify against.
   if (alignment === 'left' || !Number.isFinite(available)) return spans;
+  // Lines that break at characters count the spaces that end them (`spacesAreContent`).
+  if (spacesAreContent && alignment !== 'both')
+    return alignCharacterBreakLine(spans, alignment, indentLeft, available, lineUsedWidth);
+  if (spacesAreContent && alignment === 'both') {
+    const spread =
+      isLastLine && hangingPunctuationAdvance === 0
+        ? null
+        : spreadLineWithEndSpaces(spans, measurer, indentLeft, available, distributed);
+    if (spread) return spread;
+    return justifyBeforeEndSpaces(spans, available, (content, measure) =>
+      alignLogicalSpans(
+        content,
+        measurer,
+        indentLeft,
+        measure,
+        alignment,
+        isLastLine,
+        lineUsedWidth,
+        paragraphRtl,
+        pageBreaksIgnored,
+        lastLineShrinks,
+        distributed,
+        eastAsianSpacing,
+        hangingPunctuationAdvance,
+        floor,
+        keepsBalancedSpaces,
+        closedByBreak
+      )
+    );
+  }
   if (pageBreaksIgnored) {
     const aligned = alignBeforeIgnoredBreaks(spans, (content) =>
       alignLogicalSpans(
@@ -653,7 +690,9 @@ export function alignSpans(
   distributed?: DistributedSpacing,
   eastAsianSpacing = true,
   pendingLine?: PendingLine,
-  keepsBalancedSpaces = false
+  keepsBalancedSpaces = false,
+  // The bidi-passage call passes the value of its whole line.
+  spacesAreContent = lineSpacesAreContent(pendingLine, alignment, isLastLine, distributed)
 ): readonly StyleSpanRecord[] {
   const hangingPunctuationAdvance = pendingLine ? lineHangingPunctuationAdvance(pendingLine) : 0;
   // A right-to-left last line aligns to the right, unless the flow kept its last word by
@@ -669,7 +708,9 @@ export function alignSpans(
         : alignment;
   // Fixed-width spaces that end the line hang as U+0020 does, also where they fit.
   const spans =
-    effective === 'left' && !paragraphRtl ? lineSpans : hangTrailingFixedWidthSpaces(lineSpans);
+    (effective === 'left' && !paragraphRtl) || spacesAreContent
+      ? lineSpans
+      : hangTrailingFixedWidthSpaces(lineSpans);
   const split = splitBidiTrailingWhitespace(spans, measurer);
   const bidiLine = paragraphRtl || split.some(isRightToLeft);
   if (passages && passages.length > 1 && !bidiLine) {
@@ -689,7 +730,9 @@ export function alignSpans(
         eastAsianSpacing,
         isLastPart ? hangingPunctuationAdvance : 0,
         pendingLine?.compressesSpaces,
-        keepsBalancedSpaces
+        keepsBalancedSpaces,
+        undefined,
+        spacesAreContent
       )
     );
     if (aligned) return reorderBidiSpans(aligned, false, pageBreaksIgnored);
@@ -706,7 +749,15 @@ export function alignSpans(
         alignment === 'center' || alignment === 'right' ? partUsedWidth(part, passage) : undefined,
         paragraphRtl,
         pageBreaksIgnored,
-        lastLineShrinks
+        lastLineShrinks,
+        // The part keeps only `spacesAreContent` of its whole line. Passages, distributed and
+        // East Asian spacing, the pending line, and balanced spaces take their defaults.
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        spacesAreContent
       )
     );
     if (aligned) return aligned;
@@ -733,9 +784,12 @@ export function alignSpans(
       pendingLine?.compressesSpaces,
       keepsBalancedSpaces,
       // Bidi alignment passes the content without the break that closes the line.
-      endsInBreak(split, pageBreaksIgnored)
+      endsInBreak(split, pageBreaksIgnored),
+      spacesAreContent
     );
-  const trailing = bidiTrailingSpaces(split, paragraphRtl, isLastLine, pageBreaksIgnored);
+  const trailing = spacesAreContent
+    ? undefined
+    : bidiTrailingSpaces(split, paragraphRtl, isLastLine, pageBreaksIgnored);
   if (trailing) {
     return alignBidiTrailingSpaces(
       split,

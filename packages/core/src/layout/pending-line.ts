@@ -17,6 +17,7 @@ import { whiteSpaceTextOf } from './fixed-width-spaces.ts';
 import type { WrapSegment } from './line-wrap-passages.ts';
 import type { SpaceShrinkFloor } from './space-shrink-rule.ts';
 import { PAGE_BREAK_CHAR } from '@docx-editor.dev/core/store';
+import { breaksAtCharacters, spreadsCharacterGaps } from './cjk-typography.ts';
 
 export interface PendingLine {
   readonly spans: StyleSpanRecord[];
@@ -60,6 +61,16 @@ export interface PendingLine {
   penMoved?: true;
   /** An authored line break (`w:br` textWrapping or `w:cr`), never an automatic wrap. */
   manualBreakAfter?: true;
+  /**
+   * The paragraph breaks at the character level (`breaksAtCharacters`), so the spaces that end
+   * the line are content: right and centered alignment counts them instead of hanging them.
+   */
+  readonly spacesAreContent?: true;
+  /**
+   * A justified line that ends in spaces spreads every character gap (`spreadsCharacterGaps`).
+   * Without it, such a line hangs its end spaces as under word wrapping.
+   */
+  readonly spreadsCharacterGaps?: true;
   /**
    * The flow kept the paragraph's last word on this line by borrowing inter-word space.
    * Alignment compresses a paragraph's last line only when this is set, never for another
@@ -211,6 +222,29 @@ export function onlyPageBreaksBefore(
     seen = true;
   }
   return seen;
+}
+
+/**
+ * An empty line that opens at model offset `start`, with the character-break flags of its
+ * paragraph's `typography` ({@link PendingLine.spacesAreContent}).
+ */
+export function emptyPendingLine(
+  start: number,
+  typography: Parameters<typeof spreadsCharacterGaps>[0]
+): PendingLine {
+  return {
+    spans: [],
+    drawings: [],
+    start,
+    end: start,
+    width: 0,
+    height: 0,
+    baseline: 0,
+    leading: 0,
+    trailingSpacing: 0,
+    ...(breaksAtCharacters(typography) ? { spacesAreContent: true as const } : {}),
+    ...(spreadsCharacterGaps(typography) ? { spreadsCharacterGaps: true as const } : {}),
+  };
 }
 
 /**
@@ -537,6 +571,8 @@ export function frozenLine(line: PendingLine): PendingLine {
       ...(line.pageBreakAfter ? { pageBreakAfter: true } : {}),
       ...(line.columnBreakAfter ? { columnBreakAfter: true } : {}),
       ...(line.manualBreakAfter ? { manualBreakAfter: true } : {}),
+      ...(line.spacesAreContent ? { spacesAreContent: true } : {}),
+      ...(line.spreadsCharacterGaps ? { spreadsCharacterGaps: true } : {}),
       ...(line.spaceShrink ? { spaceShrink: true } : {}),
       ...(line.compressesSpaces ? { compressesSpaces: line.compressesSpaces } : {}),
       ...(line.deletedRanges ? { deletedRanges: Object.freeze(line.deletedRanges) } : {}),

@@ -280,6 +280,24 @@ export function cjkCutAllowedBetween(
 }
 
 /**
+ * The cut rule for a field result (`w:fldSimple`, `CT_SimpleField`, ECMA-376 §17.16.19, or a
+ * `w:fldChar` field, `CT_FldChar`, §17.16.18) that divides at the margin because lines break
+ * at characters (`breaksAtCharacters`). The emergency vetoes of {@link cjkChopCutAllowedAt} hold, a space may
+ * open the next line, and with `kinsoku` (`w:kinsoku`, `CT_OnOff`, §17.3.1.16) the kinsoku sets
+ * veto the cut as they do for other text.
+ */
+export function characterCutAllowedAt(kinsoku: boolean): (text: string, index: number) => boolean {
+  return (text, index) => {
+    if (index <= 0 || index >= text.length) return true;
+    if (emergencyCutVetoed(text, index)) return false;
+    return (
+      !kinsoku ||
+      cjkCutAllowedBetween(lastCodePointOf(text.slice(0, index)), text.codePointAt(index))
+    );
+  };
+}
+
+/**
  * Whether the oversized-word chop may cut `text` at `index`.
  *
  * The chop runs only for a word or protected group wider than its whole line. Such a group is
@@ -294,14 +312,21 @@ export function cjkChopCutAllowedAt(text: string, index: number): boolean {
   // No line starts with a zero-width space or a combining mark, even after an emergency cut,
   // nor right after a stacking sign before a letter, nor with a space that ink follows. A cut where only
   // line-end whitespace remains hangs that whitespace.
-  const next = text.charCodeAt(index);
-  if (
-    next === 0x200b ||
-    (isCombiningMark(text.codePointAt(index)) && marksContinue(text.charCodeAt(index - 1))) ||
-    stacksNext(text.charCodeAt(index - 1), text.codePointAt(index))
-  )
-    return false;
-  return !(next === 0x20 && withoutLineEndWhitespace(text).length > index);
+  if (emergencyCutVetoed(text, index)) return false;
+  return !(text.charCodeAt(index) === 0x20 && withoutLineEndWhitespace(text).length > index);
+}
+
+/**
+ * The seams no cut may take: before a zero-width space, before a combining mark that continues
+ * its base, and after a stacking sign before a letter.
+ */
+function emergencyCutVetoed(text: string, index: number): boolean {
+  const after = text.codePointAt(index);
+  return (
+    after === 0x200b ||
+    (isCombiningMark(after) && marksContinue(text.charCodeAt(index - 1))) ||
+    stacksNext(text.charCodeAt(index - 1), after)
+  );
 }
 
 /**

@@ -81,6 +81,12 @@ export function chopOversizedWord(
      * alone. A mark inside the word still opens the next line.
      */
     readonly finalMarkHangs?: (text: string, width: number) => boolean;
+    /**
+     * Lines break at characters (`breaksAtCharacters`): a cut that a protected seam would push
+     * past the margin moves the text to the next line instead, and spaces after a cut open the
+     * next line rather than hang.
+     */
+    readonly characterBreaks?: boolean;
   }
 ): OversizedWordRemainder {
   const initialWidth = width + (options.followingWidth ?? 0);
@@ -152,10 +158,11 @@ export function chopOversizedWord(
       fitTo > measuredFit &&
       options.lineHasText() &&
       !(utf16From === 0 && options.keepWithPrevious) &&
-      (stacksNext(
-        text.charCodeAt(graphemes[measuredFit - 1]!.utf16To - 1),
-        text.codePointAt(graphemes[measuredFit - 1]!.utf16To)
-      ) ||
+      (options.characterBreaks === true ||
+        stacksNext(
+          text.charCodeAt(graphemes[measuredFit - 1]!.utf16To - 1),
+          text.codePointAt(graphemes[measuredFit - 1]!.utf16To)
+        ) ||
         isCombiningMark(text.codePointAt(graphemes[measuredFit - 1]!.utf16To)))
     ) {
       options.closeLine();
@@ -182,7 +189,11 @@ export function chopOversizedWord(
     const prefixText = text.slice(utf16From, utf16To);
     // Spaces after the cut hang at this line's end; they never open the next line. Priced
     // like any line-end space: the ink plus whatever room the line has left.
-    if (utf16To < text.length && withoutLineEndWhitespace(text).length <= utf16To) {
+    if (
+      !options.characterBreaks &&
+      utf16To < text.length &&
+      withoutLineEndWhitespace(text).length <= utf16To
+    ) {
       const width = Math.max(options.measureText(prefixText), available);
       return { text: text.slice(utf16From), modelStart: modelStart + utf16From, width, brokeLine };
     }
