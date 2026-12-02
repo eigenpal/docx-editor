@@ -1,4 +1,5 @@
 import { inlineEffectInsetsPt, inlinePictureExtent } from './inline-picture-extent.ts';
+import { layoutBoxEdge, layoutBoxSize } from './turned-float-layout.ts';
 import type { DrawingChartSummary } from '../store/package/chart-summary.ts';
 import { revisionMarkupHidesDrawing } from './revision-markup-projection.ts';
 // Drawing extents convert from EMUs to points here; intrinsic image dimensions do not resize layout.
@@ -938,19 +939,22 @@ export function resolveAnchoredDrawingPosition(
     });
   }
 
-  const x = positionFromHorizontal(
-    horizontalFrame,
-    position.horizontal.align,
-    position.horizontal.offsetEmu,
+  // A float can lay out by its turned box; `x` and `y` are that box's left and top.
+  const box = layoutBoxSize(projection, measure);
+  const horizontal = position.horizontal;
+  const vertical = position.vertical;
+  const x = layoutBoxEdge(
+    (size) =>
+      positionFromHorizontal(horizontalFrame, horizontal.align, horizontal.offsetEmu, size, ctx),
+    horizontal.align !== null,
     measure.width,
-    ctx
+    box.width
   );
-  const y = positionFromVertical(
-    verticalFrame,
-    position.vertical.align,
-    position.vertical.offsetEmu,
+  const y = layoutBoxEdge(
+    (size) => positionFromVertical(verticalFrame, vertical.align, vertical.offsetEmu, size, ctx),
+    vertical.align !== null,
     measure.height,
-    ctx
+    box.height
   );
   if (x === null || y === null) {
     return Object.freeze({
@@ -964,15 +968,17 @@ export function resolveAnchoredDrawingPosition(
     });
   }
 
+  const top = wrappedParagraphAnchorBottomTop(
+    wrappedParagraphAnchorTop(y, verticalFrame, projection.wrap, ctx),
+    box.height,
+    verticalFrame,
+    projection.wrap,
+    ctx
+  );
+  // Back to the extent, which paints and turns about its centre.
   return Object.freeze({
-    x,
-    y: wrappedParagraphAnchorBottomTop(
-      wrappedParagraphAnchorTop(y, verticalFrame, projection.wrap, ctx),
-      measure.height,
-      verticalFrame,
-      projection.wrap,
-      ctx
-    ),
+    x: x + (box.width - measure.width) / 2,
+    y: top + (box.height - measure.height) / 2,
     horizontalFrame,
     verticalFrame,
     horizontalFrameOrigin,

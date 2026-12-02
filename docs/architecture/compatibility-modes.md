@@ -90,6 +90,7 @@ The `docx/no-raw-compatibility-mode` lint rule rejects a comparison of `compatib
 | `ownTableKeepsPageTopSpaceBefore` | `legacy` | A paragraph at the top of a page keeps its space before when a floating table it anchors covers the top of the text area |
 | `columnAlignmentFollowsIndents` | `legacy` | An object aligned left or right in its column aligns with the left or right indent of its anchor paragraph |
 | `noBreakSpaceJoinsSpaces` | Mode 14 and `modern` modes | A space beside a no-break space (U+00A0) is no line-break opportunity. The words on both sides wrap as one word, across runs too, and an autofit column minimum holds the group |
+| `quarterTurnedFloatsLayOutTurned` | Modes 11 and 14, and `modern` modes | A floating DrawingML shape or text box that turns nearer a quarter turn aligns and wraps text by its turned box. An offset position still places its extent |
 | `adjustLineHeightInTable` | `w:adjustLineHeightInTable` | Cell paragraphs snap to the line grid |
 | `noColumnBalance` | `w:noColumnBalance` in `legacy` modes | Columns fill in order without balancing |
 | `alternateLineEndFit` | `w:useAltKinsokuLineBreakRules` in `legacy` modes | A full-width or curly line-end mark outside its language's hanging set never hangs; only the overflow, up to a blank right half, passes the margin |

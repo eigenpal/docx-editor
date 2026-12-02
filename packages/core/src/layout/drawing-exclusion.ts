@@ -40,6 +40,7 @@ import type { LayoutBox } from './semantic-records.ts';
 import type { TextboxStoryLayouter } from './inline-textbox-flow.ts';
 import { textSizedProjection } from './textbox-placement.ts';
 import { turnedWrapBox } from './textbox-wrap-box.ts';
+import { turnedLayoutBox } from './turned-float-layout.ts';
 
 export { compareDrawingPaintOrder, paintLayerOf, sortDrawingsForPaint } from './drawing-overlap.ts';
 export type { DrawingPaintLayer } from './drawing-overlap.ts';
@@ -237,9 +238,18 @@ export function wrapExclusionInputForProjection(options: {
     width: options.geometry.contentBounds.width,
     height: options.geometry.contentBounds.height,
   };
-  // A turned legacy text box keeps text off both its box and the box turned about its centre.
+  // A turned DrawingML float keeps text off the box it lays out by, its turned box or its
+  // extent, with the wrap distances as written (`turned-float-layout.ts`). A turned legacy text
+  // box keeps text off both its box and the box turned about its centre.
+  const turnLayout = options.projection.turnLayout;
   const turn = options.projection.textboxStory?.legacyFrame?.rotationDegrees ?? 0;
-  const contentBounds = Object.freeze(turn ? turnedWrapBox(box, turn, wrap.distancesEmu) : box);
+  const contentBounds = Object.freeze(
+    turnLayout === 'turned'
+      ? turnedLayoutBox(box)
+      : turnLayout === 'extent' || !turn
+        ? box
+        : turnedWrapBox(box, turn, wrap.distancesEmu)
+  );
   return wrapExclusionFromProjection({
     mode,
     contentBounds,

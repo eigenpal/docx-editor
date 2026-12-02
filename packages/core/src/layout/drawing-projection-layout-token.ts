@@ -65,6 +65,7 @@ export function drawingProjectionLayoutToken(projection: DrawingProjection): str
     ]),
     compatibilityBranchNodeId: projection.compatibilityBranchNodeId ?? '',
     footprintOnly: projection.footprintOnly ? 'footprint' : '',
+    turnLayout: projection.turnLayout ?? '',
     anchor: anchor
       ? framedTokenJoin([
           String(anchor.simplePos),

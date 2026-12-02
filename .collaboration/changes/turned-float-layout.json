@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A turned floating DrawingML shape positioned by its unturned extent and wrapped text around the extent and its turned box together.",
+  "after": "Layout marks each turned floating DrawingML shape: a quarter turn in mode 11, 14, or 15 and later aligns and wraps by the turned box; others position and wrap by the extent.",
+  "reason": "Layout only. The new turnLayout field is set by layout on its own copy of a drawing projection and is never read from or written to the document tree, shared state, operations, or saved output.",
+  "tests": ["packages/core/src/layout/__tests__/turned-float-layout.test.ts"],
+  "changeset": "turned-float-layout",
+  "migration": null
+}

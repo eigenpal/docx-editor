@@ -268,6 +268,11 @@ export interface DrawingProjection {
   readonly diagnostics: readonly DrawingDiagnostic[];
   /** Layout-only wrap area of an MC payload that cannot paint (`wrapFootprintProjection`). */
   readonly footprintOnly?: true;
+  /**
+   * Set by layout, never by a reader: how a turned floating DrawingML shape positions and wraps
+   * text, by its turned box or by its unturned extent (`turned-float-layout.ts`).
+   */
+  readonly turnLayout?: 'turned' | 'extent';
 }
 
 export interface DrawingAccessibility {
