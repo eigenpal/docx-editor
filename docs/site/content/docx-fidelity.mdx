@@ -224,7 +224,7 @@ The editor calculates layout from document fonts, themes, section geometry, and 
 | Matrices | `m:m` cells align in columns by `m:mcJc`. `m:baseJc` sets the alignment with the text around the matrix. Rows of unequal length show a text fallback. |
 | Matrix spacing | `m:cSp`, `m:cGpRule`, and `m:cGp` set column widths and gaps. `m:rSpRule` and `m:rSp` set the least baseline distance between rows. Rule 3 counts twentieths of a point, and rule 4 counts half ems or half lines. |
 | Empty matrix cells | Empty cells keep the room of a placeholder. The editor draws no placeholder, even when `m:plcHide` is off. |
-| Equation size | An equation with more than 2,048 OMML nodes or 512 characters of text shows a text fallback. A matrix in parentheses with font and italic `w:rPr` on each run draws up to 17 by 17. With the same properties in an `m:ctrlPr` on the delimiter and the matrix, it draws up to 16 by 16. |
+| Equation size | An equation with more than 2,048 OMML nodes or 512 characters of text shows a text fallback. Run and control properties count as nodes, so formatted matrices reach the limit sooner. |
 | Operators | Take math spacing by class. A hyphen-minus draws as a minus sign. |
 | Line height | Later runs add only their glyph height and math leading. Multiple and exact line spacing apply as for text. |
 | Math settings | Document-wide limit defaults in `m:mathPr` are not read. |
