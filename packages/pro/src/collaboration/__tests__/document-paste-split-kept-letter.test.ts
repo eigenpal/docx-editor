@@ -616,6 +616,35 @@ describe('a paste over a selection', () => {
     }
   }
 
+  // The paste deletes the second paragraph and moves its end into a new paragraph that shows
+  // nothing else. The undo lists the deleted paragraph again and takes the new one out.
+  for (const [name, lines] of [
+    ['two empty lines', ['', '']],
+    ['a line, then an empty line', ['x', '']],
+  ] as const) {
+    for (const html of [false, true]) {
+      test(`undo of a paste that joined paragraphs: ${name}, as ${html ? 'HTML' : 'plain text'}`, async () => {
+        const original = ['bb', 'abba', '...ab..', 'Next.'];
+        const pasted = ['bb', `abba${lines[0]}`, '..', 'Next.'];
+        const bytes = document_(original);
+        const item: Case = { bytes, paste: { html: '', text: '' }, at: [0, 0] };
+        const { alice, bob, converge } = await collaborators(bytes);
+        select(alice, [1, 4], [2, 5]);
+        expect(pasteLines(alice, lines, html).ok).toBe(true);
+        converge(item, pasted);
+        expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+        converge(item, original);
+        expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+        converge(item, pasted);
+        expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+        // The other participant then edits the restored paragraph.
+        select(bob, [2, 7], [2, 7]);
+        bob.surface!.type('!');
+        converge(item, ['bb', 'abba', '...ab..!', 'Next.']);
+      });
+    }
+  }
+
   test('a paste into a paragraph the paste created, then both undone', async () => {
     const original = ['', '.', 'z'];
     const bytes = document_(original);

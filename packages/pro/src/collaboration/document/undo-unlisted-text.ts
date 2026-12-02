@@ -19,7 +19,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import * as Y from 'yjs';
 import type { LogicalId } from './identity.ts';
 import { keyId } from './registry-node-reads.ts';
-import { isNodeMap, NODE_CHILDREN_FIELD, nodeRecordTombstoned } from './schema.ts';
+import {
+  isNodeMap,
+  NODE_CHILDREN_FIELD,
+  NODE_DELETED_FIELD,
+  nodeRecordTombstoned,
+} from './schema.ts';
 import { INLINE_FIELD } from './paragraph-text.ts';
 import { textMarksOf } from './paragraph-text-marks.ts';
 import { deleteSetRuns, fieldOf, firstItem, holderItem, structAt } from './yjs-items.ts';
@@ -149,7 +154,8 @@ function paragraphRecordOf(nodes: Y.Map<Y.Map<unknown>>, item: Y.Item): Y.Map<un
  * would go back into a deleted paragraph and show nowhere. So when every paragraph the step
  * took text from is deleted, the undo keeps each paragraph the step listed that shows text it
  * moved: its listing entry, its record fields, and the copies it holds. Text the step typed
- * there still goes.
+ * there still goes. A paragraph the step deleted itself, as a paste over a selection deletes
+ * the paragraphs it joins, does not count: the undo lists it again, and the text goes back.
  */
 export function undoKeeps(
   doc: Y.Doc,
@@ -166,7 +172,21 @@ export function undoKeeps(
       if (record) sources.add(record);
     }
   }
-  if (sources.size === 0 || [...sources].some((record) => !nodeRecordTombstoned(record))) {
+  const insertions = deleteSetRuns((step as { insertions?: unknown } | undefined)?.insertions);
+  // The step's own deletion of the record, when no later write replaced it: the undo takes it
+  // back.
+  const deletedByStep = (record: Y.Map<unknown>): boolean => {
+    const holder = record._map.get(NODE_DELETED_FIELD);
+    if (!holder || holder.deleted) return false;
+    const { client, clock } = holder.id;
+    return insertions.some(
+      (run) => run.client === client && clock >= run.clock && clock < run.clock + run.length
+    );
+  };
+  if (
+    sources.size === 0 ||
+    [...sources].some((record) => !nodeRecordTombstoned(record) || deletedByStep(record))
+  ) {
     return null;
   }
   const marks = textMarksOf(doc);

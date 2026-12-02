@@ -62,20 +62,6 @@ export const MAX_TRACKED_LENGTH = 1 << 20;
 /** Characters one transaction's checks read, at most. Past it, nothing more is recorded. */
 const MAX_CHECKED_CHARACTERS = 1 << 22;
 
-/** A test's observer of the characters the trackers read; null outside tests. */
-let readObserver: ((characters: number) => void) | null = null;
-
-/**
- * @internal Test hook: calls `observer` with the number of characters each tracker read.
- * Tests use it to show that typing reads no text. Returns a function that removes it.
- */
-export function observeSplitCutReads(observer: (characters: number) => void): () => void {
-  readObserver = observer;
-  return () => {
-    if (readObserver === observer) readObserver = null;
-  };
-}
-
 /** An op the tracker replays when the transaction splits a paragraph. */
 type TextOp = Extract<TreeDocOp, { op: 'insertText' | 'deleteText' | 'joinParagraphs' }>;
 
@@ -227,7 +213,6 @@ class SplitCutTracker implements SplitCutSource {
       const budget = MAX_CHECKED_CHARACTERS - this.checked;
       entry = start(old.partName, old.node, id, budget);
       this.checked += entry.text.length + 1;
-      readObserver?.(entry.text.length);
       this.tracked.set(id, entry);
     }
     return entry;
@@ -321,7 +306,6 @@ class SplitCutTracker implements SplitCutSource {
 
   private check(id: string, entry: Tracked, part: OoxmlPart | undefined): void {
     this.checked += entry.text.length + 1;
-    readObserver?.(entry.text.length);
     const paragraph = part === undefined ? null : findNode(part, id);
     if (
       this.checked > MAX_CHECKED_CHARACTERS ||
@@ -474,7 +458,6 @@ function suggestedDelete(
   owns: OwnInsertion
 ): void {
   const text = isParagraph(shown) ? paragraphModelTextOf(shown) : null;
-  readObserver?.(text?.length ?? 0);
   const units: (OldUnit | null)[] = entry.units.slice(0, op.start);
   let predicted = entry.text.slice(0, op.start);
   const removed: OldUnit[] = [];

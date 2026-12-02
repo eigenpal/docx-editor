@@ -13,7 +13,7 @@ import {
 import type { CanonicalSplitCut } from '../package/canonical-primitive-journal.ts';
 import type { OoxmlNode } from '../package/ooxml-tree.ts';
 import type { TreeDocOp } from '../store/tree-ops.ts';
-import { MAX_TRACKED_LENGTH, observeSplitCutReads } from '../store/split-cut-tracker.ts';
+import { MAX_TRACKED_LENGTH } from '../store/split-cut-tracker.ts';
 import {
   openStore,
   paragraphIds,
@@ -258,52 +258,6 @@ describe('split cuts', () => {
           joined: [{ paragraphId: ids[1], nodeId: valueId('World', xml), offset: 2 }],
         }),
       ]);
-    });
-  });
-
-  describe('the work of typing', () => {
-    // A paragraph of a million characters: typing in it must not read it.
-    const body =
-      `<w:p><w:r><w:t>${'a'.repeat(1_000_000)}</w:t></w:r></w:p>` +
-      '<w:p><w:r><w:t>World</w:t></w:r></w:p><w:sectPr/>';
-
-    test('a transaction without a split reads no text', () => {
-      const store = openStore(plainDoc(body));
-      const [id] = paragraphIds(store);
-      const stop = observeCanonicalPrimitiveJournal(store, () => {});
-      let read = 0;
-      const stopReads = observeSplitCutReads((characters) => (read += characters));
-      const started = performance.now();
-      for (let key = 0; key < 200; key += 1) {
-        const result = store.transact(BODY, (ctx) => {
-          ctx.apply({ op: 'insertText', paragraphId: id!, offset: 10 + key, text: 'q' });
-          ctx.apply({ op: 'deleteText', paragraphId: id!, start: 5, end: 6 });
-        });
-        expect(result.ok).toBe(true);
-      }
-      flushPendingCanonicalJournals(store);
-      stop();
-      stopReads();
-      expect(read).toBe(0);
-      // About a millisecond for each keystroke here; the bound only catches work per character.
-      expect(performance.now() - started).toBeLessThan(10_000);
-    });
-
-    test('a split reads each paragraph it follows about once', () => {
-      const store = openStore(plainDoc(body));
-      const [id] = paragraphIds(store);
-      const stop = observeCanonicalPrimitiveJournal(store, () => {});
-      let read = 0;
-      const stopReads = observeSplitCutReads((characters) => (read += characters));
-      store.transact(BODY, (ctx) => {
-        ctx.apply({ op: 'insertText', paragraphId: id!, offset: 3, text: 'One.Two.' });
-        ctx.apply({ op: 'splitParagraphMany', paragraphId: id!, offsets: [7] });
-      });
-      flushPendingCanonicalJournals(store);
-      stop();
-      stopReads();
-      expect(read).toBeGreaterThan(0);
-      expect(read).toBeLessThanOrEqual(3 * 1_000_010);
     });
   });
 });

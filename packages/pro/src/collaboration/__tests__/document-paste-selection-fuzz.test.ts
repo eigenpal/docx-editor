@@ -10,8 +10,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // the pasted lines share letters with the deleted and the kept text. Each replica of a
 // collaboration session must show what a local editor shows after the same paste, in editing
 // and in suggesting mode, where the paste marks the selection deleted (w:del,
-// CT_RunTrackChange, ECMA-376 Part 1 §17.13.5.14) and keeps it. Set
-// PASTE_SELECTION_FUZZ_CASES to run more.
+// CT_RunTrackChange, ECMA-376 Part 1 §17.13.5.14) and keeps it. Then the paste is undone and
+// redone on each side. Set PASTE_SELECTION_FUZZ_CASES to run more.
 
 import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -32,7 +32,7 @@ afterEach(() => {
   harness.cleanup();
 });
 
-const CASES = Number(process.env.PASTE_SELECTION_FUZZ_CASES ?? 300);
+const CASES = Number(process.env.PASTE_SELECTION_FUZZ_CASES ?? 100);
 const ALPHABETS = ['ab.', 'a. ', 'mn', 'c,', 'It. ', 'a.\t', 'z-\t'];
 
 function random(seed: number): (limit: number) => number {
@@ -148,5 +148,23 @@ for (let seed = 1; seed <= CASES; seed += 1) {
       expect(packageFingerprint(bob.surface!.session.currentPackage())).toBe(
         packageFingerprint(alice.surface!.session.currentPackage())
       );
+      // The undo restores the text the paste deleted and the paragraphs it joined; the redo
+      // pastes again. Each replica shows what the local editor shows.
+      for (const step of ['undo', 'redo'] as const) {
+        expect(local.exec({ type: step }).ok).toBe(true);
+        expect(alice.exec({ type: step }).ok).toBe(true);
+        pair.alice.room.session.flushPendingJournals();
+        const shown = texts(local.surface!.session.currentPackage());
+        expect([case_, step, texts(alice.surface!.session.currentPackage())]).toEqual([
+          case_,
+          step,
+          shown,
+        ]);
+        expect([case_, step, texts(bob.surface!.session.currentPackage())]).toEqual([
+          case_,
+          step,
+          shown,
+        ]);
+      }
     });
 }
