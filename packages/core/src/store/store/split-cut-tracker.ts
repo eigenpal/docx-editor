@@ -62,6 +62,32 @@ const MAX_TRACKED_LENGTH = 1 << 20;
 /** Characters one transaction's checks read, at most. Past it, nothing more is recorded. */
 const MAX_CHECKED_CHARACTERS = 1 << 22;
 
+/** The characters the trackers read while {@link splitCutCharactersReadBy} runs; else null. */
+let charactersRead: { count: number } | null = null;
+
+/** A paragraph's model text, counted for {@link splitCutCharactersReadBy}. */
+function textOf(paragraph: Parameters<typeof paragraphModelTextOf>[0]): string {
+  const text = paragraphModelTextOf(paragraph);
+  if (charactersRead) charactersRead.count += text.length;
+  return text;
+}
+
+/**
+ * @internal The characters of paragraph text the split trackers read while `run` runs. Tests
+ * use it to show that typing reads no text.
+ */
+export function splitCutCharactersReadBy(run: () => void): number {
+  const outer = charactersRead;
+  const counter = { count: 0 };
+  charactersRead = counter;
+  try {
+    run();
+  } finally {
+    charactersRead = outer;
+  }
+  return counter.count;
+}
+
 /** An op the tracker replays when the transaction splits a paragraph. */
 type TextOp = Extract<TreeDocOp, { op: 'insertText' | 'deleteText' | 'joinParagraphs' }>;
 
@@ -310,7 +336,7 @@ class SplitCutTracker implements SplitCutSource {
     if (
       this.checked > MAX_CHECKED_CHARACTERS ||
       !isParagraph(paragraph) ||
-      paragraphModelTextOf(paragraph) !== entry.text
+      textOf(paragraph) !== entry.text
     ) {
       entry.valid = false;
     }
@@ -364,7 +390,7 @@ const unknownEntry = (partName: string): Tracked => ({
 function start(partName: string, paragraph: OoxmlNode | null, id: string, budget: number): Tracked {
   const unknown = unknownEntry(partName);
   if (!isParagraph(paragraph)) return unknown;
-  const text = paragraphModelTextOf(paragraph);
+  const text = textOf(paragraph);
   if (text.length > MAX_TRACKED_LENGTH || text.length >= budget) return unknown;
   const units: (OldUnit | null)[] = new Array(text.length).fill(null);
   for (const segment of segmentsOf(paragraph)) {
@@ -418,7 +444,7 @@ function applyOp(
         return;
       }
       const paragraph = findNode(after, id);
-      const now = isParagraph(paragraph) ? paragraphModelTextOf(paragraph) : null;
+      const now = isParagraph(paragraph) ? textOf(paragraph) : null;
       const created = createdAfter(after, id, effect.created);
       if (now === null) {
         entry.valid = false;
@@ -457,7 +483,7 @@ function suggestedDelete(
   shown: OoxmlNode | null,
   owns: OwnInsertion
 ): void {
-  const text = isParagraph(shown) ? paragraphModelTextOf(shown) : null;
+  const text = isParagraph(shown) ? textOf(shown) : null;
   const units: (OldUnit | null)[] = entry.units.slice(0, op.start);
   let predicted = entry.text.slice(0, op.start);
   const removed: OldUnit[] = [];
@@ -497,7 +523,7 @@ function insertionAuthors(
 
 /** The length of a fragment paragraph's text, or null for another block. */
 function fragmentTextLength(block: OoxmlNode | undefined): number | null {
-  return block !== undefined && isParagraph(block) ? paragraphModelTextOf(block).length : null;
+  return block !== undefined && isParagraph(block) ? textOf(block).length : null;
 }
 
 /**
@@ -517,7 +543,7 @@ function fragmentSplit(
   const head = entry.text.slice(0, op.offset);
   const tail = entry.text.slice(op.offset);
   const last = created[created.length - 1]!;
-  const lastText = isParagraph(last) ? paragraphModelTextOf(last) : null;
+  const lastText = isParagraph(last) ? textOf(last) : null;
   const firstLength = fragmentTextLength(op.blocks[0]);
   // The first block joins the head when it is a paragraph; else the head stands alone.
   const joinsHead = firstLength !== null && now.length === head.length + firstLength;
