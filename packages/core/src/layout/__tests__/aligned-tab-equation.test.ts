@@ -124,4 +124,19 @@ describe('aligned tab stops with inline OMML equations', () => {
 
     expect(eq.box.x + eq.box.width / 2).toBeCloseTo(230, 5);
   });
+
+  test('a right-to-left numbered equation centers the equation on the center stop', () => {
+    // `w:bidi` (17.3.1.6): the stops count from the right margin, so a center stop in the
+    // middle of the line is still the middle.
+    const eqXml = equation(mathRun('a+b=c'));
+    const lines = layout(
+      tab + eqXml + tab + run('(1)'),
+      '<w:bidi/>' + stops(['center', 230], ['right', 460])
+    );
+    expect(lines).toHaveLength(1);
+    const eq = lines[0]!.spans.find((span) => span.equation)!;
+
+    expect(eq.box.width).toBeGreaterThan(20);
+    expect(eq.box.x + eq.box.width / 2).toBeCloseTo(230, 5);
+  });
 });
