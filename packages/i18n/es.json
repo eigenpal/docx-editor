@@ -91,7 +91,17 @@
     "linkedTextBoxPaste": "No se puede pegar texto en un cuadro de texto vinculado. Coloca el cursor en el texto para pegar.",
     "textBoxPicturePaste": "Un cuadro de texto solo admite texto. Pega sin formato para pegar solo el texto.",
     "shapePasteText": "Esta forma no tiene texto en el que pegar. Coloca el cursor en el texto para pegar.",
-    "textBoxPaste": "El texto de este cuadro de texto no se puede editar. Coloca el cursor en el texto para pegar."
+    "textBoxPaste": "El texto de este cuadro de texto no se puede editar. Coloca el cursor en el texto para pegar.",
+    "equationMatrix": "No puedes editar esta matriz en formato lineal, porque su alineación, espaciado o configuración de marcadores de posición no tienen forma lineal.",
+    "equationMatrixCell": "No puedes editar esta matriz en formato lineal, porque una celda contiene texto como & o @ o un paréntesis sin pareja.",
+    "equationMatrixDelimiter": "Solo puedes editar un delimitador en formato lineal como un par de signos de agrupación alrededor de una matriz, sin otra configuración de delimitador.",
+    "equationMatrixFence": "No puedes editar estos caracteres delimitadores en formato lineal. Alrededor de una matriz, usa (), [], || o ‖‖.",
+    "equationMatrixNotationText": "No puedes editar esta ecuación en formato lineal, porque su texto contiene ■( o \\matrix(, que inicia una matriz.",
+    "equationMatrixRagged": "Haz que todas las filas de la matriz tengan el mismo número de celdas.",
+    "equationTooLarge": "Esta ecuación es demasiado grande. Usa menos partes anidadas o repetidas.",
+    "equationTextTooLong": "Esta ecuación es demasiado larga. Usa 512 caracteres como máximo.",
+    "equationMatrixTooLarge": "Una matriz puede tener como máximo 64 filas y 64 columnas.",
+    "equationTooLargeToEdit": "Esta ecuación es demasiado grande para editarla en formato lineal."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
@@ -899,7 +909,7 @@
   "equationPopup": {
     "title": "Editar ecuación",
     "inputLabel": "Formato lineal",
-    "placeholder": "Escribe una ecuación",
+    "placeholder": "Escribe una ecuación, por ejemplo \\matrix(a&b@c&d)",
     "apply": "Aplicar",
     "delete": "Eliminar",
     "refused": "No se pudo aplicar la ecuación. Revisa la sintaxis e inténtalo de nuevo."

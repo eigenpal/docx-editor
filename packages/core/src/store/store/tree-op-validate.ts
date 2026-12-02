@@ -596,7 +596,7 @@ export function validateTreeOp(
     }
     const restriction = nodeTouchesContentRestriction(part, op.equationId);
     if (restriction) return restriction;
-    if (op.op === 'setMathEquation' && !parseLinearMath(op.linear).ok) {
+    if (op.op === 'setMathEquation' && !mathEquationInputIsValid(op)) {
       return 'invalid-property-value';
     }
     return null;
@@ -960,3 +960,15 @@ export {
 } from './tree-op-section-address.ts';
 
 export { contentControlAtCaret } from './tree-op-validate-controls.ts';
+
+/**
+ * Exactly one of `linear` and `expression` is set. Compact text is parsed here. An expression is
+ * checked and written once at apply, so its refusal can carry the specific
+ * `EquationExpressionRejection` as the result `detail`.
+ */
+function mathEquationInputIsValid(op: Extract<TreeDocOp, { op: 'setMathEquation' }>): boolean {
+  const hasLinear = op.linear !== undefined;
+  const hasExpression = op.expression !== undefined;
+  if (hasLinear === hasExpression) return false;
+  return hasExpression || (typeof op.linear === 'string' && parseLinearMath(op.linear).ok);
+}

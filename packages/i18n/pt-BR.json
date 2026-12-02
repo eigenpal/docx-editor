@@ -1111,13 +1111,23 @@
     "linkedTextBoxPaste": "Não é possível colar texto em uma caixa de texto vinculada. Coloque o cursor no texto para colar.",
     "textBoxPicturePaste": "Uma caixa de texto aceita apenas texto. Cole sem formatação para colar apenas o texto.",
     "shapePasteText": "Esta forma não tem texto para colar. Coloque o cursor no texto para colar.",
-    "textBoxPaste": "O texto desta caixa de texto não pode ser editado. Coloque o cursor no texto para colar."
+    "textBoxPaste": "O texto desta caixa de texto não pode ser editado. Coloque o cursor no texto para colar.",
+    "equationMatrix": "Não é possível editar esta matriz em matemática linear, porque as configurações de alinhamento, espaçamento ou espaço reservado não têm forma linear.",
+    "equationMatrixCell": "Não é possível editar esta matriz em matemática linear, porque uma célula contém texto como & ou @ ou um parêntese sem par.",
+    "equationMatrixDelimiter": "Só é possível editar um delimitador em matemática linear como um par de parênteses em volta de uma matriz, sem outras configurações de delimitador.",
+    "equationMatrixFence": "Não é possível editar estes caracteres delimitadores em matemática linear. Em volta de uma matriz, use (), [], || ou ‖‖.",
+    "equationMatrixNotationText": "Não é possível editar esta equação em matemática linear, porque o texto contém ■( ou \\matrix(, que inicia uma matriz.",
+    "equationMatrixRagged": "Dê a cada linha da matriz o mesmo número de células.",
+    "equationTooLarge": "Esta equação é grande demais. Use menos partes aninhadas ou repetidas.",
+    "equationTextTooLong": "Esta equação é longa demais. Use no máximo 512 caracteres.",
+    "equationMatrixTooLarge": "Uma matriz pode ter no máximo 64 linhas e 64 colunas.",
+    "equationTooLargeToEdit": "Esta equação é grande demais para ser editada em matemática linear."
   },
   "equationPopup": {
     "apply": "Aplicar",
     "delete": "Excluir",
     "inputLabel": "Matemática linear",
-    "placeholder": "Insira uma equação",
+    "placeholder": "Insira uma equação, por exemplo \\matrix(a&b@c&d)",
     "refused": "Não foi possível aplicar essa equação. Verifique a sintaxe e tente novamente.",
     "title": "Editar equação"
   },

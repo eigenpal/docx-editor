@@ -119,7 +119,12 @@ async function openPair(name: string, source: string) {
     });
     return equations.map((node) => {
       if (node.kind === 'textValue') throw new Error('Expected equation element');
-      return serializeOoxmlPart({ ...part, root: node });
+      // The paragraph declares the math prefix; an edited equation does not declare it again.
+      const declared = node.namespaceBindings.some((binding) => binding.prefix === 'm');
+      const namespaceBindings = declared
+        ? node.namespaceBindings
+        : [{ prefix: 'm', namespaceUri: M }, ...node.namespaceBindings];
+      return serializeOoxmlPart({ ...part, root: { ...node, namespaceBindings } });
     });
   };
   const select = (editor: typeof left, offset: number) => {

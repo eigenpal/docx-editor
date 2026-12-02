@@ -120,6 +120,121 @@ describe('atomic equation editing', () => {
     expect(editor.surface!.equations.equationById(equation.id)?.linear).toBe('x');
   });
 
+  test('says why typed compact text is refused, before and after the apply', () => {
+    const { editor } = mounted();
+    const surface = editor.surface!;
+    const equations = surface.equations;
+    const equation = equations.equationAtCaret()!;
+    const revision = surface.session.packageRevision();
+    const syntax = {
+      ok: false,
+      code: 'invalid',
+      reason: 'the linear text is not a valid equation',
+    };
+    const ragged = {
+      ok: false,
+      code: 'invalid',
+      reason: 'every row of a matrix needs the same number of cells',
+      rejection: 'ragged-matrix',
+    };
+    expect(equations.can(equation.id, 'replace', 'x^')).toEqual(syntax);
+    expect(equations.can(equation.id, 'replace', '■(')).toEqual(syntax);
+    expect(equations.can(equation.id, 'replace', '■(a&b@c)')).toEqual(ragged);
+    // The projection draws at most 64 rows and 64 columns, so a larger typed matrix is refused
+    // before it is written as text that only shows its fallback.
+    const matrixSize = {
+      ok: false,
+      code: 'invalid',
+      reason: 'a matrix can have at most 64 rows and 64 columns',
+      rejection: 'matrix-size',
+    };
+    const wide = `■(${Array.from({ length: 65 }, () => 'a').join('&')})`;
+    const tall = `■(${Array.from({ length: 65 }, () => 'a').join('@')})`;
+    expect(equations.can(equation.id, 'replace', wide)).toEqual(matrixSize);
+    expect(equations.can(equation.id, 'replace', tall)).toEqual(matrixSize);
+    const widest = `■(${Array.from({ length: 64 }, () => 'a').join('&')})`;
+    expect(equations.can(equation.id, 'replace', widest)).toEqual({ ok: true });
+    expect(equations.can(equation.id, 'replace', 'a'.repeat(513))).toEqual({
+      ok: false,
+      code: 'invalid',
+      reason: 'the linear text is longer than 512 characters',
+      rejection: 'text-limit',
+    });
+    expect(equations.can(equation.id, 'replace', `${'{'.repeat(30)}a${'}'.repeat(30)}`)).toEqual({
+      ok: false,
+      code: 'invalid',
+      reason: 'the linear text is too large for one equation',
+      rejection: 'depth-limit',
+    });
+    expect(equations.can(equation.id, 'replace', '\\matrix(a&b@c&d)')).toEqual({ ok: true });
+    expect(equations.can(equation.id, 'replace', 'x')).toEqual({ ok: true });
+    // The apply refuses with the same reason, and writes nothing.
+    expect(equations.applyEquation(equation.id, 'x^')).toBe(false);
+    expect(surface.state().lastRejection).toBe(syntax.reason);
+    expect(equations.applyEquation(equation.id, '■(a&b@c)')).toBe(false);
+    expect(surface.state().lastRejection).toBe(ragged.reason);
+    expect(equations.applyEquation(equation.id, wide)).toBe(false);
+    expect(surface.state().lastRejection).toBe(matrixSize.reason);
+    expect(surface.session.packageRevision()).toBe(revision);
+  });
+
+  test('refuses compact text whose formatted OMML passes the node limit', () => {
+    // Each written run carries the default `w:rPr` of the replaced equation, so 240 short
+    // cells write more than the 2,048 OMML nodes that the projection reads.
+    const run =
+      '<m:r><w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/><w:i/>' +
+      '<w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><m:t>x</m:t></m:r>';
+    const { editor, container } = mounted(undefined, run);
+    const surface = editor.surface!;
+    const equations = surface.equations;
+    const equation = equations.equationAtCaret()!;
+    expect(equation.linear).toBe('x');
+    const revision = surface.session.packageRevision();
+    const rows = (count: number) =>
+      `■(${Array.from({ length: count }, () => Array(40).fill('a').join('&')).join('@')})`;
+    expect(rows(6).length).toBeLessThan(512);
+    expect(equations.can(equation.id, 'replace', rows(6))).toEqual({
+      ok: false,
+      code: 'invalid',
+      reason: 'the linear text is too large for one equation',
+      rejection: 'node-limit',
+    });
+    expect(equations.applyEquation(equation.id, rows(6))).toBe(false);
+    expect(surface.session.packageRevision()).toBe(revision);
+    // A smaller matrix fits, and draws as a matrix.
+    expect(equations.applyEquation(equation.id, rows(2))).toBe(true);
+    expect(equations.equationById(equation.id)?.expression.kind).toBe('matrix');
+    editor.destroy();
+    container.remove();
+  });
+
+  test('names the size limit when a drawn matrix is too large for compact text', () => {
+    // A 16 by 16 matrix in parentheses draws, but its compact form needs 514 characters.
+    const matrixOf = (size: number) => {
+      const cell = '<m:e><m:r><m:t>a</m:t></m:r></m:e>';
+      const row = `<m:mr>${cell.repeat(size)}</m:mr>`;
+      return `<m:d><m:e><m:m>${row.repeat(size)}</m:m></m:e></m:d>`;
+    };
+    const large = mounted(undefined, matrixOf(16));
+    const equation = large.editor.surface!.equations.equationAtCaret()!;
+    expect(equation.expression.kind).toBe('delimiter');
+    expect(equation.linear).toBe('');
+    expect(large.editor.surface!.equations.can(equation.id, 'replace')).toEqual({
+      ok: false,
+      code: 'unsupported',
+      reason: 'this equation is too large to edit as compact linear text',
+    });
+    large.editor.destroy();
+    large.container.remove();
+    // A smaller matrix keeps its compact form.
+    const small = mounted(undefined, matrixOf(12));
+    const smaller = small.editor.surface!.equations.equationAtCaret()!;
+    expect(smaller.linear.startsWith('(■(')).toBe(true);
+    expect(small.editor.surface!.equations.can(smaller.id, 'replace')).toEqual({ ok: true });
+    small.editor.destroy();
+    small.container.remove();
+  });
+
   test('while suggesting, refuses replace and proposes remove as a tracked deletion', async () => {
     const { editor } = mounted('Revision Author');
     const surface = editor.surface!;

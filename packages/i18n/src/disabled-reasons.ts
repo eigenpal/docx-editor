@@ -95,6 +95,23 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.equationSourceFormatting',
   // Keyed on `NO_LINEAR_FORM_EQUATION_REFUSAL` in the engine's equation lane.
   'compact linear text cannot spell this equation': 'disabledReason.equationNoLinearForm',
+  // Keyed on the matrix refusals in `surface-equation-compact-reasons.ts`.
+  'compact linear text cannot spell the properties of this matrix': 'disabledReason.equationMatrix',
+  'compact linear text spells a delimiter only as one fence pair around a matrix':
+    'disabledReason.equationMatrixDelimiter',
+  'compact linear text spells only (), [], ||, and ‖‖ around a matrix':
+    'disabledReason.equationMatrixFence',
+  'compact linear text cannot spell the text of a matrix cell': 'disabledReason.equationMatrixCell',
+  'compact linear text cannot spell text that starts a matrix':
+    'disabledReason.equationMatrixNotationText',
+  'every row of a matrix needs the same number of cells': 'disabledReason.equationMatrixRagged',
+  // Keyed on `COMPACT_SYNTAX_REFUSAL`: the popover's own text already says to check the syntax.
+  'the linear text is not a valid equation': 'equationPopup.refused',
+  'the linear text is too large for one equation': 'disabledReason.equationTooLarge',
+  'the linear text is longer than 512 characters': 'disabledReason.equationTextTooLong',
+  'a matrix can have at most 64 rows and 64 columns': 'disabledReason.equationMatrixTooLarge',
+  'this equation is too large to edit as compact linear text':
+    'disabledReason.equationTooLargeToEdit',
   'equation replacement is not supported in suggesting mode': 'disabledReason.equationSuggesting',
   'in suggesting mode, remove the whole equation block rather than one equation':
     'disabledReason.equationSuggestingDisplay',

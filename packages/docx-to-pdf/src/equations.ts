@@ -119,6 +119,9 @@ export function paintEquation(
         for (const fence of g.fences) node(fence, x, y);
         for (const item of g.items) node(item, x, y);
         return;
+      case 'matrix':
+        for (const row of g.rows) for (const cell of row) node(cell, x, y);
+        return;
       case 'borderBox': {
         for (const stroke of g.rules) bar(stroke, x, y, g.ruleColor);
         const height = pageHeight(page);

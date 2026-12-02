@@ -1,0 +1,102 @@
+---
+title: 'Equations'
+description: 'Edit OMML equations and matrices in the equation popover or through the expression API, and know how concurrent equation edits merge.'
+category: 'Guides'
+---
+
+The editor draws OMML equations (`m:oMath`) inline and as display equations. You can change an equation in two ways: type compact linear text in the equation popover, or write a changed expression tree from code. Each change is one undo step. For the structures that the editor draws, see [DOCX fidelity](/docs/2.x/docx-fidelity#equations).
+
+## Type a matrix in the popover
+
+Click an equation to open the popover. Type a matrix as `■(a&b@c&d)`, or as `\matrix(a&b@c&d)` in ASCII:
+
+- `&` separates the cells of a row.
+- `@` separates the rows.
+- Every row needs the same number of cells.
+- In a cell, parentheses must balance.
+- As a superscript or subscript, put the matrix in braces: `x^{■(a&b)}`.
+
+To put the matrix in a delimiter, type the fence pair right around it: `(■(…))`, `[■(…)]`, `|■(…)|`, or `‖■(…)‖`. Braces keep their grouping meaning, so a matrix in brace delimiters is read-only in the popover. Other fence characters stay text.
+
+An edit keeps the source markup of default values, such as a centered column group (`m:mcs`) or explicit parentheses (`m:begChr`, `m:endChr`). When the popover refuses the text, it says why, for example when the rows of a matrix hold different numbers of cells. A matrix can have at most 64 rows and 64 columns, and an equation at most 512 characters of text.
+
+An equation whose own text contains `■(` or `\matrix(` is read-only in the popover, because that text would start a matrix.
+
+The popover is read-only for an equation that compact text cannot spell, and it shows the reason. This applies, for example, to a matrix with its own alignment or spacing. Change such an equation through the expression API.
+
+## Change an equation through the expression API
+
+`surface.equations` reads each equation as an `EquationExpression` tree of plain data. A matrix often sits inside a row and a delimiter, as in `A=(■(a&b@c&d))`. To change one cell, copy the tree with the changed matrix, and write the copy back to the same equation.
+
+The example uses the editor from `useDocxEditor()`, or the result of `createDocxEditor`. `equationAtCaret()` returns `null` when the caret is not at an equation. To address an equation that you found before, call `equationById(id)`. `equationsInCaretParagraph()` lists the equations of the caret paragraph.
+
+```ts
+import type { EquationExpression } from '@docx-editor.dev/core';
+
+type Matrix = Extract<EquationExpression, { kind: 'matrix' }>;
+
+/** A copy of `tree` in which `change` replaces the first matrix, at any depth. */
+function withFirstMatrix(tree: EquationExpression, change: (matrix: Matrix) => Matrix) {
+  let found = false;
+  const visit = (value: unknown): unknown => {
+    if (found || value === null || typeof value !== 'object') return value;
+    if (Array.isArray(value)) return value.map(visit);
+    if ((value as { kind?: unknown }).kind === 'matrix') {
+      found = true;
+      return change(value as Matrix);
+    }
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, visit(entry)]));
+  };
+  const copy = visit(tree) as EquationExpression;
+  return found ? copy : null;
+}
+
+const equations = editor.surface!.equations;
+const equation = equations.equationAtCaret();
+const changed =
+  equation &&
+  withFirstMatrix(equation.expression, (matrix) => ({
+    ...matrix,
+    rows: matrix.rows.map((row, index) =>
+      index === 0
+        ? row.map((cell, column) => (column === 1 ? { kind: 'text', value: 'x' } : cell))
+        : row
+    ),
+  }));
+if (equation && changed) {
+  const check = equations.can(equation.id, 'replaceExpression', changed);
+  if (check.ok) equations.applyEquation(equation.id, changed);
+  else console.warn(check.reason, check.rejection);
+}
+```
+
+Write an expression back to the equation that you read it from. Text sizes depend on the default formatting of that equation, so another equation can refuse the same expression as `unwritable`.
+
+An unchanged expression writes nothing. Unchanged content keeps its identity, so a one-cell edit replaces only the changed text. These constructs write back:
+
+- Matrices with all of their `m:mPr` properties, delimiters, bars, and border boxes.
+- Fractions, radicals, scripts, and n-ary operators with `undOvr` or `subSup` limit locations, without `m:grow` or hidden limits.
+- Text runs with the equation's one shared default formatting, or with a `format` that another run of the same equation already has. To add text in an equation whose runs have formats, copy the `format` of a neighboring text node.
+
+A text with a `format` takes a copy of the properties of a run with that format. A copy never moves markup that the format does not hold, such as the language (`w:lang`) or a theme color name. When the formatted runs of an equation differ in such markup, or no run has the `format`, a write with formatted text is refused as `run-format`.
+
+A format change can leave every run of the equation with the shared default formatting. The text then reads back without a `format`, so write it without one.
+
+A write replaces the whole equation with the expression. Content that the expression does not hold, such as a tracked insertion inside the equation, is not kept. In suggesting mode, a replacement is refused.
+
+`can(id, 'replaceExpression', expression)` names other content as an `EquationExpressionRejection`, such as `ragged-matrix`, `run-format`, or `unwritable`. Without an expression, `can(id, 'replaceExpression')` checks whether the current expression of the equation writes back unchanged. For compact text, `can(id, 'replace', text)` gives the reason that `applyEquation` refuses the text.
+
+## Concurrent equation edits
+
+In collaboration, edits to different cells merge. This also applies when one participant inserts or deletes a row, or changes several neighbor rows in one write. Rows that keep their order keep a concurrent edit when other rows move.
+
+These limits apply to concurrent equation edits:
+
+- Two replacements of the same cell keep both new values in that cell.
+- When both participants change the structure at the same place, both changes stay.
+- A row that one participant moves loses a concurrent edit inside it.
+- A write that moves rows and also changes them, or that changes every cell of a row, loses a concurrent edit inside those rows.
+- A write carries no move information, so a concurrent edit can follow the place of its cell instead of its content. This happens in a matrix with one column, in rows that hold an identical cell at the same index, such as repeated zeros, and in columns that a write moves and changes.
+- A write that puts the matrix inside another structure, such as a fraction, loses a concurrent cell edit.
+- A column insert against a concurrent row insert leaves rows of unequal length, which show the text fallback.
+- When rows or cells are identical, a delete can remove a different one of them, with any concurrent edit inside it.

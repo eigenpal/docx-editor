@@ -64,6 +64,7 @@
                   <CustomNodeContextMenu :on-edit-node="editCitation" />
                 </DocxEditorContextMenu>
                 <DocxEditorHyperLink />
+                <DocxEditorEquation />
                 <DocxEditorReview :card="{ className: 'demo-review-card' }" />
               </DocxEditorViewport>
               <DocxEditorPageNumber />
@@ -117,6 +118,7 @@ import {
   DocxEditorNotesChrome,
   DocxEditorContextMenu,
   DocxEditorHyperLink,
+  DocxEditorEquation,
   DocxEditorPageNumber,
   DocxEditorLoading,
   LocaleProvider,

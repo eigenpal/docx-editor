@@ -9,6 +9,7 @@
 import { escapeXml, escapeXmlAttribute } from '../store/package/sinks.ts';
 import {
   OFFICE_MATH_NAMESPACE_URI,
+  equationMatrixColumnJustification,
   projectOmmlEquation,
   type EquationExpression,
 } from '../store/package/omml-equation.ts';
@@ -183,6 +184,26 @@ function mathml(expression: EquationExpression, depth: number): string {
         expression.items.map(row).join(separator) +
         `${fence(expression.closing)}</mrow>`
       );
+    }
+    case 'matrix': {
+      // The first or last row sits on the baseline for `top` and `bottom`; MathML centers a
+      // table on the math axis by default, as a centered matrix does.
+      const align =
+        expression.baseJustification === 'top'
+          ? ' align="baseline 1"'
+          : expression.baseJustification === 'bottom'
+            ? ' align="baseline -1"'
+            : '';
+      const columns = expression.rows[0]!.map((_, index) =>
+        equationMatrixColumnJustification(expression.columns, index)
+      );
+      const rows = expression.rows
+        .map((cells) => `<mtr>${cells.map((cell) => `<mtd>${row(cell)}</mtd>`).join('')}</mtr>`)
+        .join('');
+      const columnAlign = columns.every((column) => column === 'center')
+        ? ''
+        : ` columnalign="${columns.join(' ')}"`;
+      return `<mtable${align}${columnAlign}>${rows}</mtable>`;
     }
     case 'fraction':
       return `<mfrac>${row(expression.numerator)}${row(expression.denominator)}</mfrac>`;

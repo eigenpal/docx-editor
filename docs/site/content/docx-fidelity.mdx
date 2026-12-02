@@ -221,6 +221,10 @@ The editor calculates layout from document fonts, themes, section geometry, and 
 | Display equations | `m:oMathPara`, or an `m:oMath` alone in its paragraph. No display style: they use inline fraction rules and part sizes. |
 | N-ary operators | Inline limits sit to the right, and display limits follow `m:limLoc` around an enlarged operator. A hidden empty limit takes no space, and hidden content moves to the next shown limit or the body. With `m:grow`, sums, products, unions, and integrals grow to their operand height. |
 | Delimiters | `m:d` brackets, braces, and bars grow to the ink of their contents, evenly about the math axis or matched with `m:shp`. Other characters keep their size. A grown glyph stretches vertically, so it is narrower than a large glyph variant. |
+| Matrices | `m:m` cells align in columns by `m:mcJc`. `m:baseJc` sets the alignment with the text around the matrix. Rows of unequal length show a text fallback. |
+| Matrix spacing | `m:cSp`, `m:cGpRule`, and `m:cGp` set column widths and gaps. `m:rSpRule` and `m:rSp` set the least baseline distance between rows. Rule 3 counts twentieths of a point, and rule 4 counts half ems or half lines. |
+| Empty matrix cells | Empty cells keep the room of a placeholder. The editor draws no placeholder, even when `m:plcHide` is off. |
+| Equation size | An equation with more than 2,048 OMML nodes or 512 characters of text shows a text fallback. Run and control properties count as nodes, so formatted matrices reach the limit sooner. |
 | Operators | Take math spacing by class. A hyphen-minus draws as a minus sign. |
 | Line height | Later runs add only their glyph height and math leading. Multiple and exact line spacing apply as for text. |
 | Math settings | Document-wide limit defaults in `m:mathPr` are not read. |
@@ -231,7 +235,11 @@ Compact equation replacement is disabled when it cannot keep the source. The equ
 - Integrals, because replacement writes only sums.
 - Limit location `subSup`, hidden limits, and `m:grow`.
 - Mixed source sizes.
-- Run formatting, bars, delimiters, or control properties (`m:ctrlPr`) other than one shared default: Cambria Math, italic, one size, and a language.
+- Run formatting, bars, or control properties (`m:ctrlPr`) other than one shared default: Cambria Math, italic, one size, and a language.
+- Delimiters, except one fence pair of `()`, `[]`, `||`, or `‖‖` around a matrix.
+- Matrices with a base justification, spacing, column width, hidden placeholders, or a column justification other than center.
+
+To type matrices in the popover, change equations from code, and learn how concurrent equation edits merge, see [Equations](/docs/2.x/guides/equations).
 
 ### Text frames
 

@@ -17,6 +17,7 @@ import {
   type EquationDelimiterGeometry,
   type EquationStretch,
 } from './equation-delimiter.ts';
+import { layoutMatrix, type EquationMatrixGeometry } from './equation-matrix.ts';
 import {
   equationAtomSpaces,
   equationTextAtoms,
@@ -64,7 +65,8 @@ export function equationRunStyle(style: ResolvedRunStyle): ResolvedRunStyle {
   return derived;
 }
 
-interface EquationGeometryBase {
+/** The box and baseline that every equation geometry node has. @internal */
+export interface EquationGeometryBase {
   readonly box: LayoutBox;
   /** Baseline measured from this node's top edge. */
   readonly baseline: number;
@@ -160,6 +162,7 @@ export type EquationGeometry =
   | EquationBarGeometry
   | EquationBorderBoxGeometry
   | EquationDelimiterGeometry
+  | EquationMatrixGeometry
   | EquationScriptGeometry
   | EquationNaryGeometry;
 
@@ -703,6 +706,19 @@ function layoutExpression(
         (character) =>
           textGeometry('text', character, measurer, control.style, scale, control.cache),
         MATH_AXIS_HEIGHT * structureSizePt(expression, scale, cache),
+        measurer
+      );
+    }
+    case 'matrix': {
+      // Cells stack by the typographic extents of their text, as fraction parts do.
+      const em = structureSizePt(expression, scale, cache);
+      return layoutMatrix(
+        expression,
+        expression.rows.map((cells) =>
+          cells.map((cell) => stackPart(layoutExpression(cell, measurer, style, scale, cache)))
+        ),
+        em,
+        MATH_AXIS_HEIGHT * em,
         measurer
       );
     }

@@ -35,6 +35,7 @@ import type {
 } from './tree-op-content-controls.ts';
 import type { TableBorderStyle } from '../table-border-style.ts';
 import type { TreeOpRejection } from './tree-op-rejection.ts';
+import type { SetMathEquationOp } from './tree-op-math-equation.ts';
 import type { SetParagraphBordersOp } from './tree-op-paragraph-borders.ts';
 export type {
   ParagraphBorderEdgeName,
@@ -579,17 +580,7 @@ export type TreeDocOp =
        */
       readonly clearStyleIds?: readonly string[];
     }
-  | {
-      /**
-       * Replace one preserved `m:oMath` atom from bounded linear-math input.
-       *
-       * The complete equation changes as one unit. Internal OMML text never enters the
-       * paragraph offset space, so callers cannot leave a partially edited math tree.
-       */
-      readonly op: 'setMathEquation';
-      readonly equationId: string;
-      readonly linear: string;
-    }
+  | SetMathEquationOp
   | {
       /** Remove one complete `m:oMath` atom. */
       readonly op: 'removeMathEquation';

@@ -1111,13 +1111,23 @@
     "linkedTextBoxPaste": "Bağlantılı bir metin kutusuna metin yapıştırılamaz. Yapıştırmak için imleci metne yerleştirin.",
     "textBoxPicturePaste": "Metin kutusu yalnızca metin alır. Yalnızca metni yapıştırmak için biçimlendirmeden yapıştırın.",
     "shapePasteText": "Bu şeklin yapıştırılacak metni yok. Yapıştırmak için imleci metne yerleştirin.",
-    "textBoxPaste": "Bu metin kutusundaki metin düzenlenemez. Yapıştırmak için imleci metne yerleştirin."
+    "textBoxPaste": "Bu metin kutusundaki metin düzenlenemez. Yapıştırmak için imleci metne yerleştirin.",
+    "equationMatrix": "Bu matrisi doğrusal matematikte düzenleyemezsiniz, çünkü hizalama, aralık veya yer tutucu ayarlarının doğrusal biçimi yok.",
+    "equationMatrixCell": "Bu matrisi doğrusal matematikte düzenleyemezsiniz, çünkü bir hücrede & veya @ gibi bir metin ya da eşleşmeyen bir parantez var.",
+    "equationMatrixDelimiter": "Bir sınırlayıcıyı doğrusal matematikte yalnızca bir matrisin çevresindeki tek bir parantez çifti olarak, başka sınırlayıcı ayarı olmadan düzenleyebilirsiniz.",
+    "equationMatrixFence": "Bu sınırlayıcı karakterleri doğrusal matematikte düzenleyemezsiniz. Bir matrisin çevresinde (), [], || veya ‖‖ kullanın.",
+    "equationMatrixNotationText": "Bu denklemi doğrusal matematikte düzenleyemezsiniz, çünkü metni bir matris başlatan ■( veya \\matrix( içeriyor.",
+    "equationMatrixRagged": "Matrisin her satırına aynı sayıda hücre verin.",
+    "equationTooLarge": "Bu denklem çok büyük. Daha az iç içe veya yinelenen bölüm kullanın.",
+    "equationTextTooLong": "Bu denklem çok uzun. En fazla 512 karakter kullanın.",
+    "equationMatrixTooLarge": "Bir matris en fazla 64 satır ve 64 sütun içerebilir.",
+    "equationTooLargeToEdit": "Bu denklem doğrusal matematikte düzenlemek için çok büyük."
   },
   "equationPopup": {
     "apply": "Uygula",
     "delete": "Sil",
     "inputLabel": "Doğrusal matematik",
-    "placeholder": "Bir denklem girin",
+    "placeholder": "Bir denklem girin, örneğin \\matrix(a&b@c&d)",
     "refused": "Bu denklem uygulanamadı. Söz dizimini kontrol edip yeniden deneyin.",
     "title": "Denklemi düzenle"
   },

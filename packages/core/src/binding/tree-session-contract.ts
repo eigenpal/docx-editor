@@ -53,6 +53,11 @@ export interface TreeApplyResult {
   readonly opCount: number;
   /** Present when the edit was refused, so a host can report WHY rather than a silent no-op. */
   readonly reason?: TreeBindingRejection | StoryTargetRejection | string;
+  /**
+   * A finer reason that some refusals carry beside `reason`, such as the
+   * `EquationExpressionRejection` of a `setMathEquation` expression.
+   */
+  readonly detail?: string;
 }
 
 /** Optional collaboration attribution and history grouping for a direct tree-op transaction. */

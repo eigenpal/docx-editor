@@ -5614,6 +5614,11 @@ a.docx-hyperlink:focus-visible {
   font: inherit;
 }
 
+/* The linear math value is left-to-right; the localized placeholder keeps the UI direction. */
+.docx-equation-popup__input:placeholder-shown {
+  direction: inherit;
+}
+
 .docx-equation-popup__input:focus-visible {
   outline: 2px solid var(--doc-focus-ring);
   outline-offset: -1px;

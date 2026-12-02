@@ -178,15 +178,23 @@ export {
 export {
   DEFAULT_OMML_LIMITS,
   OFFICE_MATH_NAMESPACE_URI,
+  equationExpressionReplacementOmml,
   equationExpressionToLinearMath,
+  equationMatrixColumnJustification,
+  linearMathReplacementOmml,
   linearMathToOmml,
   parseLinearMath,
   projectOmmlEquation,
+  sameEquationExpression,
   type EquationBoxEdges,
   type EquationBoxStrikes,
   type EquationControlSource,
   type EquationExpression,
+  type EquationExpressionOmmlResult,
+  type EquationExpressionRejection,
   type EquationRunShading,
+  type EquationMatrixColumnGroup,
+  type EquationMatrixSpacing,
   type LinearMathOmmlResult,
   type LinearMathParseResult,
   type LinearMathRejection,
@@ -681,3 +689,4 @@ export { isElement } from './drawing-projection-walk.ts';
 export { lowerDrawingTextBody } from './drawingml-text-lowering.ts';
 export { schemaAttributeValue } from './ooxml-drawing-rules.ts';
 export { shapeThemeCacheToken } from './theme-color-resolution.ts';
+export { equationLinearMathLimit } from './omml-linear-limit.ts';

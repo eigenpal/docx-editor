@@ -1111,13 +1111,23 @@
     "linkedTextBoxPaste": "Teks tidak dapat ditempelkan ke kotak teks yang ditautkan. Letakkan kursor di teks untuk menempel.",
     "textBoxPicturePaste": "Kotak teks hanya menerima teks. Tempel tanpa format untuk menempelkan teksnya saja.",
     "shapePasteText": "Bentuk ini tidak memiliki teks untuk ditempeli. Letakkan kursor di teks untuk menempel.",
-    "textBoxPaste": "Teks di kotak teks ini tidak dapat diedit. Letakkan kursor di teks untuk menempel."
+    "textBoxPaste": "Teks di kotak teks ini tidak dapat diedit. Letakkan kursor di teks untuk menempel.",
+    "equationMatrix": "Anda tidak dapat mengedit matriks ini dalam matematika linear, karena pengaturan perataan, spasi, atau placeholder-nya tidak memiliki bentuk linear.",
+    "equationMatrixCell": "Anda tidak dapat mengedit matriks ini dalam matematika linear, karena sebuah sel berisi teks seperti & atau @ atau tanda kurung tanpa pasangan.",
+    "equationMatrixDelimiter": "Anda hanya dapat mengedit pembatas dalam matematika linear sebagai satu pasang tanda kurung di sekitar matriks, tanpa pengaturan pembatas lain.",
+    "equationMatrixFence": "Anda tidak dapat mengedit karakter pembatas ini dalam matematika linear. Di sekitar matriks, gunakan (), [], ||, atau ‖‖.",
+    "equationMatrixNotationText": "Anda tidak dapat mengedit persamaan ini dalam matematika linear, karena teksnya berisi ■( atau \\matrix(, yang memulai matriks.",
+    "equationMatrixRagged": "Buat setiap baris matriks memiliki jumlah sel yang sama.",
+    "equationTooLarge": "Persamaan ini terlalu besar. Gunakan lebih sedikit bagian bersarang atau berulang.",
+    "equationTextTooLong": "Persamaan ini terlalu panjang. Gunakan paling banyak 512 karakter.",
+    "equationMatrixTooLarge": "Matriks dapat memiliki paling banyak 64 baris dan 64 kolom.",
+    "equationTooLargeToEdit": "Persamaan ini terlalu besar untuk diedit dalam matematika linear."
   },
   "equationPopup": {
     "apply": "Terapkan",
     "delete": "Hapus",
     "inputLabel": "Matematika linear",
-    "placeholder": "Masukkan persamaan",
+    "placeholder": "Masukkan persamaan, misalnya \\matrix(a&b@c&d)",
     "refused": "Persamaan tersebut tidak dapat diterapkan. Periksa sintaks dan coba lagi.",
     "title": "Edit persamaan"
   },

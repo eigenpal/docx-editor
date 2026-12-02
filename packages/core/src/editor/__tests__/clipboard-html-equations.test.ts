@@ -292,6 +292,61 @@ describe('MathML clipboard equations', () => {
     expect(xml).toContain('<w:color w:val="FF0000"/>');
   });
 
+  test('a table keeps its column alignment and baseline row, and fills short rows', () => {
+    const { equations, xml } = math(
+      '<mtable align="baseline -1" columnalign="left right">' +
+        '<mtr><mtd><mn>1</mn></mtd><mtd><mn>22</mn></mtd><mtd><mn>3</mn></mtd></mtr>' +
+        '<mtr></mtr><mtr><mtd><mn>4</mn></mtd></mtr></mtable>'
+    );
+    expect(xml).toContain(
+      '<m:m><m:mPr><m:baseJc m:val="bottom"/><m:mcs>' +
+        '<m:mc><m:mcPr><m:count m:val="1"/><m:mcJc m:val="left"/></m:mcPr></m:mc>' +
+        '<m:mc><m:mcPr><m:count m:val="2"/><m:mcJc m:val="right"/></m:mcPr></m:mc>' +
+        '</m:mcs></m:mPr>'
+    );
+    // The empty row is left out, and the short row ends with empty cells.
+    expect(xml.match(/<m:mr>/g)).toHaveLength(2);
+    expect(xml).toContain('<m:e><m:r>');
+    expect(xml).toContain('<m:e/><m:e/></m:mr></m:m>');
+    expect(equations).toHaveLength(1);
+    // A negative row number counts from the last row.
+    expect(
+      math(
+        '<mtable align="baseline -2"><mtr><mtd><mn>1</mn></mtd></mtr><mtr><mtd><mn>2</mn></mtd></mtr></mtable>'
+      ).xml
+    ).toContain('<m:m><m:mPr><m:baseJc m:val="top"/></m:mPr>');
+  });
+
+  test('a table larger than a drawn matrix is not padded', () => {
+    const wide = `<mtr>${'<mtd><mn>1</mn></mtd>'.repeat(65)}</mtr>`;
+    const short = '<mtr><mtd><mn>2</mn></mtd></mtr>'.repeat(3);
+    const { xml } = math(`<mtable>${wide}${short}</mtable>`);
+    expect(xml.match(/<m:e>/g)).toHaveLength(68);
+    expect(xml).not.toContain('<m:e/>');
+  });
+
+  test('a copied matrix pastes back as the same matrix', () => {
+    const cell = (text: string) => `<m:e><m:r><m:t>${text}</m:t></m:r></m:e>`;
+    const source = mount(
+      `<w:p xmlns:m="${OFFICE_MATH_NAMESPACE_URI}"><m:oMath><m:m><m:mPr><m:baseJc m:val="top"/><m:mcs>` +
+        '<m:mc><m:mcPr><m:count m:val="1"/><m:mcJc m:val="left"/></m:mcPr></m:mc></m:mcs></m:mPr>' +
+        `<m:mr>${cell('a')}${cell('b')}</m:mr><m:mr>${cell('c')}${cell('d')}</m:mr></m:m>` +
+        '</m:oMath></w:p>'
+    );
+    putCaret(source.surface, 0);
+    source.surface.selectAll();
+    const html = source.surface.copyFlavours().html;
+    source.container.remove();
+    const mathml = /<math[\s\S]*<\/math>/.exec(html)![0];
+    const { xml } = project(`<p>${mathml}</p>`);
+    expect(xml).toContain(
+      '<m:m><m:mPr><m:baseJc m:val="top"/><m:mcs>' +
+        '<m:mc><m:mcPr><m:count m:val="1"/><m:mcJc m:val="left"/></m:mcPr></m:mc>' +
+        '<m:mc><m:mcPr><m:count m:val="1"/><m:mcJc m:val="center"/></m:mcPr></m:mc>' +
+        '</m:mcs></m:mPr><m:mr><m:e><m:r>'
+    );
+  });
+
   test('a block MathML equation pastes as a display equation', () => {
     const { xml } = project('<math display="block"><mi>x</mi></math>');
     expect(xml).toContain('<m:oMathPara><m:oMath>');
@@ -412,6 +467,27 @@ describe('copying equations to other applications', () => {
     const fixed = copy('<m:dPr><m:grow m:val="0"/></m:dPr>');
     expect(fixed.text).toBe('(a|b)');
     expect(fixed.html).toContain('<mo fence="true" stretchy="false">(</mo>');
+  });
+
+  test('a matrix copies as a MathML table with its column alignment and baseline row', () => {
+    const cell = (text: string) => `<m:e><m:r><m:t>${text}</m:t></m:r></m:e>`;
+    const source = mount(
+      `<w:p xmlns:m="${M}"><m:oMath><m:m><m:mPr><m:baseJc m:val="top"/><m:mcs>` +
+        '<m:mc><m:mcPr><m:count m:val="1"/><m:mcJc m:val="left"/></m:mcPr></m:mc></m:mcs></m:mPr>' +
+        `<m:mr>${cell('a')}${cell('b')}</m:mr><m:mr>${cell('c')}${cell('d')}</m:mr></m:m>` +
+        '</m:oMath></w:p>'
+    );
+    putCaret(source.surface, 0);
+    source.surface.selectAll();
+    const flavours = source.surface.copyFlavours();
+    source.container.remove();
+    expect(flavours.html).toContain(
+      '<mtable align="baseline 1" columnalign="left center">' +
+        '<mtr><mtd><mrow><mi>a</mi></mrow></mtd><mtd><mrow><mi>b</mi></mrow></mtd></mtr>' +
+        '<mtr><mtd><mrow><mi>c</mi></mrow></mtd><mtd><mrow><mi>d</mi></mrow></mtd></mtr></mtable>'
+    );
+    // The OMML half keeps the source matrix.
+    expect(flavours.html).toContain('<m:baseJc m:val="top"');
   });
 
   test('the HTML alone pastes back as the same equations without duplicates', () => {

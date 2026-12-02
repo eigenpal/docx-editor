@@ -229,3 +229,31 @@ describe('equation control color and run shading paint', () => {
     expect(shaded?.style.backgroundColor).toBe('#FFC000');
   });
 });
+
+test('draws each cell of a matrix at its place, with no text fallback', () => {
+  const cell = (text: string) => `<m:e><m:r><m:t>${text}</m:t></m:r></m:e>`;
+  const { container, layout } = layoutAndPaint(
+    `<w:p><m:oMath><m:m><m:mr>${cell('a')}${cell('b')}</m:mr>` +
+      `<m:mr>${cell('c')}${cell('d')}</m:mr></m:m></m:oMath></w:p>`
+  );
+  const geometry = linesOf(layout)[0]!.spans.find((span) => span.equation)!.equation!.geometry;
+  const matrix = geometry.kind === 'row' ? geometry.items[0] : geometry;
+  if (matrix?.kind !== 'matrix') throw new Error('expected a matrix');
+  const equation = container.querySelector<HTMLElement>('[data-docx-equation]')!;
+  expect(equation.querySelector('.docx-equation-fallback')).toBeNull();
+  const cells = Array.from(
+    equation.querySelectorAll<HTMLElement>('.docx-equation-matrix.docx-equation-text')
+  );
+  expect(cells.map((span) => span.textContent)).toEqual(['𝑎', '𝑏', '𝑐', '𝑑']);
+  const position = (span: HTMLElement) => [
+    Number.parseFloat(span.style.left),
+    Number.parseFloat(span.style.top),
+  ];
+  const [a, b, c, d] = cells.map(position);
+  // Columns share their left edges, rows their tops.
+  expect(a![1]).toBeCloseTo(b![1]!, 6);
+  expect(c![1]).toBeCloseTo(d![1]!, 6);
+  expect(c![1]! - a![1]!).toBeGreaterThan(0);
+  expect(b![0]! - a![0]!).toBeGreaterThan(0);
+  expect(Math.abs(c![0]! - a![0]!)).toBeLessThan(1);
+});

@@ -271,7 +271,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'View inline and display equations, and edit supported fractions, radicals, scripts, and operators through the equation popover. Unsupported equations show text instead, and edits that cannot preserve their properties are unavailable. Saving preserves unedited equation markup.',
+      'View inline and display equations, including matrices. Edit fractions, radicals, scripts, operators, and default matrices in the equation popover, and other structures through the expression API. Unsupported equations show text, and the popover disables edits that cannot keep their properties.',
   },
   {
     id: 'text.symbols',

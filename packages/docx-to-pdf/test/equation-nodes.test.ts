@@ -187,3 +187,31 @@ test('control characters paint in their m:ctrlPr color, and a math run paints it
     await pdf.loadingTask.destroy();
   }
 });
+
+test('a matrix in parentheses paints every cell on its own row, and grown parentheses', async () => {
+  const cell = (text: string) => `<m:e><m:r><m:t>${text}</m:t></m:r></m:e>`;
+  const { result, pdf, content, operators } = await pageOf(
+    equation(
+      `<m:d><m:e><m:m><m:mr>${cell('a')}${cell('b')}</m:mr><m:mr>${cell('c')}${cell('d')}</m:mr>` +
+        '</m:m></m:e></m:d>'
+    )
+  );
+  try {
+    const codes = result.diagnostics.map((entry) => entry.code);
+    expect(codes).not.toContain('equation-unsupported');
+    expect(codes).not.toContain('equation-fallback');
+    const items = content.items.filter((item) => 'str' in item && /[𝑎𝑏𝑐𝑑]/u.test(item.str));
+    const rows = new Set(
+      items.map((item) => Math.round(('transform' in item ? item.transform[5] : 0) as number))
+    );
+    expect(rows.size).toBe(2);
+    const scales = operators.fnArray.filter((op, index) => {
+      if (op !== OPS.transform) return false;
+      const [a, b, c, d] = operators.argsArray[index] as number[];
+      return a === 1 && b === 0 && c === 0 && d! > 1;
+    });
+    expect(scales).toHaveLength(2);
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+});

@@ -111,6 +111,7 @@ describe('default React equation popover', () => {
 
     const input = mounted.view.getByTestId('equation-popup-input') as HTMLInputElement;
     expect(input.value).toBe('x^{2}');
+    expect(input.getAttribute('dir')).toBe('ltr');
     expect(mounted.editor().surface!.retainedSelection()).not.toBeNull();
     const equationId = mounted.editor().surface!.equations.equationAtCaret()!.id;
 
@@ -145,6 +146,24 @@ describe('default React equation popover', () => {
     await tick();
     expect(mounted.view.queryByTestId('equation-popup')).toBeNull();
     expect(document.activeElement).toBe(mounted.view.container.querySelector('.docx-pages'));
+  });
+
+  test('names ragged matrix rows when it refuses the typed text', async () => {
+    const mounted = mount();
+    await tick();
+    open(mounted);
+    await tick();
+
+    const input = mounted.view.getByTestId('equation-popup-input');
+    fireEvent.change(input, { target: { value: '■(a&b@c)' } });
+    fireEvent.click(mounted.view.getByTestId('equation-popup-apply'));
+    expect(mounted.view.getByRole('alert').textContent).toBe(
+      'Give every row of the matrix the same number of cells.'
+    );
+    // Typing clears the reason; the equation is unchanged.
+    fireEvent.change(input, { target: { value: '■(a&b@c&d)' } });
+    expect(mounted.view.queryByRole('alert')).toBeNull();
+    expect(mounted.editor().surface!.equations.equationAtCaret()?.linear).toBe('x^{2}');
   });
 
   test('closes on an outside click without restoring editor focus', async () => {

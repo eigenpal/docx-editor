@@ -12,6 +12,10 @@ import {
   type MathRunFormat,
 } from './clipboard-html-math-xml.ts';
 import { escapeXmlAttribute } from '../store/package/sinks.ts';
+import {
+  MAX_EQUATION_MATRIX_COLUMNS,
+  MAX_EQUATION_MATRIX_ROWS,
+} from '../store/package/omml-structure-support.ts';
 import { xmlSafeText } from './clipboard-html-xml.ts';
 
 const MAX_TOKEN_LENGTH = 512;
@@ -127,6 +131,44 @@ function operatorOf(element: Element | undefined): string | null {
   return [...text].length === 1 ? text : null;
 }
 
+const COLUMN_ALIGNMENTS: ReadonlySet<string> = new Set(['left', 'center', 'right']);
+
+/**
+ * The `m:mPr` children for an `mtable`: `align="baseline 1"` and `align="baseline -1"` put
+ * the first or the last row on the baseline (`m:baseJc`, ECMA-376 Part 1, 22.1.2.9), and
+ * `columnalign`, whose last value repeats, sets the column justification (`m:mcJc`, Part 1,
+ * 22.1.2.65) in groups of equal columns. Other values keep the defaults.
+ */
+function matrixProperties(table: Element, width: number, height: number): string {
+  const align = (table.getAttribute('align') ?? '').trim().split(/\s+/);
+  const row = align[0] === 'baseline' && align.length === 2 ? Number(align[1]) : 0;
+  // A negative row number counts from the last row.
+  const base =
+    row === 1 || row === -height ? 'top' : row === -1 || row === height ? 'bottom' : null;
+  const named = (table.getAttribute('columnalign') ?? '').trim().split(/\s+/).filter(Boolean);
+  const valid = named.length > 0 && named.every((value) => COLUMN_ALIGNMENTS.has(value));
+  const groups: { justification: string; count: number }[] = [];
+  // `m:count` is at most 255 (`ST_Integer255`); a wider table keeps centered columns.
+  for (let column = 0; valid && width <= 255 && column < width; column++) {
+    const justification = named[Math.min(column, named.length - 1)]!;
+    const last = groups.at(-1);
+    if (last?.justification === justification) last.count += 1;
+    else groups.push({ justification, count: 1 });
+  }
+  const columns = groups.some((group) => group.justification !== 'center')
+    ? '<m:mcs>' +
+      groups
+        .map(
+          ({ justification, count }) =>
+            `<m:mc><m:mcPr><m:count m:val="${count}"/><m:mcJc m:val="${justification}"/>` +
+            '</m:mcPr></m:mc>'
+        )
+        .join('') +
+      '</m:mcs>'
+    : '';
+  return (base ? `<m:baseJc m:val="${base}"/>` : '') + columns;
+}
+
 class MathmlConverter {
   constructor(private readonly state: EquationState) {}
 
@@ -186,7 +228,7 @@ class MathmlConverter {
       case 'menclose':
         return `<m:borderBox>${arg('e', this.row(children, depth + 1, own))}</m:borderBox>`;
       case 'mtable':
-        return this.table(children, depth, own);
+        return this.table(element, children, depth, own);
       case 'mmultiscripts':
         return this.multiscripts(children, depth, own);
       default:
@@ -266,29 +308,40 @@ class MathmlConverter {
     );
   }
 
-  private table(rows: Element[], depth: number, format: MathRunFormat): string {
-    let out = '';
+  private table(table: Element, rows: Element[], depth: number, format: MathRunFormat): string {
+    const cells: string[][] = [];
     for (const row of rows) {
       if (!charge(this.state)) break;
       const kind = nameOf(row);
       if (kind !== 'mtr' && kind !== 'mlabeledtr') continue;
       // The first cell of a labeled row is its equation number, not matrix content.
-      const cells = elementChildren(row).slice(kind === 'mlabeledtr' ? 1 : 0);
-      out +=
-        '<m:mr>' +
-        cells
-          .map((cell) =>
-            arg(
-              'e',
-              nameOf(cell) === 'mtd'
-                ? this.row(elementChildren(cell), depth + 2, format)
-                : this.node(cell, depth + 2, format)
-            )
+      const sources = elementChildren(row).slice(kind === 'mlabeledtr' ? 1 : 0);
+      // An OMML row holds at least one cell (`CT_MR`), so a row without cells is left out.
+      if (sources.length === 0) continue;
+      cells.push(
+        sources.map((cell) =>
+          arg(
+            'e',
+            nameOf(cell) === 'mtd'
+              ? this.row(elementChildren(cell), depth + 2, format)
+              : this.node(cell, depth + 2, format)
           )
-          .join('') +
-        '</m:mr>';
+        )
+      );
     }
-    return out.length > 0 ? `<m:m>${out}</m:m>` : '';
+    if (cells.length === 0) return '';
+    let width = 0;
+    for (const row of cells) width = Math.max(width, row.length);
+    // MathML leaves the cells that a shorter row lacks empty; OMML rows are all as long. A
+    // table larger than a drawn matrix is not padded: it keeps its cells and the text fallback.
+    if (width <= MAX_EQUATION_MATRIX_COLUMNS && cells.length <= MAX_EQUATION_MATRIX_ROWS)
+      for (const row of cells) while (row.length < width) row.push('<m:e/>');
+    const properties = matrixProperties(table, width, cells.length);
+    return (
+      `<m:m>${properties ? `<m:mPr>${properties}</m:mPr>` : ''}` +
+      cells.map((row) => `<m:mr>${row.join('')}</m:mr>`).join('') +
+      '</m:m>'
+    );
   }
 
   private multiscripts(children: Element[], depth: number, format: MathRunFormat): string {
