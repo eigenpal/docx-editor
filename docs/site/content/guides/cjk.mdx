@@ -82,6 +82,14 @@ For Simplified Chinese, use `zhCN` with `locale="zh-CN"`. In composed editors, p
 
 Browser font configuration does not configure the PDF server. Install `@docx-editor.dev/fonts-cjk` on the server or supply server fonts. For setup, see [Add Chinese, Japanese, and Korean text to PDF export](/docs/2.x/export/pdf/fonts#add-chinese-japanese-and-korean-text).
 
+## Line breaking
+
+When a paragraph turns off word wrapping (`w:wordWrap`), lines break at any character (ECMA-376 Part 1 §17.3.1.45). The editor lays out such paragraphs as follows:
+
+- Latin words and field results divide where they reach the margin. Kinsoku rules still apply.
+- A space that does not fit starts the next line. Right and centered lines count the spaces that end them. A distributed line that ends in spaces spreads its extra room over every character, the end spaces included. A justified line spreads the same way only when the document defaults select an East Asian font.
+- In a paragraph whose mark uses the Korean language, line-end spaces hang and field results stay whole. Latin words stay whole only in the Korean-language runs of such a paragraph.
+
 ## Limits
 
 - The font picker treats a font as East Asian when its name is a known CJK font, uses CJK characters, or contains CJK, JP, or KR. A custom CJK font with another Latin name counts as Latin.

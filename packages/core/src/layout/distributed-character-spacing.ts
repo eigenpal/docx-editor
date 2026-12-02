@@ -132,7 +132,7 @@ function isCjkCluster(text: string, end: 'first' | 'last'): boolean {
 }
 
 /** A piece of a distributed line, and whether its run keeps its letters together. */
-interface CharacterPiece {
+export interface CharacterPiece {
   readonly span: StyleSpanRecord;
   readonly held: boolean;
 }
@@ -143,7 +143,7 @@ interface CharacterPiece {
  * span that {@link holdsLetters} splits only around its spaces and East Asian characters, so
  * its words keep their kerned widths.
  */
-function characterPieces(
+export function characterPieces(
   spans: readonly StyleSpanRecord[],
   measurer: TextMeasurer,
   spacing: Exclude<DistributedSpacing, 'spaces'>
@@ -193,7 +193,7 @@ function isEastAsianEnd(span: StyleSpanRecord, end: 'first' | 'last'): boolean {
  * against the text beside it, and none before its spaces. It still opens one next to an East
  * Asian character.
  */
-function opensGap(before: CharacterPiece, after: CharacterPiece): boolean {
+export function opensGap(before: CharacterPiece, after: CharacterPiece): boolean {
   if (insideFitTextGroup(before.span, after.span)) return false;
   if (isSpace(before.span)) return true;
   if (!before.held && !after.held) return true;
