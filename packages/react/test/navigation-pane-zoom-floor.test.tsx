@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { act, cleanup, render } from '@testing-library/react';
 import { zipSync, strToU8 } from 'fflate';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
+import type { ZoomMode } from '@docx-editor.dev/core/contracts/editor';
 import { DocxEditorRoot } from '../src/editor/DocxEditorRoot.tsx';
 import { DocxEditorViewport } from '../src/editor/DocxEditorViewport.tsx';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent.tsx';
@@ -54,6 +55,8 @@ const A4_PX = (11906 / 1440) * 96;
 
 /** happy-dom lays nothing out, so the scroll container reports a chosen width. */
 let scrollerWidth = 775;
+/** The editor's zoom mode; the default `'auto'` unless a test says otherwise. */
+let zoomMode: ZoomMode | 'auto' = 'auto';
 let observers: WidthObserver[] = [];
 
 class WidthObserver {
@@ -75,6 +78,7 @@ let removeStyle: (() => void) | null = null;
 
 beforeEach(() => {
   observers = [];
+  zoomMode = 'auto';
   (globalThis as { ResizeObserver?: unknown }).ResizeObserver = WidthObserver;
   // The stylesheet turns the published shift into the scroll container's start padding,
   // which the zoom controller subtracts from its room. These files load no CSS, so this is
@@ -99,7 +103,11 @@ afterEach(() => {
 function Editor({ open, onReady }: { open: boolean; onReady: (e: DocxEditorInstance) => void }) {
   return (
     <LocaleProvider>
-      <DocxEditorRoot document={A4} onReady={(ready) => onReady(ready as DocxEditorInstance)}>
+      <DocxEditorRoot
+        document={A4}
+        zoomMode={zoomMode}
+        onReady={(ready) => onReady(ready as DocxEditorInstance)}
+      >
         <DocxEditorNavigation open={open} />
         <DocxEditorViewport>
           <DocxEditorContent />
@@ -194,6 +202,17 @@ describe('opening the navigation pane under the automatic zoom', () => {
     expect(zooms.at(-1)).toBe(1);
     // Gutter (1170 - 793.7) / 2 = 188.1 against a 328 reservation: twice the deficit.
     expect(shifts.at(-1)).toBe(Math.ceil(2 * (328 - (1170 - A4_PX) / 2)));
+  });
+
+  // A cap that is not a number is no cap, for the fit and for the pane alike. Reading it raw
+  // left an uncapped fit undocked, and the zoom alternated at every width.
+  test('a fit with a non-finite cap settles beside the pane', async () => {
+    zoomMode = { type: 'fit', fit: 'pageWidth', minZoom: 0.5, maxZoom: Number.NaN };
+    const { closedZoom, zooms, shifts } = await openPane(1600);
+    expect(closedZoom).toBeGreaterThan(1);
+    expectSettled(zooms);
+    expectSettled(shifts);
+    expect(shifts.at(-1)).toBe(328);
   });
 
   test('closing the pane returns to the zoom the viewport had before', async () => {

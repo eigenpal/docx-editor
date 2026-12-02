@@ -9,7 +9,7 @@ import {
 } from 'vue';
 import { scopeDispose } from '../scope-dispose';
 import type { EditorSnapshot, PageSetup } from '@docx-editor.dev/core/contracts/editor';
-import { ZOOM_MAX, hostWindowOf } from '@docx-editor.dev/core/editor';
+import { fitBelowCap, hostWindowOf } from '@docx-editor.dev/core/editor';
 import { twipsToPixels } from '../../lib/units';
 import { inject } from 'vue';
 import { ReviewRailContext, useDocxEditor } from '../context';
@@ -44,7 +44,7 @@ export const selectPaneGeometry = (snapshot: EditorSnapshot): PaneGeometry => {
     reviewPaneOpen: snapshot.reviewPaneOpen ?? true,
     // Docked below the cap, the floor included: see the React twin for why the floor must
     // not undock the pane.
-    fitting: mode?.type === 'fit' && snapshot.zoom < (mode.maxZoom ?? ZOOM_MAX),
+    fitting: fitBelowCap(mode, snapshot.zoom),
   };
 };
 

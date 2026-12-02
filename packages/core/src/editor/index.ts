@@ -402,6 +402,7 @@ export { surfaceExtent, type SurfaceExtent } from './surface-pages.ts';
 export {
   AUTO_ZOOM_MODE,
   FIT_WIDTH_ZOOM_MODE,
+  fitBelowCap,
   ZOOM_MAX,
   ZOOM_MIN,
   resolveZoomMode,

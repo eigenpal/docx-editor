@@ -12,7 +12,7 @@
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorSnapshot, PageSetup } from '@docx-editor.dev/core/contracts/editor';
-import { hostWindowOf, ZOOM_MAX } from '@docx-editor.dev/core/editor';
+import { fitBelowCap, hostWindowOf } from '@docx-editor.dev/core/editor';
 import { twipsToPixels } from '../../lib/units';
 import { ReviewRailContext, useDocxEditor } from '../context';
 import { useEditorState } from '../useEditorState';
@@ -58,7 +58,7 @@ export const selectPaneGeometry = (snapshot: EditorSnapshot): PaneGeometry => {
     // docks again: the zoom then alternates on every frame. Docked at the floor, the page
     // sits at most `FIT_GUTTER_PX` past the reservation, or exactly on it when it is wider
     // than the padded box. That is a fixed point.
-    fitting: mode?.type === 'fit' && snapshot.zoom < (mode.maxZoom ?? ZOOM_MAX),
+    fitting: fitBelowCap(mode, snapshot.zoom),
   };
 };
 

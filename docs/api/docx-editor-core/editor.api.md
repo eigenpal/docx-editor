@@ -2811,6 +2811,9 @@ export function firstDayOfWeek(locale?: string): number;
 // @public
 export const FIT_WIDTH_ZOOM_MODE: ZoomMode;
 
+// @internal
+export function fitBelowCap(mode: ZoomMode | undefined, zoom: number): boolean;
+
 // @public
 export function focusChartPane(pane: HTMLElement | null): void;
 

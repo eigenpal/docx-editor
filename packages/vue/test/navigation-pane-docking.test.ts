@@ -18,5 +18,9 @@ describe('the navigation pane under a fit', () => {
   test('a fit at its cap is not docked', () => expect(paneDocking(1, AUTO)).toBe(false));
   test('a fit at its floor is docked', () => expect(paneDocking(0.5, AUTO)).toBe(true));
   test('a fit between its bounds is docked', () => expect(paneDocking(0.79, AUTO)).toBe(true));
+  test('a fit with a non-finite cap is uncapped, so it docks above 100%', () =>
+    expect(
+      paneDocking(1.6, { type: 'fit', fit: 'pageWidth', minZoom: 0.5, maxZoom: Number.NaN })
+    ).toBe(true));
   test('a fixed scale is never docked', () => expect(paneDocking(0.79, FIXED)).toBe(false));
 });
