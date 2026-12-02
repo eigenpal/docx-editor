@@ -47,7 +47,7 @@ function textBox(rot: number, position = ALIGNED): string {
 
 const words = 'word '.repeat(400).trim();
 
-function layout(options: { rot: number; mode?: number; position?: typeof ALIGNED }) {
+function packageFor(options: { rot: number; mode?: number; position?: typeof ALIGNED }) {
   const settings =
     options.mode === undefined
       ? null
@@ -73,10 +73,18 @@ function layout(options: { rot: number; mode?: number; position?: typeof ALIGNED
     })
   );
   if (!loaded.ok) throw new Error(loaded.reason);
-  const pkg = loaded.package;
+  return loaded.package;
+}
+
+type Package = ReturnType<typeof packageFor>;
+
+/** A drawing layout bundle over a package the test can replace, as an edit replaces it. */
+function sessionOver(initial: Package) {
+  let pkg = initial;
+  let revision = 0;
   const reader = {
     currentPackage: () => pkg,
-    packageRevision: () => 0,
+    packageRevision: () => revision,
     part: () => pkg.parts.get(pkg.mainDocumentPart)!,
   };
   const bundle = createInlineDrawingLayoutBundle({
@@ -88,6 +96,27 @@ function layout(options: { rot: number; mode?: number; position?: typeof ALIGNED
     },
     onResourcesChanged: () => {},
   });
+  return {
+    reader,
+    bundle,
+    /** Replace the package and sync the bundle, as a host does after an edit. */
+    replace(next: Package) {
+      pkg = next;
+      revision += 1;
+      bundle.sync(reader);
+    },
+  };
+}
+
+function layout(options: { rot: number; mode?: number; position?: typeof ALIGNED }) {
+  const { reader, bundle } = sessionOver(packageFor(options));
+  return layoutWith(reader, bundle);
+}
+
+function layoutWith(
+  reader: ReturnType<typeof sessionOver>['reader'],
+  bundle: ReturnType<typeof sessionOver>['bundle']
+) {
   const result = layoutSemanticDocument(reader.part(), 0, {
     measurer: createFixedMeasurer(6, 12),
     inlineDrawingLayout: bundle.bodyContext,
@@ -169,6 +198,23 @@ describe('a floating text box that turns a quarter turn', () => {
     expect(drawing.x).toBeCloseTo(300, 5);
     expect(drawing.y).toBeCloseTo(20, 5);
   });
+});
+
+test('a new compatibility mode on a laid-out document changes the turned layout', () => {
+  const session = sessionOver(packageFor({ rot: 5_400_000, mode: 12 }));
+  const before = layoutWith(session.reader, session.bundle).drawing;
+  expect(before.x + before.width).toBeCloseTo(CONTENT_WIDTH, 5);
+  // The same package with only a mode 15 settings part, as a settings edit gives it: the
+  // pictures and relationships stay, so the drawing slot must see the mode change itself.
+  const pkg = session.reader.currentPackage();
+  const settings = readOoxmlPart(
+    `<w:settings xmlns:w="${W}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`,
+    { name: '/word/settings.xml', contentType: `${TYPE}.settings+xml` }
+  );
+  if (!settings.ok) throw new Error(settings.reason);
+  session.replace({ ...pkg, parts: new Map(pkg.parts).set('/word/settings.xml', settings.part) });
+  const after = layoutWith(session.reader, session.bundle).drawing;
+  expect(after.x + after.width / 2 + 180).toBeCloseTo(CONTENT_WIDTH, 5);
 });
 
 test('modes 11, 14, and 15 and later apply the turned layout rule', () => {

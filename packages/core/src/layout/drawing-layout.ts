@@ -1,5 +1,5 @@
 import { inlineEffectInsetsPt, inlinePictureExtent } from './inline-picture-extent.ts';
-import { layoutBoxEdge, layoutBoxSize } from './turned-float-layout.ts';
+import { placeFloatLayoutBox } from './float-placement.ts';
 import type { DrawingChartSummary } from '../store/package/chart-summary.ts';
 import { revisionMarkupHidesDrawing } from './revision-markup-projection.ts';
 // Drawing extents convert from EMUs to points here; intrinsic image dimensions do not resize layout.
@@ -399,7 +399,8 @@ export {
   clipInlineDrawingToBodyBand,
 } from './inline-drawing-clip.ts';
 
-export type DrawingAnchorStoryKind = 'body' | 'header' | 'footer' | 'footnote' | 'endnote';
+export type { DrawingAnchorStoryKind } from './drawing-anchor-frame-context.ts';
+import type { DrawingAnchorFrameContext } from './drawing-anchor-frame-context.ts';
 
 /** Named fallback when a positioning frame cannot be resolved (OpenSpec 4.6). */
 export type AnchoredDrawingLayoutFallback = 'unresolvable-frame' | 'page-defer-exhausted';
@@ -426,82 +427,7 @@ const VERTICAL_FRAMES: ReadonlySet<string> = new Set([
   'topMargin',
 ]);
 
-export interface DrawingAnchorFrameContext {
-  readonly pageNumber: number;
-  readonly pageWidth: number;
-  readonly pageHeight: number;
-  readonly marginLeft: number;
-  readonly marginRight: number;
-  /**
-   * Authored `w:pgMar` bottom. The bottom margin band (the `bottomMargin` frame, and the
-   * `insideMargin` and `outsideMargin` frames on even pages) starts there: a page-setup
-   * landmark, so a footer taller than that margin must not move it.
-   */
-  readonly marginBottom: number;
-  /**
-   * Distance from the frame origin (the body content box top) up to the sheet top, and from
-   * the content box bottom down to the sheet bottom. NOT the authored `w:pgMar` values: a
-   * header taller than the top margin pushes the body content box down, and a page-relative
-   * anchor resolved against the authored margin then lands that difference too low (#274).
-   * HF stories keep authored page/landmark insets; attached pages supply effective margin frames.
-   * Horizontal insets stay authored because nothing pushes the content box sideways; future
-   * gutters or binding offsets need their own field.
-   */
-  readonly contentInsetTop: number;
-  readonly contentInsetBottom: number;
-  readonly contentWidth: number;
-  readonly verticalMarginFrame?: { readonly top: number; readonly height: number };
-  /**
-   * The sheet's margin box on the inline axis, where it is not the content box: a section that
-   * starts with `w:type="continuous"` (17.6.22) has its own `w:pgMar` (17.6.11) side margins,
-   * and the `margin` frame (ST_RelFromH, 20.4.3.4) stays on the margins of the shared sheet.
-   */
-  readonly horizontalMarginFrame?: { readonly left: number; readonly width: number };
-  /** Sheet top in header story coordinates. Body stories use their content inset. */
-  readonly topMarginFrameOrigin?: number;
-  /**
-   * Height of the top margin band: from the sheet top to the body content top on this page. A
-   * header taller than the top margin pushes the body down and makes the band taller. Header
-   * and footer stories set it; the body uses its content inset, which already includes that.
-   */
-  readonly topMarginBandHeight?: number | undefined;
-  /** Body flow height on the current page (may shrink for notes/HF reserves). */
-  readonly contentHeight: number;
-  /** Content band between the insets: pageHeight − contentInsetTop − contentInsetBottom. */
-  readonly contentBandHeight: number;
-  readonly paragraphBox: LayoutBox;
-  readonly anchorLineBox: LayoutBox;
-  readonly anchorCharacterX: number;
-  readonly columnBox: LayoutBox;
-  readonly cellBox: LayoutBox | null;
-  /** Cell text column, excluding padding; the physical cell still owns clipping. */
-  readonly cellContentBox?: LayoutBox;
-  readonly layoutInCell: boolean;
-  /** The cell box is a real table cell, not a header, footer or text-box story box. */
-  readonly inTableCell?: boolean;
-  readonly ownerPartName: string;
-  readonly storyKind: DrawingAnchorStoryKind;
-  /**
-   * A wrapping body object positioned from its paragraph never starts above the content box
-   * top (`wrappedAnchorsStayBelowTopMargin`). Set by the body frame base in modern modes.
-   */
-  readonly wrappedParagraphAnchorsBelowContentTop?: boolean;
-  /** A column `left`/`right` alignment keeps the paragraph indents (legacy modes). */
-  readonly columnAlignmentFollowsIndents?: boolean;
-  /**
-   * Where a wrapping body object positioned from its paragraph or line must end: the content
-   * box bottom in modern modes (`wrappedAnchorsEndAtBottomMargin`), the sheet bottom in legacy
-   * modes (`wrappedAnchorsEndOnSheet`). Set only by the body frame base, so a story without a
-   * real sheet never lifts an object.
-   */
-  readonly wrappedParagraphAnchorBottom?: 'margin' | 'sheet';
-  /**
-   * Called whenever a frame or alignment resolution reads the parity of
-   * {@link pageNumber}. Incremental layout listens so it knows a section's
-   * geometry depends on where in the document its pages start.
-   */
-  readonly onPageParityRead?: () => void;
-}
+export type { DrawingAnchorFrameContext } from './drawing-anchor-frame-context.ts';
 
 export interface ResolvedAnchoredPosition {
   readonly x: number;
@@ -939,50 +865,35 @@ export function resolveAnchoredDrawingPosition(
     });
   }
 
-  // A float can lay out by its turned box; `x` and `y` are that box's left and top.
-  const box = layoutBoxSize(projection, measure);
   const horizontal = position.horizontal;
   const vertical = position.vertical;
-  const x = layoutBoxEdge(
-    (size) =>
+  const placed = placeFloatLayoutBox({
+    projection,
+    extent: measure,
+    ctx,
+    horizontal: (size) =>
       positionFromHorizontal(horizontalFrame, horizontal.align, horizontal.offsetEmu, size, ctx),
-    horizontal.align !== null,
-    measure.width,
-    box.width
-  );
-  const y = layoutBoxEdge(
-    (size) => positionFromVertical(verticalFrame, vertical.align, vertical.offsetEmu, size, ctx),
-    vertical.align !== null,
-    measure.height,
-    box.height
-  );
-  if (x === null || y === null) {
-    return Object.freeze({
-      x: 0,
-      y: 0,
-      horizontalFrame,
-      verticalFrame,
-      horizontalFrameOrigin,
-      verticalFrameOrigin,
-      layoutFallback: 'unresolvable-frame',
-    });
-  }
-
-  const top = wrappedParagraphAnchorBottomTop(
-    wrappedParagraphAnchorTop(y, verticalFrame, projection.wrap, ctx),
-    box.height,
-    verticalFrame,
-    projection.wrap,
-    ctx
-  );
-  // Back to the extent, which paints and turns about its centre.
+    horizontalAligned: horizontal.align !== null,
+    vertical: (size) =>
+      positionFromVertical(verticalFrame, vertical.align, vertical.offsetEmu, size, ctx),
+    verticalAligned: vertical.align !== null,
+    settleTop: (top, height) =>
+      wrappedParagraphAnchorBottomTop(
+        wrappedParagraphAnchorTop(top, verticalFrame, projection.wrap, ctx),
+        height,
+        verticalFrame,
+        projection.wrap,
+        ctx
+      ),
+  });
   return Object.freeze({
-    x: x + (box.width - measure.width) / 2,
-    y: top + (box.height - measure.height) / 2,
+    x: placed?.x ?? 0,
+    y: placed?.y ?? 0,
     horizontalFrame,
     verticalFrame,
     horizontalFrameOrigin,
     verticalFrameOrigin,
+    ...(placed ? {} : { layoutFallback: 'unresolvable-frame' as const }),
   });
 }
 

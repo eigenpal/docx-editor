@@ -11,6 +11,7 @@ import { headerFooterAnchoredDrawingOrigin } from './header-footer-drawing-origi
 import type { PageFurniture } from './page-furniture-insets.ts';
 import { TablePaginationError } from './semantic-table-layout.ts';
 import { failedGroupPictureCount } from './drawing-group-picture-layers.ts';
+import { markedFloatsOf } from './turned-float-layout.ts';
 import type { AnchoredDrawingRecord } from './drawing-layout.ts';
 import type { HeaderFooterStoryRecord, PageRecord } from './semantic-records.ts';
 
@@ -188,7 +189,9 @@ export function furnitureDrawingExclusionsForPage(
     // A floating table in the story wraps body text as a floating body table does.
     added.push(...furnitureTableZones(story, page.contentBox));
     if (!story.anchoredDrawings?.length) continue;
-    let projections = projectionsByPart.get(story.part);
+    // The projections the story laid out with know how its turned floats lay out
+    // (`turned-float-layout.ts`); the part index alone cannot read the compatibility mode.
+    let projections = markedFloatsOf(story.part) ?? projectionsByPart.get(story.part);
     if (!projections) {
       projections = indexInlineDrawingProjectionsInPart(story.part);
       projectionsByPart.set(story.part, projections);

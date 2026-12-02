@@ -6,7 +6,7 @@ import { revisionMarkupHidesDrawing } from './revision-markup-projection.ts';
 //
 // Wrap exclusions feed paragraph line breaking; behind/inFront wrapNone produce none.
 
-import type { DrawingProjection, ImageWrapTarget } from '../store/package/drawing-projection.ts';
+import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 import {
   anchoredDrawingAtomsInParagraph,
   drawingModelOffsetsInParagraph,
@@ -28,19 +28,18 @@ import {
   type RevisionDisplayMode,
 } from './revision-projection.ts';
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
-import type { DrawingGeometry } from './drawing-geometry.ts';
 import {
   paragraphTextIntervalsOverBand,
   verticalBandOfExclusion,
   type ScanlineInterval,
   type WrapExclusionInput,
-  wrapExclusionFromProjection,
 } from './drawing-wrap.ts';
 import type { LayoutBox } from './semantic-records.ts';
 import type { TextboxStoryLayouter } from './inline-textbox-flow.ts';
 import { textSizedProjection } from './textbox-placement.ts';
-import { turnedWrapBox } from './textbox-wrap-box.ts';
-import { turnedLayoutBox } from './turned-float-layout.ts';
+import { wrapExclusionInputForProjection, wrapProducesExclusion } from './float-wrap-input.ts';
+
+export { wrapExclusionInputForProjection, wrapProducesExclusion } from './float-wrap-input.ts';
 
 export { compareDrawingPaintOrder, paintLayerOf, sortDrawingsForPaint } from './drawing-overlap.ts';
 export type { DrawingPaintLayer } from './drawing-overlap.ts';
@@ -194,84 +193,6 @@ export function columnIndexForDrawing(
     if (centerX >= left - 0.001 && centerX < right + 0.001) return index;
   }
   return count - 1;
-}
-
-export function wrapProducesExclusion(wrap: ImageWrapTarget): boolean {
-  return wrap !== 'inline' && wrap !== 'behind' && wrap !== 'inFront';
-}
-
-function exclusionModeFromWrap(wrap: ImageWrapTarget): WrapExclusionInput['mode'] | null {
-  switch (wrap) {
-    case 'inline':
-    case 'behind':
-    case 'inFront':
-      return null;
-    case 'square':
-    case 'squareLeft':
-    case 'squareRight':
-      return 'square';
-    case 'tight':
-      return 'tight';
-    case 'through':
-      return 'through';
-    case 'topAndBottom':
-      return 'topAndBottom';
-    default:
-      return null;
-  }
-}
-
-export function wrapExclusionInputForProjection(options: {
-  readonly projection: DrawingProjection;
-  readonly geometry: DrawingGeometry;
-  readonly contentLeft: number;
-  readonly contentRight: number;
-  readonly anchorX: number;
-  readonly anchorY: number;
-}): WrapExclusionInput | null {
-  const mode = exclusionModeFromWrap(options.projection.wrap);
-  if (!mode || !options.projection.wrapGeometry) return null;
-  const wrap = options.projection.wrapGeometry;
-  const box = {
-    x: options.anchorX,
-    y: options.anchorY,
-    width: options.geometry.contentBounds.width,
-    height: options.geometry.contentBounds.height,
-  };
-  // A turned DrawingML float keeps text off the box it lays out by, its turned box or its
-  // extent, with the wrap distances as written (`turned-float-layout.ts`). A turned legacy text
-  // box keeps text off both its box and the box turned about its centre.
-  const turnLayout = options.projection.turnLayout;
-  const turn = options.projection.textboxStory?.legacyFrame?.rotationDegrees ?? 0;
-  const contentBounds = Object.freeze(
-    turnLayout === 'turned'
-      ? turnedLayoutBox(box)
-      : turnLayout === 'extent' || !turn
-        ? box
-        : turnedWrapBox(box, turn, wrap.distancesEmu)
-  );
-  return wrapExclusionFromProjection({
-    mode,
-    contentBounds,
-    geometry: options.geometry,
-    wrapDistancesEmu: wrap.distancesEmu,
-    polygonEmu: wrap.polygon,
-    crop: options.projection.picture?.crop ?? { left: 0, top: 0, right: 0, bottom: 0 },
-    transform: options.projection.picture?.transform ?? {
-      rotationDegrees: 0,
-      flipHorizontal: false,
-      flipVertical: false,
-      offsetEmu: { x: 0, y: 0 },
-      extentEmu: { cx: 0, cy: 0 },
-    },
-    extentWidthPt: options.geometry.contentBounds.width,
-    extentHeightPt: options.geometry.contentBounds.height,
-    // The wrap element's own `wrapText`: the menu target has no `largest`, which keeps text on
-    // the wider side of the float only.
-    textSide: wrap.textSide,
-    contentLeft: options.contentLeft,
-    contentRight: options.contentRight,
-  });
 }
 
 export { verticalBandOfExclusion };

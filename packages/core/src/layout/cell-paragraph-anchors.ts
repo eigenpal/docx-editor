@@ -10,6 +10,7 @@
 // Near the page bottom (`cellAnchorPageFit`), a line whose object would end below the page
 // waits for the row's next page in modern modes; in legacy modes the row moves whole.
 
+import { layoutBoxBottomBelowExtentTop } from './turned-float-layout.ts';
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import { wrapsText } from './anchor-content-top.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
@@ -160,7 +161,9 @@ function paragraphAnchorEntries(
  */
 function withReach(entry: ParagraphAnchorEntry, deps: TableFlowDeps): ParagraphAnchorReach {
   const projection = textSizedProjection(entry.projection, deps.hostedStory?.layoutTextboxStoryFor);
-  return { ...entry, reach: entry.offset + measureInlineDrawing(projection).height };
+  // A turned object ends at the bottom of its turned box (`turned-float-layout.ts`).
+  const reach = layoutBoxBottomBelowExtentTop(projection, measureInlineDrawing(projection));
+  return { ...entry, reach: entry.offset + reach };
 }
 
 /**

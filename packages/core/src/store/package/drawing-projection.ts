@@ -273,6 +273,11 @@ export interface DrawingProjection {
    * text, by its turned box or by its unturned extent (`turned-float-layout.ts`).
    */
   readonly turnLayout?: 'turned' | 'extent';
+  /**
+   * Set by layout with `turnLayout`: the object's `a:xfrm` turn and flips, which its wrapping
+   * polygon and a picture's paint box follow.
+   */
+  readonly layoutTurn?: Readonly<{ rotationDegrees: number; flipH: boolean; flipV: boolean }>;
 }
 
 export interface DrawingAccessibility {

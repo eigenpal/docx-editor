@@ -1,57 +1,121 @@
-// How a turned floating DrawingML shape positions and wraps text.
+// How a turned floating DrawingML object positions and wraps text.
 //
-// A floating shape or text box (`wp:anchor`, ECMA-376 Part 1, 20.4.2.3) has its size in
-// `wp:extent` (20.4.2.7) and its turn in `a:xfrm/@rot` (20.1.7.6). The shape paints in its
-// extent and then turns about the extent centre. In compatibility mode 11, 14, and 15 and later
-// (`w:compatSetting`, 17.15.3.4), a shape that turns between 45° and 135°, or between 225° and
-// 315°, also lays out by its turned box: the box with the width and height of the extent swapped,
-// about the same centre.
+// A floating object (`wp:anchor`, CT_Anchor, ECMA-376 Part 1, 20.4.2.3) has its size in
+// `wp:extent` (CT_PositiveSize2D, 20.4.2.7) and its turn in the `a:xfrm/@rot` (CT_Transform2D,
+// 20.1.7.6) of its shape (`spPr`, 20.4.2.35), group (`grpSpPr`, 20.4.2.33), or picture
+// (`pic:pic`, 20.2.2.5). The object paints in its extent and then turns about the extent
+// centre. In compatibility mode 11, 14, and 15 and later (`w:compatSetting`, CT_CompatSetting,
+// 17.15.3.4), an object that turns between 45° and 135°, or between 225° and 315°, also lays
+// out by its turned box: the box with the width and height of the extent swapped, about the
+// same centre. Shapes, text boxes, pictures, and groups all follow this one rule.
 //
-// - An aligned position (`wp:align`, 20.4.2.1 and 20.4.2.2) aligns the turned box.
-// - An offset position (`wp:posOffset`) places the extent, which then turns about its centre.
-// - Square and other wrapping (`wp:wrapSquare`, 20.4.2.17) keeps text off the turned box, with
-//   the wrap distances as written.
+// - An aligned position (`wp:align`, 20.4.2.1 and 20.4.2.2, in `wp:positionH` CT_PosH
+//   20.4.2.10 and `wp:positionV` CT_PosV 20.4.2.11) aligns the turned box.
+// - An offset position (`wp:posOffset`, 20.4.2.12) places the extent, which then turns about
+//   its centre.
+// - Square and top-and-bottom wrapping (`wp:wrapSquare` 20.4.2.17, `wp:wrapTopAndBottom`
+//   20.4.2.20) keep text off the turned box, with the effect extent (`wp:effectExtent`,
+//   CT_EffectExtent, 20.4.2.6) and the wrap distances as written.
 //
-// Any other turned floating DrawingML shape, and every one in mode 12 or without a declared
-// mode, positions and wraps text by its unturned extent: only its paint turns.
+// Any other turned floating object, and every one in mode 12 or without a declared mode,
+// positions and wraps text by its unturned extent: only its paint turns.
 //
-// Legacy VML shapes and pictures keep their own rules.
+// In every mode, a wrapping polygon (`wp:wrapPolygon`, CT_WrapPath, 20.4.2.16, of
+// `wp:wrapTight` 20.4.2.19 and `wp:wrapThrough` 20.4.2.18) is drawn on the unturned extent and
+// turns with the object about the extent centre.
+//
+// Legacy VML shapes keep their own rules. A part over the drawing scan budget has no atom map
+// (`drawingAtomIdentities`), so its turned objects keep the extent layout.
 
 import { quarterTurned } from '../store/package/drawing-group-transform.ts';
+import {
+  findGraphicData,
+  groupTurn,
+  type GroupTurn,
+} from '../store/package/drawing-group-frame.ts';
 import type { DrawingProjection } from '../store/package/drawing-projection.ts';
-import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
+import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
+import { isElement } from '../store/package/drawing-projection-walk.ts';
 import { isLegacyVmlAtom } from '../store/package/legacy-vml-projection.ts';
+import type { DrawingPoint } from './drawing-geometry.ts';
 import type { LayoutBox } from './semantic-records.ts';
 
-/** The clockwise turn of a floating DrawingML shape or text box, in degrees; 0 for none. */
-function shapeTurnDegrees(projection: DrawingProjection): number {
-  return (
-    projection.textboxStory?.legacyFrame?.rotationDegrees ||
-    projection.vectorShape?.rotationDegrees ||
-    0
-  );
+const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
+const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+const EMU_PER_POINT = 12_700;
+
+/** The turn and flips a floating object lays out with (`DrawingProjection.layoutTurn`). */
+export type FloatTurn = GroupTurn;
+
+function elementChildren(node: OoxmlNode): readonly OoxmlElement[] {
+  if (!('children' in node)) return [];
+  return (node.children as readonly OoxmlNode[]).filter(isElement);
 }
 
 /**
- * How a floating DrawingML shape or text box with a turn lays out, or null for a projection
- * that keeps its own rules: no turn, inline, a picture, or a legacy VML shape.
+ * The `wp:anchor` of a drawing atom: the one under the `w:drawing` itself, or the one under the
+ * chosen branch of a run-level `mc:AlternateContent`. Bounded: an anchor sits at most three
+ * levels down.
+ */
+function anchorOfAtom(atom: OoxmlNode, branchNodeId: string | null): OoxmlElement | null {
+  let first: OoxmlElement | null = null;
+  const search = (node: OoxmlNode, depth: number, inBranch: boolean): OoxmlElement | null => {
+    for (const child of elementChildren(node)) {
+      const branch = inBranch || child.id === branchNodeId;
+      if (child.namespaceUri === WP && child.localName === 'anchor') {
+        if (branch || branchNodeId === null) return child;
+        first ??= child;
+      } else if (depth > 0) {
+        const found = search(child, depth - 1, branch);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+  return search(atom, 2, atom.id === branchNodeId) ?? first;
+}
+
+/**
+ * The turn of the object a floating anchor holds: the `a:xfrm` of a shape's `spPr`, a group's
+ * `grpSpPr`, or a picture's `pic:spPr`. Null for no transform or an invalid spelling.
+ */
+function anchorObjectTurn(anchor: OoxmlElement): FloatTurn | null {
+  const data = findGraphicData(anchor);
+  const object = data ? elementChildren(data)[0] : undefined;
+  if (!object) return null;
+  const properties = elementChildren(object).find(
+    (child) => child.localName === 'spPr' || child.localName === 'grpSpPr'
+  );
+  const xfrm = properties
+    ? elementChildren(properties).find(
+        (child) => child.namespaceUri === A && child.localName === 'xfrm'
+      )
+    : undefined;
+  return xfrm ? groupTurn(xfrm) : null;
+}
+
+/**
+ * How a floating object with a turn lays out, and its turn; null for a projection that keeps
+ * its own rules: no turn, inline, or a legacy VML shape.
  */
 function turnLayoutOf(
   projection: DrawingProjection,
   atom: OoxmlNode | undefined,
   applies: boolean
-): 'turned' | 'extent' | null {
-  if (projection.kind !== 'anchored' || projection.picture || projection.legacyGraphic) {
-    return null;
-  }
+): { readonly turnLayout: 'turned' | 'extent'; readonly layoutTurn: FloatTurn } | null {
+  if (projection.kind !== 'anchored' || projection.legacyGraphic) return null;
   if (!atom || isLegacyVmlAtom(atom)) return null;
-  const turn = shapeTurnDegrees(projection);
-  if (turn === 0) return null;
-  return applies && quarterTurned(turn) ? 'turned' : 'extent';
+  const anchor = anchorOfAtom(atom, projection.compatibilityBranchNodeId);
+  const turn = anchor ? anchorObjectTurn(anchor) : null;
+  if (!turn || turn.rotationDegrees === 0) return null;
+  return {
+    turnLayout: applies && quarterTurned(turn.rotationDegrees) ? 'turned' : 'extent',
+    layoutTurn: Object.freeze({ ...turn }),
+  };
 }
 
 /**
- * Mark how each turned floating DrawingML shape lays out: by its turned box when `applies` (the
+ * Mark how each turned floating object lays out: by its turned box when `applies` (the
  * document's compatibility mode lays quarter-turned floats out turned) and it turns nearer a
  * quarter turn, else by its extent. Other projections keep their identity.
  */
@@ -63,12 +127,34 @@ export function markTurnedFloats(
   if (!atoms) return projections;
   let marked: Map<string, DrawingProjection> | null = null;
   for (const [atomId, projection] of projections) {
-    const turnLayout = turnLayoutOf(projection, atoms.get(atomId), applies);
-    if (!turnLayout) continue;
+    const layout = turnLayoutOf(projection, atoms.get(atomId), applies);
+    if (!layout) continue;
     marked ??= new Map(projections);
-    marked.set(atomId, Object.freeze({ ...projection, turnLayout }));
+    marked.set(atomId, Object.freeze({ ...projection, ...layout }));
   }
   return marked ?? projections;
+}
+
+/**
+ * The marked projections each part laid out with, so a reader that holds only the part (the
+ * header and footer wrap of body text) sees the same turned layout. A drawing context sets
+ * them when it marks a part; a new context for the part, after a mode change, replaces them.
+ */
+const markedByPart = new WeakMap<OoxmlPart, ReadonlyMap<string, DrawingProjection>>();
+
+/** Remember the marked projections of `part` (see {@link markedFloatsOf}). */
+export function rememberMarkedFloats(
+  part: OoxmlPart,
+  projections: ReadonlyMap<string, DrawingProjection>
+): void {
+  markedByPart.set(part, projections);
+}
+
+/** The marked projections `part` last laid out with, if a drawing context marked it. */
+export function markedFloatsOf(
+  part: OoxmlPart
+): ReadonlyMap<string, DrawingProjection> | undefined {
+  return markedByPart.get(part);
 }
 
 /** The turned box of an extent box: the width and height swapped about the same centre. */
@@ -92,6 +178,17 @@ export function layoutBoxSize(
 }
 
 /**
+ * How far below the top of the extent the box a float lays out by ends. A turned box keeps the
+ * extent centre, so it ends half the two heights below the extent top.
+ */
+export function layoutBoxBottomBelowExtentTop(
+  projection: DrawingProjection,
+  extent: Readonly<{ width: number; height: number }>
+): number {
+  return (extent.height + layoutBoxSize(projection, extent).height) / 2;
+}
+
+/**
  * The leading edge, on one axis, of the box a float positions by. An aligned position aligns
  * that box (`place` takes its size). An offset places the extent, and the box keeps the extent
  * centre. Null when the position cannot resolve.
@@ -105,4 +202,67 @@ export function layoutBoxEdge(
   if (aligned) return place(boxSize);
   const extentEdge = place(extentSize);
   return extentEdge === null ? null : extentEdge + (extentSize - boxSize) / 2;
+}
+
+/**
+ * A floating picture with a turn paints in the box its turned extent covers, about the extent
+ * centre: the picture keeps its size and only turns. Null for any other projection.
+ */
+export function turnedPicturePaintBox(
+  projection: DrawingProjection,
+  extentBox: LayoutBox
+): LayoutBox | null {
+  const turn = projection.layoutTurn;
+  if (!turn || !projection.picture || projection.kind !== 'anchored') return null;
+  const radians = (turn.rotationDegrees * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(radians));
+  const sin = Math.abs(Math.sin(radians));
+  const width = extentBox.width * cos + extentBox.height * sin;
+  const height = extentBox.width * sin + extentBox.height * cos;
+  return {
+    x: extentBox.x + (extentBox.width - width) / 2,
+    y: extentBox.y + (extentBox.height - height) / 2,
+    width,
+    height,
+  };
+}
+
+/**
+ * The extent box of a float from the box its geometry was built in: a turned picture's
+ * geometry is built in its paint box, about the same centre (`turnedPicturePaintBox`).
+ */
+export function floatExtentSize(
+  projection: DrawingProjection,
+  contentBounds: Readonly<{ width: number; height: number }>
+): { readonly width: number; readonly height: number } {
+  if (projection.layoutTurn && projection.picture && projection.kind === 'anchored') {
+    return {
+      width: projection.extentEmu.cx / EMU_PER_POINT,
+      height: projection.extentEmu.cy / EMU_PER_POINT,
+    };
+  }
+  return { width: contentBounds.width, height: contentBounds.height };
+}
+
+/**
+ * A wrapping polygon in page points, drawn on the unturned `extentBox`, turned with the float
+ * about the extent centre: flips first, then the clockwise turn, as `a:xfrm` applies them.
+ */
+export function turnPolygonWithFloat(
+  points: readonly DrawingPoint[],
+  extentBox: LayoutBox,
+  turn: FloatTurn
+): readonly DrawingPoint[] {
+  const cx = extentBox.x + extentBox.width / 2;
+  const cy = extentBox.y + extentBox.height / 2;
+  const radians = (turn.rotationDegrees * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  return Object.freeze(
+    points.map((point) => {
+      const x = (point.x - cx) * (turn.flipH ? -1 : 1);
+      const y = (point.y - cy) * (turn.flipV ? -1 : 1);
+      return Object.freeze({ x: cx + x * cos - y * sin, y: cy + x * sin + y * cos });
+    })
+  );
 }

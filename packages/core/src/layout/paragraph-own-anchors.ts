@@ -11,6 +11,7 @@
 // DOM-free. The break-time wrap synthesis follows the published records: a drawing the display
 // mode resolves away publishes no record, so it reserves no line top and carves no hole.
 
+import { layoutBoxBottomBelowExtentTop } from './turned-float-layout.ts';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
 import {
   anchoredDrawingAtomsInParagraph,
@@ -201,7 +202,9 @@ export function createOwnAnchorPageFit(
           cellBox: null,
           layoutInCell: false,
         });
-        const bottom = resolved.y + measureInlineDrawing(anchor.projection).height;
+        const bottom =
+          resolved.y +
+          layoutBoxBottomBelowExtentTop(anchor.projection, measureInlineDrawing(anchor.projection));
         if (!resolved.layoutFallback && bottom > frameBase.contentHeight + BOTTOM_TOLERANCE)
           return true;
       }

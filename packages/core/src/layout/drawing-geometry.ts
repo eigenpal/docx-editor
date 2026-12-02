@@ -9,6 +9,7 @@ import { DEFAULT_IMAGE_RESOURCE_LIMITS } from '../store/runtime/limits.ts';
 import { clipBoxToRegion, EMU_PER_POINT, emuToPointsSafe } from './drawing-layout.ts';
 import type { LayoutBox } from './semantic-records.ts';
 import { turnedPictureCorners } from './drawing-group-picture-layers.ts';
+import { turnedPicturePaintBox } from './turned-float-layout.ts';
 
 export const ROTATION_UNITS_PER_DEGREE = 60_000;
 export const CROP_PERCENT_MAX = 100_000;
@@ -825,11 +826,19 @@ export function drawingGeometryFromProjection(options: {
     );
     return Object.freeze({ ...frame, imageTransformCorners: corners });
   }
+  // A floating picture with a turn keeps its size and turns about the extent centre: it paints
+  // in the box its turned extent covers (`turned-float-layout.ts`).
+  const box = turnedPicturePaintBox(options.projection, {
+    x: options.anchorX,
+    y: options.anchorY,
+    width: options.extentWidth,
+    height: options.extentHeight,
+  });
   return computeDrawingGeometry({
-    extentWidth: options.extentWidth,
-    extentHeight: options.extentHeight,
-    anchorX: options.anchorX,
-    anchorY: options.anchorY,
+    extentWidth: box?.width ?? options.extentWidth,
+    extentHeight: box?.height ?? options.extentHeight,
+    anchorX: box?.x ?? options.anchorX,
+    anchorY: box?.y ?? options.anchorY,
     effectExtentEmu: options.projection.effectExtentEmu,
     crop: picture?.crop ?? { left: 0, top: 0, right: 0, bottom: 0 },
     transform: picture?.transform ?? defaultTransform,

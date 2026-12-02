@@ -44,7 +44,7 @@ import { createPictureBulletResourceResolver } from './numbering-picture-bullet-
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
 import { walkDrawingAtoms } from './drawing-inline-walk.ts';
-import { markTurnedFloats } from './turned-float-layout.ts';
+import { markTurnedFloats, rememberMarkedFloats } from './turned-float-layout.ts';
 import { compatibilityProfileFromSettings } from './compatibility/compatibility-profile.ts';
 import { settingsPartOf } from '../store/package/note-properties.ts';
 import { framedTokenJoin } from './framed-token.ts';
@@ -373,6 +373,12 @@ function createPartDrawingContextSlot(options: {
     atomIdentities,
     turnedFloats
   );
+  rememberMarkedFloats(part, atomProjections);
+  /** A compatible next part lays out with this slot's marked projections too. */
+  const keepsLayout = (nextPart: OoxmlPart): true => {
+    rememberMarkedFloats(nextPart, atomProjections);
+    return true;
+  };
   const hasObjects = atomIdentities
     ? Array.from(atomIdentities.values()).some(
         (node) => node.kind !== 'textValue' && node.localName === 'object'
@@ -573,14 +579,14 @@ function createPartDrawingContextSlot(options: {
       if (turnedFloatsApply(nextPkg) !== turnedFloats) return false;
       if (nextPart === part && stylesPartOf(nextPkg) === stylesPart) {
         lastCompatiblePart = nextPart;
-        return true;
+        return keepsLayout(nextPart);
       }
       if (
         stylesPartOf(nextPkg) === stylesPart &&
         drawingInputsUnchangedByParagraphEdit(lastCompatiblePart.root, nextPart.root)
       ) {
         lastCompatiblePart = nextPart;
-        return true;
+        return keepsLayout(nextPart);
       }
       const nextAtomIdentities = drawingAtomIdentities(nextPart);
       if (
@@ -598,7 +604,7 @@ function createPartDrawingContextSlot(options: {
         }
         if (unchanged) {
           lastCompatiblePart = nextPart;
-          return true;
+          return keepsLayout(nextPart);
         }
       }
       const nextProjections = markTurnedFloats(
@@ -620,7 +626,7 @@ function createPartDrawingContextSlot(options: {
         }
       }
       lastCompatiblePart = nextPart;
-      return true;
+      return keepsLayout(nextPart);
     },
     takeSettledResources: () => {
       const taken = new Map<string, ImageResourceState>();
