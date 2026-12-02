@@ -11,8 +11,10 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, describe, expect, test } from 'bun:test';
 import { caretAt } from '@docx-editor.dev/core/layout';
 import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
+import { strToU8, zipSync } from 'fflate';
+import { mountPaginatedSurface } from '../paginated-surface.ts';
 import type { PaginatedSurface } from '../paginated-surface.ts';
-import { mount as mountDetached, paragraph, putCaret } from './paginated-surface-fixtures.ts';
+import { docx, mount as mountDetached, paragraph, putCaret } from './paginated-surface-fixtures.ts';
 
 const mounted: { surface: PaginatedSurface; container: HTMLElement }[] = [];
 afterEach(() => {
@@ -155,5 +157,83 @@ describe('a caret right after a page break in the same paragraph', () => {
       surface.flushPendingInput();
     }
     expect(surface.session.bodyText()).toBe('Hello\f안녕World');
+  });
+});
+
+describe('a page break outside the body', () => {
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  const TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
+  const withHeader = (): Uint8Array =>
+    zipSync({
+      '[Content_Types].xml': strToU8(
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          `<Override PartName="/word/document.xml" ContentType="${TYPE}.document.main+xml"/>` +
+          `<Override PartName="/word/header1.xml" ContentType="${TYPE}.header+xml"/></Types>`
+      ),
+      '_rels/.rels': strToU8(
+        `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
+      ),
+      'word/_rels/document.xml.rels': strToU8(
+        `<Relationships xmlns="${REL}"><Relationship Id="rId10" Type="${R}/header" Target="header1.xml"/></Relationships>`
+      ),
+      'word/document.xml': strToU8(
+        `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${paragraph('Body')}` +
+          '<w:sectPr><w:headerReference w:type="default" r:id="rId10"/></w:sectPr></w:body></w:document>'
+      ),
+      'word/header1.xml': strToU8(`<w:hdr xmlns:w="${W}">${paragraph('Head')}</w:hdr>`),
+    });
+
+  test('Ctrl+Enter in a header is refused and writes nothing', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const opened = mountPaginatedSurface(container, withHeader(), { scale: 1 });
+    if (!opened.ok) throw new Error(opened.reason);
+    mounted.push({ surface: opened.surface, container });
+    const surface = opened.surface;
+    expect(surface.enterHeaderFooter({ rId: 'rId10' })).toBe(true);
+    const scope = { kind: 'headerFooter', rId: 'rId10' } as const;
+    const paragraphId = surface.session.paragraphIdsIn(scope)[0]!;
+    surface.setSelection({
+      anchor: { paragraphId, offset: 4 },
+      head: { paragraphId, offset: 4 },
+    });
+    container.querySelector('.docx-pages')!.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    expect(surface.session.storyText(scope)).toBe('Head');
+    expect(surface.state().lastRejection).toBe(
+      'a page break can only be inserted in the editable document body'
+    );
+  });
+});
+
+describe('a page break in suggesting mode', () => {
+  test('keeps the caret run formatting for the text typed on the next page', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const opened = mountPaginatedSurface(
+      container,
+      docx('<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Hello</w:t></w:r></w:p>'),
+      { author: 'Author' }
+    );
+    if (!opened.ok) throw new Error(opened.reason);
+    mounted.push({ surface: opened.surface, container });
+    const surface = opened.surface;
+    surface.setEditingMode('suggest');
+    putCaret(surface, 5);
+    surface.insertPageBreak();
+    surface.type('x');
+    surface.flushPendingInput();
+    const xml = serializeOoxmlPart(surface.session.part());
+    expect(xml).toMatch(/<w:ins [^>]*><w:r><w:rPr><w:b\/><\/w:rPr><w:t>x<\/w:t>/);
+    expect(surface.state().selection.head.paragraphId).toBe(surface.session.paragraphIds()[1]);
   });
 });

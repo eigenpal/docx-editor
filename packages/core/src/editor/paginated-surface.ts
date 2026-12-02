@@ -744,7 +744,6 @@ export function mountPaginatedSurface(
     return armedAtCaret()?.properties ?? null;
   }
 
-  /** The full armed state — properties AND captured base — anchored at the current caret. */
   /**
    * The caret run's face for a split at `position` (Enter, an inserted page break), and the
    * write that keeps it on the marks of an END split: an empty tail has no run to inherit
@@ -774,6 +773,7 @@ export function mountPaginatedSurface(
         : [];
     return { armed, markProperties, markOps };
   }
+  /** The full armed state — properties AND captured base — anchored at the current caret. */
   function armedAtCaret(): ArmedFormat | null {
     return armedFormatAt(pendingFormats, selection);
   }
@@ -1357,7 +1357,7 @@ export function mountPaginatedSurface(
     // Structural edits retain the armed typing format at the resulting caret.
     commit: (run, nextSelection, options) =>
       commit(run, nextSelection, {
-        rearmPending: armedAtCaret() ?? undefined,
+        rearmPending: options?.rearmPending ?? armedAtCaret() ?? undefined,
         ...(options?.keepCellSelection ? { keepCellSelection: true } : {}),
       }),
     orderedStart: () => orderedStart(),
@@ -1368,7 +1368,7 @@ export function mountPaginatedSurface(
     typingSelectionPlan: () => typingSelectionPlan(),
     retainPromptBoundary: (id) => retainPromptBoundary(id),
     splitTailNow,
-    splitMarkOps: (position) => splitFace(position).markOps,
+    splitFace,
     paragraphTextOf: (paragraphId) => textOf(paragraphId),
     // Resolved through `w:numStyleLink` the way LAYOUT resolves markers (§17.9.21):
     // against the raw index a delegating definition has no levels of its own, so every

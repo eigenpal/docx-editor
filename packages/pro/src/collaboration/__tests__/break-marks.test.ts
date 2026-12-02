@@ -182,3 +182,28 @@ test('a page break that splits a paragraph converges while the other editor type
     b.destroy();
   }
 });
+
+test('a page break at the end of a paragraph converges while the other editor types there', async () => {
+  const a = await peer('Alice'),
+    b = await peer('Bob', a);
+  let rejoined: Peer | undefined;
+  try {
+    caret(a, 0, 'Alpha paragraph'.length);
+    expect(a.editor.exec({ type: 'insertBreak', kind: 'page' })).toMatchObject({ ok: true });
+    caret(b, 0, 'Alpha paragraph'.length);
+    expect(b.editor.exec({ type: 'insertText', text: '!' })).toMatchObject({ ok: true });
+    expect(a.editor.exec({ type: 'insertText', text: 'Next' })).toMatchObject({ ok: true });
+    sync(a, b);
+    await converged(a, b, ['Page break']);
+    expect(a.editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+    expect(a.editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+    sync(a, b);
+    await converged(a, b, []);
+    rejoined = await peer('Rejoined', a);
+    expect(await fingerprint(rejoined)).toBe(await fingerprint(a));
+  } finally {
+    rejoined?.destroy();
+    a.destroy();
+    b.destroy();
+  }
+});

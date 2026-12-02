@@ -39,6 +39,13 @@ export const TABLE_CELL_BREAK_REFUSAL = 'a section break cannot be inserted insi
 export const LOCKED_SECTION_BREAK_REFUSAL =
   'a section break cannot change a section that a locked or linked content control holds';
 
+/**
+ * A page break outside the body. Only the body paginates: a header is laid out once per variant
+ * and a note flows inside the note area, so the break there is markup nothing reads.
+ */
+export const PAGE_BREAK_SCOPE_REFUSAL =
+  'a page break can only be inserted in the editable document body';
+
 /** The store's other lock pair: the mark itself, in content a control holds. */
 export const LOCKED_CONTENT_BREAK_REFUSAL =
   'a section break cannot be inserted in locked or linked content';

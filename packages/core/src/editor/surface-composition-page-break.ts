@@ -65,7 +65,7 @@ export function createCompositionPageBreak(
         // composing, so a later commit is not the chord's.
         if (!chord) pending = false;
         else if (composing || event.isComposing) pending = true;
-        else insert();
+        else if (now() - insertedAt > REPEAT_MS) insert();
         return false;
       }
       // Any other keydown closes the window, so a later press is the user's again.

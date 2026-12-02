@@ -26,6 +26,7 @@ import {
 } from '@docx-editor.dev/core/layout';
 import { createListNumberingOps } from './list-numbering-ops.ts';
 import { withSplitSelection } from './surface-commit-state.ts';
+import type { ArmedFormat } from './caret-format-state.ts';
 import { type ListSwitchDeps, type ListSwitchReads } from './surface-list-switch.ts';
 import { indentSidesOf, isOutlineStyle, styleNumberedIndentSides } from './list-level-geometry.ts';
 import { listToggleOps } from './surface-list-toggle.ts';
@@ -78,6 +79,7 @@ const PARAGRAPH_FLAG_PROPERTIES = [
 import type { RangeDeletionPlan } from './surface-selection-ops.ts';
 import {
   LOCKED_CONTENT_BREAK_REFUSAL,
+  PAGE_BREAK_SCOPE_REFUSAL,
   TABLE_CELL_BREAK_REFUSAL,
   landedBreakRefusal,
   sectionBreakGate,
@@ -98,7 +100,7 @@ export interface SurfaceStructureDeps extends ListSwitchReads {
   commit(
     run: () => TreeApplyResult | boolean,
     nextSelection?: () => SemanticSelection | null,
-    options?: { readonly keepCellSelection?: boolean }
+    options?: { readonly keepCellSelection?: boolean; readonly rearmPending?: ArmedFormat }
   ): void;
   orderedStart(): SemanticPosition;
   orderedRange(): { from: SemanticPosition; to: SemanticPosition };
@@ -117,8 +119,11 @@ export interface SurfaceStructureDeps extends ListSwitchReads {
   retainPromptBoundary?(controlId?: string): void;
   /** The paragraph a split's minted tail is now: a collaboration session can rename it. */
   splitTailNow?(tail: string, head: string): string | null;
-  /** Enter's mark write for a split at `position`: an empty tail keeps the caret run's face. */
-  splitMarkOps?(position: SemanticPosition): readonly TreeDocOp[];
+  /** Enter's caret run face for a split at `position`: its mark write and the format to rearm. */
+  splitFace?(position: SemanticPosition): {
+    readonly armed: ArmedFormat;
+    readonly markOps: readonly TreeDocOp[];
+  };
   /** The model text of one paragraph, for telling an empty list item from a filled one. */
   paragraphTextOf(paragraphId: string): string;
   /** Whether `numId` declares `level`, for refusing a demote that would erase the marker. */
@@ -569,11 +574,17 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     // FIRST, at the caret, so it is the same split Enter makes there and passes the same
     // gates; the break then closes the head paragraph.
     const endsParagraph = op === 'insertPageBreak';
+    // Only the body paginates. The command gate refuses this too; the keymap arrives here.
+    if (endsParagraph && deps.storyScope().kind !== 'body') {
+      deps.publishRefusal?.(PAGE_BREAK_SCOPE_REFUSAL);
+      return;
+    }
+    const face = endsParagraph ? deps.splitFace?.(start) : undefined;
     const ops: TreeDocOp[] = [
       ...plan.ops,
       ...(endsParagraph
         ? [
-            ...(deps.splitMarkOps?.(start) ?? []),
+            ...(face?.markOps ?? []),
             { op: 'splitParagraph' as const, paragraphId: start.paragraphId, offset: start.offset },
           ]
         : []),
@@ -596,7 +607,8 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
             return endsParagraph
               ? splitSelection()
               : collapsedAt({ ...start, offset: start.offset + 1 });
-          }
+          },
+          face ? { rearmPending: face.armed } : undefined
         ),
       deps.splitTailNow
     );
