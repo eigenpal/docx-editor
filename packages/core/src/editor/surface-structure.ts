@@ -119,6 +119,8 @@ export interface SurfaceStructureDeps extends ListSwitchReads {
   retainPromptBoundary?(controlId?: string): void;
   /** The paragraph a split's minted tail is now: a collaboration session can rename it. */
   splitTailNow?(tail: string, head: string): string | null;
+  /** The scope the caret edits, as the command gate reads it: a text box is `frame`. */
+  activeScopeKind?(): string;
   /** Enter's caret run face for a split at `position`: its mark write and the format to rearm. */
   splitFace?(position: SemanticPosition): {
     readonly armed: ArmedFormat;
@@ -575,7 +577,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     // gates; the break then closes the head paragraph.
     const endsParagraph = op === 'insertPageBreak';
     // Only the body paginates. The command gate refuses this too; the keymap arrives here.
-    if (endsParagraph && deps.storyScope().kind !== 'body') {
+    if (endsParagraph && (deps.activeScopeKind?.() ?? deps.storyScope().kind) !== 'body') {
       deps.publishRefusal?.(PAGE_BREAK_SCOPE_REFUSAL);
       return;
     }

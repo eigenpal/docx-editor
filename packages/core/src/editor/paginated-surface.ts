@@ -745,10 +745,9 @@ export function mountPaginatedSurface(
   }
 
   /**
-   * The caret run's face for a split at `position` (Enter, an inserted page break), and the
-   * write that keeps it on the marks of an END split: an empty tail has no run to inherit
-   * from, and stored marks alone vanish on a click away. Authored properties only, so a
-   * heading's inherited size does not override the following paragraph's style.
+   * The caret run's face for a split at `position` (Enter, a page break), and its mark write on
+   * an END split: an empty tail has no run to inherit from, and stored marks vanish on a click
+   * away. Authored properties only: a heading's inherited size must not reach the next style.
    */
   function splitFace(position: SemanticPosition) {
     const { paragraphId, offset } = position;
@@ -1369,6 +1368,7 @@ export function mountPaginatedSurface(
     retainPromptBoundary: (id) => retainPromptBoundary(id),
     splitTailNow,
     splitFace,
+    activeScopeKind: () => surface.activeScope().kind,
     paragraphTextOf: (paragraphId) => textOf(paragraphId),
     // Resolved through `w:numStyleLink` the way LAYOUT resolves markers (§17.9.21):
     // against the raw index a delegating definition has no levels of its own, so every

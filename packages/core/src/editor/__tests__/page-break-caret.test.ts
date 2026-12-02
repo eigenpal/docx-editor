@@ -13,6 +13,8 @@ import { caretAt } from '@docx-editor.dev/core/layout';
 import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import { strToU8, zipSync } from 'fflate';
 import { mountPaginatedSurface } from '../paginated-surface.ts';
+import { createDocxEditor } from '../docx-editor.ts';
+import { textboxDocx } from './textbox-editing-fixture.ts';
 import type { PaginatedSurface } from '../paginated-surface.ts';
 import { docx, mount as mountDetached, paragraph, putCaret } from './paginated-surface-fixtures.ts';
 
@@ -212,6 +214,39 @@ describe('a page break outside the body', () => {
     expect(surface.state().lastRejection).toBe(
       'a page break can only be inserted in the editable document body'
     );
+  });
+});
+
+describe('a page break in a text box', () => {
+  test('Ctrl+Enter is refused, as the command gate refuses it', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const editor = createDocxEditor({ container, document: textboxDocx() });
+    try {
+      const match = editor.findMatches('boxed needle')[0]!;
+      expect(editor.surface!.setActiveScope(match.scope!)).toBe(true);
+      const at = { paragraphId: match.blockId, offset: 5 };
+      editor.surface!.setSelection({ anchor: at, head: at });
+      expect(editor.can({ type: 'insertBreak', kind: 'page' }).ok).toBe(false);
+      const before = serializeOoxmlPart(editor.surface!.session.part());
+      container
+        .querySelector('.docx-pages')!
+        .dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+      expect(serializeOoxmlPart(editor.surface!.session.part())).toBe(before);
+      expect(editor.surface!.state().lastRejection).toBe(
+        'a page break can only be inserted in the editable document body'
+      );
+    } finally {
+      editor.destroy();
+      container.remove();
+    }
   });
 });
 
