@@ -32,34 +32,78 @@ function markupOf(node: OoxmlNode): string {
 }
 
 /**
+ * The markup of `run` that its format does not hold, such as `w:lang`, theme attributes, or a
+ * font hint. A property element or attribute is hidden when the run without it still has the
+ * same format. Null when the run has no format.
+ */
+function hiddenMarkupOf(run: OoxmlGenericElementNode): string | null {
+  const format = equationRunFormat(run);
+  if (!format) return null;
+  const key = formatKey(format);
+  const sameWithout = (container: OoxmlNode, replacement: OoxmlNode | null): boolean => {
+    const children = run.children.flatMap((child) =>
+      child !== container ? [child] : replacement ? [replacement] : []
+    );
+    const changed = equationRunFormat({ ...run, children } as OoxmlGenericElementNode);
+    return changed !== null && formatKey(changed) === key;
+  };
+  const hidden: string[] = [];
+  for (const container of run.children) {
+    if (container.kind === 'textValue' || isMath(container, 't')) continue;
+    for (const property of container.children) {
+      const without = { ...container, children: container.children.filter((c) => c !== property) };
+      if (sameWithout(container, without as OoxmlNode)) {
+        hidden.push(markupOf(property));
+        continue;
+      }
+      if (property.kind === 'textValue') continue;
+      for (const attribute of property.attributes) {
+        const stripped = {
+          ...property,
+          attributes: property.attributes.filter((a) => a !== attribute),
+        };
+        const children = container.children.map((c) => (c === property ? stripped : c));
+        if (sameWithout(container, { ...container, children } as OoxmlNode)) {
+          hidden.push(`${property.localName}@${attribute.localName}=${attribute.value}`);
+        }
+      }
+    }
+  }
+  return hidden.sort().join('|');
+}
+
+/**
  * The property children of each formatted run (`m:r`, 22.1.2.87) of `equation`, by the format
- * they mean. A format whose runs differ in markup that the format does not hold, such as
- * `w:lang`, has no entry, so a write never moves that markup to another run. The walk stops
- * at the node limit.
+ * they mean. A copy must never move markup that the format does not hold, such as `w:lang`,
+ * to another run. So the map is empty when the formatted runs differ in that markup; equal
+ * formats then also have equal markup. The walk stops at the node limit.
  */
 export function formattedRunsOf(
   equation: OoxmlNode,
   limits: ResolvedOmmlLimits
 ): ReadonlyMap<string, readonly OoxmlNode[]> {
-  const found = new Map<string, { children: readonly OoxmlNode[]; markup: string } | null>();
+  const runs = new Map<string, readonly OoxmlNode[]>();
+  let hidden: string | undefined;
+  let mixed = false;
   let visited = 0;
   const visit = (node: OoxmlNode): void => {
-    if (node.kind === 'textValue' || ++visited > limits.maxNodes) return;
+    if (mixed || node.kind === 'textValue' || ++visited > limits.maxNodes) return;
     if (isMath(node, 'r')) {
       const format = equationRunFormat(node);
-      if (!format) return;
+      const markup = hiddenMarkupOf(node);
+      if (!format || markup === null) return;
+      if (hidden !== undefined && hidden !== markup) mixed = true;
+      hidden = markup;
       const key = formatKey(format);
-      const children = node.children.filter((child) => !isMath(child, 't'));
-      const markup = children.map(markupOf).join('');
-      const known = found.get(key);
-      if (known === undefined) found.set(key, { children, markup });
-      else if (known !== null && known.markup !== markup) found.set(key, null);
+      if (!runs.has(key))
+        runs.set(
+          key,
+          node.children.filter((child) => !isMath(child, 't'))
+        );
       return;
     }
     for (const child of node.children) visit(child);
   };
   visit(equation);
-  const runs = new Map<string, readonly OoxmlNode[]>();
-  for (const [key, entry] of found) if (entry) runs.set(key, entry.children);
-  return runs;
+  return mixed ? new Map() : runs;
 }

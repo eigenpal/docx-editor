@@ -552,3 +552,42 @@ test('a format whose runs differ in other markup is not copied to another run', 
     reason: 'unwritable',
   });
 });
+
+describe('markup that a run format does not hold', () => {
+  const runs = (first: string, second: string) =>
+    parse(
+      documentOf(
+        `<m:oMath><m:r><w:rPr>${first}</w:rPr><m:t>a</m:t></m:r>` +
+          `<m:r><w:rPr>${second}</w:rPr><m:t>b</m:t></m:r></m:oMath>`
+      )
+    );
+  const swapped = (part: OoxmlPart) => {
+    const read = expressionOf(part) as Extract<EquationExpression, { kind: 'row' }>;
+    const [a, b] = read.items as Extract<EquationExpression, { kind: 'text' }>[];
+    return {
+      ...read,
+      items: [
+        { ...a!, format: b!.format },
+        { ...b!, format: a!.format },
+      ],
+    };
+  };
+
+  test('never moves with a format change', () => {
+    // Swapping the formats would move each run's language to the other text.
+    const part = runs('<w:b/><w:lang w:val="fr-FR"/>', '<w:i/><w:lang w:val="de-DE"/>');
+    let next = 0;
+    expect(
+      equationExpressionReplacementOmml(swapped(part), () => `h${++next}`, equationOf(part))
+    ).toEqual({ ok: false, reason: 'unwritable' });
+  });
+
+  test('stays when every run holds the same such markup', () => {
+    const part = runs('<w:b/><w:lang w:val="fr-FR"/>', '<w:i/><w:lang w:val="fr-FR"/>');
+    const result = write(part, swapped(part));
+    if (!result.ok) throw new Error(result.reason);
+    const saved = serializeOoxmlPart(result.part);
+    expect(saved).toContain('<w:i/><w:lang w:val="fr-FR"/></w:rPr><m:t>a</m:t>');
+    expect(saved).toContain('<w:b/><w:lang w:val="fr-FR"/></w:rPr><m:t>b</m:t>');
+  });
+});

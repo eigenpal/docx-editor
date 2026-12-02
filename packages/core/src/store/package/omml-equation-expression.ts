@@ -64,8 +64,10 @@ export interface EquationRunShading {
  *
  * Some fields only report source markup and cannot be written: `fallback` nodes and
  * `controlProperties`. The `format` of a text node can be written when a run of the same
- * equation already has that format: the write copies that run's properties. To add text in
- * an equation whose runs have formats, copy the `format` of a neighbor. Other content is
+ * equation already has that format: the write copies that run's properties. The copy is
+ * refused when the formatted runs differ in markup that no format holds, such as `w:lang`,
+ * so that markup never moves to another text. To add text in an equation whose runs have
+ * formats, copy the `format` of a neighbor. Other content is
  * refused as `unwritable` (see `EquationExpressionRejection`). A write must also read back as
  * the same tree, so a value outside its OMML simple type is refused the same way.
  *

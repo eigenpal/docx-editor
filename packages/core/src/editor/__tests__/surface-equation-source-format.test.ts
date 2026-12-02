@@ -129,13 +129,17 @@ const cases = [
   ['unknown', '<m:unknown/>', false],
 ] as const;
 
-/** Cases whose run formats the expression write copies from the runs of the same equation. */
+/**
+ * Cases whose run formats the expression write copies from the runs of the same equation. A
+ * bare run beside default run properties is not one: the default font and italic markup mean
+ * no format of their own, so the runs differ in markup that no format holds, and a copy could
+ * move that markup to another text.
+ */
 const RUN_FORMAT_WRITES = new Set([
   'font',
   'font slots that name different faces',
   'literal',
   'normal',
-  'a bare run beside default run properties',
   'italic on only some runs',
   'run properties with different sizes',
   'default run properties with a math style',
