@@ -44,6 +44,9 @@ import { createPictureBulletResourceResolver } from './numbering-picture-bullet-
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
 import { walkDrawingAtoms } from './drawing-inline-walk.ts';
+import { markTurnedFloats, rememberMarkedFloats } from './turned-float-layout.ts';
+import { compatibilityProfileFromSettings } from './compatibility/compatibility-profile.ts';
+import { settingsPartOf } from '../store/package/note-properties.ts';
 import { framedTokenJoin } from './framed-token.ts';
 import {
   chartRecordProjection,
@@ -191,6 +194,14 @@ function subtreeDrawingAtoms(node: OoxmlNode, composeDepth: number): SubtreeDraw
   }
   subtreeDrawingAtomMemos.set(node, result);
   return result;
+}
+
+/** Whether the package's compatibility mode lays quarter-turned floats out by their turned box. */
+function turnedFloatsApply(pkg: OoxmlPackage): boolean {
+  const settings = settingsPartOf(pkg);
+  return compatibilityProfileFromSettings(settings?.root ?? null).has(
+    'quarterTurnedFloatsLayOutTurned'
+  );
 }
 
 /** @internal Exposed for bounded traversal regression tests. */
@@ -355,11 +366,19 @@ function createPartDrawingContextSlot(options: {
   const theme = createPackageShapeThemeResolvers(pkg);
   const diagramToken = diagramPartsToken(pkg);
   const stylesPart = stylesPartOf(pkg);
-  const atomProjections = indexInlineDrawingProjectionsInPart(
-    part,
-    packageDrawingProjectionContext(pkg, ownerPartName)
-  );
   const atomIdentities = drawingAtomIdentities(part);
+  const turnedFloats = turnedFloatsApply(pkg);
+  const atomProjections = markTurnedFloats(
+    indexInlineDrawingProjectionsInPart(part, packageDrawingProjectionContext(pkg, ownerPartName)),
+    atomIdentities,
+    turnedFloats
+  );
+  rememberMarkedFloats(part, atomProjections);
+  /** A compatible next part lays out with this slot's marked projections too. */
+  const keepsLayout = (nextPart: OoxmlPart): true => {
+    rememberMarkedFloats(nextPart, atomProjections);
+    return true;
+  };
   const hasObjects = atomIdentities
     ? Array.from(atomIdentities.values()).some(
         (node) => node.kind !== 'textValue' && node.localName === 'object'
@@ -556,16 +575,18 @@ function createPartDrawingContextSlot(options: {
       const nextTheme = createPackageShapeThemeResolvers(nextPkg);
       if (nextTheme.cacheToken !== theme.cacheToken) return false;
       if (diagramPartsToken(nextPkg) !== diagramToken) return false;
+      // A new compatibility mode can turn the layout of quarter-turned floats on or off.
+      if (turnedFloatsApply(nextPkg) !== turnedFloats) return false;
       if (nextPart === part && stylesPartOf(nextPkg) === stylesPart) {
         lastCompatiblePart = nextPart;
-        return true;
+        return keepsLayout(nextPart);
       }
       if (
         stylesPartOf(nextPkg) === stylesPart &&
         drawingInputsUnchangedByParagraphEdit(lastCompatiblePart.root, nextPart.root)
       ) {
         lastCompatiblePart = nextPart;
-        return true;
+        return keepsLayout(nextPart);
       }
       const nextAtomIdentities = drawingAtomIdentities(nextPart);
       if (
@@ -583,12 +604,16 @@ function createPartDrawingContextSlot(options: {
         }
         if (unchanged) {
           lastCompatiblePart = nextPart;
-          return true;
+          return keepsLayout(nextPart);
         }
       }
-      const nextProjections = indexInlineDrawingProjectionsInPart(
-        nextPart,
-        packageDrawingProjectionContext(nextPkg, ownerPartName)
+      const nextProjections = markTurnedFloats(
+        indexInlineDrawingProjectionsInPart(
+          nextPart,
+          packageDrawingProjectionContext(nextPkg, ownerPartName)
+        ),
+        nextAtomIdentities,
+        turnedFloats
       );
       if (nextProjections.size !== atomProjections.size) return false;
       for (const [atomId, projection] of atomProjections) {
@@ -601,7 +626,7 @@ function createPartDrawingContextSlot(options: {
         }
       }
       lastCompatiblePart = nextPart;
-      return true;
+      return keepsLayout(nextPart);
     },
     takeSettledResources: () => {
       const taken = new Map<string, ImageResourceState>();

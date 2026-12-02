@@ -14,10 +14,11 @@ const EMU_PER_POINT = 12_700;
  */
 export function inlineToFloatingPosition(
   layout: SemanticLayout,
-  drawingNodeId: string
+  drawingNodeId: string,
+  extentEmu?: Readonly<{ cx: number; cy: number }>
 ): DrawingPositionInput | null {
   for (const page of layout.pages) {
-    const found = findInBody(page.fragments, drawingNodeId);
+    const found = findInBody(page.fragments, drawingNodeId, extentEmu);
     if (found !== undefined) return found;
   }
   return null;
@@ -25,7 +26,8 @@ export function inlineToFloatingPosition(
 
 function findInBody(
   fragments: readonly BlockFragmentRecord[],
-  drawingNodeId: string
+  drawingNodeId: string,
+  extentEmu: Readonly<{ cx: number; cy: number }> | undefined
 ): DrawingPositionInput | null | undefined {
   for (const fragment of fragments) {
     if (fragment.kind !== 'paragraph') continue;
@@ -35,8 +37,18 @@ function findInBody(
         if (fragment.fragmentIndex !== 0 || fragment.positionedFrame || fragment.outOfFlow) {
           return null;
         }
-        const horizontal = Math.round(drawing.x * EMU_PER_POINT);
-        const vertical = Math.round((drawing.y - fragment.box.y) * EMU_PER_POINT);
+        // An offset (`wp:posOffset`, ECMA-376 Part 1, 20.4.2.12) places the extent, which turns
+        // about its centre (`a:xfrm/@rot`, CT_Transform2D, 20.1.7.6). A turned picture's line
+        // box is its turned box, so its extent starts where that keeps the same centre.
+        const turned = extentEmu && drawing.transform.rotationDegrees % 360 !== 0;
+        const left = turned
+          ? drawing.x + (drawing.width - extentEmu.cx / EMU_PER_POINT) / 2
+          : drawing.x;
+        const top = turned
+          ? drawing.y + (drawing.height - extentEmu.cy / EMU_PER_POINT) / 2
+          : drawing.y;
+        const horizontal = Math.round(left * EMU_PER_POINT);
+        const vertical = Math.round((top - fragment.box.y) * EMU_PER_POINT);
         if (!Number.isFinite(horizontal) || !Number.isFinite(vertical)) return null;
         return Object.freeze({
           mode: 'frame' as const,

@@ -107,6 +107,7 @@ export interface DrawingGeometry {
     readonly regionCuts?: DrawingRegionCuts;
     // (undocumented)
     readonly transformedCorners: readonly DrawingPoint[];
+    readonly turnedPaintBox?: true;
 }
 
 // @public

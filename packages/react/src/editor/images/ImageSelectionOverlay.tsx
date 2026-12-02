@@ -13,6 +13,7 @@ import {
   canMoveInlineImage,
   captureImageMutationPreconditions,
   computeMovedImagePosition,
+  shownImagePosition,
   hostWindowOf,
   forwardClipboardEvents,
   historyShortcutOf,
@@ -305,6 +306,7 @@ export function ImageSelectionOverlay({
           startPosition: active.position,
           anchorFrameOrigin: active.anchorFrameOrigin,
           transform: active.transform,
+          ...(active.turnedFrame ? { turnedFrame: true as const } : {}),
           mode,
           handle,
           preconditions: pre,
@@ -416,6 +418,7 @@ export function ImageSelectionOverlay({
           deltaXPt: dx,
           deltaYPt: dy,
           transform: active.transform,
+          ...(active.turnedFrame ? { turnedFrame: true as const } : {}),
           preserveAspect: resizePreservesAspect(
             handle,
             active.aspectLocked,
@@ -448,7 +451,12 @@ export function ImageSelectionOverlay({
         return true;
       }
       if (active.kind !== 'anchored' || !active.canMove || !active.position) return true;
-      const moved = computeMovedImagePosition(active.position, dx, dy);
+      // A wrapping float can show away from its stored offset; the nudge moves what is shown.
+      const moved = computeMovedImagePosition(
+        shownImagePosition(active.position, active.x, active.anchorFrameOrigin),
+        dx,
+        dy
+      );
       editor.exec({ type: 'setImagePosition', ...moved });
       return true;
     },
@@ -510,6 +518,7 @@ export function ImageSelectionOverlay({
         deltaXPt: deltaX,
         deltaYPt: deltaY,
         transform: current.session.transform,
+        ...(current.session.turnedFrame ? { turnedFrame: true as const } : {}),
         preserveAspect: resizePreservesAspect(
           current.session.handle,
           current.bounds.aspectLocked,

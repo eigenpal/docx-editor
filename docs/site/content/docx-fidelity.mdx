@@ -132,6 +132,8 @@ For image movement, pointer placement, accepted formats, and custom drop handler
 - A pie chart draws its first series, and its legend lists that series' categories.
 - Charts take the picture frame commands but refuse crop, replace, and rotate. Deleting a chart removes its fallback too.
 - A right-to-left line beside a floating object fills the passage to the right of the object first. Text never reorders across the object.
+- In mode 11, 14, and 15 or later, a quarter-turned floating object aligns and wraps by its turned box. Its wrap polygon turns with it in every mode.
+- A body object that wraps text stays inside the page width, or inside its table cell. Header and footer objects, and objects without text wrap, can reach past the page edge.
 
 ### Page layout, headers, and footers
 

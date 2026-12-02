@@ -113,6 +113,27 @@ export function anchoredOutOfCell(
   );
 }
 
+/**
+ * The cell facts a break-time position of `projection` reads, as publication reads them: the
+ * cell box, and whether it is a real table cell that lays the object out and so keeps a
+ * wrapping object inside it (`float-placement.ts`).
+ */
+export function breakTimeCellPlacement(
+  projection: DrawingProjection,
+  options: {
+    readonly anchorCellBox?: LayoutBox | null;
+    readonly cellAnchorScope?: CellAnchorScope;
+  }
+): { readonly cellBox: LayoutBox | null; readonly inTableCell: boolean } {
+  return {
+    cellBox: options.anchorCellBox ?? null,
+    inTableCell:
+      options.anchorCellBox != null &&
+      (options.cellAnchorScope ?? LEGACY_CELL_ANCHOR_SCOPE).inTableCell &&
+      !anchoredOutOfCell(projection, options),
+  };
+}
+
 /** The anchor frame a cell-flow paragraph breaks against, and the scope that reads it. */
 export function cellAnchorFlow(
   width: number,

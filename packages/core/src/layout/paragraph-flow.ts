@@ -548,6 +548,8 @@ export function breakParagraph(
               ? { revisionAuthorFilter: flow.revisionAuthorFilter }
               : {}),
             ...(flow.layoutTextboxStory ? { layoutTextboxStory: flow.layoutTextboxStory } : {}),
+            anchorCellBox: flow.anchorCellBox,
+            ...(flow.cellAnchorScope ? { cellAnchorScope: flow.cellAnchorScope } : {}),
           })).filter((zone) =>
       exclusionZoneAppliesToLine(zone, paragraphId, line, anchorLineStartByOffset)
     );

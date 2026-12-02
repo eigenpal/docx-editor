@@ -432,6 +432,7 @@ export {
   resizePreservesAspect,
   surfacePaintScale,
   finalizeImageOverlayInteraction,
+  shownImagePosition,
   type AnchorFrameOrigin,
   type ImageResizeResult,
   type FinalizedImageOverlayInteraction,

@@ -18,7 +18,6 @@ import { commandProtectionRefusal } from './command-protection.ts';
 import * as member from './group-member-selection.ts';
 import { inlineToFloatingPosition } from './inline-wrap-placement.ts';
 import { reanchorMovedDrawing } from './drawing-reanchor.ts';
-import { preserveWrapExtentOps, type WrapExtentOverrides } from './image-wrap-extent.ts';
 import { reportCommandResult } from './command-reporting.ts';
 import {
   chartDrawingRefusal,
@@ -343,27 +342,28 @@ function drawingOpsResult(
   return null;
 }
 
-/** Keeps an inline picture where it is when a wrap change makes it float. */
+/**
+ * Keeps an inline picture where it is when a wrap change makes it float. A floating picture
+ * keeps its extent (`wp:extent`) and turns about its centre, as an inline one does, so the
+ * float keeps the extent that `ops` leave it and the centre of the inline picture.
+ */
 function keepPlaceWhenFloated(
   surface: PaginatedSurface,
   drawingNodeId: string,
-  wrap: ImageWrapTarget
+  wrap: ImageWrapTarget,
+  ops: readonly DrawingTreeDocOp[]
 ): DrawingTreeDocOp[] {
   if (wrap === 'inline') return [];
-  const position = inlineToFloatingPosition(surface.layout(), drawingNodeId);
-  return position ? [{ op: 'positionDrawing', drawingNodeId, position }] : [];
-}
-
-function preserveWrapExtent(
-  surface: PaginatedSurface,
-  wrap: ImageWrapTarget,
-  ops: DrawingTreeDocOp[],
-  overrides?: WrapExtentOverrides
-): void {
+  const resize = ops.find((op) => op.op === 'resizeDrawing' && op.drawingNodeId === drawingNodeId);
   const record = resolveSelectedDrawingRecord(surface);
-  const projection = record && projectDrawingForRecord(surface, record);
-  if (!projection) return;
-  preserveWrapExtentOps(projection, wrap, ops, overrides, record!.drawingNodeId);
+  const extentEmu =
+    resize?.op === 'resizeDrawing'
+      ? resize.extentEmu
+      : record?.drawingNodeId === drawingNodeId
+        ? projectDrawingForRecord(surface, record)?.extentEmu
+        : undefined;
+  const position = inlineToFloatingPosition(surface.layout(), drawingNodeId, extentEmu);
+  return position ? [{ op: 'positionDrawing', drawingNodeId, position }] : [];
 }
 
 function applyDrawingOps(
@@ -599,17 +599,6 @@ export function gateImageCommand(
   if (!image) {
     return { ok: false, code: 'notFound', reason: 'no drawing is selected' };
   }
-  const wrapTarget =
-    command.type === 'setImageWrapType'
-      ? command.target
-      : command.type === 'setImageProperties'
-        ? command.wrap
-        : undefined;
-  if (wrapTarget !== undefined && image.locks.resize) {
-    const resizing: DrawingTreeDocOp[] = [];
-    preserveWrapExtent(surface, wrapTarget, resizing);
-    if (resizing.length) return { ok: false, code: 'locked', reason: 'the drawing size is locked' };
-  }
   // Suggesting proposes a deletion and applies property edits (size, position, wrap, crop,
   // alt text) directly: OOXML records no tracked form for a drawing's properties, so they
   // are never proposals. `replaceImage` proposes a tracked swap (see `runImageCommand`).
@@ -832,12 +821,9 @@ export function execImageCommand(
     case 'setImageWrapType': {
       const resolved = selectedOrRequestedId(surface, command);
       if ('ok' in resolved) return resolved;
-      const ops: DrawingTreeDocOp[] = [];
-      preserveWrapExtent(surface, command.target, ops);
       return applyDrawingOps(surface, [
-        ...ops,
         { op: 'setDrawingWrap', drawingNodeId: resolved.id, wrap: command.target },
-        ...keepPlaceWhenFloated(surface, resolved.id, command.target),
+        ...keepPlaceWhenFloated(surface, resolved.id, command.target, []),
       ]);
     }
     case 'transformImage': {
@@ -902,9 +888,8 @@ export function execImageCommand(
         });
       }
       if (command.wrap !== undefined) {
-        preserveWrapExtent(surface, command.wrap, ops, command);
         ops.push({ op: 'setDrawingWrap', drawingNodeId: resolved.id, wrap: command.wrap });
-        ops.push(...keepPlaceWhenFloated(surface, resolved.id, command.wrap));
+        ops.push(...keepPlaceWhenFloated(surface, resolved.id, command.wrap, ops));
       }
       if (propertiesCommandHasPositionFields(command)) {
         const position = positionInputFromPropertiesCommand(command, image);
@@ -1125,6 +1110,8 @@ export interface ImageInteractionSession {
   readonly layoutRevision: number;
   readonly packageRevision: number;
   readonly kind: 'inline' | 'anchored';
+  /** The target's `turnedFrame`: the frame is the turned box of a floating picture. */
+  readonly turnedFrame?: true;
 }
 
 /**
@@ -1170,6 +1157,12 @@ export interface SelectedDrawingOverlayTarget {
   readonly transform: DrawingTransform;
   /** A turned shape's frame, which `overlayFrameCssBox` rings turned; absent when upright. */
   readonly turn?: OverlayFrameTurn;
+  /**
+   * True for a floating picture with a turn (`a:xfrm/@rot`, CT_Transform2D, ECMA-376 Part 1,
+   * 20.1.7.6) that lays out in the box its turned extent covers: the frame is that box, about
+   * the extent centre. Pass it to `computeImageResizeResult`. Absent for every other drawing.
+   */
+  readonly turnedFrame?: true;
   readonly canResize: boolean;
   readonly canMove: boolean;
   /** Hard lock from `noChangeAspect` — never overridden by Shift. */
@@ -1247,11 +1240,14 @@ export function freshSelectedDrawingOverlayTarget(
   // The frame origins are in the record's own coordinates, which for a header or footer
   // drawing on a story-relative axis are the story's. The overlay frame is in page-content
   // coordinates, so the origin moves by the same shift: none for a body or page-relative axis.
+  // A position stores the extent's left and top, so the frame's start maps to the extent's
+  // start (`record.x`), not to its painted outline: a turned picture or an effect extent
+  // paints past the extent, and the outline's edge stored as an offset would move it.
   const anchorFrameOrigin =
     record.kind === 'anchoredDrawing'
       ? Object.freeze({
-          x: record.horizontalFrameOrigin + frame.x - record.paintBounds.x,
-          y: record.verticalFrameOrigin + frame.y - record.paintBounds.y,
+          x: record.horizontalFrameOrigin + frame.x - record.x,
+          y: record.verticalFrameOrigin + frame.y - record.y,
         })
       : null;
   return Object.freeze({
@@ -1277,6 +1273,9 @@ export function freshSelectedDrawingOverlayTarget(
     anchorFrameOrigin,
     transform: record.transform,
     ...overlayFrameTurnOf(record),
+    ...(record.kind === 'anchoredDrawing' && record.geometry.turnedPaintBox
+      ? { turnedFrame: true as const }
+      : {}),
     ...member.memberOverlayFields(surface, record.drawingNodeId, frame, gated),
   });
 }

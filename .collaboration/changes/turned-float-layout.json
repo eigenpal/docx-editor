@@ -1,0 +1,18 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A turned floating DrawingML object positioned by its unturned extent and wrapped text around the extent and its turned box together. Wrap polygons did not turn, anchored pictures painted squeezed into their extent, and wrapping floats could sit past the page edge.",
+  "after": "Layout marks each turned floating DrawingML object (shape, text box, picture, or group) with its turn: a quarter turn in mode 11, 14, or 15 and later aligns and wraps by the turned box in the body, headers, and cells; wrap polygons turn with the object; a turned picture paints at its own size; a wrapping body float stays inside the page width or its table cell. A move, nudge, or resize of a turned picture, or of a float shown away from its stored offset, commits the offset of the extent where it is shown, so the committed offset can differ from before.",
+  "reason": "Layout only. The turnLayout and layoutTurn fields are set by layout on its own copy of a drawing projection, kept in a per-part layout registry, and are never read from or written to the document tree, shared state, operations, or saved output. Every participant derives the same layout from the same tree and settings part, and the drawing cache token includes both fields. A move or resize commit still sends the same setImagePosition and setImageProperties operations with the same fields; only the offset value it computes changes, so the operation shape and its merge rules are unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/turned-float-layout.test.ts",
+    "packages/core/src/layout/__tests__/turned-float-wrap.test.ts",
+    "packages/core/src/layout/__tests__/float-sheet-bounds.test.ts",
+    "packages/core/src/layout/__tests__/float-section-bounds.test.ts",
+    "packages/core/src/layout/__tests__/own-anchor-turned-needs.test.ts",
+    "packages/core/src/editor/__tests__/turned-picture-overlay.test.ts",
+    "packages/core/src/output/__tests__/turned-picture-paint.test.ts"
+  ],
+  "changeset": "turned-float-layout",
+  "migration": null
+}
