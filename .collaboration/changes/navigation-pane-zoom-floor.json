@@ -7,7 +7,8 @@
   "tests": [
     "packages/core/src/editor/__tests__/zoom-fit.test.ts",
     "packages/react/test/navigation-pane-zoom-floor.test.tsx",
-    "packages/vue/test/navigation-pane-zoom-floor.test.ts"
+    "packages/vue/test/navigation-pane-zoom-floor.test.ts",
+    "packages/react/test/navigation-pane-zoom-sweep.test.tsx"
   ],
   "changeset": "navigation-pane-zoom-floor",
   "migration": null
