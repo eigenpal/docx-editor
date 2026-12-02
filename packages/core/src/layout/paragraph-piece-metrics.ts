@@ -9,6 +9,7 @@ import { PAGE_BREAK_CHAR, type OoxmlProperty } from '@docx-editor.dev/core/store
 import type { FieldAwarePiece, PositionalTab } from './field-projection.ts';
 import type { TabLeader } from './paragraph-tabs.ts';
 import { measureInlineDrawing } from './drawing-layout.ts';
+import { createEquationLayouter, type EquationSpanRecord } from './equation-layout.ts';
 import { canChopPiece } from './layout-owned-piece.ts';
 import { displayText, runStylesEqual, type ResolvedRunStyle } from './run-style.ts';
 import { styleForFontSlot } from './script-itemization.ts';
@@ -43,6 +44,8 @@ export interface Piece {
   readonly inlineDrawing?: import('./drawing-layout.ts').InlineDrawingLayoutInput;
   /** Bounded OMML equation occupying one UTF-16 model unit. */
   readonly equation?: FieldAwarePiece['equation'];
+  /** With {@link equation}: the layout inputs that do not live on the shared projection. */
+  readonly equationLayout?: FieldAwarePiece['equationLayout'];
   readonly unsupported?: FieldAwarePiece['unsupported'];
   /**
    * The `w:rFonts` slot this piece's text resolves its face through, from
@@ -74,8 +77,13 @@ export function placeableContentSuffixes(
     const piece = pieces[pieceIndex]!;
     const suffix = new Uint8Array(piece.text.length + 1);
     suffix[piece.text.length] = follows ? 1 : 0;
-    // An inline picture and the placeholder of an empty text form field take room.
-    if (piece.inlineDrawing || isFormFieldPlaceholder(piece)) {
+    // An inline picture, equation, unsupported atom, or empty text form field takes room.
+    if (
+      piece.inlineDrawing ||
+      piece.equation ||
+      piece.unsupported ||
+      isFormFieldPlaceholder(piece)
+    ) {
       suffix.fill(1);
     } else {
       for (let cursor = piece.text.length - 1; cursor >= 0; cursor -= 1) {
@@ -283,7 +291,8 @@ export function measureFollowingTabSegment(
   pieceIndex: number,
   offsetInPiece: number,
   measurer: TextMeasurer,
-  pageBreaksIgnored = false
+  pageBreaksIgnored = false,
+  equationLayoutOf?: (piece: Piece) => EquationSpanRecord | null
 ): {
   width: number;
   inkWidth: number;
@@ -295,6 +304,7 @@ export function measureFollowingTabSegment(
   let inkWidth = 0;
   let decimalOffset = 0;
   let sawDecimal = false;
+  let fallbackEquationLayouter: ReturnType<typeof createEquationLayouter> | undefined;
   // The first number before the first `.`: whether the walk is inside it, and the advance to its
   // end once a character that is not part of it follows.
   let inNumber = false;
@@ -319,12 +329,21 @@ export function measureFollowingTabSegment(
   for (let index = pieceIndex; index < pieces.length; index += 1) {
     const piece = pieces[index]!;
     const style = styleForFontSlot(piece.style, piece.fontSlot);
-    // An inline picture or placeholder advances the segment by its own width.
+    // An inline picture, equation, or placeholder advances the segment by its own width.
     const atomWidth = piece.unsupported
       ? piece.unsupported.width
       : piece.inlineDrawing
         ? measureInlineDrawing(piece.inlineDrawing.projection).totalWidth
-        : undefined;
+        : piece.equation
+          ? (
+              equationLayoutOf?.(piece) ??
+              (fallbackEquationLayouter ??= createEquationLayouter(measurer))(
+                piece.equation,
+                piece.style,
+                piece.equationLayout
+              )
+            ).geometry.box.width
+          : undefined;
     if (atomWidth !== undefined) {
       if (inNumber && numberEnd === undefined && !sawDecimal) numberEnd = width;
       width += atomWidth;

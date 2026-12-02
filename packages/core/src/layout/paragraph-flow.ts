@@ -64,7 +64,6 @@ import { wrapBreakSpace } from './wrap-break-space.ts';
 import { PAGE_BREAK_CHAR, type OoxmlNode, type OoxmlProperty } from '@docx-editor.dev/core/store';
 import {
   propertiesOfRunContainer as propertiesOf,
-  type FieldAwarePiece,
   type FieldPageContext,
   type RunPropertyCascader,
 } from './field-projection.ts';
@@ -141,7 +140,7 @@ const OVERFLOW_TOLERANCE_PT = 0.001;
 import type { TocParagraphFlowOptions } from './paragraph-flow-options.ts';
 export type { ParagraphFlowOptions } from './paragraph-flow-options.ts';
 export { propertiesOf };
-import { placeableContentSuffixes } from './paragraph-piece-metrics.ts';
+import { placeableContentSuffixes, type Piece } from './paragraph-piece-metrics.ts';
 
 // The pending-line record and its budget/freeze helpers live in pending-line.ts;
 // re-exported so every existing import through this module stays stable.
@@ -284,7 +283,7 @@ export function breakParagraph(
     flow?.cjkPunctuationFit === true
   );
   const layoutEquation = createEquationLayouter(measurer, flow?.equationCacheToken);
-  const equationLayoutOf = (piece: FieldAwarePiece) =>
+  const equationLayoutOf = (piece: Piece) =>
     piece.equation ? layoutEquation(piece.equation, piece.style, piece.equationLayout) : null;
   if (pieces.length === 0 && flow?.suppressEmptyPlaceholderLine) {
     return [];
@@ -1216,6 +1215,7 @@ export function breakParagraph(
           stopRight,
           zonesActive: activeExclusionZones().length > 0,
           rtl: paragraphRtl,
+          equationLayoutOf,
           reopenedPastIndent: reopens && close.pastIndent,
         });
         const penX = () => lineOrigin() + line.width;
