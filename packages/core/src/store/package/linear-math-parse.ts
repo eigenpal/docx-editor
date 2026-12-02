@@ -136,6 +136,11 @@ class LinearMathParser {
 
   private scriptOperand(depth: number): EquationExpression {
     if (this.input[this.index] === '{') return this.braced(depth + 1);
+    // An unbraced operand is one character, so `x^■(a)` would raise only `■` and leave `(a)` as
+    // text. A matrix, fenced or not, must be braced as a script operand: `x^{■(a)}`.
+    if (compactMatrixStartAt(this.input, this.index) > 0 || this.fenceBeforeMatrix(this.index)) {
+      throw new LinearMathError('invalid-syntax');
+    }
     const value = this.codePoint();
     if (value === null || '^_{}[]'.includes(value)) throw new LinearMathError('invalid-syntax');
     return this.make({ kind: 'text', value }, depth);

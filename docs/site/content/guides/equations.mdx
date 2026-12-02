@@ -14,6 +14,7 @@ Click an equation to open the popover. Type a matrix as `■(a&b@c&d)`, or as `\
 - `@` separates the rows.
 - Every row needs the same number of cells.
 - In a cell, parentheses must balance.
+- As a superscript or subscript, put the matrix in braces: `x^{■(a&b)}`.
 
 To put the matrix in a delimiter, type the fence pair right around it: `(■(…))`, `[■(…)]`, `|■(…)|`, or `‖■(…)‖`. Braces keep their grouping meaning, so a matrix in brace delimiters is read-only in the popover. Other fence characters stay text.
 
@@ -25,7 +26,9 @@ The popover is read-only for an equation that compact text cannot spell, and it 
 
 ## Change an equation through the expression API
 
-`surface.equations` reads each equation as an `EquationExpression` tree of plain data. A matrix often sits inside a row and a delimiter, as in `A=(■(a&b@c&d))`. To change one cell, copy the tree with the changed matrix, and write the copy back to the same equation:
+`surface.equations` reads each equation as an `EquationExpression` tree of plain data. A matrix often sits inside a row and a delimiter, as in `A=(■(a&b@c&d))`. To change one cell, copy the tree with the changed matrix, and write the copy back to the same equation.
+
+The example uses the editor from `useDocxEditor()`, or the result of `createDocxEditor`. `equationAtCaret()` returns `null` when the caret is not at an equation. To address an equation that you found before, call `equationById(id)`. `equationsInCaretParagraph()` lists the equations of the caret paragraph.
 
 ```ts
 import type { EquationExpression } from '@docx-editor.dev/core';

@@ -135,6 +135,13 @@ describe('the matrix notation', () => {
     expect(reason('■((a&b)')).toBe('invalid-syntax');
     expect(reason('■({a&b}/{c})')).toBe('invalid-syntax');
     expect(reason('[■(a)')).toBe('invalid-syntax');
+    // A matrix script operand needs braces; without them only `■` or a fence would be raised.
+    expect(reason('x^■(a)')).toBe('invalid-syntax');
+    expect(reason('x_\\matrix(a)')).toBe('invalid-syntax');
+    expect(reason('x_(■(a))')).toBe('invalid-syntax');
+    const braced = parseLinearMath('x^{■(a&b)}');
+    expect(braced.ok).toBe(true);
+    if (braced.ok) expect(equationExpressionToLinearMath(braced.expression)).toBe('x^{■(a&b)}');
     // Cells count against the same node limit as the rest of the equation.
     const big = `■(${Array.from({ length: 12 }, () => Array(12).fill('a').join('&')).join('@')})`;
     expect(parseLinearMath(big, { maxNodes: 100 })).toEqual({ ok: false, reason: 'node-limit' });
