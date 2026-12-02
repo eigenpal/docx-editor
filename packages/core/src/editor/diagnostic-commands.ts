@@ -78,6 +78,7 @@ const COMMANDS: Readonly<Record<EditorCommand['type'], true>> = {
   replaceAcceptedText: true,
   replaceAllMatches: true,
   replaceDocument: true,
+  replaceEmbeddedObject: true,
   replaceImage: true,
   replaceMatch: true,
   replaceText: true,

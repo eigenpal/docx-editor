@@ -192,6 +192,7 @@ function crossesNotes(op: TreeDocOp): boolean {
     case 'insertPageBreak':
     case 'insertFragment':
     case 'insertDrawing':
+    case 'insertEmbeddedObject':
     case 'insertTable':
     case 'insertEquation':
     case 'insertComplexField':

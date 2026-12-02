@@ -8,10 +8,17 @@ import { findNode } from '../package/ooxml-edit.ts';
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
 import { resolveRelationship, type RelationshipRecord } from '../package/relationships.ts';
 import { resolveNotesPart } from '../package/note-references.ts';
-import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import type { OoxmlAttribute, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { segmentsOf } from './tree-op-segments.ts';
 import type { TreeDocOp } from './tree-ops.ts';
-import { transactionStoryPart, type TreeDocumentStore } from './tree-store.ts';
+import {
+  transactionStoryPart,
+  type TransactionContext,
+  type TreeDocumentStore,
+} from './tree-store.ts';
+import { readEmbeddedObjectMarkup } from '../package/embedded-object.ts';
+import { partPresent, relationshipTargets } from '../package/embedded-object-package.ts';
+import { PackageEditRefusal } from './package-edit-refusal.ts';
 
 /** Cap on nodes visited while probing one `deleteBlock` subtree for note refs. */
 export const MAX_DELETE_BLOCK_NOTE_GATE_NODES = 4_000;
@@ -217,3 +224,74 @@ export const CONTENT_REMOVING_OPS: ReadonlySet<string> = new Set([
   'removeRepeatingSectionItem',
   'removeToc',
 ]);
+
+/**
+ * Whether `op` may go on: true, unless it inserts an embedded object (`CT_Object`, Part 1,
+ * 17.3.3.19) whose preview or data relationship of `owner` does not resolve to an internal part
+ * of the working package. Then the transaction is refused with `invalid-drawing-value`.
+ */
+export function objectRelationshipsResolve(
+  ctx: Pick<TransactionContext, 'applyPackage'>,
+  owner: string,
+  op: TreeDocOp
+): boolean {
+  if (op.op !== 'insertEmbeddedObject') return true;
+  if (!readEmbeddedObjectMarkup(op.object)) return true; // The op's validation refuses it.
+  const ids = new Set<string>();
+  const complete = relationshipIdsIn(op.object, ids, 0);
+  return ctx.applyPackage((pkg) => {
+    const targets = relationshipTargets(pkg, owner, [...ids]);
+    if (!complete || targets.some((t) => t.partName === null || !partPresent(pkg, t.partName)))
+      throw new PackageEditRefusal('embedded-object-unresolved', 'invalid-drawing-value');
+    return pkg;
+  });
+}
+
+/**
+ * Whether `copy`, the rewritten markup of a tracked object copy, would pass
+ * {@link objectRelationshipsResolve}: every relationship it names, other than the `fresh` ids
+ * that the replacement writes anew, resolves to an internal part of `pkg` from `owner`.
+ */
+export function copyRelationshipsResolve(
+  pkg: OoxmlPackage,
+  owner: string,
+  copy: OoxmlNode,
+  fresh: readonly string[]
+): boolean {
+  const ids = new Set<string>();
+  if (!relationshipIdsIn(copy, ids, 0)) return false;
+  for (const id of fresh) ids.delete(id);
+  return relationshipTargets(pkg, owner, [...ids]).every(
+    (t) => t.partName !== null && partPresent(pkg, t.partName)
+  );
+}
+
+/**
+ * The relationship ids that `node` names (see `relationshipIdsIn`). Bounded: markup too deep
+ * or naming too many ids gives the ones found so far.
+ */
+export function relationshipIdsOf(node: OoxmlNode): Set<string> {
+  const ids = new Set<string>();
+  relationshipIdsIn(node, ids, 0);
+  return ids;
+}
+
+const RELATIONSHIPS_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const OFFICE_NS = 'urn:schemas-microsoft-com:office:office';
+
+/**
+ * Collect every relationship id `node` names into `into`: each attribute in the relationships
+ * namespace (`r:id`, `r:embed`, `r:link`, and the rest), and `o:relid` on `v:imagedata`
+ * (Part 4, 19.1.2.11). False when the markup is too deep or names too many to check.
+ */
+function relationshipIdsIn(node: OoxmlNode, into: Set<string>, depth: number): boolean {
+  if (node.kind === 'textValue') return true;
+  if (depth > 32 || into.size > 64) return false;
+  for (const attribute of (node as { attributes?: readonly OoxmlAttribute[] }).attributes ?? [])
+    if (
+      attribute.namespaceUri === RELATIONSHIPS_NS ||
+      (attribute.namespaceUri === OFFICE_NS && attribute.localName === 'relid')
+    )
+      into.add(attribute.value);
+  return node.children.every((child) => relationshipIdsIn(child, into, depth + 1));
+}

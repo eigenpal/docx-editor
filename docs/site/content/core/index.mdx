@@ -204,8 +204,9 @@ try {
 | Tracked proposals | `proposeInsertion`, `proposeDeletion`, `proposeReplacement` |
 | Review commands | `resolveAllReviewChanges`, `acceptAllRevisions`, `rejectAllRevisions`, `setReviewChangesAuthor` |
 | Review methods (last `options` argument) | `addComment`, `replyToReviewItem`, `setCommentResolved`, `setCommentText`, `deleteReviewItem`, `acceptReviewItem`, `rejectReviewItem` |
+| Embedded objects (`executeImageCommand` and `canExecuteImageCommand` options) | `replaceEmbeddedObject` |
 
-Other families reject `historyGroup` before they change the document: typing, other structural edits such as row and column commands, images, hyperlinks, notes, header and footer lifecycle, protection, form fields, and content controls.
+Other families reject `historyGroup` before they change the document: typing, other structural edits such as row and column commands, picture inserts and replacements, hyperlinks, notes, header and footer lifecycle, protection, form fields, and content controls.
 
 To insert content in the middle of a paragraph as one undo step, split the paragraph and paste or insert a table with the same handle:
 

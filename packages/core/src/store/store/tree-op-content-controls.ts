@@ -467,7 +467,11 @@ const TREE_OP_REACH: {
   setTableProperties: (op) => each([op.tableId]),
   setTableCellFill: (op) => each(op.cellIds),
   setTableCellVerticalAlignment: (op) => each(op.cellIds),
-  insertDrawing: (op) => writingAt(op.paragraphId, op.offset, op.bias),
+  // An anchored insert follows the run before it, into that run's container.
+  insertDrawing: (op) =>
+    writingAt(op.paragraphId, op.offset, op.bias ?? (op.afterNodeId ? 'left' : undefined)),
+  insertEmbeddedObject: (op) =>
+    writingAt(op.paragraphId, op.offset, op.afterNodeId ? 'left' : undefined),
   moveInlineDrawing: (op) => ({
     kind: 'nodes',
     targets: [

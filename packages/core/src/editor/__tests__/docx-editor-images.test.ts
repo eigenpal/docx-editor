@@ -2,7 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
-import { zipSync, strToU8 } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import {
   IMAGE_WRAP_TARGETS,
   type ImageWrapTarget,
@@ -677,7 +677,7 @@ describe('inserting a picture while one is selected in suggesting mode', () => {
     }
   });
 
-  test('is refused with a reason when another picture follows the selected one', async () => {
+  test('proposes the replacement when another picture follows the selected one', async () => {
     const editor = createDocxEditor({
       container: document.createElement('div'),
       document: inlinePictureDocument({ wrap: 'inline', twice: true }),
@@ -688,8 +688,9 @@ describe('inserting a picture while one is selected in suggesting mode', () => {
     try {
       expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' } as never).ok).toBe(true);
       await pressInlineDrawing(editor);
-      // The proposed picture would start at the second picture, where no insertion can start.
-      expect(toolbarCommandState(editor, 'image.insert')).toMatchObject({ enabled: false });
+      // The proposed picture goes right after the deleted one, before the second picture
+      // (`w:del` and `w:ins`, ECMA-376 Part 1, 17.13.5.14 and 17.13.5.18).
+      expect(toolbarCommandState(editor, 'image.insert')).toMatchObject({ enabled: true });
       const result = await editor.executeImageCommand({
         type: 'insertImage',
         data: PNG_1X1,
@@ -697,7 +698,39 @@ describe('inserting a picture while one is selected in suggesting mode', () => {
         widthPoints: 10,
         heightPoints: 10,
       });
-      expect(result).toMatchObject({ ok: false, reason: PICTURE_SELECTED_INSERT_REASON });
+      expect(result).toMatchObject({ ok: true, changed: true });
+      const main = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+      expect(main).toMatch(
+        /<w:del [^>]*><w:r><w:drawing[\s\S]*?<\/w:del><w:ins [^>]*><w:r><w:drawing[\s\S]*?<\/w:ins><w:r><w:drawing/
+      );
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  test('inserts at a host-selected inline drawing as a proposal before it', async () => {
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: inlinePictureDocument({ wrap: 'inline' }),
+      imageDecodePort: createTestImageDecodePort(),
+      author: 'Reviewer',
+      modules: [stubReviewModule()],
+    });
+    try {
+      expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' } as never).ok).toBe(true);
+      selectInlineDrawing(editor);
+      const command = {
+        type: 'insertImage',
+        data: PNG_1X1,
+        mime: 'image/png',
+        widthPoints: 10,
+        heightPoints: 10,
+      } as const;
+      expect(editor.canExecuteImageCommand(command)).toEqual({ ok: true });
+      expect(await editor.executeImageCommand(command)).toMatchObject({ ok: true, changed: true });
+      const main = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+      expect(main.match(/<w:drawing/g)).toHaveLength(2);
+      expect(main).toMatch(/<w:ins [^>]*><w:r><w:drawing/);
     } finally {
       editor.destroy();
     }

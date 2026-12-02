@@ -918,19 +918,15 @@ export interface Editor extends EditorAnchorNavigation, EditorHighlights, Editor
     addComment(text: string, author?: string, options?: HistoryGroupOptions): ExecResult;
     beginHistoryGroup(): HistoryGroup;
     can(command: EditorCommand, options?: EditorExecOptions): CanResult;
-    canExecuteImageCommand(command: Extract<EditorCommand, {
-        type: 'insertImage' | 'replaceImage';
-    }>, options?: {
+    canExecuteImageCommand(command: ImageByteCommand, options?: {
         scope?: EditorScope;
-    }): CanResult;
+    } & HistoryGroupOptions): CanResult;
     deleteReviewItem(key: string, options?: HistoryGroupOptions): ExecResult;
     // (undocumented)
     destroy(): void;
     // (undocumented)
     exec(command: EditorCommand, options?: EditorExecOptions): ExecResult;
-    executeImageCommand(command: Extract<EditorCommand, {
-        type: 'insertImage' | 'replaceImage';
-    }>): Promise<ExecResult>;
+    executeImageCommand(command: ImageByteCommand, options?: HistoryGroupOptions): Promise<ExecResult>;
     findMatches(query: string, options?: {
         readonly matchCase?: boolean;
         readonly wholeWord?: boolean;
@@ -1157,7 +1153,7 @@ export type EditorCommand = {
 }[keyof EditorCommands];
 
 // @public
-export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHeaderFooterCommands, EditorNoteCommands, EditorFormatPainterCommands, EditorBookmarkCommands, EditorChartCommands {
+export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHeaderFooterCommands, EditorNoteCommands, EditorFormatPainterCommands, EditorBookmarkCommands, EditorChartCommands, EditorEmbeddedObjectCommands {
     clearFormatting: Record<never, never>;
     commitTableColumnDividerResize: {
         leftWidthTwips: number;
@@ -1428,6 +1424,38 @@ export interface EditorDropEvent {
 }
 
 // @public
+export interface EditorEmbeddedObjectCommands {
+    replaceEmbeddedObject: {
+        data: Uint8Array;
+        drawingNodeId?: string;
+        expectedPackageRevision?: number;
+        heightPoints?: number;
+        originalHeightPoints?: number;
+        originalWidthPoints?: number;
+        preview: {
+            data: Uint8Array;
+            mime: SupportedImageMime;
+        };
+        progId?: string;
+        widthPoints?: number;
+    };
+}
+
+// @public
+export interface EditorEmbeddedObjectQueries {
+    embeddedObject: {
+        drawingNodeId?: string;
+    };
+    embeddedObjects: Record<never, never>;
+}
+
+// @public
+export interface EditorEmbeddedObjectQueryResults {
+    embeddedObject: EmbeddedObjectContent | null;
+    embeddedObjects: readonly EmbeddedObjectInfo[];
+}
+
+// @public
 export interface EditorError extends Error {
     // (undocumented)
     readonly code?: string;
@@ -1592,7 +1620,7 @@ export interface EditorPointPosition {
 export type EditorPosition = DocAnchor | SemanticPosition;
 
 // @public
-export interface EditorQueries extends DocQueries, EditorChartQueries {
+export interface EditorQueries extends DocQueries, EditorChartQueries, EditorEmbeddedObjectQueries {
     bookmarks: Record<never, never>;
     // (undocumented)
     contentControlAt: {
@@ -1631,7 +1659,7 @@ export type EditorQuery = {
 }[keyof EditorQueries];
 
 // @public
-export interface EditorQueryResults extends DocQueryResults, EditorChartQueryResults {
+export interface EditorQueryResults extends DocQueryResults, EditorChartQueryResults, EditorEmbeddedObjectQueryResults {
     // (undocumented)
     bookmarks: readonly BookmarkSummary[];
     // (undocumented)
@@ -1736,6 +1764,7 @@ export interface EditorSnapshot {
     readonly documentProtection?: DocumentProtectionState | null;
     readonly editable: boolean;
     readonly editingMode?: DocumentEditingMode;
+    readonly embeddedObject?: EmbeddedObjectInfo | null;
     readonly fontSubstitutions?: readonly string[];
     readonly formatPainter?: FormatPainterSurfaceState;
     // (undocumented)
@@ -1791,6 +1820,59 @@ export interface EditRejectedDiagnostic extends DiagnosticBase, DiagnosticFailur
 
 // @public
 export type EditRejectionOrigin = 'command' | 'input' | 'automation';
+
+// @public
+export interface EmbeddedObjectContent extends Omit<EmbeddedObjectInfo, 'preview' | 'data'> {
+    readonly data: EmbeddedObjectPartContent | null;
+    readonly preview: EmbeddedObjectPartContent | null;
+}
+
+// @public
+export type EmbeddedObjectForm = 'vml' | 'drawingml';
+
+// @public
+export interface EmbeddedObjectInfo {
+    readonly data: EmbeddedObjectPartInfo | null;
+    readonly dataStorage: 'compound' | 'package' | null;
+    readonly description: string;
+    readonly drawAspect: 'content' | 'icon' | null;
+    readonly drawingNodeId: string;
+    readonly form: EmbeddedObjectForm;
+    readonly heightPoints: number | null;
+    readonly originalHeightPoints: number | null;
+    readonly originalWidthPoints: number | null;
+    readonly preview: EmbeddedObjectPartInfo | null;
+    readonly progId: string | null;
+    readonly reason?: EmbeddedObjectReplaceRefusal;
+    readonly reasonDetail?: EmbeddedObjectReplaceDetail;
+    readonly replaceable: boolean;
+    readonly revision: 'insert' | 'delete' | 'moveFrom' | 'moveTo' | null;
+    readonly story: EmbeddedObjectStory;
+    readonly title: string;
+    readonly type: 'embed' | 'link';
+    readonly widthPoints: number | null;
+}
+
+// @public
+export interface EmbeddedObjectPartContent {
+    readonly bytes: Uint8Array;
+    readonly mime: string;
+}
+
+// @public
+export interface EmbeddedObjectPartInfo {
+    readonly mime: string;
+    readonly size: number;
+}
+
+// @public
+export type EmbeddedObjectReplaceDetail = 'viewing' | 'locked' | 'bound' | 'linked' | 'no-parts' | 'tracked-deletion' | 'move-source' | 'move-destination' | 'picture-control' | 'field-result' | 'no-position' | 'crowded' | 'unresolved-part' | 'too-large' | 'owner-unsupported' | 'other';
+
+// @public
+export type EmbeddedObjectReplaceRefusal = 'linked' | 'locked' | 'unsupported';
+
+// @public
+export type EmbeddedObjectStory = 'body' | 'header' | 'footer' | 'footnote' | 'endnote';
 
 // @public
 export type ExecErrorCode = 'notFound' | 'ambiguous' | 'locked' | 'bound' | 'typeMismatch' | 'kindMismatch' | 'outOfBounds' | 'unsupported' | 'invalidArgs';
@@ -2075,6 +2157,11 @@ export interface HyperlinkInfo {
     readonly range: DocRange;
     readonly tooltip?: string;
 }
+
+// @public
+export type ImageByteCommand = Extract<EditorCommand, {
+    type: 'insertImage' | 'replaceImage' | 'replaceEmbeddedObject';
+}>;
 
 // @public
 export type ImageContext = SelectedImageState;

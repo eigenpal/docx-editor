@@ -3,6 +3,7 @@ import { replaceWholePackage } from '../store/store/tree-package-replace.ts';
 import { applyPackageUpdate } from '../store/store/tree-package-update.ts';
 import { applyDrawingFrameOps } from '../store/store/tree-package-diagram-frame.ts';
 import { chartLanesFor } from '../store/store/tree-package-charts.ts';
+import { embeddedObjectLanesFor } from '../store/store/tree-package-embedded-objects.ts';
 import { createSessionPackageWriter } from './session-package-writer.ts';
 // Tree-backed editing session (cutover step 2b).
 //
@@ -1266,6 +1267,7 @@ export function openTreeSessionFromPackage(
       applyImageProperties: (scope, input) => packageStore.applyImageProperties(scope, input),
       applyDrawingFrameOps: (scope, ops) => applyDrawingFrameOps(packageStore, scope, ops),
       charts: () => chartLanesFor(packageStore),
+      embeddedObjects: () => embeddedObjectLanesFor(packageStore),
       applyFragmentPaste: (scope, input) => packageStore.applyFragmentPaste(scope, input),
       replacePackage: (pkg) => replaceWholePackage(packageStore, pkg),
       applyPackageUpdate: (pkg) => applyPackageUpdate(packageStore, pkg),

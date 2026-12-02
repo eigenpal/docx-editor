@@ -30,11 +30,28 @@ import {
   READ_ONLY_REVISION_REASON,
   SUGGESTING_AUTHOR_REASON,
   SUGGESTING_IMAGE_REPLACE_REASON,
+  TRACKED_PICTURE_REPLACE_REASON,
   TRACKED_ONLY_EDITING_REASON,
 } from './opening-editing-mode.ts';
 import { COLLABORATION_FIELD_RESULTS_REFUSAL } from './field-results-scope.ts';
 import { FIELD_CODE_INPUT_REFUSAL } from './surface-field-code-input.ts';
 import { PICTURE_SELECTED_INSERT_REASON } from './docx-editor-images.ts';
+import {
+  MOVE_DESTINATION_REASON,
+  PICTURE_CONTROL_REASON,
+  TRACKED_FORM_REASON,
+  UNRESOLVED_COPY_REASON,
+} from './embedded-objects.ts';
+import {
+  FIELD_RESULT_REASON,
+  INSERT_FIELD_RESULT_REASON,
+  INSERT_TABLE_REASON,
+  INSERT_FOREIGN_REASON,
+  INSERT_POSITION_REASON,
+  INSERT_REFUSED_REASON,
+  CROWDED_PARAGRAPH_REASON,
+  REPLACE_POSITION_REASON,
+} from './image-byte-command-gates.ts';
 import {
   GROUP_MEMBER_PASTE_REASON,
   LINKED_TEXT_BOX_PASTE_REASON,
@@ -113,6 +130,19 @@ const EDIT_SENTENCES: ReadonlyMap<string, EditDiagnosticCode> = new Map([
   ['invalid note scope id', 'edit.stale-target'],
   [TRACKED_ONLY_EDITING_REASON, 'edit.tracking-required'],
   [SUGGESTING_IMAGE_REPLACE_REASON, 'edit.tracked-image-replace-unsupported'],
+  [TRACKED_PICTURE_REPLACE_REASON, 'edit.tracked-image-replace-unsupported'],
+  [REPLACE_POSITION_REASON, 'edit.tracked-image-replace-unsupported'],
+  [FIELD_RESULT_REASON, 'edit.tracked-image-replace-unsupported'],
+  [TRACKED_FORM_REASON, 'edit.tracked-image-replace-unsupported'],
+  [PICTURE_CONTROL_REASON, 'edit.tracked-image-replace-unsupported'],
+  [UNRESOLVED_COPY_REASON, 'edit.tracked-image-replace-unsupported'],
+  [CROWDED_PARAGRAPH_REASON, 'edit.tracked-image-replace-unsupported'],
+  [MOVE_DESTINATION_REASON, 'edit.tracked-image-replace-unsupported'],
+  [INSERT_POSITION_REASON, 'edit.indivisible-content'],
+  [INSERT_REFUSED_REASON, 'edit.indivisible-content'],
+  [INSERT_FOREIGN_REASON, 'edit.tracked-foreign-revision-unsupported'],
+  [INSERT_FIELD_RESULT_REASON, 'edit.indivisible-content'],
+  [INSERT_TABLE_REASON, 'edit.table-structure-unsupported'],
   [PICTURE_SELECTED_INSERT_REASON, 'edit.picture-selected'],
   // A paste while a drawing is selected that has no place in that drawing.
   [SHAPE_PASTE_TEXT_REASON, 'edit.unsupported-content'],

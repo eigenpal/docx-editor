@@ -82,8 +82,14 @@ export const FORMS_PROTECTION_SUGGESTING_REASON =
 /** Leaving suggesting under protection that allows only tracked changes. */
 export const TRACKED_ONLY_EDITING_REASON = 'this document permits editing only as tracked changes';
 
-/** Replacing a picture's bytes has no tracked-change form. */
+/** An image change that a surface lane cannot record in suggesting mode. */
 export const SUGGESTING_IMAGE_REPLACE_REASON = 'image changes are not supported in suggesting mode';
+
+/**
+ * A picture whose replacement cannot be a tracked swap: it has no single picture fill, or no
+ * run of its own outside a tracked deletion.
+ */
+export const TRACKED_PICTURE_REPLACE_REASON = 'this picture cannot be replaced as a tracked change';
 
 /** Accepting or rejecting a revision kind the review lane only reads. */
 export const READ_ONLY_REVISION_REASON = 'this revision kind has no structural accept/reject yet';

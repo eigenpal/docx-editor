@@ -17,6 +17,7 @@ import {
   readOoxmlPart,
   type OoxmlDrawingNode,
   type OoxmlElement,
+  type OoxmlGenericElementNode,
   type OoxmlNode,
   type OoxmlPart,
 } from '../package/ooxml-tree.ts';
@@ -309,4 +310,39 @@ export function replayAndCompare(
     blobsForJournal(source.currentPackage(), journal)
   );
   assertPackagesEquivalent(replayed, source.currentPackage());
+}
+
+// A `w:object` (`CT_Object`, ECMA-376 Part 1, 17.3.3.19) with its preview and data parts.
+const VML_OBJECT =
+  '<w:p><w:r><w:object w:dxaOrig="2400" w:dyaOrig="1200">' +
+  '<v:shape id="_x0000_i1025" type="#_x0000_t75" style="width:120pt;height:60pt" o:ole="">' +
+  '<v:imagedata r:id="rId14" o:title="Object"/></v:shape>' +
+  '<o:OLEObject Type="Embed" ProgID="Package" ShapeID="_x0000_i1025" DrawAspect="Icon" ' +
+  'ObjectID="_1000000001" r:id="rId16"/></w:object></w:r></w:p>' +
+  '<w:p><w:r><w:t>y</w:t></w:r></w:p><w:sectPr/>';
+
+export function objectDoc(): Uint8Array {
+  return zipDoc({
+    body: VML_OBJECT,
+    extraXmlns:
+      'xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"',
+    defaults:
+      '<Default Extension="bin" ContentType="application/vnd.openxmlformats-officedocument.oleObject"/>',
+    rels:
+      `<Relationship Id="rId14" Type="${R}/image" Target="media/image1.png"/>` +
+      `<Relationship Id="rId16" Type="${R}/oleObject" Target="embeddings/oleObject1.bin"/>`,
+    extraBytes: {
+      'word/media/image1.png': PNG,
+      'word/embeddings/oleObject1.bin': new Uint8Array(16),
+    },
+  });
+}
+
+export function embeddedObjectNode(store: TreePackageStore): OoxmlGenericElementNode {
+  let found: OoxmlGenericElementNode | null = null;
+  walkNodes(store.bodyStore().part.root, (node: OoxmlNode) => {
+    if (!found && node.kind === 'generic' && node.localName === 'object') found = node;
+  });
+  if (!found) throw new Error('missing object');
+  return found;
 }

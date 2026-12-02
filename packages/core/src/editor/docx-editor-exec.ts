@@ -52,6 +52,7 @@ import { isTableEditorCommand, planTableCommand } from './table-command-plan.ts'
 import { suggestingAuthorOf } from './table-cell-structure-plan.ts';
 import {
   execImageCommand,
+  isAsyncImageCommand,
   isImageCommand,
   resolveSelectedDrawingRecord,
 } from './docx-editor-images.ts';
@@ -684,7 +685,7 @@ export function execEditorCommand(
       return { ok: true, changed: false };
     }
     default:
-      if (isImageCommand(command)) {
+      if (isImageCommand(command) || isAsyncImageCommand(command)) {
         return execImageCommand(mounted, command, options?.editor);
       }
       if (isShapeFormatCommand(command)) return execShapeFormatCommand(mounted, command);

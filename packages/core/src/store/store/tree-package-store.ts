@@ -64,6 +64,7 @@ import {
   FOOTER_REL_TYPE,
   HEADER_REL_TYPE,
   locateHeaderFooterPart,
+  objectRelationshipsResolve,
 } from './tree-package-gates.ts';
 import { cascadeEmptiedComments } from '../package/comment-lifecycle.ts';
 import { hasAnyComment } from './comment-reads.ts';
@@ -402,9 +403,8 @@ export class TreePackageStore {
     const beforePushes = store.historyPushCount;
     const compositionWasOpen = store.compositionActive;
     const checkpoint = store.checkpoint();
-    // `deleteText` / `deleteBlock` can remove noteReference atoms; skip package-wide
-    // cascade for every other op. Gates stay local to the op target (paragraph range or
-    // block subtree) so ordinary structural deletion never scans the whole package.
+    // `deleteText` / `deleteBlock` can remove noteReference atoms; skip the package-wide cascade
+    // for every other op. Gates stay local to the op target, so deletion never scans the package.
     let mayDeleteNoteAtoms = false;
     const deleteTargets = new Set<string>();
     // Same shape, different question: whether the transaction can leave a comment covering no
@@ -497,7 +497,7 @@ export class TreePackageStore {
                 mayEmptyComments = true;
               }
             }
-            return ctx.apply(op);
+            return objectRelationshipsResolve(ctx, story.partName, op) && ctx.apply(op);
           },
           ...packageSelections.context,
         });

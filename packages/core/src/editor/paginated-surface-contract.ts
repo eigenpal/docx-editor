@@ -50,6 +50,7 @@ import type {
 import type { PaginatedSurfacePerf } from './surface-perf-contract.ts';
 import type { SurfaceIndentAndListOps } from './surface-indent-list-contract.ts';
 import type { SurfaceChartOps } from './surface-chart-ops.ts';
+import type { SurfaceEmbeddedObjectOps } from './surface-embedded-object-ops.ts';
 export type { ReviewWriteIntent, ContentControlOps, ContentControlSurfaceState };
 export type {
   FormatPainterLevel,
@@ -101,7 +102,8 @@ export type SectionBreakInsertType = 'nextPage' | 'continuous';
  * Every write goes through the guarded mutation path on this object. Reaching past it into
  * `session` to apply ops directly bypasses the layout invalidation and the caret bookkeeping.
  */
-export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartOps {
+export interface PaginatedSurface
+  extends SurfaceIndentAndListOps, SurfaceChartOps, SurfaceEmbeddedObjectOps {
   readonly session: TreeDocxSessionView;
   /** The collaboration replica a `collaborationModule` attached, or null. */
   collaborationSession(): import('../collaboration/index.ts').EditorCollaborationSession | null;
@@ -119,6 +121,10 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
   insertImage(
     input: import('./surface-image-ops.ts').SurfaceInsertImageInput
   ): Promise<import('../store/store/tree-package-images.ts').ImageIntentResult>;
+  /** Why `insertImage` here would refuse, from a cached dry run of its ops, or null. @internal */
+  insertImageRefusal(
+    input: import('./surface-image-ops.ts').SurfaceInsertImagePoint
+  ): string | null;
   replaceImage(
     drawingNodeId: string,
     bytes: Uint8Array,

@@ -7,9 +7,11 @@ import { detectBodyTocs } from '../package/toc-detect.ts';
 import type { TreeDocOp } from '../store/tree-ops.ts';
 import { TreePackageStore } from '../store/tree-package-store.ts';
 import {
+  embeddedObjectNode,
   findKind,
   firstParagraphId,
   M,
+  objectDoc,
   paragraphIds,
   parseDrawingTemplate,
   PIC_URI,
@@ -705,6 +707,13 @@ export function authorableCoverageFixtures(): JournalCoverageFixture[] {
       paragraphId: paragraphIds(store)[1]!,
       offset: 1,
       drawing: parseDrawingTemplate(),
+    })),
+    story('insertEmbeddedObject', objectDoc(), (store) => ({
+      op: 'insertEmbeddedObject',
+      paragraphId: paragraphIds(store)[1]!,
+      offset: 1,
+      object: embeddedObjectNode(store),
+      revision: { author: 'Reviewer', date: '2000-01-01T00:00:00Z' },
     })),
     story('replaceDrawingResource', drawingDoc(INLINE_DRAWING), (store) => ({
       op: 'replaceDrawingResource',

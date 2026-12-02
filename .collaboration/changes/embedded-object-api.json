@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Embedded objects had no API: they could not be listed, read, or replaced, and a picture replacement in suggesting mode was refused.",
+  "after": "An embedded object replacement adds a preview part, a data part, relationships, and content types, and rewrites the object's markup with the same node ids. In suggesting mode a picture or object replacement is a tracked deletion of the old run and a tracked insertion of a copy with the same run properties.",
+  "reason": "The replacement commits through the existing package image transaction, so peers receive the existing primitives: binary puts and deletes, relationship and content-type changes, attribute changes, and generic node inserts inside w:ins and w:del. No shared field, operation, or primitive kind is added, and released participants apply the same journal.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/embedded-object-replace-editors.test.ts",
+    "packages/core/src/editor/__tests__/embedded-objects.test.ts"
+  ],
+  "changeset": "embedded-object-api",
+  "migration": null
+}

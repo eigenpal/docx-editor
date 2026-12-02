@@ -16,6 +16,7 @@ export const TRACKED_WRAPPER_OPS: ReadonlySet<string> = new Set([
   'insertComplexField',
   'insertEquation',
   'insertDrawing',
+  'insertEmbeddedObject',
   'deleteText',
   'setParagraphMarkRevision', // Mints from the same counter, so it does not reset it.
 ]);

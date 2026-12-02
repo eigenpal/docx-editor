@@ -9,6 +9,9 @@ import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { imageFilePastePlan, runImageFilePaste } from '../image-file-paste.ts';
 import { PICTURE_SELECTED_INSERT_REASON, executeImageCommand } from '../docx-editor-images.ts';
 import { stubReviewModule } from './review-test-module.ts';
+import { IMAGE_INSERT_PROBE } from '../toolbar-commands.ts';
+import { INSERT_BOUND_REASON, INSERT_POSITION_REASON } from '../image-byte-command-gates.ts';
+import { docx as objectDocument, open as openObjects } from './embedded-object-fixtures.ts';
 import {
   BODY,
   PNG_1X1,
@@ -291,4 +294,78 @@ test('with the caret after the selected drawing, lands before it all the same', 
   expect((await insertAt(editor, plan)).ok).toBe(true);
   const host = bodyParagraphs(await savedDocumentXml(editor))[0]!;
   expect(host.indexOf('<wp:inline')).toBeLessThan(host.indexOf('<wp:anchor'));
+});
+
+test('a paste into generated TOC text reports the TOC reason', () => {
+  const run = (text: string) => `<w:r><w:t>${text}</w:t></w:r>`;
+  const begin =
+    '<w:r><w:fldChar w:fldCharType="begin"/><w:instrText>TOC \\o "1-1" \\h</w:instrText>' +
+    '<w:fldChar w:fldCharType="separate"/></w:r>';
+  const end = '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+  const paragraphs = `<w:p>${begin}${run('Entry 1')}</w:p><w:p>${end}</w:p><w:p>${run('After')}</w:p>`;
+  const editor = openObjects(objectDocument([], { paragraphs }));
+  try {
+    const paragraphId = editor.surface!.session.paragraphIds()[1]!;
+    const point = { paragraphId, offset: 2 };
+    editor.surface!.setSelection({ anchor: point, head: point });
+    const refusal = editor.canExecuteImageCommand(IMAGE_INSERT_PROBE);
+    expect(refusal).toMatchObject({
+      ok: false,
+      reason: 'the table of contents is generated and read-only',
+    });
+    expect(imageFilePastePlan(editor, transfer({ file: true }))).toEqual({
+      at: undefined,
+      refusal,
+    });
+  } finally {
+    editor.destroy();
+  }
+});
+
+describe('a caret at a point the insert refuses', () => {
+  const field =
+    '<w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r>' +
+    '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r>' +
+    '<w:r><w:fldChar w:fldCharType="end"/>';
+  const bound =
+    '</w:r><w:sdt><w:sdtPr><w:dataBinding w:xpath="/a" ' +
+    'w:storeItemID="{00000000-0000-0000-0000-000000000000}"/><w:text/></w:sdtPr>' +
+    '<w:sdtContent><w:r><w:t>abcdef</w:t></w:r></w:sdtContent></w:sdt><w:r>';
+  const cases = [
+    ['the start of a field', field, 7, INSERT_POSITION_REASON],
+    ['a data-bound content control', bound, 9, INSERT_BOUND_REASON],
+  ] as const;
+  for (const [name, run, offset, reason] of cases)
+    test(`takes the paste and reports the refusal without a file read: ${name}`, async () => {
+      const editor = openObjects(objectDocument([run]));
+      try {
+        const paragraphId = editor.surface!.session.paragraphIds()[0]!;
+        const point = { paragraphId, offset };
+        editor.surface!.setSelection({ anchor: point, head: point });
+        const refusal = editor.canExecuteImageCommand(IMAGE_INSERT_PROBE);
+        expect(refusal).toMatchObject({ ok: false, reason });
+        expect(imageFilePastePlan(editor, transfer({ file: true }))).toEqual({
+          at: undefined,
+          refusal,
+        });
+        const event = pasteEvent({ file: true });
+        const refused: string[] = [];
+        let reads = 0;
+        const lane = runImageFilePaste(
+          editor,
+          event,
+          async () => {
+            reads += 1;
+          },
+          (shown) => refused.push(shown)
+        );
+        expect(lane).not.toBeNull();
+        await lane;
+        expect(event.defaultPrevented).toBe(true);
+        expect(reads).toBe(0);
+        expect(refused).toEqual([reason]);
+      } finally {
+        editor.destroy();
+      }
+    });
 });

@@ -174,14 +174,16 @@ import {
 } from './content-controls.ts';
 import { imageContextEqual } from './image-state-rules.ts';
 import { createChartStateCache } from './chart-commands.ts';
+import { createEmbeddedObjectStateCache } from './embedded-objects.ts';
 import {
   selectedImageStateOf,
-  canExecuteImageCommand as canExecuteImageCommandOf,
+  canExecuteImageByteCommand as canExecuteImageCommandOf,
   canAsyncImageCommand as canAsyncImageCommandOf,
-  executeImageCommand as executeImageCommandOf,
+  executeImageByteCommand,
   captureImageMutationPreconditions,
   verifyImageCommandIdentity,
   isImageCommand,
+  isAsyncImageCommand,
   imageCommandHasIdentityFields,
 } from './docx-editor-images.ts';
 import {
@@ -1331,6 +1333,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   /** The right-click TOC context, reference-stable while the id holds — see support. */
   const tocContextOf = createTocContextCache();
   const chartStateOf = createChartStateCache();
+  const embeddedObjectOf = createEmbeddedObjectStateCache();
   const activeNoteOf = createActiveNoteRead(() => surface);
 
   function deriveSnapshot(): EditorSnapshot {
@@ -1375,6 +1378,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       tocContext: tocContextOf(state?.contextTocId ?? null),
       image: selectedImageStateOf(surface),
       chart: chartStateOf(surface),
+      embeddedObject: embeddedObjectOf(surface),
       page: { current: currentPageOf(surface), total: totalPagesOf(surface) },
       canUndo: state?.canUndo ?? false,
       canRedo: state?.canRedo ?? false,
@@ -2099,7 +2103,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       const historyRefusal = historyGroups.gate(command, options);
       if (historyRefusal) return historyRefusal;
       if (command.type === 'replaceDocument') return replacing.can(command, surface, container);
-      if (command.type === 'insertImage' || command.type === 'replaceImage') {
+      if (isAsyncImageCommand(command)) {
         if (destroyed) return { ok: false, code: 'notFound', reason: 'the editor was destroyed' };
         if (options?.scope) {
           const scoped = gateCommand(command, surface, hostConfig.modeForGate(), options);
@@ -2218,13 +2222,13 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         const gated = gateCommand(command, surface, hostConfig.modeForGate(), options);
         if (!gated.ok) return gated.refusal;
       }
-      return canExecuteImageCommandOf(command, surface);
+      return canExecuteImageCommandOf(command, surface, options, historyGroups);
     },
 
-    executeImageCommand(command) {
+    executeImageCommand(command, options) {
       if (destroyed)
         return Promise.resolve({ ok: false, code: 'notFound', reason: 'the editor was destroyed' });
-      return executeImageCommandOf(editor, command);
+      return executeImageByteCommand(editor, command, options, historyGroups);
     },
 
     getPageSetup: () => pageSetupOf(surface),
