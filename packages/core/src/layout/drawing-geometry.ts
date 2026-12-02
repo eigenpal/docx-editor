@@ -940,15 +940,22 @@ export function computeCssImageAffine(options: {
   });
 }
 
-/** CSS `matrix(...)` for paint-time pixel transform; use transform-origin `0 0`. */
+/**
+ * CSS `matrix(...)` for paint-time pixel transform; use transform-origin `0 0`. The affine is in
+ * points; the stage it applies to is `scale` CSS pixels per point, so the translation scales by
+ * it. The linear part maps the stage onto itself and has no unit.
+ */
 export function cssTransformForDrawingImage(options: {
   readonly transform: DrawingTransform;
   readonly contentWidth: number;
   readonly contentHeight: number;
+  /** CSS pixels per point of the painted stage. Defaults to 1. */
+  readonly scale?: number;
 }): string | undefined {
   const affine = computeCssImageAffine(options);
   if (!affine) return undefined;
-  return `matrix(${finiteStyle(affine.a)}, ${finiteStyle(affine.b)}, ${finiteStyle(affine.c)}, ${finiteStyle(affine.d)}, ${finiteStyle(affine.e)}, ${finiteStyle(affine.f)})`;
+  const scale = Number.isFinite(options.scale) && options.scale! > 0 ? options.scale! : 1;
+  return `matrix(${finiteStyle(affine.a)}, ${finiteStyle(affine.b)}, ${finiteStyle(affine.c)}, ${finiteStyle(affine.d)}, ${finiteStyle(affine.e * scale)}, ${finiteStyle(affine.f * scale)})`;
 }
 
 function finiteStyle(value: number): string {
