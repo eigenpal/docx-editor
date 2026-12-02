@@ -53,7 +53,7 @@ import {
 } from './drawing-geometry.ts';
 import { shiftGeometry } from './inline-drawing-clip.ts';
 import type { LayoutBox } from './semantic-records.ts';
-import { textboxPlacementProjection } from './textbox-placement.ts';
+import { textboxStoryOf, textSizedProjection } from './textbox-placement.ts';
 import { withGroupTextboxStories } from './group-textbox-layout.ts';
 import {
   drawingPaintFields,
@@ -1215,12 +1215,11 @@ export function publishAnchoredDrawingsForParagraph(
       layoutInCell,
       inTableCell: options.cellAnchorScope?.inTableCell === true,
     });
-    // An unwrapped text box sizes its own width, so its story lays out before placement.
-    const textboxStory =
-      projection.textboxStory && options.layoutTextboxStory
-        ? options.layoutTextboxStory(projection)
-        : undefined;
-    const placed = textboxPlacementProjection(projection, textboxStory);
+    // The story the record paints.
+    const textboxStory = textboxStoryOf(projection, options.layoutTextboxStory);
+    // A text box, or a group of text boxes, that its text sizes places, paints and wraps at
+    // that size; the same placement wrap zones and line heights read.
+    const placed = textSizedProjection(projection, options.layoutTextboxStory);
     const resolved = resolveAnchoredDrawingPosition(placed, frameContext);
     // A record laid out in its cell resolves against the cell box, in story coordinates.
     const resolvedInCell = layoutInCell && usableCellBox(options.cellBox);
@@ -1274,7 +1273,7 @@ export function publishAnchoredDrawingsForParagraph(
         : {}),
       ...(textboxStory !== undefined ? { textboxStory } : {}),
     });
-    records.push(withGroupTextboxStories(record, projection, options.layoutTextboxStory));
+    records.push(withGroupTextboxStories(record, placed, options.layoutTextboxStory));
   }
   return Object.freeze(records);
 }

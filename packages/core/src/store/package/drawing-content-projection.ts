@@ -36,6 +36,8 @@ export interface DrawingContentProjection {
   readonly vectorShape: VectorShapeProjection | null;
   readonly textboxStory: TextboxStoryProjection | null;
   readonly groupTextboxes?: readonly GroupTextboxProjection[];
+  /** See {@link DrawingProjection.groupFixedMembersBottomEmu}. */
+  readonly groupFixedMembersBottomEmu?: number;
   /** Something paints, so an "unsupported graphic" diagnostic no longer applies. */
   readonly paints: boolean;
   /**

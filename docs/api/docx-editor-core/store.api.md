@@ -1998,12 +1998,14 @@ export function glossaryPartOf(pkg: OoxmlPackage): OoxmlPart | null;
 
 // @internal
 export interface GroupTextboxProjection {
+    readonly fitsText?: true;
     readonly frameEmu: Readonly<{
         cx: number;
         cy: number;
         x: number;
         y: number;
     }>;
+    readonly memberIndex?: number;
     readonly memberNodeId: string;
     readonly rotationDegrees: number;
     readonly story: TextboxStoryProjection;
@@ -6465,6 +6467,8 @@ export interface VectorShapeComponent {
     readonly fillHex: string | null;
     readonly fillPattern?: VectorPattern;
     readonly fillRule?: 'nonzero';
+    // @internal
+    readonly groupMemberIndex?: number;
     readonly picturesBelow?: number;
     readonly shadow?: ShapeShadow;
     readonly shadowOnly?: true;

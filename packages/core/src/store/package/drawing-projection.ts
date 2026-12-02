@@ -240,6 +240,14 @@ export interface DrawingProjection {
   readonly textboxStory: TextboxStoryProjection | null;
   /** Text box members of a `wpg:wgp` group, laid out read-only; absent when none has text. */
   readonly groupTextboxes?: readonly GroupTextboxProjection[];
+  /**
+   * With a member of `groupTextboxes` that fits its text (`fitsText`): the bottom, in extent
+   * EMU, of the group's members that keep their authored box. Layout fits the group to it
+   * (`fitGroupTextboxes`). A group whose members change size clears it on its fitted
+   * projection; one whose members keep their size stays the same projection, and fitting it
+   * again gives that projection back.
+   */
+  readonly groupFixedMembersBottomEmu?: number;
   /** The title and plot types of a chart: rendered, shown by its fallback, or a placeholder. */
   readonly chartSummary?: DrawingChartSummary;
   /**
@@ -1519,6 +1527,9 @@ export function projectDrawingWithState(
       ...(content.groupPictureLayers ? { groupPictureLayers: content.groupPictureLayers } : {}),
       textboxStory: content.textboxStory,
       ...(content.groupTextboxes ? { groupTextboxes: content.groupTextboxes } : {}),
+      ...(content.groupFixedMembersBottomEmu !== undefined
+        ? { groupFixedMembersBottomEmu: content.groupFixedMembersBottomEmu }
+        : {}),
       ...(content.chartSummary ? { chartSummary: content.chartSummary } : {}),
       locks,
       effects: pictureResult.effects,

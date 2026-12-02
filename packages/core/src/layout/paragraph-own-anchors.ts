@@ -22,7 +22,7 @@ import {
 import { wrapsText } from './anchor-content-top.ts';
 import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 import type { BodyAnchorFrameBase } from './body-flow-helpers.ts';
-import { placedTextboxProjection } from './drawing-exclusion.ts';
+import { textSizedProjection } from './textbox-placement.ts';
 import type { TextboxStoryLayouter } from './inline-textbox-flow.ts';
 import { revisionMarkupHidesDrawing } from './revision-markup-projection.ts';
 import {
@@ -142,7 +142,7 @@ function ownPageFitAnchors(paragraph: OoxmlNode, scope: OwnAnchorScope): readonl
       revisionMarkupHidesDrawing(atom.revisions, displayMode, revisionAuthorFilter)
     )
       continue;
-    const projection = placedTextboxProjection(atom.projection, scope.layoutTextboxStory);
+    const projection = textSizedProjection(atom.projection, scope.layoutTextboxStory);
     anchors.push({ start, frame, projection });
   }
   return anchors;

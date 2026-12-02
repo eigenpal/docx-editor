@@ -3,6 +3,7 @@
 
 import type { EditorCommand, ExecResult } from '../contracts/editor.ts';
 import type { AnchoredDrawingRecord, InlineDrawingRecord } from '../layout/drawing-layout.ts';
+import { groupFitsToText } from '../layout/textbox-placement.ts';
 import { holdsDiagramGraphic } from '../store/package/diagram-frame.ts';
 import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
@@ -100,6 +101,21 @@ export function fittedTextboxHeightEmu(
 ): number | null {
   const height = record && 'textboxStory' in record ? record.textboxStory?.extentHeight : undefined;
   return height === undefined ? null : pointsToEmu(height);
+}
+
+/**
+ * The height a drawing displays at, in EMU, when its text sets it: a text box that fits its
+ * text, or a group whose text box members fit theirs (`fitGroupTextboxes`). Such a group lays
+ * out at its fitted extent, which its record's content bounds hold whether or not a member
+ * paints. Null for any other drawing.
+ */
+export function displayedTextHeightEmu(
+  record: InlineDrawingRecord | AnchoredDrawingRecord | null,
+  projection: DrawingProjection | null | undefined
+): number | null {
+  const fitted = fittedTextboxHeightEmu(record);
+  if (fitted !== null || !record || !projection || !groupFitsToText(projection)) return fitted;
+  return pointsToEmu(record.geometry.contentBounds.height);
 }
 
 /**

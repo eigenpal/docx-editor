@@ -126,6 +126,7 @@ For image movement, pointer placement, accepted formats, and custom drop handler
 - Pictures in a group keep their rotation, flips, crop, shape clip, and color effects. A shadow on a picture member or on the group itself does not display.
 - A member that reaches past the group frame displays whole, and a table cell still cuts it. A picture fill that does not rotate with its shape stays upright.
 - Text boxes in groups display `vert`, `eaVert`, and `vert270` text, and turn with rotated or flipped groups. Hidden group members do not display.
+- A text box that fits its text takes the height of its text, and text wraps around it. In a group, upright rectangular members without a picture fill fit, and the group takes their bounds. Rotated or flipped groups keep their saved size.
 - `w14:textOutline` renders when it is an opaque solid RGB outline. PDF export does not paint text outlines.
 - A pie chart draws its first series, and its legend lists that series' categories.
 - Charts take the picture frame commands but refuse crop, replace, and rotate. Deleting a chart removes its fallback too.

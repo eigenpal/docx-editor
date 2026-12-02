@@ -38,7 +38,7 @@ import {
 } from './drawing-wrap.ts';
 import type { LayoutBox } from './semantic-records.ts';
 import type { TextboxStoryLayouter } from './inline-textbox-flow.ts';
-import { textboxPlacementProjection } from './textbox-placement.ts';
+import { textSizedProjection } from './textbox-placement.ts';
 import { turnedWrapBox } from './textbox-wrap-box.ts';
 
 export { compareDrawingPaintOrder, paintLayerOf, sortDrawingsForPaint } from './drawing-overlap.ts';
@@ -486,35 +486,6 @@ export function filterExclusionZonesForParagraphOrder(
   );
 }
 
-/**
- * Placed projections per layouter. Break synthesizes a paragraph's zones once per line, and
- * one layouter serves one layout pass, so the unwrapped story lays out once per drawing.
- */
-const placedByLayouter = new WeakMap<
-  TextboxStoryLayouter,
-  WeakMap<DrawingProjection, DrawingProjection>
->();
-
-export function placedTextboxProjection(
-  projection: DrawingProjection,
-  layoutTextboxStory: TextboxStoryLayouter | undefined
-): DrawingProjection {
-  // A story that sizes its box, unwrapped or fitted to its text, sizes the exclusion too.
-  const story = projection.textboxStory;
-  if (!(story?.noWrap || story?.fitHeightToText) || !layoutTextboxStory) return projection;
-  let placed = placedByLayouter.get(layoutTextboxStory);
-  if (!placed) {
-    placed = new WeakMap();
-    placedByLayouter.set(layoutTextboxStory, placed);
-  }
-  let result = placed.get(projection);
-  if (!result) {
-    result = textboxPlacementProjection(projection, layoutTextboxStory(projection));
-    placed.set(projection, result);
-  }
-  return result;
-}
-
 /** Paragraph-local square/tight/through zones synthesized during break. */
 export function synthesizeParagraphWrapExclusionZones(options: {
   readonly frameBase?: BodyAnchorFrameBase;
@@ -553,7 +524,7 @@ export function synthesizeParagraphWrapExclusionZones(options: {
       atom.projection.wrap !== 'topAndBottom'
   );
   const placed = (atom: (typeof atoms)[number]) =>
-    placedTextboxProjection(atom.projection, options.layoutTextboxStory);
+    textSizedProjection(atom.projection, options.layoutTextboxStory);
   const storyOwn = storyOwnAnchorsCarved(carving.map(placed), options) && options.storyOwn;
   for (const atom of carving) {
     const modelStart = offsets.get(atom.atomId);
@@ -629,6 +600,8 @@ export function synthesizeParagraphTopAndBottomZones(options: {
   readonly revisionAuthorFilter?: RevisionAuthorFilter;
   /** The body page's frames, which place a page- or margin-framed band at its own position. */
   readonly frameBase?: BodyAnchorFrameBase;
+  /** Lays out text box stories, so a box or group that fits its text bands at that size. */
+  readonly layoutTextboxStory?: TextboxStoryLayouter;
 }): readonly ExclusionZone[] {
   const atoms = anchoredDrawingAtomsInParagraph(options.paragraph, options.drawingLayout);
   if (atoms.length === 0) return Object.freeze([]);
@@ -653,21 +626,23 @@ export function synthesizeParagraphTopAndBottomZones(options: {
     if (modelStart === undefined) continue;
     const lineTop = options.anchorLineTopByModelStart.get(modelStart);
     if (lineTop === undefined) continue;
-    const pageFramed = pageFramedBandY(atom.projection, options);
+    // A box or group that fits its text bands at its fitted size, and aligns by it.
+    const projection = textSizedProjection(atom.projection, options.layoutTextboxStory);
+    const pageFramed = pageFramedBandY(projection, options);
     const paragraphY = options.paragraphStartY;
-    const vertical = atom.projection.position?.vertical ?? null;
+    const vertical = projection.position?.vertical ?? null;
     const authoredY = topAndBottomBandAnchorY(paragraphY + lineTop, vertical, paragraphY);
-    const anchorY = pageFramed ?? paragraphBandTop(authoredY, atom.projection, options);
-    const measure = measureInlineDrawing(atom.projection);
+    const anchorY = pageFramed ?? paragraphBandTop(authoredY, projection, options);
+    const measure = measureInlineDrawing(projection);
     const geometry = drawingGeometryFromProjection({
-      projection: atom.projection,
+      projection,
       anchorX: options.contentLeft,
       anchorY,
       extentWidth: measure.width,
       extentHeight: measure.height,
     });
     const input = wrapExclusionInputForProjection({
-      projection: atom.projection,
+      projection,
       geometry,
       contentLeft: options.contentLeft,
       contentRight: options.contentRight,

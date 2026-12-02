@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A drawing group whose wps text box member has a:spAutoFit laid out, wrapped, and reported its selection frame at the saved wp:extent and member sizes.",
+  "after": "The fitting member takes the height of its text and the group takes the bounds of its members for layout, wrap, clearing breaks, table cell height, and the selection frame. The saved extent and member sizes stay in the document unchanged.",
+  "reason": "The change only reads the stored drawing XML into a read-only projection and lays it out. Stored XML, operation encoding, stored fields, identities, and repair rules do not change. Group member text stays read-only, and groups cannot resize, so the fitted size is never written back. Peers project the same shared tree to the same fitted geometry.",
+  "tests": [
+    "packages/core/src/editor/__tests__/group-fitted-member-selection.test.ts",
+    "packages/core/src/layout/__tests__/group-textbox-fit-incremental.test.ts",
+    "packages/core/src/layout/__tests__/group-textbox-fit.test.ts"
+  ],
+  "changeset": "group-textbox-autofit",
+  "migration": null
+}

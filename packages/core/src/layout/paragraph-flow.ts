@@ -409,6 +409,7 @@ export function breakParagraph(
           anchorCellBox: flow.anchorCellBox,
           cellAnchorScope: flow.cellAnchorScope,
           ...(flow.anchorFrameBase ? { frameBase: flow.anchorFrameBase } : {}),
+          ...(flow.layoutTextboxStory ? { layoutTextboxStory: flow.layoutTextboxStory } : {}),
           displayMode: anchorDisplayMode,
           ...(flow.revisionAuthorFilter ? { revisionAuthorFilter: flow.revisionAuthorFilter } : {}),
         })
@@ -546,6 +547,7 @@ export function breakParagraph(
             ...(flow.revisionAuthorFilter
               ? { revisionAuthorFilter: flow.revisionAuthorFilter }
               : {}),
+            ...(flow.layoutTextboxStory ? { layoutTextboxStory: flow.layoutTextboxStory } : {}),
           })).filter((zone) =>
       exclusionZoneAppliesToLine(zone, paragraphId, line, anchorLineStartByOffset)
     );
