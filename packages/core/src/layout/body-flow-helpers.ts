@@ -64,6 +64,7 @@ export function bodyAnchorFrameBase(input: BodyAnchorFrameInput): BodyAnchorFram
     contentBandHeight: insets.height,
     ownerPartName: input.ownerPartName,
     storyKind: 'body',
+    wrappingFloatsStayOnSheet: true,
     ...(hasCompatibilityRule(input.compatibilityMode, 'columnAlignmentFollowsIndents')
       ? { columnAlignmentFollowsIndents: true }
       : {}),

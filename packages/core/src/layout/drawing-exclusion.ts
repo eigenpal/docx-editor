@@ -16,7 +16,11 @@ import {
   type AnchoredDrawingRecord,
   type InlineDrawingLayoutContext,
 } from './drawing-layout.ts';
-import { anchoredOutOfCell, type CellAnchorScope } from './cell-anchor-layout.ts';
+import {
+  anchoredOutOfCell,
+  LEGACY_CELL_ANCHOR_SCOPE,
+  type CellAnchorScope,
+} from './cell-anchor-layout.ts';
 import { followsParagraphTop } from './following-anchor-tops.ts';
 import { drawingGeometryFromProjection } from './drawing-geometry.ts';
 import { paintLayerOf, sortDrawingsForPaint, type DrawingPaintLayer } from './drawing-overlap.ts';
@@ -470,6 +474,11 @@ export function synthesizeParagraphWrapExclusionZones(options: {
       lineY: options.frameBase ? options.paragraphStartY + lineTop : lineTop,
       ownerPartName: options.drawingLayout.ownerPartName,
       cellBox: options.anchorCellBox ?? null,
+      // As publication reads it: a real table cell that lays the object out keeps it inside.
+      inTableCell:
+        options.anchorCellBox != null &&
+        (options.cellAnchorScope ?? LEGACY_CELL_ANCHOR_SCOPE).inTableCell &&
+        !anchoredOutOfCell(projection, options),
     });
     const ownTop = storyOwn ? storyOwnAnchorTop(projection, options) : null;
     const anchorY = options.frameBase ? resolved.y : (ownTop ?? options.paragraphStartY + lineTop);

@@ -75,6 +75,16 @@ export interface DrawingAnchorFrameContext {
    */
   readonly wrappedParagraphAnchorBottom?: 'margin' | 'sheet';
   /**
+   * A wrapping object stays inside the sheet across the page (`float-placement.ts`). Set only
+   * by the body frame base, so a header, footer, or story without a real sheet never moves one.
+   */
+  readonly wrappingFloatsStayOnSheet?: boolean;
+  /**
+   * A wrapping object laid out in a real table cell stays inside the cell. Publication reads
+   * {@link inTableCell}; break-time wrap synthesis, which has no such flag, sets this.
+   */
+  readonly wrappingFloatsStayInCell?: boolean;
+  /**
    * Called whenever a frame or alignment resolution reads the parity of
    * {@link pageNumber}. Incremental layout listens so it knows a section's
    * geometry depends on where in the document its pages start.
