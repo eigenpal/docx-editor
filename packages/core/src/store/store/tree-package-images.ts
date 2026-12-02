@@ -53,6 +53,7 @@ import { insertionAuthor } from './tree-op-retraction.ts';
 import type { DrawingTreeDocOp, RevisionAttributionInput } from './tree-op-types.ts';
 import type { PackageTransactResult, StoryScope, TreePackageStore } from './tree-package-store.ts';
 import type { TransactionContext, TreeDocumentStore, TreeStoryRef } from './tree-store.ts';
+import type { HistoryGroup } from './history-group.ts';
 
 export interface InsertImageInput {
   /** Explicit left bias inserts before a leading prompt. */
@@ -162,6 +163,8 @@ export interface ImageTransactOptions {
    * mint all read the same actor without an argument of their own.
    */
   readonly actorId?: string;
+  /** The history group the unit is a frame of; omitted, the unit is its own undo step. */
+  readonly historyGroup?: HistoryGroup;
 }
 
 /**
@@ -190,7 +193,8 @@ export function transactPackageImage(
   return runObservedStoreTransaction(
     store,
     () => commitPackageImage(store, storyStore, story, build, options),
-    (outcome) => packageTransactionPublished(outcome)
+    (outcome) => packageTransactionPublished(outcome),
+    options?.historyGroup
   );
 }
 
@@ -265,7 +269,12 @@ function commitPackageImage(
   });
   if (createdDrawingId) drawingNodeId = createdDrawingId;
 
-  const change = store.promoteStoryTransactionToPackageUnit(beforePackage, storyStore, checkpoint);
+  const change = store.promoteGroupedStoryTransaction(
+    beforePackage,
+    storyStore,
+    checkpoint,
+    options?.historyGroup
+  );
 
   return {
     ok: true,

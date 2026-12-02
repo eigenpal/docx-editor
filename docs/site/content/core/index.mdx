@@ -199,12 +199,35 @@ try {
 | Family | Commands that accept `historyGroup` |
 | --- | --- |
 | Formatting | `toggleMark`, `setMarkAttr`, `increaseFontSize`, `decreaseFontSize`, `applyFormatting`, `setAlignment`, `setParagraphDirection`, `clearFormatting`, `setLineSpacing`, `setParagraphSpacing`, `setParagraphStyle`, `setParagraphFormat`, `removeTabMark` |
-| Text at the selection | `replaceText`, `splitParagraph`, `mergeParagraphs`, `replaceMatch`, `replaceAllMatches` |
+| Text at the selection | `replaceText`, `replaceAcceptedText`, `splitParagraph`, `mergeParagraphs`, `replaceMatch`, `replaceAllMatches` |
+| Insertion at the selection | `paste`, `pasteWithoutFormatting`, `insertTable` |
 | Tracked proposals | `proposeInsertion`, `proposeDeletion`, `proposeReplacement` |
 | Review commands | `resolveAllReviewChanges`, `acceptAllRevisions`, `rejectAllRevisions`, `setReviewChangesAuthor` |
 | Review methods (last `options` argument) | `addComment`, `replyToReviewItem`, `setCommentResolved`, `setCommentText`, `deleteReviewItem`, `acceptReviewItem`, `rejectReviewItem` |
 
-Other families reject `historyGroup` before they change the document: typing, structural edits, images, hyperlinks, notes, header and footer lifecycle, protection, form fields, and content controls.
+Other families reject `historyGroup` before they change the document: typing, other structural edits such as row and column commands, images, hyperlinks, notes, header and footer lifecycle, protection, form fields, and content controls.
+
+To insert content in the middle of a paragraph as one undo step, split the paragraph and paste or insert a table with the same handle:
+
+```ts
+const group = editor.beginHistoryGroup();
+try {
+  for (const command of [
+    { type: 'splitParagraph' },
+    { type: 'paste', text: 'Clause 4', html: '<p>Clause 4</p>' },
+    { type: 'insertTable', rows: 2, cols: 3 },
+  ] as const) {
+    const result = editor.exec(command, { historyGroup: group });
+    if (!result.ok) throw new Error(result.reason);
+  }
+} finally {
+  group.end();
+}
+```
+
+If a later command fails, the commands before it stay applied as one undo step. Call `exec({ type: 'undo' })` after `end()` to take them back.
+
+A grouped paste joins the group in the body, a table cell, a header, a footer, a note, or a text box. Outside the body and table cells, HTML pastes as plain text, except a copied chart. A paste that lands nothing leaves the group open.
 
 Read `result.history?.kind`:
 
@@ -254,8 +277,8 @@ if (decision.lastOutcome?.kind === 'split') console.warn(decision.lastOutcome.re
 - Grouping affects undo only for the session that makes the edits. Each collaborator keeps its own history.
 - Undoing a grouped decision reverts only the deciding session's writes.
 - A later local entry, undo, redo, or rejected journal resets shared capture. The next frame reports `split`.
-- Grouped writes can extend one entry beyond the capture timeout. Ungrouped writes can share an entry within that timeout.
-- Each ungrouped review or comment write is its own undo entry. It never joins earlier typing.
+- Grouped writes can extend one entry beyond the capture timeout. Ungrouped `runtime.run` batches can share an entry within that timeout.
+- Each ungrouped `exec` write, such as a paste, a review decision, or a comment, is its own undo entry. It never joins earlier typing.
 - Commands that publish separate relationship journals, such as external hyperlink insertion, reject `historyGroup`.
 - Custom collaboration ports must preserve journal identity and synchronous local capture. `historyGroupOfJournal(journal)` reads local metadata that spreading, `structuredClone`, serialization, and `postMessage` lose.
 

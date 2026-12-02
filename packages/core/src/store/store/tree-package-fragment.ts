@@ -28,6 +28,7 @@ import type { PackageTransactResult, StoryScope, TreePackageStore } from './tree
 import type { TreeDocOp } from './tree-op-types.ts';
 import type { RevisionAttributionInput } from './tree-op-validate.ts';
 import { trackedFragment } from './clipboard-fragment-tracked.ts';
+import type { HistoryGroup } from './history-group.ts';
 
 /** Decoded fragment payloads above this cap are refused before any package work. */
 export const MAX_FRAGMENT_DECODED_BYTES = 16 * 1024 * 1024;
@@ -54,6 +55,13 @@ export interface FragmentPasteInput {
    * insertion (`trackedFragment`). The caller tracks `priorOps` itself.
    */
   readonly revision?: RevisionAttributionInput;
+  /**
+   * The history group this paste is a frame of. The paste then starts the group's undo entry,
+   * or extends the open one, locally and in the collaboration journal. Set by the editor
+   * surface for a grouped paste; omitted, the paste is its own undo step.
+   * @internal
+   */
+  readonly historyGroup?: HistoryGroup;
 }
 
 /**
@@ -247,14 +255,16 @@ export function applyFragmentPaste(
       const end = caret ? { paragraphId: caret.paragraphId, offset: caret.start } : undefined;
       if (end)
         tailDistance = paragraphDistance(storyStore.part, input.paragraphId, end.paragraphId);
-      const change = store.promoteStoryTransactionToPackageUnit(
+      const change = store.promoteGroupedStoryTransaction(
         beforePackage,
         storyStore,
-        checkpoint
+        checkpoint,
+        input.historyGroup
       );
       return { ok: true as const, change, blockCount, ...(end ? { end } : {}) };
     },
-    (outcome) => packageTransactionPublished(outcome)
+    (outcome) => packageTransactionPublished(outcome),
+    input.historyGroup
   );
   if (!outcome.ok || !outcome.end) return outcome;
   const { end: transactionEnd, ...rest } = outcome;

@@ -1,4 +1,5 @@
 import { registerUndoHistoryPosition } from './undo-history-position.ts';
+import { storyRefOfPart } from './package-story-ref.ts';
 import { capturePackageSelections, selectionForHistory } from './package-history-selection.ts';
 // Package-aware mutation coordinator for editable story parts (body + headers/footers +
 // notes parts).
@@ -249,6 +250,7 @@ export class TreePackageStore {
     this.body.setStoryRef({ kind: 'body', partName: main.name });
     registerUndoHistoryPosition(this, {
       current: () => this.undoOrder.at(-1) ?? null,
+      merged: (entry) => this.historyGroups.merged(entry),
       split: () => {
         this.closeHistoryGroups();
         this.redoOrder.length = 0;
@@ -982,15 +984,22 @@ export class TreePackageStore {
     /** Unused: the restore is unconditional now. Kept so the public signature stands. */
     _beforeDepth?: number
   ): TreeModelChange {
+    return this.promoteGroupedStoryTransaction(beforePackage, store, checkpoint, undefined);
+  }
+  /** {@link promoteStoryTransactionToPackageUnit} as a frame of a history group. @internal */
+  promoteGroupedStoryTransaction(
+    beforePackage: OoxmlPackage,
+    store: TreeDocumentStore,
+    checkpoint: TreeDocumentCheckpoint,
+    historyGroup: HistoryGroup | undefined
+  ): TreeModelChange {
     this.installPackageSnapshotInternal(store.package, false);
     // Unconditional: a frame that MERGED into an open group left the depth unchanged and
     // the top entry rewritten; the package unit owns it now either way.
     store.restoreHistoryStacks(checkpoint);
-    this.pushUndoPointer({
-      kind: 'package',
-      before: beforePackage,
-      after: this.currentPackage(),
-    });
+    const after = this.currentPackage();
+    const pointer = { kind: 'package', before: beforePackage, after } as const;
+    this.pushUndoPointer(pointer, pointerGroup(historyGroup, beforePackage));
     this.packageRev += 1;
     const story =
       store.part.name === this.body.part.name
@@ -1225,18 +1234,8 @@ export class TreePackageStore {
   }
 
   private storyRefForPart(partName: string): TreeStoryRef | null {
-    if (partName === this.body.part.name) return { kind: 'body', partName };
-    for (const [rId, name] of this.rIdToPartName) {
-      if (name === partName) return { kind: 'headerFooter', partName, rId };
-    }
-    const part = this.currentPackage().parts.get(partName);
-    if (part?.root.localName === 'footnotes') {
-      return { kind: 'notesPart', partName, noteKind: 'footnote' };
-    }
-    if (part?.root.localName === 'endnotes') {
-      return { kind: 'notesPart', partName, noteKind: 'endnote' };
-    }
-    return null;
+    const { body, rIdToPartName } = this;
+    return storyRefOfPart(partName, body.part.name, rIdToPartName, this.currentPackage());
   }
 
   private syncPackageFromStore(store: TreeDocumentStore): void {

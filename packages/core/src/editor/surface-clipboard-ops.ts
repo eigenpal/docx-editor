@@ -40,7 +40,7 @@ import type { DrawingPasteTarget } from './drawing-paste-target.ts';
 // The VIEW, not the concrete binding session: `paginated-surface.ts` is the only file in
 // this lane allowed to name that one (`store/__tests__/prosemirror-isolation.test.ts`).
 import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core/binding';
-import type { StoryScope, TreeDocOp } from '@docx-editor.dev/core/store';
+import type { HistoryGroup, StoryScope, TreeDocOp } from '@docx-editor.dev/core/store';
 import {
   cellSelectionText,
   paragraphsInCells,
@@ -143,6 +143,11 @@ export interface SurfaceClipboardDeps {
   trackedOps?(ops: readonly TreeDocOp[], date?: string): TreeDocOp[];
   /** Tell the host a tracked change landed, as every other tracked lane does. */
   trackedChangeLanded?(): void;
+  /**
+   * The history group of the commit in flight. The package lanes (fragment and chart paste)
+   * write past `applyOps`, so they stamp it on their own transaction; read inside `commit`.
+   */
+  historyGroup(): HistoryGroup | undefined;
   commit(
     run: () => TreeApplyResult | boolean,
     selectionAfter?: () => SemanticSelection | null
@@ -490,6 +495,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
           } as TreeApplyResult;
         }
         const actorId = deps.actorId();
+        const historyGroup = deps.historyGroup();
         const result = session.applyFragmentPaste(
           { kind: 'body' },
           {
@@ -500,6 +506,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
             priorOps: priorOps as unknown as TreeDocOp[],
             ...(actorId !== undefined ? { actorId } : {}),
             ...(suggestion ? { revision: suggestion } : {}),
+            ...(historyGroup !== undefined ? { historyGroup } : {}),
           }
         );
         landed = result.ok;

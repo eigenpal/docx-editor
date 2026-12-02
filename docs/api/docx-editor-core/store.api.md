@@ -1962,6 +1962,8 @@ export interface FragmentPasteEnd {
 export interface FragmentPasteInput {
     readonly actorId?: string;
     readonly fragmentBytes: Uint8Array;
+    // @internal
+    readonly historyGroup?: HistoryGroup;
     // (undocumented)
     readonly lastMarkCovered: boolean;
     // (undocumented)
@@ -6276,6 +6278,8 @@ export class TreePackageStore {
     // (undocumented)
     get packageRevision(): number;
     partFor(scope: StoryScope): OoxmlPart | null;
+    // @internal
+    promoteGroupedStoryTransaction(beforePackage: OoxmlPackage, store: TreeDocumentStore, checkpoint: TreeDocumentCheckpoint, historyGroup: HistoryGroup | undefined): TreeModelChange;
     promoteStoryTransactionToPackageUnit(beforePackage: OoxmlPackage, store: TreeDocumentStore, checkpoint: TreeDocumentCheckpoint,
     _beforeDepth?: number): TreeModelChange;
     publishRemotePackage(pkg: OoxmlPackage, attribution: RemotePackageAttribution): PackageTransactResult;

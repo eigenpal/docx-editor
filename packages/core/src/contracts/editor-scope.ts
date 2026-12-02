@@ -117,11 +117,14 @@ export interface EditorExecOptions extends HistoryGroupOptions {
   readonly scope?: EditorScope;
   /**
    * An open handle from this editor. Supported for synchronous formatting commands, tracked
-   * proposals (`proposeInsertion`, `proposeDeletion`, `proposeReplacement`), `replaceMatch`,
-   * `resolveAllReviewChanges`, and `setReviewChangesAuthor`. Other commands refuse a handle
-   * with `code: 'unsupported'`.
+   * proposals, text edits at the selection (such as `replaceText`, `splitParagraph`, and
+   * `replaceMatch`), insertions (`paste`, `pasteWithoutFormatting`, `insertTable`), and review
+   * commands. The core history grouping guide lists every command. Other commands refuse a
+   * handle with `code: 'unsupported'`.
    * Intervening writes and undo/redo can split a gesture; inspect `ExecResult.history`.
-   * Read-only commands do not close a gesture. Ungrouped collaboration uses timed capture.
+   * Read-only commands do not close a gesture. Without a handle, each `exec` write is its own
+   * undo step. In collaboration, ungrouped browser runtime batches (`runtime.run`) share
+   * timed capture.
    * See the core history grouping guide for gesture bindings and boundary rules.
    */
   readonly historyGroup?: HistoryGroup;
