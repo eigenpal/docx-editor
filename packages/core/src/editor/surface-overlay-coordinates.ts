@@ -227,6 +227,8 @@ export function computeImageResizeResult(options: {
   readonly transform: DrawingTransform;
   readonly preserveAspect: boolean;
   readonly kind: 'inline' | 'anchored';
+  /** The overlay target's `turnedFrame`: the frame is a floating picture's turned box. */
+  readonly turnedFrame?: boolean;
 }): ImageResizeResult {
   const local = inverseTransformDelta(options.deltaXPt, options.deltaYPt, options.transform);
   let widthPt = emuToPoints(options.startWidthEmu);
@@ -261,9 +263,13 @@ export function computeImageResizeResult(options: {
   const widthScale = widthPt / startWidthPt;
   const heightScale = heightPt / startHeightPt;
 
-  // A quarter-turned picture shows its turned box, inline or floating
-  // (`layout/turned-float-layout.ts`): a screen axis of the frame is the other extent axis.
-  const axesSwapped = Math.abs(options.transform.rotationDegrees % 180) === 90;
+  // A quarter-turned inline picture shows its turned box, and so does a floating one that
+  // layout marked (`turnedFrame`, `layout/turned-float-layout.ts`): a screen axis of the frame
+  // is the other extent axis. An unmarked floating picture shows its extent box.
+  const turnedFrame = options.kind === 'anchored' && options.turnedFrame === true;
+  const axesSwapped =
+    Math.abs(options.transform.rotationDegrees % 180) === 90 &&
+    (options.kind === 'inline' || turnedFrame);
   const previewWidth = Math.max(
     1,
     axesSwapped
@@ -286,8 +292,10 @@ export function computeImageResizeResult(options: {
 
   // Where the extent's left and top move to, as a frame value: a position stores the extent,
   // and `anchorFrameOrigin` maps the frame's start to the extent's start. A turned floating
-  // picture turns about the extent centre, so its extent keeps the preview's centre.
-  const turnedFloat = options.kind === 'anchored' && axesSwapped;
+  // picture turns about the extent centre at every angle, so its extent keeps the preview's
+  // centre. At an angle that is not a quarter turn the preview scales the turned box, which
+  // only approximates the box of the resized extent; the committed centre is exact.
+  const turnedFloat = turnedFrame;
   const left = turnedFloat
     ? previewX + (previewWidth - options.startBounds.width) / 2 - (widthPt - startWidthPt) / 2
     : previewX;
@@ -409,6 +417,26 @@ function shownOffsetEmu(stored: number | undefined, shownPt: number): number {
   return stored !== undefined && Math.abs(stored - shown) <= pointsToEmu(0.5) ? stored : shown;
 }
 
+/**
+ * The position a move or nudge of a floating drawing starts from: its stored position, with
+ * the horizontal offset (`wp:posOffset`, ECMA-376 Part 1, 20.4.2.12) taken from where the frame
+ * shows. A wrapping float can show away from its stored offset, because it stays inside the
+ * page or its table cell (`layout/float-placement.ts`); a move then starts from what the user
+ * sees. A `simple` position, or one with no frame origin, comes back unchanged.
+ *
+ * @public
+ */
+export function shownImagePosition(
+  start: DrawingPositionInput,
+  frameX: number,
+  anchorFrameOrigin: AnchorFrameOrigin | null
+): DrawingPositionInput {
+  if (start.mode === 'simple' || !anchorFrameOrigin || start.horizontalEmu === undefined)
+    return start;
+  const horizontalEmu = shownOffsetEmu(start.horizontalEmu, frameX - anchorFrameOrigin.x);
+  return horizontalEmu === start.horizontalEmu ? start : Object.freeze({ ...start, horizontalEmu });
+}
+
 /** Recompute the committed overlay result from release pointer coordinates. */
 export function finalizeImageOverlayInteraction(options: {
   readonly session: ImageInteractionSession;
@@ -429,8 +457,7 @@ export function finalizeImageOverlayInteraction(options: {
         options.session.startPosition.mode === 'frame' && options.anchorFrameOrigin
           ? {
               ...options.session.startPosition,
-              // A wrapping float can show away from its stored offset: it stays inside the page
-              // or its cell (`layout/float-placement.ts`). The drag moves what is shown.
+              // A drag moves what is shown (`shownImagePosition`).
               horizontalEmu: shownOffsetEmu(
                 options.session.startPosition.horizontalEmu,
                 options.session.startBounds.x - options.anchorFrameOrigin.x
@@ -473,6 +500,7 @@ export function finalizeImageOverlayInteraction(options: {
     deltaXPt: options.deltaXPt,
     deltaYPt: options.deltaYPt,
     transform: options.session.transform,
+    ...(options.session.turnedFrame ? { turnedFrame: true } : {}),
     preserveAspect: resizePreservesAspect(
       options.session.handle,
       options.aspectLocked,

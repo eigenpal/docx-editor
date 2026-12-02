@@ -45,6 +45,7 @@ import type {
   SelectedImageState,
 } from '../contracts/editor.ts';
 import { findDrawingOverlayFrameInLayout } from '../layout/semantic-hit-test.ts';
+import { laidOutInTurnedBox } from '../layout/turned-float-layout.ts';
 import { editedTextboxOverlayFrame, textboxTextEditable } from './textbox-overlay-frame.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
@@ -1094,6 +1095,8 @@ export interface ImageInteractionSession {
   readonly layoutRevision: number;
   readonly packageRevision: number;
   readonly kind: 'inline' | 'anchored';
+  /** The target's `turnedFrame`: the frame is the turned box of a floating picture. */
+  readonly turnedFrame?: true;
 }
 
 /**
@@ -1139,6 +1142,12 @@ export interface SelectedDrawingOverlayTarget {
   readonly transform: DrawingTransform;
   /** A turned shape's frame, which `overlayFrameCssBox` rings turned; absent when upright. */
   readonly turn?: OverlayFrameTurn;
+  /**
+   * True for a floating picture with a turn (`a:xfrm/@rot`, CT_Transform2D, ECMA-376 Part 1,
+   * 20.1.7.6) that lays out in the box its turned extent covers: the frame is that box, about
+   * the extent centre. Pass it to `computeImageResizeResult`. Absent for every other drawing.
+   */
+  readonly turnedFrame?: true;
   readonly canResize: boolean;
   readonly canMove: boolean;
   /** Hard lock from `noChangeAspect` — never overridden by Shift. */
@@ -1249,6 +1258,13 @@ export function freshSelectedDrawingOverlayTarget(
     anchorFrameOrigin,
     transform: record.transform,
     ...overlayFrameTurnOf(record),
+    ...(record.kind === 'anchoredDrawing' &&
+    laidOutInTurnedBox(
+      surface.session.partFor(surface.storyScope()) ?? surface.session.part(),
+      record.drawingNodeId
+    )
+      ? { turnedFrame: true as const }
+      : {}),
     ...member.memberOverlayFields(surface, record.drawingNodeId, frame, gated),
   });
 }

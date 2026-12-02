@@ -39,9 +39,29 @@ test.each([90, 270, -90])(
       transform: { rotationDegrees, flipHorizontal: false, flipVertical: false },
       preserveAspect: false,
       kind: 'anchored',
+      turnedFrame: true,
     });
     expect(result.widthEmu).toBe(pointsToEmu(30));
     expect(result.heightEmu).toBe(pointsToEmu(100));
     expect(result.previewBounds).toEqual({ x: 10, y: 20, width: 106, height: 34 });
   }
 );
+
+// A floating picture that layout did not mark (a part over the scan budget) paints in its
+// extent box, so its frame keeps the extent axes.
+test('an unmarked anchored quarter-turn resize keeps the extent axes', () => {
+  const result = computeImageResizeResult({
+    handle: 'e',
+    startWidthEmu: pointsToEmu(30),
+    startHeightEmu: pointsToEmu(90),
+    startBounds: { x: 10, y: 20, width: 34, height: 96 },
+    startPosition: null,
+    deltaXPt: 10,
+    deltaYPt: 0,
+    transform: { rotationDegrees: 90, flipHorizontal: false, flipVertical: false },
+    preserveAspect: false,
+    kind: 'anchored',
+  });
+  expect(result.previewBounds.width).toBe(34);
+  expect(result.previewBounds.height).toBeCloseTo((96 * 100) / 90, 8);
+});

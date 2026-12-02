@@ -13,7 +13,9 @@ import { selectedDrawingOverlayTargetOf } from '../drawing-overlay-target.ts';
 import {
   computeImageResizeResult,
   finalizeImageOverlayInteraction,
+  shownImagePosition,
 } from '../surface-overlay-coordinates.ts';
+import { computeMovedImagePosition } from '../image-overlay-geometry.ts';
 import { align, turnedFloatDocx } from '../../layout/__tests__/turned-float-fixture.ts';
 import { EMU, pressOn } from './shape-selection-fixture.ts';
 
@@ -59,6 +61,7 @@ async function withSelectedPicture(
     pressOn(container, editor, drawing);
     const target = selectedDrawingOverlayTargetOf(editor.surface!)!;
     expect(target.kind).toBe('anchored');
+    expect(target.turnedFrame).toBe(true);
     // The frame is the turned box: 360 pt wide and 108 pt tall.
     expect(target.width).toBeCloseTo(360, 3);
     expect(target.height).toBeCloseTo(108, 3);
@@ -81,6 +84,7 @@ const sessionOf = (
     startPosition: target.position,
     transform: target.transform,
     kind: target.kind,
+    ...(target.turnedFrame ? { turnedFrame: true } : {}),
     mode,
     handle,
   }) as unknown as ImageInteractionSession;
@@ -116,6 +120,7 @@ test('a resize of a turned picture grows the extent axis its turned frame shows'
       transform: target.transform,
       preserveAspect: false,
       kind: 'anchored',
+      turnedFrame: target.turnedFrame === true,
     });
     // The right handle of the turned frame is the extent's height.
     expect(result.widthEmu / EMU).toBeCloseTo(108, 3);
@@ -162,4 +167,59 @@ test('a drag starts from where a wrapping float shows, not from an offset past t
   expect(finish(-50).horizontalEmu / EMU).toBeCloseTo(-40, 6);
   // A float that shows at its stored offset keeps that offset as the drag start.
   expect(finish(-60).horizontalEmu / EMU).toBeCloseTo(-50, 6);
+});
+
+test('a keyboard nudge starts from where a wrapping float shows', () => {
+  // Stored 78.7 pt left of the page, shown at the page edge: one 1 pt nudge moves it 1 pt from
+  // the edge, as the adapters' arrow keys apply it.
+  const stored = {
+    mode: 'frame',
+    horizontalEmu: Math.round(-78.7 * EMU),
+    verticalEmu: 0,
+    relativeToH: 'page',
+    relativeToV: 'page',
+  } as const;
+  const origin = { x: -50, y: 0 };
+  const nudged = computeMovedImagePosition(shownImagePosition(stored, -50, origin), 1, 0);
+  expect(nudged.horizontalEmu! / EMU).toBeCloseTo(1, 6);
+  expect(nudged.verticalEmu).toBe(0);
+  expect(nudged.relativeToH).toBe('page');
+  // A float shown at its stored offset, an aligned one, and a simple one keep their position.
+  expect(shownImagePosition(stored, -128.7, origin)).toBe(stored);
+  const aligned = { mode: 'frame', relativeToH: 'margin' } as const;
+  expect(shownImagePosition(aligned, 10, origin)).toBe(aligned);
+  const simple = { mode: 'simple', horizontalEmu: 0, verticalEmu: 0 } as const;
+  expect(shownImagePosition(simple, 10, origin)).toBe(simple);
+  expect(shownImagePosition(stored, -50, null)).toBe(stored);
+});
+
+test('a resize of a picture turned 30 degrees keeps the extent centre under the preview', () => {
+  // A 100 by 40 pt extent turned 30 degrees covers a box about 106.6 by 84.6 pt, centred on
+  // the extent. A 10 pt drag of the left handle moves the preview centre 5 pt left, and the
+  // stored extent left is that centre less half the new extent width.
+  const radians = Math.PI / 6;
+  const box = {
+    width: 100 * Math.cos(radians) + 40 * Math.sin(radians),
+    height: 100 * Math.sin(radians) + 40 * Math.cos(radians),
+  };
+  const extentLeft = 0;
+  const startBounds = { x: extentLeft + 50 - box.width / 2, y: 0, ...box };
+  const result = computeImageResizeResult({
+    handle: 'w',
+    startWidthEmu: 100 * EMU,
+    startHeightEmu: 40 * EMU,
+    startBounds,
+    startPosition: { mode: 'frame', horizontalEmu: 0, verticalEmu: 0 },
+    anchorFrameOrigin: { x: startBounds.x, y: 20 - box.height / 2 },
+    deltaXPt: -10,
+    deltaYPt: 0,
+    transform: { rotationDegrees: 30, flipHorizontal: false, flipVertical: false },
+    preserveAspect: false,
+    kind: 'anchored',
+    turnedFrame: true,
+  });
+  const preview = result.previewBounds;
+  const centre = preview.x + preview.width / 2;
+  const position = result.position as { horizontalEmu: number };
+  expect(position.horizontalEmu / EMU).toBeCloseTo(centre - result.widthEmu / EMU / 2, 4);
 });
