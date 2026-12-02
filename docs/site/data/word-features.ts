@@ -687,7 +687,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Supported shapes and groups display with fills, outlines, outer shadows, rotation, and flips; you can restyle, move, and delete them. Resizing, rotation, shape text, gradients, and patterns are read-only. A group leaves out an unsupported member, or shows a placeholder when no member displays.',
+      'Supported shapes and groups display with fills, outlines, outer shadows, rotation, and flips. You can restyle, move, resize, wrap, and delete upright shapes, lines, and groups. Rotation, shape text, gradients, and patterns are read-only; a group with no displayable member shows a placeholder.',
   },
   {
     id: 'images.legacy-vml',

@@ -129,7 +129,8 @@
     "textComposing": "È in corso la composizione del testo. Riprova al termine.",
     "objectMoveSource": "Questo oggetto è l'origine di uno spostamento rilevato e non può essere sostituito.",
     "replaceMoveDestination": "La modalità suggerimento non può proporre una sostituzione all'interno di uno spostamento rilevato. Sostituiscilo in modalità modifica.",
-    "objectLinked": "Un oggetto collegato mantiene la sua destinazione esterna e non può essere sostituito."
+    "objectLinked": "Un oggetto collegato mantiene la sua destinazione esterna e non può essere sostituito.",
+    "turnedShapeResize": "Non è possibile ridimensionare una forma ruotata"
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

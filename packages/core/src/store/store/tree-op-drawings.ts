@@ -62,6 +62,12 @@ import { chartDrawingOf, chartFrameEdit } from './tree-op-chart-drawing.ts';
 import { DIAGRAM_FRAME_EDITS } from './tree-op-diagram-drawing.ts';
 import { isWrapElement, withCreatedNodesGeneric } from './drawing-wrap-nodes.ts';
 import { releaseTextFit } from './textbox-fit-release.ts';
+import {
+  alternateContentOf,
+  shapeGeometryTurned,
+  withResizedAlternate,
+  withShapeGeometryExtent,
+} from './shape-resize.ts';
 import { holdsDiagramGraphic, holdsShapeGraphic } from '../package/diagram-frame.ts';
 import { mergedDrawingLocks, shapeLocksOf } from '../package/drawing-shape-locks.ts';
 import { holdsChartGraphic } from '../package/mc-fallback-projection.ts';
@@ -254,8 +260,9 @@ function projectionOf(part: OoxmlPart, drawing: OoxmlDrawingNode): DrawingProjec
   });
 }
 
-function validateFinitePositiveEmu(value: number): boolean {
-  return Number.isFinite(value) && value > 0 && value <= ST_POSITIVE_COORDINATE_MAX;
+/** An `ST_PositiveCoordinate` extent: 0 is in range, and `resizeDrawing` says where it applies. */
+function validateFiniteExtentEmu(value: number): boolean {
+  return Number.isFinite(value) && value >= 0 && value <= ST_POSITIVE_COORDINATE_MAX;
 }
 
 function validateCrop(crop: SourceCrop): boolean {
@@ -432,14 +439,19 @@ export function validateDrawingOp(part: OoxmlPart, op: DrawingTreeDocOp): TreeOp
       return lockBlocks(ctx.anchor, op.op);
     }
     case 'resizeDrawing': {
-      if (
-        !validateFinitePositiveEmu(op.extentEmu.cx) ||
-        !validateFinitePositiveEmu(op.extentEmu.cy)
-      ) {
+      const { cx, cy } = op.extentEmu;
+      if (!validateFiniteExtentEmu(cx) || !validateFiniteExtentEmu(cy)) {
         return 'invalid-drawing-value';
       }
       const ctx = drawingContext(part, op.drawingNodeId, op.op);
       if (typeof ctx === 'string') return ctx;
+      const shape = holdsShapeGraphic(ctx.drawing) && !ctx.projection.textboxStory;
+      // A zero extent is a straight line's flat axis (`ST_PositiveCoordinate` allows 0): it
+      // stays 0, so the line keeps its direction, and no other axis becomes 0.
+      const { cx: fromCx, cy: fromCy } = ctx.projection.extentEmu;
+      const flatMoved = (fromCx === 0) !== (cx === 0) || (fromCy === 0) !== (cy === 0);
+      if (shape ? flatMoved : cx === 0 || cy === 0) return 'invalid-drawing-value';
+      if (shape && shapeGeometryTurned(ctx.anchor)) return 'unsupported-property';
       return lockBlocks(ctx.anchor, op.op);
     }
     case 'cropDrawing': {
@@ -1429,6 +1441,15 @@ export function drawingWithPosition(
   } as Partial<OoxmlDrawingNode>);
 }
 
+/** `drawing` with its anchor replaced by `anchor`, which keeps the anchor's id. */
+function withAnchor(drawing: OoxmlDrawingNode, anchor: OoxmlElement): OoxmlDrawingNode {
+  return replaceNodeShallow(drawing, {
+    children: drawing.children.map((child) =>
+      child.id === anchor.id ? anchor : child
+    ) as OoxmlDrawingNode['children'],
+  });
+}
+
 function replaceDrawingAnchor(
   part: OoxmlPart,
   drawing: OoxmlDrawingNode,
@@ -1436,11 +1457,7 @@ function replaceDrawingAnchor(
   op: DrawingTreeDocOp,
   options?: EditOptions
 ): TreeOpResult {
-  const updatedDrawing = replaceNodeShallow(drawing, {
-    children: drawing.children.map((child) =>
-      child.id === anchor.id ? anchor : child
-    ) as OoxmlDrawingNode['children'],
-  });
+  const updatedDrawing = withAnchor(drawing, anchor);
   const replaced = replaceNode(part, drawing.id, updatedDrawing, options);
   return fromEdit(replaced, drawingEffect(part, drawing.id, op));
 }
@@ -1537,9 +1554,26 @@ export function applyDrawingOp(
     case 'resizeDrawing': {
       const ctx = drawingContext(part, op.drawingNodeId, op.op);
       if (typeof ctx === 'string') return { ok: false, reason: ctx };
-      const resized = updateExtent(ctx.anchor, op.extentEmu.cx, op.extentEmu.cy);
+      const { cx, cy } = op.extentEmu;
+      const shape = holdsShapeGraphic(ctx.drawing);
+      // A shape, group or text box also stores its size in its own `a:xfrm/a:ext`.
+      const framed = updateExtent(ctx.anchor, cx, cy);
+      const resized = shape ? withShapeGeometryExtent(framed, cx, cy) : framed;
       const updatedAnchor = op.textFit === 'release' ? releaseTextFit(resized, nextId) : resized;
-      return replaceDrawingAnchor(part, ctx.drawing, updatedAnchor, op, options);
+      const alternate = shape ? alternateContentOf(part, ctx.drawing) : null;
+      if (!alternate) return replaceDrawingAnchor(part, ctx.drawing, updatedAnchor, op, options);
+      // Its VML fallback copy takes the same size, in the same transaction.
+      const drawing = withAnchor(ctx.drawing, updatedAnchor);
+      const effect = drawingEffect(part, ctx.drawing.id, op);
+      return fromEdit(
+        replaceNode(
+          part,
+          alternate.id,
+          withResizedAlternate(alternate, ctx.drawing, drawing, cx, cy),
+          options
+        ),
+        { ...effect, dirty: [...effect.dirty, alternate.id] }
+      );
     }
     case 'cropDrawing': {
       const ctx = drawingContext(part, op.drawingNodeId, op.op);

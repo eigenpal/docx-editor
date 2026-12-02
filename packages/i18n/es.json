@@ -129,7 +129,8 @@
     "textComposing": "Se está componiendo texto. Inténtelo de nuevo cuando termine.",
     "objectMoveSource": "Este objeto es el origen de un movimiento con seguimiento y no se puede reemplazar.",
     "replaceMoveDestination": "El modo de sugerencias no puede proponer un reemplazo dentro de un movimiento con seguimiento. Reemplácelo en el modo de edición.",
-    "objectLinked": "Un objeto vinculado conserva su destino externo y no se puede reemplazar."
+    "objectLinked": "Un objeto vinculado conserva su destino externo y no se puede reemplazar.",
+    "turnedShapeResize": "No se puede cambiar el tamaño de una forma girada"
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

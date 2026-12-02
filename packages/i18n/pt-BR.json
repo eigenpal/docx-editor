@@ -1149,7 +1149,8 @@
     "textComposing": "O texto está sendo composto. Tente novamente quando terminar.",
     "objectMoveSource": "Este objeto é a origem de uma movimentação controlada e não pode ser substituído.",
     "replaceMoveDestination": "O modo de sugestão não pode propor uma substituição dentro de uma movimentação controlada. Substitua-o no modo de edição.",
-    "objectLinked": "Um objeto vinculado mantém seu destino externo e não pode ser substituído."
+    "objectLinked": "Um objeto vinculado mantém seu destino externo e não pode ser substituído.",
+    "turnedShapeResize": "Não é possível redimensionar uma forma girada"
   },
   "equationPopup": {
     "apply": "Aplicar",

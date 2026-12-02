@@ -143,10 +143,10 @@ export function legacyVmlGeometryRejection(
 }
 
 /** Points written for EMU, to the hundredth. */
-const pointsOf = (emu: number): string => `${Math.round((emu / 12700) * 100) / 100}pt`;
+export const pointsOfEmu = (emu: number): string => `${Math.round((emu / 12700) * 100) / 100}pt`;
 
 /** `style` with `set` entries written in place (or appended) and `drop` entries removed. */
-function restyled(
+export function restyledVml(
   style: string,
   set: ReadonlyMap<string, string>,
   drop: ReadonlySet<string>
@@ -197,17 +197,17 @@ function shapeAttributes(shape: OoxmlElement, op: LegacyVmlDrawingOp): OoxmlAttr
   const set = new Map<string, string>();
   const drop = new Set<string>();
   if (op.op === 'resizeDrawing') {
-    set.set('width', pointsOf(op.extentEmu.cx));
-    set.set('height', pointsOf(op.extentEmu.cy));
+    set.set('width', pointsOfEmu(op.extentEmu.cx));
+    set.set('height', pointsOfEmu(op.extentEmu.cy));
   } else if (op.op === 'positionDrawing') {
     const { horizontalEmu, verticalEmu, relativeToH, relativeToV } = op.position;
     // An offset replaces an alignment, as a modern drawing's `wp:posOffset` replaces `wp:align`.
     if (horizontalEmu !== undefined) {
-      set.set('margin-left', pointsOf(horizontalEmu));
+      set.set('margin-left', pointsOfEmu(horizontalEmu));
       drop.add('mso-position-horizontal').add('left');
     }
     if (verticalEmu !== undefined) {
-      set.set('margin-top', pointsOf(verticalEmu));
+      set.set('margin-top', pointsOfEmu(verticalEmu));
       drop.add('mso-position-vertical').add('top');
     }
     if (relativeToH !== undefined)
@@ -218,7 +218,7 @@ function shapeAttributes(shape: OoxmlElement, op: LegacyVmlDrawingOp): OoxmlAttr
   // A shape the projection reads has a `style`: its extent comes from it.
   return withAttributes(
     shape.attributes,
-    new Map([['style', restyled(attribute(shape, 'style')!, set, drop)]])
+    new Map([['style', restyledVml(attribute(shape, 'style')!, set, drop)]])
   );
 }
 

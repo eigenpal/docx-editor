@@ -311,6 +311,19 @@ Each change is one undo step. A gradient, pattern, or picture fill shows by name
 
 A shape, line, or group also takes a text wrap, as a picture does. Use **Wrap text** on the toolbar, the `image.wrap` slot, or `setImageWrapType`.
 
+A shape, line, or group resizes as a text box does. Drag a handle, or set a size in **Image properties** or with `setImageProperties`:
+
+```ts
+editor.exec({ type: 'setImageProperties', widthEmu: 2540000, heightEmu: 1270000 });
+```
+
+- A corner handle resizes freely. Hold Shift to keep the aspect ratio.
+- A straight line keeps its flat axis, so it keeps its direction.
+- A group scales its members with it.
+- The new size is saved to the frame, to the shape's own geometry, and to its legacy VML copy when the file has one.
+- A turned shape, or a shape with a resize lock, offers no handles, and `getSelectedImage().canResize` is `false`.
+- Each resize is one undo step and reaches every participant in a collaboration session.
+
 In a group, the first press selects the group and a fill applies to every shape in it. A second press selects the shape under the pointer, and the pane then edits that shape alone. Press Escape to select the group again. A shape inside a group does not move, resize, or delete on its own, and it takes its wrap and alt text from the group. Only a pointer selects a shape inside a group; the keyboard selects the group. The selection is local to each editor in a collaboration session.
 
 From code, pass a theme color as an object: `editor.exec({ type: 'setShapeFill', color: { theme: 'accent1', shift: 40 } })` sets Accent 1, Lighter 40%. A negative `shift` is darker.

@@ -45,6 +45,8 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'a shape inside a group takes its wrap, alt text, and properties from the group; press Escape to select the group':
     'disabledReason.groupMemberProperties',
   'the drawing is locked': 'disabledReason.drawingLocked',
+  // Keyed on `TURNED_SHAPE_RESIZE_REASON` in the engine's `image-state-rules.ts`.
+  'a turned shape cannot be resized': 'disabledReason.turnedShapeResize',
   'a comment needs a selected range': 'disabledReason.commentSelection',
   // Keyed on `NO_COMMENT_DRAFT_VIEW` in the engine's comment draft chrome.
   'no comment draft view is registered': 'disabledReason.noCommentDraftView',
