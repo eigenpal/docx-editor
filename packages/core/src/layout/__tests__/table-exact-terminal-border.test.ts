@@ -188,7 +188,7 @@ for (const refused of [false, true])
     expect(table.rows[1]!.cells[0]!.vMergeContinue).toBe(!refused);
   });
 
-test('nested and text-box dependencies refuse before scanning the structure', () => {
+test('note and text-box stories refuse before scanning the structure', () => {
   const { table } = structure();
   const watched = {
     ...table,
@@ -197,8 +197,8 @@ test('nested and text-box dependencies refuse before scanning the structure', ()
     },
   };
   for (const original of [
-    { ...deps(), tableNestingOffset: 1 as const },
-    { ...deps(), textBoxStory: true as const },
+    { ...deps(), tableNestingOffset: 1 as const, noteStory: true as const },
+    { ...deps(), tableNestingOffset: 1 as const, textBoxStory: true as const },
   ]) {
     expect(tableTerminalDeps(watched, original)).toBe(original);
   }

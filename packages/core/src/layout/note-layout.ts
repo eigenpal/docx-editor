@@ -379,6 +379,7 @@ export function layoutNoteStory(
       ? { paragraphLineUnitPt: options.lineGridPitchPt, snapsStoryLines: true as const }
       : {}),
     tableNestingOffset: 1,
+    noteStory: true,
     ...(options.defaultTabStopPt !== undefined
       ? { defaultTabStopPt: options.defaultTabStopPt }
       : {}),

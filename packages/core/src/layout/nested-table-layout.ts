@@ -4,6 +4,7 @@ import type { CellContentInsets } from './table-cell-geometry.ts';
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import { MAX_TABLE_NESTING, readTableStructure, tableOriginX } from './semantic-table.ts';
 import { stripAnchorSinksForProbe } from './table-probe-deps.ts';
+import { tableTerminalDeps } from './table-exact-terminal-border.ts';
 import {
   layoutOnePassRow,
   layoutRowFragmentBounded,
@@ -84,8 +85,14 @@ export function emitNestedTable(
   // A continuation exists only because the table already split, so it is never atomic.
   const keepsWhole = !continuation && structure.rows.some((row) => row.isHeader);
   let probeLineId = 0;
+  // A header or footer table closes an exact last row with its bottom rule below the authored
+  // height, as a body table does (`tableTerminalDeps`). Its story flows without a page bound,
+  // so the rule always has room. A table in a cell keeps the rule inside its row.
+  const storyTable =
+    deps.tableNestingOffset === 1 && depth === 1 && !Number.isFinite(maxBottom) && !continuation;
+  const tableDeps = storyTable ? tableTerminalDeps(structure, deps) : deps;
   const probeDeps: TableFlowDeps = {
-    ...stripAnchorSinksForProbe(deps),
+    ...stripAnchorSinksForProbe(tableDeps),
     cache: undefined,
     borderOwnershipBudget: undefined,
     vMergeResolveBudget: undefined,
@@ -94,7 +101,7 @@ export function emitNestedTable(
   };
   const nestedDeferred: DeferredRowAnchor[] = [];
   const nestedFlowDeps: TableFlowDeps = {
-    ...deps,
+    ...tableDeps,
     parentTableFixed: structure.layoutFixed ? true : undefined,
     publishAnchoredDrawings: undefined,
     collectAnchoredDrawings: undefined,
@@ -263,7 +270,9 @@ export function emitNestedTable(
     undefined,
     undefined,
     undefined,
-    occurrenceInsets
+    occurrenceInsets,
+    undefined,
+    tableDeps
   );
   for (const pending of nestedDeferred) {
     for (const row of rows) {

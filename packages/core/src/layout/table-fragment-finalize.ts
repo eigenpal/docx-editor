@@ -162,7 +162,13 @@ export function finalizeTableRows(
    * Their merges, heights and vertical alignment are already final, so only their borders are
    * resolved again. A row with any merge is finalized as usual.
    */
-  settledRows?: ReadonlySet<TableRowFragmentRecord>
+  settledRows?: ReadonlySet<TableRowFragmentRecord>,
+  /**
+   * Deps that name the exact row closing with its bottom rule below its authored height
+   * (`tableTerminalDeps`), for a caller that passes no `anchorDeps`. Vertical alignment then
+   * keeps cell text inside the authored height of that row.
+   */
+  terminalDeps: TableFlowDeps | undefined = anchorDeps
 ): TableRowFragmentRecord[] {
   if (rows.length === 0) return [];
 
@@ -212,7 +218,7 @@ export function finalizeTableRows(
             const terminalRow = rows[terminalIndex]!;
             const terminalHeight = terminalSource?.height;
             const terminalBudget =
-              anchorDeps &&
+              terminalDeps &&
               terminalSource &&
               !terminalRow.isHeaderRepeat &&
               !terminalRow.isContinuation &&
@@ -220,10 +226,10 @@ export function finalizeTableRows(
               Math.abs(
                 terminalRow.box.height -
                   (terminalHeight.valuePt +
-                    exactOpeningExtensionPt(terminalSource, anchorDeps) +
-                    exactTerminalBorderPt(terminalSource, anchorDeps))
+                    exactOpeningExtensionPt(terminalSource, terminalDeps) +
+                    exactTerminalBorderPt(terminalSource, terminalDeps))
               ) < 0.001
-                ? exactTerminalBorderPt(terminalSource, anchorDeps)
+                ? exactTerminalBorderPt(terminalSource, terminalDeps)
                 : 0;
             // A merged `btLr` head lays its text along the rows its merge covers in this fragment.
             let blocks =
