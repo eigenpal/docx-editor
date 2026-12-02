@@ -45,7 +45,6 @@ import type {
   SelectedImageState,
 } from '../contracts/editor.ts';
 import { findDrawingOverlayFrameInLayout } from '../layout/semantic-hit-test.ts';
-import { laidOutInTurnedBox } from '../layout/turned-float-layout.ts';
 import { editedTextboxOverlayFrame, textboxTextEditable } from './textbox-overlay-frame.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
@@ -1235,13 +1234,14 @@ export function freshSelectedDrawingOverlayTarget(
           y: record.verticalFrameOrigin + frame.y - record.y,
         })
       : null;
-  // The part that holds the drawing, which may not be the story that holds the caret.
-  const drawingPart = partOfNodeId(surface.session, record.drawingNodeId) ?? surface.session.part();
   return Object.freeze({
     id: record.drawingNodeId,
     textbox: 'textboxStory' in record && !!record.textboxStory,
     shape: isShapeDrawing(surface, record),
-    ...textboxTextEditable(record, drawingPart),
+    ...textboxTextEditable(
+      record,
+      partOfNodeId(surface.session, record.drawingNodeId) ?? surface.session.part()
+    ),
     pageIndex: frame.pageIndex,
     x: frame.x,
     y: frame.y,
@@ -1257,7 +1257,7 @@ export function freshSelectedDrawingOverlayTarget(
     anchorFrameOrigin,
     transform: record.transform,
     ...overlayFrameTurnOf(record),
-    ...(record.kind === 'anchoredDrawing' && laidOutInTurnedBox(drawingPart, record.drawingNodeId)
+    ...(record.kind === 'anchoredDrawing' && record.geometry.turnedPaintBox
       ? { turnedFrame: true as const }
       : {}),
     ...member.memberOverlayFields(surface, record.drawingNodeId, frame, gated),

@@ -169,18 +169,6 @@ function paintsInTurnedBox(projection: DrawingProjection): boolean {
   return Boolean(projection.layoutTurn && projection.picture && projection.kind === 'anchored');
 }
 
-/**
- * Whether the drawing `drawingNodeId` of `part` laid out as a floating picture with a turn, so
- * its frame is the box its turned extent covers (`turnedPicturePaintBox`). False when no drawing
- * context marked the part, for example a part over the scan budget: its pictures paint in their
- * extent.
- */
-export function laidOutInTurnedBox(part: OoxmlPart, drawingNodeId: string): boolean {
-  for (const projection of markedByPart.get(part)?.values() ?? [])
-    if (projection.drawingNodeId === drawingNodeId) return paintsInTurnedBox(projection);
-  return false;
-}
-
 /** The turned box of an extent box: the width and height swapped about the same centre. */
 export function turnedLayoutBox(box: LayoutBox): LayoutBox {
   return {

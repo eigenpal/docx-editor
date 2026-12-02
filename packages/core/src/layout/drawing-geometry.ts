@@ -52,6 +52,11 @@ export interface DrawingGeometry {
    * A shape that paints past its extent stays cut at the region edge on these sides.
    */
   readonly regionCuts?: DrawingRegionCuts;
+  /**
+   * Set for a floating picture with a turn: the geometry is built in the box its turned extent
+   * covers (`turnedPicturePaintBox`), so that box is the frame the picture shows.
+   */
+  readonly turnedPaintBox?: true;
 }
 
 /**
@@ -834,7 +839,7 @@ export function drawingGeometryFromProjection(options: {
     width: options.extentWidth,
     height: options.extentHeight,
   });
-  return computeDrawingGeometry({
+  const geometry = computeDrawingGeometry({
     extentWidth: box?.width ?? options.extentWidth,
     extentHeight: box?.height ?? options.extentHeight,
     anchorX: box?.x ?? options.anchorX,
@@ -845,6 +850,7 @@ export function drawingGeometryFromProjection(options: {
     presetGeometry: picture?.presetGeometry ?? null,
     ...(picture?.clipUnit ? { clipUnit: picture.clipUnit } : {}),
   });
+  return box ? Object.freeze({ ...geometry, turnedPaintBox: true as const }) : geometry;
 }
 
 /** Affine matrix mapping img-local coords into wp:extent content space (transform-origin 0 0). */
