@@ -5,11 +5,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Seeded edits that split paragraphs (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22), each its own undo
 // step: a paste of several lines over a selection or at the caret, or Enter. A peer sometimes
-// deletes a paragraph, or in other seeds joins two, after an edit or at the same time. Then every step is undone, redone,
-// undone, redone, and undone. Both replicas converge after each phase, each undo phase shows
-// what the first one showed, and each redo phase shows what the edits showed: a cycle loses
-// nothing. With no peer edits, each phase also shows what a local editor shows. Set
-// PASTE_UNDO_CYCLE_FUZZ_CASES to run more.
+// deletes a paragraph, or in other seeds joins two, after an edit or at the same time. Then
+// every step is undone, redone, undone, redone, and undone. Both replicas converge after each
+// phase, each undo phase shows what the first one showed, and each redo phase shows what the
+// edits showed: a cycle loses nothing. With no peer edits, each phase also shows what a local
+// editor shows. Set PASTE_UNDO_CYCLE_FUZZ_CASES or PASTE_UNDO_CYCLE_FUZZ_JOIN_CASES to run more.
 
 import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
