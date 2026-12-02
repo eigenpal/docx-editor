@@ -957,13 +957,17 @@ export function linearMathReplacementOmml(
     control: defaults?.controls.kind === 'default' ? defaults.controls.control : null,
     runProperties: defaults?.runs.kind === 'default' ? defaults.runs.properties : null,
   };
-  const equation = ommlEquationFromExpression(parsed.expression, context);
-  return Object.freeze({
-    ok: true,
-    expression: parsed.expression,
-    // Default property markup of the replaced equation stays (`omml-compact-properties.ts`).
-    equation: replacing
-      ? keepSourceStructureProperties(equation, replacing, nextId, true)
-      : equation,
-  });
+  const generated = ommlEquationFromExpression(parsed.expression, context);
+  // Default property markup of the replaced equation stays (`omml-compact-properties.ts`).
+  const equation = replacing
+    ? keepSourceStructureProperties(generated, replacing, nextId, true)
+    : generated;
+  // Carried run and control formatting adds elements to every run and structure, so short
+  // text can still write more OMML than the projection reads. Such a write would show only
+  // its text fallback, so it is refused with the limit that it passes, as for an expression.
+  const projection = projectOmmlEquation(equation, resolved);
+  if (!projection || projection.truncated) {
+    return Object.freeze({ ok: false, reason: writtenLimitReason(equation, resolved) });
+  }
+  return Object.freeze({ ok: true, expression: parsed.expression, equation });
 }

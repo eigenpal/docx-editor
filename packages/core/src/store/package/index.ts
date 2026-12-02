@@ -181,6 +181,7 @@ export {
   equationExpressionReplacementOmml,
   equationExpressionToLinearMath,
   equationMatrixColumnJustification,
+  linearMathReplacementOmml,
   linearMathToOmml,
   parseLinearMath,
   projectOmmlEquation,

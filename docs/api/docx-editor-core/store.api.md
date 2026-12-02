@@ -2831,6 +2831,9 @@ export type LinearMathParseResult = {
 export type LinearMathRejection = 'empty' | 'invalid-syntax' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix' | 'matrix-size';
 
 // @public
+export function linearMathReplacementOmml(input: string, nextId: NextNodeId, replacing: OoxmlNode | null, limits?: OmmlLimits): LinearMathOmmlResult;
+
+// @public
 export function linearMathToOmml(input: string, nextId: NextNodeId, limits?: OmmlLimits): LinearMathOmmlResult;
 
 // @public

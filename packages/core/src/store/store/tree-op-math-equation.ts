@@ -21,21 +21,10 @@ import type { EquationExpression } from '../package/omml-equation-expression.ts'
  *   write.
  *
  * Concurrent edits: each write keeps the identity of the content that it does not change, so
- * in collaboration these merge: edits of different cells, also against a row insert, a row
- * delete, a row move, or a write that changes several neighbor rows. The limits:
- * - Two replacements of the same cell keep both new values in that cell.
- * - When both participants change the structure at the same place, both changes stay.
- * - A row that one participant moves loses a concurrent edit inside it.
- * - A write that moves rows and also changes them, or that changes every cell of a row,
- *   loses a concurrent edit inside those rows.
- * - A write carries no move information, so a concurrent edit can follow the place of its
- *   cell instead of its content: in a matrix with one column, in rows that hold an identical
- *   cell at the same index, and in columns that a write moves and changes.
- * - A write that puts the matrix inside another structure loses a concurrent cell edit.
- * - A column insert against a concurrent row insert leaves ragged rows (text fallback).
- * - With identical rows or cells, a delete can remove a different one of them.
- *
- * See https://docx-editor.dev/docs/2.x/guides/equations#concurrent-equation-edits.
+ * in collaboration edits of different cells merge, also against a row insert or delete. Some
+ * concurrent edits are lost, for example inside a row that the other participant moves. The
+ * equations guide lists every limit:
+ * https://docx-editor.dev/docs/2.x/guides/equations#concurrent-equation-edits.
  */
 export type SetMathEquationOp =
   | {

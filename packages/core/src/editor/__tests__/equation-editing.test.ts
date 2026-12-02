@@ -178,6 +178,36 @@ describe('atomic equation editing', () => {
     expect(surface.session.packageRevision()).toBe(revision);
   });
 
+  test('refuses compact text whose formatted OMML passes the node limit', () => {
+    // Each written run carries the default `w:rPr` of the replaced equation, so 240 short
+    // cells write more than the 2,048 OMML nodes that the projection reads.
+    const run =
+      '<m:r><w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/><w:i/>' +
+      '<w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><m:t>x</m:t></m:r>';
+    const { editor, container } = mounted(undefined, run);
+    const surface = editor.surface!;
+    const equations = surface.equations;
+    const equation = equations.equationAtCaret()!;
+    expect(equation.linear).toBe('x');
+    const revision = surface.session.packageRevision();
+    const rows = (count: number) =>
+      `■(${Array.from({ length: count }, () => Array(40).fill('a').join('&')).join('@')})`;
+    expect(rows(6).length).toBeLessThan(512);
+    expect(equations.can(equation.id, 'replace', rows(6))).toEqual({
+      ok: false,
+      code: 'invalid',
+      reason: 'the linear text is too large for one equation',
+      rejection: 'node-limit',
+    });
+    expect(equations.applyEquation(equation.id, rows(6))).toBe(false);
+    expect(surface.session.packageRevision()).toBe(revision);
+    // A smaller matrix fits, and draws as a matrix.
+    expect(equations.applyEquation(equation.id, rows(2))).toBe(true);
+    expect(equations.equationById(equation.id)?.expression.kind).toBe('matrix');
+    editor.destroy();
+    container.remove();
+  });
+
   test('while suggesting, refuses replace and proposes remove as a tracked deletion', async () => {
     const { editor } = mounted('Revision Author');
     const surface = editor.surface!;

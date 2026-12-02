@@ -10,7 +10,7 @@ import {
   equationsOfAtom,
   findNode,
   parentNodeOf as parentOf,
-  parseLinearMath,
+  linearMathReplacementOmml,
   projectOmmlEquation,
   sameEquationExpression,
   segmentsOf,
@@ -312,22 +312,11 @@ export interface EquationOps {
    * first to get the rejection as a value. Compact text that does not parse is refused the
    * same way; `can(id, 'replace', text)` gives its reason.
    *
-   * Concurrent edits: each write keeps the identity of the content that it does not change, so
-   * in collaboration these merge: edits of different cells, also against a row insert, a row
-   * delete, a row move, or a write that changes several neighbor rows. The limits:
-   * - Two replacements of the same cell keep both new values in that cell.
-   * - When both participants change the structure at the same place, both changes stay.
-   * - A row that one participant moves loses a concurrent edit inside it.
-   * - A write that moves rows and also changes them, or that changes every cell of a row,
-   *   loses a concurrent edit inside those rows.
-   * - A write carries no move information, so a concurrent edit can follow the place of its
-   *   cell instead of its content: in a matrix with one column, in rows that hold an identical
-   *   cell at the same index, and in columns that a write moves and changes.
-   * - A write that puts the matrix inside another structure loses a concurrent cell edit.
-   * - A column insert against a concurrent row insert leaves ragged rows (text fallback).
-   * - With identical rows or cells, a delete can remove a different one of them.
-   *
-   * See https://docx-editor.dev/docs/2.x/guides/equations#concurrent-equation-edits.
+   * Concurrent edits: each write keeps the identity of the content that it does not change,
+   * so in collaboration edits of different cells merge, also against a row insert or delete.
+   * Some concurrent edits are lost, for example inside a row that the other participant
+   * moves. The equations guide lists every limit:
+   * https://docx-editor.dev/docs/2.x/guides/equations#concurrent-equation-edits.
    */
   applyEquation(equationId: string, equation: string | EquationExpression): boolean;
   removeEquation(equationId: string): boolean;
@@ -475,22 +464,21 @@ export function createEquationOps(deps: EquationOpsDeps): EquationOps {
     return committed;
   };
   type Refusal = Exclude<EquationCanResult, { readonly ok: true }>;
+  /** The source `m:oMath` of `equation` in the story parts, or null. */
+  const sourceNode = (equation: SurfaceEquation): OoxmlNode | null =>
+    deps.session
+      .storyParts()
+      .map((part) => findNode(part, equation.id))
+      .find((found) => found !== null && found !== undefined) ?? null;
   /** The checked frozen copy of `expression`, which the write then sends, or the refusal. */
   const checkExpression = (
     equation: SurfaceEquation,
     expression: EquationExpression
   ): { readonly ok: true; readonly expression: EquationExpression } | Refusal => {
-    const node = deps.session
-      .storyParts()
-      .map((part) => findNode(part, equation.id))
-      .find((found) => found !== null && found !== undefined);
+    const node = sourceNode(equation);
     let next = 0;
     // A dry run with throwaway ids: the store writes the same input again at apply.
-    const checked = equationExpressionReplacementOmml(
-      expression,
-      () => `check-${++next}`,
-      node ?? null
-    );
+    const checked = equationExpressionReplacementOmml(expression, () => `check-${++next}`, node);
     return checked.ok
       ? { ok: true, expression: checked.expression }
       : {
@@ -546,10 +534,15 @@ export function createEquationOps(deps: EquationOpsDeps): EquationOps {
     const reason = op ? deps.writeRefusal(op) : null;
     return reason === null ? { ok: true } : { ok: false, code: 'locked', reason };
   };
-  /** Whether typed compact text parses; an unchanged linear form always does. */
+  /**
+   * Whether typed compact text parses and its OMML stays within the equation limits; an
+   * unchanged linear form always does. A dry run with throwaway ids: the store writes the same
+   * text again at apply, with the formatting of the replaced equation.
+   */
   const checkText = (equation: SurfaceEquation, input: string): EquationCanResult => {
     if (equation.supported && equation.linear === input) return { ok: true };
-    const parsed = parseLinearMath(input);
+    let next = 0;
+    const parsed = linearMathReplacementOmml(input, () => `check-${++next}`, sourceNode(equation));
     if (parsed.ok) return { ok: true };
     const rejection = parsed.reason;
     // Ragged rows and the size limits get their own reasons, which say what to change.
