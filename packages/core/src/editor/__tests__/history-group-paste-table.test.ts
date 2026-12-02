@@ -414,6 +414,9 @@ describe('undo puts the caret where the group started', () => {
     [RICH, RICH],
     [PLAIN, TABLE],
     [TABLE, RICH],
+    // Controls: groups that were already groupable keep the caret where they started.
+    [SPLIT, { type: 'replaceText', text: 'Gamma' }],
+    [SPLIT, SPLIT, { type: 'replaceText', text: 'Gamma' }],
   ];
   for (const commands of orders) {
     test(commands.map((command) => command.type).join(' then '), () =>
