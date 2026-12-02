@@ -481,14 +481,14 @@ describe('optional hyphens and right-to-left text', () => {
 
   test('text with an equation that is too long for the line aligns as a whole', () => {
     // An equation (`m:oMath`) is not measured as a word that stays on the line. The tab width
-    // comes from the whole text, 438pt wide, centered on the 300pt stop.
+    // comes from the whole text, 444pt wide (216pt + 12pt equation + 216pt), centered on the 300pt stop.
     const math = '<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>';
     const lines = layout(
       tab + run(`${words(6)} `) + math + run(` ${words(6)}`),
       stops(['center', 300])
     );
     expect(lines).toHaveLength(2);
-    expect(tabWidth(lines[0]!)).toBe(81);
+    expect(tabWidth(lines[0]!)).toBe(78);
   });
 
   test('an equation or a placeholder in the text leaves the words that stay unmeasured', () => {

@@ -24,6 +24,7 @@ import { wordBoundaries } from './cjk-line-break.ts';
 import { fittedLineOpenDecision } from './fit-text-groups.ts';
 import { isLayoutOwnedPiece } from './layout-owned-piece.ts';
 import type { ParagraphFlowOptions } from './paragraph-flow-options.ts';
+import type { EquationSpanRecord } from './equation-layout.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 
 const OVERFLOW_TOLERANCE_PT = 0.001;
@@ -360,6 +361,8 @@ export function tabContextFor(input: {
   readonly stopRight: number;
   readonly zonesActive: boolean;
   readonly rtl: boolean;
+  /** Cached equation layouter for inline `m:oMath` atoms inside the following segment. */
+  readonly equationLayoutOf: (piece: Piece) => EquationSpanRecord | null;
   /** See `TabContext.reopenedPastIndent`. */
   readonly reopenedPastIndent?: boolean;
 }): TabContext {
@@ -370,7 +373,8 @@ export function tabContextFor(input: {
     pieceIndex,
     boundary,
     measurer,
-    pageBreaksIgnored
+    pageBreaksIgnored,
+    input.equationLayoutOf
   );
   // A `w:ptab` states its own destination and leader, so it does NOT consult the
   // paragraph's tab stops — a table-of-contents line authored with one has none.
