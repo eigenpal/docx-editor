@@ -13,6 +13,8 @@
     "/*.config.js",
     "/*.config.ts",
     "packages/editor-api/compat/generated/**",
+    // Typecheck-compat fixture projects. `broken-tsconfig/broken.ts` holds a deliberate type error.
+    "packages/editor-api/src/office-compat/__tests__/__fixtures__/**",
     // Generated font catalog data; `bun run google:check` and the catalog tests guard it.
     "packages/fonts/src/google-catalog.generated.ts",
     // Third-party vendored code (Extend UI PDF viewer + shadcn primitives, MIT), not ours to lint.
@@ -22,7 +24,7 @@
     {
       "files": ["**/*.{ts,tsx,vue}"],
       "rules": {
-        "no-unused-vars": ["warn", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+        "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
         "typescript/no-explicit-any": "warn",
         "no-console": ["warn", { "allow": ["warn", "error"] }],
         "prefer-const": "error",

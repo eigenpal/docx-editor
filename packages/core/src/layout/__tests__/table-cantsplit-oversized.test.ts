@@ -4,7 +4,6 @@
 import { expect, test } from 'bun:test';
 import { readOoxmlPart, serializeOoxmlPart } from '../../store/package/ooxml-tree.ts';
 import { createLayoutSession, layoutSemanticDocument, linesOf } from '../index.ts';
-import { TablePaginationError } from '../semantic-table-layout.ts';
 import type { SemanticLayout, TableFragmentRecord } from '../semantic-records.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';

@@ -23,7 +23,6 @@ import type {
   ReviewDiagnosticCode,
   FontDiagnosticCode,
   CollaborationDiagnosticCode,
-  DiagnosticCode,
   ByteSizeBucket,
   CountBucket,
   CustomNodeDiagnosticCode,

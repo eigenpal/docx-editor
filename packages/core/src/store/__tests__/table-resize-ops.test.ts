@@ -25,7 +25,6 @@ import {
 import { TreeDocumentStore, type TreeModelChange } from '../store/tree-store.ts';
 
 const W = WML_NAMESPACE_URI;
-const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
 const FOREIGN = 'http://example.com/foreign';
 
 function load(body: string): OoxmlPart {
@@ -177,9 +176,6 @@ const QUALIFIED_GRID_COL = (width: string): string => `<gridCol xmlns:wx="${W}" 
 
 const DEFAULT_NS_TABLE_OPEN = `<document xmlns="${W}"><body><tbl><tblGrid>`;
 const DEFAULT_NS_TABLE_CLOSE = `</tblGrid>`;
-
-const TABLE3 = (...rows: string[]): string =>
-  `<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2500"/><w:gridCol w:w="1500"/></w:tblGrid>${rows.join('')}</w:tbl>`;
 
 const CELL = (text: string, width = '2400'): string =>
   `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/></w:tcPr>` +

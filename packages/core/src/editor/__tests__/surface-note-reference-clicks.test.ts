@@ -58,7 +58,7 @@ function mouseDoubleClick(
   init: { shiftKey?: boolean; clientX?: number; clientY?: number } = {}
 ): MouseEvent {
   now += 10_000;
-  const { shiftKey, ...point } = init;
+  const { shiftKey: _shiftKey, ...point } = init;
   for (const [index, target] of targets.entries()) {
     if (index > 0) now += gapMs;
     press(target(), index > 0 ? init : point);

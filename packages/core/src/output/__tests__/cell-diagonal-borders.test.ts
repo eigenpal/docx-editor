@@ -9,7 +9,6 @@ import {
 import { applyCellBorders } from '../semantic-paint-table-borders.ts';
 import { paintSemanticLayout } from '../semantic-paint.ts';
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-const omitted = { state: 'omitted' } as const;
 const edge = (style = 'single', color: string | null = null, widthPt = 0.5) =>
   ({ state: 'edge', style, color, widthPt }) as any;
 const box = (extra: any = {}) => ({ ...EMPTY_CELL_BORDER_BOX, ...extra });
@@ -17,13 +16,6 @@ function part(xml: string, name = '/word/document.xml') {
   const r = readOoxmlPart(xml, { name, contentType: 'app/xml' });
   if (!r.ok) throw Error(r.reason);
   return r.part;
-}
-function find(root: any, name: string): any {
-  if (root.localName === name) return root;
-  for (const c of root.children ?? []) {
-    const found = find(c, name);
-    if (found) return found;
-  }
 }
 const cell = (text = 'x', properties = '', content = '') =>
   `<w:tc><w:tcPr>${properties}</w:tcPr>${content || `<w:p><w:pPr><w:spacing w:after="0"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`}</w:tc>`;
@@ -35,9 +27,6 @@ const doc = (xml: string, sect = '') =>
   part(`<w:document xmlns:w="${W}"><w:body>${xml}${sect}</w:body></w:document>`);
 const lay = (xml: string, sect = '') =>
   layoutSemanticDocument(doc(xml, sect), 1, { measurer: createFixedMeasurer(6, 14) });
-function tables(layout: any) {
-  return layout.pages.flatMap((p: any) => p.fragments.filter((x: any) => x.kind === 'table'));
-}
 function grid(b: any, w = 80, h = 30) {
   return resolveTableCellBorderGrid(
     [[{ gridColumn: 0, gridSpan: 1, vMergeContinue: false, borders: b }]],

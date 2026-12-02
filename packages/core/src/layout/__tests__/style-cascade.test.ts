@@ -8,9 +8,7 @@ import {
   buildStyleCascadeTable,
   cascadeParagraphFormatting,
   cascadeRunProperties,
-  cascadeTableFormatting,
   cascadedBottomBorder,
-  tableCellStyleFormatting,
   isValidStyleId,
 } from '../style-cascade.ts';
 import { resolveRunStyle } from '../run-style.ts';

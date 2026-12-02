@@ -12,7 +12,6 @@ import { describe, expect, test } from 'bun:test';
 import { zipSync, strToU8 } from 'fflate';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { serializeOoxmlPart, type OoxmlNode } from '@docx-editor.dev/core/store';
-import { selectCellRectangle } from './paginated-surface-fixtures.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -45,13 +44,6 @@ function docx(body: string): Uint8Array {
     ),
   });
 }
-
-const listItem = (text: string) =>
-  '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>' +
-  `<w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
-
-const styledParagraph = (text: string) =>
-  `<w:p><w:pPr><w:ind w:left="720"/></w:pPr><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 
 const plainParagraph = (text: string) =>
   `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
@@ -107,20 +99,6 @@ function selectIn(surface: PaginatedSurface, index: number, start: number, end: 
   surface.setSelection({
     anchor: { paragraphId, offset: start },
     head: { paragraphId, offset: end },
-  });
-}
-
-function selectAcross(
-  surface: PaginatedSurface,
-  fromIndex: number,
-  fromOffset: number,
-  toIndex: number,
-  toOffset: number
-): void {
-  const ids = surface.session.paragraphIds();
-  surface.setSelection({
-    anchor: { paragraphId: ids[fromIndex]!, offset: fromOffset },
-    head: { paragraphId: ids[toIndex]!, offset: toOffset },
   });
 }
 

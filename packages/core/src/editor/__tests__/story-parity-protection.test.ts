@@ -14,12 +14,10 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
 import { strToU8, unzipSync, zipSync, strFromU8 } from 'fflate';
-import { STORY_KINDS, type StoryKind } from './story-parity-contract.ts';
+import { STORY_KINDS } from './story-parity-contract.ts';
 import { PROBE, storyParityDocx } from './story-parity-fixture.ts';
 import { openStory, PART_OF_STORY, savedParts } from './story-parity-harness.ts';
 
-const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
-const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 

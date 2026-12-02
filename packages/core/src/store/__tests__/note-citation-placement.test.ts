@@ -3,37 +3,16 @@
 // Split out of `note-lifecycle.test.ts`: these all ask one question — which wrapper keeps
 // the citation, and which one it must escape — and they share one fixture shape.
 import { describe, expect, test } from 'bun:test';
-import { zipSync, strToU8, unzipSync } from 'fflate';
+import { zipSync, strToU8 } from 'fflate';
 import {
-  applyNoteLifecycleOp,
-  canonicalOoxmlFingerprint,
-  collectNoteReferences,
-  collectPackageNoteReferences,
-  createNoteReferenceScanBudget,
-  diagnoseNoteReferences,
-  findNoteById,
-  isNormalNote,
-  MAX_NOTE_REFERENCE_PARTS,
-  noteIdOf,
-  noteKindOf,
-  noteReferenceKindOf,
   readOoxmlPackage,
-  readOoxmlPart,
-  resolveNotesPart,
   serializeOoxmlPart,
-  writeOoxmlPackage,
   type OoxmlPackage,
   type OoxmlNode,
   type OoxmlPart,
 } from '../package/index.ts';
-import { diffSemanticDigests, semanticDigest } from '../package/ooxml-digest.ts';
 import { TreePackageStore } from '../store/tree-package-store.ts';
 import { paragraphTextOf } from '../store/tree-ops.ts';
-import {
-  authoredDocumentFootnoteProperties,
-  resolveFootnoteProperties,
-  settingsPartOf,
-} from '../package/note-properties.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -129,12 +108,6 @@ function firstParagraphId(pkg: OoxmlPackage): string {
   const p = body.children.find((child) => child.kind === 'paragraph')!;
   return p.id;
 }
-
-const seededNotes =
-  `<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>` +
-  `<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>` +
-  `<w:footnote w:id="1"><w:p><w:r><w:footnoteRef/></w:r><w:r><w:t>one</w:t></w:r></w:p></w:footnote>` +
-  `<w:footnote w:id="3"><w:p><w:r><w:t>three</w:t></w:r></w:p></w:footnote>`;
 
 /** The ancestors of the first footnote citation under `root`, or null when there is none. */
 function citationAncestors(root: OoxmlNode): OoxmlNode[] | null {

@@ -8,7 +8,6 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8 } from 'fflate';
 import { readOoxmlPackage } from '../../store/package/ooxml-package.ts';
-import { findNode } from '../../store/package/ooxml-edit.ts';
 import { readEmbeddedObjectMarkup } from '../../store/package/embedded-object.ts';
 import {
   embeddedObjectParts,
@@ -16,7 +15,6 @@ import {
 } from '../../store/package/embedded-object-package.ts';
 import { withFieldResultsMode } from '../../store/package/field-result-mode.ts';
 import type { OoxmlNode, OoxmlPart } from '../../store/package/ooxml-tree.ts';
-import { validateDrawingOp } from '../../store/store/tree-op-drawings.ts';
 import { TreePackageStore } from '../../store/store/tree-package-store.ts';
 import { paragraphContainingNode } from '../../store/store/tree-op-nodes.ts';
 import { isEmbeddedObjectMarkupShape } from '../../store/store/tree-op-drawing-kinds.ts';
