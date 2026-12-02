@@ -240,6 +240,29 @@ describe('PAGEREF to a paragraph that opens with a page break', () => {
     expect(textsOf(layout)).toContain('page 3');
   });
 
+  test('a break in an insertion, a link, or beside a saved page mark still counts', () => {
+    const wrapped = [
+      `<w:ins w:id="9" w:author="A">${PAGE_BREAK}</w:ins>`,
+      `<w:hyperlink w:anchor="x">${PAGE_BREAK}</w:hyperlink>`,
+      '<w:r><w:lastRenderedPageBreak/><w:br w:type="page"/></w:r>',
+      `<w:proofErr w:type="spellStart"/>${PAGE_BREAK}`,
+    ];
+    for (const content of wrapped) {
+      const layout = layoutOf(
+        pageRef('') + `<w:p>${START}${content}</w:p>` + `<w:p>${text('Target')}${END}</w:p>`
+      );
+      expect(textsOf(layout)).toContain('page 2');
+    }
+  });
+
+  test('a chain of break-only paragraphs longer than the bound keeps the start paragraph', () => {
+    const chain = Array.from({ length: 70 }, () => '<w:p><w:r><w:br w:type="column"/></w:r></w:p>');
+    const layout = layoutOf(
+      pageRef('') + breakParagraph(START) + chain.join('') + `<w:p>${text('Target')}${END}</w:p>`
+    );
+    expect(textsOf(layout)).toContain('page 1');
+  });
+
   test('a bookmark wholly in a break-only paragraph keeps the page of that paragraph', () => {
     const layout = layoutOf(pageRef('') + breakParagraph(START, END) + paragraph(text('Next')));
     expect(layout.pages).toHaveLength(2);

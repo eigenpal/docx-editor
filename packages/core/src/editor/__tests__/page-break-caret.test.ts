@@ -249,6 +249,39 @@ describe('a page break in a text box', () => {
 });
 
 describe('a page break in suggesting mode', () => {
+  test('before a bookmarked heading, a page reference names the page of the heading', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const opened = mountPaginatedSurface(
+      container,
+      docx(
+        '<w:p><w:r><w:t xml:space="preserve">page </w:t></w:r>' +
+          '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+          '<w:r><w:instrText> PAGEREF target \\h </w:instrText></w:r>' +
+          '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+          '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>' +
+          '<w:p><w:bookmarkStart w:id="1" w:name="target"/><w:r><w:t>Target</w:t></w:r>' +
+          '<w:bookmarkEnd w:id="1"/></w:p>'
+      ),
+      { author: 'Author' }
+    );
+    if (!opened.ok) throw new Error(opened.reason);
+    mounted.push({ surface: opened.surface, container });
+    const surface = opened.surface;
+    surface.setEditingMode('suggest');
+    putCaret(surface, 0, 1);
+    surface.insertPageBreak();
+    expect(serializeOoxmlPart(surface.session.part())).toMatch(
+      /<w:ins [^>]*><w:r><w:br w:type="page"\/>/
+    );
+    const firstLine = surface
+      .layout()
+      .pages[0]!.fragments.flatMap((fragment) =>
+        fragment.kind === 'paragraph' ? fragment.lines : []
+      )[0]!;
+    expect(firstLine.spans.map((span) => span.text).join('')).toBe('page 2');
+  });
+
   test('keeps the caret run formatting for the text typed on the next page', () => {
     const container = document.createElement('div');
     document.body.append(container);

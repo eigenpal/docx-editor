@@ -621,13 +621,22 @@ function buildRefFieldContext(
     }
   }
   const targets = new Map<string, OoxmlElement>();
+  // A page reference to a bookmark carried past break-only paragraphs names the page of the
+  // text after them (`bookmarkPageParagraph`). Only PAGEREF reads it: REF text and number
+  // switches keep the bookmark's own paragraph.
   const following = followingParagraphs(blocks);
+  const pageTargets = new Map<string, OoxmlElement>();
+  const pageTargetOf = (name: string): OoxmlElement | undefined => {
+    const owner = targets.get(name);
+    if (!owner) return undefined;
+    let target = pageTargets.get(name);
+    if (!target) pageTargets.set(name, (target = bookmarkPageParagraph(owner, name, following)));
+    return target;
+  };
   for (const scan of blockScans) {
     if (!scan.bookmarkOwners) continue;
     for (const [name, paragraph] of scan.bookmarkOwners) {
-      if (referenced.has(name) && !targets.has(name)) {
-        targets.set(name, bookmarkPageParagraph(paragraph, name, following));
-      }
+      if (referenced.has(name) && !targets.has(name)) targets.set(name, paragraph);
     }
   }
 
@@ -742,7 +751,7 @@ function buildRefFieldContext(
       // the id in the token, the cached fragment keeps its old marker and finalize
       // substitutes the OLD target's page forever.
       if (refSpecModifiersOf(field.spec).pageRef) {
-        const target = targets.get(field.spec.bookmark);
+        const target = pageTargetOf(field.spec.bookmark);
         if (target) {
           let cell = pageRefCells.get(field.anchorId);
           if (cell === undefined && pageRefCells.size < MAX_REF_VERDICTS) {
