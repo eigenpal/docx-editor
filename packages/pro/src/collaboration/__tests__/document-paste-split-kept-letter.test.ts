@@ -7,13 +7,13 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // the last new paragraph. When the pasted text shares letters with the moved text, as "One."
 // and "Alpha." share the period, or "Item." and "Item 1. Done" share "Item" and the period,
 // each replica shows each letter once and in its place: the result is the one a local editor
-// gives. document-paste-split-fuzz.test.ts checks random pastes the same way. Each case pastes on one replica, and
-// checks that both replicas converge and that the saved file reopens with the same text. The
-// cases paste before a locked inline content control (w:sdt, CT_SdtRun, ECMA-376 Part 1
-// §17.5.2.31, with each w:lock value, CT_Lock and ST_Lock, §17.5.2.23), in a locked block
-// control (w:sdt, CT_SdtBlock, §17.5.2.29), at the start and in the middle of a paragraph
-// (w:p, CT_P, §17.3.1.22), in a table cell, in a header, and in suggesting mode. They paste
-// HTML of two and three paragraphs, and plain text of two and five lines. For the issue
+// gives. document-paste-split-fuzz.test.ts checks random pastes the same way. Each case pastes
+// on one replica, and checks that both replicas converge and that the saved file reopens with
+// the same text. The cases paste before a locked inline content control (w:sdt, CT_SdtRun,
+// ECMA-376 Part 1 §17.5.2.31, with each w:lock value, CT_Lock and ST_Lock, §17.5.2.23), in a
+// locked block control (w:sdt, CT_SdtBlock, §17.5.2.29), at the start and in the middle of a
+// paragraph (w:p, CT_P, §17.3.1.22), in a table cell, in a header, and in suggesting mode.
+// They paste HTML of two and three paragraphs, and plain text of two and five lines. For the issue
 // document, undo and redo also converge. Two more cases edit on both replicas while they are
 // disconnected, then reconnect: one types after the shared letter, then both undo, and one
 // deletes it.

@@ -136,7 +136,10 @@ export function diffSplits(
     if (cut === undefined || deleted === null || joined.some((entry) => entry === undefined)) {
       continue;
     }
-    const cuts = [{ paragraph: source, cut }, ...(joined as { paragraph: number; cut: number }[])];
+    const sources = [
+      { paragraph: source, cut },
+      ...(joined as { paragraph: number; cut: number }[]),
+    ];
     const products = productsOf(recorded, writes, indexOf);
     if (products === null) continue;
     const gone = (paragraph: number, index: number) => deleted.get(paragraph)?.has(index) ?? false;
@@ -156,7 +159,7 @@ export function diffSplits(
     // own, then each joined one's. Deleted text is in neither.
     const kept: OldPlace[] = [];
     const moved: OldPlace[] = [];
-    for (const { paragraph, cut: at } of cuts) {
+    for (const { paragraph, cut: at } of sources) {
       writes[paragraph]!.before.forEach((_, index) => {
         if (!gone(paragraph, index)) (index < at ? kept : moved).push({ paragraph, index });
       });

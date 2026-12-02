@@ -9,6 +9,7 @@
     "packages/pro/src/collaboration/__tests__/document-paste-selection-fuzz.test.ts",
     "packages/pro/src/collaboration/__tests__/document-paste-split-fuzz.test.ts",
     "packages/pro/src/collaboration/__tests__/document-paste-split-kept-letter.test.ts",
+    "packages/pro/src/collaboration/__tests__/paragraph-text-move-matching.test.ts",
     "packages/pro/src/collaboration/__tests__/paragraph-text-split-diff.test.ts"
   ],
   "changeset": "paste-split-kept-letter",

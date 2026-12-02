@@ -13,7 +13,7 @@ import {
 import type { CanonicalSplitCut } from '../package/canonical-primitive-journal.ts';
 import type { OoxmlNode } from '../package/ooxml-tree.ts';
 import type { TreeDocOp } from '../store/tree-ops.ts';
-import { MAX_TRACKED_LENGTH, splitCutCharactersRead } from '../store/split-cut-tracker.ts';
+import { MAX_TRACKED_LENGTH, observeSplitCutReads } from '../store/split-cut-tracker.ts';
 import {
   openStore,
   paragraphIds,
@@ -271,7 +271,8 @@ describe('split cuts', () => {
       const store = openStore(plainDoc(body));
       const [id] = paragraphIds(store);
       const stop = observeCanonicalPrimitiveJournal(store, () => {});
-      const read = splitCutCharactersRead();
+      let read = 0;
+      const stopReads = observeSplitCutReads((characters) => (read += characters));
       const started = performance.now();
       for (let key = 0; key < 200; key += 1) {
         const result = store.transact(BODY, (ctx) => {
@@ -282,7 +283,8 @@ describe('split cuts', () => {
       }
       flushPendingCanonicalJournals(store);
       stop();
-      expect(splitCutCharactersRead() - read).toBe(0);
+      stopReads();
+      expect(read).toBe(0);
       // About a millisecond for each keystroke here; the bound only catches work per character.
       expect(performance.now() - started).toBeLessThan(10_000);
     });
@@ -291,14 +293,17 @@ describe('split cuts', () => {
       const store = openStore(plainDoc(body));
       const [id] = paragraphIds(store);
       const stop = observeCanonicalPrimitiveJournal(store, () => {});
-      const read = splitCutCharactersRead();
+      let read = 0;
+      const stopReads = observeSplitCutReads((characters) => (read += characters));
       store.transact(BODY, (ctx) => {
         ctx.apply({ op: 'insertText', paragraphId: id!, offset: 3, text: 'One.Two.' });
         ctx.apply({ op: 'splitParagraphMany', paragraphId: id!, offsets: [7] });
       });
       flushPendingCanonicalJournals(store);
       stop();
-      expect(splitCutCharactersRead() - read).toBeLessThanOrEqual(3 * 1_000_010);
+      stopReads();
+      expect(read).toBeGreaterThan(0);
+      expect(read).toBeLessThanOrEqual(3 * 1_000_010);
     });
   });
 });

@@ -62,12 +62,18 @@ export const MAX_TRACKED_LENGTH = 1 << 20;
 /** Characters one transaction's checks read, at most. Past it, nothing more is recorded. */
 const MAX_CHECKED_CHARACTERS = 1 << 22;
 
-/** Characters the trackers read, in all: a test reads it to show that typing reads none. */
-let charactersRead = 0;
+/** A test's observer of the characters the trackers read; null outside tests. */
+let readObserver: ((characters: number) => void) | null = null;
 
-/** @internal For tests: the characters every tracker has read so far. */
-export function splitCutCharactersRead(): number {
-  return charactersRead;
+/**
+ * @internal Test hook: calls `observer` with the number of characters each tracker read.
+ * Tests use it to show that typing reads no text. Returns a function that removes it.
+ */
+export function observeSplitCutReads(observer: (characters: number) => void): () => void {
+  readObserver = observer;
+  return () => {
+    if (readObserver === observer) readObserver = null;
+  };
 }
 
 /** An op the tracker replays when the transaction splits a paragraph. */
@@ -88,8 +94,6 @@ interface Tracked {
   cut: OldUnit | null | undefined;
   /** Old units the transaction deleted, in the order it deleted them. */
   deleted: OldUnit[];
-  /** Paragraphs a join merged into this one, in order; after a split, those it moved. */
-  joined: string[];
   /** After a split: each joined paragraph's first old unit it moved, or null for none. */
   joinedCuts: CanonicalJoinedCut[];
   /** The paragraphs the split created, in order: they hold the text it moved. */
@@ -223,7 +227,7 @@ class SplitCutTracker implements SplitCutSource {
       const budget = MAX_CHECKED_CHARACTERS - this.checked;
       entry = start(old.partName, old.node, id, budget);
       this.checked += entry.text.length + 1;
-      charactersRead += entry.text.length;
+      readObserver?.(entry.text.length);
       this.tracked.set(id, entry);
     }
     return entry;
@@ -311,14 +315,13 @@ class SplitCutTracker implements SplitCutSource {
     first.units = first.units.concat(second.units);
     first.text += second.text;
     first.deleted = first.deleted.concat(second.deleted);
-    first.joined = [...first.joined, secondId, ...second.joined];
     // The second paragraph's text is the first's now: only the first's record counts.
     second.valid = false;
   }
 
   private check(id: string, entry: Tracked, part: OoxmlPart | undefined): void {
     this.checked += entry.text.length + 1;
-    charactersRead += entry.text.length;
+    readObserver?.(entry.text.length);
     const paragraph = part === undefined ? null : findNode(part, id);
     if (
       this.checked > MAX_CHECKED_CHARACTERS ||
@@ -365,7 +368,6 @@ const unknownEntry = (partName: string): Tracked => ({
   text: '',
   cut: undefined,
   deleted: [],
-  joined: [],
   joinedCuts: [],
   products: [],
   valid: false,
@@ -472,7 +474,7 @@ function suggestedDelete(
   owns: OwnInsertion
 ): void {
   const text = isParagraph(shown) ? paragraphModelTextOf(shown) : null;
-  charactersRead += text?.length ?? 0;
+  readObserver?.(text?.length ?? 0);
   const units: (OldUnit | null)[] = entry.units.slice(0, op.start);
   let predicted = entry.text.slice(0, op.start);
   const removed: OldUnit[] = [];
