@@ -604,7 +604,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Both adapters support dragging, resizing, and nine text wrap modes for floating images. Text follows the saved wrap distances and image positions. Compatibility settings can change wrapping and page placement.',
+      'Both adapters support dragging, resizing, and nine text wrap modes for floating images. Text follows saved wrap distances, positions, and quarter turns; wrapping objects stay inside the page width. Compatibility settings can change wrapping and page placement.',
   },
   {
     id: 'images.bmp-webp',
