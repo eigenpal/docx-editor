@@ -310,7 +310,7 @@ export function createNoteOps(deps: {
       );
       const first = paragraphs.find((paragraph) => ids.has(paragraph.id));
       if (first) {
-        const offset = noteTextStartOffset(first);
+        const offset = noteTextStartOffset(first, paragraphs.length === 1);
         deps.setSelection({
           anchor: { paragraphId: first.id, offset },
           head: { paragraphId: first.id, offset },
@@ -550,10 +550,11 @@ export function firstEditableNoteOffset(paragraph: OoxmlParagraphNode): number {
  * (`w:footnoteRef`, ECMA-376 Part 1, 17.11.13; `w:endnoteRef`, 17.11.6) and one space, so the
  * next typed character goes after the space, also when the note is opened again before typing.
  */
-function noteTextStartOffset(paragraph: OoxmlParagraphNode): number {
+function noteTextStartOffset(paragraph: OoxmlParagraphNode, onlyParagraph: boolean): number {
   const offset = firstEditableNoteOffset(paragraph);
+  if (offset === 0 || !onlyParagraph) return offset;
   const text = paragraphModelTextOf(paragraph);
-  return offset > 0 && text.length === offset + 1 && text[offset] === ' ' ? offset + 1 : offset;
+  return text.length === offset + 1 && text[offset] === ' ' ? offset + 1 : offset;
 }
 
 function normalNoteIds(

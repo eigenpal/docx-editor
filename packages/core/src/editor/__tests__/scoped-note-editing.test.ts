@@ -193,6 +193,13 @@ describe('scoped note editing', () => {
     surface.destroy();
   });
 
+  test('a note whose first paragraph holds only a space opens before the space', () => {
+    const { surface } = mount(noteDoc(' </w:t></w:r></w:p><w:p><w:r><w:t>Second'));
+    expect(surface.enterNote('footnote:1')).toBe(true);
+    expect(surface.state().selection.anchor.offset).toBe(1);
+    surface.destroy();
+  });
+
   // The caret moves past the space only when the space is all of the note text.
   for (const [noteText, offset] of [
     ['Note text', 1],

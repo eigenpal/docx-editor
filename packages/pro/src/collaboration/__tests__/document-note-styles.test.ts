@@ -263,6 +263,18 @@ describe('a new note adds the note styles for every participant', () => {
 
 // A new note is its reference mark (`w:footnoteRef`, ECMA-376 Part 1, 17.11.13) and one space,
 // and the caret goes after the space. U+FFFC stands for the mark in story text.
+/** How many note reference marks the footnotes part holds: one for each normal note. */
+function noteMarks(pkg: OoxmlPackage): number {
+  let count = 0;
+  for (const part of pkg.parts.values()) {
+    if (part.root.localName !== 'footnotes') continue;
+    walk(part.root, (node: OoxmlNode) => {
+      if (node.kind !== 'textValue' && node.localName === 'footnoteRef') count += 1;
+    });
+  }
+  return count;
+}
+
 describe('a new note starts with a space for every participant', () => {
   const lastNoteText = (editor: DocxEditorInstance) =>
     editor
@@ -280,6 +292,7 @@ describe('a new note starts with a space for every participant', () => {
     expect(ctx.left.exec({ type: 'insertNote', noteKind: 'footnote' } as never).ok).toBe(true);
     await ctx.settle();
     expect(lastNoteText(ctx.right)).toBe('\uFFFC ');
+    expect(noteMarks(packageOf(ctx.right))).toBe(1);
 
     ctx.offline();
     ctx.left.surface!.type('hello');
@@ -315,7 +328,7 @@ describe('a new note starts with a space for every participant', () => {
     while (ctx.left.exec({ type: 'undo' }).ok) await ctx.settle();
     for (const editor of [ctx.left, ctx.right]) {
       expect(bodyRunStyles(packageOf(editor))).toEqual([]);
-      expect(lastNoteText(editor) ?? '').not.toContain('hello');
+      expect(noteMarks(packageOf(editor))).toBe(0);
       expect(editor.surface!.session.storyText({ kind: 'body' })).toStartWith('XAlpha');
     }
     while (ctx.left.exec({ type: 'redo' }).ok) await ctx.settle();
