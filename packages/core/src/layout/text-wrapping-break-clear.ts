@@ -32,6 +32,8 @@ import { drawingGeometryFromProjection } from './drawing-geometry.ts';
 import { revisionMarkupHidesDrawing } from './revision-markup-projection.ts';
 import type { TextboxStoryLayouter } from './inline-textbox-flow.ts';
 import { textSizedProjection } from './textbox-placement.ts';
+import { breakTimeCellPlacement, type CellAnchorScope } from './cell-anchor-layout.ts';
+import type { LayoutBox } from './semantic-records.ts';
 import {
   revisionsVisible,
   type RevisionAuthorFilter,
@@ -225,6 +227,9 @@ export function ownParagraphFramedClearZones(options: {
   readonly revisionAuthorFilter?: RevisionAuthorFilter;
   /** Lays out text box stories, so a box or group that fits its text clears at that size. */
   readonly layoutTextboxStory?: TextboxStoryLayouter;
+  /** Set in a cell flow: the cell box and scope placement reads (`breakTimeCellPlacement`). */
+  readonly anchorCellBox?: LayoutBox | null;
+  readonly cellAnchorScope?: CellAnchorScope;
 }): readonly ExclusionZone[] {
   const atoms = anchoredDrawingAtomsInParagraph(options.paragraph, options.drawingLayout);
   if (atoms.length === 0) return [];
@@ -256,6 +261,7 @@ export function ownParagraphFramedClearZones(options: {
           contentRight: options.contentRight,
           lineY: options.paragraphTop,
           ownerPartName: options.drawingLayout.ownerPartName,
+          ...breakTimeCellPlacement(projection, options),
         }).x
       : options.contentLeft;
     const measure = measureInlineDrawing(projection);

@@ -139,6 +139,12 @@ export function markTurnedFloats(
  * The marked projections each part laid out with, so a reader that holds only the part (the
  * header and footer wrap of body text) sees the same turned layout. A drawing context sets
  * them when it marks a part; a new context for the part, after a mode change, replaces them.
+ *
+ * The last writer wins. Two layouts of one part object with different settings (for example
+ * two compatibility modes at the same time) share one entry, and the header wrap reads the
+ * marks of the layout that ran last. This is safe in one layout pass, because the pass marks
+ * each part before it lays out body text. The part is the WeakMap key, so an entry goes away
+ * with its part. An edit makes a new part object, and the context that lays it out marks it.
  */
 const markedByPart = new WeakMap<OoxmlPart, ReadonlyMap<string, DrawingProjection>>();
 

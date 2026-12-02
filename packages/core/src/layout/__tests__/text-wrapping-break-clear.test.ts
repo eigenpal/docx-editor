@@ -4,6 +4,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { bodyAnchorFrameBase } from '../body-flow-helpers.ts';
+import { cellAnchorScope } from '../cell-anchor-layout.ts';
 import { synthesizeParagraphWrapExclusionZones } from '../drawing-exclusion.ts';
 import { WML_NAMESPACE_URI, readOoxmlPart } from '../../store/package/ooxml-tree.ts';
 import type { OoxmlHardBreakNode } from '../../store/package/ooxml-tree.ts';
@@ -422,6 +423,39 @@ describe('own clearing bands of a paragraph that moved', () => {
     });
     expect(zones[0]!.input.contentBounds.x).toBeCloseTo(page[0]!.input.contentBounds.x, 6);
     expect(breakClearanceSkip(0, LINE, zones, 0, 468)).toBe(0);
+  });
+
+  test('in a table cell the band takes the X placement gives, inside the cell', () => {
+    // A 200 pt cell that lays the float out keeps it inside (`float-placement.ts`), in break-
+    // time wrap synthesis and in the clearing band alike.
+    const cell = {
+      anchorCellBox: { x: 0, y: 0, width: 200, height: 600 },
+      cellAnchorScope: cellAnchorScope(true, { compatibilityMode: 15 }),
+    };
+    const zones = ownParagraphFramedClearZones({
+      frameBase,
+      paragraph: node,
+      paragraphId: node.id,
+      drawingLayout: layoutContext(part),
+      contentLeft: 0,
+      contentRight: 200,
+      paragraphTop: 0,
+      displayMode: 'proposed',
+      ...cell,
+    });
+    const page = synthesizeParagraphWrapExclusionZones({
+      frameBase,
+      paragraph: node,
+      paragraphId: node.id,
+      drawingLayout: layoutContext(part),
+      contentLeft: 0,
+      contentRight: 200,
+      paragraphStartY: 0,
+      anchorLineTopByModelStart: new Map([[0, 0]]),
+      ...cell,
+    });
+    expect(zones[0]!.input.contentBounds.x).toBeCloseTo(140, 6);
+    expect(zones[0]!.input.contentBounds.x).toBeCloseTo(page[0]!.input.contentBounds.x, 6);
   });
 
   test('without the frames the band counts on its vertical extent alone', () => {

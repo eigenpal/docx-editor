@@ -18,7 +18,7 @@ import {
 } from './drawing-layout.ts';
 import {
   anchoredOutOfCell,
-  LEGACY_CELL_ANCHOR_SCOPE,
+  breakTimeCellPlacement,
   type CellAnchorScope,
 } from './cell-anchor-layout.ts';
 import { followsParagraphTop } from './following-anchor-tops.ts';
@@ -473,12 +473,7 @@ export function synthesizeParagraphWrapExclusionZones(options: {
       contentRight: options.contentRight,
       lineY: options.frameBase ? options.paragraphStartY + lineTop : lineTop,
       ownerPartName: options.drawingLayout.ownerPartName,
-      cellBox: options.anchorCellBox ?? null,
-      // As publication reads it: a real table cell that lays the object out keeps it inside.
-      inTableCell:
-        options.anchorCellBox != null &&
-        (options.cellAnchorScope ?? LEGACY_CELL_ANCHOR_SCOPE).inTableCell &&
-        !anchoredOutOfCell(projection, options),
+      ...breakTimeCellPlacement(projection, options),
     });
     const ownTop = storyOwn ? storyOwnAnchorTop(projection, options) : null;
     const anchorY = options.frameBase ? resolved.y : (ownTop ?? options.paragraphStartY + lineTop);

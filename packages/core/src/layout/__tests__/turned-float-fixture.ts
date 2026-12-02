@@ -124,13 +124,42 @@ export interface DocumentOptions {
   readonly mode?: number;
   /** Where the object is anchored: the first body paragraph, the header, or a table cell. */
   readonly story?: 'body' | 'header' | 'cell';
+  /** Section and settings variations; the defaults give the plain 600 by 800 pt page. */
+  readonly section?: SectionOptions;
+}
+
+export interface SectionOptions {
+  /** `w:bidi` on the section: a right-to-left section. */
+  readonly bidi?: boolean;
+  /** `w:pgMar/@w:gutter` in points. */
+  readonly gutter?: number;
+  /** `w:pgMar/@w:right` in points; the left margin stays 50 pt. */
+  readonly rightMargin?: number;
+  /** `w:mirrorMargins` in the settings: even pages swap the left and right margins. */
+  readonly mirrorMargins?: boolean;
+  /** `w:cols/@w:num`, with 20 pt between the columns. */
+  readonly columns?: number;
+  /** A page break before the object's paragraph, so the object is on page 2. */
+  readonly secondPage?: boolean;
+}
+
+function sectionXml(header: boolean, section: SectionOptions): string {
+  const twips = (points: number) => Math.round(points * 20);
+  return (
+    `<w:sectPr>${header ? '<w:headerReference w:type="default" r:id="h1"/>' : ''}` +
+    `<w:pgSz w:w="12000" w:h="16000"/><w:pgMar w:top="1000" w:right="${twips(section.rightMargin ?? 50)}" w:bottom="1000" w:left="1000" w:header="400" w:footer="400" w:gutter="${twips(section.gutter ?? 0)}"/>` +
+    (section.columns ? `<w:cols w:num="${section.columns}" w:space="400"/>` : '') +
+    `${section.bidi ? '<w:bidi/>' : ''}</w:sectPr>`
+  );
 }
 
 /** The package bytes of a document with one floating object. */
 export function turnedFloatDocx(options: DocumentOptions): Uint8Array {
   const story = options.story ?? 'body';
   const run = floatRun(options.float);
+  const section = options.section ?? {};
   const paragraphs = [`<w:p>${story === 'body' ? run : ''}${text(WORDS)}</w:p>`];
+  if (section.secondPage) paragraphs.unshift('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
   if (story === 'cell') {
     paragraphs.unshift(
       '<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
@@ -140,13 +169,12 @@ export function turnedFloatDocx(options: DocumentOptions): Uint8Array {
   }
   const header =
     story === 'header' ? `<w:hdr ${NS}><w:p>${run}${text('Header')}</w:p></w:hdr>` : '';
-  const sectPr =
-    `<w:sectPr>${header ? '<w:headerReference w:type="default" r:id="h1"/>' : ''}` +
-    '<w:pgSz w:w="12000" w:h="16000"/><w:pgMar w:top="1000" w:right="1000" w:bottom="1000" w:left="1000" w:header="400" w:footer="400" w:gutter="0"/></w:sectPr>';
-  const settings =
+  const sectPr = sectionXml(header !== '', section);
+  const compat =
     options.mode === undefined
-      ? `<w:settings xmlns:w="${W}"/>`
-      : `<w:settings xmlns:w="${W}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${options.mode}"/></w:compat></w:settings>`;
+      ? ''
+      : `<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${options.mode}"/></w:compat>`;
+  const settings = `<w:settings xmlns:w="${W}">${section.mirrorMargins ? '<w:mirrorMargins/>' : ''}${compat}</w:settings>`;
   const imageRel = `<Relationship Id="img" Type="${R}/image" Target="media/image1.png"/>`;
   return zipSync({
     '[Content_Types].xml': strToU8(
@@ -199,7 +227,7 @@ export async function layOutTurnedFloat(options: DocumentOptions): Promise<Turne
   if (!opened.ok) throw new Error(opened.reason);
   try {
     const layout = await opened.session.layout();
-    const page = layout.pages[0]!;
+    const page = layout.pages[options.section?.secondPage ? 1 : 0]!;
     const drawing =
       options.story === 'header'
         ? page.header!.anchoredDrawings![0]!
