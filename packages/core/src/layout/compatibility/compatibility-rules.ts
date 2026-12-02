@@ -300,14 +300,14 @@ export const MODE_RULES = {
 export const PROFILE_RULES = {
   noBreakSpaceJoinsSpaces: {
     behavior:
-      'A space beside a no-break space (U+00A0) is no line-break opportunity: the words on both sides of the group wrap as one word, across runs too, and an autofit column minimum holds the group. Mode 14 and modern modes apply it; no option turns it on. It separates mode 14 from the other legacy modes, so it reads the mode value',
+      'A space beside a no-break space (U+00A0) is no line-break opportunity: the words on both sides of the group wrap as one word, across runs too, and an autofit column minimum holds the group. Mode 14 and modern modes apply it; no option turns it on. It is the one rule that separates mode 14 from the other legacy modes, so it reads the mode value',
     source: 'ECMA-376 Part 1 §17.3.3.31 t',
     applies: (p) => p.modeValue === 14 || p.modeClass === 'modern',
   },
   quarterTurnedFloatsLayOutTurned: {
     behavior:
       'A floating DrawingML shape, text box, picture, or group that turns between 45° and 135°, or between 225° and 315°, aligns and wraps text by its turned box: its extent with the width and height swapped about the same centre. An offset position still places the extent. Modes 11, 14, and modern modes apply it; mode 12 and a document without a declaration keep the extent. A wrap polygon turns with the object in every mode',
-    source: 'ECMA-376 Part 1 §20.1.7.6 xfrm',
+    source: 'ECMA-376 Part 1 §20.1.7.6 xfrm (CT_Transform2D)',
     applies: (p) => p.modeValue === 11 || p.modeValue === 14 || p.modeClass === 'modern',
   },
   noColumnBalance: {

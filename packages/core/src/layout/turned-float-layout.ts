@@ -2,12 +2,12 @@
 //
 // A floating object (`wp:anchor`, CT_Anchor, ECMA-376 Part 1, 20.4.2.3) has its size in
 // `wp:extent` (CT_PositiveSize2D, 20.4.2.7) and its turn in the `a:xfrm/@rot` (CT_Transform2D,
-// 20.1.7.6) of its shape (`spPr`, 20.4.2.35), group (`grpSpPr`, 20.4.2.33), or picture
-// (`pic:pic`, 20.2.2.5). The object paints in its extent and then turns about the extent
-// centre. In compatibility mode 11, 14, and 15 and later (`w:compatSetting`, CT_CompatSetting,
-// 17.15.3.4), an object that turns between 45° and 135°, or between 225° and 315°, also lays
-// out by its turned box: the box with the width and height of the extent swapped, about the
-// same centre. Shapes, text boxes, pictures, and groups all follow this one rule.
+// 20.1.7.6) of its shape (`wps:spPr`, CT_ShapeProperties, 20.4.2.35), group (`wpg:grpSpPr`,
+// CT_GroupShapeProperties, 20.4.2.33), or picture (`pic:spPr` of `pic:pic`, 20.2.2.6). The
+// object paints in its extent and then turns about the extent centre. In compatibility mode 11,
+// 14, and 15 and later (`w:compatSetting`, CT_CompatSetting, 17.15.3.4), an object that turns
+// between 45° and 135°, or between 225° and 315°, also lays out by its turned box: the box with
+// the width and height of the extent swapped, about the same centre. Shapes, text boxes, pictures, and groups all follow this one rule.
 //
 // - An aligned position (`wp:align`, 20.4.2.1 and 20.4.2.2, in `wp:positionH` CT_PosH
 //   20.4.2.10 and `wp:positionV` CT_PosV 20.4.2.11) aligns the turned box.
@@ -163,6 +163,23 @@ export function markedFloatsOf(
   return markedByPart.get(part);
 }
 
+/** Whether a projection is a floating picture with a turn, which paints in its turned box. */
+function paintsInTurnedBox(projection: DrawingProjection): boolean {
+  return Boolean(projection.layoutTurn && projection.picture && projection.kind === 'anchored');
+}
+
+/**
+ * Whether the drawing `drawingNodeId` of `part` laid out as a floating picture with a turn, so
+ * its frame is the box its turned extent covers (`turnedPicturePaintBox`). False when no drawing
+ * context marked the part, for example a part over the scan budget: its pictures paint in their
+ * extent.
+ */
+export function laidOutInTurnedBox(part: OoxmlPart, drawingNodeId: string): boolean {
+  for (const projection of markedByPart.get(part)?.values() ?? [])
+    if (projection.drawingNodeId === drawingNodeId) return paintsInTurnedBox(projection);
+  return false;
+}
+
 /** The turned box of an extent box: the width and height swapped about the same centre. */
 export function turnedLayoutBox(box: LayoutBox): LayoutBox {
   return {
@@ -219,7 +236,7 @@ export function turnedPicturePaintBox(
   extentBox: LayoutBox
 ): LayoutBox | null {
   const turn = projection.layoutTurn;
-  if (!turn || !projection.picture || projection.kind !== 'anchored') return null;
+  if (!turn || !paintsInTurnedBox(projection)) return null;
   const radians = (turn.rotationDegrees * Math.PI) / 180;
   const cos = Math.abs(Math.cos(radians));
   const sin = Math.abs(Math.sin(radians));
@@ -241,7 +258,7 @@ export function floatExtentSize(
   projection: DrawingProjection,
   contentBounds: Readonly<{ width: number; height: number }>
 ): { readonly width: number; readonly height: number } {
-  if (projection.layoutTurn && projection.picture && projection.kind === 'anchored') {
+  if (paintsInTurnedBox(projection)) {
     return {
       width: projection.extentEmu.cx / EMU_PER_POINT,
       height: projection.extentEmu.cy / EMU_PER_POINT,

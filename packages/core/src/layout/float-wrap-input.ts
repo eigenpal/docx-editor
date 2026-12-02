@@ -1,6 +1,7 @@
 // The wrap input of a floating object: the box or polygon that keeps text off it, from its
-// projection and laid-out geometry (`wp:wrapSquare`, `wp:wrapTight`, `wp:wrapThrough`, and
-// `wp:wrapTopAndBottom`, ECMA-376 Part 1, 20.4.2.17 to 20.4.2.20).
+// projection and laid-out geometry (`wp:wrapSquare`, CT_WrapSquare, `wp:wrapTight`,
+// CT_WrapTight, `wp:wrapThrough`, CT_WrapThrough, and `wp:wrapTopAndBottom`, CT_WrapTopBottom,
+// ECMA-376 Part 1, 20.4.2.17 to 20.4.2.20).
 
 import type { DrawingProjection, ImageWrapTarget } from '../store/package/drawing-projection.ts';
 import type { DrawingGeometry } from './drawing-geometry.ts';

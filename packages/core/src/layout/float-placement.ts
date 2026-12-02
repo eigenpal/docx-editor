@@ -5,11 +5,11 @@
 // `x` and `y` of the result are the extent's left and top, which paints and turns about its
 // centre.
 //
-// A body object that wraps text (`wp:wrapSquare` 20.4.2.17, `wp:wrapTight` 20.4.2.19,
-// `wp:wrapThrough` 20.4.2.18, `wp:wrapTopAndBottom` 20.4.2.20) stays inside the sheet across
-// the page: its layout box, with its effect extent (`wp:effectExtent`, 20.4.2.6), moves left
-// off the right edge and right off the left edge. A box wider than the sheet starts at its left
-// edge. In a table cell that lays its objects out (`layoutInCell`), the cell takes the place of
+// A body object that wraps text (`wp:wrapSquare`, CT_WrapSquare, 20.4.2.17; `wp:wrapTight`,
+// CT_WrapTight, 20.4.2.19; `wp:wrapThrough`, CT_WrapThrough, 20.4.2.18; `wp:wrapTopAndBottom`,
+// CT_WrapTopBottom, 20.4.2.20) stays inside the sheet across the page: its layout box, with its
+// effect extent (`wp:effectExtent`, 20.4.2.6), moves left off the right edge and right off the
+// left edge. A box wider than the sheet starts at its left edge. In a table cell that lays its objects out (`layoutInCell`), the cell takes the place of
 // the sheet. The vertical position stays as resolved, and an object that does not wrap text,
 // or one in a header or footer, keeps its horizontal position.
 
