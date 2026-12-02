@@ -41,6 +41,7 @@ import {
 import type { LayoutBox } from './semantic-records.ts';
 import type { TextboxStoryLayouter } from './inline-textbox-flow.ts';
 import { textSizedProjection } from './textbox-placement.ts';
+import { layoutBoxSize } from './turned-float-layout.ts';
 import { wrapExclusionInputForProjection, wrapProducesExclusion } from './float-wrap-input.ts';
 
 export { wrapExclusionInputForProjection, wrapProducesExclusion } from './float-wrap-input.ts';
@@ -567,8 +568,15 @@ export function synthesizeParagraphTopAndBottomZones(options: {
     const paragraphY = options.paragraphStartY;
     const vertical = projection.position?.vertical ?? null;
     const authoredY = topAndBottomBandAnchorY(paragraphY + lineTop, vertical, paragraphY);
-    const anchorY = pageFramed ?? paragraphBandTop(authoredY, projection, options);
     const measure = measureInlineDrawing(projection);
+    // An aligned band puts the box the float lays out by at the anchor line. For a turned float
+    // that box is the turned box about the extent centre, so the extent starts above or below
+    // it (`turned-float-layout.ts`). An unturned box is the extent, and nothing moves.
+    const alignedShift =
+      pageFramed === null && vertical?.align != null
+        ? (measure.height - layoutBoxSize(projection, measure).height) / 2
+        : 0;
+    const anchorY = (pageFramed ?? paragraphBandTop(authoredY, projection, options)) - alignedShift;
     const geometry = drawingGeometryFromProjection({
       projection,
       anchorX: options.contentLeft,

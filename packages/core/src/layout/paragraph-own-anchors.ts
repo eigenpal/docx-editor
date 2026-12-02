@@ -244,7 +244,12 @@ export function linesWithOwnAnchorNeeds<T extends AnchorLine>(
       // `layoutBoxBottomBelowExtentTop`, as the page fit above reads it.
       const extent = measureInlineDrawing(anchor.projection);
       const boxHeight = layoutBoxSize(anchor.projection, extent).height;
-      const bottom = layoutBoxBottomBelowExtentTop(anchor.projection, extent);
+      // An aligned position aligns the box itself (`layoutBoxEdge`), so it ends one box
+      // height below its top.
+      const bottom =
+        vertical.align === null
+          ? layoutBoxBottomBelowExtentTop(anchor.projection, extent)
+          : boxHeight;
       need = Math.max(need, Math.min(line.height + boxHeight, belowLine + bottom));
     }
     return need === line.height ? line : { ...line, height: need };

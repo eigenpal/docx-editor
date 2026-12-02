@@ -6,8 +6,9 @@
 // CT_GroupShapeProperties, 20.4.2.33), or picture (`pic:spPr` of `pic:pic`, 20.2.2.6). The
 // object paints in its extent and then turns about the extent centre. In compatibility mode 11,
 // 14, and 15 and later (`w:compatSetting`, CT_CompatSetting, 17.15.3.4), an object that turns
-// between 45° and 135°, or between 225° and 315°, also lays out by its turned box: the box with
-// the width and height of the extent swapped, about the same centre. Shapes, text boxes, pictures, and groups all follow this one rule.
+// at least 45° and less than 135°, or at least 225° and less than 315°, also lays out by its
+// turned box: the box with the width and height of the extent swapped, about the same centre.
+// Shapes, text boxes, pictures, and groups all follow this one rule.
 //
 // - An aligned position (`wp:align`, 20.4.2.1 and 20.4.2.2, in `wp:positionH` CT_PosH
 //   20.4.2.10 and `wp:positionV` CT_PosV 20.4.2.11) aligns the turned box.

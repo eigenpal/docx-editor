@@ -306,7 +306,7 @@ export const PROFILE_RULES = {
   },
   quarterTurnedFloatsLayOutTurned: {
     behavior:
-      'A floating DrawingML shape, text box, picture, or group that turns between 45° and 135°, or between 225° and 315°, aligns and wraps text by its turned box: its extent with the width and height swapped about the same centre. An offset position still places the extent. Modes 11, 14, and modern modes apply it; mode 12 and a document without a declaration keep the extent. A wrap polygon turns with the object in every mode',
+      'A floating DrawingML shape, text box, picture, or group that turns at least 45° and less than 135°, or at least 225° and less than 315°, aligns and wraps text by its turned box: its extent with the width and height swapped about the same centre. An offset position still places the extent. Modes 11, 14, and modern modes apply it; mode 12 and a document without a declaration keep the extent. A wrap polygon turns with the object in every mode',
     source: 'ECMA-376 Part 1 §20.1.7.6 xfrm (CT_Transform2D)',
     applies: (p) => p.modeValue === 11 || p.modeValue === 14 || p.modeClass === 'modern',
   },

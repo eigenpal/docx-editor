@@ -1235,14 +1235,13 @@ export function freshSelectedDrawingOverlayTarget(
           y: record.verticalFrameOrigin + frame.y - record.y,
         })
       : null;
+  // The part that holds the drawing, which may not be the story that holds the caret.
+  const drawingPart = partOfNodeId(surface.session, record.drawingNodeId) ?? surface.session.part();
   return Object.freeze({
     id: record.drawingNodeId,
     textbox: 'textboxStory' in record && !!record.textboxStory,
     shape: isShapeDrawing(surface, record),
-    ...textboxTextEditable(
-      record,
-      partOfNodeId(surface.session, record.drawingNodeId) ?? surface.session.part()
-    ),
+    ...textboxTextEditable(record, drawingPart),
     pageIndex: frame.pageIndex,
     x: frame.x,
     y: frame.y,
@@ -1258,11 +1257,7 @@ export function freshSelectedDrawingOverlayTarget(
     anchorFrameOrigin,
     transform: record.transform,
     ...overlayFrameTurnOf(record),
-    ...(record.kind === 'anchoredDrawing' &&
-    laidOutInTurnedBox(
-      surface.session.partFor(surface.storyScope()) ?? surface.session.part(),
-      record.drawingNodeId
-    )
+    ...(record.kind === 'anchoredDrawing' && laidOutInTurnedBox(drawingPart, record.drawingNodeId)
       ? { turnedFrame: true as const }
       : {}),
     ...member.memberOverlayFields(surface, record.drawingNodeId, frame, gated),

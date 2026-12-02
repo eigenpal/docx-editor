@@ -24,8 +24,10 @@ const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const OWNER = '/word/document.xml';
 const EMU = 12_700;
 
-/** A paragraph with a 200 pt wide, 40 pt high picture turned 90 degrees, at offset 0. */
-function paragraphPart(): OoxmlPart {
+const AT_OFFSET_0 = '<wp:posOffset>0</wp:posOffset>';
+
+/** A paragraph with a 200 pt wide, 40 pt high picture turned 90 degrees, at `vertical`. */
+function paragraphPart(vertical: string): OoxmlPart {
   const cx = 200 * EMU;
   const cy = 40 * EMU;
   const xmlns = `xmlns:w="${W}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:r="${R}"`;
@@ -34,7 +36,7 @@ function paragraphPart(): OoxmlPart {
       '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" behindDoc="0" locked="0" ' +
       'allowOverlap="1" layoutInCell="1" relativeHeight="1"><wp:simplePos x="0" y="0"/>' +
       '<wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>' +
-      '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>' +
+      `<wp:positionV relativeFrom="paragraph">${vertical}</wp:positionV>` +
       `<wp:extent cx="${cx}" cy="${cy}"/><wp:wrapSquare wrapText="bothSides"/>` +
       '<wp:docPr id="1" name="picture"/>' +
       `<a:graphic><a:graphicData uri="${PIC}"><pic:pic>` +
@@ -53,8 +55,11 @@ function paragraphPart(): OoxmlPart {
   return result.part;
 }
 
-function needOfFirstLine(mark: (projection: DrawingProjection) => DrawingProjection): number {
-  const part = paragraphPart();
+function needOfFirstLine(
+  mark: (projection: DrawingProjection) => DrawingProjection,
+  vertical = AT_OFFSET_0
+): number {
+  const part = paragraphPart(vertical);
   const projections = indexInlineDrawingProjectionsInPart(part);
   const drawingLayout = {
     ownerPartName: OWNER,
@@ -94,4 +99,17 @@ test('a float that keeps its extent prices its line by the extent', () => {
     6
   );
   expect(needOfFirstLine((projection) => projection)).toBeCloseTo(40, 6);
+});
+
+test('an aligned turned float prices its line by the turned box height', () => {
+  // `wp:align` (20.4.2.2) aligns the turned box itself, so the box ends 200 pt below its top.
+  const turned = needOfFirstLine(
+    (projection) => ({
+      ...projection,
+      turnLayout: 'turned',
+      layoutTurn: { rotationDegrees: 90, flipH: false, flipV: false },
+    }),
+    '<wp:align>top</wp:align>'
+  );
+  expect(turned).toBeCloseTo(200, 6);
 });

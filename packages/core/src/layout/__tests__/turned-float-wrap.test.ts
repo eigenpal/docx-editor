@@ -126,6 +126,19 @@ describe('wrap types and distances around a turned box', () => {
     expect(lines[0]!.box.y).toBeLessThan(130);
   });
 
+  test('top-and-bottom wrap aligned to its paragraph clears the turned box', async () => {
+    // `wp:align` (20.4.2.2) aligns the turned box, so its band starts at the box top.
+    const { drawing, lines } = await layOutTurnedFloat({
+      mode: 15,
+      float: { wrap: '<wp:wrapTopAndBottom/>', vertical: align('V', 'paragraph', 'top') },
+    });
+    const box = turnedBox(drawing);
+    expect(box.top).toBeCloseTo(0, 5);
+    expect(linesAcross(lines, box.top, box.bottom)).toHaveLength(0);
+    expect(lines[0]!.box.y).toBeGreaterThanOrEqual(box.bottom - 1e-6);
+    expect(lines[0]!.box.y).toBeLessThan(box.bottom + 22);
+  });
+
   test('an offset float wraps text around its turned box about the extent centre', async () => {
     const { drawing, lines } = await layOutTurnedFloat({
       mode: 15,
