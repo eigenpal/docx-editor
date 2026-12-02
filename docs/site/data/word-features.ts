@@ -1110,6 +1110,18 @@ export const wordFeatures: WordFeature[] = [
     docsLink: '/docs/2.x/guides/fields',
   },
   {
+    id: 'fields.advance',
+    name: 'ADVANCE text offsets',
+    category: 'fields',
+    editing: 'none',
+    rendering: 'partial',
+    roundTrip: 'full',
+    tier: 'community',
+    notes:
+      'ADVANCE fields move the text after them on the same line: down, up, left, right, or to a column position. The move ends at the line end, or on the next line for a field that ends its line. Moves past the line end, values above 1,584 points, and vertical page positions do not apply.',
+    docsLink: '/docs/2.x/guides/fields',
+  },
+  {
     id: 'fields.other-codes',
     name: 'Other field codes (DATE, SEQ, MERGEFIELD...)',
     category: 'fields',

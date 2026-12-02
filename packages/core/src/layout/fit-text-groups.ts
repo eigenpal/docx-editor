@@ -87,6 +87,7 @@ function fittablePiece(piece: FieldAwarePiece): boolean {
     piece.noteSeparator ||
     piece.unsupported ||
     piece.anchoredAtom ||
+    piece.advance ||
     /[\n\r\f]/.test(piece.text)
   )
     return false;

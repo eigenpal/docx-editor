@@ -120,6 +120,7 @@ import type { ScanlineInterval } from './drawing-wrap.ts';
 import { createEquationLayouter } from './equation-layout.ts';
 import { anchorLineStartsByModelOffset } from './anchor-line-probe.ts';
 import * as lineEndSpaces from './line-end-whitespace.ts';
+import * as advanceFlow from './advance-field-flow.ts';
 import { chopOversizedWord } from './oversized-word-break.ts';
 import {
   breakClearSelector,
@@ -138,7 +139,6 @@ import { rebreakForEarlierOwnBands } from './top-and-bottom-earlier-lines.ts';
 // Ignore subpixel rounding: a tab that ends exactly at the margin must not wrap.
 const OVERFLOW_TOLERANCE_PT = 0.001;
 import type { TocParagraphFlowOptions } from './paragraph-flow-options.ts';
-import { ignoreCellColumnBreaks } from './table-cell-column-breaks.ts';
 export type { ParagraphFlowOptions } from './paragraph-flow-options.ts';
 export { propertiesOf };
 import { placeableContentSuffixes } from './paragraph-piece-metrics.ts';
@@ -221,10 +221,7 @@ export function breakParagraph(
     tocLinkStyleRanges: flow?.tocLinkStyleRanges,
     changeSites,
   });
-  const rawPieces = ignoreCellColumnBreaks(
-    displayPieces,
-    flow?.cellAnchorScope?.inTableCell === true
-  );
+  const rawPieces = advanceFlow.paragraphPieces(displayPieces, flow);
   const paragraphProperties = () =>
     propertiesOf(
       'children' in paragraph
@@ -621,6 +618,7 @@ export function breakParagraph(
    * from `lineOrigin()`. Callers test `line.width + width` against it, so it MUST stay a
    * capacity; the room ahead of the pen would halve every line beside an exclusion zone.
    */
+  const advance = advanceFlow.createAdvancePlacement(measurer, () => line, paragraphRtl, flow);
   const lineAvailable = (): number => {
     const base = baseLineAvailable();
     const zones = activeExclusionZones();
@@ -799,6 +797,7 @@ export function breakParagraph(
   };
 
   const closeLine = (): void => {
+    advance.closeLine(); // A field that ended the line before keeps its ascent on this one.
     previousLineCut = false; // Only the oversized-word cut sets it again.
     placeLeadingIgnoredBreaks(line, pageBreaksIgnored);
     const empty = line.drawings.length === 0 && line.spans.every(isHeightlessSpan);
@@ -1023,6 +1022,9 @@ export function breakParagraph(
       piece.text === '\uFFFC'
     ) {
       recordTopAndBottomAnchorLineTop(piece.start);
+      // A pen move ends the word, as an inline object does: the gap is no part of either side.
+      if (advance.place(piece, indentLeft + lineOffset(), lineAvailable))
+        [wordStartSpan, lastEmitted] = [-1, ''];
       // A tracked anchored drawing leaves no span on its anchor line, so the line records the
       // attribution for the margin change bar. A drawing the display mode hides cues no bar.
       if (
@@ -1132,6 +1134,7 @@ export function breakParagraph(
       appendBreakSpan(line, piece, paragraphId, lineOrigin() + line.width, breakMetrics.height);
       // A break of a superscript or subscript run keeps the full-size line (17.3.2.42).
       growLineMetrics(line, breakLineBox(line, measurer, piece.style));
+      advance.growLineEnd(piece.style); // A field before the break moves it, as the mark.
       const cleared = piece.breakClear ? breakClearOnLine(piece.breakClear) : undefined;
       closeLine();
       if (cleared) applyBreakClearance(cleared);
@@ -1635,11 +1638,13 @@ export function breakParagraph(
     }
   }
   // Retain the final line for the caret and paragraph mark; wraps do not inherit mark metrics.
+  advance.growLineEnd(emptyStyle);
   if (line.spans.length > 0 || line.drawings.length > 0 || lines.length === 0 || trailingLineBreak)
     closeLine();
   // A shared punctuation bearing holds only on one line: retry with natural advances.
   const retry = lineLocalBearingRetry(lines, advances);
-  if (retry)
+  const shifted = advanceFlow.advanceRebreakFlow(flow, lines, rawPieces);
+  if (retry || shifted)
     return breakParagraph(
       paragraph,
       paragraphId,
@@ -1652,8 +1657,8 @@ export function breakParagraph(
       tabStops,
       pageContext,
       cascadeRuns,
-      flow,
-      retry
+      shifted ?? flow,
+      retry ?? advances
     );
   // Only a band that wraps text moves lines: a story that ignores its anchors' wrap has none.
   const settled =
@@ -1678,7 +1683,7 @@ export function breakParagraph(
               tabStops,
               pageContext,
               cascadeRuns,
-              rebreakFlow,
+              advanceFlow.withFreshAdvancePasses(rebreakFlow),
               advances
             ),
         })

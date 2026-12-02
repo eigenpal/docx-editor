@@ -24,6 +24,7 @@ A DOCX field stores an instruction and an optional saved result. The editor pres
 | `AUTONUM`, `AUTONUMLGL`, `AUTONUMOUT` | Generate separate number sequences in document order. |
 | `LISTNUM` | Numbers from the document's list definitions in the body. Without a name, uses the list of its paragraph or of the last numbered paragraph before it, else the built-in list. Without `\l`, a field in a numbered paragraph uses the next level down. In the built-in list, the level is the paragraph's outline level, else the level below the last heading. |
 | `SYMBOL` | Renders the requested character, font, and size. |
+| `ADVANCE` | Moves the text after the field on its line: `\d` down, `\u` up, `\r` right, `\l` left, and `\x` to a distance from the column or table cell edge. The move ends at the end of the line. When the field ends its line, the text that wraps after it moves down or up on the next line. The field shows no result. |
 | Selected metadata fields | Render sanitized values from document properties. |
 | `DATE`, `TIME` | Show the saved result. With [`fieldDate`](#show-the-current-date), fields with a `\@` picture show that date. |
 | `FILENAME`, `SEQ`, `EQ`, `CITATION`, `BIBLIOGRAPHY` | Show the saved result. No new value is calculated. |
@@ -245,6 +246,7 @@ Generated TOC rows are read-only. Delete and Backspace do not remove them. Conte
 - Automation writes refuse to add or remove a paragraph mark inside a field instruction. An untracked range delete that covers the whole field, from its start through the end of its result, removes the field instead.
 - `LISTNUM` and `REF` in headers, footers, and text boxes keep their saved result.
 - `NOTEREF` with `\p` or `\f` keeps its saved result.
+- `ADVANCE` moves nothing when a value is negative, quoted, missing, or above 1,584 points, or when a switch repeats. It also moves nothing with more than one of `\r`, `\l`, and `\x`. `\y` moves nothing. A horizontal move past the line end, or in a right-to-left paragraph, does not apply. A table cell that sizes to its content does not widen for a horizontal move. A field result after the field does not move when it wraps to another line, and a nested field in the code moves nothing.
 - `STYLEREF` results longer than 4,096 characters keep their saved result.
 - `STYLEREF` with `\r`, `\t`, or `\p`, with `\n` or `\w` on a character style, or with `\n` or `\w` on a bullet or `none` number format match, keeps its saved result. In a document without a numbering part, `\n` and `\w` keep their saved results.
 - Header `STYLEREF` fields keep their saved results when the body exceeds the scan limits.

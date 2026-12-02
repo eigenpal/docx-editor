@@ -53,6 +53,11 @@ export interface PendingLine {
   pageBreakAfter?: boolean;
   /** When true, layout must advance to the next authored section column. */
   columnBreakAfter?: boolean;
+  /**
+   * An ADVANCE field moved the pen on this line (`advance-field-flow.ts`). The line then holds
+   * content: a word that does not fit after the move wraps whole to the next line.
+   */
+  penMoved?: true;
   /** An authored line break (`w:br` textWrapping or `w:cr`), never an automatic wrap. */
   manualBreakAfter?: true;
   /**
@@ -213,10 +218,11 @@ export function onlyPageBreaksBefore(
  * cell ignores has no extent, so a line that holds only such breaks is still at its start.
  */
 export function lineHoldsContent(
-  line: Pick<PendingLine, 'spans' | 'drawings'>,
+  line: Pick<PendingLine, 'spans' | 'drawings' | 'penMoved'>,
   pageBreaksIgnored: boolean
 ): boolean {
-  if (line.drawings.length > 0 || (line.spans.length > 0 && !pageBreaksIgnored)) return true;
+  if (line.penMoved || line.drawings.length > 0) return true;
+  if (line.spans.length > 0 && !pageBreaksIgnored) return true;
   return line.spans.some((span) => span.text !== PAGE_BREAK_CHAR);
 }
 

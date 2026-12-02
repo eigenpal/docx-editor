@@ -41,7 +41,7 @@ import {
   resetFieldParseState,
 } from './field-instruction.ts';
 import { isInsideOpenFieldInstruction } from './field-instruction-scope.ts';
-import { projectSimpleFieldResult } from './field-simple-result.ts';
+import { projectSimpleFieldResult, simpleFieldPieceExtras } from './field-simple-result.ts';
 import {
   appendNestedPageResult,
   createNestedPageTracker,
@@ -874,14 +874,8 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
     // `w:ffData` is a `w:fldChar` payload, so a simple field is never a legacy form field. A body
     // page field carries its kind so document finalize substitutes the page's value.
     const first = pieces.length;
-    push(projected.text, projected.props, projected.style, true, start, start + 1, {
-      fieldAtom: {
-        formField: false,
-        ...(projected.pageField ? { pageField: projected.pageField } : {}),
-        ...(projected.pageRef ? { pageRef: projected.pageRef } : {}),
-      },
-      ...(projected.link ? { linkOverride: projected.link } : {}),
-    });
+    const { text, props, style } = projected;
+    push(text, props, style, true, start, start + 1, simpleFieldPieceExtras(projected));
     if (isSimpleFormText(simple)) markSimpleFormTextResult(pieces, first, start);
   };
 

@@ -129,6 +129,15 @@ export function emitAtomicFieldResult(
 ): void {
   const start = pending.atomStart;
   const end = start + 1;
+  if (synthesis.advance) {
+    // The marker is no field result: it takes no result shading and no field-result rules.
+    const { fieldAtom: _result, ...marker } = extras;
+    emit(synthesis.text, synthesis.props, synthesis.style, true, start, end, {
+      ...marker,
+      advance: synthesis.advance,
+    });
+    return;
+  }
   if (!pending.cachedDrawings?.length || synthesis.text !== pending.cachedText) {
     emit(synthesis.text, synthesis.props, synthesis.style, true, start, end, extras);
     return;

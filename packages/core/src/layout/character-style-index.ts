@@ -68,7 +68,8 @@ function paragraphOccurrence(
   for (const piece of pieces) {
     start ??= piece.start;
     end = Math.max(end, piece.end);
-    if (piece.inlineDrawing || piece.equation || piece.noteNav) continue;
+    // An ADVANCE field's marker (17.16.5.2) is no text: the field has no value.
+    if (piece.inlineDrawing || piece.equation || piece.noteNav || piece.advance) continue;
     if (piece.breakKind === 'page' || piece.breakKind === 'column') {
       pendingBreak = true;
       continue;

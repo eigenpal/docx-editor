@@ -1,4 +1,5 @@
 import { parseCharacterStyleField, type CharacterStyleField } from './field-character-style.ts';
+import { parseAdvanceInstruction, type AdvanceFieldSpec } from './advance-field.ts';
 // FORMCHECKBOX / FORMDROPDOWN legacy form fields (§17.16.5.22, §17.16.5.16).
 //
 // Their state lives in `w:ffData` under the begin `w:fldChar`, read once at the trust boundary
@@ -74,6 +75,8 @@ export interface CapturedInstructionSpecs {
   autonumSpec: AutonumFieldSpec | null;
   /** Recognized LISTNUM instruction; its number comes from the story's list walk. */
   listNumSpec?: ListNumFieldSpec | null;
+  /** A modeled ADVANCE instruction (17.16.5.2): it displays no result and moves later text. */
+  advanceSpec?: AdvanceFieldSpec | null;
 }
 
 /**
@@ -84,6 +87,8 @@ export interface CapturedInstructionSpecs {
 export function captureInstructionSpecs(pending: CapturedInstructionSpecs, raw: string): void {
   pending.hidesResult = /^\s*(?:ASK|SET)(?:\s|$)/i.test(raw);
   pending.characterStyleSpec = parseCharacterStyleField(raw);
+  pending.advanceSpec = parseAdvanceInstruction(raw);
+  if (pending.advanceSpec) return;
   pending.symbolSpec = parseSymbolInstruction(raw);
   if (pending.symbolSpec) return;
   pending.linkSpec = parseHyperlinkInstruction(raw);
