@@ -2016,6 +2016,7 @@ export function computeImageResizeResult(options: {
     readonly startPosition: DrawingPositionInput | null;
     readonly startWidthEmu: number;
     readonly transform: DrawingTransform;
+    readonly turnedFrame?: boolean;
 }): ImageResizeResult;
 
 // @public
@@ -3272,6 +3273,7 @@ export interface ImageInteractionSession {
     readonly startWidthEmu: number;
     // (undocumented)
     readonly transform: DrawingTransform;
+    readonly turnedFrame?: true;
 }
 
 // @public
@@ -5235,6 +5237,7 @@ export interface SelectedDrawingOverlayTarget {
     // (undocumented)
     readonly transform: DrawingTransform;
     readonly turn?: OverlayFrameTurn;
+    readonly turnedFrame?: true;
     // (undocumented)
     readonly width: number;
     // (undocumented)
@@ -5508,6 +5511,9 @@ export function shiftMonth(year: number, month: number, delta: 1 | -1): {
 
 // @internal
 export function showInTopLayer(panel: HTMLElement): boolean;
+
+// @public
+export function shownImagePosition(start: DrawingPositionInput, frameX: number, anchorFrameOrigin: AnchorFrameOrigin | null): DrawingPositionInput;
 
 // @public
 export function sidePanelPane(snapshot: Pick<EditorSnapshot, 'chart' | 'image'>, requested: EditorPaneId): EditorPaneId;

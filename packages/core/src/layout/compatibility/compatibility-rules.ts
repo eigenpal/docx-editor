@@ -300,7 +300,7 @@ export const MODE_RULES = {
 export const PROFILE_RULES = {
   noBreakSpaceJoinsSpaces: {
     behavior:
-      'A space beside a no-break space (U+00A0) is no line-break opportunity: the words on both sides of the group wrap as one word, across runs too, and an autofit column minimum holds the group. Mode 14 and modern modes apply it; no option turns it on. It is the one rule that separates mode 14 from the other legacy modes, so it reads the mode value',
+      'A space beside a no-break space (U+00A0) is no line-break opportunity: the words on both sides of the group wrap as one word, across runs too, and an autofit column minimum holds the group. Mode 14 and modern modes apply it; no option turns it on. It separates mode 14 from the other legacy modes, so it reads the mode value',
     source: 'ECMA-376 Part 1 §17.3.3.31 t',
     applies: (p) => p.modeValue === 14 || p.modeClass === 'modern',
   },
