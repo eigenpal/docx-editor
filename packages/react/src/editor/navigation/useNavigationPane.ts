@@ -12,7 +12,7 @@
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorSnapshot, PageSetup } from '@docx-editor.dev/core/contracts/editor';
-import { hostWindowOf, ZOOM_MAX, ZOOM_MIN } from '@docx-editor.dev/core/editor';
+import { fitBelowCap, hostWindowOf } from '@docx-editor.dev/core/editor';
 import { twipsToPixels } from '../../lib/units';
 import { ReviewRailContext, useDocxEditor } from '../context';
 import { useEditorState } from '../useEditorState';
@@ -34,13 +34,13 @@ export interface PaneGeometry {
   readonly pageSetup: PageSetup | null;
   readonly zoom: number;
   readonly reviewPaneOpen: boolean;
-  /** Whether the page's width follows the padding — see `navigationShift`'s `docked`. */
+  /** Whether the pane docks: a fit below its cap. See `navigationShift`'s `docked`. */
   readonly fitting: boolean;
 }
 
 /**
- * The pane's view of the snapshot. Exported for the test that pins `fitting`, which is a rule
- * about two bounds and deserves to be checked against the real selector rather than a copy.
+ * The pane's view of the snapshot. Exported for the test that pins `fitting`, so the docking
+ * rule is checked against the real selector rather than a copy.
  *
  * @internal
  */
@@ -50,16 +50,15 @@ export const selectPaneGeometry = (snapshot: EditorSnapshot): PaneGeometry => {
     pageSetup: snapshot.pageSetup ?? null,
     zoom: snapshot.zoom,
     reviewPaneOpen: snapshot.reviewPaneOpen ?? true,
-    // BINDING, and bounded at BOTH ends. A fit resting against either of its own bounds has a
-    // page of fixed width and belongs on the proportional branch: at the cap, which the
-    // default `'auto'` sits at on every container with room for the page, and equally at the
-    // floor, which it sits at on one too narrow for the fit to help. Only in between is the
-    // page actually being scaled to the box, which is the condition that makes its width
-    // follow the padding.
-    fitting:
-      mode?.type === 'fit' &&
-      snapshot.zoom < (mode.maxZoom ?? ZOOM_MAX) &&
-      snapshot.zoom > (mode.minZoom ?? ZOOM_MIN),
+    // A fit below its cap scales the page to the padded box, so the pane docks. At the cap
+    // the page has a fixed width and takes the proportional shift instead.
+    //
+    // The floor is NOT a reason to undock. A docked fit that lands on the floor would take
+    // the smaller proportional shift, which leaves room for a fit above the floor, which
+    // docks again: the zoom then alternates on every frame. Docked at the floor, the page
+    // sits at most `FIT_GUTTER_PX` past the reservation, or exactly on it when it is wider
+    // than the padded box. That is a fixed point.
+    fitting: fitBelowCap(mode, snapshot.zoom),
   };
 };
 

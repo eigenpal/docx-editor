@@ -18,6 +18,7 @@ import { DocxEditorViewport } from '../src/editor/DocxEditorViewport.tsx';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent.tsx';
 import { useZoom, type UseZoomResult } from '../src/editor/useZoom.ts';
 import { navigationShift } from '../src/editor/navigation/navigation-geometry.ts';
+import { AUTO_ZOOM_MODE, fitZoom } from '../../core/src/editor/zoom-fit.ts';
 import { selectPaneGeometry } from '../src/editor/navigation/useNavigationPane.ts';
 import { LOADING_SNAPSHOT } from '../src/editor/loading-snapshot.ts';
 import type { ZoomMode } from '@docx-editor.dev/core/contracts/editor';
@@ -287,11 +288,11 @@ describe('useZoom with no editor', () => {
 
 describe('the navigation pane under a fit, through the hook', () => {
   // The pure function was covered; the PREDICATE that decides which branch it takes was not.
-  // Both bounds matter: a fit resting against either has a fixed-width page and belongs on
-  // the proportional branch, and only the space between them makes the width follow padding.
+  // A fit at its cap has a fixed-width page and takes the proportional branch. A fit at its
+  // floor stays docked: undocking there feeds a larger fit back and the zoom alternates.
   const cases = [
     { name: 'a fit at its cap is not docked', zoom: 1, mode: AUTO, docked: false },
-    { name: 'a fit at its floor is not docked', zoom: 0.5, mode: AUTO, docked: false },
+    { name: 'a fit at its floor is docked', zoom: 0.5, mode: AUTO, docked: true },
     { name: 'a fit between its bounds is docked', zoom: 0.79, mode: AUTO, docked: true },
     { name: 'a fixed scale is never docked', zoom: 0.79, mode: FIXED, docked: false },
   ] as const;
@@ -301,6 +302,80 @@ describe('the navigation pane under a fit, through the hook', () => {
       expect(paneDocking(entry.zoom, entry.mode)).toBe(entry.docked);
     });
   }
+});
+
+describe('the navigation pane and the fit settle together', () => {
+  // The fit and the shift feed each other: the zoom sets `docked` and the page width, those
+  // set the start padding, and the padding sets the next fit. Iterate that loop with the
+  // engine's fit arithmetic and the hook's own predicate, and require a fixed point.
+  const A4_PX = (11906 / 1440) * 96;
+  const RESERVATION = 328;
+
+  /** The engine's fit for the default `'auto'` mode, over the scroller's content box. */
+  function autoFit(availableWidthPx: number): number {
+    const zoom = fitZoom({
+      availableWidthPx,
+      pageWidthPx: A4_PX,
+      minZoom: AUTO_ZOOM_MODE.type === 'fit' ? AUTO_ZOOM_MODE.minZoom : undefined,
+      maxZoom: AUTO_ZOOM_MODE.type === 'fit' ? AUTO_ZOOM_MODE.maxZoom : undefined,
+    });
+    if (zoom === null) throw new Error('unmeasurable fit');
+    return zoom;
+  }
+
+  /** Paddings that stand beside the shift: the review rail and its mirrored start strip. */
+  interface Rail {
+    readonly end: number;
+    readonly start: number;
+  }
+
+  function settle(viewportWidth: number, rail: Rail = { end: 0, start: 0 }) {
+    const box = (shift: number) => viewportWidth - shift - rail.start - rail.end;
+    let zoom = autoFit(box(0));
+    const zooms = [zoom];
+    const shifts: number[] = [];
+    for (let frame = 0; frame < 8; frame += 1) {
+      const shift = navigationShift({
+        viewportWidth,
+        pageWidthPx: A4_PX * zoom,
+        reservation: RESERVATION,
+        inlineEndReservation: rail.end,
+        inlineStartReservation: rail.start,
+        docked: paneDocking(zoom, AUTO_ZOOM_MODE),
+      });
+      shifts.push(shift);
+      zoom = autoFit(box(shift));
+      zooms.push(zoom);
+    }
+    return { zooms, shifts };
+  }
+
+  function expectSettled({ zooms, shifts }: ReturnType<typeof settle>): void {
+    const last = zooms.at(-1);
+    expect(zooms.slice(-4)).toEqual([last, last, last, last]);
+    expect(new Set(shifts.slice(-4)).size).toBe(1);
+  }
+
+  // 753 to 780 is the band where a docked fit lands on the 50% floor and an undocked one at
+  // that floor fits above it. 730 and 790 sit on either side of it.
+  for (const viewportWidth of [730, 753, 760, 775, 780, 790, 830, 1170]) {
+    test(`a ${viewportWidth}px viewport reaches one zoom and one shift`, () => {
+      expectSettled(settle(viewportWidth));
+    });
+  }
+
+  // The review rail narrows the box from the other edge and moves the band with it.
+  for (let viewportWidth = 900; viewportWidth <= 1300; viewportWidth += 5) {
+    test(`a ${viewportWidth}px viewport beside the review rail settles`, () => {
+      expectSettled(settle(viewportWidth, { end: 316, start: 44 }));
+    });
+  }
+
+  test('the 775px viewport from the report docks at the floor', () => {
+    const { zooms, shifts } = settle(775);
+    expect(zooms.at(-1)).toBe(0.5);
+    expect(shifts.at(-1)).toBe(RESERVATION);
+  });
 });
 
 describe('the navigation shift itself', () => {
