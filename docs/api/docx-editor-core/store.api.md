@@ -1714,7 +1714,7 @@ export type EquationExpressionOmmlResult = {
 // @public
 export type EquationExpressionRejection = 'invalid-expression' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix' | 'matrix-size' | 'unwritable';
 
-// @public
+// @internal
 export function equationExpressionReplacementOmml(expression: unknown, nextId: NextNodeId, replacing: OoxmlNode | null, limits?: OmmlLimits): EquationExpressionOmmlResult;
 
 // @public
@@ -1726,7 +1726,7 @@ export interface EquationMatrixColumnGroup {
     readonly justification: 'left' | 'center' | 'right';
 }
 
-// @public
+// @internal
 export function equationMatrixColumnJustification(columns: readonly EquationMatrixColumnGroup[], index: number): 'left' | 'center' | 'right';
 
 // @public
@@ -2830,7 +2830,7 @@ export type LinearMathParseResult = {
 // @public
 export type LinearMathRejection = 'empty' | 'invalid-syntax' | 'invalid-xml-text' | 'depth-limit' | 'node-limit' | 'text-limit' | 'ragged-matrix' | 'matrix-size';
 
-// @public
+// @internal
 export function linearMathReplacementOmml(input: string, nextId: NextNodeId, replacing: OoxmlNode | null, limits?: OmmlLimits): LinearMathOmmlResult;
 
 // @public
@@ -4893,7 +4893,7 @@ export const RUNTIME_PORT_IDS: {
     readonly transport: "dev.docx-editor.core.port.transport";
 };
 
-// @public
+// @internal
 export function sameEquationExpression(input: EquationExpression, written: EquationExpression): boolean;
 
 // @public

@@ -187,8 +187,10 @@ export const DocxEditorEquation = defineComponent({
       }
       // The engine says why the typed text was refused, for example ragged matrix rows.
       const check = equations.can(equationId, 'replace', draft);
-      const reason = !check.ok && check.code === 'invalid' ? check.reason : null;
-      const error = localizeDisabledReason(reason, t) ?? t('equationPopup.refused');
+      // A reason without a translation falls back to the generic text, never to engine English.
+      const reason = check.ok ? null : check.reason;
+      const localized = localizeDisabledReason(reason, t);
+      const error = localized && localized !== reason ? localized : t('equationPopup.refused');
       state.value = { ...current, error };
       return false;
     };

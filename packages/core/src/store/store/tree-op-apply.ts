@@ -411,11 +411,9 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
       op.expression !== undefined
         ? equationExpressionReplacementOmml(op.expression, nextId, equation)
         : linearMathReplacementOmml(op.linear, nextId, equation);
-    // An expression refusal names its `EquationExpressionRejection` in `detail`.
+    // A refusal names its `EquationExpressionRejection` or `LinearMathRejection` in `detail`.
     if (!generated.ok) {
-      return op.expression !== undefined
-        ? { ok: false, reason: 'invalid-property-value', detail: generated.reason }
-        : { ok: false, reason: 'invalid-property-value' };
+      return { ok: false, reason: 'invalid-property-value', detail: generated.reason };
     }
     // Retain the equation identity: an open popover and an undo record both address the
     // complete math atom. Inside it, unchanged content keeps its nodes, so a one-cell edit

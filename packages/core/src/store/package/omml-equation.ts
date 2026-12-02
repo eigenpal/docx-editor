@@ -884,6 +884,8 @@ export type EquationExpressionOmmlResult =
  * The written OMML must then read back as the same expression, so nothing in the input is
  * dropped or changed silently; otherwise the result is `unwritable`. Default control and run
  * formatting of `replacing` carries over, as for compact replacement.
+ *
+ * @internal
  */
 export function equationExpressionReplacementOmml(
   expression: unknown,
@@ -918,10 +920,14 @@ export function equationExpressionReplacementOmml(
   if (!sameEquationExpression(input, projection.expression)) {
     return Object.freeze({ ok: false, reason: 'unwritable' });
   }
-  // Property markup of `replacing` that means the same values stays.
-  const kept = replacing
-    ? keepSourceStructureProperties(equation, replacing, nextId, false)
-    : equation;
+  // Property markup of `replacing` that means the same values stays. It adds elements, so the
+  // limits are checked again on the result that the store writes.
+  if (!replacing) return Object.freeze({ ok: true, equation, expression: input });
+  const kept = keepSourceStructureProperties(equation, replacing, nextId, false);
+  const keptProjection = kept === equation ? projection : projectOmmlEquation(kept, resolved);
+  if (!keptProjection || keptProjection.truncated) {
+    return Object.freeze({ ok: false, reason: writtenLimitReason(kept, resolved) });
+  }
   return Object.freeze({ ok: true, equation: kept, expression: input });
 }
 
@@ -939,6 +945,8 @@ export function linearMathToOmml(
  * in it holds only default formatting, each emitted structure receives a copy of its first
  * `m:ctrlPr`. When every run in it carries default `w:rPr`, each emitted run receives a copy
  * of its first run's `w:rPr`. Otherwise the result matches {@link linearMathToOmml}.
+ *
+ * @internal
  */
 export function linearMathReplacementOmml(
   input: string,

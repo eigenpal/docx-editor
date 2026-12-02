@@ -13,7 +13,7 @@ import { isValidXmlText } from './sinks.ts';
  * Why a supplied expression cannot replace an equation. It reaches the caller as the `detail`
  * of a refused `setMathEquation` (in the store result and the binding `TreeApplyResult`), as
  * the `rejection` of `EquationOps.can(id, 'replaceExpression', expression)`, and as the
- * `reason` of `equationExpressionReplacementOmml`.
+ * `rejection` of a refused `EquationOps.applyEquation`.
  *
  * - `invalid-expression`: the value is not an `EquationExpression` (an unknown `kind`, a
  *   missing or mistyped field, or a value that is not plain data, such as a getter, a hidden
@@ -305,6 +305,8 @@ function sameValue(input: unknown, written: unknown): boolean {
  * item equals that item. `fontSizePt` and `controlFontSizePt` that `input` omits come from the
  * default formatting of the replaced equation, so they may differ. Pass an equation's current
  * expression as `written` to tell whether writing `input` would change the equation.
+ *
+ * @internal
  */
 export function sameEquationExpression(
   input: EquationExpression,

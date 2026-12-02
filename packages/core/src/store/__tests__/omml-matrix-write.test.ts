@@ -420,3 +420,65 @@ describe('source property markup', () => {
     );
   });
 });
+
+describe('equation limits after source markup', () => {
+  // 120 delimiters, each with explicit default `m:dPr` (22.1.2.31) children. A write that keeps
+  // that markup adds elements after the expression is checked, so the result is checked again.
+  const dPr =
+    '<m:dPr><m:begChr m:val="("/><m:sepChr m:val="|"/><m:endChr m:val=")"/>' +
+    '<m:grow m:val="1"/><m:shp m:val="centered"/></m:dPr>';
+  const source = parse(
+    documentOf(
+      `<m:oMath>${Array.from({ length: 120 }, () => `<m:d>${dPr}<m:e><m:r><m:t>a</m:t></m:r></m:e></m:d>`).join('')}</m:oMath>`
+    )
+  );
+  const original = expressionOf(source);
+  const items = original.kind === 'row' ? original.items : [original];
+  const withMatrix = (rows: number): EquationExpression => ({
+    kind: 'row',
+    items: [
+      ...items,
+      matrix(
+        Array.from({ length: rows }, () =>
+          Array.from({ length: 30 }, (): EquationExpression => ({ kind: 'row', items: [] }))
+        )
+      ),
+    ],
+  });
+
+  test('refuses an expression whose written OMML with the kept markup passes the node limit', () => {
+    let next = 0;
+    const result = equationExpressionReplacementOmml(
+      withMatrix(30),
+      () => `n${++next}`,
+      equationOf(source)
+    );
+    expect(result).toEqual({ ok: false, reason: 'node-limit' });
+    // Every accepted write projects whole.
+    for (const rows of [2, 10, 20]) {
+      const accepted = equationExpressionReplacementOmml(
+        withMatrix(rows),
+        () => `n${++next}`,
+        equationOf(source)
+      );
+      expect(accepted.ok).toBe(true);
+      if (!accepted.ok) continue;
+      expect(projectOmmlEquation(accepted.equation)?.truncated).toBe(false);
+    }
+  });
+});
+
+test('a compact write past the node limit names the limit in detail', () => {
+  // Each written run carries the default `w:rPr` of the replaced equation.
+  const run =
+    '<m:r><w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/><w:i/>' +
+    '<w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><m:t>x</m:t></m:r>';
+  const part = parse(documentOf(`<m:oMath>${run}</m:oMath>`));
+  const linear = `■(${Array.from({ length: 6 }, () => Array(40).fill('a').join('&')).join('@')})`;
+  const result = applyTreeOp(part, {
+    op: 'setMathEquation',
+    equationId: equationOf(part).id,
+    linear,
+  });
+  expect(result).toEqual({ ok: false, reason: 'invalid-property-value', detail: 'node-limit' });
+});

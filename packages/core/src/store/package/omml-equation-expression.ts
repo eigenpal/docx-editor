@@ -303,6 +303,8 @@ export interface EquationMatrixSpacing {
 /**
  * The justification of column `index` (from 0) of a matrix: the group of `m:mcs` that reaches
  * it, or `center` when none does.
+ *
+ * @internal
  */
 export function equationMatrixColumnJustification(
   columns: readonly EquationMatrixColumnGroup[],

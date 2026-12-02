@@ -17,8 +17,10 @@ import type { EquationExpression } from '../package/omml-equation-expression.ts'
  *   bound (`DEFAULT_OMML_LIMITS`), holds a string that XML text cannot carry, or does not read
  *   back the same after it is written (for example run `format`, ragged matrix rows, or a
  *   value outside its OMML simple type). The refusal `detail` is the
- *   `EquationExpressionRejection`; `equationExpressionReplacementOmml` returns it without a
- *   write.
+ *   `EquationExpressionRejection`; `EquationOps.can(id, 'replaceExpression', x)` returns it
+ *   without a write. A `linear` that parses but writes more OMML than the limits allow names
+ *   the limit (`node-limit`, `depth-limit`) in `detail`; `EquationOps.can(id, 'replace', text)`
+ *   names every refusal of compact text without a write.
  *
  * Concurrent edits: each write keeps the identity of the content that it does not change, so
  * in collaboration edits of different cells merge, also against a row insert or delete. Some
