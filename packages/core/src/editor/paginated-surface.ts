@@ -784,14 +784,7 @@ export function mountPaginatedSurface(
 
   /** Discard pending caret formatting when `next` is not collapsed at its anchor. */
   function reconcilePendingWith(next: SemanticSelection): void {
-    if (!pendingFormats) return;
-    const at = pendingFormats.position;
-    const stays =
-      next.anchor.paragraphId === at.paragraphId &&
-      next.anchor.offset === at.offset &&
-      next.head.paragraphId === at.paragraphId &&
-      next.head.offset === at.offset;
-    if (!stays) pendingFormats = null;
+    if (!armedFormatAt(pendingFormats, next)) pendingFormats = null;
   }
 
   /**
@@ -1004,6 +997,7 @@ export function mountPaginatedSurface(
   let onDrawingResourcesChanged: (() => void) | null = null;
   const decodePort =
     options.imageDecodePort ??
+    runtimeOptions.pictureCache?.decodePort(mountDocument) ??
     tryCreateBrowserImageDecodePort(mountDocument) ??
     createHeadlessImageDecodePort();
   const drawingBundle = createInlineDrawingLayoutBundle({
@@ -1033,10 +1027,13 @@ export function mountPaginatedSurface(
     return { paragraphId: selection.head.paragraphId, offset: selection.head.offset };
   };
   const shadeFormFields = createFormFieldShading(session);
-  const paintImageUrlPort = createBrowserPaintImageUrlPort({
-    mintValidatedBytes: (handle, expectedContentId) =>
-      drawingBundle.mintValidatedBytes(handle, expectedContentId),
-  });
+  const paintImageUrlPort = createBrowserPaintImageUrlPort(
+    {
+      mintValidatedBytes: (handle, expectedContentId) =>
+        drawingBundle.mintValidatedBytes(handle, expectedContentId),
+    },
+    runtimeOptions.pictureCache?.urls
+  );
   // Layout, furniture, and formatting writes share the view's current projection (#497).
   let showFieldCodes = false;
   const reviewView = createReviewViewState(

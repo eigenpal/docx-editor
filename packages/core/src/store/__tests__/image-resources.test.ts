@@ -1068,8 +1068,9 @@ describe('image resource validation and cache (task 4)', () => {
       first.dispose();
       const third = imageResourceLookupFor(loaded.package, { decodePort: decode });
       expect(third).not.toBe(first);
-      await third.resolveEmbedded('/word/document.xml', 'rId2');
-      expect(decode.calls).toBe(2);
+      // A new lookup, whose port still remembers the decode of the same bytes.
+      expect((await third.resolveEmbedded('/word/document.xml', 'rId2')).kind).toBe('ready');
+      expect(decode.calls).toBe(1);
     });
 
     test('permissive lookup created first does not relax strict limits on later lookup', async () => {
