@@ -13,6 +13,7 @@ import { collaborationParagraphScanRecorder, paragraphSnapshot } from '../paragr
 import { readOoxmlPackage } from '../../store/package/ooxml-package.ts';
 import { ORIGIN_IDS } from '../../store/registry/frozen-ids.ts';
 import {
+  createNodeIdAllocator,
   replaceNode,
   withPart,
   type OoxmlNode,
@@ -157,8 +158,26 @@ function remote(step: number) {
   return { origin: ORIGIN_IDS.mutationRemote, actorId: 'peer', operationId: `op-${step}` };
 }
 
-/** Append a run holding a VML text box whose one paragraph carries `id`. */
-function appendTextBox(node: OoxmlNode, id: string | null, text: string): OoxmlNode {
+/** A copy of `node` with a fresh id on every node, so a graft repeats no id the part holds. */
+function withFreshIds(node: OoxmlNode, allocate: () => string): OoxmlNode {
+  if (node.kind === 'textValue') return { ...node, id: allocate() };
+  return {
+    ...node,
+    id: allocate(),
+    children: node.children.map((child) => withFreshIds(child, allocate)),
+  } as OoxmlNode;
+}
+
+/**
+ * Append a run holding a VML text box whose one paragraph carries `id`. The donor nodes come
+ * from another parse, so their path ids are replaced: a part never holds one id twice.
+ */
+function appendTextBox(
+  node: OoxmlNode,
+  id: string | null,
+  text: string,
+  allocate: () => string
+): OoxmlNode {
   if (node.kind === 'textValue') return node;
   const loaded = readOoxmlPackage(
     bytes(
@@ -169,7 +188,8 @@ function appendTextBox(node: OoxmlNode, id: string | null, text: string): OoxmlN
   if (!loaded.ok) throw new Error(loaded.reason);
   const donor = paragraphNodes(loaded.package.parts.get(loaded.package.mainDocumentPart)!.root)[0];
   if (!donor || donor.kind === 'textValue') return node;
-  return { ...node, children: [...node.children, ...donor.children] } as OoxmlNode;
+  const grafted = donor.children.map((child) => withFreshIds(child, allocate));
+  return { ...node, children: [...node.children, ...grafted] } as OoxmlNode;
 }
 
 function edit(
@@ -196,7 +216,7 @@ function edit(
     const node =
       choice === 9
         ? withParaId(target, rng.pick(IDS))
-        : appendTextBox(target, rng.pick(IDS), `remote box ${step}`);
+        : appendTextBox(target, rng.pick(IDS), `remote box ${step}`, createNodeIdAllocator(part));
     const pkg = store.currentPackage();
     const body = pkg.parts.get(pkg.mainDocumentPart)!;
     const replaced = replaceNode(body, target.id, node, { deferValidation: true });
