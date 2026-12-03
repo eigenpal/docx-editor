@@ -1,4 +1,5 @@
 import { pointerStoryTransitions } from './surface-pointer-stories.ts';
+import { crossesTableCellBoundary } from './table-cell-boundary.ts';
 import { invalidatePointTargets } from './editor-point-target.ts';
 import { bindSurfaceDragControllers } from './surface-drag-controllers.ts';
 import {
@@ -4643,10 +4644,10 @@ export function mountPaginatedSurface(
         // table, so Backspace at the start of the paragraph after one built a join the store
         // is guaranteed to refuse — the key did nothing AND left `not-adjacent-siblings` on
         // the surface, where a host that surfaces refusals reported an error for an ordinary
-        // Backspace. Word moves the caret into the last cell instead; doing nothing is the
-        // half of that this lane can honestly promise.
+        // Backspace. At a table cell edge (ECMA-376 Part 1, 17.4.65 tc) Backspace does nothing.
         const joins = hiddenMarks.joinOps(previous, position.paragraphId);
         if (!joins) {
+          if (crossesTableCellBoundary(session, previous, position.paragraphId)) return;
           setSelection(collapsedAt({ paragraphId: previous, offset: textOf(previous).length }));
           return;
         }
