@@ -8,7 +8,11 @@
 // handle. Every refusal is a STATE, not a throw, so the marker falls back to the level's
 // `w:lvlText` instead of failing the document.
 
-import type { ImageResourceLookup, ImageResourceState } from '../store/package/image-resources.ts';
+import {
+  peekEmbeddedImageResource,
+  type ImageResourceLookup,
+  type ImageResourceState,
+} from '../store/package/image-resources.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import type { ValidatedImageBytesHandle } from '../store/package/validated-image-bytes.ts';
 import { resolveRelationship } from '../store/package/relationships.ts';
@@ -128,6 +132,16 @@ export function createPictureBulletResourceResolver(options: {
       // The projection caps how many bullets one part declares; this caps how many distinct
       // relationship ids can ever reach the decode port through this resolver.
       if (states.size >= MAX_PICTURE_BULLET_RESOURCES) return null;
+      // Bytes this editor decoded before (the same document loaded again) are ready in the
+      // first layout of a `w:numPicBullet` (§17.9.20) marker named by `w:lvlPicBulletId` (§17.9.9),
+      // as inline pictures are, instead of pending for one turn. No layout read a state for this
+      // id yet, so nothing needs to lay out again.
+      const known = peekEmbeddedImageResource(options.lookup(), owner, relationshipId);
+      if (known) {
+        states.set(relationshipId, known);
+        if (known.kind === 'ready') options.rememberReadyHandle(known.validatedHandle);
+        return { ownerPartName: owner, resource: known };
+      }
       const pending = Object.freeze({
         kind: 'pending' as const,
         resourceKey: `picbullet:${owner}:${relationshipId}`,
