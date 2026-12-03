@@ -43,6 +43,11 @@ function sameElement(previous: OoxmlNode, next: OoxmlNode): boolean {
  *
  * `parentId` is the id of the node that will hold `introduced`. A node kept by identity is not
  * entered: it is the pre-edit node itself.
+ *
+ * This runs for every edit primitive, also outside a collaboration session. A command that
+ * removes a node and puts a different element with the same id under another parent gets a
+ * fresh id for that element, even when it reuses the id on purpose. To keep an id, keep the
+ * node by identity, move the same element, or rename it in place under the same parent.
  */
 export function renewReassignedIds(
   introduced: readonly OoxmlNode[],
