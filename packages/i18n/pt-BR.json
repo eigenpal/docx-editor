@@ -1151,7 +1151,7 @@
     "replaceMoveDestination": "O modo de sugestão não pode propor uma substituição dentro de uma movimentação controlada. Substitua-o no modo de edição.",
     "objectLinked": "Um objeto vinculado mantém seu destino externo e não pode ser substituído.",
     "turnedShapeResize": "Não é possível redimensionar uma forma girada",
-    "dataBound": null
+    "dataBound": "Este conteúdo está vinculado a dados."
   },
   "equationPopup": {
     "apply": "Aplicar",
@@ -1517,13 +1517,13 @@
     }
   },
   "writeLock": {
-    "contentLocked": null,
-    "dataBound": null,
-    "preview": null,
-    "protected": null,
-    "readOnly": null,
-    "refresh": null,
-    "tableOfContents": null,
-    "viewing": null
+    "contentLocked": "Este conteúdo está bloqueado.",
+    "dataBound": "Este conteúdo está vinculado a dados e não pode ser editado aqui.",
+    "preview": "A edição está pausada enquanto uma visualização está aberta. Aceite ou descarte a visualização para continuar.",
+    "protected": "Este documento está protegido. Apenas algumas alterações são permitidas.",
+    "readOnly": "Este documento é somente leitura.",
+    "refresh": "A edição está pausada enquanto o documento é atualizado.",
+    "tableOfContents": "O sumário é gerado automaticamente. Atualize-o ou mova o cursor para fora dele para editar.",
+    "viewing": "Você está visualizando este documento. Mude para Edição ou Sugestão para fazer alterações."
   }
 }

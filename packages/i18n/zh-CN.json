@@ -1151,7 +1151,7 @@
     "replaceMoveDestination": "建议模式无法在修订跟踪移动内提议替换。请在编辑模式下替换。",
     "objectLinked": "链接对象保留其外部目标，无法替换。",
     "turnedShapeResize": "无法调整已旋转形状的大小",
-    "dataBound": null
+    "dataBound": "此内容已绑定到数据。"
   },
   "equationPopup": {
     "apply": "应用",
@@ -1517,13 +1517,13 @@
     }
   },
   "writeLock": {
-    "contentLocked": null,
-    "dataBound": null,
-    "preview": null,
-    "protected": null,
-    "readOnly": null,
-    "refresh": null,
-    "tableOfContents": null,
-    "viewing": null
+    "contentLocked": "此内容已锁定。",
+    "dataBound": "此内容已绑定到数据，无法在此处编辑。",
+    "preview": "预览打开期间暂停编辑。请接受或放弃预览以继续。",
+    "protected": "此文档受保护。仅允许部分更改。",
+    "readOnly": "此文档为只读。",
+    "refresh": "文档刷新期间暂停编辑。",
+    "tableOfContents": "目录是自动生成的。请刷新目录，或将光标移出目录后再编辑。",
+    "viewing": "你正在查看此文档。切换到“编辑”或“建议”以进行更改。"
   }
 }

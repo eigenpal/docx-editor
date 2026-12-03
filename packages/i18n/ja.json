@@ -131,7 +131,7 @@
     "replaceMoveDestination": "提案モードでは、変更履歴付きの移動の中で置き換えを提案できません。編集モードで置き換えてください。",
     "objectLinked": "リンクされたオブジェクトは外部の参照先を保持するため、置換できません。",
     "turnedShapeResize": "回転した図形はサイズを変更できません",
-    "dataBound": null
+    "dataBound": "このコンテンツはデータにバインドされています。"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -1517,13 +1517,13 @@
     }
   },
   "writeLock": {
-    "contentLocked": null,
-    "dataBound": null,
-    "preview": null,
-    "protected": null,
-    "readOnly": null,
-    "refresh": null,
-    "tableOfContents": null,
-    "viewing": null
+    "contentLocked": "このコンテンツはロックされています。",
+    "dataBound": "このコンテンツはデータにバインドされているため、ここでは編集できません。",
+    "preview": "プレビューを開いている間は編集が一時停止します。続行するには、プレビューを承諾するか破棄してください。",
+    "protected": "このドキュメントは保護されています。一部の変更のみ許可されています。",
+    "readOnly": "このドキュメントは読み取り専用です。",
+    "refresh": "ドキュメントの更新中は編集が一時停止します。",
+    "tableOfContents": "目次は自動生成されます。編集するには、目次を更新するか、カーソルを目次の外に移動してください。",
+    "viewing": "このドキュメントを表示しています。変更するには「編集」または「提案」に切り替えてください。"
   }
 }

@@ -1152,7 +1152,7 @@
     "replaceMoveDestination": "מצב הצעות לא יכול להציע החלפה בתוך העברה במעקב. החלף אותו במצב עריכה.",
     "objectLinked": "אובייקט מקושר שומר על היעד החיצוני שלו ולא ניתן להחליפו.",
     "turnedShapeResize": "לא ניתן לשנות גודל של צורה מסובבת",
-    "dataBound": null
+    "dataBound": "תוכן זה מקושר לנתונים."
   },
   "equationPopup": {
     "apply": "החלה",
@@ -1518,13 +1518,13 @@
     }
   },
   "writeLock": {
-    "contentLocked": null,
-    "dataBound": null,
-    "preview": null,
-    "protected": null,
-    "readOnly": null,
-    "refresh": null,
-    "tableOfContents": null,
-    "viewing": null
+    "contentLocked": "תוכן זה נעול.",
+    "dataBound": "תוכן זה מקושר לנתונים ולא ניתן לערוך אותו כאן.",
+    "preview": "העריכה מושהית בזמן שתצוגה מקדימה פתוחה. אשר או בטל את התצוגה המקדימה כדי להמשיך.",
+    "protected": "מסמך זה מוגן. רק שינויים מסוימים מותרים.",
+    "readOnly": "מסמך זה לקריאה בלבד.",
+    "refresh": "העריכה מושהית בזמן שהמסמך מתרענן.",
+    "tableOfContents": "תוכן העניינים נוצר אוטומטית. רענן אותו, או הזז את הסמן אל מחוצה לו כדי לערוך.",
+    "viewing": "אתה צופה במסמך זה. עבור ל\"עריכה\" או ל\"הצעות\" כדי לבצע שינויים."
   }
 }

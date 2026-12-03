@@ -1151,7 +1151,7 @@
     "replaceMoveDestination": "Der Vorschlagsmodus kann keinen Ersatz innerhalb einer nachverfolgten Verschiebung vorschlagen. Ersetzen Sie es im Bearbeitungsmodus.",
     "objectLinked": "Ein verknüpftes Objekt behält sein externes Ziel und kann nicht ersetzt werden.",
     "turnedShapeResize": "Eine gedrehte Form kann nicht in der Größe geändert werden",
-    "dataBound": null
+    "dataBound": "Dieser Inhalt ist an Daten gebunden."
   },
   "equationPopup": {
     "apply": "Übernehmen",
@@ -1517,13 +1517,13 @@
     }
   },
   "writeLock": {
-    "contentLocked": null,
-    "dataBound": null,
-    "preview": null,
-    "protected": null,
-    "readOnly": null,
-    "refresh": null,
-    "tableOfContents": null,
-    "viewing": null
+    "contentLocked": "Dieser Inhalt ist gesperrt.",
+    "dataBound": "Dieser Inhalt ist an Daten gebunden und kann hier nicht bearbeitet werden.",
+    "preview": "Die Bearbeitung ist angehalten, während eine Vorschau geöffnet ist. Übernehmen oder verwerfen Sie die Vorschau, um fortzufahren.",
+    "protected": "Dieses Dokument ist geschützt. Nur bestimmte Änderungen sind erlaubt.",
+    "readOnly": "Dieses Dokument ist schreibgeschützt.",
+    "refresh": "Die Bearbeitung ist angehalten, während das Dokument aktualisiert wird.",
+    "tableOfContents": "Das Inhaltsverzeichnis wird generiert. Aktualisieren Sie es, oder bewegen Sie den Cursor aus ihm heraus, um zu bearbeiten.",
+    "viewing": "Sie sehen dieses Dokument an. Wechseln Sie zu „Bearbeiten“ oder „Vorschlagen“, um Änderungen vorzunehmen."
   }
 }
