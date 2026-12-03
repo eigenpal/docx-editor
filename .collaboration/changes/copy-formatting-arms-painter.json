@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "The copyFormatting command only captured formatting. The painter armed only from a toolbar press.",
+  "after": "copyFormatting accepts an optional arm field that also arms the local painter for one application. The context menu row uses it. A paint still writes the same run and paragraph property changes.",
+  "reason": "The painter mode and capture are local chrome state and never reach peers. A paint reaches peers as the same node and attribute changes that pasteFormatting and a toolbar paint already produce. Shared state keeps the same meaning in both versions.",
+  "tests": [
+    "packages/core/src/editor/__tests__/format-painter-arm.test.ts",
+    "packages/core/src/editor/__tests__/format-painter.test.ts"
+  ],
+  "changeset": "copy-formatting-arms-painter",
+  "migration": null
+}
