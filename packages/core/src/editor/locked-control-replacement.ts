@@ -1,4 +1,4 @@
-// Content-locked controls that a replacement (typing, paste, Enter) takes whole.
+// Content-locked controls that typing or paste takes whole.
 //
 // `contentLocked` (`ST_Lock`, ECMA-376 Part 1 §17.18.49; `lock`, §17.5.2.23, `CT_Lock`) forbids
 // an edit of a control's contents, but lets the control be deleted in its entirety. A

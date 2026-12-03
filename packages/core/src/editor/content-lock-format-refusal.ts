@@ -257,8 +257,8 @@ export function contentLockEditRefusal(
  *
  * `runsPass` skips inline controls for a range (the host lets run formatting through), and
  * `atCaret` says the caret is collapsed, which no policy lets through. `removesWhole` lets a
- * deletion or a replacement through a `contentLocked` control that the range covers whole: an inline control
- * whose content it holds, or a block control whose every paragraph it holds.
+ * deletion or a replacement through a `contentLocked` control that the range covers whole: an
+ * inline control whose content it holds, or a block control whose every paragraph it holds.
  */
 function selectionReachesContentLock(
   surface: PaginatedSurface,

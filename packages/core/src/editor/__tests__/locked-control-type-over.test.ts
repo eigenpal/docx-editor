@@ -218,6 +218,15 @@ describe('typing over a whole contentLocked control', () => {
     expect(await shape(editor)).toBe('|Lead[|Inside]|Tail');
   });
 
+  test('a suggestion over a whole inline control strikes it and inserts the typed text', async () => {
+    const editor = mount(inline('contentLocked'), [0, 7], [0, 13], true);
+    expect(editor.can({ type: 'insertText', text: 'X' })).toEqual({ ok: true });
+    expect(editor.exec({ type: 'insertText', text: 'X' })).toEqual(OK);
+    const xml = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+    expect(xml).toMatch(/<w:del [^>]*><w:sdt>.*<w:delText>Locked<\/w:delText>.*<\/w:sdt><\/w:del>/);
+    expect(xml).toMatch(/<w:ins [^>]*><w:r><w:t>X<\/w:t><\/w:r><\/w:ins>/);
+  });
+
   test('Enter over the whole control stays refused, as other insertions do', async () => {
     const editor = mount(block('contentLocked'), [1, 0], [1, 6]);
     expect(editor.can({ type: 'splitParagraph' })).toEqual(LOCKED);
