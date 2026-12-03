@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Deciding a tracked row move written as moved paragraph marks left an empty row and kept the mark changes pending after a single decision.",
+  "after": "The decision removes the source rows (accept) or the destination rows and an emptied table (reject), and one decision decides the whole move.",
+  "reason": "Decisions emit the same row and table removal operations as other row decisions. Shared node kinds, text offsets, operation shapes, and package serialization stay unchanged.",
+  "tests": [
+    "packages/core/src/store/__tests__/revision-moved-rows.test.ts",
+    "packages/core/src/editor/__tests__/review-moved-row-cards.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-moved-row-review.test.ts"
+  ],
+  "changeset": "tracked-row-move-cleanup",
+  "migration": null
+}

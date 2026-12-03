@@ -26,6 +26,7 @@ import { preservedRevisionProperty } from './revision-property-records.ts';
 import { recordedProperties } from './tree-op-tracked-properties.ts';
 import { isInertMarker } from './revision-marker-content.ts';
 import { orphanDestinationGroups } from './revision-moved-marks.ts';
+import { movedRowGroups } from './revision-table-moved-rows.ts';
 import { findNode, parentNodeOf } from '../package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { revisionItemsOf } from './review-reads.ts';
@@ -238,6 +239,8 @@ function planRevisionBatchOnce(
       ? tableMergeDependencies(scopedPart, action)
       : []),
     ...orphanDestinationGroups(root, orphanDestinations),
+    // A tracked row move: its moved paragraph marks decide with its text.
+    ...movedRowGroups(root, sites),
     ...widthPairs,
     ...bundledTableHistories(scopedPart, sites),
   ];
