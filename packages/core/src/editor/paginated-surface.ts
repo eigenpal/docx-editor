@@ -4682,8 +4682,9 @@ export function mountPaginatedSurface(
       // Enter REPLACES a selection, like every other insertion — splitting at the head left
       // the selected text in place and cut the paragraph at whichever end the user happened
       // to drag to. `replaceAt` puts the break AFTER the words a suggestion strikes, so the
-      // strike and the proposed break read as one decision instead of two.
-      const plan = deleteSelectionPlan();
+      // strike and the proposed break read as one decision instead of two. Over a cell
+      // rectangle it replaces only the first cell, as typing does.
+      const plan = cellSelection ? typingSelectionPlan() : deleteSelectionPlan();
       const position = plan.replaceAt ?? plan.collapseTo;
       const { armed, markProperties, markOps, tailStyleId } = splitFace(position);
       const splitOp: TreeDocOp = {

@@ -43,6 +43,7 @@ import {
   type SemanticSelection,
 } from '@docx-editor.dev/core/layout';
 import { directParagraphsInCells } from '../layout/semantic-cell-selection.ts';
+import { cellRectangleClearOps, firstCellOf } from './cell-rectangle-clear.ts';
 import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { retractedLengthOf, retractedRangesOf } from '../store/store/tree-op-retraction.ts';
 import { trackedReplacementLanding } from './surface-tracked-ops.ts';
@@ -139,7 +140,10 @@ export interface SurfaceRangeEditOps {
    * says a composition there must commit through typing: past such a prompt, or at the start of
    * a field's result side, where the insert lands at the end of the first side instead.
    */
-  typingSelectionPlan(): TypingSelectionPlan;
+  typingSelectionPlan(options?: {
+    /** Clear every selected cell, not only the first one (plain paste keeps this rule). */
+    readonly everyCell?: boolean;
+  }): TypingSelectionPlan;
   retainPromptBoundary(controlId?: string): void;
   clearPromptBoundary(): void;
   promptBoundary(): string | undefined;
@@ -177,6 +181,8 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
   let rangeOverride: SemanticSelection | null = null;
   const planSelection = (): SemanticSelection => rangeOverride ?? deps.selection();
   const planCells = (): CellSelection | null => (rangeOverride ? null : deps.cellSelection());
+  /** Set only inside a typing plan over a rectangle: clear the first cell, not every cell. */
+  let typingIntoCells = false;
 
   /** The current selection as a history mark — one paragraph or nothing. */
   function selectionMark(): { paragraphId: string; start: number; end: number } | null {
@@ -505,8 +511,8 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     );
   }
 
-  function typingSelectionPlan(): TypingSelectionPlan {
-    const plan: TypingSelectionPlan = promptTypingPlan();
+  function typingSelectionPlan(options?: { readonly everyCell?: boolean }): TypingSelectionPlan {
+    const plan: TypingSelectionPlan = promptTypingPlan(options?.everyCell === true);
     const { anchor, head } = deps.selection();
     const collapsed = anchor.paragraphId === head.paragraphId && anchor.offset === head.offset;
     const landed = collapsed && !planCells() && insertLanding(head) !== null;
@@ -535,8 +541,19 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     );
   }
 
-  function promptTypingPlan(): RangeDeletionPlan & { readonly outsidePromptId?: string } {
+  function promptTypingPlan(
+    everyCell: boolean
+  ): RangeDeletionPlan & { readonly outsidePromptId?: string } {
     const { from, to } = orderedRange();
+    if (planCells() && !everyCell) {
+      // Typed text replaces the FIRST selected cell only; the other cells keep their content.
+      typingIntoCells = true;
+      try {
+        return deleteSelectionPlan();
+      } finally {
+        typingIntoCells = false;
+      }
+    }
     if (planCells()) return deleteSelectionPlan();
     if (typingOutsidePrompt()) return { ...deleteSelectionPlan(), outsidePromptId };
     const part = partOfNodeId(session, to.paragraphId) ?? session.part();
@@ -589,16 +606,16 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     // A RECTANGLE is not the range it stands in for. Rows one and two of column one, read as
     // a range, run through every cell between them — so deleting through the range empties
     // cells the drag never covered, which is the exact failure the rectangle exists to
-    // prevent. Clear each selected cell's own paragraphs instead, and join nothing: Word
-    // empties the cells and never merges them.
+    // prevent. Clear the selected cells instead (`cell-rectangle-clear.ts`): every cell for
+    // Delete, only the first one for typing.
     if (rectangle) {
-      const ops: TreeDocOp[] = [];
-      for (const paragraphId of paragraphsInCells(deps.layout(), rectangle.cellIds)) {
-        const length = paragraphTextFromLayout(deps.layout(), paragraphId).length;
-        if (length > 0) ops.push({ op: 'deleteText', paragraphId, start: 0, end: length });
-      }
-      // Nothing structural goes, so the range start is still there to collapse onto.
-      return { ops, collapseTo: orderedStart() };
+      const cells = typingIntoCells
+        ? firstCellOf(deps.layout(), rectangle.cellIds)
+        : rectangle.cellIds;
+      const partOf = (id: string) => partOfNodeId(session, id) ?? session.part();
+      const ops = cellRectangleClearOps(deps.layout(), partOf, cells, !tracked);
+      const first = typingIntoCells ? directParagraphsInCells(deps.layout(), cells)[0] : undefined;
+      return { ops, collapseTo: first ? { paragraphId: first, offset: 0 } : orderedStart() };
     }
     const selection = planSelection();
     if (
