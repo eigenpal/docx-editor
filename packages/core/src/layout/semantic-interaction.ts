@@ -744,7 +744,6 @@ export function moveCaret(
       paragraphIndex = command === 'up' ? Math.min(...members) : Math.max(...members);
     }
     const deps = lineEdgeDeps(layout, options.measurer);
-    const stopsOf = (id: string) => navigationCaretStops(layout, id, options.measurer);
     const start = verticalStartOnAffineLine(position, options.lineId, deps);
     const moved = moveVerticalCaret(
       start?.position ?? position,
@@ -752,8 +751,8 @@ export function moveCaret(
       desiredX ?? start?.x ?? null,
       documentOrder(layout),
       paragraphIndex,
-      stopsOf,
-      tableNeighbourOf(layout, command === 'up' ? -1 : 1, stopsOf)
+      (paragraphId) => navigationCaretStops(layout, paragraphId, options.measurer),
+      tableNeighbourOf(layout, command === 'up' ? -1 : 1)
     );
     const end = moved && verticalLineEndTarget(layout, moved.position, moved.desiredX, deps);
     return end ? { ...end, desiredX: moved!.desiredX } : moved;

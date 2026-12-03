@@ -4,7 +4,8 @@
 // `CT_Row`; §17.4.65, `w:tc`, `CT_Tc`), so the next paragraph in that order after the last line
 // of a cell is the first line of the NEXT CELL IN THE SAME ROW. A reader expects Down to go to
 // the cell below, in the same grid column (§17.4.17, `w:gridSpan`), and out of the table past
-// its last row. Entering a table from above or below lands in the cell under the caret.
+// its last row. The cell the caret enters, from another row or from outside the table, is the one
+// whose box is under the caret, so a cell that spans columns leads to the column under the caret.
 
 import { documentOrder, documentOrderIndex } from './document-order.ts';
 import { logicalLineSegments } from './line-segments.ts';
@@ -17,8 +18,12 @@ import type {
 interface CellEntry {
   readonly gridColumn: number;
   readonly gridSpan: number;
+  /** The cell box's horizontal extent, in the layout's story coordinates. */
+  readonly left: number;
+  readonly right: number;
   /** Every paragraph in the cell, nested tables included, in reading order. */
   readonly paragraphs: string[];
+  readonly holds: Set<string>;
 }
 
 interface TableEntry {
@@ -54,10 +59,10 @@ function paragraphIdsOf(block: BlockFragmentRecord): string[] {
   return ids;
 }
 
-function push(list: string[], holds: Set<string> | null, id: string): void {
-  if (list.includes(id)) return;
+function push(list: string[], holds: Set<string>, id: string): void {
+  if (holds.has(id)) return;
   list.push(id);
-  holds?.add(id);
+  holds.add(id);
 }
 
 function tableIndex(layout: SemanticLayout): TableIndex {
@@ -71,10 +76,12 @@ function tableIndex(layout: SemanticLayout): TableIndex {
   const walk = (blocks: readonly BlockFragmentRecord[], enclosing: readonly Located[]): void => {
     for (const block of blocks) {
       if (block.kind === 'paragraph') {
+        // A paragraph outside every table needs no entry: reading order already answers it.
+        if (enclosing.length === 0) continue;
         const ids = paragraphIdsOf(block);
         for (const id of ids) {
           for (const at of enclosing) {
-            push(at.cell.paragraphs, null, id);
+            push(at.cell.paragraphs, at.cell.holds, id);
             push(at.table.paragraphs, at.table.holds, id);
           }
           const innermost = enclosing[enclosing.length - 1];
@@ -106,7 +113,14 @@ function tableIndex(layout: SemanticLayout): TableIndex {
         for (const cell of row.cells as readonly TableCellFragmentRecord[]) {
           let entry = cellEntries.get(cell.id);
           if (!entry) {
-            entry = { gridColumn: cell.gridColumn, gridSpan: cell.gridSpan, paragraphs: [] };
+            entry = {
+              gridColumn: cell.gridColumn,
+              gridSpan: cell.gridSpan,
+              left: cell.box.x,
+              right: cell.box.x + cell.box.width,
+              paragraphs: [],
+              holds: new Set(),
+            };
             cellEntries.set(cell.id, entry);
             table.rows[ordinal]!.push(entry);
           }
@@ -125,10 +139,37 @@ function tableIndex(layout: SemanticLayout): TableIndex {
 export type TableVerticalTarget =
   | { readonly kind: 'paragraph'; readonly paragraphId: string }
   /** The edge paragraph of each cell in the row the caret enters; pick the one under it. */
-  | { readonly kind: 'row'; readonly paragraphIds: readonly string[] };
+  | { readonly kind: 'row'; readonly cells: readonly RowCellTarget[] };
 
-function covers(cell: CellEntry, column: number): boolean {
-  return column >= cell.gridColumn && column < cell.gridColumn + cell.gridSpan;
+/** One cell of a row the caret enters: its edge paragraph and its box's horizontal extent. */
+interface RowCellTarget {
+  readonly paragraphId: string;
+  readonly left: number;
+  readonly right: number;
+}
+
+function overlaps(cell: CellEntry, from: CellEntry): boolean {
+  return (
+    cell.gridColumn < from.gridColumn + from.gridSpan &&
+    from.gridColumn < cell.gridColumn + cell.gridSpan
+  );
+}
+
+/** The cell whose box holds `x`, else the one nearest to it, else null. */
+function cellUnder<T extends { readonly left: number; readonly right: number }>(
+  cells: readonly T[],
+  x: number
+): T | null {
+  let best: T | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const cell of cells) {
+    const distance = x < cell.left ? cell.left - x : x >= cell.right ? x - cell.right : 0;
+    if (distance < bestDistance) {
+      best = cell;
+      bestDistance = distance;
+    }
+  }
+  return best;
 }
 
 function edgeOf(paragraphs: readonly string[], direction: -1 | 1): string | undefined {
@@ -139,6 +180,7 @@ function edgeOf(paragraphs: readonly string[], direction: -1 | 1): string | unde
 function leaveTable(
   table: TableEntry,
   direction: -1 | 1,
+  targetX: number,
   order: readonly string[],
   orderIndex: ReadonlyMap<string, number>
 ): TableVerticalTarget | null {
@@ -146,7 +188,7 @@ function leaveTable(
   const parent = table.parent;
   if (edge !== undefined && parent) {
     const cellEdge = direction === 1 ? parent.cell.paragraphs.at(-1) : parent.cell.paragraphs[0];
-    if (cellEdge === edge) return leaveCell(parent, direction, order, orderIndex);
+    if (cellEdge === edge) return leaveCell(parent, direction, targetX, order, orderIndex);
   }
   const at = edge === undefined ? undefined : orderIndex.get(edge);
   const next = at === undefined ? undefined : order[at + direction];
@@ -156,20 +198,32 @@ function leaveTable(
 function leaveCell(
   from: Located,
   direction: -1 | 1,
+  targetX: number,
   order: readonly string[],
   orderIndex: ReadonlyMap<string, number>
 ): TableVerticalTarget | null {
   const { table, cell } = from;
   for (let row = from.row + direction; row >= 0 && row < table.rows.length; row += direction) {
-    // A vertical-merge continuation (§17.4.84, `w:vMerge`) holds no paragraphs: the merged
-    // cell spans this row too.
-    const below = table.rows[row]!.find(
-      (candidate) => covers(candidate, cell.gridColumn) && candidate.paragraphs.length > 0
+    const cells = table.rows[row]!;
+    // The cell under the caret. A vertical-merge continuation (§17.4.84, `w:vMerge`) holds no
+    // paragraphs: the merged cell spans this row too, so the caret goes on to the next row.
+    const under = cellUnder(
+      cells.filter((candidate) => overlaps(candidate, cell)),
+      targetX
     );
-    const target = below && edgeOf(below.paragraphs, direction);
+    if (under && under.paragraphs.length === 0) continue;
+    // A row that does not reach the caret's columns (`w:gridBefore`, `w:gridAfter`): the cell
+    // nearest to the caret.
+    const below =
+      under ??
+      cellUnder(
+        cells.filter((candidate) => candidate.paragraphs.length > 0),
+        targetX
+      );
+    const target = below ? edgeOf(below.paragraphs, direction) : undefined;
     if (target !== undefined) return { kind: 'paragraph', paragraphId: target };
   }
-  return leaveTable(table, direction, order, orderIndex);
+  return leaveTable(table, direction, targetX, order, orderIndex);
 }
 
 /**
@@ -181,6 +235,7 @@ export function tableVerticalTarget(
   layout: SemanticLayout,
   paragraphId: string,
   direction: -1 | 1,
+  targetX: number,
   order: readonly string[],
   orderIndex: ReadonlyMap<string, number>
 ): TableVerticalTarget | null {
@@ -189,7 +244,9 @@ export function tableVerticalTarget(
   let target: TableVerticalTarget | null = null;
   if (located) {
     const cellEdge = direction === 1 ? located.cell.paragraphs.at(-1) : located.cell.paragraphs[0];
-    if (cellEdge === paragraphId) target = leaveCell(located, direction, order, orderIndex);
+    if (cellEdge === paragraphId) {
+      target = leaveCell(located, direction, targetX, order, orderIndex);
+    }
   }
   if (target) return enterTable(index, paragraphId, target, direction);
   // Outside a cell edge, reading order stands unless it enters a table.
@@ -221,41 +278,28 @@ function enterTable(
   }
   if (!entered) return target;
   const row = direction === 1 ? entered.rows[0] : entered.rows[entered.rows.length - 1];
-  const paragraphIds = (row ?? [])
-    .map((cell) => edgeOf(cell.paragraphs, direction))
-    .filter((id): id is string => id !== undefined);
-  return paragraphIds.length > 1 ? { kind: 'row', paragraphIds } : target;
+  const cells: RowCellTarget[] = [];
+  for (const cell of row ?? []) {
+    const paragraphId = edgeOf(cell.paragraphs, direction);
+    if (paragraphId !== undefined) cells.push({ paragraphId, left: cell.left, right: cell.right });
+  }
+  return cells.length > 1 ? { kind: 'row', cells } : target;
 }
 
-/** The stops of one paragraph, as caret navigation reads them. */
-type ParagraphStops = (paragraphId: string) => {
-  readonly stops: readonly { readonly lineId: string; readonly x: number }[];
-};
-
 /**
- * `moveVerticalCaret`'s neighbour for Up or Down through tables. In a row, the cell whose entry
- * line starts at or left of the caret, and nearest to it; else the first cell.
+ * `moveVerticalCaret`'s neighbour for Up or Down through tables: the paragraph the caret enters
+ * when it leaves `paragraphId` at `targetX`, or null when reading order is the answer.
  */
 export function tableNeighbourOf(
   layout: SemanticLayout,
-  direction: -1 | 1,
-  stopsOf: ParagraphStops
+  direction: -1 | 1
 ): (paragraphId: string, targetX: number) => string | null {
   return (paragraphId, targetX) => {
     const order = documentOrder(layout);
     const orderIndex = documentOrderIndex(layout);
-    const target = tableVerticalTarget(layout, paragraphId, direction, order, orderIndex);
+    const target = tableVerticalTarget(layout, paragraphId, direction, targetX, order, orderIndex);
     if (!target) return null;
     if (target.kind === 'paragraph') return target.paragraphId;
-    let best: { readonly id: string; readonly left: number } | null = null;
-    for (const id of target.paragraphIds) {
-      const { stops } = stopsOf(id);
-      const lineId = direction === 1 ? stops[0]?.lineId : stops.at(-1)?.lineId;
-      let left = Number.POSITIVE_INFINITY;
-      for (const stop of stops) if (stop.lineId === lineId) left = Math.min(left, stop.x);
-      if (left > targetX) continue;
-      if (!best || left > best.left) best = { id, left };
-    }
-    return best?.id ?? target.paragraphIds[0] ?? null;
+    return cellUnder(target.cells, targetX)?.paragraphId ?? null;
   };
 }

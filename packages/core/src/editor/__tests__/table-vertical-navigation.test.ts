@@ -128,6 +128,42 @@ describe('Up and Down in a table', () => {
     expect(press('up')).toBe('A1');
   });
 
+  test('leaving a cell that spans columns goes to the column under the caret', () => {
+    const wide = 'Wide wide wide wide wide wide wide wide end';
+    const { surface, id, at, press } = mount(
+      tbl(2, [
+        tc(p('A1')) + tc(p('B1')),
+        tc(p(wide), '<w:gridSpan w:val="2"/>'),
+        tc(p('A3')) + tc(p('B3')),
+      ]) + p('After')
+    );
+    const b1 = caretAt(surface.layout(), { paragraphId: id('B1'), offset: 0 })!;
+    expect(
+      caretAt(surface.layout(), { paragraphId: id(wide), offset: wide.length })!.x
+    ).toBeGreaterThan(b1.x);
+    at(wide, wide.length);
+    expect(press('up')).toBe('B1');
+    at(wide, wide.length);
+    expect(press('down')).toBe('B3');
+    at(wide);
+    expect(press('down')).toBe('A3');
+  });
+
+  test('Up from the first row of a nested table at the top of its cell leaves the outer table', () => {
+    const nested = tbl(2, [tc(p('N1')) + tc(p('M1')), tc(p('N2')) + tc(p('M2'))]);
+    const { at, press } = mount(
+      p('Before') +
+        tbl(2, [tc(p('A1')) + tc(p('B1')), tc(nested + p('Outer A2 end')) + tc(p('B2'))]) +
+        p('After')
+    );
+    at('M1');
+    expect(press('up')).toBe('A1');
+    at('Outer A2 end');
+    expect(press('up')).toBe('N2');
+    at('A1');
+    expect(press('down')).toBe('N1');
+  });
+
   test('a vertically merged cell is skipped to the row past the merge', () => {
     const { at, press } = mount(
       tbl(2, [
