@@ -61,7 +61,7 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   // Sentences earlier releases gave; hosts that override their keys keep working.
   // Earlier releases refused paragraph formatting inside a data-bound control with this one.
   'this content is bound to data and cannot change': 'disabledReason.boundParagraphFormat',
-  // Keyed on `TABLE_LOCKED_REASON` in the engine's `table-command-plan.ts`; the sentences must
+  // Keyed on `TABLE_LOCKED_REASON` in the engine's `table-command-refusal.ts`; the sentences must
   // stay the same.
   'a locked content control is in this part of the table': 'disabledReason.tableLockedControl',
   'cell merge is not supported yet': 'disabledReason.mergeUnsupported',
