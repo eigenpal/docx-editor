@@ -191,6 +191,21 @@ describe('a block-level contentLocked control', () => {
     expect(editor.exec({ type: 'deleteText' })).toEqual(LOCKED);
   });
 
+  test('the only block of a table cell stays: a cell keeps one block', async () => {
+    const cell = (extra: string) =>
+      '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr>' +
+      `<w:tc><w:sdt>${lock('contentLocked')}<w:sdtContent>${p('Cell lock')}</w:sdtContent>` +
+      `</w:sdt>${extra}</w:tc><w:tc>${p('B1')}</w:tc></w:tr></w:tbl>${p('Tail')}`;
+    const alone = mount(cell(''), [0, 0], [0, 9]);
+    expect(alone.can({ type: 'deleteText' })).toEqual(LOCKED);
+    expect(alone.exec({ type: 'deleteText' })).toEqual(LOCKED);
+    expect(await shape(alone)).toBe('[|Cell lock]|B1|Tail');
+    // With another block in the cell, the control goes whole.
+    const shared = mount(cell(p('Kept')), [0, 0], [0, 9]);
+    expect(shared.exec({ type: 'deleteText' })).toEqual({ ok: true, changed: true });
+    expect(await shape(shared)).toBe('|Kept|B1|Tail');
+  });
+
   test('a suggestion over the control is refused with the lock as the reason', async () => {
     const editor = mount(block(), [0, 3], [2, 4], true);
     expect(editor.can({ type: 'deleteText' })).toEqual(LOCKED);
