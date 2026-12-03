@@ -8,7 +8,8 @@
     "packages/pro/src/collaboration/__tests__/document-move-table-rows-out.test.ts",
     "packages/core/src/store/__tests__/tree-op-move-table-rows-out.test.ts",
     "packages/core/src/store/__tests__/canonical-primitive-journal-coverage.test.ts",
-    "packages/core/src/editor/__tests__/table-move-commands.test.ts"
+    "packages/core/src/editor/__tests__/table-move-commands.test.ts",
+    "packages/core/src/editor/__tests__/surface-table-row-handle.test.ts"
   ],
   "changeset": "move-edge-table-rows-out",
   "migration": null

@@ -189,6 +189,17 @@ describe('moving table rows out of their table between peers', () => {
     expect(blocks(alice)).toEqual(['T[]', 'P:before', 'T[B1|B2,C1|C2]', 'P:after']);
   });
 
+  test('a move out while the other peer deletes the whole table converges', async () => {
+    const { alice, bob, pause, resume } = await harness.pair(DOC);
+    pause();
+    harness.apply(alice, [out(alice, ['A'], 'up')]);
+    harness.apply(bob, [{ op: 'deleteBlock', blockId: rowOf(bob, 'B').tableId }]);
+    resume();
+    harness.expectConverged(alice, bob);
+    expect(blocks(alice)).toEqual(blocks(bob));
+    expect(blocks(alice).join(' ')).not.toContain('B1');
+  });
+
   test('an undo takes back the move out and keeps the other peer typing', async () => {
     const { alice, bob } = await harness.pair(DOC);
     harness.apply(alice, [out(alice, ['C'], 'down')]);
