@@ -143,9 +143,10 @@ const expected = editor.getDocumentHandle();
 const docx = await renderTemplate(await editor.save());
 
 const result = editor.exec({ type: 'replaceDocument', docx, expected });
-if (!result.ok) {
+const outcome = result.replaceDocument;
+if (outcome && !outcome.ok) {
   // The document and its undo history are unchanged.
-  console.warn(result.replaceDocument?.code, result.reason);
+  console.warn(outcome.code, outcome.reason, outcome.message);
 }
 ```
 
