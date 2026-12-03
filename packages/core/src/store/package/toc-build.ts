@@ -312,6 +312,27 @@ function withFreshIds(node: OoxmlNode, mint: () => string): OoxmlNode {
   } as OoxmlNode;
 }
 
+/** A bookmark name `PAGEREF` can name without quotes (ECMA-376 Part 1 §17.16.5.45). */
+const PAGEREF_TARGET = /^[^\s"\\]{1,40}$/;
+
+/**
+ * The page number of a row: a `PAGEREF <bookmark> \h` field (ECMA-376 Part 1 §17.16.5.45)
+ * whose cached result is the number, so the row follows its heading when pages move. A row
+ * with no usable bookmark keeps the number as plain text.
+ */
+function pageNumberRuns(mint: () => string, entry: TocEntryPlan): OoxmlNode[] {
+  if (!PAGEREF_TARGET.test(entry.bookmarkName) || !bookmarkNameOk(entry.bookmarkName)) {
+    return [runWithText(mint, entry.pageNumberText)];
+  }
+  return [
+    runWithChildren(mint, [fieldChar(mint, 'begin')]),
+    runWithChildren(mint, [instructionText(mint, `PAGEREF ${entry.bookmarkName} \\h`)]),
+    runWithChildren(mint, [fieldChar(mint, 'separate')]),
+    runWithText(mint, entry.pageNumberText),
+    runWithChildren(mint, [fieldChar(mint, 'end')]),
+  ];
+}
+
 /** Build one TOC entry paragraph node. */
 export function buildTocEntryParagraph(
   mint: () => string,
@@ -322,8 +343,7 @@ export function buildTocEntryParagraph(
   const styleId = `TOC${Math.min(entry.level + 1, 9)}`;
   const runs: OoxmlNode[] = [runWithText(mint, entry.text, entry.symbols)];
   if (!instruction.omitPageNumbers && entry.pageNumberText !== '') {
-    runs.push(ptabRun(mint));
-    runs.push(runWithText(mint, entry.pageNumberText));
+    runs.push(ptabRun(mint), ...pageNumberRuns(mint, entry));
   }
 
   const content: OoxmlNode[] = instruction.hyperlink

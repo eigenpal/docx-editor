@@ -113,7 +113,8 @@ test('split TC instructions consume nested REF cached results and retain tabs', 
   const { xml } = await refresh(toc() + p(text('Source') + source));
   const cached = xml.slice(0, xml.indexOf('Source'));
   expect(cached).toContain('<w:t>4</w:t><w:tab/><w:t>Example entry</w:t>');
-  expect(cached).not.toContain('REF');
+  // The TC entry's nested REF result is consumed; only the row's own PAGEREF remains.
+  expect(cached.replaceAll(' PAGEREF ', '')).not.toContain('REF');
 });
 
 test('unsupported source switches and malformed TC entries refuse without changing the cache', async () => {

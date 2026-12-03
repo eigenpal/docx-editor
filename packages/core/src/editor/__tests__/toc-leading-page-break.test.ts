@@ -202,8 +202,14 @@ describe('table of contents for a heading that opens with a page break', () => {
     expect(editor.surface!.state().selection.anchor).toEqual({ paragraphId: second, offset: 0 });
 
     // Undo takes back the page numbers, then the break; a refresh after that gives page 1.
+    // The row's page is a PAGEREF field to the heading's bookmark (ECMA-376 Part 1
+    // §17.16.5.45), so while the break stays, the row still shows the heading's real page.
+    // Read the painted row: a save would refresh the field as an undo step of its own.
     expect(editor.exec({ type: 'undo' }).ok).toBe(true);
-    expect(await tocPages(editor)).toEqual({ 'First heading': '1', 'Second heading': '1' });
+    const row = [...containers.get(editor)!.querySelectorAll('.docx-paragraph-fragment')].find(
+      (fragment) => fragment.textContent?.includes('Second heading')
+    );
+    expect(row?.textContent?.endsWith('2')).toBe(true);
     expect(editor.exec({ type: 'undo' }).ok).toBe(true);
     expect(editor.exec({ type: 'refreshToc', mode: 'pageNumbers' }).ok).toBe(true);
     expect(await tocPages(editor)).toEqual({ 'First heading': '1', 'Second heading': '1' });
