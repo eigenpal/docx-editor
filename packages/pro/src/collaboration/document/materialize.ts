@@ -58,6 +58,7 @@ import { splitWinnerOrder } from './split-dedup.ts';
 import { splitSiblingOrder } from './split-sibling-order.ts';
 import { splitMarkMoves, splitSiblingChanges } from './split-mark-moves.ts';
 import { AdoptionTracker } from './materialize-adoption.ts';
+import { UnwrappedContent } from './materialize-unwrapped-content.ts';
 import { inlineChildren, reuseEqualNodes } from './paragraph-text-view.ts';
 import { reportOrphans } from './materialize-orphans.ts';
 import {
@@ -117,6 +118,8 @@ export class PackageMaterializer {
   private forceFull = false;
   /** Adoptee signature per survivor at the end of the last pass. */
   private readonly adoption = new AdoptionTracker();
+  /** Blocks a peer put into a wrapper another peer removed, shown where the wrapper was. */
+  private readonly unwrapped = new UnwrappedContent();
   /** Hidden property-container copies each shown winner also shows the children of. */
   private readonly mergeSources = new Map<LogicalId, readonly LogicalId[]>();
   /** The copies each winner showed in its cached build, to know when that build is stale. */
@@ -232,6 +235,8 @@ export class PackageMaterializer {
     // delivered yet, so it disqualifies the package projections exactly as the flag does.
     if (packageChanged || unobserved) this.packageCache.invalidate();
     for (const survivor of this.adoption.changes(this.registry)) rawDirty.add(survivor);
+    const cold = this.forceFull || !this.pkg || unobserved;
+    for (const id of this.unwrapped.update(this.registry, rawDirty, cold)) rawDirty.add(id);
     // A paragraph shows other IDs, or hides other moved text, when another paragraph's text
     // changes what they share.
     for (const paragraph of this.registry.inline.takeAffected()) rawDirty.add(paragraph);
@@ -257,8 +262,7 @@ export class PackageMaterializer {
     // Membership does NOT disqualify the cache. Every child array that moved names its own
     // parent, `expandAncestors` names that parent's ancestors, and both the adoption index
     // and the recorded subtree heights are checked, so a rebuilt spine over cached children
-    // reaches the same tree a full pass does — proven by the equivalence oracle in
-    // `remote-receive-equivalence.test.ts`.
+    // reaches the same tree a full pass does (`remote-receive-equivalence.test.ts`).
     // Concurrent first-create of a part is the one case that still earns a full pass, which is
     // also what it used to get. `parts.set(name, …)` and `nodes.set(rootId, …)` are both
     // last-write-wins, so the loser's root — or its child array — leaves shared state before
@@ -266,10 +270,8 @@ export class PackageMaterializer {
     // comparison against the previous pass nor a derived index is guaranteed to say so.
     //
     // Two shapes signal it: a part root was written, or a written node has no parent at all.
-    // Note both read `rawDirty`, the ids shared state actually reported. The condition this
-    // replaces asked the ancestor-EXPANDED set whether anything lacked a parent — and every
-    // edit expands up to a part root, which by definition has none, so it answered yes to
-    // every keystroke ever typed and no pass has been incremental since.
+    // Both read `rawDirty`, the ids shared state reported: every ancestor-EXPANDED edit
+    // reaches a part root, which has no parent, so that set would make no pass incremental.
     const partRoots = (this.partRoots = new Set(
       this.registry.partEntries().map((entry) => entry.rootLogicalId)
     ));
@@ -474,6 +476,7 @@ export class PackageMaterializer {
       childIds.push(extra);
     };
     for (const extra of this.registry.adoptedChildren(logicalId)) addChild(extra);
+    childIds = this.unwrapped.insertInto(logicalId, childIds, listed);
     // A winning property container shows the properties its hidden copies hold that it lacks.
     for (const copy of this.mergeSources.get(logicalId) ?? []) {
       const copyRecord = this.registry.record(copy);
@@ -619,7 +622,8 @@ export class PackageMaterializer {
       this.builtMerges.has(logicalId) ||
       this.mergeSources.has(logicalId) ||
       this.splitProjection.losers.size > 0 ||
-      this.registry.adoptedChildren(logicalId).length > 0
+      this.registry.adoptedChildren(logicalId).length > 0 ||
+      this.unwrapped.placementsFor(logicalId).length > 0
     ) {
       return null;
     }
