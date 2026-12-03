@@ -83,12 +83,23 @@ function mount(
 async function shape(editor: DocxEditorInstance): Promise<string> {
   const xml = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
   const body = xml.slice(xml.indexOf('<w:body>'), xml.indexOf('</w:body>'));
-  return body
-    .replace(/<w:sdtPr>.*?<\/w:sdtPr>/g, '')
-    .replace(/<w:p[ >]/g, '|<')
-    .replace(/<w:sdt>/g, '[')
-    .replace(/<\/w:sdt>/g, ']')
-    .replace(/<[^>]*>/g, '');
+  // One pass over tags and text: control properties are skipped, and no markup survives.
+  let out = '';
+  let inProperties = 0;
+  for (const [tag, close, name, text] of body.matchAll(/<(\/?)([\w:]+)[^>]*>|([^<]+)/g)) {
+    if (text !== undefined) {
+      if (inProperties === 0) out += text;
+    } else if (name === 'w:sdtPr') {
+      if (!tag.endsWith('/>')) inProperties += close ? -1 : 1;
+    } else if (inProperties > 0) {
+      continue;
+    } else if (name === 'w:p' && !close) {
+      out += '|';
+    } else if (name === 'w:sdt') {
+      out += close ? ']' : '[';
+    }
+  }
+  return out;
 }
 
 const LOCKED = { ok: false, code: 'locked', reason: 'this content is locked' };
