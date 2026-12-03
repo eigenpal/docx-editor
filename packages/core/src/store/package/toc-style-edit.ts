@@ -2,14 +2,68 @@
 // document that does not define them when a table of contents names them on its rows.
 //
 // ECMA-376 Part 1: `w:style` (§17.7.4.17, `CT_Style`) with `w:name` (§17.7.4.9), `w:basedOn`
-// (§17.7.4.3), `w:next` (§17.7.4.10), `w:uiPriority` (§17.7.4.19), and `w:unhideWhenUsed`
-// (§17.7.4.20); rows name the style with `w:pStyle` (§17.3.1.27). Each level has spacing after
-// of 100 twips (`w:spacing`, §17.3.1.33) and a left indent per level (`w:ind`, §17.3.1.12).
+// (§17.7.4.3), `w:next` (§17.7.4.10), `w:autoRedefine` (§17.7.4.2), `w:uiPriority`
+// (§17.7.4.19), `w:semiHidden` (§17.7.4.16), and `w:unhideWhenUsed` (§17.7.4.20); rows name the
+// style with `w:pStyle` (§17.3.1.27). Each level has spacing after of 100 twips (`w:spacing`,
+// §17.3.1.33) and a left indent (`w:ind`, §17.3.1.12) of one default-paragraph font size
+// (`w:sz`, §17.3.2.38) per level below the first: 240 twips per level at 12 points.
 
 import type { OoxmlPackage } from './ooxml-package.ts';
+import type { OoxmlElement } from './ooxml-tree.ts';
 import { stylesPartOf } from './ooxml-indexes.ts';
-import { attributeOf, defaultStyleIdOf, ensureStyleDefinition } from './style-definition-edit.ts';
-import { tocLeftIndentTwips } from './toc-build.ts';
+import {
+  attributeOf,
+  defaultStyleIdOf,
+  ensureStyleDefinition,
+  styleElementsOf,
+} from './style-definition-edit.ts';
+
+/** The font size, in half-points, when no style and no document default sets one. */
+const FALLBACK_HALF_POINTS = 20;
+/** One half-point is 10 twips (a point is 20 twips). */
+const TWIPS_PER_HALF_POINT = 10;
+/** The longest `w:basedOn` chain followed; a longer or cyclic chain stops there. */
+const MAX_BASED_ON_DEPTH = 16;
+
+function childOf(element: OoxmlElement | undefined, localName: string): OoxmlElement | undefined {
+  for (const child of element?.children ?? []) {
+    if (child.kind !== 'textValue' && child.localName === localName) return child;
+  }
+  return undefined;
+}
+
+/** A positive `w:sz` value of an `w:rPr`, in half-points, or undefined. */
+function sizeOf(runProperties: OoxmlElement | undefined): number | undefined {
+  const size = childOf(runProperties, 'sz');
+  const raw = size ? attributeOf(size, 'val') : undefined;
+  const value = raw === undefined ? NaN : Number(raw);
+  return Number.isInteger(value) && value > 0 && value <= 3276 ? value : undefined;
+}
+
+/**
+ * The font size of the default paragraph style, in half-points: its own `w:sz` or the nearest
+ * one up its `w:basedOn` chain, then the document default (`w:rPrDefault`, §17.7.5.5).
+ */
+function defaultParagraphHalfPoints(stylesRoot: OoxmlElement): number {
+  const styles = new Map<string, OoxmlElement>();
+  for (const style of styleElementsOf(stylesRoot)) {
+    const id = attributeOf(style, 'styleId');
+    if (id !== undefined && attributeOf(style, 'type') === 'paragraph' && !styles.has(id)) {
+      styles.set(id, style);
+    }
+  }
+  let id = defaultStyleIdOf(stylesRoot, 'paragraph');
+  for (let depth = 0; id !== null && depth < MAX_BASED_ON_DEPTH; depth += 1) {
+    const style = styles.get(id);
+    if (!style) break;
+    const size = sizeOf(childOf(style, 'rPr'));
+    if (size !== undefined) return size;
+    const basedOn = childOf(style, 'basedOn');
+    id = basedOn ? (attributeOf(basedOn, 'val') ?? null) : null;
+  }
+  const defaults = childOf(childOf(childOf(stylesRoot, 'docDefaults'), 'rPrDefault'), 'rPr');
+  return sizeOf(defaults) ?? FALLBACK_HALF_POINTS;
+}
 
 /** The style id of a 0-based TOC level, as the rows name it. */
 export function tocStyleIdOf(level: number): string {
@@ -57,7 +111,7 @@ export function tocStyleEdits(
     edits.push(
       ensureStyleDefinition(styleId, (element, stylesRoot) => {
         const normal = defaultStyleIdOf(stylesRoot, 'paragraph');
-        const indent = tocLeftIndentTwips(level);
+        const indent = level * defaultParagraphHalfPoints(stylesRoot) * TWIPS_PER_HALF_POINT;
         return element('style', { type: 'paragraph', styleId }, [
           element('name', { val: `toc ${level + 1}` }),
           ...(normal
@@ -65,6 +119,7 @@ export function tocStyleEdits(
             : []),
           element('autoRedefine'),
           element('uiPriority', { val: '39' }),
+          element('semiHidden'),
           element('unhideWhenUsed'),
           element('pPr', {}, [
             element('spacing', { after: '100' }),

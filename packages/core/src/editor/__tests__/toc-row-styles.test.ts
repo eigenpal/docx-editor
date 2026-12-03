@@ -15,7 +15,11 @@ const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 const STYLE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles';
 
-function docx(body: string, extraStyles = ''): Uint8Array {
+function docx(
+  body: string,
+  extraStyles = '',
+  normal = '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/></w:style>'
+): Uint8Array {
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
@@ -30,7 +34,7 @@ function docx(body: string, extraStyles = ''): Uint8Array {
     ),
     'word/styles.xml': strToU8(
       `<w:styles xmlns:w="${W}">` +
-        '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/></w:style>' +
+        normal +
         '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style>' +
         '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:pPr><w:outlineLvl w:val="1"/></w:pPr></w:style>' +
         extraStyles +
@@ -66,9 +70,25 @@ function mount(bytes: Uint8Array) {
   return { editor, container };
 }
 
+const DEFAULTS_12PT =
+  '<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults>' +
+  '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/></w:style>';
+
+function insertToc(bytes: Uint8Array) {
+  const mounted = mount(bytes);
+  const first =
+    mounted.container.querySelector<HTMLElement>('[data-paragraph-id]')!.dataset.paragraphId!;
+  mounted.editor.surface!.setSelection({
+    anchor: { paragraphId: first, offset: 0 },
+    head: { paragraphId: first, offset: 0 },
+  });
+  expect(mounted.editor.exec({ type: 'insertToc' })).toEqual({ ok: true, changed: true });
+  return mounted;
+}
+
 describe('TOC row styles', () => {
   test('inserting a TOC defines the levels its rows use', async () => {
-    const { editor, container } = mount(docx('<w:p/>' + HEADINGS));
+    const { editor, container } = mount(docx('<w:p/>' + HEADINGS, '', DEFAULTS_12PT));
     const first = container.querySelector<HTMLElement>('[data-paragraph-id]')!.dataset.paragraphId!;
     editor.surface!.setSelection({
       anchor: { paragraphId: first, offset: 0 },
@@ -80,7 +100,9 @@ describe('TOC row styles', () => {
     expect(styles.TOC1).toContain('<w:name w:val="toc 1"/>');
     expect(styles.TOC1).toContain('<w:basedOn w:val="Normal"/>');
     expect(styles.TOC1).toContain('<w:next w:val="Normal"/>');
+    expect(styles.TOC1).toContain('<w:autoRedefine/>');
     expect(styles.TOC1).toContain('<w:uiPriority w:val="39"/>');
+    expect(styles.TOC1).toContain('<w:semiHidden/>');
     expect(styles.TOC1).toContain('<w:unhideWhenUsed/>');
     expect(styles.TOC1).toContain('<w:spacing w:after="100"/>');
     expect(styles.TOC1).not.toContain('w:ind');
@@ -116,10 +138,24 @@ describe('TOC row styles', () => {
     expect(styles.TOC1).toContain('<w:spacing w:after="240"/>');
     expect(styles.TOC1).not.toContain('w:uiPriority');
     expect(styles.TOC2).toContain('<w:name w:val="toc 2"/>');
+    // No style and no document default sets a size: one level indents 10 points.
+    expect(styles.TOC2).toContain('<w:ind w:left="200"/>');
     // A second rebuild adds nothing more.
     expect(editor.exec({ type: 'refreshToc', mode: 'entire' }).ok).toBe(true);
     const again = await stylesXml(editor);
     expect(again.match(/w:styleId="TOC2"/g)).toHaveLength(1);
+    editor.destroy();
+    container.remove();
+  });
+
+  test('the level indent is the default paragraph font size, read up its basedOn chain', async () => {
+    const normal =
+      '<w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/>' +
+      '<w:rPr><w:sz w:val="22"/></w:rPr></w:style>' +
+      '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/>' +
+      '<w:basedOn w:val="Base"/></w:style>';
+    const { editor, container } = insertToc(docx('<w:p/>' + HEADINGS, '', normal));
+    expect(tocStyles(await stylesXml(editor)).TOC2).toContain('<w:ind w:left="220"/>');
     editor.destroy();
     container.remove();
   });
