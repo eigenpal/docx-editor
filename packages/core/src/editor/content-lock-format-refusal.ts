@@ -6,7 +6,7 @@ import type { EditorCommand, ExecResult } from '../contracts/editor.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import type { SemanticPosition } from '@docx-editor.dev/core/layout';
 import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
-import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
+import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import {
   contentControlPropertiesOf,
   contentControlsIn,
@@ -19,6 +19,7 @@ import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { paragraphsInCells } from '../layout/semantic-cell-selection.ts';
 import { partOfNodeId, storyScopeOfNodeId } from './surface-scope.ts';
+import { INSERT_BOUND_REASON } from './editor-point-target.ts';
 
 export const LOCKED_FORMAT_REASON = 'this content is locked';
 
@@ -112,6 +113,47 @@ export function selectedSpans(
   return tail && tail.end === 0 ? spans.slice(0, -1) : spans;
 }
 
+/**
+ * The refusal for a text or run write into a data-bound control. The control's content mirrors
+ * a custom XML node that this engine does not evaluate (`dataBinding`, ECMA-376 §17.5.2.6;
+ * `CT_DataBinding`), so the store refuses the write. Paragraph properties stay free.
+ */
+const BOUND_REFUSAL = { ok: false, code: 'locked', reason: INSERT_BOUND_REASON } as const;
+
+function isBound(control: OoxmlNode): boolean {
+  return contentControlPropertiesOf(control).dataBinding !== undefined;
+}
+
+/**
+ * Whether the selection reaches the content of a data-bound control. A caret at the edge of a
+ * bound inline control is free: text typed there lands outside it. No removal exemption
+ * applies, because the store keeps a bound control unless an op names that control.
+ */
+function selectionReachesBoundContent(
+  surface: PaginatedSurface,
+  range?: { readonly from: SemanticPosition; readonly to: SemanticPosition } | null
+): boolean {
+  for (const span of selectedSpans(surface, range)) {
+    const part = partOfNodeId(surface.session, span.paragraphId) ?? surface.session.part();
+    const controls = contentControlsIn(part.root);
+    if (!controls.some((entry) => isBound(entry.node))) continue;
+    if (enclosingContentControls(part, span.paragraphId).some(isBound)) return true;
+    const paragraph = findNode(part, span.paragraphId);
+    if (!paragraph || paragraph.kind !== 'paragraph') continue;
+    const offsets = paragraphOffsetIndex(paragraph);
+    const caret = span.start === span.end;
+    for (const entry of contentControlsIn(paragraph)) {
+      const at = offsets.spanOf(entry.node);
+      if (!at) continue;
+      const reached = caret
+        ? at.start < span.start && span.start < at.end
+        : at.end > span.start && at.start < span.end;
+      if (reached && enclosingContentControls(part, entry.node.id).some(isBound)) return true;
+    }
+  }
+  return false;
+}
+
 /** Whether any control in the story locks its content: most documents have none. */
 function storyHasContentLock(part: OoxmlPart): boolean {
   return contentControlsIn(part.root).some((entry) =>
@@ -151,6 +193,9 @@ export function contentLockFormatRefusal(
     (range !== null || !cellSelection) &&
     from.paragraphId === to.paragraphId &&
     from.offset === to.offset;
+  // The eraser also writes paragraph properties, which a binding leaves free, so it is judged
+  // by the store alone.
+  if (!clearing && selectionReachesBoundContent(surface, range)) return BOUND_REFUSAL;
   if (runsPass && !clearing && !atCaret) return null;
   return selectionReachesContentLock(surface, runsPass, atCaret, range)
     ? { ok: false, code: 'locked', reason: LOCKED_FORMAT_REASON }
@@ -168,6 +213,14 @@ export function contentLockEditRefusal(
   surface: PaginatedSurface
 ): Exclude<ExecResult, { ok: true }> | null {
   if (!CONTENT_EDIT_COMMANDS.has(command.type)) return null;
+  // A section break has its own lock gate, with its own reason, in the section-break lane.
+  if (
+    command.type === 'insertBreak' &&
+    (command.kind === 'section' || command.kind === 'sectionContinuous')
+  ) {
+    return null;
+  }
+  if (selectionReachesBoundContent(surface)) return BOUND_REFUSAL;
   const removes = command.type === 'deleteText' || command.type === 'cut';
   return selectionReachesContentLock(surface, false, false, null, removes)
     ? { ok: false, code: 'locked', reason: LOCKED_FORMAT_REASON }

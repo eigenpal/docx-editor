@@ -213,6 +213,8 @@ A content lock refuses text edits and character formatting with code `locked`. I
 
 `editor.can()` returns the same refusal as `editor.exec()`, so menu items and toolbar controls show as disabled. The refusal also covers pasted formatting, links, breaks, notes, and bookmarks. A deletion that covers a whole `contentLocked` control removes the control, because that lock allows removal of the control as one unit.
 
+A data-bound control (`w:dataBinding`) refuses text edits and run formatting with the same `locked` result. Paragraph formatting stays available.
+
 Set `contentLockPolicy` to let authors style locked text:
 
 ```ts

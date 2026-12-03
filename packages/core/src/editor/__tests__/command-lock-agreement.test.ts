@@ -61,6 +61,16 @@ const BLOCK =
 const LINKED =
   SOURCE +
   `<w:sdt>${LOCK}<w:sdtContent><w:p><w:hyperlink w:anchor="target"><w:r><w:t>Linked words</w:t></w:r></w:hyperlink></w:p></w:sdtContent></w:sdt>`;
+const BIND =
+  '<w:sdtPr><w:dataBinding w:xpath="/root/value" w:storeItemID="{11111111-2222-3333-4444-555555555555}"/></w:sdtPr>';
+// "Before" is offsets 0-6; the bound control holds offsets 6-17.
+const BOUND_INLINE =
+  SOURCE +
+  `<w:p><w:r><w:t>Before</w:t></w:r><w:sdt>${BIND}<w:sdtContent>` +
+  '<w:r><w:t>Bound words</w:t></w:r></w:sdtContent></w:sdt></w:p>';
+const BOUND_BLOCK =
+  SOURCE +
+  `<w:sdt>${BIND}<w:sdtContent><w:p><w:r><w:t>Bound block</w:t></w:r></w:p></w:sdtContent></w:sdt>`;
 const PLAIN = SOURCE + '<w:p><w:r><w:rPr><w:i/></w:rPr><w:t>Plain words here</w:t></w:r></w:p>';
 
 const FORMAT_COMMANDS = [
@@ -119,6 +129,12 @@ const SCENARIOS: Record<string, Scenario> = {
   'a caret at the end edge of a locked control': { body: INLINE, range: [18, 18] },
   'a range that ends at a locked control': { body: INLINE, range: [0, 6] },
   'a range over a whole locked control': { body: INLINE, range: [6, 18] },
+  'a range in a data-bound inline control': { body: BOUND_INLINE, range: [8, 13] },
+  'a caret in a data-bound inline control': { body: BOUND_INLINE, range: [10, 10] },
+  'a range in a data-bound block control': { body: BOUND_BLOCK, range: [0, 5] },
+  'a caret in a data-bound block control': { body: BOUND_BLOCK, range: [3, 3] },
+  'a caret at the edge of a data-bound control': { body: BOUND_INLINE, range: [6, 6] },
+  'a range over a whole data-bound control': { body: BOUND_INLINE, range: [6, 17] },
   'viewing mode': { body: PLAIN, range: [0, 5], mode: 'view' },
   'read-only protection': {
     body: PLAIN,
@@ -208,6 +224,41 @@ describe('can and exec agree', () => {
       }
     });
   }
+});
+
+describe('data-bound content refusals', () => {
+  // `dataBinding` (XML Mapping), ECMA-376 §17.5.2.6: the content mirrors a custom XML node.
+  const bound = {
+    ok: false,
+    code: 'locked',
+    reason: 'this content is bound to data and cannot change',
+  };
+
+  test('text, paste, and run formatting are refused with the binding as the reason', () => {
+    const commands = [
+      { type: 'insertText', text: 'x' },
+      { type: 'paste', text: 'x' },
+      { type: 'deleteText' },
+      { type: 'toggleMark', mark: 'bold' },
+    ] as EditorCommand[];
+    for (const command of commands) {
+      const editor = mount(SCENARIOS['a range in a data-bound block control']!);
+      expect(editor.can(command)).toEqual(bound);
+      expect(editor.exec(command)).toEqual(bound);
+    }
+  });
+
+  test('paragraph formatting in a data-bound control stays allowed', () => {
+    const editor = mount(SCENARIOS['a range in a data-bound block control']!);
+    expect(editor.can({ type: 'setAlignment', align: 'center' })).toEqual({ ok: true });
+    expect(editor.exec({ type: 'setAlignment', align: 'center' })).toMatchObject({ ok: true });
+  });
+
+  test('typing at the edge of a data-bound inline control lands outside it', () => {
+    const editor = mount(SCENARIOS['a caret at the edge of a data-bound control']!);
+    expect(editor.can({ type: 'insertText', text: 'x' })).toEqual({ ok: true });
+    expect(editor.exec({ type: 'insertText', text: 'x' })).toEqual({ ok: true, changed: true });
+  });
 });
 
 describe('locked content refusals', () => {
