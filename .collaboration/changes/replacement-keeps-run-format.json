@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Text typed, composed, or pasted as plain text over a selection took the run on its left, or the paragraph mark formatting when the selection covered the whole paragraph.",
+  "after": "The same transaction also carries one setRunProperties operation over the inserted text when the first replaced character's run properties differ from what the insertion gives.",
+  "reason": "The edit uses existing operations with their released fields and meaning, so released peers apply the same changes and converge.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-replacement-format-peers.test.ts",
+    "packages/core/src/editor/__tests__/typing-over-selection-format.test.ts"
+  ],
+  "changeset": "replacement-keeps-run-format",
+  "migration": null
+}
