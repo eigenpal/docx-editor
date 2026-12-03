@@ -34,49 +34,26 @@ import type { FollowAnchor } from './paragraph-text-moves.ts';
 import type { UndoneInto } from './undo-unlisted-text.ts';
 import { CopyHolderOrder } from './copy-holder-order.ts';
 import { besideDuplicates } from './paragraph-text-duplicates.ts';
-import { placeAfterFollowing, type WaitingPiece } from './paragraph-text-follow-chain.ts';
+import {
+  chainAnchorsOf,
+  placeAfterFollowing,
+  type WaitingPiece,
+} from './paragraph-text-follow-chain.ts';
+import { copiesIn, dependencyRuns } from './paragraph-text-follow-reads.ts';
 
 const EMPTY: ReadonlySet<LogicalId> = new Set();
 
 /** The paragraphs whose identities stay cached after a read. */
 const MAX_CACHED_IDENTITIES = 64;
 
-/** The identities of the copies one text holds: moved, or put back by an undo. */
-function copiesIn(identities: TextIdentities): Set<Identity> {
-  const copies = new Set<Identity>();
-  identities.ids.forEach((id, position) => {
-    if (id !== null && isCopyAt(identities, position)) {
-      copies.add(id);
-    }
-  });
-  return copies;
-}
-
-/**
- * The identities whose showing decides where a source's following text goes: its own
- * characters, which follow only while no copy of them shows, and the characters it was
- * typed after or copied after.
- */
-function dependencyRuns(identities: TextIdentities): IdentityRun[] {
-  const runs = identityRuns(identities).map((run) => ({ ...run, kind: 'original' as const }));
-  const add = (identity: Identity): void => {
-    const parsed = parseClientClock(identity);
-    if (parsed)
-      runs.push({
-        client: parsed.client,
-        start: parsed.clock,
-        end: parsed.clock + 1,
-        kind: 'original',
-      });
-  };
-  for (const anchors of identities.anchors)
-    for (const anchor of anchors ?? []) add(anchor.identity);
-  for (const copied of identities.copiedAfter) for (const identity of copied ?? []) add(identity);
-  return runs;
-}
-
 /** Where following text shows: by an anchor, or in a paragraph that `target` names. */
 type Placement = FollowAnchor & { readonly target?: LogicalId; readonly atStart?: true };
+
+/**
+ * A run `followingOf` found, with the characters it was typed after when none of them has a
+ * shown copy: it waits for one of them to show as another source's following text.
+ */
+type FoundFollowing = FollowingText & { readonly chain?: readonly Identity[] };
 
 /** Text typed in a source with the anchors it can follow by. */
 interface TypedOriginal {
@@ -653,6 +630,11 @@ export class TextFollow {
     };
     // Pieces whose anchor shows only as following text, placed once the others are.
     const waiting: (WaitingPiece & { source: LogicalId; identities: TextIdentities })[] = [];
+    // What each live source passes on, set once the waiting pieces are placed too.
+    const outgoingBy = new Map<
+      LogicalId,
+      { identities: TextIdentities; outgoing: Map<number, Identity | null> }
+    >();
     for (const source of sources) {
       this.targetsOf.delete(source);
       this.outgoingOf.delete(source);
@@ -666,28 +648,38 @@ export class TextFollow {
       this.dependencies.update(source, identities ? dependencyRuns(identities) : []);
       if (!identities) continue;
       const outgoing = new Map<number, Identity | null>();
-      for (const following of this.followingOf(source, identities)) {
-        const target = following.target ?? this.shownCopy(following.after);
+      if (!this.isDeleted(source)) outgoingBy.set(source, { identities, outgoing });
+      for (const { chain, ...following } of this.followingOf(source, identities)) {
+        const target = following.target ?? (chain ? null : this.shownCopy(following.after));
         if (target !== null) place(source, identities, following, target, outgoing);
         else if (this.isDeleted(source)) {
-          // Only `movedAfter`, for a deleted source, gives an anchor no copy shows.
+          // `movedAfter`, for a deleted source, gives an anchor no copy shows.
           const after = identities.copiedAfter[following.positions[0]!] ?? [following.after];
           waiting.push({ source, identities, following, after });
+        } else if (chain) {
+          waiting.push({ source, identities, following, after: chain, ownSource: true });
         }
       }
-      if (outgoing.size > 0 && !this.isDeleted(source)) {
-        const positions = [...outgoing.keys()].sort((left, right) => left - right);
-        this.outgoingOf.set(source, {
-          positions,
-          identities: positions.map((position) => outgoing.get(position) ?? null),
-          items: positions.map((position) => identities.items[position]!),
-        });
-      }
     }
-    // Only a deleted source waits, and a deleted source passes nothing on (`outgoingOf`).
+    // A deleted source passes nothing on (`outgoingOf`); a live one hides what it passes on.
     placeAfterFollowing(waiting, this.incomingOf, (entry, following, target) =>
-      place(entry.source, entry.identities, following, target, new Map())
+      place(
+        entry.source,
+        entry.identities,
+        following,
+        target,
+        outgoingBy.get(entry.source)?.outgoing ?? new Map()
+      )
     );
+    for (const [source, { identities, outgoing }] of outgoingBy) {
+      if (outgoing.size === 0) continue;
+      const positions = [...outgoing.keys()].sort((left, right) => left - right);
+      this.outgoingOf.set(source, {
+        positions,
+        identities: positions.map((position) => outgoing.get(position) ?? null),
+        items: positions.map((position) => identities.items[position]!),
+      });
+    }
     // Text from several sources can follow one character. Every replica shows it in one
     // order, whatever order it relocated the sources in.
     for (const target of before.keys()) {
@@ -725,13 +717,14 @@ export class TextFollow {
    * The runs of a source's characters that follow a move: each starts with a character typed
    * after one whose copy shows in another paragraph, and takes the characters typed after it.
    */
-  private followingOf(source: LogicalId, identities: TextIdentities): FollowingText[] {
+  private followingOf(source: LogicalId, identities: TextIdentities): FoundFollowing[] {
     type Open = {
       source: LogicalId;
       after: Identity;
       before: boolean;
       target?: LogicalId;
       atStart?: true;
+      chain?: readonly Identity[];
       positions: number[];
       identities: (Identity | null)[];
       items: string[];
@@ -773,21 +766,31 @@ export class TextFollow {
       // text before that character stays where its author saw it. Text typed before a copy
       // follows it only out of a paragraph that is gone.
       const live = !this.isDeleted(source);
-      // The rest of an item, and an item typed right after following text, come along.
+      // The rest of an item, and an item typed right after following text, come along. Text
+      // that only may follow (`chain`) does not take along an item with anchors of its own.
       const continues: boolean =
         open !== null &&
         (!identities.starts[position] ||
-          (position > 0 && identities.lefts[position] === identities.ids[position - 1]));
+          (position > 0 &&
+            identities.lefts[position] === identities.ids[position - 1] &&
+            !(open.chain && identities.anchors[position])));
       const anchor: Placement | undefined =
         this.leadingAnchor(source, live, identities.anchors[position]) ??
         (live || continues ? undefined : this.movedAfter(source, identities, position));
-      if (anchor) {
+      // In a live paragraph, text whose anchors have no shown copy elsewhere can still follow
+      // one of them that shows as following text (`chainAnchorsOf`).
+      const chain: readonly Identity[] | undefined =
+        anchor || !live || continues
+          ? undefined
+          : this.chainAnchors(source, identities.anchors[position]);
+      if (anchor || chain) {
         open = {
           source,
-          after: anchor.identity,
-          before: anchor.before,
-          ...(anchor.target ? { target: anchor.target } : {}),
-          ...(anchor.atStart ? { atStart: true as const } : {}),
+          after: anchor ? anchor.identity : chain![0]!,
+          before: anchor ? anchor.before : false,
+          ...(anchor?.target ? { target: anchor.target } : {}),
+          ...(anchor?.atStart ? { atStart: true as const } : {}),
+          ...(chain ? { chain } : {}),
           positions: [position],
           identities: [id],
           items: [identities.items[position]!],
@@ -858,8 +861,11 @@ export class TextFollow {
       const text = this.textOf(holder);
       const found = new Set<Identity>();
       if (text) {
-        for (const following of this.followingOf(holder, this.identitiesOf(holder, text)))
+        for (const following of this.followingOf(holder, this.identitiesOf(holder, text))) {
+          // A run that waits for a chain may stay where it is: it is not known to follow.
+          if (following.chain) continue;
           for (const identity of following.identities) if (identity) found.add(identity);
+        }
       }
       ids = found;
       this.followingIdsOf.set(holder, ids);
@@ -888,6 +894,24 @@ export class TextFollow {
       if (this.shownMovedCopy(anchor.identity) === source) return undefined;
     }
     return undefined;
+  }
+
+  /** Anchors a run in the live paragraph `source` waits on (`chainAnchorsOf`). */
+  private chainAnchors(
+    source: LogicalId,
+    anchors: readonly FollowAnchor[] | null | undefined
+  ): readonly Identity[] | undefined {
+    const after = chainAnchorsOf(source, anchors, {
+      shownCopy: (identity) => this.shownCopy(identity),
+      shownMovedCopy: (identity) => this.shownMovedCopy(identity),
+      holdersOf: (identity) => this.holdersOf(identity),
+      originalParagraph: this.originalParagraph,
+      isDeleted: this.isDeleted,
+      isSource: (paragraph) => this.sources.has(paragraph),
+    });
+    // Where other sources' following text shows can change with any placement.
+    if (after) this.readsOtherSources.add(source);
+    return after;
   }
 
   /**
