@@ -630,7 +630,10 @@
     "insertTitle": "Insérer un lien",
     "openLink": "Ouvrir le lien",
     "refused": "Ce lien n'a pas pu être appliqué. Vérifiez l'adresse et réessayez.",
-    "urlLabel": "URL"
+    "urlLabel": "URL",
+    "refusedAddress": "Cette adresse ne peut pas être utilisée. Utilisez une adresse web, e-mail, de téléphone ou FTP.",
+    "refusedBookmarkName": "Ce nom de signet ne peut pas être utilisé. Saisissez un nom de signet après le signe #.",
+    "refusedMissing": "Saisissez une adresse ou un nom de signet."
   },
   "headerFooter": {
     "header": "En-tête",

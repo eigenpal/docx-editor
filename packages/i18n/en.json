@@ -933,7 +933,10 @@
     "editTitle": "Edit link",
     "inertTarget": "This link points somewhere the editor will not open",
     "bookmarkTarget": "Goes to a place in this document",
-    "refused": "That link could not be applied. Check the address and try again."
+    "refused": "That link could not be applied. Check the address and try again.",
+    "refusedMissing": "Type an address or a bookmark name.",
+    "refusedBookmarkName": "That bookmark name cannot be used. Type a bookmark name after the # sign.",
+    "refusedAddress": "That address cannot be used. Use a web, email, phone, or FTP address."
   },
   "equationPopup": {
     "title": "Edit equation",

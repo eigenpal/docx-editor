@@ -684,7 +684,10 @@
     "insertTitle": "Sisipkan tautan",
     "openLink": "Buka tautan",
     "refused": "Tautan tersebut tidak dapat diterapkan. Periksa alamatnya dan coba lagi.",
-    "urlLabel": "URL"
+    "urlLabel": "URL",
+    "refusedAddress": "Alamat itu tidak dapat digunakan. Gunakan alamat web, email, telepon, atau FTP.",
+    "refusedBookmarkName": "Nama penanda itu tidak dapat digunakan. Ketik nama penanda setelah tanda #.",
+    "refusedMissing": "Ketik alamat atau nama penanda."
   },
   "headerFooter": {
     "header": "Header",

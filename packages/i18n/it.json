@@ -933,7 +933,10 @@
     "editTitle": "Modifica collegamento",
     "inertTarget": "Questo collegamento punta a un luogo che l’editor non aprirà",
     "bookmarkTarget": "Porta a un punto di questo documento",
-    "refused": "Non è stato possibile applicare il collegamento. Controlla l’indirizzo e riprova."
+    "refused": "Non è stato possibile applicare il collegamento. Controlla l’indirizzo e riprova.",
+    "refusedAddress": "Questo indirizzo non può essere usato. Usa un indirizzo web, email, telefonico o FTP.",
+    "refusedBookmarkName": "Questo nome di segnalibro non può essere usato. Digita il nome di un segnalibro dopo il simbolo #.",
+    "refusedMissing": "Digita un indirizzo o il nome di un segnalibro."
   },
   "equationPopup": {
     "title": "Modifica equazione",

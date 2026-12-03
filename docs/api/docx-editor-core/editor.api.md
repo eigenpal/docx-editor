@@ -3198,6 +3198,12 @@ export interface HyperlinkOps {
 }
 
 // @public
+export type HyperlinkTargetProblem = 'missing' | 'bookmarkName' | 'address';
+
+// @public
+export function hyperlinkTargetProblem(target: string): HyperlinkTargetProblem | null;
+
+// @public
 export const IMAGE_OVERLAY_NUDGE_PT = 1;
 
 // @public

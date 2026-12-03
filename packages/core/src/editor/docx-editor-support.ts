@@ -18,8 +18,7 @@ import {
 } from '../store/store/table-constraints.ts';
 import { fontFamilyName } from '../store/package/font-family-name.ts';
 import { isChartType } from '../store/package/chart-edit/type.ts';
-import { authorableHyperlinkTarget } from '../store/package/hyperlink-part.ts';
-import { validateHyperlinkTarget } from '../store/store/tree-op-validate.ts';
+import { hyperlinkTargetProblem } from './hyperlink-target-problem.ts';
 import { isValidXmlText } from '../store/package/sinks.ts';
 import { isDocAnchor, isDocAnchorRange } from './anchor-resolution.ts';
 import { tableCommandCanSupport } from './table-command-plan.ts';
@@ -352,10 +351,7 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
           reason: 'insertHyperlink requires an href',
         };
       }
-      const allowed = command.href.startsWith('#')
-        ? validateHyperlinkTarget({ anchor: command.href.slice(1) }) === null
-        : authorableHyperlinkTarget(command.href) !== null;
-      if (!allowed) {
+      if (hyperlinkTargetProblem(command.href) !== null) {
         return { supported: false, code: 'invalidArgs', reason: LINK_TARGET_REFUSAL };
       }
       if (command.text !== undefined && command.text.length === 0) {
