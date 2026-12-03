@@ -14,6 +14,7 @@ import type { ResolvedListItem } from './list-resolve.ts';
 import { displayText, type ResolvedRunStyle } from './run-style.ts';
 import { lineBoxMetrics, textEffectLineBox } from './run-text-effect-extent.ts';
 import type { TextMeasurer } from './semantic-records.ts';
+import { markerScriptWidth } from './list-marker-script.ts';
 
 /** The marker as it paints: `w:caps` draws it in capitals, so it measures in capitals too. */
 export function listMarkerDisplayText(item: ResolvedListItem): string {
@@ -59,7 +60,11 @@ export function listMarkerEffectRoom(item: ResolvedListItem): number {
  */
 export function listMarkerWidth(item: ResolvedListItem, measurer: TextMeasurer): number {
   if (item.picBullet) return item.picBullet.width;
-  return measurer.measure(listMarkerDisplayText(item), item.markerStyle);
+  // A marker that mixes scripts measures each script with its own shaping.
+  return (
+    markerScriptWidth(item.markerText, item.markerStyle, measurer) ??
+    measurer.measure(listMarkerDisplayText(item), item.markerStyle)
+  );
 }
 
 /** Whether this item paints anything in its marker slot at all. */

@@ -1388,7 +1388,8 @@ function paintListMarker(
   glyph.style.paddingTop = `${leading * scale}px`;
   glyph.style.lineHeight = `${(glyphBand - leading) * scale}px`;
   applyRunFaceStyle(glyph, marker.style, ctx);
-  if (marker.pieces) glyph.dir = 'rtl'; // A right-to-left marker: `1.` shows as `.1`.
+  // A right-to-left marker: `1.` shows as `.1`. Left-to-right pieces only split scripts.
+  if (marker.pieces?.[0]?.style.shaping?.baseLevel === 1) glyph.dir = 'rtl';
   const host = mountRunText(document, glyph, '', marker.style, scale);
   setFurnitureText(host, marker.text, resolved.furnitureTextAsAttribute);
   element.append(glyph);

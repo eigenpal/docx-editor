@@ -14,6 +14,7 @@
 import { carryPageOrder } from './document-order.ts';
 import { framedTokenJoin } from './framed-token.ts';
 import { rtlListMarkerPieces } from './list-marker-bidi.ts';
+import { ltrListMarkerPieces } from './list-marker-script.ts';
 import { listMarkerAscent, listMarkerWidth } from './list-marker-geometry.ts';
 import { carryPageLines } from './paragraph-lines.ts';
 import { carryPagePlacedIds } from './paragraph-range-rects.ts';
@@ -90,9 +91,10 @@ function relabeledMarker(
     return marker;
   }
   const { ordinal: _ordinal, pieces, ...rest } = marker;
-  const nextPieces = pieces
-    ? rtlListMarkerPieces(item.markerText, item.markerStyle, marker.box, measurer)
-    : undefined;
+  // Right-to-left pieces resolve at base level 1. Every other marker can still mix scripts.
+  const nextPieces = (
+    pieces?.[0]?.style.shaping?.baseLevel === 1 ? rtlListMarkerPieces : ltrListMarkerPieces
+  )(item.markerText, item.markerStyle, marker.box, measurer);
   return {
     ...rest,
     text: item.markerText,

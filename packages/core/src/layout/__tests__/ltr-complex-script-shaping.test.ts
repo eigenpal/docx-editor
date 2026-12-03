@@ -12,7 +12,8 @@ import type { FieldAwarePiece } from '../field-pieces.ts';
 import { withGlyphFallbacks } from '../glyph-fallback-shaper.ts';
 import type { LayoutShapingOptions } from '../shaped-measurer.ts';
 import { createShapingEnvironment } from '../shaped-run.ts';
-import { linesOf } from '../semantic-records.ts';
+import { linesOf, paragraphFragmentsOf } from '../semantic-records.ts';
+import { buildNumberingIndex } from '../numbering-index.ts';
 import { layoutSemanticDocument } from '../semantic-layout.ts';
 import {
   DEFAULT_RUN_STYLE,
@@ -207,6 +208,101 @@ describe('shaped width of a left-to-right Devanagari paragraph', async () => {
       measurer.measure('Plain', { ...style, shaping: { ...shaping, script: 'Latn' } }),
       6
     );
+  });
+
+  describe('list markers and field results', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+    const rPr = `<w:rPr><w:rFonts w:ascii="${request.family}" w:hAnsi="${request.family}" w:cs="${request.family}"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr>`;
+    const part = (xml: string, name: string) => {
+      const read = readOoxmlPart(xml, { name, contentType: 'application/xml' });
+      if (!read.ok) throw Error(read.reason);
+      return read.part;
+    };
+    const level = (ilvl: number, numFmt: string, lvlText: string) =>
+      `<w:lvl w:ilvl="${ilvl}"><w:start w:val="1"/><w:numFmt w:val="${numFmt}"/><w:lvlText w:val="${lvlText}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>${rPr}</w:lvl>`;
+    const numbering = part(
+      `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="1">${level(0, 'decimal', 'नमस्ते %1.')}${level(1, 'hindiNumbers', '%2.')}${level(2, 'decimal', 'Part नम %3')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`,
+      '/word/numbering.xml'
+    );
+    const item = (ilvl: number) =>
+      `<w:p><w:pPr><w:numPr><w:ilvl w:val="${ilvl}"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r>${rPr}<w:t>हिन्दी</w:t></w:r></w:p>`;
+    const field = (result: string) =>
+      `<w:p><w:r>${rPr}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${rPr}<w:instrText> REF note </w:instrText></w:r><w:r>${rPr}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${rPr}<w:t>${result}</w:t></w:r><w:r>${rPr}<w:fldChar w:fldCharType="end"/></w:r></w:p>`;
+    const simpleField = `<w:p><w:fldSimple w:instr=" DOCPROPERTY Title "><w:r>${rPr}<w:t>Title क्षि</w:t></w:r></w:fldSimple></w:p>`;
+
+    /** The layout, with each text the shaper took and the script it took it with. */
+    const layout = () => {
+      const inner = createHarfBuzzTextShaper();
+      const shaped = new Map<string, string>();
+      const recording = createShapedMeasurer({
+        shaper: {
+          ...inner,
+          shape: (input) => {
+            shaped.set(input.text, input.environment.script);
+            return inner.shape(input);
+          },
+        },
+        resolveFont: () => font,
+        fallback: createFixedMeasurer(6, 14),
+        shapingLibrary: HARFBUZZ_SHAPING_LIBRARY,
+        unicodeDataVersion: '16.0.0',
+      });
+      const body = part(
+        `<w:document xmlns:w="${W}"><w:body>${item(0)}${item(1)}${item(2)}${field('नमस्ते')}${field('Mix नमस्ते')}${simpleField}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1440" w:right="1440" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`,
+        '/word/document.xml'
+      );
+      const result = layoutSemanticDocument(body, 0, {
+        measurer: recording,
+        numberingIndex: buildNumberingIndex(numbering.root),
+      });
+      return { fragments: paragraphFragmentsOf(result.pages[0]!), shaped };
+    };
+
+    test('a marker in one complex script shapes with that script', () => {
+      const { fragments, shaped } = layout();
+      expect(fragments[1]!.marker?.text).toBe('१.');
+      expect(fragments[1]!.marker?.pieces).toBeUndefined();
+      expect(shaped.get('१.')).toBe('Deva');
+    });
+
+    test('ASCII digits in a marker shape as Latin, as they do in body text', () => {
+      const { fragments, shaped } = layout();
+      expect(
+        fragments[0]!.marker?.pieces?.map((piece) => [piece.text, piece.style.shaping?.script])
+      ).toEqual([
+        ['नमस्ते ', 'Deva'],
+        ['1.', 'Latn'],
+      ]);
+      expect(shaped.get('नमस्ते ')).toBe('Deva');
+      expect(shaped.get('1.')).toBe('Latn');
+    });
+
+    test('a marker that mixes scripts shapes and measures each script on its own', () => {
+      const { fragments, shaped } = layout();
+      const marker = fragments[2]!.marker!;
+      expect(marker.pieces?.map((piece) => [piece.text, piece.style.shaping?.script])).toEqual([
+        ['Part ', 'Latn'],
+        ['नम ', 'Deva'],
+        ['1', 'Latn'],
+      ]);
+      expect(shaped.get('Part ')).toBe('Latn');
+      expect(shaped.get('नम ')).toBe('Deva');
+      // The pieces sit side by side and fill the marker box.
+      let x = marker.box.x;
+      for (const piece of marker.pieces!) {
+        expect(piece.box.x).toBeCloseTo(x, 6);
+        x += piece.box.width;
+      }
+      expect(x).toBeCloseTo(marker.box.x + marker.box.width, 6);
+    });
+
+    test('field results shape with the script of their text', () => {
+      const { shaped } = layout();
+      expect(shaped.get('नमस्ते')).toBe('Deva');
+      expect(shaped.get('Mix ')).toBe('Latn');
+      expect(shaped.get('Title ')).toBe('Latn');
+      expect(shaped.get('क्षि')).toBe('Deva');
+    });
   });
 
   test('a character the face lacks falls back alone, and the syllables keep the face', () => {
