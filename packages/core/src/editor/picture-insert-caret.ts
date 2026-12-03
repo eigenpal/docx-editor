@@ -6,8 +6,8 @@
 // (`insertDrawing`) names no caret, and the selection kept its offset, in front of the picture.
 
 import { parentNodeOf, paragraphOffsetIndex } from '@docx-editor.dev/core/store';
-import type { ExecResult } from '../contracts/editor.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
+import type { DocumentSelectionHistory } from './document-selection-history.ts';
 import { hostDocumentOf } from './host-realm.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { partOfNodeId } from './surface-scope.ts';
@@ -58,7 +58,7 @@ function caretAfterPicture(surface: PaginatedSurface, id: string, after: Positio
 }
 
 /**
- * The result of a committed picture insert, after the selection moves to it.
+ * Move the selection after a committed picture insert.
  *
  * The store checked the insert target (`commitGuard`) when it committed, so a selection that
  * moved after the commit does not make the insert stale. Such a move comes from the host, for
@@ -68,19 +68,45 @@ function caretAfterPicture(surface: PaginatedSurface, id: string, after: Positio
  */
 export function landAfterInsertedPicture(
   surface: PaginatedSurface,
-  result: { readonly change: unknown; readonly drawingNodeId?: string },
+  /** The new picture's drawing id. */
+  id: string | undefined,
   selectionUnchanged: boolean,
-  /** The paragraph of a selected inline drawing that the picture replaced, or null. */
-  replacedHostParagraphId: string | null
-): ExecResult {
-  const id = result.drawingNodeId;
-  if (id && selectionUnchanged) {
-    if (replacedHostParagraphId !== null && surface.editingMode() === 'suggest') {
-      surface.selectDrawing(id, replacedHostParagraphId);
-    } else {
-      const after = positionAfterDrawing(surface, id);
-      if (after) caretAfterPicture(surface, id, after);
-    }
+  input: { readonly paragraphId: string; readonly replaceDrawingNodeId?: string }
+): void {
+  if (!id || !selectionUnchanged) return;
+  if (input.replaceDrawingNodeId !== undefined && surface.editingMode() === 'suggest') {
+    surface.selectDrawing(id, input.paragraphId);
+    return;
   }
-  return { ok: true, changed: result.change !== null };
+  const after = positionAfterDrawing(surface, id);
+  if (after) caretAfterPicture(surface, id, after);
+}
+
+/**
+ * The picture insert hooks of a surface: the insert opens an undo selection entry, and closes
+ * it after the caret moves, so undo returns to where the insert started and redo to the caret
+ * after the picture.
+ */
+export function pictureInsertHooks(
+  surface: () => PaginatedSurface,
+  history: Pick<DocumentSelectionHistory, 'begin'>
+) {
+  return {
+    beginSelectionHistory: () => history.begin(),
+    selection: () => surface().state().selection,
+    afterInsert: (
+      result: { readonly ok: boolean; readonly drawingNodeId?: string },
+      input: { readonly paragraphId: string; readonly replaceDrawingNodeId?: string },
+      started: { readonly anchor: Position; readonly head: Position }
+    ) => {
+      const { anchor, head } = surface().state().selection;
+      const unchanged = samePosition(anchor, started.anchor) && samePosition(head, started.head);
+      landAfterInsertedPicture(
+        surface(),
+        result.ok ? result.drawingNodeId : undefined,
+        unchanged,
+        input
+      );
+    },
+  };
 }

@@ -1,6 +1,5 @@
 import { drawingPastePoint, drawingReplacedByInsert } from './drawing-paste-target.ts';
 import { fitInsertExtent } from './image-insert-extent.ts';
-import { landAfterInsertedPicture } from './picture-insert-caret.ts';
 import {
   STALE_INSERT_TARGET_REASON,
   isSelectedDrawingPoint,
@@ -989,12 +988,9 @@ async function runImageCommand(
       ...(command.description !== undefined ? { description: command.description } : {}),
       ...(command.hyperlink !== undefined ? { hyperlink: command.hyperlink } : {}),
     });
-    // A committed insert passed `commitGuard`; the caret goes after the picture (issue 2303).
-    if (result.ok) {
-      const unchanged = editor.surface === surface && isStaleImageMutation(editor, pre) === null;
-      const host = replaces ? anchor.paragraphId : null;
-      return landAfterInsertedPicture(surface, result, unchanged, host);
-    }
+    // A committed insert passed `commitGuard`; the surface put the caret after the picture
+    // (`landAfterInsertedPicture`, issue 2303).
+    if (result.ok) return { ok: true, changed: result.change !== null };
     const stale = command.at
       ? editor.surface !== surface || editor.mountGeneration !== pre.mountGeneration
         ? {

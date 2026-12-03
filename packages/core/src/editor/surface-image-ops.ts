@@ -78,6 +78,19 @@ export function createImageOps(deps: {
   historyGroup?: () => import('../store/store/history-group.ts').HistoryGroup | undefined;
   /** Run a write in the editor's field-result mode, which an await leaves behind. */
   inFieldScope?: <T>(run: () => T) => T;
+  /** Open the undo selection entry of a write; the returned call closes it. */
+  beginSelectionHistory?: () => () => void;
+  /** The current selection. */
+  selection?: () => SemanticSelection;
+  /**
+   * Place the selection after a committed picture insert, given the selection the insert
+   * started from. It runs before the undo selection entry closes, so redo returns to it.
+   */
+  afterInsert?: (
+    result: ImageIntentResult,
+    input: SurfaceInsertImageInput,
+    started: SemanticSelection
+  ) => void;
 }): SurfaceEmbeddedObjectOps & {
   applyDrawingOps: (ops: readonly DrawingTreeDocOp[]) => TreeApplyResult;
   applyImageProperties: (input: ApplyImagePropertiesInput) => ImageIntentResult;
@@ -241,15 +254,27 @@ export function createImageOps(deps: {
         });
       }
       const actorId = deps.actorId();
-      return deps.session.insertImage(deps.storyScope(), {
-        ...input,
-        ...(deps.outsidePromptAt?.(input.paragraphId, input.offset)
-          ? { bias: 'left' as const }
-          : {}),
-        decodePort: deps.decodePort(),
-        ...(tracked ? { revision: { author: author!, date: deps.trackedDate() } } : {}),
-        ...(actorId ? { actorId } : {}),
-      });
+      // Undo returns the selection to where the insert started, and redo to where it lands.
+      const finish = deps.beginSelectionHistory?.();
+      const started = deps.selection?.();
+      return deps.session
+        .insertImage(deps.storyScope(), {
+          ...input,
+          ...(deps.outsidePromptAt?.(input.paragraphId, input.offset)
+            ? { bias: 'left' as const }
+            : {}),
+          decodePort: deps.decodePort(),
+          ...(tracked ? { revision: { author: author!, date: deps.trackedDate() } } : {}),
+          ...(actorId ? { actorId } : {}),
+        })
+        .then((result) => {
+          try {
+            if (result.ok && started) deps.afterInsert?.(result, input, started);
+          } finally {
+            finish?.();
+          }
+          return result;
+        });
     },
 
     replaceImage(drawingNodeId, bytes, mime, options) {

@@ -108,4 +108,22 @@ describe('the caret after an inserted picture', () => {
       editor.destroy();
     }
   });
+
+  test('undo puts the caret back where the insert started, and redo after the picture', async () => {
+    const editor = open(docx([], { paragraphs: '' }));
+    try {
+      caretAt(editor, 7);
+      expect((await editor.executeImageCommand(insert)).ok).toBe(true);
+      expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+      expect(editor.surface!.state().selection.head.offset).toBe(7);
+      expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+      expect(editor.surface!.state().selection.head.offset).toBe(8);
+      expect(editor.surface!.drawingSelectionIntent().kind).toBe('none');
+      expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+      expect(editor.exec({ type: 'insertText', text: 'q' }).ok).toBe(true);
+      expect(textOf(editor)).toBe('Before q after');
+    } finally {
+      editor.destroy();
+    }
+  });
 });

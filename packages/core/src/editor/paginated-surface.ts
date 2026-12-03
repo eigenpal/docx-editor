@@ -360,6 +360,7 @@ import {
 } from './surface-content-control-range.ts';
 import { createHeaderFooterOps } from './surface-hf-ops.ts';
 import { createImageOps } from './surface-image-ops.ts';
+import { pictureInsertHooks } from './picture-insert-caret.ts';
 import { createChartOps } from './surface-chart-ops.ts';
 import {
   createHeaderFooterScopeController,
@@ -5701,6 +5702,7 @@ export function mountPaginatedSurface(
       actorId: () => collaborationSession?.identity.actorId,
       historyGroup: () => commitHistoryGroup.value,
       inFieldScope: fieldScope.run,
+      ...pictureInsertHooks(() => surface, documentSelectionHistory),
     }),
     ...createChartOps({
       session,
