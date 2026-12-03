@@ -91,10 +91,13 @@ export interface MoveTableRowsOutOp {
    * {@link MoveTableRowsOp}. A paragraph the move adds is a tracked paragraph insertion (17.13.5.20).
    */
   readonly op: 'moveTableRowsOut';
+  /** The table the rows leave. */
   readonly tableId: string;
   /** The first rows of the table for `up`, its last rows for `down`, in table order. */
   readonly rowIds: readonly string[];
+  /** `up` passes the block before the table; `down` passes the block after it. */
   readonly direction: 'up' | 'down';
+  /** Propose the move as a tracked row insertion and a deleted copy. */
   readonly revision?: RevisionAttributionInput;
 }
 
