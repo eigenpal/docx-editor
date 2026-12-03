@@ -1150,7 +1150,9 @@
     "objectMoveSource": "Ten obiekt jest źródłem śledzonego przeniesienia i nie można go zastąpić.",
     "replaceMoveDestination": "Tryb sugestii nie może zaproponować zastąpienia wewnątrz śledzonego przeniesienia. Zastąp go w trybie edycji.",
     "objectLinked": "Obiekt połączony zachowuje swój zewnętrzny cel i nie można go zastąpić.",
-    "turnedShapeResize": "Nie można zmienić rozmiaru obróconego kształtu"
+    "turnedShapeResize": "Nie można zmienić rozmiaru obróconego kształtu",
+    "bodyOnlyPageBreak": null,
+    "suggestingTablePageBreak": null
   },
   "equationPopup": {
     "apply": "Zastosuj",

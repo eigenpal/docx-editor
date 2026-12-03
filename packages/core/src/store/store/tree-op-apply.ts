@@ -198,6 +198,7 @@ import {
 import { applyRemoveToc } from './tree-op-toc-remove.ts';
 import { applyInsertTable } from './tree-op-insert-table.ts';
 import { applyBlockAtSplit } from './tree-op-block-split.ts';
+import { applyPageBreakParagraph } from './tree-op-page-break-paragraph.ts';
 import { applyMoveTable } from './tree-op-move-table.ts';
 import { applyInsertParagraphBesideTable } from './tree-op-paragraph-beside-table.ts';
 import { applyReplaceStoryBlocks } from './tree-op-story-replace.ts';
@@ -350,6 +351,9 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
   if (op.op === 'insertFragment') return applyInsertFragment(part, op, options);
   if (op.op === 'insertBuildingBlock') return applyInsertBuildingBlock(part, op, options);
   if (isBookmarkTreeOp(op)) return applyBookmarkOp(part, op, options);
+  if (op.op === 'insertPageBreak' && op.ownParagraph) {
+    return applyPageBreakParagraph(part, op, options, applyTreeOp);
+  }
   if ((op.op === 'insertTable' || op.op === 'insertToc') && op.splitAt !== undefined) {
     return applyBlockAtSplit(part, op, options, applyTreeOp);
   }

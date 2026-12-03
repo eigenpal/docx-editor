@@ -225,6 +225,8 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   // user reads — and each rendered as raw English in every locale until it was listed here.
   'a section break can only be inserted in the editable document body':
     'disabledReason.bodyOnlySectionBreak',
+  'a page break can only be inserted in the editable document body':
+    'disabledReason.bodyOnlyPageBreak',
   'a table of contents can only be inserted in the editable document body':
     'disabledReason.bodyOnlyToc',
   'insertNote requires body scope': 'disabledReason.bodyOnlyNote',
@@ -236,6 +238,9 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'a section break that changes where the next section starts cannot be suggested; turn off suggesting to insert it':
     'disabledReason.suggestingSectionBreak',
   'a section break cannot be inserted inside a table cell': 'disabledReason.tableCellSectionBreak',
+  // A page break below the first table row splits the table, which has no tracked form.
+  'a page break below the first table row splits the table, which cannot be suggested; turn off suggesting to insert it':
+    'disabledReason.suggestingTablePageBreak',
   // Deliberately NOT the store's `locked` / `bound` enums. Those are shared by every op —
   // `locked` covers a locked CONTROL whose content is editable as well as locked content —
   // so one sentence cannot be true of all of them. Each lane says what its own refusal means.

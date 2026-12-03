@@ -46,6 +46,13 @@ export const LOCKED_SECTION_BREAK_REFUSAL =
 export const PAGE_BREAK_SCOPE_REFUSAL =
   'a page break can only be inserted in the editable document body';
 
+/**
+ * A page break in a table cell below the first row, in suggesting mode. The break splits the
+ * table there, and a split table has no tracked form (ECMA-376 Part 1 §17.13.5).
+ */
+export const TRACKED_TABLE_PAGE_BREAK_REFUSAL =
+  'a page break below the first table row splits the table, which cannot be suggested; turn off suggesting to insert it';
+
 /** The store's other lock pair: the mark itself, in content a control holds. */
 export const LOCKED_CONTENT_BREAK_REFUSAL =
   'a section break cannot be inserted in locked or linked content';

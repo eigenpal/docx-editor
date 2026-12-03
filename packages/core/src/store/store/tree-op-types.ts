@@ -333,6 +333,14 @@ export type TreeDocOp =
       readonly bias?: 'left' | 'right';
       /** Write this as a TRACKED insertion, on the same terms as `insertText`. */
       readonly revision?: RevisionAttributionInput;
+      /**
+       * Put the break in a new paragraph of its own between the text before `offset` and the
+       * text after it, as the page break command does (ECMA-376 Part 1 §17.3.3.1). Omit to
+       * place the `w:br` inline at `offset`.
+       */
+      readonly ownParagraph?: boolean;
+      /** The run formatting of the break run and of its paragraph mark, with `ownParagraph`. */
+      readonly runProperties?: readonly OoxmlProperty[];
     }
   | InsertPageFieldOp
   | InsertComplexFieldOp
