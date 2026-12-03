@@ -657,7 +657,6 @@
     "pasteWithoutFormatting": "لصق بدون تنسيق",
     "pasteWithoutFormattingShortcut": "Ctrl+Shift+V",
     "copyFormatting": "نسخ التنسيق",
-    "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "لصق التنسيق",
     "pasteFormattingShortcut": "Ctrl+Alt+V",
     "delete": "حذف",

@@ -521,6 +521,15 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
       deps.publish();
       return true;
     },
+    armOnce(): boolean {
+      if (!captureNow()) return false;
+      // A fresh gesture: a toolbar press right after this must not read as its second half.
+      lastPressAt = null;
+      dismissedLockAt = null;
+      if (mode !== 'locked') mode = 'once';
+      deps.publish();
+      return true;
+    },
     applyIfArmed() {
       if (mode === 'off' || captured === null) return;
       // Only a paint that reached the DOCUMENT consumes a single-application arming. A click

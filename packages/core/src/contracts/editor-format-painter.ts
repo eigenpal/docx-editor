@@ -29,8 +29,15 @@ export interface EditorFormatPainterCommands {
    * Non-mutating: the capture lives on the editor, not in the document, and it survives
    * until the next capture, a document load, or `destroy()`, including across a `detach()`
    * and a later `attach()`.
+   *
+   * With `arm: true`, the copy also arms the painter for one application (`mode: 'once'`),
+   * so the next selection the user makes with the pointer receives the formatting, the same
+   * as one press of the `format.painter` slot. `Esc` disarms it and keeps the capture for
+   * `pasteFormatting`. A locked painter stays locked. The arming is skipped, and the copy
+   * still succeeds, when the document refuses formatting edits, for example in viewing mode.
+   * Without `arm`, the copy only captures, as the keyboard chord does.
    */
-  copyFormatting: Record<never, never>;
+  copyFormatting: { readonly arm?: boolean };
   /**
    * Apply the captured formatting to the current selection (Word's Ctrl+Shift+V).
    *

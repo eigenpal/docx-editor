@@ -1508,7 +1508,9 @@ export type EditorFontErrorCode = 'initializationFailed' | 'wasmUnavailable' | '
 
 // @public
 export interface EditorFormatPainterCommands {
-    copyFormatting: Record<never, never>;
+    copyFormatting: {
+        readonly arm?: boolean;
+    };
     pasteFormatting: Record<never, never>;
 }
 

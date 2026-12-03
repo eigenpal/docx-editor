@@ -75,7 +75,7 @@ export function execEditorCommand(
     readonly translate?: (key: string, params?: Record<string, string | number>) => string;
     readonly editor?: Pick<
       import('./docx-editor-types.ts').DocxEditorInstance,
-      'surface' | 'mountGeneration' | 'getParagraphText'
+      'surface' | 'mountGeneration' | 'getParagraphText' | 'can'
     >;
   }
 ): ExecResult | null {
@@ -111,7 +111,15 @@ export function execEditorCommand(
       // Reports for itself: nothing about the DOCUMENT moved, so the revision comparison the
       // caller falls back to would answer `changed: false` for a capture that succeeded and
       // for one that found no span alike.
-      return mounted.formatPainter.capture()
+      //
+      // `arm` also arms the painter for one application, but only where a paint could land:
+      // the toolbar press asks the same `can` first, so a menu row never leaves the paint
+      // cursor on a document that refuses every release.
+      return (
+        command.arm === true && options?.editor?.can({ type: 'clearFormatting' }).ok === true
+          ? mounted.formatPainter.armOnce()
+          : mounted.formatPainter.capture()
+      )
         ? { ok: true, changed: false }
         : { ok: false, code: 'notFound', reason: NOTHING_TO_COPY_FORMATTING };
     case 'pasteFormatting': {

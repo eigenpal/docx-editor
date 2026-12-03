@@ -534,7 +534,6 @@
     "pasteWithoutFormatting": "Tempel tanpa pemformatan",
     "pasteWithoutFormattingShortcut": "Ctrl+Shift+V",
     "copyFormatting": "Salin pemformatan",
-    "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Tempel pemformatan",
     "pasteFormattingShortcut": "Ctrl+Alt+V"
   },

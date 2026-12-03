@@ -657,7 +657,6 @@
     "pasteWithoutFormatting": "Paste without formatting",
     "pasteWithoutFormattingShortcut": "Ctrl+Shift+V",
     "copyFormatting": "Copy formatting",
-    "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Paste formatting",
     "pasteFormattingShortcut": "Ctrl+Alt+V",
     "delete": "Delete",

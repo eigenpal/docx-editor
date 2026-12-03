@@ -480,7 +480,6 @@
     "pasteWithoutFormatting": "粘贴而不带格式",
     "pasteWithoutFormattingShortcut": "Ctrl+Shift+V",
     "copyFormatting": "复制格式",
-    "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "粘贴格式",
     "pasteFormattingShortcut": "Ctrl+Alt+V"
   },

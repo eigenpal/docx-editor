@@ -480,7 +480,6 @@
     "pasteWithoutFormatting": "Ohne Formatierung einfügen",
     "pasteWithoutFormattingShortcut": "Ctrl+Shift+V",
     "copyFormatting": "Formatierung kopieren",
-    "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Formatierung einfügen",
     "pasteFormattingShortcut": "Ctrl+Alt+V"
   },
