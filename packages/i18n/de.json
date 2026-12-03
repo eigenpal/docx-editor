@@ -1158,7 +1158,8 @@
     "lockedSectionBreakDelete": "Dieser Abschnittsumbruch steht in gesperrtem oder verknüpftem Inhalt und kann nicht entfernt werden",
     "noSectionBreak": "Die Auswahl befindet sich nicht an einem Abschnittsumbruch",
     "sectionBreakBeforeTable": "Auf diesen Abschnittsumbruch folgt kein Absatz, daher kann er nicht entfernt werden",
-    "suggestingSectionBreakType": "Deaktivieren Sie den Vorschlagsmodus, um diesen Abschnittsumbruch zu ändern. Sein Typ kann nicht vorgeschlagen werden."
+    "suggestingSectionBreakType": "Deaktivieren Sie den Vorschlagsmodus, um diesen Abschnittsumbruch zu ändern. Sein Typ kann nicht vorgeschlagen werden.",
+    "suggestingTableJoin": "Deaktivieren Sie den Vorschlagsmodus, um diesen Absatz mit der Tabelle zu verbinden. Die Verbindung kann nicht vorgeschlagen werden."
   },
   "equationPopup": {
     "apply": "Übernehmen",

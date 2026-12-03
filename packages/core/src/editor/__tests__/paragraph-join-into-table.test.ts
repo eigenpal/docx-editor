@@ -1,0 +1,192 @@
+// Delete at the end of a paragraph that a table follows joins the paragraph into the table's
+// first cell (`tbl`, ECMA-376 Part 1 §17.4.37; `tc`, §17.4.65). The cell paragraph keeps its own
+// properties (`pPr`, §17.3.1.26); an empty paragraph only goes. A section break on the paragraph
+// (`sectPr`, §17.6.18) goes with its mark, and its content joins the following section.
+
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+
+import { describe, expect, test } from 'bun:test';
+import { zipSync, strToU8 } from 'fflate';
+import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
+import { stubReviewModule } from './review-test-module.ts';
+import { serializeOoxmlPart } from '../../store/package/ooxml-tree.ts';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
+const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
+
+function docx(body: string): Uint8Array {
+  return zipSync({
+    '[Content_Types].xml': strToU8(
+      `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
+    ),
+    '_rels/.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
+    ),
+    'word/document.xml': strToU8(
+      `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}</w:body></w:document>`
+    ),
+  });
+}
+
+const PORTRAIT =
+  '<w:pgSz w:w="12240" w:h="15840"/><w:pgNumType w:start="1"/><w:cols w:space="720"/>';
+const LANDSCAPE =
+  '<w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/><w:pgNumType w:start="5"/><w:cols w:num="2" w:space="720"/>';
+
+const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const marked = (text: string, sect = PORTRAIT) =>
+  `<w:p><w:pPr><w:sectPr>${sect}</w:sectPr></w:pPr>${text ? `<w:r><w:t>${text}</w:t></w:r>` : ''}</w:p>`;
+
+const containers = new WeakMap<DocxEditorInstance, HTMLElement>();
+
+function mount(body: string, mode: 'edit' | 'suggesting' = 'edit'): DocxEditorInstance {
+  const container = document.createElement('div');
+  const editor = createDocxEditor({
+    container,
+    document: docx(body),
+    mode,
+    author: 'Ada Lovelace',
+    // Without a review module the editor opens in editing mode, and suggesting is never tested.
+    ...(mode === 'suggesting' ? { modules: [stubReviewModule()] } : {}),
+  });
+  if (!editor.surface) throw new Error('surface failed to mount');
+  containers.set(editor, container);
+  if (mode === 'suggesting' && editor.getEditingMode() !== 'suggesting') {
+    throw new Error(`expected suggesting, got ${editor.getEditingMode()}`);
+  }
+  return editor;
+}
+
+const ids = (editor: DocxEditorInstance) => editor.surface!.session.paragraphIds();
+const texts = (editor: DocxEditorInstance) => editor.surface!.session.bodyText().split('\n');
+function caret(editor: DocxEditorInstance, index: number, offset: number | 'end'): void {
+  const id = ids(editor)[index]!;
+  const at = offset === 'end' ? texts(editor)[index]!.length : offset;
+  editor.surface!.setSelection({
+    anchor: { paragraphId: id, offset: at },
+    head: { paragraphId: id, offset: at },
+  });
+}
+
+const body = (editor: DocxEditorInstance) =>
+  serializeOoxmlPart(editor.surface!.session.part())
+    .replace(/ w14:\w+="[^"]*"/g, '')
+    .replace(/[\s\S]*<w:body>/, '')
+    .replace(/<\/w:body>[\s\S]*/, '');
+const sectionCount = (editor: DocxEditorInstance) => body(editor).split('<w:sectPr').length - 1;
+const grid = '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>';
+const cell = (inner: string) => `<w:tc>${inner}</w:tc>`;
+const table = (first = p('T1')) =>
+  `<w:tbl>${grid}<w:tr>${cell(first)}${cell(p('T2'))}</w:tr></w:tbl>`;
+const deleteAtEnd = (editor: DocxEditorInstance, index: number) => {
+  caret(editor, index, 'end');
+  editor.surface!.deleteForward();
+};
+
+describe('Delete at the end of a paragraph before a table', () => {
+  test('joins a plain paragraph into the first cell', () => {
+    const editor = mount(p('S1a') + p('Plain') + table() + p('S2b'));
+    deleteAtEnd(editor, 1);
+    expect(texts(editor)).toEqual(['S1a', 'PlainT1', 'T2', 'S2b']);
+    expect(body(editor)).toContain('<w:tc><w:p><w:r><w:t>Plain</w:t></w:r><w:r><w:t>T1</w:t>');
+    const head = editor.surface!.state().selection.head;
+    expect(head).toEqual({ paragraphId: ids(editor)[1]!, offset: 5 });
+  });
+
+  test('keeps the cell paragraph properties and the moved run formatting', () => {
+    const styled =
+      '<w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>Bold</w:t></w:r></w:p>';
+    const cellParagraph =
+      '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>T1</w:t></w:r></w:p>';
+    const editor = mount(p('S1a') + styled + table(cellParagraph) + p('S2b'));
+    deleteAtEnd(editor, 1);
+    expect(body(editor)).toContain(
+      '<w:tc><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>Bold</w:t></w:r><w:r><w:t>T1</w:t>'
+    );
+    expect(body(editor)).not.toContain('w:val="right"');
+  });
+
+  test('removes an empty paragraph', () => {
+    const editor = mount(p('S1a') + '<w:p/>' + table() + p('S2b'));
+    deleteAtEnd(editor, 1);
+    expect(texts(editor)).toEqual(['S1a', 'T1', 'T2', 'S2b']);
+  });
+
+  test('removes a section break and joins its content into the following section', () => {
+    const editor = mount(
+      p('S1a') + marked('S1end') + table() + p('S2b') + `<w:sectPr>${LANDSCAPE}</w:sectPr>`
+    );
+    deleteAtEnd(editor, 1);
+    expect(sectionCount(editor)).toBe(1);
+    expect(texts(editor)).toEqual(['S1a', 'S1endT1', 'T2', 'S2b']);
+    expect(body(editor)).toContain('w:orient="landscape"');
+  });
+
+  test('removes an empty paragraph that carries a section break', () => {
+    const editor = mount(
+      p('S1a') + marked('') + table() + p('S2b') + `<w:sectPr>${LANDSCAPE}</w:sectPr>`
+    );
+    deleteAtEnd(editor, 1);
+    expect(sectionCount(editor)).toBe(1);
+    expect(texts(editor)).toEqual(['S1a', 'T1', 'T2', 'S2b']);
+  });
+
+  test('joins into a nested table inside a cell', () => {
+    const outer = `<w:tbl>${grid}<w:tr>${cell(p('Lead') + table() + p(''))}${cell(p('X'))}</w:tr></w:tbl>`;
+    const editor = mount(p('S1a') + outer + p('S2b'));
+    deleteAtEnd(editor, 1);
+    expect(texts(editor)).toEqual(['S1a', 'LeadT1', 'T2', '', 'X', 'S2b']);
+  });
+
+  test('does nothing when the first cell starts with a nested table', () => {
+    const editor = mount(p('S1a') + p('Plain') + table(table() + '<w:p/>') + p('S2b'));
+    const before = body(editor);
+    deleteAtEnd(editor, 1);
+    expect(body(editor)).toBe(before);
+  });
+
+  test('undo restores the paragraph and redo joins it again', () => {
+    const editor = mount(
+      p('S1a') + marked('S1end') + table() + p('S2b') + `<w:sectPr>${LANDSCAPE}</w:sectPr>`
+    );
+    const before = body(editor);
+    deleteAtEnd(editor, 1);
+    const after = body(editor);
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(body(editor)).toBe(before);
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(body(editor)).toBe(after);
+  });
+
+  test('the joined content survives save and reopen', async () => {
+    const editor = mount(p('S1a') + p('Plain') + table() + p('S2b'));
+    deleteAtEnd(editor, 1);
+    const saved = new Uint8Array(await editor.save());
+    const container = document.createElement('div');
+    const reopened = createDocxEditor({ container, document: saved });
+    expect(texts(reopened)).toEqual(['S1a', 'PlainT1', 'T2', 'S2b']);
+  });
+
+  test('suggesting mode refuses the join with its reason', () => {
+    const editor = mount(p('S1a') + p('Plain') + table() + p('S2b'), 'suggesting');
+    const before = body(editor);
+    deleteAtEnd(editor, 1);
+    expect(body(editor)).toBe(before);
+    expect(editor.surface!.state().lastRejection).toBe(
+      'a paragraph cannot be joined into a table while suggesting; turn off suggesting to join it'
+    );
+  });
+
+  test('Backspace at the start of the first cell keeps a plain paragraph before the table', () => {
+    const editor = mount(p('S1a') + p('Plain') + table() + p('S2b'));
+    const before = body(editor);
+    caret(editor, 2, 0);
+    editor.surface!.deleteBackward();
+    expect(body(editor)).toBe(before);
+  });
+});

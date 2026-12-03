@@ -1158,7 +1158,8 @@
     "lockedSectionBreakDelete": "Bu bölüm sonu kilitli veya bağlantılı içerikte olduğundan kaldırılamaz",
     "noSectionBreak": "Seçim bir bölüm sonunda değil",
     "sectionBreakBeforeTable": "Bu bölüm sonundan sonra paragraf olmadığından kaldırılamaz",
-    "suggestingSectionBreakType": "Bu bölüm sonunu değiştirmek için öneri modunu kapatın. Türü önerilemez."
+    "suggestingSectionBreakType": "Bu bölüm sonunu değiştirmek için öneri modunu kapatın. Türü önerilemez.",
+    "suggestingTableJoin": "Bu paragrafı tabloyla birleştirmek için öneri modunu kapatın. Birleştirme önerilemez."
   },
   "equationPopup": {
     "apply": "Uygula",

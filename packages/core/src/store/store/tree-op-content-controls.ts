@@ -325,6 +325,8 @@ const TREE_OP_REACH: {
     kind: 'nodes',
     targets: [{ nodeId: op.firstId }, { nodeId: op.secondId }],
   }),
+  // The cell paragraph it joins into is checked by the op's own validator.
+  joinIntoTable: (op) => ({ kind: 'nodes', targets: [{ nodeId: op.paragraphId }] }),
   setParagraphProperties: (op) => whole(op.paragraphId),
   setParagraphMarkProperties: (op) => whole(op.paragraphId),
   setParagraphMarkRevision: (op) => whole(op.paragraphId),

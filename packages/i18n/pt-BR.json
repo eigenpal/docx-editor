@@ -1158,7 +1158,8 @@
     "lockedSectionBreakDelete": "Esta quebra de seção está em conteúdo bloqueado ou vinculado, por isso não pode ser removida",
     "noSectionBreak": "A seleção não está em uma quebra de seção",
     "sectionBreakBeforeTable": "Nenhum parágrafo segue esta quebra de seção, por isso ela não pode ser removida",
-    "suggestingSectionBreakType": "Desative o modo de sugestão para alterar esta quebra de seção. O tipo dela não pode ser sugerido."
+    "suggestingSectionBreakType": "Desative o modo de sugestão para alterar esta quebra de seção. O tipo dela não pode ser sugerido.",
+    "suggestingTableJoin": "Desative o modo de sugestão para unir este parágrafo à tabela. A união não pode ser sugerida."
   },
   "equationPopup": {
     "apply": "Aplicar",

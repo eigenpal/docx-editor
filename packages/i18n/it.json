@@ -135,7 +135,8 @@
     "lockedSectionBreakDelete": "Questa interruzione di sezione si trova in un contenuto bloccato o collegato, quindi non può essere rimossa",
     "noSectionBreak": "La selezione non si trova su un'interruzione di sezione",
     "sectionBreakBeforeTable": "Nessun paragrafo segue questa interruzione di sezione, quindi non può essere rimossa",
-    "suggestingSectionBreakType": "Disattiva la modalità suggerimenti per modificare questa interruzione di sezione. Il suo tipo non può essere suggerito."
+    "suggestingSectionBreakType": "Disattiva la modalità suggerimenti per modificare questa interruzione di sezione. Il suo tipo non può essere suggerito.",
+    "suggestingTableJoin": "Disattiva la modalità suggerimenti per unire questo paragrafo alla tabella. L'unione non può essere suggerita."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

@@ -1158,7 +1158,8 @@
     "lockedSectionBreakDelete": "Pemisah bagian ini ada di konten yang terkunci atau tertaut, jadi tidak dapat dihapus",
     "noSectionBreak": "Pilihan tidak berada di pemisah bagian",
     "sectionBreakBeforeTable": "Tidak ada paragraf setelah pemisah bagian ini, jadi tidak dapat dihapus",
-    "suggestingSectionBreakType": "Matikan mode saran untuk mengubah pemisah bagian ini. Jenisnya tidak dapat disarankan."
+    "suggestingSectionBreakType": "Matikan mode saran untuk mengubah pemisah bagian ini. Jenisnya tidak dapat disarankan.",
+    "suggestingTableJoin": "Matikan mode saran untuk menggabungkan paragraf ini ke tabel. Penggabungan tidak dapat disarankan."
   },
   "equationPopup": {
     "apply": "Terapkan",

@@ -1158,7 +1158,8 @@
     "lockedSectionBreakDelete": "此分节符位于锁定或链接的内容中，因此无法删除",
     "noSectionBreak": "所选内容不在分节符处",
     "sectionBreakBeforeTable": "此分节符后面没有段落，因此无法删除",
-    "suggestingSectionBreakType": "关闭建议模式以更改此分节符。无法建议其类型。"
+    "suggestingSectionBreakType": "关闭建议模式以更改此分节符。无法建议其类型。",
+    "suggestingTableJoin": "请关闭建议模式以将此段落合并到表格中。无法建议合并。"
   },
   "equationPopup": {
     "apply": "应用",

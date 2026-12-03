@@ -135,7 +135,8 @@
     "lockedSectionBreakDelete": "このセクション区切りはロックまたはリンクされたコンテンツ内にあるため、削除できません",
     "noSectionBreak": "選択範囲がセクション区切りの位置にありません",
     "sectionBreakBeforeTable": "このセクション区切りの後に段落がないため、削除できません",
-    "suggestingSectionBreakType": "このセクション区切りを変更するには、提案モードをオフにしてください。種類は提案できません。"
+    "suggestingSectionBreakType": "このセクション区切りを変更するには、提案モードをオフにしてください。種類は提案できません。",
+    "suggestingTableJoin": "この段落を表に結合するには、提案モードをオフにしてください。結合は提案できません。"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",

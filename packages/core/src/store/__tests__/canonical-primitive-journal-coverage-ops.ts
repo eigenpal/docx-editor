@@ -369,6 +369,15 @@ export function authorableCoverageFixtures(): JournalCoverageFixture[] {
       const ids = paragraphIds(store);
       return { op: 'joinParagraphs', firstId: ids[0]!, secondId: ids[1]! };
     }),
+    story(
+      'joinIntoTable',
+      plainDoc(
+        '<w:p><w:pPr><w:sectPr/></w:pPr><w:r><w:t>Hello</w:t></w:r></w:p>' +
+          '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>' +
+          '<w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/><w:sectPr/>'
+      ),
+      (store) => ({ op: 'joinIntoTable', paragraphId: paragraphIds(store)[0]! })
+    ),
     story('setRunProperties', plainDoc(), (store) => ({
       op: 'setRunProperties',
       paragraphId: firstParagraphId(store),

@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Delete at the end of a paragraph that a table follows emitted a joinParagraphs operation with the first cell paragraph, which the store refused, so nothing changed.",
+  "after": "The editor emits a new local joinIntoTable operation. The store applies it as one existing child-list edit on the paragraph's parent: the paragraph leaves, and its content moves, with its node ids, to the start of the first cell paragraph. The journal records the move with the existing putNode and spliceChildren effects.",
+  "reason": "Collaboration replays the canonical primitive journal, not the operation name, so released peers apply the same changes. The journal coverage gate has a replay fixture for the operation.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-join-into-table.test.ts",
+    "packages/core/src/editor/__tests__/paragraph-join-into-table.test.ts",
+    "packages/core/src/editor/__tests__/section-break-editing.test.ts",
+    "packages/core/src/store/__tests__/canonical-primitive-journal-coverage.test.ts"
+  ],
+  "changeset": "delete-joins-into-table",
+  "migration": null
+}

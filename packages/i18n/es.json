@@ -135,7 +135,8 @@
     "lockedSectionBreakDelete": "Este salto de sección está en contenido bloqueado o vinculado, por lo que no se puede quitar",
     "noSectionBreak": "La selección no está en un salto de sección",
     "sectionBreakBeforeTable": "Ningún párrafo sigue a este salto de sección, por lo que no se puede quitar",
-    "suggestingSectionBreakType": "Desactiva el modo de sugerencias para cambiar este salto de sección. Su tipo no se puede sugerir."
+    "suggestingSectionBreakType": "Desactiva el modo de sugerencias para cambiar este salto de sección. Su tipo no se puede sugerir.",
+    "suggestingTableJoin": "Desactive el modo de sugerencias para unir este párrafo a la tabla. La unión no se puede sugerir."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

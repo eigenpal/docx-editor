@@ -250,6 +250,8 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.lockedSectionBreakDelete',
   'a section break with no paragraph after it cannot be removed':
     'disabledReason.sectionBreakBeforeTable',
+  'a paragraph cannot be joined into a table while suggesting; turn off suggesting to join it':
+    'disabledReason.suggestingTableJoin',
   'a section break type cannot be changed while suggesting; turn off suggesting to change it':
     'disabledReason.suggestingSectionBreakType',
   'section breaks can only be edited in the document body':
