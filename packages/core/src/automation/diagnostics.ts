@@ -135,6 +135,7 @@ const STORE_EDIT_CODES: Readonly<
   'block-required': 'edit.content-required',
   'table-has-merge': 'edit.table-structure-unsupported',
   'row-hides-cell': 'edit.table-structure-unsupported',
+  'no-block-beside-table': 'edit.table-structure-unsupported',
   'unknown-grid-column': 'edit.table-structure-unsupported',
   'cross-cell-drawing': 'edit.table-structure-unsupported',
   'cells-not-rectangle': 'edit.table-merge-not-rectangle',

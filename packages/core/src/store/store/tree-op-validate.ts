@@ -112,6 +112,7 @@ import { validateRefreshFieldResults } from './tree-op-field-results.ts';
 import { validateInsertTable } from './tree-op-insert-table.ts';
 import { validateMoveTable } from './tree-op-move-table.ts';
 import { validateMoveTableColumns, validateMoveTableRows } from './tree-op-move-table-rows.ts';
+import { validateMoveTableRowsOut } from './tree-op-move-table-rows-out.ts';
 import { judgedOnHealedTable } from './tree-op-table-heal.ts';
 import { validateInsertParagraphBesideTable } from './tree-op-paragraph-beside-table.ts';
 import { validateReplaceStoryBlocks } from './tree-op-story-replace.ts';
@@ -430,6 +431,7 @@ export function validateTreeOp(
   }
   if (op.op === 'moveTable') return validateMoveTable(part, op);
   if (op.op === 'moveTableRows') return validateMoveTableRows(part, op);
+  if (op.op === 'moveTableRowsOut') return validateMoveTableRowsOut(part, op);
   if (op.op === 'moveTableColumns') return validateMoveTableColumns(part, op);
   if (op.op === 'insertParagraphBesideTable') return validateInsertParagraphBesideTable(part, op);
 

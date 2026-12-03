@@ -52,6 +52,7 @@ export const TREE_DOC_OP_KINDS = [
   'insertTable',
   'moveTable',
   'moveTableRows',
+  'moveTableRowsOut',
   'moveTableColumns',
   'insertParagraphBesideTable',
   'insertTableRow',

@@ -85,8 +85,8 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.tableMoveSuggesting',
   // Keyed on the row and column move refusals in the engine's `table-move-plan.ts`; the
   // sentences must stay the same.
-  'the rows are already at the top of the table': 'disabledReason.rowsAtTop',
-  'the rows are already at the bottom of the table': 'disabledReason.rowsAtBottom',
+  'nothing is above the table for the rows to move past': 'disabledReason.rowsAtTop',
+  'nothing is below the table for the rows to move past': 'disabledReason.rowsAtBottom',
   'the columns are already at the left edge of the table': 'disabledReason.columnsAtLeft',
   'the columns are already at the right edge of the table': 'disabledReason.columnsAtRight',
   'this table has rows inside a content control, so its rows cannot move':

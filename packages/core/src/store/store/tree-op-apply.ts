@@ -200,6 +200,7 @@ import { applyInsertTable } from './tree-op-insert-table.ts';
 import { applyBlockAtSplit } from './tree-op-block-split.ts';
 import { applyMoveTable } from './tree-op-move-table.ts';
 import { applyMoveTableColumns, applyMoveTableRows } from './tree-op-move-table-rows.ts';
+import { applyMoveTableRowsOut } from './tree-op-move-table-rows-out.ts';
 import { applyInsertParagraphBesideTable } from './tree-op-paragraph-beside-table.ts';
 import { applyReplaceStoryBlocks } from './tree-op-story-replace.ts';
 import {
@@ -357,6 +358,7 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
   if (op.op === 'insertTable') return applyInsertTable(part, op, options);
   if (op.op === 'moveTable') return applyMoveTable(part, op, options);
   if (op.op === 'moveTableRows') return applyMoveTableRows(part, op, options);
+  if (op.op === 'moveTableRowsOut') return applyMoveTableRowsOut(part, op, options);
   if (op.op === 'moveTableColumns') return applyMoveTableColumns(part, op, options);
   if (op.op === 'insertParagraphBesideTable')
     return applyInsertParagraphBesideTable(part, op, options, applyTreeOp);
