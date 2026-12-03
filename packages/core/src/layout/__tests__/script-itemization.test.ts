@@ -187,10 +187,10 @@ describe('eastAsiaRunsOfSegments — the slot projection for piece splitting', (
   });
 
   test('an unsupported code point costs itself the face, not its whole piece', () => {
-    // U+0BA4 TAMIL LETTER TA is outside every supported range. Full itemization throws;
+    // U+10D0 GEORGIAN LETTER AN is outside every supported range. Full itemization throws;
     // slot resolution confines the fallback to that one character.
-    expect(() => itemizeScriptFontSlots('த甲', 0, ltr('த甲'))).toThrow(UnsupportedScriptError);
-    expect(one('甲த文')).toEqual([
+    expect(() => itemizeScriptFontSlots('ა甲', 0, ltr('ა甲'))).toThrow(UnsupportedScriptError);
+    expect(one('甲ა文')).toEqual([
       { segment: 0, from: 0, to: 1 },
       { segment: 0, from: 2, to: 3 },
     ]);

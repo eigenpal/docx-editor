@@ -1,5 +1,6 @@
 import { isRunKerningEnabled } from './run-kerning.ts';
 import { runLigatureFeatureKey, runLigatureFeatures } from './run-ligatures.ts';
+import { complexScriptOfText } from '../store/package/font-slot-classes.ts';
 // Shared HarfBuzz call used by shaped measurement and non-DOM exporters.
 
 import type { ResolvedFont } from './font-resource.ts';
@@ -62,11 +63,19 @@ export function shapeLayoutStyleRun(
   text: string
 ): ShapedRun {
   const context = style.shaping?.context;
+  // A run without a script item (text that paragraph itemization leaves whole, such as a
+  // paragraph with a field result) takes the script of its own complex-script text, so
+  // Tamil or Khmer never shapes with the default Latin script. The text decides it, so every
+  // cache keyed by text and style stays consistent.
+  const textScript = style.shaping ? undefined : complexScriptOfText(text);
+  const shapingStyle: ResolvedRunStyle = textScript
+    ? { ...style, shaping: { script: textScript, direction: 'ltr', level: 0, baseLevel: 0 } }
+    : style;
   return shaper.shape({
     text,
     fontSizeHalfPoints: layoutRunHalfPointsOf(style),
     bidiLevel: style.shaping?.direction === 'rtl' ? 1 : 0,
-    environment: runShapingEnvironment(environment, font, style),
+    environment: runShapingEnvironment(environment, font, shapingStyle),
     ...(context ? { context } : {}),
   });
 }

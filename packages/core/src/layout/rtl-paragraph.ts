@@ -15,6 +15,8 @@ import { PICTURE_CHAR } from './line-picture-alignment.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
 import { isLineEndSpaceSpan } from './line-end-whitespace.ts';
 import { itemizeScriptFontSlots } from './script-itemization.ts';
+import { hasComplexScriptText } from '../store/package/font-slot-classes.ts';
+import { splitPiecesByScript } from './script-piece-split.ts';
 import { runBorderGapBeside, runBorderGapBetween } from './run-border-advance.ts';
 import type { StyleSpanRecord, TextMeasurer } from './semantic-records.ts';
 import { measureDisplayText } from './run-style.ts';
@@ -132,13 +134,16 @@ export function bidiPieces(
   const isPicture = (piece: FieldAwarePiece | undefined) =>
     piece?.inlineDrawing !== undefined && piece.text === PICTURE_CHAR;
   const text = pieces.map((piece) => piece.text).join('');
+  // A left-to-right paragraph takes no bidi resolution. Its pieces split where the script
+  // changes, and the shaper reads each piece's script from its text (Devanagari, Tamil,
+  // Telugu, Khmer, Myanmar and others shape with their own rules, never as Latin).
   if (
     !rtl &&
     !RIGHT_TO_LEFT_LETTER.test(text) &&
     !hasRtlBidiDirective(pieces) &&
     !pieces.some((piece) => !isPicture(piece) && runIsRtl(piece.props))
   )
-    return pieces;
+    return hasComplexScriptText(text) ? splitPiecesByScript(pieces) : pieces;
   const resolvable = pieces.map((piece, index): FieldAwarePiece => {
     // Numeric fields and note marks occupy one model character regardless of display width.
     // Resolve one digit with the same bidi class, then restore the complete atom unchanged.

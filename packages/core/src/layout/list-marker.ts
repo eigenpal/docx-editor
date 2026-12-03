@@ -15,6 +15,7 @@ import {
   listMarkerWidth,
 } from './list-marker-geometry.ts';
 import { rtlListMarkerPieces } from './list-marker-bidi.ts';
+import { ltrListMarkerPieces } from './list-marker-script.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
 import { holdsOnlyPageBreak, type PendingLine } from './pending-line.ts';
 
@@ -235,9 +236,14 @@ export function publishListMarker(
       : {};
   const markerBox = { x, y: box.y, width: box.width, height: box.height };
   const pieces =
-    rtlExtent !== undefined && !('picture' in picture)
-      ? rtlListMarkerPieces(item.markerText, item.markerStyle, markerBox, measurer)
-      : undefined;
+    'picture' in picture
+      ? undefined
+      : (rtlExtent !== undefined ? rtlListMarkerPieces : ltrListMarkerPieces)(
+          item.markerText,
+          item.markerStyle,
+          markerBox,
+          measurer
+        );
   return {
     text: item.markerText,
     style: item.markerStyle,

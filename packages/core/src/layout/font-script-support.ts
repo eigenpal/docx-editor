@@ -17,6 +17,8 @@ const OPENTYPE_TAGS: ReadonlyMap<string, readonly string[]> = new Map([
   ['Orya', ['ory2', 'orya']],
   ['Taml', ['tml2', 'taml']],
   ['Telu', ['tel2', 'telu']],
+  ['Mymr', ['mym2', 'mymr']],
+  ['Laoo', ['lao ']],
   ['Nkoo', ['nko ']],
 ]);
 

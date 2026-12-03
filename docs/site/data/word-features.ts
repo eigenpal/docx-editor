@@ -230,6 +230,18 @@ export const wordFeatures: WordFeature[] = [
     docsLink: '/docs/2.x/guides/cjk',
   },
   {
+    id: 'text.indic-southeast-asian',
+    name: 'Indic and Southeast Asian scripts',
+    category: 'text',
+    editing: 'full',
+    rendering: 'full',
+    roundTrip: 'full',
+    tier: 'community',
+    notes:
+      'Devanagari, Bengali, Tamil, Telugu, Thai, Khmer, Myanmar, and other Brahmic scripts shape with their own script rules. Lines wrap at the painted text width. Accurate wrapping needs the font files.',
+    docsLink: '/docs/2.x/guides/fonts',
+  },
+  {
     id: 'text.effects',
     name: 'Text effects (outline, shadow, emboss, emphasis mark)',
     category: 'text',

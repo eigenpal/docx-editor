@@ -22,7 +22,18 @@ export interface FontSlotClass {
     | 'Arab'
     | 'Deva'
     | 'Beng'
+    | 'Guru'
+    | 'Gujr'
+    | 'Orya'
+    | 'Taml'
+    | 'Telu'
+    | 'Knda'
+    | 'Mlym'
+    | 'Sinh'
     | 'Thai'
+    | 'Laoo'
+    | 'Tibt'
+    | 'Mymr'
     | 'Khmr';
 }
 
@@ -94,12 +105,14 @@ export function classifyFontSlot(codePoint: number): FontSlotClass | null | unde
   ) {
     return { slot: 'eastAsia', script: 'Hani' };
   }
-  if (inRange(codePoint, 0x0900, 0x097f) || inRange(codePoint, 0xa8e0, 0xa8ff)) {
-    return { slot: 'cs', script: 'Deva' };
-  }
-  if (inRange(codePoint, 0x0980, 0x09ff)) {
-    return { slot: 'cs', script: 'Beng' };
-  }
+  // The Brahmic blocks and the Southeast Asian scripts. Each one shapes with its own script
+  // rules (reordering, conjuncts, mark placement), so a run of it must reach the shaper with
+  // its own script, never the paragraph default.
+  // The danda and double danda (U+0964, U+0965) are Common: Bengali, Gurmukhi, Tamil and the
+  // other Indic scripts use them too. They take the script of the text beside them.
+  if (codePoint === 0x0964 || codePoint === 0x0965) return null;
+  const complex = complexScriptOf(codePoint);
+  if (complex) return { slot: 'cs', script: complex };
   if (inRange(codePoint, 0x0370, 0x03ff) || inRange(codePoint, 0x1f00, 0x1fff)) {
     return { slot: 'hAnsi', script: 'Grek' };
   }
@@ -110,12 +123,6 @@ export function classifyFontSlot(codePoint: number): FontSlotClass | null | unde
     inRange(codePoint, 0xa640, 0xa69f)
   ) {
     return { slot: 'hAnsi', script: 'Cyrl' };
-  }
-  if (inRange(codePoint, 0x0e00, 0x0e7f)) {
-    return { slot: 'cs', script: 'Thai' };
-  }
-  if (inRange(codePoint, 0x1780, 0x17ff) || inRange(codePoint, 0x19e0, 0x19ff)) {
-    return { slot: 'cs', script: 'Khmr' };
   }
   if (
     inRange(codePoint, 0x0300, 0x036f) ||
@@ -156,4 +163,78 @@ export function classifyFontSlot(codePoint: number): FontSlotClass | null | unde
     return { slot: 'hAnsi', script: 'Latn' };
   }
   return undefined;
+}
+
+/**
+ * Blocks whose text the shaper must take with its own script: under the Latin script the face's
+ * script lookups and the script's shaping model do not run, and the advances differ. Latin,
+ * Greek, Cyrillic and Han shape the same under the default script, and Hebrew and Arabic are
+ * right-to-left, which itemizes a paragraph on its own.
+ *
+ * The slot table of `w:rFonts` (ECMA-376 Part 1, 17.3.2.26, `CT_Fonts`) does not list these
+ * blocks. They all take the complex-script (`w:cs`) slot, as Devanagari, Bengali, Thai and Khmer
+ * did before them.
+ */
+const COMPLEX_SCRIPT_BLOCKS: readonly (readonly [number, number, FontSlotClass['script']])[] = [
+  [0x0900, 0x0963, 'Deva'],
+  [0x0966, 0x097f, 'Deva'],
+  [0x0980, 0x09ff, 'Beng'],
+  [0x0a00, 0x0a7f, 'Guru'],
+  [0x0a80, 0x0aff, 'Gujr'],
+  [0x0b00, 0x0b7f, 'Orya'],
+  [0x0b80, 0x0bff, 'Taml'],
+  [0x0c00, 0x0c7f, 'Telu'],
+  [0x0c80, 0x0cff, 'Knda'],
+  [0x0d00, 0x0d7f, 'Mlym'],
+  [0x0d80, 0x0dff, 'Sinh'],
+  [0x0e00, 0x0e7f, 'Thai'],
+  [0x0e80, 0x0eff, 'Laoo'],
+  [0x0f00, 0x0fff, 'Tibt'],
+  [0x1000, 0x109f, 'Mymr'],
+  [0x1780, 0x17ff, 'Khmr'],
+  [0x19e0, 0x19ff, 'Khmr'],
+  [0xa8e0, 0xa8ff, 'Deva'],
+  [0xa9e0, 0xa9ff, 'Mymr'],
+  [0xaa60, 0xaa7f, 'Mymr'],
+  [0x111e0, 0x111ff, 'Sinh'],
+  [0x11fc0, 0x11fff, 'Taml'],
+];
+
+/** The script of a code point in a block that {@link COMPLEX_SCRIPT_BLOCKS} lists. */
+function complexScriptOf(codePoint: number): FontSlotClass['script'] | undefined {
+  for (const [from, to, script] of COMPLEX_SCRIPT_BLOCKS) {
+    if (codePoint < from) return undefined;
+    if (codePoint <= to) return script;
+  }
+  return undefined;
+}
+
+/** Any character of a {@link COMPLEX_SCRIPT_BLOCKS} block, as one scan of a paragraph. */
+const COMPLEX_SCRIPT_TEXT = new RegExp(
+  `[${COMPLEX_SCRIPT_BLOCKS.map(
+    ([from, to]) => `\\u{${from.toString(16)}}-\\u{${to.toString(16)}}`
+  ).join('')}]`,
+  'u'
+);
+
+/**
+ * Whether `text` holds a character that the shaper must take with its own script.
+ *
+ * A left-to-right paragraph is split into script items only when this is true. Without items,
+ * every run reaches the shaper with the default Latin script.
+ */
+export function hasComplexScriptText(text: string): boolean {
+  return COMPLEX_SCRIPT_TEXT.test(text);
+}
+
+/**
+ * The script of the first character of `text` that the shaper must take with its own script,
+ * or undefined when `text` has none.
+ *
+ * The fallback for a run that reaches the shaper without a script item. A run that mixes two
+ * such scripts shapes in the first one; script items split it correctly.
+ */
+export function complexScriptOfText(text: string): FontSlotClass['script'] | undefined {
+  const match = COMPLEX_SCRIPT_TEXT.exec(text);
+  return match ? complexScriptOf(match[0].codePointAt(0)!) : undefined;
 }

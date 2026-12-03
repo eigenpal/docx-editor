@@ -595,7 +595,8 @@ export async function paint(
         : '';
       if (picture) out.push(picture);
       else
-        // A right-to-left paragraph's marker comes as visual pieces, one per direction run.
+        // A right-to-left marker comes as visual pieces, one per direction run. A marker that
+        // mixes scripts comes as one piece per script, each shaped with its own script.
         for (const [index, piece] of (marker.pieces ?? [marker]).entries())
           out.push(
             // The trailing space keeps the marker apart from the text in extraction.
