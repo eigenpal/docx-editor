@@ -5957,7 +5957,7 @@ export function tableCommandState(command: EditorCommand, surface: PaginatedSurf
 export function tableCommandToolbarState(surface: PaginatedSurface | null, command: EditorCommand): Pick<ToolbarCommandState, 'enabled' | 'disabledReason'>;
 
 // @public
-export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.selectTable';
+export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.deleteRow' | 'table.deleteColumn' | 'table.selectTable';
 
 // @public
 export function takePaneRequest(editor: Editor): PaneRequest | null;

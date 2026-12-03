@@ -482,7 +482,9 @@
     "copyFormatting": "Formatierung kopieren",
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Formatierung einfügen",
-    "pasteFormattingShortcut": "Ctrl+Alt+V"
+    "pasteFormattingShortcut": "Ctrl+Alt+V",
+    "insertPageBreak": null,
+    "insertPageBreakShortcut": null
   },
   "documentOutline": {
     "ariaLabel": "Dokumentgliederung",

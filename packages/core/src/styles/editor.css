@@ -1651,6 +1651,8 @@ a.docx-hyperlink:focus-visible {
 
 .docx-table-insert-row,
 .docx-table-insert-column,
+.docx-table-delete-row,
+.docx-table-delete-column,
 .docx-table-select-handle {
   pointer-events: auto;
   width: 16px;
@@ -1663,6 +1665,28 @@ a.docx-hyperlink:focus-visible {
   font-size: 12px;
   line-height: 14px;
   cursor: pointer;
+}
+
+.docx-table-delete-row,
+.docx-table-delete-column {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.docx-table-delete-row svg,
+.docx-table-delete-column svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+.docx-table-delete-row:hover,
+.docx-table-delete-row:focus-visible,
+.docx-table-delete-column:hover,
+.docx-table-delete-column:focus-visible {
+  color: var(--doc-destructive);
+  border-color: var(--doc-destructive);
 }
 
 .docx-table-select-handle[data-draggable='true'] {

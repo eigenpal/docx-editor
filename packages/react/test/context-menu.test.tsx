@@ -251,6 +251,7 @@ describe('opening', () => {
       'edit.delete',
       'edit.selectAll',
       'text.link',
+      'insert.pageBreak',
     ]);
   });
 
@@ -388,6 +389,39 @@ describe('rows act through the engine', () => {
     expect(editor().surface!.selectedText()).toContain('hello world');
   });
 
+  test('Insert page break writes a page break at the caret, closes, and undoes in one step', () => {
+    const { view, editor } = mount();
+    select(editor(), 5, 5);
+    rightClick(view);
+    const row = rowNamed(view, 'insert.pageBreak');
+    expect(row.textContent).toContain('contextMenu.insertPageBreak');
+    expect(row.textContent).toContain('contextMenu.insertPageBreakShortcut');
+    expect(row.getAttribute('aria-disabled')).not.toBe('true');
+
+    act(() => {
+      fireEvent.click(row);
+    });
+
+    expect(panel(view)).toBeNull();
+    expect(editor().surface!.session.paragraphIds().length).toBe(2);
+    act(() => {
+      editor().exec({ type: 'undo' });
+    });
+    expect(editor().surface!.session.paragraphIds().length).toBe(1);
+  });
+
+  test('Insert page break is disabled with the reason in viewing mode', () => {
+    const { view, editor } = mount();
+    act(() => {
+      editor().setMode('view');
+    });
+    rightClick(view);
+    const row = rowNamed(view, 'insert.pageBreak');
+    expect(row.getAttribute('aria-disabled')).toBe('true');
+    // The localized reason the chrome shows for a refused write.
+    expect(row.getAttribute('title')).toBe('This document is open for viewing');
+  });
+
   test('Cut removes the selected text', () => {
     const { view, editor } = mount();
     select(editor(), 0, 6);
@@ -489,6 +523,7 @@ describe('composition', () => {
       'edit.delete',
       'edit.selectAll',
       'text.link',
+      'insert.pageBreak',
     ]);
     expect(rowNamed(view, 'edit.cut').textContent).toContain('igloo.carve');
   });
@@ -519,6 +554,17 @@ describe('composition', () => {
     rightClick(view);
 
     expect(rows(view).map((row) => row.dataset.slot)).not.toContain('edit.paste');
+  });
+
+  test('a host hides Insert page break in place', () => {
+    const { view } = mount(
+      <ContextMenu t={t}>
+        <ContextMenu.InsertPageBreak hidden />
+      </ContextMenu>
+    );
+    rightClick(view);
+
+    expect(rows(view).map((row) => row.dataset.slot)).not.toContain('insert.pageBreak');
   });
 
   test('a host row appends after the default set', () => {

@@ -666,7 +666,9 @@
     "selectAllShortcut": "Ctrl+A",
     "insertLinkShortcut": "Ctrl+K",
     "editCustomNode": "{label}を編集",
-    "removeCustomNode": "{label}を削除"
+    "removeCustomNode": "{label}を削除",
+    "insertPageBreak": null,
+    "insertPageBreakShortcut": null
   },
   "documentOutline": {
     "ariaLabel": "文書のアウトライン",

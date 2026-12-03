@@ -665,6 +665,8 @@
     "selectAll": "Select All",
     "selectAllShortcut": "Ctrl+A",
     "insertLinkShortcut": "Ctrl+K",
+    "insertPageBreak": "Insert page break",
+    "insertPageBreakShortcut": "Ctrl+Enter",
     "editCustomNode": "Edit {label}",
     "removeCustomNode": "Remove {label}"
   },

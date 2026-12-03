@@ -482,7 +482,9 @@
     "copyFormatting": "复制格式",
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "粘贴格式",
-    "pasteFormattingShortcut": "Ctrl+Alt+V"
+    "pasteFormattingShortcut": "Ctrl+Alt+V",
+    "insertPageBreak": null,
+    "insertPageBreakShortcut": null
   },
   "documentOutline": {
     "ariaLabel": "文档大纲",

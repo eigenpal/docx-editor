@@ -482,7 +482,9 @@
     "copyFormatting": "Copier la mise en forme",
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Coller la mise en forme",
-    "pasteFormattingShortcut": "Ctrl+Alt+V"
+    "pasteFormattingShortcut": "Ctrl+Alt+V",
+    "insertPageBreak": null,
+    "insertPageBreakShortcut": null
   },
   "documentOutline": {
     "ariaLabel": "Plan du document",

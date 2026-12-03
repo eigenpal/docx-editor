@@ -482,7 +482,9 @@
     "copyFormatting": "Kopiuj formatowanie",
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Wklej formatowanie",
-    "pasteFormattingShortcut": "Ctrl+Alt+V"
+    "pasteFormattingShortcut": "Ctrl+Alt+V",
+    "insertPageBreak": null,
+    "insertPageBreakShortcut": null
   },
   "documentOutline": {
     "ariaLabel": "Konspekt dokumentu",

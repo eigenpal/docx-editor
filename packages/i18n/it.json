@@ -666,7 +666,9 @@
     "selectAllShortcut": "Ctrl+A",
     "insertLinkShortcut": "Ctrl+K",
     "editCustomNode": "Modifica {label}",
-    "removeCustomNode": "Rimuovi {label}"
+    "removeCustomNode": "Rimuovi {label}",
+    "insertPageBreak": null,
+    "insertPageBreakShortcut": null
   },
   "documentOutline": {
     "ariaLabel": "Struttura del documento",

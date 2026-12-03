@@ -482,7 +482,9 @@
     "copyFormatting": "स्वरूपण की प्रतिलिपि बनाएँ",
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "स्वरूपण चिपकाएँ",
-    "pasteFormattingShortcut": "Ctrl+Alt+V"
+    "pasteFormattingShortcut": "Ctrl+Alt+V",
+    "insertPageBreak": null,
+    "insertPageBreakShortcut": null
   },
   "documentOutline": {
     "ariaLabel": "दस्तावेज़ की रूपरेखा",
