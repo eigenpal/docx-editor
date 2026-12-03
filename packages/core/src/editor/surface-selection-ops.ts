@@ -792,8 +792,17 @@ export function planRangeDeletion(
   };
 
   if (rule === 'drop-covered') {
+    // Hidden paragraphs between the removed ones and the last lie inside the range too.
+    const sequence = [...dropped, to.paragraphId];
+    const hidden = sequence
+      .slice(1)
+      .flatMap((id, index) => bridgeBetween(sequence[index]!, id) ?? [])
+      .filter((id) => {
+        const node = findNode(part, id);
+        return node?.kind === 'paragraph' && paragraphsRemovableWhole([node]);
+      });
     // After the unwraps, so a paragraph that a removed control held is a plain sibling.
-    for (const id of dropped) ops.push({ op: 'deleteBlock', blockId: id });
+    for (const id of [...dropped, ...hidden]) ops.push({ op: 'deleteBlock', blockId: id });
     return { ops: ops as RangeDeletionPlan['ops'], collapseTo };
   }
   let groupHead = survivorId;

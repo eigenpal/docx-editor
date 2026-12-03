@@ -268,6 +268,15 @@ describe('a range from the start of the first paragraph removes whole paragraphs
     expect(shape(surface)).toEqual(['bar[jc=right]']);
   });
 
+  test('a hidden paragraph between the removed paragraph and the last one goes too', () => {
+    const hidden = '<w:p><w:pPr><w:rPr><w:vanish/></w:rPr></w:pPr></w:p>';
+    const surface = mount(docx(p('Alpha', CENTER) + hidden + p('Beta', RIGHT) + p('End')));
+    // The hidden paragraph has an id but no line: Beta is the third paragraph of the story.
+    select(surface, 0, 0, 2, 2);
+    surface.deleteForward();
+    expect(shape(surface)).toEqual(['ta[jc=right]', 'End']);
+  });
+
   test('a heading and part of the next paragraph leave body text, not a heading', () => {
     const surface = mount(
       docx(p('Title', '<w:pStyle w:val="Heading1"/>') + p('Body text') + p('End'))
