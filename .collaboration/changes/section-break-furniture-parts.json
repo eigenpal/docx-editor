@@ -1,13 +1,14 @@
 {
   "impact": "no-impact",
   "fields": [],
-  "before": "Removing a section break deleted the section's w:sectPr, and the header and footer parts that only it referenced stayed in the package with their relationships and content-type overrides. Their pictures stayed too.",
-  "after": "The same transaction removes each header or footer part whose last reference the edit removed, with its relationships and override, and each picture that only those parts reached, as one package undo step. Parts and pictures that another section or the body still uses, and parts the file shipped with no reference, stay.",
+  "before": "Removing a section break, or replacing the body's blocks (replaceStoryBlocks), deleted the section's w:sectPr, and the header and footer parts that only it referenced stayed in the package with their relationships, content-type overrides, pictures, charts, and embedded objects. replaceStoryBlocks also left note bodies and comments whose anchors it removed.",
+  "after": "The same transaction removes each header or footer part whose last reference the edit removed, with its relationships and override, and each picture, chart (with the chart's own parts), and embedded object that only those parts reached, as one package undo step. replaceStoryBlocks also runs the existing note and comment reaps. Parts that another section or the body still uses, and parts the file shipped with no reference, stay.",
   "reason": "The removal uses the existing deleteRelationship, deleteContentTypeOverride, deleteXmlPart, and deleteBinary journal effects. Shared nodes, operation encoding, and package serialization stay the same.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-section-break-furniture-parts.test.ts",
     "packages/core/src/editor/__tests__/section-break-furniture-parts.test.ts",
-    "packages/core/src/editor/__tests__/section-break-furniture-media.test.ts"
+    "packages/core/src/editor/__tests__/section-break-furniture-media.test.ts",
+    "packages/core/src/store/__tests__/hf-owned-parts.test.ts"
   ],
   "changeset": "section-break-furniture-parts",
   "migration": null

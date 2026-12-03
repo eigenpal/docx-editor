@@ -12,9 +12,9 @@
 // names stays, and so does a part the file shipped with no reference at all: it was not this
 // edit's to remove, and a save keeps what the file had.
 //
-// A removed part's pictures (`a:blip r:embed`, `v:imagedata r:id`) are image parts under
-// `/word/media/`. Each one goes with the part when no other relationship or drawing reaches
-// it. A picture that the body or another header or footer still shows stays.
+// A removed part's pictures, charts, and embedded objects go with it when no other relationship
+// reaches them (`hf-owned-parts.ts`). A part that the body or another header or footer still
+// uses stays.
 
 import type { OoxmlPackage } from './ooxml-package.ts';
 import type { OoxmlNode } from './ooxml-tree.ts';
@@ -24,7 +24,7 @@ import { removeRelationship, withoutContentTypeOverride } from './hf-lifecycle-s
 import { withoutPart } from './package-edit.ts';
 import { resolveRelationship } from './relationships.ts';
 import { resolveInternalTarget } from './opc-names.ts';
-import { withoutUnreferencedImagePart } from './drawing-package-edit.ts';
+import { withoutUnreferencedOwnedParts } from './hf-owned-parts.ts';
 
 const HEADER_REL_TYPE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/header';
@@ -103,7 +103,7 @@ export function cascadeUnreferencedHeaderFooters(
 
   let next = after;
   // The internal targets of the removed parts' own relationships, checked after every part
-  // has gone: two removed headers can share one picture.
+  // has gone: two removed headers can share one picture or chart.
   const media = new Set<string>();
   for (const [name, ids] of byPart) {
     if (!next.parts.has(name)) continue;
@@ -125,7 +125,6 @@ export function cascadeUnreferencedHeaderFooters(
     }
     next = removed.pkg;
   }
-  // Journaled as a binary deletion, so a peer drops the same picture.
-  for (const partName of media) next = withoutUnreferencedImagePart(next, partName);
-  return next;
+  // Pictures, charts, and embedded objects the removed parts owned alone (`hf-owned-parts.ts`).
+  return withoutUnreferencedOwnedParts(next, media);
 }

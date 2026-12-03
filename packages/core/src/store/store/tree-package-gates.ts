@@ -213,11 +213,13 @@ export const RESOLUTION_OPS: ReadonlySet<string> = new Set([
  * Ops that remove whole blocks without naming one, so no cheap subtree probe exists.
  *
  * Row and column deletion take a table id and carry away every cell paragraph under it —
- * comment range markers included. Gated by kind rather than by content: the reap they open is
- * a before/after diff and finds nothing when the table held no comment.
+ * comment range markers included. Replacing a story's blocks removes every paragraph, section
+ * marks included. Gated by kind rather than by content: the reap they open is a before/after
+ * diff and finds nothing when the removed content held no note, comment, or section mark.
  */
 export const CONTENT_REMOVING_OPS: ReadonlySet<string> = new Set([
   'authorTable',
+  'replaceStoryBlocks',
   'deleteTableRow',
   'deleteTableColumn',
   'mergeTableCells',

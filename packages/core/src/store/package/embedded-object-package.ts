@@ -340,7 +340,7 @@ export function withEmbeddedObjectData(
 }
 
 /** Whether any relationship or authored reference in the package still reaches `partName`. */
-function partReferenced(pkg: OoxmlPackage, partName: string): boolean {
+export function partReferenced(pkg: OoxmlPackage, partName: string): boolean {
   const key = partNameKey(partName);
   for (const [owner, records] of pkg.relationships) {
     for (const record of records) {
@@ -353,7 +353,7 @@ function partReferenced(pkg: OoxmlPackage, partName: string): boolean {
 }
 
 /** Remove `partName` and its content-type override when nothing reaches it any more. */
-function withoutUnreferencedPart(pkg: OoxmlPackage, partName: string): OoxmlPackage {
+export function withoutUnreferencedPart(pkg: OoxmlPackage, partName: string): OoxmlPackage {
   if (partReferenced(pkg, partName)) return pkg;
   const key = partNameKey(partName);
   let removedName: string | null = null;
