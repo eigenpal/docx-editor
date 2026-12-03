@@ -58,6 +58,55 @@ function isNumbered(paragraph: OoxmlNode): boolean {
   return value !== undefined && value !== '0';
 }
 
+/**
+ * Whether the text before the offset stays as a paragraph of its own. A caret at the start of
+ * a paragraph leaves no empty head, except in a numbered paragraph, or when the paragraph
+ * opens with the rest of a field that began earlier (`w:fldChar` separate or end, or field
+ * code, §17.16.18): the split keeps that before the offset, so the break stays outside the
+ * field.
+ *
+ * A pure read: a trial split would reach the collaboration capture even when it is dropped.
+ */
+function keepsHead(paragraph: OoxmlNode, offset: number): boolean {
+  return offset > 0 || isNumbered(paragraph) || opensWithFieldRest(paragraph);
+}
+
+/** Content that measures text: the scan for a leading field rest stops at it. */
+const MEASURED = new Set(['t', 'tab', 'br', 'cr', 'sym', 'drawing', 'object', 'pict', 'ptab']);
+
+function opensWithFieldRest(paragraph: OoxmlNode): boolean {
+  let found: boolean | null = null;
+  const walk = (node: OoxmlNode): void => {
+    if (found !== null || node.kind === 'textValue') return;
+    if (node.localName === 'instrText') found = true;
+    else if (node.localName === 'fldChar') {
+      const type = attributeValueOf(node, 'fldCharType');
+      if (type === 'separate' || type === 'end') found = true;
+    } else if (MEASURED.has(node.localName)) found = false;
+    for (const child of node.children) walk(child);
+  };
+  for (const child of paragraph.kind === 'textValue' ? [] : paragraph.children) {
+    if (child.kind !== 'paragraphProperties') walk(child);
+  }
+  return found === true;
+}
+
+/** Whether more complex fields begin in the paragraph than end in it. */
+function opensAField(paragraph: OoxmlNode | null): boolean {
+  let open = 0;
+  const walk = (node: OoxmlNode): void => {
+    if (node.kind === 'textValue') return;
+    if (node.localName === 'fldChar') {
+      const type = attributeValueOf(node, 'fldCharType');
+      if (type === 'begin') open++;
+      else if (type === 'end' && open > 0) open--;
+    }
+    for (const child of node.children) walk(child);
+  };
+  if (paragraph) walk(paragraph);
+  return open > 0;
+}
+
 function merged(effects: readonly TreeOpEffect[], extra: Partial<TreeOpEffect>): TreeOpEffect {
   const union = (pick: (effect: TreeOpEffect) => readonly string[]) => [
     ...new Set(effects.flatMap(pick)),
@@ -107,13 +156,40 @@ export function applyPageBreakParagraph(
     current = inTable.part;
     if (inTable.effect) effects.push(inTable.effect);
     before = inTable.before;
-  } else if (op.offset > 0 || isNumbered(paragraph)) {
+  } else if (keepsHead(paragraph, op.offset)) {
     if (!step({ op: 'splitParagraph', paragraphId: op.paragraphId, offset: op.offset })) {
       return fail();
     }
     split = effects[effects.length - 1]!.split;
     if (!split) return { ok: false, reason: 'tree-invariant' };
     before = split.tail;
+    // A field that opens in the head and closes later (`w:fldChar`, §17.16.18) would hold the
+    // break paragraph. The break then stays at the end of the head, where the inline write
+    // keeps it outside the field.
+    if (opensAField(findNode(current, op.paragraphId))) {
+      const inline: TreeDocOp = {
+        op: 'insertPageBreak',
+        paragraphId: op.paragraphId,
+        offset: op.offset,
+        ...(op.bias ? { bias: op.bias } : {}),
+        ...(op.revision ? { revision: op.revision } : {}),
+      };
+      if (!step(inline)) return fail();
+      if (op.revision) {
+        const mark: TreeDocOp = {
+          op: 'setParagraphMarkRevision',
+          paragraphId: op.paragraphId,
+          kind: 'ins',
+          revision: op.revision,
+        };
+        if (!step(mark)) return fail();
+      }
+      return {
+        ok: true,
+        part: current,
+        effect: merged(effects, { split, caret: { paragraphId: split.tail, offset: 0 } }),
+      };
+    }
     if (op.revision) {
       const mark: TreeDocOp = {
         op: 'setParagraphMarkRevision',

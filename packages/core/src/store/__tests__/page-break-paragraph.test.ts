@@ -86,6 +86,43 @@ describe('a page break in a paragraph of its own', () => {
   });
 });
 
+describe('a page break at the start of a paragraph', () => {
+  const begin =
+    '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>PAGE</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>';
+  const end = '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+
+  test('keeps the end of a field before the break, outside the field', () => {
+    const part = load(
+      `<w:p>${begin}<w:r><w:t>1</w:t></w:r></w:p><w:p>${end}<w:r><w:t>After</w:t></w:r></w:p>`
+    );
+    const second = paragraphIds(part)[1]!;
+    const broken = apply(part, {
+      op: 'insertPageBreak',
+      paragraphId: second,
+      offset: 0,
+      ownParagraph: true,
+    });
+    expect(body(broken)).toContain(
+      `<w:p>${end}</w:p>${BREAK}<w:p><w:r><w:t>After</w:t></w:r></w:p>`
+    );
+  });
+
+  test('leaves a bookmark that opens the paragraph with its text', () => {
+    const marked =
+      '<w:p><w:bookmarkStart w:id="1" w:name="target"/><w:r><w:t>Heading</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>';
+    const part = load(p('Before') + marked);
+    const heading = paragraphIds(part)[1]!;
+    const broken = apply(part, {
+      op: 'insertPageBreak',
+      paragraphId: heading,
+      offset: 0,
+      ownParagraph: true,
+    });
+    expect(body(broken)).toBe(p('Before') + BREAK + marked);
+    expect(paragraphIds(broken)[2]).toBe(heading);
+  });
+});
+
 describe('a page break in a table cell', () => {
   test('in the first row goes before the table, and the table stays whole', () => {
     const part = load(p('Before') + table(cell('A1'), cell('A2')) + p('After'));
