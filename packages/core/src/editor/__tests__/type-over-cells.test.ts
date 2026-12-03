@@ -126,3 +126,17 @@ describe('Delete over a cell rectangle', () => {
     ]);
   });
 });
+
+describe('the caret after a rectangle edit', () => {
+  test('Delete from a drag that began in a joined paragraph lands in the first cell', () => {
+    const surface = mount();
+    selectCellRectangle(surface, { row: 1, column: 1 }, { row: 0, column: 0 });
+    surface.deleteForward();
+    const head = surface.state().selection.head;
+    expect(paragraphTextOf(surface.session.part(), head.paragraphId)).toBe('');
+    expect(surface.state().lastRejection).toBeNull();
+    // Typing at the caret goes into the first cell.
+    surface.type('Z');
+    expect(cells(surface)[0]).toEqual([['Z'], ['']]);
+  });
+});
