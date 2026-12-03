@@ -172,6 +172,11 @@ const revisionItemsCache = createRecentRootCache<{
   readonly items: readonly ReviewRevisionItem[];
 }>(8);
 
+/** One key per distinct range: its part, and both ends. */
+function rangeKeyOf(range: ReviewRange): string {
+  return `${range.partName}\u0000${range.start.paragraphId}\u0000${range.start.offset}\u0000${range.end.paragraphId}\u0000${range.end.offset}`;
+}
+
 function computeRevisionItemsOf(
   part: OoxmlPart,
   dependencies: ReviewDerivationDependencies
@@ -212,6 +217,8 @@ function computeRevisionItemsOf(
     }
   >();
 
+  /** Each group's ranges by `rangeKeyOf`, built when the group takes its second site. */
+  const rangeKeys = new Map<object, Set<string>>();
   const currentInlineGroup = new Map<string, string>();
   const segments = revisionSegments(part);
   const unboundHistories = unboundTableHistories(part, sites);
@@ -319,18 +326,19 @@ function computeRevisionItemsOf(
           ).values(),
         ];
       }
-      if (
-        range &&
-        !existing.ranges.some(
-          (candidate) =>
-            candidate.partName === range.partName &&
-            candidate.start.paragraphId === range.start.paragraphId &&
-            candidate.start.offset === range.start.offset &&
-            candidate.end.paragraphId === range.end.paragraphId &&
-            candidate.end.offset === range.end.offset
-        )
-      ) {
-        existing.ranges.push(range);
+      // A set, not a scan of the ranges so far: a tracked format change over a whole document
+      // is one decision with a range per run, and the scan made that derivation quadratic.
+      if (range) {
+        let seen = rangeKeys.get(existing);
+        if (!seen) {
+          seen = new Set(existing.ranges.map(rangeKeyOf));
+          rangeKeys.set(existing, seen);
+        }
+        const rangeKey = rangeKeyOf(range);
+        if (!seen.has(rangeKey)) {
+          seen.add(rangeKey);
+          existing.ranges.push(range);
+        }
       }
       if (kind !== 'structural' && existing.revisionKind === 'structural') {
         existing.revisionKind = kind;

@@ -85,6 +85,7 @@ import {
 } from './surface-progressive-open.ts';
 import { scrollBandIntoView, type ContentScrollOptions } from './surface-content-scroll.ts';
 import { createDeferredLayout } from './surface-deferred-layout.ts';
+import { createStablePositions } from './surface-stable-positions.ts';
 import { createCanonicalLayout } from './surface-canonical-layout.ts';
 import { drainLayoutSteps, type LayoutSteps } from '../layout/layout-steps.ts';
 import { createReviewOrderIndex } from './surface-review-order.ts';
@@ -784,14 +785,7 @@ export function mountPaginatedSurface(
 
   /** Discard pending caret formatting when `next` is not collapsed at its anchor. */
   function reconcilePendingWith(next: SemanticSelection): void {
-    if (!pendingFormats) return;
-    const at = pendingFormats.position;
-    const stays =
-      next.anchor.paragraphId === at.paragraphId &&
-      next.anchor.offset === at.offset &&
-      next.head.paragraphId === at.paragraphId &&
-      next.head.offset === at.offset;
-    if (!stays) pendingFormats = null;
+    if (!armedFormatAt(pendingFormats, next)) pendingFormats = null;
   }
 
   /**
@@ -1189,11 +1183,13 @@ export function mountPaginatedSurface(
   let finishOpeningPass = (): void => undefined;
   let stopOpening = (): void => undefined;
   // The pages after the screen finish after the commit; see `surface-deferred-layout.ts`.
+  const stablePositions = createStablePositions();
   const deferredLayout = createDeferredLayout({
     now,
     view: () => hostWindowOf(pagesLayer),
     pageAfterView: () => {
-      const visible = visiblePages();
+      // A format-only change moves no offset, so the selection's ends may stay on previous pages.
+      const visible = visiblePages(!stablePositions.stableAt(session.packageRevision()));
       return visible && visible.size > 0 ? Math.max(...visible) + 1 : undefined;
     },
     current: () => currentLayout,
@@ -1210,6 +1206,7 @@ export function mountPaginatedSurface(
     ? PROGRESSIVE_OPEN_FIRST_BLOCKS
     : null;
   let currentLayout = layoutOnce();
+  stablePositions.noteLayout(currentLayout, openingBlockLimit === null);
   // Declared before the first paint can run — `render` reads it.
   let revisionStyles = options.revisionStyles;
   const paragraphMarks = createParagraphMarkVisibility(
@@ -1868,6 +1865,7 @@ export function mountPaginatedSurface(
     // compares against to decide whether the author set moved. The review queue goes with it.
     reviewAuthors.releaseLayout();
     currentLayout = layout;
+    stablePositions.noteLayout(layout, !deferredLayout.pending() && openingBlockLimit === null);
     const carried = remoteCaret.map(selection);
     // Peers see this caret move too, or they keep painting it at the old offset. It is a model
     // move: until the next paint, the browser still shows the old caret, which must not win.
@@ -1983,9 +1981,11 @@ export function mountPaginatedSurface(
       })
     : () => {};
 
-  function visiblePages(): ReadonlySet<number> | undefined {
-    const set = visiblePageSet(container, currentLayout, selection, scale);
-    const extra = hfScope?.getActive()?.pageIndex ?? selectionSync.selectionPageIndex();
+  /** The pages in the viewport, and unless `pinSelection` is false, the selection's pages. */
+  function visiblePages(pinSelection = true): ReadonlySet<number> | undefined {
+    const set = visiblePageSet(container, currentLayout, pinSelection ? selection : null, scale);
+    const caretPage = pinSelection ? selectionSync.selectionPageIndex() : undefined;
+    const extra = hfScope?.getActive()?.pageIndex ?? caretPage;
     if (extra === undefined || set === undefined || set.has(extra)) return set;
     return new Set([...set, extra]);
   }
@@ -3024,6 +3024,7 @@ export function mountPaginatedSurface(
     defaultScope: () => storyScope(),
     canRepair: () => !destroyed && editingMode !== 'view' && session.editable,
     later: (task) => timers.setTimeout(fieldScope.wrap(task), 0),
+    positions: stablePositions,
   });
 
   /**

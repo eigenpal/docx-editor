@@ -98,6 +98,23 @@ Timings in that comment are informational: shared runners are noisy, so the job 
 
 On `main`, the same workflow runs once each night instead of on every merge. It compares `main` with `main` 24 hours earlier, adds twelve engine rounds, and keeps the reports in the `edit-bench-report` artifact. A night without merges skips the run.
 
+### Whole-document formatting benchmark
+
+Select All, Bold, Undo, and Redo through trusted keyboard input in the real React adapter, on a long document:
+
+```bash
+bun run bench:format:browser
+
+# Another fixture from e2e/fixtures, more rounds, machine-readable output
+WHOLE_DOCUMENT_FORMAT_BENCH_FIXTURE=synthetic-tracked-numbered.docx bun run bench:format:browser
+WHOLE_DOCUMENT_FORMAT_BENCH_RUNS=5 WHOLE_DOCUMENT_FORMAT_BENCH_OUTPUT=/tmp/format.json bun run bench:format:browser
+
+# Fail when a step's median longest task exceeds a value, on a machine you trust
+WHOLE_DOCUMENT_FORMAT_BENCH_MAX_TASK_MS=1500 bun run bench:format:browser
+```
+
+Each step reports its longest main-thread task (how long the page did not respond) and the time until the pages after the screen finish laying out. The default fixture tracks changes, so Bold there is a tracked format change over every run. The structural gates hold on any machine: Bold reaches every text run outside a table of contents, on a document of 50 pages or more Bold leaves the pages after the screen to the background instead of laying out every page inside the keystroke, and Undo restores the document exactly. The timing gate is opt-in.
+
 ### Browser editing benchmark
 
 `bench:edit` deliberately stops after the store and layout pipeline. The browser benchmark drives trusted Chromium input through the real React adapter, review module, toolbar, paginated DOM, selection synchronization, and review rail:
