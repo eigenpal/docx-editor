@@ -1,0 +1,78 @@
+// The caret after a picture insert (issue 2303). An inline picture (`wp:inline`, ECMA-376
+// Part 1, 20.4.2.8) is one character of its run, so typed text after an insert goes after it.
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+
+import { describe, expect, test } from 'bun:test';
+import { paragraphTextOf } from '../../store/store/tree-ops.ts';
+import type { DocxEditorInstance } from '../docx-editor.ts';
+import { PNG_B, docx, open } from './embedded-object-fixtures.ts';
+
+const insert = {
+  type: 'insertImage',
+  data: PNG_B,
+  mime: 'image/png',
+  widthPoints: 10,
+  heightPoints: 5,
+} as const;
+
+const firstParagraph = (editor: DocxEditorInstance) => editor.surface!.session.paragraphIds()[0]!;
+const textOf = (editor: DocxEditorInstance) =>
+  paragraphTextOf(editor.surface!.session.part(), firstParagraph(editor));
+const caretAt = (editor: DocxEditorInstance, offset: number) => {
+  const paragraphId = firstParagraph(editor);
+  editor.surface!.setSelection({ anchor: { paragraphId, offset }, head: { paragraphId, offset } });
+};
+
+describe('the caret after an inserted picture', () => {
+  for (const mode of ['editing', 'suggesting'] as const) {
+    test(`${mode}: the caret is after the picture, and typed text follows it`, async () => {
+      const editor = open(docx([], { bare: true, paragraphs: '' }));
+      try {
+        expect(editor.exec({ type: 'setEditingMode', mode }).ok).toBe(true);
+        caretAt(editor, 0);
+        expect((await editor.executeImageCommand(insert)).ok).toBe(true);
+        const { anchor, head } = editor.surface!.state().selection;
+        expect(anchor).toEqual({ paragraphId: firstParagraph(editor), offset: 1 });
+        expect(head).toEqual(anchor);
+        expect(editor.exec({ type: 'insertText', text: 'x' }).ok).toBe(true);
+        expect(textOf(editor)).toBe('￼x');
+      } finally {
+        editor.destroy();
+      }
+    });
+  }
+
+  test('a picture in the middle of text puts the caret before the next character', async () => {
+    const editor = open(docx([], { paragraphs: '' }));
+    try {
+      caretAt(editor, 7);
+      expect((await editor.executeImageCommand(insert)).ok).toBe(true);
+      expect(editor.surface!.state().selection.head.offset).toBe(8);
+      expect(editor.exec({ type: 'insertText', text: 'x' }).ok).toBe(true);
+      expect(textOf(editor)).toBe('Before ￼x after');
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  test('a selection set during the insert stays, and the insert reports success', async () => {
+    const editor = open(docx([], { paragraphs: '' }));
+    try {
+      caretAt(editor, 0);
+      let moved = false;
+      const stop = editor.surface!.session.subscribe(() => {
+        if (moved) return;
+        moved = true;
+        caretAt(editor, 3);
+      });
+      const result = await editor.executeImageCommand(insert);
+      stop();
+      expect(result.ok).toBe(true);
+      expect(editor.surface!.state().selection.head.offset).toBe(3);
+      expect(textOf(editor)).toBe('￼Before  after');
+    } finally {
+      editor.destroy();
+    }
+  });
+});

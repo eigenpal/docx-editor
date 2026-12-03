@@ -103,10 +103,11 @@ test('arrows and Shift+arrows stop on the closing line, then cross the rows', ()
   from(0, 6, 'down', true);
   surface.navigate('up', true);
   expect(surface.state().selection.head.paragraphId).toBe(at(0, 0).paragraphId);
-  // Typing over a selection that covers the rows is refused, as for a mouse selection.
+  // Typing over a selection that covers the whole TOC replaces it, as for a mouse selection.
   from(0, 6, 'documentEnd', true);
   expect(surface.state().selection.head).toEqual(at(3, 5));
-  expect(editor.exec({ type: 'insertText', text: 'X' })).toMatchObject({ ok: false });
+  expect(editor.exec({ type: 'insertText', text: 'X' })).toMatchObject({ ok: true });
+  expect(surface.session.bodyText()).toBe('BeforeX');
 });
 
 test('Shift+Down onto a closing line that ends the document selects up to it', () => {

@@ -6,6 +6,7 @@ import { treeOpReach } from '../store/store/tree-op-content-controls.ts';
 import { parentOf } from '../store/store/tree-op-nodes.ts';
 import type { SemanticPosition, SemanticSelection } from '../layout/semantic-interaction.ts';
 
+const NO_REMOVED_TOCS: ReadonlySet<string> = new Set();
 /** The refusal of a write into a generated table of contents. */
 export const TOC_READ_ONLY_REFUSAL = 'the table of contents is generated and read-only';
 /** A table or TOC at the caret would land inside a TOC field: no paragraph boundary is there. */
@@ -112,13 +113,22 @@ function paragraphWriteTouches(range: TocParagraphRange): boolean {
 }
 export function tocAtPosition(
   part: OoxmlPart,
-  position: SemanticPosition
+  position: SemanticPosition,
+  /** TOCs that the write removes whole: a position in one of them is not a write into it. */
+  removed: ReadonlySet<string> = NO_REMOVED_TOCS
 ): DetectedToc | undefined {
   return tocParagraphRanges(part).find(
-    (r) => r.paragraphId === position.paragraphId && contains(r, position.offset)
+    (r) =>
+      r.paragraphId === position.paragraphId &&
+      !removed.has(r.toc.id) &&
+      contains(r, position.offset)
   )?.toc;
 }
-export function selectionTouchesTocRange(part: OoxmlPart, selection: SemanticSelection): boolean {
+export function selectionTouchesTocRange(
+  part: OoxmlPart,
+  selection: SemanticSelection,
+  removed: ReadonlySet<string> = NO_REMOVED_TOCS
+): boolean {
   const { anchor, head } = selection;
   if (anchor.paragraphId === head.paragraphId) {
     const start = Math.min(anchor.offset, head.offset),
@@ -129,7 +139,15 @@ export function selectionTouchesTocRange(part: OoxmlPart, selection: SemanticSel
   }
   // Whole controls can be removed by a surrounding selection. The operation guard checks
   // writes into generated paragraphs; selection endpoints catch edits starting inside one.
-  return tocAtPosition(part, anchor) !== undefined || tocAtPosition(part, head) !== undefined;
+  return (
+    tocAtPosition(part, anchor, removed) !== undefined ||
+    tocAtPosition(part, head, removed) !== undefined
+  );
+}
+/** The TOCs that a batch removes whole (`removeToc`). */
+export function tocsRemovedBy(ops: readonly TreeDocOp[]): ReadonlySet<string> {
+  const ids = ops.flatMap((op) => (op.op === 'removeToc' ? [op.tocId] : []));
+  return ids.length === 0 ? NO_REMOVED_TOCS : new Set(ids);
 }
 /** Maps an offset an op names back to the part before its batch; see `batchTouchesTocRange`. */
 type BatchOffset = (paragraphId: string, offset: number) => number;
@@ -138,9 +156,13 @@ const unmoved: BatchOffset = (_paragraphId, offset) => offset;
 export function opTouchesTocRange(
   part: OoxmlPart,
   op: TreeDocOp,
-  before: BatchOffset = unmoved
+  before: BatchOffset = unmoved,
+  /** TOCs that an earlier op of the batch removed (`removeToc`): nothing of them is left. */
+  removedTocIds: ReadonlySet<string> = NO_REMOVED_TOCS
 ): boolean {
-  const ranges = tocParagraphRanges(part);
+  const all = tocParagraphRanges(part);
+  const ranges =
+    removedTocIds.size === 0 ? all : all.filter((range) => !removedTocIds.has(range.toc.id));
   if (ranges.length === 0) return false;
   // A block before a paragraph inside an existing TOC would land in its field.
   if (op.op === 'insertToc' || op.op === 'insertTable') {
@@ -211,8 +233,11 @@ export function batchTouchesTocRange(
     }
     return at;
   };
+  const removedTocIds = new Set<string>();
   for (const op of ops) {
-    if (opTouchesTocRange(part, op, before)) return true;
+    if (opTouchesTocRange(part, op, before, removedTocIds)) return true;
+    // A range deletion that covers a whole TOC removes it first (`range-toc-removal.ts`).
+    if (op.op === 'removeToc') removedTocIds.add(op.tocId);
     if (op.op === 'insertText') {
       edits.push({
         paragraphId: op.paragraphId,
@@ -272,8 +297,12 @@ export function tocRefusesSectionMark(part: OoxmlPart, paragraphId: string): boo
  * of them is removed or restructured, except a first paragraph that a TOC ends in (the
  * joined text lands after its end mark, so the guard lets the next paragraph join it).
  */
-export function tocRefusesJoin(part: OoxmlPart, paragraphIds: readonly string[]): boolean {
-  const ranges = tocParagraphRanges(part);
+export function tocRefusesJoin(
+  part: OoxmlPart,
+  paragraphIds: readonly string[],
+  removed: ReadonlySet<string> = NO_REMOVED_TOCS
+): boolean {
+  const ranges = tocParagraphRanges(part).filter((r) => !removed.has(r.toc.id));
   return paragraphIds.some((id, index) =>
     ranges.some((r) => r.paragraphId === id && !(index === 0 && r.endsHere))
   );
@@ -286,11 +315,13 @@ export function tocRefusesJoin(part: OoxmlPart, paragraphIds: readonly string[])
 export function tocRefusesTextWrite(
   part: OoxmlPart,
   selection: SemanticSelection,
-  paragraphIds: readonly string[]
+  paragraphIds: readonly string[],
+  /** TOCs that the write removes whole (`tocsRemovedBy` of its range deletion plan). */
+  removed: ReadonlySet<string> = NO_REMOVED_TOCS
 ): boolean {
-  if (selectionTouchesTocRange(part, selection)) return true;
+  if (selectionTouchesTocRange(part, selection, removed)) return true;
   if (selection.anchor.paragraphId === selection.head.paragraphId) return false;
-  return tocRefusesJoin(part, paragraphIds);
+  return tocRefusesJoin(part, paragraphIds, removed);
 }
 /** Whether the end of a paragraph, where an anchored object is inserted, is generated. */
 export function tocAtParagraphEnd(part: OoxmlPart, paragraphId: string): boolean {

@@ -51,6 +51,7 @@ import {
   tocAtPosition,
   TOC_READ_ONLY_REFUSAL,
   selectionTouchesTocRange,
+  tocsRemovedBy,
   opTouchesTocRange,
   batchTouchesTocRange,
   paragraphInBodyToc,
@@ -3060,7 +3061,7 @@ export function mountPaginatedSurface(
       ((checkSelection &&
         !formattingOutsideToc &&
         !isWriteAwayFromCaret(ops) &&
-        selectionTouchesToc()) ||
+        selectionTouchesToc(tocsRemovedBy(ops))) ||
         batchTouchesTocRange(session.part(), ops, editingMode === 'suggest'))
     ) {
       return TOC_READ_ONLY_REFUSAL;
@@ -4027,8 +4028,8 @@ export function mountPaginatedSurface(
     );
   }
 
-  function selectionTouchesToc(): boolean {
-    return selectionTouchesTocRange(session.part(), selection);
+  function selectionTouchesToc(removed?: ReadonlySet<string>): boolean {
+    return selectionTouchesTocRange(session.part(), selection, removed);
   }
 
   function opTouchesToc(op: TreeDocOp): boolean {

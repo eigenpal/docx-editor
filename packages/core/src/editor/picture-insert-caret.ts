@@ -1,0 +1,55 @@
+// Where the selection goes after a picture insert commits (issue 2303).
+//
+// An inline picture (`w:drawing` with `wp:inline`, ECMA-376 Part 1, 17.3.3.9 and 20.4.2.8) is
+// one character of its run. Typed text after an insert goes after the picture, as it goes
+// after inserted text, so the caret moves to the picture's end offset. The store op
+// (`insertDrawing`) names no caret, and the selection kept its offset, in front of the picture.
+
+import { parentNodeOf, paragraphOffsetIndex } from '@docx-editor.dev/core/store';
+import type { ExecResult } from '../contracts/editor.ts';
+import { findNode } from '../store/package/ooxml-edit.ts';
+import type { PaginatedSurface } from './paginated-surface-contract.ts';
+import { partOfNodeId } from './surface-scope.ts';
+
+/** The position right after a drawing, in the paragraph that holds it, or null. */
+export function positionAfterDrawing(
+  surface: PaginatedSurface,
+  drawingNodeId: string
+): { readonly paragraphId: string; readonly offset: number } | null {
+  const part = partOfNodeId(surface.session, drawingNodeId);
+  if (!part) return null;
+  let host = parentNodeOf(part, drawingNodeId);
+  while (host && host.kind !== 'paragraph') host = parentNodeOf(part, host.id);
+  const paragraph = host ? findNode(part, host.id) : null;
+  if (paragraph?.kind !== 'paragraph') return null;
+  const span = paragraphOffsetIndex(paragraph).spanOf(drawingNodeId);
+  return span ? { paragraphId: paragraph.id, offset: span.end } : null;
+}
+
+/**
+ * The result of a committed picture insert, after the selection moves to it.
+ *
+ * The store checked the insert target (`commitGuard`) when it committed, so a selection that
+ * moved after the commit does not make the insert stale. Such a move comes from the host, for
+ * example a `change` listener, and it stays where the host put it. Otherwise a proposed
+ * replacement selects the new picture, which follows the struck one, and any other insert puts
+ * the caret after the picture.
+ */
+export function landAfterInsertedPicture(
+  surface: PaginatedSurface,
+  result: { readonly change: unknown; readonly drawingNodeId?: string },
+  selectionUnchanged: boolean,
+  /** The paragraph of a selected inline drawing that the picture replaced, or null. */
+  replacedHostParagraphId: string | null
+): ExecResult {
+  const id = result.drawingNodeId;
+  if (id && selectionUnchanged) {
+    if (replacedHostParagraphId !== null && surface.editingMode() === 'suggest') {
+      surface.selectDrawing(id, replacedHostParagraphId);
+    } else {
+      const after = positionAfterDrawing(surface, id);
+      if (after) surface.setSelection({ anchor: after, head: after });
+    }
+  }
+  return { ok: true, changed: result.change !== null };
+}

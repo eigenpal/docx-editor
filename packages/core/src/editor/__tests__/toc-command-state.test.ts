@@ -19,6 +19,8 @@ const begin =
 const end = '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
 // 0 Before, 1-2 cached rows, 3 closing line (only the end mark), 4 After.
 const BODY = `<w:p>${run('Before')}</w:p><w:p>${begin}${run('Entry 1')}</w:p><w:p>${run('Entry 2')}</w:p><w:p>${end}</w:p><w:p>${run('After')}</w:p>`;
+// BODY with a section break in the second row: removing the TOC would keep that row's text.
+const SECTIONED = `<w:p>${run('Before')}</w:p><w:p>${begin}${run('Entry 1')}</w:p><w:p><w:pPr><w:sectPr/></w:pPr>${run('Entry 2')}</w:p><w:p>${end}</w:p><w:p>${run('After')}</w:p>`;
 // 0 "Before" + begin + row, 1 "Pg" + end mark + "Heading", 2 After.
 const INLINE = `<w:p>${run('Before')}${begin}${run('Entry 1')}</w:p><w:p>${run('Pg')}${end}${run('Heading')}</w:p><w:p>${run('After')}</w:p>`;
 // 0 Before, 1 cached row, 2 end mark + "Heading" (a closing line the next paragraph joined), 3 After.
@@ -49,6 +51,11 @@ function mountAt(body: string, [a, ao, h, ho]: Place) {
 const BOLD: EditorCommand = { type: 'toggleMark', mark: 'bold' };
 const CENTER: EditorCommand = { type: 'setAlignment', align: 'center' };
 const TYPE: EditorCommand = { type: 'insertText', text: 'X' };
+const DELETE: EditorCommand = { type: 'deleteText' };
+const CUT: EditorCommand = { type: 'cut' };
+const SPLIT: EditorCommand = { type: 'splitParagraph' };
+const LINE_BREAK = { type: 'insertBreak', kind: 'line' } as EditorCommand;
+const PAGE_BREAK = { type: 'insertBreak', kind: 'page' } as EditorCommand;
 const BULLETS: EditorCommand = { type: 'toggleList', kind: 'bullet' };
 const CLEAR: EditorCommand = { type: 'clearFormatting' };
 const FORMAT = { type: 'applyFormatting', marks: { bold: true } } as EditorCommand;
@@ -85,8 +92,16 @@ const CASES: readonly (readonly [string, string, Place, EditorCommand, boolean])
   ['after the TOC: Bold', BODY, [4, 1, 4, 1], BOLD, false],
   ['range across the TOC: Bold formats the other text', BODY, [0, 1, 4, 2], BOLD, false],
   ['range across the TOC: alignment', BODY, [0, 1, 4, 2], CENTER, false],
-  ['range across the TOC: typing would remove it', BODY, [0, 1, 4, 2], TYPE, true],
+  ['range across the TOC: typing replaces it', BODY, [0, 1, 4, 2], TYPE, false],
   ['range across the TOC: bullets', BODY, [0, 1, 4, 2], BULLETS, true],
+  ['range across the TOC: delete removes it', BODY, [0, 1, 4, 2], DELETE, false],
+  ['range across the TOC: Enter replaces it', BODY, [0, 1, 4, 2], SPLIT, false],
+  ['range across the TOC: line break replaces it', BODY, [0, 1, 4, 2], LINE_BREAK, false],
+  ['range across the TOC: page break replaces it', BODY, [0, 1, 4, 2], PAGE_BREAK, false],
+  ['rows without the closing line: typing', BODY, [1, 0, 2, 7], TYPE, true],
+  ['rows without the closing line: delete', BODY, [1, 0, 2, 7], DELETE, true],
+  ['rows without the closing line: cut', BODY, [0, 0, 2, 7], CUT, true],
+  ['section break in a row: delete across the TOC', SECTIONED, [0, 1, 4, 2], DELETE, true],
   ['closing line and the next paragraph: alignment', BODY, [3, 0, 4, 2], CENTER, false],
   ['closing line and the next paragraph: typing', BODY, [3, 0, 4, 2], TYPE, false],
   ['text before the field: Bold', INLINE, [0, 1, 0, 4], BOLD, false],
