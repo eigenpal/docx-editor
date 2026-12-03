@@ -4,6 +4,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { readLocaleCodes } from '../../packages/i18n/locale-files.mjs';
 import { serializeLocaleJson } from '../lib/locale-json.mjs';
 
 const I18N = join(import.meta.dir, '..', '..', 'packages', 'i18n');
@@ -26,7 +27,9 @@ describe('serializeLocaleJson', () => {
     expect(JSON.parse(text)).toEqual(value);
   });
 
-  for (const file of ['ar.json', 'he.json']) {
+  // Every locale round-trips, so `i18n:fix` changes no file that is in sync. This also
+  // rejects a raw bidirectional control pasted into a locale by hand.
+  for (const file of readLocaleCodes(I18N).map((code) => `${code}.json`)) {
     test(`rewrites ${file} byte for byte`, () => {
       const source = readFileSync(join(I18N, file), 'utf-8');
       expect(serializeLocaleJson(JSON.parse(source))).toBe(source);
