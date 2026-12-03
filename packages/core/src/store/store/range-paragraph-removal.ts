@@ -15,7 +15,7 @@
  * A replacement (typing or pasting over the range) and a tracked deletion still join the
  * first and last paragraphs.
  */
-import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
+import type { OoxmlElement, OoxmlNode } from '../package/ooxml-tree.ts';
 
 /** How a deleting gesture treats the edge paragraphs of a range across paragraphs. */
 export type EdgeParagraphRule =

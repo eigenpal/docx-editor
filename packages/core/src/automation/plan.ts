@@ -133,6 +133,8 @@ import { BODY_STORY, storyKey, type AutomationStoryId } from './stories.ts';
 import { isStoryId } from './stories.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { wholeFieldRangeDeleteOps } from './field-code-range-delete.ts';
+import type { EdgeParagraphRule } from '../store/store/range-paragraph-removal.ts';
+import { paragraphsRemovedBy, rangeDeletionEdgeRule } from './plan-range-delete-edges.ts';
 import { authorableHyperlinkTarget } from '../store/package/hyperlink-part.ts';
 import { bookmarkIn, linkTarget, linksInParagraph, type AutomationLinkRead } from './links.ts';
 import { listReads, membershipIn, MAX_LIST_LEVEL, type AutomationListRead } from './lists.ts';
@@ -597,6 +599,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
     }));
     if (checkbox) return claim(plan, first) ?? checkbox;
 
+    let rule: EdgeParagraphRule = 'join';
     const struckEnd = ids.length === 1 ? range.end.offset : (reads.rawText(first) ?? '').length;
     const landing = host.replacementLanding?.(first, range.start.offset, struckEnd);
     if (
@@ -619,10 +622,11 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
         });
       }
     } else {
-      // Crossing a paragraph mark removes the paragraphs between the endpoints and joins what
-      // is left of the two ends, because that is what deleting a stretch of a document means.
-      // The join is the canonical `joinParagraphs`, so a span that spills across a table cell
-      // is refused there and the whole batch with it.
+      // A replacement across a paragraph mark removes the paragraphs between the endpoints and
+      // joins what is left of the two ends. The join is the canonical `joinParagraphs`, so a
+      // span that spills across a table cell is refused there and the whole batch with it.
+      // An untracked deletion removes a mark only with its whole paragraph (`p`, ECMA-376 Part 1
+      // §17.3.1.22): the edge paragraphs keep their properties (`plan-range-delete-edges.ts`).
       // A range that holds whole fields whose field codes hold paragraph marks removes them;
       // one that holds part of such a field is refused (`field-code-range-delete.ts`).
       const fieldCode = fieldCodeDeleteRefusal(reads.part, ids);
@@ -638,6 +642,10 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
       }
       const last = range.end.paragraphId;
       const headLength = (reads.rawText(first) ?? '').length;
+      rule =
+        text === '' && landing == null && !fieldOps
+          ? rangeDeletionEdgeRule(reads.part, ids, range.start.offset, headLength)
+          : 'join';
       if (fieldOps) ops.push(...fieldOps);
       else {
         // Each end is a piece of a deletion that crosses a paragraph mark. Untracked, a control
@@ -648,7 +656,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
           (landing == null
             ? coveredControlDeleteOps(reads.part, piece, { prompts: 'remove' })
             : null) ?? [{ op: 'deleteText', ...piece }];
-        if (range.start.offset < headLength)
+        if (rule !== 'drop-covered' && range.start.offset < headLength)
           ops.push(
             ...pieceOps({
               paragraphId: first,
@@ -666,10 +674,11 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
               continuesBefore: true,
             })
           );
-        for (const middle of ids.slice(1, -1)) ops.push({ op: 'deleteBlock', blockId: middle });
-        ops.push({ op: 'joinParagraphs', firstId: first, secondId: last });
+        const removed = rule === 'join' ? ids.slice(1, -1) : paragraphsRemovedBy(rule, ids);
+        for (const gone of removed) ops.push({ op: 'deleteBlock', blockId: gone });
+        if (rule === 'join') ops.push({ op: 'joinParagraphs', firstId: first, secondId: last });
       }
-      for (const gone of ids.slice(1)) {
+      for (const gone of paragraphsRemovedBy(rule, ids)) {
         const slot = plan.slotById.get(gone);
         if (slot) plan.order.splice(positionOf(plan, slot), 1);
       }
@@ -680,7 +689,10 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
     const at = landing ?? range.start.offset;
     ops.push(...insertTextOps(first, at, text));
 
-    const start: ResolvedPoint = { ...range.start, paragraphId: first, offset: at };
+    const start: ResolvedPoint =
+      rule === 'drop-covered'
+        ? { ...range.end, offset: 0 }
+        : { ...range.start, paragraphId: first, offset: at };
     const answer = (): AutomationValue => ({
       kind: 'span',
       span: spanOf({ start, end: { ...start, offset: start.offset + text.length } }),

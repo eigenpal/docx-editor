@@ -501,6 +501,8 @@ Map each difference between the old and the new words to one call. The last rang
 | Insert after a word | `word.insertText(text, 'After')` |
 | Insert after the last word | `last.insertText(' ' + text, 'After')`, because the last word has no space after it |
 
+Without change tracking, a deletion across paragraphs keeps the first and last paragraphs, each with its own formatting, when it starts inside a paragraph. A deletion from the start of a paragraph removes every paragraph before the last one, and a deletion from the end of a paragraph into the next one joins them. A replacement across paragraphs joins the first and last paragraphs. See [Clear or delete content](https://www.docx-editor.dev/docs/2.x/editor-api/text-and-ranges#clear-or-delete-content).
+
 Ranges follow the runtime's `revisionTextView`. Text that the view hides, such as a pending insertion in the `original` view, holds no ending mark, and a range starts and ends at characters that the view shows. Hidden text between two shown characters of one range stays inside the range, so an edit through that range also changes the hidden text.
 
 Do not split the paragraph again after tracked edits to plan more edits. A range over pending revisions can join deleted and inserted text, such as `two2` after you replace `two` with `2`. An edit that touches your own pending change fails with `NotImplemented`, and `error.debugInfo.innerError.code` is `edit.tracked-own-pending-change`. Read the proposed text with `getReviewedText('Current')`, then edit a range outside your pending change. To change your proposal itself, reject it and propose again.

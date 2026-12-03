@@ -15,7 +15,7 @@ import {
   edgeParagraphRule,
   paragraphsRemovableWhole,
   type EdgeParagraphRule,
-} from './range-paragraph-removal.ts';
+} from '../store/store/range-paragraph-removal.ts';
 import { mergedPredecessorsOf } from '../layout/line-segments.ts';
 import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { fieldResultSpeller } from '../layout/field-copy-text.ts';

@@ -41,3 +41,13 @@ export async function readProposedParagraph(): Promise<string> {
   });
   return proposed;
 }
+
+export async function deleteAcrossParagraphs(): Promise<void> {
+  await DocxEditor.run(async (context) => {
+    const body = context.document.body;
+    const from = body.search('world').getFirst();
+    const to = body.search('Foo').getFirst();
+    from.expandTo(to).delete();
+    await context.sync();
+  });
+}
