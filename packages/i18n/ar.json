@@ -364,7 +364,7 @@
     "lighterPercent": "{color}، أفتح بنسبة {percent}%",
     "darkerPercent": "{color}، أغمق بنسبة {percent}%",
     "hexColor": "لون سداسي عشري",
-    "invalidHex": "اكتب اللون بصيغة #RRGGBB."
+    "invalidHex": "اكتب اللون بصيغة \u2066#RRGGBB\u2069."
   },
   "dialogs": {
     "imageProperties": {
@@ -1465,7 +1465,7 @@
       "emptyBody": "حدد شكلًا أو مربع نص أو خطًا في المستند لتنسيقه.",
       "emptyTitle": "لم يتم تحديد شكل",
       "errors": {
-        "color": "اكتب اللون بالصيغة #RRGGBB أو كاسم لون.",
+        "color": "اكتب اللون بالصيغة \u2066#RRGGBB\u2069 أو كاسم لون.",
         "noSolidFill": "اختر لون التعبئة أولًا.",
         "transparency": "اكتب رقمًا من 0 إلى 100.",
         "width": "اكتب عرضًا من 0.25 إلى 1584 نقطة.",
@@ -1482,7 +1482,7 @@
         "picture": "صورة",
         "solid": "خالصة"
       },
-      "hexHelp": "اكتب #RRGGBB أو اسم لون، ثم اضغط على Enter.",
+      "hexHelp": "اكتب \u2066#RRGGBB\u2069 أو اسم لون، ثم اضغط على Enter.",
       "mixedOutline": "للأشكال في هذه المجموعة مخططات تفصيلية مختلفة.",
       "noFill": "بلا تعبئة",
       "noOutline": "بلا خط",
