@@ -537,9 +537,9 @@
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Tempel pemformatan",
     "pasteFormattingShortcut": "Ctrl+Alt+V",
-    "removeSectionBreak": null,
-    "sectionBreakToContinuous": null,
-    "sectionBreakToNextPage": null
+    "removeSectionBreak": "Hapus pemisah bagian",
+    "sectionBreakToContinuous": "Ubah ke pemisah bagian berkelanjutan",
+    "sectionBreakToNextPage": "Ubah ke pemisah bagian halaman berikutnya"
   },
   "documentOutline": {
     "ariaLabel": "Struktur dokumen",
@@ -1154,11 +1154,11 @@
     "replaceMoveDestination": "Mode saran tidak dapat mengusulkan penggantian di dalam pemindahan terlacak. Ganti di mode pengeditan.",
     "objectLinked": "Objek tertaut mempertahankan target eksternalnya dan tidak dapat diganti.",
     "turnedShapeResize": "Bentuk yang diputar tidak dapat diubah ukurannya",
-    "bodyOnlySectionBreakEdit": null,
-    "lockedSectionBreakDelete": null,
-    "noSectionBreak": null,
-    "sectionBreakBeforeTable": null,
-    "suggestingSectionBreakType": null
+    "bodyOnlySectionBreakEdit": "Pemisah bagian hanya dapat diubah di isi dokumen",
+    "lockedSectionBreakDelete": "Pemisah bagian ini ada di konten yang terkunci atau tertaut, jadi tidak dapat dihapus",
+    "noSectionBreak": "Pilihan tidak berada di pemisah bagian",
+    "sectionBreakBeforeTable": "Tidak ada paragraf setelah pemisah bagian ini, jadi tidak dapat dihapus",
+    "suggestingSectionBreakType": "Matikan mode saran untuk mengubah pemisah bagian ini. Jenisnya tidak dapat disarankan."
   },
   "equationPopup": {
     "apply": "Terapkan",

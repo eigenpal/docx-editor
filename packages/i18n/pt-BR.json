@@ -483,9 +483,9 @@
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Colar formatação",
     "pasteFormattingShortcut": "Ctrl+Alt+V",
-    "removeSectionBreak": null,
-    "sectionBreakToContinuous": null,
-    "sectionBreakToNextPage": null
+    "removeSectionBreak": "Excluir quebra de seção",
+    "sectionBreakToContinuous": "Alterar para quebra de seção contínua",
+    "sectionBreakToNextPage": "Alterar para quebra de seção de próxima página"
   },
   "documentOutline": {
     "ariaLabel": "Estrutura do documento",
@@ -1154,11 +1154,11 @@
     "replaceMoveDestination": "O modo de sugestão não pode propor uma substituição dentro de uma movimentação controlada. Substitua-o no modo de edição.",
     "objectLinked": "Um objeto vinculado mantém seu destino externo e não pode ser substituído.",
     "turnedShapeResize": "Não é possível redimensionar uma forma girada",
-    "bodyOnlySectionBreakEdit": null,
-    "lockedSectionBreakDelete": null,
-    "noSectionBreak": null,
-    "sectionBreakBeforeTable": null,
-    "suggestingSectionBreakType": null
+    "bodyOnlySectionBreakEdit": "As quebras de seção só podem ser alteradas no corpo do documento",
+    "lockedSectionBreakDelete": "Esta quebra de seção está em conteúdo bloqueado ou vinculado, por isso não pode ser removida",
+    "noSectionBreak": "A seleção não está em uma quebra de seção",
+    "sectionBreakBeforeTable": "Nenhum parágrafo segue esta quebra de seção, por isso ela não pode ser removida",
+    "suggestingSectionBreakType": "Desative o modo de sugestão para alterar esta quebra de seção. O tipo dela não pode ser sugerido."
   },
   "equationPopup": {
     "apply": "Aplicar",

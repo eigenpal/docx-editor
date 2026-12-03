@@ -483,9 +483,9 @@
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Coller la mise en forme",
     "pasteFormattingShortcut": "Ctrl+Alt+V",
-    "removeSectionBreak": null,
-    "sectionBreakToContinuous": null,
-    "sectionBreakToNextPage": null
+    "removeSectionBreak": "Supprimer le saut de section",
+    "sectionBreakToContinuous": "Changer en saut de section continu",
+    "sectionBreakToNextPage": "Changer en saut de section page suivante"
   },
   "documentOutline": {
     "ariaLabel": "Plan du document",
@@ -1154,11 +1154,11 @@
     "replaceMoveDestination": "Le mode suggestion ne peut pas proposer de remplacement dans un déplacement suivi. Remplacez-le en mode édition.",
     "objectLinked": "Un objet lié conserve sa cible externe et ne peut pas être remplacé.",
     "turnedShapeResize": "Impossible de redimensionner une forme pivotée",
-    "bodyOnlySectionBreakEdit": null,
-    "lockedSectionBreakDelete": null,
-    "noSectionBreak": null,
-    "sectionBreakBeforeTable": null,
-    "suggestingSectionBreakType": null
+    "bodyOnlySectionBreakEdit": "Les sauts de section ne peuvent être modifiés que dans le corps du document",
+    "lockedSectionBreakDelete": "Ce saut de section se trouve dans un contenu verrouillé ou lié, il ne peut donc pas être supprimé",
+    "noSectionBreak": "La sélection n'est pas sur un saut de section",
+    "sectionBreakBeforeTable": "Aucun paragraphe ne suit ce saut de section, il ne peut donc pas être supprimé",
+    "suggestingSectionBreakType": "Désactivez le mode suggestion pour modifier ce saut de section. Son type ne peut pas être suggéré."
   },
   "equationPopup": {
     "apply": "Appliquer",

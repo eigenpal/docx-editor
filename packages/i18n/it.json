@@ -131,11 +131,11 @@
     "replaceMoveDestination": "La modalità suggerimento non può proporre una sostituzione all'interno di uno spostamento rilevato. Sostituiscilo in modalità modifica.",
     "objectLinked": "Un oggetto collegato mantiene la sua destinazione esterna e non può essere sostituito.",
     "turnedShapeResize": "Non è possibile ridimensionare una forma ruotata",
-    "bodyOnlySectionBreakEdit": null,
-    "lockedSectionBreakDelete": null,
-    "noSectionBreak": null,
-    "sectionBreakBeforeTable": null,
-    "suggestingSectionBreakType": null
+    "bodyOnlySectionBreakEdit": "Le interruzioni di sezione possono essere modificate solo nel corpo del documento",
+    "lockedSectionBreakDelete": "Questa interruzione di sezione si trova in un contenuto bloccato o collegato, quindi non può essere rimossa",
+    "noSectionBreak": "La selezione non si trova su un'interruzione di sezione",
+    "sectionBreakBeforeTable": "Nessun paragrafo segue questa interruzione di sezione, quindi non può essere rimossa",
+    "suggestingSectionBreakType": "Disattiva la modalità suggerimenti per modificare questa interruzione di sezione. Il suo tipo non può essere suggerito."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -672,9 +672,9 @@
     "insertLinkShortcut": "Ctrl+K",
     "editCustomNode": "Modifica {label}",
     "removeCustomNode": "Rimuovi {label}",
-    "removeSectionBreak": null,
-    "sectionBreakToContinuous": null,
-    "sectionBreakToNextPage": null
+    "removeSectionBreak": "Elimina interruzione di sezione",
+    "sectionBreakToContinuous": "Cambia in interruzione di sezione continua",
+    "sectionBreakToNextPage": "Cambia in interruzione di sezione pagina successiva"
   },
   "documentOutline": {
     "ariaLabel": "Struttura del documento",

@@ -483,9 +483,9 @@
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Formatierung einfügen",
     "pasteFormattingShortcut": "Ctrl+Alt+V",
-    "removeSectionBreak": null,
-    "sectionBreakToContinuous": null,
-    "sectionBreakToNextPage": null
+    "removeSectionBreak": "Abschnittsumbruch löschen",
+    "sectionBreakToContinuous": "In fortlaufenden Abschnittsumbruch ändern",
+    "sectionBreakToNextPage": "In Abschnittsumbruch (nächste Seite) ändern"
   },
   "documentOutline": {
     "ariaLabel": "Dokumentgliederung",
@@ -1154,11 +1154,11 @@
     "replaceMoveDestination": "Der Vorschlagsmodus kann keinen Ersatz innerhalb einer nachverfolgten Verschiebung vorschlagen. Ersetzen Sie es im Bearbeitungsmodus.",
     "objectLinked": "Ein verknüpftes Objekt behält sein externes Ziel und kann nicht ersetzt werden.",
     "turnedShapeResize": "Eine gedrehte Form kann nicht in der Größe geändert werden",
-    "bodyOnlySectionBreakEdit": null,
-    "lockedSectionBreakDelete": null,
-    "noSectionBreak": null,
-    "sectionBreakBeforeTable": null,
-    "suggestingSectionBreakType": null
+    "bodyOnlySectionBreakEdit": "Abschnittsumbrüche können nur im Dokumenttext geändert werden",
+    "lockedSectionBreakDelete": "Dieser Abschnittsumbruch steht in gesperrtem oder verknüpftem Inhalt und kann nicht entfernt werden",
+    "noSectionBreak": "Die Auswahl befindet sich nicht an einem Abschnittsumbruch",
+    "sectionBreakBeforeTable": "Auf diesen Abschnittsumbruch folgt kein Absatz, daher kann er nicht entfernt werden",
+    "suggestingSectionBreakType": "Deaktivieren Sie den Vorschlagsmodus, um diesen Abschnittsumbruch zu ändern. Sein Typ kann nicht vorgeschlagen werden."
   },
   "equationPopup": {
     "apply": "Übernehmen",
