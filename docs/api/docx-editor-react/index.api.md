@@ -3718,6 +3718,8 @@ export interface ToolbarProps {
         hasMultiCellSelection?: boolean;
         isInTable: boolean;
         rowCount?: number;
+        selectedColumns?: number;
+        selectedRows?: number;
     } | null;
     theme?: Theme | null;
     zoom?: number;
