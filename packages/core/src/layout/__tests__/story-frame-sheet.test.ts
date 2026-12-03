@@ -189,6 +189,30 @@ test('a frame that sizes itself holds its indents inside its width', () => {
   expect(ink(aligned('right') + '<w:ind w:right="720"/>').right).toBeCloseTo(WIDTH - 36, 6);
 });
 
+test('a right-to-left frame that sizes itself keeps its place unless it holds indents', () => {
+  // `w:bidi` (§17.3.1.6) from the paragraph style, as a right-to-left document's Normal style
+  // gives it; the frame names no `w:x` or `w:xAlign`, so it sits at the margin (§17.3.1.11).
+  const styles = readOoxmlPart(
+    `<w:styles xmlns:w="${WML_NAMESPACE_URI}"><w:style w:type="paragraph" w:styleId="Rtl">` +
+      '<w:pPr><w:bidi/></w:pPr></w:style></w:styles>',
+    { name: '/word/styles.xml', contentType: 'app/xml' }
+  );
+  if (!styles.ok) throw new Error(styles.reason);
+  const frame = '<w:framePr w:wrap="around" w:vAnchor="text" w:hAnchor="margin" w:y="1"/>';
+  const rtl = '<w:pStyle w:val="Rtl"/>';
+  const laid = (extra: string) =>
+    // The anchor paragraph is right-to-left too, so its text stays clear of the number.
+    lay(number(rtl + frame + extra) + para('Foot', rtl), 'ftr', {
+      styles: buildStyleCascadeTable(styles.part.root),
+    }).paragraphs;
+  const [plain, foot] = laid('');
+  expect(plain!.outOfFlow).toBe(true);
+  expect(plain!.box.x).toBe(0);
+  expect(foot!.box.y).toBe(0);
+  // Indents mirror in a right-to-left paragraph, so that frame keeps the ordinary flow.
+  expect(laid('<w:ind w:right="360"/>').some((paragraph) => paragraph.outOfFlow)).toBe(false);
+});
+
 test('a frame of spaces alone keeps the ordinary flow', () => {
   const { paragraphs } = lay(
     `<w:p><w:pPr>${aligned('right')}</w:pPr><w:r><w:t xml:space="preserve">   </w:t></w:r></w:p>` +
