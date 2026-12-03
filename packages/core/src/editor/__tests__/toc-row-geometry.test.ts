@@ -4,7 +4,6 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { describe, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import { paragraphFragmentsOf } from '../../layout/index.ts';
-import { TOC_LEVEL_INDENT_TWIPS } from '../../store/package/toc-build.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -15,7 +14,8 @@ const STYLE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relatio
 
 /** Content width of the default US-Letter page with one-inch margins, in points. */
 const RIGHT_MARGIN_PT = 468;
-const INDENT_STEP_PT = TOC_LEVEL_INDENT_TWIPS / 20;
+/** The fixture's TOC2 style indent (`w:ind w:left="220"`), in points. */
+const TOC2_STYLE_INDENT_PT = 11;
 
 // Format defaults, pinned so the fixture does not take the application defaults for omitted docDefaults.
 const FORMAT_DOC_DEFAULTS =
@@ -199,7 +199,7 @@ describe('generated TOC row geometry', () => {
     }
   });
 
-  test('nested rows step in by the fixture increment while page numbers stay aligned', () => {
+  test('nested rows step in by the TOC2 style indent while page numbers stay aligned', () => {
     const previousGetContext = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = ((kind: string) =>
       kind === '2d' ? fractionalCanvasContext() : null) as typeof previousGetContext;
@@ -215,7 +215,8 @@ describe('generated TOC row geometry', () => {
       expect(overview).toBeDefined();
       expect(formatting).toBeDefined();
       expect(overview!.textStartPt).toBeCloseTo(0, 3);
-      expect(formatting!.textStartPt - overview!.textStartPt).toBeCloseTo(INDENT_STEP_PT, 3);
+      // The row carries no direct indent, so the document's own TOC2 style indent governs.
+      expect(formatting!.textStartPt - overview!.textStartPt).toBeCloseTo(TOC2_STYLE_INDENT_PT, 3);
       for (const row of rows) {
         expect(row.pageNumberEndPt).toBeCloseTo(RIGHT_MARGIN_PT, 3);
       }

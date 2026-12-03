@@ -315,10 +315,11 @@ function replaceResultParagraphs(
     return { ok: false, reason: 'invalidArgs' };
   }
 
-  // Word commonly stores TOC geometry directly on each cached result paragraph even when a
-  // TOC1…TOC9 style is also present. Preserve one template per level so refresh does not
-  // discard document-specific tabs, indents, spacing, or bidi settings. Fresh ids are minted
-  // by the builder; only the formatting shape is reused.
+  // Cached result paragraphs commonly store TOC geometry directly even when a TOC1…TOC9
+  // style is also present. Preserve one template per level so refresh does not discard
+  // document-specific tabs, spacing, or bidi settings. The builder drops a direct `w:ind`
+  // (§17.3.1.12) so the level style supplies the indent. Fresh ids are minted by the
+  // builder; only the formatting shape is reused.
   const propertiesByStyle = new Map<string, OoxmlNode>();
   for (const paragraphId of toc.resultParagraphIds) {
     const paragraph = findNode(part, paragraphId);

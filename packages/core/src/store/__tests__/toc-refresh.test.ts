@@ -98,7 +98,8 @@ describe('TOC tree operations', () => {
     if (!result.ok) return;
     const xml = serializeOoxmlPart(result.part);
     expect(xml).toContain('w:pStyle w:val="TOC2"');
-    expect(xml).toContain('w:left="240"');
+    // The TOC2 style supplies the level indent; the row carries no direct one.
+    expect(xml).not.toContain('<w:ind');
     expect(xml).not.toContain('<w:tabs');
   });
 
@@ -127,7 +128,7 @@ describe('TOC tree operations', () => {
     expect(serializeOoxmlPart(result.part)).not.toContain('Old entry');
   });
 
-  test('preserves authored TOC paragraph geometry for the matching level', () => {
+  test('preserves authored TOC paragraph geometry for the matching level, except the indent', () => {
     const styled = TOC.replace(
       '<w:p><w:r><w:t>Old entry</w:t></w:r></w:p>',
       '<w:p><w:pPr><w:pStyle w:val="TOC2"/><w:tabs><w:tab w:val="right" w:pos="7777" w:leader="dot"/></w:tabs><w:ind w:left="420"/></w:pPr><w:r><w:t>Old entry</w:t></w:r></w:p>'
@@ -152,7 +153,9 @@ describe('TOC tree operations', () => {
     if (!result.ok) return;
     const xml = serializeOoxmlPart(result.part);
     expect(xml).toContain('w:pos="7777"');
-    expect(xml).toContain('w:left="420"');
+    // A direct indent overrides the TOC2 style indent, so the rebuilt row drops it.
+    expect(xml).not.toContain('w:left="420"');
+    expect(xml).not.toContain('<w:ind');
   });
 
   test('refuses a content-locked TOC before changing the tree', () => {

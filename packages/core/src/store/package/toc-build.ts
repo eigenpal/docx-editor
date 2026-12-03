@@ -20,10 +20,20 @@ export interface TocOutlineHeading {
 import type { TocInstruction } from './toc-instruction.ts';
 import { TOC_MAX_BOOKMARKS_PER_REFRESH, TOC_MAX_ENTRIES } from './toc-instruction.ts';
 
-/** Left-indent step between TOC levels, in twips (matches `scripts/demo-doc/toc-block.xml`). */
+/**
+ * Left-indent step between TOC levels, in twips, at a 12-point default paragraph font.
+ *
+ * @deprecated Built TOC rows no longer carry a direct indent: the `TOC1`…`TOC9` paragraph
+ * style supplies it (`w:pStyle`, ECMA-376 Part 1 §17.3.1.27). Kept for compatibility.
+ */
 export const TOC_LEVEL_INDENT_TWIPS: Twips = twips(240);
 
-/** Bounded left-indent twips for a TOC entry level (0-based heading depth). */
+/**
+ * Bounded left-indent twips for a TOC entry level (0-based heading depth), at
+ * {@link TOC_LEVEL_INDENT_TWIPS} per level.
+ *
+ * @deprecated Built TOC rows no longer carry a direct indent. Kept for compatibility.
+ */
 export function tocLeftIndentTwips(level: number): Twips {
   if (!Number.isFinite(level)) return twips(0);
   const bounded = Math.max(0, Math.min(8, Math.trunc(level)));
@@ -232,49 +242,22 @@ function paragraphWithChildren(mint: () => string, children: readonly OoxmlNode[
   } as unknown as OoxmlNode;
 }
 
-function indentNode(mint: () => string, leftTwips: number): OoxmlNode {
-  return {
-    id: mint(),
-    kind: 'generic',
-    namespaceUri: WML_NAMESPACE_URI,
-    localName: 'ind',
-    prefix: 'w',
-    namespaceBindings: [],
-    attributes: [wAttr('left', String(leftTwips))],
-    children: [],
-  } as unknown as OoxmlNode;
-}
-
-function hasIndentChild(properties: OoxmlNode): boolean {
-  if (properties.kind === 'textValue') return false;
-  return properties.children.some(
-    (child) => child.kind !== 'textValue' && child.localName === 'ind'
-  );
-}
-
-function insertIndentAfterStyle(properties: OoxmlNode, indent: OoxmlNode): OoxmlNode {
+// A TOC row takes its level indent from its `TOC1`…`TOC9` paragraph style (`w:pStyle`,
+// ECMA-376 Part 1 §17.3.1.27). A direct `w:ind` (CT_Ind, §17.3.1.12) in the row's `w:pPr`
+// (§17.3.1.26) is direct formatting, which the style hierarchy applies last (§17.7.2), so it
+// overrides the style indent. Built rows therefore write no `w:ind`, and a rebuild drops the
+// direct indent of the cached row whose properties it reuses. Rows are rewritten only when the
+// TOC is inserted or refreshed: a loaded document keeps its cached rows unchanged.
+function withoutDirectIndent(properties: OoxmlNode): OoxmlNode {
   if (properties.kind === 'textValue') return properties;
-  const children = [...properties.children];
-  const styleIndex = children.findIndex(
-    (child) => child.kind !== 'textValue' && child.localName === 'pStyle'
+  const children = properties.children.filter(
+    (child) => child.kind === 'textValue' || child.localName !== 'ind'
   );
-  if (styleIndex >= 0) {
-    children.splice(styleIndex + 1, 0, indent);
-  } else {
-    children.push(indent);
-  }
+  if (children.length === properties.children.length) return properties;
   return { ...properties, children } as OoxmlNode;
 }
 
-/** Add a default level indent when a preserved template omits direct `w:ind`. */
-function ensureTocIndent(properties: OoxmlNode, mint: () => string, level: number): OoxmlNode {
-  if (hasIndentChild(properties)) return properties;
-  const left = tocLeftIndentTwips(level);
-  if (left === 0) return properties;
-  return insertIndentAfterStyle(properties, indentNode(mint, left));
-}
-
-function paragraphProperties(mint: () => string, styleId: string, level: number): OoxmlNode {
+function paragraphProperties(mint: () => string, styleId: string): OoxmlNode {
   const children: OoxmlNode[] = [
     {
       id: mint(),
@@ -287,10 +270,6 @@ function paragraphProperties(mint: () => string, styleId: string, level: number)
       children: [],
     } as unknown as OoxmlNode,
   ];
-  const left = tocLeftIndentTwips(level);
-  if (left > 0) {
-    children.push(indentNode(mint, left));
-  }
   return {
     id: mint(),
     kind: 'paragraphProperties',
@@ -342,8 +321,8 @@ export function buildTocEntryParagraph(
     : runs;
 
   const properties = paragraphPropertiesTemplate
-    ? ensureTocIndent(withFreshIds(paragraphPropertiesTemplate, mint), mint, entry.level)
-    : paragraphProperties(mint, styleId, entry.level);
+    ? withFreshIds(withoutDirectIndent(paragraphPropertiesTemplate), mint)
+    : paragraphProperties(mint, styleId);
 
   return {
     id: mint(),

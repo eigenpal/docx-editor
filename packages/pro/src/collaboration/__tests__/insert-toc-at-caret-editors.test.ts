@@ -20,9 +20,13 @@ const STYLES =
   `<w:styles xmlns:w="${W}">` +
   '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/></w:style>' +
   '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>' +
+  '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/>' +
+  '<w:pPr><w:outlineLvl w:val="1"/></w:pPr></w:style>' +
   '</w:styles>';
 const h1 = (text: string) =>
   `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const h2 = (text: string) =>
+  `<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
 const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
 
 function bytes(body: string): Uint8Array {
@@ -209,6 +213,42 @@ test('a TOC inserted inside a heading lists both halves on both peers', async ()
     const undone = await converge(run.left, run.right);
     expect(shape(undone)).toEqual(['Alpha', 'Beta', 'After.']);
     expect(undone).not.toContain('w:bookmarkStart');
+  } finally {
+    run.cleanup();
+  }
+}, 15000);
+
+test('TOC rows take their level indent from the TOC styles on both peers', async () => {
+  const run = await scenario(
+    'insert-toc-row-indent',
+    p('Contents') + h1('Alpha') + h2('Beta') + p('After'),
+    { index: 0, offset: 8 },
+    (right) => {
+      const after = right.surface!.session.paragraphIds()[3]!;
+      right.surface!.setSelection({
+        anchor: { paragraphId: after, offset: 5 },
+        head: { paragraphId: after, offset: 5 },
+      });
+      expect(right.exec({ type: 'insertText', text: '.' })).toMatchObject({ ok: true });
+    }
+  );
+  try {
+    const noDirectIndent = (saved: string) => {
+      const content = saved.slice(
+        saved.indexOf('<w:sdtContent>'),
+        saved.indexOf('</w:sdtContent>')
+      );
+      expect(content).toContain('<w:pStyle w:val="TOC2"/>');
+      // Direct formatting would override the TOC2 style indent (ECMA-376 Part 1 §17.7.2).
+      expect(content).not.toContain('<w:ind');
+    };
+    const saved = await converge(run.left, run.right);
+    expect(rows(saved)).toEqual(['Alpha', 'Beta']);
+    noDirectIndent(saved);
+    expect(await styles(run.right)).toMatch(/w:styleId="TOC2"[\s\S]*?<w:ind w:left="/);
+    // A rebuild on the other peer writes the same rows, with no direct indent either.
+    expect(run.right.exec({ type: 'refreshToc', mode: 'entire' })).toMatchObject({ ok: true });
+    noDirectIndent(await converge(run.left, run.right));
   } finally {
     run.cleanup();
   }
