@@ -9,7 +9,9 @@
 // This check reads only the changed nodes. A node is unchanged when the previous part holds
 // the same object under its id; its subtree is then unchanged too, because parts are immutable.
 // A changed node's id is a duplicate when another changed node holds it, or when the previous
-// node with that id sits in an unchanged subtree of the new part.
+// node with that id sits in an unchanged subtree of the new part. An unchanged subtree is a
+// duplicate when it is placed twice, or when it moved under a changed parent while an
+// unchanged previous ancestor still holds it.
 
 import { findNode, parentNodeOf } from './ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
@@ -31,16 +33,21 @@ export function duplicateIdAgainstPrevious(previous: OoxmlPart, part: OoxmlPart)
     changedIds.add(node.id);
     if (node.kind !== 'textValue') for (const child of node.children) pending.push(child);
   }
-  for (const id of changedIds) {
-    // The previous holder of a reused id is still in the part when it, or an ancestor, is an
-    // unchanged subtree.
-    for (
-      let at: OoxmlNode | null = findNode(previous, id);
-      at;
-      at = parentNodeOf(previous, at.id)
-    ) {
-      if (unchanged.has(at)) return id;
+  // A node's previous holder is still in the part when it, or a previous ancestor, is an
+  // unchanged subtree. For a changed node that holder is a different element under the same
+  // id. For an unchanged subtree the walk reached it under a changed parent, so an unchanged
+  // previous ancestor holds the same subtree a second time.
+  const heldByUnchanged = (from: OoxmlNode | null): boolean => {
+    for (let at = from; at; at = parentNodeOf(previous, at.id)) {
+      if (unchanged.has(at)) return true;
     }
+    return false;
+  };
+  for (const id of changedIds) {
+    if (heldByUnchanged(findNode(previous, id))) return id;
+  }
+  for (const node of unchanged) {
+    if (heldByUnchanged(parentNodeOf(previous, node.id))) return node.id;
   }
   return null;
 }

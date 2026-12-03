@@ -298,6 +298,40 @@ describe('remote canonical package publication', () => {
     );
   });
 
+  test('a run placed again under a changed paragraph while its paragraph stays is refused', () => {
+    const store = openStore(documentBytes(TWO_PARAGRAPHS));
+    const beforePkg = store.currentPackage();
+    const beforeRev = store.packageRevision;
+    // The second paragraph is rebuilt to also hold the first paragraph's run object, and the
+    // first paragraph stays as the same object, so it still holds that run.
+    const copied = withBodyChildren(beforePkg, ([one, two, sectPr]) => {
+      const run = (one as Container).children[0]!;
+      const holder = two as Container;
+      return [one!, { ...holder, children: [...holder.children, run] } as OoxmlNode, sectPr!];
+    });
+    const refused = store.publishRemotePackage(copied, REMOTE);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.detail).toBe('invalid-part:/word/document.xml:duplicate-id');
+    expect(store.packageRevision).toBe(beforeRev);
+    expect(store.currentPackage()).toBe(beforePkg);
+
+    // The same run moved: the first paragraph is rebuilt without it, so each id stays once.
+    const moved = withBodyChildren(beforePkg, ([one, two, sectPr]) => {
+      const from = one as Container;
+      const holder = two as Container;
+      return [
+        { ...from, children: from.children.slice(1) } as OoxmlNode,
+        { ...holder, children: [...holder.children, from.children[0]!] } as OoxmlNode,
+        sectPr!,
+      ];
+    });
+    expect(store.publishRemotePackage(moved, REMOTE).ok).toBe(true);
+    const body = (store.bodyStore().part.root as Container).children[0] as Container;
+    expect(body.children.map((child) => paragraphTextOf(store.bodyStore().part, child.id))).toEqual(
+      ['', 'TwoOne', null]
+    );
+  });
+
   test('duplicate remote publication of the same content is a no-op', () => {
     const store = openStore();
     let publications = 0;
