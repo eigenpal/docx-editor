@@ -801,8 +801,8 @@
       "tooltip": "Bordes"
     },
     "moreOptions": "Más opciones de tabla",
-    "deleteColumns": null,
-    "deleteRows": null
+    "deleteColumns": "Eliminar columnas",
+    "deleteRows": "Eliminar filas"
   },
   "tableAdvanced": {
     "verticalAlignment": "Alineación vertical",

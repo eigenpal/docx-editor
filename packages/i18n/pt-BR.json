@@ -551,8 +551,8 @@
       "twoPt": "2 pt"
     },
     "clearCellFill": "Limpar preenchimento da célula",
-    "deleteColumns": null,
-    "deleteRows": null
+    "deleteColumns": "Excluir colunas",
+    "deleteRows": "Excluir linhas"
   },
   "tableAdvanced": {
     "verticalAlignment": "Alinhamento vertical",

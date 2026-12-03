@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The table context snapshot reported only the table size and the anchor cell, and the table menu always said Delete row and Delete column.",
+  "after": "The table context snapshot also reports how many rows and columns the local selection covers, and the menu uses plural labels when the selection covers more than one.",
+  "reason": "The counts come from the local selection and change only local snapshot and menu labels. Delete commands, shared nodes, operations, and serialization stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/table-selection-extent.test.ts",
+    "packages/core/src/editor/__tests__/table-command-plan.test.ts",
+    "packages/react/test/split-cell-dialog.test.tsx",
+    "packages/vue/test/split-cell-dialog.test.ts"
+  ],
+  "changeset": "table-delete-plural-labels",
+  "migration": null
+}

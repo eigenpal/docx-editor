@@ -801,8 +801,8 @@
       "tooltip": "罫線"
     },
     "moreOptions": "表のその他のオプション",
-    "deleteColumns": null,
-    "deleteRows": null
+    "deleteColumns": "列の削除",
+    "deleteRows": "行の削除"
   },
   "tableAdvanced": {
     "verticalAlignment": "垂直方向の配置",

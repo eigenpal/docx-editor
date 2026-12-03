@@ -613,8 +613,8 @@
       "twoPt": "2 pt"
     },
     "clearCellFill": "Очистить заливку ячейки",
-    "deleteColumns": null,
-    "deleteRows": null
+    "deleteColumns": "Удалить столбцы",
+    "deleteRows": "Удалить строки"
   },
   "tableAdvanced": {
     "verticalAlignment": "Выравнивание по вертикали",

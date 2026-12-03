@@ -554,8 +554,8 @@
       "twoPt": "2 pt"
     },
     "clearCellFill": "कक्ष भरण साफ़ करें",
-    "deleteColumns": null,
-    "deleteRows": null
+    "deleteColumns": "स्तंभ हटाएं",
+    "deleteRows": "पंक्तियाँ हटाएं"
   },
   "tableAdvanced": {
     "verticalAlignment": "लंबवत संरेखण",

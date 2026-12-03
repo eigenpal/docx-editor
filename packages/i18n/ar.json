@@ -801,8 +801,8 @@
       "tooltip": "الحدود"
     },
     "moreOptions": "مزيد من خيارات الجدول",
-    "deleteColumns": null,
-    "deleteRows": null
+    "deleteColumns": "حذف الأعمدة",
+    "deleteRows": "حذف الصفوف"
   },
   "tableAdvanced": {
     "verticalAlignment": "المحاذاة العمودية",

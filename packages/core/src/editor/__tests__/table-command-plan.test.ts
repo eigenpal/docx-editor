@@ -261,6 +261,8 @@ describe('table command planner and editor parity', () => {
       columns: 2,
       rowIndex: 0,
       columnIndex: 1,
+      selectedRows: 1,
+      selectedColumns: 1,
     });
 
     // Back out: the gate answers null again for the same snapshot surface.
@@ -286,6 +288,8 @@ describe('table command planner and editor parity', () => {
       columns: 2,
       rowIndex: 1,
       columnIndex: 0,
+      selectedRows: 1,
+      selectedColumns: 1,
     });
     expect(editor.snapshot().table).toEqual(editor.query({ type: 'tableContext' }));
   });
@@ -450,6 +454,8 @@ describe('table command planner and editor parity', () => {
       columns: 2,
       rowIndex: 0,
       columnIndex: 0,
+      selectedRows: 2,
+      selectedColumns: 2,
     });
     expect(editor.snapshot().table).toEqual(editor.query({ type: 'tableContext' }));
   });

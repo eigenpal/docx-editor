@@ -552,8 +552,8 @@
       "twoPt": "2 נק'"
     },
     "clearCellFill": "נקה מילוי תא",
-    "deleteColumns": null,
-    "deleteRows": null
+    "deleteColumns": "מחק עמודות",
+    "deleteRows": "מחק שורות"
   },
   "tableAdvanced": {
     "verticalAlignment": "יישור אנכי",

@@ -801,8 +801,8 @@
       "tooltip": "Bordi"
     },
     "moreOptions": "Altre opzioni della tabella",
-    "deleteColumns": null,
-    "deleteRows": null
+    "deleteColumns": "Elimina colonne",
+    "deleteRows": "Elimina righe"
   },
   "tableAdvanced": {
     "verticalAlignment": "Allineamento verticale",
