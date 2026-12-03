@@ -247,7 +247,9 @@ export function replaceDocumentAsEdit(
   if (selection) {
     const anchor = mapPosition(selection.anchor, before, after);
     const head = mapPosition(selection.head, before, after);
-    if (anchor && head) surface.setSelection({ anchor, head });
+    // The reader did not move the caret: keep the view where it is (`DocumentRefresh`
+    // preserves the scroll position). A plain set follows the caret into view.
+    if (anchor && head) surface.setSelection({ anchor, head }, { preventScroll: true });
   }
   return { ok: true, changed: true };
 }

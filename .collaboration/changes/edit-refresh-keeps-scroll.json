@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "An edit-mode refresh restores the mapped caret and scrolls the view to it.",
+  "after": "An edit-mode refresh restores the mapped caret with no scroll. The update and its journal are unchanged.",
+  "reason": "Only the local view scroll changes. The operations, the published journal, and the shared state are the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/document-refresh-edit.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-refresh-edit-peers.test.ts"
+  ],
+  "changeset": "edit-refresh-keeps-scroll",
+  "migration": null
+}
