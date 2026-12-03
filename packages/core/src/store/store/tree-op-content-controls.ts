@@ -422,6 +422,10 @@ const TREE_OP_REACH: {
     targets: [{ nodeId: op.tableId, removes: true }, { nodeId: op.beforeBlockId }],
   }),
   insertTableRow: (op) => restructuring(op.tableId),
+  // A row or column move rearranges the table around the moved nodes, like an insert; the
+  // tracked form also copies the rows, which takes nothing away from any control.
+  moveTableRows: (op) => restructuring(op.tableId),
+  moveTableColumns: (op) => restructuring(op.tableId),
   deleteTableRow: (op) => ({
     kind: 'nodes',
     targets: [

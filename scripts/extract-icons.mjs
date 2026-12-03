@@ -11,11 +11,12 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = resolve(ROOT, 'packages/react/src/components/ui/Icons.tsx');
 const SRC_REVIEW = resolve(ROOT, 'packages/react/src/components/ui/IconsReview.tsx');
 const SRC_CHART = resolve(ROOT, 'packages/react/src/components/ui/IconsChart.tsx');
+const SRC_ARROWS = resolve(ROOT, 'packages/react/src/components/ui/IconsArrows.tsx');
 const OUT = resolve(ROOT, 'packages/vue/src/components/ui/icon-paths.json');
 
 // The icon sources: the map lives in Icons.tsx, the review set in IconsReview.tsx, the chart
-// types in IconsChart.tsx.
-const src = [SRC, SRC_REVIEW, SRC_CHART].map((file) => readFileSync(file, 'utf8')).join('\n');
+// types in IconsChart.tsx, the move arrows in IconsArrows.tsx.
+const src = [SRC, SRC_REVIEW, SRC_CHART, SRC_ARROWS].map((file) => readFileSync(file, 'utf8')).join('\n');
 
 // Match each `export function IconFoo(props: IconProps) { return (<SvgIcon ...>BODY</SvgIcon>...`
 const fnRe =

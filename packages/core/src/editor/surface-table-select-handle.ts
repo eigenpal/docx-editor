@@ -27,6 +27,7 @@ import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import { hostTimers } from './host-realm.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import { createTableDrag } from './surface-table-drag.ts';
+import { createTableRowHandle } from './surface-table-row-handle.ts';
 import { tableChromeIconPaths } from './table-chrome.ts';
 import { partOfTableIn } from './surface-table-story.ts';
 import { sameStoryPart } from './surface-scope.ts';
@@ -47,6 +48,8 @@ export interface SurfaceTableSelectHandleHost {
     readonly layout: SemanticLayout;
     readonly selection: SemanticSelection;
     readonly editingMode: SurfaceEditingMode;
+    /** The author, which a suggested row move records. */
+    readonly author?: string | undefined;
   };
   label(key: TableInteractionLabelKey): string;
   setCellSelection(cells: CellSelection): void;
@@ -136,6 +139,8 @@ export function createSurfaceTableSelectHandle(
     partOf: (tableId) => partOfTableIn(host.session(), tableId),
     applyTableCommandPlan: (plan) => host.applyTableCommandPlan(plan),
   });
+  // The row grip shares this sheet: it also has to outlive the furniture's hover repaints.
+  const rowHandle = createTableRowHandle({ ...host, frames: timers });
 
   const button = layer.ownerDocument.createElement('button');
   button.type = 'button';
@@ -178,6 +183,7 @@ export function createSurfaceTableSelectHandle(
   }
 
   function update(): void {
+    rowHandle.update();
     const { layout, selection, editingMode } = host.read();
     const caretParagraphId = selection.head.paragraphId;
     // A hover names a table on a page. After an edit moves that table (a drag to another
@@ -269,6 +275,7 @@ export function createSurfaceTableSelectHandle(
     destroy() {
       clearHideTimer();
       drag.destroy();
+      rowHandle.destroy();
       unlisten();
       layer.remove();
     },

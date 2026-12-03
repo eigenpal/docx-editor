@@ -143,6 +143,10 @@ const EXPECTED_SLOTS: readonly ChromeSlotId[] = [
   'table.cellFill',
   'table.mergeCells',
   'table.splitCell',
+  'table.moveRowUp',
+  'table.moveRowDown',
+  'table.moveColumnLeft',
+  'table.moveColumnRight',
   'paragraph.dialog',
   'file.open',
   'file.save',
@@ -385,7 +389,7 @@ describe('legacy chrome descriptor', () => {
   });
 
   test('the count is stable, so a dropped control fails rather than passing quietly', () => {
-    expect(chromeControlCount()).toBe(100);
+    expect(chromeControlCount()).toBe(104);
   });
 
   test('the table group is contextual and carries border, fill, merge, and split slots', () => {
@@ -401,6 +405,10 @@ describe('legacy chrome descriptor', () => {
       'table.cellFill',
       'table.mergeCells',
       'table.splitCell',
+      'table.moveRowUp',
+      'table.moveRowDown',
+      'table.moveColumnLeft',
+      'table.moveColumnRight',
     ]);
     for (const slot of slots.slice(1, 6)) {
       expect(commandForSlot(slot as ChromeSlotId)).toBeNull();
@@ -408,6 +416,16 @@ describe('legacy chrome descriptor', () => {
     expect(commandForSlot('table.mergeCells')).toEqual({ type: 'mergeCells' });
     // Split takes its counts from a dialog, so only a probe stands behind it.
     expect(commandForSlot('table.splitCell')).toBeNull();
+    expect(commandForSlot('table.moveRowUp')).toEqual({ type: 'moveRow', direction: 'up' });
+    expect(commandForSlot('table.moveRowDown')).toEqual({ type: 'moveRow', direction: 'down' });
+    expect(commandForSlot('table.moveColumnLeft')).toEqual({
+      type: 'moveColumn',
+      direction: 'left',
+    });
+    expect(commandForSlot('table.moveColumnRight')).toEqual({
+      type: 'moveColumn',
+      direction: 'right',
+    });
   });
 
   test('the image group carries insert, properties, editChart, formatShape, wrap, and altText', () => {

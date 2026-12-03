@@ -46,6 +46,47 @@ export interface MoveTableOp {
   readonly beforeBlockId: string;
 }
 
+export interface MoveTableRowsOp {
+  /**
+   * Move a contiguous run of rows (`w:tr`, ECMA-376 Part 1, 17.4.78) to just before another
+   * row of the same table, or to its end when `beforeRowId` is `null`, keeping every node id.
+   *
+   * Each row keeps its own `w:trPr`, so a header row (`w:tblHeader`, 17.4.49) moved below a
+   * body row stops repeating, as 17.4.49 asks. A move that would cut a vertical merge
+   * (`w:vMerge`, 17.4.84) is refused with `table-has-merge`.
+   *
+   * With `revision`, the rows move and become a tracked row insertion (`w:ins`, 17.13.5.17),
+   * and a copy stays at the source as a tracked row deletion (`w:del`, 17.13.5.12): accepting
+   * removes the copy, rejecting removes the moved rows. Rows that already are the author's
+   * own pending insertion just move. Rows with other revisions, or with content a copy would
+   * duplicate (bookmarks, comments, notes, fields, drawings, content controls, nested
+   * tables), are refused with `unsupported-revision`.
+   */
+  readonly op: 'moveTableRows';
+  readonly tableId: string;
+  /** The rows to move, contiguous and in table order. */
+  readonly rowIds: readonly string[];
+  readonly beforeRowId: string | null;
+  readonly revision?: RevisionAttributionInput;
+}
+
+export interface MoveTableColumnsOp {
+  /**
+   * Move a contiguous run of grid columns (`w:gridCol`, 17.4.16) and the cells (`w:tc`,
+   * 17.4.65) over them to just before another grid column, or to the far edge when
+   * `beforeGridColumnId` is `null`, keeping every node id. Grid columns are in document
+   * order, which is visual right to left in a `w:bidiVisual` table.
+   *
+   * Refused with `table-has-merge` when a cell spans (`w:gridSpan`, 17.4.17) across a
+   * boundary the move uses, and with `row-hides-cell` when a row does not cover the grid
+   * with its own cells (`w:gridBefore`, `w:gridAfter`, or a wrapped cell). No tracked form.
+   */
+  readonly op: 'moveTableColumns';
+  readonly tableId: string;
+  readonly gridColumnIds: readonly string[];
+  readonly beforeGridColumnId: string | null;
+}
+
 export interface InsertParagraphBesideTableOp {
   /**
    * Insert a paragraph holding `text` just before or just after a block-level table.

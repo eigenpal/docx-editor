@@ -671,18 +671,14 @@ describe('keyboard', () => {
 });
 
 describe('table context rows (Task 10)', () => {
-  const TABLE_ROW_IDS = [
-    'table.selectTable',
-    'table.insertRowAbove',
-    'table.insertRowBelow',
-    'table.insertColumnLeft',
-    'table.insertColumnRight',
-    'table.mergeCells',
-    'table.splitCell',
-    'table.deleteRow',
-    'table.deleteColumn',
-    'table.deleteTable',
-  ] as const;
+  // The packaged table rows, in menu order.
+  const TABLE_ROW_IDS = (
+    'selectTable insertRowAbove insertRowBelow moveRowUp moveRowDown insertColumnLeft ' +
+    'insertColumnRight moveColumnLeft moveColumnRight mergeCells splitCell deleteRow ' +
+    'deleteColumn deleteTable'
+  )
+    .split(' ')
+    .map((id) => `table.${id}`);
 
   test('table rows are absent outside a table', () => {
     const { view } = mount();

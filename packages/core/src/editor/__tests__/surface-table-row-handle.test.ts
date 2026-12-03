@@ -1,0 +1,231 @@
+// The row grip: a drag drops the row at the nearest open boundary, a press selects the row,
+// and Up or Down on the focused grip moves the row one step.
+
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
+import { docx, paragraph as p } from './paginated-surface-fixtures.ts';
+import { paragraphTextFromLayout } from '../../layout/semantic-interaction.ts';
+import { tableInteractionIndex } from '../../layout/semantic-table-interaction.ts';
+import { nearestRowDropSlot, type RowDropSlot } from '../surface-table-row-handle.ts';
+
+const tc = (text: string, tcPr = '') =>
+  `<w:tc>${tcPr ? `<w:tcPr>${tcPr}</w:tcPr>` : ''}${p(text)}</w:tc>`;
+const tr = (cells: string) => `<w:tr>${cells}</w:tr>`;
+const GRID = '<w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>';
+const rows = (labels: string) => [...labels].map((l) => tr(tc(`${l}1`) + tc(`${l}2`))).join('');
+const TABLE = `<w:tbl>${GRID}${rows('ABCD')}</w:tbl>`;
+
+const mountedContainers: HTMLElement[] = [];
+afterEach(() => {
+  document.getSelection()?.removeAllRanges();
+  for (const container of mountedContainers.splice(0)) container.remove();
+});
+
+function mount(body = p('before') + TABLE + p('after')) {
+  const container = document.createElement('div');
+  document.body.append(container);
+  mountedContainers.push(container);
+  const result = mountPaginatedSurface(container, docx(body), { scale: 1, author: 'Mover' });
+  if (!result.ok) throw new Error(`${result.reason}: ${result.detail ?? ''}`);
+  const surface = result.surface;
+  const pages = container.querySelector<HTMLElement>('.docx-pages')!;
+  Object.defineProperty(pages, 'getBoundingClientRect', {
+    configurable: true,
+    value: () => ({ left: 0, top: 0, right: 1000, bottom: 1000, width: 1000, height: 1000 }),
+  });
+  const caretIn = (text: string) => {
+    const paragraphId = surface.session
+      .paragraphIds()
+      .find((id) => paragraphTextFromLayout(surface.layout(), id) === text)!;
+    surface.setSelection({ anchor: { paragraphId, offset: 0 }, head: { paragraphId, offset: 0 } });
+  };
+  const grip = () => container.querySelector<HTMLButtonElement>('.docx-table-row-handle');
+  const indicator = () => container.querySelector<HTMLElement>('.docx-table-row-drop-indicator');
+  return { surface, caretIn, grip, indicator };
+}
+
+/** Each row's second-cell text, in table order: a merge continuation paints no first cell. */
+function rowOrder(surface: PaginatedSurface): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const occ of tableInteractionIndex(surface.layout()).occurrences) {
+    if (seen.has(occ.row.id)) continue;
+    seen.add(occ.row.id);
+    const block = occ.row.cells.at(-1)!.blocks[0]!;
+    out.push(
+      block.kind === 'paragraph' ? paragraphTextFromLayout(surface.layout(), block.paragraphId) : ''
+    );
+  }
+  return out;
+}
+
+/** Sheet y of the top edge of the row whose second cell reads `text`. */
+function rowTop(surface: PaginatedSurface, text: string): number {
+  const occ = tableInteractionIndex(surface.layout()).occurrences.find((candidate) => {
+    const block = candidate.row.cells.at(-1)!.blocks[0]!;
+    return (
+      block.kind === 'paragraph' &&
+      paragraphTextFromLayout(surface.layout(), block.paragraphId) === text
+    );
+  })!;
+  return occ.pageContentBox.y + occ.row.box.y;
+}
+
+function pointer(target: Element, type: string, clientY: number): void {
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerId: 9,
+      pointerType: 'mouse',
+      clientX: 80,
+      clientY,
+    })
+  );
+}
+
+describe('the row grip', () => {
+  test('follows the caret row and names itself', () => {
+    const { surface, caretIn, grip } = mount();
+    caretIn('C1');
+    expect(grip()).not.toBeNull();
+    expect(grip()!.getAttribute('aria-label')).toBe('Drag to move the row');
+    const rowId = grip()!.dataset.rowId;
+    caretIn('A2');
+    expect(grip()!.dataset.rowId).not.toBe(rowId);
+    surface.setEditingMode('view');
+    expect(grip()).toBeNull();
+  });
+
+  test('a drag drops the row at the nearest boundary and undoes in one step', () => {
+    const { surface, caretIn, grip, indicator } = mount();
+    caretIn('D1');
+    const target = rowTop(surface, 'B2');
+    pointer(grip()!, 'pointerdown', 300);
+    pointer(grip()!, 'pointermove', 320);
+    pointer(grip()!, 'pointermove', target + 1);
+    expect(indicator()).not.toBeNull();
+    expect(parseFloat(indicator()!.style.top)).toBeCloseTo(target - 1);
+    pointer(grip()!, 'pointerup', target + 1);
+    expect(rowOrder(surface)).toEqual(['A2', 'D2', 'B2', 'C2']);
+    expect(indicator()).toBeNull();
+    surface.undo();
+    expect(rowOrder(surface)).toEqual(['A2', 'B2', 'C2', 'D2']);
+  });
+
+  test('a drop at its own place changes nothing; Escape cancels', () => {
+    const { surface, caretIn, grip, indicator } = mount();
+    caretIn('B1');
+    const revision = surface.session.packageRevision();
+    const own = rowTop(surface, 'B2');
+    pointer(grip()!, 'pointerdown', own + 5);
+    pointer(grip()!, 'pointermove', own + 40);
+    pointer(grip()!, 'pointermove', own + 1);
+    expect(indicator()).toBeNull();
+    pointer(grip()!, 'pointerup', own + 1);
+    expect(surface.session.packageRevision()).toBe(revision);
+    pointer(grip()!, 'pointerdown', own + 5);
+    pointer(grip()!, 'pointermove', rowTop(surface, 'D2') + 1);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(indicator()).toBeNull();
+    pointer(grip()!, 'pointerup', rowTop(surface, 'D2') + 1);
+    expect(surface.session.packageRevision()).toBe(revision);
+  });
+
+  test('a press selects the whole row', () => {
+    const { surface, caretIn, grip } = mount();
+    caretIn('C2');
+    pointer(grip()!, 'pointerdown', 300);
+    pointer(grip()!, 'pointerup', 301);
+    const cells = surface.state().cellSelection;
+    expect(cells?.cellIds).toHaveLength(2);
+    expect(cells?.rows).toEqual({ from: 2, to: 2 });
+  });
+
+  test('Up and Down on the focused grip move the row and keep focus on it', () => {
+    const { surface, caretIn, grip } = mount();
+    caretIn('C1');
+    const handle = grip()!;
+    handle.focus();
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    expect(rowOrder(surface)).toEqual(['A2', 'C2', 'B2', 'D2']);
+    grip()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    expect(rowOrder(surface)).toEqual(['C2', 'A2', 'B2', 'D2']);
+    expect(document.activeElement).toBe(grip());
+  });
+
+  test('a merge group drags as one, and no boundary inside it is offered', () => {
+    const merged =
+      `<w:tbl>${GRID}${rows('A')}` +
+      tr(tc('B1', '<w:vMerge w:val="restart"/>') + tc('B2')) +
+      tr(tc('', '<w:vMerge/>') + tc('C2')) +
+      `${rows('D')}</w:tbl>`;
+    const { surface, caretIn, grip } = mount(p('before') + merged + p('after'));
+    caretIn('D1');
+    const inside = rowTop(surface, 'C2');
+    pointer(grip()!, 'pointerdown', 300);
+    pointer(grip()!, 'pointermove', 320);
+    // Just above the boundary inside the merge: that boundary is closed, so the nearest
+    // open one is above the merge head, and the row lands there instead of splitting it.
+    pointer(grip()!, 'pointermove', inside - 1);
+    pointer(grip()!, 'pointerup', inside - 1);
+    expect(rowOrder(surface)).toEqual(['A2', 'D2', 'B2', 'C2']);
+  });
+});
+
+describe('Alt+Shift+Up and Alt+Shift+Down', () => {
+  const press = (key: string) =>
+    document.querySelector('.docx-pages')!.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key,
+        altKey: true,
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+
+  test('move the caret row in a table, and keep their selection meaning outside one', () => {
+    const { surface, caretIn } = mount();
+    caretIn('C1');
+    press('ArrowUp');
+    expect(rowOrder(surface)).toEqual(['A2', 'C2', 'B2', 'D2']);
+    press('ArrowDown');
+    press('ArrowDown');
+    expect(rowOrder(surface)).toEqual(['A2', 'B2', 'D2', 'C2']);
+    const revision = surface.session.packageRevision();
+    // At the bottom the key is taken, and nothing moves.
+    press('ArrowDown');
+    expect(surface.session.packageRevision()).toBe(revision);
+    caretIn('before');
+    press('ArrowDown');
+    expect(surface.session.packageRevision()).toBe(revision);
+    // A read-only view keeps the keys for the selection.
+    surface.setEditingMode('view');
+    caretIn('B1');
+    press('ArrowUp');
+    expect(surface.session.packageRevision()).toBe(revision);
+  });
+});
+
+describe('nearestRowDropSlot', () => {
+  const slot = (boundary: number, y: number, pageIndex = 0): RowDropSlot => ({
+    boundary,
+    pageIndex,
+    x: 0,
+    y,
+    width: 100,
+    origin: { x: 0, y: 0, width: 100, height: 100 },
+  });
+
+  test('picks the nearest line', () => {
+    const slots = [slot(0, 0), slot(1, 20), slot(2, 40)];
+    expect(nearestRowDropSlot(slots, 50, 27, () => 0)?.boundary).toBe(1);
+    expect(nearestRowDropSlot(slots, 50, 35, () => 0)?.boundary).toBe(2);
+    expect(nearestRowDropSlot([], 0, 0, () => 0)).toBeNull();
+  });
+});

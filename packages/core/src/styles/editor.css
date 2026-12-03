@@ -1686,6 +1686,38 @@ a.docx-hyperlink:focus-visible {
   background-color: var(--doc-primary);
 }
 
+/* The grip left of a table row: drag to move the row, press to select it. */
+.docx-table-row-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--doc-border-dark);
+  border-radius: 2px;
+  background: var(--doc-surface);
+  color: var(--doc-text-muted);
+  cursor: grab;
+}
+
+.docx-table-row-handle[data-dragging='true'] {
+  cursor: grabbing;
+}
+
+.docx-table-row-handle svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+.docx-table-row-drop-indicator {
+  height: 2px;
+  background-color: var(--doc-primary);
+}
+
+.docx-table-row-drop-indicator[data-refused='true'] {
+  background-color: var(--doc-error);
+}
+
 /* Table chrome — contextual border/fill controls (Task 9). */
 .docx-table-chrome {
   display: inline-flex;

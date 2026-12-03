@@ -507,14 +507,14 @@ export const wordFeatures: WordFeature[] = [
   },
   {
     id: 'tables.rows-columns',
-    name: 'Row/column insert, delete, resize',
+    name: 'Row/column insert, delete, move, resize',
     category: 'tables',
     editing: 'full',
     rendering: 'full',
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Both adapters let you insert, delete, and resize rows and columns. Some merged cells limit resizing and automated row insertion. Suggesting mode does not support moving or deleting a whole table.',
+      'Both adapters let you insert, delete, move, and resize rows and columns. Some merged cells limit resizing and automated row insertion. Suggesting mode does not support moving columns or moving or deleting a whole table.',
   },
   {
     id: 'tables.borders-shading',

@@ -1154,7 +1154,7 @@ export type EditorCommand = {
 }[keyof EditorCommands];
 
 // @public
-export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHeaderFooterCommands, EditorNoteCommands, EditorFormatPainterCommands, EditorBookmarkCommands, EditorChartCommands, EditorEmbeddedObjectCommands {
+export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHeaderFooterCommands, EditorNoteCommands, EditorFormatPainterCommands, EditorTableMoveCommands, EditorBookmarkCommands, EditorChartCommands, EditorEmbeddedObjectCommands {
     clearFormatting: Record<never, never>;
     commitTableColumnDividerResize: {
         leftWidthTwips: number;
@@ -1806,6 +1806,18 @@ export interface EditorSnapshot {
     // (undocumented)
     readonly zoom: number;
     readonly zoomMode?: ZoomMode;
+}
+
+// @public
+export interface EditorTableMoveCommands {
+    moveColumn: {
+        direction: 'left' | 'right';
+        target?: TableColumnOccurrenceTarget;
+    };
+    moveRow: {
+        direction: 'up' | 'down';
+        target?: TableRowOccurrenceTarget;
+    };
 }
 
 // @public
@@ -3387,7 +3399,7 @@ export interface TableContext {
 }
 
 // @public
-export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.selectTable';
+export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.selectTable' | 'table.dragRow';
 
 // @public
 export interface TableRightEdgeResizeTarget {

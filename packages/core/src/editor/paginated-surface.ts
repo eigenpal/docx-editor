@@ -6193,7 +6193,7 @@ export function mountPaginatedSurface(
     listeners: hostListeners,
     scale: () => scale,
     pageOffsetX: (pageIndex) => materializedExtent?.pageOffsetX.get(pageIndex) ?? 0,
-    read: () => ({ layout: currentLayout, selection, editingMode }),
+    read: () => ({ layout: currentLayout, selection, editingMode, author }),
     label: (key) => tableLabelState.resolve(key),
     setCellSelection: (cells) => setCellSelection(cells),
     session: () => session,

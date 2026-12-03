@@ -25,6 +25,7 @@ import { caretKeyCommand } from './caret-key-command.ts';
 import { surfaceCrossNoteRefusal } from './surface-note-story.ts';
 import {
   moveByTabInTable,
+  moveRowByKey,
   selectionHeadInTableCell,
   tabTypesTabInCell,
 } from './surface-table-tab.ts';
@@ -262,6 +263,18 @@ export function createKeyDownHandler(
     // Engine-driven navigation owns caret motion in body AND open furniture. Furniture
     // stops come from story-scoped layout geometry (tab advances, projected fields), so
     // the browser never walks a painted `\t` width as if it were model offsets.
+    // Alt+Shift+Up/Down (Option+Shift on macOS) moves the selected table rows, as other
+    // DOCX applications bind it. Outside a table the keys keep their selection meaning.
+    if (
+      event.altKey &&
+      event.shiftKey &&
+      !accel &&
+      (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
+      moveRowByKey(surface, event.key === 'ArrowUp' ? 'up' : 'down')
+    ) {
+      event.preventDefault();
+      return;
+    }
     const command = caretKeyCommand(event);
     if (command) {
       surface.navigate(command, event.shiftKey);

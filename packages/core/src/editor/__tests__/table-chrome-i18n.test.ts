@@ -52,7 +52,7 @@ describe('table chrome i18n catalogue (Task 9 fix round 1)', () => {
     expect(keyExists(en, 'table.insertColumnRight')).toBe(true);
   });
 
-  test('stable slot ids: five border/fill controls, then merge and split', () => {
+  test('stable slot ids: five border/fill controls, merge and split, then the moves', () => {
     const tableGroup = CHROME_GROUPS.find((g) => g.id === 'table');
     expect(tableGroup).toBeDefined();
     expect(TABLE_CHROME_SLOT_IDS).toEqual([
@@ -67,6 +67,10 @@ describe('table chrome i18n catalogue (Task 9 fix round 1)', () => {
       ...TABLE_CHROME_SLOT_IDS,
       'table.mergeCells',
       'table.splitCell',
+      'table.moveRowUp',
+      'table.moveRowDown',
+      'table.moveColumnLeft',
+      'table.moveColumnRight',
     ]);
   });
 });

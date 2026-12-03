@@ -20,6 +20,7 @@ import { findNode } from '../store/package/ooxml-edit.ts';
 import { paragraphLength } from '../store/store/tree-op-segments.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { partOfNodeId } from './surface-scope.ts';
+import { suggestingAuthorOf } from './table-cell-structure-plan.ts';
 import { planTableCommand } from './table-command-plan.ts';
 
 /** Whether a Tab key types a tab character in a cell instead of moving to the next one. */
@@ -91,4 +92,30 @@ function addRowAndEnterIt(surface: PaginatedSurface): void {
       anchor: { paragraphId: first, offset: 0 },
       head: { paragraphId: first, offset: 0 },
     });
+}
+
+/**
+ * Alt+Shift+Up and Alt+Shift+Down in a table move the selected rows one step, as `moveRow`
+ * does. Answers whether the key was for a table: outside one it is left to the caller, and
+ * at the table's edge it is taken and nothing moves.
+ */
+export function moveRowByKey(surface: PaginatedSurface, direction: 'up' | 'down'): boolean {
+  // A read-only surface keeps the keys for extending the selection.
+  if (!surface.session.editable || surface.editingMode() === 'view') return false;
+  if (!selectionHeadInTableCell(surface)) return false;
+  const state = surface.state();
+  const plan = planTableCommand({
+    command: { type: 'moveRow', direction },
+    part: partOfNodeId(surface.session, state.selection.head.paragraphId) ?? surface.session.part(),
+    layout: surface.layout(),
+    storeRevision: surface.session.packageRevision(),
+    selection: state.selection,
+    cellSelection: state.cellSelection,
+    themeColors: surface.session.documentThemeColors(),
+    editable: true,
+    viewing: false,
+    ...suggestingAuthorOf(surface),
+  });
+  surface.applyTableCommandPlan(plan);
+  return true;
 }

@@ -11,7 +11,9 @@ import type { InsertBookmarkOp, DeleteBookmarkOp } from './tree-op-bookmarks.ts'
 import type {
   InsertParagraphBesideTableOp,
   InsertTableOp,
+  MoveTableColumnsOp,
   MoveTableOp,
+  MoveTableRowsOp,
 } from './table-placement-op-types.ts';
 // The op vocabulary and effect/rejection contracts (tree-ops seam).
 //
@@ -658,6 +660,8 @@ export type TreeDocOp =
     }
   | InsertTableOp
   | MoveTableOp
+  | MoveTableRowsOp
+  | MoveTableColumnsOp
   | InsertParagraphBesideTableOp
   | {
       /** Insert a fresh row above or below a canonical table row. */

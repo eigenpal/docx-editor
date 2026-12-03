@@ -24,6 +24,7 @@ type RevisionCapableOp = Extract<
       | 'insertTable'
       | 'insertTableRow'
       | 'deleteTableRow'
+      | 'moveTableRows'
       | 'mergeTableCells'
       | 'splitTableCell'
       | 'setRunProperties'
@@ -49,6 +50,8 @@ const REVISION_CAPABLE_OPS: ReadonlySet<TreeDocOp['op']> = new Set<RevisionCapab
   'insertTable',
   'insertTableRow',
   'deleteTableRow',
+  // A row move proposes the rows at the destination and a deleted copy at the source.
+  'moveTableRows',
   // Only inside the author's own proposed table: suggesting refuses them anywhere else.
   'mergeTableCells',
   'splitTableCell',

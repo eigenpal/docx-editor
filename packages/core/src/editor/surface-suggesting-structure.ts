@@ -4,6 +4,7 @@ import { isOwnPendingTableInsertion } from '../store/store/table-authoring-plan.
 import type { TreeDocOp } from '../store/store/tree-op-types.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { SUGGESTING_CELL_STRUCTURE_REFUSAL } from './table-cell-structure-plan.ts';
+import { SUGGESTING_COLUMN_MOVE_REFUSAL } from './table-move-plan.ts';
 
 export const SUGGESTING_TABLE_MOVE_REFUSAL =
   'suggesting cannot move a table; stop suggesting to move it';
@@ -82,6 +83,8 @@ export function suggestingStructureRefusal(
     return SUGGESTING_TABLE_DELETE_REFUSAL;
   }
   if (ops.some((op) => op.op === 'moveTable')) return SUGGESTING_TABLE_MOVE_REFUSAL;
+  // Columns have no tracked move: cell insertion and deletion marks cannot restate one.
+  if (ops.some((op) => op.op === 'moveTableColumns')) return SUGGESTING_COLUMN_MOVE_REFUSAL;
   // A legacy checkbox or dropdown keeps its state in the field's `w:ffData`, which has no
   // tracked form. Refused rather than written untracked.
   if (ops.some((op) => op.op === 'setLegacyCheckbox' || op.op === 'setLegacyDropdown')) {

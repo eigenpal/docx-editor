@@ -33,6 +33,7 @@ import type { ChromeSlotId } from './chrome-controls.ts';
 import { NOTHING_TO_COPY_FORMATTING } from './surface-format-painter-contract.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { tableCommandState } from './docx-editor-derive.ts';
+import { TABLE_MOVE_SLOT_COMMANDS } from './table-move-plan.ts';
 import {
   applyTableChromePick,
   DEFAULT_TABLE_CHROME_DRAFT,
@@ -132,6 +133,7 @@ const SLOT_COMMANDS: Partial<Record<ChromeSlotId, EditorCommand>> = {
   // the special cases in `toolbarCommandState` / `runToolbarCommand`.
   'contentControl.remove': { type: 'removeContentControl' },
   'table.mergeCells': { type: 'mergeCells' },
+  ...TABLE_MOVE_SLOT_COMMANDS,
 };
 
 /**

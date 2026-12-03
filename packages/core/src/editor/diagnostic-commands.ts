@@ -29,6 +29,8 @@ const COMMANDS: Readonly<Record<EditorCommand['type'], true>> = {
   deleteImage: true,
   deleteNote: true,
   deleteRow: true,
+  moveColumn: true,
+  moveRow: true,
   deleteTable: true,
   deleteText: true,
   editHeaderFooter: true,
