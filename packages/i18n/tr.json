@@ -1151,8 +1151,8 @@
     "replaceMoveDestination": "Öneri modu, izlenen bir taşımanın içinde değiştirme öneremez. Düzenleme modunda değiştirin.",
     "objectLinked": "Bağlantılı bir nesne dış hedefini korur ve değiştirilemez.",
     "turnedShapeResize": "Döndürülmüş bir şeklin boyutu değiştirilemez",
-    "bodyOnlyPageBreak": null,
-    "suggestingTablePageBreak": null
+    "bodyOnlyPageBreak": "Sayfa sonları belge gövdesine eklenir.",
+    "suggestingTablePageBreak": "Bu sayfa sonunu eklemek için öneri modunu kapatın. Tabloyu böler ve bu önerilemez."
   },
   "equationPopup": {
     "apply": "Uygula",

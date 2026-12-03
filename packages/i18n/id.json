@@ -1151,8 +1151,8 @@
     "replaceMoveDestination": "Mode saran tidak dapat mengusulkan penggantian di dalam pemindahan terlacak. Ganti di mode pengeditan.",
     "objectLinked": "Objek tertaut mempertahankan target eksternalnya dan tidak dapat diganti.",
     "turnedShapeResize": "Bentuk yang diputar tidak dapat diubah ukurannya",
-    "bodyOnlyPageBreak": null,
-    "suggestingTablePageBreak": null
+    "bodyOnlyPageBreak": "Hentian halaman ditempatkan di isi dokumen.",
+    "suggestingTablePageBreak": "Matikan mode saran untuk menyisipkan hentian halaman ini. Hentian ini membagi tabel, dan itu tidak dapat disarankan."
   },
   "equationPopup": {
     "apply": "Terapkan",

@@ -131,8 +131,8 @@
     "replaceMoveDestination": "提案モードでは、変更履歴付きの移動の中で置き換えを提案できません。編集モードで置き換えてください。",
     "objectLinked": "リンクされたオブジェクトは外部の参照先を保持するため、置換できません。",
     "turnedShapeResize": "回転した図形はサイズを変更できません",
-    "bodyOnlyPageBreak": null,
-    "suggestingTablePageBreak": null
+    "bodyOnlyPageBreak": "改ページは文書の本文に挿入します。",
+    "suggestingTablePageBreak": "この改ページを挿入するには、提案モードをオフにしてください。表が分割されるため、提案できません。"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",

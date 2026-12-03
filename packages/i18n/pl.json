@@ -1151,8 +1151,8 @@
     "replaceMoveDestination": "Tryb sugestii nie może zaproponować zastąpienia wewnątrz śledzonego przeniesienia. Zastąp go w trybie edycji.",
     "objectLinked": "Obiekt połączony zachowuje swój zewnętrzny cel i nie można go zastąpić.",
     "turnedShapeResize": "Nie można zmienić rozmiaru obróconego kształtu",
-    "bodyOnlyPageBreak": null,
-    "suggestingTablePageBreak": null
+    "bodyOnlyPageBreak": "Podziały stron umieszcza się w treści dokumentu.",
+    "suggestingTablePageBreak": "Wyłącz tryb sugestii, aby wstawić ten podział strony. Dzieli on tabelę, czego nie można zasugerować."
   },
   "equationPopup": {
     "apply": "Zastosuj",

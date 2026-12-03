@@ -131,8 +131,8 @@
     "replaceMoveDestination": "El modo de sugerencias no puede proponer un reemplazo dentro de un movimiento con seguimiento. Reemplácelo en el modo de edición.",
     "objectLinked": "Un objeto vinculado conserva su destino externo y no se puede reemplazar.",
     "turnedShapeResize": "No se puede cambiar el tamaño de una forma girada",
-    "bodyOnlyPageBreak": null,
-    "suggestingTablePageBreak": null
+    "bodyOnlyPageBreak": "Los saltos de página van en el cuerpo del documento.",
+    "suggestingTablePageBreak": "Desactiva el modo de sugerencias para insertar este salto de página. Divide la tabla, y eso no se puede sugerir."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

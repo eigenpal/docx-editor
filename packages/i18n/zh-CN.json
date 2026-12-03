@@ -1151,8 +1151,8 @@
     "replaceMoveDestination": "建议模式无法在修订跟踪移动内提议替换。请在编辑模式下替换。",
     "objectLinked": "链接对象保留其外部目标，无法替换。",
     "turnedShapeResize": "无法调整已旋转形状的大小",
-    "bodyOnlyPageBreak": null,
-    "suggestingTablePageBreak": null
+    "bodyOnlyPageBreak": "分页符只能插入文档正文中。",
+    "suggestingTablePageBreak": "请关闭建议模式以插入此分页符。它会拆分表格，而这无法作为建议。"
   },
   "equationPopup": {
     "apply": "应用",

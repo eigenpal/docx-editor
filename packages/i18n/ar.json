@@ -131,8 +131,8 @@
     "replaceMoveDestination": "لا يمكن لوضع الاقتراح اقتراح استبدال داخل نقل متعقَّب. استبدله في وضع التحرير.",
     "objectLinked": "يحتفظ الكائن المرتبط بهدفه الخارجي ولا يمكن استبداله.",
     "turnedShapeResize": "لا يمكن تغيير حجم شكل مُدار",
-    "bodyOnlyPageBreak": null,
-    "suggestingTablePageBreak": null
+    "bodyOnlyPageBreak": "توضع فواصل الصفحات في نص المستند.",
+    "suggestingTablePageBreak": "أوقف وضع الاقتراح لإدراج فاصل الصفحات هذا. فهو يقسم الجدول، ولا يمكن اقتراح ذلك."
   },
   "toolbar": {
     "ariaLabel": "شريط أدوات التنسيق",

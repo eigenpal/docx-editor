@@ -1151,8 +1151,8 @@
     "replaceMoveDestination": "Le mode suggestion ne peut pas proposer de remplacement dans un déplacement suivi. Remplacez-le en mode édition.",
     "objectLinked": "Un objet lié conserve sa cible externe et ne peut pas être remplacé.",
     "turnedShapeResize": "Impossible de redimensionner une forme pivotée",
-    "bodyOnlyPageBreak": null,
-    "suggestingTablePageBreak": null
+    "bodyOnlyPageBreak": "Les sauts de page se placent dans le corps du document.",
+    "suggestingTablePageBreak": "Désactivez le mode suggestion pour insérer ce saut de page. Il divise le tableau, ce qui ne peut pas être suggéré."
   },
   "equationPopup": {
     "apply": "Appliquer",

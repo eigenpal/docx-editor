@@ -1152,8 +1152,8 @@
     "replaceMoveDestination": "מצב הצעות לא יכול להציע החלפה בתוך העברה במעקב. החלף אותו במצב עריכה.",
     "objectLinked": "אובייקט מקושר שומר על היעד החיצוני שלו ולא ניתן להחליפו.",
     "turnedShapeResize": "לא ניתן לשנות גודל של צורה מסובבת",
-    "bodyOnlyPageBreak": null,
-    "suggestingTablePageBreak": null
+    "bodyOnlyPageBreak": "מעברי עמוד נמצאים בגוף המסמך.",
+    "suggestingTablePageBreak": "כבו את מצב ההצעות כדי להוסיף את מעבר העמוד הזה. הוא מפצל את הטבלה, ואת זה אי אפשר להציע."
   },
   "equationPopup": {
     "apply": "החלה",

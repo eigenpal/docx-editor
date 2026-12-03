@@ -1151,8 +1151,8 @@
     "replaceMoveDestination": "O modo de sugestão não pode propor uma substituição dentro de uma movimentação controlada. Substitua-o no modo de edição.",
     "objectLinked": "Um objeto vinculado mantém seu destino externo e não pode ser substituído.",
     "turnedShapeResize": "Não é possível redimensionar uma forma girada",
-    "bodyOnlyPageBreak": null,
-    "suggestingTablePageBreak": null
+    "bodyOnlyPageBreak": "Quebras de página ficam no corpo do documento.",
+    "suggestingTablePageBreak": "Desative o modo de sugestão para inserir esta quebra de página. Ela divide a tabela, o que não pode ser sugerido."
   },
   "equationPopup": {
     "apply": "Aplicar",
