@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "insertTableRow, insertTableColumn, and the cells that splitting and merging create copied only the source paragraph mark's run properties into the new paragraph.",
+  "after": "The new paragraph mark and its empty seed run take the run properties of the source cell's first visible character. A source cell with no text keeps its own mark, and a first character in a link, field, or note reference gives none.",
+  "reason": "The operations keep their released fields. Peers receive the new row as shared content, not as an operation to repeat, so released peers converge on the same row.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-row-insert-format-peers.test.ts",
+    "packages/core/src/editor/__tests__/table-insert-row-format.test.ts",
+    "packages/editor-api/src/runtime/__tests__/runtime-row-formatting.test.ts"
+  ],
+  "changeset": "inserted-row-run-format",
+  "migration": null
+}
