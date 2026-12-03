@@ -57,7 +57,8 @@ export interface HeaderFooterScopeController {
   exitHeaderFooter(): void;
   /**
    * Keep the visual occurrence on a page that still paints the open story after
-   * scroll/materialization. Does not change canonical selection or EditorScope.
+   * scroll/materialization. Does not change canonical selection or EditorScope, except
+   * when the open part is gone: then the scope closes and the caret returns to the body.
    */
   reconcileOccurrence(): void;
   headerFooterState(): HeaderFooterStateSnapshot | null;
@@ -131,6 +132,19 @@ export function createHeaderFooterScopeController(deps: {
 
   const reconcileOccurrence = (): void => {
     if (!activeHf) return;
+    // The open part is gone: a collaborator removed it with its reference (ECMA-376 Part 1
+    // §17.10.5 `w:headerReference`, §17.10.2 `w:footerReference`, `CT_HdrFtrRef`), or an undo
+    // or a direct transaction did.
+    // Keystrokes in its scope would land nowhere and be dropped without a refusal, so the
+    // scope closes and the caret goes back to the body. Only state changes here: this runs
+    // inside the render that paints the body, so it must not render again.
+    if (deps.session.partFor(activeHf.scope) === null) {
+      const restore = activeHf.savedBodySelection;
+      activeHf = null;
+      deps.setScopeSelection(clampSelectionToScope(deps.layout(), restore, null));
+      deps.noteModelMoved();
+      return;
+    }
     const next = resolvePreferredFurniturePage(deps.layout(), activeHf, deps.materializedPages?.());
     if (next === activeHf.pageIndex) return;
     // The SECTION moves with the page. `resolvePreferredFurniturePage` scans every page
