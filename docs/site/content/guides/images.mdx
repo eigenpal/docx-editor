@@ -379,7 +379,8 @@ The toolbar slot is `insert.textBox`. Insertion in tables, headers, and footers 
 - A box with **Resize shape to fit text** (`a:spAutoFit`) takes the height of its text. A resize that changes its height writes `a:noAutofit`, so the box keeps the new height. A resize that changes only the width keeps the fit.
 - Double-click a header or footer text box to open the header or footer with the caret in the box. Press **Escape** once to select the box and twice to close the header or footer.
 - Pasting into a text box inserts plain text. Table insertion is unavailable inside a text box.
-- Rotated or vertical text, and boxes that hold a table, take no caret. Clicking selects the box and its frame states the reason.
+- A table in a text box edits as a body table does. Click a cell to type. Press **Tab** or **Shift+Tab** to select the next or previous cell, and press **Tab** in the last cell to add a row. **Up** and **Down** move by column between rows and to the text around the table. The table context menu inserts and deletes rows and columns. Table hover handles, column resizing, and table drag are unavailable in a text box.
+- Rotated or vertical text takes no caret. Clicking selects the box and its frame states the reason.
 - Rotated legacy VML boxes, and boxes sized as a percentage of the page or margin, cannot move or resize.
 - **Find** and `useDocumentSearch` search text boxes in the body, headers, and footers, not in notes.
 

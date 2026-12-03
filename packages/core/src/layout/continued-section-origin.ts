@@ -13,7 +13,7 @@
 
 import { shiftAnchoredDrawing } from './drawing-overlap.ts';
 import type { AnchoredDrawingRecord } from './drawing-layout.ts';
-import { translateParagraphFragment } from './paragraph-frame.ts';
+import { translateBlocks } from './translate-blocks.ts';
 import type { BlockFragmentRecord, LayoutBox, PageRecord } from './semantic-records.ts';
 
 /** Below this, in points, the two sections share one left margin. */
@@ -35,56 +35,14 @@ function moveBox(box: LayoutBox, dx: number): LayoutBox {
 }
 
 /**
- * `blocks` moved by `dx` along the inline axis, with every box they publish: lines, spans,
- * list markers and their right-to-left pieces, borders, shading, inline drawings, text frames,
- * table rows, cells, and the blocks nested in cells. Cell borders and column edges are relative
- * to their cell and table, and tab stops to their paragraph, so they stay as they are.
+ * `blocks` moved by `dx` along the inline axis, with every box they publish. See
+ * {@link translateBlocks}.
  */
 export function translateBlocksX(
   blocks: readonly BlockFragmentRecord[],
   dx: number
 ): readonly BlockFragmentRecord[] {
-  if (dx === 0) return blocks;
-  return blocks.map((block): BlockFragmentRecord => {
-    if (block.kind === 'table') {
-      return {
-        ...block,
-        box: moveBox(block.box, dx),
-        rows: block.rows.map((row) => ({
-          ...row,
-          box: moveBox(row.box, dx),
-          cells: row.cells.map((cell) => ({
-            ...cell,
-            box: moveBox(cell.box, dx),
-            blocks: translateBlocksX(cell.blocks, dx),
-          })),
-        })),
-      };
-    }
-    const moved = translateParagraphFragment(block, dx, 0);
-    const pieces = moved.marker?.pieces;
-    if (!moved.positionedFrame && !pieces) return moved;
-    return {
-      ...moved,
-      // Right-to-left marker pieces share the marker's coordinate space.
-      ...(moved.marker && pieces
-        ? {
-            marker: {
-              ...moved.marker,
-              pieces: pieces.map((piece) => ({ ...piece, box: moveBox(piece.box, dx) })),
-            },
-          }
-        : {}),
-      ...(moved.positionedFrame
-        ? {
-            positionedFrame: {
-              ...moved.positionedFrame,
-              box: moveBox(moved.positionedFrame.box, dx),
-            },
-          }
-        : {}),
-    };
-  });
+  return translateBlocks(blocks, dx, 0);
 }
 
 /** An anchored drawing moved by `dx`, with the frame origin its offsets are measured from. */
