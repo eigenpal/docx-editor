@@ -1,7 +1,7 @@
 // A transaction that splits or joins a paragraph (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22)
 // records, beside its journal, the first character of the paragraph's old text a split moved,
-// the paragraphs a join of the same transaction merged in, and the old text it deleted. A collaboration
-// writer cannot read that from the journal's tree effects. The record is exact or absent: an
+// the paragraphs a join of the same transaction merged in, and the old text it deleted. A
+// collaboration writer cannot read that from the journal's tree effects. The record is exact or absent: an
 // edit of the paragraph the tracker cannot follow leaves no record, never a guess.
 
 import { describe, expect, test } from 'bun:test';
