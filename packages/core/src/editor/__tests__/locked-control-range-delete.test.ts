@@ -191,17 +191,31 @@ describe('a block-level contentLocked control', () => {
     expect(editor.exec({ type: 'deleteText' })).toEqual(LOCKED);
   });
 
-  test('the only block of a table cell stays: a cell keeps one block', async () => {
-    const cell = (extra: string) =>
+  test('a control that fills a table cell goes, and the cell keeps an empty paragraph', async () => {
+    // A cell holds at least one block-level element (CT_Tc, §17.4.65).
+    const cell = (controls: string, extra = '') =>
       '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr>' +
-      `<w:tc><w:sdt>${lock('contentLocked')}<w:sdtContent>${p('Cell lock')}</w:sdtContent>` +
-      `</w:sdt>${extra}</w:tc><w:tc>${p('B1')}</w:tc></w:tr></w:tbl>${p('Tail')}`;
-    const alone = mount(cell(''), [0, 0], [0, 9]);
-    expect(alone.can({ type: 'deleteText' })).toEqual(LOCKED);
-    expect(alone.exec({ type: 'deleteText' })).toEqual(LOCKED);
-    expect(await shape(alone)).toBe('[|Cell lock]|B1|Tail');
-    // With another block in the cell, the control goes whole.
-    const shared = mount(cell(p('Kept')), [0, 0], [0, 9]);
+      `<w:tc>${controls}${extra}</w:tc><w:tc>${p('B1')}</w:tc></w:tr></w:tbl>${p('Tail')}`;
+    const locked = (text: string) =>
+      `<w:sdt>${lock('contentLocked')}<w:sdtContent>${p(text)}</w:sdtContent></w:sdt>`;
+    for (const type of ['deleteText', 'cut'] as const) {
+      const alone = mount(cell(locked('Cell lock')), [0, 0], [0, 9]);
+      expect(alone.can({ type })).toEqual({ ok: true });
+      expect(alone.exec({ type })).toEqual({ ok: true, changed: true });
+      expect(await shape(alone)).toBe('||B1|Tail');
+      // The caret stays in the cell, so typing fills it.
+      expect(alone.exec({ type: 'insertText', text: 'New' })).toEqual({ ok: true, changed: true });
+      expect(await shape(alone)).toBe('|New|B1|Tail');
+      expect(alone.exec({ type: 'undo' }).ok).toBe(true);
+      expect(alone.exec({ type: 'undo' }).ok).toBe(true);
+      expect(await shape(alone)).toBe('[|Cell lock]|B1|Tail');
+    }
+    // Two controls that are all the cell holds: one empty paragraph stays.
+    const pair = mount(cell(locked('One') + locked('Two')), [0, 0], [1, 3]);
+    expect(pair.exec({ type: 'deleteText' })).toEqual({ ok: true, changed: true });
+    expect(await shape(pair)).toBe('||B1|Tail');
+    // With another block in the cell, the control goes whole and adds nothing.
+    const shared = mount(cell(locked('Cell lock'), p('Kept')), [0, 0], [0, 9]);
     expect(shared.exec({ type: 'deleteText' })).toEqual({ ok: true, changed: true });
     expect(await shape(shared)).toBe('|Kept|B1|Tail');
   });

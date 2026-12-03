@@ -18,6 +18,7 @@ import {
   resolveContentControlLock,
 } from '../store/package/content-control-nodes.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
+import { parentNodeOf } from '../store/package/ooxml-edit.ts';
 import { holdsStoryBlock } from '../store/package/ooxml-story-end-repair.ts';
 
 function paragraphIdsUnder(node: OoxmlNode): string[] {
@@ -39,22 +40,13 @@ function removableWithNested(control: OoxmlNode): boolean {
 }
 
 /**
- * Whether removing `control` leaves `parent` a table cell with no block. A cell holds at least
- * one block-level element (`tc`, §17.4.65, `CT_Tc`), so such a control stays.
- */
-function emptiesCell(parent: OoxmlNode | null, control: OoxmlNode): boolean {
-  if (!parent || parent.kind !== 'tableCell') return false;
-  return !parent.children.some((child) => child.id !== control.id && holdsStoryBlock(child));
-}
-
-/**
  * The OUTERMOST block-level controls locked with `contentLocked` whose every selectable
  * paragraph is in `covered`, mapped to all the paragraphs they take with them.
  *
  * A control under a control that locks content is not listed: only the outer control can go.
  * A control that holds a control that cannot be removed (`sdtLocked`, `sdtContentLocked`) is
- * not listed either: the store refuses that removal, so the deletion stays refused whole. Nor
- * is the only block of a table cell, which the cell cannot lose.
+ * not listed either: the store refuses that removal, so the deletion stays refused whole.
+ * `lockedBlocksFillingCells` names the listed controls that are all their table cell holds.
  */
 export function lockedBlockControlsHeldWhole(
   part: OoxmlPart,
@@ -62,7 +54,7 @@ export function lockedBlockControlsHeldWhole(
   knownIds: ReadonlySet<string>
 ): Map<string, readonly string[]> {
   const held = new Map<string, readonly string[]>();
-  const walk = (node: OoxmlNode, parent: OoxmlNode | null): void => {
+  const walk = (node: OoxmlNode): void => {
     if (node.kind === 'textValue' || node.kind === 'paragraph') return;
     if (node.kind === 'contentControl' && contentControlLevelOf(node) === 'block') {
       const lock = contentControlPropertiesOf(node).lock;
@@ -71,19 +63,36 @@ export function lockedBlockControlsHeldWhole(
         const paragraphs = paragraphIdsUnder(node);
         // Judged on the paragraphs the reader can select, as a removable table is.
         const known = paragraphs.filter((id) => knownIds.has(id));
-        if (
-          known.length > 0 &&
-          known.every((id) => covered.has(id)) &&
-          removableWithNested(node) &&
-          !emptiesCell(parent, node)
-        ) {
+        if (known.length > 0 && known.every((id) => covered.has(id)) && removableWithNested(node)) {
           held.set(node.id, paragraphs);
         }
         return;
       }
     }
-    for (const child of node.children) walk(child, node);
+    for (const child of node.children) walk(child);
   };
-  walk(part.root, null);
+  walk(part.root);
   return held;
+}
+
+/**
+ * The controls of `held` that are, together, every block of their table cell.
+ *
+ * A cell holds at least one block-level element (`tc`, §17.4.65, CT_Tc), so removing them would
+ * leave it with none. A deletion over such a cell removes each control as a wrapper and then
+ * deletes its text as the cell's own text: the cell keeps an empty paragraph, as when the
+ * deletion empties a cell of plain paragraphs, and the caret stays in the cell.
+ */
+export function lockedBlocksFillingCells(
+  part: OoxmlPart,
+  held: ReadonlyMap<string, readonly string[]>
+): Set<string> {
+  const filling = new Set<string>();
+  for (const controlId of held.keys()) {
+    const cell = parentNodeOf(part, controlId);
+    if (!cell || cell.kind !== 'tableCell') continue;
+    const others = cell.children.some((child) => !held.has(child.id) && holdsStoryBlock(child));
+    if (!others) filling.add(controlId);
+  }
+  return filling;
 }

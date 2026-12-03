@@ -11,7 +11,10 @@ import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import { hiddenMarkRemovedIds, type RevisionView } from './hidden-mark-joins.ts';
 import { coveredControlDeleteOps } from '../store/store/covered-control-delete.ts';
 import { coveredTocRemoval, type CoveredTocRemoval } from './range-toc-removal.ts';
-import { lockedBlockControlsHeldWhole } from './locked-block-control-removal.ts';
+import {
+  lockedBlockControlsHeldWhole,
+  lockedBlocksFillingCells,
+} from './locked-block-control-removal.ts';
 import { mergedPredecessorsOf } from '../layout/line-segments.ts';
 import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { fieldResultSpeller } from '../layout/field-copy-text.ts';
@@ -605,6 +608,9 @@ export function planRangeDeletion(
     removal && !tracked
       ? lockedBlockControlsHeldWhole(part, covered, knownIds)
       : new Map<string, readonly string[]>();
+  // Controls that fill a cell go as wrappers first, then their text as the cell's own text.
+  const unwrapFirst = lockedBlocksFillingCells(part, lockedBlocks);
+  for (const controlId of unwrapFirst) lockedBlocks.delete(controlId);
   mergeLockedBlocks(removableTables, lockedBlocks);
   const tableOfParagraph = new Map<string, string>();
   for (const [tableId, paragraphs] of removableTables) {
@@ -648,7 +654,11 @@ export function planRangeDeletion(
   const collapseTo: SemanticPosition =
     survivorIndex === firstIndex ? from : { paragraphId: survivorId, offset: 0 };
 
-  const ops: PlannedOp[] = [];
+  // A control that fills a cell goes before its text, which its lock guards while it exists.
+  const ops: PlannedOp[] = [...unwrapFirst].map((controlId) => ({
+    op: 'removeContentControl',
+    controlId,
+  }));
   // Text first, and only for paragraphs that will still be there — a paragraph inside a
   // removed table needs no trimming, and trimming it would be work the removal undoes.
   for (let index = firstIndex; index <= lastIndex; index += 1) {
@@ -668,7 +678,7 @@ export function planRangeDeletion(
   // Fully covered content controls unwrap (content kept) so emptied shells do not survive as
   // join boundaries. Lock refusal is the store's job on the atomic transaction.
   for (const controlId of removableControls) {
-    ops.push({ op: 'removeContentControl', controlId });
+    if (!unwrapFirst.has(controlId)) ops.push({ op: 'removeContentControl', controlId });
   }
 
   // Then collapse the emptied paragraphs, WITHIN runs of consecutive sibling `w:p` elements

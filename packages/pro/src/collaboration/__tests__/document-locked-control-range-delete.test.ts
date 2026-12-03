@@ -172,3 +172,58 @@ test('a block removal converges while the peer deletes the same control', async 
   expect(controls(alice)).toBe(0);
   expect(alice.surface!.session.bodyText()).toBe(bob.surface!.session.bodyText());
 });
+
+/** A table whose first cell is a locked control around "Cell", then "B1", then "Tail". */
+const CELL =
+  '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr>' +
+  `<w:tc><w:sdt>${LOCK}<w:sdtContent>${p('Cell')}</w:sdtContent></w:sdt></w:tc>` +
+  `<w:tc>${p('B1')}</w:tc></w:tr></w:tbl>${p('Tail')}`;
+
+test('a control that fills a cell goes, the cell keeps a paragraph, and peers converge', async () => {
+  const { pair, alice, bob, flush, converge } = await peers(CELL);
+  pair.pause();
+  select(alice, [0, 0], [0, 4]);
+  alice.surface!.deleteBackward();
+  expect(alice.surface!.state().lastRejection ?? null).toBeNull();
+  expect(controls(alice)).toBe(0);
+  select(bob, [1, 2], [1, 2]);
+  bob.surface!.type('!');
+  flush();
+  pair.resume();
+  converge();
+  expect(controls(bob)).toBe(0);
+  expect(bob.surface!.session.bodyText()).toBe('\nB1!\nTail');
+
+  // The caret stays in the cell: Alice's typing lands there for both peers.
+  alice.surface!.type('New');
+  converge();
+  expect(bob.surface!.session.bodyText()).toBe('New\nB1!\nTail');
+
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(controls(bob)).toBe(1);
+  expect(bob.surface!.session.bodyText()).toBe('Cell\nB1!\nTail');
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  expect(controls(bob)).toBe(0);
+
+  const reopened = mount({ document: new Uint8Array(await bob.save()) });
+  expect(saveReopenDigest(reopened.surface!.session.currentPackage())).toEqual(
+    saveReopenDigest(bob.surface!.session.currentPackage())
+  );
+});
+
+test('a cell removal converges while the peer removes the same control', async () => {
+  const { pair, alice, bob, flush, converge } = await peers(CELL);
+  pair.pause();
+  select(alice, [0, 0], [0, 4]);
+  alice.surface!.deleteBackward();
+  select(bob, [0, 0], [0, 4]);
+  bob.surface!.deleteBackward();
+  flush();
+  pair.resume();
+  converge();
+  expect(controls(alice)).toBe(0);
+  expect(bob.surface!.session.bodyText()).toBe('\nB1\nTail');
+});
