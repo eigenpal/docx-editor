@@ -292,11 +292,19 @@ export interface ContextMenuTableRowProps extends ContextMenuCommandProps {
   destructive?: boolean;
 }
 
-function defineTableCommandRow(
-  rowId: string,
-  command: EditorCommand,
-  defaults: { labelKey: string; paths: readonly string[]; destructive?: boolean }
-) {
+/**
+ * A table row's default label, icon, and treatment. `plural` names the label for a selection
+ * that covers several rows or columns, which the command acts on together.
+ */
+interface TableRowDefaults {
+  readonly labelKey: string;
+  readonly paths: readonly string[];
+  readonly destructive?: boolean;
+  readonly plural?: { readonly labelKey: string; readonly by: 'selectedRows' | 'selectedColumns' };
+}
+
+function defineTableCommandRow(rowId: string, command: EditorCommand, defaults: TableRowDefaults) {
+  const plural = defaults.plural;
   const Part = defineComponent({
     name: `ContextMenuTable_${rowId.replace(/\./g, '_')}`,
     props: {
@@ -311,9 +319,14 @@ function defineTableCommandRow(
       const label = useMenuLabel();
       const tableVisible = useTableContextMenuVisible();
       const cmd = useEditorCommand(command as unknown as EditorCommand);
+      const several = useEditorState(
+        (snapshot) => plural !== undefined && (snapshot.table?.[plural.by] ?? 1) > 1,
+        (a, b) => a === b
+      );
       return () => {
         if (props.hidden || !tableVisible.value) return null;
         const destructive = props.destructive ?? defaults.destructive;
+        const defaultKey = several.value && plural ? plural.labelKey : defaults.labelKey;
         return (
           <MenuRow
             {...menuRowSlot(rowId)}
@@ -325,7 +338,7 @@ function defineTableCommandRow(
               if (cmd.execute()) close(true);
             }}
           >
-            {{ default: () => label(props.labelKey ?? defaults.labelKey) }}
+            {{ default: () => label(props.labelKey ?? defaultKey) }}
           </MenuRow>
         );
       };
@@ -423,6 +436,7 @@ export const ContextMenuDeleteTableRow = defineTableCommandRow(
   { type: 'deleteRow' },
   {
     labelKey: 'table.deleteRow',
+    plural: { labelKey: 'table.deleteRows', by: 'selectedRows' },
     paths: tableChromeIconPaths('delete_sweep'),
     destructive: true,
   }
@@ -434,6 +448,7 @@ export const ContextMenuDeleteTableColumn = defineTableCommandRow(
   { type: 'deleteColumn' },
   {
     labelKey: 'table.deleteColumn',
+    plural: { labelKey: 'table.deleteColumns', by: 'selectedColumns' },
     paths: tableChromeIconPaths('view_column'),
     destructive: true,
   }

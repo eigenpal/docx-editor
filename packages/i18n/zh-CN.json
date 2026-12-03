@@ -550,7 +550,9 @@
       "threePt": "3 磅",
       "twoPt": "2 磅"
     },
-    "clearCellFill": "清除单元格填充"
+    "clearCellFill": "清除单元格填充",
+    "deleteColumns": null,
+    "deleteRows": null
   },
   "tableAdvanced": {
     "verticalAlignment": "垂直对齐",

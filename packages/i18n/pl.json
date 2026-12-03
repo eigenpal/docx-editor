@@ -550,7 +550,9 @@
       "threePt": "3 pkt",
       "twoPt": "2 pkt"
     },
-    "clearCellFill": "Wyczyść wypełnienie komórki"
+    "clearCellFill": "Wyczyść wypełnienie komórki",
+    "deleteColumns": null,
+    "deleteRows": null
   },
   "tableAdvanced": {
     "verticalAlignment": "Wyrównanie pionowe",

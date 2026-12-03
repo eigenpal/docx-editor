@@ -5342,6 +5342,8 @@ export interface TableContext {
     readonly rowIndex: number;
     // (undocumented)
     readonly rows: number;
+    readonly selectedColumns: number;
+    readonly selectedRows: number;
 }
 
 // @public

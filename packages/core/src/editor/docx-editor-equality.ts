@@ -151,7 +151,9 @@ export function tableContextEqual(a: TableContext | null, b: TableContext | null
     a.rows === b.rows &&
     a.columns === b.columns &&
     a.rowIndex === b.rowIndex &&
-    a.columnIndex === b.columnIndex
+    a.columnIndex === b.columnIndex &&
+    a.selectedRows === b.selectedRows &&
+    a.selectedColumns === b.selectedColumns
   );
 }
 

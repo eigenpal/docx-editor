@@ -703,6 +703,9 @@ export function tableContextOf(surface: PaginatedSurface | null): TableContext |
     // A rectangle reports its top-left, which is where its commands are anchored.
     rowIndex: cells ? cells.rows.from : context.rowIndex,
     columnIndex: cells ? cells.columns.from : context.columnIndex,
+    // Chrome labels its delete rows by these ("Delete rows" over a selection of several).
+    selectedRows: cells ? cells.rows.to - cells.rows.from + 1 : 1,
+    selectedColumns: cells ? cells.columns.to - cells.columns.from + 1 : 1,
   };
 }
 

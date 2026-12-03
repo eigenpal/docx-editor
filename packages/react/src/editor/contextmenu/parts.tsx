@@ -15,7 +15,7 @@ import type { DocxEditorChildren } from '../../docx-editor-children';
 // `Editor.can`/`isActive` directly, and both end at the same authority.
 
 import { useMemo, useCallback } from 'react';
-import type { EditorCommand } from '@docx-editor.dev/core/contracts/editor';
+import type { EditorCommand, EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
 import {
   clipboardCommandRefusal,
   hasEditorClipboardCopy,
@@ -327,22 +327,34 @@ export const ContextMenuPasteFormatting = defineCommandRow(
 // Table context rows — fixed commands, not chrome slots
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * A table row's default label, icon, and treatment. `plural` names the label for a selection
+ * that covers several rows or columns, which the command acts on together.
+ */
+interface TableRowDefaults {
+  readonly labelKey: string;
+  readonly paths: readonly string[];
+  readonly destructive?: boolean;
+  readonly plural?: { readonly labelKey: string; readonly by: 'selectedRows' | 'selectedColumns' };
+}
+
 /** Props for packaged table context-menu rows. @public */
 export interface ContextMenuTableRowProps extends ContextMenuCommandProps {
   /** When true, the row uses the destructive treatment. */
   destructive?: boolean;
 }
 
-function defineTableCommandRow(
-  rowId: string,
-  command: EditorCommand,
-  defaults: { labelKey: string; paths: readonly string[]; destructive?: boolean }
-) {
+function defineTableCommandRow(rowId: string, command: EditorCommand, defaults: TableRowDefaults) {
+  // Module-level per row, so the selector keeps one identity across renders.
+  const plural = defaults.plural;
+  const selectsSeveral = (snapshot: EditorSnapshot) =>
+    plural !== undefined && (snapshot.table?.[plural.by] ?? 1) > 1;
   const Part = ({ icon, labelKey, className, hidden, destructive }: ContextMenuTableRowProps) => {
     const { close } = useContextMenuContext();
     const label = useMenuLabel();
     const tableVisible = useTableContextMenuVisible();
     const { isEnabled, disabledReason, execute } = useEditorCommand(command);
+    const several = useEditorState(selectsSeveral, (a, b) => a === b);
     if (hidden || !tableVisible) return null;
     return (
       <MenuRow
@@ -355,7 +367,7 @@ function defineTableCommandRow(
           if (execute()) close(true);
         }}
       >
-        {label(labelKey ?? defaults.labelKey)}
+        {label(labelKey ?? (several && plural ? plural.labelKey : defaults.labelKey))}
       </MenuRow>
     );
   };
@@ -434,23 +446,25 @@ export const ContextMenuSplitCell = Object.assign(
   { docxRow: 'table.splitCell' }
 );
 
-/** Delete the current table row. @public */
+/** Delete the selected table rows: "Delete rows" when the selection covers several. @public */
 export const ContextMenuDeleteTableRow = defineTableCommandRow(
   'table.deleteRow',
   { type: 'deleteRow' },
   {
     labelKey: 'table.deleteRow',
+    plural: { labelKey: 'table.deleteRows', by: 'selectedRows' },
     paths: tableChromeIconPaths('delete_sweep'),
     destructive: true,
   }
 );
 
-/** Delete the current table column. @public */
+/** Delete the selected table columns: "Delete columns" when the selection covers several. @public */
 export const ContextMenuDeleteTableColumn = defineTableCommandRow(
   'table.deleteColumn',
   { type: 'deleteColumn' },
   {
     labelKey: 'table.deleteColumn',
+    plural: { labelKey: 'table.deleteColumns', by: 'selectedColumns' },
     paths: tableChromeIconPaths('view_column'),
     destructive: true,
   }

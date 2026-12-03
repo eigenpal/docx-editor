@@ -800,7 +800,9 @@
       "styleAriaLabel": "Stile bordo",
       "tooltip": "Bordi"
     },
-    "moreOptions": "Altre opzioni della tabella"
+    "moreOptions": "Altre opzioni della tabella",
+    "deleteColumns": null,
+    "deleteRows": null
   },
   "tableAdvanced": {
     "verticalAlignment": "Allineamento verticale",
