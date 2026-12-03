@@ -1150,7 +1150,8 @@
     "objectMoveSource": "此对象是修订跟踪移动的源，无法替换。",
     "replaceMoveDestination": "建议模式无法在修订跟踪移动内提议替换。请在编辑模式下替换。",
     "objectLinked": "链接对象保留其外部目标，无法替换。",
-    "turnedShapeResize": "无法调整已旋转形状的大小"
+    "turnedShapeResize": "无法调整已旋转形状的大小",
+    "dataBound": null
   },
   "equationPopup": {
     "apply": "应用",
@@ -1514,5 +1515,15 @@
         "sysDot": "圆点"
       }
     }
+  },
+  "writeLock": {
+    "contentLocked": null,
+    "dataBound": null,
+    "preview": null,
+    "protected": null,
+    "readOnly": null,
+    "refresh": null,
+    "tableOfContents": null,
+    "viewing": null
   }
 }

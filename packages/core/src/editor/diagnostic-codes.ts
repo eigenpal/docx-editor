@@ -18,6 +18,7 @@ import { reviewDiagnosticCode, storeEditDiagnosticCode } from '@docx-editor.dev/
 import { BINDING_CAUSES } from '../automation/diagnostic-context.ts';
 import {
   FORMS_WRITE_REASON,
+  STORE_REJECTION_REASONS,
   TRACKED_CHANGES_AUTHOR_REASON,
   TRACKED_CHANGES_DECISION_REASON,
 } from './command-protection.ts';
@@ -160,8 +161,13 @@ const EDIT_SENTENCES: ReadonlyMap<string, EditDiagnosticCode> = new Map([
  */
 export function publicRefusal(reason: unknown): string {
   const text = String(reason ?? 'refused');
-  return EDIT_SENTENCES.get(text) ?? text;
+  return EDIT_SENTENCES.get(text) ?? STORE_TOKEN_OF_SENTENCE.get(text) ?? text;
 }
+
+/** The store token behind each sentence `writeRejectionReason` writes for one. */
+const STORE_TOKEN_OF_SENTENCE: ReadonlyMap<string, string> = new Map(
+  Object.entries(STORE_REJECTION_REASONS).map(([token, sentence]) => [sentence, token])
+);
 
 /**
  * The public code for a refused edit. A raw reason the tables do not know, such as a sentence
@@ -185,7 +191,7 @@ export function diagnosticCodeOfRefusal(
     : undefined;
   return (
     binding ??
-    storeEditDiagnosticCode(reason) ??
+    storeEditDiagnosticCode(STORE_TOKEN_OF_SENTENCE.get(reason) ?? reason) ??
     EDIT_SENTENCES.get(reason) ??
     (execCode !== undefined && Object.hasOwn(EXEC_CODES, execCode)
       ? EXEC_CODES[execCode]

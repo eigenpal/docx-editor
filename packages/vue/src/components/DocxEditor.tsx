@@ -55,6 +55,10 @@ import { DocxEditorBookmarkDialog } from '../editor/DocxEditorBookmark';
 import { DocxEditorSplitCellDialog } from '../editor/DocxEditorSplitCell';
 import { DocxEditorPageNumber, PageNumberTranslationContext } from '../editor/DocxEditorPageNumber';
 import { DocxEditorFontNotice, warnFontNoticeSlot } from '../editor/DocxEditorFontNotice';
+import {
+  DocxEditorWriteLockNotice,
+  type DocxEditorWriteLockNoticeProps,
+} from '../editor/DocxEditorWriteLockNotice';
 import type {
   DocxEditorFontNoticeContext,
   DocxEditorFontNoticeProps,
@@ -288,6 +292,8 @@ export interface DocxEditorNamespace {
   readonly SplitCellDialog: typeof DocxEditorSplitCellDialog;
   readonly PageNumber: typeof DocxEditorPageNumber;
   readonly FontNotice: typeof DocxEditorFontNotice;
+  /** Why the editor refuses edits at the selection, from `snapshot().writeLock`. */
+  readonly WriteLockNotice: typeof DocxEditorWriteLockNotice;
   /** The dialog that explains a file the editor refused to open. Mounted by default. */
   readonly OpenFailure: typeof DocxEditorOpenFailure;
   readonly HeaderFooterChrome: typeof DocxEditorHeaderFooterChrome;
@@ -344,6 +350,10 @@ const docxEditorFrameProps = {
   },
   fontNotice: {
     type: [Boolean, Object] as PropType<boolean | DocxEditorFontNoticeProps>,
+    default: undefined,
+  },
+  writeLockNotice: {
+    type: [Boolean, Object] as PropType<boolean | DocxEditorWriteLockNoticeProps>,
     default: undefined,
   },
   rulers: { type: Boolean, default: undefined },
@@ -423,6 +433,7 @@ const DocxEditorFrame = defineComponent({
     const navigation = computed(() => props.navigation ?? true);
     const openFailure = computed(() => props.openFailure ?? true);
     const fontNotice = computed(() => props.fontNotice ?? true);
+    const writeLockNotice = computed(() => props.writeLockNotice ?? true);
     const rulers = computed(() => props.rulers ?? true);
     const contextMenu = computed(() => props.contextMenu ?? true);
     const hyperlinkPopup = computed(() => props.hyperlinkPopup ?? true);
@@ -573,6 +584,13 @@ const DocxEditorFrame = defineComponent({
                     }),
                 viewport,
                 h(DocxEditorPageNumber),
+                // Pinned over the bottom of the workspace, so it never moves the page.
+                writeLockNotice.value === false
+                  ? null
+                  : h(DocxEditorWriteLockNotice, {
+                      t,
+                      ...(typeof writeLockNotice.value === 'object' ? writeLockNotice.value : {}),
+                    }),
                 h(
                   DocxEditorLoading,
                   { overlay: true },
@@ -802,6 +820,7 @@ export const DocxEditor = Object.assign(DocxEditorImpl, {
   SplitCellDialog: DocxEditorSplitCellDialog,
   PageNumber: DocxEditorPageNumber,
   FontNotice: DocxEditorFontNotice,
+  WriteLockNotice: DocxEditorWriteLockNotice,
   OpenFailure: DocxEditorOpenFailure,
   HeaderFooterChrome: DocxEditorHeaderFooterChrome,
   NotesChrome: DocxEditorNotesChrome,

@@ -45,6 +45,7 @@ import { DocxEditorSplitCellDialog } from '../editor/DocxEditorSplitCell';
 import { DocxEditorParagraphDialog } from '../editor/DocxEditorParagraphDialog';
 import { DocxEditorPageNumber, PageNumberTranslationContext } from '../editor/DocxEditorPageNumber';
 import { DocxEditorFontNotice, warnFontNoticeRender } from '../editor/DocxEditorFontNotice';
+import { DocxEditorWriteLockNotice } from '../editor/DocxEditorWriteLockNotice';
 import { DocxEditorOpenFailure, warnOpenFailureActions } from '../editor/DocxEditorOpenFailure';
 import { DocxEditorHeaderFooterChrome } from '../editor/DocxEditorHeaderFooter';
 import { DocxEditorHyperLink } from '../editor/DocxEditorHyperLink';
@@ -295,6 +296,7 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
       navigation = true,
       openFailure = true,
       fontNotice = true,
+      writeLockNotice = true,
       rulers = true,
     } = props;
     if (!chrome && loadingIndicator !== undefined) warnLoadingIndicatorWithoutChrome();
@@ -442,6 +444,15 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
           <PageNumberTranslationContext.Provider value={translate}>
             <DocxEditorPageNumber />
           </PageNumberTranslationContext.Provider>
+          {/* Why edits are refused at the selection, pinned over the bottom of the
+            workspace so it never moves the page when the caret enters a locked region.
+            `writeLockNotice={false}` removes it. */}
+          {writeLockNotice === false ? null : (
+            <DocxEditorWriteLockNotice
+              t={translate}
+              {...(typeof writeLockNotice === 'object' ? writeLockNotice : {})}
+            />
+          )}
           {/* The packaged loading screen, pinned over the workspace (this row is the
             positioned ancestor). It shows before a document arrives AND while a large
             one opens — the engine mounts big files behind one painted frame so this
@@ -634,6 +645,8 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<
   readonly PageNumber: typeof DocxEditorPageNumber;
   /** Word-style notice when document fonts render in substitute faces. */
   readonly FontNotice: typeof DocxEditorFontNotice;
+  /** Why the editor refuses edits at the selection, from `snapshot().writeLock`. */
+  readonly WriteLockNotice: typeof DocxEditorWriteLockNotice;
   /**
    * The dialog that explains a file the editor refused to open. Mounted by default;
    * `openFailure={false}` removes it.
@@ -720,6 +733,7 @@ export const DocxEditor: DocxEditorNamespace = Object.assign(DocxEditorImpl, {
   TextFormFieldDialog: DocxEditorTextFormFieldDialog,
   PageNumber: DocxEditorPageNumber,
   FontNotice: DocxEditorFontNotice,
+  WriteLockNotice: DocxEditorWriteLockNotice,
   OpenFailure: DocxEditorOpenFailure,
   HeaderFooterChrome: DocxEditorHeaderFooterChrome,
   NotesChrome: DocxEditorNotesChrome,

@@ -12,6 +12,8 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'editor is not ready': 'disabledReason.editorNotReady',
   // Keyed on `LOCKED_FORMAT_REASON` in the engine's content-lock admission.
   'this content is locked': 'disabledReason.contentLocked',
+  // Keyed on `DATA_BOUND_REASON` in the engine's `command-protection.ts`.
+  'this content is bound to data': 'disabledReason.dataBound',
   // Keyed on `LOCKED_PARAGRAPH_FORMAT_REASON` in the engine's
   // `paragraph-format-lock-refusal.ts`; the sentences must stay the same.
   'this content is locked; only alignment, indents, spacing, and line and page breaks can change':

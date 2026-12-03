@@ -397,6 +397,22 @@
       "emitsAddedInReact": [],
       "emitsAddedInVue": []
     },
+    "editor/DocxEditorWriteLockNotice": {
+      "propsAddedInReact": [],
+      "propsAddedInVue": [
+        "children",
+        "children",
+        "default",
+        "default",
+        "inheritAttrs",
+        "name",
+        "props",
+        "slots",
+        "type"
+      ],
+      "emitsAddedInReact": [],
+      "emitsAddedInVue": []
+    },
     "editor/charts/ChartInsert": {
       "propsAddedInReact": [],
       "propsAddedInVue": ["name", "props"],
@@ -686,6 +702,7 @@
         "rulers",
         "t",
         "title",
+        "writeLockNotice",
         "zoom",
         "zoomMode"
       ],

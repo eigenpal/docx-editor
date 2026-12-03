@@ -3166,10 +3166,20 @@ export interface EditorSnapshot {
     readonly tocContext: {
         readonly id: string;
     } | null;
+    readonly writeLock?: EditorWriteLock | null;
     // (undocumented)
     readonly zoom: number;
     readonly zoomMode?: ZoomMode;
 }
+
+// @public
+export interface EditorWriteLock {
+    readonly code: EditorWriteLockCode;
+    readonly reason: string;
+}
+
+// @public
+export type EditorWriteLockCode = 'refresh' | 'preview' | 'readOnly' | 'viewing' | 'protected' | 'tableOfContents' | 'contentLocked' | 'dataBound';
 
 // @public
 export interface EditRejectedDiagnostic extends DiagnosticBase, DiagnosticFailureDetail {

@@ -1150,7 +1150,8 @@
     "objectMoveSource": "Objek ini adalah sumber pemindahan terlacak dan tidak dapat diganti.",
     "replaceMoveDestination": "Mode saran tidak dapat mengusulkan penggantian di dalam pemindahan terlacak. Ganti di mode pengeditan.",
     "objectLinked": "Objek tertaut mempertahankan target eksternalnya dan tidak dapat diganti.",
-    "turnedShapeResize": "Bentuk yang diputar tidak dapat diubah ukurannya"
+    "turnedShapeResize": "Bentuk yang diputar tidak dapat diubah ukurannya",
+    "dataBound": null
   },
   "equationPopup": {
     "apply": "Terapkan",
@@ -1514,5 +1515,15 @@
         "sysDot": "Titik bulat"
       }
     }
+  },
+  "writeLock": {
+    "contentLocked": null,
+    "dataBound": null,
+    "preview": null,
+    "protected": null,
+    "readOnly": null,
+    "refresh": null,
+    "tableOfContents": null,
+    "viewing": null
   }
 }

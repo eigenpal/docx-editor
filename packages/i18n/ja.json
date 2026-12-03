@@ -130,7 +130,8 @@
     "objectMoveSource": "このオブジェクトは変更履歴付きの移動元のため、置き換えられません。",
     "replaceMoveDestination": "提案モードでは、変更履歴付きの移動の中で置き換えを提案できません。編集モードで置き換えてください。",
     "objectLinked": "リンクされたオブジェクトは外部の参照先を保持するため、置換できません。",
-    "turnedShapeResize": "回転した図形はサイズを変更できません"
+    "turnedShapeResize": "回転した図形はサイズを変更できません",
+    "dataBound": null
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -1514,5 +1515,15 @@
         "sysDot": "丸点線"
       }
     }
+  },
+  "writeLock": {
+    "contentLocked": null,
+    "dataBound": null,
+    "preview": null,
+    "protected": null,
+    "readOnly": null,
+    "refresh": null,
+    "tableOfContents": null,
+    "viewing": null
   }
 }

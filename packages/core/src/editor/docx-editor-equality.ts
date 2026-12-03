@@ -263,6 +263,8 @@ const SNAPSHOT_FIELDS = {
   collaborationStatus: 'compared',
   editingMode: 'compared',
   lastRejection: 'compared',
+  // Reference-stable in `write-lock.ts` while the code and the reason hold.
+  writeLock: 'compared',
   fontSubstitutions: 'compared',
   formatPainter: 'compared',
   // Reference-stable in `createActiveNoteRead` while the note and its mark hold.

@@ -130,7 +130,8 @@
     "objectMoveSource": "هذا الكائن هو مصدر نقل متعقَّب ولا يمكن استبداله.",
     "replaceMoveDestination": "لا يمكن لوضع الاقتراح اقتراح استبدال داخل نقل متعقَّب. استبدله في وضع التحرير.",
     "objectLinked": "يحتفظ الكائن المرتبط بهدفه الخارجي ولا يمكن استبداله.",
-    "turnedShapeResize": "لا يمكن تغيير حجم شكل مُدار"
+    "turnedShapeResize": "لا يمكن تغيير حجم شكل مُدار",
+    "dataBound": null
   },
   "toolbar": {
     "ariaLabel": "شريط أدوات التنسيق",
@@ -1514,5 +1515,15 @@
         "sysDot": "نقطة مستديرة"
       }
     }
+  },
+  "writeLock": {
+    "contentLocked": null,
+    "dataBound": null,
+    "preview": null,
+    "protected": null,
+    "readOnly": null,
+    "refresh": null,
+    "tableOfContents": null,
+    "viewing": null
   }
 }

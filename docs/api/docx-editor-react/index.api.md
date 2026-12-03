@@ -93,6 +93,7 @@ import { EditorPaneId } from '@docx-editor.dev/core/editor';
 import { EditorQuery } from '@docx-editor.dev/core/contracts/editor';
 import { EditorScope } from '@docx-editor.dev/core/contracts/editor';
 import { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
+import { EditorWriteLock } from '@docx-editor.dev/core/contracts/editor';
 import { ExecResult } from '@docx-editor.dev/core/contracts/editor';
 import { FieldResultsMode } from '@docx-editor.dev/core/editor';
 import { FontConfiguration } from '@docx-editor.dev/core/contracts/editor';
@@ -1438,6 +1439,7 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<DocxEdito
     readonly Viewport: typeof DocxEditorViewport;
     readonly WatermarkDialog: typeof DocxEditorWatermarkDialog;
     readonly Window: typeof DocxEditorWindow;
+    readonly WriteLockNotice: typeof DocxEditorWriteLockNotice;
 }
 
 // @public
@@ -1804,6 +1806,7 @@ export interface DocxEditorProps {
     rulers?: boolean;
     t?: (key: string, params?: Record<string, string | number>) => string;
     title?: string;
+    writeLockNotice?: boolean | DocxEditorWriteLockNoticeProps;
     zoom?: number;
     zoomMode?: ZoomMode | 'auto';
 }
@@ -2282,6 +2285,23 @@ export interface DocxEditorWindowProps {
     styles?: boolean | ((from: Document, to: Document) => () => void);
     title?: string;
     url?: string;
+}
+
+// @public
+export function DocxEditorWriteLockNotice(input: DocxEditorWriteLockNoticeProps): react.JSX.Element | null;
+
+// @public
+export interface DocxEditorWriteLockNoticeContext {
+    readonly lock: EditorWriteLock;
+    readonly message: string;
+}
+
+// @public
+export interface DocxEditorWriteLockNoticeProps {
+    children?: (context: DocxEditorWriteLockNoticeContext) => DocxEditorChildren;
+    className?: string;
+    style?: CSSProperties;
+    t?: TFunction;
 }
 
 // @public

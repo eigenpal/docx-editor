@@ -130,7 +130,8 @@
     "outermostLevel": "The selection is already at the outermost level",
     "cannotIndentFurther": "The selection can't be indented any further",
     "noGoToView": "Go To isn't available here",
-    "noBookmarkDialog": "Bookmarks can't be added here"
+    "noBookmarkDialog": "Bookmarks can't be added here",
+    "dataBound": "This content is bound to data."
   },
   "toolbar": {
     "ariaLabel": "Formatting toolbar",
@@ -1514,5 +1515,15 @@
       "outOfRange": "The value is out of range.",
       "staleSelection": "The selection changed. Select the shape again."
     }
+  },
+  "writeLock": {
+    "refresh": "Editing is paused while the document refreshes.",
+    "preview": "Editing is paused while a preview is open. Accept or discard the preview to continue.",
+    "readOnly": "This document is read-only.",
+    "viewing": "You are viewing this document. Switch to Editing or Suggesting to make changes.",
+    "protected": "This document is protected. Only some changes are allowed.",
+    "tableOfContents": "The table of contents is generated. Refresh it, or move the cursor out of it to edit.",
+    "contentLocked": "This content is locked.",
+    "dataBound": "This content is bound to data and cannot be edited here."
   }
 }

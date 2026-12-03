@@ -1150,7 +1150,8 @@
     "objectMoveSource": "Cet objet est la source d'un déplacement suivi et ne peut pas être remplacé.",
     "replaceMoveDestination": "Le mode suggestion ne peut pas proposer de remplacement dans un déplacement suivi. Remplacez-le en mode édition.",
     "objectLinked": "Un objet lié conserve sa cible externe et ne peut pas être remplacé.",
-    "turnedShapeResize": "Impossible de redimensionner une forme pivotée"
+    "turnedShapeResize": "Impossible de redimensionner une forme pivotée",
+    "dataBound": null
   },
   "equationPopup": {
     "apply": "Appliquer",
@@ -1514,5 +1515,15 @@
         "sysDot": "Point rond"
       }
     }
+  },
+  "writeLock": {
+    "contentLocked": null,
+    "dataBound": null,
+    "preview": null,
+    "protected": null,
+    "readOnly": null,
+    "refresh": null,
+    "tableOfContents": null,
+    "viewing": null
   }
 }

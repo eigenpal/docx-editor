@@ -7,7 +7,9 @@ import { createReviewDialogs } from './review-dialogs.ts';
 import { withCompareOutcome } from './compare-documents-state.ts';
 import * as replacing from './replace-document-command.ts';
 import { queryEditorDocument, watermarkOf } from './docx-editor-query.ts';
-import { refreshWriteBlocked, writeBlockRefusal } from './refresh-write-guard.ts';
+import { writeBlockRefusal } from './refresh-write-guard.ts';
+import { createWriteLockRead, editableNow } from './write-lock.ts';
+import { announceWriteLocks } from './write-lock-announcer.ts';
 import type { PaginatedSurfaceRuntimeOptions } from './surface-runtime-options.ts';
 import { endEditorPreview, registerEditorPreviewHost } from './editor-preview.ts';
 import { registerRefreshHost, type RefreshHost } from './document-refresh-host.ts';
@@ -1335,6 +1337,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   const chartStateOf = createChartStateCache();
   const embeddedObjectOf = createEmbeddedObjectStateCache();
   const activeNoteOf = createActiveNoteRead(() => surface);
+  const writeLockOf = createWriteLockRead();
+  const writeLockInputs = () => ({ container, surface, hostMode: hostConfig.mode(), editingMode });
 
   function deriveSnapshot(): EditorSnapshot {
     const state = surface?.state() ?? null;
@@ -1360,14 +1364,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       isOpening: openScheduler.isScheduled() && !refreshHost?.source,
       parseError: openFailure.parseError,
       openFailure: openFailure.failure,
-      // The LIVE mode, not only the construction-time one: hosts gate their chrome on this,
-      // and it read `true` while every command was being refused with `locked`.
-      editable:
-        surface !== null &&
-        surface.session.editable &&
-        hostConfig.mode() !== 'view' &&
-        editingMode !== 'viewing' &&
-        !(container && refreshWriteBlocked(container)),
+      // The LIVE mode, not only the construction-time one (`write-lock.ts`).
+      editable: editableNow(writeLockInputs()),
+      writeLock: writeLockOf(writeLockInputs()),
       zoom: zoomLane.zoom(),
       zoomMode: zoomLane.mode(),
       selection: selectionRangeOf(surface),
@@ -2545,6 +2544,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       fontLifetime.dispose();
       lateFonts.clear();
       suggestingReporter.dispose();
+      stopWriteLockAnnouncer();
       openScheduler.cancel();
       zoomLane.detach();
       disposeEmbeddedFaces();
@@ -2587,6 +2587,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   registerEditorAutomation(instance, historyGroups, modules.review?.compareDocuments);
   bindPopupChromeRequests(instance, views.popupChrome);
   endPreview = () => endEditorPreview(instance);
+  const stopWriteLockAnnouncer = announceWriteLocks(instance, hostConfig.translate);
   registerEditorPreviewHost(instance, {
     deferEvents: events.defer,
     displayOptions: displaySurfaceOptions,
