@@ -1,12 +1,14 @@
 {
-  "impact": "no-impact",
+  "impact": "compatible",
   "fields": [],
-  "before": "A whole table moved only by a pointer drag of its select handle.",
-  "after": "Up or Down on the focused select handle, and the row-move keys with the whole table selected, apply the same moveTable operation one block at a time.",
-  "reason": "The keyboard paths emit the existing moveTable operation with its existing shape. Shared nodes, operations, and serialization stay the same.",
+  "before": "A whole table moved only by a pointer drag of its select handle. The drag and moveTable treated only paragraphs and tables as sibling blocks, so a block-level content control could not be a drop target.",
+  "after": "Up or Down on the focused select handle, and the row-move keys with the whole table selected, apply the same moveTable operation one block at a time. A block-level content control is one sibling block: moveTable accepts it as beforeBlockId, and the drag offers a slot before it.",
+  "reason": "The writer moves the existing table node among its siblings, as before. Released readers apply the same move of the shared node; no operation or node format changes.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-keyboard-table-move.test.ts",
-    "packages/core/src/editor/__tests__/table-keyboard-move.test.ts"
+    "packages/core/src/editor/__tests__/table-keyboard-move.test.ts",
+    "packages/core/src/store/__tests__/tree-op-move-table.test.ts",
+    "packages/core/src/editor/__tests__/surface-table-drag.test.ts"
   ],
   "changeset": "keyboard-table-move",
   "migration": null

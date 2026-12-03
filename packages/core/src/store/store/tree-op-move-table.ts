@@ -33,7 +33,12 @@ export function validateMoveTable(part: OoxmlPart, op: MoveTableOp): TreeOpRejec
   const table = findNode(part, op.tableId);
   const before = findNode(part, op.beforeBlockId);
   if (!table || !before) return 'unknown-block';
-  if (table.kind !== 'table' || (before.kind !== 'paragraph' && before.kind !== 'table')) {
+  // A block-level content control (`sdt`, §17.5.2.29) is one sibling block, as a table is.
+  const control = before.kind === 'contentControl';
+  if (
+    table.kind !== 'table' ||
+    (before.kind !== 'paragraph' && before.kind !== 'table' && !control)
+  ) {
     return 'not-a-block';
   }
   const parent = parentOf(part, op.tableId);
@@ -42,7 +47,8 @@ export function validateMoveTable(part: OoxmlPart, op: MoveTableOp): TreeOpRejec
   if (parentOf(part, op.beforeBlockId)?.id !== parent.id) return 'not-adjacent-siblings';
   const restriction = deleteBlockTouchesContentRestriction(part, table);
   if (restriction) return restriction;
-  for (const id of [op.tableId, op.beforeBlockId]) {
+  // A control's own lock and binding guard its content, which the move does not change.
+  for (const id of control ? [op.tableId] : [op.tableId, op.beforeBlockId]) {
     if (isBoundAt(part, id)) return 'bound';
     if (effectiveContentLockAt(part, id).content) return 'locked';
   }

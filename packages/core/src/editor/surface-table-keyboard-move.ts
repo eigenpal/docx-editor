@@ -1,7 +1,7 @@
 // Moving a whole table with the keyboard, one block up or down.
 //
-// A table (`w:tbl`, `CT_Tbl`, ECMA-376 §17.4.37) moves among the block-level paragraphs and
-// tables of its story, as a drag of its select handle moves it. Two keyboard paths reach the
+// A table (`w:tbl`, `CT_Tbl`, ECMA-376 §17.4.37) moves among the block-level paragraphs,
+// tables, and content controls (`sdt`, §17.5.2.29) of its story, as a drag of its select handle moves it. Two keyboard paths reach the
 // move: Up or Down on the focused select handle, and the row-move chord while the whole table
 // is selected. Each move is one `moveTable` op, so it is one undo step, and the table keeps its
 // node ids.
@@ -14,6 +14,7 @@ import { parentOf } from '../store/store/tree-op-nodes.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { partOfTableIn } from './surface-table-story.ts';
 import { moveTablePlan } from './surface-table-drag.ts';
+import { isSiblingBlock } from './surface-table-drop-slots.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
 import { applyForKey, type ReportTableKeyRefusal } from './surface-table-tab.ts';
 
@@ -29,9 +30,7 @@ export function tableStepTarget(
 ): string | null {
   const parent = parentOf(part, tableId);
   if (!parent) return null;
-  const blocks = parent.children.filter(
-    (child) => child.kind === 'paragraph' || child.kind === 'table'
-  );
+  const blocks = parent.children.filter(isSiblingBlock);
   const index = blocks.findIndex((block) => block.id === tableId);
   if (index === -1) return null;
   return blocks[direction === 'up' ? index - 1 : index + 2]?.id ?? null;

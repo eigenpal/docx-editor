@@ -105,6 +105,25 @@ describe('the focused table handle', () => {
     expect(order(surface)).toEqual(['[T]', 'only']);
   });
 
+  test('steps over a block-level content control one block at a time', () => {
+    // A block-level `sdt` (§17.5.2.29) is one block of the story, so a step passes it whole.
+    const control = (lock = '') =>
+      `<w:sdt><w:sdtPr>${lock}</w:sdtPr><w:sdtContent>${p('ctl')}</w:sdtContent></w:sdt>`;
+    const up = mount(p('one') + control() + table() + p('two'));
+    up.handle().focus();
+    key(up.handle(), 'ArrowUp');
+    expect(order(up.surface)).toEqual(['one', '[T]', 'ctl', 'two']);
+    // A locked control keeps its content; the table moves past it.
+    const locked = '<w:lock w:val="sdtContentLocked"/>';
+    const down = mount(p('one') + table() + control(locked) + p('two'));
+    down.handle().focus();
+    key(down.handle(), 'ArrowDown');
+    expect(order(down.surface)).toEqual(['one', 'ctl', '[T]', 'two']);
+    expect(down.surface.state().lastRejection ?? null).toBeNull();
+    down.surface.undo();
+    expect(order(down.surface)).toEqual(['one', '[T]', 'ctl', 'two']);
+  });
+
   test('suggesting mode refuses the move with a reason', () => {
     const { surface, handle } = mount();
     surface.setEditingMode('suggest');

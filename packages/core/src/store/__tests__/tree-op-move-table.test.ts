@@ -126,4 +126,24 @@ describe('moveTable', () => {
       'unknown-block'
     );
   });
+  test('moves before a block-level content control, whose own lock guards only its content', () => {
+    // `sdt` (Block-Level Structured Document Tag), §17.5.2.29: one sibling block.
+    const control =
+      '<w:sdt><w:sdtPr><w:lock w:val="sdtContentLocked"/></w:sdtPr>' +
+      `<w:sdtContent>${p('ctl')}</w:sdtContent></w:sdt>`;
+    const part = load(p('one') + control + table('cell') + p('two'));
+    const sdt = body(part).find((node) => node.kind === 'contentControl')!;
+    const tableNode = body(part).find((node) => node.kind === 'table')!;
+    const result = applyTreeOp(part, {
+      op: 'moveTable',
+      tableId: tableNode.id,
+      beforeBlockId: sdt.id,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const kinds = body(result.part).flatMap((node) =>
+      node.kind === 'textValue' || node.localName === 'sectPr' ? [] : [`${node.kind}:${text(node)}`]
+    );
+    expect(kinds).toEqual(['paragraph:one', 'table:cell', 'contentControl:ctl', 'paragraph:two']);
+  });
 });

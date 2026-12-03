@@ -99,6 +99,18 @@ describe('dragging a table by its handle', () => {
     expect(order(surface)).toEqual(['one', '[T]', 'two', 'three']);
   });
 
+  test('drops before a block-level content control, which moves as one block', () => {
+    // `sdt` (§17.5.2.29) paints no fragment of its own; its slot is at its first paragraph.
+    const control = `<w:sdt><w:sdtPr/><w:sdtContent>${p('ctl')}${p('ctl2')}</w:sdtContent></w:sdt>`;
+    const { surface, handle, paragraphWith } = mount(p('one') + control + table() + p('two'));
+    const target = topOf(surface, paragraphWith('ctl'));
+    pointer(handle(), 'pointerdown', 300);
+    pointer(handle(), 'pointermove', 310);
+    pointer(handle(), 'pointermove', target + 2);
+    pointer(handle(), 'pointerup', target + 2);
+    expect(order(surface)).toEqual(['one', '[T]', 'ctl', 'ctl2', 'two']);
+  });
+
   test('a drag that ends where the table is leaves it in place', () => {
     const { surface, handle, indicator } = mount();
     const revision = surface.session.packageRevision();

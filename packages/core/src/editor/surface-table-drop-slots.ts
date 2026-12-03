@@ -1,7 +1,7 @@
 // Where a dragged table can land: before each of its siblings, at the top of that block's
 // first painted fragment.
 
-import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
+import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { parentOf } from '../store/store/tree-op-nodes.ts';
 import type { BlockFragmentRecord, LayoutBox, SemanticLayout } from '../layout/semantic-records.ts';
 
@@ -17,6 +17,28 @@ export interface TableDropSlot {
   readonly origin: LayoutBox;
 }
 
+/**
+ * Whether `node` is one sibling block a table moves past: a paragraph, a table, or a block-level
+ * content control (`sdt`, ECMA-376 §17.5.2.29).
+ */
+export function isSiblingBlock(node: OoxmlNode): boolean {
+  return node.kind === 'paragraph' || node.kind === 'table' || node.kind === 'contentControl';
+}
+
+/** Wrapper nesting followed to a control's first block, as deep as controls are read. */
+const MAX_CONTROL_DEPTH = 32;
+
+/** The paragraph or table that paints first for `block`, or null for an empty control. */
+function firstPaintedBlockId(block: OoxmlNode, depth = 0): string | null {
+  if (block.kind === 'paragraph' || block.kind === 'table') return block.id;
+  if (block.kind === 'textValue' || depth >= MAX_CONTROL_DEPTH) return null;
+  for (const child of block.children) {
+    const found = firstPaintedBlockId(child, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
 /** Every slot the table could move to, including the two that leave it where it is. */
 export function tableDropSlots(
   layout: SemanticLayout,
@@ -25,11 +47,14 @@ export function tableDropSlots(
 ): TableDropSlot[] {
   const parent = parentOf(part, tableId);
   if (!parent) return [];
-  const blocks = parent.children.filter(
-    (child) => child.kind === 'paragraph' || child.kind === 'table'
-  );
+  const blocks = parent.children.filter(isSiblingBlock);
   const index = blocks.findIndex((block) => block.id === tableId);
-  const stays = new Map(blocks.map((block, at) => [block.id, at === index || at === index + 1]));
+  // Keyed by the first painted block: a content control paints no fragment of its own.
+  const stays = new Map<string, { readonly before: string; readonly stays: boolean }>();
+  blocks.forEach((block, at) => {
+    const painted = firstPaintedBlockId(block);
+    if (painted) stays.set(painted, { before: block.id, stays: at === index || at === index + 1 });
+  });
   const slots: TableDropSlot[] = [];
   const visit = (
     fragments: readonly BlockFragmentRecord[],
@@ -38,10 +63,18 @@ export function tableDropSlots(
   ): void => {
     for (const fragment of fragments) {
       const id = fragment.kind === 'paragraph' ? fragment.paragraphId : fragment.tableId;
-      const staysHere = stays.get(id);
-      if (fragment.fragmentIndex === 0 && staysHere !== undefined) {
+      const slot = stays.get(id);
+      if (fragment.fragmentIndex === 0 && slot !== undefined) {
         const { x, y, width } = fragment.box;
-        slots.push({ beforeBlockId: id, stays: staysHere, pageIndex, x, y, width, origin });
+        slots.push({
+          beforeBlockId: slot.before,
+          stays: slot.stays,
+          pageIndex,
+          x,
+          y,
+          width,
+          origin,
+        });
       }
       if (fragment.kind === 'table') {
         for (const row of fragment.rows) {

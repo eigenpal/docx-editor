@@ -73,8 +73,8 @@ function moveDownByKey(editor: Editor, container: HTMLElement) {
   );
 }
 
-async function peers() {
-  const pair = await harness.pair(zipDocument(BODY));
+async function peers(body = BODY) {
+  const pair = await harness.pair(zipDocument(body));
   const [alice, bob] = [pair.alice, pair.bob].map((peer) => {
     peer.detach();
     return mount({
@@ -142,4 +142,22 @@ test('a keyboard move converges while the other peer deletes the block it moves 
   converge();
   expect(order(alice.editor)).toContain('[T]');
   expect(order(alice.editor)).toEqual(order(bob.editor));
+});
+
+test('a keyboard move past a block-level content control converges with typing in it', async () => {
+  // The control (`sdt`, ECMA-376 §17.5.2.29) is one block: one step passes it whole.
+  const control = `<w:sdt><w:sdtPr/><w:sdtContent>${p('ctl')}</w:sdtContent></w:sdt>`;
+  const { pair, alice, bob, flush, converge } = await peers(p('one') + TABLE + control + p('two'));
+  pair.pause();
+  moveDownByKey(alice.editor, alice.container);
+  expect(order(alice.editor)).toEqual(['one', 'ctl', '[T]', 'two']);
+  caretIn(bob.editor, 'ctl', 3);
+  bob.editor.surface!.type('!');
+  flush();
+  pair.resume();
+  converge();
+  expect(order(bob.editor)).toEqual(['one', 'ctl!', '[T]', 'two']);
+  expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(order(bob.editor)).toEqual(['one', '[T]', 'ctl!', 'two']);
 });
