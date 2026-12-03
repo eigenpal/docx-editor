@@ -1,0 +1,10 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "applyRemotePackage published a package in which a changed node reused the id of a node in an unchanged subtree, so one id named two elements.",
+  "after": "applyRemotePackage refuses that package with a package-invariant result; the session then rebuilds the view from shared state and reports remote-apply-failed if the rebuild holds the same duplicate.",
+  "reason": "The shared schema, protocol, and journal effects do not change. Valid packages publish as before; only packages that break id uniqueness are refused.",
+  "tests": ["packages/core/src/store/__tests__/tree-package-remote.test.ts"],
+  "changeset": "remote-duplicate-node-ids",
+  "migration": null
+}

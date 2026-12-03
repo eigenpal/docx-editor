@@ -17,6 +17,8 @@ const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const OD = `${R}/officeDocument`;
+const TWO_PARAGRAPHS =
+  '<w:p><w:r><w:t>One</w:t></w:r></w:p><w:p><w:r><w:t>Two</w:t></w:r></w:p><w:sectPr/>';
 const REMOTE = {
   origin: ORIGIN_IDS.mutationRemote,
   actorId: 'bob',
@@ -188,6 +190,20 @@ function withDanglingRelationship(pkg: OoxmlPackage): OoxmlPackage {
   return Object.freeze({ ...pkg, relationships });
 }
 
+type Container = Extract<OoxmlNode, { children: readonly OoxmlNode[] }>;
+
+/** The main part with its body's children replaced; every other node keeps its object. */
+function withBodyChildren(
+  pkg: OoxmlPackage,
+  children: (current: readonly OoxmlNode[]) => readonly OoxmlNode[]
+): OoxmlPackage {
+  const main = pkg.parts.get(pkg.mainDocumentPart)!;
+  const root = main.root as Container;
+  const body = root.children[0] as Container;
+  const nextBody = { ...body, children: children(body.children) } as OoxmlNode;
+  return withPart(pkg, { ...main, root: { ...root, children: [nextBody] } as OoxmlNode });
+}
+
 describe('remote canonical package publication', () => {
   test('a valid remote package publishes exactly one change and bumps revision by one', () => {
     const store = openStore();
@@ -243,6 +259,43 @@ describe('remote canonical package publication', () => {
     expect(store.packageRevision).toBe(beforeRev);
     expect(store.currentPackage()).toBe(beforePkg);
     expect(publications).toBe(0);
+  });
+
+  test('a changed node that reuses the id of an unchanged node is refused unchanged', () => {
+    const store = openStore(documentBytes(TWO_PARAGRAPHS));
+    const beforePkg = store.currentPackage();
+    const beforeRev = store.packageRevision;
+    // A new paragraph takes the id of the first one, which stays in place as the same object.
+    const remote = withBodyChildren(beforePkg, ([one, two, sectPr]) => [
+      one!,
+      two!,
+      { ...two!, id: one!.id } as OoxmlNode,
+      sectPr!,
+    ]);
+    const result = store.publishRemotePackage(remote, REMOTE);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.reason).toBe('package-invariant');
+    expect(result.detail).toBe('invalid-part:/word/document.xml:duplicate-id');
+    expect(store.packageRevision).toBe(beforeRev);
+    expect(store.currentPackage()).toBe(beforePkg);
+  });
+
+  test('an unchanged paragraph placed twice is refused, and one moved once is published', () => {
+    const store = openStore(documentBytes(TWO_PARAGRAPHS));
+    const beforePkg = store.currentPackage();
+    const twice = withBodyChildren(beforePkg, ([one, two, sectPr]) => [one!, two!, one!, sectPr!]);
+    const refused = store.publishRemotePackage(twice, REMOTE);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.detail).toBe('invalid-part:/word/document.xml:duplicate-id');
+    expect(store.currentPackage()).toBe(beforePkg);
+
+    const moved = withBodyChildren(beforePkg, ([one, two, sectPr]) => [two!, one!, sectPr!]);
+    expect(store.publishRemotePackage(moved, REMOTE).ok).toBe(true);
+    const body = (store.bodyStore().part.root as Container).children[0] as Container;
+    expect(body.children.map((child) => paragraphTextOf(store.bodyStore().part, child.id))).toEqual(
+      ['Two', 'One', null]
+    );
   });
 
   test('duplicate remote publication of the same content is a no-op', () => {
