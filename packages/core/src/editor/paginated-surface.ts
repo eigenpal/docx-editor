@@ -271,7 +271,7 @@ import {
 } from './surface-input.ts';
 import { createSurfaceClipboardOps } from './surface-clipboard-ops.ts';
 import { createLockedDeletionFeedback } from './surface-locked-deletion-feedback.ts';
-import { followedCellSelection } from './surface-cell-selection-follow.ts';
+import { followedCellSelectionIn } from './surface-cell-selection-follow.ts';
 import { createTableKeyRefusalFeedback } from './surface-table-key-refusal.ts';
 import { createSurfaceRangeEditOps } from './surface-range-edit.ts';
 import { createSurfaceWordDeletion } from './surface-word-deletion.ts';
@@ -3276,14 +3276,9 @@ export function mountPaginatedSurface(
       } else {
         lastRejection = null;
         if (typeof result === 'boolean' ? result : result.committed) reportEdit();
-        // The post-edit selection is installed BEFORE the paint, so the single render below
-        // paints the new pages, mirrors the new caret into the DOM and reports one state
-        // change. Committing first and calling `setSelection` afterwards wrote the superseded
-        // caret into the fresh DOM, wrote the browser selection twice, and reported every
-        // edit twice — the second-largest cost of a keystroke after layout, because a host
-        // re-derives toolbar formatting from each report. Supplied as a THUNK evaluated after
-        // the ops: a caret landing in a `w:p` the commit minted cannot be computed before the
-        // commit runs.
+        // The post-edit selection is installed BEFORE the paint, so one render paints the new
+        // pages and caret and reports one state change (a later `setSelection` doubled both).
+        // A THUNK run after the ops: a caret in a `w:p` the commit minted has no id before.
         const next = selectionAfter?.();
         if (next) {
           retireActivationPin();
@@ -3300,10 +3295,7 @@ export function mountPaginatedSurface(
         }
         // A row move out of a table carries a kept rectangle into another table.
         if (options?.keepCellSelection && cellSelection) {
-          cellSelection = followedCellSelection(
-            cellSelection,
-            (nodeId) => partOfNodeId(session, nodeId) ?? session.part()
-          );
+          cellSelection = followedCellSelectionIn(session, cellSelection);
         }
         // Re-anchor AFTER the post-edit caret is installed, so the armed format follows the
         // edit (Backspace moves it one left, Enter moves it into the new paragraph). Only a

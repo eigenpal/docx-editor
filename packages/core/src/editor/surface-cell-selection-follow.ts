@@ -9,6 +9,7 @@
 import { parentNodeOf } from '../store/package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import type { CellSelection } from '../layout/semantic-cell-selection.ts';
+import { partOfNodeId } from './surface-scope.ts';
 
 const isRow = (node: OoxmlNode): boolean => node.kind !== 'textValue' && node.localName === 'tr';
 
@@ -43,4 +44,12 @@ export function followedCellSelection(
     tableId: home.table.id,
     rows: { from: Math.min(...ordinals), to: Math.max(...ordinals) },
   };
+}
+
+/** `followedCellSelection`, reading each cell from the session part that holds it. */
+export function followedCellSelectionIn(
+  session: Parameters<typeof partOfNodeId>[0],
+  kept: CellSelection
+): CellSelection | null {
+  return followedCellSelection(kept, (nodeId) => partOfNodeId(session, nodeId) ?? session.part());
 }
