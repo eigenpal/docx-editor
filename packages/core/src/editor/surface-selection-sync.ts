@@ -318,7 +318,8 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
           paragraphId,
           named?.offset ?? landing ?? insert.offset,
           insert.text.length,
-          remove ? { start: remove.start, end: remove.end } : undefined
+          remove ? { start: remove.start, end: remove.end } : undefined,
+          remove ? ops : undefined
         ) ?? [])
       : [];
     // Read before the write: the store clears the prompt flag that the landing rule reads.

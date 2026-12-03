@@ -122,7 +122,9 @@ export interface SurfaceClipboardDeps {
     paragraphId: string,
     offset: number,
     length: number,
-    replacing?: { readonly start: number; readonly end: number }
+    replacing?: { readonly start: number; readonly end: number },
+    /** The edit, when it replaces the selection: the text takes the first replaced face. */
+    planned?: readonly TreeDocOp[]
   ): TreeDocOp[];
   /** Apply with the armed format, and — if the store refuses the pair — without it. */
   withoutPendingOnRejection(
@@ -284,32 +286,33 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     const target = plan.replaceAt ?? plan.collapseTo;
     const joined = lines.join('');
     const ops: TreeDocOp[] = [...plan.ops];
+    // The caret's own control owns a one-line paste, as it owns a keystroke: at a text
+    // control's trailing edge the store's default lands the text beside the control. A
+    // multi-line paste stays beside it: the paragraph split would cut the control in two.
+    const inside =
+      joined.length > 0 && !plan.outsidePromptId && plan.ops.length === 0 && lines.length === 1
+        ? deps.insertOwner?.()
+        : undefined;
+    const insertion: TreeDocOp = {
+      op: 'insertText',
+      paragraphId: target.paragraphId,
+      offset: target.offset,
+      text: joined,
+      ...(inside === undefined ? {} : { inside }),
+      ...(plan.outsidePromptId ? { bias: 'left' as const } : {}),
+    };
     // Plain text pasted at a caret takes the armed typing format, like typed text — Word
     // formats a plain paste as if you had typed it. Written over the PRE-SPLIT offsets, so
     // the op runs before `splitParagraphMany` cuts the paragraph up.
+    // Over a selection, it takes the first replaced character's run properties instead.
     const pendingOps = deps.consumePendingFormatOps(
       target.paragraphId,
       target.offset,
-      joined.length
+      joined.length,
+      undefined,
+      plan.ops.length > 0 && joined.length > 0 ? [...plan.ops, insertion] : undefined
     );
-    if (joined.length > 0) {
-      // The caret's own control owns a one-line paste, as it owns a keystroke: at a text
-      // control's trailing edge the store's default lands the text beside the control. A
-      // multi-line paste stays beside it: the paragraph split would cut the control in two.
-      const inside =
-        !plan.outsidePromptId && plan.ops.length === 0 && lines.length === 1
-          ? deps.insertOwner?.()
-          : undefined;
-      ops.push({
-        op: 'insertText',
-        paragraphId: target.paragraphId,
-        offset: target.offset,
-        text: joined,
-        ...(inside === undefined ? {} : { inside }),
-        ...(plan.outsidePromptId ? { bias: 'left' as const } : {}),
-      });
-      ops.push(...pendingOps);
-    }
+    if (joined.length > 0) ops.push(insertion, ...pendingOps);
     const boundaries: number[] = [];
     let consumed = 0;
     for (let index = 0; index < lines.length - 1; index += 1) {

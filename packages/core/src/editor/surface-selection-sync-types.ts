@@ -97,12 +97,16 @@ export interface SurfaceSelectionSyncDeps {
    * anchor relocates through the same landing rule as `replacementOffset`, so a
    * composition that replaces the author's own pending text keeps the armed format
    * instead of silently dropping it.
+   *
+   * `planned` is the edit itself. With it, text that replaces a range takes the run
+   * properties of the first character it replaces.
    */
   pendingFormatOps?(
     paragraphId: string,
     offset: number,
     length: number,
-    replacing?: { readonly start: number; readonly end: number }
+    replacing?: { readonly start: number; readonly end: number },
+    planned?: readonly TreeDocOp[]
   ): TreeDocOp[];
   selectionMark(): { paragraphId: string; start: number; end: number } | null;
   /** The surface's clock, so every phase timer reads the same one. */

@@ -1,7 +1,5 @@
 import type { SurfaceCaretInput } from './surface-caret.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
-import type { TreeDocOp } from '../store/store/tree-op-types.ts';
-import { authoredRunPropertiesAt } from './surface-formatting.ts';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { ViewScope } from '../contracts/editor.ts';
 import { translateParagraphFragment } from '../layout/paragraph-frame.ts';
@@ -318,20 +316,6 @@ export function createTextboxEditing(deps: {
   };
   return {
     active: () => active,
-    replacementFormatOps(paragraphId: string, offset: number, length: number): TreeDocOp[] {
-      const { anchor, head } = deps.selection();
-      const part = active && boxPartOf(active);
-      if (
-        !part ||
-        length === 0 ||
-        (anchor.paragraphId === head.paragraphId && anchor.offset === head.offset)
-      )
-        return [];
-      const properties = authoredRunPropertiesAt(part, paragraphId, offset);
-      return properties.length
-        ? [{ op: 'setRunProperties', paragraphId, start: offset, end: offset + length, properties }]
-        : [];
-    },
     enter: (scope: FrameScope) => enter(scope),
     exit,
     syncDom,
