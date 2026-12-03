@@ -1150,7 +1150,8 @@
     "objectMoveSource": "Objek ini adalah sumber pemindahan terlacak dan tidak dapat diganti.",
     "replaceMoveDestination": "Mode saran tidak dapat mengusulkan penggantian di dalam pemindahan terlacak. Ganti di mode pengeditan.",
     "objectLinked": "Objek tertaut mempertahankan target eksternalnya dan tidak dapat diganti.",
-    "turnedShapeResize": "Bentuk yang diputar tidak dapat diubah ukurannya"
+    "turnedShapeResize": "Bentuk yang diputar tidak dapat diubah ukurannya",
+    "staleCaret": "Kursor tidak lagi berada di dokumen. Klik tempat Anda ingin mengetik."
   },
   "equationPopup": {
     "apply": "Terapkan",

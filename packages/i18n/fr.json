@@ -1150,7 +1150,8 @@
     "objectMoveSource": "Cet objet est la source d'un déplacement suivi et ne peut pas être remplacé.",
     "replaceMoveDestination": "Le mode suggestion ne peut pas proposer de remplacement dans un déplacement suivi. Remplacez-le en mode édition.",
     "objectLinked": "Un objet lié conserve sa cible externe et ne peut pas être remplacé.",
-    "turnedShapeResize": "Impossible de redimensionner une forme pivotée"
+    "turnedShapeResize": "Impossible de redimensionner une forme pivotée",
+    "staleCaret": "Le curseur n’est plus dans le document. Cliquez à l’endroit où vous voulez écrire."
   },
   "equationPopup": {
     "apply": "Appliquer",
