@@ -6,30 +6,29 @@
 // It lives and dies with the insert control. The interaction layer paints it with the "+",
 // keeps it while either of the two holds focus or the pointer, and removes it with the "+".
 
-import type { SemanticLayout } from '@docx-editor.dev/core/layout';
-import type { TableInteractionHit } from '../layout/semantic-table-interaction.ts';
-import {
-  findTableOccurrence,
-  tableColumnOccurrenceTargetFrom,
-  tableRowOccurrenceTargetFrom,
-} from '../layout/table-interaction-targets.ts';
-import { partOfTableIn } from './surface-table-story.ts';
-import { planTableCommand } from './table-command-plan.ts';
 import { tableChromeIconPaths } from './table-chrome.ts';
 import type {
   SurfaceTableInteractionHost,
   SurfaceTableInteractionInput,
 } from './surface-table-interaction.ts';
-
-type InsertHit = Extract<TableInteractionHit, { kind: 'insertRow' | 'insertColumn' }>;
+import { tableHoverPlan, type TableInsertHit as InsertHit } from './surface-table-hover-plans.ts';
+import { markTableChromeControl } from './surface-table-chrome-refusal.ts';
+import type { TableCommandPlan } from './table-command-plan.ts';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /** The gap between the "−" and the "+", in CSS pixels: the 16 px control and 2 px of air. */
 const PAIR_OFFSET_PX = 18;
 
 export interface TableDeleteControl {
-  /** Paint the "−" for `hit`, beside a "+" whose CSS top-left is `insertAt`. */
-  paint(hit: InsertHit, insertAt: { readonly left: number; readonly top: number }): void;
+  /**
+   * Paint the "−" for `hit`, beside a "+" whose CSS top-left is `insertAt`. A "−" the engine
+   * would refuse for `input` shows as unavailable, with the reason.
+   */
+  paint(
+    hit: InsertHit,
+    insertAt: { readonly left: number; readonly top: number },
+    input: SurfaceTableInteractionInput
+  ): void;
   /** Take the "−" off the layer. */
   remove(): void;
   /** Whether `node` is the "−" or inside it. */
@@ -41,6 +40,10 @@ export interface TableDeleteControl {
 export function createTableDeleteControl(deps: {
   readonly layer: HTMLElement;
   readonly host: SurfaceTableInteractionHost;
+  /** Apply the plan, and explain a refusal to the reader. */
+  apply(plan: TableCommandPlan): unknown;
+  /** An engine refusal reason in the reader's language. */
+  explain(reason: string): string;
   /** The pointer reached or left the control: the pair stays while it is over either. */
   onPointerOver(over: boolean): void;
   /** The control lost focus: the pair may now hide. */
@@ -84,24 +87,12 @@ export function createTableDeleteControl(deps: {
   }
 
   function commit(hit: InsertHit, input: SurfaceTableInteractionInput): void {
-    const command = deleteCommand(input.layout, hit);
-    if (!command) return;
-    const plan = planTableCommand({
-      command,
-      part: partOfTableIn(host.session(), hit.tableId),
-      layout: input.layout,
-      storeRevision: input.storeRevision,
-      selection: input.selection,
-      cellSelection: input.cellSelection,
-      themeColors: input.themeColors,
-      editable: input.editingMode !== 'view',
-      viewing: input.editingMode === 'view',
-    });
-    host.applyTableCommandPlan(plan);
+    const plan = tableHoverPlan(host.session(), input, hit, 'delete');
+    if (plan) deps.apply(plan);
   }
 
   return {
-    paint(hit, insertAt) {
+    paint(hit, insertAt, input) {
       button ??= create();
       target = hit;
       button.dataset.tableId = hit.tableId;
@@ -120,7 +111,11 @@ export function createTableDeleteControl(deps: {
         button.style.left = `${insertAt.left}px`;
         button.style.top = `${insertAt.top - PAIR_OFFSET_PX}px`;
       }
-      button.title = button.getAttribute('aria-label') ?? '';
+      markTableChromeControl(
+        button,
+        tableHoverPlan(host.session(), input, hit, 'delete'),
+        deps.explain
+      );
       if (!layer.contains(button)) layer.append(button);
     },
     remove() {
@@ -130,22 +125,4 @@ export function createTableDeleteControl(deps: {
     owns: (node) => node !== null && button !== null && button.contains(node),
     focused: () => button !== null && layer.ownerDocument.activeElement === button,
   };
-}
-
-/** The delete command for the row or column a hover insert control names. */
-function deleteCommand(
-  layout: SemanticLayout,
-  hit: InsertHit
-): Extract<
-  import('../contracts/editor.ts').EditorCommand,
-  { type: 'deleteRow' | 'deleteColumn' }
-> | null {
-  const ref = findTableOccurrence(layout, hit.tableId, hit.rowId, hit.isHeaderRepeat);
-  if (!ref) return null;
-  if (hit.kind === 'insertRow') {
-    return { type: 'deleteRow', target: tableRowOccurrenceTargetFrom(hit.sourceRevision, ref) };
-  }
-  const cell = ref.row.cells.find((candidate) => candidate.gridColumnId === hit.gridColumnId);
-  const target = cell ? tableColumnOccurrenceTargetFrom(hit.sourceRevision, ref, cell) : null;
-  return target ? { type: 'deleteColumn', target } : null;
 }

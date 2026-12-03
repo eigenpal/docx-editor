@@ -41,7 +41,6 @@ import type {
 import {
   findTableOccurrence,
   tableColumnDividerResizeTargetFrom,
-  tableColumnOccurrenceTargetFrom,
   tableRightEdgeResizeTargetFrom,
   tableRowOccurrenceTargetFrom,
   type TableOccurrenceRef,
@@ -49,6 +48,12 @@ import {
 } from '../layout/table-interaction-targets.ts';
 import type { TableInteractionLabelKey } from './table-chrome.ts';
 import { createTableDeleteControl } from './surface-table-delete-control.ts';
+import { tableHoverPlan } from './surface-table-hover-plans.ts';
+import {
+  createTableChromeRefusal,
+  markTableChromeControl,
+  type TableChromeRefusalHost,
+} from './surface-table-chrome-refusal.ts';
 
 const HOVER_HIDE_MS = 120;
 const PT_TO_TWIPS = 20;
@@ -76,6 +81,8 @@ export interface SurfaceTableInteractionHost {
   session(): TreeDocxSessionView;
   applyTableCommandPlan(plan: TableCommandPlan): ExecResult;
   label(key: TableInteractionLabelKey): string;
+  /** Where a refusal from table chrome goes: `lastRejection`, and the reader's language. */
+  readonly refusal: TableChromeRefusalHost;
 }
 
 export interface SurfaceTableInteraction {
@@ -84,6 +91,8 @@ export interface SurfaceTableInteraction {
   refreshLabels(): void;
   /** Drop a border drag in progress: the surface is moving to another window. */
   cancelDrag(): void;
+  /** Apply a plan from table chrome, and explain a refusal to the reader. */
+  applyChromePlan(plan: TableCommandPlan): ExecResult;
   destroy(): void;
 }
 
@@ -198,10 +207,20 @@ export function createSurfaceTableInteraction(
   let lastPointerSheet: LastPointerSheet | null = null;
   let insertButton: HTMLButtonElement | null = null;
   let insertHit: TableInteractionHit | null = null;
+  // Table chrome has no command caller to return a refusal to, so this explains it. The live
+  // region sits beside the furniture layer, which `clearFurniture` empties.
+  const chromeRefusal = createTableChromeRefusal(() => layer.parentElement, host.refusal);
+  const applyChromePlan = (plan: TableCommandPlan): ExecResult => {
+    const result = host.applyTableCommandPlan(plan);
+    chromeRefusal.report(plan, result);
+    return result;
+  };
   // The "−" beside the "+": painted, kept, and removed with it.
   const deleteControl = createTableDeleteControl({
     layer,
     host,
+    apply: applyChromePlan,
+    explain: chromeRefusal.explain,
     onPointerOver: (over) => {
       overInsertControl = over;
       if (over) clearTimers();
@@ -345,9 +364,9 @@ export function createSurfaceTableInteraction(
     guardInsertPointer(event);
     const hit = insertHit;
     if (!hit) return;
-    const input = host.read();
-    if (hit.kind === 'insertRow') commitInsertRow(hit, input);
-    else if (hit.kind === 'insertColumn') commitInsertColumn(hit, input);
+    if (hit.kind !== 'insertRow' && hit.kind !== 'insertColumn') return;
+    const plan = tableHoverPlan(host.session(), host.read(), hit, 'insert');
+    if (plan) applyChromePlan(plan);
   }
 
   function onInsertBlur(): void {
@@ -427,9 +446,15 @@ export function createSurfaceTableInteraction(
       button.style.left = `${pos.left}px`;
       button.style.top = `${pos.top}px`;
     }
+    // A "+" the engine would refuse shows as unavailable, with the reason.
+    markTableChromeControl(
+      button,
+      tableHoverPlan(host.session(), input, hit, 'insert'),
+      chromeRefusal.explain
+    );
     if (!layer.contains(button)) layer.append(button);
     const at = { left: parseFloat(button.style.left), top: parseFloat(button.style.top) };
-    deleteControl.paint(hit, at);
+    deleteControl.paint(hit, at, input);
   }
 
   function guardInsertPointer(event: Event): void {
@@ -490,54 +515,6 @@ export function createSurfaceTableInteraction(
     if (hit.kind === 'insertColumn' && !hit.isHeaderRepeat) {
       paintInsertControl(hit, input);
     }
-  }
-
-  function commitInsertRow(
-    hit: Extract<TableInteractionHit, { kind: 'insertRow' }>,
-    input: SurfaceTableInteractionInput
-  ): void {
-    const ref = occurrenceRef(input.layout, hit);
-    if (!ref) return;
-    const mode = plannerMode(input);
-    const plan = planTableCommand({
-      command: {
-        type: 'insertRow',
-        where: 'below',
-        target: tableRowOccurrenceTargetFrom(hit.sourceRevision, ref),
-      },
-      part: partOfTableIn(host.session(), hit.tableId),
-      layout: input.layout,
-      storeRevision: input.storeRevision,
-      selection: input.selection,
-      cellSelection: input.cellSelection,
-      themeColors: input.themeColors,
-      ...mode,
-    });
-    host.applyTableCommandPlan(plan);
-  }
-
-  function commitInsertColumn(
-    hit: Extract<TableInteractionHit, { kind: 'insertColumn' }>,
-    input: SurfaceTableInteractionInput
-  ): void {
-    const ref = occurrenceRef(input.layout, hit);
-    if (!ref) return;
-    const cell = ref.row.cells.find((candidate) => candidate.gridColumnId === hit.gridColumnId);
-    if (!cell) return;
-    const target = tableColumnOccurrenceTargetFrom(hit.sourceRevision, ref, cell);
-    if (!target) return;
-    const mode = plannerMode(input);
-    const plan = planTableCommand({
-      command: { type: 'insertColumn', where: 'right', target },
-      part: partOfTableIn(host.session(), hit.tableId),
-      layout: input.layout,
-      storeRevision: input.storeRevision,
-      selection: input.selection,
-      cellSelection: input.cellSelection,
-      themeColors: input.themeColors,
-      ...mode,
-    });
-    host.applyTableCommandPlan(plan);
   }
 
   function onDividerPointerDown(event: PointerEvent): void {
@@ -755,7 +732,7 @@ export function createSurfaceTableInteraction(
       return;
     }
 
-    host.applyTableCommandPlan(plan);
+    applyChromePlan(plan);
     clearFurniture();
   }
 
@@ -928,6 +905,7 @@ export function createSurfaceTableInteraction(
   host.pagesLayer.addEventListener('keydown', onKeyDown);
 
   return {
+    applyChromePlan,
     update() {
       const input = host.read();
       const previousLayoutRevision = indexedLayoutRevision;
@@ -979,6 +957,7 @@ export function createSurfaceTableInteraction(
       host.pagesLayer.removeEventListener('pointermove', onPointerMove);
       for (const remove of unlisten) remove();
       host.pagesLayer.removeEventListener('keydown', onKeyDown);
+      chromeRefusal.dispose();
       layer.remove();
     },
   };

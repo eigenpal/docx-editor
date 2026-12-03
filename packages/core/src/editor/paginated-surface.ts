@@ -6186,6 +6186,7 @@ export function mountPaginatedSurface(
     session: () => session,
     applyTableCommandPlan: (plan) => surface.applyTableCommandPlan(plan),
     label: (key) => tableLabelState.resolve(key),
+    refusal: { publish: (reason) => void publishRefusal(reason), translate: () => translate },
   });
   tableSelectHandle = createSurfaceTableSelectHandle({
     pagesLayer,
@@ -6197,7 +6198,7 @@ export function mountPaginatedSurface(
     label: (key) => tableLabelState.resolve(key),
     setCellSelection: (cells) => setCellSelection(cells),
     session: () => session,
-    applyTableCommandPlan: (plan) => surface.applyTableCommandPlan(plan),
+    applyTableCommandPlan: (plan) => tableInteraction.applyChromePlan(plan),
   });
 
   render();
