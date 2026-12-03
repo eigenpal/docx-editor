@@ -328,13 +328,15 @@ function removableTablesIn(
  * Lock state is NOT read here. The store refuses `removeContentControl` on a locked control
  * atomically; duplicating that authority in the planner would drift the moment either side
  * moved. A control the range does not fully cover is simply never planned for removal and
- * remains a join boundary.
+ * remains a join boundary. A control in `kept` (one that holds both ends of the range) is never
+ * planned either: the range edits its content and leaves the control in place.
  */
 function removableContentControlsIn(
   part: OoxmlPart,
   covered: ReadonlySet<string>,
   removableTables: ReadonlyMap<string, readonly string[]>,
-  knownIds: ReadonlySet<string>
+  knownIds: ReadonlySet<string>,
+  kept: ReadonlySet<string>
 ): Set<string> {
   const removable = new Set<string>();
   const walk = (node: OoxmlNode, underRemovableTable: boolean): void => {
@@ -347,7 +349,8 @@ function removableContentControlsIn(
     if (isContentControl(node)) {
       // Judged on the selectable paragraphs, as `removableTablesIn` judges a table.
       const known = paragraphIdsUnder(node).filter((id) => knownIds.has(id));
-      if (!underRemovableTable && known.length > 0 && known.every((id) => covered.has(id))) {
+      const whole = known.length > 0 && known.every((id) => covered.has(id));
+      if (!underRemovableTable && whole && !kept.has(node.id)) {
         removable.add(node.id);
       }
       for (const child of node.children) walk(child, underRemovableTable);
@@ -357,6 +360,24 @@ function removableContentControlsIn(
   };
   walk(part.root, false);
   return removable;
+}
+
+/**
+ * The block content controls (`sdt`, ECMA-376 Part 1 §17.5.2.29, `CT_SdtBlock`) that hold both
+ * ends of a range: every control that is an ancestor of both paragraphs. A range that starts
+ * and ends inside a control edits its content (`sdtContent`, §17.5.2.34,
+ * `CT_SdtContentBlock`) and keeps the control, also when it holds all of that content.
+ */
+function controlsHoldingRange(part: OoxmlPart, fromId: string, toId: string): OoxmlElement[] {
+  const ancestors = (paragraphId: string): OoxmlElement[] => {
+    const out: OoxmlElement[] = [];
+    for (let node = parentNodeOf(part, paragraphId); node; node = parentNodeOf(part, node.id)) {
+      if (isContentControl(node)) out.push(node);
+    }
+    return out;
+  };
+  const toAncestors = new Set(ancestors(toId).map((node) => node.id));
+  return ancestors(fromId).filter((node) => toAncestors.has(node.id));
 }
 
 /**
@@ -489,9 +510,13 @@ export function planRangeDeletion(
   /** Paragraphs that an earlier op of the plan rewrote, with their text: the layout is stale. */
   rewritten: ReadonlyMap<string, string> = NO_REWRITES,
   /**
-   * The gesture only deletes. A `contentLocked` control whose whole content the range holds
-   * then goes whole, also when the range stops at one of its boundaries: the control can be
-   * deleted only entirely (`ST_Lock`, ECMA-376 §17.18.49). A replacement keeps the refusal.
+   * The gesture only deletes (Backspace, Delete, Cut).
+   * - A `contentLocked` control whose whole content the range holds then goes whole, also when
+   *   the range stops at one of its boundaries: the control can be deleted only entirely
+   *   (`ST_Lock`, ECMA-376 §17.18.49).
+   * - A range that starts at the start of a block control's first paragraph keeps that
+   *   paragraph's mark: the control's start guards it.
+   * A replacement keeps the lock refusal and joins the paragraphs, as it does everywhere.
    */
   removal = false
 ): RangeDeletionPlan {
@@ -617,7 +642,14 @@ export function planRangeDeletion(
   for (const [tableId, paragraphs] of removableTables) {
     for (const id of paragraphs) tableOfParagraph.set(id, tableId);
   }
-  const removableControls = removableContentControlsIn(part, covered, removableTables, knownIds);
+  const holders = controlsHoldingRange(part, from.paragraphId, to.paragraphId);
+  const removableControls = removableContentControlsIn(
+    part,
+    covered,
+    removableTables,
+    knownIds,
+    new Set(holders.map((node) => node.id))
+  );
 
   // The SURVIVOR hosts the caret and everything joined into it, so it cannot be a paragraph
   // this plan removes. When the range starts inside a removable table, the first covered
@@ -757,11 +789,29 @@ export function planRangeDeletion(
     return between.every((id) => removed.has(id)) ? between : null;
   };
 
+  // A deletion from the start of the first paragraph of a control that holds the whole range
+  // keeps that paragraph, emptied, and joins the rest among themselves: the control's start
+  // guards the first paragraph's mark. Deleting all of a control's text leaves the control
+  // with an empty first and last paragraph, ready to type into (`sdt`, §17.5.2.29).
+  let separateFirst =
+    removal &&
+    !tracked &&
+    survivorIndex === firstIndex &&
+    from.offset === 0 &&
+    holders.some(
+      (holder) => paragraphIdsUnder(holder).find((id) => knownIds.has(id)) === from.paragraphId
+    );
   let groupHead = survivorId;
   let previous = survivorId;
   for (let index = survivorIndex + 1; index <= lastIndex; index += 1) {
     const id = effectiveOrder[index]!;
     if (tableOfParagraph.has(id)) continue; // going with its table; nothing to join
+    if (separateFirst) {
+      separateFirst = false;
+      groupHead = id;
+      previous = id;
+      continue;
+    }
     const bridge = bridgeBetween(previous, id);
     if (bridge) {
       for (const joined of [...bridge, id]) {
