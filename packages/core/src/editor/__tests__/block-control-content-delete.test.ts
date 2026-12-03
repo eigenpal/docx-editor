@@ -51,12 +51,16 @@ afterEach(() => {
   for (const container of containers.splice(0)) container.remove();
 });
 
-function mount(xml: string | Uint8Array): PaginatedSurface {
+function mount(
+  xml: string | Uint8Array,
+  extra: { readonly editingMode?: 'suggest'; readonly author?: string } = {}
+): PaginatedSurface {
   const container = document.createElement('div');
   document.body.append(container);
   containers.push(container);
   const result = mountPaginatedSurface(container, typeof xml === 'string' ? docx(xml) : xml, {
     scale: 1,
+    ...extra,
   });
   if (!result.ok) throw new Error(`${result.reason}: ${result.detail ?? ''}`);
   surfaces.push(result.surface);
@@ -173,6 +177,28 @@ describe('around the rule', () => {
     surface.deleteForward();
     expect(rejection(surface)).not.toBeNull();
     expect(shape(surface)).toBe('P(one)SDT[P(S1)P(S2)]P(two)');
+  });
+
+  test('a document with a prompt elsewhere follows the same rule', () => {
+    // A control showing its prompt routes the deletion keys through the prompt rule first.
+    const prompt =
+      '<w:p><w:sdt><w:sdtPr><w:id w:val="9"/><w:showingPlcHdr/></w:sdtPr><w:sdtContent>' +
+      '<w:r><w:t>Click here</w:t></w:r></w:sdtContent></w:sdt></w:p>';
+    const surface = mount(body() + prompt);
+    select(surface, 1, 0, 2, 2);
+    surface.deleteBackward();
+    expect(shape(surface).startsWith('P(one)SDT[P()P()]P(two)')).toBe(true);
+  });
+
+  test('suggesting: the deletion is tracked and the control stays', () => {
+    const surface = mount(body(), { editingMode: 'suggest', author: 'Reviewer' });
+    select(surface, 1, 0, 2, 2);
+    surface.deleteForward();
+    expect(rejection(surface)).toBeNull();
+    expect(controls(surface)).toBe(1);
+    const xml = serializeOoxmlPart(surface.session.part());
+    expect(xml).toContain('<w:del ');
+    expect(xml).toContain('<w:sdt>');
   });
 
   test('undo restores the text, redo empties the control again, and the save keeps it', () => {
