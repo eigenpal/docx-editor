@@ -314,7 +314,9 @@ test('a removed indent converges with a peer deleting that paragraph', async () 
   sync(a, b);
   const settled = await converged(a, b);
   expect(settled).not.toContain('Indented');
-  expect(settled.replaceAll('</w:t></w:r><w:r><w:t>', '')).toContain('<w:t>IntroTail</w:t>');
+  // The range takes the indented paragraph whole, so Intro and Tail stay apart (#2400).
+  expect(settled).toContain('<w:t>Intro</w:t>');
+  expect(settled).toContain('<w:t>Tail</w:t>');
 
   expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
   sync(a, b);

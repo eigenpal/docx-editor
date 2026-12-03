@@ -110,7 +110,7 @@ These commands act on the selection, as the matching gesture does. Each is one u
 
 | Command | What it does |
 | --- | --- |
-| `replaceText` | Replaces the selection with `text`. Newlines start paragraphs. Empty `text` deletes the selection. |
+| `replaceText` | Replaces the selection with `text`. Newlines start paragraphs. Empty `text` deletes the selection, as **Delete** does. |
 | `applyFormatting` | Sets run formatting from `marks`: bold, italic, underline, strike, superscript, subscript, a hex color, highlight, font family, and size in points. `false` turns a switch off. Every mark applies, or none does. |
 | `splitParagraph` | Splits the paragraph at the selection, as **Enter** does. A split that adds a paragraph mark inside a field instruction is refused with a reason that starts with `field-code-mark`. |
 | `mergeParagraphs` | Joins the paragraphs the selection spans, or the selection's paragraph and the next one. A join across table cells is refused. A join that removes a paragraph mark inside a field instruction is refused with the `unsupported` code. |
@@ -128,6 +128,17 @@ These commands refuse a `target`. `setVariable` and `applyVariables` are refused
 - A pause of 1 second, or 2 seconds of continuous typing, starts a new step.
 - A caret move, another edit, undo, redo, or a remote edit to the same paragraph also starts a step.
 - Each Backspace, Delete, and Enter is one step.
+
+## Delete across paragraphs
+
+**Backspace**, **Delete**, **Cut**, and the `deleteText` command remove a paragraph mark only together with its whole paragraph:
+
+- A selection that starts inside a paragraph keeps the first and last paragraphs, each with its own formatting. The paragraphs between them go.
+- A selection that starts at the start of a paragraph removes the paragraphs before the last one. The last paragraph keeps its own formatting, so deleting a heading line does not turn the next text into a heading.
+- A selection that starts at the end of a paragraph and ends in the next paragraph joins the two paragraphs.
+
+Typing or pasting over a selection joins its first and last paragraphs. In suggesting mode, a deletion proposes to join them.
+
 - Caret formatting, such as **Bold** with no selection, is a local step. It changes nothing until you type.
 - Typing over a note reference or a whole comment removes it and inserts your text in one undo step.
 - Undo restores the original selection. Redo restores the final selection.

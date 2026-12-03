@@ -322,7 +322,8 @@ describe('more paragraph shapes', () => {
     const flavours = surface.copyFlavours();
     surface.deleteSelection();
     expect(bodyXml(editor)).not.toContain('wp:anchor');
-    expect(surface.session.bodyText()).toBe('Keil');
+    // A range from inside a paragraph keeps the edge paragraphs apart (#2400).
+    expect(surface.session.bodyText()).toBe('Ke\nil');
     expect(surface.pasteRich(flavours.text, flavours.html)).toBe(true);
     expect(bodyXml(editor).match(/wp:anchor /g)).toHaveLength(1);
   });
@@ -418,7 +419,8 @@ describe('a table of contents that shares paragraphs with other text', () => {
     surface.deleteSelection();
     expect(surface.state().lastRejection).toBeNull();
     expect(detectBodyTocs(surface.session.part())).toHaveLength(0);
-    expect(surface.session.bodyText()).toBe('Befter');
+    // A range from inside a paragraph keeps the edge paragraphs apart (#2400).
+    expect(surface.session.bodyText()).toBe('Bef\nter');
   });
 
   test('a range that starts after "Intro" still refuses', () => {

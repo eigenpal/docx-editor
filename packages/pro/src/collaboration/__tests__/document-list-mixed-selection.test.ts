@@ -165,8 +165,9 @@ test('a join converges while the peer deletes the plain paragraph it starts with
   bob.surface!.deleteSelection();
   resume();
   const settled = converged();
-  expect(settled).toHaveLength(2);
-  expect(settled[1]).toBe('-');
+  // Plain is gone. The range takes Plain whole, so Above and Item stay apart (#2400).
+  expect(settled).toHaveLength(3);
+  expect(settled[2]).toBe('-');
 });
 
 test('a new list beside the peer pressing the list button on the paragraph after it', async () => {
