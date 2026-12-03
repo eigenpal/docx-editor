@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A range deletion keeps a covered table of contents, vertically merged tables, empty simple fields, and floating drawings at a paragraph end. The caret stays before an inserted picture.",
+  "after": "The deletion plan also emits removeToc, deleteBlock, removeContentControl, deleteText, and joinParagraphs for that covered content. The caret moves after an inserted picture, which is local selection state.",
+  "reason": "The plan uses existing operations with their released fields and meaning, so released peers apply the same changes. Caret placement is local and is not shared.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/range-delete-covered-content-editors.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-header-textboxes.test.ts",
+    "packages/core/src/editor/__tests__/range-delete-covered-content.test.ts",
+    "packages/core/src/editor/__tests__/picture-insert-caret.test.ts"
+  ],
+  "changeset": "range-delete-pictures-caret",
+  "migration": null
+}

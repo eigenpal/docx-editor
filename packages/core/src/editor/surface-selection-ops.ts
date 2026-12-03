@@ -10,10 +10,15 @@ import type { TextMeasurer } from '../layout/semantic-records.ts';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import { hiddenMarkRemovedIds, type RevisionView } from './hidden-mark-joins.ts';
 import { coveredControlDeleteOps } from '../store/store/covered-control-delete.ts';
+import { coveredTocRemoval, type CoveredTocRemoval } from './range-toc-removal.ts';
 import { mergedPredecessorsOf } from '../layout/line-segments.ts';
+import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { fieldResultSpeller } from '../layout/field-copy-text.ts';
 import { cellSelectionText, type CellSelection } from '../layout/semantic-cell-selection.ts';
 import {
+  findNode,
+  paragraphOffsetIndex,
+  paragraphTextOf,
   parentNodeOf,
   type FragmentCoverage,
   type OoxmlElement,
@@ -280,14 +285,19 @@ function isContentControlContent(node: OoxmlNode): boolean {
  */
 function removableTablesIn(
   part: OoxmlPart,
-  covered: ReadonlySet<string>
+  covered: ReadonlySet<string>,
+  knownIds: ReadonlySet<string>
 ): Map<string, readonly string[]> {
   const removable = new Map<string, readonly string[]>();
   const walk = (node: OoxmlNode): void => {
     if (node.kind === 'textValue') return;
     if (node.kind === 'table') {
       const paragraphs = paragraphIdsUnder(node);
-      if (paragraphs.length > 0 && paragraphs.every((id) => covered.has(id))) {
+      // Judged on the paragraphs the reader can select, as `fullyCoveredBlocksIn` is: the
+      // layout leaves out the paragraph of a cell that a vertical merge continues
+      // (`w:vMerge`, ECMA-376 Part 1, 17.4.84), so the range never covers it.
+      const known = paragraphs.filter((id) => knownIds.has(id));
+      if (known.length > 0 && known.every((id) => covered.has(id))) {
         removable.set(node.id, paragraphs);
         return;
       }
@@ -315,7 +325,8 @@ function removableTablesIn(
 function removableContentControlsIn(
   part: OoxmlPart,
   covered: ReadonlySet<string>,
-  removableTables: ReadonlyMap<string, readonly string[]>
+  removableTables: ReadonlyMap<string, readonly string[]>,
+  knownIds: ReadonlySet<string>
 ): Set<string> {
   const removable = new Set<string>();
   const walk = (node: OoxmlNode, underRemovableTable: boolean): void => {
@@ -325,12 +336,9 @@ function removableContentControlsIn(
       return;
     }
     if (isContentControl(node)) {
-      const paragraphs = paragraphIdsUnder(node);
-      if (
-        !underRemovableTable &&
-        paragraphs.length > 0 &&
-        paragraphs.every((id) => covered.has(id))
-      ) {
+      // Judged on the selectable paragraphs, as `removableTablesIn` judges a table.
+      const known = paragraphIdsUnder(node).filter((id) => knownIds.has(id));
+      if (!underRemovableTable && known.length > 0 && known.every((id) => covered.has(id))) {
         removable.add(node.id);
       }
       for (const child of node.children) walk(child, underRemovableTable);
@@ -416,9 +424,12 @@ export function fragmentCoverageOf(
   part: OoxmlPart,
   from: SemanticPosition,
   to: SemanticPosition,
-  order?: readonly string[]
+  order?: readonly string[],
+  /** A cut in suggesting mode: its tracked deletion keeps the atoms past the painted end. */
+  tracked = false
 ): FragmentCoverage | null {
   const textOf = (paragraphId: string): string => paragraphTextFromLayout(layout, paragraphId);
+  const across = from.paragraphId !== to.paragraphId;
   if (from.paragraphId === to.paragraphId && from.offset === to.offset) return null;
   const effectiveOrder = order ?? documentOrder(layout);
   const firstIndex = effectiveOrder.indexOf(from.paragraphId);
@@ -431,13 +442,23 @@ export function fragmentCoverageOf(
   return {
     partName: part.name,
     paragraphIds,
-    startOffset: from.offset,
-    endOffset: to.offset,
+    // The copy holds what a cut deletes (`planRangeDeletion`): across paragraphs, the atoms
+    // past a painted end that the range reaches through text, and none past an end it starts at.
+    startOffset:
+      across && from.offset > 0 && from.offset === textOf(from.paragraphId).length
+        ? reachPastPaintedEnd(layout, part, from.paragraphId, from.offset, textOf)
+        : from.offset,
+    endOffset:
+      across && !tracked
+        ? reachPastPaintedEnd(layout, part, to.paragraphId, to.offset, textOf)
+        : to.offset,
     coveredParagraphIds: [...covered],
     fullyCoveredBlockIds: fullyCoveredBlocksIn(part, covered, new Set(effectiveOrder)),
     lastMarkCovered: to.offset === textOf(lastId).length,
   };
 }
+
+const NO_REWRITES: ReadonlyMap<string, string> = new Map();
 
 /**
  * The plan that removes a document-ordered range, or an empty one when it is collapsed.
@@ -455,9 +476,12 @@ export function planRangeDeletion(
   order?: readonly string[],
   view: RevisionView = { displayMode: layout.displayMode ?? 'all-markup', authorFilter: undefined },
   /** A tracked deletion: the store strikes a covered content-locked control whole. */
-  tracked = false
+  tracked = false,
+  /** Paragraphs that an earlier op of the plan rewrote, with their text: the layout is stale. */
+  rewritten: ReadonlyMap<string, string> = NO_REWRITES
 ): RangeDeletionPlan {
-  const textOf = (paragraphId: string): string => paragraphTextFromLayout(layout, paragraphId);
+  const textOf = (paragraphId: string): string =>
+    rewritten.get(paragraphId) ?? paragraphTextFromLayout(layout, paragraphId);
   // A covered control goes as a node, or loses its content in a deletion of its own, and only
   // the text around it goes as text (`covered-control-delete.ts`). A tracked deletion is
   // planned as text: the store strikes a control whole when the deletion reaches past both of
@@ -486,6 +510,14 @@ export function planRangeDeletion(
       },
     ];
   };
+  // Only an untracked range across paragraphs takes the atoms past a painted end, in each
+  // paragraph whose end it reaches through text: the atoms lie inside the range. A range that
+  // starts at a painted end after text selects only the paragraph mark, so the atoms stay. A
+  // tracked deletion places its replacement after the struck text it can see.
+  const endOf = (paragraphId: string, offset: number): number =>
+    tracked || rewritten.has(paragraphId)
+      ? offset
+      : reachPastPaintedEnd(layout, part, paragraphId, offset, textOf);
   if (from.paragraphId === to.paragraphId) {
     if (from.offset === to.offset) return { ops: [], collapseTo: from };
     return { ops: trimmed(from.paragraphId, from.offset, to.offset), collapseTo: from };
@@ -500,16 +532,50 @@ export function planRangeDeletion(
   // only when the range reaches their far edge — a table is removed for containing text the
   // gesture actually covered, never for being adjacent to it.
   const covered = coveredParagraphIdsIn(textOf, effectiveOrder, firstIndex, lastIndex, from, to);
+  // A covered table of contents goes whole, first; the rest is planned without it. `removeToc`
+  // has no tracked form, so a tracked range keeps the text plan.
+  const tocs = tracked ? null : coveredTocRemoval(part, covered, effectiveOrder);
+  if (tocs) {
+    const rest = rangeAfterTocRemoval(
+      effectiveOrder,
+      firstIndex,
+      lastIndex,
+      from,
+      to,
+      tocs,
+      textOf
+    );
+    if (rest) {
+      const restOrder = effectiveOrder.filter((id) => !tocs.deleted.has(id));
+      const plan = rest.collapsed
+        ? { ops: [], collapseTo: rest.from }
+        : planRangeDeletion(
+            layout,
+            tocs.part,
+            rest.from,
+            rest.to,
+            restOrder,
+            view,
+            false,
+            tocs.kept
+          );
+      return {
+        ops: [...tocs.ops, ...plan.ops] as RangeDeletionPlan['ops'],
+        collapseTo: plan.collapseTo,
+      };
+    }
+  }
 
   // `deleteBlock` has no tracked form, so a tracked range strikes the cell text instead.
+  const knownIds = new Set(effectiveOrder);
   const removableTables = tracked
     ? new Map<string, readonly string[]>()
-    : removableTablesIn(part, covered);
+    : removableTablesIn(part, covered, knownIds);
   const tableOfParagraph = new Map<string, string>();
   for (const [tableId, paragraphs] of removableTables) {
     for (const id of paragraphs) tableOfParagraph.set(id, tableId);
   }
-  const removableControls = removableContentControlsIn(part, covered, removableTables);
+  const removableControls = removableContentControlsIn(part, covered, removableTables, knownIds);
 
   // The SURVIVOR hosts the caret and everything joined into it, so it cannot be a paragraph
   // this plan removes. When the range starts inside a removable table, the first covered
@@ -545,9 +611,9 @@ export function planRangeDeletion(
   for (let index = firstIndex; index <= lastIndex; index += 1) {
     const id = effectiveOrder[index]!;
     if (tableOfParagraph.has(id)) continue;
-    const length = textOf(id).length;
     const start = index === firstIndex ? from.offset : 0;
-    const end = index === lastIndex ? to.offset : length;
+    const painted = index === lastIndex ? to.offset : textOf(id).length;
+    const end = start < textOf(id).length || start === 0 ? endOf(id, painted) : painted;
     if (start < end) ops.push(...trimmed(id, start, end, index > firstIndex, index < lastIndex));
   }
   // Then the blocks the range fully contains. Nothing in the paragraph vocabulary can do
@@ -655,6 +721,83 @@ export function planRangeDeletion(
     previous = id;
   }
   return { ops: ops as RangeDeletionPlan['ops'], collapseTo };
+}
+
+/** The object replacement character: one model unit of an atom such as a drawing. */
+const ATOM = '\uFFFC';
+
+/**
+ * Where a range that reaches the painted end of a paragraph ends in the model.
+ *
+ * Some atoms paint no span, so they take model offsets after the last painted character: an
+ * anchored drawing (`wp:anchor`, ECMA-376 Part 1, 20.4.2.3) or a simple field with no result
+ * (`w:fldSimple`, 17.16.19). A range across paragraphs that reaches a painted end covers them:
+ * a deletion that stopped there left them, and its joins moved them into the paragraph that
+ * stays. Only atoms extend
+ * the range, never hidden text or a tracked deletion. A paragraph that an opening layout has not
+ * reached yet reads as empty text, so it has no painted end.
+ */
+export function reachPastPaintedEnd(
+  layout: SemanticLayout,
+  part: OoxmlPart,
+  paragraphId: string,
+  offset: number,
+  textOf: (paragraphId: string) => string = (id) => paragraphTextFromLayout(layout, id)
+): number {
+  if (offset !== textOf(paragraphId).length) return offset;
+  if (paragraphLinesFor(layout, paragraphId).length === 0) return offset;
+  const paragraph = findNode(part, paragraphId);
+  if (paragraph?.kind !== 'paragraph') return offset;
+  const length = paragraphOffsetIndex(paragraph).length;
+  if (length <= offset) return offset;
+  const tail = paragraphTextOf(part, paragraphId)?.slice(offset, length) ?? '';
+  return tail.length === length - offset && [...tail].every((c) => c === ATOM) ? length : offset;
+}
+
+/**
+ * The range left after covered TOCs go: each end moves off a removed paragraph to the nearest
+ * paragraph that stays inside the range. A range that held only the TOCs collapses beside
+ * them. Null when no paragraph stays in the document to hold the caret.
+ */
+function rangeAfterTocRemoval(
+  order: readonly string[],
+  firstIndex: number,
+  lastIndex: number,
+  from: SemanticPosition,
+  to: SemanticPosition,
+  tocs: CoveredTocRemoval,
+  textOf: (paragraphId: string) => string
+): { from: SemanticPosition; to: SemanticPosition; collapsed: boolean } | null {
+  const stays = (index: number) => !tocs.deleted.has(order[index]!);
+  const textAfter = (id: string) => (tocs.kept.get(id) ?? textOf(id)).length;
+  let first = firstIndex;
+  while (first <= lastIndex && !stays(first)) first += 1;
+  let last = lastIndex;
+  while (last >= first && !stays(last)) last -= 1;
+  if (first > last) {
+    // Only TOC paragraphs were in the range: the caret goes to the next paragraph, else the
+    // one before.
+    let next = lastIndex + 1;
+    while (next < order.length && !stays(next)) next += 1;
+    if (next < order.length) {
+      const at = { paragraphId: order[next]!, offset: 0 };
+      return { from: at, to: at, collapsed: true };
+    }
+    let previous = firstIndex - 1;
+    while (previous >= 0 && !stays(previous)) previous -= 1;
+    if (previous < 0) return null;
+    const id = order[previous]!;
+    const at = { paragraphId: id, offset: textAfter(id) };
+    return { from: at, to: at, collapsed: true };
+  }
+  const start = first === firstIndex ? from : { paragraphId: order[first]!, offset: 0 };
+  const lastId = order[last]!;
+  const end =
+    last === lastIndex && !tocs.kept.has(lastId)
+      ? to
+      : { paragraphId: lastId, offset: textAfter(lastId) };
+  const collapsed = start.paragraphId === end.paragraphId && start.offset === end.offset;
+  return { from: start, to: end, collapsed };
 }
 
 /** A collapsed caret has no selected marks and needs no document-order index. */

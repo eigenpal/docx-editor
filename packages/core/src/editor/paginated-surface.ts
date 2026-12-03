@@ -51,6 +51,7 @@ import {
   tocAtPosition,
   TOC_READ_ONLY_REFUSAL,
   selectionTouchesTocRange,
+  tocsRemovedBy,
   opTouchesTocRange,
   batchTouchesTocRange,
   paragraphInBodyToc,
@@ -359,6 +360,7 @@ import {
 } from './surface-content-control-range.ts';
 import { createHeaderFooterOps } from './surface-hf-ops.ts';
 import { createImageOps } from './surface-image-ops.ts';
+import { pictureInsertHooks } from './picture-insert-caret.ts';
 import { createChartOps } from './surface-chart-ops.ts';
 import {
   createHeaderFooterScopeController,
@@ -3060,7 +3062,7 @@ export function mountPaginatedSurface(
       ((checkSelection &&
         !formattingOutsideToc &&
         !isWriteAwayFromCaret(ops) &&
-        selectionTouchesToc()) ||
+        selectionTouchesToc(tocsRemovedBy(ops))) ||
         batchTouchesTocRange(session.part(), ops, editingMode === 'suggest'))
     ) {
       return TOC_READ_ONLY_REFUSAL;
@@ -4027,8 +4029,8 @@ export function mountPaginatedSurface(
     );
   }
 
-  function selectionTouchesToc(): boolean {
-    return selectionTouchesTocRange(session.part(), selection);
+  function selectionTouchesToc(removed?: ReadonlySet<string>): boolean {
+    return selectionTouchesTocRange(session.part(), selection, removed);
   }
 
   function opTouchesToc(op: TreeDocOp): boolean {
@@ -5700,6 +5702,7 @@ export function mountPaginatedSurface(
       actorId: () => collaborationSession?.identity.actorId,
       historyGroup: () => commitHistoryGroup.value,
       inFieldScope: fieldScope.run,
+      ...pictureInsertHooks(() => surface, documentSelectionHistory),
     }),
     ...createChartOps({
       session,

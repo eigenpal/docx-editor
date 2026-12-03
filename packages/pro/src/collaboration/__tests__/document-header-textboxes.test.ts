@@ -206,13 +206,17 @@ describe('header text box', () => {
     sync();
     resume();
     converged();
-    // A range delete keeps an anchored box: it moves into the joined paragraph with the
-    // peer's typing.
+    // A range delete takes the anchored box with its host paragraph (`wp:anchor`, ECMA-376
+    // Part 1, 20.4.2.3), the peer's typing in it included, in both editors.
     for (const editor of [alice, bob]) {
       expect(editor.findMatches('Letterhead')).toHaveLength(0);
-      expect(inBox(editor, 'Shared typed')).toHaveLength(1);
+      expect(inBox(editor, 'Shared')).toHaveLength(0);
       expect(editor.findMatches('Header tail')).toHaveLength(1);
     }
+    // Undo brings the box back, with the peer's typing.
+    expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+    converged();
+    expect(inBox(bob, 'Shared typed')).toHaveLength(1);
     enterBox(bob, 'Shared typed');
     expect(bob.exec({ type: 'insertText', text: ' again' }).ok).toBe(true);
     converged();

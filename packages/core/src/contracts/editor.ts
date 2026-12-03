@@ -1323,7 +1323,10 @@ export interface EditorCommands
   insertTextBox: Record<never, never>;
 
   insertImage: {
-    /** Exact result from `positionAtPoint` or a drop event; stale targets refuse the insert. */
+    /**
+     * Exact result from `positionAtPoint` or a drop event; stale targets refuse the insert.
+     * After a committed insert, the caret goes after the picture, at this point or the selection.
+     */
     at?: EditorPointPosition;
     data: Uint8Array;
     mime: SupportedImageMime;

@@ -443,7 +443,14 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     // A copy is a pure READ: `session.part()` is the body part, and the body-only guard
     // above keeps body extraction on the package reader. Non-body preflight uses its active story.
     const part = session.part();
-    const coverage = fragmentCoverageOf(deps.layout(), part, from, to, deps.paragraphOrder());
+    const coverage = fragmentCoverageOf(
+      deps.layout(),
+      part,
+      from,
+      to,
+      deps.paragraphOrder(),
+      deps.editingMode() === 'suggest'
+    );
     return buildCopyFlavours({
       text,
       cellRectangle: false,

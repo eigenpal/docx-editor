@@ -12,6 +12,8 @@ import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import type { DocTarget } from '../contracts/types.ts';
 import type { SemanticSelection } from '../layout/semantic-interaction.ts';
 import { resolveDocTargetSelection } from './doc-target-resolution.ts';
+import { orderedRangeOf, planRangeDeletion } from './surface-selection-ops.ts';
+import { documentOrder } from '../layout/document-order.ts';
 import { selectedSpans } from './content-lock-format-refusal.ts';
 import { selectedParagraphIds } from './paragraph-format-lock-refusal.ts';
 import {
@@ -28,6 +30,7 @@ import {
   tocRefusesRunFormatting,
   tocRefusesSectionMark,
   tocRefusesTextWrite,
+  tocsRemovedBy,
 } from './surface-toc-ranges.ts';
 
 /**
@@ -231,6 +234,71 @@ function blockAnchorRefusal(
   return { ok: false, code: 'invalidArgs', reason: TOC_BLOCK_REFUSAL };
 }
 
+/** Commands that delete the selected range before they write, as the deletion keys do. */
+const RANGE_DELETING_COMMANDS: ReadonlySet<EditorCommand['type']> = new Set([
+  'cut',
+  'deleteText',
+  'insertText',
+  'paste',
+  'pasteWithoutFormatting',
+  'splitParagraph',
+]);
+
+/** Whether the command deletes the selected range first. A section break also writes a mark. */
+function deletesRangeFirst(command: EditorCommand): boolean {
+  if (command.type === 'insertBreak') return !command.kind.startsWith('section');
+  return RANGE_DELETING_COMMANDS.has(command.type);
+}
+
+/**
+ * The TOCs that the command's range deletion removes whole, before its write. A range deletion
+ * in editing mode removes a TOC that it covers (`range-toc-removal.ts`). The answer comes from
+ * the deletion plan itself, so `can` and `exec` agree. Asked only for a write that the TOC
+ * guard would otherwise refuse.
+ */
+function tocsRemovedFirst(
+  command: EditorCommand,
+  surface: PaginatedSurface,
+  selection: SemanticSelection
+): ReadonlySet<string> {
+  if (!deletesRangeFirst(command) || surface.editingMode() !== 'edit') return NO_TOCS;
+  if (selection.anchor.paragraphId === selection.head.paragraphId) return NO_TOCS;
+  const layout = surface.layout();
+  const part = surface.session.part();
+  const { anchor, head } = selection;
+  // Every toolbar refresh asks each command, so the plan for one state is made once.
+  const memo = lastRemoved.get(surface);
+  if (
+    memo?.layout === layout &&
+    memo.part === part &&
+    sameSemanticPosition(memo.anchor, anchor) &&
+    sameSemanticPosition(memo.head, head)
+  )
+    return memo.removed;
+  // The reading order of the layout, as the surface's own plan reads it.
+  const order = documentOrder(layout);
+  const { from, to } = orderedRangeOf(layout, selection, order);
+  const removed = tocsRemovedBy(planRangeDeletion(layout, part, from, to, order).ops);
+  lastRemoved.set(surface, { layout, part, anchor, head, removed });
+  return removed;
+}
+
+const NO_TOCS: ReadonlySet<string> = new Set();
+type Position = SemanticSelection['anchor'];
+const sameSemanticPosition = (a: Position, b: Position) =>
+  a.paragraphId === b.paragraphId && a.offset === b.offset;
+// One entry per surface; it goes with the surface.
+const lastRemoved = new WeakMap<
+  PaginatedSurface,
+  {
+    readonly layout: unknown;
+    readonly part: OoxmlPart;
+    readonly anchor: Position;
+    readonly head: Position;
+    readonly removed: ReadonlySet<string>;
+  }
+>();
+
 function refusesInToc(
   command: EditorCommand,
   policy: TocPolicy,
@@ -250,8 +318,10 @@ function refusesInToc(
       // (a scan of the whole story) is read only for a range across paragraphs.
       const between =
         selection.anchor.paragraphId === head ? [head] : paragraphIdsBetween(surface, selection);
+      const refuses = (removed?: ReadonlySet<string>) =>
+        tocRefusesTextWrite(part, selection, between, removed);
       return (
-        tocRefusesTextWrite(part, selection, between) ||
+        (refuses() && refuses(tocsRemovedFirst(command, surface, selection))) ||
         (sectionBreak && tocRefusesSectionMark(part, head))
       );
     }

@@ -988,6 +988,9 @@ async function runImageCommand(
       ...(command.description !== undefined ? { description: command.description } : {}),
       ...(command.hyperlink !== undefined ? { hyperlink: command.hyperlink } : {}),
     });
+    // A committed insert passed `commitGuard`; the surface put the caret after the picture
+    // (`landAfterInsertedPicture`, issue 2303).
+    if (result.ok) return { ok: true, changed: result.change !== null };
     const stale = command.at
       ? editor.surface !== surface || editor.mountGeneration !== pre.mountGeneration
         ? {
@@ -1001,23 +1004,17 @@ async function runImageCommand(
     if (stale && !stale.ok && stale.reason === 'stale drawing selection')
       return { ok: false, code: 'notFound', reason: STALE_INSERT_TARGET_REASON };
     if (stale) return stale;
-    // A proposed replacement keeps the struck drawing before the new picture: select the new.
-    if (result.ok && replaces && result.drawingNodeId && surface.editingMode() === 'suggest') {
-      surface.selectDrawing(result.drawingNodeId, anchor.paragraphId);
-    }
-    if (!result.ok && command.at) {
+    if (command.at) {
       const targetRefusal = pointTargetRefusal(surface, command.at);
       if (targetRefusal) return targetRefusal;
     }
     // A peer edit during the decode, with no revision from the caller, is a stale target too.
     if (
-      !result.ok &&
       (result.detail ?? result.reason) === 'stale-package-epoch' &&
       command.expectedPackageRevision === undefined
     )
       return { ok: false, code: 'notFound', reason: STALE_INSERT_TARGET_REASON };
-    if (!result.ok) return gates.insertRefusal(result.detail ?? result.reason);
-    return { ok: true, changed: result.change !== null };
+    return gates.insertRefusal(result.detail ?? result.reason);
   }
   const resolved = selectedOrRequestedId(surface, command);
   if ('ok' in resolved) return resolved;
