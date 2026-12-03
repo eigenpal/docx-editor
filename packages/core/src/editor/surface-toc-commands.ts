@@ -12,6 +12,7 @@ import {
   type TreeDocOp,
 } from '@docx-editor.dev/core/store';
 import { resolveTocSources } from '../store/package/toc-sources.ts';
+import { tocSimpleFieldId } from '../store/package/toc-detect.ts';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 
 export interface TocCommandDeps {
@@ -72,6 +73,28 @@ export function tocSelectionMark(
     (end >= 0 ? bodyParagraphIds[end + 1] : undefined) ??
     (begin > 0 ? bodyParagraphIds[begin - 1] : undefined);
   return paragraphId === undefined ? undefined : { paragraphId, start: 0, end: 0 };
+}
+
+/**
+ * Whether a refresh in `mode` rebuilds the whole result. A TOC written as a simple field
+ * (`w:fldSimple`, §17.16.19) holds its result inside one paragraph, so it has no rows whose
+ * page numbers could be rewritten: a page-number refresh rebuilds it.
+ */
+export function refreshesWhole(toc: DetectedToc, mode: 'entire' | 'pageNumbers'): boolean {
+  return mode === 'entire' || tocSimpleFieldId(toc) !== undefined;
+}
+
+/**
+ * `previous` after a whole refresh. A refresh rewrites a simple field as a complex field with
+ * a new begin marker, so a TOC outside a content control is found by its first paragraph.
+ */
+export function refreshedToc(
+  tocs: readonly DetectedToc[],
+  previous: DetectedToc
+): DetectedToc | null {
+  const same = tocs.find((toc) => toc.id === previous.id);
+  if (same || tocSimpleFieldId(previous) === undefined) return same ?? null;
+  return tocs.find((toc) => toc.beginParagraphId === previous.beginParagraphId) ?? null;
 }
 
 export function createTocCommands(deps: TocCommandDeps) {

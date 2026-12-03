@@ -48,6 +48,7 @@ import { nextBookmarkId } from './tree-op-bookmark-ids.ts';
 import { markerSiteAt } from './tree-op-comments.ts';
 import { segmentsOf } from './tree-op-segments.ts';
 import { hardBreakKind } from '../package/hard-break.ts';
+import { complexToc } from './toc-complex-form.ts';
 import type { TreeDocOp, TreeOpEffect, TreeOpRejection, TreeOpResult } from './tree-op-types.ts';
 
 export type ReplaceTocResultOp = Extract<TreeDocOp, { op: 'replaceTocResult' }>;
@@ -171,14 +172,18 @@ function resultContainsControl(node: OoxmlNode, depth = 0): boolean {
 }
 
 export function validateReplaceTocResult(
-  part: OoxmlPart,
+  original: OoxmlPart,
   op: ReplaceTocResultOp
 ): TreeOpRejection | null {
   if (typeof op.tocId !== 'string' || op.tocId.length === 0) return 'invalidArgs';
-  const input = validateEntriesAndBookmarks(part, op);
+  const input = validateEntriesAndBookmarks(original, op);
   if (input) return input;
-  const toc = findDetectedToc(detectBodyTocs(part), op.tocId);
-  if (!toc) return 'unknown-block';
+  const found = findDetectedToc(detectBodyTocs(original), op.tocId);
+  if (!found) return 'unknown-block';
+  // A simple field is judged in the complex form that the op writes.
+  const complex = complexToc(original, found);
+  if (!complex) return 'invalidArgs';
+  const { part, toc } = complex;
   const range = tocFieldRange(toc);
   const container = findNode(part, toc.containerId);
   if (!range || !container || container.kind === 'textValue') return 'invalidArgs';
@@ -215,12 +220,13 @@ export function validateRewriteTocPageNumbers(
       return 'invalidArgs';
     }
   }
-  const toc = findDetectedToc(detectBodyTocs(part), op.tocId);
-  if (!toc) return 'unknown-block';
-  if (op.updates.some((update) => !toc.resultParagraphIds.includes(update.paragraphId))) {
+  const found = findDetectedToc(detectBodyTocs(part), op.tocId);
+  if (!found) return 'unknown-block';
+  if (op.updates.some((update) => !found.resultParagraphIds.includes(update.paragraphId))) {
     return 'invalidArgs';
   }
-  return tocRestriction(part, toc);
+  const complex = complexToc(part, found);
+  return complex ? tocRestriction(complex.part, complex.toc) : 'invalidArgs';
 }
 
 /** A `w:br` that ends the page or the column, as opposed to a line break. */
@@ -469,10 +475,13 @@ export function applyReplaceTocResult(
   op: ReplaceTocResultOp,
   options?: EditOptions
 ): TreeOpResult {
-  const toc = findDetectedToc(detectBodyTocs(part), op.tocId);
-  if (!toc) return { ok: false, reason: 'unknown-block' };
+  const found = findDetectedToc(detectBodyTocs(part), op.tocId);
+  if (!found) return { ok: false, reason: 'unknown-block' };
+  // A refreshed result is several paragraphs, so a simple field becomes a complex one first.
+  const complex = complexToc(part, found, options);
+  if (!complex) return { ok: false, reason: 'tree-invariant', detail: 'simple-toc-rewrite' };
 
-  let current = part;
+  let current = complex.part;
   if (op.bookmarksToCreate.length > 0) {
     const booked = insertBookmarks(current, op.bookmarksToCreate, options);
     if (!booked.ok || !booked.part) return booked;
@@ -480,7 +489,7 @@ export function applyReplaceTocResult(
   }
 
   // Re-detect after bookmark inserts (ids stable for TOC chrome).
-  const tocAfter = findDetectedToc(detectBodyTocs(current), op.tocId);
+  const tocAfter = findDetectedToc(detectBodyTocs(current), complex.toc.id);
   if (!tocAfter) return { ok: false, reason: 'unknown-block' };
 
   const entries: TocEntryPlan[] = op.entries.map((entry) =>
@@ -551,12 +560,19 @@ export function applyRewriteTocPageNumbers(
   op: RewriteTocPageNumbersOp,
   options?: EditOptions
 ): TreeOpResult {
-  const toc = findDetectedToc(detectBodyTocs(part), op.tocId);
-  if (!toc) return { ok: false, reason: 'unknown-block' };
+  const found = findDetectedToc(detectBodyTocs(part), op.tocId);
+  if (!found) return { ok: false, reason: 'unknown-block' };
+  // A row of a simple field is read and rewritten inside the field's complex form only.
+  const complex = op.updates.length > 0 ? complexToc(part, found, options) : { part, toc: found };
+  if (!complex) return { ok: false, reason: 'tree-invariant', detail: 'simple-toc-rewrite' };
+  const toc = complex.toc;
+  // A pass that rewrites no row writes nothing, the simple field's rewrite included.
+  const original = part;
+  part = complex.part;
 
   const sources = resolveTocSources(part, [], toc.instruction) ?? [];
   if (toc.instruction.omitPageNumbers)
-    return ok(part, {
+    return ok(original, {
       dirty: [],
       created: [],
       deleted: [],
@@ -591,7 +607,7 @@ export function applyRewriteTocPageNumbers(
   }
 
   if (dirty.length === 0) {
-    return ok(current, {
+    return ok(original, {
       dirty: [],
       created: [],
       deleted: [],

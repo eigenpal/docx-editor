@@ -63,7 +63,7 @@ import { insertTocOp, splitsTocSource } from './surface-toc-insert.ts';
 import { tocCommandRefusal } from './toc-command-refusal.ts';
 import { settleTocMotion, tocMotionEscape } from './surface-toc-navigation.ts';
 import { resolveTocSources } from '../store/package/toc-sources.ts';
-import { createTocCommands } from './surface-toc-commands.ts';
+import { createTocCommands, refreshedToc, refreshesWhole } from './surface-toc-commands.ts';
 import {
   commandProtectionRefusal,
   createControlWriteRefusal,
@@ -4229,7 +4229,7 @@ export function mountPaginatedSurface(
     const outlineBlockIds = sources.map((entry) => entry.blockId);
     const before = pointAtToc(toc);
 
-    if (mode === 'entire') {
+    if (refreshesWhole(toc, mode)) {
       const plan = planTocEntries(
         session.part(),
         outline,
@@ -4259,7 +4259,7 @@ export function mountPaginatedSurface(
         return false;
       }
       layout = surface.layout();
-      toc = targetToc(toc.id);
+      toc = refreshedToc(detectBodyTocs(session.part()), toc);
       if (!toc) return true;
     }
 
