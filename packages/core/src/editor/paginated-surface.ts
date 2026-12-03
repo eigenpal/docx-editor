@@ -4588,15 +4588,7 @@ export function mountPaginatedSurface(
       const tableDeletion = wholeTableDeletionPlan(editingLayout(), cellSelection, editingMode);
       if (tableDeletion) return void surface.applyTableCommandPlan(tableDeletion);
       if (textFormInteraction?.selectForDeletion('backward')) return;
-      if (deleteAtomicControl('backward')) return;
-      const plan = deleteSelectionPlan(undefined, true);
-      if (plan.ops.length > 0) {
-        commit(
-          () => applyOps(plan.ops, selectionMark(), caretMark(plan.collapseTo)),
-          () => collapsedAt(plan.collapseTo)
-        );
-        return;
-      }
+      if (deleteAtomicControl('backward') || surface.deleteSelection()) return;
       if (removeCaretParagraph('backward')) return;
       // Word keeps the typing format across Backspace: bold armed at a caret survives
       // deleting the character before it, re-anchored where the caret lands.
