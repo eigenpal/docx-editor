@@ -22,6 +22,7 @@ import { readFileSync, writeFileSync, readdirSync, existsSync } from 'fs';
 import { join } from 'path';
 import { getLeafPaths } from './lib/i18n-keys.mjs';
 import { deleteNestedValue, setNestedValue } from './lib/nested-object.mjs';
+import { serializeLocaleJson } from './lib/locale-json.mjs';
 import { checkLocaleIntegrity } from '../packages/i18n/i18n-integrity.mjs';
 import { BCP47_FILENAME, readLocaleCodes } from '../packages/i18n/locale-files.mjs';
 
@@ -437,7 +438,7 @@ function cmdValidate(fix) {
     if (fix) {
       for (const path of missing) setNestedValue(locale, path, null);
       for (const path of extra) deleteNestedValue(locale, path);
-      writeFileSync(filePath, JSON.stringify(locale, null, 2) + '\n', 'utf-8');
+      writeFileSync(filePath, serializeLocaleJson(locale), 'utf-8');
       console.log(
         `✓ ${file} — fixed: added ${missing.length} missing keys as null, removed ${extra.length} extra keys`,
       );
@@ -550,7 +551,7 @@ function cmdNew(lang) {
   skeleton._lang = lang; // set language tag for plural rules
   const leafCount = getLeafPaths(en).length;
 
-  writeFileSync(filePath, JSON.stringify(skeleton, null, 2) + '\n', 'utf-8');
+  writeFileSync(filePath, serializeLocaleJson(skeleton), 'utf-8');
 
   // Wire the new locale into the typed public surface — adds the import,
   // the typed `export const`, extends `LocaleCode`, and slots it into the
