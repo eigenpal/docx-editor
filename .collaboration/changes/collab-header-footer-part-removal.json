@@ -1,0 +1,10 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Removing a part with the shared part removal helper, as deleting a header or footer or linking it to the previous section does when no other section uses it, journaled only the part deletion. Collaborators kept the relationship to the part, its content-type override, its own relationships, and, when connected, the part itself.",
+  "after": "The helper also journals each other owner's relationship to the part, the part's own relationships and relationships part, and its content-type override, before the part deletion. Every collaborator, and one that joins later, holds the same package.",
+  "reason": "The journal uses existing effect kinds only: deleteRelationship, deleteContentTypeOverride, and deleteXmlPart. Released participants apply these effects as before, and a repeated relationship deletion changes nothing. No shared field, record type, or encoding changes.",
+  "tests": ["packages/pro/src/collaboration/__tests__/document-header-footer-part-removal.test.ts"],
+  "changeset": "collab-header-footer-part-removal",
+  "migration": null
+}
