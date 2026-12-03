@@ -122,4 +122,44 @@ describe('TOC rows name their page with PAGEREF', () => {
     editor.destroy();
     container.remove();
   });
+
+  test('a reopened TOC keeps PAGEREF rows, and a page-number pass updates them', async () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const editor = createDocxEditor({ container });
+    editor.load(docx('<w:p/><w:p><w:r><w:t>Filler</w:t></w:r></w:p>' + heading('Introduction')));
+    const first = container.querySelector<HTMLElement>('[data-paragraph-id]')!.dataset.paragraphId!;
+    editor.surface!.setSelection({
+      anchor: { paragraphId: first, offset: 0 },
+      head: { paragraphId: first, offset: 0 },
+    });
+    expect(editor.exec({ type: 'insertToc' })).toEqual({ ok: true, changed: true });
+    const fragment = (text: string) =>
+      [...container.querySelectorAll<HTMLElement>('.docx-paragraph-fragment')].find(
+        (candidate) => candidate.textContent === text
+      )!;
+    const filler = fragment('Filler').dataset.paragraphId!;
+    editor.surface!.setSelection({
+      anchor: { paragraphId: filler, offset: 6 },
+      head: { paragraphId: filler, offset: 6 },
+    });
+    expect(editor.exec({ type: 'insertBreak', kind: 'page' }).ok).toBe(true);
+    // A row keeps its cached number until a page-number pass, like any field result in a TOC.
+    const row = [...container.querySelectorAll<HTMLElement>('.docx-paragraph-fragment')].find(
+      (candidate) => candidate.textContent?.includes('Introduction\t')
+    )!;
+    expect(row.textContent?.endsWith('1')).toBe(true);
+
+    // Save, reopen, and run a page-number pass on the reopened TOC.
+    const saved = new Uint8Array(await editor.save());
+    editor.destroy();
+    const reopened = createDocxEditor({ container });
+    reopened.load(saved);
+    expect(reopened.exec({ type: 'refreshToc', mode: 'pageNumbers' }).ok).toBe(true);
+    expect(pageRefs(await documentXml(reopened)).map((ref) => ref.result)).toEqual(['2']);
+    expect(reopened.exec({ type: 'refreshToc', mode: 'entire' }).ok).toBe(true);
+    expect(pageRefs(await documentXml(reopened)).map((ref) => ref.result)).toEqual(['2']);
+    reopened.destroy();
+    container.remove();
+  });
 });
