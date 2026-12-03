@@ -211,7 +211,7 @@ function rangeTouchesHyperlink(paragraph: OoxmlParagraphNode, start: number, end
  * the caller does not know which it wants, and admitting it would write a link whose
  * behaviour depends on a resolution rule the caller never saw.
  */
-function validateHyperlinkTarget(op: {
+export function validateHyperlinkTarget(op: {
   readonly relationshipId?: string;
   readonly anchor?: string;
   readonly tooltip?: string;
