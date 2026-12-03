@@ -10,9 +10,8 @@
 // copying the mark alone gave the new row the style default. A source cell with no text keeps
 // its own mark. Only the face carries over: the source text never does.
 //
-// A mark formats only the empty line; text written into the cell needs a run that carries the
-// face. So when the mark has formatting, the new paragraph also holds an empty run with it:
-// written or typed text joins it, the way it joins any run already in a paragraph.
+// The new paragraph holds only its mark, with no empty run. The first text written or typed
+// into a paragraph that holds only its mark takes the mark's face (`mark-character-style-run.ts`).
 //
 // Only WordprocessingML properties are copied, re-spelled under the prefix the new row uses.
 // An extension namespace may be bound only on the source paragraph, where a copy cannot
@@ -59,7 +58,7 @@ function withChildren(node: OoxmlElement, children: readonly OoxmlNode[]): Ooxml
 }
 
 interface SourceContent {
-  /** The new paragraph's children before respelling: `w:pPr`, then the seed run. */
+  /** The new paragraph's children before respelling: its `w:pPr`. */
   readonly nodes: readonly OoxmlNode[];
   /** Their node count, an upper bound on what respelling creates. */
   readonly count: number;
@@ -167,8 +166,6 @@ function sourceContent(cell: OoxmlElement): SourceContent | null {
             faceChildren
           )
         : undefined;
-    // The seed run carries the face written text shows: the mark's, and nothing else.
-    const face = mark;
     const properties = pPr ? wmlChildren(pPr, PPR_DROPPED) : [];
     const pPrChildren = mark ? [...properties, mark] : properties;
     const nodes: OoxmlNode[] = [];
@@ -177,7 +174,6 @@ function sourceContent(cell: OoxmlElement): SourceContent | null {
       nodes.push(
         element(pPr ?? (paragraph as OoxmlElement), 'paragraphProperties', 'pPr', pPrChildren)
       );
-    if (face) nodes.push(element(face, 'run', 'r', [face]));
     if (nodes.length > 0)
       result = { nodes, count: nodes.reduce((total, node) => total + nodeCount(node), 0) };
   }
