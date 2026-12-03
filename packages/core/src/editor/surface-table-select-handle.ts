@@ -33,6 +33,7 @@ import { tableChromeIconPaths } from './table-chrome.ts';
 import { partOfTableIn } from './surface-table-story.ts';
 import { sameStoryPart } from './surface-scope.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
+import { applyForKey, type ReportTableKeyRefusal } from './surface-table-tab.ts';
 
 const HOVER_HIDE_MS = 120;
 /** CSS pixels, not points, so the gap to the table stays the same at every zoom. */
@@ -56,6 +57,8 @@ export interface SurfaceTableSelectHandleHost {
   setCellSelection(cells: CellSelection): void;
   session(): TreeDocxSessionView;
   applyTableCommandPlan(plan: TableCommandPlan): ExecResult;
+  /** Where a refused key step of the handle reports its reason. */
+  readonly reportKeyRefusal?: ReportTableKeyRefusal;
 }
 
 export interface SurfaceTableSelectHandle {
@@ -178,8 +181,8 @@ export function createSurfaceTableSelectHandle(
     if (!tableId || shownFloating || host.read().editingMode === 'view') return;
     const direction = event.key === 'ArrowUp' ? 'up' : 'down';
     const plan = tableStepPlan(partOfTableIn(host.session(), tableId), tableId, direction);
-    // A move in suggesting mode is refused by the write path, which records the reason.
-    if (plan) host.applyTableCommandPlan(plan);
+    // A refusal, such as a step past locked content or a move in suggesting mode, says why.
+    if (plan) applyForKey(host, plan, host.reportKeyRefusal);
     // The table keeps its node id, so the handle follows it and keeps focus.
     button.focus({ preventScroll: true });
   });

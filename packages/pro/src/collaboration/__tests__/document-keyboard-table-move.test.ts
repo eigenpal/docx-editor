@@ -144,20 +144,86 @@ test('a keyboard move converges while the other peer deletes the block it moves 
   expect(order(alice.editor)).toEqual(order(bob.editor));
 });
 
-test('a keyboard move past a block-level content control converges with typing in it', async () => {
-  // The control (`sdt`, ECMA-376 §17.5.2.29) is one block: one step passes it whole.
-  const control = `<w:sdt><w:sdtPr/><w:sdtContent>${p('ctl')}</w:sdtContent></w:sdt>`;
-  const { pair, alice, bob, flush, converge } = await peers(p('one') + TABLE + control + p('two'));
+/** The local name of the element that holds the table in `editor`. */
+function tableParent(editor: Editor): string | undefined {
+  const surface = editor.surface!;
+  const tableId = surface
+    .layout()
+    .pages.flatMap((page) => page.fragments)
+    .find((fragment) => fragment.kind === 'table')!.tableId;
+  type Node = ReturnType<typeof surface.session.part>['root'];
+  const visit = (node: Node): string | undefined => {
+    for (const child of node.children) {
+      if (child.kind === 'textValue') continue;
+      if (child.id === tableId) return node.localName;
+      const found = visit(child as Node);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  return visit(surface.session.part().root);
+}
+
+test('a keyboard move into and out of a content control converges with typing in it', async () => {
+  // The control (`sdt`, ECMA-376 §17.5.2.29) is transparent: the table stops between its
+  // paragraphs, then leaves it at its edge.
+  const control = `<w:sdt><w:sdtPr/><w:sdtContent>${p('S1')}${p('S2')}</w:sdtContent></w:sdt>`;
+  const { pair, alice, bob, flush, converge } = await peers(
+    p('one') + TABLE + control + p('two') + p('three')
+  );
   pair.pause();
   moveDownByKey(alice.editor, alice.container);
-  expect(order(alice.editor)).toEqual(['one', 'ctl', '[T]', 'two']);
-  caretIn(bob.editor, 'ctl', 3);
+  expect(order(alice.editor)).toEqual(['one', 'S1', '[T]', 'S2', 'two', 'three']);
+  caretIn(bob.editor, 'S1', 2);
   bob.editor.surface!.type('!');
+  caretIn(bob.editor, 'S2', 2);
+  bob.editor.surface!.type('?');
   flush();
   pair.resume();
   converge();
-  expect(order(bob.editor)).toEqual(['one', 'ctl!', '[T]', 'two']);
+  expect(order(bob.editor)).toEqual(['one', 'S1!', '[T]', 'S2?', 'two', 'three']);
+  expect(tableParent(bob.editor)).toBe('sdtContent');
+
   expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
   converge();
-  expect(order(bob.editor)).toEqual(['one', '[T]', 'ctl!', 'two']);
+  expect(order(bob.editor)).toEqual(['one', '[T]', 'S1!', 'S2?', 'two', 'three']);
+  expect(tableParent(bob.editor)).toBe('body');
+  expect(alice.editor.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  expect(tableParent(bob.editor)).toBe('sdtContent');
+
+  moveDownByKey(alice.editor, alice.container);
+  converge();
+  expect(order(bob.editor)).toEqual(['one', 'S1!', 'S2?', '[T]', 'two', 'three']);
+  expect(tableParent(bob.editor)).toBe('body');
+
+  const reopened = mount({ document: new Uint8Array(await bob.editor.save()) });
+  expect(order(reopened.editor)).toEqual(order(bob.editor));
+  expect(saveReopenDigest(reopened.editor.surface!.session.currentPackage())).toEqual(
+    saveReopenDigest(bob.editor.surface!.session.currentPackage())
+  );
+});
+
+test('a keyboard move into a content control converges while the other peer removes it', async () => {
+  const control = `<w:sdt><w:sdtPr/><w:sdtContent>${p('S1')}${p('S2')}</w:sdtContent></w:sdt>`;
+  const { pair, alice, bob, flush, converge } = await peers(p('one') + TABLE + control + p('two'));
+  pair.pause();
+  moveDownByKey(alice.editor, alice.container);
+  const surface = bob.editor.surface!;
+  const id = (text: string) =>
+    surface.session
+      .paragraphIds()
+      .find((at) => paragraphTextFromLayout(surface.layout(), at) === text)!;
+  surface.setSelection({
+    anchor: { paragraphId: id('S1'), offset: 0 },
+    head: { paragraphId: id('S2'), offset: 2 },
+  });
+  surface.deleteBackward();
+  flush();
+  pair.resume();
+  converge();
+  // Deleting all of its content removes the control, and the table that entered it goes with
+  // it, as text typed into it would. Both peers keep the same document.
+  expect(order(alice.editor)).toEqual(order(bob.editor));
+  expect(order(bob.editor)).toEqual(['one', '', 'two']);
 });

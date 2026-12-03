@@ -30,7 +30,7 @@ export type ReportTableKeyRefusal = (refusal: TableKeyRefusal) => void;
 
 /** Apply `plan` for a key, and report a refusal. Answers whether the plan landed. */
 export function applyForKey(
-  surface: PaginatedSurface,
+  surface: Pick<PaginatedSurface, 'applyTableCommandPlan'>,
   plan: TableCommandPlan,
   report: ReportTableKeyRefusal | undefined
 ): boolean {

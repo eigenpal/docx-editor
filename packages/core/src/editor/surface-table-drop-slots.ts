@@ -1,42 +1,23 @@
-// Where a dragged table can land: before each of its siblings, at the top of that block's
-// first painted fragment.
+// Where a dragged table can land: above each paragraph or table of its story, at the top of
+// that block's first painted fragment. The slots are the gaps of a key step
+// (`surface-table-move-gaps.ts`), so a drop can land between two paragraphs of a block-level
+// content control (`w:sdt`, ECMA-376 §17.5.2.29), and never inside locked content.
 
-import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
-import { parentOf } from '../store/store/tree-op-nodes.ts';
+import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import type { BlockFragmentRecord, LayoutBox, SemanticLayout } from '../layout/semantic-records.ts';
+import { tableMoveGaps } from './surface-table-move-gaps.ts';
 
+/** A slot in sheet space: `origin` (the content box of the page or story) plus `x`/`y`. */
 export interface TableDropSlot {
+  /** The block the table moves before. */
   readonly beforeBlockId: string;
-  /** The table's own place: above it, or above the block after it. Dropping here does nothing. */
+  /** True where a drop leaves the table in place. */
   readonly stays: boolean;
   readonly pageIndex: number;
-  /** Story-local coordinates of the drop line, relative to `origin`. */
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly origin: LayoutBox;
-}
-
-/**
- * Whether `node` is one sibling block a table moves past: a paragraph, a table, or a block-level
- * content control (`sdt`, ECMA-376 §17.5.2.29).
- */
-export function isSiblingBlock(node: OoxmlNode): boolean {
-  return node.kind === 'paragraph' || node.kind === 'table' || node.kind === 'contentControl';
-}
-
-/** Wrapper nesting followed to a control's first block, as deep as controls are read. */
-const MAX_CONTROL_DEPTH = 32;
-
-/** The paragraph or table that paints first for `block`, or null for an empty control. */
-function firstPaintedBlockId(block: OoxmlNode, depth = 0): string | null {
-  if (block.kind === 'paragraph' || block.kind === 'table') return block.id;
-  if (block.kind === 'textValue' || depth >= MAX_CONTROL_DEPTH) return null;
-  for (const child of block.children) {
-    const found = firstPaintedBlockId(child, depth + 1);
-    if (found) return found;
-  }
-  return null;
 }
 
 /** Every slot the table could move to, including the two that leave it where it is. */
@@ -45,15 +26,15 @@ export function tableDropSlots(
   part: OoxmlPart,
   tableId: string
 ): TableDropSlot[] {
-  const parent = parentOf(part, tableId);
-  if (!parent) return [];
-  const blocks = parent.children.filter(isSiblingBlock);
-  const index = blocks.findIndex((block) => block.id === tableId);
-  // Keyed by the first painted block: a content control paints no fragment of its own.
-  const stays = new Map<string, { readonly before: string; readonly stays: boolean }>();
-  blocks.forEach((block, at) => {
-    const painted = firstPaintedBlockId(block);
-    if (painted) stays.set(painted, { before: block.id, stays: at === index || at === index + 1 });
+  const gaps = tableMoveGaps(part, tableId);
+  if (!gaps) return [];
+  // Keyed by the painted leaf. The table's own top and the leaf below it leave it in place.
+  const stays = new Map<string, { readonly before: string; readonly stays: boolean }>([
+    [tableId, { before: tableId, stays: true }],
+  ]);
+  gaps.leaves.forEach((leaf, at) => {
+    if (leaf.landingGuarded) return;
+    stays.set(leaf.id, { before: leaf.beforeBlockId, stays: at === gaps.current });
   });
   const slots: TableDropSlot[] = [];
   const visit = (

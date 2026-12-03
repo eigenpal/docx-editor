@@ -1,5 +1,6 @@
 // Moving a whole table with the keyboard (issue #2354): Up or Down on the focused select
-// handle, or the row-move chord while the whole table is selected, moves the table one block.
+// handle, or the row-move chord while the whole table is selected, moves the table past one
+// paragraph or table.
 //
 // `tbl` (Table), ECMA-376 §17.4.37, `CT_Tbl`: the move relocates the `w:tbl` element among the
 // block-level content of its story.
@@ -14,6 +15,7 @@ import { docx, paragraph as p } from './paginated-surface-fixtures.ts';
 import { paragraphTextFromLayout } from '../../layout/semantic-interaction.ts';
 import { wholeTableCellSelection } from '../../layout/semantic-cell-selection.ts';
 import { SUGGESTING_TABLE_MOVE_REFUSAL } from '../surface-suggesting-structure.ts';
+import { TABLE_MOVE_LOCKED_REFUSAL } from '../surface-table-move-gaps.ts';
 
 const table = (props = '') =>
   `<w:tbl>${props}<w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc>${p('cell')}</w:tc></w:tr></w:tbl>`;
@@ -105,23 +107,26 @@ describe('the focused table handle', () => {
     expect(order(surface)).toEqual(['[T]', 'only']);
   });
 
-  test('steps over a block-level content control one block at a time', () => {
-    // A block-level `sdt` (§17.5.2.29) is one block of the story, so a step passes it whole.
+  test('steps into a content control and out of it, one paragraph at a time', () => {
+    // A block-level `sdt` (§17.5.2.29) is transparent: the table stops between its paragraphs.
     const control = (lock = '') =>
-      `<w:sdt><w:sdtPr>${lock}</w:sdtPr><w:sdtContent>${p('ctl')}</w:sdtContent></w:sdt>`;
-    const up = mount(p('one') + control() + table() + p('two'));
-    up.handle().focus();
-    key(up.handle(), 'ArrowUp');
-    expect(order(up.surface)).toEqual(['one', '[T]', 'ctl', 'two']);
-    // A locked control keeps its content; the table moves past it.
-    const locked = '<w:lock w:val="sdtContentLocked"/>';
-    const down = mount(p('one') + table() + control(locked) + p('two'));
-    down.handle().focus();
-    key(down.handle(), 'ArrowDown');
-    expect(order(down.surface)).toEqual(['one', 'ctl', '[T]', 'two']);
-    expect(down.surface.state().lastRejection ?? null).toBeNull();
-    down.surface.undo();
-    expect(order(down.surface)).toEqual(['one', '[T]', 'ctl', 'two']);
+      `<w:sdt><w:sdtPr>${lock}</w:sdtPr><w:sdtContent>${p('S1')}${p('S2')}</w:sdtContent></w:sdt>`;
+    const { surface, handle } = mount(p('P1') + control() + table() + p('P2'));
+    handle().focus();
+    key(handle(), 'ArrowUp');
+    expect(order(surface)).toEqual(['P1', 'S1', '[T]', 'S2', 'P2']);
+    expect(document.activeElement).toBe(handle());
+    key(handle(), 'ArrowUp');
+    expect(order(surface)).toEqual(['P1', '[T]', 'S1', 'S2', 'P2']);
+    surface.undo();
+    expect(order(surface)).toEqual(['P1', 'S1', '[T]', 'S2', 'P2']);
+    // A locked control (`w:lock`, §17.5.2.23) stops the table, and the key says why.
+    const locked = mount(p('P1') + control('<w:lock w:val="contentLocked"/>') + table() + p('P2'));
+    const revision = locked.surface.session.packageRevision();
+    locked.handle().focus();
+    key(locked.handle(), 'ArrowUp');
+    expect(locked.surface.session.packageRevision()).toBe(revision);
+    expect(locked.surface.state().lastRejection).toBe(TABLE_MOVE_LOCKED_REFUSAL);
   });
 
   test('suggesting mode refuses the move with a reason', () => {

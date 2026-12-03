@@ -34,7 +34,12 @@ export interface InsertTableOp {
 
 export interface MoveTableOp {
   /**
-   * Move a table to just before another block of the same parent, keeping every node id.
+   * Move a table to just before another block of the same story container (the body, a header
+   * or footer, a note, or a table cell), keeping every node id. The block can be a paragraph,
+   * a table, a block-level content control (`w:sdt`, ECMA-376 Part 1 §17.5.2.29), or block-level
+   * custom XML (`w:customXml`, §17.5.1.6), and it can be inside such a wrapper: the table then
+   * enters it. A lock (`w:lock`, §17.5.2.23) or binding around the landing place refuses the
+   * move with `locked` or `bound`; a wrapper the table leaves empty keeps an empty paragraph.
    *
    * Ids are kept so a peer's concurrent edit inside the table survives the move; a
    * delete and re-insert would mint a new table and drop it. An empty paragraph is minted

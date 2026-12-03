@@ -1,48 +1,37 @@
-// Moving a whole table with the keyboard, one block up or down.
+// Moving a whole table with the keyboard, past one paragraph or table at a time.
 //
-// A table (`w:tbl`, `CT_Tbl`, ECMA-376 §17.4.37) moves among the block-level paragraphs,
-// tables, and content controls (`sdt`, §17.5.2.29) of its story, as a drag of its select handle moves it. Two keyboard paths reach the
-// move: Up or Down on the focused select handle, and the row-move chord while the whole table
-// is selected. Each move is one `moveTable` op, so it is one undo step, and the table keeps its
+// A table (`w:tbl`, `CT_Tbl`, ECMA-376 §17.4.37) steps among the paragraphs and tables of its
+// story (`surface-table-move-gaps.ts`): it enters a block-level content control (`w:sdt`,
+// §17.5.2.29) and stops between its paragraphs, and it leaves the control at its edge. A step
+// that would pass locked content is refused with a reason. Two keyboard paths reach the move:
+// Up or Down on the focused select handle, and the row-move chord while the whole table is
+// selected. Each move is one `moveTable` op, so it is one undo step, and the table keeps its
 // node ids.
 
 import type { CellSelection } from '../layout/semantic-cell-selection.ts';
 import { wholeTableCellSelection } from '../layout/semantic-cell-selection.ts';
 import type { BlockFragmentRecord, SemanticLayout } from '../layout/semantic-records.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
-import { parentOf } from '../store/store/tree-op-nodes.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { partOfTableIn } from './surface-table-story.ts';
 import { moveTablePlan } from './surface-table-drag.ts';
-import { isSiblingBlock } from './surface-table-drop-slots.ts';
+import { TABLE_MOVE_LOCKED_REFUSAL, tableStepTarget } from './surface-table-move-gaps.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
 import { applyForKey, type ReportTableKeyRefusal } from './surface-table-tab.ts';
 
 /**
- * The block that `tableId` moves before for one step `up` or `down`, or null at the edge of
- * its story. The drop slots of a drag use the same siblings (`surface-table-drop-slots.ts`):
- * a table goes before a block, and the story keeps a paragraph after its last table.
+ * The plan of one keyboard step of `tableId`, or null at the edge of its story. A step past
+ * locked content is a refused plan, so the key reports why the table stays.
  */
-export function tableStepTarget(
-  part: OoxmlPart,
-  tableId: string,
-  direction: 'up' | 'down'
-): string | null {
-  const parent = parentOf(part, tableId);
-  if (!parent) return null;
-  const blocks = parent.children.filter(isSiblingBlock);
-  const index = blocks.findIndex((block) => block.id === tableId);
-  if (index === -1) return null;
-  return blocks[direction === 'up' ? index - 1 : index + 2]?.id ?? null;
-}
-
-/** The plan of one keyboard step of `tableId`, or null at the edge of its story. */
 export function tableStepPlan(
   part: OoxmlPart,
   tableId: string,
   direction: 'up' | 'down'
 ): TableCommandPlan | null {
   const before = tableStepTarget(part, tableId, direction);
+  if (before === 'locked') {
+    return { ok: false, code: 'locked', reason: TABLE_MOVE_LOCKED_REFUSAL };
+  }
   return before === null ? null : moveTablePlan(tableId, before);
 }
 
