@@ -264,6 +264,32 @@ for (const order of [
       expect(texts(harness.packageOf(await harness.remount(alice)))).toEqual(expected);
     });
 
+    // A peer's undo lists a deleted paragraph again, and a delete takes that entry out. A
+    // drag that lists a paragraph right before that removed entry is no undo: the paragraph
+    // split off the dragged one stays where the drag left it.
+    test('a drag before an entry a peer undo listed again', async () => {
+      const pair = await harness.pair(
+        zipDocument(`${['abcdef', 'Mid', 'Z.'].map(paragraph).join('')}<w:sectPr/>`)
+      );
+      const { alice, bob } = pair;
+      later();
+      harness.apply(bob, [{ op: 'deleteBlock', blockId: harness.paragraphIdAt(bob, 1) }]);
+      expect(bob.room.session.undo()).toBe(true);
+      bob.port.flushPendingJournals();
+      later();
+      harness.apply(alice, [
+        { op: 'splitParagraph', paragraphId: harness.paragraphIdAt(alice, 0), offset: 2 },
+      ]);
+      harness.apply(alice, [{ op: 'deleteBlock', blockId: harness.paragraphIdAt(alice, 2) }]);
+      moveBlock(alice, 0, 1);
+      const expected = ['cdef', 'ab', 'Z.'];
+      expect(texts(harness.packageOf(alice))).toEqual(expected);
+      expect(texts(harness.packageOf(bob))).toEqual(expected);
+      const carol = await harness.join(bob, 'carol');
+      expect(texts(harness.packageOf(carol))).toEqual(expected);
+      expect(reopened(harness.packageOf(carol))).toEqual(expected);
+    });
+
     // A dragged paragraph keeps its split points, but it shows where the drag put it, also
     // when an undo then lists the paragraph after it again.
     test('a drag of a split paragraph, then an undo lists the paragraph after it again', async () => {
