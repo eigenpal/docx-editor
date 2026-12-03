@@ -36,8 +36,15 @@ function bodyFragment(page: Page) {
   return page.locator('.docx-paragraph-fragment[data-paragraph-id^="/word/document.xml"]').first();
 }
 
-/** Put the caret at the end of the body text, then insert a note with its shortcut. */
-async function insertNote(page: Page, kind: 'footnote' | 'endnote'): Promise<void> {
+/**
+ * Put the caret at the end of the body text, then insert a note with its shortcut or with the
+ * Insert menu. The menu path moves the pointer and focus through the title bar first (#2274).
+ */
+async function insertNote(
+  page: Page,
+  kind: 'footnote' | 'endnote',
+  via: 'shortcut' | 'menu' = 'shortcut'
+): Promise<void> {
   // A repaint can replace the fragment, and a replaced fragment measures as an empty box.
   let bounds = { x: 0, y: 0, width: 0, height: 0 };
   await expect
@@ -50,7 +57,14 @@ async function insertNote(page: Page, kind: 'footnote' | 'endnote'): Promise<voi
     })
     .toBeGreaterThan(0);
   await page.mouse.click(bounds.x + bounds.width - 3, bounds.y + bounds.height / 2);
-  await page.keyboard.press(kind === 'footnote' ? 'Control+Alt+KeyF' : 'Control+Alt+KeyD');
+  if (via === 'shortcut') {
+    await page.keyboard.press(kind === 'footnote' ? 'Control+Alt+KeyF' : 'Control+Alt+KeyD');
+  } else {
+    await page.getByRole('menubar').getByText('Insert', { exact: true }).click();
+    await page
+      .getByText(kind === 'footnote' ? 'Insert Footnote' : 'Insert Endnote', { exact: true })
+      .click();
+  }
   await expect(page.locator('[data-docx-note-mark-back]')).toHaveCount(1);
 }
 
@@ -111,3 +125,27 @@ test('the Vue editor keeps composed text after the footnote mark and its space',
   await composeKorean(page);
   await expect.poll(() => noteText(page)).toBe('1 안녕');
 });
+
+// The steps of #2274: the note comes from the Insert menu, and keys arrive one at a time.
+for (const [adapter, portKey, defaultPort] of [
+  ['React', 'reactPort', 5273],
+  ['Vue', 'vuePort', 5274],
+] as const) {
+  test.describe(`a footnote inserted from the ${adapter} Insert menu`, () => {
+    test('keeps every typed character, typed slowly', async ({ page }, testInfo) => {
+      await open(page, testInfo.config.metadata[portKey] ?? defaultPort);
+      await insertNote(page, 'footnote', 'menu');
+      await page.keyboard.type('hello', { delay: 150 });
+      await expect.poll(() => noteText(page)).toBe('1 hello');
+    });
+
+    test('keeps composed text after the footnote mark and its space', async ({
+      page,
+    }, testInfo) => {
+      await open(page, testInfo.config.metadata[portKey] ?? defaultPort);
+      await insertNote(page, 'footnote', 'menu');
+      await composeKorean(page);
+      await expect.poll(() => noteText(page)).toBe('1 안녕');
+    });
+  });
+}
