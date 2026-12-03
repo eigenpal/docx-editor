@@ -15,17 +15,27 @@ const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 
-function docx(body: string): Uint8Array {
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const HDR = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/header';
+
+function docx(body: string, header?: string): Uint8Array {
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
-        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>'
     ),
     '_rels/.rels': strToU8(
       `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
     ),
+    'word/_rels/document.xml.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rIdH" Type="${HDR}" Target="header1.xml"/></Relationships>`
+    ),
+    'word/header1.xml': strToU8(`<w:hdr xmlns:w="${W}">${header ?? p('Head')}</w:hdr>`),
     'word/document.xml': strToU8(
-      `<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`
+      `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}` +
+        (header ? '<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/></w:sectPr>' : '') +
+        '</w:body></w:document>'
     ),
   });
 }
@@ -129,6 +139,33 @@ describe('Backspace at a table cell edge', () => {
     surface.setEditingMode('suggest');
     expectNoOp(surface, idOf(surface, 'A2'));
     expectNoOp(surface, idOf(surface, 'After'));
+  });
+
+  test('in a header table: no change, and the header text is unchanged', () => {
+    const container = document.createElement('div');
+    const header =
+      p('Head') +
+      table([
+        [p('H1'), p('H2')],
+        [p('H3'), p('H4')],
+      ]) +
+      p('HeadEnd');
+    const result = mountPaginatedSurface(container, docx(p('Body'), header), { scale: 1 });
+    if (!result.ok) throw new Error(result.reason);
+    const surface = result.surface;
+    expect(surface.enterHeaderFooter({ rId: 'rIdH' })).toBe(true);
+    const scope = { kind: 'headerFooter', rId: 'rIdH' } as const;
+    const ids = surface.session.paragraphIdsIn(scope);
+    const textIn = (id: string) => paragraphTextOf(surface.session.partFor(scope)!, id);
+    const before = ids.map(textIn);
+    for (const text of ['H3', 'H2', 'HeadEnd']) {
+      const id = ids.find((candidate) => textIn(candidate) === text)!;
+      caretAt(surface, id, 0);
+      surface.deleteBackward();
+      expect(surface.state().selection.head).toEqual({ paragraphId: id, offset: 0 });
+      expect(surface.state().lastRejection).toBeNull();
+    }
+    expect(surface.session.paragraphIdsIn(scope).map(textIn)).toEqual(before);
   });
 
   test('control: a second paragraph in a cell still joins into the first', () => {
