@@ -220,9 +220,11 @@ describe('a block-level contentLocked control', () => {
     expect(await shape(shared)).toBe('|Kept|B1|Tail');
   });
 
-  test('a control inside an unlocked control it fills goes, and a plain paragraph stays', async () => {
-    // Other DOCX applications remove both controls and keep an empty paragraph, in a cell and
-    // in the body; removing the locked control whole left the outer control with no paragraph.
+  test('a control inside an unlocked control it fills goes, and the unlocked control stays empty', async () => {
+    // The deletion holds both ends inside the unlocked control, so that control stays with an
+    // empty paragraph to type into, in a cell and in the body (§17.5.2.29). Only the locked
+    // control goes, whole (`ST_Lock`, §17.18.49). Cut keeps the outer control too, as it keeps
+    // any control whose content it holds.
     const nested = (content: string) =>
       `<w:sdt><w:sdtPr/><w:sdtContent><w:sdt>${lock('contentLocked')}<w:sdtContent>` +
       `${content}</w:sdtContent></w:sdt></w:sdtContent></w:sdt>`;
@@ -233,22 +235,22 @@ describe('a block-level contentLocked control', () => {
       const alone = mount(cell(nested(p('Inside'))), [0, 0], [0, 6]);
       expect(alone.can({ type })).toEqual({ ok: true });
       expect(alone.exec({ type })).toEqual({ ok: true, changed: true });
-      expect(await shape(alone)).toBe('||B1|Tail');
+      expect(await shape(alone)).toBe('[|]|B1|Tail');
       expect(alone.exec({ type: 'insertText', text: 'New' })).toEqual({ ok: true, changed: true });
-      expect(await shape(alone)).toBe('|New|B1|Tail');
+      expect(await shape(alone)).toBe('[|New]|B1|Tail');
       expect(alone.exec({ type: 'undo' }).ok).toBe(true);
       expect(alone.exec({ type: 'undo' }).ok).toBe(true);
       expect(await shape(alone)).toBe('[[|Inside]]|B1|Tail');
     }
     const two = mount(cell(nested(p('One') + p('Two'))), [0, 0], [1, 3]);
     expect(two.exec({ type: 'deleteText' })).toEqual({ ok: true, changed: true });
-    expect(await shape(two)).toBe('||B1|Tail');
+    expect(await shape(two)).toBe('[||]|B1|Tail');
     const kept = mount(cell(nested(p('Inside')) + p('Kept')), [0, 0], [0, 6]);
     expect(kept.exec({ type: 'deleteText' })).toEqual({ ok: true, changed: true });
-    expect(await shape(kept)).toBe('||Kept|B1|Tail');
+    expect(await shape(kept)).toBe('[|]|Kept|B1|Tail');
     const body = mount(p('Lead') + nested(p('Inside')) + p('Tail'), [1, 0], [1, 6]);
     expect(body.exec({ type: 'deleteText' })).toEqual({ ok: true, changed: true });
-    expect(await shape(body)).toBe('|Lead||Tail');
+    expect(await shape(body)).toBe('|Lead[|]|Tail');
   });
 
   test('a suggestion over the control is refused with the lock as the reason', async () => {

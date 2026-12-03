@@ -55,6 +55,19 @@ const CONTENT_EDIT_COMMANDS: ReadonlySet<EditorCommand['type']> = new Set([
   'splitParagraph',
 ]);
 
+/**
+ * Edits that take a `contentLocked` control whose whole content the selection holds, as the
+ * control's lock allows (`ST_Lock`, §17.18.49): a deletion removes the control, and a
+ * replacement puts its content in the control's place (`locked-control-replacement.ts`).
+ */
+const TAKES_WHOLE: ReadonlySet<EditorCommand['type']> = new Set([
+  'deleteText',
+  'cut',
+  'insertText',
+  'paste',
+  'pasteWithoutFormatting',
+]);
+
 /** One paragraph's selected span: `[start, end)` in its own offsets. */
 interface SelectedSpan {
   readonly paragraphId: string;
@@ -234,8 +247,7 @@ export function contentLockEditRefusal(
     return held ? { ok: false, code: 'invalidArgs', reason: LOCKED_CONTENT_BREAK_REFUSAL } : null;
   }
   if (selectionReachesBoundContent(surface)) return BOUND_REFUSAL;
-  const removes = command.type === 'deleteText' || command.type === 'cut';
-  return selectionReachesContentLock(surface, false, false, null, removes)
+  return selectionReachesContentLock(surface, false, false, null, TAKES_WHOLE.has(command.type))
     ? { ok: false, code: 'locked', reason: LOCKED_FORMAT_REASON }
     : null;
 }
@@ -245,7 +257,7 @@ export function contentLockEditRefusal(
  *
  * `runsPass` skips inline controls for a range (the host lets run formatting through), and
  * `atCaret` says the caret is collapsed, which no policy lets through. `removesWhole` lets a
- * removal through a `contentLocked` control that the range covers whole: an inline control
+ * deletion or a replacement through a `contentLocked` control that the range covers whole: an inline control
  * whose content it holds, or a block control whose every paragraph it holds.
  */
 function selectionReachesContentLock(
