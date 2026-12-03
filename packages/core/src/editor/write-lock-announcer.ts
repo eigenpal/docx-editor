@@ -28,6 +28,19 @@ export function announceWriteLocks(
     return host?.isConnected ? host : null;
   });
   let announced: EditorWriteLockCode | null = null;
+  let queued = false;
+  let stopped = false;
+  // Read the snapshot after the event, never inside it. A change event can fire while a remote
+  // change still publishes, and a snapshot read there cleared the caret move that the
+  // collaboration session reports for that change. The adapters also read in a microtask.
+  const schedule = (): void => {
+    if (queued || stopped) return;
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      if (!stopped) check();
+    });
+  };
   const check = (): void => {
     const lock = editor.snapshot().writeLock ?? null;
     const code = lock?.code ?? null;
@@ -40,8 +53,9 @@ export function announceWriteLocks(
       translated && translated !== key ? translated : (en.writeLock[lock.code] ?? lock.reason)
     );
   };
-  const stops = [editor.on('selectionChange', check), editor.on('change', check)];
+  const stops = [editor.on('selectionChange', schedule), editor.on('change', schedule)];
   return () => {
+    stopped = true;
     for (const stop of stops) stop();
     announcer.dispose();
   };
