@@ -27,6 +27,7 @@ import {
 } from '../package/wml-namespace.ts';
 import { MIN_TABLE_COLUMN_WIDTH_TWIPS, type TableTopologyLimits } from './table-constraints.ts';
 import { fromEdit, TEXT_DEPS } from './tree-op-nodes.ts';
+import { paragraphIdsWithin } from './tree-op-blocks.ts';
 import type { PlacedCell } from './tree-op-table-cell-properties.ts';
 import {
   cellHasRevision,
@@ -476,14 +477,15 @@ export function applySplitTableCell(
     return rowFor.get(child.id) ?? [child];
   });
   const split = Object.freeze({ ...builder.tableNode, children }) as OoxmlElement;
-  const caret = visual.owner.cell.children.find((child) => child.kind === 'paragraph');
+  // The cell's first paragraph in document order: its first block can be a control (§17.4.65).
+  const caretId = paragraphIdsWithin(visual.owner.cell)[0];
   return fromEdit(replaceNode(part, topology.table.id, split, options), {
     dirty: [...dirty],
     created: builder.created,
     deleted: [],
     dependencyKeys: TEXT_DEPS,
     impact: 'flow-structural',
-    ...(caret ? { caret: { paragraphId: caret.id } } : {}),
+    ...(caretId ? { caret: { paragraphId: caretId } } : {}),
   });
 }
 
