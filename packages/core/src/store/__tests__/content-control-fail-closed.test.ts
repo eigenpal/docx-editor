@@ -473,7 +473,7 @@ describe('table and TOC ops meet the controls their tables hold', () => {
 
   const tableId = (part: OoxmlPart): string => nodesOfKind(part, 'table')[0]!.id;
 
-  test('adding a row is refused while the table holds a control that forbids content edits', () => {
+  test('adding a row is refused while its source row holds a control that forbids content edits', () => {
     const part = tableHolding(contentLocked);
     const rows = nodesOfKind(part, 'tableRow');
     expect(
@@ -486,47 +486,48 @@ describe('table and TOC ops meet the controls their tables hold', () => {
     ).toBe('locked');
   });
 
-  // `sdtLocked` guards the wrapper and expressly allows editing what it holds, so rearranging
-  // the table around it is not the thing it forbids.
-  test('a wrapper-only lock does not refuse a row insertion', () => {
+  /** The `w:gridCol` ids of the table, in grid order. */
+  const gridColumns = (part: OoxmlPart): string[] => {
+    const found: string[] = [];
+    const walk = (node: OoxmlNode): void => {
+      if (node.kind === 'textValue') return;
+      if (node.localName === 'gridCol') found.push(node.id);
+      for (const child of node.children) walk(child);
+    };
+    walk(part.root);
+    return found;
+  };
+
+  // A row insert copies its source row, so any lock in that row refuses it (#2413). A row
+  // elsewhere in the table is not reached: the control's row is the only one asked.
+  test('a wrapper-only lock refuses a row insertion in its own row only', () => {
     const part = tableHolding(wrapperLocked);
     const rows = nodesOfKind(part, 'tableRow');
-    expect(
-      refusal(part, {
-        op: 'insertTableRow',
-        tableId: tableId(part),
-        rowId: rows[0]!.id,
-        where: 'below',
-      })
-    ).not.toBe('locked');
+    const insert = (rowId: string) =>
+      refusal(part, { op: 'insertTableRow', tableId: tableId(part), rowId, where: 'below' });
+    expect(insert(rows[0]!.id)).toBe('locked');
+    expect(insert(rows[1]!.id)).not.toBe('locked');
   });
 
-  // Deleting a column takes one cell out of every row, and which cells those are is not in the
-  // op. The wrapper lock is the one that speaks to a control being deleted.
-  test('deleting a column is refused by a wrapper lock the op never named', () => {
+  // Deleting a column takes one cell out of every row. The wrapper lock speaks to a control
+  // being deleted, so it refuses a delete of the control's column, and not of another column.
+  test('deleting a column is refused by a wrapper lock in a cell it removes', () => {
     const part = tableHolding(wrapperLocked);
-    const columns = nodesOfKind(part, 'tableGridColumn');
-    expect(
-      refusal(part, {
-        op: 'deleteTableColumn',
-        tableId: tableId(part),
-        gridColumnId: columns[0]?.id ?? 'grid',
-      })
-    ).toBe('locked');
+    const [free, held] = gridColumns(part);
+    const remove = (gridColumnId: string) =>
+      refusal(part, { op: 'deleteTableColumn', tableId: tableId(part), gridColumnId });
+    expect(remove(held!)).toBe('locked');
+    expect(remove(free!)).not.toBe('locked');
   });
 
-  // The same op still has to answer the binding question, which is asked of controls the op
-  // does NOT remove. One target cannot be both, so the classification names two.
-  test('deleting a column is refused as bound while the table mirrors a custom XML part', () => {
+  // A bound control the op does not name may not be destroyed with its cell.
+  test('deleting a column is refused as bound when it removes a bound control', () => {
     const part = tableHolding(bound);
-    const columns = nodesOfKind(part, 'tableGridColumn');
-    expect(
-      refusal(part, {
-        op: 'deleteTableColumn',
-        tableId: tableId(part),
-        gridColumnId: columns[0]?.id ?? 'grid',
-      })
-    ).toBe('bound');
+    const [free, held] = gridColumns(part);
+    const remove = (gridColumnId: string) =>
+      refusal(part, { op: 'deleteTableColumn', tableId: tableId(part), gridColumnId });
+    expect(remove(held!)).toBe('bound');
+    expect(remove(free!)).not.toBe('bound');
   });
 
   // Shading is a property OF THE CELL, the same way `w:pPr` is a property of a paragraph: the

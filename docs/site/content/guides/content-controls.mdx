@@ -211,6 +211,8 @@ React and Vue accept the same `lockedControlNavigation` prop. With `'atomic'`, a
 
 A content lock refuses text edits and character formatting with code `locked`. It also refuses paragraph styles, lists, text direction, tab stops, and contextual spacing. Alignment, indents, spacing, and break settings stay available. In suggesting mode, they refuse with `locked` when the paragraph already has a suggested change that records a locked property, such as a style.
 
+In a table, the rows and columns away from a locked control change as usual. A row insert or delete is refused in a row that holds a locked control. A column insert is refused when the table holds an `sdtLocked` or `sdtContentLocked` control, and a column delete is refused when it would remove one. A column delete can remove a `contentLocked` control with its cell. These refusals have code `locked`.
+
 Set `contentLockPolicy` to let authors style locked text:
 
 ```ts

@@ -1,0 +1,138 @@
+// Which content-control locks refuse a row or a column insert or delete.
+//
+// A row or a column operation changes only the rows or cells it names, so only the controls in
+// them answer it. A control in another row or column does not, and a table that holds a locked
+// control can still grow and shrink around it:
+//
+// - A row insert copies its source row, and a row delete removes the row. A control locked with
+//   any `w:lock` value in that row refuses either one.
+// - A column insert adds a cell to every row. A control that cannot be removed (`sdtLocked`,
+//   `sdtContentLocked`) anywhere in the table refuses it.
+// - A column delete removes the cells of that grid column that span it alone. A control that
+//   cannot be removed in one of those cells refuses it. A `contentLocked` control goes with its
+//   cell, because that lock allows the removal of the whole control.
+// - A row or column delete that would destroy a control bound to a custom XML part refuses as
+//   `bound`, as any edit that drops a bound control the caller did not name.
+//
+// `lock` (Locking Setting), ECMA-376 Part 1 §17.5.2.23, `CT_Lock`; `ST_Lock`, §17.18.49.
+// `tr` (Table Row), §17.4.78; `tc` (Table Cell), §17.4.65; `gridSpan`, §17.4.17; `gridBefore`,
+// §17.4.15. Locks on a control AROUND the table are asked by the op's reach, as for any edit.
+
+import {
+  contentControlPropertiesOf,
+  contentControlsIn,
+  lockForbidsRemoval,
+  resolveContentControlLock,
+} from '../package/content-control-nodes.ts';
+import { findNode } from '../package/ooxml-edit.ts';
+import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import { wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
+import type { TreeDocOp, TreeOpRejection } from './tree-op-types.ts';
+
+type TableStructureOp = Extract<
+  TreeDocOp,
+  { op: 'insertTableRow' | 'deleteTableRow' | 'insertTableColumn' | 'deleteTableColumn' }
+>;
+
+/** Whether `op` inserts or deletes a table row or column. */
+export function isTableStructureOp(op: TreeDocOp): op is TableStructureOp {
+  return (
+    op.op === 'insertTableRow' ||
+    op.op === 'deleteTableRow' ||
+    op.op === 'insertTableColumn' ||
+    op.op === 'deleteTableColumn'
+  );
+}
+
+const lockOf = (control: OoxmlNode) =>
+  resolveContentControlLock([contentControlPropertiesOf(control).lock]);
+
+/** Whether a control in `node` carries any `w:lock` value. */
+const holdsLockedControl = (node: OoxmlNode): boolean =>
+  contentControlsIn(node).some((entry) => lockOf(entry.node) !== 'unlocked');
+
+/** Whether a control in `node` cannot be removed. */
+const holdsIrremovableControl = (node: OoxmlNode): boolean =>
+  contentControlsIn(node).some((entry) => lockForbidsRemoval(lockOf(entry.node)));
+
+const elementChildren = (node: OoxmlNode): OoxmlElement[] =>
+  node.kind === 'textValue'
+    ? []
+    : (node.children.filter((child) => child.kind !== 'textValue') as OoxmlElement[]);
+
+const wml = wmlChildNamed;
+
+/** A positive integer `w:val` of `property` under `container`, or `fallback`. */
+function intValue(container: OoxmlElement | undefined, property: string, fallback: number): number {
+  const element = container ? wml(container, property) : undefined;
+  const raw = element ? wmlAttributeValue(element, 'val') : undefined;
+  const value = raw === undefined ? NaN : Number.parseInt(raw, 10);
+  return Number.isInteger(value) && value > 0 ? value : fallback;
+}
+
+/** The cells of `table` that span grid column `columnIndex` alone: a delete removes them. */
+function cellsOnlyInColumn(table: OoxmlElement, columnIndex: number): OoxmlElement[] {
+  const cells: OoxmlElement[] = [];
+  for (const row of elementChildren(table)) {
+    if (row.kind !== 'tableRow') continue;
+    let column = intValue(wml(row, 'trPr'), 'gridBefore', 0);
+    for (const cell of elementChildren(row)) {
+      if (cell.kind !== 'tableCell') continue;
+      const span = intValue(wml(cell, 'tcPr'), 'gridSpan', 1);
+      if (column === columnIndex && span === 1) cells.push(cell);
+      column += span;
+      if (column > columnIndex) break;
+    }
+  }
+  return cells;
+}
+
+/** The index of grid column `gridColumnId` in `table`, or -1. */
+function gridColumnIndex(table: OoxmlElement, gridColumnId: string): number {
+  const grid = wml(table, 'tblGrid');
+  return grid ? elementChildren(grid).findIndex((column) => column.id === gridColumnId) : -1;
+}
+
+/**
+ * The refusal a row or column insert or delete meets from a content-control lock inside the
+ * table, or null. Unknown targets are left to the op's own validation.
+ */
+export function tableStructureLockRefusal(
+  part: OoxmlPart,
+  op: TableStructureOp
+): TreeOpRejection | null {
+  const table = findNode(part, op.tableId);
+  if (!table || table.kind !== 'table') return null;
+  if (op.op === 'insertTableRow' || op.op === 'deleteTableRow') {
+    const row = findNode(part, op.rowId);
+    return row && holdsLockedControl(row) ? 'locked' : null;
+  }
+  if (op.op === 'insertTableColumn') return holdsIrremovableControl(table) ? 'locked' : null;
+  const index = gridColumnIndex(table, op.gridColumnId);
+  if (index === -1) return null;
+  return cellsOnlyInColumn(table, index).some(holdsIrremovableControl) ? 'locked' : null;
+}
+
+/** Whether a control in `node` is bound to a custom XML part (`w:dataBinding`, §17.5.2.6). */
+const holdsBoundControl = (node: OoxmlNode): boolean =>
+  contentControlsIn(node).some((entry) => contentControlPropertiesOf(entry.node).dataBinding);
+
+/**
+ * The refusal a row or column delete meets because it would destroy a control bound to a
+ * custom XML part that the op does not name, or null. Inserts change no bound content.
+ */
+export function tableStructureBindingRefusal(
+  part: OoxmlPart,
+  op: TableStructureOp
+): TreeOpRejection | null {
+  if (op.op === 'deleteTableRow') {
+    const row = findNode(part, op.rowId);
+    return row && holdsBoundControl(row) ? 'bound' : null;
+  }
+  if (op.op !== 'deleteTableColumn') return null;
+  const table = findNode(part, op.tableId);
+  if (!table || table.kind !== 'table') return null;
+  const index = gridColumnIndex(table, op.gridColumnId);
+  if (index === -1) return null;
+  return cellsOnlyInColumn(table, index).some(holdsBoundControl) ? 'bound' : null;
+}

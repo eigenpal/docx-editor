@@ -38,6 +38,7 @@
     "noLinkView": "Links can't be added here",
     "mergeUnsupported": "Cell merge is not supported",
     "splitUnsupported": "Cell split is not supported",
+    "tableLockedControl": "A locked content control is in this part of the table, so it can't change here.",
     "mergeNeedsRectangle": "Select two or more cells that form a rectangle to merge them",
     "mergeNeedsSelection": "Select two or more cells to merge them",
     "splitNeedsOneCell": "Select one cell to split it",
