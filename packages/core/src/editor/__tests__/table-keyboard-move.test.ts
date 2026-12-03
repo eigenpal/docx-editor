@@ -8,6 +8,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
+import { EDITOR_ANNOUNCER_CLASS } from '../editor-announcer.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { docx, paragraph as p } from './paginated-surface-fixtures.ts';
 import { paragraphTextFromLayout } from '../../layout/semantic-interaction.ts';
@@ -132,6 +133,21 @@ describe('the row-move chord with the whole table selected', () => {
     expect(surface.state().cellSelection).not.toBeNull();
     key(pages, 'ArrowDown', chord);
     expect(order(surface)).toEqual(['one', 'two', 'three', '[T]', 'four']);
+  });
+
+  test('a refused move says why, once, and in the live region', async () => {
+    const { surface, pages } = mount();
+    surface.setEditingMode('suggest');
+    selectWholeTable(surface);
+    const before = surface.refusalCount();
+    key(pages, 'ArrowDown', chord);
+    expect(order(surface)).toEqual(['one', '[T]', 'two', 'three']);
+    expect(surface.state().lastRejection).toBe(SUGGESTING_TABLE_MOVE_REFUSAL);
+    expect(surface.refusalCount()).toBe(before + 1);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(
+      pages.ownerDocument.querySelector(`.${EDITOR_ANNOUNCER_CLASS}`)?.textContent
+    ).toBeTruthy();
   });
 
   test('a caret in a cell keeps moving rows, not the table', () => {
