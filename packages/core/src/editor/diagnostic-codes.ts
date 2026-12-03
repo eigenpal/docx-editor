@@ -68,6 +68,7 @@ import {
   SUGGESTED_BREAK_REFUSAL,
   TABLE_CELL_BREAK_REFUSAL,
 } from './surface-section-breaks.ts';
+import { TABLE_JOIN_SUGGESTING_REFUSAL } from './section-break-edits.ts';
 import {
   SUGGESTING_TABLE_DELETE_REFUSAL,
   SUGGESTING_FORM_FIELD_VALUE_REFUSAL,
@@ -122,6 +123,7 @@ const EDIT_SENTENCES: ReadonlyMap<string, EditDiagnosticCode> = new Map([
   [SUGGESTING_TABLE_DELETE_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_TABLE_MOVE_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_FORM_FIELD_VALUE_REFUSAL, 'edit.tracked-structure-unsupported'],
+  [TABLE_JOIN_SUGGESTING_REFUSAL, 'edit.tracked-structure-unsupported'],
   [TABLE_CELL_BREAK_REFUSAL, 'edit.section-mark'],
   [LOCKED_SECTION_BREAK_REFUSAL, 'edit.protected-content'],
   [LOCKED_CONTENT_BREAK_REFUSAL, 'edit.protected-content'],

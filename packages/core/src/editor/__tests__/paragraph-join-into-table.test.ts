@@ -9,6 +9,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { describe, expect, test } from 'bun:test';
 import { zipSync, strToU8 } from 'fflate';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
+import { EDITOR_ANNOUNCER_CLASS } from '../editor-announcer.ts';
 import { stubReviewModule } from './review-test-module.ts';
 import { serializeOoxmlPart } from '../../store/package/ooxml-tree.ts';
 
@@ -115,6 +116,8 @@ describe('Delete at the end of a paragraph before a table', () => {
     const editor = mount(p('S1a') + '<w:p/>' + table() + p('S2b'));
     deleteAtEnd(editor, 1);
     expect(texts(editor)).toEqual(['S1a', 'T1', 'T2', 'S2b']);
+    const head = editor.surface!.state().selection.head;
+    expect(head).toEqual({ paragraphId: ids(editor)[1]!, offset: 0 });
   });
 
   test('removes a section break and joins its content into the following section', () => {
@@ -180,6 +183,23 @@ describe('Delete at the end of a paragraph before a table', () => {
     expect(editor.surface!.state().lastRejection).toBe(
       'a paragraph cannot be joined into a table while suggesting; turn off suggesting to join it'
     );
+  });
+
+  test('the Delete key in suggesting mode says why the page did not change', async () => {
+    const editor = mount(p('S1a') + p('Plain') + table() + p('S2b'), 'suggesting');
+    // The live region exists only in a container that is in the document.
+    const container = containers.get(editor)!;
+    document.body.append(container);
+    caret(editor, 1, 'end');
+    const pages = container.querySelector<HTMLElement>('.docx-pages')!;
+    pages.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true })
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(container.querySelector(`.${EDITOR_ANNOUNCER_CLASS}`)?.textContent).toBe(
+      "Turn off suggesting to join this paragraph to the table. The join can't be suggested."
+    );
+    container.remove();
   });
 
   test('Backspace at the start of the first cell keeps a plain paragraph before the table', () => {

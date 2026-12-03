@@ -384,8 +384,7 @@ import { fontTableSerifHangulFace } from '../store/package/font-table-alternates
 import { resolveNotesPart } from '../store/package/note-references.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { contentLockedOrBound, removalLocked, treeLockRefusal } from './content-control-locks.ts';
-import { tableParagraphAfter } from '../store/store/tree-op-join-into-table.ts';
-import { TABLE_JOIN_SUGGESTING_REFUSAL } from './section-break-edits.ts';
+import { tableJoinAt } from './surface-table-join.ts';
 import { overlaySheet, sizeOverlaySheets } from './surface-overlay-sheet.ts';
 import type { SurfaceOverlayFrame, SurfaceOverlayPainter } from './surface-overlay-sheet.ts';
 
@@ -4921,29 +4920,19 @@ export function mountPaginatedSurface(
         );
         return;
       }
-      // A table follows: the paragraph joins into its first cell (`tree-op-join-into-table.ts`).
-      const storyPart = partOfNodeId(session, position.paragraphId) ?? session.part();
-      if (tableParagraphAfter(storyPart, position.paragraphId)?.id === next) {
-        if (trackedAuthorOrNone() !== undefined)
-          return void publishRefusal(TABLE_JOIN_SUGGESTING_REFUSAL);
-        const caret = { paragraphId: next, offset: text.length };
-        const op: TreeDocOp = { op: 'joinIntoTable', paragraphId: position.paragraphId };
-        commit(
-          () => applyOps([op], selectionMark(), caretMark(caret)),
-          () => collapsedAt(caret),
-          { rearmPending: armed }
-        );
-        return;
-      }
-      const forward = hiddenMarks.forwardJoinOps(position.paragraphId, next); // 'step': field codes
+      // A table follows: the paragraph joins into its first cell (`surface-table-join.ts`).
+      const table = tableJoinAt(session, position, next, trackedAuthorOrNone() !== undefined);
+      if (typeof table === 'string') return void publishRefusal(table);
+      const forward = table ? [table.op] : hiddenMarks.forwardJoinOps(position.paragraphId, next);
       if (forward === 'step') return setSelection(collapsedAt({ paragraphId: next, offset: 0 }));
       commit(
         () =>
           applyOps(
             forward ?? [{ op: 'joinParagraphs', firstId: position.paragraphId, secondId: next }],
-            selectionMark()
+            selectionMark(),
+            table ? caretMark(table.caret) : undefined
           ),
-        () => collapsedAt(position),
+        () => collapsedAt(table ? table.caret : position),
         { rearmPending: armed }
       );
     },
