@@ -89,3 +89,34 @@ describe('spine rebuild', () => {
     expectIndexMatchesTree(part);
   });
 });
+
+describe('duplicate ids', () => {
+  test('a tree with duplicate ids uses the id walk and replaces every copy', () => {
+    const parsed = load(paragraphs(3));
+    const body = bodyOf(parsed) as OoxmlNode & { children: readonly OoxmlNode[] };
+    const [first, second] = body.children;
+    // A copy of the first paragraph (same id, different object) after the second one.
+    const copy = Object.freeze({ ...first! }) as OoxmlNode;
+    const dupBody = Object.freeze({ ...body, children: [first!, second!, copy] });
+    const root = parsed.root as OoxmlNode & { children: readonly OoxmlNode[] };
+    const part: OoxmlPart = Object.freeze({
+      ...parsed,
+      root: Object.freeze({ ...root, children: [dupBody] }) as OoxmlPart['root'],
+    });
+    const op: TreeDocOp = {
+      op: 'setRunProperties',
+      paragraphId: first!.id,
+      start: 0,
+      end: 9,
+      properties: [{ localName: 'b' }],
+    };
+    const result = applyTreeOp(part, op, { deferValidation: true });
+    if (!result.ok) throw new Error('op refused');
+    const after = (bodyOf(result.part) as { children: readonly OoxmlNode[] }).children;
+    expect(after.length).toBe(3);
+    // The id walk puts the one rebuilt paragraph at both positions that hold its id.
+    expect(after[0]).toBe(after[2]);
+    expect(after[1]).toBe(second);
+    expect(JSON.stringify(after[0])).toContain('"localName":"b"');
+  });
+});
