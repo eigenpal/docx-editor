@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Formatting the whole document laid out every page inside the command. Review item derivation scanned unlisted sites and revision ranges in quadratic time.",
+  "after": "A property change that moves no text position lays out the pages on screen first and finishes later pages in the background. Review derivation keys unlisted sites and revision ranges in linear time, with the same result.",
+  "reason": "The command emits the same setRunProperties, setParagraphProperties, and setParagraphMarkProperties operations with their released fields. Layout scheduling is local, and review items derive the same lists from shared data.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-whole-format-editors.test.ts",
+    "packages/core/src/editor/__tests__/deferred-format-layout.test.ts",
+    "packages/core/src/store/store/__tests__/review-unlisted-sites.test.ts"
+  ],
+  "changeset": "whole-document-format-responsive",
+  "migration": null
+}
