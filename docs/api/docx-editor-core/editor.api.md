@@ -3789,7 +3789,7 @@ export function overlayHostOrigin(surfaceElement: HTMLElement | null): {
 export function overlayTakesPageKeys(editor: Editor): boolean;
 
 // @public
-export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartOps, SurfaceEmbeddedObjectOps {
+export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartOps, SurfaceEmbeddedObjectOps, SurfaceLayoutReads {
     activatedReviewKey(): string | null;
     activateReview(key: string, selection?: SemanticSelection, options?: {
         readonly allowExcluded?: boolean;
@@ -3848,7 +3848,6 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
         readonly reason?: 'unsupported-content' | 'chart-content';
         readonly text: string;
     };
-    currentPage(mode?: 'viewport' | 'caret'): number;
     // (undocumented)
     deleteBackward(): void;
     deleteForward(): void;
@@ -3921,8 +3920,6 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
     insertTable(rows: number, cols: number): boolean;
     insertToc(): boolean;
     isInsideToc(paragraphId: string): boolean;
-    // (undocumented)
-    layout(): SemanticLayout;
     layoutSession(): {
         readonly stats: {
             readonly placed: number;
@@ -3947,7 +3944,6 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
     // (undocumented)
     pointAt(clientX: number, clientY: number): SurfacePointHit | null;
     proposeTextChange(kind: 'insertion' | 'deletion' | 'replacement', text: string, author?: string): boolean;
-    publishedLayout(): SemanticLayout;
     // (undocumented)
     redo(): void;
     refreshRefFieldResults(): boolean;
@@ -5771,6 +5767,19 @@ export type SurfaceInsertImageInput = Omit<InsertImageInput, 'decodePort' | 'act
 
 // @internal
 export type SurfaceInsertImagePoint = Pick<InsertImageInput, 'paragraphId' | 'offset' | 'replaceDrawingNodeId'>;
+
+// @public
+export interface SurfaceLayoutReads {
+    currentPage(mode?: 'viewport' | 'caret'): number;
+    layout(): SemanticLayout;
+    // @internal
+    paragraphPlaced(paragraphId: string): boolean;
+    publishedLayout(): SemanticLayout;
+    // @internal
+    readPublished<T>(read: () => T): T;
+    // @internal
+    takeSettledPublishedRead(): boolean;
+}
 
 // @public
 export interface SurfaceNavigation {

@@ -1,6 +1,7 @@
 import { capturePointPosition, createEditorPointMembers } from './editor-point-target.ts';
 import { createUnsupportedElementState } from './unsupported-element-state.ts';
 import { createEditorEvents, HELD_EDITOR_READS } from './editor-events.ts';
+import { publishedRead, readPublishedMembers } from './editor-published-reads.ts';
 import { createEditorDiagnostics, reportEditorFontError } from './editor-diagnostics.ts';
 import { copyValidFieldDate } from '../layout/field-date.ts';
 import { createReviewDialogs } from './review-dialogs.ts';
@@ -117,7 +118,7 @@ import {
   findDocumentMatches,
   selectDocumentSearchMatch,
 } from './docx-editor-story-navigation.ts';
-import { noteScopeIndexOf, paragraphOrderOf } from './layout-paragraph-indexes.ts';
+import { paragraphOrderOf } from './layout-paragraph-indexes.ts';
 import {
   classifyCommand,
   deepFreezeValue,
@@ -242,7 +243,11 @@ import {
 import { scrollToDocumentStart } from './surface-pages.ts';
 import { openBodyStoryOf, textboxHostParagraphOf } from './review-story-entry.ts';
 import { createZoomLane, zoomFacadeMembers } from './docx-editor-zoom.ts';
-import { createActiveNoteRead, noteFacadeMembers } from './docx-editor-note-reads.ts';
+import {
+  createActiveNoteRead,
+  noteFacadeMembers,
+  noteHomeOfItem,
+} from './docx-editor-note-reads.ts';
 import {
   type CommandRefusal,
   createSuggestingConfigurationReporter,
@@ -1428,7 +1433,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     const entryVersion = stateVersion;
     // A derive that reads layout can land buffered typing. Its listeners hear that commit after
     // the read, never inside a render that reads (`useSyncExternalStore` calls this there).
-    const fresh = events.afterRead(deriveSnapshot);
+    const fresh = events.afterRead(() => publishedRead(surface, deriveSnapshot));
     // The flush moved state the derive already read: derive again rather than cache a torn one.
     if (stateVersion !== entryVersion && snapshotRetries < 2) {
       snapshotRetries += 1;
@@ -1529,20 +1534,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   const furnitureHomeOf = (item: ReviewItem) => furnitureHomeOfItem(surface?.session, item);
   const noteStoryScopeOf = (item: ReviewItem) => noteStoryScopeOfItem(surface?.session, item);
 
-  /**
-   * The note a card's range sits in, as the scope id `enterNote` takes.
-   *
-   * A note is a story like a header, but it is addressed by the NOTE rather than by the
-   * part: one `footnotes.xml` holds every footnote, and entering it means entering one of
-   * them. So the walk is part → note → its paragraphs, and the answer is the note whose
-   * subtree holds the card's paragraph.
-   */
-  function noteHomeOf(item: ReviewItem): string | null {
-    const range = firstReviewRange(item);
-    const layout = surface?.publishedLayout();
-    if (!range || !layout) return null;
-    return noteScopeIndexOf(layout).get(range.start.paragraphId) ?? null;
-  }
+  const noteHomeOf = (item: ReviewItem) => noteHomeOfItem(surface, item);
 
   /** The story a card's range lives in, for a write that must land in that part. */
   function storyScopeOfReviewItem(item: ReviewItem): StoryScope {
@@ -2582,6 +2574,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   });
   diagnostics.attach(editor, suggesting);
   // Host calls read and write saved field results in this editor's mode.
+  readPublishedMembers(editor, () => surface);
   const instance = fieldScope.methods(events.holdReads(editor, HELD_EDITOR_READS));
   registerEditorHost(instance, () => container);
   registerEditorAutomation(instance, historyGroups, modules.review?.compareDocuments);

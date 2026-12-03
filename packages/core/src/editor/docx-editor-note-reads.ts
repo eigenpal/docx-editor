@@ -5,6 +5,8 @@
 import type { ActiveNoteScope, Editor } from '../contracts/editor.ts';
 import type { PaginatedSurface } from './paginated-surface.ts';
 import { openNoteMarkOf } from './surface-publish-signal.ts';
+import { firstReviewRange, type ReviewItem } from '../layout/index.ts';
+import { noteScopeIndexOf } from './layout-paragraph-indexes.ts';
 
 type NoteFacadeMembers = Pick<
   Editor,
@@ -41,4 +43,19 @@ export function createActiveNoteRead(
     }
     return last;
   };
+}
+
+/**
+ * The note a card's range sits in, as the scope id `enterNote` takes.
+ *
+ * A note is a story like a header, but it is addressed by the NOTE rather than by the
+ * part: one `footnotes.xml` holds every footnote, and entering it means entering one of
+ * them. So the walk is part → note → its paragraphs, and the answer is the note whose
+ * subtree holds the card's paragraph.
+ */
+export function noteHomeOfItem(surface: PaginatedSurface | null, item: ReviewItem): string | null {
+  const range = firstReviewRange(item);
+  const layout = surface?.publishedLayout();
+  if (!range || !layout) return null;
+  return noteScopeIndexOf(layout).get(range.start.paragraphId) ?? null;
 }

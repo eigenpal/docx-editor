@@ -1,6 +1,5 @@
 import { paragraphTextOf, type ReviewRevisionItem } from '../store/index.ts';
 import { allParagraphs } from '../binding/tree-binding.ts';
-import { paragraphFragmentsOf } from '../layout/semantic-record-queries.ts';
 import { isValidParaId } from '../store/package/para-id.ts';
 import type {
   RefreshChange,
@@ -48,16 +47,9 @@ export function resolveRefreshChanges(
       byAnchor.set(key, byAnchor.has(key) ? null : paragraph);
     }
   });
-  // Reading the layout finishes every page in the foreground, so read it only when a change
-  // has a location to check. An update with no located change leaves the later pages to the
-  // background layout.
-  let placedIds: ReadonlySet<string> | null = null;
-  const isPlaced = (paragraphId: string): boolean => {
-    placedIds ??= new Set(
-      surface.layout().pages.flatMap((page) => paragraphFragmentsOf(page).map((p) => p.paragraphId))
-    );
-    return placedIds.has(paragraphId);
-  };
+  // Reading the whole layout would finish every page in this task. `paragraphPlaced` answers
+  // from the block lists layout paginates and leaves the later pages to the background layout.
+  const isPlaced = (paragraphId: string): boolean => surface.paragraphPlaced(paragraphId);
   const resolve = (
     input: RefreshChangeInput,
     fingerprint = JSON.stringify([

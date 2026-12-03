@@ -85,6 +85,8 @@ import {
 } from './surface-progressive-open.ts';
 import { scrollBandIntoView, type ContentScrollOptions } from './surface-content-scroll.ts';
 import { createDeferredLayout } from './surface-deferred-layout.ts';
+import { createCurrentPageRead } from './surface-current-page.ts';
+import { createParagraphPlacement } from './surface-paragraph-placement.ts';
 import { createCanonicalLayout } from './surface-canonical-layout.ts';
 import { drainLayoutSteps, type LayoutSteps } from '../layout/layout-steps.ts';
 import { createReviewOrderIndex } from './surface-review-order.ts';
@@ -421,6 +423,9 @@ export function mountPaginatedSurface(
 ): OpenPaginatedResult {
   const runtimeOptions = options as PaginatedSurfaceRuntimeOptions;
   const fieldScope = surfaceFieldResultsScope(options);
+  /** Depth of `readPublished` reads, and whether one read a pending layout; see its contract. */
+  let publishedReads = 0;
+  let publishedReadWhilePending = false;
   const opened =
     runtimeOptions.openedSession ??
     openTreeSession(bytes, {
@@ -2049,7 +2054,7 @@ export function mountPaginatedSurface(
    */
   function flushPendingInputAndLayout(): void {
     flushTypeBuffer();
-    flushLayout();
+    if (publishedReads === 0) flushLayout();
   }
 
   /**
@@ -3081,31 +3086,6 @@ export function mountPaginatedSurface(
     () => writeRefusal(true, [], false),
     () => session.editable
   );
-
-  /** Ops that create or extend a reviewable proposal. */
-  /**
-   * The ops that carry per-op revision attribution, spelled ONCE.
-   *
-   * `attributeTrackedOps` stamps exactly these and `isTrackedEdit` reports exactly these, so
-   * a new revision-capable op added to one list but not the other would either write
-   * untracked in suggesting mode — the #458 failure — or stop `onTrackedChange` firing.
-   * Tabs and breaks are members because they are insertions too: passed through
-   * unattributed, they serialized as a plain run beside the strike — an edit the review
-   * pane could neither accept nor reject, in a document whose author believed everything
-   * they did was a proposal. A page field and a note citation are members for the same
-   * reason: the field's runs go into ONE `w:ins`, and the note's reference run is wrapped
-   * while its body stays plain (rejecting the reference sweeps the body).
-   *
-   * `insertHyperlink` is deliberately NOT a member. The wrap carries no content of its
-   * own; in suggesting mode the link lane replaces the selection with tracked ops first,
-   * so the `w:hyperlink` only ever wraps this author's own `w:ins` — which is the
-   * reviewable unit.
-   *
-   * The three PROPERTY ops are members for the reason the tabs and breaks are: passed
-   * through unattributed they rewrote a `w:rPr` outright, so a suggester's Bold press was a
-   * permanent edit with no card, nothing to reject, and — once formatting learned to reach
-   * tracked text — a silent rewrite of another author's pending insertion (#495).
-   */
 
   /** Whether this document wants its formatting changes recorded at all. */
   const formattingTracked = (): boolean =>
@@ -4440,19 +4420,38 @@ export function mountPaginatedSurface(
       flushPendingInputAndLayout();
       return currentLayout;
     },
-    state: currentState,
-    currentPage: (mode = 'caret') => {
-      flushPendingInputAndLayout();
-      if (mode === 'viewport') {
-        const page = viewportPage(container, currentLayout, scale);
-        if (page !== null) return page;
+    paragraphPlaced: createParagraphPlacement({
+      layoutPending: () =>
+        scheduler.pending() !== null || deferredLayout.pending() || openingBlockLimit !== null,
+      layoutPart: () => unsupportedProjection.part(session.part()),
+      view: () => ({ ...revisionView(), styles: styleCascade(), numberingIndex: numberingIndex() }),
+      inLayoutScope: fieldScope.run,
+      layout: () => surface.layout(),
+    }),
+    readPublished(read) {
+      flushTypeBuffer();
+      if (scheduler.pending() !== null) publishedReadWhilePending = true;
+      publishedReads += 1;
+      try {
+        return read();
+      } finally {
+        publishedReads -= 1;
       }
-      // An open header or footer repeats on every page it heads: the caret is on the open one.
-      const furniture = hfScope?.getActive();
-      if (furniture) return furniture.pageIndex + 1;
-      const caret = caretAt(editingLayout(), selection.head);
-      return caret ? caret.pageIndex + 1 : 1;
     },
+    takeSettledPublishedRead() {
+      const settled = publishedReadWhilePending && scheduler.pending() === null;
+      if (settled) publishedReadWhilePending = false;
+      return settled;
+    },
+    state: currentState,
+    currentPage: createCurrentPageRead({
+      flushInputAndLayout: flushPendingInputAndLayout,
+      layoutPending: () => scheduler.pending() !== null,
+      viewportPage: () => viewportPage(container, currentLayout, scale),
+      // An open header or footer repeats on every page it heads: the caret is on the open one.
+      furniturePageIndex: () => hfScope?.getActive()?.pageIndex ?? null,
+      caretPageIndex: () => caretAt(editingLayout(), selection.head)?.pageIndex ?? null,
+    }),
 
     automationWriteRefusal: (ops, edits) =>
       writeRefusal(ops.some(isDocumentEdit) || edits, ops, false),

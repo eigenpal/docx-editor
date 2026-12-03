@@ -12,9 +12,12 @@ import {
 } from './edit-browser-bench-harness.ts';
 
 // The document lifecycle on a long proposal: first load, reload of the same document, save,
-// and a refresh update applied as one undoable edit, with 1 and with 9 changed paragraphs.
+// and a refresh update applied as one undoable edit, with 1 and with 9 changed paragraphs, and
+// with 9 paragraphs that each gain a tracked insertion (the update then reports located changes).
 // Each step reports its longest main-thread task, which is how long the page did not respond,
-// and the time until every page is laid out and every picture on screen is painted.
+// and the time until every page is laid out and every picture on screen is painted. An update
+// also reports its commit task: the task that commits it, which must not run the layout pass
+// that follows (0 means shorter than a long task, 50 ms).
 //
 // The structural gates do not depend on the machine: the pages lay out, the pictures paint,
 // each update is accepted and adds one undo step, and Undo restores the document exactly.
@@ -37,13 +40,15 @@ declare global {
   }
 }
 
-type StepName = 'firstLoad' | 'reload' | 'save' | 'edit1' | 'edit9';
+type StepName = 'firstLoad' | 'reload' | 'save' | 'edit1' | 'edit9' | 'trackedEdit9';
 
 interface StepSample {
   readonly longestTaskMs: number;
   readonly settledMs: number;
   /** The most picture placeholders painted in one frame during the step. */
   readonly placeholders: number;
+  /** The long task that holds `committedAt`, or 0 when that task was not a long task. */
+  readonly commitTaskMs: number;
 }
 
 interface Baseline {
@@ -67,7 +72,7 @@ async function installObservers(page: Page): Promise<void> {
  * Wait until no page waits for layout and every picture on a painted page is decoded, and
  * count the picture placeholders seen on the way.
  */
-async function settle(page: Page, since: number): Promise<StepSample> {
+async function settle(page: Page, since: number, committedAt?: number): Promise<StepSample> {
   const settledAt = await page.evaluate(
     ({ timeout }) =>
       new Promise<number>((resolve, reject) => {
@@ -106,24 +111,34 @@ async function settle(page: Page, since: number): Promise<StepSample> {
   // A long task is reported after it ends; give the observer one turn.
   await page.waitForTimeout(50);
   return page.evaluate(
-    ({ since, settledAt }) => {
+    ({ since, settledAt, committedAt }) => {
       const tasks = (window.__LIFECYCLE_TASKS__ ?? []).filter(
         (task) => task.start + task.duration >= since && task.start <= settledAt
       );
+      const commitTask =
+        committedAt === null
+          ? undefined
+          : tasks.find(
+              (task) => task.start <= committedAt && committedAt <= task.start + task.duration
+            );
       return {
         longestTaskMs: Math.max(0, ...tasks.map((task) => task.duration)),
         settledMs: settledAt - since,
         placeholders: window.__LIFECYCLE_PLACEHOLDERS__ ?? 0,
+        commitTaskMs: commitTask?.duration ?? 0,
       };
     },
-    { since, settledAt }
+    { since, settledAt, committedAt: committedAt ?? null }
   );
 }
 
 const now = (page: Page) => page.evaluate(() => performance.now());
 
-/** Change `count` body paragraphs spread through the document, as a generated revision does. */
-function revise(bytes: readonly number[], count: number, round: number): number[] {
+/**
+ * Change `count` body paragraphs spread through the document, as a generated revision does.
+ * With `tracked`, each change is a tracked insertion (`w:ins`, 17.13.5.18) before the first run.
+ */
+function revise(bytes: readonly number[], count: number, round: number, tracked = false): number[] {
   const files = unzipSync(new Uint8Array(bytes));
   const xml = strFromU8(files['word/document.xml']!);
   // Body text paragraphs: one plain run whose text is a full sentence.
@@ -137,28 +152,46 @@ function revise(bytes: readonly number[], count: number, round: number): number[
   );
   let out = '';
   let last = 0;
-  for (const match of chosen) {
+  chosen.forEach((match, index) => {
+    if (tracked) {
+      const runStart = match.index! + match[0].indexOf('<w:r>');
+      out +=
+        `${xml.slice(last, runStart)}<w:ins w:id="${9000 + index}" w:author="Processor" ` +
+        `w:date="2026-01-01T00:00:00Z"><w:r><w:t xml:space="preserve">Revised ${round}: </w:t></w:r></w:ins>`;
+      last = runStart;
+      return;
+    }
     const textStart = match.index! + match[0].length;
     out += `${xml.slice(last, textStart)}Revised ${round}: `;
     last = textStart;
-  }
+  });
   out += xml.slice(last);
   files['word/document.xml'] = strToU8(out);
   return Array.from(zipSync(files));
 }
 
-async function applyEdit(page: Page, count: number, round: number): Promise<StepSample> {
+async function applyEdit(
+  page: Page,
+  count: number,
+  round: number,
+  tracked = false
+): Promise<StepSample> {
   const before = await page.evaluate(() => window.__DOCX_EDITOR_E2E__!.fingerprint());
   const captured = await page.evaluate(() => window.__DOCX_LIFECYCLE_BENCH__!.capture());
   expect(captured, 'refresh capture').not.toBeNull();
-  const revised = revise(captured!, count, round);
+  const revised = revise(captured!, count, round, tracked);
   const since = await now(page);
   const outcome = await page.evaluate(
     (bytes) => window.__DOCX_LIFECYCLE_BENCH__!.applyEdit(bytes),
     revised
   );
   expect(outcome, `edit with ${count} changes`).toMatchObject({ ok: true });
-  const sample = await settle(page, since);
+  if (tracked) {
+    expect(outcome, 'tracked changes are located').toMatchObject({ available: count });
+  }
+  const committedAt = outcome.ok ? outcome.committedAt : undefined;
+  expect(committedAt, 'the update commits').toBeDefined();
+  const sample = await settle(page, since, committedAt);
   expect(await page.evaluate(() => window.__DOCX_EDITOR_E2E__!.canUndo())).toBe(true);
   expect(await page.evaluate(() => window.__DOCX_EDITOR_E2E__!.fingerprint())).not.toBe(before);
   await page.evaluate(() => window.__DOCX_EDITOR_E2E__!.getEditor()!.exec({ type: 'undo' }));
@@ -170,12 +203,18 @@ async function applyEdit(page: Page, count: number, round: number): Promise<Step
 function report(samples: Record<StepName, StepSample[]>, pages: number) {
   const steps = {} as Record<
     StepName,
-    { longestTask: TimingSummary; settled: TimingSummary; placeholders: number[] }
+    {
+      longestTask: TimingSummary;
+      settled: TimingSummary;
+      commitTask: TimingSummary;
+      placeholders: number[];
+    }
   >;
   for (const [name, list] of Object.entries(samples) as [StepName, StepSample[]][]) {
     steps[name] = {
       longestTask: summarize(list.map((sample) => sample.longestTaskMs)),
       settled: summarize(list.map((sample) => sample.settledMs)),
+      commitTask: summarize(list.map((sample) => sample.commitTaskMs)),
       placeholders: list.map((sample) => sample.placeholders),
     };
   }
@@ -197,6 +236,7 @@ test('long document load, reload, save, and refresh stay responsive', async ({
     save: [],
     edit1: [],
     edit9: [],
+    trackedEdit9: [],
   };
   let pages = 0;
   for (let round = 0; round < RUNS; round += 1) {
@@ -221,6 +261,7 @@ test('long document load, reload, save, and refresh stay responsive', async ({
 
     samples.edit1.push(await applyEdit(page, 1, round));
     samples.edit9.push(await applyEdit(page, 9, round));
+    samples.trackedEdit9.push(await applyEdit(page, 9, round, true));
   }
 
   const result = report(samples, pages);
