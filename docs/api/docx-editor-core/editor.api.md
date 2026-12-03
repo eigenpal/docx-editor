@@ -3856,7 +3856,9 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
     deleteImage(drawingNodeId: string): ImageIntentResult;
     // (undocumented)
     deleteNote(noteKind: 'footnote' | 'endnote', noteId: number): boolean;
-    deleteSelection(): boolean;
+    deleteSelection(options?: {
+        readonly cut?: boolean;
+    }): boolean;
     deleteWordBackward(): void;
     deleteWordForward(): void;
     // (undocumented)
