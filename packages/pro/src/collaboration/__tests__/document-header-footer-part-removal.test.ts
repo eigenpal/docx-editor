@@ -95,8 +95,14 @@ for (const [name, op] of [
       expect(harness.packageOf(bob).parts.has('/word/header1.xml')).toBe(true);
       expect(alice.room.session.undo()).toBe(true);
       expectBoth(alice, bob, KEPT);
+      // A replica that joins after the undo, from the persisted state, holds the part again.
+      const dave = await harness.join(bob, 'dave');
+      expect(secondHeader(harness.packageOf(dave))).toEqual(KEPT);
       expect(alice.room.session.redo()).toBe(true);
       expectBoth(alice, bob, GONE);
+      expect(secondHeader(harness.packageOf(dave))).toEqual(GONE);
+      const erin = await harness.join(alice, 'erin');
+      expect(secondHeader(harness.packageOf(erin))).toEqual(GONE);
     });
 
     test('a collaborator types in the header while it is removed', async () => {
