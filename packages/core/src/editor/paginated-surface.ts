@@ -271,6 +271,7 @@ import {
 } from './surface-input.ts';
 import { createSurfaceClipboardOps } from './surface-clipboard-ops.ts';
 import { createLockedDeletionFeedback } from './surface-locked-deletion-feedback.ts';
+import { createTableKeyRefusalFeedback } from './surface-table-key-refusal.ts';
 import { createSurfaceRangeEditOps } from './surface-range-edit.ts';
 import { createSurfaceWordDeletion } from './surface-word-deletion.ts';
 import {
@@ -5755,6 +5756,7 @@ export function mountPaginatedSurface(
         pagesLayer.removeEventListener('compositionstart', onCompositionStart);
         inputMethod.repair.destroy();
         lockFeedback.dispose();
+        tableKeyRefusal.dispose();
         pagesLayer.removeEventListener('compositionend', onCompositionEndThenBreak);
         viewportBinding?.destroy();
         hostListeners.clear();
@@ -5975,8 +5977,10 @@ export function mountPaginatedSurface(
     history: (action) => surface[action](),
     apply: (op) => applyTextFormOperation(op, commit, applyOps),
   });
+  const tableKeyRefusal = createTableKeyRefusalFeedback(container, () => translate, publishRefusal);
   const dispatchKeyDown = createKeyDownHandler(surface, {
     ...options,
+    onTableKeyRefusal: tableKeyRefusal.report,
     onToggleFieldCodes: () => {
       flushPendingInputAndLayout();
       showFieldCodes = !showFieldCodes;

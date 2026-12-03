@@ -29,6 +29,7 @@ import {
   moveRowByKey,
   selectionHeadInTableCell,
   tabTypesTabInCell,
+  type ReportTableKeyRefusal,
 } from './surface-table-tab.ts';
 
 /**
@@ -138,6 +139,8 @@ export function createKeyDownHandler(
     readonly onToggleParagraphMarks?: () => void;
     /** @internal */
     readonly onToggleFieldCodes?: () => void;
+    /** A table key (row move, Tab in the last cell) that the engine refused. @internal */
+    readonly onTableKeyRefusal?: ReportTableKeyRefusal;
   } = {}
 ): (event: KeyboardEvent) => void {
   return (event: KeyboardEvent): void => {
@@ -266,7 +269,8 @@ export function createKeyDownHandler(
     // the browser never walks a painted `\t` width as if it were model offsets.
     // The row-move chord (Control+Shift+Up/Down on Apple platforms, Alt+Shift+Up/Down
     // elsewhere) moves the selected table rows. Outside a table the keys keep their meaning.
-    if (isRowMoveChord(event) && moveRowByKey(surface, event.key === 'ArrowUp' ? 'up' : 'down')) {
+    const rowMove = event.key === 'ArrowUp' ? 'up' : 'down';
+    if (isRowMoveChord(event) && moveRowByKey(surface, rowMove, hooks.onTableKeyRefusal)) {
       event.preventDefault();
       return;
     }
@@ -308,7 +312,9 @@ export function createKeyDownHandler(
           event.preventDefault();
           return;
         }
-      } else if (moveByTabInTable(surface, event.shiftKey ? 'previous' : 'next')) {
+      } else if (
+        moveByTabInTable(surface, event.shiftKey ? 'previous' : 'next', hooks.onTableKeyRefusal)
+      ) {
         event.preventDefault();
         return;
       }
