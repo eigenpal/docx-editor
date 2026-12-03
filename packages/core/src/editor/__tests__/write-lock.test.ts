@@ -197,6 +197,25 @@ describe('snapshot().writeLock', () => {
     expect(region()?.getAttribute('aria-live')).toBe('polite');
   });
 
+  test('announces a lock that a caret move alone starts, and reads no snapshot for it', async () => {
+    const { editor, container } = mount(docx(BODY));
+    caretIn(editor, 'Plain text');
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    const region = () => container.querySelector(`.${EDITOR_ANNOUNCER_CLASS}`);
+    expect(region()).toBeNull();
+    // A snapshot read lands buffered typing, so the announcer must not derive one per tick.
+    const snapshot = editor.snapshot;
+    let reads = 0;
+    editor.snapshot = () => {
+      reads += 1;
+      return snapshot();
+    };
+    caretIn(editor, 'Bound text');
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(region()?.textContent).toBe('This content is bound to data and cannot be edited here.');
+    expect(reads).toBe(0);
+  });
+
   test('a refused write into bound content explains itself in a sentence', () => {
     const { editor } = mount(docx(BODY));
     caretIn(editor, 'Bound text');

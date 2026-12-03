@@ -7,32 +7,39 @@
 // only, so the reader hears each state once.
 
 import { en } from '@docx-editor.dev/i18n';
-import type { DocxEditorInstance } from './docx-editor-types.ts';
 import type { EditorWriteLockCode } from '../contracts/editor-write-lock.ts';
 import { createEditorAnnouncer } from './editor-announcer.ts';
 import type { EditorTranslate } from './docx-editor-host-config.ts';
+import { createWriteLockRead, type WriteLockInputs } from './write-lock.ts';
 
 /** The catalogue key of a lock's message. Chrome uses the same keys. */
 export function writeLockMessageKey(code: EditorWriteLockCode): `writeLock.${EditorWriteLockCode}` {
   return `writeLock.${code}`;
 }
 
-/** Start announcing `editor`'s write lock. Returns the disposer. */
+/** The editor's state ticks: every document change and selection report. */
+export interface WriteLockTicks {
+  onStateTick(handler: () => void): () => void;
+}
+
+/** Start announcing the editor's write lock. Returns the disposer. */
 export function announceWriteLocks(
-  editor: Pick<DocxEditorInstance, 'on' | 'snapshot' | 'surface'>,
-  translate: () => EditorTranslate | undefined
+  translate: () => EditorTranslate | undefined,
+  ticks: WriteLockTicks,
+  inputs: () => WriteLockInputs
 ): () => void {
   // The surface's host element is the editor's container while a document is mounted.
   const announcer = createEditorAnnouncer(() => {
-    const host = editor.surface?.hostElement() ?? null;
+    const host = inputs().surface?.hostElement() ?? null;
     return host?.isConnected ? host : null;
   });
+  const lockOf = createWriteLockRead();
   let announced: EditorWriteLockCode | null = null;
   let queued = false;
   let stopped = false;
-  // Read the snapshot after the event, never inside it. A change event can fire while a remote
-  // change still publishes, and a snapshot read there cleared the caret move that the
-  // collaboration session reports for that change. The adapters also read in a microtask.
+  // Read the lock after the event, never inside it, and never through `snapshot()`. A snapshot
+  // read inside a change event cleared the caret move that the collaboration session reports
+  // for a remote change, and a snapshot read on each tick landed buffered typing at once.
   const schedule = (): void => {
     if (queued || stopped) return;
     queued = true;
@@ -42,7 +49,7 @@ export function announceWriteLocks(
     });
   };
   const check = (): void => {
-    const lock = editor.snapshot().writeLock ?? null;
+    const lock = lockOf(inputs());
     const code = lock?.code ?? null;
     if (code === announced) return;
     announced = code;
@@ -53,10 +60,10 @@ export function announceWriteLocks(
       translated && translated !== key ? translated : (en.writeLock[lock.code] ?? lock.reason)
     );
   };
-  const stops = [editor.on('selectionChange', schedule), editor.on('change', schedule)];
+  const stop = ticks.onStateTick(schedule);
   return () => {
     stopped = true;
-    for (const stop of stops) stop();
+    stop();
     announcer.dispose();
   };
 }

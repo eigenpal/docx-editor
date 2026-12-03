@@ -71,6 +71,15 @@ export function createEditorEvents(
     const value: EditorHostChange = Object.freeze({ document: current });
     for (const handler of [...handlers.hostChange]) handler(value);
   };
+  /**
+   * Internal listeners told of every document change and selection report. Unlike a
+   * `selectionChange` listener, one does not make the report derive the snapshot, which would
+   * land buffered typing on each tick.
+   */
+  const stateTicks = new Set<() => void>();
+  const tick = (): void => {
+    for (const handler of [...stateTicks]) handler();
+  };
   let deferring = 0;
   let draining = false;
   /** Depth of listeners that run directly from `dispatch`; see there. */
@@ -185,6 +194,11 @@ export function createEditorEvents(
     });
   }
   return {
+    /** Listen to every state tick without deriving the snapshot. Returns the unsubscribe. */
+    onStateTick(handler: () => void): () => void {
+      stateTicks.add(handler);
+      return () => stateTicks.delete(handler);
+    },
     emitDragEvent(kind: 'dragOver' | 'drop', event: EditorDropEvent) {
       // Acceptance must finish before the browser returns from the native event.
       for (const handler of [...handlers[kind]]) handler(event);
@@ -253,6 +267,7 @@ export function createEditorEvents(
     },
     emitDocumentChange(change: DocumentChange) {
       dispatch(() => {
+        tick();
         for (const handler of [...handlers.change]) handler(change);
       });
     },
@@ -269,6 +284,7 @@ export function createEditorEvents(
         // `hostChange` rides on this: every mount, move, heal and detach reports the selection,
         // so do not drop a "redundant" selection report from those paths.
         syncHost();
+        tick();
         if (!handlers.selectionChange.size) return;
         const value = snapshot();
         for (const handler of [...handlers.selectionChange]) handler(value);

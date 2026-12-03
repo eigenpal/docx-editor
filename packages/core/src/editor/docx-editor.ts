@@ -2587,7 +2587,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   registerEditorAutomation(instance, historyGroups, modules.review?.compareDocuments);
   bindPopupChromeRequests(instance, views.popupChrome);
   endPreview = () => endEditorPreview(instance);
-  const stopWriteLockAnnouncer = announceWriteLocks(instance, hostConfig.translate);
+  const stopWriteLockAnnouncer = announceWriteLocks(hostConfig.translate, events, writeLockInputs);
   registerEditorPreviewHost(instance, {
     deferEvents: events.defer,
     displayOptions: displaySurfaceOptions,
