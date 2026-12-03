@@ -483,8 +483,8 @@
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "स्वरूपण चिपकाएँ",
     "pasteFormattingShortcut": "Ctrl+Alt+V",
-    "insertPageBreak": null,
-    "insertPageBreakShortcut": null
+    "insertPageBreak": "पेज ब्रेक डालें",
+    "insertPageBreakShortcut": "Ctrl+Enter"
   },
   "documentOutline": {
     "ariaLabel": "दस्तावेज़ की रूपरेखा",

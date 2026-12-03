@@ -537,8 +537,8 @@
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Tempel pemformatan",
     "pasteFormattingShortcut": "Ctrl+Alt+V",
-    "insertPageBreak": null,
-    "insertPageBreakShortcut": null
+    "insertPageBreak": "Sisipkan Pemisah Halaman",
+    "insertPageBreakShortcut": "Ctrl+Enter"
   },
   "documentOutline": {
     "ariaLabel": "Struktur dokumen",

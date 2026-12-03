@@ -542,8 +542,8 @@
     "pasteWithoutFormatting": "Вставить без форматирования",
     "pasteWithoutFormattingShortcut": "Ctrl+Shift+V",
     "removeCustomNode": "Удалить {label}",
-    "insertPageBreak": null,
-    "insertPageBreakShortcut": null
+    "insertPageBreak": "Вставить разрыв страницы",
+    "insertPageBreakShortcut": "Ctrl+Enter"
   },
   "documentOutline": {
     "ariaLabel": "Структура документа",

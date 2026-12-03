@@ -483,8 +483,8 @@
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Biçimlendirmeyi yapıştır",
     "pasteFormattingShortcut": "Ctrl+Alt+V",
-    "insertPageBreak": null,
-    "insertPageBreakShortcut": null
+    "insertPageBreak": "Sayfa sonu ekle",
+    "insertPageBreakShortcut": "Ctrl+Enter"
   },
   "documentOutline": {
     "ariaLabel": "Belge ana hattı",

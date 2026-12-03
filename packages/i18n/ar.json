@@ -667,8 +667,8 @@
     "insertLinkShortcut": "Ctrl+K",
     "editCustomNode": "تحرير {label}",
     "removeCustomNode": "إزالة {label}",
-    "insertPageBreak": null,
-    "insertPageBreakShortcut": null
+    "insertPageBreak": "إدراج فاصل صفحة",
+    "insertPageBreakShortcut": "Ctrl+Enter"
   },
   "documentOutline": {
     "ariaLabel": "مخطط المستند",
