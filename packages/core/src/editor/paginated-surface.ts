@@ -4948,7 +4948,8 @@ export function mountPaginatedSurface(
       // (the carried initialDrawingSelectionIntent already preserves a real one).
       if (!selectionsEqual(next, selection)) setDrawingIntent({ kind: 'programmatic' }, false);
       remoteCaret.discard();
-      setSelection(next, false, options?.preventScroll ? 'none' : 'caret');
+      if (options?.preventScroll) withoutCaretFollow(() => setSelection(next, false, 'none'));
+      else setSelection(next);
     },
 
     selectDrawing(drawingNodeId, hostParagraphId) {

@@ -224,7 +224,7 @@ export interface PaginatedSurface
    * `block: 'nearest'`, so an already-visible target never yanks the viewport.
    */
   revealPosition(position: SemanticPosition, options?: RevealOptions): boolean;
-  /** Set the selection directly, for a host driving the surface. `preventScroll` skips the caret follow. */
+  /** Set the selection directly. `preventScroll` sets it with no scroll, now or on a repaint. */
   setSelection(next: SemanticSelection, options?: { readonly preventScroll?: boolean }): void;
   /**
    * Select one painted drawing at its host paragraph, as a pointer press would.
