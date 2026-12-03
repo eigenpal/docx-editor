@@ -59,6 +59,7 @@ import { captureXmlPartRoot } from './canonical-primitive-lower.ts';
 import { commentExportPackage } from './comment-export-cleanup.ts';
 import { uniqueRevisionIdsExportPackageSteps } from './revision-id-export.ts';
 import { withoutDuplicateNoteProperties } from './note-lifecycle-props.ts';
+import { withoutRowlessTables } from './rowless-table-export.ts';
 
 const CONTENT_TYPES_PART = '/[Content_Types].xml';
 const CONTENT_TYPES_NAMESPACE = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -670,8 +671,13 @@ export function* writeOoxmlPackageSteps(
   // file keeps the first copy, which is the one every reader uses.
   // A room keeps its seeded [Content_Types].xml bytes; the saved file takes its content type
   // index. Concurrent shape fill writes can leave an empty hidden fill or a disagreeing VML copy.
+  // Concurrent row deletions can leave a table with no rows; the saved file leaves it out.
+  // Replica bytes keep it, so a joining peer loads the shared state as it is.
+  const deduped = withoutDuplicateNoteProperties(pkg);
   const cleaned = shapeFormatExportPackage(
-    commentExportPackage(contentTypeExportPackage(withoutDuplicateNoteProperties(pkg)))
+    commentExportPackage(
+      contentTypeExportPackage(options.keepRevisionIds ? deduped : withoutRowlessTables(deduped))
+    )
   );
   // Revision ids are made unique before the text box fallbacks re-sync, so a fallback copies
   // the ids its choice saves with.
