@@ -22,7 +22,8 @@ const PAIR_OFFSET_PX = 18;
 export interface TableDeleteControl {
   /**
    * Paint the "−" for `hit`, beside a "+" whose CSS top-left is `insertAt`. A "−" the engine
-   * would refuse for `input` shows as unavailable, with the reason.
+   * would refuse for `input` shows as unavailable, with the reason, once the pointer or the
+   * focus reaches it.
    */
   paint(
     hit: InsertHit,
@@ -73,7 +74,11 @@ export function createTableDeleteControl(deps: {
       svg.append(path);
     }
     created.append(svg);
-    created.addEventListener('pointerenter', () => deps.onPointerOver(true));
+    created.addEventListener('pointerenter', () => {
+      deps.onPointerOver(true);
+      mark(created, host.read());
+    });
+    created.addEventListener('focus', () => mark(created, host.read()));
     created.addEventListener('pointerleave', () => deps.onPointerOver(false));
     created.addEventListener('pointerdown', guard);
     created.addEventListener('mousedown', guard);
@@ -84,6 +89,15 @@ export function createTableDeleteControl(deps: {
     });
     created.addEventListener('blur', () => deps.onBlur());
     return created;
+  }
+
+  /** Show the "−" as unavailable, with the reason, when the engine would refuse its plan. */
+  function mark(control: HTMLButtonElement, input: SurfaceTableInteractionInput): void {
+    markTableChromeControl(
+      control,
+      target ? tableHoverPlan(host.session(), input, target, 'delete') : null,
+      deps.explain
+    );
   }
 
   function commit(hit: InsertHit, input: SurfaceTableInteractionInput): void {
@@ -111,11 +125,12 @@ export function createTableDeleteControl(deps: {
         button.style.left = `${insertAt.left}px`;
         button.style.top = `${insertAt.top - PAIR_OFFSET_PX}px`;
       }
-      markTableChromeControl(
-        button,
-        tableHoverPlan(host.session(), input, hit, 'delete'),
-        deps.explain
-      );
+      // The plan is read when the pointer or the focus reaches the "−", as for the "+".
+      if (layer.ownerDocument.activeElement === button || button.matches(':hover')) {
+        mark(button, input);
+      } else {
+        markTableChromeControl(button, null, deps.explain);
+      }
       if (!layer.contains(button)) layer.append(button);
     },
     remove() {

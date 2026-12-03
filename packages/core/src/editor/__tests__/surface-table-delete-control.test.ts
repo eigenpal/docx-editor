@@ -169,10 +169,15 @@ describe('a hover control the engine refuses', () => {
   const REASON = 'this table uses a legacy horizontal merge the editor cannot change';
   const MESSAGE = "This table uses an older kind of merged cell that can't be changed here";
 
+  /** The pointer reaches a control: its availability is read then. */
+  const reach = (control: HTMLElement) =>
+    control.dispatchEvent(new PointerEvent('pointerenter', { pointerId: 1, pointerType: 'mouse' }));
+
   test('shows as unavailable, with the reason as its tooltip and description', () => {
     const mounted = mount(MERGED);
     const { insert, remove } = revealColumn(mounted, 0);
     for (const control of [insert, remove!]) {
+      reach(control);
       expect(control.getAttribute('aria-disabled')).toBe('true');
       expect(control.getAttribute('aria-description')).toBe(MESSAGE);
       expect(control.title).toBe(`${control.getAttribute('aria-label')}: ${MESSAGE}`);
@@ -197,12 +202,24 @@ describe('a hover control the engine refuses', () => {
       key === 'disabledReason.legacyMerge' ? 'Zusammenführung' : key
     );
     const { remove } = revealColumn(mounted, 0);
+    reach(remove!);
     expect(remove!.getAttribute('aria-description')).toBe('Zusammenführung');
+  });
+
+  test('keyboard focus reads the availability too', () => {
+    const mounted = mount(MERGED);
+    const { insert, remove } = revealColumn(mounted, 0);
+    for (const control of [insert, remove!]) {
+      control.focus();
+      expect(control.getAttribute('aria-disabled')).toBe('true');
+    }
   });
 
   test('controls the engine accepts stay available', () => {
     const mounted = mount(MERGED);
     const { insert, remove } = revealRow(mounted, 1);
+    reach(insert);
+    reach(remove!);
     expect(insert.hasAttribute('aria-disabled')).toBe(false);
     expect(remove!.hasAttribute('aria-disabled')).toBe(false);
     expect(remove!.title).toBe('Delete row');

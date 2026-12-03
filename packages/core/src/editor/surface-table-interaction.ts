@@ -391,7 +391,9 @@ export function createSurfaceTableInteraction(
     button.addEventListener('pointerenter', () => {
       overInsertControl = true;
       clearTimers();
+      markInsertControl(button);
     });
+    button.addEventListener('focus', () => markInsertControl(button));
     button.addEventListener('pointerleave', () => {
       overInsertControl = false;
     });
@@ -446,15 +448,26 @@ export function createSurfaceTableInteraction(
       button.style.left = `${pos.left}px`;
       button.style.top = `${pos.top}px`;
     }
-    // A "+" the engine would refuse shows as unavailable, with the reason.
+    // A "+" the engine would refuse shows as unavailable, with the reason. The plan is read when
+    // the pointer or the focus reaches the control: planning on each hover repaint cost a
+    // dry run per row the pointer crossed.
+    const reached = overInsertControl || layer.ownerDocument.activeElement === button;
+    if (reached) markInsertControl(button, input);
+    else markTableChromeControl(button, null, chromeRefusal.explain);
+    if (!layer.contains(button)) layer.append(button);
+    const at = { left: parseFloat(button.style.left), top: parseFloat(button.style.top) };
+    deleteControl.paint(hit, at, input);
+  }
+
+  /** Show the "+" as unavailable, with the reason, when the engine would refuse its plan. */
+  function markInsertControl(button: HTMLButtonElement, input = host.read()): void {
+    const hit = insertHit;
+    if (!hit || (hit.kind !== 'insertRow' && hit.kind !== 'insertColumn')) return;
     markTableChromeControl(
       button,
       tableHoverPlan(host.session(), input, hit, 'insert'),
       chromeRefusal.explain
     );
-    if (!layer.contains(button)) layer.append(button);
-    const at = { left: parseFloat(button.style.left), top: parseFloat(button.style.top) };
-    deleteControl.paint(hit, at, input);
   }
 
   function guardInsertPointer(event: Event): void {
