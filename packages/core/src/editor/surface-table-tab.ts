@@ -11,6 +11,7 @@
 // row cannot be added (a locked table, or suggesting mode with no author), Tab in the last
 // cell does nothing.
 
+import { isApplePlatform } from '@docx-editor.dev/i18n';
 import {
   cellAddressAt,
   cellInTabOrder,
@@ -95,7 +96,19 @@ function addRowAndEnterIt(surface: PaginatedSurface): void {
 }
 
 /**
- * Alt+Shift+Up and Alt+Shift+Down in a table move the selected rows one step, as `moveRow`
+ * The row-move chord: Control+Shift+Up or Down on Apple platforms, where Option+Shift extends
+ * the selection to a paragraph edge, and Alt+Shift+Up or Down elsewhere. Other DOCX
+ * applications bind the move the same way on each platform.
+ */
+export function isRowMoveChord(event: KeyboardEvent, apple = isApplePlatform()): boolean {
+  if (!event.shiftKey || event.metaKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) {
+    return false;
+  }
+  return apple ? event.ctrlKey && !event.altKey : event.altKey && !event.ctrlKey;
+}
+
+/**
+ * The row-move chord (`isRowMoveChord`) in a table moves the selected rows one step, as `moveRow`
  * does. Answers whether the key was for a table: outside one it is left to the caller, and
  * at the table's edge it is taken and nothing moves.
  */

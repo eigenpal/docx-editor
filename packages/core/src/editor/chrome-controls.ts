@@ -595,7 +595,7 @@ export const CHROME_GROUPS = [
         state: { kind: 'command' },
       },
       // Row and column moves: in the packaged context menu, not the default table bar.
-      // Alt+Shift+Up and Alt+Shift+Down run the row pair from the keyboard.
+      // Alt+Shift+Up/Down (Control+Shift on macOS) run the row pair from the keyboard.
       {
         id: 'moveRowUp',
         labelKey: 'table.moveRowUp',

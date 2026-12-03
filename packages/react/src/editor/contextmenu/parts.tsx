@@ -383,14 +383,14 @@ export const ContextMenuInsertRowBelow = defineTableCommandRow(
   { labelKey: 'table.insertRowBelow', paths: tableChromeIconPaths('table_rows') }
 );
 
-/** Move the selected rows one step up. Alt+Shift+Up does the same. @public */
+/** Move the selected rows one step up. Alt+Shift+Up (Control+Shift+Up on macOS) does the same. @public */
 export const ContextMenuMoveRowUp = defineTableCommandRow(
   'table.moveRowUp',
   { type: 'moveRow', direction: 'up' },
   { labelKey: 'table.moveRowUp', paths: tableChromeIconPaths('arrow_upward') }
 );
 
-/** Move the selected rows one step down. Alt+Shift+Down does the same. @public */
+/** Move the selected rows one step down. Alt+Shift+Down (Control+Shift+Down on macOS) does the same. @public */
 export const ContextMenuMoveRowDown = defineTableCommandRow(
   'table.moveRowDown',
   { type: 'moveRow', direction: 'down' },

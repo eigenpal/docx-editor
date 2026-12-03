@@ -10,6 +10,7 @@ import { docx, paragraph as p } from './paginated-surface-fixtures.ts';
 import { paragraphTextFromLayout } from '../../layout/semantic-interaction.ts';
 import { tableInteractionIndex } from '../../layout/semantic-table-interaction.ts';
 import { nearestRowDropSlot, type RowDropSlot } from '../surface-table-row-handle.ts';
+import { isRowMoveChord } from '../surface-table-tab.ts';
 
 const tc = (text: string, tcPr = '') =>
   `<w:tc>${tcPr ? `<w:tcPr>${tcPr}</w:tcPr>` : ''}${p(text)}</w:tc>`;
@@ -174,6 +175,30 @@ describe('the row grip', () => {
     pointer(grip()!, 'pointermove', inside - 1);
     pointer(grip()!, 'pointerup', inside - 1);
     expect(rowOrder(surface)).toEqual(['A2', 'D2', 'B2', 'C2']);
+  });
+});
+
+describe('isRowMoveChord', () => {
+  const key = (init: KeyboardEventInit) =>
+    new KeyboardEvent('keydown', { key: 'ArrowUp', ...init });
+
+  test('is Control+Shift on Apple platforms, where Option+Shift extends the selection', () => {
+    expect(isRowMoveChord(key({ ctrlKey: true, shiftKey: true }), true)).toBe(true);
+    expect(isRowMoveChord(key({ altKey: true, shiftKey: true }), true)).toBe(false);
+    expect(isRowMoveChord(key({ metaKey: true, shiftKey: true }), true)).toBe(false);
+    expect(isRowMoveChord(key({ ctrlKey: true, altKey: true, shiftKey: true }), true)).toBe(false);
+  });
+
+  test('is Alt+Shift elsewhere, and only on Up and Down', () => {
+    expect(isRowMoveChord(key({ altKey: true, shiftKey: true }), false)).toBe(true);
+    expect(isRowMoveChord(key({ ctrlKey: true, shiftKey: true }), false)).toBe(false);
+    expect(isRowMoveChord(key({ altKey: true }), false)).toBe(false);
+    expect(
+      isRowMoveChord(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, shiftKey: true }),
+        false
+      )
+    ).toBe(false);
   });
 });
 
