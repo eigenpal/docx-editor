@@ -441,79 +441,102 @@ for (const order of [
       });
     }
 
-    // The undo lists a paragraph of the document again right after the peer's split
-    // paragraph. That paragraph was not split off the peer's paragraph, so the rule moves
-    // nothing, and the order is the same as before this rule. The undo of the paste over
-    // "cdefg", "Z." puts "cdefg" back at the end of the first paragraph (#2371).
-    test('an undo lists a paragraph again after the peer split a pasted paragraph', async () => {
-      const pair = await harness.pair(
-        zipDocument(`${paragraph('abcdefg')}${paragraph('Z.')}<w:sectPr/>`)
-      );
-      const mount = (peer: Peer, author: string) => {
-        peer.detach();
-        const editor = createDocxEditor({
-          container: document.createElement('div'),
-          document: peer.room.document,
-          author,
-          modules: [reviewModule(), collaborationModule({ session: peer.room.session })],
+    // Bob's undo lists "Z." again, and Alice's paste then takes that entry out. The undo of
+    // the paste lists "Z." a third time, right after Bob's paragraph "y", which holds a tail
+    // of the pasted paragraph's text. "Z." is listed again, not split off "y", so "y" shows
+    // after "h", the paragraph whose tail it holds. The undo puts "cdefg" back at the end of
+    // the first paragraph (#2371).
+    for (const reconnect of [false, true])
+      test(`an undo lists a paragraph again after the peer split a pasted paragraph${reconnect ? ', while offline' : ''}`, async () => {
+        const pair = await harness.pair(
+          zipDocument(`${paragraph('abcdefg')}${paragraph('Z.')}<w:sectPr/>`)
+        );
+        const mount = (peer: Peer, author: string) => {
+          peer.detach();
+          const editor = createDocxEditor({
+            container: document.createElement('div'),
+            document: peer.room.document,
+            author,
+            modules: [reviewModule(), collaborationModule({ session: peer.room.session })],
+          });
+          editors.push(editor);
+          return editor;
+        };
+        const alice = mount(pair.alice, 'Alice');
+        const bob = mount(pair.bob, 'Bob');
+        const flush = () => {
+          pair.alice.room.session.flushPendingJournals();
+          pair.bob.room.session.flushPendingJournals();
+        };
+        const select = (editor: Editor, from: [number, number], to: [number, number]) => {
+          const ids = editor.surface!.session.paragraphIds();
+          const point = ([index, offset]: [number, number]) => ({
+            paragraphId: ids[index]!,
+            offset,
+          });
+          editor.surface!.setSelection({ anchor: point(from), head: point(to) });
+        };
+        const together = (edits: () => void) => {
+          pair.pause();
+          edits();
+          flush();
+          pair.resume();
+          flush();
+        };
+        later();
+        together(() => {
+          select(alice, [1, 2], [1, 2]);
+          expect(alice.exec({ type: 'paste', html: '', text: '\nhi' }).ok).toBe(true);
+          select(bob, [0, 3], [1, 1]);
+          expect(bob.exec({ type: 'insertText', text: 'w' }).ok).toBe(true);
         });
-        editors.push(editor);
-        return editor;
-      };
-      const alice = mount(pair.alice, 'Alice');
-      const bob = mount(pair.bob, 'Bob');
-      const flush = () => {
-        pair.alice.room.session.flushPendingJournals();
-        pair.bob.room.session.flushPendingJournals();
-      };
-      const select = (editor: Editor, from: [number, number], to: [number, number]) => {
-        const ids = editor.surface!.session.paragraphIds();
-        const point = ([index, offset]: [number, number]) => ({ paragraphId: ids[index]!, offset });
-        editor.surface!.setSelection({ anchor: point(from), head: point(to) });
-      };
-      const together = (edits: () => void) => {
-        pair.pause();
-        edits();
+        later();
+        bob.exec({ type: 'undo' });
         flush();
-        pair.resume();
+        later();
+        together(() => {
+          select(alice, [0, 2], [2, 0]);
+          expect(alice.exec({ type: 'paste', html: '', text: 'P\nQ\nRS' }).ok).toBe(true);
+          select(bob, [2, 2], [2, 1]);
+          expect(bob.exec({ type: 'insertText', text: 'y' }).ok).toBe(true);
+        });
+        later();
+        select(bob, [1, 0], [1, 0]);
+        const group = bob.beginHistoryGroup();
+        bob.exec({ type: 'splitParagraph' }, { historyGroup: group });
+        select(bob, [3, 3], [3, 3]);
+        bob.exec({ type: 'splitParagraph' }, { historyGroup: group });
+        group.end();
         flush();
-      };
-      later();
-      together(() => {
-        select(alice, [1, 2], [1, 2]);
-        expect(alice.exec({ type: 'paste', html: '', text: '\nhi' }).ok).toBe(true);
-        select(bob, [0, 3], [1, 1]);
-        expect(bob.exec({ type: 'insertText', text: 'w' }).ok).toBe(true);
+        expect(texts(alice.surface!.session.currentPackage())).toEqual([
+          'abP',
+          '',
+          'Q',
+          'RSh',
+          'y',
+        ]);
+        const edited = texts(alice.surface!.session.currentPackage());
+        const expected = ['abcdefg', '', 'Z.', 'h', 'y'];
+        const expectBoth = (shown: readonly string[]) => {
+          expect(texts(alice.surface!.session.currentPackage())).toEqual([...shown]);
+          expect(texts(bob.surface!.session.currentPackage())).toEqual([...shown]);
+          expect(reopened(bob.surface!.session.currentPackage())).toEqual([...shown]);
+        };
+        for (const type of ['undo', 'redo', 'undo'] as const) {
+          later();
+          if (reconnect) together(() => void alice.exec({ type }));
+          else {
+            alice.exec({ type });
+            flush();
+          }
+          expectBoth(type === 'undo' ? expected : edited);
+        }
+        // A replica that joins from the saved room state reads the same order.
+        const carol = await harness.join(pair.bob, 'carol');
+        expect(texts(harness.packageOf(carol))).toEqual(expected);
+        expect(reopened(harness.packageOf(carol))).toEqual(expected);
+        expect(reopened(alice.surface!.session.currentPackage())).toEqual(expected);
       });
-      later();
-      bob.exec({ type: 'undo' });
-      flush();
-      later();
-      together(() => {
-        select(alice, [0, 2], [2, 0]);
-        expect(alice.exec({ type: 'paste', html: '', text: 'P\nQ\nRS' }).ok).toBe(true);
-        select(bob, [2, 2], [2, 1]);
-        expect(bob.exec({ type: 'insertText', text: 'y' }).ok).toBe(true);
-      });
-      later();
-      select(bob, [1, 0], [1, 0]);
-      const group = bob.beginHistoryGroup();
-      bob.exec({ type: 'splitParagraph' }, { historyGroup: group });
-      select(bob, [3, 3], [3, 3]);
-      bob.exec({ type: 'splitParagraph' }, { historyGroup: group });
-      group.end();
-      flush();
-      expect(texts(alice.surface!.session.currentPackage())).toEqual(['abP', '', 'Q', 'RSh', 'y']);
-      later();
-      alice.exec({ type: 'undo' });
-      flush();
-      const expected = ['abcdefg', '', 'y', 'Z.', 'h'];
-      expect(texts(alice.surface!.session.currentPackage())).toEqual(expected);
-      expect(texts(bob.surface!.session.currentPackage())).toEqual(expected);
-      const carol = await harness.join(pair.bob, 'carol');
-      expect(texts(harness.packageOf(carol))).toEqual(expected);
-      expect(reopened(alice.surface!.session.currentPackage())).toEqual(expected);
-    });
 
     // The peer splits while the paste is undone, and the replicas then reconnect.
     for (const case_ of CASES.slice(0, 2)) {

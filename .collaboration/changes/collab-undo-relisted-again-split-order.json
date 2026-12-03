@@ -1,0 +1,10 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "After a peer's undo listed a joined paragraph again and a paste took that entry out, the undo of the paste showed a paragraph the peer split off a pasted paragraph before the restored paragraphs. The order rule recognized a paragraph listed again only right before an entry its first author wrote.",
+  "after": "Paragraph order read rule: an entry listed right before a removed entry counts as listed again when a removed entry it reaches through right origins of removed entries is one the paragraph record's author wrote after the record, up to 8 entries. A paragraph split off a pasted paragraph then shows after the restored paragraph whose tail it holds.",
+  "reason": "The change is a read rule only. It writes nothing and gives no stored field a new meaning, so the shared data stays compatible. The rule reads item IDs, origins, and deleted flags, which every replica holds alike, so every replica of this release shows one order. A released participant in the same room reads the same data with its earlier rule and shows the earlier order after such an undo. Its edits project against its own view and write valid shared updates, which this release reads with the new rule.",
+  "tests": ["packages/pro/src/collaboration/__tests__/document-undo-relisted-split-order.test.ts"],
+  "changeset": "collab-undo-relisted-again-split-order",
+  "migration": null
+}
