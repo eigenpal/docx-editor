@@ -210,3 +210,51 @@ describe('Delete at the end of a paragraph before a table', () => {
     expect(body(editor)).toBe(before);
   });
 });
+
+// Backspace never removes a section break (`sectPr`, §17.6.18). At the start of the first cell of
+// a table after the break, it acts on the content in front of the break and the caret leaves the
+// table, as Backspace after the break in front of a paragraph does (`sectionBreakBackspace`).
+describe('Backspace at the start of the first cell after a section break', () => {
+  const twoSections = (mark: string) =>
+    mount(p('S1a') + mark + table() + p('S2b') + `<w:sectPr>${LANDSCAPE}</w:sectPr>`);
+
+  test('deletes the character before the break and keeps the break', () => {
+    const editor = twoSections(marked('S1end'));
+    caret(editor, 2, 0);
+    editor.surface!.deleteBackward();
+    expect(texts(editor)).toEqual(['S1a', 'S1en', 'T1', 'T2', 'S2b']);
+    expect(sectionCount(editor)).toBe(2);
+    const head = editor.surface!.state().selection.head;
+    expect(head).toEqual({ paragraphId: ids(editor)[1]!, offset: 4 });
+  });
+
+  test('an empty paragraph that holds the break joins the paragraph before it', () => {
+    const editor = twoSections(marked(''));
+    caret(editor, 2, 0);
+    editor.surface!.deleteBackward();
+    expect(texts(editor)).toEqual(['S1a', 'T1', 'T2', 'S2b']);
+    expect(sectionCount(editor)).toBe(2);
+    expect(body(editor)).toMatch(/<w:p><w:pPr><w:sectPr>.*<\/w:pPr><w:r><w:t>S1a<\/w:t>/);
+  });
+
+  test('one undo step restores the deleted character', () => {
+    const editor = twoSections(marked('S1end'));
+    const before = body(editor);
+    caret(editor, 2, 0);
+    editor.surface!.deleteBackward();
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(body(editor)).toBe(before);
+  });
+
+  test('suggesting mode proposes the deletion of the character before the break', () => {
+    const editor = mount(
+      p('S1a') + marked('S1end') + table() + p('S2b') + `<w:sectPr>${LANDSCAPE}</w:sectPr>`,
+      'suggesting'
+    );
+    caret(editor, 2, 0);
+    editor.surface!.deleteBackward();
+    expect(body(editor)).toContain('<w:delText>d</w:delText>');
+    expect(sectionCount(editor)).toBe(2);
+    expect(editor.surface!.state().lastRejection).toBeNull();
+  });
+});
