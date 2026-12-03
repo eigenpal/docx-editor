@@ -2,8 +2,8 @@
   "impact": "compatible",
   "fields": [],
   "before": "Inserted and refreshed TOC rows carried a direct w:ind of 240 twips per level.",
-  "after": "Built TOC rows carry no direct w:ind; a rebuild drops the direct indent of the cached row whose properties it reuses.",
-  "reason": "Rows still replicate as ordinary tree ops; only the built paragraph properties change, and both peers apply the same ops.",
+  "after": "Built TOC rows carry only w:pStyle in w:pPr; a rebuild no longer reuses the direct paragraph properties of the cached rows.",
+  "reason": "Rows still replicate as ordinary tree ops; only the built paragraph properties change, and both peers apply the same ops. A refresh beside a concurrent heading edit converges, and its undo restores the cached rows on both peers.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/insert-toc-at-caret-editors.test.ts",
     "packages/core/src/editor/__tests__/toc-row-styles.test.ts"

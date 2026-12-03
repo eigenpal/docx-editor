@@ -183,18 +183,27 @@ describe('TOC row styles', () => {
     container.remove();
   });
 
-  test('a rebuild drops the direct indent of the cached rows and keeps their other settings', async () => {
+  test('a rebuild writes rows with only their level style', async () => {
     const own =
       '<w:style w:type="paragraph" w:styleId="TOC2"><w:name w:val="toc 2"/>' +
       '<w:pPr><w:ind w:left="480"/></w:pPr></w:style>';
-    const cachedRow = (style: string, ind: string, text: string) =>
-      `<w:p><w:pPr><w:pStyle w:val="${style}"/><w:spacing w:before="77"/>${ind}</w:pPr>` +
+    const BEGIN =
+      '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> TOC \\o "1-2" \\h </w:instrText></w:r>' +
+      '<w:r><w:fldChar w:fldCharType="separate"/></w:r>';
+    const cachedRow = (style: string, direct: string, text: string, opening = '') =>
+      `<w:p><w:pPr><w:pStyle w:val="${style}"/>${direct}</w:pPr>${opening}` +
       `<w:r><w:t>${text}</w:t></w:r></w:p>`;
+    // The first cached row holds the field opening, as rows saved by other applications do.
     const body =
       '<w:sdt><w:sdtPr><w:alias w:val="Contents"/></w:sdtPr><w:sdtContent>' +
-      '<w:p><w:r><w:fldChar w:fldCharType="begin"/><w:instrText> TOC \\o "1-2" \\h </w:instrText><w:fldChar w:fldCharType="separate"/></w:r></w:p>' +
-      cachedRow('TOC1', '', 'Old one') +
-      cachedRow('TOC2', '<w:ind w:left="240"/>', 'Old two') +
+      cachedRow(
+        'TOC1',
+        '<w:keepNext/><w:tabs><w:tab w:val="left" w:pos="2000"/></w:tabs><w:spacing w:before="77"/>' +
+          '<w:jc w:val="center"/><w:rPr><w:b/></w:rPr>',
+        'Old one',
+        BEGIN
+      ) +
+      cachedRow('TOC2', '<w:spacing w:before="77"/><w:ind w:left="240"/>', 'Old two') +
       '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>' +
       '</w:sdtContent></w:sdt>' +
       HEADINGS;
@@ -205,11 +214,22 @@ describe('TOC row styles', () => {
       ok: true,
       changed: true,
     });
-    const rows = tocRowProperties(await documentXml(editor));
-    expect(rows).toHaveLength(2);
-    for (const row of rows) {
-      expect(row).not.toContain('<w:ind');
-      expect(row).toContain('<w:spacing w:before="77"/>');
+    const xml = await documentXml(editor);
+    // Direct formatting applies after the level style (§17.7.2), so a rebuild carries none
+    // of the cached rows' direct properties over.
+    expect(tocRowProperties(xml)).toEqual([
+      '<w:pPr><w:pStyle w:val="TOC1"/></w:pPr>',
+      '<w:pPr><w:pStyle w:val="TOC2"/></w:pPr>',
+    ]);
+    for (const dropped of [
+      '<w:keepNext',
+      'w:pos="2000"',
+      '<w:spacing',
+      '<w:jc',
+      '<w:ind',
+      '<w:b/>',
+    ]) {
+      expect(xml).not.toContain(dropped);
     }
     // The document's own TOC2 indent governs the rebuilt row.
     expect(tocStyles(await stylesXml(editor)).TOC2).toContain('<w:ind w:left="480"/>');

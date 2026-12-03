@@ -245,9 +245,9 @@ function paragraphWithChildren(mint: () => string, children: readonly OoxmlNode[
 // A TOC row takes its level indent from its `TOC1`…`TOC9` paragraph style (`w:pStyle`,
 // ECMA-376 Part 1 §17.3.1.27). A direct `w:ind` (CT_Ind, §17.3.1.12) in the row's `w:pPr`
 // (§17.3.1.26) is direct formatting, which the style hierarchy applies last (§17.7.2), so it
-// overrides the style indent. Built rows therefore write no `w:ind`, and a rebuild drops the
-// direct indent of the cached row whose properties it reuses. Rows are rewritten only when the
-// TOC is inserted or refreshed: a loaded document keeps its cached rows unchanged.
+// overrides the style indent. Built rows therefore write no `w:ind`, and a caller-supplied
+// properties template loses its direct indent. Rows are rewritten only when the TOC is
+// inserted or refreshed: a loaded document keeps its cached rows unchanged.
 function withoutDirectIndent(properties: OoxmlNode): OoxmlNode {
   if (properties.kind === 'textValue') return properties;
   const children = properties.children.filter(
@@ -291,7 +291,13 @@ function withFreshIds(node: OoxmlNode, mint: () => string): OoxmlNode {
   } as OoxmlNode;
 }
 
-/** Build one TOC entry paragraph node. */
+/**
+ * Build one TOC entry paragraph node.
+ *
+ * Without `paragraphPropertiesTemplate`, the row's `w:pPr` holds only its `TOC1`…`TOC9`
+ * level style; this is what inserting and refreshing a table of contents write. A supplied
+ * template is reused without its direct `w:ind`.
+ */
 export function buildTocEntryParagraph(
   mint: () => string,
   entry: TocEntryPlan,
