@@ -133,7 +133,11 @@ export interface SurfaceRangeEditOps {
   /** Whether the selection is exactly one prompt: a word deletion then leaves it as it is. */
   promptIsSelected(): boolean;
   splitEndsTheParagraph(position: SemanticPosition): boolean;
-  deleteSelectionPlan(trackedAuthor?: string): RangeDeletionPlan;
+  /**
+   * The plan that removes the selection. `removal` says the gesture only deletes (Backspace,
+   * Delete, Cut): it then keeps the paragraph marks a block content control guards.
+   */
+  deleteSelectionPlan(trackedAuthor?: string, removal?: boolean): RangeDeletionPlan;
   /**
    * Typing keeps an ending prompt when the range starts outside that prompt. `composesAsTyping`
    * says a composition there must commit through typing: past such a prompt, or at the start of
@@ -340,7 +344,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     }
     let plan: PlannedDeletion;
     if (ranged) {
-      plan = deleteSelectionPlan();
+      plan = deleteSelectionPlan(undefined, true);
     } else {
       // One character, or a word when `reach` names where the word ends.
       const caret = reach === undefined ? shown(selection.head) : selection.head;
@@ -455,7 +459,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
    * one has no start left to insert at, and an op naming a paragraph the same transaction
    * deleted vetoes the whole transaction.
    */
-  function deleteSelectionPlan(trackedAuthor?: string): RangeDeletionPlan {
+  function deleteSelectionPlan(trackedAuthor?: string, removal = false): RangeDeletionPlan {
     // Every replacing lane reads `replaceAt` from the plan it already holds, so the landing
     // rule cannot be skipped by a lane that never heard of it — that is how tabs, breaks and
     // the PAGE field each kept landing in FRONT of the words a suggestion strikes.
@@ -464,7 +468,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     // every reader below sees either a non-empty author or undefined, never a blank.
     const author = trackedAuthor?.trim() || undefined;
     const planned = withEnclosedBookmarks(
-      rangeDeletionPlan(author !== undefined || deps.trackedAuthorOrNone() !== undefined),
+      rangeDeletionPlan(author !== undefined || deps.trackedAuthorOrNone() !== undefined, removal),
       !author && deps.editingMode() !== 'suggest'
     );
     // A collapsed caret at the start of a field's result side inserts at the end of the first
@@ -577,7 +581,8 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
   }
 
   function rangeDeletionPlan(
-    tracked = deps.trackedAuthorOrNone() !== undefined
+    tracked = deps.trackedAuthorOrNone() !== undefined,
+    removal = false
   ): RangeDeletionPlan {
     // Every edit op builds its plan from here first, so this is where queued
     // typing must land: a plan computed against the pre-buffer selection would
@@ -619,7 +624,9 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
       to,
       deps.paragraphOrder(),
       deps.revisionView(),
-      tracked
+      tracked,
+      undefined,
+      removal
     );
   }
 

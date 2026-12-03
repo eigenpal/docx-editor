@@ -4588,7 +4588,7 @@ export function mountPaginatedSurface(
       if (tableDeletion) return void surface.applyTableCommandPlan(tableDeletion);
       if (textFormInteraction?.selectForDeletion('backward')) return;
       if (deleteAtomicControl('backward')) return;
-      const plan = deleteSelectionPlan();
+      const plan = deleteSelectionPlan(undefined, true);
       if (plan.ops.length > 0) {
         commit(
           () => applyOps(plan.ops, selectionMark(), caretMark(plan.collapseTo)),
@@ -5481,7 +5481,7 @@ export function mountPaginatedSurface(
       // A range that covers a content-locked control removes it, for every deleting lane.
       const ranged = !selectionsEqual(selection, collapsedAt(selection.head));
       if (ranged && deleteAtomicControl('backward')) return true;
-      const plan = deleteSelectionPlan();
+      const plan = deleteSelectionPlan(undefined, true);
       if (plan.ops.length === 0) return false;
       commit(
         () => applyOps(plan.ops, selectionMark(), caretMark(plan.collapseTo)),
