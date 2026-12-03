@@ -51,7 +51,7 @@ import type {
 } from '../store/store/tree-op-types.ts';
 import { TABLE_BORDER_STYLES } from '../store/table-border-style.ts';
 import { planSelectTableRegion } from './table-select-plan.ts';
-import { planMoveColumn, planMoveRow } from './table-move-plan.ts';
+import { moveCellsOfRange, planMoveColumn, planMoveRow } from './table-move-plan.ts';
 import {
   tableCommandShapeRefusal,
   validateColumnOccurrenceTarget,
@@ -694,10 +694,22 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
         visualRtl: isVisualRtlTable(input.layout, anchor.tableId),
         ...(input.suggestingAuthor ? { suggestingAuthor: input.suggestingAuthor } : {}),
       };
+      // A text range across cells moves every row or column it covers, as a cell selection.
+      const moveAnchor = input.cellSelection
+        ? anchor
+        : {
+            tableId: anchor.tableId,
+            cellIds: moveCellsOfRange(
+              input.layout,
+              input.selection,
+              anchor.tableId,
+              anchor.cellIds
+            ),
+          };
       const planned =
         command.type === 'moveRow'
-          ? planMoveRow(moveInput, anchor, command.direction, rowTarget?.rowId)
-          : planMoveColumn(moveInput, anchor, command.direction, columnTarget?.gridColumnId);
+          ? planMoveRow(moveInput, moveAnchor, command.direction, rowTarget?.rowId)
+          : planMoveColumn(moveInput, moveAnchor, command.direction, columnTarget?.gridColumnId);
       // The rows keep their ids, so the caret and a cell selection stay on the moved cells.
       return planned.ok
         ? { ok: true, ops: planned.ops, selection: { kind: 'preserveSelection' } }

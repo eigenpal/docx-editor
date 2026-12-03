@@ -121,6 +121,44 @@ describe('moveRow', () => {
     expect(surface.state().cellSelection?.cellIds).toEqual(cells);
   });
 
+  test('moves every row a text range across cells covers, as after undo of a rectangle move', () => {
+    using editor = mount(TABLE);
+    const surface = editor.surface!;
+    const idOf = (text: string) =>
+      surface.session
+        .paragraphIds()
+        .find((candidate) => paragraphTextOf(surface.session.part(), candidate) === text)!;
+    // A range from B1 to C2 crosses two rows, with no cell selection over it.
+    surface.setSelection({
+      anchor: { paragraphId: idOf('B1'), offset: 0 },
+      head: { paragraphId: idOf('C2'), offset: 2 },
+    });
+    expect(surface.state().cellSelection).toBeNull();
+    expect(editor.exec({ type: 'moveRow', direction: 'up' }).ok).toBe(true);
+    expect(texts(surface).slice(0, 8)).toEqual(['B1', 'B2', 'C1', 'C2', 'A1', 'A2', 'D1', 'D2']);
+
+    // Undo of a rectangle move leaves such a range; the next move takes both rows again.
+    selectCellRectangle(surface, { row: 2, column: 0 }, { row: 3, column: 1 });
+    expect(editor.exec({ type: 'moveRow', direction: 'up' }).ok).toBe(true);
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(editor.exec({ type: 'moveRow', direction: 'up' }).ok).toBe(true);
+    expect(texts(surface).slice(0, 8)).toEqual(['B1', 'B2', 'A1', 'A2', 'D1', 'D2', 'C1', 'C2']);
+  });
+
+  test('a text range inside one cell moves only that row', () => {
+    using editor = mount(TABLE);
+    const surface = editor.surface!;
+    const id = surface.session
+      .paragraphIds()
+      .find((candidate) => paragraphTextOf(surface.session.part(), candidate) === 'C1')!;
+    surface.setSelection({
+      anchor: { paragraphId: id, offset: 0 },
+      head: { paragraphId: id, offset: 2 },
+    });
+    expect(editor.exec({ type: 'moveRow', direction: 'down' }).ok).toBe(true);
+    expect(texts(surface).slice(0, 8)).toEqual(['A1', 'A2', 'B1', 'B2', 'D1', 'D2', 'C1', 'C2']);
+  });
+
   test('passes a vertically merged group as one step', () => {
     const merged =
       `<w:tbl>${GRID}${rows('A')}` +
@@ -182,6 +220,27 @@ describe('moveColumn', () => {
     expect(texts(surface).slice(0, 4)).toEqual(['A2', 'A1', 'B2', 'B1']);
     expect(editor.exec({ type: 'undo' }).ok).toBe(true);
     expect(texts(surface).slice(0, 4)).toEqual(['A1', 'A2', 'B1', 'B2']);
+  });
+
+  test('moves every column a text range across cells covers', () => {
+    const wide =
+      '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+      tr(tc(p('A1')) + tc(p('A2')) + tc(p('A3'))) +
+      tr(tc(p('B1')) + tc(p('B2')) + tc(p('B3'))) +
+      '</w:tbl>';
+    using editor = mount(wide);
+    const surface = editor.surface!;
+    const idOf = (text: string) =>
+      surface.session
+        .paragraphIds()
+        .find((candidate) => paragraphTextOf(surface.session.part(), candidate) === text)!;
+    surface.setSelection({
+      anchor: { paragraphId: idOf('A1'), offset: 0 },
+      head: { paragraphId: idOf('A2'), offset: 2 },
+    });
+    expect(editor.exec({ type: 'moveColumn', direction: 'right' }).ok).toBe(true);
+    expect(texts(surface).slice(0, 6)).toEqual(['A3', 'A1', 'A2', 'B3', 'B1', 'B2']);
   });
 
   test('suggesting refuses a column move with the reason', () => {

@@ -14,6 +14,9 @@ import { validateTreeOp, type TreeDocOp } from '../store/store/tree-ops.ts';
 import type { TreeOpRejection } from '../store/store/tree-op-types.ts';
 import type { EditorCommand } from '../contracts/editor.ts';
 import type { ChromeSlotId } from './chrome-controls.ts';
+import { cellAddressAt, cellSelectionBetween } from '../layout/semantic-cell-selection.ts';
+import type { SemanticLayout } from '../layout/semantic-records.ts';
+import type { SemanticSelection } from '../layout/semantic-interaction.ts';
 
 /** The chrome slots that run a row or column move, for the toolbar command table. */
 export const TABLE_MOVE_SLOT_COMMANDS: Partial<Record<ChromeSlotId, EditorCommand>> = {
@@ -43,6 +46,25 @@ export type MovePlan =
 export interface MoveAnchor {
   readonly tableId: string;
   readonly cellIds: readonly string[];
+}
+
+/**
+ * The cells a move takes from a text range whose ends sit in two cells of one table: the
+ * rectangle those cells define, as a cell selection over them would. Undo can leave such a
+ * range over cells that were a cell selection, and the move still takes every row (or column)
+ * the range covers. Otherwise `cellIds` stays as it is.
+ */
+export function moveCellsOfRange(
+  layout: SemanticLayout,
+  selection: SemanticSelection,
+  tableId: string,
+  cellIds: readonly string[]
+): readonly string[] {
+  const anchor = cellAddressAt(layout, selection.anchor.paragraphId);
+  const head = cellAddressAt(layout, selection.head.paragraphId);
+  if (!anchor || !head || anchor.tableId !== tableId || head.tableId !== tableId) return cellIds;
+  if (anchor.cellId === head.cellId) return cellIds;
+  return cellSelectionBetween(layout, anchor, head)?.cellIds ?? cellIds;
 }
 
 export interface MovePlanInput {
