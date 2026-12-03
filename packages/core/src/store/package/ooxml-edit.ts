@@ -1,5 +1,6 @@
 import type { FieldResultsMode } from './field-result-mode.ts';
 import { bindConflictingPrefixes } from './edit-namespace-scope.ts';
+import { renewReassignedIds } from './reassigned-node-ids.ts';
 // Atomic canonical-tree edit primitives (typed-ooxml-paragraph-editor task 4.5).
 //
 // The ONLY sanctioned way to mutate an `OoxmlPart`. Every primitive is pure — it returns a
@@ -26,7 +27,11 @@ import {
   type OoxmlNode,
   type OoxmlPart,
 } from './ooxml-tree.ts';
-import { isCanonicalPrimitiveCaptureActive } from './canonical-primitive-capture.ts';
+import {
+  isCanonicalPrimitiveCaptureActive,
+  retiredNode,
+  retireRemovedNode,
+} from './canonical-primitive-capture.ts';
 import {
   captureInsertChildren,
   captureMoveChild,
@@ -639,6 +644,33 @@ function knownIdsIfCapturing(
   return known;
 }
 
+/** Fresh ids for introduced nodes that reuse a removed node's id for another element. */
+function renewIds(
+  part: OoxmlPart,
+  parentId: string | null,
+  introduced: readonly OoxmlNode[]
+): readonly OoxmlNode[] {
+  return renewReassignedIds(introduced, parentId, {
+    known: (id) => {
+      const node = findNode(part, id);
+      if (node) return { node, parentId: parentNodeOf(part, id)?.id ?? null };
+      return retiredNode(id) ?? null;
+    },
+    allocator: () => createNodeIdAllocator(part),
+  });
+}
+
+/** Note the children an edit removed, for {@link renewIds} in the rest of the transaction. */
+function retireDropped(
+  parentId: string,
+  before: readonly OoxmlNode[],
+  after: readonly OoxmlNode[]
+) {
+  if (!isCanonicalPrimitiveCaptureActive()) return;
+  const staying = new Set(after.map((child) => child.id));
+  for (const child of before) if (!staying.has(child.id)) retireRemovedNode(child, parentId);
+}
+
 /** In-scope declarations at the destination, nearest ancestor wins. */
 function namespaceScopeAt(part: OoxmlPart, node: OoxmlNode | null): Map<string, string> {
   const scope = new Map<string, string>();
@@ -669,12 +701,17 @@ export function replaceChildren(
   // introduced ones can need a binding. Enter and Backspace replace the whole body's child
   // list; walking every kept paragraph again made each one cost the size of the document.
   const kept = new Set<OoxmlNode>(target.children);
-  children = children.map((child) =>
-    kept.has(child) ? child : bindConflictingPrefixes(child, scope)
+  children = renewIds(
+    part,
+    nodeId,
+    children.map((child) => (kept.has(child) ? child : bindConflictingPrefixes(child, scope)))
   );
   const knownIds = knownIdsIfCapturing(part, children, kept);
   const result = finish(rebuild(part, nodeId, withChildren(target, children)), options);
-  if (result.ok) captureReplaceChildren(target, children, knownIds);
+  if (result.ok) {
+    captureReplaceChildren(target, children, knownIds);
+    retireDropped(nodeId, target.children, children);
+  }
   return result;
 }
 
@@ -691,7 +728,11 @@ export function insertChildren(
     return { ok: false, issues: [{ code: 'known-node-invariant', path: nodeId, nodeId }] };
   }
   const scope = namespaceScopeAt(part, target);
-  children = children.map((child) => bindConflictingPrefixes(child, scope));
+  children = renewIds(
+    part,
+    nodeId,
+    children.map((child) => bindConflictingPrefixes(child, scope))
+  );
   const at = Math.max(0, Math.min(index, target.children.length));
   const next = [...target.children.slice(0, at), ...children, ...target.children.slice(at)];
   const knownIds = knownIdsIfCapturing(part, children);
@@ -747,14 +788,17 @@ export function replaceNode(
   if (!previous) {
     return { ok: false, issues: [{ code: 'known-node-invariant', path: nodeId, nodeId }] };
   }
-  replacement = bindConflictingPrefixes(
-    replacement,
-    namespaceScopeAt(part, parentNodeOf(part, nodeId))
-  );
+  const holder = parentNodeOf(part, nodeId);
+  replacement = renewIds(part, holder?.id ?? null, [
+    bindConflictingPrefixes(replacement, namespaceScopeAt(part, holder)),
+  ])[0]!;
   const knownIds = knownIdsIfCapturing(part, [replacement]);
   const parent = isCanonicalPrimitiveCaptureActive() ? parentNodeOf(part, nodeId) : null;
   const result = finish(rebuild(part, nodeId, replacement), options);
-  if (result.ok) captureReplaceNode(previous, parent, replacement, knownIds);
+  if (result.ok) {
+    captureReplaceNode(previous, parent, replacement, knownIds);
+    if (parent && previous.id !== replacement.id) retireRemovedNode(previous, parent.id);
+  }
   return result;
 }
 
@@ -769,7 +813,11 @@ export function removeNode(
   }
   const parent = isCanonicalPrimitiveCaptureActive() ? parentNodeOf(part, nodeId) : null;
   const result = finish(rebuild(part, nodeId, null), options);
-  if (result.ok && parent) captureRemoveNode(parent, nodeId);
+  if (result.ok && parent) {
+    const removed = findNode(part, nodeId);
+    captureRemoveNode(parent, nodeId);
+    if (removed) retireRemovedNode(removed, parent.id);
+  }
   return result;
 }
 
