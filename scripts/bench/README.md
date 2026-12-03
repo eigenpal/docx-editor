@@ -147,6 +147,23 @@ The Playwright benchmark checks for regressions:
 - **Document state** — burst typing, suggesting typing, Backspace, and forward Delete assert exact paragraph text and caret offsets where the canonical tree changes; suggesting Backspace asserts unchanged canonical paragraph length with caret movement and undo availability because tracked deletions do not remove bytes until accepted. Editing Backspace runs from the paragraph midpoint and asserts the deleted character count matches processed events (rapid end-of-paragraph Backspace coalesces into larger deletes and remains a manual soak scenario).
 - **Injected-delay self-test** — unchanged: measured handler/input deltas must include at least `0.8×` the configured artificial delay in both latency and burst modes.
 
+### Document lifecycle benchmark
+
+The lifecycle benchmark measures the steps around editing on a long document: the first load, a reload of the same document, a save, and a refresh update applied as one undoable edit (`createDocumentRefresh(editor).applyUpdate({ mode: 'edit' })`) with 1 and with 9 changed paragraphs. It uses `synthetic-long-proposal.docx`: 242 pages with 120 tables, a table of contents field, a header and a footer with pictures, a full-page picture behind the header, and inline pictures.
+
+```bash
+bun run bench:lifecycle:browser
+
+# More runs, saved output, or another fixture
+DOCUMENT_LIFECYCLE_BENCH_RUNS=5 DOCUMENT_LIFECYCLE_BENCH_OUTPUT=/tmp/lifecycle.json \
+  bun run bench:lifecycle:browser
+DOCUMENT_LIFECYCLE_BENCH_FIXTURE=synthetic-long-edit.docx bun run bench:lifecycle:browser
+```
+
+Each step reports its longest main-thread task and the time until every page is laid out and every picture on a painted page is decoded. It also reports the most picture placeholders that one frame painted. The structural gates do not depend on the machine: the pages lay out, each update is accepted and adds one undo step, and Undo restores the document exactly.
+
+The regression gate compares each median with `e2e/document-lifecycle-baseline.json` and fails above `DOCUMENT_LIFECYCLE_BENCH_MAX_RATIO` times the recorded value (default `3`). Timings under 100 ms are not gated. Set the ratio to `0` on a much slower machine, and update the baseline in the same pull request as a change that moves it.
+
 ## Running it
 
 ```bash

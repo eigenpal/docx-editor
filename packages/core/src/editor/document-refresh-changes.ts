@@ -48,9 +48,16 @@ export function resolveRefreshChanges(
       byAnchor.set(key, byAnchor.has(key) ? null : paragraph);
     }
   });
-  const placedIds = new Set(
-    surface.layout().pages.flatMap((page) => paragraphFragmentsOf(page).map((p) => p.paragraphId))
-  );
+  // Reading the layout finishes every page in the foreground, so read it only when a change
+  // has a location to check. An update with no located change leaves the later pages to the
+  // background layout.
+  let placedIds: ReadonlySet<string> | null = null;
+  const isPlaced = (paragraphId: string): boolean => {
+    placedIds ??= new Set(
+      surface.layout().pages.flatMap((page) => paragraphFragmentsOf(page).map((p) => p.paragraphId))
+    );
+    return placedIds.has(paragraphId);
+  };
   const resolve = (
     input: RefreshChangeInput,
     fingerprint = JSON.stringify([
@@ -112,7 +119,7 @@ export function resolveRefreshChanges(
     )
       return invalid('invalid-offsets');
     if (text.slice(location.start, location.end) !== location.text) return invalid('text-mismatch');
-    const placed = placedIds.has(paragraph.id);
+    const placed = isPlaced(paragraph.id);
     return {
       fingerprint,
       change: {
