@@ -1064,6 +1064,7 @@
     "columnMoveSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um eine Spalte zu verschieben. Das Verschieben einer Spalte lässt sich nicht vorschlagen.",
     "rowMoveSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um diese Zeilen zu verschieben. Zeilen mit Textmarken, Kommentaren, Fußnoten, Feldern, Bildern, Inhaltssteuerelementen, verschachtelten Tabellen oder nachverfolgten Änderungen lassen sich nicht als Vorschlag verschieben.",
     "rowDropInMerge": "Eine Zeile kann nicht innerhalb verbundener Zellen abgelegt werden",
+    "rowsSplitMerge": "Diese Zeilen teilen verbundene Zellen mit Zeilen außerhalb der Auswahl. Wählen Sie alle verbundenen Zeilen aus, um sie zu verschieben",
     "selectTableRowUnsupported": "Das Auswählen einer ganzen Tabellenzeile ist nicht verfügbar",
     "selectTableColumnUnsupported": "Das Auswählen einer ganzen Tabellenspalte ist nicht verfügbar",
     "legacyMerge": "Diese Tabelle verwendet eine ältere Art verbundener Zellen, die hier nicht geändert werden kann",

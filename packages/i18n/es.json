@@ -54,6 +54,7 @@
     "columnMoveSuggesting": "Desactive el modo de sugerencias para mover una columna. Mover una columna no se puede sugerir.",
     "rowMoveSuggesting": "Desactive el modo de sugerencias para mover estas filas. Las filas con marcadores, comentarios, notas, campos, imágenes, controles de contenido, tablas anidadas o cambios con seguimiento no se pueden mover como sugerencia.",
     "rowDropInMerge": "No se puede soltar una fila dentro de celdas combinadas",
+    "rowsSplitMerge": "Estas filas comparten celdas combinadas con filas fuera de la selección. Seleccione todas las filas combinadas para moverlas",
     "selectTableRowUnsupported": "No está disponible seleccionar una fila completa de la tabla",
     "selectTableColumnUnsupported": "No está disponible seleccionar una columna completa de la tabla",
     "legacyMerge": "Esta tabla usa un tipo antiguo de celda combinada que no se puede cambiar aquí",

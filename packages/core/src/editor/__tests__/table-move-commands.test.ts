@@ -1,5 +1,5 @@
 // moveRow and moveColumn through the Editor contract: one undo step, selection kept on the
-// moved cells, merge groups widened, refusals that say why, and the suggesting-mode forms.
+// moved cells, merge groups kept whole, refusals that say why, and the suggesting-mode forms.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -15,6 +15,7 @@ import {
   MOVE_COLUMN_AT_LEFT,
   MOVE_ROW_AT_BOTTOM,
   MOVE_ROW_AT_TOP,
+  MOVE_ROWS_SPLIT_MERGE,
   SUGGESTING_COLUMN_MOVE_REFUSAL,
 } from '../table-move-plan.ts';
 
@@ -170,10 +171,37 @@ describe('moveRow', () => {
     caretIn(surface, 'D1');
     expect(editor.exec({ type: 'moveRow', direction: 'up' }).ok).toBe(true);
     expect(texts(surface).slice(0, 8)).toEqual(['A1', 'A2', 'D1', 'D2', 'B1', 'B2', '', 'C2']);
-    // A caret in the merge's second row moves the whole group.
-    caretIn(surface, 'C2');
+  });
+
+  test('refuses part of a vertical merge, and moves the merge when every row is selected', () => {
+    // w:vMerge (CT_VMerge, 17.4.84) joins B and C. A caret in either row, or a selection
+    // that takes one of them with other rows, is refused, and the table does not change.
+    const merged =
+      `<w:tbl>${GRID}${rows('A')}` +
+      tr(tc(p('B1'), '<w:vMerge w:val="restart"/>') + tc(p('B2'))) +
+      tr(tc(p(''), '<w:vMerge/>') + tc(p('C2'))) +
+      `${rows('D')}</w:tbl>`;
+    using editor = mount(merged);
+    const surface = editor.surface!;
+    const before = texts(surface);
+    const refusal = { ok: false, code: 'unsupported', reason: MOVE_ROWS_SPLIT_MERGE };
+    for (const [text, direction] of [
+      ['C2', 'up'],
+      ['B2', 'down'],
+      ['B2', 'up'],
+      ['C2', 'down'],
+    ] as const) {
+      caretIn(surface, text);
+      expect(editor.can({ type: 'moveRow', direction })).toEqual(refusal);
+      expect(editor.exec({ type: 'moveRow', direction })).toEqual(refusal);
+    }
+    // C2 and D2 take row C without row B.
+    selectCellRectangle(surface, { row: 2, column: 1 }, { row: 3, column: 1 });
+    expect(editor.exec({ type: 'moveRow', direction: 'up' })).toEqual(refusal);
+    expect(texts(surface)).toEqual(before);
+    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 2, column: 1 });
     expect(editor.exec({ type: 'moveRow', direction: 'up' }).ok).toBe(true);
-    expect(texts(surface).slice(0, 8)).toEqual(['A1', 'A2', 'B1', 'B2', '', 'C2', 'D1', 'D2']);
+    expect(texts(surface).slice(0, 8)).toEqual(['B1', 'B2', '', 'C2', 'A1', 'A2', 'D1', 'D2']);
   });
 
   test('suggesting proposes the move: the rows as an insertion, a copy as a deletion', () => {

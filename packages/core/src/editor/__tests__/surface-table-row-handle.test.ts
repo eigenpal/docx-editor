@@ -10,6 +10,7 @@ import { docx, paragraph as p } from './paginated-surface-fixtures.ts';
 import { paragraphTextFromLayout } from '../../layout/semantic-interaction.ts';
 import { tableInteractionIndex } from '../../layout/semantic-table-interaction.ts';
 import { nearestRowDropSlot, type RowDropSlot } from '../surface-table-row-handle.ts';
+import { MOVE_ROWS_SPLIT_MERGE } from '../table-move-plan.ts';
 import { isRowMoveChord } from '../surface-table-tab.ts';
 
 const tc = (text: string, tcPr = '') =>
@@ -159,7 +160,7 @@ describe('the row grip', () => {
     expect(document.activeElement).toBe(grip());
   });
 
-  test('a merge group drags as one, and no boundary inside it is offered', () => {
+  test('a row passes a merge group as one, and no boundary inside it is offered', () => {
     const merged =
       `<w:tbl>${GRID}${rows('A')}` +
       tr(tc('B1', '<w:vMerge w:val="restart"/>') + tc('B2')) +
@@ -175,6 +176,25 @@ describe('the row grip', () => {
     pointer(grip()!, 'pointermove', inside - 1);
     pointer(grip()!, 'pointerup', inside - 1);
     expect(rowOrder(surface)).toEqual(['A2', 'D2', 'B2', 'C2']);
+  });
+  test('a row of a vertical merge does not drag, and the indicator says why', () => {
+    const merged =
+      `<w:tbl>${GRID}${rows('A')}` +
+      tr(tc('B1', '<w:vMerge w:val="restart"/>') + tc('B2')) +
+      tr(tc('', '<w:vMerge/>') + tc('C2')) +
+      `${rows('D')}</w:tbl>`;
+    const { surface, caretIn, grip, indicator } = mount(p('before') + merged + p('after'));
+    caretIn('C2');
+    const revision = surface.session.packageRevision();
+    const below = rowTop(surface, 'D2') + 30;
+    pointer(grip()!, 'pointerdown', 300);
+    pointer(grip()!, 'pointermove', 320);
+    pointer(grip()!, 'pointermove', below);
+    expect(indicator()?.dataset.refused).toBe('true');
+    expect(indicator()?.title).toBe(MOVE_ROWS_SPLIT_MERGE);
+    pointer(grip()!, 'pointerup', below);
+    expect(surface.session.packageRevision()).toBe(revision);
+    expect(rowOrder(surface)).toEqual(['A2', 'B2', 'C2', 'D2']);
   });
 });
 

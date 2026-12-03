@@ -57,6 +57,7 @@
     "columnMoveSuggesting": "Turn off suggesting to move a column. Moving a column can't be suggested.",
     "rowMoveSuggesting": "Turn off suggesting to move these rows. Rows with bookmarks, comments, notes, fields, pictures, content controls, nested tables, or tracked changes can't be moved as a suggestion.",
     "rowDropInMerge": "A row can't be dropped inside merged cells",
+    "rowsSplitMerge": "These rows share merged cells with rows outside the selection. Select all the merged rows to move them",
     "selectTableRowUnsupported": "Selecting a whole table row is unavailable",
     "selectTableColumnUnsupported": "Selecting a whole table column is unavailable",
     "legacyMerge": "This table uses an older kind of merged cell that can't be changed here",

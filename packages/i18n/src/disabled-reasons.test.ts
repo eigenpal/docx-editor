@@ -180,6 +180,10 @@ test.each([
     'rowMoveSuggesting',
   ],
   ['a row cannot be dropped inside merged cells', 'rowDropInMerge'],
+  [
+    'these rows share merged cells with rows outside the selection; select all the merged rows to move them',
+    'rowsSplitMerge',
+  ],
 ] as const)('the table refusal %s is translatable', (reason, key) => {
   expect(localizeDisabledReason(reason, createT(en))).toBe(en.disabledReason[key]);
 });

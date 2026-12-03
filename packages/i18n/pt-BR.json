@@ -1064,6 +1064,7 @@
     "columnMoveSuggesting": "Desative o modo de sugestão para mover uma coluna. Mover uma coluna não pode ser sugerido.",
     "rowMoveSuggesting": "Desative o modo de sugestão para mover estas linhas. Linhas com indicadores, comentários, notas, campos, imagens, controles de conteúdo, tabelas aninhadas ou alterações controladas não podem ser movidas como sugestão.",
     "rowDropInMerge": "Não é possível soltar uma linha dentro de células mescladas",
+    "rowsSplitMerge": "Estas linhas compartilham células mescladas com linhas fora da seleção. Selecione todas as linhas mescladas para movê-las",
     "selectTableRowUnsupported": "Selecionar uma linha inteira da tabela não está disponível",
     "selectTableColumnUnsupported": "Selecionar uma coluna inteira da tabela não está disponível",
     "legacyMerge": "Esta tabela usa um tipo antigo de célula mesclada que não pode ser alterado aqui",

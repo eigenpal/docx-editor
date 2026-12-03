@@ -2,9 +2,11 @@
 //
 // The store moves a contiguous run of rows (`w:tr`, ECMA-376 Part 1, 17.4.78) or grid
 // columns (`w:gridCol`, 17.4.16, with the `w:tc` of 17.4.65 over them) and refuses anything
-// that cuts a merge. This widens a selection to whole merge groups first, so a step always
-// passes one neighbouring group: a row, or the rows a vertical merge (`w:vMerge`, 17.4.84)
-// joins; a column, or the columns a spanning cell (`w:gridSpan`, 17.4.17) joins.
+// that cuts a merge. A step always passes one neighbouring group: a row, or the rows a
+// vertical merge (`w:vMerge`, 17.4.84) joins; a column, or the columns a spanning cell
+// (`w:gridSpan`, 17.4.17) joins. Columns widen a selection to whole spanning groups. Rows
+// do not: a row selection that takes only part of a vertical merge is refused, and the
+// rows move only when the selection holds every row of the merge.
 
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { openColumnBoundaries, openRowBoundaries } from '../store/store/tree-op-move-table-rows.ts';
@@ -30,6 +32,8 @@ export const MOVE_ROW_AT_TOP = 'the rows are already at the top of the table';
 export const MOVE_ROW_AT_BOTTOM = 'the rows are already at the bottom of the table';
 export const MOVE_COLUMN_AT_LEFT = 'the columns are already at the left edge of the table';
 export const MOVE_COLUMN_AT_RIGHT = 'the columns are already at the right edge of the table';
+export const MOVE_ROWS_SPLIT_MERGE =
+  'these rows share merged cells with rows outside the selection; select all the merged rows to move them';
 export const MOVE_ROWS_WRAPPED =
   'this table has rows inside a content control, so its rows cannot move';
 export const MOVE_COLUMNS_IRREGULAR =
@@ -129,7 +133,8 @@ function firstOpenAfter(open: readonly boolean[], index: number): number {
 
 /**
  * The run of rows a selection moves, widened to whole merge groups, as `[start, end)`
- * row indexes; `null` when the table cannot be read.
+ * row indexes; `null` when the table cannot be read. `widened` is true when the run holds
+ * rows outside the selection, because a vertical merge joins them to it.
  */
 export function rowMoveRun(
   part: OoxmlPart,
@@ -140,6 +145,7 @@ export function rowMoveRun(
   readonly open: readonly boolean[];
   start: number;
   end: number;
+  readonly widened: boolean;
 } | null {
   const topology = readEditableTableTopology(part.root, tableId);
   if (!topology.ok) return null;
@@ -147,12 +153,11 @@ export function rowMoveRun(
   const indexes = rowIds.map((id) => ids.indexOf(id)).filter((index) => index >= 0);
   if (indexes.length === 0) return null;
   const open = openRowBoundaries(topology.topology);
-  return {
-    ids,
-    open,
-    start: lastOpenAtOrBefore(open, Math.min(...indexes)),
-    end: firstOpenAfter(open, Math.max(...indexes)),
-  };
+  const first = Math.min(...indexes);
+  const last = Math.max(...indexes);
+  const start = lastOpenAtOrBefore(open, first);
+  const end = firstOpenAfter(open, last);
+  return { ids, open, start, end, widened: start !== first || end !== last + 1 };
 }
 
 /** Rows the selection covers: every row holding a selected cell. */
@@ -174,6 +179,7 @@ export function planMoveRow(
   const rowIds = explicitRowId ? [explicitRowId] : selectedRowIds(input.part, anchor);
   const run = rowMoveRun(input.part, anchor.tableId, rowIds);
   if (!run) return refused('invalidArgs', 'the table target is no longer valid');
+  if (run.widened) return refused('unsupported', MOVE_ROWS_SPLIT_MERGE);
   const { ids, open, start, end } = run;
   const moved = ids.slice(start, end);
   if (direction === 'up') {
@@ -200,8 +206,9 @@ export function planMoveRow(
 }
 
 /**
- * A row drag's drop: the dragged row's merge group lands at row boundary `boundary`
- * (`rows.length` is the end). `null` when the drop leaves the rows where they are.
+ * A row drag's drop: the dragged row lands at row boundary `boundary` (`rows.length` is
+ * the end). `null` when the drop leaves the row where it is. A row that shares merged
+ * cells with other rows is refused, as the keyboard move refuses it.
  */
 export function planRowDrop(
   input: MovePlanInput,
@@ -213,6 +220,7 @@ export function planRowDrop(
   if (!run) return refused('invalidArgs', 'the table target is no longer valid');
   const { ids, open, start, end } = run;
   if (boundary >= start && boundary <= end) return null;
+  if (run.widened) return refused('unsupported', MOVE_ROWS_SPLIT_MERGE);
   if (!open[boundary]) return refused('unsupported', 'a row cannot be dropped inside merged cells');
   return validated(
     input,

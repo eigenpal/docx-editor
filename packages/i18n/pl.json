@@ -1064,6 +1064,7 @@
     "columnMoveSuggesting": "Wyłącz tryb sugestii, aby przenieść kolumnę. Przeniesienia kolumny nie można zasugerować.",
     "rowMoveSuggesting": "Wyłącz tryb sugestii, aby przenieść te wiersze. Wierszy z zakładkami, komentarzami, przypisami, polami, obrazami, kontrolkami zawartości, tabelami zagnieżdżonymi lub śledzonymi zmianami nie można przenieść jako sugestii.",
     "rowDropInMerge": "Wiersza nie można upuścić wewnątrz scalonych komórek",
+    "rowsSplitMerge": "Te wiersze mają scalone komórki wspólne z wierszami spoza zaznaczenia. Zaznacz wszystkie scalone wiersze, aby je przenieść",
     "selectTableRowUnsupported": "Zaznaczanie całego wiersza tabeli jest niedostępne",
     "selectTableColumnUnsupported": "Zaznaczanie całej kolumny tabeli jest niedostępne",
     "legacyMerge": "Ta tabela używa starszego rodzaju scalonych komórek, którego nie można tu zmienić",
