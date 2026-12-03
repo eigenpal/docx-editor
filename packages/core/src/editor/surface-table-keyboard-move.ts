@@ -9,7 +9,8 @@
 // node ids.
 
 import type { CellSelection } from '../layout/semantic-cell-selection.ts';
-import { wholeTableCellSelection } from '../layout/semantic-cell-selection.ts';
+import { cellAddressAt, wholeTableCellSelection } from '../layout/semantic-cell-selection.ts';
+import type { SemanticSelection } from '../layout/semantic-interaction.ts';
 import type { BlockFragmentRecord, SemanticLayout } from '../layout/semantic-records.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
@@ -17,6 +18,7 @@ import { partOfTableIn } from './surface-table-story.ts';
 import { moveTablePlan } from './surface-table-drag.ts';
 import { TABLE_MOVE_LOCKED_REFUSAL, tableStepTarget } from './surface-table-move-gaps.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
+import { moveCellsOfRange } from './table-move-plan.ts';
 import { applyForKey, type ReportTableKeyRefusal } from './surface-table-tab.ts';
 
 /**
@@ -35,16 +37,32 @@ export function tableStepPlan(
   return before === null ? null : moveTablePlan(tableId, before);
 }
 
-/** The table whose every cell `cells` selects, or null. */
+/**
+ * The table whose every cell the selection covers, or null: a cell selection over the whole
+ * table, or a text range from its first cell to its last, which undo leaves in place of one.
+ */
 export function wholeSelectedTable(
   layout: SemanticLayout,
-  cells: CellSelection | null
+  cells: CellSelection | null,
+  selection?: SemanticSelection
 ): string | null {
-  if (!cells) return null;
-  const whole = wholeTableCellSelection(layout, cells.tableId);
-  if (!whole || whole.cellIds.length !== cells.cellIds.length) return null;
-  const selected = new Set(cells.cellIds);
-  return whole.cellIds.every((id) => selected.has(id)) ? cells.tableId : null;
+  let tableId: string;
+  let cellIds: readonly string[];
+  if (cells) {
+    tableId = cells.tableId;
+    cellIds = cells.cellIds;
+  } else {
+    // Only a range across cells: a caret or a range in one cell keeps moving rows.
+    const head = selection && cellAddressAt(layout, selection.head.paragraphId);
+    const anchor = selection && cellAddressAt(layout, selection.anchor.paragraphId);
+    if (!selection || !head || !anchor || anchor.cellId === head.cellId) return null;
+    tableId = head.tableId;
+    cellIds = moveCellsOfRange(layout, selection, tableId, [head.cellId]);
+  }
+  const whole = wholeTableCellSelection(layout, tableId);
+  if (!whole || whole.cellIds.length !== cellIds.length) return null;
+  const selected = new Set(cellIds);
+  return whole.cellIds.every((id) => selected.has(id)) ? tableId : null;
 }
 
 /**
@@ -76,7 +94,8 @@ export function moveWholeTableByKey(
   direction: 'up' | 'down',
   report?: ReportTableKeyRefusal
 ): boolean {
-  const tableId = wholeSelectedTable(surface.layout(), surface.state().cellSelection);
+  const state = surface.state();
+  const tableId = wholeSelectedTable(surface.layout(), state.cellSelection, state.selection);
   if (tableId === null) return false;
   if (isFloatingTable(surface.layout(), tableId)) return true;
   const plan = tableStepPlan(partOfTableIn(surface.session, tableId), tableId, direction);

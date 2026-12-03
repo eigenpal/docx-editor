@@ -189,4 +189,34 @@ describe('the row-move chord with the whole table selected', () => {
     expect(order(surface)).toEqual(['one', '[T]', 'two']);
     expect(surface.session.bodyText()).toContain('b\na');
   });
+
+  test('after undo, the range over every cell still moves the table', () => {
+    const rows = `<w:tr><w:tc>${p('a')}</w:tc></w:tr><w:tr><w:tc>${p('b')}</w:tc></w:tr>`;
+    const twoRows = `<w:tbl><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>${rows}</w:tbl>`;
+    const { surface, pages } = mount(p('one') + p('two') + twoRows + p('three'));
+    selectWholeTable(surface);
+    key(pages, 'ArrowUp', chord);
+    expect(order(surface)).toEqual(['one', '[T]', 'two', 'three']);
+    // Undo leaves a text range from the first cell to the last, not a cell selection.
+    surface.undo();
+    expect(order(surface)).toEqual(['one', 'two', '[T]', 'three']);
+    const ids = surface.session.paragraphIds();
+    const idOf = (text: string) =>
+      ids.find((id) => paragraphTextFromLayout(surface.layout(), id) === text)!;
+    surface.setSelection({
+      anchor: { paragraphId: idOf('a'), offset: 0 },
+      head: { paragraphId: idOf('b'), offset: 1 },
+    });
+    expect(surface.state().cellSelection).toBeNull();
+    key(pages, 'ArrowUp', chord);
+    expect(order(surface)).toEqual(['one', '[T]', 'two', 'three']);
+    // A range inside one row still moves that row.
+    surface.setSelection({
+      anchor: { paragraphId: idOf('b'), offset: 0 },
+      head: { paragraphId: idOf('b'), offset: 1 },
+    });
+    key(pages, 'ArrowUp', chord);
+    expect(order(surface)).toEqual(['one', '[T]', 'two', 'three']);
+    expect(surface.session.bodyText()).toContain('b\na');
+  });
 });
