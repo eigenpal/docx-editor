@@ -21,6 +21,19 @@ import {
   type TreeDocOp,
 } from '@docx-editor.dev/core/store';
 import { authoredRunPropertiesAt, type SurfaceProperty } from './surface-formatting.ts';
+import { ACCEPTED_RUN_PROPERTIES, ADDITIVE_RUN_PROPERTIES } from '../store/store/tree-op-types.ts';
+
+/**
+ * What a replacement copies from the first replaced character: its formatting, and its
+ * `w:rtl` (§17.3.2.30), which marks the text itself as right-to-left. Text typed into a
+ * right-to-left run keeps that direction, and replacement text takes the replaced run's
+ * place. `w:rtl` is additive: a write can add it and never removes it.
+ */
+const REPLACED_RUN_PROPERTIES: ReadonlySet<string> = new Set<string>([
+  ...ACCEPTED_RUN_PROPERTIES,
+  ...ADDITIVE_RUN_PROPERTIES,
+]);
+const ADDITIVE: ReadonlySet<string> = new Set<string>(ADDITIVE_RUN_PROPERTIES);
 
 export interface ReplacementFormatInput {
   /** The story part BEFORE the edit. */
@@ -55,10 +68,18 @@ export function replacementFormatOps(input: ReplacementFormatInput): TreeDocOp[]
     from.paragraphId,
     from.offset + 1,
     input.displayMode,
-    input.authorFilter
+    input.authorFilter,
+    REPLACED_RUN_PROPERTIES
   );
   const given = givenProperties(input);
-  if (given !== null && samePropertyLists(wanted, given)) return [];
+  // A write cannot remove an additive property, so one the source lacks is not a difference.
+  const comparable =
+    given?.filter(
+      (property) =>
+        !ADDITIVE.has(property.localName) ||
+        wanted.some((entry) => entry.localName === property.localName)
+    ) ?? null;
+  if (comparable !== null && samePropertyLists(wanted, comparable)) return [];
   return [
     {
       op: 'setRunProperties',
@@ -83,7 +104,14 @@ export function replacementFormatOps(input: ReplacementFormatInput): TreeDocOp[]
 function givenProperties(input: ReplacementFormatInput): readonly SurfaceProperty[] | null {
   const { part, from, to, landing, displayMode, authorFilter } = input;
   const read = (tree: OoxmlPart, paragraphId: string, offset: number) =>
-    authoredRunPropertiesAt(tree, paragraphId, offset, displayMode, authorFilter);
+    authoredRunPropertiesAt(
+      tree,
+      paragraphId,
+      offset,
+      displayMode,
+      authorFilter,
+      REPLACED_RUN_PROPERTIES
+    );
   if (input.ops.every((op) => 'paragraphId' in op && op.paragraphId === from.paragraphId)) {
     let after: OoxmlPart = part;
     for (const op of input.ops) {

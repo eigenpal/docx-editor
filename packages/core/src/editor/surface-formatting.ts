@@ -214,7 +214,9 @@ export function authoredRunPropertiesAt(
   paragraphId: string,
   offset: number,
   displayMode: FormattingDisplayMode = DEFAULT_FORMATTING_DISPLAY_MODE,
-  authorFilter?: FormattingRevisionAuthorFilter
+  authorFilter?: FormattingRevisionAuthorFilter,
+  /** The property names to read; a replacement also reads the text's own `w:rtl`. */
+  names: ReadonlySet<string> = AUTHORABLE_RUN_PROPERTIES
 ): readonly SurfaceProperty[] {
   const paragraph = findNode(part, paragraphId);
   if (!paragraph || paragraph.kind !== 'paragraph') return [];
@@ -229,10 +231,7 @@ export function authoredRunPropertiesAt(
   // Share the revision-filtered caret owner with complex-script lane selection.
   const owner = formattingRunAt(paragraph, offset, displayMode, authorFilter);
   if (owner) {
-    return authoredProperties(
-      propertyContainer(owner, 'runProperties', 'rPr'),
-      AUTHORABLE_RUN_PROPERTIES
-    );
+    return authoredProperties(propertyContainer(owner, 'runProperties', 'rPr'), names);
   }
   // No addressable run at all: an empty paragraph, whose mark is what Word reads.
   return directParagraphMarkProperties(part, paragraphId);
