@@ -9,6 +9,7 @@ import { docx, paragraph as p } from './paginated-surface-fixtures.ts';
 import { paragraphTextFromLayout } from '../../layout/semantic-interaction.ts';
 import { SUGGESTING_TABLE_MOVE_REFUSAL } from '../surface-suggesting-structure.ts';
 import { nearestTableDropSlot, type TableDropSlot } from '../surface-table-drop-slots.ts';
+import { TABLE_DRAG_THRESHOLD_PX } from '../surface-table-drag.ts';
 
 const table = (props = '') =>
   `<w:tbl>${props}<w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc>${p('cell')}</w:tc></w:tr></w:tbl>`;
@@ -121,6 +122,162 @@ describe('dragging a table by its handle', () => {
     pointer(handle(), 'pointermove', 102);
     expect(indicator()).toBeNull();
     pointer(handle(), 'pointerup', 102);
+    expect(surface.session.packageRevision()).toBe(revision);
+  });
+
+  test('a press on the handle with a small hand movement leaves the table where it is', () => {
+    // The handle sits outside the table's top-left corner, nearer the block above than the
+    // table's own top. A small movement from it used to pick a neighbour's slot.
+    const body = p('Heading before') + table() + p('Heading after') + p('Body one') + p('Body two');
+    for (const [dx, dy] of [
+      [0, 6],
+      [0, 12],
+      [0, -12],
+      [12, 0],
+      [-12, 0],
+      [9, 9],
+    ] as const) {
+      const { surface, handle } = mount(body);
+      const revision = surface.session.packageRevision();
+      const x = parseFloat(handle().style.left) + 8;
+      const y = parseFloat(handle().style.top) + 8;
+      const at = (type: string, px: number, py: number) =>
+        handle().dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            button: 0,
+            pointerId: 7,
+            pointerType: 'mouse',
+            clientX: px,
+            clientY: py,
+          })
+        );
+      at('pointerdown', x, y);
+      at('pointermove', x + dx / 2, y + dy / 2);
+      at('pointermove', x + dx, y + dy);
+      at('pointerup', x + dx, y + dy);
+      expect({ dx, dy, revision: surface.session.packageRevision() }).toEqual({
+        dx,
+        dy,
+        revision,
+      });
+      expect(order(surface)).toEqual([
+        'Heading before',
+        '[T]',
+        'Heading after',
+        'Body one',
+        'Body two',
+      ]);
+    }
+  });
+
+  test('a drag from the handle drops where the table corner is carried', () => {
+    const body = p('Heading before') + table() + p('Heading after') + p('Body one') + p('Body two');
+    const { surface, handle, indicator, paragraphWith } = mount(body);
+    const page = surface.layout().pages[0]!;
+    const tableTop =
+      page.contentBox.y + page.fragments.find((fragment) => fragment.kind === 'table')!.box.y;
+    const x = parseFloat(handle().style.left) + 8;
+    const y = parseFloat(handle().style.top) + 8;
+    // Carry the corner to the top of "Body two": the pointer moves by the same distance.
+    const lift = topOf(surface, paragraphWith('Body two')) - tableTop;
+    const at = (type: string, py: number) =>
+      handle().dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          pointerId: 7,
+          pointerType: 'mouse',
+          clientX: x,
+          clientY: py,
+        })
+      );
+    at('pointerdown', y);
+    at('pointermove', y + 20);
+    at('pointermove', y + lift + 1);
+    expect(indicator()).not.toBeNull();
+    at('pointerup', y + lift + 1);
+    expect(order(surface)).toEqual([
+      'Heading before',
+      'Heading after',
+      'Body one',
+      '[T]',
+      'Body two',
+    ]);
+  });
+
+  test('a drag from the handle on a later page of a long table carries that page corner', () => {
+    const rows = Array.from(
+      { length: 70 },
+      (_, index) => `<w:tr><w:tc>${p(index === 0 ? 'cell' : `row ${index}`)}</w:tc></w:tr>`
+    ).join('');
+    const long = `<w:tbl><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>${rows}</w:tbl>`;
+    const { surface, handle, indicator, paragraphWith, caretIn } = mount(
+      p('before') + long + p('after one') + p('after two')
+    );
+    // The caret on the second page shows the handle at that page's table corner.
+    caretIn('row 69');
+    const pageIndex = surface
+      .layout()
+      .pages.findIndex((page) =>
+        page.fragments.some(
+          (fragment) =>
+            fragment.kind === 'paragraph' && fragment.paragraphId === paragraphWith('after two')
+        )
+      );
+    expect(pageIndex).toBeGreaterThan(0);
+    const page = surface.layout().pages[pageIndex]!;
+    const fragmentTop =
+      page.contentBox.y + page.fragments.find((fragment) => fragment.kind === 'table')!.box.y;
+    const handleTop = parseFloat(handle().style.top);
+    expect(handleTop).toBeCloseTo(fragmentTop - 18);
+    const target = page.fragments.find(
+      (fragment) =>
+        fragment.kind === 'paragraph' && fragment.paragraphId === paragraphWith('after two')
+    )!;
+    const targetTop = page.contentBox.y + target.box.y;
+    const x = parseFloat(handle().style.left) + 8;
+    const y = handleTop + 8;
+    const at = (type: string, py: number) =>
+      handle().dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          pointerId: 7,
+          pointerType: 'mouse',
+          clientX: x,
+          clientY: py,
+        })
+      );
+    const lift = targetTop - fragmentTop;
+    at('pointerdown', y);
+    at('pointermove', y + 20);
+    at('pointermove', y + lift + 1);
+    expect(indicator()).not.toBeNull();
+    at('pointerup', y + lift + 1);
+    const blocks = surface
+      .layout()
+      .pages.flatMap((each) => each.fragments)
+      .filter((fragment) => fragment.kind !== 'table' || fragment.fragmentIndex === 0)
+      .map((fragment) =>
+        fragment.kind === 'table'
+          ? '[T]'
+          : paragraphTextFromLayout(surface.layout(), fragment.paragraphId)
+      );
+    expect(blocks).toEqual(['before', 'after one', '[T]', 'after two']);
+  });
+
+  test('a press that moves less than the drag threshold is a click', () => {
+    const { surface, handle, indicator } = mount();
+    const revision = surface.session.packageRevision();
+    pointer(handle(), 'pointerdown', 100);
+    pointer(handle(), 'pointermove', 100 + TABLE_DRAG_THRESHOLD_PX - 1);
+    expect(indicator()).toBeNull();
+    expect(handle().dataset.dragging).toBeUndefined();
+    pointer(handle(), 'pointerup', 100 + TABLE_DRAG_THRESHOLD_PX - 1);
     expect(surface.session.packageRevision()).toBe(revision);
   });
 

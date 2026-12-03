@@ -13,8 +13,13 @@ import {
 } from './surface-table-drop-slots.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
 
-/** Below this, a press on the handle is a click that selects the table. */
-const DRAG_THRESHOLD_PX = 4;
+/**
+ * Below this, a press on the handle is a click that selects the table.
+ *
+ * Larger than a pointer's usual click jitter on purpose: a move is a structural edit, and a
+ * press meant to select the table must not start one by a small hand movement.
+ */
+export const TABLE_DRAG_THRESHOLD_PX = 8;
 
 export interface TableDragHost {
   readonly pagesLayer: HTMLElement;
@@ -33,7 +38,13 @@ export type TableDragMode = 'move' | 'refuse';
 
 export interface TableDrag {
   /** Arm a drag from a press on the handle; it starts once the pointer travels. */
-  press(event: PointerEvent, tableId: string, handle: HTMLElement, mode: TableDragMode): void;
+  press(
+    event: PointerEvent,
+    tableId: string,
+    handle: HTMLElement,
+    mode: TableDragMode,
+    corner?: { readonly x: number; readonly y: number }
+  ): void;
   dragging(): boolean;
   cancel(): void;
   destroy(): void;
@@ -50,6 +61,15 @@ interface Press {
   lastY: number;
   slots: readonly TableDropSlot[] | null;
   slot: TableDropSlot | null;
+  /**
+   * Sheet offset from the press to the table's own top-left corner. The drop follows that
+   * corner, not the pointer: the handle sits outside the corner, so aiming by the pointer put
+   * the drop line nearer the block above the table than the table itself.
+   */
+  grabX: number;
+  grabY: number;
+  /** Sheet top-left corner of the table fragment the handle belongs to, when known. */
+  readonly corner: { readonly x: number; readonly y: number } | null;
 }
 
 export function moveTablePlan(tableId: string, beforeBlockId: string): TableCommandPlan {
@@ -79,8 +99,8 @@ export function createTableDrag(host: TableDragHost): TableDrag {
     const scale = host.scale();
     press.slot = nearestTableDropSlot(
       press.slots,
-      (press.lastX - rect.left) / scale,
-      (press.lastY - rect.top) / scale,
+      (press.lastX - rect.left) / scale + press.grabX,
+      (press.lastY - rect.top) / scale + press.grabY,
       host.pageOffsetX
     );
     const slot = press.slot;
@@ -95,17 +115,37 @@ export function createTableDrag(host: TableDragHost): TableDrag {
     if (indicator.parentNode !== host.layer) host.layer.append(indicator);
   }
 
+  /**
+   * Measure the press against the corner of the table fragment under the handle. A table that
+   * spans pages shows its handle on the page in view, so its first-page slot is the fallback.
+   */
+  function grabTableCorner(state: Press): void {
+    const rect = host.pagesLayer.getBoundingClientRect();
+    const scale = host.scale();
+    if (state.corner) {
+      state.grabX = state.corner.x - (state.startX - rect.left) / scale;
+      state.grabY = state.corner.y - (state.startY - rect.top) / scale;
+      return;
+    }
+    const own = state.slots?.find((slot) => slot.beforeBlockId === state.tableId);
+    if (!own) return;
+    state.grabX =
+      own.origin.x + own.x + host.pageOffsetX(own.pageIndex) - (state.startX - rect.left) / scale;
+    state.grabY = own.origin.y + own.y - (state.startY - rect.top) / scale;
+  }
+
   function onMove(event: PointerEvent): void {
     if (!press || event.pointerId !== press.pointerId) return;
     press.lastX = event.clientX;
     press.lastY = event.clientY;
     if (!press.slots) {
       const travelled = Math.hypot(event.clientX - press.startX, event.clientY - press.startY);
-      if (travelled < DRAG_THRESHOLD_PX) return;
+      if (travelled < TABLE_DRAG_THRESHOLD_PX) return;
       press.slots =
         press.mode === 'move'
           ? tableDropSlots(host.layout(), host.partOf(press.tableId), press.tableId)
           : [];
+      grabTableCorner(press);
       press.handle.dataset.dragging = 'true';
     }
     track();
@@ -147,7 +187,7 @@ export function createTableDrag(host: TableDragHost): TableDrag {
   }
 
   return {
-    press(event, tableId, handle, mode) {
+    press(event, tableId, handle, mode, corner) {
       if (event.button !== 0) return;
       finish();
       press = {
@@ -161,6 +201,9 @@ export function createTableDrag(host: TableDragHost): TableDrag {
         lastY: event.clientY,
         slots: null,
         slot: null,
+        grabX: 0,
+        grabY: 0,
+        corner: corner ?? null,
       };
       handle.setPointerCapture?.(event.pointerId);
       handle.addEventListener('pointermove', onMove);
