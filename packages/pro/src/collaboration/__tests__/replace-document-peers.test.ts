@@ -185,3 +185,16 @@ test('a replacement the room refuses reports collaborationRefused and changes ne
   expect(await savedXml(r.bob)).toEqual(before);
   expect(r.alice.snapshot().canUndo).toBe(false);
 });
+
+test('a replacement that holds the same document in another XML form is no edit for either peer', async () => {
+  const r = await room();
+  const before = await savedXml(r.bob);
+  for (const docx of [updateFixture(BASE), new Uint8Array(await r.alice.save())]) {
+    const result = r.alice.exec({ type: 'replaceDocument', docx });
+    expect(result).toMatchObject({ ok: true, changed: false });
+  }
+  r.sync();
+  expect(r.alice.snapshot().canUndo).toBe(false);
+  expect(await savedXml(r.bob)).toEqual(before);
+  expect(await savedXml(r.alice)).toEqual(before);
+});
