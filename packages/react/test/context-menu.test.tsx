@@ -361,6 +361,27 @@ describe('enabled state comes from the engine', () => {
     expect(row.hasAttribute('disabled')).toBe(false);
     expect(row.getAttribute('aria-describedby')).not.toBeNull();
   });
+
+  // WAI-ARIA 1.2 accessible name: `aria-labelledby` wins over the content, and the content held
+  // the screen-reader copy of the reason. The name is the row label (and its shortcut), and the
+  // reason is the description.
+  test('a disabled row is named by its label, and its reason is the description', () => {
+    const { view } = mount();
+    rightClick(view);
+    const row = rowNamed(view, 'edit.cut');
+    const textOf = (ids: string | null) =>
+      (ids ?? '')
+        .split(' ')
+        .filter(Boolean)
+        .map((id) => row.ownerDocument.getElementById(id)?.textContent ?? '')
+        .join(' ');
+    const name = textOf(row.getAttribute('aria-labelledby'));
+    expect(name.startsWith(row.querySelector('.docx-menubar__item-label')!.textContent!)).toBe(
+      true
+    );
+    expect(name).not.toContain('nothing is selected');
+    expect(textOf(row.getAttribute('aria-describedby'))).toBe('nothing is selected');
+  });
 });
 
 describe('rows act through the engine', () => {
