@@ -134,11 +134,17 @@ export function createHeaderFooterScopeController(deps: {
     if (!activeHf) return;
     // The open part is gone: a collaborator removed it with its reference (ECMA-376 Part 1
     // §17.10.5 `w:headerReference`, §17.10.2 `w:footerReference`, `CT_HdrFtrRef`), or an undo
-    // or a direct transaction did.
+    // or a direct transaction did. No section references its rId any more, a pure read.
     // Keystrokes in its scope would land nowhere and be dropped without a refusal, so the
     // scope closes and the caret goes back to the body. Only state changes here: this runs
     // inside the render that paints the body, so it must not render again.
-    if (deps.session.partFor(activeHf.scope) === null) {
+    const { rId } = activeHf.scope;
+    const referenced = deps.session
+      .headerFooterResolutionBySection()
+      .some((section) =>
+        [...section.headers.values(), ...section.footers.values()].some((slot) => slot.rId === rId)
+      );
+    if (!referenced) {
       const restore = activeHf.savedBodySelection;
       activeHf = null;
       deps.setScopeSelection(clampSelectionToScope(deps.layout(), restore, null));
