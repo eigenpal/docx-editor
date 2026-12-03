@@ -458,6 +458,8 @@ export function fragmentCoverageOf(
   };
 }
 
+const NO_REWRITES: ReadonlyMap<string, string> = new Map();
+
 /**
  * The plan that removes a document-ordered range, or an empty one when it is collapsed.
  *
@@ -720,8 +722,6 @@ export function planRangeDeletion(
   }
   return { ops: ops as RangeDeletionPlan['ops'], collapseTo };
 }
-
-const NO_REWRITES: ReadonlyMap<string, string> = new Map();
 
 /** The object replacement character: one model unit of an atom such as a drawing. */
 const ATOM = '\uFFFC';

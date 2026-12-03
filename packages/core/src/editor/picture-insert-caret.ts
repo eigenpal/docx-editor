@@ -8,6 +8,7 @@
 import { parentNodeOf, paragraphOffsetIndex } from '@docx-editor.dev/core/store';
 import type { ExecResult } from '../contracts/editor.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
+import { hostDocumentOf } from './host-realm.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { partOfNodeId } from './surface-scope.ts';
 
@@ -37,12 +38,23 @@ type Position = { readonly paragraphId: string; readonly offset: number };
  * picture as a caret key does, toward its logical end: Right, or Left in a right-to-left line.
  */
 function caretAfterPicture(surface: PaginatedSurface, id: string, after: Position): void {
-  for (const key of ['right', 'left'] as const) {
-    if (!surface.selectDrawing(id, after.paragraphId)) break;
-    if (surface.leaveSelectedDrawing(key) && samePosition(surface.state().selection.head, after))
-      return;
+  // The caret move must not take focus from a control outside the editor, for example an
+  // input that the reader clicked while a dropped picture decoded.
+  const host = surface.hostElement();
+  const doc = hostDocumentOf(host);
+  const focused = doc.activeElement;
+  const outside = focused && focused !== doc.body && !host.contains(focused) ? focused : null;
+  try {
+    for (const key of ['right', 'left'] as const) {
+      if (!surface.selectDrawing(id, after.paragraphId)) break;
+      if (surface.leaveSelectedDrawing(key) && samePosition(surface.state().selection.head, after))
+        return;
+    }
+    surface.setSelection({ anchor: after, head: after });
+  } finally {
+    if (outside?.isConnected && doc.activeElement !== outside && 'focus' in outside)
+      (outside as HTMLElement).focus({ preventScroll: true });
   }
-  surface.setSelection({ anchor: after, head: after });
 }
 
 /**
