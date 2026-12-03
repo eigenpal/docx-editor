@@ -247,7 +247,9 @@ export function replaceDocumentAsEdit(
   if (selection) {
     const anchor = mapPosition(selection.anchor, before, after);
     const head = mapPosition(selection.head, before, after);
-    if (anchor && head) surface.setSelection({ anchor, head });
+    // The caret moves with the content, but the reader stays where they are: an update is not a
+    // navigation, so the install does not scroll to the caret.
+    if (anchor && head) surface.setSelection({ anchor, head }, { preventScroll: true });
   }
   return { ok: true, changed: true };
 }
