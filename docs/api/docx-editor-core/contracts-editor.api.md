@@ -613,7 +613,6 @@ export interface DocEdits {
         rows: number;
         target: DocTarget;
     };
-    // (undocumented)
     insertText: {
         target: DocTarget;
         text: string;

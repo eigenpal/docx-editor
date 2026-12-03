@@ -11,7 +11,8 @@
 // of ancestors, each with its child index. After the commit it answers with the paragraph that
 // now sits at the same place under the nearest ancestor that kept its id (the table for a new
 // row, the body for a new table). It answers null when no paragraph is there, and the caller
-// keeps its own fallback; it never guesses a different paragraph.
+// keeps its own fallback. The install runs in the same call as the commit, so no other edit
+// can move that place in between.
 //
 // Cells are `w:tc` (`CT_Tc`, ECMA-376 Part 1 17.4.65) in `w:tr` (`CT_Row`, 17.4.78); the
 // paragraph is `w:p` (`CT_P`, 17.3.1.22).
