@@ -11,6 +11,10 @@
 // part goes only when THIS edit removed its last reference. A part another section still
 // names stays, and so does a part the file shipped with no reference at all: it was not this
 // edit's to remove, and a save keeps what the file had.
+//
+// A removed part's pictures (`a:blip r:embed`, `v:imagedata r:id`) are image parts under
+// `/word/media/`. Each one goes with the part when no other relationship or drawing reaches
+// it. A picture that the body or another header or footer still shows stays.
 
 import type { OoxmlPackage } from './ooxml-package.ts';
 import type { OoxmlNode } from './ooxml-tree.ts';
@@ -19,6 +23,8 @@ import { collectSectionPropertyNodes } from './hf-references.ts';
 import { removeRelationship, withoutContentTypeOverride } from './hf-lifecycle-shell.ts';
 import { withoutPart } from './package-edit.ts';
 import { resolveRelationship } from './relationships.ts';
+import { resolveInternalTarget } from './opc-names.ts';
+import { withoutUnreferencedImagePart } from './drawing-package-edit.ts';
 
 const HEADER_REL_TYPE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/header';
@@ -96,6 +102,9 @@ export function cascadeUnreferencedHeaderFooters(
   }
 
   let next = after;
+  // The internal targets of the removed parts' own relationships, checked after every part
+  // has gone: two removed headers can share one picture.
+  const media = new Set<string>();
   for (const [name, ids] of byPart) {
     if (!next.parts.has(name)) continue;
     // Each removal is its own journal effect, so a peer removes the same records. `withoutPart`
@@ -108,8 +117,15 @@ export function cascadeUnreferencedHeaderFooters(
     const owned = untyped.relationships.get(name) ?? [];
     const removed = withoutPart(untyped, name);
     if (!removed.ok) return null;
-    for (const record of owned) recordDeleteRelationship(name, record.id);
+    for (const record of owned) {
+      recordDeleteRelationship(name, record.id);
+      if (record.targetMode === 'External') continue;
+      const target = resolveInternalTarget(name, record.rawTarget);
+      if (target.ok) media.add(target.partName);
+    }
     next = removed.pkg;
   }
+  // Journaled as a binary deletion, so a peer drops the same picture.
+  for (const partName of media) next = withoutUnreferencedImagePart(next, partName);
   return next;
 }

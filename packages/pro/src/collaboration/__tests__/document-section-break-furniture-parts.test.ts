@@ -5,6 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Removing a section break between two editors in one room removes the footer part that only
 // the removed section referenced, on both replicas, and keeps the header another section uses.
+// The footer's picture that nothing else shows goes with it; a picture both footers show stays.
 //
 // The references are `w:headerReference` (ECMA-376 §17.10.5) and `w:footerReference`
 // (§17.10.2), `CT_HdrFtrRef`, in the `w:sectPr` (§17.6.18) that the removal deletes. The part
@@ -52,7 +53,8 @@ function document3(): Uint8Array {
         `<Override PartName="/word/header1.xml" ContentType="${WML}.header+xml"/>` +
         `<Override PartName="/word/footer1.xml" ContentType="${WML}.footer+xml"/>` +
         `<Override PartName="/word/footer2.xml" ContentType="${WML}.footer+xml"/>` +
-        '<Override PartName="/word/media/image1.png" ContentType="image/png"/>',
+        '<Override PartName="/word/media/image1.png" ContentType="image/png"/>' +
+        '<Override PartName="/word/media/image2.png" ContentType="image/png"/>',
       documentRels:
         `<Relationships xmlns="${REL}">` +
         `<Relationship Id="rHead" Type="${R}/header" Target="header1.xml"/>` +
@@ -62,11 +64,17 @@ function document3(): Uint8Array {
         'word/header1.xml': story('hdr', 'Shared header'),
         'word/footer1.xml': story('ftr', 'First footer'),
         'word/footer2.xml': story('ftr', 'Second footer'),
-        // The removed footer's own relationship goes with it on both replicas.
+        // The removed footer's own relationships go with it on both replicas, and so does the
+        // picture only it reaches. The picture the second footer also reaches stays.
         'word/_rels/footer1.xml.rels':
           `<Relationships xmlns="${REL}">` +
-          `<Relationship Id="rImg" Type="${R}/image" Target="media/image1.png"/></Relationships>`,
+          `<Relationship Id="rImg" Type="${R}/image" Target="media/image1.png"/>` +
+          `<Relationship Id="rShared" Type="${R}/image" Target="media/image2.png"/></Relationships>`,
+        'word/_rels/footer2.xml.rels':
+          `<Relationships xmlns="${REL}">` +
+          `<Relationship Id="rShared" Type="${R}/image" Target="media/image2.png"/></Relationships>`,
         'word/media/image1.png': 'PNG',
+        'word/media/image2.png': 'PNG',
       },
     }
   );
@@ -74,9 +82,13 @@ function document3(): Uint8Array {
 
 const furniture = (pkg: OoxmlPackage) =>
   [...pkg.parts.keys()].filter((name) => /\/(header|footer)\d+\.xml$/i.test(name)).sort();
+const media = (pkg: OoxmlPackage) =>
+  [...pkg.partBytes.keys()].filter((name) => /\/media\//i.test(name)).sort();
 const footerOneRelationships = (pkg: OoxmlPackage) => pkg.relationships.get('/word/footer1.xml');
 const ALL = ['/word/footer1.xml', '/word/footer2.xml', '/word/header1.xml'];
 const REMOVED = ['/word/footer2.xml', '/word/header1.xml'];
+const ALL_MEDIA = ['/word/media/image1.png', '/word/media/image2.png'];
+const KEPT_MEDIA = ['/word/media/image2.png'];
 
 async function pair() {
   const peers = await harness.pair(document3());
@@ -101,6 +113,7 @@ async function pair() {
     expect(saveReopenDigest(right)).toEqual(saveReopenDigest(left));
     expect(bob.surface!.session.bodyText()).toBe(alice.surface!.session.bodyText());
     expect(furniture(right)).toEqual(furniture(left));
+    expect(media(right)).toEqual(media(left));
     return furniture(left);
   };
   return { peers, alice, bob, converged, pause: peers.pause, resume: peers.resume };
@@ -125,17 +138,21 @@ test('a removed break removes its footer on both replicas through typing, undo, 
   bob.surface!.type(' more');
   resume();
   expect(converged()).toEqual(REMOVED);
+  expect(media(bob.surface!.session.currentPackage())).toEqual(KEPT_MEDIA);
   expect(alice.surface!.session.bodyText()).toBe('OneTwo more');
   expect(footerOneRelationships(bob.surface!.session.currentPackage()) ?? []).toEqual([]);
 
   expect(alice.exec({ type: 'undo' }).ok).toBe(true);
   expect(converged()).toEqual(ALL);
+  expect(media(bob.surface!.session.currentPackage())).toEqual(ALL_MEDIA);
   expect(alice.surface!.session.bodyText()).toBe('One\nTwo more');
   expect(footerOneRelationships(bob.surface!.session.currentPackage())?.map((r) => r.id)).toEqual([
     'rImg',
+    'rShared',
   ]);
   expect(alice.exec({ type: 'redo' }).ok).toBe(true);
   expect(converged()).toEqual(REMOVED);
+  expect(media(bob.surface!.session.currentPackage())).toEqual(KEPT_MEDIA);
 });
 
 test('a peer that edits the removed footer at the same time converges', async () => {
@@ -158,6 +175,7 @@ test('a participant who joins after the removal opens the same package', async (
   peers.alice.room.session.flushPendingJournals();
   const carol = await harness.join(peers.alice, 'Carol');
   expect(furniture(harness.packageOf(carol))).toEqual(REMOVED);
+  expect(media(harness.packageOf(carol))).toEqual(KEPT_MEDIA);
   expect(packageFingerprint(harness.packageOf(carol))).toBe(
     packageFingerprint(alice.surface!.session.currentPackage())
   );
