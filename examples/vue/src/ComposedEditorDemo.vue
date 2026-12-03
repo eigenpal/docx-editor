@@ -68,6 +68,8 @@
                 <DocxEditorReview :card="{ className: 'demo-review-card' }" />
               </DocxEditorViewport>
               <DocxEditorPageNumber />
+              <!-- Why edits are refused at the caret, pinned over the bottom of the workspace. -->
+              <DocxEditorWriteLockNotice />
               <!-- The library's loading overlay, pinned over the workspace (`.demo-main` is the
              positioned ancestor). Zero conditions wired here: the engine reports both the
              first open and a later one, so picking a large document through Open DOCX
@@ -120,6 +122,7 @@ import {
   DocxEditorHyperLink,
   DocxEditorEquation,
   DocxEditorPageNumber,
+  DocxEditorWriteLockNotice,
   DocxEditorLoading,
   LocaleProvider,
   useDocxSource,

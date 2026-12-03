@@ -120,6 +120,29 @@ describe('snapshot().writeLock', () => {
     expect(code(editor)).toBeNull();
   });
 
+  test('names an inline data-bound control the caret is inside, and not its edges', () => {
+    const binding =
+      '<w:dataBinding w:xpath="/root/b" w:storeItemID="{11111111-1111-1111-1111-111111111111}"/>';
+    const { editor } = mount(
+      docx(
+        `<w:p>${run('Lead ')}<w:sdt><w:sdtPr>${binding}<w:text/></w:sdtPr>` +
+          `<w:sdtContent>${run('Value')}</w:sdtContent></w:sdt>${run(' tail')}</w:p>`
+      )
+    );
+    // "Lead |Value| tail": the control spans offsets 5 to 10.
+    caretIn(editor, 'Lead Value tail', 7);
+    expect(editor.snapshot().writeLock).toEqual({
+      code: 'dataBound',
+      reason: 'this content is bound to data',
+    });
+    caretIn(editor, 'Lead Value tail', 5);
+    expect(code(editor)).toBeNull();
+    caretIn(editor, 'Lead Value tail', 10);
+    expect(code(editor)).toBeNull();
+    caretIn(editor, 'Lead Value tail', 2);
+    expect(code(editor)).toBeNull();
+  });
+
   test('names the viewing mode, and clears when the reader leaves it', () => {
     const { editor } = mount(docx(BODY));
     expect(editor.exec({ type: 'setEditingMode', mode: 'viewing' }).ok).toBe(true);

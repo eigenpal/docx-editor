@@ -19,6 +19,10 @@ import { tocCommandRefusal } from './toc-command-refusal.ts';
 import { contentLockFormatRefusal } from './content-lock-format-refusal.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { isBoundAt } from '../store/store/tree-op-nodes.ts';
+import { contentControlsIn } from '../store/package/content-control-nodes.ts';
+import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
+import { findNode } from '../store/package/ooxml-edit.ts';
+import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 
 /** Why a read-only host or document refuses every edit. */
 export const READ_ONLY_WRITE_LOCK = 'the document is read-only';
@@ -75,10 +79,30 @@ function deriveWriteLock(inputs: WriteLockInputs): EditorWriteLock | null {
   if (toc) return lock('tableOfContents', toc.reason);
   const locked = contentLockFormatRefusal(FORMATTING, surface, contentLockPolicyFor(surface));
   if (locked) return lock('contentLocked', locked.reason);
-  const head = surface.state().selection.head.paragraphId;
-  const part = partOfNodeId(surface.session, head);
-  if (part && isBoundAt(part, head)) return lock('dataBound', DATA_BOUND_REASON);
+  const { paragraphId, offset } = surface.state().selection.head;
+  const part = partOfNodeId(surface.session, paragraphId);
+  if (part && boundAtCaret(part, paragraphId, offset)) {
+    return lock('dataBound', DATA_BOUND_REASON);
+  }
   return null;
+}
+
+/**
+ * Whether typing at the caret lands in a data-bound control (`w:dataBinding`, §17.5.2.6): a
+ * block control around the paragraph, or an inline control the caret is strictly inside.
+ * At an inline control's edge the text lands outside it, so the caret is free.
+ */
+function boundAtCaret(part: OoxmlPart, paragraphId: string, offset: number): boolean {
+  if (isBoundAt(part, paragraphId)) return true;
+  const paragraph = findNode(part, paragraphId);
+  if (!paragraph || paragraph.kind !== 'paragraph') return false;
+  const inside = contentControlsIn(paragraph);
+  if (inside.length === 0) return false;
+  const offsets = paragraphOffsetIndex(paragraph);
+  return inside.some((entry) => {
+    const at = offsets.spanOf(entry.node);
+    return Boolean(at && at.start < offset && offset < at.end && isBoundAt(part, entry.node.id));
+  });
 }
 
 /**
