@@ -236,4 +236,39 @@ describe('TOC row styles', () => {
     editor.destroy();
     container.remove();
   });
+
+  test('a page number refresh keeps the direct properties of the cached rows', async () => {
+    const own =
+      '<w:style w:type="paragraph" w:styleId="TOC2"><w:name w:val="toc 2"/>' +
+      '<w:pPr><w:ind w:left="480"/></w:pPr></w:style>';
+    const BEGIN =
+      '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> TOC \\o "1-2" \\h </w:instrText></w:r>' +
+      '<w:r><w:fldChar w:fldCharType="separate"/></w:r>';
+    const cachedRow = (style: string, direct: string, text: string, opening = '') =>
+      `<w:p><w:pPr><w:pStyle w:val="${style}"/>${direct}</w:pPr>${opening}` +
+      `<w:r><w:t>${text}</w:t></w:r></w:p>`;
+    // The first cached row holds the field opening, as rows saved by other applications do.
+    const body =
+      '<w:sdt><w:sdtPr><w:alias w:val="Contents"/></w:sdtPr><w:sdtContent>' +
+      cachedRow(
+        'TOC1',
+        '<w:keepNext/><w:tabs><w:tab w:val="left" w:pos="2000"/></w:tabs><w:spacing w:before="77"/>' +
+          '<w:jc w:val="center"/><w:rPr><w:b/></w:rPr>',
+        'Old one',
+        BEGIN
+      ) +
+      cachedRow('TOC2', '<w:spacing w:before="77"/><w:ind w:left="240"/>', 'Old two') +
+      '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>' +
+      '</w:sdtContent></w:sdt>' +
+      HEADINGS;
+    const { editor, container } = mount(docx(body, own, DEFAULTS_12PT));
+    // Only the page numbers change: the rows themselves, and their direct properties, stay.
+    expect(editor.exec({ type: 'refreshToc', mode: 'pageNumbers' }).ok).toBe(true);
+    const xml = await documentXml(editor);
+    expect(xml).toContain('<w:jc w:val="center"/>');
+    expect(xml).toContain('<w:ind w:left="240"/>');
+    expect(xml).toContain('Old two');
+    editor.destroy();
+    container.remove();
+  });
 });
