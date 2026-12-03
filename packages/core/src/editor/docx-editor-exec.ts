@@ -8,6 +8,7 @@ import { CHART_CLIPBOARD_REASON, fragmentRefusalOf } from './clipboard-object-se
 import { fragmentFromHtml } from './clipboard-fragment-codec.ts';
 import { FIELD_CODE_INPUT_REFUSAL } from './surface-field-code-input.ts';
 import { TOC_READ_ONLY_REFUSAL } from './surface-toc-ranges.ts';
+import { STALE_CARET_REFUSAL } from './surface-committed-caret.ts';
 import { execReplaceMatch } from './docx-editor-replace-match.ts';
 import { execReplaceAcceptedText } from './docx-editor-replace-accepted-text.ts';
 import { execReplaceAllMatches } from './docx-editor-replace-all.ts';
@@ -407,6 +408,9 @@ export function execEditorCommand(
       return execSelectionEdit(mounted, command);
     case 'insertText':
       mounted.type(command.text);
+      if (mounted.state().lastRejection === STALE_CARET_REFUSAL) {
+        return { ok: false, code: 'notFound', reason: STALE_CARET_REFUSAL };
+      }
       if (
         mounted.state().lastRejection === TOC_READ_ONLY_REFUSAL ||
         mounted.state().lastRejection === FIELD_CODE_INPUT_REFUSAL

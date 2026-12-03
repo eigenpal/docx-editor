@@ -378,6 +378,7 @@ import {
 } from './history-group-scope.ts';
 import { TypingHistory } from './typing-history.ts';
 import { settingsPartOf } from '../store/package/note-properties.ts';
+import { STALE_CARET_REFUSAL, trackCommittedCaret } from './surface-committed-caret.ts';
 import { fontTableSerifHangulFace } from '../store/package/font-table-alternates.ts';
 import { resolveNotesPart } from '../store/package/note-references.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
@@ -4137,10 +4138,8 @@ export function mountPaginatedSurface(
     // committed-caret subscription, the same way a table command plan does: without it the
     // pre-edit selection mark is restored and the caret stays in the anchor paragraph
     // BELOW the new table.
-    let committedCaret: { readonly paragraphId: string; readonly start: number } | null = null;
-    const unsubscribe = session.subscribe((change) => {
-      if (change.caret) committedCaret = change.caret;
-    });
+    // A collaboration session renames the new cells after the commit; see the tracker.
+    const committedCaret = trackCommittedCaret(session);
     let committed = false;
     try {
       commit(
@@ -4156,14 +4155,12 @@ export function mountPaginatedSurface(
           return applied;
         },
         () => {
-          const caret = committedCaret;
-          return caret
-            ? collapsedAt({ paragraphId: caret.paragraphId, offset: caret.start })
-            : null;
+          const caret = committedCaret.take();
+          return caret ? collapsedAt(caret) : null;
         }
       );
     } finally {
-      unsubscribe();
+      committedCaret.dispose();
     }
     return committed;
   }
@@ -4558,7 +4555,7 @@ export function mountPaginatedSurface(
       const redoMark = { paragraphId: target.paragraphId, start: landing, end: landing };
       // Letters in a right-to-left script start a `w:rtl` run, joined to the caret format.
       const formatOps = typedDirectionOps(target, landing, text, pendingOps);
-      commit(
+      const refused = commit(
         () =>
           withoutPendingOnRejection(
             [...insertOps, ...formatOps],
@@ -4571,6 +4568,10 @@ export function mountPaginatedSurface(
           return collapsedAt({ paragraphId: target.paragraphId, offset: landing });
         }
       );
+      // A caret whose paragraph is gone has nowhere to put the text. Say so in words.
+      if (refused === 'unknown-paragraph') {
+        lastRejection = refuse(STALE_CARET_REFUSAL, refused);
+      }
     },
     proposeTextChange: (kind, text, author) => commitProposedTextChange(kind, text, author),
     replaceTextInPlace,
@@ -5612,16 +5613,9 @@ export function mountPaginatedSurface(
         setCellSelection(plan.selection.cells);
         return { ok: true, changed: false };
       }
-      let committedCaret: {
-        readonly paragraphId: string;
-        readonly start: number;
-        readonly end: number;
-      } | null = null;
-      const unsub = session.subscribe((change) => {
-        if (change.caret) {
-          committedCaret = change.caret;
-        }
-      });
+      // The caret the commit publishes, in the tree after a collaboration session renamed the
+      // nodes the commit created (a new row's cells). The minted id names nothing after that.
+      const committedCaret = trackCommittedCaret(session);
       try {
         const selectionBefore = selectionMark();
         const adoptCaret = plan.selection.kind === 'adoptCommittedCaret';
@@ -5629,18 +5623,14 @@ export function mountPaginatedSurface(
           () => applyOps(plan.ops, selectionBefore),
           adoptCaret
             ? () => {
-                const caret = committedCaret;
-                if (!caret) return null;
-                return collapsedAt({
-                  paragraphId: caret.paragraphId,
-                  offset: caret.start,
-                });
+                const caret = committedCaret.take();
+                return caret ? collapsedAt(caret) : null;
               }
             : undefined,
           plan.selection.kind === 'preserveSelection' ? { keepCellSelection: true } : undefined
         );
       } finally {
-        unsub();
+        committedCaret.dispose();
       }
       if (lastRejection) {
         return { ok: false, code: 'invalidArgs', reason: lastRejection };
