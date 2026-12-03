@@ -384,7 +384,7 @@ import { fontTableSerifHangulFace } from '../store/package/font-table-alternates
 import { resolveNotesPart } from '../store/package/note-references.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { contentLockedOrBound, removalLocked, treeLockRefusal } from './content-control-locks.ts';
-import { tableJoinAt } from './surface-table-join.ts';
+import { forwardJoinAt } from './surface-table-join.ts';
 import { overlaySheet, sizeOverlaySheets } from './surface-overlay-sheet.ts';
 import type { SurfaceOverlayFrame, SurfaceOverlayPainter } from './surface-overlay-sheet.ts';
 
@@ -4920,19 +4920,13 @@ export function mountPaginatedSurface(
         );
         return;
       }
-      // A table follows: the paragraph joins into its first cell (`surface-table-join.ts`).
-      const table = tableJoinAt(session, position, next, trackedAuthorOrNone() !== undefined);
-      if (typeof table === 'string') return void publishRefusal(table);
-      const forward = table ? [table.op] : hiddenMarks.forwardJoinOps(position.paragraphId, next);
-      if (forward === 'step') return setSelection(collapsedAt({ paragraphId: next, offset: 0 }));
+      // The join itself, into a table that follows too (`surface-table-join.ts`).
+      const join = forwardJoinAt(session, hiddenMarks, position, next, trackedAuthorOrNone());
+      if (join === 'step') return setSelection(collapsedAt({ paragraphId: next, offset: 0 }));
+      if ('refusal' in join) return void publishRefusal(join.refusal);
       commit(
-        () =>
-          applyOps(
-            forward ?? [{ op: 'joinParagraphs', firstId: position.paragraphId, secondId: next }],
-            selectionMark(),
-            table ? caretMark(table.caret) : undefined
-          ),
-        () => collapsedAt(table ? table.caret : position),
+        () => applyOps(join.ops, selectionMark(), join.caret && caretMark(join.caret)),
+        () => collapsedAt(join.caret ?? position),
         { rearmPending: armed }
       );
     },
