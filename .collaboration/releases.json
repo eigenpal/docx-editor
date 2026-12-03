@@ -1044,6 +1044,42 @@
         "package-lock.json": "841999f56e670736963191711b02846ac514cf6ca462415ecaca8a3f556957be",
         "fixture.json": "d53f073098024f6e2ebf7771fc3541d09bed7ba07b65075b01e021befb41aff9"
       }
+    },
+    {
+      "version": "2.43.0",
+      "commit": "a3be68083166340ee50fbfe9718b838835cc013a",
+      "sourceLockHash": "a9a131b3254d55e040376a2a6bbf67c5a65a934fdc2299196afee5ecf8c7e9c5",
+      "format": "docx-collaboration:1.5.5.1",
+      "versions": {
+        "protocolVersion": 1,
+        "sharedSchemaVersion": 5,
+        "repairVersion": 5,
+        "canonicalModelVersion": 1
+      },
+      "directory": ".collaboration/releases/2.43.0",
+      "packages": {
+        "@docx-editor.dev/i18n": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/i18n/-/i18n-2.43.0.tgz",
+          "integrity": "sha512-y289QqSeYr+6GzmbVfXUbl5viDTsxfeNJ9tO08vPaJZD9ORSyIVKQzYQkzLrWwhasRbkDSuISH4+oNlVoqFnTw=="
+        },
+        "@docx-editor.dev/core": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/core/-/core-2.43.0.tgz",
+          "integrity": "sha512-fReiW0y220o9+OV3MeMu6WNBSBpy5n2vELWqV1n6XTId81MktykzC+wHgFjSb1K2MxbyieZLaTgwKghCWj1SGg=="
+        },
+        "@docx-editor.dev/editor-api": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/editor-api/-/editor-api-2.43.0.tgz",
+          "integrity": "sha512-sk/Kz3q0QCTTUwJDQ96BpYEebKQ1oD6lC9xE/MFwi9P72EjIAeR7cVQxaXm0EME1RXm0R2Fqbt6qUJaOAcMBIw=="
+        },
+        "@docx-editor.dev/pro": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/pro/-/pro-2.43.0.tgz",
+          "integrity": "sha512-ZU8aXxQwl/bQQUhgtF9FsQftJsBUUxVg+8m33kFbfx/2qgcmr1A7oe/7QzaeV4FyEIG0hzcPQef18Qvwrj5NpA=="
+        }
+      },
+      "hashes": {
+        "package.json": "8f9fd93b3f4f291f621ff97f9df10e6b23104b33a0b06a3caf0d18bd6a995e18",
+        "package-lock.json": "742ef8767df124d0ced2f22b01d88a2f6b20c4574e9ff123d1282d78a10f0ad7",
+        "fixture.json": "efb6d4010b85ec289757b937fa31e3fe89ba1feedae352f23d2859703547b8d3"
+      }
     }
   ]
 }
