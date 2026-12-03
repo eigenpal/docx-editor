@@ -38,6 +38,10 @@ async function xml(editor: DocxEditorInstance): Promise<string> {
   return strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
 }
 
+async function styles(editor: DocxEditorInstance): Promise<string> {
+  return strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/styles.xml']!);
+}
+
 async function converge(left: DocxEditorInstance, right: DocxEditorInstance): Promise<string> {
   for (let attempt = 0; attempt < 200 && (await xml(left)) !== (await xml(right)); attempt++) {
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -128,9 +132,15 @@ test('a TOC inserted inside a paragraph converges beside a concurrent edit at it
   try {
     const saved = await converge(run.left, run.right);
     expect(shape(saved)).toEqual(['Alpha', 'Hello', '[toc]', ' world!', 'After']);
+    // The row style the TOC names reaches both peers once (#2353).
+    const leftStyles = await styles(run.left);
+    expect(leftStyles.match(/w:styleId="TOC1"/g)).toHaveLength(1);
+    expect(await styles(run.right)).toBe(leftStyles);
     // Undo on the inserting peer removes the TOC and rejoins the halves on both peers.
     expect(run.left.exec({ type: 'undo' })).toMatchObject({ ok: true });
     expect(shape(await converge(run.left, run.right))).toEqual(['Alpha', 'Hello world!', 'After']);
+    // The style is document setup, outside shared undo, so content added since keeps it.
+    expect(await styles(run.right)).toBe(leftStyles);
     expect(run.left.exec({ type: 'redo' })).toMatchObject({ ok: true });
     expect(shape(await converge(run.left, run.right))).toEqual([
       'Alpha',
