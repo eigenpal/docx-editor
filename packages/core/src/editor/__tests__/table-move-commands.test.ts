@@ -148,6 +148,14 @@ describe('moveRow', () => {
     selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
     expect(editor.exec({ type: 'moveRow', direction: 'up' }).ok).toBe(true);
     expect(texts(surface).slice(0, 6)).toEqual(['A1', 'A2', 'B1', 'B2', 'before', 'C1']);
+    // The rectangle follows its cells into their new table, so the next step moves them back.
+    const selected = surface.state().cellSelection;
+    expect(selected?.cellIds).toHaveLength(4);
+    expect(editor.exec({ type: 'moveRow', direction: 'down' })).toEqual({
+      ok: true,
+      changed: true,
+    });
+    expect(texts(surface).slice(0, 6)).toEqual(['before', 'A1', 'A2', 'B1', 'B2', 'C1']);
   });
 
   test('suggesting proposes the edge move as rows inserted and a deleted copy', () => {

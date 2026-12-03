@@ -271,6 +271,7 @@ import {
 } from './surface-input.ts';
 import { createSurfaceClipboardOps } from './surface-clipboard-ops.ts';
 import { createLockedDeletionFeedback } from './surface-locked-deletion-feedback.ts';
+import { followedCellSelection } from './surface-cell-selection-follow.ts';
 import { createTableKeyRefusalFeedback } from './surface-table-key-refusal.ts';
 import { createSurfaceRangeEditOps } from './surface-range-edit.ts';
 import { createSurfaceWordDeletion } from './surface-word-deletion.ts';
@@ -3296,6 +3297,13 @@ export function mountPaginatedSurface(
           );
           desiredX = null;
           caretFollowPending = true;
+        }
+        // A row move out of a table carries a kept rectangle into another table.
+        if (options?.keepCellSelection && cellSelection) {
+          cellSelection = followedCellSelection(
+            cellSelection,
+            (nodeId) => partOfNodeId(session, nodeId) ?? session.part()
+          );
         }
         // Re-anchor AFTER the post-edit caret is installed, so the armed format follows the
         // edit (Backspace moves it one left, Enter moves it into the new paragraph). Only a
