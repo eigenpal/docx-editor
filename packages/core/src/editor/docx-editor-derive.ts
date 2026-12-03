@@ -9,7 +9,7 @@ import {
   contentLockPolicyFor,
   FORMS_WRITE_REASON,
 } from './command-protection.ts';
-import { contentLockFormatRefusal } from './content-lock-format-refusal.ts';
+import { contentLockEditRefusal, contentLockFormatRefusal } from './content-lock-format-refusal.ts';
 import { paragraphFormatLockRefusal } from './paragraph-format-lock-refusal.ts';
 import { tocCommandRefusal } from './toc-command-refusal.ts';
 import { fieldCodeJoinRefusal } from './field-code-join-refusal.ts';
@@ -367,6 +367,8 @@ export function gateCommand(
   if (chartProtection) return { ok: false, refusal: chartProtection };
   const locked = contentLockFormatRefusal(command, surface, contentLockPolicyFor(surface));
   if (locked) return { ok: false, refusal: locked };
+  const contentLocked = support.mutating ? contentLockEditRefusal(command, surface) : null;
+  if (contentLocked) return { ok: false, refusal: contentLocked };
   const paragraphLocked = paragraphFormatLockRefusal(
     command,
     surface,
@@ -468,6 +470,14 @@ export function gateCommand(
     return {
       ok: false,
       refusal: { ok: false, code: 'notFound', reason: NO_COPIED_FORMATTING },
+    };
+  }
+  // Remove Link acts on the link at the caret, so a caret outside every link has nothing to
+  // remove. The read walks only the caret's paragraph, so it is cheap enough for `can`.
+  if (command.type === 'removeHyperlink' && !surface.hyperlinks.linkAtCaret()) {
+    return {
+      ok: false,
+      refusal: { ok: false, code: 'notFound', reason: 'there is no hyperlink at the selection' },
     };
   }
   if (command.type === 'undo' && !surface.state().canUndo) {

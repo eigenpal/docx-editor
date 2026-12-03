@@ -11,6 +11,7 @@ import type {
   FormatPainterMode,
   FormatPainterSurfaceState,
 } from '../contracts/editor-format-painter.ts';
+import type { SemanticPosition } from '@docx-editor.dev/core/layout';
 
 // Declared in the CONTRACTS lane, because `EditorSnapshot` names them and that lane may not
 // reach into this one. Re-exported here so the surface contract stays one import path.
@@ -74,6 +75,11 @@ export interface FormatPainterOps {
   capture(): boolean;
   /** Paint the captured formatting over the current selection. */
   apply(): FormatPainterPaintResult;
+  /**
+   * The text {@link apply} would paint now: the selection, or the word under a collapsed
+   * caret. Null for a cell selection, which paints whole cells. Reads only; writes nothing.
+   */
+  targetRange(): { readonly from: SemanticPosition; readonly to: SemanticPosition } | null;
   /**
    * One press of the painter control, with Word's meaning.
    *
