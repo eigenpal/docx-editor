@@ -295,6 +295,24 @@ export function cellSelectionBetween(
   };
 }
 
+/**
+ * The rectangle a text range stands for when its two ends sit in different cells of one table,
+ * or null. A range from inside one cell into another cell selects whole cells, as a drag does:
+ * Delete and Cut clear them, and typing replaces the first cell's text (`w:tc`, `CT_Tc`,
+ * ECMA-376 Part 1 §17.4.65). A range with an end outside the table, or in a nested table of
+ * another cell, stays a text range.
+ */
+export function cellSelectionForRange(
+  layout: SemanticLayout,
+  selection: SemanticSelection
+): CellSelection | null {
+  if (selection.anchor.paragraphId === selection.head.paragraphId) return null;
+  const anchor = cellAddressAt(layout, selection.anchor.paragraphId);
+  const head = cellAddressAt(layout, selection.head.paragraphId);
+  if (!anchor || !head || anchor.cellId === head.cellId) return null;
+  return cellSelectionBetween(layout, anchor, head);
+}
+
 /** Every cell of a table, as one rectangle; null when the table is not laid out. */
 export function wholeTableCellSelection(
   layout: SemanticLayout,

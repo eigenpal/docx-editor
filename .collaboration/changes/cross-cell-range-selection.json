@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A text range across table cells stayed a text range, and Delete removed characters across the cells it crossed.",
+  "after": "Such a range is the rectangle of cells between its two ends, and Delete and Cut use the existing cell-clear edit.",
+  "reason": "The selection change is local; the edits it produces are existing cell-selection edits that every peer already applies.",
+  "tests": ["packages/core/src/editor/__tests__/cross-cell-range.test.ts"],
+  "changeset": "cross-cell-range-cells",
+  "migration": null
+}

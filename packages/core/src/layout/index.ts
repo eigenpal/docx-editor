@@ -725,6 +725,7 @@ export {
 } from './style-cascade.ts';
 export {
   cellSelectionBetween,
+  cellSelectionForRange,
   cellSelectionRects,
   cellSelectionText,
   paragraphsInCells,
