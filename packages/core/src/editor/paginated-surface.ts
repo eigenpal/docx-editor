@@ -6173,12 +6173,18 @@ export function mountPaginatedSurface(
     (key) => translate?.(key)
   );
 
-  const tableInteraction = createSurfaceTableInteraction({
+  const tableChromeHost = {
     pagesLayer,
-    furnitureLayer: tableFurnitureLayer,
     listeners: hostListeners,
     scale: () => scale,
-    pageOffsetX: (pageIndex) => materializedExtent?.pageOffsetX.get(pageIndex) ?? 0,
+    pageOffsetX: (pageIndex: number) => materializedExtent?.pageOffsetX.get(pageIndex) ?? 0,
+    session: () => session,
+    applyTableCommandPlan: (plan: TableCommandPlan) => surface.applyTableCommandPlan(plan),
+    label: (key: TableInteractionLabelKey) => tableLabelState.resolve(key),
+  };
+  const tableInteraction = createSurfaceTableInteraction({
+    ...tableChromeHost,
+    furnitureLayer: tableFurnitureLayer,
     read: () => ({
       layout: currentLayout,
       storeRevision: session.packageRevision(),
@@ -6187,21 +6193,12 @@ export function mountPaginatedSurface(
       editingMode,
       themeColors: session.documentThemeColors(),
     }),
-    session: () => session,
-    applyTableCommandPlan: (plan) => surface.applyTableCommandPlan(plan),
-    label: (key) => tableLabelState.resolve(key),
   });
   tableSelectHandle = createSurfaceTableSelectHandle({
-    pagesLayer,
+    ...tableChromeHost,
     layer: tableSelectLayer,
-    listeners: hostListeners,
-    scale: () => scale,
-    pageOffsetX: (pageIndex) => materializedExtent?.pageOffsetX.get(pageIndex) ?? 0,
     read: () => ({ layout: currentLayout, selection, editingMode, author }),
-    label: (key) => tableLabelState.resolve(key),
     setCellSelection: (cells) => setCellSelection(cells),
-    session: () => session,
-    applyTableCommandPlan: (plan) => surface.applyTableCommandPlan(plan),
   });
 
   render();
