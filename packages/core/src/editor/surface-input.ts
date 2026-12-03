@@ -499,7 +499,7 @@ export function createClipboardHandlers(surface: PaginatedSurface): {
       return;
     }
     write(event, flavours);
-    surface.deleteSelection();
+    surface.deleteSelection({ cut: true });
   };
 
   const onPaste = (event: ClipboardEvent): void => {

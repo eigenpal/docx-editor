@@ -810,8 +810,8 @@ export interface PaginatedSurface
   refusalSince(count: number): string | null;
   /** The next paste routes plain, whatever its payload carries (Cmd+Shift+V). */
   armForcePlainPaste(): void;
-  /** Remove the selection, if any. Returns whether anything was deleted. */
-  deleteSelection(): boolean;
+  /** Remove the selection; `cut` also removes a control whose whole content it holds. */
+  deleteSelection(options?: { readonly cut?: boolean }): boolean;
   navigate(command: NavigationCommand, extend?: boolean): void;
   /** Reverse the last history entry and put the caret back where it was made. */
   undo(): void;

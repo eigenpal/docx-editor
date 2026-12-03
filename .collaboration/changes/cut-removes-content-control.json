@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Cut of all of an unlocked text content control's content emitted the same plan as Delete: deleteText for the text, and the control stayed with its first and last paragraph emptied.",
+  "after": "Cut of the same selection emits the joining deletion plan, then removeContentControl for the control (keepContent true for a block control, false for an inline control).",
+  "reason": "The cut uses existing operations with their released fields and meaning, so released peers apply the same changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-cut-content-control.test.ts",
+    "packages/core/src/editor/__tests__/cut-removes-content-control.test.ts"
+  ],
+  "changeset": "cut-removes-content-control",
+  "migration": null
+}

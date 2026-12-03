@@ -605,7 +605,7 @@ export function execEditorCommand(
         writeClipboardRich(flavours.text, flavours.html, clipboardWindow(options?.editor));
       } else {
         writeClipboardRich(flavours.text, flavours.html, clipboardWindow(options?.editor));
-        mounted.deleteSelection();
+        mounted.deleteSelection({ cut: true });
       }
       break;
     }

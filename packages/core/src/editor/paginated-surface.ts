@@ -382,6 +382,7 @@ import { fontTableSerifHangulFace } from '../store/package/font-table-alternates
 import { resolveNotesPart } from '../store/package/note-references.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { contentLockedOrBound, removalLocked, treeLockRefusal } from './content-control-locks.ts';
+import { cutControlRemovalOps } from './cut-control-removal.ts';
 import { overlaySheet, sizeOverlaySheets } from './surface-overlay-sheet.ts';
 import type { SurfaceOverlayFrame, SurfaceOverlayPainter } from './surface-overlay-sheet.ts';
 
@@ -3189,6 +3190,13 @@ export function mountPaginatedSurface(
     return step !== null;
   }
 
+  /** The control removals a Cut of the selection adds; see `cut-control-removal.ts`. */
+  function cutRemovals(): TreeDocOp[] {
+    const { from, to } = orderedRange();
+    const part = partOfNodeId(session, from.paragraphId) ?? session.part();
+    return cutControlRemovalOps(part, from, to, (paragraphId) => textOf(paragraphId).length);
+  }
+
   function caretMark(position: { paragraphId: string; offset: number }): {
     paragraphId: string;
     start: number;
@@ -5477,14 +5485,19 @@ export function mountPaginatedSurface(
     ...refusalLog.reads,
     armForcePlainPaste,
 
-    deleteSelection() {
+    deleteSelection(options) {
       // A range that covers a content-locked control removes it, for every deleting lane.
       const ranged = !selectionsEqual(selection, collapsedAt(selection.head));
       if (ranged && deleteAtomicControl('backward')) return true;
-      const plan = deleteSelectionPlan(undefined, true);
+      // Cut of all of a control's content takes the control: its content joins into one
+      // paragraph, and the control around it goes (`cut-control-removal.ts`).
+      const removals =
+        options?.cut && ranged && trackedAuthorOrNone() === undefined ? cutRemovals() : [];
+      const plan = deleteSelectionPlan(undefined, removals.length === 0);
       if (plan.ops.length === 0) return false;
+      const ops = removals.length === 0 ? plan.ops : [...plan.ops, ...removals];
       commit(
-        () => applyOps(plan.ops, selectionMark(), caretMark(plan.collapseTo)),
+        () => applyOps(ops, selectionMark(), caretMark(plan.collapseTo)),
         () => collapsedAt(plan.collapseTo)
       );
       return true;
