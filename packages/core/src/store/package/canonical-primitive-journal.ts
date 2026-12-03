@@ -182,8 +182,9 @@ export interface CanonicalJoinedCut {
 }
 
 /**
- * Where one transaction split a paragraph, in the text the paragraphs held before the
- * transaction. `nodeId` and `offset` name the first old character or atom of the paragraph
+ * Where one transaction split or joined a paragraph, in the text the paragraphs held before
+ * the transaction. A join with no split gives a record with a null `nodeId` and no `products`:
+ * all of its old text, and the joined text it kept, stays in the paragraph. `nodeId` and `offset` name the first old character or atom of the paragraph
  * that the split moved into the new paragraphs after it, or `nodeId` is null when the split
  * moved none of its old text. `products` lists those new paragraphs. `joined` lists, in order,
  * the paragraphs an earlier join of the same transaction merged into it that still hold old

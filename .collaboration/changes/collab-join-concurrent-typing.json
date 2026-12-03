@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A join of paragraphs without a split, as a deletion across paragraphs, left no record of which old characters moved. The shared text writer diffed the first paragraph by character value alone and could keep one of its own deleted characters as a character of the joined text. Text a peer typed after the joined character then showed one character early.",
+  "after": "The store records a join without a split beside the journal, as it records a split: the joined paragraphs and the old text the edit deleted. The writer copies exactly the joined characters into the first paragraph and deletes exactly the deleted ones.",
+  "reason": "The record is local metadata beside the journal and is never sent. The writer writes the same kinds of items as before: deletions, inserted copies with the existing move marks, and the existing text encoding. It only chooses which characters are copies. Released participants read these items with their existing rules, so a room with mixed releases stays valid and converges on the same shared state.",
+  "tests": [
+    "packages/core/src/store/__tests__/split-cut-tracker.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-join-concurrent-typing.test.ts"
+  ],
+  "changeset": "collab-join-concurrent-typing",
+  "migration": null
+}
