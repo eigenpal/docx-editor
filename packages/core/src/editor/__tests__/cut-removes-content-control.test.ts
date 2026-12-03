@@ -152,6 +152,8 @@ describe('Cut of all of a control content', () => {
     cut(surface);
     expect(controls(surface)).toBe(0);
     expect(surface.session.bodyText().split('\n')[0]).toBe('one  two');
+    const first = surface.session.paragraphIds()[0]!;
+    expect(surface.state().selection.head).toEqual({ paragraphId: first, offset: 4 });
   });
 
   test('keeps an sdtLocked control, emptied, as Delete does', () => {

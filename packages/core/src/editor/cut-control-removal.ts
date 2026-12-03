@@ -17,9 +17,10 @@ import {
   contentControlPropertiesOf,
   type ContentControlKind,
 } from '../store/package/content-control-nodes.ts';
-import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
+import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import type { TreeDocOp } from '../store/store/tree-op-types.ts';
+import { partOfNodeId } from './surface-scope.ts';
 
 interface RangeEnd {
   readonly paragraphId: string;
@@ -54,21 +55,22 @@ function removable(control: OoxmlNode, locked: boolean): boolean {
 }
 
 /**
- * The ops that remove each control whose content the range `from`..`to` covers exactly, to run
- * after the ops that delete the range. Empty when no such control can be removed.
+ * The ops that remove each control whose content the ordered range `from`..`to` in `session`
+ * covers exactly, to run after the ops that delete the range. Empty when no such control can be removed.
  *
  * `textLength` is the selectable length of a paragraph. A control inside a control whose content
  * is locked is never removed here.
  */
 export function cutControlRemovalOps(
-  part: OoxmlPart,
-  from: RangeEnd,
-  to: RangeEnd,
+  session: Parameters<typeof partOfNodeId>[0],
+  { from, to }: { readonly from: RangeEnd; readonly to: RangeEnd },
   textLength: (paragraphId: string) => number
 ): TreeDocOp[] {
   if (from.paragraphId === to.paragraphId && from.offset >= to.offset) return [];
+  // The range's own story: a header, a footer, or a note holds controls too.
+  const part: OoxmlPart = partOfNodeId(session, from.paragraphId) ?? session.part();
   const ops: TreeDocOp[] = [];
-  const walk = (node: OoxmlNode, paragraph: OoxmlNode | null, locked: boolean): void => {
+  const walk = (node: OoxmlNode, paragraph: OoxmlParagraphNode | null, locked: boolean): void => {
     if (node.kind === 'textValue') return;
     const holder = node.kind === 'paragraph' ? node : paragraph;
     let lockedBelow = locked;

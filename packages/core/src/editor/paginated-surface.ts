@@ -3190,13 +3190,6 @@ export function mountPaginatedSurface(
     return step !== null;
   }
 
-  /** The control removals a Cut of the selection adds; see `cut-control-removal.ts`. */
-  function cutRemovals(): TreeDocOp[] {
-    const { from, to } = orderedRange();
-    const part = partOfNodeId(session, from.paragraphId) ?? session.part();
-    return cutControlRemovalOps(part, from, to, (paragraphId) => textOf(paragraphId).length);
-  }
-
   function caretMark(position: { paragraphId: string; offset: number }): {
     paragraphId: string;
     start: number;
@@ -5492,7 +5485,9 @@ export function mountPaginatedSurface(
       // Cut of all of a control's content takes the control: its content joins into one
       // paragraph, and the control around it goes (`cut-control-removal.ts`).
       const removals =
-        options?.cut && ranged && trackedAuthorOrNone() === undefined ? cutRemovals() : [];
+        options?.cut && ranged && trackedAuthorOrNone() === undefined
+          ? cutControlRemovalOps(session, orderedRange(), (id) => textOf(id).length)
+          : [];
       const plan = deleteSelectionPlan(undefined, removals.length === 0);
       if (plan.ops.length === 0) return false;
       const ops = removals.length === 0 ? plan.ops : [...plan.ops, ...removals];
