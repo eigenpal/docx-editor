@@ -60,21 +60,6 @@ import {
   schemaInsertIndex,
 } from './tree-op-properties.ts';
 
-/**
- * A `w:pPr` without its `w:sectPr`, keeping identity when there is none. `undefined`
- * when the section mark was its only content — an empty `w:pPr` serializes markup a
- * paragraph that never had one does not.
- */
-export function withoutSectionMark(pPr: OoxmlNode): OoxmlNode | undefined {
-  if (pPr.kind === 'textValue') return undefined;
-  const children = pPr.children.filter(
-    (child) => !('localName' in child) || child.localName !== 'sectPr'
-  );
-  if (children.length === pPr.children.length) return pPr;
-  if (children.length === 0) return undefined;
-  return { ...pPr, children } as OoxmlNode;
-}
-
 type SetSectionPropertiesOp = Extract<TreeDocOp, { op: 'setSectionProperties' }>;
 type SetSectionMarkOp = Extract<TreeDocOp, { op: 'setSectionMark' }>;
 
@@ -760,6 +745,8 @@ function mergedSectionChildren(
   }
 
   let children = [...childrenOf(sectPr)];
+  // `w:type` is replaced in place of any authored one, in `CT_SectPr` order.
+  if (op.breakType !== undefined) children = withSectionBreakType(children, op.breakType, nextId);
   if (nextPgSz) {
     if (existingPgSz) {
       children = children.map((child) => (child.id === existingPgSz.id ? nextPgSz : child));

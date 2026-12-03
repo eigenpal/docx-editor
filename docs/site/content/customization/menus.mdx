@@ -113,6 +113,16 @@ Keep these rules in mind:
 - Put only your own rows in `Start`. A packaged row, such as `ContextMenu.Copy`, also renders in its default place, so it appears twice. Development builds print a warning.
 - With `preset={false}`, the menu renders every row in written order, so `Start` stays where you write it.
 
+## Edit section breaks from the context menu
+
+When you right-click a paragraph that ends a section, the context menu adds two rows. `ContextMenu.RemoveSectionBreak` deletes the break. `ContextMenu.SectionBreakType` changes a next-page break to continuous, or any other break to next page. Away from a section break, both rows render nothing. To show where the breaks are, turn on formatting marks: each break shows its kind at the end of its paragraph.
+
+The rows run the `removeSectionBreak` and `setSectionBreakType` commands, and `snapshot().sectionBreak` reports the kind of the break at the selection. Keys follow the same rules:
+
+- Delete in front of a section break removes it. The two paragraphs join, and the joined content takes the page setup, columns, page numbering, and headers and footers of the section after the break.
+- Backspace after a section break keeps the break and deletes the character in front of it.
+- In suggesting mode, deleting a break proposes the deletion of its paragraph mark. Accepting the proposal removes the break. A change of kind cannot be suggested, so `setSectionBreakType` refuses in suggesting mode.
+
 ## Configure file actions
 
 Set these props on `DocxEditor.Menu`.

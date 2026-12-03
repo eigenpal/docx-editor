@@ -5683,6 +5683,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly revision?: RevisionAttributionInput;
 } | {
     readonly anchorParagraphId?: string;
+    readonly breakType?: 'nextPage' | 'continuous';
     readonly marginBottomTwips?: number;
     readonly marginLeftTwips?: number;
     readonly marginRightTwips?: number;

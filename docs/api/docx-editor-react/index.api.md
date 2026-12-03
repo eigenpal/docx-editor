@@ -688,9 +688,27 @@ export const ContextMenuRefreshTocPageNumbers: ((input: ContextMenuCommandProps)
 };
 
 // @public
+export function ContextMenuRemoveSectionBreak(input: ContextMenuCommandProps): react.JSX.Element | null;
+
+// @public (undocumented)
+export namespace ContextMenuRemoveSectionBreak {
+    var // (undocumented)
+    docxRow: "section.removeBreak";
+}
+
+// @public
 export const ContextMenuRemoveToc: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
     docxRow: string;
 };
+
+// @public
+export function ContextMenuSectionBreakType(input: ContextMenuCommandProps): react.JSX.Element | null;
+
+// @public (undocumented)
+export namespace ContextMenuSectionBreakType {
+    var // (undocumented)
+    docxRow: "section.breakType";
+}
 
 // @public
 export const ContextMenuSelectAll: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
@@ -1084,8 +1102,12 @@ export interface DocxEditorContextMenuNamespace {
     // (undocumented)
     readonly RefreshTocPageNumbers: typeof ContextMenuRefreshTocPageNumbers;
     // (undocumented)
+    readonly RemoveSectionBreak: typeof ContextMenuRemoveSectionBreak;
+    // (undocumented)
     readonly RemoveToc: typeof ContextMenuRemoveToc;
     readonly Row: typeof MenuRow;
+    // (undocumented)
+    readonly SectionBreakType: typeof ContextMenuSectionBreakType;
     // (undocumented)
     readonly SelectAll: typeof ContextMenuSelectAll;
     // (undocumented)

@@ -38,8 +38,8 @@ export type * from './editor-selection-range.ts';
 export type * from './editor-highlights.ts';
 import type { EditorParagraphText, ReplaceAcceptedTextCommand } from './editor-paragraph-text.ts';
 export type * from './editor-paragraph-text.ts';
-import type { HyperlinkInfo, PageSetup } from './editor-read-models.ts';
-export type { HyperlinkInfo, PageSetup } from './editor-read-models.ts';
+import type { HyperlinkInfo, PageSetup, SectionBreakKind } from './editor-read-models.ts';
+export type { HyperlinkInfo, PageSetup, SectionBreakKind } from './editor-read-models.ts';
 import type { ActiveNoteScope, EditorNoteReads } from './editor-note-reads.ts';
 export type { ActiveNoteScope, EditorNoteReads } from './editor-note-reads.ts';
 import type { EditorReviewHits } from './editor-review-hits.ts';
@@ -151,6 +151,8 @@ export type * from './types';
 export type * from './interaction';
 export type * from './editor-hf-notes.ts';
 export type * from './editor-format-painter.ts';
+import type { EditorSectionCommands } from './editor-sections.ts';
+export type { EditorSectionCommands } from './editor-sections.ts';
 export type * from './editor-bookmarks.ts';
 export type * from './editor-image-state.ts';
 export type * from './diagnostics.ts';
@@ -961,6 +963,7 @@ export interface EditorCommands
     EditorHeaderFooterCommands,
     EditorNoteCommands,
     EditorFormatPainterCommands,
+    EditorSectionCommands,
     EditorBookmarkCommands,
     Chart.EditorChartCommands,
     Embedded.EditorEmbeddedObjectCommands {
@@ -1168,30 +1171,6 @@ export interface EditorCommands
     width?: number | null;
     widthType?: string | null;
     justification?: 'left' | 'center' | 'right' | null;
-  };
-
-  // Page/section breaks go through the inherited `insertBreak`. The Office JS
-  // API we intend to expose has a single insertBreak(breakType); the section
-  // subtypes ride that open breakType — `section` and `sectionContinuous` are
-  // there now, even / odd join them when layout skips their blank sheet.
-  /**
-   * Section-level page setup: the fields Word's Page Setup dialog and the rulers'
-   * margin drags change. Twips throughout, matching OOXML. Every field is optional —
-   * a margin drag sends one, the dialog sends several — and an omitted field is left
-   * as it is rather than reset. `scope` is Word's "Apply to": `'document'` (the
-   * default) writes every section; `'section'` writes only the section the selection
-   * is in. An orientation change without explicit dimensions swaps each written
-   * section's own dimensions, preserving distinct paper sizes.
-   */
-  setPageSetup: {
-    pageWidth?: number;
-    pageHeight?: number;
-    marginTop?: number;
-    marginRight?: number;
-    marginBottom?: number;
-    marginLeft?: number;
-    orientation?: 'portrait' | 'landscape';
-    scope?: 'document' | 'section';
   };
 
   /** Remove the selection paragraphs' tab stop at this position (twips); none there: `notFound`. */
@@ -1604,6 +1583,12 @@ export interface EditorSnapshot {
    * derived it, `null` means no document is loaded.
    */
   readonly pageSetup?: PageSetup | null;
+  /**
+   * The kind of the section break at the end of the paragraph that holds the selection, which is
+   * how the next section starts. `null` when that paragraph ends no section, and outside the
+   * document body. Optional and additive like `pageSetup`.
+   */
+  readonly sectionBreak?: SectionBreakKind | null;
   /**
    * Whether the review pane is showing its cards.
    *

@@ -59,6 +59,7 @@ import {
 } from './docx-editor-images.ts';
 import { lineSpacingAttributes, spacingSideAttributes } from './paragraph-format-write.ts';
 import { execShapeFormatCommand, isShapeFormatCommand } from './shape-format-commands.ts';
+import { NO_SECTION_BREAK_REFUSAL } from './section-break-edits.ts';
 
 /**
  * Run one admitted command against the surface.
@@ -507,6 +508,26 @@ export function execEditorCommand(
         };
       }
       break;
+    case 'removeSectionBreak':
+    case 'setSectionBreakType': {
+      const remove = command.type === 'removeSectionBreak';
+      const refused = remove
+        ? mounted.sectionBreakRemovalRefusal()
+        : mounted.sectionBreakTypeRefusal(command.breakType);
+      const before = mounted.state().lastRejection;
+      const committed =
+        refused === null &&
+        (remove ? mounted.removeSectionBreak() : mounted.setSectionBreakType(command.breakType));
+      if (!committed) {
+        // A refusal the write itself recorded, never one left over from an earlier command.
+        const after = mounted.state().lastRejection;
+        const reason =
+          refused ?? (after !== before ? after : null) ?? 'the section break could not change';
+        const code = reason === NO_SECTION_BREAK_REFUSAL ? 'notFound' : 'unsupported';
+        return { ok: false, code, reason };
+      }
+      break;
+    }
     case 'editHeaderFooter':
       return execEditHeaderFooter(mounted, command);
     case 'exitHeaderFooter': {

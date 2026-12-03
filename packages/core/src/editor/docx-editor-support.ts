@@ -682,6 +682,17 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
         };
       }
       return { supported: true, mutating: true };
+    case 'removeSectionBreak':
+      return { supported: true, mutating: true };
+    case 'setSectionBreakType':
+      if (command.breakType !== 'nextPage' && command.breakType !== 'continuous') {
+        return {
+          supported: false,
+          code: 'invalidArgs',
+          reason: "setSectionBreakType breakType must be 'nextPage' or 'continuous'",
+        };
+      }
+      return { supported: true, mutating: true };
     case 'editHeaderFooter': {
       if (command.position !== 'header' && command.position !== 'footer') {
         return {

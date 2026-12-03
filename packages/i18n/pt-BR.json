@@ -482,7 +482,10 @@
     "copyFormatting": "Copiar formatação",
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Colar formatação",
-    "pasteFormattingShortcut": "Ctrl+Alt+V"
+    "pasteFormattingShortcut": "Ctrl+Alt+V",
+    "removeSectionBreak": null,
+    "sectionBreakToContinuous": null,
+    "sectionBreakToNextPage": null
   },
   "documentOutline": {
     "ariaLabel": "Estrutura do documento",
@@ -1150,7 +1153,12 @@
     "objectMoveSource": "Este objeto é a origem de uma movimentação controlada e não pode ser substituído.",
     "replaceMoveDestination": "O modo de sugestão não pode propor uma substituição dentro de uma movimentação controlada. Substitua-o no modo de edição.",
     "objectLinked": "Um objeto vinculado mantém seu destino externo e não pode ser substituído.",
-    "turnedShapeResize": "Não é possível redimensionar uma forma girada"
+    "turnedShapeResize": "Não é possível redimensionar uma forma girada",
+    "bodyOnlySectionBreakEdit": null,
+    "lockedSectionBreakDelete": null,
+    "noSectionBreak": null,
+    "sectionBreakBeforeTable": null,
+    "suggestingSectionBreakType": null
   },
   "equationPopup": {
     "apply": "Aplicar",

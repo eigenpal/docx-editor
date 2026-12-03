@@ -88,6 +88,14 @@ export async function widenTheFirstSectionsMargins(points: number): Promise<void
   });
 }
 
+export async function continueSecondSectionOnSamePage(): Promise<void> {
+  return DocxEditor.run(async (context) => {
+    const second = context.document.sections.getFirst().getNext();
+    second.pageSetup.sectionStart = 'Continuous';
+    await context.sync();
+  });
+}
+
 export async function firstHeaderText(): Promise<string> {
   return DocxEditor.run(async (context) => {
     const sections = context.document.sections;

@@ -22,7 +22,7 @@ import type { HeaderFooterSectionResolution } from '../store/package/hf-referenc
 import { collectSectionPropertyNodes } from '../store/package/hf-references.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
-import { metricsOfSection } from '../store/store/tree-op-section-address.ts';
+import { metricsOfSection, sectionBreakTypeOf } from '../store/store/tree-op-section-address.ts';
 import {
   points as asPoints,
   pointsToTwips,
@@ -42,6 +42,24 @@ const MAX_TWIPS = 63360;
  */
 export type AutomationPageOrientation = 'portrait' | 'landscape';
 
+/**
+ * How a section starts relative to the one before it: `w:type` (`type`, ECMA-376 §17.6.22), in
+ * `ST_SectionMark`'s own spelling (§17.18.77). An absent element reads as `nextPage`.
+ */
+export type AutomationSectionStart =
+  'nextPage' | 'continuous' | 'evenPage' | 'oddPage' | 'nextColumn';
+
+/** The section starts a write may author: the two kinds layout paginates. */
+export type AutomationSectionStartWrite = 'nextPage' | 'continuous';
+
+const SECTION_STARTS: ReadonlySet<string> = new Set([
+  'nextPage',
+  'continuous',
+  'evenPage',
+  'oddPage',
+  'nextColumn',
+]);
+
 /** One section's page geometry, in points. */
 export interface AutomationPageSetupRead {
   readonly pageWidth: number;
@@ -54,6 +72,8 @@ export interface AutomationPageSetupRead {
   readonly headerDistance: number;
   readonly footerDistance: number;
   readonly gutter: number;
+  /** How this section starts relative to the one before it. */
+  readonly sectionStart: AutomationSectionStart;
 }
 
 /** What a caller may author on a section. Only the fields present are written. */
@@ -67,6 +87,8 @@ export interface AutomationPageSetupWrite {
   readonly leftMargin?: number;
   readonly headerDistance?: number;
   readonly footerDistance?: number;
+  /** How this section starts: written as its `w:type`. Other kinds are refused. */
+  readonly sectionStart?: AutomationSectionStartWrite;
 }
 
 export interface AutomationSectionRead {
@@ -114,6 +136,7 @@ export interface AutomationPageSetupFields {
   marginRightTwips?: number;
   marginBottomTwips?: number;
   marginLeftTwips?: number;
+  breakType?: AutomationSectionStartWrite;
 }
 
 export type AutomationPageSetupPlan =
@@ -171,6 +194,21 @@ export function pageSetupProperties(request: unknown): AutomationPageSetupPlan {
     named += 1;
   }
 
+  const sectionStart = source['sectionStart'];
+  if (sectionStart !== undefined) {
+    // The other kinds are valid `ST_SectionMark` values, but layout does not add the blank page
+    // an even or odd start needs, or start a new column. Writing one would approximate it.
+    if (sectionStart !== 'nextPage' && sectionStart !== 'continuous') {
+      return {
+        ok: false,
+        reason: 'that is not a section start this host writes',
+        detail: String(sectionStart),
+      };
+    }
+    value.breakType = sectionStart;
+    named += 1;
+  }
+
   if (named === 0) {
     return { ok: false, reason: 'that page setup names nothing to write', detail: 'empty' };
   }
@@ -196,7 +234,14 @@ export function pageSetupOf(sectPr: OoxmlNode | null): AutomationPageSetupRead {
     headerDistance: points(metrics.headerTwips),
     footerDistance: points(metrics.footerTwips),
     gutter: points(metrics.gutterTwips),
+    sectionStart: sectionStartOf(sectPr),
   });
+}
+
+/** A section's `w:type`, with an unknown value read as `nextPage` as an absent one is. */
+function sectionStartOf(sectPr: OoxmlNode | null): AutomationSectionStart {
+  const type = sectionBreakTypeOf(sectPr);
+  return (SECTION_STARTS.has(type) ? type : 'nextPage') as AutomationSectionStart;
 }
 
 /** The paragraph a `w:sectPr` mark belongs to, or null when it is the body-level one. */

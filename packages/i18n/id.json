@@ -536,7 +536,10 @@
     "copyFormatting": "Salin pemformatan",
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Tempel pemformatan",
-    "pasteFormattingShortcut": "Ctrl+Alt+V"
+    "pasteFormattingShortcut": "Ctrl+Alt+V",
+    "removeSectionBreak": null,
+    "sectionBreakToContinuous": null,
+    "sectionBreakToNextPage": null
   },
   "documentOutline": {
     "ariaLabel": "Struktur dokumen",
@@ -1150,7 +1153,12 @@
     "objectMoveSource": "Objek ini adalah sumber pemindahan terlacak dan tidak dapat diganti.",
     "replaceMoveDestination": "Mode saran tidak dapat mengusulkan penggantian di dalam pemindahan terlacak. Ganti di mode pengeditan.",
     "objectLinked": "Objek tertaut mempertahankan target eksternalnya dan tidak dapat diganti.",
-    "turnedShapeResize": "Bentuk yang diputar tidak dapat diubah ukurannya"
+    "turnedShapeResize": "Bentuk yang diputar tidak dapat diubah ukurannya",
+    "bodyOnlySectionBreakEdit": null,
+    "lockedSectionBreakDelete": null,
+    "noSectionBreak": null,
+    "sectionBreakBeforeTable": null,
+    "suggestingSectionBreakType": null
   },
   "equationPopup": {
     "apply": "Terapkan",

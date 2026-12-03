@@ -482,7 +482,10 @@
     "copyFormatting": "Biçimlendirmeyi kopyala",
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Biçimlendirmeyi yapıştır",
-    "pasteFormattingShortcut": "Ctrl+Alt+V"
+    "pasteFormattingShortcut": "Ctrl+Alt+V",
+    "removeSectionBreak": null,
+    "sectionBreakToContinuous": null,
+    "sectionBreakToNextPage": null
   },
   "documentOutline": {
     "ariaLabel": "Belge ana hattı",
@@ -1150,7 +1153,12 @@
     "objectMoveSource": "Bu nesne izlenen bir taşımanın kaynağıdır ve değiştirilemez.",
     "replaceMoveDestination": "Öneri modu, izlenen bir taşımanın içinde değiştirme öneremez. Düzenleme modunda değiştirin.",
     "objectLinked": "Bağlantılı bir nesne dış hedefini korur ve değiştirilemez.",
-    "turnedShapeResize": "Döndürülmüş bir şeklin boyutu değiştirilemez"
+    "turnedShapeResize": "Döndürülmüş bir şeklin boyutu değiştirilemez",
+    "bodyOnlySectionBreakEdit": null,
+    "lockedSectionBreakDelete": null,
+    "noSectionBreak": null,
+    "sectionBreakBeforeTable": null,
+    "suggestingSectionBreakType": null
   },
   "equationPopup": {
     "apply": "Uygula",

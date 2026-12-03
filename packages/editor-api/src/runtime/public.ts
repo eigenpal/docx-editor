@@ -102,6 +102,7 @@ export {
   ContentControlType,
   type NoteItemType,
   PageOrientation,
+  SectionStart,
   type ParagraphAlignment,
   type ParagraphLineSpacingRule,
   type ParagraphReadingOrder,

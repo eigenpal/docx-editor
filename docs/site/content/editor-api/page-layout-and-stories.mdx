@@ -28,6 +28,7 @@ await runtime.run(async (context) => {
 | `pageWidth`, `pageHeight` | Positive dimensions in points |
 | `topMargin`, `bottomMargin`, `leftMargin`, `rightMargin` | Finite margins in points |
 | `orientation` | `Portrait` or `Landscape` (`PageOrientation`) |
+| `sectionStart` | How the section starts after the previous one (`SectionStart`). Writes accept `NewPage` and `Continuous` |
 
 The engine validates the resulting geometry. Page setup writes refuse while tracking changes. Update page fields afterward in a separate sync; see [Fields and pagination](/docs/2.x/editor-api/fields).
 
@@ -77,6 +78,24 @@ await runtime.run(async (context) => {
 | `Next` and other section kinds | None | Refused | Refused |
 
 Read sections again after a section break. Do not reuse old indexes as section identities.
+
+### Change how a section starts
+
+`PageSetup.sectionStart` is the section's own start, so it changes the break before the section. The following example keeps the second section on the same page as the first:
+
+```ts
+await runtime.run(async (context) => {
+  const second = context.document.sections.getFirst().getNext();
+  second.pageSetup.load('sectionStart');
+  await context.sync();
+  if (second.pageSetup.sectionStart === 'NewPage') {
+    second.pageSetup.sectionStart = 'Continuous';
+    await context.sync();
+  }
+});
+```
+
+A section break reads as `Continuous`, `NewColumn`, `NewPage`, `EvenPage`, or `OddPage`. `EvenPage`, `OddPage`, and `NewColumn` writes refuse with `NotSupported`. Office.js has no member that removes a section break. In the editor, use the `removeSectionBreak` command.
 
 ## Read footnotes and endnotes
 

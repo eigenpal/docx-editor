@@ -482,7 +482,10 @@
     "copyFormatting": "复制格式",
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "粘贴格式",
-    "pasteFormattingShortcut": "Ctrl+Alt+V"
+    "pasteFormattingShortcut": "Ctrl+Alt+V",
+    "removeSectionBreak": null,
+    "sectionBreakToContinuous": null,
+    "sectionBreakToNextPage": null
   },
   "documentOutline": {
     "ariaLabel": "文档大纲",
@@ -1150,7 +1153,12 @@
     "objectMoveSource": "此对象是修订跟踪移动的源，无法替换。",
     "replaceMoveDestination": "建议模式无法在修订跟踪移动内提议替换。请在编辑模式下替换。",
     "objectLinked": "链接对象保留其外部目标，无法替换。",
-    "turnedShapeResize": "无法调整已旋转形状的大小"
+    "turnedShapeResize": "无法调整已旋转形状的大小",
+    "bodyOnlySectionBreakEdit": null,
+    "lockedSectionBreakDelete": null,
+    "noSectionBreak": null,
+    "sectionBreakBeforeTable": null,
+    "suggestingSectionBreakType": null
   },
   "equationPopup": {
     "apply": "应用",

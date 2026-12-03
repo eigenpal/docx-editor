@@ -130,7 +130,12 @@
     "objectMoveSource": "Questo oggetto è l'origine di uno spostamento rilevato e non può essere sostituito.",
     "replaceMoveDestination": "La modalità suggerimento non può proporre una sostituzione all'interno di uno spostamento rilevato. Sostituiscilo in modalità modifica.",
     "objectLinked": "Un oggetto collegato mantiene la sua destinazione esterna e non può essere sostituito.",
-    "turnedShapeResize": "Non è possibile ridimensionare una forma ruotata"
+    "turnedShapeResize": "Non è possibile ridimensionare una forma ruotata",
+    "bodyOnlySectionBreakEdit": null,
+    "lockedSectionBreakDelete": null,
+    "noSectionBreak": null,
+    "sectionBreakBeforeTable": null,
+    "suggestingSectionBreakType": null
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -666,7 +671,10 @@
     "selectAllShortcut": "Ctrl+A",
     "insertLinkShortcut": "Ctrl+K",
     "editCustomNode": "Modifica {label}",
-    "removeCustomNode": "Rimuovi {label}"
+    "removeCustomNode": "Rimuovi {label}",
+    "removeSectionBreak": null,
+    "sectionBreakToContinuous": null,
+    "sectionBreakToNextPage": null
   },
   "documentOutline": {
     "ariaLabel": "Struttura del documento",

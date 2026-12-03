@@ -243,6 +243,17 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.lockedSectionBreak',
   'a section break cannot be inserted in locked or linked content':
     'disabledReason.lockedContentBreak',
+  // Keyed on the refusals in the engine's `section-break-edits.ts`; the sentences must stay the
+  // same.
+  'the selection is not at a section break': 'disabledReason.noSectionBreak',
+  'a section break in locked or linked content cannot be removed':
+    'disabledReason.lockedSectionBreakDelete',
+  'a section break with no paragraph after it cannot be removed':
+    'disabledReason.sectionBreakBeforeTable',
+  'a section break type cannot be changed while suggesting; turn off suggesting to change it':
+    'disabledReason.suggestingSectionBreakType',
+  'section breaks can only be edited in the document body':
+    'disabledReason.bodyOnlySectionBreakEdit',
   // Keyed on the bulk review and review navigation refusals in the engine's
   // `docx-editor-review-commands.ts`; the sentences must stay the same.
   'no eligible selected changes to review': 'disabledReason.noReviewChanges',

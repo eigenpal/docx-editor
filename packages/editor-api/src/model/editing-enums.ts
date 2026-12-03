@@ -55,6 +55,19 @@ export enum PageOrientation {
   landscape = 'Landscape',
 }
 
+/**
+ * How a section starts relative to the one before it, in the Office.js spelling. A write supports
+ * `NewPage` and `Continuous`; the other kinds read back but are refused with `NotSupported`.
+ * @public
+ */
+export enum SectionStart {
+  continuous = 'Continuous',
+  newColumn = 'NewColumn',
+  newPage = 'NewPage',
+  evenPage = 'EvenPage',
+  oddPage = 'OddPage',
+}
+
 /** Tracking policy vocabulary. Unsupported policies fail explicitly at sync. @public */
 export enum ChangeTrackingMode {
   off = 'Off',

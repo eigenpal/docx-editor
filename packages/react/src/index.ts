@@ -316,6 +316,8 @@ export {
   ContextMenuRefreshToc,
   ContextMenuRefreshTocPageNumbers,
   ContextMenuRemoveToc,
+  ContextMenuRemoveSectionBreak,
+  ContextMenuSectionBreakType,
   useContextMenuAnchor,
   useContextMenuHighlights,
   useContextMenuTarget,

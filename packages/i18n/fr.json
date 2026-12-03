@@ -482,7 +482,10 @@
     "copyFormatting": "Copier la mise en forme",
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Coller la mise en forme",
-    "pasteFormattingShortcut": "Ctrl+Alt+V"
+    "pasteFormattingShortcut": "Ctrl+Alt+V",
+    "removeSectionBreak": null,
+    "sectionBreakToContinuous": null,
+    "sectionBreakToNextPage": null
   },
   "documentOutline": {
     "ariaLabel": "Plan du document",
@@ -1150,7 +1153,12 @@
     "objectMoveSource": "Cet objet est la source d'un déplacement suivi et ne peut pas être remplacé.",
     "replaceMoveDestination": "Le mode suggestion ne peut pas proposer de remplacement dans un déplacement suivi. Remplacez-le en mode édition.",
     "objectLinked": "Un objet lié conserve sa cible externe et ne peut pas être remplacé.",
-    "turnedShapeResize": "Impossible de redimensionner une forme pivotée"
+    "turnedShapeResize": "Impossible de redimensionner une forme pivotée",
+    "bodyOnlySectionBreakEdit": null,
+    "lockedSectionBreakDelete": null,
+    "noSectionBreak": null,
+    "sectionBreakBeforeTable": null,
+    "suggestingSectionBreakType": null
   },
   "equationPopup": {
     "apply": "Appliquer",

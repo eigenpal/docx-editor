@@ -202,7 +202,8 @@
         "topMargin",
         "bottomMargin",
         "leftMargin",
-        "rightMargin"
+        "rightMargin",
+        "sectionStart"
       ]
     },
     "NoteItem": {

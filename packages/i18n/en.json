@@ -130,7 +130,12 @@
     "outermostLevel": "The selection is already at the outermost level",
     "cannotIndentFurther": "The selection can't be indented any further",
     "noGoToView": "Go To isn't available here",
-    "noBookmarkDialog": "Bookmarks can't be added here"
+    "noBookmarkDialog": "Bookmarks can't be added here",
+    "noSectionBreak": "The selection isn't at a section break",
+    "lockedSectionBreakDelete": "This section break is in locked or linked content, so it can't be removed",
+    "sectionBreakBeforeTable": "No paragraph follows this section break, so it can't be removed",
+    "suggestingSectionBreakType": "Turn off suggesting to change this section break. Its type can't be suggested.",
+    "bodyOnlySectionBreakEdit": "Section breaks can only be changed in the document body"
   },
   "toolbar": {
     "ariaLabel": "Formatting toolbar",
@@ -666,7 +671,10 @@
     "selectAllShortcut": "Ctrl+A",
     "insertLinkShortcut": "Ctrl+K",
     "editCustomNode": "Edit {label}",
-    "removeCustomNode": "Remove {label}"
+    "removeCustomNode": "Remove {label}",
+    "removeSectionBreak": "Delete section break",
+    "sectionBreakToContinuous": "Change to continuous section break",
+    "sectionBreakToNextPage": "Change to next page section break"
   },
   "documentOutline": {
     "ariaLabel": "Document outline",
