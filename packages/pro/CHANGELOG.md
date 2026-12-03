@@ -1,5 +1,13 @@
 # @docx-editor.dev/pro
 
+## 2.43.0
+
+### Patch Changes
+
+- d4b675d: In a collaboration session, undo keeps text that it lost after a peer split, joined, or deleted the paragraphs that the undone edit changed, and restores paragraph order after a peer splits a pasted paragraph. Fixes #2283, Fixes #2284, Fixes #2285.
+- 2a6a86c: You can select and copy text in the review rail and in review balloons: comments, replies, author names, dates, and tracked-change text. Buttons and other card controls keep the document caret. Fixes #2293
+- Updated dependencies: @docx-editor.dev/core@2.43.0, @docx-editor.dev/react@2.43.0, @docx-editor.dev/vue@2.43.0
+
 ## 2.42.1
 
 ### Patch Changes

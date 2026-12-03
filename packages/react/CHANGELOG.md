@@ -1,5 +1,16 @@
 # @eigenpal/docx-js-editor
 
+## 2.43.0
+
+### Minor Changes
+
+- a2c303d: Under a fitted zoom, the navigation pane covers the page when the page does not fit beside the pane at the fit's `minZoom`, so the page no longer scrolls sideways. `navigationPaneOverlays` accepts the page width at the fit floor as an optional third argument.
+
+### Patch Changes
+
+- 7588bf4: Opening the navigation pane under a fitted zoom now settles on one zoom. The zoom no longer alternates between two values when the page reaches the 50% floor, or when `maxZoom` is not a finite number. Fixes #2289
+- Updated dependencies: @docx-editor.dev/core@2.43.0, @docx-editor.dev/i18n@2.43.0
+
 ## 2.42.1
 
 ### Patch Changes
