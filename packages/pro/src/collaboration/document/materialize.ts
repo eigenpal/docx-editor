@@ -60,6 +60,7 @@ import { splitMarkMoves, splitSiblingChanges } from './split-mark-moves.ts';
 import { AdoptionTracker } from './materialize-adoption.ts';
 import { inlineChildren, reuseEqualNodes } from './paragraph-text-view.ts';
 import { reportOrphans } from './materialize-orphans.ts';
+import { dropRelsOfRemovedParts } from './removed-part-relationships.ts';
 import {
   addShownAncestors,
   attributesMatch,
@@ -717,7 +718,8 @@ export class PackageMaterializer {
    * `putRelationship` does not splice a Relationship child.
    */
   private projectRelsParts(parts: Map<string, OoxmlPart>): void {
-    const byOwner = this.packageCache.groupedByOwner(this.customXmlRels);
+    dropRelsOfRemovedParts(this.registry.schema, parts, this.partCache);
+    const byOwner = this.packageCache.groupedByOwner(this.customXmlRels, parts);
     const projected = new Set<string>();
     for (const [owner, records] of byOwner) {
       const relsName = relsPartNameFor(owner);
@@ -965,7 +967,7 @@ export class PackageMaterializer {
   }
 
   private assemblePackage(parts: Map<string, OoxmlPart>): MaterializeResult {
-    const assembly = this.packageCache.relationshipAssembly(this.customXmlRels);
+    const assembly = this.packageCache.relationshipAssembly(this.customXmlRels, parts);
     if (!assembly) return { ok: false, code: 'invalid-relationships', issues: [...this.issues] };
     const partBytes = this.packageCache.resolvePartBytes(this.blobs);
     if (!partBytes) return { ok: false, code: 'missing-blob', issues: [...this.issues] };

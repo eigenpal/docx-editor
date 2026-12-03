@@ -4,6 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { projectedTextTarget } from './projected-text-target.ts';
+import { forgetRelationshipsOfRemovedPart } from './removed-part-relationships.ts';
 import { routeInlineEffects, type InlinePlan } from './paragraph-text-writer.ts';
 import { recordRelocatedMarkers } from './relocated-markers.ts';
 import { textOfRemovedContainers } from './removed-container-text.ts';
@@ -399,6 +400,7 @@ function applyEffect(
       );
       return;
     case 'putXmlPart':
+      forgetRelationshipsOfRemovedPart(registry, effect.name);
       registry.putXmlPart({
         name: effect.name,
         id: effect.name,

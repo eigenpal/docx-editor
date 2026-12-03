@@ -24,6 +24,7 @@ import type { BlobBytesStore } from './seed.ts';
 import { relationshipsByOwner } from './materialize-rels.ts';
 import { mergeCustomXmlRelationships } from './materialize-custom-xml.ts';
 import { countBlobBytes } from './materialize-freeze.ts';
+import { removedOwners } from './removed-part-relationships.ts';
 
 /** The validated relationship projection a package embeds. `null` means a duplicate id. */
 export interface RelationshipAssembly {
@@ -45,6 +46,16 @@ export class PackageProjectionCache {
     readonly records: readonly EncodedRelationship[];
     readonly value: RelationshipAssembly | null;
   } | null = null;
+  /** The owners the room removed (`removed-part-relationships.ts`), read once per records. */
+  private removed: {
+    readonly records: readonly EncodedRelationship[];
+    readonly owners: readonly string[];
+  } | null = null;
+  private visible: {
+    readonly records: readonly EncodedRelationship[];
+    readonly hidden: string;
+    readonly value: readonly EncodedRelationship[];
+  } | null = null;
   private defaults: ReadonlyMap<string, string> | null = null;
   private overrides: ReadonlyMap<string, string> | null = null;
   private partBytes: Map<string, Uint8Array> | null = null;
@@ -59,6 +70,8 @@ export class PackageProjectionCache {
     this.merged = null;
     this.grouped = null;
     this.assembly = null;
+    this.removed = null;
+    this.visible = null;
     this.defaults = null;
     this.overrides = null;
     this.partBytes = null;
@@ -82,16 +95,51 @@ export class PackageProjectionCache {
     return this.merged.records;
   }
 
-  groupedByOwner(custom: readonly EncodedRelationship[]): Map<string, EncodedRelationship[]> {
+  /**
+   * The records the package shows: without the relationships of a part the room removed,
+   * unless `parts`, the parts this pass built, still holds a part under that name. A write to
+   * the parts map invalidates this, as it can remove or restore an owner. The result keeps
+   * its identity while nothing it hides changes, so the projections keyed on it stay cached.
+   */
+  shown(
+    custom: readonly EncodedRelationship[],
+    parts: ReadonlyMap<string, unknown>
+  ): readonly EncodedRelationship[] {
     const records = this.projected(custom);
+    if (this.removed?.records !== records) {
+      this.removed = { records, owners: removedOwners(this.registry.schema, records) };
+    }
+    if (this.removed.owners.length === 0) return records;
+    const hidden = this.removed.owners.filter((owner) => !parts.has(owner));
+    const key = hidden.join('\n');
+    if (this.visible?.records !== records || this.visible.hidden !== key) {
+      const drop = new Set(hidden);
+      this.visible = {
+        records,
+        hidden: key,
+        value: drop.size === 0 ? records : records.filter((record) => !drop.has(record.ownerPart)),
+      };
+    }
+    return this.visible.value;
+  }
+
+  /** The records by owner; with `parts`, only the records the package shows (`shown`). */
+  groupedByOwner(
+    custom: readonly EncodedRelationship[],
+    parts?: ReadonlyMap<string, unknown>
+  ): Map<string, EncodedRelationship[]> {
+    const records = parts ? this.shown(custom, parts) : this.projected(custom);
     if (!this.grouped || this.grouped.records !== records) {
       this.grouped = { records, map: relationshipsByOwner(records) };
     }
     return this.grouped.map;
   }
 
-  relationshipAssembly(custom: readonly EncodedRelationship[]): RelationshipAssembly | null {
-    const records = this.projected(custom);
+  relationshipAssembly(
+    custom: readonly EncodedRelationship[],
+    parts: ReadonlyMap<string, unknown>
+  ): RelationshipAssembly | null {
+    const records = this.shown(custom, parts);
     if (!this.assembly || this.assembly.records !== records) {
       this.assembly = { records, value: assembleRelationships(records as RelationshipRecord[]) };
     }
