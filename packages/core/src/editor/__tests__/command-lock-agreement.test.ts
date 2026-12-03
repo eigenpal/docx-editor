@@ -319,6 +319,24 @@ describe('locked content refusals', () => {
     expect(editor.exec({ type: 'deleteText' })).toEqual(refusal);
   });
 
+  test('a section break in a locked or bound inline control is refused by can() and exec()', () => {
+    const refusal = {
+      ok: false,
+      code: 'invalidArgs',
+      reason: 'a section break cannot be inserted in locked or linked content',
+    };
+    for (const body of [INLINE, BOUND_INLINE]) {
+      for (const kind of ['section', 'sectionContinuous'] as const) {
+        const editor = mount({ body, range: [10, 10] });
+        expect(editor.can({ type: 'insertBreak', kind })).toEqual(refusal);
+        expect(editor.exec({ type: 'insertBreak', kind })).toEqual(refusal);
+      }
+    }
+    // At the control's edge the mark lands outside it.
+    const edge = mount({ body: INLINE, range: [6, 6] });
+    expect(edge.can({ type: 'insertBreak', kind: 'section' })).toEqual({ ok: true });
+  });
+
   test('remove link is refused where there is no link', () => {
     const editor = mount(SCENARIOS['plain text']!);
     const refusal = {

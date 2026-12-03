@@ -19,6 +19,7 @@ import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { paragraphsInCells } from '../layout/semantic-cell-selection.ts';
 import { partOfNodeId, storyScopeOfNodeId } from './surface-scope.ts';
+import { heldByControl, LOCKED_CONTENT_BREAK_REFUSAL } from './surface-section-breaks.ts';
 import { INSERT_BOUND_REASON } from './editor-point-target.ts';
 
 export const LOCKED_FORMAT_REASON = 'this content is locked';
@@ -213,12 +214,23 @@ export function contentLockEditRefusal(
   surface: PaginatedSurface
 ): Exclude<ExecResult, { ok: true }> | null {
   if (!CONTENT_EDIT_COMMANDS.has(command.type)) return null;
-  // A section break has its own lock gate, with its own reason, in the section-break lane.
+  // A section break keeps the section-break lane's own code and reason. That lane judges a
+  // paragraph a control holds; an inline control the selection reaches is judged here, with
+  // the code and reason the write returns there.
   if (
     command.type === 'insertBreak' &&
     (command.kind === 'section' || command.kind === 'sectionContinuous')
   ) {
-    return null;
+    const spans = selectedSpans(surface);
+    const blockHeld = spans.some((span) => {
+      const part = partOfNodeId(surface.session, span.paragraphId) ?? surface.session.part();
+      return heldByControl(part, span.paragraphId);
+    });
+    if (blockHeld) return null;
+    const held =
+      selectionReachesBoundContent(surface) ||
+      selectionReachesContentLock(surface, false, false, null);
+    return held ? { ok: false, code: 'invalidArgs', reason: LOCKED_CONTENT_BREAK_REFUSAL } : null;
   }
   if (selectionReachesBoundContent(surface)) return BOUND_REFUSAL;
   const removes = command.type === 'deleteText' || command.type === 'cut';
