@@ -158,6 +158,30 @@ describe('moveRow', () => {
     expect(texts(surface).slice(0, 6)).toEqual(['before', 'A1', 'A2', 'B1', 'B2', 'C1']);
   });
 
+  test('at the edge, part of a vertical merge stays, and the whole merge leaves', () => {
+    // w:vMerge (CT_VMerge, 17.4.84) joins the first two rows.
+    const merged =
+      `<w:tbl>${GRID}` +
+      tr(tc(p('A1'), '<w:vMerge w:val="restart"/>') + tc(p('A2'))) +
+      tr(tc(p(''), '<w:vMerge/>') + tc(p('B2'))) +
+      `${rows('C')}</w:tbl>`;
+    using editor = mount(p('before') + merged);
+    const surface = editor.surface!;
+    const before = texts(surface);
+    caretIn(surface, 'A2');
+    expect(editor.exec({ type: 'moveRow', direction: 'up' })).toEqual({
+      ok: false,
+      code: 'unsupported',
+      reason: MOVE_ROWS_SPLIT_MERGE,
+    });
+    expect(texts(surface)).toEqual(before);
+    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
+    expect(editor.exec({ type: 'moveRow', direction: 'up' }).ok).toBe(true);
+    expect(texts(surface).slice(0, 6)).toEqual(['A1', 'A2', '', 'B2', 'before', 'C1']);
+    const xml = serializeOoxmlPart(surface.session.part());
+    expect(xml.indexOf('<w:vMerge/>')).toBeLessThan(xml.indexOf('before'));
+  });
+
   test('suggesting proposes the edge move as rows inserted and a deleted copy', () => {
     using editor = mount(p('before') + TABLE);
     const surface = editor.surface!;
