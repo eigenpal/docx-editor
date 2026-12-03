@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Removing a section break deleted the section's w:sectPr, and the header and footer parts that only it referenced stayed in the package with their relationships and content-type overrides.",
+  "after": "The same transaction removes each header or footer part whose last reference the edit removed, with its relationships and override, as one package undo step. Parts that another section references, and parts the file shipped with no reference, stay.",
+  "reason": "The removal uses the existing deleteRelationship, deleteContentTypeOverride, and deleteXmlPart journal effects. Shared nodes, operation encoding, and package serialization stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-section-break-furniture-parts.test.ts",
+    "packages/core/src/editor/__tests__/section-break-furniture-parts.test.ts"
+  ],
+  "changeset": "section-break-furniture-parts",
+  "migration": null
+}
