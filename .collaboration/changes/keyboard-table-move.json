@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A whole table moved only by a pointer drag of its select handle.",
+  "after": "Up or Down on the focused select handle, and the row-move keys with the whole table selected, apply the same moveTable operation one block at a time.",
+  "reason": "The keyboard paths emit the existing moveTable operation with its existing shape. Shared nodes, operations, and serialization stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-keyboard-table-move.test.ts",
+    "packages/core/src/editor/__tests__/table-keyboard-move.test.ts"
+  ],
+  "changeset": "keyboard-table-move",
+  "migration": null
+}

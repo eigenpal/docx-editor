@@ -27,6 +27,7 @@ import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import { hostTimers } from './host-realm.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import { createTableDrag } from './surface-table-drag.ts';
+import { tableStepPlan } from './surface-table-keyboard-move.ts';
 import { createTableRowHandle } from './surface-table-row-handle.ts';
 import { tableChromeIconPaths } from './table-chrome.ts';
 import { partOfTableIn } from './surface-table-story.ts';
@@ -168,6 +169,20 @@ export function createSurfaceTableSelectHandle(
     host.pagesLayer.focus({ preventScroll: true });
   });
   button.addEventListener('pointerenter', () => clearHideTimer());
+  // With the handle focused, Up and Down move the table one block, as a drag would move it.
+  button.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown');
+  button.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    guard(event);
+    const tableId = shownTableId;
+    if (!tableId || shownFloating || host.read().editingMode === 'view') return;
+    const direction = event.key === 'ArrowUp' ? 'up' : 'down';
+    const plan = tableStepPlan(partOfTableIn(host.session(), tableId), tableId, direction);
+    // A move in suggesting mode is refused by the write path, which records the reason.
+    if (plan) host.applyTableCommandPlan(plan);
+    // The table keeps its node id, so the handle follows it and keeps focus.
+    button.focus({ preventScroll: true });
+  });
 
   function clearHideTimer(): void {
     if (hideTimer === null) return;
