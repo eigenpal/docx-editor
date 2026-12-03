@@ -11,6 +11,7 @@ import { paragraphLinesIndex } from './paragraph-lines.ts';
 import { breakEndsLineBefore } from './semantic-caret-line.ts';
 import type { LineRecord, SemanticLayout, TextMeasurer } from './semantic-records.ts';
 import type { CaretGeometry } from './semantic-interaction.ts';
+import type { StoryTableNeighbour } from './table-vertical-navigation.ts';
 
 interface Position {
   readonly paragraphId: string;
@@ -142,4 +143,9 @@ export interface MoveCaretOptions {
    * not hold the offset is ignored, and the default line for the offset applies.
    */
   readonly lineId?: string;
+  /**
+   * With `stops`: the paragraph Up or Down enters when it leaves one through a table cell or
+   * into a table, from `storyTableNeighbour`. Without it, Up and Down follow the stop order.
+   */
+  readonly tableNeighbour?: StoryTableNeighbour;
 }

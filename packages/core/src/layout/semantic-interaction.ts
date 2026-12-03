@@ -73,7 +73,7 @@ import {
   isDrawingOnlySegment,
 } from './semantic-caret-line.ts';
 import { bottomToTopCaretInLayout } from './table-cell-text-direction.ts';
-import { tableNeighbourOf } from './table-vertical-navigation.ts';
+import { storyVerticalStop, tableNeighbourOf } from './table-vertical-navigation.ts';
 
 export { wordBoundary } from './semantic-word-navigation.ts';
 export { positionPastDeletion } from './paragraph-lines.ts';
@@ -860,6 +860,9 @@ export function moveCaret(
     case 'up':
     case 'down': {
       const targetX = desiredX ?? current.x;
+      // Stop order lists a row's cells one after another; a table decides the next paragraph.
+      const cell = storyVerticalStop(stops, current, command, targetX, options.tableNeighbour);
+      if (cell) return { position: cell.position, desiredX: targetX };
       const lineIds: string[] = [];
       const seenLineIds = new Set<string>();
       for (const stop of stops) {

@@ -48,6 +48,15 @@ interface TableIndex {
 
 const indexes = new WeakMap<SemanticLayout, TableIndex>();
 
+/**
+ * One block list of a story, with the horizontal offset that puts its boxes in the caret
+ * stops' coordinates (a note's blocks measure from the note's own box).
+ */
+export interface TableNavigationSource {
+  readonly blocks: readonly BlockFragmentRecord[];
+  readonly dx?: number;
+}
+
 function paragraphIdsOf(block: BlockFragmentRecord): string[] {
   if (block.kind !== 'paragraph') return [];
   const ids = [block.paragraphId];
@@ -68,6 +77,13 @@ function push(list: string[], holds: Set<string>, id: string): void {
 function tableIndex(layout: SemanticLayout): TableIndex {
   const cached = indexes.get(layout);
   if (cached) return cached;
+  const index = indexTables(layout.pages.map((page) => ({ blocks: page.fragments })));
+  indexes.set(layout, index);
+  return index;
+}
+
+function indexTables(sources: readonly TableNavigationSource[]): TableIndex {
+  let dx = 0;
   const cells = new Map<string, Located>();
   const tables = new Map<string, TableEntry>();
   const rowOrdinals = new Map<string, Map<string, number>>();
@@ -116,8 +132,8 @@ function tableIndex(layout: SemanticLayout): TableIndex {
             entry = {
               gridColumn: cell.gridColumn,
               gridSpan: cell.gridSpan,
-              left: cell.box.x,
-              right: cell.box.x + cell.box.width,
+              left: cell.box.x + dx,
+              right: cell.box.x + cell.box.width + dx,
               paragraphs: [],
               holds: new Set(),
             };
@@ -129,10 +145,11 @@ function tableIndex(layout: SemanticLayout): TableIndex {
       }
     }
   };
-  for (const page of layout.pages) walk(page.fragments, []);
-  const index = { cells };
-  indexes.set(layout, index);
-  return index;
+  for (const source of sources) {
+    dx = source.dx ?? 0;
+    walk(source.blocks, []);
+  }
+  return { cells };
 }
 
 /** Where Up or Down lands when it leaves a paragraph. */
@@ -239,7 +256,17 @@ export function tableVerticalTarget(
   order: readonly string[],
   orderIndex: ReadonlyMap<string, number>
 ): TableVerticalTarget | null {
-  const index = tableIndex(layout);
+  return verticalTargetIn(tableIndex(layout), paragraphId, direction, targetX, order, orderIndex);
+}
+
+function verticalTargetIn(
+  index: TableIndex,
+  paragraphId: string,
+  direction: -1 | 1,
+  targetX: number,
+  order: readonly string[],
+  orderIndex: ReadonlyMap<string, number>
+): TableVerticalTarget | null {
   const located = index.cells.get(paragraphId);
   let target: TableVerticalTarget | null = null;
   if (located) {
@@ -286,6 +313,20 @@ function enterTable(
   return cells.length > 1 ? { kind: 'row', cells } : target;
 }
 
+function neighbourIn(
+  index: TableIndex,
+  order: readonly string[],
+  orderIndex: ReadonlyMap<string, number>,
+  paragraphId: string,
+  direction: -1 | 1,
+  targetX: number
+): string | null {
+  const target = verticalTargetIn(index, paragraphId, direction, targetX, order, orderIndex);
+  if (!target) return null;
+  if (target.kind === 'paragraph') return target.paragraphId;
+  return cellUnder(target.cells, targetX)?.paragraphId ?? null;
+}
+
 /**
  * `moveVerticalCaret`'s neighbour for Up or Down through tables: the paragraph the caret enters
  * when it leaves `paragraphId` at `targetX`, or null when reading order is the answer.
@@ -294,12 +335,81 @@ export function tableNeighbourOf(
   layout: SemanticLayout,
   direction: -1 | 1
 ): (paragraphId: string, targetX: number) => string | null {
-  return (paragraphId, targetX) => {
-    const order = documentOrder(layout);
-    const orderIndex = documentOrderIndex(layout);
-    const target = tableVerticalTarget(layout, paragraphId, direction, targetX, order, orderIndex);
-    if (!target) return null;
-    if (target.kind === 'paragraph') return target.paragraphId;
-    return cellUnder(target.cells, targetX)?.paragraphId ?? null;
+  return (paragraphId, targetX) =>
+    neighbourIn(
+      tableIndex(layout),
+      documentOrder(layout),
+      documentOrderIndex(layout),
+      paragraphId,
+      direction,
+      targetX
+    );
+}
+
+/** Up or Down through the tables of a header, footer, or note story; see {@link tableNeighbourOf}. */
+export type StoryTableNeighbour = (
+  paragraphId: string,
+  targetX: number,
+  direction: -1 | 1
+) => string | null;
+
+/**
+ * The table neighbour for a story laid out apart from the body. `order` is the story's
+ * reading order, and `sources` its blocks in the coordinates of its caret stops.
+ */
+export function storyTableNeighbour(
+  sources: readonly TableNavigationSource[],
+  order: readonly string[]
+): StoryTableNeighbour {
+  let index: TableIndex | null = null;
+  let orderIndex: Map<string, number> | null = null;
+  return (paragraphId, targetX, direction) => {
+    index ??= indexTables(sources);
+    orderIndex ??= new Map(order.map((id, at) => [id, at]));
+    return neighbourIn(index, order, orderIndex, paragraphId, direction, targetX);
   };
+}
+
+interface FlatStop {
+  readonly position: { readonly paragraphId: string; readonly offset: number };
+  readonly lineId: string;
+  readonly x: number;
+}
+
+/**
+ * The stop Up or Down lands on in a story's flat stop list when the caret leaves its
+ * paragraph through the edge line and a table decides the next paragraph, else null. The caret
+ * enters the first line (Down) or the last line (Up) of that paragraph, at the stop nearest
+ * `targetX`.
+ */
+export function storyVerticalStop<T extends FlatStop>(
+  stops: readonly T[],
+  current: T,
+  command: 'up' | 'down',
+  targetX: number,
+  neighbourOf: StoryTableNeighbour | undefined
+): T | null {
+  if (!neighbourOf) return null;
+  const direction = command === 'up' ? -1 : 1;
+  const paragraphId = current.position.paragraphId;
+  let edgeLine: string | undefined;
+  for (const stop of stops) {
+    if (stop.position.paragraphId !== paragraphId) continue;
+    if (direction === -1) {
+      edgeLine = stop.lineId;
+      break;
+    }
+    edgeLine = stop.lineId;
+  }
+  if (edgeLine !== current.lineId) return null;
+  const target = neighbourOf(paragraphId, targetX, direction);
+  if (target === null || target === paragraphId) return null;
+  const into = stops.filter((stop) => stop.position.paragraphId === target);
+  const line = direction === 1 ? into[0]?.lineId : into[into.length - 1]?.lineId;
+  let best: T | null = null;
+  for (const stop of into) {
+    if (stop.lineId !== line) continue;
+    if (!best || Math.abs(stop.x - targetX) < Math.abs(best.x - targetX)) best = stop;
+  }
+  return best;
 }
