@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A shape, line, or group refused a resize. A text box resize wrote only wp:extent, and left its a:xfrm/a:ext and its VML fallback size as they were.",
+  "after": "A resize of a shape, line, group, or text box writes wp:extent, the shape's own a:xfrm/a:ext, and the width and height in the style of a VML fallback copy, in one transaction. A turned shape refuses, and a straight line keeps its flat axis.",
+  "reason": "The edit is the existing resizeDrawing operation. It reaches peers as attribute changes on existing nodes (wp:extent, a:ext, v:* style) inside one replaced drawing, which released participants already apply with the same meaning. No shared node identity, message, or repair rule changes. Which drawings offer handles is local and derived from the shared tree the same way on every participant.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/shape-resize-peers.test.ts",
+    "packages/pro/src/collaboration/__tests__/shape-wrap-peers.test.ts",
+    "packages/core/src/editor/__tests__/shape-resize.test.ts",
+    "packages/core/src/store/__tests__/tree-drawing-shape-resize.test.ts"
+  ],
+  "changeset": "shape-resize",
+  "migration": null
+}

@@ -467,7 +467,7 @@ export const ImageSelectionOverlay = defineComponent({
             handle,
             active.aspectLocked,
             event.shiftKey,
-            active.textbox
+            active.textbox || active.shape
           ),
           kind: active.kind,
         });
@@ -565,7 +565,7 @@ export const ImageSelectionOverlay = defineComponent({
               current.session.handle,
               current.bounds.aspectLocked,
               event.shiftKey,
-              current.bounds.textbox
+              current.bounds.textbox || current.bounds.shape
             ),
             kind: current.session.kind,
           });
@@ -600,7 +600,7 @@ export const ImageSelectionOverlay = defineComponent({
               deltaYPt: deltaY,
               accumulatedScrollPt: current.accumulatedScrollPt,
               aspectLocked: current.bounds.aspectLocked,
-              textbox: current.bounds.textbox,
+              textbox: current.bounds.textbox || current.bounds.shape,
               shiftKey: event.shiftKey,
               anchorFrameOrigin: current.session.anchorFrameOrigin,
             });

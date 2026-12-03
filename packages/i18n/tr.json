@@ -1149,7 +1149,8 @@
     "textComposing": "Metin oluşturuluyor. Bittikten sonra yeniden deneyin.",
     "objectMoveSource": "Bu nesne izlenen bir taşımanın kaynağıdır ve değiştirilemez.",
     "replaceMoveDestination": "Öneri modu, izlenen bir taşımanın içinde değiştirme öneremez. Düzenleme modunda değiştirin.",
-    "objectLinked": "Bağlantılı bir nesne dış hedefini korur ve değiştirilemez."
+    "objectLinked": "Bağlantılı bir nesne dış hedefini korur ve değiştirilemez.",
+    "turnedShapeResize": "Döndürülmüş bir şeklin boyutu değiştirilemez"
   },
   "equationPopup": {
     "apply": "Uygula",

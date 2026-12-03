@@ -1,6 +1,6 @@
 // Frame edits on shapes, lines and groups, and on drawings whose `wp:anchor/@locked` is set.
-// A shape moves, deletes and takes alt text; its size also lives in its own geometry, so a
-// resize is refused. `locked` fixes only the anchor paragraph, never the frame edits.
+// A shape moves, resizes, deletes and takes alt text; it has no picture to crop. `locked` fixes
+// only the anchor paragraph, never the frame edits.
 
 import { describe, expect, test } from 'bun:test';
 import {
@@ -132,13 +132,13 @@ describe('shape frame edits', () => {
     ['a line', LINE],
     ['a group', GROUP],
     ['a group whose members do not project', OPAQUE_GROUP],
-  ])('%s moves, deletes and takes alt text, and refuses a resize or crop', (_, graphic) => {
+  ])('%s moves, resizes, deletes and takes alt text, and refuses a crop', (_, graphic) => {
     const part = documentWith(anchored(graphic));
     const edits = frameEdits(drawingOf(part).id);
     expect(outcome(part, edits.position!)).toBe('ok');
     expect(outcome(part, edits.metadata!)).toBe('ok');
     expect(outcome(part, edits.delete!)).toBe('ok');
-    expect(outcome(part, edits.resize!)).toBe('not-a-picture-drawing');
+    expect(outcome(part, edits.resize!)).toBe('ok');
     expect(outcome(part, edits.crop!)).toBe('not-a-picture-drawing');
   });
 

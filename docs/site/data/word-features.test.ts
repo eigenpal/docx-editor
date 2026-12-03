@@ -56,11 +56,12 @@ describe('word-features — images lane honesty', () => {
     expect(svg.notes?.toLowerCase()).toContain('insert');
   });
 
-  test('shapes report frame editing, read-only geometry, and placeholders', () => {
+  test('shapes report frame editing, resizing, read-only geometry, and placeholders', () => {
     const row = feature('images.shapes');
     expect(row.editing).toBe('partial');
     expect(row.rendering).toBe('partial');
     expect(row.roundTrip).toBe('preserved');
+    expect(row.notes).toMatch(/resize/);
     expect(row.notes).toMatch(/read-only/);
     expect(row.notes?.toLowerCase()).toMatch(/placeholder/);
   });

@@ -22,6 +22,7 @@ import { reportCommandResult } from './command-reporting.ts';
 import {
   chartDrawingRefusal,
   drawingGate,
+  imageSizeRefusal,
   intrinsicOf,
   type ChartGate,
 } from './image-state-rules.ts';
@@ -33,7 +34,7 @@ import {
   displayedTextHeightEmu,
   textFitRelease,
   shapeFrameWraps,
-  shapeKeepsGeometrySize,
+  shapeFrameResizes,
   type OverlayFrameTurn,
 } from './shape-drawings.ts';
 export { imageContextEqual } from './image-state-rules.ts';
@@ -165,14 +166,14 @@ function capabilityFlags(
   projection: DrawingProjection,
   chart: ChartGate,
   gateLocks: DrawingLocks,
-  shapeWraps = false
+  shapeWraps = false,
+  shapeResizes = true
 ): Pick<SelectedImageState, 'canResize' | 'canMove' | 'canChangeWrap' | 'canCrop'> {
   const locks = chart === 'locked' ? { resize: true, move: true, changeAspect: true } : gateLocks;
   // An inline text box flows with its line: it resizes in place but is never dragged.
   const fixed = projection.kind === 'inline' && projection.textboxStory !== null;
-  const shape = shapeKeepsGeometrySize(projection, chart === 'none');
   return Object.freeze({
-    canResize: !shape && !locks.resize && !projection.hidden,
+    canResize: shapeResizes && !locks.resize && !projection.hidden,
     canMove: !fixed && !locks.move && !projection.hidden,
     canChangeWrap:
       (chart === 'frame' || (chart === 'none' && (projection.picture !== null || shapeWraps))) &&
@@ -236,7 +237,13 @@ export function selectedImageStateOf(surface: PaginatedSurface | null): Selected
     hidden: projection.hidden,
     resourceStatus: record.resource.kind,
     intrinsic: intrinsicOf(record),
-    ...capabilityFlags(projection, chart, locks, shapeFrameWraps(surface!, projection, chart)),
+    ...capabilityFlags(
+      projection,
+      chart,
+      locks,
+      shapeFrameWraps(surface!, projection, chart),
+      shapeFrameResizes(surface!, projection, chart)
+    ),
     ...member.memberImageFields(surface!, record.drawingNodeId),
     shapeFormat: chart === 'none' ? selectedShapeFormat(surface!, record.drawingNodeId) : null,
   });
@@ -668,32 +675,8 @@ export function gateImageCommand(
           reason: 'natural size is unavailable for this image',
         };
       }
-      if (
-        command.widthEmu !== undefined &&
-        (!Number.isFinite(command.widthEmu) || command.widthEmu <= 0)
-      ) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason: 'widthEmu must be a positive finite number',
-        };
-      }
-      if (
-        command.heightEmu !== undefined &&
-        (!Number.isFinite(command.heightEmu) || command.heightEmu <= 0)
-      ) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason: 'heightEmu must be a positive finite number',
-        };
-      }
-      if (command.widthEmu !== undefined && !image.canResize) {
-        return { ok: false, code: 'locked', reason: 'the drawing is locked' };
-      }
-      if (command.heightEmu !== undefined && !image.canResize) {
-        return { ok: false, code: 'locked', reason: 'the drawing is locked' };
-      }
+      const sizeRefusal = imageSizeRefusal(command, image);
+      if (sizeRefusal) return sizeRefusal;
       if (command.crop !== undefined && !validateImageCropPercent(command.crop)) {
         return { ok: false, code: 'invalidArgs', reason: 'crop values are out of range' };
       }
@@ -1170,6 +1153,7 @@ export interface SelectedDrawingOverlayTarget {
 }
 
 function overlayCapabilityFlags(
+  surface: PaginatedSurface,
   record: SelectedDrawingRecord,
   projection: DrawingProjection | null,
   chart: ChartGate,
@@ -1178,7 +1162,8 @@ function overlayCapabilityFlags(
   if (!projection || projection.hidden || !imageCommandsReach(record, chart)) {
     return Object.freeze({ canResize: false, canMove: false, aspectLocked: true });
   }
-  const caps = capabilityFlags(projection, chart, locks);
+  const resizes = shapeFrameResizes(surface, projection, chart);
+  const caps = capabilityFlags(projection, chart, locks, false, resizes);
   return Object.freeze({
     canResize: caps.canResize,
     canMove: caps.canMove,
@@ -1229,7 +1214,7 @@ export function freshSelectedDrawingOverlayTarget(
   const shapeSelectable = gate !== null && !gate.locks.select;
   if (!shapeSelectable && scope.kind !== 'frame') return null;
   const caps = shapeSelectable
-    ? overlayCapabilityFlags(record, projection, gate.chart, gate.locks)
+    ? overlayCapabilityFlags(surface, record, projection, gate.chart, gate.locks)
     : { canResize: false, canMove: false, aspectLocked: true };
   // The MODE, on top of the drawing's own OOXML locks. Without it a viewing-mode reader got
   // eight resize handles, a `move` cursor and a live drag preview that auto-scrolled the

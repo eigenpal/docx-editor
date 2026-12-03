@@ -1149,7 +1149,8 @@
     "textComposing": "Teks sedang disusun. Coba lagi setelah selesai.",
     "objectMoveSource": "Objek ini adalah sumber pemindahan terlacak dan tidak dapat diganti.",
     "replaceMoveDestination": "Mode saran tidak dapat mengusulkan penggantian di dalam pemindahan terlacak. Ganti di mode pengeditan.",
-    "objectLinked": "Objek tertaut mempertahankan target eksternalnya dan tidak dapat diganti."
+    "objectLinked": "Objek tertaut mempertahankan target eksternalnya dan tidak dapat diganti.",
+    "turnedShapeResize": "Bentuk yang diputar tidak dapat diubah ukurannya"
   },
   "equationPopup": {
     "apply": "Terapkan",

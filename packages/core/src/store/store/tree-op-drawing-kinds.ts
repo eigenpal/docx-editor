@@ -106,10 +106,11 @@ export const TEXTBOX_FRAME_EDITS: ReadonlySet<DrawingTreeDocOp['op']> = new Set(
 ]);
 
 /**
- * The frame edits a shape, line or group takes: its place, text wrap, removal and alt text. Its
- * size also lives in its own geometry (`a:xfrm`, a group's child extents), so a resize is refused.
+ * The frame edits a shape, line or group takes: its size, place, text wrap, removal and alt
+ * text. A resize also writes the size its own geometry stores (`shape-resize.ts`).
  */
 export const SHAPE_FRAME_EDITS: ReadonlySet<DrawingTreeDocOp['op']> = new Set([
+  'resizeDrawing',
   'positionDrawing',
   'setDrawingWrap',
   'deleteDrawing',

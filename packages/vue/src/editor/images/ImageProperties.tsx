@@ -224,9 +224,10 @@ function parsePercent(value: string): number | null {
   return parsed;
 }
 
-function parsePoints(value: string): number | null {
+/** A size in points: positive, or 0 for the flat axis of a straight line (`allowZero`). */
+function parsePoints(value: string, allowZero = false): number | null {
   const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed <= 0) return null;
+  if (!Number.isFinite(parsed) || parsed < 0 || (parsed === 0 && !allowZero)) return null;
   return parsed;
 }
 
@@ -355,14 +356,17 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
 
     const aspectRatio = computed(() => {
       const basis = targetRef.value ?? image.value;
-      if (!basis || basis.widthEmu <= 0) return 1;
+      if (!basis) return 1;
+      // A straight line's flat axis stays flat: no ratio links its two sides.
+      if (basis.widthEmu <= 0 || basis.heightEmu <= 0) return null;
       return basis.widthEmu / basis.heightEmu;
     });
 
     const setWidth = (next: string) => {
       const current = draft.value;
       if (!current) return;
-      if (!current.lockAspect) {
+      const ratio = aspectRatio.value;
+      if (!current.lockAspect || ratio === null) {
         draft.value = { ...current, widthPoints: next };
         return;
       }
@@ -371,14 +375,15 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
         draft.value = { ...current, widthPoints: next };
         return;
       }
-      const height = Math.round((width / aspectRatio.value) * 100) / 100;
+      const height = Math.round((width / ratio) * 100) / 100;
       draft.value = { ...current, widthPoints: next, heightPoints: String(height) };
     };
 
     const setHeight = (next: string) => {
       const current = draft.value;
       if (!current) return;
-      if (!current.lockAspect) {
+      const ratio = aspectRatio.value;
+      if (!current.lockAspect || ratio === null) {
         draft.value = { ...current, heightPoints: next };
         return;
       }
@@ -387,7 +392,7 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
         draft.value = { ...current, heightPoints: next };
         return;
       }
-      const width = Math.round(height * aspectRatio.value * 100) / 100;
+      const width = Math.round(height * ratio * 100) / 100;
       draft.value = { ...current, widthPoints: String(width), heightPoints: next };
     };
 
@@ -451,8 +456,8 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
       };
 
       if (!resizeDisabledLocal) {
-        const width = parsePoints(currentDraft.widthPoints);
-        const height = parsePoints(currentDraft.heightPoints);
+        const width = parsePoints(currentDraft.widthPoints, basis.widthEmu === 0);
+        const height = parsePoints(currentDraft.heightPoints, basis.heightEmu === 0);
         if (width === null || height === null) {
           errorKey.value = 'imageProperties.errors.invalidDimensions';
           return;
@@ -588,7 +593,7 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
                     id="image-prop-width"
                     class="docx-dialog__input"
                     value={d.widthPoints}
-                    disabled={resizeDisabled}
+                    disabled={resizeDisabled || target?.widthEmu === 0}
                     onChange={(event) => setWidth((event.target as HTMLInputElement).value)}
                   />
                   <span class="docx-dialog__unit">{t('imageProperties.units.points')}</span>
@@ -601,7 +606,7 @@ export const DocxEditorImagePropertiesDialog = defineComponent({
                     id="image-prop-height"
                     class="docx-dialog__input"
                     value={d.heightPoints}
-                    disabled={resizeDisabled}
+                    disabled={resizeDisabled || target?.heightEmu === 0}
                     onChange={(event) => setHeight((event.target as HTMLInputElement).value)}
                   />
                   <span class="docx-dialog__unit">{t('imageProperties.units.points')}</span>

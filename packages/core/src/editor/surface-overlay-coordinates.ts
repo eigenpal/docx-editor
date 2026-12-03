@@ -127,7 +127,11 @@ export function overlayHostOrigin(surfaceElement: HTMLElement | null): {
   return Object.freeze({ left: surfaceElement.offsetLeft, top: surfaceElement.offsetTop });
 }
 
-/** Whether this handle drag should preserve aspect ratio. */
+/**
+ * Whether this handle drag should preserve aspect ratio. A corner of a picture keeps it unless
+ * Shift is held; a corner of a text box or a shape (`textbox`) resizes freely unless Shift is
+ * held. A side handle never keeps it, and `aspectLocked` always does.
+ */
 export function resizePreservesAspect(
   handle: ImageResizeHandle,
   aspectLocked: boolean,
@@ -239,10 +243,14 @@ export function computeImageResizeResult(options: {
   const horizontal = handle.includes('e') ? local.x : handle.includes('w') ? -local.x : 0;
   const vertical = handle.includes('s') ? local.y : handle.includes('n') ? -local.y : 0;
 
-  widthPt = Math.max(1, widthPt + horizontal);
-  heightPt = Math.max(1, heightPt + vertical);
+  // A flat axis is a straight line's (`ST_PositiveCoordinate` 0): it stays 0, so the line keeps
+  // its direction, and no aspect applies.
+  const flatWidth = options.startWidthEmu === 0;
+  const flatHeight = options.startHeightEmu === 0;
+  widthPt = flatWidth ? 0 : Math.max(1, widthPt + horizontal);
+  heightPt = flatHeight ? 0 : Math.max(1, heightPt + vertical);
 
-  if (options.preserveAspect) {
+  if (options.preserveAspect && !flatWidth && !flatHeight) {
     const corner = handle.length === 2;
     if (corner) {
       const scaleFactor = Math.max(
@@ -260,8 +268,8 @@ export function computeImageResizeResult(options: {
 
   const startWidthPt = emuToPoints(options.startWidthEmu);
   const startHeightPt = emuToPoints(options.startHeightEmu);
-  const widthScale = widthPt / startWidthPt;
-  const heightScale = heightPt / startHeightPt;
+  const widthScale = flatWidth ? 1 : widthPt / startWidthPt;
+  const heightScale = flatHeight ? 1 : heightPt / startHeightPt;
 
   // A quarter-turned inline picture shows its turned box, and so does a floating one that
   // layout marked (`turnedFrame`, `layout/turned-float-layout.ts`): a screen axis of the frame
@@ -270,24 +278,31 @@ export function computeImageResizeResult(options: {
   const axesSwapped =
     Math.abs(options.transform.rotationDegrees % 180) === 90 &&
     (options.kind === 'inline' || turnedFrame);
-  const previewWidth = Math.max(
-    1,
-    axesSwapped
-      ? options.startBounds.width + heightPt - startHeightPt
-      : options.startBounds.width * widthScale
-  );
-  const previewHeight = Math.max(
-    1,
-    axesSwapped
-      ? options.startBounds.height + widthPt - startWidthPt
-      : options.startBounds.height * heightScale
-  );
+  // A flat axis keeps its painted size and place: the line neither grows nor moves across it.
+  const flatScreenX = axesSwapped ? flatHeight : flatWidth;
+  const flatScreenY = axesSwapped ? flatWidth : flatHeight;
+  const previewWidth = flatScreenX
+    ? options.startBounds.width
+    : Math.max(
+        1,
+        axesSwapped
+          ? options.startBounds.width + heightPt - startHeightPt
+          : options.startBounds.width * widthScale
+      );
+  const previewHeight = flatScreenY
+    ? options.startBounds.height
+    : Math.max(
+        1,
+        axesSwapped
+          ? options.startBounds.height + widthPt - startWidthPt
+          : options.startBounds.height * heightScale
+      );
   let previewX = options.startBounds.x;
   let previewY = options.startBounds.y;
   const screenHandle = options.handle;
-  if (screenHandle.includes('w'))
+  if (screenHandle.includes('w') && !flatScreenX)
     previewX = options.startBounds.x + options.startBounds.width - previewWidth;
-  if (screenHandle.includes('n'))
+  if (screenHandle.includes('n') && !flatScreenY)
     previewY = options.startBounds.y + options.startBounds.height - previewHeight;
 
   // Where the extent's left and top move to, as a frame value: a position stores the extent,
@@ -303,9 +318,11 @@ export function computeImageResizeResult(options: {
     ? previewY + (previewHeight - options.startBounds.height) / 2 - (heightPt - startHeightPt) / 2
     : previewY;
   const movesX =
-    screenHandle.includes('w') || (turnedFloat && Math.abs(left - options.startBounds.x) > 1e-9);
+    (screenHandle.includes('w') && !flatScreenX) ||
+    (turnedFloat && Math.abs(left - options.startBounds.x) > 1e-9);
   const movesY =
-    screenHandle.includes('n') || (turnedFloat && Math.abs(top - options.startBounds.y) > 1e-9);
+    (screenHandle.includes('n') && !flatScreenY) ||
+    (turnedFloat && Math.abs(top - options.startBounds.y) > 1e-9);
   let position: DrawingPositionInput | null = null;
   if (
     options.kind === 'anchored' &&

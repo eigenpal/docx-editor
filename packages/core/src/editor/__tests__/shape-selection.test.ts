@@ -1,7 +1,7 @@
 // Shapes, lines and groups select as objects. A drawing behind the text takes a press where
 // no glyph lies under it; a press on text over it places the caret. `wp:anchor/@locked` fixes
 // only the anchor paragraph, so a locked drawing still selects, moves and deletes. A shape
-// moves and deletes but does not resize: its size also lives in its own geometry.
+// moves, resizes and deletes (`shape-resize.test.ts`).
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -34,12 +34,11 @@ test('a press on a shape behind the text, away from any glyph, selects it', asyn
     expect(event.defaultPrevented).toBe(true);
     const selected = editor.getSelectedImage!();
     expect(selected).toMatchObject({ id: background.drawingNodeId, canMove: true });
-    // Its size also lives in its own geometry, so it offers no resize.
-    expect(selected!.canResize).toBe(false);
+    expect(selected!.canResize).toBe(true);
     expect(selectedDrawingOverlayTargetOf(editor.surface)).toMatchObject({
       id: background.drawingNodeId,
       canMove: true,
-      canResize: false,
+      canResize: true,
     });
   } finally {
     editor.destroy();
@@ -69,7 +68,7 @@ test('a line and a group in front of the text select as objects', async () => {
       expect(editor.getSelectedImage!()).toMatchObject({
         id: record.drawingNodeId,
         canMove: true,
-        canResize: false,
+        canResize: true,
         canCrop: false,
       });
     }
