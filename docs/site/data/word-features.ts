@@ -239,7 +239,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     notes:
       'Devanagari, Bengali, Tamil, Telugu, Thai, Khmer, Myanmar, and other Brahmic scripts shape with their own script rules. Lines wrap at the painted text width. Accurate wrapping needs the font files.',
-    docsLink: '/docs/2.x/guides/fonts',
+    docsLink: '/docs/2.x/docx-fidelity#fonts-and-text-direction',
   },
   {
     id: 'text.effects',
@@ -284,6 +284,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     notes:
       'View inline and display equations, including matrices. Edit fractions, radicals, scripts, operators, and default matrices in the equation popover, and other structures through the expression API. Unsupported equations show text, and the popover disables edits that cannot keep their properties.',
+    docsLink: '/docs/2.x/guides/equations',
   },
   {
     id: 'text.symbols',
@@ -491,7 +492,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert a table at the caret, which can split a paragraph, and edit cell text with fixed or automatic column widths. Document settings and compatibility modes control widths, indents, alignment, and cell spacing. A table that ends the document keeps an empty paragraph below it for the caret.',
+      'Insert a table at the caret, splitting its paragraph when needed, and edit cell text with fixed or automatic widths. Document settings and compatibility modes control widths, indents, alignment, and cell spacing. A table that ends the document keeps an empty paragraph below it for the caret.',
   },
   {
     id: 'tables.rtl',
@@ -1365,7 +1366,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Automatic zoom fits the page width between 50% and 100%. Hosts can choose fixed zoom, uncapped width fitting, or smaller pages beside the review pane. Navigation and review panels adjust the available page width.',
+      'Automatic zoom fits the page width between 50% and 100%. Hosts can choose fixed zoom, uncapped width fitting, or smaller pages beside the review pane. Navigation and review panels adjust the available page width; the navigation pane covers a page that cannot fit beside it.',
   },
   {
     id: 'collab.document-refresh',

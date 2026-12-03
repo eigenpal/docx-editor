@@ -300,6 +300,12 @@ function rightToLeft(fragment: ParagraphFragmentRecord): boolean {
   return bidi !== undefined && !['0', 'false', 'off'].includes(bidi.attributes?.val ?? '');
 }
 
+/** Whether the paragraph's resolved indents (`w:ind`, CT_Ind, §17.3.1.12) move any line edge. */
+function indented(fragment: ParagraphFragmentRecord): boolean {
+  const { left, right, firstLine, hanging } = fragment.indent;
+  return left !== 0 || right !== 0 || firstLine !== 0 || hanging !== 0;
+}
+
 /**
  * The frame's paragraphs laid out at the frame width. A frame without `w:w` holds one line of one
  * paragraph and shrinks to it, the way a page number does; any other auto-width frame is refused.
@@ -328,14 +334,17 @@ function sizedFrame(
   if (!flow) return null;
   if (!auto) return { frame: group.frame, fragments: flow.fragments, contentHeight: flow.bottom };
   // Borders, shading or a list marker, direct or from a style, paint outside the one line the
-  // frame shrinks to; a right-to-left paragraph mirrors the indents it holds. Neither is sized.
+  // frame shrinks to; a right-to-left paragraph (`w:bidi`, CT_OnOff, ECMA-376 Part 1 §17.3.1.6)
+  // mirrors the indents it holds (`w:ind`, CT_Ind, §17.3.1.12). Neither is sized. A
+  // right-to-left paragraph without indents has nothing to mirror: its one line shrinks to its
+  // content, and the frame keeps its authored place (`w:framePr`, CT_FramePr, §17.3.1.11).
   const [fragment] = flow.fragments;
   if (
     fragment!.borders?.length ||
     fragment!.bottomBorder ||
     fragment!.shading ||
     fragment!.marker ||
-    rightToLeft(fragment!)
+    (rightToLeft(fragment!) && indented(fragment!))
   )
     return null;
   const fit = (candidate: typeof flow, width: number) =>
