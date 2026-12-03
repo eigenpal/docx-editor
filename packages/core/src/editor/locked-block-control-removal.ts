@@ -17,9 +17,9 @@ import {
   lockForbidsRemoval,
   resolveContentControlLock,
 } from '../store/package/content-control-nodes.ts';
-import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
+import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { parentNodeOf } from '../store/package/ooxml-edit.ts';
-import { holdsStoryBlock } from '../store/package/ooxml-story-end-repair.ts';
+import { holdsStoryBlockWithout } from '../store/package/ooxml-story-end-repair.ts';
 
 function paragraphIdsUnder(node: OoxmlNode): string[] {
   const ids: string[] = [];
@@ -46,7 +46,7 @@ function removableWithNested(control: OoxmlNode): boolean {
  * A control under a control that locks content is not listed: only the outer control can go.
  * A control that holds a control that cannot be removed (`sdtLocked`, `sdtContentLocked`) is
  * not listed either: the store refuses that removal, so the deletion stays refused whole.
- * `lockedBlocksFillingCells` names the listed controls that are all their table cell holds.
+ * `lockedBlocksUnwrappedFirst` names the listed controls that are all their container holds.
  */
 export function lockedBlockControlsHeldWhole(
   part: OoxmlPart,
@@ -75,24 +75,56 @@ export function lockedBlockControlsHeldWhole(
   return held;
 }
 
+/** Whether `node` is a block wrapper a control can sit in: a control, or a custom XML element. */
+const isBlockWrapper = (node: OoxmlElement): boolean =>
+  node.kind === 'contentControl' || node.localName === 'customXml';
+
+/** The child elements of `node`, or none for a node that holds no elements. */
+const childrenOf = (node: OoxmlElement): readonly OoxmlNode[] =>
+  'children' in node ? node.children : [];
+
 /**
- * The controls of `held` that are, together, every block of their table cell.
- *
- * A cell holds at least one block-level element (`tc`, §17.4.65, CT_Tc), so removing them would
- * leave it with none. A deletion over such a cell removes each control as a wrapper and then
- * deletes its text as the cell's own text: the cell keeps an empty paragraph, as when the
- * deletion empties a cell of plain paragraphs, and the caret stays in the cell.
+ * The element that holds `controlId` as one of its blocks: a table cell, a block wrapper (a
+ * control's content belongs to the control), or another story container.
  */
-export function lockedBlocksFillingCells(
+function containerOf(part: OoxmlPart, controlId: string): OoxmlElement | null {
+  const parent = parentNodeOf(part, controlId);
+  return parent?.localName === 'sdtContent' ? parentNodeOf(part, parent.id) : parent;
+}
+
+/** The blocks a container holds: a control's content, or the element's own children. */
+function blocksOf(container: OoxmlElement): readonly OoxmlNode[] {
+  if (container.kind !== 'contentControl') return childrenOf(container);
+  const content = childrenOf(container).find(
+    (child) => child.kind !== 'textValue' && child.localName === 'sdtContent'
+  );
+  return content && content.kind !== 'textValue' ? childrenOf(content) : [];
+}
+
+/**
+ * The controls of `held` that a deletion unwraps first, then deletes their text as their
+ * container's own text, so the container keeps an empty paragraph.
+ *
+ * - A table cell holds at least one block-level element (`tc`, §17.4.65, CT_Tc). Controls that
+ *   are, together, every block of their cell would leave it with none.
+ * - An unlocked block wrapper (a control, `sdt` §17.5.2.29, or a custom XML element) that holds
+ *   only such controls would be left empty, with no paragraph to show or reach. Unwrapped first,
+ *   the covered wrapper is then unwrapped too, as any covered control is, and a plain empty
+ *   paragraph stays in its place, in the body or in a cell.
+ *
+ * Elsewhere (beside other blocks of a body, header, or note) a held control goes as one node.
+ */
+export function lockedBlocksUnwrappedFirst(
   part: OoxmlPart,
   held: ReadonlyMap<string, readonly string[]>
 ): Set<string> {
-  const filling = new Set<string>();
+  const first = new Set<string>();
+  const removed = new Set(held.keys());
   for (const controlId of held.keys()) {
-    const cell = parentNodeOf(part, controlId);
-    if (!cell || cell.kind !== 'tableCell') continue;
-    const others = cell.children.some((child) => !held.has(child.id) && holdsStoryBlock(child));
-    if (!others) filling.add(controlId);
+    const container = containerOf(part, controlId);
+    if (!container || (container.kind !== 'tableCell' && !isBlockWrapper(container))) continue;
+    const others = blocksOf(container).some((child) => holdsStoryBlockWithout(child, removed));
+    if (!others) first.add(controlId);
   }
-  return filling;
+  return first;
 }

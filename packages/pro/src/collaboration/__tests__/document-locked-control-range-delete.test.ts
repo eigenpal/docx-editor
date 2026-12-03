@@ -227,3 +227,41 @@ test('a cell removal converges while the peer removes the same control', async (
   expect(controls(alice)).toBe(0);
   expect(bob.surface!.session.bodyText()).toBe('\nB1\nTail');
 });
+
+/** A cell that holds an unlocked control around a locked control around "Inside". */
+const NESTED_CELL =
+  '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr>' +
+  `<w:tc><w:sdt><w:sdtPr/><w:sdtContent><w:sdt>${LOCK}<w:sdtContent>${p('Inside')}` +
+  `</w:sdtContent></w:sdt></w:sdtContent></w:sdt></w:tc><w:tc>${p('B1')}</w:tc></w:tr></w:tbl>` +
+  p('Tail');
+
+test('a locked control in an unlocked control that fills a cell goes with it, and peers converge', async () => {
+  const { pair, alice, bob, flush, converge } = await peers(NESTED_CELL);
+  pair.pause();
+  select(alice, [0, 0], [0, 6]);
+  alice.surface!.deleteBackward();
+  expect(alice.surface!.state().lastRejection ?? null).toBeNull();
+  expect(controls(alice)).toBe(0);
+  select(bob, [1, 2], [1, 2]);
+  bob.surface!.type('!');
+  flush();
+  pair.resume();
+  converge();
+  expect(controls(bob)).toBe(0);
+  expect(bob.surface!.session.bodyText()).toBe('\nB1!\nTail');
+  alice.surface!.type('New');
+  converge();
+  expect(bob.surface!.session.bodyText()).toBe('New\nB1!\nTail');
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(controls(bob)).toBe(2);
+  expect(bob.surface!.session.bodyText()).toBe('Inside\nB1!\nTail');
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  expect(controls(bob)).toBe(0);
+  const reopened = mount({ document: new Uint8Array(await bob.save()) });
+  expect(saveReopenDigest(reopened.surface!.session.currentPackage())).toEqual(
+    saveReopenDigest(bob.surface!.session.currentPackage())
+  );
+});

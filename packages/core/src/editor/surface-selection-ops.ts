@@ -13,7 +13,7 @@ import { coveredControlDeleteOps } from '../store/store/covered-control-delete.t
 import { coveredTocRemoval, type CoveredTocRemoval } from './range-toc-removal.ts';
 import {
   lockedBlockControlsHeldWhole,
-  lockedBlocksFillingCells,
+  lockedBlocksUnwrappedFirst,
 } from './locked-block-control-removal.ts';
 import { mergedPredecessorsOf } from '../layout/line-segments.ts';
 import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
@@ -608,8 +608,9 @@ export function planRangeDeletion(
     removal && !tracked
       ? lockedBlockControlsHeldWhole(part, covered, knownIds)
       : new Map<string, readonly string[]>();
-  // Controls that fill a cell go as wrappers first, then their text as the cell's own text.
-  const unwrapFirst = lockedBlocksFillingCells(part, lockedBlocks);
+  // Controls that fill a cell or an unlocked wrapper go as wrappers first, then their text as
+  // the container's own text.
+  const unwrapFirst = lockedBlocksUnwrappedFirst(part, lockedBlocks);
   for (const controlId of unwrapFirst) lockedBlocks.delete(controlId);
   mergeLockedBlocks(removableTables, lockedBlocks);
   const tableOfParagraph = new Map<string, string>();
@@ -654,7 +655,7 @@ export function planRangeDeletion(
   const collapseTo: SemanticPosition =
     survivorIndex === firstIndex ? from : { paragraphId: survivorId, offset: 0 };
 
-  // A control that fills a cell goes before its text, which its lock guards while it exists.
+  // A control unwrapped first goes before its text, which its lock guards while it exists.
   const ops: PlannedOp[] = [...unwrapFirst].map((controlId) => ({
     op: 'removeContentControl',
     controlId,
