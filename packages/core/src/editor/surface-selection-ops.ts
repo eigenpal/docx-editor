@@ -424,9 +424,12 @@ export function fragmentCoverageOf(
   part: OoxmlPart,
   from: SemanticPosition,
   to: SemanticPosition,
-  order?: readonly string[]
+  order?: readonly string[],
+  /** A cut in suggesting mode: its tracked deletion keeps the atoms past the painted end. */
+  tracked = false
 ): FragmentCoverage | null {
   const textOf = (paragraphId: string): string => paragraphTextFromLayout(layout, paragraphId);
+  const across = from.paragraphId !== to.paragraphId;
   if (from.paragraphId === to.paragraphId && from.offset === to.offset) return null;
   const effectiveOrder = order ?? documentOrder(layout);
   const firstIndex = effectiveOrder.indexOf(from.paragraphId);
@@ -439,12 +442,16 @@ export function fragmentCoverageOf(
   return {
     partName: part.name,
     paragraphIds,
-    startOffset: from.offset,
-    // The copy holds what a cut across paragraphs deletes: the atoms past the painted end too.
+    // The copy holds what a cut deletes (`planRangeDeletion`): across paragraphs, the atoms
+    // past a painted end that the range reaches through text, and none past an end it starts at.
+    startOffset:
+      across && from.offset > 0 && from.offset === textOf(from.paragraphId).length
+        ? reachPastPaintedEnd(layout, part, from.paragraphId, from.offset, textOf)
+        : from.offset,
     endOffset:
-      from.paragraphId === to.paragraphId
-        ? to.offset
-        : reachPastPaintedEnd(layout, part, to.paragraphId, to.offset, textOf),
+      across && !tracked
+        ? reachPastPaintedEnd(layout, part, to.paragraphId, to.offset, textOf)
+        : to.offset,
     coveredParagraphIds: [...covered],
     fullyCoveredBlockIds: fullyCoveredBlocksIn(part, covered, new Set(effectiveOrder)),
     lastMarkCovered: to.offset === textOf(lastId).length,
@@ -468,11 +475,11 @@ export function planRangeDeletion(
   view: RevisionView = { displayMode: layout.displayMode ?? 'all-markup', authorFilter: undefined },
   /** A tracked deletion: the store strikes a covered content-locked control whole. */
   tracked = false,
-  /** Paragraphs that an earlier op of the plan emptied: the layout text is stale for them. */
-  emptied: ReadonlySet<string> = NO_IDS
+  /** Paragraphs that an earlier op of the plan rewrote, with their text: the layout is stale. */
+  rewritten: ReadonlyMap<string, string> = NO_REWRITES
 ): RangeDeletionPlan {
   const textOf = (paragraphId: string): string =>
-    emptied.has(paragraphId) ? '' : paragraphTextFromLayout(layout, paragraphId);
+    rewritten.get(paragraphId) ?? paragraphTextFromLayout(layout, paragraphId);
   // A covered control goes as a node, or loses its content in a deletion of its own, and only
   // the text around it goes as text (`covered-control-delete.ts`). A tracked deletion is
   // planned as text: the store strikes a control whole when the deletion reaches past both of
@@ -501,12 +508,12 @@ export function planRangeDeletion(
       },
     ];
   };
-  // Only an untracked range across paragraphs takes the atoms past a painted end, and only in a
-  // paragraph that it covers from the start: the paragraph goes, so its anchored content goes.
-  // A tracked deletion places its replacement after the struck text it can see. A range that
-  // starts at a painted end after text selects only the paragraph mark; offset 0 covers it all.
+  // Only an untracked range across paragraphs takes the atoms past a painted end, in each
+  // paragraph whose end it reaches through text: the atoms lie inside the range. A range that
+  // starts at a painted end after text selects only the paragraph mark, so the atoms stay. A
+  // tracked deletion places its replacement after the struck text it can see.
   const endOf = (paragraphId: string, offset: number): number =>
-    tracked || emptied.has(paragraphId)
+    tracked || rewritten.has(paragraphId)
       ? offset
       : reachPastPaintedEnd(layout, part, paragraphId, offset, textOf);
   if (from.paragraphId === to.paragraphId) {
@@ -548,7 +555,7 @@ export function planRangeDeletion(
             restOrder,
             view,
             false,
-            tocs.emptied
+            tocs.kept
           );
       return {
         ops: [...tocs.ops, ...plan.ops] as RangeDeletionPlan['ops'],
@@ -604,7 +611,7 @@ export function planRangeDeletion(
     if (tableOfParagraph.has(id)) continue;
     const start = index === firstIndex ? from.offset : 0;
     const painted = index === lastIndex ? to.offset : textOf(id).length;
-    const end = start === 0 ? endOf(id, painted) : painted;
+    const end = start < textOf(id).length || start === 0 ? endOf(id, painted) : painted;
     if (start < end) ops.push(...trimmed(id, start, end, index > firstIndex, index < lastIndex));
   }
   // Then the blocks the range fully contains. Nothing in the paragraph vocabulary can do
@@ -714,7 +721,7 @@ export function planRangeDeletion(
   return { ops: ops as RangeDeletionPlan['ops'], collapseTo };
 }
 
-const NO_IDS: ReadonlySet<string> = new Set();
+const NO_REWRITES: ReadonlyMap<string, string> = new Map();
 
 /** The object replacement character: one model unit of an atom such as a drawing. */
 const ATOM = '\uFFFC';
@@ -762,7 +769,7 @@ function rangeAfterTocRemoval(
   textOf: (paragraphId: string) => string
 ): { from: SemanticPosition; to: SemanticPosition; collapsed: boolean } | null {
   const stays = (index: number) => !tocs.deleted.has(order[index]!);
-  const textAfter = (id: string) => (tocs.emptied.has(id) ? 0 : textOf(id).length);
+  const textAfter = (id: string) => (tocs.kept.get(id) ?? textOf(id)).length;
   let first = firstIndex;
   while (first <= lastIndex && !stays(first)) first += 1;
   let last = lastIndex;
@@ -786,7 +793,7 @@ function rangeAfterTocRemoval(
   const start = first === firstIndex ? from : { paragraphId: order[first]!, offset: 0 };
   const lastId = order[last]!;
   const end =
-    last === lastIndex && !tocs.emptied.has(lastId)
+    last === lastIndex && !tocs.kept.has(lastId)
       ? to
       : { paragraphId: lastId, offset: textAfter(lastId) };
   const collapsed = start.paragraphId === end.paragraphId && start.offset === end.offset;

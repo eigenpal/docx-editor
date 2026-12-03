@@ -26,6 +26,25 @@ export function positionAfterDrawing(
   return span ? { paragraphId: paragraph.id, offset: span.end } : null;
 }
 
+const samePosition = (a: Position, b: Position) =>
+  a.paragraphId === b.paragraphId && a.offset === b.offset;
+type Position = { readonly paragraphId: string; readonly offset: number };
+
+/**
+ * Put a text caret after the new picture. A host caret write at a drawing's anchor selects
+ * that drawing, and the position after the picture can be the anchor of the next drawing, for
+ * example the selected picture that the paste went in front of. So the caret leaves the new
+ * picture as a caret key does, toward its logical end: Right, or Left in a right-to-left line.
+ */
+function caretAfterPicture(surface: PaginatedSurface, id: string, after: Position): void {
+  for (const key of ['right', 'left'] as const) {
+    if (!surface.selectDrawing(id, after.paragraphId)) break;
+    if (surface.leaveSelectedDrawing(key) && samePosition(surface.state().selection.head, after))
+      return;
+  }
+  surface.setSelection({ anchor: after, head: after });
+}
+
 /**
  * The result of a committed picture insert, after the selection moves to it.
  *
@@ -48,7 +67,7 @@ export function landAfterInsertedPicture(
       surface.selectDrawing(id, replacedHostParagraphId);
     } else {
       const after = positionAfterDrawing(surface, id);
-      if (after) surface.setSelection({ anchor: after, head: after });
+      if (after) caretAfterPicture(surface, id, after);
     }
   }
   return { ok: true, changed: result.change !== null };

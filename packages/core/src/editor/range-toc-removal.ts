@@ -5,9 +5,10 @@
 // remove the field, and the TOC write guard refuses them (`surface-toc-ranges.ts`). So a
 // deletion that covers every paragraph the reader can select in a TOC removes it with
 // `removeToc`, which takes the field, or the content control (`w:sdt`, 17.5.2.29) it fills.
-// The rest of the range is then planned against the part without the TOC.
+// The rest of the range is then planned against the part without the TOC, and it deletes the
+// text that shared a paragraph with the field.
 
-import { applyTreeOp, paragraphOffsetIndex } from '@docx-editor.dev/core/store';
+import { applyTreeOp, paragraphOffsetIndex, paragraphTextOf } from '@docx-editor.dev/core/store';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { detectBodyTocs } from '../store/package/toc-detect.ts';
@@ -20,8 +21,12 @@ export interface CoveredTocRemoval {
   readonly part: OoxmlPart;
   /** Paragraph ids that the removals take out of the tree. */
   readonly deleted: ReadonlySet<string>;
-  /** TOC paragraphs that stay as empty paragraphs (for a section mark or a carried marker). */
-  readonly emptied: ReadonlySet<string>;
+  /**
+   * TOC paragraphs that stay, with their text after the removal: the text around the field,
+   * or nothing (a paragraph kept for a section mark or a carried marker). The range covers
+   * that text, so the rest of the plan deletes it.
+   */
+  readonly kept: ReadonlyMap<string, string>;
 }
 
 function paragraphIdsUnder(node: OoxmlNode, out: string[] = []): string[] {
@@ -60,9 +65,16 @@ export function coveredTocRemoval(
     const op: TreeDocOp = { op: 'removeToc', tocId: toc.id };
     const applied = applyTreeOp(current, op);
     if (!applied.ok) continue;
-    // A TOC paragraph that stays must hold no text: the range covered all of it.
+    // A TOC paragraph that stays holds the text around the field, which the range covers. The
+    // rest of the plan can delete it only in a paragraph of the reading order.
     const kept = [...ids].map((id) => findNode(applied.part, id)).filter((node) => !!node);
-    if (kept.some((node) => node.kind !== 'paragraph' || paragraphOffsetIndex(node).length > 0))
+    if (
+      kept.some(
+        (node) =>
+          node.kind !== 'paragraph' ||
+          (paragraphOffsetIndex(node).length > 0 && !known.has(node.id))
+      )
+    )
       continue;
     current = applied.part;
     ops.push(op);
@@ -70,7 +82,10 @@ export function coveredTocRemoval(
   }
   if (ops.length === 0) return null;
   const deleted = new Set<string>();
-  const emptied = new Set<string>();
-  for (const id of touched) (findNode(current, id) ? emptied : deleted).add(id);
-  return { ops, part: current, deleted, emptied };
+  const kept = new Map<string, string>();
+  for (const id of touched) {
+    if (findNode(current, id)) kept.set(id, paragraphTextOf(current, id) ?? '');
+    else deleted.add(id);
+  }
+  return { ops, part: current, deleted, kept };
 }

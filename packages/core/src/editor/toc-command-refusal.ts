@@ -264,13 +264,40 @@ function tocsRemovedFirst(
   if (!deletesRangeFirst(command) || surface.editingMode() !== 'edit') return NO_TOCS;
   if (selection.anchor.paragraphId === selection.head.paragraphId) return NO_TOCS;
   const layout = surface.layout();
+  const part = surface.session.part();
+  const { anchor, head } = selection;
+  // Every toolbar refresh asks each command, so the plan for one state is made once.
+  const memo = lastRemoved.get(surface);
+  if (
+    memo?.layout === layout &&
+    memo.part === part &&
+    sameSemanticPosition(memo.anchor, anchor) &&
+    sameSemanticPosition(memo.head, head)
+  )
+    return memo.removed;
   // The reading order of the layout, as the surface's own plan reads it.
   const order = documentOrder(layout);
   const { from, to } = orderedRangeOf(layout, selection, order);
-  return tocsRemovedBy(planRangeDeletion(layout, surface.session.part(), from, to, order).ops);
+  const removed = tocsRemovedBy(planRangeDeletion(layout, part, from, to, order).ops);
+  lastRemoved.set(surface, { layout, part, anchor, head, removed });
+  return removed;
 }
 
 const NO_TOCS: ReadonlySet<string> = new Set();
+type Position = SemanticSelection['anchor'];
+const sameSemanticPosition = (a: Position, b: Position) =>
+  a.paragraphId === b.paragraphId && a.offset === b.offset;
+// One entry per surface; it goes with the surface.
+const lastRemoved = new WeakMap<
+  PaginatedSurface,
+  {
+    readonly layout: unknown;
+    readonly part: OoxmlPart;
+    readonly anchor: Position;
+    readonly head: Position;
+    readonly removed: ReadonlySet<string>;
+  }
+>();
 
 function refusesInToc(
   command: EditorCommand,

@@ -75,4 +75,37 @@ describe('the caret after an inserted picture', () => {
       editor.destroy();
     }
   });
+
+  test('a picture in front of another one leaves a text caret, not the next picture selected', async () => {
+    const editor = open(docx([], { paragraphs: '' }));
+    try {
+      caretAt(editor, 7);
+      expect((await editor.executeImageCommand(insert)).ok).toBe(true);
+      caretAt(editor, 7);
+      expect((await editor.executeImageCommand(insert)).ok).toBe(true);
+      // Offset 8 is the anchor of the first picture: a host caret write there selects it.
+      expect(editor.surface!.state().selection.head.offset).toBe(8);
+      expect(editor.surface!.drawingSelectionIntent().kind).toBe('none');
+      expect(editor.exec({ type: 'insertText', text: 'x' }).ok).toBe(true);
+      expect(textOf(editor)).toBe('Before ￼x￼ after');
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  test('in a right-to-left paragraph, typed text follows the picture in reading order', async () => {
+    const rtl = '<w:p><w:pPr><w:bidi/></w:pPr><w:r><w:t>שלום עולם</w:t></w:r></w:p>';
+    const editor = open(docx([], { paragraphs: rtl }));
+    try {
+      const paragraphId = editor.surface!.session.paragraphIds()[1]!;
+      const at = { paragraphId, offset: 4 };
+      editor.surface!.setSelection({ anchor: at, head: at });
+      expect((await editor.executeImageCommand(insert)).ok).toBe(true);
+      expect(editor.surface!.state().selection.head).toEqual({ paragraphId, offset: 5 });
+      expect(editor.exec({ type: 'insertText', text: 'x' }).ok).toBe(true);
+      expect(paragraphTextOf(editor.surface!.session.part(), paragraphId)).toBe('שלום￼x עולם');
+    } finally {
+      editor.destroy();
+    }
+  });
 });

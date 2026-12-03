@@ -583,7 +583,12 @@ describe('docx-editor image commands', () => {
     expect(result.ok).toBe(true);
     await settleDrawingResources(editor);
     // Offset 6 — the drawing's anchor + 1. The scaled drawing fills its own layout line, so
-    // offset 5 resolves to the end of the text line and would miss it.
+    // offset 5 resolves to the end of the text line and would miss it. The insert left the
+    // caret there as a text caret, and only a write that moves the caret selects a drawing.
+    editor.surface!.setSelection({
+      anchor: { paragraphId, offset: 0 },
+      head: { paragraphId, offset: 0 },
+    });
     editor.surface!.setSelection({
       anchor: { paragraphId, offset: 6 },
       head: { paragraphId, offset: 6 },
@@ -623,6 +628,9 @@ describe('docx-editor image commands', () => {
     });
     expect(result.ok).toBe(true);
     await settleDrawingResources(editor);
+    // The insert left a text caret after the picture; a write that moves the caret selects it.
+    const start = { paragraphId: cellParagraphId, offset: 0 };
+    editor.surface!.setSelection({ anchor: start, head: start });
     editor.surface!.setSelection({
       anchor: { paragraphId: cellParagraphId, offset: 5 },
       head: { paragraphId: cellParagraphId, offset: 5 },

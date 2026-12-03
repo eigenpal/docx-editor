@@ -16,6 +16,7 @@ import { detectBodyTocs, serializeOoxmlPart } from '@docx-editor.dev/core/store'
 import { paragraphTextOf } from '../../store/store/tree-ops.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { stubReviewModule } from './review-test-module.ts';
+import { fragmentCoverageOf } from '../surface-selection-ops.ts';
 import { docx } from './paginated-surface-fixtures.ts';
 
 const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
@@ -311,15 +312,34 @@ describe('more paragraph shapes', () => {
     expect(bodyXml(editor)).toContain('wp:anchor');
   });
 
-  test('a range from the middle of the first paragraph keeps its floating shape', () => {
+  test('a range from the middle of the first paragraph takes its floating shape; a cut copies it', () => {
     const { editor, surface } = mount(para(run('Keep') + ANCHORED_SHAPE) + para(run('Tail')));
     const ids = surface.session.paragraphIds();
     surface.setSelection({
       anchor: { paragraphId: ids[0]!, offset: 2 },
       head: { paragraphId: ids[1]!, offset: 2 },
     });
+    const flavours = surface.copyFlavours();
     surface.deleteSelection();
-    expect(bodyXml(editor)).toContain('wp:anchor');
+    expect(bodyXml(editor)).not.toContain('wp:anchor');
+    expect(surface.session.bodyText()).toBe('Keil');
+    expect(surface.pasteRich(flavours.text, flavours.html)).toBe(true);
+    expect(bodyXml(editor).match(/wp:anchor /g)).toHaveLength(1);
+  });
+
+  test('a copy from the painted end of the first paragraph leaves its floating shape out', () => {
+    const { editor, surface } = mount(para(run('Keep') + ANCHORED_SHAPE) + para(run('Tail')));
+    const ids = surface.session.paragraphIds();
+    surface.setSelection({
+      anchor: { paragraphId: ids[0]!, offset: 4 },
+      head: { paragraphId: ids[1]!, offset: 2 },
+    });
+    const flavours = surface.copyFlavours();
+    surface.deleteSelection();
+    expect(bodyXml(editor).match(/wp:anchor /g)).toHaveLength(1);
+    expect(surface.pasteRich(flavours.text, flavours.html)).toBe(true);
+    // The paste does not add a second shape.
+    expect(bodyXml(editor).match(/wp:anchor /g)).toHaveLength(1);
   });
 
   // The begin field character alone in its own paragraph, which the layout leaves out.
@@ -366,4 +386,74 @@ describe('more paragraph shapes', () => {
     expect(editor.exec({ type: 'deleteText' }).ok).toBe(can.ok);
     expect(surface.session.paragraphIds().length).toBeGreaterThan(0);
   });
+});
+
+describe('a table of contents that shares paragraphs with other text', () => {
+  // "Intro" + begin + first row, then "Pg" + end mark + "Heading": the field starts and ends
+  // inside paragraphs that hold other text.
+  const SHARED =
+    para(run('Intro ') + BEGIN + run('Alpha 1')) + para(run('Pg') + END + run('Heading'));
+
+  test('Select All removes it and the text around it', () => {
+    const { editor, surface } = mount(SHARED + para(run('After')));
+    const before = bodyXml(editor);
+    surface.selectAll();
+    expect(editor.can({ type: 'deleteText' })).toEqual({ ok: true });
+    expect(editor.exec({ type: 'deleteText' }).ok).toBe(true);
+    expect(detectBodyTocs(surface.session.part())).toHaveLength(0);
+    expect(surface.session.bodyText()).toBe('');
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(bodyXml(editor)).toBe(before);
+  });
+
+  test('a range from before it to the middle of the next paragraph keeps the rest', () => {
+    const { surface } = mount(para(run('Before')) + SHARED + para(run('After')));
+    const ids = surface.session.paragraphIds();
+    const part = surface.session.part();
+    const after = ids.find((id) => paragraphTextOf(part, id) === 'After')!;
+    surface.setSelection({
+      anchor: { paragraphId: ids[0]!, offset: 3 },
+      head: { paragraphId: after, offset: 2 },
+    });
+    surface.deleteSelection();
+    expect(surface.state().lastRejection).toBeNull();
+    expect(detectBodyTocs(surface.session.part())).toHaveLength(0);
+    expect(surface.session.bodyText()).toBe('Befter');
+  });
+
+  test('a range that starts after "Intro" still refuses', () => {
+    const { surface } = mount(para(run('Before')) + SHARED + para(run('After')));
+    const ids = surface.session.paragraphIds();
+    const part = surface.session.part();
+    const intro = ids.find((id) => (paragraphTextOf(part, id) ?? '').startsWith('Intro'))!;
+    const after = ids.find((id) => paragraphTextOf(part, id) === 'After')!;
+    surface.setSelection({
+      anchor: { paragraphId: intro, offset: 2 },
+      head: { paragraphId: after, offset: 2 },
+    });
+    surface.deleteSelection();
+    expect(surface.state().lastRejection).toBe('the table of contents is generated and read-only');
+  });
+});
+
+test('suggesting: the copy of a cut leaves out the shape that the tracked deletion keeps', () => {
+  const { editor, surface } = mount(
+    para(run('Keep')) + para(run('Tail') + ANCHORED_SHAPE),
+    'Reviewer'
+  );
+  const ids = surface.session.paragraphIds();
+  const range = {
+    from: { paragraphId: ids[0]!, offset: 2 },
+    to: { paragraphId: ids[1]!, offset: 4 },
+  };
+  const part = surface.session.part();
+  const order = surface.session.paragraphIds();
+  const untracked = fragmentCoverageOf(surface.layout(), part, range.from, range.to, order);
+  const tracked = fragmentCoverageOf(surface.layout(), part, range.from, range.to, order, true);
+  expect(untracked!.endOffset).toBe(5);
+  expect(tracked!.endOffset).toBe(4);
+  expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' }).ok).toBe(true);
+  surface.setSelection({ anchor: range.from, head: range.to });
+  surface.deleteSelection();
+  expect(bodyXml(editor)).toContain('wp:anchor');
 });
