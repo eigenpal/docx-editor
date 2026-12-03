@@ -131,7 +131,8 @@ import {
 } from './spans.ts';
 import { BODY_STORY, storyKey, type AutomationStoryId } from './stories.ts';
 import { isStoryId } from './stories.ts';
-import { findNode } from '../store/package/ooxml-edit.ts';
+import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
+import { removalLeavesContainerWithoutParagraph } from '../store/store/tree-op-required-paragraph.ts';
 import { wholeFieldRangeDeleteOps } from './field-code-range-delete.ts';
 import { authorableHyperlinkTarget } from '../store/package/hyperlink-part.ts';
 import { bookmarkIn, linkTarget, linksInParagraph, type AutomationLinkRead } from './links.ts';
@@ -228,6 +229,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
   // Partial flag writes through aliases compose against earlier writes in this batch.
   // Only own flags are staged; canonical validation still enforces ancestor protection.
   const controlLocks = new Map<StoryPlan, Map<string, ContentControlLock>>();
+  const removedControls = new Map<StoryPlan, Set<string>>();
   const planFor = (reads: AutomationStoryReads): StoryPlan => {
     const key = `${storyKey(reads.story)}:${reads.root.id}`;
     const existing = plans.get(key);
@@ -2752,6 +2754,14 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
           for (const paragraphId of found.control.paragraphIds) {
             const conflict = touch(plan, paragraphId);
             if (conflict) return conflict;
+          }
+          // The store leaves an empty paragraph in a cell or story the removal empties, counting
+          // the controls this batch removed before (`tree-op-required-paragraph.ts`).
+          const gone = removedControls.get(plan) ?? new Set<string>();
+          removedControls.set(plan, gone.add(found.control.nodeId));
+          const part = found.reads.part;
+          if (removalLeavesContainerWithoutParagraph(gone, (id) => parentNodeOf(part, id))) {
+            plan.externalCreatedCount += 1;
           }
         }
         return {

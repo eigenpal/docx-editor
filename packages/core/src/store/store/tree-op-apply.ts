@@ -72,7 +72,6 @@ import {
   replaceNode,
   type EditOptions,
 } from '../package/ooxml-edit.ts';
-import { wmlFreshNamespaceContextAt } from '../package/wml-namespace.ts';
 import {
   carryEmptyContentControlsAcrossRunPropertyEdit,
   contentControlLevelOf,
@@ -111,6 +110,7 @@ import {
   fnv1a32,
 } from '../package/para-id.ts';
 import { actorScopedSeed } from '../package/actor-scoped-ids.ts';
+import { emptyRequiredParagraph } from './tree-op-required-paragraph.ts';
 import {
   TEXT_DEPS,
   attributeValueOf,
@@ -3071,32 +3071,6 @@ function applySplitMany(
  * consumer scoping work by node id has to invalidate the paragraphs, and the block id alone
  * would leave a layout cache holding entries for paragraphs that no longer exist.
  */
-function emptyCellParagraph(
-  part: OoxmlPart,
-  anchorTable: OoxmlElement,
-  nextId: () => string,
-  seed: string
-): OoxmlParagraphNode {
-  const wml = wmlFreshNamespaceContextAt(part, anchorTable);
-  const used = usedParaIds(part.root);
-  const identity: OoxmlAttribute[] = [];
-  const w14Prefix = w14PrefixInScopeAt(part, anchorTable);
-  if (w14Prefix !== null) {
-    const paraIdValue = mintParaId(actorScopedSeed(seed), used);
-    identity.push(...mintedParagraphIdentityAttributes(w14Prefix, paraIdValue));
-  }
-  return {
-    id: nextId(),
-    kind: 'paragraph',
-    namespaceUri: WML_NAMESPACE_URI,
-    localName: 'p',
-    ...(wml.elementPrefix === undefined ? {} : { prefix: wml.elementPrefix }),
-    namespaceBindings: [],
-    attributes: identity,
-    children: [],
-  } as OoxmlParagraphNode;
-}
-
 function applyDeleteBlock(part: OoxmlPart, blockId: string, options?: EditOptions): TreeOpResult {
   const block = findNode(part, blockId);
   if (!block) return { ok: false, reason: 'unknown-block' };
@@ -3131,7 +3105,7 @@ function applyDeleteBlock(part: OoxmlPart, blockId: string, options?: EditOption
   const anchorTable = tableAncestorOf(removed.part, parent.id);
   if (!anchorTable) return fromEdit(removed, effect);
   const nextId = createNodeIdAllocator(removed.part);
-  const paragraph = emptyCellParagraph(removed.part, anchorTable, nextId, `${blockId}:cell-p`);
+  const paragraph = emptyRequiredParagraph(removed.part, anchorTable, nextId, `${blockId}:cell-p`);
   const cell = findNode(removed.part, parent.id);
   if (!cell || cell.kind === 'textValue') return fromEdit(removed, effect);
   const inserted = insertChildren(

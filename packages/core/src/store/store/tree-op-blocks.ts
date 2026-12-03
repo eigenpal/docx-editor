@@ -16,6 +16,7 @@ import { isWmlNamed, removalEndsStoryWithTable } from '../package/ooxml-story-en
 import { noteKindOf } from '../package/note-nodes.ts';
 import { namedChild, paragraphPropertiesNodeOf } from './tree-op-nodes.ts';
 import { planVerticalMergeHeadRepairs } from './tree-op-table-vmerge-removal.ts';
+import { removalLeavesCellWithoutParagraph } from './tree-op-required-paragraph.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
 import type { TreeOpRejection } from './tree-op-validate.ts';
 
@@ -162,10 +163,12 @@ export function validateDeleteBlock(part: OoxmlPart, blockId: string): TreeOpRej
     // follows — taking that section's page size, orientation and headers over every page.
     if (namedChild(paragraphPropertiesNodeOf(block), 'sectPr')) return 'carries-section-mark';
     // A cell must end with a paragraph (17.4.65); one with none is invalid markup and a cell
-    // the caret can never enter.
+    // the caret can never enter. Also through block content controls: a cell whose only
+    // control loses its last paragraph holds no paragraph either.
     if (
-      parent.kind === 'tableCell' &&
-      remainingChildrenOfKind(parent, 'paragraph', blockId) === 0
+      (parent.kind === 'tableCell' &&
+        remainingChildrenOfKind(parent, 'paragraph', blockId) === 0) ||
+      removalLeavesCellWithoutParagraph(blockId, (id) => parentNodeOf(part, id))
     ) {
       return 'block-required';
     }
