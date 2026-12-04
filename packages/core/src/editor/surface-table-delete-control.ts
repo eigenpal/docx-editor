@@ -1,7 +1,7 @@
-// The delete companion of a table's hover insert control: a "−" beside the "+" that removes
-// the row or column the "+" inserts after. A row is a `w:tr` (CT_Row, §17.4.78); a column is a
-// `w:gridCol` (CT_TblGridCol, §17.4.16) and the `w:tc` cells (CT_Tc, §17.4.65) that cover it.
-// The "−" uses the same delete plan as the `deleteRow` and `deleteColumn` commands.
+// The delete companion of a column's hover insert control: a "−" above the "+" that removes
+// the column the "+" inserts after. A column is a `w:gridCol` (CT_TblGridCol, §17.4.16) and the
+// `w:tc` cells (CT_Tc, §17.4.65) that cover it. The "−" uses the same delete plan as the
+// `deleteColumn` command. A row's "−" lives in the row controls beside its grip.
 //
 // It lives and dies with the insert control. The interaction layer paints it with the "+",
 // keeps it while either of the two holds focus or the pointer, and removes it with the "+".
@@ -11,13 +11,15 @@ import type {
   SurfaceTableInteractionHost,
   SurfaceTableInteractionInput,
 } from './surface-table-interaction.ts';
-import { tableHoverPlan, type TableInsertHit as InsertHit } from './surface-table-hover-plans.ts';
+import { tableHoverPlan, type TableInsertHit } from './surface-table-hover-plans.ts';
 import { markTableChromeControl } from './surface-table-chrome-refusal.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /** The gap between the "−" and the "+", in CSS pixels: the 16 px control and 2 px of air. */
 const PAIR_OFFSET_PX = 18;
+
+type InsertHit = Extract<TableInsertHit, { kind: 'insertColumn' }>;
 
 export interface TableDeleteControl {
   /**
@@ -110,21 +112,11 @@ export function createTableDeleteControl(deps: {
       button ??= create();
       target = hit;
       button.dataset.tableId = hit.tableId;
-      if (hit.kind === 'insertRow') {
-        button.className = 'docx-table-delete-row';
-        button.dataset.rowId = hit.rowId;
-        delete button.dataset.gridColumnId;
-        button.setAttribute('aria-label', host.label('table.deleteRow'));
-        button.style.left = `${insertAt.left - PAIR_OFFSET_PX}px`;
-        button.style.top = `${insertAt.top}px`;
-      } else {
-        button.className = 'docx-table-delete-column';
-        button.dataset.gridColumnId = hit.gridColumnId;
-        delete button.dataset.rowId;
-        button.setAttribute('aria-label', host.label('table.deleteColumn'));
-        button.style.left = `${insertAt.left}px`;
-        button.style.top = `${insertAt.top - PAIR_OFFSET_PX}px`;
-      }
+      button.className = 'docx-table-delete-column';
+      button.dataset.gridColumnId = hit.gridColumnId;
+      button.setAttribute('aria-label', host.label('table.deleteColumn'));
+      button.style.left = `${insertAt.left}px`;
+      button.style.top = `${insertAt.top - PAIR_OFFSET_PX}px`;
       // The plan is read when the pointer or the focus reaches the "−", as for the "+".
       if (layer.ownerDocument.activeElement === button || button.matches(':hover')) {
         mark(button, input);

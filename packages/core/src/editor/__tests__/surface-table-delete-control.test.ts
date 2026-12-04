@@ -1,4 +1,5 @@
 // The "−" beside a table's hover "+" deletes the row or column the "+" inserts after (#2317).
+// A row's pair sits in the row controls beside its grip; a column's in the table furniture.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -20,6 +21,7 @@ interface Mounted {
   readonly surface: PaginatedSurface;
   readonly pages: HTMLElement;
   readonly furniture: HTMLElement;
+  readonly container: HTMLElement;
 }
 
 const containers: HTMLElement[] = [];
@@ -43,7 +45,7 @@ function mount(body = TABLE, translate?: (key: string) => string): Mounted {
   });
   pages.focus();
   const furniture = container.querySelector<HTMLElement>('.docx-table-furniture')!;
-  return { surface: result.surface, pages, furniture };
+  return { surface: result.surface, pages, furniture, container };
 }
 
 function table(surface: PaginatedSurface) {
@@ -66,13 +68,19 @@ function hover(mounted: Mounted, contentX: number, contentY: number): void {
   );
 }
 
+/** Hover a row: its controls show beside the table, with the grip, the "−", and the "+". */
 function revealRow(mounted: Mounted, rowIndex: number) {
   const laid = table(mounted.surface);
   const row = laid.rows[rowIndex]!;
-  hover(mounted, laid.box.x + 4, row.box.y + row.box.height / 2);
+  hover(mounted, laid.box.x + 10, row.box.y + row.box.height / 2);
   return {
-    insert: mounted.furniture.querySelector<HTMLButtonElement>('.docx-table-insert-row')!,
-    remove: mounted.furniture.querySelector<HTMLButtonElement>('.docx-table-delete-row'),
+    bar: mounted.container.querySelector<HTMLElement>('.docx-table-row-controls')!,
+    insert: mounted.container.querySelector<HTMLButtonElement>(
+      '.docx-table-row-controls .docx-table-insert-row'
+    )!,
+    remove: mounted.container.querySelector<HTMLButtonElement>(
+      '.docx-table-row-controls .docx-table-delete-row'
+    ),
   };
 }
 
@@ -93,14 +101,14 @@ const texts = (surface: PaginatedSurface) =>
 describe('table hover delete control', () => {
   test('a row "+" has a "−" beside it, named for what it does', () => {
     const mounted = mount();
-    const { insert, remove } = revealRow(mounted, 0);
+    const { bar, insert, remove } = revealRow(mounted, 0);
+    expect(bar.dataset.rowId).toBe(table(mounted.surface).rows[0]!.id);
     expect(remove).not.toBeNull();
     expect(remove!.tagName).toBe('BUTTON');
     expect(remove!.type).toBe('button');
     expect(remove!.getAttribute('aria-label')).toBe('Delete row');
-    expect(remove!.title).toBe('Delete row');
-    expect(remove!.dataset.rowId).toBe(insert.dataset.rowId);
-    expect(parseFloat(remove!.style.left)).toBeLessThan(parseFloat(insert.style.left));
+    expect(remove!.dataset.tooltip).toBe('Delete row');
+    expect(remove!.nextElementSibling).toBe(insert);
     expect(remove!.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
   });
 
@@ -130,8 +138,8 @@ describe('table hover delete control', () => {
     remove!.focus();
     hover(mounted, -40, 400);
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(mounted.furniture.querySelector('.docx-table-delete-row')).toBe(remove);
-    expect(mounted.furniture.querySelector('.docx-table-insert-row')).not.toBeNull();
+    expect(mounted.container.querySelector('.docx-table-delete-row')).toBe(remove);
+    expect(mounted.container.querySelector('.docx-table-insert-row')).not.toBeNull();
     // A button's Enter and Space dispatch `click`.
     remove!.click();
     expect(texts(mounted.surface)).toEqual(['A1', 'B1', 'after']);
@@ -139,11 +147,22 @@ describe('table hover delete control', () => {
 
   test('the pair hides together when the pointer leaves', async () => {
     const mounted = mount();
-    revealRow(mounted, 0);
+    revealColumn(mounted, 0);
     hover(mounted, -40, 400);
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(mounted.furniture.querySelector('.docx-table-delete-row')).toBeNull();
-    expect(mounted.furniture.querySelector('.docx-table-insert-row')).toBeNull();
+    expect(mounted.furniture.querySelector('.docx-table-delete-column')).toBeNull();
+    expect(mounted.furniture.querySelector('.docx-table-insert-column')).toBeNull();
+  });
+
+  test('the row controls stop showing when the pointer leaves the row', async () => {
+    const mounted = mount();
+    const { bar } = revealRow(mounted, 1);
+    expect(bar.dataset.hover).toBe('true');
+    hover(mounted, -200, 400);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    // Only a hovered row's controls are seen; the caret's row keeps a transparent bar.
+    const left = mounted.container.querySelector<HTMLElement>('.docx-table-row-controls');
+    expect(left === null || left.dataset.hover === 'false').toBe(true);
   });
 
   test('viewing mode removes the "−", and a click then does nothing', () => {
@@ -151,7 +170,7 @@ describe('table hover delete control', () => {
     const { remove } = revealRow(mounted, 0);
     remove!.focus();
     mounted.surface.setEditingMode('view');
-    expect(mounted.furniture.querySelector('.docx-table-delete-row')).toBeNull();
+    expect(mounted.container.querySelector('.docx-table-delete-row')).toBeNull();
     expect(document.activeElement).toBe(mounted.pages);
     remove!.click();
     expect(texts(mounted.surface)).toEqual(['A1', 'B1', 'A2', 'B2', 'after']);
@@ -222,6 +241,6 @@ describe('a hover control the engine refuses', () => {
     reach(remove!);
     expect(insert.hasAttribute('aria-disabled')).toBe(false);
     expect(remove!.hasAttribute('aria-disabled')).toBe(false);
-    expect(remove!.title).toBe('Delete row');
+    expect(remove!.dataset.tooltip).toBe('Delete row');
   });
 });

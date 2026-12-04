@@ -48,7 +48,7 @@ import {
 } from '../layout/table-interaction-targets.ts';
 import type { TableInteractionLabelKey } from './table-chrome.ts';
 import { createTableDeleteControl } from './surface-table-delete-control.ts';
-import { tableHoverPlan } from './surface-table-hover-plans.ts';
+import { tableHoverPlan, type TableInsertHit } from './surface-table-hover-plans.ts';
 import {
   createTableChromeRefusal,
   markTableChromeControl,
@@ -93,6 +93,10 @@ export interface SurfaceTableInteraction {
   cancelDrag(): void;
   /** Apply a plan from table chrome, and explain a refusal to the reader. */
   applyChromePlan(plan: TableCommandPlan): ExecResult;
+  /** The plan of a hover "+" (`insert`) or "−" (`delete`), read only. */
+  hoverPlan(hit: TableInsertHit, action: 'insert' | 'delete'): TableCommandPlan | null;
+  /** An engine refusal reason in the reader's language. */
+  explainRefusal(reason: string): string;
   destroy(): void;
 }
 
@@ -405,8 +409,10 @@ export function createSurfaceTableInteraction(
     return button;
   }
 
+  // A column's "+" and "−". A row's live in the row controls beside its grip, which
+  // `surface-table-row-handle.ts` paints.
   function paintInsertControl(
-    hit: Extract<TableInteractionHit, { kind: 'insertRow' | 'insertColumn' }>,
+    hit: Extract<TableInteractionHit, { kind: 'insertColumn' }>,
     input: SurfaceTableInteractionInput
   ): void {
     const found = findTableOnPage(input.layout, hit.tableId, hit.pageIndex);
@@ -417,37 +423,23 @@ export function createSurfaceTableInteraction(
     insertHit = hit;
     button.dataset.tableId = hit.tableId;
 
-    if (hit.kind === 'insertRow') {
-      const row = table.rows.find((candidate) => candidate.id === hit.rowId);
-      if (!row) return;
-      button.dataset.rowId = hit.rowId;
-      delete button.dataset.gridColumnId;
-      button.className = 'docx-table-insert-row';
-      button.setAttribute('aria-label', host.label('table.insertRowBelow'));
-      const rowMidY = row.box.y + row.box.height / 2;
-      const pos = cssPoint(hit.pageIndex, table.box.x - 14, rowMidY, origin);
-      button.style.left = `${pos.left}px`;
-      button.style.top = `${pos.top - 8}px`;
-    } else {
-      const cell = table.rows[0]?.cells.find(
-        (candidate) => candidate.gridColumnId === hit.gridColumnId
-      );
-      if (!cell) return;
-      button.dataset.gridColumnId = hit.gridColumnId;
-      delete button.dataset.rowId;
-      const left = table.columnEdges[cell.gridColumn] ?? 0;
-      const right = table.columnEdges[cell.gridColumn + 1] ?? table.box.width;
-      button.className = 'docx-table-insert-column';
-      button.setAttribute('aria-label', host.label('table.insertColumnRight'));
-      const pos = cssPoint(
-        hit.pageIndex,
-        table.box.x + (left + right) / 2 - 8,
-        table.box.y - 14,
-        origin
-      );
-      button.style.left = `${pos.left}px`;
-      button.style.top = `${pos.top}px`;
-    }
+    const cell = table.rows[0]?.cells.find(
+      (candidate) => candidate.gridColumnId === hit.gridColumnId
+    );
+    if (!cell) return;
+    button.dataset.gridColumnId = hit.gridColumnId;
+    const left = table.columnEdges[cell.gridColumn] ?? 0;
+    const right = table.columnEdges[cell.gridColumn + 1] ?? table.box.width;
+    button.className = 'docx-table-insert-column';
+    button.setAttribute('aria-label', host.label('table.insertColumnRight'));
+    const pos = cssPoint(
+      hit.pageIndex,
+      table.box.x + (left + right) / 2 - 8,
+      table.box.y - 14,
+      origin
+    );
+    button.style.left = `${pos.left}px`;
+    button.style.top = `${pos.top}px`;
     // A "+" the engine would refuse shows as unavailable, with the reason. The plan is read when
     // the pointer or the focus reaches the control: planning on each hover repaint cost a
     // dry run per row the pointer crossed.
@@ -519,10 +511,6 @@ export function createSurfaceTableInteraction(
       handle.style.height = '6px';
       handle.addEventListener('pointerdown', onDividerPointerDown);
       layer.append(handle);
-    }
-
-    if (hit.kind === 'insertRow' && !hit.isHeaderRepeat) {
-      paintInsertControl(hit, input);
     }
 
     if (hit.kind === 'insertColumn' && !hit.isHeaderRepeat) {
@@ -809,6 +797,7 @@ export function createSurfaceTableInteraction(
       retireRetainedInsertButton();
       return;
     }
+    if (resolved.kind !== 'insertColumn') return;
     insertHit = resolved;
     paintInsertControl(resolved, input);
   }
@@ -919,6 +908,8 @@ export function createSurfaceTableInteraction(
 
   return {
     applyChromePlan,
+    hoverPlan: (hit, action) => tableHoverPlan(host.session(), host.read(), hit, action),
+    explainRefusal: (reason) => chromeRefusal.explain(reason),
     update() {
       const input = host.read();
       const previousLayoutRevision = indexedLayoutRevision;
@@ -949,18 +940,11 @@ export function createSurfaceTableInteraction(
       const input = host.read();
       if (input.editingMode === 'view') return;
       const retained = insertButton ?? focusedInsertButton();
-      if (
-        retained &&
-        layer.contains(retained) &&
-        insertHit &&
-        (insertHit.kind === 'insertRow' || insertHit.kind === 'insertColumn')
-      ) {
+      if (retained && layer.contains(retained) && insertHit?.kind === 'insertColumn') {
         paintInsertControl(insertHit, input);
         return;
       }
-      if (hoverHit && (hoverHit.kind === 'insertRow' || hoverHit.kind === 'insertColumn')) {
-        paintInsertControl(hoverHit, input);
-      }
+      if (hoverHit?.kind === 'insertColumn') paintInsertControl(hoverHit, input);
     },
     destroy() {
       clearTimers();

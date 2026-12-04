@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The row grip and the row insert and delete buttons were separate controls left of a table row.",
+  "after": "One bar beside the hovered row holds the grip and the row insert and delete buttons. The buttons run the same insertRow, deleteRow, and moveTableRows plans.",
+  "reason": "The change moves chrome only. Edits emit the same operations, so shared state and synchronization are unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/surface-table-row-controls.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-table-hover-delete.test.ts"
+  ],
+  "changeset": "table-row-controls-bar",
+  "migration": null
+}
