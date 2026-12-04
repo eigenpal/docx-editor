@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { docx, paragraph as p } from './paginated-surface-fixtures.ts';
 import { paragraphTextFromLayout } from '../../layout/semantic-interaction.ts';
+import { parentNodeOf } from '../../store/package/ooxml-edit.ts';
 import { SUGGESTING_TABLE_MOVE_REFUSAL } from '../surface-suggesting-structure.ts';
 import { nearestTableDropSlot, type TableDropSlot } from '../surface-table-drop-slots.ts';
 import { TABLE_DRAG_THRESHOLD_PX } from '../surface-table-drag.ts';
@@ -98,6 +99,31 @@ describe('dragging a table by its handle', () => {
     expect(indicator()).toBeNull();
     surface.undo();
     expect(order(surface)).toEqual(['one', '[T]', 'two', 'three']);
+  });
+
+  test('drops above a block-level content control, or between its paragraphs', () => {
+    // `sdt` (§17.5.2.29) is transparent: each of its paragraphs has a slot above it, and the
+    // slot above its first paragraph is outside the control.
+    const control = (lock = '') =>
+      `<w:sdt><w:sdtPr>${lock}</w:sdtPr><w:sdtContent>${p('ctl')}${p('ctl2')}</w:sdtContent></w:sdt>`;
+    const drop = (body: string, text: string) => {
+      const mounted = mount(body);
+      const target = topOf(mounted.surface, mounted.paragraphWith(text));
+      pointer(mounted.handle(), 'pointerdown', 300);
+      pointer(mounted.handle(), 'pointermove', 310);
+      pointer(mounted.handle(), 'pointermove', target + 2);
+      pointer(mounted.handle(), 'pointerup', target + 2);
+      return mounted.surface;
+    };
+    const body = p('one') + control() + table() + p('two');
+    expect(order(drop(body, 'ctl'))).toEqual(['one', '[T]', 'ctl', 'ctl2', 'two']);
+    const inside = drop(body, 'ctl2');
+    expect(order(inside)).toEqual(['one', 'ctl', '[T]', 'ctl2', 'two']);
+    const tableId = inside.layout().pages[0]!.fragments.find((f) => f.kind === 'table')!.tableId;
+    expect(parentNodeOf(inside.session.part(), tableId)?.localName).toBe('sdtContent');
+    // Locked content (`w:lock`, §17.5.2.23) has no slot inside it, so the table stays outside.
+    const locked = p('one') + control('<w:lock w:val="contentLocked"/>') + table() + p('two');
+    expect(order(drop(locked, 'ctl2'))).toEqual(['one', 'ctl', 'ctl2', '[T]', 'two']);
   });
 
   test('a drag that ends where the table is leaves it in place', () => {

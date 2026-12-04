@@ -52,6 +52,8 @@
     "rowsAtBottom": "The rows are already at the bottom of the table",
     "columnsAtLeft": "The columns are already at the left edge of the table",
     "columnsAtRight": "The columns are already at the right edge of the table",
+    "tableAtTop": "The table is already at the top",
+    "tableAtBottom": "The table is already at the bottom. A paragraph must stay after it.",
     "rowsWrapped": "This table has rows inside a content control, so its rows can't move",
     "columnsIrregular": "This table has rows that don't fill its column grid, so its columns can't move",
     "columnMoveSuggesting": "Turn off suggesting to move a column. Moving a column can't be suggested.",

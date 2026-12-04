@@ -27,11 +27,13 @@ import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import { hostTimers } from './host-realm.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import { createTableDrag } from './surface-table-drag.ts';
+import { tableStepPlan } from './surface-table-keyboard-move.ts';
 import { createTableRowHandle } from './surface-table-row-handle.ts';
 import { tableChromeIconPaths } from './table-chrome.ts';
 import { partOfTableIn } from './surface-table-story.ts';
 import { sameStoryPart } from './surface-scope.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
+import { applyForKey, type ReportTableKeyRefusal } from './surface-table-tab.ts';
 
 const HOVER_HIDE_MS = 120;
 /** CSS pixels, not points, so the gap to the table stays the same at every zoom. */
@@ -55,6 +57,8 @@ export interface SurfaceTableSelectHandleHost {
   setCellSelection(cells: CellSelection): void;
   session(): TreeDocxSessionView;
   applyTableCommandPlan(plan: TableCommandPlan): ExecResult;
+  /** Where a refused key step of the handle reports its reason. */
+  readonly reportKeyRefusal?: ReportTableKeyRefusal;
 }
 
 export interface SurfaceTableSelectHandle {
@@ -176,6 +180,20 @@ export function createSurfaceTableSelectHandle(
     host.pagesLayer.focus({ preventScroll: true });
   });
   button.addEventListener('pointerenter', () => clearHideTimer());
+  // With the handle focused, Up and Down move the table one block, as a drag would move it.
+  button.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown');
+  button.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    guard(event);
+    const tableId = shownTableId;
+    if (!tableId || shownFloating || host.read().editingMode === 'view') return;
+    const direction = event.key === 'ArrowUp' ? 'up' : 'down';
+    const plan = tableStepPlan(partOfTableIn(host.session(), tableId), tableId, direction);
+    // A refusal, such as a step past locked content or a move in suggesting mode, says why.
+    applyForKey(host, plan, host.reportKeyRefusal);
+    // The table keeps its node id, so the handle follows it and keeps focus.
+    button.focus({ preventScroll: true });
+  });
 
   function clearHideTimer(): void {
     if (hideTimer === null) return;

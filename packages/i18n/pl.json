@@ -1177,7 +1177,9 @@
     "lockedSectionBreakDelete": "Ten podział sekcji jest w zablokowanej lub połączonej zawartości, więc nie można go usunąć",
     "noSectionBreak": "Zaznaczenie nie znajduje się przy podziale sekcji",
     "sectionBreakBeforeTable": "Po tym podziale sekcji nie ma akapitu, więc nie można go usunąć",
-    "suggestingSectionBreakType": "Wyłącz tryb sugestii, aby zmienić ten podział sekcji. Jego typu nie można zasugerować."
+    "suggestingSectionBreakType": "Wyłącz tryb sugestii, aby zmienić ten podział sekcji. Jego typu nie można zasugerować.",
+    "tableAtBottom": "Tabela jest już na samym dole. Po niej musi pozostać akapit.",
+    "tableAtTop": "Tabela jest już na samej górze"
   },
   "equationPopup": {
     "apply": "Zastosuj",

@@ -91,6 +91,10 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'the rows are already at the bottom of the table': 'disabledReason.rowsAtBottom',
   'the columns are already at the left edge of the table': 'disabledReason.columnsAtLeft',
   'the columns are already at the right edge of the table': 'disabledReason.columnsAtRight',
+  // Keyed on the table step refusals in the engine's `surface-table-keyboard-move.ts`.
+  'the table is already at the top': 'disabledReason.tableAtTop',
+  'the table is already at the bottom; a paragraph must stay after it':
+    'disabledReason.tableAtBottom',
   'this table has rows inside a content control, so its rows cannot move':
     'disabledReason.rowsWrapped',
   'this table has rows that do not fill its column grid, so its columns cannot move':

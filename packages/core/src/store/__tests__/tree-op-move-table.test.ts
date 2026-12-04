@@ -1,4 +1,4 @@
-// moveTable: a table moves among its siblings with every node id kept.
+// moveTable: a table moves among the blocks of its story with every node id kept.
 
 import { describe, expect, test } from 'bun:test';
 import {
@@ -125,5 +125,98 @@ describe('moveTable', () => {
     expect(refused({ op: 'moveTable', tableId: tableNode.id, beforeBlockId: 'missing' })).toBe(
       'unknown-block'
     );
+  });
+  test('moves before a block-level content control, whose own lock guards only its content', () => {
+    // `sdt` (Block-Level Structured Document Tag), §17.5.2.29: one sibling block.
+    const control =
+      '<w:sdt><w:sdtPr><w:lock w:val="sdtContentLocked"/></w:sdtPr>' +
+      `<w:sdtContent>${p('ctl')}</w:sdtContent></w:sdt>`;
+    const part = load(p('one') + control + table('cell') + p('two'));
+    const sdt = body(part).find((node) => node.kind === 'contentControl')!;
+    const tableNode = body(part).find((node) => node.kind === 'table')!;
+    const result = applyTreeOp(part, {
+      op: 'moveTable',
+      tableId: tableNode.id,
+      beforeBlockId: sdt.id,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const kinds = body(result.part).flatMap((node) =>
+      node.kind === 'textValue' || node.localName === 'sectPr' ? [] : [`${node.kind}:${text(node)}`]
+    );
+    expect(kinds).toEqual(['paragraph:one', 'table:cell', 'contentControl:ctl', 'paragraph:two']);
+  });
+
+  test('enters a block-level content control and leaves it, keeping every node id', () => {
+    // `sdtContent` (§17.5.2.34, `CT_SdtContentBlock`) holds paragraphs and tables.
+    const control = `<w:sdt><w:sdtPr/><w:sdtContent>${p('S1')}${p('S2')}</w:sdtContent></w:sdt>`;
+    const part = load(p('one') + control + table('cell') + p('two'));
+    const sdt = body(part).find((node) => node.kind === 'contentControl')!;
+    const content = sdt.kind === 'textValue' ? undefined : sdt.children[1]!;
+    const s2 = content && content.kind !== 'textValue' ? content.children[1]! : undefined;
+    const tableNode = body(part).find((node) => node.kind === 'table')!;
+    const entered = applyTreeOp(part, {
+      op: 'moveTable',
+      tableId: tableNode.id,
+      beforeBlockId: s2!.id,
+    });
+    if (!entered.ok) throw new Error(entered.reason);
+    const inControl = body(entered.part).find((node) => node.kind === 'contentControl')!;
+    expect(text(inControl)).toBe('S1cellS2');
+    expect(idsUnder(inControl).filter((id) => idsUnder(tableNode).includes(id))).toEqual(
+      idsUnder(tableNode)
+    );
+    // Back out, above the control.
+    const left = applyTreeOp(entered.part, {
+      op: 'moveTable',
+      tableId: tableNode.id,
+      beforeBlockId: sdt.id,
+    });
+    if (!left.ok) throw new Error(left.reason);
+    expect(blocks(left.part)).toEqual(['P:one', 'T:cell', 'P:two']);
+    expect(text(body(left.part).find((node) => node.kind === 'contentControl')!)).toBe('S1S2');
+    // Save and reopen keep the table inside the control.
+    const reopened = load(
+      serializeOoxmlPart(entered.part)
+        .replace(/.*<w:body>/s, '')
+        .replace(/<w:sectPr\/>.*/s, '')
+    );
+    expect(semanticDigest([reopened])).toEqual(semanticDigest([entered.part]));
+  });
+
+  test('refuses a landing place inside locked or bound content, or in another story container', () => {
+    const control = (properties: string) =>
+      `<w:sdt><w:sdtPr>${properties}</w:sdtPr><w:sdtContent>${p('S1')}${p('S2')}</w:sdtContent></w:sdt>`;
+    const landingIn = (properties: string) => {
+      const part = load(p('one') + control(properties) + table('cell') + p('two'));
+      const sdt = body(part).find((node) => node.kind === 'contentControl')!;
+      const content = sdt.kind === 'textValue' ? undefined : sdt.children[1]!;
+      const s2 = content && content.kind !== 'textValue' ? content.children[1]! : undefined;
+      const tableNode = body(part).find((node) => node.kind === 'table')!;
+      const result = applyTreeOp(part, {
+        op: 'moveTable',
+        tableId: tableNode.id,
+        beforeBlockId: s2!.id,
+      });
+      return result.ok ? null : result.reason;
+    };
+    // `lock` (§17.5.2.23): contentLocked and sdtContentLocked guard the content; sdtLocked does not.
+    expect(landingIn('<w:lock w:val="contentLocked"/>')).toBe('locked');
+    expect(landingIn('<w:lock w:val="sdtContentLocked"/>')).toBe('locked');
+    expect(landingIn('<w:lock w:val="sdtLocked"/>')).toBeNull();
+    expect(landingIn('<w:dataBinding w:xpath="/a" w:storeItemID="{0}"/><w:text/>')).toBe('bound');
+    // A paragraph in another table's cell is in another story container.
+    const part = load(p('one') + table('other') + p('mid') + table('cell') + p('two'));
+    const other = blockAt(part, 1);
+    const cellParagraph = (other.kind === 'textValue' ? [] : other.children)
+      .flatMap((row) => (row.kind === 'textValue' ? [] : row.children))
+      .flatMap((cell) => (cell.kind === 'textValue' ? [] : cell.children))
+      .find((node) => node.kind === 'paragraph')!;
+    const result = applyTreeOp(part, {
+      op: 'moveTable',
+      tableId: blockAt(part, 3).id,
+      beforeBlockId: cellParagraph.id,
+    });
+    expect(result.ok ? null : result.reason).toBe('not-adjacent-siblings');
   });
 });

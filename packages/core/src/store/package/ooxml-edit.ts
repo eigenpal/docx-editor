@@ -777,6 +777,63 @@ export function moveChild(
   return result;
 }
 
+/**
+ * Move a child before a node of another parent, keeping its identity.
+ *
+ * Journaled as ONE move to the new parent, for the reason in {@link moveChild}. The caller
+ * guarantees that the destination is not inside the child. Prefixes resolve the same way only
+ * when both parents have the same namespace scope, so a move between scopes is refused.
+ */
+export function moveChildToParent(
+  part: OoxmlPart,
+  childId: string,
+  destinationParentId: string,
+  beforeId: string,
+  options?: EditOptions
+): OoxmlEditResult {
+  const source = parentNodeOf(part, childId);
+  if (source?.id === destinationParentId) {
+    return moveChild(part, source.id, childId, beforeId, options);
+  }
+  const destination = findNode(part, destinationParentId);
+  const child = source?.children.find((candidate) => candidate.id === childId);
+  const at =
+    destination && destination.kind !== 'textValue'
+      ? destination.children.findIndex((candidate) => candidate.id === beforeId)
+      : -1;
+  const sameScope = (a: Map<string, string>, b: Map<string, string>) =>
+    a.size === b.size && [...a].every(([prefix, uri]) => b.get(prefix) === uri);
+  if (
+    !source ||
+    !child ||
+    !destination ||
+    destination.kind === 'textValue' ||
+    at < 0 ||
+    !sameScope(namespaceScopeAt(part, source), namespaceScopeAt(part, destination))
+  ) {
+    return {
+      ok: false,
+      issues: [{ code: 'known-node-invariant', path: destinationParentId, nodeId: childId }],
+    };
+  }
+  const unlinked = rebuild(
+    part,
+    source.id,
+    withChildren(
+      source,
+      source.children.filter((candidate) => candidate.id !== childId)
+    )
+  );
+  const target = unlinked ? findNode(unlinked, destinationParentId) : undefined;
+  if (!unlinked || !target || target.kind === 'textValue') {
+    return { ok: false, issues: [{ code: 'known-node-invariant', path: destinationParentId }] };
+  }
+  const next = [...target.children.slice(0, at), child, ...target.children.slice(at)];
+  const result = finish(rebuild(unlinked, target.id, withChildren(target, next)), options);
+  if (result.ok) captureMoveChild(destinationParentId, childId, at);
+  return result;
+}
+
 /** Replace one node with another, keeping its position among its siblings. */
 export function replaceNode(
   part: OoxmlPart,
