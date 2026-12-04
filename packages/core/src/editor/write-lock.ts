@@ -77,8 +77,14 @@ function deriveWriteLock(inputs: WriteLockInputs): EditorWriteLock | null {
   if (inputs.editingMode === 'viewing') return lock('viewing', VIEWING_WRITE_LOCK);
   const toc = tocCommandRefusal(TYPING, surface);
   if (toc) return lock('tableOfContents', toc.reason);
+  // The format probe also refuses run formatting over bound content, with the binding's
+  // reason: that is the data-bound lock, not a content lock.
   const locked = contentLockFormatRefusal(FORMATTING, surface, contentLockPolicyFor(surface));
-  if (locked) return lock('contentLocked', locked.reason);
+  if (locked) {
+    return locked.reason === DATA_BOUND_REASON
+      ? lock('dataBound', DATA_BOUND_REASON)
+      : lock('contentLocked', locked.reason);
+  }
   const { paragraphId, offset } = surface.state().selection.head;
   const part = partOfNodeId(surface.session, paragraphId);
   if (part && boundAtCaret(part, paragraphId, offset)) {

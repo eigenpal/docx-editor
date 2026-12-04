@@ -31,9 +31,11 @@ export interface SurfaceLayoutReads {
   paragraphPlaced(paragraphId: string): boolean;
   /**
    * Run `read`, a read that only shows state, such as the editor snapshot or a toolbar's active
-   * state. Buffered typing lands first. Inside `read`, the reads that would run a pending layout
-   * pass (`layout()`, `currentPage()`, and the selection reads built on them) answer from the
-   * last finished layout instead, and the pass runs in its own task. Never commit inside `read`.
+   * state. Inside `read`, the reads that would run a pending layout pass (`layout()`,
+   * `currentPage()`, and the selection reads built on them) answer from the last finished
+   * layout instead, and the pass runs in its own task. Buffered typing lands only when `read`
+   * reads the layout, so a read that needs no layout (such as a caret's `can()`) writes
+   * nothing. Never commit inside `read`.
    * @internal
    */
   readPublished<T>(read: () => T): T;

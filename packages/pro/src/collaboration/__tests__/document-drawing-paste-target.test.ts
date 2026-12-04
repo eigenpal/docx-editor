@@ -223,16 +223,17 @@ test('a paste at an anchor whose paragraph the other participant deletes converg
   sync();
   resume();
   converged();
-  // The pasted text is a concurrent insertion, so it survives the deletion of the text around
-  // it and joins the paragraph that remains, the same way on both peers.
+  // A range from the start of a paragraph removes that paragraph whole, with its mark (#2400).
+  // The paste landed inside the removed paragraph, so it goes with it, the same way on both
+  // peers, and the paragraph that remains keeps its own text.
   for (const editor of [alice, bob]) {
     const paragraphs = editor
       .surface!.session.paragraphIds()
       .map((id) => editor.getParagraphText(id)?.text);
-    expect(paragraphs).toEqual(['SecondZULU']);
+    expect(paragraphs).toEqual(['Second']);
     expect(editor.findMatches('Head')).toHaveLength(0);
   }
-  expect(await reopened(bob, 'ZULU')).toBe(1);
+  expect(await reopened(bob, 'ZULU')).toBe(0);
 });
 
 test('a picture inserted while a line is selected lands before the line everywhere', async () => {

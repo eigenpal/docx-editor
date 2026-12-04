@@ -782,6 +782,8 @@ export {
   type SemanticPosition,
   type SemanticSelection,
 } from './semantic-interaction.ts';
+// `MoveCaretOptions.tableNeighbour` hands this out.
+export type { StoryTableNeighbour } from './table-vertical-navigation.ts';
 export {
   AUTO_PREFERRED_WIDTH,
   CELL_PAD,

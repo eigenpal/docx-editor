@@ -711,7 +711,7 @@ export class TextFollow {
    * The runs of a source's characters that follow a move: each starts with a character typed
    * after one whose copy shows in another paragraph, and takes the characters typed after it.
    */
-  private followingOf(source: LogicalId, identities: TextIdentities): FoundFollowing[] {
+  private followingOf(source: LogicalId, identities: TextIdentities, asLive?: boolean) {
     type Open = {
       source: LogicalId;
       after: Identity;
@@ -764,7 +764,7 @@ export class TextFollow {
       // A split moves a suffix, so text after a character it moves always moves with it, but
       // text before that character stays where its author saw it. Text typed before a copy
       // follows it only out of a paragraph that is gone.
-      const live = !this.isDeleted(source);
+      const live = asLive ?? !this.isDeleted(source);
       // The rest of an item, and an item typed right after following text, come along. Text
       // that only may follow (`chain`) does not take along an item with anchors of its own.
       const continues: boolean =
@@ -812,7 +812,7 @@ export class TextFollow {
       }
       open = null;
     }
-    return out;
+    return out satisfies FoundFollowing[];
   }
 
   /**
@@ -851,6 +851,13 @@ export class TextFollow {
       ids.add(id);
     });
     if (ids.size > 0) this.typedOf.set(source, [...ids]);
+  }
+
+  /** A source's following text, placed as out of a live or a deleted paragraph (`behind`). */
+  followingIds(source: LogicalId, live: boolean): (Identity | null)[] {
+    const text = this.textOf(source);
+    const runs = text ? this.followingOf(source, this.identitiesOf(source, text), live) : [];
+    return runs.flatMap((run) => run.identities);
   }
 
   /** Whether an original typed in `source` follows by one of its anchors, as `followingOf` reads them. */

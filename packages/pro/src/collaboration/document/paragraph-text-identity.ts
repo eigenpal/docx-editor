@@ -396,7 +396,10 @@ export function textIdentities(text: Y.Text): TextIdentities {
     let fallback: FollowAnchor[] | null = null;
     if (typed && follow && (walk.deleted.length > 0 || walk.live === null)) {
       anchor = [follow];
-      fallback = doc ? anchorsBehind(doc, follow, marks) : null;
+      // An adopted copy already follows the paragraph that an undone join restored. The
+      // characters behind its deleted anchor belong to the join, not to the typing, so they
+      // must not place it again.
+      fallback = doc && !adopted ? anchorsBehind(doc, follow, marks) : null;
     } else if (typed && walk.deleted.length > 0) {
       anchor = walk.deleted.map((identity) => ({ identity, before: false }));
     }

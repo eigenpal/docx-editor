@@ -20,7 +20,7 @@ import { findNode } from '../store/package/ooxml-edit.ts';
 import { paragraphsInCells } from '../layout/semantic-cell-selection.ts';
 import { partOfNodeId, storyScopeOfNodeId } from './surface-scope.ts';
 import { heldByControl, LOCKED_CONTENT_BREAK_REFUSAL } from './surface-section-breaks.ts';
-import { INSERT_BOUND_REASON } from './editor-point-target.ts';
+import { DATA_BOUND_REASON } from './command-protection.ts';
 import { lockedBlockControlsHeldWhole } from './locked-block-control-removal.ts';
 
 export const LOCKED_FORMAT_REASON = 'this content is locked';
@@ -131,9 +131,11 @@ export function selectedSpans(
 /**
  * The refusal for a text or run write into a data-bound control. The control's content mirrors
  * a custom XML node that this engine does not evaluate (`dataBinding`, ECMA-376 §17.5.2.6;
- * `CT_DataBinding`), so the store refuses the write. Paragraph properties stay free.
+ * `CT_DataBinding`), so the store refuses the write. Paragraph properties stay free. The reason
+ * is the sentence the store's own `bound` refusal reads (`STORE_REJECTION_REASONS`), so `can`,
+ * `exec`, `lastRejection`, and `snapshot().writeLock` name the binding in the same words.
  */
-const BOUND_REFUSAL = { ok: false, code: 'locked', reason: INSERT_BOUND_REASON } as const;
+const BOUND_REFUSAL = { ok: false, code: 'locked', reason: DATA_BOUND_REASON } as const;
 
 function isBound(control: OoxmlNode): boolean {
   return contentControlPropertiesOf(control).dataBinding !== undefined;

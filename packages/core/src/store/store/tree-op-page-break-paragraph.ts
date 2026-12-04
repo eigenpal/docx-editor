@@ -44,6 +44,13 @@ import type { TreeDocOp, TreeOpEffect, TreeOpResult } from './tree-op-types.ts';
 type PageBreakOp = Extract<TreeDocOp, { op: 'insertPageBreak' }>;
 type Apply = (part: OoxmlPart, op: TreeDocOp, options?: EditOptions) => TreeOpResult;
 
+/** `ownParagraph` is a boolean, and `runProperties` a list that only goes with it. */
+export function validOwnParagraphFields(op: PageBreakOp): boolean {
+  if (op.ownParagraph !== undefined && typeof op.ownParagraph !== 'boolean') return false;
+  if (op.runProperties === undefined) return true;
+  return op.ownParagraph === true && Array.isArray(op.runProperties);
+}
+
 /** A paragraph with its own list numbering: `w:numPr` with a `w:numId` other than 0 (§17.9.18). */
 function isNumbered(paragraph: OoxmlNode): boolean {
   const pPr = paragraphPropertiesNodeOf(paragraph);

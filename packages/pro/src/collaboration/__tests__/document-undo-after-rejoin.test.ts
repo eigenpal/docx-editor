@@ -5,9 +5,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // A peer joins two paragraphs (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22), a collaborator types in
 // the joined text, and the peer undoes the join: the typed text shows again as text that
-// follows a move. Then the peer deletes across paragraphs, the collaborator types in the joined
-// result, and the peer undoes again. Each typed character goes back with the character it was
-// typed after, in both client orders, for a late joiner, and in a saved copy.
+// follows a move. Then the peer types `Z` over a range across paragraphs, which deletes the
+// range and joins its edge paragraphs, the collaborator types in the joined result, and the
+// peer undoes again. Each typed character goes back with the character it was typed after, in
+// both client orders, for a late joiner, and in a saved copy. Backspace or Delete over a range
+// from inside a paragraph keeps the edge paragraphs apart (#2400), so typing over is the
+// gesture that joins.
 
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -115,19 +118,19 @@ for (const order of [
       joinTypeUndo(11, '!', ['Alpha', 'Inside', 'Omega!']);
       later();
       select(bob, [0, 2], [2, 1]);
-      bob.surface!.deleteForward();
-      expectBoth(['Almega!']);
+      bob.surface!.type('Z');
+      expectBoth(['AlZmega!']);
       later();
-      select(alice, [0, 7]);
+      select(alice, [0, 8]);
       alice.surface!.type('X');
-      expectBoth(['Almega!X']);
+      expectBoth(['AlZmega!X']);
       later();
       expect(bob.exec({ type: 'undo' }).ok).toBe(true);
       expectBoth(['Alpha', 'Inside', 'Omega!X']);
       // Redo and undo again give the same paragraphs.
       later();
       expect(bob.exec({ type: 'redo' }).ok).toBe(true);
-      expectBoth(['Almega!X']);
+      expectBoth(['AlZmega!X']);
       later();
       expect(bob.exec({ type: 'undo' }).ok).toBe(true);
       expectBoth(['Alpha', 'Inside', 'Omega!X']);
@@ -149,9 +152,9 @@ for (const order of [
       expectBoth(['Alpha', 'Inside', 'Omega!']);
       later();
       select(bob, [0, 2], [2, 1]);
-      bob.surface!.deleteForward();
+      bob.surface!.type('Z');
       later();
-      select(alice, [0, 7]);
+      select(alice, [0, 8]);
       alice.surface!.type('X');
       later();
       expect(bob.exec({ type: 'undo' }).ok).toBe(true);
@@ -173,10 +176,10 @@ for (const order of [
       // The deletion takes "O" and keeps "me!ga": the last "a" is Omega's, not Alpha's.
       later();
       select(bob, [0, 2], [2, 1]);
-      bob.surface!.deleteForward();
-      expectBoth(['Alme!ga']);
+      bob.surface!.type('Z');
+      expectBoth(['AlZme!ga']);
       later();
-      select(alice, [0, 7]);
+      select(alice, [0, 8]);
       alice.surface!.type('X');
       later();
       expect(bob.exec({ type: 'undo' }).ok).toBe(true);
@@ -189,10 +192,10 @@ for (const order of [
       joinTypeUndo(9, '!', ['Alpha', 'Inside', 'Ome!ga']);
       later();
       select(bob, [0, 1], [2, 5]);
-      bob.surface!.deleteForward();
-      expectBoth(['Aa']);
+      bob.surface!.type('Z');
+      expectBoth(['AZa']);
       later();
-      select(alice, [0, 2]);
+      select(alice, [0, 3]);
       alice.surface!.type('X');
       later();
       expect(bob.exec({ type: 'undo' }).ok).toBe(true);
@@ -215,11 +218,11 @@ for (const order of [
       joinTypeUndo(11, '!', ['Alpha', 'Inside', 'Omega!']);
       later();
       select(bob, [0, 2], [2, 1]);
-      bob.surface!.deleteForward();
-      expectBoth(['Almega!']);
+      bob.surface!.type('Z');
+      expectBoth(['AlZmega!']);
       pair.pause();
       later();
-      select(alice, [0, 7]);
+      select(alice, [0, 8]);
       alice.surface!.type('X');
       later();
       expect(bob.exec({ type: 'undo' }).ok).toBe(true);

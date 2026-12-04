@@ -1,6 +1,5 @@
 import { insertsBeforePrompt } from './tree-op-prompt-bias.ts';
-import { applyJoinIntoTable } from './tree-op-join-into-table.ts';
-import { applyPasteTableRows } from './tree-op-paste-table-rows.ts';
+import { applyTableStructureOp, isTableStructureOp } from './tree-op-apply-tables.ts';
 import {
   fieldEdgeSide,
   isolateFieldEdge,
@@ -11,8 +10,6 @@ import { withDisplayedHyphens } from '../package/hyphen-text.ts';
 import { withTailStyle } from './tree-op-paragraph-tail.ts';
 import { withInsertionHints } from './tree-op-text-splice-hints.ts';
 import { applySetFieldCode } from './tree-op-field-code.ts';
-import { applyTableAuthoring } from './tree-op-table-batch.ts';
-import { applyTableProperties } from './tree-op-table-authoring.ts';
 import {
   checkboxContent,
   decodeCheckboxGlyph,
@@ -202,9 +199,6 @@ import { applyRemoveToc } from './tree-op-toc-remove.ts';
 import { applyInsertTable } from './tree-op-insert-table.ts';
 import { applyBlockAtSplit } from './tree-op-block-split.ts';
 import { applyPageBreakParagraph } from './tree-op-page-break-paragraph.ts';
-import { applyMoveTable } from './tree-op-move-table.ts';
-import { applyMoveTableColumns, applyMoveTableRows } from './tree-op-move-table-rows.ts';
-import { applyMoveTableRowsOut } from './tree-op-move-table-rows-out.ts';
 import { applyInsertParagraphBesideTable } from './tree-op-paragraph-beside-table.ts';
 import { applyReplaceStoryBlocks } from './tree-op-story-replace.ts';
 import {
@@ -219,16 +213,6 @@ import type {
   TreeOpEffect,
   TreeOpResult,
 } from './tree-op-types.ts';
-import {
-  applyTableRowOp,
-  applyTableColumnOp,
-  applyTableResizeOp,
-  applyTableCellPropertyOp,
-} from './tree-op-tables.ts';
-import { applyMergeTableCells } from './tree-op-table-merge.ts';
-import { applyShiftTableCells } from './tree-op-table-shift.ts';
-import { applySplitTableCell } from './tree-op-table-split.ts';
-import { addressesMergedColumns, applyMergedColumnOp } from './tree-op-table-merged-columns.ts';
 import { contentControlAtCaret, validateTreeOp } from './tree-op-validate.ts';
 import { isDrawingTreeDocOp } from './tree-op-drawings.ts';
 import { applyInsertFragment, withParentBindings } from './tree-op-fragment.ts';
@@ -329,31 +313,7 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
     }
   }
 
-  if (op.op === 'authorTable') return applyTableAuthoring(part, op);
-  if (op.op === 'setTableProperties') return applyTableProperties(part, op, options);
-  if (op.op === 'insertTableRow' || op.op === 'deleteTableRow')
-    return applyTableRowOp(part, op, options);
-  if (op.op === 'insertTableColumn' || op.op === 'deleteTableColumn') {
-    if (addressesMergedColumns(part, op)) return applyMergedColumnOp(part, op, options);
-    return applyTableColumnOp(part, op, options);
-  }
-  if (op.op === 'mergeTableCells') return applyMergeTableCells(part, op, options);
-  if (op.op === 'shiftTableCells') return applyShiftTableCells(part, op, options);
-  if (op.op === 'splitTableCell') return applySplitTableCell(part, op, options);
-  if (
-    op.op === 'setTableColumnWidths' ||
-    op.op === 'setTableRightEdgeWidth' ||
-    op.op === 'setTableRowHeight'
-  ) {
-    return applyTableResizeOp(part, op, options);
-  }
-  if (
-    op.op === 'setTableCellBorders' ||
-    op.op === 'setTableCellFill' ||
-    op.op === 'setTableCellVerticalAlignment'
-  ) {
-    return applyTableCellPropertyOp(part, op, options);
-  }
+  if (isTableStructureOp(op)) return applyTableStructureOp(part, op, options);
   if (isDrawingTreeDocOp(op)) return applyDrawingContentEdit(part, op, options);
   if (op.op === 'insertFragment') return applyInsertFragment(part, op, options);
   if (op.op === 'insertBuildingBlock') return applyInsertBuildingBlock(part, op, options);
@@ -365,10 +325,6 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
     return applyBlockAtSplit(part, op, options, applyTreeOp);
   }
   if (op.op === 'insertTable') return applyInsertTable(part, op, options);
-  if (op.op === 'moveTable') return applyMoveTable(part, op, options);
-  if (op.op === 'moveTableRows') return applyMoveTableRows(part, op, options);
-  if (op.op === 'moveTableRowsOut') return applyMoveTableRowsOut(part, op, options);
-  if (op.op === 'moveTableColumns') return applyMoveTableColumns(part, op, options);
   if (op.op === 'insertParagraphBesideTable')
     return applyInsertParagraphBesideTable(part, op, options, applyTreeOp);
   if (op.op === 'deleteBlock') return applyDeleteBlock(part, op.blockId, options);
@@ -381,8 +337,6 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
   if (op.op === 'setFieldResult') return applySetFieldResult(part, op, options);
   if (op.op === 'insertEquation') return applyInsertEquation(part, op, options);
   if (op.op === 'joinParagraphs') return applyJoin(part, op.firstId, op.secondId, options);
-  if (op.op === 'joinIntoTable') return applyJoinIntoTable(part, op.paragraphId, options);
-  if (op.op === 'pasteTableRows') return applyPasteTableRows(part, op, options);
   if ((op.op === 'setHyperlinkTarget' || op.op === 'removeHyperlink') && op.range) {
     return applyPartialHyperlink(part, op, options);
   }

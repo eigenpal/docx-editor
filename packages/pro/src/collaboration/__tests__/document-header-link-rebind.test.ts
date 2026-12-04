@@ -94,12 +94,8 @@ describe('header link and unlink from a peer', () => {
     expect(alice.getHeaderFooterState()?.rId).toBe(copy);
     expect(alice.getHeaderFooterState()?.sectionIndex).toBe(1);
 
-    // Alice types into the copy that section 2 shows; section 1 keeps its header.
-    expect(alice.exec({ type: 'insertText', text: 'A' }).ok).toBe(true);
-    converged();
-    expect(headerRIds(bob, 'AShared')).toEqual([copy!]);
-
-    // Bob undoes the Unlink: both editors follow section 2 back to the shared part.
+    // Bob undoes the Unlink before anyone types in the copy: both editors follow section 2 back
+    // to the shared part, and Alice's typing lands there.
     expect(bob.exec({ type: 'undo' }).ok).toBe(true);
     converged();
     expect(bob.getHeaderFooterState()?.rId).toBe('rHeader');
@@ -107,5 +103,28 @@ describe('header link and unlink from a peer', () => {
     expect(alice.exec({ type: 'insertText', text: 'Z' }).ok).toBe(true);
     converged();
     expect(bob.findMatches('ZShared')).toHaveLength(1);
+
+    // Bob redoes the Unlink: both editors follow section 2 to the copy again.
+    expect(bob.exec({ type: 'redo' }).ok).toBe(true);
+    converged();
+    const again = bob.getHeaderFooterState()?.rId;
+    expect(again).not.toBe('rHeader');
+    expect(alice.getHeaderFooterState()?.rId).toBe(again);
+
+    // Alice types into the copy that section 2 shows; section 1 keeps its header.
+    expect(alice.exec({ type: 'insertText', text: 'Typed' }).ok).toBe(true);
+    converged();
+    expect(headerRIds(bob, 'Typed')).toEqual([again!]);
+    expect(headerRIds(bob, 'ZShared')).toEqual(['rHeader']);
+
+    // Now an undo of the Unlink would drop Alice's typing, so it is refused (#2506): both
+    // editors stay on the copy.
+    expect(bob.exec({ type: 'undo' }).ok).toBe(true);
+    converged();
+    expect(bob.snapshot().lastRejection).toBe(
+      'another participant edited this content, so it cannot be undone'
+    );
+    expect(bob.getHeaderFooterState()?.rId).toBe(again);
+    expect(alice.getHeaderFooterState()?.rId).toBe(again);
   });
 });
