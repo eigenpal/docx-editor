@@ -3817,7 +3817,7 @@ export function overlayHostOrigin(surfaceElement: HTMLElement | null): {
 export function overlayTakesPageKeys(editor: Editor): boolean;
 
 // @public
-export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartOps, SurfaceEmbeddedObjectOps {
+export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartOps, SurfaceEmbeddedObjectOps, SurfaceSectionBreakOps {
     activatedReviewKey(): string | null;
     activateReview(key: string, selection?: SemanticSelection, options?: {
         readonly allowExcluded?: boolean;
@@ -4068,6 +4068,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
     setRunProperty(localName: string, attributes?: Record<string, string>): string | null;
     setSectionProperties(update: {
         readonly anchorParagraphId?: string;
+        readonly breakType?: 'nextPage' | 'continuous';
         readonly marginBottomTwips?: number;
         readonly marginLeftTwips?: number;
         readonly marginRightTwips?: number;
@@ -5213,6 +5214,9 @@ export type SectionAnchor =
 export type SectionBreakInsertType = 'nextPage' | 'continuous';
 
 // @public
+export type SectionBreakKind = 'nextPage' | 'continuous' | 'evenPage' | 'oddPage' | 'nextColumn';
+
+// @public
 export interface SectionProperties {
     readonly breakType: SectionBreakType;
     // (undocumented)
@@ -5874,6 +5878,15 @@ export interface SurfaceReplacementOptions {
     readonly expectedPackageRevision?: number;
     readonly scope: StoryScope;
     readonly selectCopy?: () => boolean;
+}
+
+// @public
+export interface SurfaceSectionBreakOps {
+    removeSectionBreak(): boolean;
+    sectionBreakAtSelection(): SectionBreakKind | null;
+    sectionBreakRemovalRefusal(): string | null;
+    sectionBreakTypeRefusal(kind: 'nextPage' | 'continuous'): string | null;
+    setSectionBreakType(kind: 'nextPage' | 'continuous'): boolean;
 }
 
 // @public

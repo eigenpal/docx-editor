@@ -484,7 +484,10 @@
     "pasteFormatting": "Biçimlendirmeyi yapıştır",
     "pasteFormattingShortcut": "Ctrl+Alt+V",
     "insertPageBreak": "Sayfa sonu ekle",
-    "insertPageBreakShortcut": "Ctrl+Enter"
+    "insertPageBreakShortcut": "Ctrl+Enter",
+    "removeSectionBreak": "Bölüm sonunu sil",
+    "sectionBreakToContinuous": "Sürekli bölüm sonuna dönüştür",
+    "sectionBreakToNextPage": "Sonraki sayfa bölüm sonuna dönüştür"
   },
   "documentOutline": {
     "ariaLabel": "Belge ana hattı",
@@ -1170,7 +1173,12 @@
     "replaceMoveDestination": "Öneri modu, izlenen bir taşımanın içinde değiştirme öneremez. Düzenleme modunda değiştirin.",
     "objectLinked": "Bağlantılı bir nesne dış hedefini korur ve değiştirilemez.",
     "turnedShapeResize": "Döndürülmüş bir şeklin boyutu değiştirilemez",
-    "dataBound": "Bu içerik verilere bağlı."
+    "dataBound": "Bu içerik verilere bağlı.",
+    "bodyOnlySectionBreakEdit": "Bölüm sonları yalnızca belge gövdesinde değiştirilebilir",
+    "lockedSectionBreakDelete": "Bu bölüm sonu kilitli veya bağlantılı içerikte olduğundan kaldırılamaz",
+    "noSectionBreak": "Seçim bir bölüm sonunda değil",
+    "sectionBreakBeforeTable": "Bu bölüm sonundan sonra paragraf olmadığından kaldırılamaz",
+    "suggestingSectionBreakType": "Bu bölüm sonunu değiştirmek için öneri modunu kapatın. Türü önerilemez."
   },
   "equationPopup": {
     "apply": "Uygula",

@@ -456,6 +456,7 @@ export declare namespace DocxEditor {
     pageHeight: number;
     pageWidth: number;
     rightMargin: number;
+    sectionStart: 'Continuous' | 'NewColumn' | 'NewPage' | 'EvenPage' | 'OddPage';
     topMargin: number;
   }
 

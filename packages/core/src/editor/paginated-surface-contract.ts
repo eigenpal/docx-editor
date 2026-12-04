@@ -51,6 +51,7 @@ import type { PaginatedSurfacePerf } from './surface-perf-contract.ts';
 import type { SurfaceIndentAndListOps } from './surface-indent-list-contract.ts';
 import type { SurfaceChartOps } from './surface-chart-ops.ts';
 import type { SurfaceEmbeddedObjectOps } from './surface-embedded-object-ops.ts';
+import type { SurfaceSectionBreakOps } from './section-break-edits.ts';
 export type { ReviewWriteIntent, ContentControlOps, ContentControlSurfaceState };
 export type {
   FormatPainterLevel,
@@ -58,7 +59,7 @@ export type {
   FormatPainterPaintResult,
 } from './surface-format-painter-contract.ts';
 export type { FormatPainterOps, FormatPainterSurfaceState };
-export type { PaginatedSurfacePerf };
+export type { PaginatedSurfacePerf, SurfaceSectionBreakOps };
 
 import type { RemoteCaretLabelAnchor, RemoteCaretLabelHost } from './surface-remote-caret-label.ts';
 export type { RemoteCaretLabelAnchor, RemoteCaretLabelHost };
@@ -103,7 +104,11 @@ export type SectionBreakInsertType = 'nextPage' | 'continuous';
  * `session` to apply ops directly bypasses the layout invalidation and the caret bookkeeping.
  */
 export interface PaginatedSurface
-  extends SurfaceIndentAndListOps, SurfaceChartOps, SurfaceEmbeddedObjectOps {
+  extends
+    SurfaceIndentAndListOps,
+    SurfaceChartOps,
+    SurfaceEmbeddedObjectOps,
+    SurfaceSectionBreakOps {
   readonly session: TreeDocxSessionView;
   /** The collaboration replica a `collaborationModule` attached, or null. */
   collaborationSession(): import('../collaboration/index.ts').EditorCollaborationSession | null;
@@ -371,6 +376,7 @@ export interface PaginatedSurface
     readonly marginRightTwips?: number;
     readonly marginBottomTwips?: number;
     readonly marginLeftTwips?: number;
+    readonly breakType?: 'nextPage' | 'continuous';
     readonly anchorParagraphId?: string;
   }): boolean;
   /**
@@ -386,19 +392,13 @@ export interface PaginatedSurface
   /**
    * Why {@link insertSectionBreak} would refuse this kind right now, or `null`.
    *
-   * THE authority for the BREAK's own questions, so `Editor.can` and the write cannot answer
-   * those differently. Both halves are things only the surface knows: the LIVE editing mode
-   * (a document that declares `w:trackRevisions` opens suggesting without anyone passing a
-   * mode, and Review > Track Changes moves it again afterwards), and the paragraph the break
-   * would actually land in — which for a range in suggesting mode is past the struck words,
-   * not the selection's head.
+   * THE authority for the BREAK's own questions, so `Editor.can` and the write agree. Only the
+   * surface knows the LIVE editing mode and the paragraph the break lands in, which for a range
+   * in suggesting mode is past the struck words, not the selection's head.
    *
-   * NOT the deletion's questions. A break replaces the selection first, and that deletion can
-   * cross content a control holds or a region protected some other way; only the store sees
-   * that, and it sees it at write time. So a range whose landing is fine while its deletion
-   * is not answers `null` here and refuses at the press — as every other replacing command in
-   * the engine does, less loudly. Story scope is gated separately again, because a caret in a
-   * header refuses every break kind for a different reason.
+   * NOT the deletion's questions: a break replaces the selection first, and only the store sees
+   * whether that deletion crosses held or protected content, at write time. Story scope is
+   * gated separately.
    */
   sectionBreakRefusal(breakType?: SectionBreakInsertType): string | null;
   /** The layout session, so a host or a test can see how much work a pass actually did. */

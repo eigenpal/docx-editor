@@ -484,7 +484,10 @@
     "pasteFormatting": "Wklej formatowanie",
     "pasteFormattingShortcut": "Ctrl+Alt+V",
     "insertPageBreak": "Wstaw podział strony",
-    "insertPageBreakShortcut": "Ctrl+Enter"
+    "insertPageBreakShortcut": "Ctrl+Enter",
+    "removeSectionBreak": "Usuń podział sekcji",
+    "sectionBreakToContinuous": "Zmień na ciągły podział sekcji",
+    "sectionBreakToNextPage": "Zmień na podział sekcji od następnej strony"
   },
   "documentOutline": {
     "ariaLabel": "Konspekt dokumentu",
@@ -1170,7 +1173,12 @@
     "replaceMoveDestination": "Tryb sugestii nie może zaproponować zastąpienia wewnątrz śledzonego przeniesienia. Zastąp go w trybie edycji.",
     "objectLinked": "Obiekt połączony zachowuje swój zewnętrzny cel i nie można go zastąpić.",
     "turnedShapeResize": "Nie można zmienić rozmiaru obróconego kształtu",
-    "dataBound": "Ta zawartość jest powiązana z danymi."
+    "dataBound": "Ta zawartość jest powiązana z danymi.",
+    "bodyOnlySectionBreakEdit": "Podziały sekcji można zmieniać tylko w treści dokumentu",
+    "lockedSectionBreakDelete": "Ten podział sekcji jest w zablokowanej lub połączonej zawartości, więc nie można go usunąć",
+    "noSectionBreak": "Zaznaczenie nie znajduje się przy podziale sekcji",
+    "sectionBreakBeforeTable": "Po tym podziale sekcji nie ma akapitu, więc nie można go usunąć",
+    "suggestingSectionBreakType": "Wyłącz tryb sugestii, aby zmienić ten podział sekcji. Jego typu nie można zasugerować."
   },
   "equationPopup": {
     "apply": "Zastosuj",

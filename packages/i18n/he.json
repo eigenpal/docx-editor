@@ -485,7 +485,10 @@
     "pasteFormatting": "הדבק עיצוב",
     "pasteFormattingShortcut": "Ctrl+Alt+V",
     "insertPageBreak": "הוסף מעבר עמוד",
-    "insertPageBreakShortcut": "Ctrl+Enter"
+    "insertPageBreakShortcut": "Ctrl+Enter",
+    "removeSectionBreak": "מחיקת מעבר מקטע",
+    "sectionBreakToContinuous": "שינוי למעבר מקטע רציף",
+    "sectionBreakToNextPage": "שינוי למעבר מקטע (עמוד הבא)"
   },
   "documentOutline": {
     "ariaLabel": "מתווה המסמך",
@@ -1171,7 +1174,12 @@
     "replaceMoveDestination": "מצב הצעות לא יכול להציע החלפה בתוך העברה במעקב. החלף אותו במצב עריכה.",
     "objectLinked": "אובייקט מקושר שומר על היעד החיצוני שלו ולא ניתן להחליפו.",
     "turnedShapeResize": "לא ניתן לשנות גודל של צורה מסובבת",
-    "dataBound": "תוכן זה מקושר לנתונים."
+    "dataBound": "תוכן זה מקושר לנתונים.",
+    "bodyOnlySectionBreakEdit": "ניתן לשנות מעברי מקטע רק בגוף המסמך",
+    "lockedSectionBreakDelete": "מעבר המקטע הזה נמצא בתוכן נעול או מקושר, ולכן לא ניתן להסיר אותו",
+    "noSectionBreak": "הבחירה אינה נמצאת במעבר מקטע",
+    "sectionBreakBeforeTable": "אין פסקה אחרי מעבר המקטע הזה, ולכן לא ניתן להסיר אותו",
+    "suggestingSectionBreakType": "כבו את מצב ההצעות כדי לשנות את מעבר המקטע הזה. לא ניתן להציע את הסוג שלו."
   },
   "equationPopup": {
     "apply": "החלה",

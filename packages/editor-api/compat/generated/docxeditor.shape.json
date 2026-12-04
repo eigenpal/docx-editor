@@ -1763,6 +1763,17 @@
             }
           ]
         },
+        "sectionStart": {
+          "uid": "DocxEditor.PageSetup#sectionStart",
+          "kind": "property",
+          "requirementSet": null,
+          "overloads": [
+            {
+              "params": [],
+              "returns": "\"Continuous\" | \"NewColumn\" | \"NewPage\" | \"EvenPage\" | \"OddPage\""
+            }
+          ]
+        },
         "topMargin": {
           "uid": "DocxEditor.PageSetup#topMargin",
           "kind": "property",

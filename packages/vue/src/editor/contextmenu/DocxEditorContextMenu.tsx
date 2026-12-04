@@ -93,6 +93,11 @@ import {
   ContextMenuRemoveToc,
   useTableContextMenuVisible,
 } from './parts';
+import {
+  ContextMenuRemoveSectionBreak,
+  ContextMenuSectionBreakType,
+  useSectionBreakAtSelection,
+} from './section-break-rows';
 import { useChromeScopeClassName } from '../color-mode-context';
 import { MenuLinkRow } from '../menu/menu-link-row';
 import { chromeControlForSlot, chromeIcon } from '../toolbar/ToolbarButton';
@@ -346,6 +351,22 @@ function tableContextEntries(): readonly DefaultEntry[] {
   ];
 }
 
+function sectionBreakContextEntries(): readonly DefaultEntry[] {
+  return [
+    { kind: 'separator', id: 'sep.section' },
+    {
+      kind: 'row',
+      id: ContextMenuRemoveSectionBreak.docxRow,
+      render: () => <ContextMenuRemoveSectionBreak />,
+    },
+    {
+      kind: 'row',
+      id: ContextMenuSectionBreakType.docxRow,
+      render: () => <ContextMenuSectionBreakType />,
+    },
+  ];
+}
+
 function tocContextEntries(): readonly DefaultEntry[] {
   return [
     { kind: 'separator', id: 'sep.toc' },
@@ -362,10 +383,12 @@ function tocContextEntries(): readonly DefaultEntry[] {
 /** @internal */
 export function contextMenuDefaultSet(
   tableContextVisible: boolean,
-  tocContextVisible = false
+  tocContextVisible = false,
+  sectionBreakContextVisible = false
 ): readonly DefaultEntry[] {
   return [
     ...BASE_DEFAULT_SET,
+    ...(sectionBreakContextVisible ? sectionBreakContextEntries() : []),
     ...(tableContextVisible ? tableContextEntries() : []),
     ...(tocContextVisible ? tocContextEntries() : []),
   ];
@@ -414,6 +437,7 @@ export const DocxEditorContextMenu = defineComponent({
     const stateTick = useEditorStateTick();
     const { t: catalogT } = useTranslation();
     const tableContextVisible = useTableContextMenuVisible();
+    const sectionBreak = useSectionBreakAtSelection();
     const hostRef = ref<HTMLDivElement | null>(null);
     const panelRef = ref<HTMLDivElement | null>(null);
     const anchor = ref<ContextMenuAnchor | null>(null);
@@ -432,7 +456,11 @@ export const DocxEditorContextMenu = defineComponent({
     );
 
     const defaultSet = computed(() =>
-      contextMenuDefaultSet(tableContextVisible.value, tocId.value !== null)
+      contextMenuDefaultSet(
+        tableContextVisible.value,
+        tocId.value !== null,
+        sectionBreak.value !== null
+      )
     );
 
     const close = (restoreFocus = false) => {
@@ -744,6 +772,8 @@ export interface DocxEditorContextMenuNamespace {
   readonly RefreshToc: typeof ContextMenuRefreshToc;
   readonly RefreshTocPageNumbers: typeof ContextMenuRefreshTocPageNumbers;
   readonly RemoveToc: typeof ContextMenuRemoveToc;
+  readonly RemoveSectionBreak: typeof ContextMenuRemoveSectionBreak;
+  readonly SectionBreakType: typeof ContextMenuSectionBreakType;
   readonly Item: typeof ContextMenuItem;
   /** Host rows that render above the packaged rows instead of after them. */
   readonly Start: typeof ContextMenuStart;
@@ -781,6 +811,8 @@ export const ContextMenu = Object.assign(DocxEditorContextMenu, {
   RefreshToc: ContextMenuRefreshToc,
   RefreshTocPageNumbers: ContextMenuRefreshTocPageNumbers,
   RemoveToc: ContextMenuRemoveToc,
+  RemoveSectionBreak: ContextMenuRemoveSectionBreak,
+  SectionBreakType: ContextMenuSectionBreakType,
   Item: ContextMenuItem,
   Start: ContextMenuStart,
   Slot: MenuItem,

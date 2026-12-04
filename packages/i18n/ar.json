@@ -141,7 +141,12 @@
     "replaceMoveDestination": "لا يمكن لوضع الاقتراح اقتراح استبدال داخل نقل متعقَّب. استبدله في وضع التحرير.",
     "objectLinked": "يحتفظ الكائن المرتبط بهدفه الخارجي ولا يمكن استبداله.",
     "turnedShapeResize": "لا يمكن تغيير حجم شكل مُدار",
-    "dataBound": "هذا المحتوى مرتبط بالبيانات."
+    "dataBound": "هذا المحتوى مرتبط بالبيانات.",
+    "bodyOnlySectionBreakEdit": "يمكن تغيير فواصل المقاطع في نص المستند فقط",
+    "lockedSectionBreakDelete": "فاصل المقطع هذا في محتوى مقفل أو مرتبط، لذا لا يمكن إزالته",
+    "noSectionBreak": "التحديد ليس عند فاصل مقطع",
+    "sectionBreakBeforeTable": "لا توجد فقرة بعد فاصل المقطع هذا، لذا لا يمكن إزالته",
+    "suggestingSectionBreakType": "أوقف وضع الاقتراح لتغيير فاصل المقطع هذا. لا يمكن اقتراح نوعه."
   },
   "toolbar": {
     "ariaLabel": "شريط أدوات التنسيق",
@@ -679,7 +684,10 @@
     "editCustomNode": "تحرير {label}",
     "removeCustomNode": "إزالة {label}",
     "insertPageBreak": "إدراج فاصل صفحة",
-    "insertPageBreakShortcut": "Ctrl+Enter"
+    "insertPageBreakShortcut": "Ctrl+Enter",
+    "removeSectionBreak": "حذف فاصل المقطع",
+    "sectionBreakToContinuous": "التغيير إلى فاصل مقطع متصل",
+    "sectionBreakToNextPage": "التغيير إلى فاصل مقطع (الصفحة التالية)"
   },
   "documentOutline": {
     "ariaLabel": "مخطط المستند",

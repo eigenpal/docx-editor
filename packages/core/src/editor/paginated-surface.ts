@@ -329,6 +329,8 @@ import { createReviewViewState } from './surface-review-view.ts';
 import { selectionsEqual } from './dom-selection.ts';
 import { createSurfaceSelectionSync } from './surface-selection-sync.ts';
 import { createSurfaceStructure } from './surface-structure.ts';
+import { sectionBreakBackspace, surfaceSectionBreakOps } from './section-break-edits.ts';
+import { caretMark } from './caret-mark.ts';
 import { createCompositionPageBreak } from './surface-composition-page-break.ts';
 import { listDefinitionReads } from './list-level-geometry.ts';
 // Deep import, not the store barrel: re-exporting a bound from there pulls the whole store
@@ -404,6 +406,7 @@ export type {
   RemoteCaretLabelAnchor,
   RemoteCaretLabelHost,
   SectionBreakInsertType,
+  SurfaceSectionBreakOps,
   ReviewWriteIntent,
   SurfaceFormatting,
 } from './paginated-surface-contract.ts';
@@ -3134,14 +3137,6 @@ export function mountPaginatedSurface(
     return step !== null;
   }
 
-  function caretMark(position: { paragraphId: string; offset: number }): {
-    paragraphId: string;
-    start: number;
-    end: number;
-  } {
-    return { paragraphId: position.paragraphId, start: position.offset, end: position.offset };
-  }
-
   /** The refusal (the refresh, reported, when the guard skips `run`), or null: landed or no-op. */
   function commit(...args: Parameters<typeof commitNow>): string | null {
     if (refreshWriteBlocked(container)) return refuse(writeBlockReason(container));
@@ -4591,6 +4586,7 @@ export function mountPaginatedSurface(
         const index = order.indexOf(position.paragraphId);
         const previous = order[index - 1];
         if (!previous) return;
+        if (sectionBreakBackspace(surface, previous, textOf(previous).length)) return;
         // ONLY A SIBLING CAN BE JOINED. Document order walks straight into the last cell of a
         // table, so Backspace at the start of the paragraph after one built a join the store
         // is guaranteed to refuse — the key did nothing AND left `not-adjacent-siblings` on
@@ -4889,6 +4885,10 @@ export function mountPaginatedSurface(
     },
 
     ...structure,
+    ...surfaceSectionBreakOps(
+      () => surface,
+      (id) => textOf(id).length
+    ),
     ...format,
 
     setSelection: (next) => {

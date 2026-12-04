@@ -141,7 +141,12 @@
     "replaceMoveDestination": "El modo de sugerencias no puede proponer un reemplazo dentro de un movimiento con seguimiento. Reemplácelo en el modo de edición.",
     "objectLinked": "Un objeto vinculado conserva su destino externo y no se puede reemplazar.",
     "turnedShapeResize": "No se puede cambiar el tamaño de una forma girada",
-    "dataBound": "Este contenido está vinculado a datos."
+    "dataBound": "Este contenido está vinculado a datos.",
+    "bodyOnlySectionBreakEdit": "Los saltos de sección solo se pueden cambiar en el cuerpo del documento",
+    "lockedSectionBreakDelete": "Este salto de sección está en contenido bloqueado o vinculado, por lo que no se puede quitar",
+    "noSectionBreak": "La selección no está en un salto de sección",
+    "sectionBreakBeforeTable": "Ningún párrafo sigue a este salto de sección, por lo que no se puede quitar",
+    "suggestingSectionBreakType": "Desactiva el modo de sugerencias para cambiar este salto de sección. Su tipo no se puede sugerir."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
@@ -679,7 +684,10 @@
     "editCustomNode": "Editar {label}",
     "removeCustomNode": "Quitar {label}",
     "insertPageBreak": "Insertar salto de página",
-    "insertPageBreakShortcut": "Ctrl+Intro"
+    "insertPageBreakShortcut": "Ctrl+Intro",
+    "removeSectionBreak": "Eliminar salto de sección",
+    "sectionBreakToContinuous": "Cambiar a salto de sección continuo",
+    "sectionBreakToNextPage": "Cambiar a salto de sección de página siguiente"
   },
   "documentOutline": {
     "ariaLabel": "Esquema del documento",

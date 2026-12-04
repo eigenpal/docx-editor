@@ -161,6 +161,7 @@ import {
   applySetSectionMark,
   applySetSectionProperties,
 } from './tree-op-section.ts';
+import { withoutOwnSectionMark } from './tree-op-section-mark.ts';
 import { applySetParagraphBorders } from './tree-op-paragraph-borders.ts';
 import { pageFieldContentBuilders, pageFieldModelLength } from './tree-op-fields.ts';
 import { applyInsertComplexField } from './tree-op-field-insert.ts';
@@ -3243,7 +3244,7 @@ function withSectionMarkOf(
       ? withMarkRevisionsOf(first, secondMarkRevisions, nextId)
       : first;
   const sectPr = namedChild(paragraphPropertiesNodeOf(second), 'sectPr');
-  if (!sectPr) return withMark;
+  if (!sectPr) return withoutOwnSectionMark(withMark);
   // The section properties MOVE, keeping their node ids, like the runs the join moves: a peer
   // that edits them at the same time (a note properties write, a page setup) then edits the
   // node the survivor holds, and the edit is not lost to a copy.

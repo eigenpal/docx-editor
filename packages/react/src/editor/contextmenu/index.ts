@@ -46,3 +46,4 @@ export {
   type ContextMenuContextValue,
 } from './contextmenu-context';
 export { ContextMenuStart } from './start';
+export { ContextMenuRemoveSectionBreak, ContextMenuSectionBreakType } from './section-break-rows';

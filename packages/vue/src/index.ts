@@ -248,6 +248,8 @@ export {
   ContextMenuRefreshToc,
   ContextMenuRefreshTocPageNumbers,
   ContextMenuRemoveToc,
+  ContextMenuRemoveSectionBreak,
+  ContextMenuSectionBreakType,
   type ContextMenuAnchor,
   type ContextMenuCommandProps,
   type ContextMenuContextValue,

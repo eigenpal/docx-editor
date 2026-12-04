@@ -26,6 +26,7 @@ export type {
   ShapeThemeColor,
   ShapeThemeColorName,
   ShapeOutlineDash,
+  SectionBreakKind,
 } from '../contracts/editor.ts';
 export {
   createLayoutShaping,
@@ -271,6 +272,7 @@ export {
   type RemoteCaretLabelAnchor,
   type RemoteCaretLabelHost,
   type SectionBreakInsertType,
+  type SurfaceSectionBreakOps,
   type ReviewWriteIntent,
   type SurfaceFormatting,
 } from './paginated-surface.ts';
@@ -684,7 +686,6 @@ export type {
   TextMatch,
   ReplaceAllMatchesOutcome,
 } from '../contracts/editor.ts';
-
 export { runChromeExport, ChromeExportError } from './chrome-export.ts';
 export type {
   ChromeExportView,
@@ -706,7 +707,6 @@ export type {
   ChromePrintOptions,
   ResolvedChromePrintSettings,
 } from './chrome-print.ts';
-
 export {
   DEFAULT_REVIEW_PANE,
   resolveReviewPane,

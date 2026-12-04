@@ -492,6 +492,12 @@ export type TreeDocOp =
       readonly marginBottomTwips?: number;
       readonly marginLeftTwips?: number;
       /**
+       * How each targeted section starts relative to the one before it: `w:type` (§17.6.22,
+       * `ST_SectionMark` §17.18.77). `'nextPage'` removes the element, because an absent
+       * `w:type` already means a new page. Only the two kinds layout paginates are accepted.
+       */
+      readonly breakType?: 'nextPage' | 'continuous';
+      /**
        * "Apply to: This section": update only the section GOVERNING this
        * paragraph — the nearest mid-body `w:sectPr` at or after it, else the body-level
        * one. Absent means every section.

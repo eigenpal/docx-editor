@@ -140,6 +140,8 @@ const TOC_POLICIES: Readonly<Record<EditorCommand['type'], TocPolicy>> = {
   removeRepeatingSectionItem: NONE,
   removeTabMark: PARAGRAPH_FORMAT,
   removeToc: NONE,
+  // Its own lane answers: the mark it deletes is checked by the write's TOC guard.
+  removeSectionBreak: NONE,
   replaceAcceptedText: NONE,
   replaceAllMatches: NONE,
   replaceDocument: NONE,
@@ -171,6 +173,7 @@ const TOC_POLICIES: Readonly<Record<EditorCommand['type'], TocPolicy>> = {
   decreaseFontSize: RUN_FORMAT,
   setNoteProperties: NONE,
   setPageSetup: NONE,
+  setSectionBreakType: NONE,
   setParagraphDirection: PARAGRAPH_FORMAT,
   setParagraphFormat: { kind: 'paragraphFormat', whole: true },
   setParagraphSpacing: PARAGRAPH_FORMAT,

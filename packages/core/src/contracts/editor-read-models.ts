@@ -18,6 +18,12 @@ export interface HyperlinkInfo {
 }
 
 /**
+ * How a section starts relative to the one before it: the `w:type` values (`type`, ECMA-376
+ * §17.6.22; `ST_SectionMark`, §17.18.77). A section break is named by the section it starts.
+ */
+export type SectionBreakKind = 'nextPage' | 'continuous' | 'evenPage' | 'oddPage' | 'nextColumn';
+
+/**
  * Section page setup — size, orientation and margins, in twips — as `getPageSetup()`
  * and `snapshot().pageSetup` report it and the `setPageSetup` command writes it. In a
  * multi-section document this is the setup of the section the SELECTION is in, which

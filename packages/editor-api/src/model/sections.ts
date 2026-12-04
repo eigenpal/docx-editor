@@ -37,8 +37,23 @@ import { ModelObject } from './model-object.ts';
  * Capitalised here and lower-case in the engine on purpose: the engine speaks OOXML's vocabulary,
  * and this is the public API's. The mapping lives in this file and nowhere else.
  */
-export { PageOrientation } from './editing-enums.ts';
-import { PageOrientation } from './editing-enums.ts';
+export { PageOrientation, SectionStart } from './editing-enums.ts';
+import { PageOrientation, SectionStart } from './editing-enums.ts';
+
+/** The Office.js section start spelling, from the engine's `ST_SectionMark` one. Mapped here only. */
+const SECTION_STARTS: Readonly<Record<string, SectionStart>> = Object.freeze({
+  continuous: SectionStart.continuous,
+  nextColumn: SectionStart.newColumn,
+  nextPage: SectionStart.newPage,
+  evenPage: SectionStart.evenPage,
+  oddPage: SectionStart.oddPage,
+});
+
+/** The kinds a write authors, and the engine spelling each becomes. */
+const WRITABLE_SECTION_STARTS: Readonly<Record<string, 'nextPage' | 'continuous'>> = Object.freeze({
+  NewPage: 'nextPage',
+  Continuous: 'continuous',
+});
 
 /** Which header or footer of a section: the three Office.js variants. */
 export type HeaderFooterType = 'Primary' | 'FirstPage' | 'EvenPages';
@@ -58,6 +73,7 @@ const PAGE_FIELDS = [
   'rightMargin',
   'bottomMargin',
   'leftMargin',
+  'sectionStart',
 ] as const;
 
 type PageField = (typeof PAGE_FIELDS)[number];
@@ -152,6 +168,31 @@ export class PageSetup extends ModelObject {
     this.#author('rightMargin', requirePoints(value, `${this.path.label}.rightMargin`));
   }
 
+  /**
+   * How this section starts relative to the one before it: `w:type` (ECMA-376 §17.6.22).
+   *
+   * A write supports `NewPage` and `Continuous`. `EvenPage`, `OddPage`, and `NewColumn` read
+   * back from a document, but a write of one fails with `NotSupported`, because layout does not
+   * add the blank page or the column break they need. Under change tracking the write fails
+   * like every other page setup write.
+   */
+  get sectionStart():
+    SectionStart | 'Continuous' | 'NewColumn' | 'NewPage' | 'EvenPage' | 'OddPage' {
+    return this.loadedProperty<SectionStart>('sectionStart');
+  }
+
+  set sectionStart(
+    value: SectionStart | 'Continuous' | 'NewColumn' | 'NewPage' | 'EvenPage' | 'OddPage'
+  ) {
+    const target = `${this.path.label}.sectionStart`;
+    if (!Object.values(SectionStart).includes(value as SectionStart)) {
+      fail({ code: 'InvalidArgument', target });
+    }
+    const written = WRITABLE_SECTION_STARTS[value];
+    if (written === undefined) fail({ code: 'NotSupported', target });
+    this.#author('sectionStart', written);
+  }
+
   /** @internal Plan the read this object's `load(...)` asked for. */
   protected override onLoad(request: ResolvedLoadOptions): void {
     const selected = this.selection(request, PAGE_FIELDS);
@@ -169,7 +210,9 @@ export class PageSetup extends ModelObject {
               ? setup.orientation === 'landscape'
                 ? 'Landscape'
                 : 'Portrait'
-              : setup[field]
+              : field === 'sectionStart'
+                ? (SECTION_STARTS[setup.sectionStart] ?? SectionStart.newPage)
+                : setup[field]
           );
         }
       }

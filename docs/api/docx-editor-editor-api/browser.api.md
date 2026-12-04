@@ -1749,6 +1749,8 @@ export class PageSetup extends ModelObject {
     set pageWidth(value: number);
     get rightMargin(): number;
     set rightMargin(value: number);
+    get sectionStart(): SectionStart | 'Continuous' | 'NewColumn' | 'NewPage' | 'EvenPage' | 'OddPage';
+    set sectionStart(value: SectionStart | 'Continuous' | 'NewColumn' | 'NewPage' | 'EvenPage' | 'OddPage');
     get topMargin(): number;
     set topMargin(value: number);
 }
@@ -2152,6 +2154,20 @@ export class SectionCollection extends HandleCollection<Section> {
     static of(context: RequestContext, label: string, owner: ObjectPath, plan: () => AutomationOperation): SectionCollection;
     // @internal
     protected promised(label: string, nullable: boolean): Section & PromisedItem;
+}
+
+// @public
+export enum SectionStart {
+    // (undocumented)
+    continuous = "Continuous",
+    // (undocumented)
+    evenPage = "EvenPage",
+    // (undocumented)
+    newColumn = "NewColumn",
+    // (undocumented)
+    newPage = "NewPage",
+    // (undocumented)
+    oddPage = "OddPage"
 }
 
 // @public

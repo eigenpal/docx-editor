@@ -484,7 +484,10 @@
     "pasteFormatting": "स्वरूपण चिपकाएँ",
     "pasteFormattingShortcut": "Ctrl+Alt+V",
     "insertPageBreak": "पेज ब्रेक डालें",
-    "insertPageBreakShortcut": "Ctrl+Enter"
+    "insertPageBreakShortcut": "Ctrl+Enter",
+    "removeSectionBreak": "अनुभाग ब्रेक हटाएँ",
+    "sectionBreakToContinuous": "निरंतर अनुभाग ब्रेक में बदलें",
+    "sectionBreakToNextPage": "अगला पृष्ठ अनुभाग ब्रेक में बदलें"
   },
   "documentOutline": {
     "ariaLabel": "दस्तावेज़ की रूपरेखा",
@@ -1170,7 +1173,12 @@
     "replaceMoveDestination": "सुझाव मोड ट्रैक किए गए स्थानांतरण के अंदर प्रतिस्थापन का प्रस्ताव नहीं कर सकता। इसे संपादन मोड में बदलें।",
     "objectLinked": "लिंक किया गया ऑब्जेक्ट अपना बाहरी लक्ष्य रखता है और उसे बदला नहीं जा सकता।",
     "turnedShapeResize": "घुमाई गई आकृति का आकार नहीं बदला जा सकता",
-    "dataBound": "यह सामग्री डेटा से बंधी है।"
+    "dataBound": "यह सामग्री डेटा से बंधी है।",
+    "bodyOnlySectionBreakEdit": "अनुभाग ब्रेक केवल दस्तावेज़ के मुख्य भाग में बदले जा सकते हैं",
+    "lockedSectionBreakDelete": "यह अनुभाग ब्रेक लॉक या लिंक की गई सामग्री में है, इसलिए इसे हटाया नहीं जा सकता",
+    "noSectionBreak": "चयन किसी अनुभाग ब्रेक पर नहीं है",
+    "sectionBreakBeforeTable": "इस अनुभाग ब्रेक के बाद कोई अनुच्छेद नहीं है, इसलिए इसे हटाया नहीं जा सकता",
+    "suggestingSectionBreakType": "इस अनुभाग ब्रेक को बदलने के लिए सुझाव मोड बंद करें। इसके प्रकार का सुझाव नहीं दिया जा सकता।"
   },
   "equationPopup": {
     "apply": "लागू करें",
