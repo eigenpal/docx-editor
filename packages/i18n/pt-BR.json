@@ -535,6 +535,10 @@
     },
     "moreOptions": "Mais opções de tabela",
     "selectTable": "Selecionar a tabela inteira",
+    "select": "Selecionar",
+    "selectCell": "Selecionar célula",
+    "selectColumn": "Selecionar coluna",
+    "selectRow": "Selecionar linha",
     "borderStyles": {
       "dashed": "Tracejada",
       "dotted": "Pontilhada",

@@ -535,6 +535,10 @@
     },
     "moreOptions": "更多表格选项",
     "selectTable": "选择整个表格",
+    "select": "选择",
+    "selectCell": "选择单元格",
+    "selectColumn": "选择列",
+    "selectRow": "选择行",
     "borderStyles": {
       "dashed": "虚线",
       "dotted": "点线",

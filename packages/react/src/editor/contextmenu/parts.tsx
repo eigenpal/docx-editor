@@ -25,7 +25,7 @@ import {
 import { useDocxEditor } from '../context';
 import { useEditorCommand } from '../useEditorCommand';
 import { useEditorState } from '../useEditorState';
-import { MenuRow } from '../menu/parts';
+import { MenuRow, MenuSubmenu } from '../menu/parts';
 import { useDialogHost } from '../dialog-host';
 import { useMenuLabel } from '../menu/menu-context';
 import { useContextMenuContext } from './contextmenu-context';
@@ -368,6 +368,45 @@ export const ContextMenuSelectTable = defineTableCommandRow(
   { type: 'selectTableRegion', region: 'table' },
   { labelKey: 'table.selectTable', paths: tableChromeIconPaths('select_all') }
 );
+
+/** Select the cells that the selection touches. @public */
+export const ContextMenuSelectCell = defineTableCommandRow(
+  'table.selectCell',
+  { type: 'selectTableRegion', region: 'cell' },
+  { labelKey: 'table.selectCell', paths: tableChromeIconPaths('border_outer') }
+);
+
+/** Select every grid column that the selection touches. @public */
+export const ContextMenuSelectColumn = defineTableCommandRow(
+  'table.selectColumn',
+  { type: 'selectTableRegion', region: 'column' },
+  { labelKey: 'table.selectColumn', paths: tableChromeIconPaths('view_column') }
+);
+
+/** Select every row that the selection touches. @public */
+export const ContextMenuSelectRow = defineTableCommandRow(
+  'table.selectRow',
+  { type: 'selectTableRegion', region: 'row' },
+  { labelKey: 'table.selectRow', paths: tableChromeIconPaths('table_rows') }
+);
+
+/**
+ * The Select submenu of a table: cell, column, row, and the whole table. Each row is the
+ * packaged row of the same name, so a host can use them on their own too. @public
+ */
+export function ContextMenuSelectSubmenu({ hidden }: ContextMenuCommandProps) {
+  const tableVisible = useTableContextMenuVisible();
+  if (hidden || !tableVisible) return null;
+  return (
+    <MenuSubmenu labelKey="table.select" paths={tableChromeIconPaths('select_all')}>
+      <ContextMenuSelectCell />
+      <ContextMenuSelectColumn />
+      <ContextMenuSelectRow />
+      <ContextMenuSelectTable />
+    </MenuSubmenu>
+  );
+}
+ContextMenuSelectSubmenu.docxRow = 'table.select' as const;
 
 /** Insert a row above the current table row. @public */
 export const ContextMenuInsertRowAbove = defineTableCommandRow(

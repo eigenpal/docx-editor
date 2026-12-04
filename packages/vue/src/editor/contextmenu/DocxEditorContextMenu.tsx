@@ -76,6 +76,10 @@ import {
   ContextMenuMergeCells,
   ContextMenuSplitCell,
   ContextMenuSelectTable,
+  ContextMenuSelectCell,
+  ContextMenuSelectColumn,
+  ContextMenuSelectRow,
+  ContextMenuSelectSubmenu,
   ContextMenuInsertRowAbove,
   ContextMenuInsertRowBelow,
   ContextMenuItem,
@@ -263,8 +267,8 @@ function tableContextEntries(): readonly DefaultEntry[] {
     { kind: 'separator', id: 'sep.table' },
     {
       kind: 'row',
-      id: ContextMenuSelectTable.docxRow,
-      render: () => <ContextMenuSelectTable />,
+      id: ContextMenuSelectSubmenu.docxRow,
+      render: () => <ContextMenuSelectSubmenu />,
     },
     {
       kind: 'row',
@@ -699,6 +703,11 @@ export interface DocxEditorContextMenuNamespace {
   readonly Delete: typeof ContextMenuDelete;
   readonly SelectAll: typeof ContextMenuSelectAll;
   readonly SelectTable: typeof ContextMenuSelectTable;
+  readonly SelectCell: typeof ContextMenuSelectCell;
+  readonly SelectColumn: typeof ContextMenuSelectColumn;
+  readonly SelectRow: typeof ContextMenuSelectRow;
+  /** The table Select submenu: cell, column, row, and table. */
+  readonly SelectSubmenu: typeof ContextMenuSelectSubmenu;
   readonly InsertRowAbove: typeof ContextMenuInsertRowAbove;
   readonly InsertRowBelow: typeof ContextMenuInsertRowBelow;
   readonly InsertColumnLeft: typeof ContextMenuInsertColumnLeft;
@@ -731,6 +740,10 @@ export const ContextMenu = Object.assign(DocxEditorContextMenu, {
   Delete: ContextMenuDelete,
   SelectAll: ContextMenuSelectAll,
   SelectTable: ContextMenuSelectTable,
+  SelectCell: ContextMenuSelectCell,
+  SelectColumn: ContextMenuSelectColumn,
+  SelectRow: ContextMenuSelectRow,
+  SelectSubmenu: ContextMenuSelectSubmenu,
   InsertRowAbove: ContextMenuInsertRowAbove,
   InsertRowBelow: ContextMenuInsertRowBelow,
   InsertColumnLeft: ContextMenuInsertColumnLeft,

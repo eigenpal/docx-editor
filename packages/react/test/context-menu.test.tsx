@@ -672,7 +672,6 @@ describe('keyboard', () => {
 
 describe('table context rows (Task 10)', () => {
   const TABLE_ROW_IDS = [
-    'table.selectTable',
     'table.insertRowAbove',
     'table.insertRowBelow',
     'table.insertColumnLeft',
@@ -702,27 +701,48 @@ describe('table context rows (Task 10)', () => {
       });
     });
     rightClick(view);
-    const slots = rows(view).map((row) => row.dataset.slot);
-    const tableStart = slots.indexOf('table.selectTable');
-    expect(tableStart).toBeGreaterThan(-1);
+    const all = rows(view);
+    const slots = all.map((row) => row.dataset.slot);
+    const tableStart = slots.indexOf('table.insertRowAbove');
+    expect(tableStart).toBeGreaterThan(0);
+    // The Select submenu leads the table rows.
+    expect(all[tableStart - 1]!.getAttribute('aria-haspopup')).toBe('menu');
     expect(slots.slice(tableStart, tableStart + TABLE_ROW_IDS.length)).toEqual([...TABLE_ROW_IDS]);
   });
 
-  test('Select table selects every cell of the table', () => {
-    const { view, editor } = mountDocument(TABLE_2X2);
-    act(() => {
-      const paragraphId = editor().surface!.session.paragraphIds()[0]!;
-      editor().surface!.setSelection({
-        anchor: { paragraphId, offset: 1 },
-        head: { paragraphId, offset: 1 },
+  function openSelectSubmenu(view: ReturnType<typeof render>): HTMLElement {
+    const all = rows(view);
+    const parent = all[all.findIndex((row) => row.dataset.slot === 'table.insertRowAbove') - 1]!;
+    act(() => parent.click());
+    return document.getElementById(parent.getAttribute('aria-controls')!)!;
+  }
+
+  for (const [slot, count] of [
+    ['table.selectCell', 1],
+    ['table.selectColumn', 2],
+    ['table.selectRow', 2],
+    ['table.selectTable', 4],
+  ] as const) {
+    test(`Select submenu: ${slot} selects ${count} cell(s)`, () => {
+      const { view, editor } = mountDocument(TABLE_2X2);
+      act(() => {
+        const paragraphId = editor().surface!.session.paragraphIds()[0]!;
+        editor().surface!.setSelection({
+          anchor: { paragraphId, offset: 1 },
+          head: { paragraphId, offset: 1 },
+        });
       });
+      rightClick(view);
+      const submenu = openSelectSubmenu(view);
+      expect(
+        [...submenu.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((r) => r.dataset.slot)
+      ).toEqual(['table.selectCell', 'table.selectColumn', 'table.selectRow', 'table.selectTable']);
+      const row = submenu.querySelector<HTMLElement>(`[data-slot="${slot}"]`)!;
+      expect(row.getAttribute('aria-disabled')).not.toBe('true');
+      act(() => row.click());
+      expect(editor().surface!.state().cellSelection?.cellIds).toHaveLength(count);
     });
-    rightClick(view);
-    const row = rows(view).find((candidate) => candidate.dataset.slot === 'table.selectTable')!;
-    expect(row.getAttribute('aria-disabled')).not.toBe('true');
-    act(() => row.click());
-    expect(editor().surface!.state().cellSelection?.cellIds).toHaveLength(4);
-  });
+  }
 
   test('destructive table rows carry the destructive treatment before cell alignment', () => {
     const { view, editor } = mountDocument(TABLE_2X2);

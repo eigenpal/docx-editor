@@ -1259,7 +1259,7 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
     resolveAllReviewChanges: ResolveReviewChangesOptions;
     selectAll: Record<never, never>;
     selectTableRegion: {
-        region: 'table' | 'row' | 'column';
+        region: 'table' | 'row' | 'column' | 'cell';
     };
     setAlignment: {
         align: 'left' | 'center' | 'right' | 'justify';

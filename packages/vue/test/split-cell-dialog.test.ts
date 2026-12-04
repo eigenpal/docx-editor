@@ -161,16 +161,31 @@ describe('table cell structure (Vue)', () => {
     }
   });
 
-  test('Select table leads the table rows and selects every cell', async () => {
+  test('the Select submenu leads the table rows; Select table selects every cell', async () => {
     const mounted = mount(TABLE);
     try {
       await flush();
       await caretInFirstCell(mounted.editor());
       await openMenu(mounted.container);
-      const slots = [
+      const rows = [
         ...mounted.container.querySelectorAll<HTMLElement>('.docx-contextmenu [role="menuitem"]'),
-      ].map((row) => row.dataset.slot);
-      expect(slots[slots.indexOf('table.insertRowAbove') - 1]).toBe('table.selectTable');
+      ];
+      const parent =
+        rows[rows.findIndex((row) => row.dataset.slot === 'table.insertRowAbove') - 1]!;
+      expect(parent.getAttribute('aria-haspopup')).toBe('menu');
+      expect(parent.textContent).toContain('table.select');
+      parent.click();
+      await flush();
+      const panel = document.getElementById(parent.getAttribute('aria-controls')!)!;
+      const items = [...panel.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(
+        (row) => row.dataset.slot
+      );
+      expect(items).toEqual([
+        'table.selectCell',
+        'table.selectColumn',
+        'table.selectRow',
+        'table.selectTable',
+      ]);
       mounted.container.querySelector<HTMLElement>('[data-slot="table.selectTable"]')!.click();
       await flush();
       const cells = mounted.editor().getTableCellSelection();

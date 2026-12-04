@@ -1154,10 +1154,11 @@ export interface EditorCommands
   };
 
   /**
-   * Select a table region — the whole table, the current row, or the current column.
-   * Legacy's table toolbar offers all three.
+   * Select, as a cell selection, the cells the selection touches (`cell`), every row or grid
+   * column it touches (`row`, `column`), or the whole table. Merged cells widen the region.
+   * No edit is planned, so it runs while viewing.
    */
-  selectTableRegion: { region: 'table' | 'row' | 'column' };
+  selectTableRegion: { region: 'table' | 'row' | 'column' | 'cell' };
 
   /**
    * Table-level properties from the table properties dialog: preferred width and

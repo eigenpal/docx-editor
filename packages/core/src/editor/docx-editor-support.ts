@@ -29,6 +29,8 @@ import { NOT_A_TEXT_SELECTION, textSelectionOf } from './docx-editor-text-select
 export { textSelectionOf, type TextSelectionInput } from './docx-editor-text-selection.ts';
 export { normalizeSource, unloadableSourceReason } from './docx-editor-document-source.ts';
 
+const TABLE_REGIONS: ReadonlySet<string> = new Set(['table', 'row', 'column', 'cell']);
+
 /** A mutating command, or an `invalidArgs` refusal when its arguments give a reason. */
 function mutatingUnlessRefused(refusal: string | null | undefined): CommandSupport {
   return refusal
@@ -814,9 +816,14 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
         : { supported: false, reason: tableSupport.reason ?? 'unsupported table command' };
     }
     case 'selectTableRegion':
-      return command.region === 'table'
+      // Every region selects without an edit; an unknown region refuses.
+      return TABLE_REGIONS.has(command.region)
         ? { supported: true, mutating: false }
-        : { supported: false, reason: `selecting a table ${command.region} is not supported yet` };
+        : {
+            supported: false,
+            code: 'invalidArgs',
+            reason: `unknown table region ${String(command.region)}`,
+          };
     case 'setSelection': {
       // Shape gate only: whether an anchor's paraId exists (and its `search` phrase is
       // unique) is a property of the DOCUMENT, checked at exec — the same split as
