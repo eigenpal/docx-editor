@@ -336,7 +336,7 @@ export function* paginateTableInFlowSteps(
 
     // A repeated header is furniture for the pending body row, not a reason to reject that row.
     // Probe at the exact post-header position before committing any repeated lines or drawings.
-    // If the row cannot advance there, Word suppresses the repeat on this continuation page.
+    // If the row cannot advance there, layout suppresses the repeat on this continuation page.
     if (asRepeat && !candidate && admitsBodyAfter && !admitsBodyAfter(flow.cursorY + groupHeight))
       return;
 
@@ -832,7 +832,7 @@ export function* paginateTableInFlowSteps(
       }
 
       // Does not fit the remaining band.
-      // Exact rows are atomic (Word clips overflow inside the fixed box; they do not
+      // Exact rows are atomic (layout clips overflow inside the fixed box; they do not
       // continue across pages). Same keep-together path as `w:cantSplit`.
       // Not on a CONTINUATION: this row already split, so `w:cantSplit` was decided an
       // iteration ago. Re-taking it here would reach the throw below on the fresh page.

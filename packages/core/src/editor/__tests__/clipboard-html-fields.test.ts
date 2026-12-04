@@ -13,7 +13,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { detectBodyTocs, readOoxmlPackage } from '@docx-editor.dev/core/store';
 import { createDocxEditor } from '../docx-editor.ts';
 import { projectExternalHtml } from '../clipboard-html-read.ts';
-import { withCompleteNoteFields, wordFieldRuns } from '../clipboard-html-fields.ts';
+import { withCompleteNoteFields, desktopFieldRuns } from '../clipboard-html-fields.ts';
 import { docx, paragraph } from './paginated-surface-fixtures.ts';
 
 const field = (inner: string) => `<!--[if supportFields]>${inner}<![endif]-->`;
@@ -36,7 +36,7 @@ function entry(level: number, text: string, bookmark: string, page: number, firs
   );
 }
 
-const WORD_TOC =
+const DESKTOP_TOC =
   '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><body>' +
   entry(1, 'Introduction', '_Toc100000001', 1, true) +
   entry(2, 'Scope', '_Toc100000002', 2) +
@@ -53,7 +53,7 @@ function fragmentXml(html: string): string {
 
 describe('word field comments', () => {
   test('a field comment becomes begin, instruction and separator runs', () => {
-    const runs = wordFieldRuns(
+    const runs = desktopFieldRuns(
       `[if supportFields]>${begin}<span style='mso-spacerun:yes'> </span>TOC \\o &quot;1-3&quot; \\h ${separator}<![endif]`,
       {}
     );
@@ -65,14 +65,14 @@ describe('word field comments', () => {
   });
 
   test('other comments and oversized instructions give no runs', () => {
-    expect(wordFieldRuns('[if gte mso 9]><xml></xml><![endif]', {})).toEqual([]);
+    expect(desktopFieldRuns('[if gte mso 9]><xml></xml><![endif]', {})).toEqual([]);
     expect(
-      wordFieldRuns(`[if supportFields]>${begin} ${'x'.repeat(4000)} ${separator}<![endif]`, {})
+      desktopFieldRuns(`[if supportFields]>${begin} ${'x'.repeat(4000)} ${separator}<![endif]`, {})
     ).toEqual([]);
   });
 
   test('a pasted table of contents keeps its field, entry styles and page fields', () => {
-    const xml = fragmentXml(WORD_TOC);
+    const xml = fragmentXml(DESKTOP_TOC);
     const begins = xml.match(/w:fldCharType="begin"/g) ?? [];
     const ends = xml.match(/w:fldCharType="end"/g) ?? [];
     expect(begins.length).toBe(3);
@@ -189,7 +189,7 @@ test('the pasted table of contents is a table of contents in the document', asyn
     document: docx(paragraph('Start')),
   });
   try {
-    expect(editor.exec({ type: 'paste', text: 'fallback', html: WORD_TOC })).toMatchObject({
+    expect(editor.exec({ type: 'paste', text: 'fallback', html: DESKTOP_TOC })).toMatchObject({
       ok: true,
     });
     const saved = readOoxmlPackage(new Uint8Array(await editor.save()));

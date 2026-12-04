@@ -1,5 +1,5 @@
 // The table style named "Normal Table" keeps its built-in properties: no indent and 108 twips
-// of left and right cell margin. Reference renderings ignore everything it authors (indent,
+// of left and right cell margin. Layout ignores everything it authors (indent,
 // alignment, cell margins, borders, shading, paragraph and run properties) in compatibility
 // modes 15, 14, and 12, as the default style and when a table names it. The name decides,
 // not the id: a default style with another name applies as written. "Table Normal" names the

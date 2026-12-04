@@ -190,9 +190,9 @@ describe('tryCreateCanvasMeasurer', () => {
     expect(metrics.baseline).toBeCloseTo(9.5, 5);
   });
 
-  test('the reported face box is a floor, never shorter than Word’s 1.15 em', () => {
+  test('the reported face box is a floor, never shorter than the 1.15 em floor', () => {
     // `TextMetrics` reports no leading, so the face box is ascent + descent and nothing
-    // else — a LOWER BOUND on Word's ascent + descent + lineGap. The mock reports
+    // else — a LOWER BOUND on the full ascent + descent + lineGap. The mock reports
     // 0.8 + 0.2 = 1.0 em, under the 1.15 floor, so the floor stands. Measured in Chrome,
     // taking the raw face box here left Liberation Sans and Liberation Serif 4.3% short of
     // the shaped measurer, and this measurer is the whole document's whenever no shaper was

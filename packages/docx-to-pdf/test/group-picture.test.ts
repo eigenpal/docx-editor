@@ -41,7 +41,7 @@ const BAR_MEMBER =
 const BAR_COMMANDS = '1 0 0 rg\n0 100 m 100 100 l 100 101 l 0 101 l h\nf*';
 
 interface GroupInput {
-  /** Wrap the drawing in `mc:AlternateContent`, as Word does. Defaults to true. */
+  /** Wrap the drawing in `mc:AlternateContent`. Defaults to true. */
   readonly alternateContent?: boolean;
   readonly relationships?: string;
   /** The bytes of `word/media/image1.png`, or null to leave the part out. */

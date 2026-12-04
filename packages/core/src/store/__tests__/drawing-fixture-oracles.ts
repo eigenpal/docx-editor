@@ -16,7 +16,7 @@ export interface FixtureLayoutPaintOracle {
 }
 
 export const FIXTURE_ORACLES: Readonly<Record<string, FixtureLayoutPaintOracle>> = {
-  'comprehensive-word-element-test.docx': {
+  'comprehensive-element-test.docx': {
     drawingCount: 11,
     pageCount: 26,
     readyCount: 11,
@@ -40,7 +40,7 @@ export const FIXTURE_ORACLES: Readonly<Record<string, FixtureLayoutPaintOracle>>
     },
   },
   'list-pagination-break.docx': {
-    // Word-authored VML uses repeated inert styles and page wrap anchors.
+    // Producer-authored VML uses repeated inert styles and page wrap anchors.
     // The paint harness injects ready resources; the package tests refuse external fetches.
     drawingCount: 28,
     // Fixed-measurer baseline: all 717 authored w:cr breaks remain line breaks.

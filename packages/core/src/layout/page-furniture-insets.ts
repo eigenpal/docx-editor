@@ -5,7 +5,7 @@ import {
 } from './character-header-pages.ts';
 // Per-page content-box insets, derived from the header and footer variant THAT page shows.
 //
-// Word resolves the variant page by page (`w:titlePg` 17.6.55, `w:evenAndOddHeaders` 17.10.1)
+// Layout resolves the variant page by page (`w:titlePg` 17.6.55, `w:evenAndOddHeaders` 17.10.1)
 // and sizes that page's content box from the chosen variant's own height. A section-wide worst
 // case over every variant is wrong wherever the variants differ: a section that sets
 // `w:titlePg` but declares no `w:headerReference w:type="first"` has NO header on its first

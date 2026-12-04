@@ -43,7 +43,7 @@ export type OoxmlEditResult =
 /**
  * An opt-in relaxation of `ST_Lock` for hosts that protect WHAT a control says, not how it looks.
  *
- * ECMA-376 `contentLocked` forbids editing the control's contents and Word reads formatting as
+ * ECMA-376 `contentLocked` forbids editing the control's contents and formatting reads as
  * part of that, which is the default here. A host that puts protected text in a control (a
  * template placeholder the user must not retype) but lets authors style it sets
  * `allowFormattingInLockedContent`: a run-property write (bold, colour, font, size, highlight …),
@@ -121,7 +121,7 @@ export interface EditOptions {
  * on a five-hundred-page document that doubled the cost of every one. And an insertion aimed
  * at the front edge of a deletion relocates past it only when that deletion is THIS
  * transaction's own: typing over a selection. Backspace, then a keystroke, is two
- * transactions, and there the typed text belongs in FRONT of the struck character, as Word
+ * transactions, and there the typed text belongs in FRONT of the struck character, as producers
  * writes it. Adjacency alone cannot tell the two apart; the ids can.
  */
 export interface TransactionRevisionIds {

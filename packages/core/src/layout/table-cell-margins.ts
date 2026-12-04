@@ -1,7 +1,7 @@
 // `w:tblCellMar` and `w:tcMar` (17.4.42, 17.4.68): the padding inside a table cell.
 //
 // One unit, because a resolved margin is a four-way per-side fallback and every step of it
-// lives here: what Word defaults each side to, how a side is read from a file (both the
+// lives here: what each side defaults to, how a side is read from a file (both the
 // `w:left`/`w:right` and the ISO Strict `w:start`/`w:end` spellings), and how a cell's own
 // override merges over the table's. Layout reads the answer; the table structure lane owns
 // the order the sources are consulted in.
@@ -31,15 +31,15 @@ function attributeValue(node: OoxmlElement, localName: string): string | undefin
 /**
  * The uniform 3 pt (60 twip) inset this lane used to apply on every side.
  *
- * Word's defaults are not uniform — see {@link DEFAULT_CELL_MARGINS} — so nothing resolves
+ * The defaults are not uniform — see {@link DEFAULT_CELL_MARGINS} — so nothing resolves
  * against this any more. Kept because it is published.
  */
 export const CELL_PAD = 3;
 
 /**
- * Word's default left and right cell margin: 108 twips, which its UI rounds to 0.08".
+ * The default left and right cell margin: 108 twips, which common UIs round to 0.08".
  *
- * This is what `TableNormal` states, and `TableNormal` is what every Word-authored table
+ * This is what `TableNormal` states, and `TableNormal` is what every table from the standard styles
  * ultimately derives from. It is not the fallback for an omitted margin.
  */
 const DEFAULT_CELL_MARGIN_SIDE_PT = 108 / 20;

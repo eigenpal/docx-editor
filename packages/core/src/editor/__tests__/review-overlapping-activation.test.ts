@@ -186,7 +186,7 @@ describe('overlapping review cards', () => {
     editor.destroy();
   });
 
-  test('a click on struck text opens the DELETION, as Word reads it', () => {
+  test('a click on struck text opens the DELETION', () => {
     const editor = mount(NESTED);
     const paragraphId = paragraphOf(editor);
     // Offsets 30..36 are "nested": author B added the word, author C struck it. The word is

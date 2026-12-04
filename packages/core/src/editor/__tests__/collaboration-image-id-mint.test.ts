@@ -6,7 +6,7 @@
 // the surface instead, down to the `transact` that wraps the synchronous build.
 //
 // Both halves matter. Without the striping two peers inserting from one snapshot both take
-// `wp:docPr/@id="1"`, and Word renumbers the merged document on open. Without the dense
+// `wp:docPr/@id="1"`, and other applications renumber the merged document on open. Without the dense
 // fallback a solo author's first picture stops being `id="1"`, which is a fidelity regression
 // nobody asked for.
 

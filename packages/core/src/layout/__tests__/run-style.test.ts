@@ -16,7 +16,7 @@ const resolve = (localName: string, attributes?: Record<string, string>) =>
   resolveRunStyle([attributes ? { localName, attributes } : { localName }]);
 
 describe('every D8 run property resolves', () => {
-  test('Word falls back to 10pt when no style level authors a size', () => {
+  test('falls back to 10pt when no style level authors a size', () => {
     expect(resolveRunStyle([]).fontSizePt).toBe(10);
   });
 
@@ -148,7 +148,7 @@ describe('every D8 run property resolves', () => {
 });
 
 describe('a w:rFonts theme reference resolves against the theme part', () => {
-  // Word writes the body font as `w:asciiTheme="minorHAnsi"`, usually in `w:docDefaults`,
+  // Producers write the body font as `w:asciiTheme="minorHAnsi"`, usually in `w:docDefaults`,
   // so in a themed document EVERY run reaches here with no explicit family. Leaving those
   // unresolved put the whole document on the surface's fallback face.
   const theme = { major: 'Aharoni', minor: 'Grandview' };
@@ -164,7 +164,7 @@ describe('a w:rFonts theme reference resolves against the theme part', () => {
   });
 
   test('the theme attribute overrides the explicit name beside it', () => {
-    // Word writes both: the concrete name is there for readers that cannot resolve a
+    // Producers write both: the concrete name is there for readers that cannot resolve a
     // theme, and following it would ignore a retheme the author can see (§17.3.2.26).
     expect(themed({ ascii: 'Calibri', asciiTheme: 'minorHAnsi' })).toBe('Grandview');
   });
@@ -232,7 +232,7 @@ describe('the w:rFonts eastAsia slot resolves beside the Latin one', () => {
   });
 
   test('the East Asian tokens are legal on the LATIN theme attributes too', () => {
-    // Word's "use East Asian fonts also on Latin text" writes `w:asciiTheme="minorEastAsia"`;
+    // The "use East Asian fonts also on Latin text" option writes `w:asciiTheme="minorEastAsia"`;
     // both scripts then paint in the East Asian face rather than Latin falling to the default.
     const style = resolved({ asciiTheme: 'minorEastAsia', eastAsiaTheme: 'minorEastAsia' });
     expect(style.fontFamily).toBe('SimSun');
@@ -391,8 +391,8 @@ describe('empty East Asian theme faces follow the theme language, not the run la
   });
 });
 
-// Word 16 PDF output is the oracle for every expectation in this block.
-describe('complex-script runs use Word complex-script properties', () => {
+// Expected PDF output is the oracle for every expectation in this block.
+describe('complex-script runs use complex-script properties', () => {
   const p = (localName: string, attributes?: Record<string, string>) =>
     attributes ? { localName, attributes } : { localName };
   const faces = [p('rFonts', { ascii: 'Courier New', hAnsi: 'Courier New', cs: 'Arial' })];
@@ -424,7 +424,7 @@ describe('complex-script runs use Word complex-script properties', () => {
     expect(resolveRunStyle([...faces, p('rtl', { val: '0' }), p('bCs')]).bold).toBe(false);
   });
 
-  test('unauthored complex-script values use Word defaults, not the Latin ones', () => {
+  test('unauthored complex-script values use complex-script defaults, not the Latin ones', () => {
     const style = resolveRunStyle([
       p('rFonts', { ascii: 'Courier New' }),
       p('sz', { val: '40' }),

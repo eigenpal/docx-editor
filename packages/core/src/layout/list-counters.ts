@@ -104,7 +104,7 @@ function levelFormats(
 /**
  * `w:isLgl` (§17.9.9): a legal-numbering level renders EVERY level its `w:lvlText` references
  * in decimal, whatever format those levels declare — `Artikel I.01` is authored, `Artikel 1.1`
- * is what Word paints. `bullet` and `none` are left alone: neither prints a counter, so
+ * is what paints. `bullet` and `none` are left alone: neither prints a counter, so
  * "display it as decimal" would invent one. ONE helper for marker expansion and for
  * cross-reference composition below, so the two renderings of the same number cannot drift.
  */
@@ -269,8 +269,8 @@ export function createListCounterState(index: NumberingIndex): ListCounterState 
 
       const snapshot = counters.slice() as number[];
       const initializedSnapshot = initialized.slice();
-      // For expansion, unused deeper levels should still substitute as their start (Word
-      // shows them when lvlText references them).
+      // For expansion, unused deeper levels should still substitute as their start (they
+      // show when lvlText references them).
       const expandCounters = snapshot.map((value, idx) => {
         if (!initializedSnapshot[idx]) {
           return starts[idx] ?? 1;
@@ -390,9 +390,9 @@ const SUPPRESSED_LVL_TEXT_CHAR = /[\p{L}\s]/u;
  *
  * DESIGN DECISION — what counts as a delimiter: every non-letter, non-whitespace character
  * (`.`, `(`, `)`, `-`, `/`, `:`, literal digits) is KEPT wherever it sits, including the
- * leading and trailing parentheses of `(%3)` — Word's cached `\t` values for such levels
+ * leading and trailing parentheses of `(%3)` — the cached `\t` values for such levels
  * read `(c)`, not `c`. Literal LETTERS drop (they are the text the switch suppresses), and
- * whitespace drops with them: it exists to set the dropped words off, and Word's cached
+ * whitespace drops with them: it exists to set the dropped words off, and the cached
  * values show compact joins (`Section 4.2` caches as `4.2`). The filter runs on the
  * TEMPLATE, never the expanded string, because expanded a letter or roman COUNTER (`(c)`,
  * `(ii)`) is indistinguishable from a literal word. One linear pass over a length-capped
@@ -459,7 +459,7 @@ export function numberLevelsOf(
  * The paragraph's number in full context — what a `REF \w` paints for a multilevel target.
  *
  * A level like `(%3)` states only its OWN placeholder, so its marker (`(c)`) is not the number
- * a reader cites; Word's cross-reference shows `1.2(c)`. Composed by walking levels 0..ilvl:
+ * a reader cites; the cross-reference shows `1.2(c)`. Composed by walking levels 0..ilvl:
  * each level's `w:lvlText` expands through the SAME substitution and `w:isLgl` mapping the
  * marker uses, and a level whose own placeholder already appears in a DEEPER kept level's text
  * is dropped (the standard `%1.` / `%1.%2` shape would otherwise paint `1.1.2`). Bullet /
@@ -467,7 +467,7 @@ export function numberLevelsOf(
  * falls back). Bounded: at most nine levels, each expansion under the marker-length caps.
  *
  * `ownLevelOnly` keeps just the target level's expansion — what a `REF \n` paints (`(c)`,
- * `(ii)`), per Word's own cached values for that switch. `suppressNonDelimiterText` applies
+ * `(ii)`), per the document's own cached values for that switch. `suppressNonDelimiterText` applies
  * the `REF \t` template filter (see {@link suppressNonDelimiterLvlText}) to every kept level
  * before it expands. The keep/drop decisions above it read the ORIGINAL texts — the filter
  * preserves placeholders, so both views agree on which levels contribute.

@@ -24,7 +24,7 @@ export interface ChromeMenuItemEntry {
   /** i18n key of the shortcut shown right-aligned on the row (`toolbar.saveShortcut`). */
   readonly shortcutKey?: string;
   /**
-   * The row opens a size PICKER instead of firing on click — Word's insert-table grid.
+   * The row opens a size PICKER instead of firing on click — the insert-table grid.
    * The slot still owns the label, the icon and the enabled state; only the dispatch
    * differs, and the picked size is what the host sends. `chartType` opens the list of chart
    * types, and the picked type is what the host inserts.

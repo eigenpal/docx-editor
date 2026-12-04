@@ -28,7 +28,7 @@ const STYLES =
   '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>' +
   '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/></w:style>' +
   '<w:style w:type="paragraph" w:styleId="TOC1"><w:name w:val="toc 1"/></w:style>' +
-  // Indented like Word's own toc 2, so a nested row's tab is resolved from a paragraph origin
+  // Indented like the built-in toc 2, so a nested row's tab is resolved from a paragraph origin
   // that is not the text column's.
   '<w:style w:type="paragraph" w:styleId="TOC2"><w:name w:val="toc 2"/>' +
   '<w:pPr><w:ind w:left="220"/></w:pPr></w:style>' +

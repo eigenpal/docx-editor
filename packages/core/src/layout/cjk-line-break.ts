@@ -91,7 +91,7 @@ export function lastCodePointOf(text: string): number | undefined {
 }
 
 /**
- * Dashes a line may break AFTER, the way Word wraps "ALPHA-PRIME" as "ALPHA-" / "PRIME":
+ * Dashes a line may break AFTER, so "ALPHA-PRIME" wraps as "ALPHA-" / "PRIME":
  * hyphen-minus, hyphen, en dash, em dash. U+2011 NON-BREAKING HYPHEN is deliberately
  * absent — its whole meaning is "no wrap here".
  */

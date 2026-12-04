@@ -86,7 +86,7 @@ function useMarginDrag(): {
     pendingRef.current = {};
     setPending({});
     if (Object.keys(current).length === 0) return;
-    // A ruler drag is Word's "this section" gesture: dragging the margin of a landscape
+    // A ruler drag is the "this section" gesture: dragging the margin of a landscape
     // section must not reshape the portrait sections around it.
     apply({
       ...(current.top !== undefined ? { marginTopTwips: current.top } : {}),
@@ -284,7 +284,7 @@ export function DocxEditorHorizontalRuler(props: DocxEditorRulerProps): ReactEle
  * {@link selectDocumentAbsent} — and nothing while the page is wider than the
  * viewport: the ruler rides the scroller at content x=0, so a horizontal scroll
  * would carry it out of view, and pinning it instead would paint ticks over page
- * text. Word's web peers drop it on cramped viewports; so does this part, and it
+ * text. Web word processors drop it on cramped viewports; so does this part, and it
  * returns as soon as the page fits again.
  *
  * @public

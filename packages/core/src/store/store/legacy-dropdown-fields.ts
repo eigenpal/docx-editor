@@ -18,7 +18,7 @@ import {
 import { ok } from './tree-op-nodes.ts';
 import type { TreeOpRejection, TreeOpResult } from './tree-op-types.ts';
 
-/** Select one declared entry of a legacy Word dropdown form field. */
+/** Select one declared entry of a legacy dropdown form field. */
 export interface SetLegacyDropdownOp {
   readonly op: 'setLegacyDropdown';
   readonly paragraphId: string;

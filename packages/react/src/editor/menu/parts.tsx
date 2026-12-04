@@ -112,7 +112,7 @@ export interface MenuRowProps {
  * One menu row: icon column, label, shortcut column.
  *
  * The icon column is reserved even when a row has no icon, so labels line up down the
- * panel the way Word's and Docs' menus do.
+ * panel the way word-processor menus do.
  *
  * @public
  */
@@ -550,7 +550,7 @@ export interface MenuSubmenuBaseProps {
  *
  * The parent row runs nothing — disclosure is not a command — so it stays interactive
  * regardless of what its children can do, and each child answers for itself. Opening on
- * hover AND on click is what both Word and Docs do; keyboard users get the same panel
+ * hover AND on click is standard word-processor behavior; keyboard users get the same panel
  * through focus.
  *
  * @public
@@ -661,7 +661,7 @@ export function MenuSubmenu({
         // wrapper, so `onMouseEnter` has set `open` — a toggle would read the state hover
         // just wrote and close the panel the click was meant to open, and no further
         // `mouseEnter` fires while the pointer stays put. Closing is `onMouseLeave`'s and
-        // the blur handler's job, which is also how Word and Docs behave.
+        // the blur handler's job, which is also standard word-processor behavior.
         onClick={() => setOpen(true)}
       >
         <span className="docx-menubar__item-icon" aria-hidden="true">
@@ -868,7 +868,7 @@ export interface MenuProps {
   /**
    * Icon shown before the trigger's label.
    *
-   * OPT-IN and unset by default, because neither Word nor Docs puts icons on a menu bar and
+   * OPT-IN and unset by default, because word processors do not put icons on a menu bar and
    * the packaged bar should look like the thing it is imitating. It exists because every
    * other control in this library takes one — toolbar parts, menu rows — and a product with
    * its own visual language should not have to rebuild the trigger to add a glyph to it.
@@ -986,7 +986,7 @@ export function Menu({
             openedByKey.current = true;
             setOpenMenu(id);
           } else if (event.key === 'ArrowUp') {
-            // Word and Docs both open UPWARDS-from-the-bottom on ArrowUp.
+            // Standard menus open UPWARDS-from-the-bottom on ArrowUp.
             event.preventDefault();
             openedByKey.current = true;
             setOpenMenu(id);

@@ -11,7 +11,7 @@ invisible:
   (`store/package/drawing-projection.ts:1231`), so the drawing has neither a
   picture nor a vector-shape payload.
 - `projectRunLevelMcDrawing` drops MC-wrapped drawings whose payload slots are
-  both null (`drawing-projection.ts:1752`), and Word emits every `wps` shape
+  both null (`drawing-projection.ts:1752`), and producers emit every `wps` shape
   inside `mc:AlternateContent` — so real-world text boxes vanish entirely
   instead of painting the labelled placeholder that a bare drawing would get.
 - Story layout only flows top-level part blocks (`storyBlocks`), so field
@@ -62,7 +62,7 @@ The engine already contains every mechanism the feature needs:
   content; continuation boxes render empty rather than flowing overflow.
 - `spAutoFit` / `normAutofit` height growth — extent is authoritative; overflow
   clips with a recorded fallback reason.
-- Rotation, flips, WordArt, non-rect preset geometries as clip shapes, group
+- Rotation, flips, warped text (`a:prstTxWarp`), non-rect preset geometries as clip shapes, group
   shapes, charts, diagrams (placeholders stay).
 - Serialization changes — the story is read from the canonical tree and never
   rewritten by this change.
@@ -132,7 +132,7 @@ clamp through the existing EMU parsing.
 ## Risks / Trade-offs
 
 - [Flipping the MC invisibility rule surfaces previously hidden drawings in
-  existing documents] → It surfaces exactly the drawings Word shows; fixture
+  existing documents] → It surfaces exactly the drawings the file makes visible; fixture
   oracles that pinned invisibility are updated deliberately in this change, and
   charts/diagrams/groups keep their current behaviour.
 - [Per-page relayout of textbox-bearing footers costs layout time on long
@@ -142,8 +142,8 @@ clamp through the existing EMU parsing.
   layout means two traversal regimes] → Each regime has its own explicit budget;
   the digest already treats the story as generic structure, so no oracle
   depends on the projection walking it.
-- [Truncation differs from Word when content overflows a `noAutofit` box] →
-  Word clips too; the fallback reason records truncation so fidelity review can
+- [Truncation can differ from expected output when content overflows a `noAutofit` box] →
+  Expected output clips too; the fallback reason records truncation so fidelity review can
   find real divergences.
 - [Read-only islands inside an editable page can trap selection gestures] →
   Containers are `contenteditable=false` furniture like page decorations and

@@ -66,7 +66,7 @@ describe('w:trHeight parse', () => {
     expect(structure.rows[0]!.height).toEqual({ rule: 'auto' });
   });
 
-  test('omitted hRule with val is atLeast (Word quirk; 14.2pt Form025U shape)', () => {
+  test('omitted hRule with val is atLeast (producer quirk; 14.2pt Form025U shape)', () => {
     // 284 twips = 14.2pt — the Form025U bare-val rows.
     const structure = structureOf(`<w:tbl>${tr(tc(p('x')), trHeight('284'))}</w:tbl>`);
     expect(structure.rows[0]!.height).toEqual({ rule: 'atLeast', valuePt: 14.2 });

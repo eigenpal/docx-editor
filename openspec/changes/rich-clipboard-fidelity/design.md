@@ -11,8 +11,8 @@ readers return strings), no op that inserts arbitrary block subtrees
 `insertFragment`), and no HTML serializer. The north star for this change:
 select-all on the demo `examples/vite/public/sample.docx`, copy, paste into a
 blank document, and get essentially the same body back. Headers and footers
-are out of scope. The same payload must keep formatting when pasted into Word
-or Google Docs, and HTML copied from those editors must keep formatting when
+are out of scope. The same payload must keep formatting when pasted into other DOCX applications
+or browser-based word processors, and HTML copied from those editors must keep formatting when
 pasted here.
 
 ## Goals / Non-Goals
@@ -21,26 +21,26 @@ Goals: full-fidelity self round-trip for body content, including notes;
 formatted HTML out for external editors; formatted HTML in from external
 editors; the existing plain lane preserved and forceable.
 
-Non-Goals, each a knowing divergence from Word listed here so it is a
+Non-Goals, each a knowing divergence from full behavior listed here so it is a
 decision and not an accident:
 
-- Headers/footers and `w:sectPr` on the clipboard. Word preserves section
+- Headers/footers and `w:sectPr` on the clipboard. Full behavior preserves section
   breaks inside a copied range; this change drops them, so a landscape or
   multi-column section pastes as flowing content and page-relative anchors
   resolve against the target's pages. The docs matrix names this limit.
-- Comments. Word transfers comments whose range is covered; this change
+- Comments. Full behavior transfers comments whose range is covered; this change
   strips them.
 - Structural `w:ins` wrapping of rich paste in suggesting mode; rich paste
   degrades to the tracked plain lane there.
 - A rectangular cell-grid copy model. A cell-rectangle selection copies as
-  grid text and flattened HTML; Word copies it as a table and fills cells on
+  grid text and flattened HTML; full behavior copies it as a table and fills cells on
   paste into a table. Follow-up work.
 - The drop lane (`insertFromDrop`) and paste-as-quotation stay plain text.
-- Embedded fonts and the font table (Word does not carry them on paste
+- Embedded fonts and the font table (paste does not normally carry them
   either). Math, ruby, and East Asian layout travel lossless in the fragment
   lane but are omitted from the interop HTML lanes.
 - Hyperlinks and REF-style fields whose bookmark target is not copied stay
-  dangling, which matches Word.
+  dangling.
 - Native OS clipboard flavours beyond `text/plain` and `text/html`.
 
 ## Decisions
@@ -98,7 +98,7 @@ source, and the merge stamps the source-vs-target default delta as direct
 formatting wherever the pasted content does not carry the value explicitly. Without this, every unstyled paragraph would
 silently re-resolve against the target's defaults (for example Arial 11pt
 body text flipping to Calibri), which the authored-markup oracle cannot see.
-This mirrors Word's keep-source-formatting behavior, which literalizes
+This mirrors the keep-source-formatting behavior, which literalizes
 theme- and default-derived values on cross-document paste. Implicit
 references to the default paragraph style cannot be id-rewritten, so
 materialization is the mechanism that keeps unstyled content stable.
@@ -108,7 +108,7 @@ materialization is the mechanism that keeps unstyled content stable.
 Style ids: reuse the target's id when the definition fingerprint matches,
 else import under a fresh id and rewrite references in fragment content and
 in other imported definitions; a `w:name` collision with a different target
-definition gets a derived unique name (Word resolves name collisions
+definition gets a derived unique name (the usual rule resolves name collisions
 destination-wins; the divergence is documented). Numbering: always remap
 `numId`/`abstractNumId` to fresh target ids and dedupe identical definitions
 by a fingerprint that includes `w:lvlOverride`/`w:startOverride`.
@@ -116,7 +116,7 @@ Relationship ids: always fresh. Media: dedupe by content hash and rename
 collision-free (precedent: `store/package/drawing-package-edit.ts`). Every
 document-unique id namespace is freshened — bookmark ids, drawing `docPr`
 ids, SDT ids, revision ids — and bookmark name collisions resolve in favor
-of the pasted bookmark, as in Word. A drawing referencing non-media parts
+of the pasted bookmark. A drawing referencing non-media parts
 the fragment does not carry (charts, embedded objects) is omitted instead of
 shipping a dangling rel — a visible placeholder would fake content and pollute
 the fidelity oracles. Notes: when the fragment
@@ -136,7 +136,7 @@ commit is promoted with `promoteStoryTransactionToPackageUnit` — the exact
 pattern `tree-package-images.ts` uses — so undo reverts the tree and the
 imported styles, numbering, media, rels, and note parts together.
 
-Word merge semantics at apply: a merged edge paragraph takes the properties
+Paragraph-mark merge semantics at apply: a merged edge paragraph takes the properties
 of the paragraph mark that ends it — the fragment's first-paragraph mark for
 the leading merge, the host's original mark for the trailing merge; a
 single-paragraph fragment without a covered mark leaves host paragraph

@@ -684,7 +684,7 @@ export function autofitColumnMinimumsPt(
   const gapPt = cellSpacingGapPt(structure.cellSpacingPt);
   const cellWidths = spacedCellWidths(structure);
   // The margins a column keeps whole should its minimums overflow. These are the current
-  // margins, not the widened ones: the current ones matched the reference renderings.
+  // margins, not the widened ones: the current ones give the expected widths.
   const noteInsets = (column: number, insets: { left: number; right: number }): void => {
     if (content)
       content.insets[column] = Math.max(content.insets[column] ?? 0, insets.left + insets.right);

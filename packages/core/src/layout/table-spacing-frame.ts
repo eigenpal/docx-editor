@@ -1,7 +1,7 @@
 // The borders of a table with `w:tblCellSpacing` (17.4.45): a frame around the whole table
 // and a box around every cell, apart from each other.
 //
-// Measured on reference renderings, for spacing `s`, outer border widths `bw` and inside
+// For spacing `s`, outer border widths `bw` and inside
 // border widths `cb`:
 // - The table's outer borders (`w:top`, `w:left`, `w:bottom`, `w:right`) draw one frame
 //   around the table, gaps included. The left rule runs inward from the table's left edge

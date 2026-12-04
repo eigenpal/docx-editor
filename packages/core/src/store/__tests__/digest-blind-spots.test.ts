@@ -194,7 +194,7 @@ describe('the stricter oracle still passes a real save and reopen', () => {
   // tight is only honest if the engine's own round trip goes through it — on real files,
   // every part of them, with nothing edited: whatever differs here IS a loss.
   const FIXTURES = [
-    'comprehensive-word-element-test.docx',
+    'comprehensive-element-test.docx',
     'block-sdt-comprehensive.docx',
     'editable-sample.docx',
   ] as const;

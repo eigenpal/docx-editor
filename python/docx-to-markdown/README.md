@@ -10,7 +10,7 @@
 
 # DOCX to Markdown for Python
 
-Convert Word documents to Markdown, with individual pages, headers, footers, comments, and tracked changes.
+Convert DOCX documents to Markdown, with individual pages, headers, footers, comments, and tracked changes.
 
 ## Install
 
@@ -53,11 +53,11 @@ result.write("out/")  # document.md, document.json, media/
 ```
 
 - `images=True` extracts images; `images="html"` also preserves displayed sizes.
-- `fonts` accepts font files or directories. Common Word font substitutes are bundled.
+- `fonts` accepts font files or directories. Substitutes for common DOCX fonts are bundled.
 - `google_fonts=True` fetches missing fonts from a pinned Google Fonts catalog (requires network access). Use `google_font_families()` to list supported families and `result.missing_fonts` to check what still needs local font files.
 - `display_mode` selects tracked changes: `"all-markup"` (default), `"proposed"` (accepted view), or `"original"` (rejected view).
 
-Comments and tracked changes are available in `result.comments` and `result.tracked_changes`. Page breaks can differ from Word; check `result.warnings` for conversion issues.
+Comments and tracked changes are available in `result.comments` and `result.tracked_changes`. Page breaks can be approximate; check `result.warnings` for conversion issues.
 
 ## Batch conversion
 

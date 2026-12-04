@@ -1,6 +1,6 @@
 // The revision projection against real documents.
 //
-// Hand-written XML proves the rules; it does not prove they survive a document Word actually
+// Hand-written XML proves the rules; it does not prove they survive a document a real producer
 // produced. These assert against fixtures carrying thousands of revisions, including cases the
 // synthetic tests could not have anticipated — a deletion nested inside another author's
 // insertion, and revisions in a header rather than the body.

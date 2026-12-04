@@ -133,7 +133,7 @@ Do not compare it to the 742,057-byte paragraph-map proof snapshot.
 
 - These timings are one 9-round sample on the recorded profile, not a CI matrix.
 - Mutual-reparent cycles were proved on the invariant-spike toy model, not on this 200-page OOXML tree.
-- Word-facing id collision repair is out of scope for this spike.
+- Id collision repair for other DOCX applications is out of scope for this spike.
 - XML join of live `Y.XmlElement` children remains impossible. That path is dead because XML is killed.
 
 ## Files

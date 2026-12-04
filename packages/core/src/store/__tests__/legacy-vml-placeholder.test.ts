@@ -1,5 +1,5 @@
 // A legacy drawing on the line that cannot paint keeps its box as a labelled placeholder, so
-// the text after it stays where the reference puts it.
+// the text after it does not move.
 //
 // The text art renderers are process-wide (`drawing-renderers.ts`), and a renderer that an
 // earlier test file installed in the same process paints the drawing. These tests read the
@@ -14,7 +14,7 @@ import { isLegacyPlaceholder } from './legacy-vml-refusal.ts';
 const NS =
   'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
   'xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"';
-// Warped WordArt with depth: outside what the engine paints.
+// Warped VML text path with depth: outside what the engine paints.
 const WARPED =
   '<v:shape type="#_x0000_t138" style="width:385.5pt;height:54.75pt" fillcolor="#ffc">' +
   '<o:extrusion v:ext="view" on="t"/><v:textpath style="font-family:Arial" string="Title"/></v:shape>';

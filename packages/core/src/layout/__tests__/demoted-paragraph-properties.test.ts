@@ -1,6 +1,6 @@
 // A `w:pPr` the canonical read demoted to generic is still the paragraph's properties.
 //
-// The known-node invariant refuses shapes that are ordinary Word output — a paragraph mark
+// The known-node invariant refuses shapes that are ordinary producer output — a paragraph mark
 // (`w:rPr`) followed by `w:sectPr` or `w:pPrChange`, which is the CT_PPr order (17.3.1.26) —
 // and the container lands in the tree as generic. Layout matched the TYPED kind alone, so
 // such a paragraph rendered with none of its own alignment, indent, numbering or style: the

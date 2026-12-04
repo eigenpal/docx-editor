@@ -20,7 +20,7 @@ const CONTROL_LABEL_HEIGHT = 16;
 
 /**
  * Side of the value widget at 100% zoom, in layout points. Unlike the label tab it is DOCUMENT
- * furniture — Word draws its drop-down tab at the control's own size — so it scales with the
+ * furniture — the drop-down tab draws at the control's own size — so it scales with the
  * page, and the stylesheet draws the glyph in `em` off the size painted here.
  */
 export const CONTROL_WIDGET_SIZE = 16;
@@ -103,7 +103,7 @@ export interface ContentControlWidgetBox {
  * Widget geometry for the first fragment of a control on a page.
  *
  * A value widget (drop-down arrow, calendar) sits OUTSIDE the control, past its right edge,
- * the way Word attaches its tab: painting it inside covered the last characters of the value,
+ * the standard place for its tab: painting it inside covered the last characters of the value,
  * and an empty control put it over whatever text came before. It only folds back inside the
  * control when the page has no room to its right. A checkbox is its own glyph, so its widget
  * covers the glyph box exactly and grows with the font and the zoom.
@@ -125,7 +125,7 @@ export function contentControlWidgetBox(
     // The fragment is the LINE box, which a tall neighbour or wide line spacing inflates; the
     // widget must stay glyph-sized, or it swallows presses meant for the text beside it.
     const size = Math.max(1, Math.min(fragment.height, CONTROL_WIDGET_SIZE)) * scale;
-    // A `w:sym` glyph (Word's own checkbox shape) has no model width: its fragment is a
+    // A `w:sym` glyph (the standard checkbox shape) has no model width: its fragment is a
     // zero-width box at the insertion point and the glyph paints to the RIGHT of it, so the
     // widget starts there. A text glyph has a real box and the widget centres on it.
     const left =

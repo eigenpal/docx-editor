@@ -66,7 +66,7 @@ import {
  * gone. What it deliberately does not do is follow edits INSIDE itself: once its paragraph
  * gains a word at offset 0, a range over `"alpha"` fails with `StaleDocument` when used, rather
  * than reading or editing whatever now sits at offsets 0..5. Edits after the range, and formatting
- * changes, keep it valid. Word's own ranges do move, by keeping a live region in the document;
+ * changes, keep it valid. Office.js ranges do move, by keeping a live region in the document;
  * this API has none, and pretending otherwise would answer text from a place the caller was not
  * looking at.
  *
@@ -515,7 +515,7 @@ export class Range extends ModelObject implements PromisedItem {
    * (`edit.indivisible-content`), and a write with a break cannot share a sync with another
    * text edit in the same paragraph. `\v` is a manual line break.
    *
-   * `Before`/`Start` and `After`/`End` land at the SAME position here, and the difference Word
+   * `Before`/`Start` and `After`/`End` land at the SAME position here, and the difference Office.js
    * draws between them — whether the new text becomes part of this range — has no meaning for a
    * snapshot. Both pairs are accepted because source-compatible code uses all four; what a caller
    * gets back is a range naming the text that was written, in every case.

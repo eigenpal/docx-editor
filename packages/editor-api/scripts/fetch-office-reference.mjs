@@ -15,7 +15,7 @@
  *
  * ## What this does NOT do
  *
- * It never writes Microsoft's declaration *source* to the repository —
+ * It never writes the upstream declaration *source* to the repository —
  * only the normalized facts (symbol/member names, parameter/return
  * shapes, requirement sets, upstream UIDs) that `extractWordReference`
  * pulls out of it, plus provenance for exactly what was fetched.

@@ -9,7 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // and says nothing about the bytes. This one asks the repository's own fidelity oracles instead —
 // `canonicalOoxmlFingerprint` over the main part and `semanticDigest` over every part — so an edit
 // that reads back correctly while quietly dropping a style, a table's grid or the section properties
-// fails HERE rather than in somebody's Word.
+// fails HERE rather than in somebody's DOCX application.
 //
 // Two claims, and they are not the same claim:
 //

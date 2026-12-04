@@ -65,7 +65,7 @@ function textBoxes(page: Page) {
 }
 
 const FIXTURES = [
-  'comprehensive-word-element-test',
+  'comprehensive-element-test',
   'list-pagination-break',
   'example-with-image',
   'hyperlink-demo',

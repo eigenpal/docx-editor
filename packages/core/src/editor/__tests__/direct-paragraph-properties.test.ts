@@ -5,7 +5,7 @@
 // things a user can see:
 //
 // 1. The op was REFUSED outright whenever the cascade named anything outside the D8 op
-//    vocabulary — `w:outlineLvl` (on every Heading), `w:contextualSpacing` (on Word's
+//    vocabulary — `w:outlineLvl` (on every Heading), `w:contextualSpacing` (on the built-in
 //    List Paragraph). Pressing Centre on a heading did nothing at all.
 // 2. What survived baked style-inherited values onto the paragraph as direct formatting,
 //    so editing the style afterwards no longer moved the paragraph.
@@ -24,7 +24,7 @@ const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 
-/** Word's own Heading 1 and List Paragraph, trimmed to the properties that matter here. */
+/** The built-in Heading 1 and List Paragraph, trimmed to the properties that matter here. */
 const STYLES =
   `<w:styles xmlns:w="${W}">` +
   '<w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="259"/>' +
@@ -140,7 +140,7 @@ describe('a paragraph property press writes the paragraph, not its cascade', () 
   });
 
   test('a w:pPr demoted to generic is still read as the paragraph’s own', () => {
-    // The canonical read demotes a container its known-node invariant refuses, and Word's
+    // The canonical read demotes a container its known-node invariant refuses, and the
     // own `w:rPr` + `w:sectPr` tail (CT_PPr order, 17.3.1.26) is one such shape. Matching
     // the typed kind alone would send an op with NO base and silently drop the paragraph's
     // style, numbering and indent on the next press.
@@ -210,7 +210,7 @@ describe('an indent step rewrites the spelling the paragraph already uses', () =
   // `w:start` (17.3.1.12) — and both may appear on one element. Writing `w:left` onto a
   // paragraph authored with `w:start` therefore did not restate the indent, it ADDED a
   // second, different one; nothing makes the two readers agree about which wins, and this
-  // engine's own rule is `left ?? start`, so the paragraph moved here and not in Word.
+  // engine's own rule is `left ?? start`, so the paragraph moved here and not elsewhere.
   const startIndented = (twips: string) =>
     `<w:p><w:pPr><w:ind w:start="${twips}"/></w:pPr><w:r><w:t>hello</w:t></w:r></w:p>`;
 

@@ -357,7 +357,7 @@ export function buildTocEntryParagraph(
   } as unknown as OoxmlNode;
 }
 
-/** Splice the field opening in after a paragraph's properties, where Word puts it. */
+/** Splice the field opening in after a paragraph's properties, where producers put it. */
 function withOpeningRun(paragraph: OoxmlNode, opening: OoxmlNode): OoxmlNode {
   const children = (paragraph as unknown as { children: readonly OoxmlNode[] }).children;
   const at = children[0]?.kind === 'paragraphProperties' ? 1 : 0;
@@ -374,7 +374,7 @@ export function buildTocContentControl(
   instruction: TocInstruction,
   alias: string
 ): OoxmlNode {
-  // Word opens the field INSIDE the first entry's paragraph, not in one of its own: begin,
+  // The field opens INSIDE the first entry's paragraph, not in one of its own: begin,
   // the instruction and the separator are followed by that entry's hyperlink in the same
   // `w:p`. A paragraph holding only the opening has an empty field result, and its mark
   // still occupies a line, so emitting one put a blank row above every inserted TOC.
@@ -470,7 +470,7 @@ function bookmarkNameOk(name: string): boolean {
 }
 
 const TOC_NAME_PREFIX = '_Toc';
-/** Word's own `_Toc` seed. Solo documents must keep minting from this exact formula. */
+/** The standard `_Toc` seed. Solo documents must keep minting from this exact formula. */
 const TOC_SOLO_BASE = 1_600_000_000;
 const TOC_SOLO_SPREAD = 10_000;
 
@@ -517,7 +517,7 @@ function nextTocBookmarkNumber(index: BookmarkIndex, actorId?: string): () => nu
 }
 
 /**
- * Word flattens manual line/tab breaks from a heading into spaces in its TOC cache.
+ * Manual line/tab breaks from a heading flatten into spaces in the TOC cache.
  * Carrying them verbatim makes a short title wrap even when the row has ample room, and the
  * same normalization is what lets a cached row be matched back to the heading it came from.
  */

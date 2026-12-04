@@ -1,7 +1,7 @@
 /**
- * `@docx-editor.dev/fonts` — metric-compatible substitutes for common Word faces.
+ * `@docx-editor.dev/fonts` — metric-compatible substitutes for common DOCX faces.
  *
- * Word's own defaults (Calibri, Cambria, Times New Roman, Arial, Courier New) are proprietary
+ * The common DOCX defaults (Calibri, Cambria, Times New Roman, Arial, Courier New) are proprietary
  * and cannot ship in an open package. What CAN ship are the faces built to MATCH THEIR METRICS:
  * matching advance widths for the glyphs they cover, though outlines differ slightly.
  * Scripts outside that coverage still need a suitable native or app-supplied font.
@@ -16,7 +16,7 @@
  * const editor = createDocxEditor({ document: bytes, fonts: packagedFonts() });
  * ```
  *
- * @example Load Word's five document defaults up front instead
+ * @example Load the five common document defaults up front instead
  * ```ts
  * import { defaultFonts } from '@docx-editor.dev/fonts';
  *
@@ -27,9 +27,9 @@
  * @packageDocumentation
  * @public
  */
-// @docx-editor.dev/fonts — metric-compatible substitutes for common Word faces.
+// @docx-editor.dev/fonts — metric-compatible substitutes for common DOCX faces.
 //
-// Word's own defaults (Calibri, Cambria, Times New Roman, Arial, Courier New) are
+// The common DOCX defaults (Calibri, Cambria, Times New Roman, Arial, Courier New) are
 // proprietary and cannot ship in an open package. What CAN ship are the faces built to
 // MATCH THEIR METRICS for the glyphs they cover. Scripts outside that coverage still
 // need a suitable native or app-supplied font:
@@ -41,7 +41,7 @@
 //   Courier New     → Liberation Mono    (SIL OFL)
 //   Century Gothic  → TeX Gyre Adventor  (GUST Font License)
 //
-// The first five are Word's DOCUMENT defaults, so they are what `loadDefaultFonts()` loads
+// The first five are the common DOCUMENT defaults, so they are what `loadDefaultFonts()` loads
 // when `families` is omitted. Century Gothic is not a document default and most files never
 // name it, so its four ~175 KB assets are opt-in: use `packagedFonts()`, which loads the
 // packaged bytes for any of the six only when a document asks — no network either way — or
@@ -49,7 +49,7 @@
 // bundled bytes too, for an app already opted into the catalog.
 //
 // `loadDefaultFonts()` fetches the packaged font files (lazily, only the families asked for)
-// and returns a configuration FRAGMENT — sources plus the Word-name→substitute map —
+// and returns a configuration FRAGMENT — sources plus the document-name→substitute map —
 // ready for `composeFontConfiguration`. Nothing loads until the app calls it: importing
 // this module fetches no bytes, and the editor engine itself never calls in here.
 //
@@ -117,7 +117,7 @@ export interface DefaultFontSource {
 }
 
 /**
- * One Word-name → substitute redirect, structurally identical to the editor contract's
+ * One document-name → substitute redirect, structurally identical to the editor contract's
  * `FontSourceSubstitution`. `from` is the proprietary face a document asks for, `to` is
  * the metric-compatible face this package actually ships.
  */
@@ -131,7 +131,7 @@ export interface DefaultFontSubstitution {
 }
 
 /**
- * One face that did not load. `family` is the Word name that was asked for, `file` the
+ * One face that did not load. `family` is the document name that was asked for, `file` the
  * packaged asset that failed, and `diagnostic` a human-readable cause — a missing
  * manifest entry, an HTTP status, a byte-length mismatch against the baked manifest, or
  * a thrown fetch error.
@@ -162,7 +162,7 @@ export interface LoadDefaultFontsOptions {
   /**
    * Narrow or widen the families to load. The default is
    * {@link DEFAULT_FONT_FAMILIES}; pass {@link ALL_DEFAULT_FONT_FAMILIES} to
-   * add the families this package substitutes for that Word does not apply by default.
+   * add the families this package substitutes for that are not document defaults.
    */
   readonly families?: readonly DefaultFontFamily[];
   /**
@@ -221,7 +221,7 @@ export const FONT_ASSET_ROOT: URL =
   relocatedAssetRoot ?? resolvePackagedAssetRoot(assetUrl(FONT_ASSET_MANIFEST[0]!.file));
 
 /**
- * The families Word applies to a document by DEFAULT, and what
+ * The families common DOCX templates apply by DEFAULT, and what
  * {@link LoadDefaultFontsOptions.families} falls back to. Frozen — treat it as a constant
  * rather than a mutable list to filter in place.
  *
@@ -237,8 +237,8 @@ export const DEFAULT_FONT_FAMILIES: readonly DefaultFontFamily[] = Object.freeze
 ]);
 
 /**
- * Every Word family this package substitutes for, including the ones Word does not apply
- * by default. NOT the default for {@link LoadDefaultFontsOptions.families} — pass it
+ * Every DOCX family this package substitutes for, including the ones that are not
+ * document defaults. NOT the default for {@link LoadDefaultFontsOptions.families} — pass it
  * explicitly to load them all:
  *
  * ```ts
@@ -266,9 +266,9 @@ export const ALL_WORD_DEFAULT_FAMILIES: readonly DefaultFontFamily[] = ALL_DEFAU
 const sourceIdForFile = (file: string): string => `default-fonts:${file}`;
 
 /**
- * Load the packaged substitute faces for the given Word families
+ * Load the packaged substitute faces for the given DOCX families
  * ({@link DEFAULT_FONT_FAMILIES} by default) and return a configuration
- * fragment: byte-backed sources for the SUBSTITUTE families plus the Word-name →
+ * fragment: byte-backed sources for the SUBSTITUTE families plus the document-name →
  * substitute substitution map, so a document naming "Calibri" resolves without the host
  * mapping anything.
  *
@@ -479,7 +479,7 @@ function markResolver<T extends object>(resolve: T): T & FontResolverMark {
  * paint, and {@link FontOriginRequest.faces} for faces the document's text uses.
  */
 export interface ResolvedFontFace {
-  /** The family name, matched case-insensitively as Word matches font names. */
+  /** The family name, matched case-insensitively. */
   readonly family: string;
   /** CSS numeric weight; the packaged faces are 400 and 700. */
   readonly weight: number;
@@ -607,7 +607,7 @@ export interface PackagedFontsFragment extends DefaultFontsFragment {
    * aliases served from a packaged family's bytes, such as Helvetica.
    */
   readonly supportedFamilies?: readonly string[];
-  /** The Word families this call actually loaded, in {@link ALL_DEFAULT_FONT_FAMILIES} order. */
+  /** The DOCX families this call actually loaded, in {@link ALL_DEFAULT_FONT_FAMILIES} order. */
   readonly families: readonly DefaultFontFamily[];
   /**
    * The other faces of the families in use, settled after they load in the background
@@ -617,7 +617,7 @@ export interface PackagedFontsFragment extends DefaultFontsFragment {
 }
 
 /**
- * Case-folded Word family name -> the canonical spelling, built once.
+ * Case-folded DOCX family name -> the canonical spelling, built once.
  *
  * ALL six, deliberately, not the five in {@link DEFAULT_FONT_FAMILIES}. Those two
  * lists exist because the eager loader pays for a family on EVERY load, so the set it
@@ -627,7 +627,7 @@ export interface PackagedFontsFragment extends DefaultFontsFragment {
  * bargain {@link ALL_DEFAULT_FONT_FAMILIES} points at — from bundled bytes, with no third
  * party involved.
  */
-const wordFamiliesByFoldedName: ReadonlyMap<string, DefaultFontFamily> = new Map(
+const defaultFamiliesByFoldedName: ReadonlyMap<string, DefaultFontFamily> = new Map(
   ALL_DEFAULT_FONT_FAMILIES.map((family) => [family.toLowerCase(), family] as const)
 );
 
@@ -770,24 +770,26 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
   }
 
   async function resolvePackagedFonts(request: FontOriginRequest): Promise<PackagedFontsFragment> {
-    const [word, own] = await Promise.all([
-      resolveWordFamilies(request),
+    const [defaults, own] = await Promise.all([
+      resolveDefaultFamilies(request),
       loadOwnNameFaces(request),
     ]);
-    if (own.sources.length === 0 && own.failures.length === 0) return word;
+    if (own.sources.length === 0 && own.failures.length === 0) return defaults;
     report(own.failures);
     const sources = new Map(
-      [...word.sources, ...own.sources].map((source) => [source.id, source] as const)
+      [...defaults.sources, ...own.sources].map((source) => [source.id, source] as const)
     );
     return {
-      ...word,
+      ...defaults,
       // One order whatever fetch finished first, so the configuration fingerprints stably.
       sources: [...sources.values()].sort((a, b) => a.id.localeCompare(b.id)),
-      failures: [...word.failures, ...own.failures],
+      failures: [...defaults.failures, ...own.failures],
     };
   }
 
-  async function resolveWordFamilies(request: FontOriginRequest): Promise<PackagedFontsFragment> {
+  async function resolveDefaultFamilies(
+    request: FontOriginRequest
+  ): Promise<PackagedFontsFragment> {
     // Faces an earlier origin in the composition can already PAINT. Loading them again
     // would spend the bytes on a fragment first-wins composition is bound to drop.
     const already = new Set(
@@ -797,7 +799,7 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
     // does not say.
     // `'eager'` loads every face, as if the request named none.
     const neededFaces = facesNeeded(options.loading === 'eager' ? undefined : request.faces);
-    /** Faces to load, by Word family. */
+    /** Faces to load, by DOCX family. */
     const toLoad = new Map<DefaultFontFamily, Set<(typeof FACES)[number]>>();
     const load = (family: DefaultFontFamily, face: (typeof FACES)[number]): void => {
       const faces = toLoad.get(family) ?? new Set();
@@ -807,8 +809,8 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
     /** Families whose text uses a face this resolver serves, for the background load. */
     const used = new Set<DefaultFontFamily>();
     // Substitutions for faces an earlier origin covers under the SUBSTITUTE's own name. The
-    // bytes are there, but nothing maps the Word name to them: a caller who registers Carlito
-    // by name has not said it stands in for Calibri, and without this record the Word name
+    // bytes are there, but nothing maps the document name to them: a caller who registers Carlito
+    // by name has not said it stands in for Calibri, and without this record the document name
     // resolves to nothing at all. No bytes load for these.
     const aliasOnly: DefaultFontSubstitution[] = [];
     const redirect = (
@@ -852,12 +854,12 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
         }
         continue;
       }
-      const family = wordFamiliesByFoldedName.get(fold);
+      const family = defaultFamiliesByFoldedName.get(fold);
       if (!family) continue;
       if (allowed && !allowed.has(family.toLowerCase())) continue;
       const plan = FAMILY_PLANS.get(family)!;
       for (const face of neededFaces(declared)) {
-        // Under the Word name the document wrote, or under the face this would load: an
+        // Under the name the document wrote, or under the face this would load: an
         // earlier origin may have reported either. Every face ends with bytes, a redirect to
         // bytes, or a load: none is left with neither.
         if (already.has(faceKey(family, face.weight, face.style))) continue;

@@ -270,7 +270,7 @@ body began, even when the two share a `numId`.
 
 A header is laid out once per variant and attached to every page it applies to, so a numbered
 list in a header shows the same numbers on every page. That is the consequence of counting per
-story, it matches Word, and it is recorded here because it reads as a defect on first sight.
+story, it is the expected behavior, and it is recorded here because it reads as a defect on first sight.
 
 #### Scenario: A numbered header paints its marker
 

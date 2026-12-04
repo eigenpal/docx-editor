@@ -144,7 +144,7 @@ export interface AbstractNumDefinition {
   readonly levels: ReadonlyMap<number, NumberingLevel>;
   /**
    * `w:numStyleLink` (§17.9.21): this definition carries no levels of its own — the numbering
-   * lives on the named style. Word follows the link; resolve it with
+   * lives on the named style. Layout follows the link; resolve it with
    * {@link resolveNumberingStyleLinks} before reading levels, or every paragraph on this
    * abstract renders with NO marker at all.
    */
@@ -228,7 +228,7 @@ function clampNonNegativePt(twips: number): number {
 /**
  * Clamp a SIGNED indent (`ST_SignedTwipsMeasure`) to the bounded range.
  *
- * `w:ind/@w:start`(`left`) and `@w:end`(`right`) are signed in CT_Ind (§17.3.1.12): Word
+ * `w:ind/@w:start`(`left`) and `@w:end`(`right`) are signed in CT_Ind (§17.3.1.12): layout
  * honours a negative one by pulling the paragraph OUT into the margin. Clamping it to zero
  * moved the whole list back to the text edge. Magnitude is still bounded both ways, because
  * the value is file-derived.
@@ -256,7 +256,7 @@ function parseIndent(pPr: OoxmlElement | undefined): NumberingLevelIndent {
   // `w:hanging` is unsigned in the schema, and a negative one is meaningless: the hanging
   // slot cannot be to the RIGHT of the text it hangs from.
   const hangingTwips = unsignedTwips(attr(ind, 'hanging'));
-  // `w:firstLine` is declared unsigned, but Word's model keeps ONE signed first-line indent
+  // `w:firstLine` is declared unsigned, but the layout model keeps ONE signed first-line indent
   // where negative means hanging — which is why the two attributes are mutually exclusive.
   // A negative one is therefore read as authored rather than flattened to zero.
   const firstLineTwips = readTwipsMeasure(attr(ind, 'firstLine'));
@@ -523,7 +523,7 @@ export type NumberingStyleLookup = (styleId: string) => string | undefined;
 /**
  * Follow one abstract definition's `w:numStyleLink` chain to the definition that owns levels.
  *
- * `numStyleLink` → style → the style's `w:numId` → that num's abstract. Word's own
+ * `numStyleLink` → style → the style's `w:numId` → that num's abstract. The built-in
  * List Bullet / List Number styles are exactly this shape. Returns null when the chain
  * breaks or CYCLES (a style whose numbering links back to itself is reachable from any
  * `.docx`, so the visited set is a guard, not a nicety).

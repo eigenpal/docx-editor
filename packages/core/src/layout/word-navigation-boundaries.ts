@@ -24,7 +24,7 @@ export function deletedTextBoundaries(
 }
 
 /**
- * Word-motion stops: deletion edges plus both edges of every inline control.
+ * Stops for word motion: deletion edges plus both edges of every inline control.
  *
  * A control edge splits a word whatever the control's lock, so a word motion never carries
  * the caret into or out of a control in one step. An edge that already falls on a word edge

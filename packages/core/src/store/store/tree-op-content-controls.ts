@@ -28,7 +28,7 @@ import { textFormFieldForEdit, textFormFieldsOf } from './text-form-fields.ts';
 // Content-control writes enforce locks in the store for UI and script callers alike.
 // Values retain their declared type: list items, ISO dates, or checkbox glyphs.
 // Bound controls are preserved and refused; writing only their content would disagree
-// with the unresolved custom XML binding when Word opens the document.
+// with the unresolved custom XML binding when another DOCX application opens the document.
 
 import {
   contentControlContentNodeOf,
@@ -125,10 +125,10 @@ export type InsertableContentControlKind = (typeof INSERTABLE_CONTENT_CONTROL_TY
 const MAX_METADATA_LENGTH = 4_096;
 
 /**
- * The prompt Word writes back when a control is emptied and has no glossary entry.
+ * The standard prompt written back when a control is emptied and has no glossary entry.
  *
  * The AUTHORED prompt lives in the glossary document, which this change preserves without
- * reading (`w:placeholder/w:docPart`), so a restored prompt is Word's own default for the type
+ * reading (`w:placeholder/w:docPart`), so a restored prompt is the standard default for the type
  * rather than a value invented here or a prompt recovered from a part nobody loaded.
  */
 const DEFAULT_PROMPTS: Readonly<Record<string, string>> = {
@@ -1056,7 +1056,7 @@ export function contentControlLockRefusal(part: OoxmlPart, op: TreeDocOp): TreeO
  *
  * Removing the control the caller NAMED is not refused. The desync this prevents is content
  * changing while something still claims to mirror a part; removing that control removes the claim,
- * and refusing it instead would make a bound control indelible in an editor where Word deletes it.
+ * and refusing it instead would make a bound control indelible in an editor where other DOCX applications delete it.
  *
  * A bound control the caller did NOT name is a different question, and it is refused. Setting an
  * enclosing control's value rebuilds that content from nothing, so the binding, its `w:xpath` and
@@ -1371,7 +1371,7 @@ export function planValue(
   }
 }
 
-/** The glyph a checkbox state declares, as a character. Word's defaults when it declares none. */
+/** The glyph a checkbox state declares, as a character. The defaults when it declares none. */
 function glyphFor(hex: string | undefined, checked: boolean): string | null {
   const raw = hex ?? (checked ? '2612' : '2610');
   if (!/^[0-9A-Fa-f]{1,6}$/.test(raw)) return null;
@@ -1405,7 +1405,7 @@ interface PropertyEdits {
  * Everything not named survives — including the unmodelled children (`w15:repeatingSection`, a
  * vendor extension) this change deliberately does not own — and the order is restored by
  * {@link orderedContentControlProperties} rather than by appending, because `CT_SdtPr` is a
- * sequence and Word rejects one out of order.
+ * sequence and DOCX applications reject one out of order.
  */
 export function editedProperties(
   sdtPr: OoxmlElement | undefined,
@@ -1681,7 +1681,7 @@ export function applyRemoveContentControl(
   if (lockForbidsRemoval(lock)) return { ok: false, reason: 'locked' };
   // An enclosing content lock is refused in `validateRemoveContentControl`, for every form.
   // Deleting the WHOLE control is an existence operation, governed by the wrapper axis
-  // alone — Word deletes a contentLocked control whole (only sdtLocked forbids deletion),
+  // alone — a contentLocked control deletes whole (only sdtLocked forbids deletion),
   // and Backspace over a content-locked chip relies on it. The content lock guards the
   // characters while the control exists, not the control's existence.
   return removeControlNode(part, control, op.keepContent === true, options);

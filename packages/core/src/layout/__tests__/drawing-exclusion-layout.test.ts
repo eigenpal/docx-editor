@@ -572,7 +572,7 @@ describe('paint order on page record (OpenSpec 4.5)', () => {
     const initialAnchors = initial.pages[0]!.anchoredDrawings ?? [];
     expect(initialAnchors.map((drawing) => drawing.drawingNodeId)).toEqual(initialIds);
     expect(initialAnchors.map((drawing) => drawing.sourceOrder)).toEqual([0, 1]);
-    // allowOverlap="0": the later picture in collision order moves flush right, as Word does.
+    // allowOverlap="0": the later picture in collision order moves flush right.
     expect(initialAnchors[1]!.x).toBeCloseTo(initialAnchors[0]!.x + initialAnchors[0]!.width, 3);
 
     const reordered = layoutSemanticDocument(reorderedPart, 2, stableOptions);

@@ -213,7 +213,7 @@ export interface SectionBreakGateInput {
  */
 export function sectionBreakGate(input: SectionBreakGateInput): string | null {
   const { breakType, suggesting } = input;
-  // In a table cell a section cannot end at all: Word never writes one there, and the read
+  // In a table cell a section cannot end at all: valid files never carry one there, and the read
   // side would ignore it. Refused whatever the mode, from the two selections that say so
   // without ordering anything. A RECTANGLE is the table gesture, and leaving it out left both
   // rows enabled and always failing. A caret answers for itself. A plain RANGE that starts in

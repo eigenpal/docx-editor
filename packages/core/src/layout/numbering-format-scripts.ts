@@ -1,7 +1,7 @@
 // Hebrew, Arabic and Devanagari `w:numFmt` sequences (§17.18.59).
 //
-// The sequences, the joiner characters and the wrap past 392 are the reference renderer's own
-// list strings, read value by value; the standard names the formats but not their text.
+// The sequences, the joiner characters and the wrap past 392 are the expected
+// list strings for each value; the standard names the formats but not their text.
 
 /** Values past this restart from 1 in the four letter sequences below. */
 const LETTER_SEQUENCE_PERIOD = 392;

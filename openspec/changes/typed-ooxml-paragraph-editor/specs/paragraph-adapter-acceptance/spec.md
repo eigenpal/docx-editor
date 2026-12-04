@@ -7,7 +7,7 @@ The React editor SHALL expose a private paragraph demo before comprehensive pagi
 #### Scenario: Browser checkpoint interaction coverage
 
 - **WHEN** the private paragraph demo is exercised
-- **THEN** Before comprehensive semantic pagination or paired-adapter conformance, the existing React `DocxEditor` SHALL expose a private visible ProseMirror `contenteditable` paragraph demo. The checkpoint SHALL support browser-native click, drag, arrow, Shift-arrow, and select-all selection; writing and selected-text replacement; Backspace and Delete across run boundaries; Enter paragraph split; Backspace paragraph join; repository-specified Word-like formatting and editing keymaps; and normalized save/reopen through `EditorBinding → DocOp → DocumentStore`.
+- **THEN** Before comprehensive semantic pagination or paired-adapter conformance, the existing React `DocxEditor` SHALL expose a private visible ProseMirror `contenteditable` paragraph demo. The checkpoint SHALL support browser-native click, drag, arrow, Shift-arrow, and select-all selection; writing and selected-text replacement; Backspace and Delete across run boundaries; Enter paragraph split; Backspace paragraph join; repository-specified formatting and editing keymaps; and normalized save/reopen through `EditorBinding → DocOp → DocumentStore`.
 
 #### Scenario: User evaluates paragraph interaction
 
@@ -86,7 +86,7 @@ The change SHALL inventory non-paragraph features with separate parse/model/layo
 #### Scenario: Unsupported table is loaded
 
 - **WHEN** a document contains a table exercised only under the paragraph acceptance boundary
-- **THEN** the inventory identifies its limited parse, layout, and edit status without claiming the bounded Word-like table-editing slice is complete until D14 gates pass
+- **THEN** the inventory identifies its limited parse, layout, and edit status without claiming the bounded table-editing slice is complete until D14 gates pass
 
 ### Requirement: Deferred lanes remain gated
 
@@ -95,7 +95,7 @@ Features outside the paragraph slice MUST remain deferred until separately speci
 #### Scenario: Separate acceptance for deferred lanes
 
 - **WHEN** a feature outside the paragraph slice is proposed
-- **THEN** Hyperlinks, drawings/images, headers/footers, footnotes/endnotes, fields, content controls, tracked changes, comments, collaboration/replicated undo, deterministic PDF/print/export, and server rendering/language bindings MUST remain deferred until separately specified and accepted. Bounded Word-like table editing is specified in D14 and follows its own acceptance gates; merge/split and row-height resize within tables remain deferred. Each lane SHALL have separate parse, model, layout, edit, and save statuses plus a named future gate.
+- **THEN** Hyperlinks, drawings/images, headers/footers, footnotes/endnotes, fields, content controls, tracked changes, comments, collaboration/replicated undo, deterministic PDF/print/export, and server rendering/language bindings MUST remain deferred until separately specified and accepted. Bounded table editing is specified in D14 and follows its own acceptance gates; merge/split and row-height resize within tables remain deferred. Each lane SHALL have separate parse, model, layout, edit, and save statuses plus a named future gate.
 
 #### Scenario: Deferred feature appears in fixture
 

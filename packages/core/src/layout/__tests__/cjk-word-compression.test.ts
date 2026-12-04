@@ -71,7 +71,7 @@ function piece(text: string, start: number, fontSizePt = 12): FieldAwarePiece {
   };
 }
 for (const fixture of wordLines)
-  test(`Word glyph origins survive every run seam: ${fixture.text}`, () => {
+  test(`expected glyph origins survive every run seam: ${fixture.text}`, () => {
     for (let split = 0; split <= fixture.text.length; split++) {
       const pieces = [
         piece(fixture.text.slice(0, split), 0),

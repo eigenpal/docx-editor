@@ -1,6 +1,6 @@
 ## 0. Baseline before code
 
-- [x] 0.1 Load `comprehensive-word-element-test.docx` in the demo and capture browser evidence of the eleven drawings today. The expected finding is that none paints and none reserves space, so the pagination around them is wrong — confirm rather than assume
+- [x] 0.1 Load `comprehensive-element-test.docx` in the demo and capture browser evidence of the eleven drawings today. The expected finding is that none paints and none reserves space, so the pagination around them is wrong — confirm rather than assume
 - [x] 0.2 Record the page count and the position of the paragraphs surrounding each drawing, so the after-picture is comparable
 - [x] 0.3 Re-read `openspec/changes/typed-ooxml-paragraph-editor/baseline.md` and record the current `bun test` result
 - [x] 0.4 Confirm the D8 boundary expansion — drawing nodes, picture payload, anchoring and wrap — is accepted before typing any node. **Boundary review evidence:** the written design at `docs/superpowers/specs/2026-08-04-typed-drawings-and-images-design.md` was explicitly approved by the user in session 2026-08-04; this records that approval as the D8 gate for this change, not an external reviewer sign-off. Full Task 1 review remains subject to re-review.
@@ -31,7 +31,7 @@
 - [x] 3.1 Inline drawing occupies `wp:extent` as an unbreakable line item with baseline alignment
 - [x] 3.2 `@distL` / `@distR` as horizontal spacing
 - [x] 3.3 Wrap to the next line when it does not fit; grow the line when taller than its text
-- [ ] 3.4 **Settle the wider-than-content-box behaviour against a Word comparison** and implement it consistently
+- [ ] 3.4 **Settle the wider-than-content-box behaviour by verified comparison** and implement it consistently
 - [x] 3.5 Caret steps over an inline drawing as one unit; a selection spanning it includes it
 
 ## 4. Layout — anchored
@@ -64,8 +64,8 @@
 - [x] 6.5d Settle how the `contextual` `image` group surfaces in the default bar, once for the group
 - [x] 6.6 Resize handles positioned from layout records, one history entry per drag, preview without committing
 - [x] 6.7 Anchored drag writing `wp:posOffset` against existing frames, with edge auto-scroll
-- [x] 6.8 Wrap menu keyed on Word's user-facing choices, not the wrap element: In Line with Text, Square, Square Left, Square Right, Tight, Through, Top and Bottom, Behind Text, In Front of Text. **Behind Text and In Front of Text are both `wrapNone` and differ only by `@behindDoc`** — a menu derived from the wrap element loses the distinction. Mapping total in both directions; inline↔floating conversion in one transaction
-- [ ] 6.8a Settle which side `ST_WrapText` `left` / `right` puts the text on against Word before labelling Square Left and Square Right
+- [x] 6.8 Wrap menu keyed on the standard user-facing choices, not the wrap element: In Line with Text, Square, Square Left, Square Right, Tight, Through, Top and Bottom, Behind Text, In Front of Text. **Behind Text and In Front of Text are both `wrapNone` and differ only by `@behindDoc`** — a menu derived from the wrap element loses the distinction. Mapping total in both directions; inline↔floating conversion in one transaction
+- [ ] 6.8a Settle which side `ST_WrapText` `left` / `right` puts the text on by verified comparison before labelling Square Left and Square Right
 - [x] 6.9 Properties dialog: size, crop, alt text, position; reset-to-natural-size from intrinsic dimensions and DPI
 - [x] 6.10 Alt text to assistive technology; a drawing with neither `@descr` nor `@name` is exposed as decorative
 - [x] 6.11 Keyboard resize with a defined step; chrome mousedown `preventDefault()` except on INPUT/SELECT/TEXTAREA
@@ -90,7 +90,7 @@
 - [x] 9.2 Rewrite the drawings entry in `deferred-features.md`; keep the entry
 - [x] 9.3 D9: canonical fingerprint on unedited round trips; media parts byte-identical unless replaced; save/reopen semantic digest after resize, crop, and wrap change
 - [x] 9.4 Full-vs-incremental differential test over a wrap-mode change that re-flows several pages
-- [ ] 9.5 Visual comparison against Word for each wrap mode, recorded in `screenshots/`
+- [ ] 9.5 Verified visual comparison for each wrap mode, recorded in `screenshots/`
 - [x] 9.6 `bun run typecheck`, `bun test`, `bun run api:check`, `bun run i18n:validate`, `openspec validate typed-drawings-and-images --strict`
 - [x] 9.7 Report any bypassed or still-failing gate as failing
 - [x] 9.8 `bun run format`
@@ -98,7 +98,7 @@
 ## 10. Explicitly out of scope
 
 - [x] 10.1 A TIFF / EMF / WMF converter — placeholders reserve the correct space; a converter is its own change
-- [x] 10.2 Charts, SmartArt, groups, and canvases — extent plus placeholder, not support
+- [x] 10.2 Charts, DrawingML diagrams, groups, and canvases — extent plus placeholder, not support
 - [x] 10.3 Text boxes — they contain flowable stories and belong with the story work, not with pictures
 - [x] 10.4 `a:effectLst` shadows, reflections, and artistic effects
 - [x] 10.5 VML (`w:pict`) — owned by the named follow-up `typed-vml-watermarks`. DrawingML image watermarks remain in this change.
@@ -106,16 +106,16 @@
 
 ## 11. Review findings to close first
 
-See `openspec/changes/word-fidelity-review-findings.md`.
+See `openspec/changes/layout-fidelity-review-findings.md`.
 
 - [x] 11.1 **Decide `mc:AlternateContent` handling before typing anything.** **Resolved:** first supported `mc:Choice`, else `mc:Fallback`; branch selection is projection-only; all branches preserved on save (design I10).
 - [x] 11.2 Reconcile `EditorSnapshot.image.wrap` (no `through`, conflates `@behindDoc`) and `Editor.getSelectedImage()` (no wrap/crop/alt) with the shipped contract (finding 1). **Resolved in design I14:** one canonical `SelectedImageState`; all nine wrap values through shared chrome state.
-- [x] 11.3 Add `@hidden` on `CT_Anchor` and `a:CT_NonVisualDrawingProps` — a hidden drawing that paints is a visible defect. Add `@title` alongside `@descr`; Word's alt-text UI writes both, and the current fallback would announce `name="Picture 3"`. **Resolved in design I13:** accessibility uses `@descr`, then `@title`; never `@name`.
+- [x] 11.3 Add `@hidden` on `CT_Anchor` and `a:CT_NonVisualDrawingProps` — a hidden drawing that paints is a visible defect. Add `@title` alongside `@descr`; alt-text UIs write both, and the current fallback would announce `name="Picture 3"`. **Resolved in design I13:** accessibility uses `@descr`, then `@title`; never `@name`.
 - [x] 11.4 Honour `@locked` and `a:graphicFrameLocks` (`noResize`, `noSelect`, `noMove`, `noChangeAspect`) before presenting handles
 - [x] 11.5 `wp:simplePos` is a required child and `@simplePos="1"` overrides `positionH`/`positionV`; only the positionH/V path is specified. **Resolved in design I11:** `wp:simplePos` is authoritative when `@simplePos="1"`; no `@use` attribute.
 - [x] 11.6 Wrap distances come from the **wrap element's own** `distT/B/L/R`, not the anchor's, and `wp:effectExtent` widens both reserved space and wrap bounds. **Resolved in design I12; Task 8 fix round 3 (2026-08-04).**
 - [x] 11.7 `a:xfrm/@rot` is in 60000ths of a degree, `wp:extent` is the rotated bounding box while `a:xfrm/a:ext` is unrotated, and `a:prstGeom` **clips** rather than merely round-tripping. Layout geometry normalization covers supported presets (`rect`, `ellipse`, `roundRect`) with rectangular fallback + `unsupported-preset` diagnostic; production paint clipping and broader preset fidelity finish in Task 10.
-- [x] 11.8 Model `a:blip` effects at least enough for watermarks — `a:lum`+`a:grayscl` is how Word writes a washed-out watermark image, which would otherwise paint at full saturation over the text. **Resolved in design I15:** DrawingML image watermarks in this change; VML in `typed-vml-watermarks`.
+- [x] 11.8 Model `a:blip` effects at least enough for watermarks — `a:lum`+`a:grayscl` is how producers write a washed-out watermark image, which would otherwise paint at full saturation over the text. **Resolved in design I15:** DrawingML image watermarks in this change; VML in `typed-vml-watermarks`.
 - [x] 11.9 Add a demotion rule for malformed drawings — a `wp:anchor` in inline position, a non-numeric `wp:extent`, two children
 - [x] 11.10 `wp:docPr/@id` is required and must be allocated by insert-image. **Resolved in `core-image-commit` spec:** package-wide, non-zero, above max existing id, `invalidArgs` on exhaustion.
 - [x] 11.11 Own or explicitly defer `w:object` (OLE, `@progId`, `@updateMode`) and `w:altChunk` — the latter pulls another part's content into the flow and deserves the same explicit refusal as `TargetMode="External"` (finding 2). **Deferred:** preserved as inert generic OOXML; explicit unsupported-content diagnostics (approved design).
@@ -145,7 +145,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 | `bun run typecheck` | pass |
 | `openspec validate typed-drawings-and-images --strict` | pass |
 
-**Left unchecked:** 3.4 (Word wider-than-box), 4.3–4.5, 4.7 (header flow-height rule — anchored extent does not size HF box; dedicated fixture test still absent).
+**Left unchecked:** 3.4 (wider-than-box behaviour), 4.3–4.5, 4.7 (header flow-height rule — anchored extent does not size HF box; dedicated fixture test still absent).
 
 **Unresolved concerns:** Full incremental differential over multi-page anchor reflow (9.4) not yet proven; nested-table anchor matrix is partial; wrap/distances/effect-extent not consumed for reflow (Task 8 scope).
 
@@ -321,7 +321,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Still unchecked:** 4.3 (paragraph exclusion integration — Task 9), 4.5, 4.7, 9.4 incremental differential, Task 9 wrap reflow, Task 10 paint, fixture tasks §7.
 
-**Concerns:** Full-repo `bun test` not rerun (prior baseline: 3629 pass, 1 pre-existing `layout-authority` false positive). Word fixture comparison for Minkowski offset fidelity deferred to Task 17.
+**Concerns:** Full-repo `bun test` not rerun (prior baseline: 3629 pass, 1 pre-existing `layout-authority` false positive). Verified fixture comparison for Minkowski offset fidelity deferred to Task 17.
 
 ### Task 8 — fix round 2 (2026-08-04)
 
@@ -348,7 +348,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Still unchecked:** 4.3 (paragraph exclusion integration — Task 9), 4.5, 4.7, 9.4 incremental differential, Task 9 wrap reflow, Task 10 paint, fixture tasks §7.
 
-**Concerns:** Full-repo `bun test` not rerun (layout/projection slice: 1427 pass, 0 fail). Word fixture parity for Minkowski/exclusion still deferred to Task 17. `clipPolygonToBox` / Sutherland-Hodgman remains bounded approximate — not claimed exact for disconnected output. `expandPolygonAnisotropic` deprecated to bbox fallback; callers should use scanline API.
+**Concerns:** Full-repo `bun test` not rerun (layout/projection slice: 1427 pass, 0 fail). Verified fixture parity for Minkowski/exclusion still deferred to Task 17. `clipPolygonToBox` / Sutherland-Hodgman remains bounded approximate — not claimed exact for disconnected output. `expandPolygonAnisotropic` deprecated to bbox fallback; callers should use scanline API.
 
 ### Task 8 — fix round 3 (2026-08-04)
 
@@ -405,7 +405,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Still unchecked:** 4.3 (paragraph exclusion integration — Task 9), 4.5, 4.7, 9.4 incremental differential, Task 9 wrap reflow, Task 10 paint, fixture tasks §7.
 
-**Concerns:** Full-repo `bun test` not rerun this round (drawing slice: 346 pass, 0 fail). Word fixture parity for Minkowski/exclusion still deferred to Task 17.
+**Concerns:** Full-repo `bun test` not rerun this round (drawing slice: 346 pass, 0 fail). Verified fixture parity for Minkowski/exclusion still deferred to Task 17.
 
 ### Task 8 — fix round 5 (2026-08-04)
 
@@ -431,7 +431,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Still unchecked:** 4.3 (paragraph exclusion integration — Task 9), 4.5, 4.7, 9.4 incremental differential, Task 9 wrap reflow, Task 10 paint (incl. 11.7 paint clipping), fixture tasks §7.
 
-**Concerns:** Full-repo `bun test` not rerun this round (drawing geometry/wrap slice: 98 pass, 0 fail). `images-crop.docx` fixture still absent (§7.3). Word fixture parity for Minkowski/exclusion still deferred to Task 17.
+**Concerns:** Full-repo `bun test` not rerun this round (drawing geometry/wrap slice: 98 pass, 0 fail). `images-crop.docx` fixture still absent (§7.3). Verified fixture parity for Minkowski/exclusion still deferred to Task 17.
 
 ### Task 9 — wrap exclusion integration (2026-08-04)
 
@@ -458,9 +458,9 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Boxes checked with evidence:** 4.3 (square wrap narrows overlapping line widths; wrapNone behind/inFront produce no exclusion), 4.5 (paint order sort; overlap displacement; paint order does not change layout inputs), 4.7 (HF flow height unchanged by page-relative watermark; body contentBox unchanged), 9.4 (wrap-mode change reflows pages; break cache uses exclusion token).
 
-**Still unchecked:** Task 10 paint, fixture tasks §7, Word visual comparison §9.5, tight/through/topAndBottom production fixture matrix beyond unit/integration coverage.
+**Still unchecked:** Task 10 paint, fixture tasks §7, visual comparison §9.5, tight/through/topAndBottom production fixture matrix beyond unit/integration coverage.
 
-**Concerns (critical/high only):** Same-paragraph wrap reflow uses paragraph-level model-offset gating — text before the anchor atom on the anchor line may still miss intra-line exclusion until a future line-index refinement. Full-repo `bun test` has 3 pre-existing list failures. Word fixture parity for wrap side labels and Minkowski fidelity deferred to Task 17. `images-crop.docx` fixture still absent (§7.3).
+**Concerns (critical/high only):** Same-paragraph wrap reflow uses paragraph-level model-offset gating — text before the anchor atom on the anchor line may still miss intra-line exclusion until a future line-index refinement. Full-repo `bun test` has 3 pre-existing list failures. Verified fixture parity for wrap side labels and Minkowski fidelity deferred to Task 17. `images-crop.docx` fixture still absent (§7.3).
 
 ### Task 9 — fix round 1 (2026-08-04)
 
@@ -488,7 +488,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Boxes checked with evidence:** 4.3 (retroactive anchor-line wrap + table zone threading), 4.5 (defer-not-overlap + source-order paint sort), 4.7 (unchanged — prior evidence), 9.4 (session-isolated incremental equals clean over wrap change).
 
-**Critical/high unresolved:** Multi-column body exclusion reflow does not converge within 8 passes (oscillation); production uses a deterministic single-pass skip (`columnCount > 1`) without wrap exclusion until column-aware zone coordinates land. HF exclusion zones not incrementally collected during HF `flowBlocksInBox` (HF square-wrap paragraphs still single-pass). Word fixture parity for wrap/Minkowski still deferred to Task 17.
+**Critical/high unresolved:** Multi-column body exclusion reflow does not converge within 8 passes (oscillation); production uses a deterministic single-pass skip (`columnCount > 1`) without wrap exclusion until column-aware zone coordinates land. HF exclusion zones not incrementally collected during HF `flowBlocksInBox` (HF square-wrap paragraphs still single-pass). Verified fixture parity for wrap/Minkowski still deferred to Task 17.
 
 ### Task 9 — fix round 2 (2026-08-04)
 
@@ -512,7 +512,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Boxes checked with evidence:** 4.3 (multi-column column-index filtering + page/column coordinate space; HF square/tight/through/topBottom exclusion reflow), 4.7 (HF flow height + body contentBox unchanged under large page-relative anchor), 9.4 (two-column incremental equals clean over wrap change).
 
-**Critical/high unresolved:** None from Task 9 exclusion integration scope. Word fixture parity for wrap/Minkowski still deferred to Task 17. Task 10 paint and fixture tasks §7 remain open (not Task 9 blockers).
+**Critical/high unresolved:** None from Task 9 exclusion integration scope. Verified fixture parity for wrap/Minkowski still deferred to Task 17. Task 10 paint and fixture tasks §7 remain open (not Task 9 blockers).
 
 ### Task 9 — fix round 3 (2026-08-04)
 
@@ -570,7 +570,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Critical/high unresolved (Task 9 scope):** None.
 
-**Outside Task 9 (not blockers):** Word fixture parity for wrap/Minkowski still deferred to Task 17. Task 10 paint and fixture tasks §7 remain open.
+**Outside Task 9 (not blockers):** Verified fixture parity for wrap/Minkowski still deferred to Task 17. Task 10 paint and fixture tasks §7 remain open.
 
 ### Task 9 — fix round 5 (2026-08-04)
 
@@ -597,7 +597,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Critical/high unresolved (Task 9 scope):** None.
 
-**Outside Task 9 (not blockers):** Word fixture parity for wrap/Minkowski still deferred to Task 17. Task 10 paint and fixture tasks §7 remain open.
+**Outside Task 9 (not blockers):** Verified fixture parity for wrap/Minkowski still deferred to Task 17. Task 10 paint and fixture tasks §7 remain open.
 
 ### Task 9 — fix round 6 (2026-08-04)
 
@@ -623,7 +623,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Critical/high unresolved (Task 9 / 4.3 scope):** None.
 
-**Outside Task 9 (not blockers):** Word fixture parity for wrap/Minkowski still deferred to Task 17. Task 10 paint and fixture tasks §7 remain open.
+**Outside Task 9 (not blockers):** Verified fixture parity for wrap/Minkowski still deferred to Task 17. Task 10 paint and fixture tasks §7 remain open.
 
 ### Task 9 — fix round 7 (2026-08-04)
 
@@ -650,7 +650,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Critical/high unresolved (Task 9 scope):** None.
 
-**Outside Task 9 (not blockers):** Word fixture parity for wrap/Minkowski still deferred to Task 17. Fixture tasks §7 remain open.
+**Outside Task 9 (not blockers):** Verified fixture parity for wrap/Minkowski still deferred to Task 17. Fixture tasks §7 remain open.
 
 ### Task 10 — paint safe images, effects, refusal states (2026-08-04)
 
@@ -681,7 +681,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Boxes checked with evidence:** 2.6, 5.1, 5.2, 5.3, 5.4, 11.7 (paint-time preset clip + crop/transform), 11.8 (signed lum + grayscale filter paint).
 
-**Critical/high unresolved:** `paginated-surface` does not yet inject a browser `PaintImageUrlPort` — ready images paint only when callers pass `imageUrlPort` (demo wiring deferred to adapter integration). Fixture tasks §7 and Word visual comparison §9.5 still open. Broader unsupported `a:prstGeom` presets remain rectangular clip fallback (layout diagnostic unchanged).
+**Critical/high unresolved:** `paginated-surface` does not yet inject a browser `PaintImageUrlPort` — ready images paint only when callers pass `imageUrlPort` (demo wiring deferred to adapter integration). Fixture tasks §7 and visual comparison §9.5 still open. Broader unsupported `a:prstGeom` presets remain rectangular clip fallback (layout diagnostic unchanged).
 
 ### Task 10 — fix round 1 (2026-08-04)
 
@@ -713,7 +713,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Boxes checked with evidence:** 2.6, 5.1–5.4, 11.7, 11.8 (fix-round-1 blockers closed).
 
-**Critical/high unresolved (Task 10 scope):** None. Fixture tasks §7, Word visual comparison §9.5, and React adapter `drawingStrings` i18n wiring (core accepts `PaginatedSurfaceOptions.drawingStrings`; `docx-editor.ts` not yet threaded) remain open but are not Task 10 fix-round-1 blockers. Broader unsupported `a:prstGeom` presets still rectangular fallback.
+**Critical/high unresolved (Task 10 scope):** None. Fixture tasks §7, visual comparison §9.5, and React adapter `drawingStrings` i18n wiring (core accepts `PaginatedSurfaceOptions.drawingStrings`; `docx-editor.ts` not yet threaded) remain open but are not Task 10 fix-round-1 blockers. Broader unsupported `a:prstGeom` presets still rectangular fallback.
 
 ### Task 10 — fix round 2 (2026-08-04)
 
@@ -745,7 +745,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Boxes checked with evidence:** 2.6, 5.1–5.4, 11.7, 11.8 (fix-round-2 blockers closed).
 
-**Critical/high unresolved (Task 10 fix-round-2 scope):** None. Broader unsupported `a:prstGeom` presets still rectangular clip fallback (pre-existing layout diagnostic). Fixture tasks §7 and Word visual comparison §9.5 remain open (outside fix-round-2 blockers).
+**Critical/high unresolved (Task 10 fix-round-2 scope):** None. Broader unsupported `a:prstGeom` presets still rectangular clip fallback (pre-existing layout diagnostic). Fixture tasks §7 and visual comparison §9.5 remain open (outside fix-round-2 blockers).
 
 ### Task 10 — fix round 3 (2026-08-04)
 
@@ -770,7 +770,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Boxes checked with evidence:** 2.6, 5.1–5.4, 11.7, 11.8 (fix-round-3 affine blocker closed).
 
-**Critical/high unresolved (Task 10 fix-round-3 scope):** None. Broader unsupported `a:prstGeom` presets still rectangular clip fallback (pre-existing). Fixture tasks §7 and Word visual comparison §9.5 remain open (outside fix-round-3 blockers).
+**Critical/high unresolved (Task 10 fix-round-3 scope):** None. Broader unsupported `a:prstGeom` presets still rectangular clip fallback (pre-existing). Fixture tasks §7 and visual comparison §9.5 remain open (outside fix-round-3 blockers).
 
 ### Task 10 — fix round 4 (2026-08-04)
 
@@ -795,7 +795,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Boxes checked with evidence:** 5.1 (crop+transform paint composition), 11.7 (clip outer-space; crop inside transform stage; extent-filling bounds after crop+flip/rotation).
 
-**Critical/high unresolved (Task 10 fix-round-4 scope):** None. Broader unsupported `a:prstGeom` presets still rectangular clip fallback (pre-existing). Fixture tasks §7 and Word visual comparison §9.5 remain open (outside fix-round-4 blockers).
+**Critical/high unresolved (Task 10 fix-round-4 scope):** None. Broader unsupported `a:prstGeom` presets still rectangular clip fallback (pre-existing). Fixture tasks §7 and visual comparison §9.5 remain open (outside fix-round-4 blockers).
 
 ### Task 10 — fix round 5 (2026-08-04)
 
@@ -820,7 +820,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Boxes checked with evidence:** 5.1 (srcRect crop pixel alignment on non-square extents), 11.7 (crop viewport CSS matches layout geometry under rotation/flip).
 
-**Critical/high unresolved (Task 10 fix-round-5 scope):** None. Broader unsupported `a:prstGeom` presets still rectangular clip fallback (pre-existing). Fixture tasks §7 and Word visual comparison §9.5 remain open (outside fix-round-5 blockers).
+**Critical/high unresolved (Task 10 fix-round-5 scope):** None. Broader unsupported `a:prstGeom` presets still rectangular clip fallback (pre-existing). Fixture tasks §7 and visual comparison §9.5 remain open (outside fix-round-5 blockers).
 
 ### Task 11 — canonical drawing mutation operations (2026-08-04)
 
@@ -925,7 +925,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Boxes checked with evidence:** 2.5 (`embedExternalImage` + `fetchExternalImageBytes` explicit port, manual redirects, scheme allowlist, no load/layout/paint fetch — task 2.4), 6.1 (package insert/replace/delete/embed + Task 11 tree resize/crop/wrap/metadata/position ops), 6.2 (preflight `withEmbeddedImage` before transact; one package undo unit), 6.3 (shared-media replace/delete refcount; D9 test media hash unchanged on resize/crop/wrap/metadata), 6.4 (`tree-drawing-ops.test.ts` `drawingOpImpact` → `flow-structural` for resize/wrap), 9.3 (insert D9 fingerprint/digest; D9 package fidelity test through save/reopen after resize/crop/wrap/metadata).
 
-**Boxes intentionally left unchecked (Task 12 scope):** 6.5–6.13 (React chrome, i18n, API extract), 9.5 (Word visual comparison).
+**Boxes intentionally left unchecked (Task 12 scope):** 6.5–6.13 (React chrome, i18n, API extract), 9.5 (visual comparison).
 
 **Critical/high unresolved (Task 12 scope):** None.
 
@@ -956,7 +956,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 **Boxes re-checked with evidence:** 2.5 (HTTPS-only explicit embed + attested public-network fetch), 6.1–6.3 (decode-before-write, owner-scoped media refcount/orphan cleanup, one undo unit including IME refusal), 9.3 (D9 owner-rel/target/content-type oracle through insert/replace/delete/undo/reopen).
 
-**Boxes intentionally left unchecked (Task 12 scope):** 6.5–6.13 (React chrome, i18n, API extract), 9.5 (Word visual comparison).
+**Boxes intentionally left unchecked (Task 12 scope):** 6.5–6.13 (React chrome, i18n, API extract), 9.5 (visual comparison).
 
 **Critical/high unresolved (Task 12 fix-round-1 scope):** None.
 
@@ -1227,7 +1227,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 ### Task 16 — fix round 1 (2026-08-05)
 
-**Scope:** Five high blockers — shared paint-scale/page-offset coordinate mapping; EMU-authoritative resize with rotation/local axes and west/north anchor commits; Word aspect policy (`noChangeAspect` hard lock, corner-default preserve, Shift free); production viewport scroll port with accumulated applied delta; scoped overlay keyboard furniture (no global listener).
+**Scope:** Five high blockers — shared paint-scale/page-offset coordinate mapping; EMU-authoritative resize with rotation/local axes and west/north anchor commits; standard aspect policy (`noChangeAspect` hard lock, corner-default preserve, Shift free); production viewport scroll port with accumulated applied delta; scoped overlay keyboard furniture (no global listener).
 
 **Delivered**
 
@@ -1283,7 +1283,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 
 ### Task 17 — fixture matrix, round-trip oracles, browser acceptance (2026-08-05)
 
-**Scope:** OpenSpec §7.1–7.9 and §9.5 (Word visual evidence only when Word is available). Ten deterministic fixtures + manifest for sixteen inputs; table-driven package/layout/paint/round-trip tests; one Playwright authoring flow on `image-layout-modes-demo.docx`.
+**Scope:** OpenSpec §7.1–7.9 and §9.5 (visual evidence only when it can be verified in the environment). Ten deterministic fixtures + manifest for sixteen inputs; table-driven package/layout/paint/round-trip tests; one Playwright authoring flow on `image-layout-modes-demo.docx`.
 
 **Delivered**
 
@@ -1292,7 +1292,7 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 - `packages/core/src/store/__tests__/drawing-fixtures.test.ts` — manifest hash/metadata, 7.9 empty-srcRect scope, 7.1 27-external-rel zero-fetch, per-fixture fingerprint/round-trip/layout/paint table.
 - `e2e/editor-drawings.spec.ts` — wrap, keyboard move/resize, alt text, undo/redo, save/reopen on composed demo (`?drawingsE2e=1` bridge mirrors tree harness).
 - `examples/vite/src/DrawingsE2eBridge.tsx` — Playwright-only selection/save/reopen hook (not a demo surface).
-- `screenshots/typed-drawings-word-comparison/editor-image-layout-modes-demo.txt` — editor-labeled note (NOT Word reference).
+- `screenshots/typed-drawings-word-comparison/editor-image-layout-modes-demo.txt` — editor-labeled note (NOT a verified rendering).
 
 **Verification**
 
@@ -1305,18 +1305,18 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 | `openspec validate typed-drawings-and-images --strict` | pass |
 | `bunx playwright test e2e/editor-drawings.spec.ts` | 1 pass |
 
-**Boxes checked with evidence:** 7.1–7.9 (fixture manifest + unit oracles). §9.5 **unchecked** — no Microsoft Word on this machine; Word wrap/tolerance screenshots and measured deltas remain a **release blocker** for visual parity claims.
+**Boxes checked with evidence:** 7.1–7.9 (fixture manifest + unit oracles). §9.5 **unchecked** — not verified in this environment; verified wrap/tolerance screenshots and measured deltas remain a **release blocker** for visual parity claims.
 
 **Critical/high unresolved (Task 17 scope):**
 
-- **Release blocker (OpenSpec §9.5):** Word desktop visual comparison for wrap modes, crop, z-order, and header watermark — requires Word-authored reference screenshots and tolerance recording in manifest.
+- **Release blocker (OpenSpec §9.5):** Visual comparison for wrap modes, crop, z-order, and header watermark — requires verified screenshots and tolerance recording in manifest.
 - **High:** `float-wrap-comprehensive-test.docx` wrap-exclusion layout does not converge within 8 passes (`DrawingExclusionConvergenceError`); layout/paint oracle skips convergence for that fixture only (pre-existing multi-anchor stress).
-- **High:** `semanticDigest` on save/reopen fails for Word MC/VML fixtures (`issue-705-…`, `images-compatibility-malformed.docx`) due to `undeclared-prefix` during generic-node fingerprint — fingerprint oracle passes; digest equality deferred when prefix scope is absent (not a Task 17 regression).
+- **High:** `semanticDigest` on save/reopen fails for MC/VML fixtures (`issue-705-…`, `images-compatibility-malformed.docx`) due to `undeclared-prefix` during generic-node fingerprint — fingerprint oracle passes; digest equality deferred when prefix scope is absent (not a Task 17 regression).
 - **Medium (not release-blocking):** Anchored image click-to-select in browser still requires caret placement or harness API; pointer hit on painted anchor for overlay focus is a follow-up UX gap (Playwright uses `DrawingsE2eBridge.selectDrawing`).
 
 ### Task 17 — fix round 1 (2026-08-05)
 
-**Scope:** Close four high blockers from Task 17 review — meaningful Playwright acceptance, manifest-driven exact fixture oracles (§7.1–7.9), float-wrap convergence in production, namespace-aware `semanticDigest` for undeclared-prefix/MC/VML nodes. §9.5 Word checks remain unchecked.
+**Scope:** Close four high blockers from Task 17 review — meaningful Playwright acceptance, manifest-driven exact fixture oracles (§7.1–7.9), float-wrap convergence in production, namespace-aware `semanticDigest` for undeclared-prefix/MC/VML nodes. §9.5 visual checks remain unchecked.
 
 **Delivered**
 
@@ -1338,20 +1338,20 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 | `bunx playwright test e2e/editor-drawings.spec.ts` | 1 pass |
 | `bun run api:check` | **fail** — API Extractor internal error on `@docx-editor.dev/react` (`Unable to follow symbol for "const"`) |
 
-**Boxes checked with evidence:** 7.1–7.9 unchanged (exact oracles now enforce prior claims). §9.5 **unchecked** — no Word desktop on this machine.
+**Boxes checked with evidence:** 7.1–7.9 unchanged (exact oracles now enforce prior claims). §9.5 **unchecked** — not verified in this environment.
 
 **Critical/high unresolved (Task 17 fix-round-1 scope):**
 
-- **Release blocker (OpenSpec §9.5):** Word desktop visual comparison for wrap modes, crop, z-order, and header watermark — requires Word-authored reference screenshots and tolerance recording in manifest.
+- **Release blocker (OpenSpec §9.5):** Visual comparison for wrap modes, crop, z-order, and header watermark — requires verified screenshots and tolerance recording in manifest.
 - **High:** `bun run api:check` fails (API Extractor crash on React package; pre-existing tooling defect — not introduced by drawing changes).
 
 ### Task 18 — release/docs/API gate (2026-08-05)
 
-**Scope:** OpenSpec §6.13, §9.1–9.2, §9.6–9.8; truthful word-features matrix; images guide; API Extractor/export parity; changeset; deferred inventory; 89-item checklist (§9.5/§3.4/§6.8a left unchecked — no Word desktop).
+**Scope:** OpenSpec §6.13, §9.1–9.2, §9.6–9.8; truthful word-features matrix; images guide; API Extractor/export parity; changeset; deferred inventory; 89-item checklist (§9.5/§3.4/§6.8a left unchecked — not verified in this environment).
 
 **Delivered**
 
-- **`docs/site/data/word-features.ts`** + **`word-features.test.ts`** — inline/anchored editing `partial` (React-only note); raster rendering `full`; SVG rendering `full` with no insert; WMF/TIFF/EMF placeholders; charts/SmartArt/shapes/textboxes `preserved`+placeholder; tracked images not claimed.
+- **`docs/site/data/word-features.ts`** + **`word-features.test.ts`** — inline/anchored editing `partial` (React-only note); raster rendering `full`; SVG rendering `full` with no insert; WMF/TIFF/EMF placeholders; charts/DrawingML diagrams/shapes/textboxes `preserved`+placeholder; tracked images not claimed.
 - **`docs/site/content/guides/images.mdx`** — formats, `SelectedImageState`, React symbols (`ImageInsert*`, `ImageWrap`, `useEditorValueCommand`, `normalizeImageBytes`, properties dialog), wrap/security/unsupported scope; registered in both meta files.
 - **API Extractor fixes** — explicit `ImageWrapTarget` union (no `(typeof const)[number]`); `ImageWrapPartComponent`/`ImageAltTextPartComponent` without `typeof Toolbar*`; `NormalizedImagePayload.reasonKey` as public `string`; `@public` on `useEditorValueCommand` overloads.
 - **`intentional-export-divergence.md`** — documents twelve React-only image authoring exports.
@@ -1378,9 +1378,9 @@ See `openspec/changes/word-fidelity-review-findings.md`.
 | `bunx playwright test e2e/editor-drawings.spec.ts` | 1 pass |
 | `bun run format` | pass |
 
-**Boxes checked with evidence:** 6.13, 9.1, 9.2, 9.6, 9.7, 9.8. **Left unchecked:** 3.4, 6.8a, 9.5 (Word visual evidence unavailable).
+**Boxes checked with evidence:** 6.13, 9.1, 9.2, 9.6, 9.7, 9.8. **Left unchecked:** 3.4, 6.8a, 9.5 (not verified in this environment).
 
 **Critical/high unresolved (Task 18 scope):**
 
-- **Release blocker (OpenSpec §9.5):** Word desktop visual comparison for wrap modes, crop, z-order, and header watermark — requires Word-authored reference screenshots and tolerance recording in manifest.
+- **Release blocker (OpenSpec §9.5):** Visual comparison for wrap modes, crop, z-order, and header watermark — requires verified screenshots and tolerance recording in manifest.
 - **High (pre-existing infra, not drawings regression):** `check:parity` fails at `check:public-docs-surface` (missing `packages/react/src/ui.ts`, `plugin-api/`, and adapter `DocxEditorHandle`/`renderAsync` exports). `docs:json` fails because `@docx-editor.dev/agents` does not build (`./bridge` missing).

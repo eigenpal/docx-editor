@@ -502,7 +502,7 @@ function* layoutBlocksPass(
   const keptTables = tableKeepFlow(options, contentWidth, styleCascade);
 
   // PAGE FURNITURE. A header taller than the top-margin remainder pushes that page's content
-  // area down (Word's behaviour), and the header a page shows is the one its OWN variant
+  // area down, and the header a page shows is the one its OWN variant
   // resolves to — see `page-furniture-insets.ts` for why the worst case over the variants is
   // not the same thing.
   const furniture = options.furniture;
@@ -2089,16 +2089,16 @@ function* layoutBlocksPass(
     const listItem = listItems?.get(paragraph.id) ?? entry.listItem;
     // `w:firstLine` moves the first line right of the indent, `w:hanging` moves it left.
     // The schema treats them as mutually exclusive; where a producer writes both, hanging
-    // wins, which is how Word reads it.
+    // wins.
     // A NUMBERED/BULLETED paragraph's first-line slot belongs to the MARKER: `listMarkerBox`
     // places it at `left - hanging` (or at `left + firstLine` for a positive-firstLine
-    // level), and Word's `w:suff` puts the text back at `left` — or after the marker, or at
+    // level), and `w:suff` puts the text back at `left` — or after the marker, or at
     // the next tab stop past an overflowing one (§17.9.30).
     const paragraphId = paragraph.id;
     // `w:between` (§17.3.1.24): consecutive paragraphs with IDENTICAL border settings are ONE
-    // bordered block in Word — the box opens above the first and closes below the last, and
+    // bordered block — the box opens above the first and closes below the last, and
     // each interior boundary carries `w:between` or nothing. Applying a box to three selected
-    // paragraphs in Word draws one box, not three, and this is why.
+    // paragraphs draws one box, not three, and this is why.
     // A paragraph that opens with a page break leaves the group: its text opens a new box.
     const continuesAbove = leadingBreakGroups.joins(previousEntry, entry);
     const continuesBelow = leadingBreakGroups.joins(entry, nextEntry);
@@ -2450,10 +2450,10 @@ function* layoutBlocksPass(
           : {
               shading,
               // A BORDERED paragraph is shaded across the whole frame, not just the text
-              // band: Word fills the box its borders draw, `w:space` padding included, so a
+              // band: layout fills the box its borders draw, `w:space` padding included, so a
               // fill that stopped at the line area left a pale stripe floating inside an
-              // empty rectangle. Unbordered shading keeps the line area, which is what Word
-              // fills there. Borders paint after this, so the frame is never covered.
+              // empty rectangle. Unbordered shading keeps the line area, which is the expected
+              // fill there. Borders paint after this, so the frame is never covered.
               // Gated on a real FRAME — a side rule is what makes the fill a box. A heading
               // with only `w:bottom` is the common single-edge case, and widening its fill
               // down to the rule would be a silent change in the opposite direction.
@@ -2472,7 +2472,7 @@ function* layoutBlocksPass(
         tabStops: entry.tabStops,
         ...(marker ? { marker } : {}),
         // Final fragment only — a paragraph split across pages must not draw two pilcrows —
-        // and `all-markup` only, as Word draws attribution in All Markup alone. The record's
+        // and `all-markup` only, as attribution draws in All Markup alone. The record's
         // own declaration carries the rest of the reasoning.
         ...(isLast ? { paragraphEnd: true as const } : {}),
         ...(isLast && showsMarkup ? markRevisionFields(markRevisions, markFormatRevision) : {}),

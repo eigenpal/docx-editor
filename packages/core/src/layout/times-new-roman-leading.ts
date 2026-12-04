@@ -19,11 +19,11 @@ export function takesLegacyLineGap(style: {
 /**
  * The external leading a face's single line takes, in points.
  *
- * Every face takes its own `hhea.lineGap`, except one: the Times New Roman that current Office
- * installs (version 7) declares a gap of 0, and the reference application still spaces it by
- * the 87 units of the earlier face. Measured with that face's own bytes: 20 single-spaced 12pt
- * lines step 13.7937pt, which is (1825 + 443 + 87) / 2048 em. Rockwell, Calibri, Verdana and
- * Arial step by their own bytes, gap or no gap, so this is that family's value, not a formula.
+ * Every face takes its own `hhea.lineGap`, except one: Times New Roman version 7 declares a gap
+ * of 0, and its single lines are still spaced by the 87 units of the earlier face. Measured with
+ * that face's own bytes: 20 single-spaced 12pt lines step 13.7937pt, which is
+ * (1825 + 443 + 87) / 2048 em. Rockwell, Calibri, Verdana and Arial step by their own bytes,
+ * gap or no gap, so this is that family's value, not a formula.
  * The face is recognised by its name and its own ascent and descent, never by the name alone.
  */
 export function faceLineGapPt(

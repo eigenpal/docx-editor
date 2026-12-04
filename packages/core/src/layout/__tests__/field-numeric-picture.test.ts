@@ -20,7 +20,7 @@ describe('numeric picture rendering', () => {
     expect(formatNumericPicture(2, '0#')).toBe('02');
     expect(formatNumericPicture(12, '0#')).toBe('12');
     expect(formatNumericPicture(7, '000')).toBe('007');
-    // An unfilled `#` paints a space, as Word does: `{ = 9 + 6 \# $### }` renders `$ 15`.
+    // An unfilled `#` paints a space: `{ = 9 + 6 \# $### }` renders `$ 15`.
     expect(formatNumericPicture(7, '###')).toBe('  7');
     expect(formatNumericPicture(15, '$###')).toBe('$ 15');
   });
@@ -44,7 +44,7 @@ describe('numeric picture rendering', () => {
     expect(formatNumericPicture(12345, ',000')).toBe('12,345');
     expect(formatNumericPicture(345, ',000')).toBe('345');
     expect(formatNumericPicture(12345, 'Page #,###')).toBe('Page 12,345');
-    // Overflow digits repeat the interval the picture's separator established, as Word does.
+    // Overflow digits repeat the interval the picture's separator established.
     expect(formatNumericPicture(1234567, '#,###')).toBe('1,234,567');
     expect(formatNumericPicture(1234567, '#,##0')).toBe('1,234,567');
   });
@@ -86,7 +86,7 @@ describe('numeric picture rendering', () => {
 
   test('refuses a fractional picture rather than filling it right to left', () => {
     // `0.00` splits into integral and fractional positions that fill in opposite directions.
-    // Word renders 3 as `3.00`; a strict right-to-left fill would say `0.03`.
+    // The expected result for 3 is `3.00`; a strict right-to-left fill would say `0.03`.
     expect(formatNumericPicture(3, '0.00')).toBeNull();
     expect(formatNumericPicture(1234, '#,##0.00')).toBeNull();
   });

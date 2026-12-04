@@ -214,7 +214,7 @@ describe('typing over a pending suggestion', () => {
 // `proposeParagraphMerge`, which never asked whether the mark was this author's own. Enter
 // then Backspace therefore wrote a `w:del` on top of the `w:ins` from a second earlier: two
 // cards in the rail for a decision nobody made, an empty paragraph left standing, and a mark
-// whose Reject makes permanent the very break the user had just taken back. Word retracts it.
+// whose Reject makes permanent the very break the user had just taken back. Backspace must retract it.
 describe('Enter then Backspace, in suggesting mode', () => {
   test('the paragraph break goes away instead of stacking a deletion on it', () => {
     withSurface(listItem('Introduction') + listItem('Analysis'), (surface) => {
@@ -808,7 +808,7 @@ describe('typing over a cell rectangle, in suggesting mode', () => {
 
 describe('a section break that retypes the following section cannot be suggested', () => {
   // `w:type` lands on the section that STARTS at the mark, which hangs on a paragraph the
-  // break does not touch. Word records that as `w:sectPrChange`; this engine refuses
+  // break does not touch. The format records that as `w:sectPrChange`; this engine refuses
   // `sectPrChange` in accept and reject, so writing it here would leave a layout change no
   // reviewer could undo — the split would come back out and the retype would stay.
   const WITH_ODD_PAGE =

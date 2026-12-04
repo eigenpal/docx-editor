@@ -68,7 +68,7 @@ Each reproduced with a throwaway probe before changing anything, and each now pi
 - [x] 6b.1 **The caret could overrule paint.** `syncActiveFieldShading` keyed off `data-field-atom`, which paint emits for every field, while the class it emits only where shading is enabled. Since the stylesheet paints `--active` unconditionally, entering a field defeated both `fieldShading: 'never'` and the document's `w:doNotShadeFormData`. Key off `.docx-field-atom` — which also makes it a class match rather than an attribute match on the keystroke path (6b.8)
 - [x] 6b.2 **Only the first span was marked.** A result splits at its spaces and every span publishes the same one-unit range, so `when-selected` shaded half a cross-reference while `always` shaded all of it. Mark every match
 - [x] 6b.3 **A hyperlink holding a `w:fldSimple` demoted whole.** `w:fldSimple` is an `EG_PContent` member and the link's allowed children omitted it, so the link went generic — and layout drops a generic paragraph child entire. A contents entry lost its words as well as its number. Pre-existing, but only reachable now that simple fields render
-- [x] 6b.4 **The schema justification was wrong.** `w:fldSimple` is in `EG_PContent`, not the `EG_ContentRunContent` that `CT_RunTrackChange` takes, and the same file said so correctly 60 lines away. The permissiveness is right — Word writes the shape — but it is deliberate width, not schema compliance, and now says so
+- [x] 6b.4 **The schema justification was wrong.** `w:fldSimple` is in `EG_PContent`, not the `EG_ContentRunContent` that `CT_RunTrackChange` takes, and the same file said so correctly 60 lines away. The permissiveness is right — producers write the shape — but it is deliberate width, not schema compliance, and now says so
 - [x] 6b.5 **An untracked first result run did not lock the capture.** Guarding on an empty stack let a later tracked run donate its revision to the whole atom, so `Section <w:del>3</w:del>` painted struck through entire. Lock on its own flag: empty is a real answer
 - [x] 6b.6 **`deletedRanges` was still gated on the non-atomic branch**, against a comment promising otherwise. A visible deletion inside a demoted field was absent from the ranges, so the caret could walk into deleted content
 - [x] 6b.7 **A simple `PAGE` field painted the producer's cached number on every sheet.** `detectStoryPageFields` ignored `w:fldSimple` — harmless while they painted nothing, wrong once they paint — so the story's page key never varied. Detect them and evaluate live; a wrong page number is quieter than a blank, not smaller
@@ -126,7 +126,7 @@ walk that other code had been reasoning about. Each reproduced before being chan
       was never told to step over a struck simple field
 - [x] 6d.7 An orphaned doc comment had drifted onto the wrong function
 - [x] 6d.8 `collapsedCaretPosition` promised more than it tested (focus, IME). Corrected the
-      contract rather than the behaviour: Word keeps a field shaded while the caret is in it, and
+      contract rather than the behaviour: a field stays shaded while the caret is in it, and
       dropping the shading on every blur would flicker it away whenever the toolbar is used
 
 ## 7. Gates
@@ -136,5 +136,5 @@ walk that other code had been reasoning about. Each reproduced before being chan
 - [x] 7.3 `bun run api:extract` — additive only; export `FieldAtomMarker` and `FieldShadingMode` from their barrels so a consumer can name what the options take
 - [x] 7.4 `bun run check:parity`, `bun run check:adapter-css-thin`, `bun run i18n:validate`
 - [x] 7.5 `bun run format`
-- [x] 7.6 Confirm on the reported document in the browser: the deleted `FORMTEXT` result paints struck through in the deletion colour with the insertion underlined beside it, matching Word; 19 form-field results shaded and the 8 ordinary fields not, under the `when-selected` default; the revision wash visibly outranks the shading; the `@media print` rule is present in the loaded stylesheet
+- [x] 7.6 Confirm on the reported document in the browser: the deleted `FORMTEXT` result paints struck through in the deletion colour with the insertion underlined beside it; 19 form-field results shaded and the 8 ordinary fields not, under the `when-selected` default; the revision wash visibly outranks the shading; the `@media print` rule is present in the loaded stylesheet
 - [ ] 7.7 Still unconfirmed in a browser: the caret-driven `--active` toggle. The engine gates caret updates on focus, and an automated tab is backgrounded (`document.hidden`), so the painted caret never moves and nothing can enter a field. Covered by unit tests over `syncActiveFieldShading`; needs one manual pass with a focused window, ideally on a document with a body-level `REF` or `PAGE` field (the reported one keeps its ordinary fields in furniture)

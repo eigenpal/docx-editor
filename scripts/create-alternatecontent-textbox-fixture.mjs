@@ -1,7 +1,7 @@
 /**
  * Synthetic DOCX fixture: a paragraph whose run contains an
  * <mc:AlternateContent> wrapping a wps:wsp floating text box, with a
- * tiny VML Fallback to mirror Word's shape.
+ * tiny VML Fallback to mirror the shape producers write.
  *
  * Run: bun scripts/create-alternatecontent-textbox-fixture.mjs
  */
@@ -80,7 +80,7 @@ const ANCHORED_DRAWING = `<w:drawing>
   </wp:anchor>
 </w:drawing>`;
 
-// Minimal VML fallback so the file matches Word's real shape.
+// Minimal VML fallback so the file matches the shape real producers write.
 const VML_FALLBACK = `<w:pict>
   <v:rect xmlns:v="urn:schemas-microsoft-com:vml" style="position:absolute;width:158pt;height:39pt"/>
 </w:pict>`;

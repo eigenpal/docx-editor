@@ -174,7 +174,7 @@ export function readParagraphFrame(properties: readonly OoxmlProperty[]): Paragr
   if (dropCap !== undefined && !['none', 'drop', 'margin'].includes(dropCap)) return null;
   if (dropCap === 'drop' || dropCap === 'margin') return null;
 
-  // Word defaults both anchors to text (MS-OE376 2.1.48).
+  // Both anchors default to text (MS-OE376 2.1.48).
   const horizontalAnchor = attributes.hAnchor ?? 'text';
   const verticalAnchor = attributes.vAnchor ?? 'text';
   if (

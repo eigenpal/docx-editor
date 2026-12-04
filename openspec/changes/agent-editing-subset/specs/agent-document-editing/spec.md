@@ -106,7 +106,7 @@ The profile SHALL support inline PNG/JPEG images, page and next-page section bre
 #### Scenario: Missing footer
 
 - **WHEN** a caller authors a primary footer in a section without its own footer part
-- **THEN** the supported Office-shaped path creates valid parts and relationships with documented inheritance behavior
+- **THEN** the supported Office.js-shaped path creates valid parts and relationships with documented inheritance behavior
 
 #### Scenario: Field result
 
@@ -120,11 +120,11 @@ The profile SHALL support inline PNG/JPEG images, page and next-page section bre
 
 ### Requirement: Evidence and informational reporting
 
-Completion SHALL require named tests and runtime notes. CI percentages SHALL remain informational. Uncertain document behavior SHALL be checked using disposable fixtures in local Word.
+Completion SHALL require named tests and runtime notes. CI percentages SHALL remain informational. Uncertain document behavior SHALL be verified manually using disposable local fixtures.
 
-#### Scenario: Word evidence
+#### Scenario: Manual verification evidence
 
-- **WHEN** Word is used as an oracle
+- **WHEN** manual verification is used as an oracle
 - **THEN** the evidence records fixture, version, actions, observations, and limitations without claiming that UI behavior proves Office.js batching semantics
 
 #### Scenario: Readiness report

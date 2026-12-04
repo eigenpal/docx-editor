@@ -18,7 +18,7 @@ const paragraph = (text: string, spacing = '') =>
 
 test('auto spacing below the final glyph band may cross the bottom text margin', () => {
   // The content box is 30pt high. Both glyph bands fit, but auto 1.4 spacing makes the
-  // second line's painted box cross the text margin. Word keeps both lines on one page and
+  // second line's painted box cross the text margin. Layout keeps both lines on one page and
   // lets only that trailing depth extend below the flow region.
   const body =
     paragraph('first') +

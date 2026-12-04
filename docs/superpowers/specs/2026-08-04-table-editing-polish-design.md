@@ -2,7 +2,7 @@
 
 ## Scope
 
-This follow-up fixes three problems found during review of the Word-like table editing
+This follow-up fixes three problems found during review of the table editing
 work:
 
 1. Table border color and cell fill use a small custom palette instead of the editor's
@@ -46,9 +46,9 @@ targeting.
 
 ## Border removal
 
-The comprehensive Word fixture provides the regression oracle. Its borderless table
+The comprehensive fixture provides the regression oracle. Its borderless table
 retains six table-level `single` borders while every cell edge has `w:val="none"`;
-Microsoft Word paints no interior lines and no perimeter frame. The current layout
+the expected layout paints no interior lines and no perimeter frame. The current layout
 cascade incorrectly lets the table-level frame show through perimeter cell `none`.
 
 For `setTableBorders` with `scope: 'none'`:
@@ -61,7 +61,7 @@ For `setTableBorders` with `scope: 'none'`:
   does not rewrite unrelated `tblPr` content.
 
 This fix changes border resolution and paint, not the saved OOXML shape. It preserves the
-fixture's source and avoids inventing table-level overrides that Word does not require.
+fixture's source and avoids inventing table-level overrides that the format does not require.
 
 ## Verification
 
@@ -79,5 +79,5 @@ Tests will prove:
 
 The comprehensive fixture's **18.5 Borderless Table (Invisible Grid)** section must
 produce no border records and no painted border elements. Existing synthetic tests that
-expect perimeter cell `none` to yield to `tblBorders` will be corrected to match the Word
+expect perimeter cell `none` to yield to `tblBorders` will be corrected to match the comprehensive
 fixture.

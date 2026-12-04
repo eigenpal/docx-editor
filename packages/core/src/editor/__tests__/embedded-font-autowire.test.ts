@@ -1,7 +1,7 @@
 // Embedded DOCX fonts reach shaped measurement automatically (font-resolution-overhaul
 // group 2, plus the group-1 composition/lifecycle guarantees).
 //
-// The fixture embeds REAL faces (the DejaVu test fonts) behind Word's §2.8.1 obfuscation
+// The fixture embeds REAL faces (the DejaVu test fonts) behind the §2.8.1 obfuscation
 // — `deobfuscateFont` is a pure XOR, so applying it to clean bytes produces a correctly
 // obfuscated part. What these tests pin down, end to end through `createDocxEditor`:
 //

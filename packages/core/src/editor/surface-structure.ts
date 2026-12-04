@@ -138,7 +138,7 @@ export interface SurfaceStructureDeps extends ListSwitchReads {
    * The surface's editing mode, for the one write here that cannot be PROPOSED.
    *
    * A section break's type lands on the section that starts at the mark, which hangs on a
-   * different paragraph than the one the break splits. Word records that as `w:sectPrChange`;
+   * different paragraph than the one the break splits. The format records that as `w:sectPrChange`;
    * this engine refuses `sectPrChange` in accept and reject (`REFUSED_REVISION_NAMES`), so
    * the write can only go in untracked — and an untracked write bundled into a tracked
    * gesture survives the reject that removes everything else the gesture did.
@@ -206,7 +206,7 @@ type StructureMethods = Pick<
  * with one and rewritten with the other ends up stating two different indents in one element.
  * That is not a tidiness problem: nothing makes the two readers agree about which of the pair
  * governs, and this engine's own is `left ?? start`, so `<w:ind w:start="720" w:left="1440"/>`
- * is a paragraph that moved here and did not move in Word. Rewriting what is there keeps the
+ * is a paragraph that moved here and did not move elsewhere. Rewriting what is there keeps the
  * element saying one thing.
  */
 function leftIndentAttributes(
@@ -306,7 +306,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     before?: Parameters<TreeDocxSessionView['applyTreeOps']>[1],
     after?: Parameters<TreeDocxSessionView['applyTreeOps']>[2]
   ): TreeApplyResult => session.applyTreeOps(ops, before, after, deps.storyScope());
-  // Word's list gesture is two writes: the numbering, and the List Paragraph style that
+  // The list gesture is two writes: the numbering, and the List Paragraph style that
   // carries `w:contextualSpacing`. The style half lives in its own lane.
   const listStyle = createListStyleWrites({ session, storyPart });
   const listNumbering = createListNumberingOps({
@@ -366,7 +366,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
    * A RECTANGLE takes precedence over the range, exactly as it does for
    * `setParagraphProperty`: with a column selected, these are the column's paragraphs and
    * nothing between them. Without one, the selection sweeps from its first paragraph to its
-   * last, which is what Word does and what every one of these verbs did before.
+   * last, which is what every one of these verbs did before.
    */
   function targetParagraphs(range = orderedRange()): readonly string[] | null {
     if (rectangleCells() !== null) {
@@ -404,7 +404,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
    *
    * Read from the resolved level's `w:numFmt`, never from the marker GLYPH: a bullet
    * level may legitimately use a letter-shaped character (Wingdings `§`, Courier `o` —
-   * both of which Word's own default list uses at levels 2 and 3), so sniffing the text
+   * both of which the standard default list uses at levels 2 and 3), so sniffing the text
    * reported half of every multi-level bullet list as numbered.
    */
   function listKindOf(paragraphId: string): 'bullet' | 'ordered' | null {
@@ -442,7 +442,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
    * A `w:abstractNum` need not declare all nine levels — plenty of real documents declare
    * only `ilvl 0` — and a paragraph moved to a level its definition does not declare
    * resolves to no marker at all: it silently stops being a list item and springs back to
-   * the margin. `adjustIndent` answers that by DECLARING the level first (Word's own move:
+   * the margin. `adjustIndent` answers that by DECLARING the level first (the standard move:
    * its stock bullets and number formats cycle by depth); this check is for the paths that
    * must not write, like Enter on an empty item deciding between outdent and exit.
    */
@@ -454,7 +454,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
   /**
    * Make `level` resolvable for `marker`'s definition, declaring it when missing.
    *
-   * The declared format is Word's default for that depth. Refusal (a delegating
+   * The declared format is the default for that depth. Refusal (a delegating
    * `w:numStyleLink` definition, a vanished part) leaves the document untouched and the
    * move skipped.
    */
@@ -489,8 +489,8 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
       if (marker && level !== null) {
         // A list item DEMOTES rather than shifting: `w:ilvl` is what picks the level's
         // format out of numbering.xml, so the marker changes with the indent the way
-        // Word's Tab does. Nine levels exist (17.9.24); the ends are no-ops, not errors.
-        // A level the definition does not declare is DECLARED first — Word's own move,
+        // the Tab key expects. Nine levels exist (17.9.24); the ends are no-ops, not errors.
+        // A level the definition does not declare is DECLARED first — the standard move,
         // cycling its stock bullets and number formats by depth. The declaration lands
         // outside the transaction, like `toggleList`'s `ensureListDefinition`: if the
         // commit then fails, the extra level is unreferenced and harmless.
@@ -660,8 +660,8 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
       const touched = targetParagraphs();
       if (touched === null) return false;
       const step = direction === 'increase' ? 1 : -1;
-      // Enabled when ANY paragraph the selection touches could move. Word greys the
-      // control out only when nothing would happen at all — and for a list item that is
+      // Enabled when ANY paragraph the selection touches could move. The
+      // control is disabled only when nothing would happen at all — and for a list item that is
       // the ENDS of the level range, never a missing definition: a level `numbering.xml`
       // does not declare gets declared on the way (see `ensureListLevel`).
       return touched.some((paragraphId) => {
@@ -970,7 +970,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
         },
         () => {
           // The caret lands at the start of the tail — the first paragraph of the
-          // section the user keeps typing in, exactly where Word puts it.
+          // section the user keeps typing in.
           const tail = session.paragraphIds().find((id) => !before.has(id));
           return tail ? collapsedAt({ paragraphId: tail, offset: 0 }) : null;
         }

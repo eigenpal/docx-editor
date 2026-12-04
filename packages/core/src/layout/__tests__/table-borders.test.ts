@@ -104,7 +104,7 @@ describe('border conflict (zero cell spacing)', () => {
     expect(resolveBorderConflict(none, none)).toEqual(none);
   });
 
-  test('Word weights stroke styles and treats dotted/dashed as weight one', () => {
+  test('weights stroke styles and treats dotted/dashed as weight one', () => {
     expect(borderWeight(edge('dotted', '339933', 12))).toBe(1);
     expect(borderWeight(edge('dashed', '339933', 12))).toBe(1);
     expect(borderWeight(edge('double', '2E75B6', 0.375))).toBe(9);
@@ -120,7 +120,7 @@ describe('border conflict (zero cell spacing)', () => {
     ).toMatchObject({ style: 'single' });
   });
 
-  test('equal styles use all three Word brightness comparisons before reading order', () => {
+  test('equal styles use all three brightness comparisons before reading order', () => {
     const winner = (a: string, b: string) =>
       resolveBorderConflict(edge('single', a, 1), edge('single', b, 1));
     // Green counts twice: simple R+G+B would choose green incorrectly.

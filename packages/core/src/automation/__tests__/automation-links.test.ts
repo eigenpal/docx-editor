@@ -279,7 +279,7 @@ describe('a bookmark is a name over a range', () => {
     expect(bookmarksOf(host, roots(host).body)).toEqual([]);
   });
 
-  test('Word’s own scratch bookmarks are not a document’s bookmarks', () => {
+  test('Hidden scratch bookmarks are not a document’s bookmarks', () => {
     const host = open(
       docx(
         `<w:p><w:bookmarkStart w:id="0" w:name="_GoBack"/><w:r><w:t>a</w:t></w:r>` +

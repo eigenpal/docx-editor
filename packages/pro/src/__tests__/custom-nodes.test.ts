@@ -4,8 +4,8 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Custom nodes: the tag codec and the recognition pass, pinned against the REAL
-// Word round-trip evidence (e2e/fixtures/sdt-custom-tag-*.docx — the same file
-// before and after Word for the web edited and re-saved it, 2026-08-05).
+// round-trip evidence (e2e/fixtures/sdt-custom-tag-*.docx — the same file
+// before and after a web DOCX editor edited and re-saved it, 2026-08-05).
 // Recognition must answer identically on both, which is the whole point of
 // anchoring on run-level SDTs with `w:tag`.
 
@@ -55,7 +55,7 @@ describe('the tag codec', () => {
     });
   });
 
-  test("refuses Word's 64-character cap instead of truncating an identity", () => {
+  test('refuses the 64-character `w:tag` cap instead of truncating an identity', () => {
     const encoded = encodeCustomNodeTag('acme', 'citation', { payload: 'x'.repeat(64) });
     expect(encoded).toMatchObject({ ok: false, reason: 'tag-overflow' });
   });
@@ -73,8 +73,8 @@ describe('the tag codec', () => {
   });
 });
 
-describe('recognition over the Word round-trip fixtures', () => {
-  test('the pre-Word original recognizes all three anchors', () => {
+describe('recognition over the external round-trip fixtures', () => {
+  test('the original before the round trip recognizes all three anchors', () => {
     const found = recognizeCustomNodes(fixturePart('sdt-custom-tag-original.docx'), DEFINITIONS);
     expect(found.map((node) => node.name).sort()).toEqual(['chip', 'citation', 'mention']);
     const citation = found.find((node) => node.name === 'citation')!;
@@ -82,14 +82,14 @@ describe('recognition over the Word round-trip fixtures', () => {
     expect(citation.text).toBe('(Smith 2024, p. 42)');
   });
 
-  test('recognition is IDENTICAL after Word for the web edited and re-saved the file', () => {
+  test('recognition is IDENTICAL after a web DOCX editor edited and re-saved the file', () => {
     const strip = (nodes: ReturnType<typeof recognizeCustomNodes>) =>
       nodes
         .map(({ name, attrs, text, tag }) => ({ name, attrs: { ...attrs }, text, tag }))
         .sort((a, b) => a.name.localeCompare(b.name));
     const original = recognizeCustomNodes(fixturePart('sdt-custom-tag-original.docx'), DEFINITIONS);
     const roundTripped = recognizeCustomNodes(
-      fixturePart('sdt-custom-tag-word-roundtrip.docx'),
+      fixturePart('sdt-custom-tag-roundtrip.docx'),
       DEFINITIONS
     );
     expect(strip(roundTripped)).toEqual(strip(original));
@@ -104,7 +104,7 @@ describe('recognition over the Word round-trip fixtures', () => {
 
   test('fromDocx sees label drift and can veto recognition', () => {
     const seen: string[] = [];
-    const found = recognizeCustomNodes(fixturePart('sdt-custom-tag-word-roundtrip.docx'), [
+    const found = recognizeCustomNodes(fixturePart('sdt-custom-tag-roundtrip.docx'), [
       defineCustomNode({
         name: 'citation',
         tagPrefix: 'docx',

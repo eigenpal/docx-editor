@@ -131,7 +131,7 @@ double.
 1. **Undo is per character.** Typing five characters takes five `Mod-Z` presses. Design
    D10 permits this explicitly ("consecutive ordinary typing transactions may remain
    separate entries"), and the gate asserts it rather than assuming otherwise, but it is
-   not what Word does and it is the most likely thing to feel wrong.
+   not the expected behavior and it is the most likely thing to feel wrong.
 2. **Only bold, italic and underline are projected.** The rest of the D8 run boundary —
    font family, size, colour, strike, highlight, caps, spacing, kerning — is preserved in
    the capsule and re-emitted correctly, but is neither displayed nor toggleable. The
@@ -197,8 +197,8 @@ Resolved in three steps, each verified in the browser:
 
 - each line became ONE inline flow, so the browser places glyphs within a line and there is
   nothing left to disagree with;
-- each run became its own box, so a mixed-size line highlights stepped, per run, the way Word
-  draws it rather than as one slab;
+- each run became its own box, so a mixed-size line highlights stepped, per run, as the
+  expected layout draws it rather than as one slab;
 - measurement moved onto the font's own tables (task 7.7), so layout's line height is the
   quantity the browser resolves `normal` to, and lines tile with no gap and no overlap.
 

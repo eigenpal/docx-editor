@@ -203,7 +203,7 @@ export function hasAuthoredRunProperties(
 /**
  * What a run at the CARET itself authors — the base pending caret formatting merges over.
  *
- * Word's rule for a collapsed caret: the character typed next takes the formatting of the
+ * The rule for a collapsed caret: the character typed next takes the formatting of the
  * run to the caret's LEFT; at the very start of a paragraph it takes the run to the right;
  * in an empty paragraph it takes the paragraph mark's own `w:rPr`. The same authored-only
  * narrowing as every other write base applies — echoing the cascade would freeze inherited
@@ -234,7 +234,7 @@ export function authoredRunPropertiesAt(
       AUTHORABLE_RUN_PROPERTIES
     );
   }
-  // No addressable run at all: an empty paragraph, whose mark is what Word reads.
+  // No addressable run at all: an empty paragraph, whose mark is what applies.
   return directParagraphMarkProperties(part, paragraphId);
 }
 
@@ -267,7 +267,7 @@ export function pendingPropertyState(
 
 /**
  * The formatting snapshot with PENDING caret formatting laid over it, so the toolbar
- * reflects what the next character typed will look like — Word's rule while a stored
+ * reflects what the next character typed will look like — the rule while a stored
  * format is armed. Only the fields pending properties can express are touched; everything
  * else answers from the document.
  */
@@ -366,8 +366,8 @@ function selectionSpans(
  * Every paragraph a range touches, in document order — the span paragraph-level writes cover.
  *
  * A range that ENDS at offset 0 of a paragraph has not touched it. Dragging from the middle
- * of one paragraph to the very start of the next selects no character of the next, and Word
- * treats it that way; including it made a paragraph-level write reach content the user's
+ * of one paragraph to the very start of the next selects no character of the next, and it
+ * must be treated that way; including it made a paragraph-level write reach content the user's
  * selection never highlighted. The clamp only applies to a multi-paragraph range: a caret at
  * offset 0 is inside its own paragraph and always touches it.
  */
@@ -411,7 +411,7 @@ export function selectionRunProperties(
 /**
  * Whether a run property is already set across the WHOLE selection.
  *
- * Word's rule, and the one that makes a toggle feel right: a partly-bold selection goes
+ * The rule that makes a toggle feel right: a partly-bold selection goes
  * fully bold on the first press rather than clearing the bold that is there.
  */
 export function isRunPropertyActive(
@@ -498,7 +498,7 @@ export function formattingAt(
   cells?: readonly string[],
   /**
    * `w:style[@w:default='1'][@w:type='paragraph']` — the style a paragraph that names none
-   * is actually written in. Word's style box shows THAT (normally "Normal"), not a blank:
+   * is actually written in. A style box shows THAT (normally "Normal"), not a blank:
    * "no `w:pStyle`" is a statement about the file, not about what the user is looking at.
    */
   defaultParagraphStyleId?: string | null,
@@ -524,7 +524,7 @@ export function formattingAt(
       : [];
   const styles = emptyStyles.length > 0 ? emptyStyles : spans.map((span) => span.style);
   // Agreement across the WHOLE selection, or nothing. A collapsed caret yields the one
-  // span beside it (Word's rule), so the toolbar reflects the run the user is typing in.
+  // span beside it (the typing rule), so the toolbar reflects the run the user is typing in.
   const agreed = <T>(pick: (style: (typeof styles)[number]) => T): T | null => {
     if (styles.length === 0) return null;
     const first = pick(styles[0]!);
@@ -538,7 +538,7 @@ export function formattingAt(
   ): T | null =>
     values.length > 0 && values.every((value) => same(value, values[0]!)) ? values[0]! : null;
 
-  // Font family and size answer the EFFECTIVE value, the way Word's boxes do: a span
+  // Font family and size answer the EFFECTIVE value, the way font boxes do: a span
   // without a direct `w:rFonts`/`w:sz` falls back to what it inherits (style chain,
   // docDefaults, theme fonts). A caret in an empty paragraph inherits too.
   const hasDirect = (span: (typeof spans)[number], localName: string): boolean =>
@@ -593,7 +593,7 @@ export function formattingAt(
   // span `setParagraphProperty` writes over. Reading only `selection.head` made the
   // alignment control depend on the DIRECTION the user dragged: a centred paragraph
   // selected together with a left one showed Centre pressed one way and Left the other,
-  // and pressing either was a change to both. Word shows none of the four pressed.
+  // and pressing either was a change to both. None of the four shows pressed.
   const touchedParagraphs = paragraphsTouched(layout, selection, cells, paragraphOrder);
   const paragraphValue = <T>(read: (properties: readonly SurfaceProperty[]) => T): T | null =>
     agreedOver(touchedParagraphs.map((id) => read(paragraphPropertiesOf(layout, id))));
@@ -670,12 +670,12 @@ export function formattingAt(
   // The gap the cascade states, in points, or null when no level states it.
   //
   // The MEASUREMENT, not the resolved gap: `w:beforeAutospacing` replaces the twips beside
-  // it with Word's auto value, and resolving that here needs to know whether the paragraph
+  // it with an automatic value, and resolving that here needs to know whether the paragraph
   // is in a list or a cell — two answers only the layout holds, and guessing either one
   // makes the control disagree with the page it sits above. The measurement is the honest
-  // answer, and it is the same answer for the one question asked of it today: Word writes
+  // answer, and it is the same answer for the one question asked of it today: producers write
   // `w:before="100"` beside the flag, so an auto-spaced paragraph reads non-zero and the
-  // menu offers Remove, as Word's does.
+  // menu offers Remove.
   const spacePtOf = (
     properties: readonly SurfaceProperty[],
     attribute: 'before' | 'after'
@@ -688,7 +688,7 @@ export function formattingAt(
   // Indent does NOT go null on disagreement, unlike everything above it: the values are the
   // FIRST touched paragraph's and `mixed` reports the rest per field. A ruler has to draw
   // its handles somewhere, and hiding them for Select All — the commonest indent gesture —
-  // is worse than showing the first paragraph's truth, which is what Word shows.
+  // is worse than showing the first paragraph's truth.
   const indent = ((): SurfaceFormatting['indent'] => {
     // Layout publishes physical sides; the contract's are logical, as `w:left` and `w:right`
     // are, so a right-to-left paragraph reports its right indent as `left`.
@@ -846,7 +846,7 @@ function paragraphsTouched(
 /**
  * The paragraph-mark edit that keeps a whole-paragraph format change honest.
  *
- * Word writes the same run properties onto the paragraph MARK (`w:pPr/w:rPr`) whenever
+ * Producers write the same run properties onto the paragraph MARK (`w:pPr/w:rPr`) whenever
  * formatting is applied to an entire paragraph. That mark is what a list marker inherits
  * its face from, so without it, sizing a bulleted paragraph left the bullet at the old
  * size beside text that had grown.

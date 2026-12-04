@@ -1,5 +1,5 @@
 // What a drawing paints besides a plain picture: a picture frame, a group picture, vector shapes,
-// a text box story, the text of group members, a SmartArt diagram, a chart from its chart part,
+// a text box story, the text of group members, a DrawingML diagram, a chart from its chart part,
 // or a drawing canvas.
 
 import { readChartSummary, type DrawingChartSummary } from './chart-summary.ts';

@@ -21,7 +21,7 @@ import {
 // and opaque handles through the protocol.
 //
 // PARAGRAPH IDENTITY is normalized at open, the same way the browser session normalizes it,
-// so a document Word never gave `w14:paraId`s gets them once and both hosts hold the same
+// so a document with no `w14:paraId`s gets them once and both hosts hold the same
 // canonical tree from revision zero. Skipping it here would make the two hosts' fingerprints
 // differ on the first save of such a document, for no reason a consumer could see.
 
@@ -298,7 +298,7 @@ function replaceStoreDocument(
  *
  * The shell, not a story transaction: the relationship lives beside the trees, and the store keeps it
  * across lifecycle snapshots so an undo cannot orphan the `r:id` a committed link names. An
- * unreferenced hyperlink relationship is inert markup Word writes too, so this order — relationship
+ * unreferenced hyperlink relationship is inert markup that saved files carry too, so this order — relationship
  * first, then the op that names it — is the engine's own; the reverse would publish a link pointing
  * at an id nothing declares.
  */

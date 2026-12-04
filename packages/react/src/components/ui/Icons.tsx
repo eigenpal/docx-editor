@@ -140,7 +140,7 @@ export function IconLink(props: IconProps) {
   );
 }
 
-/** Material Symbols format_paragraph: Word's familiar Show/Hide symbol. */
+/** Material Symbols format_paragraph: the familiar Show/Hide symbol. */
 export function IconFormatParagraph(props: IconProps) {
   return (
     <SvgIcon {...props}>

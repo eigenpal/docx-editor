@@ -1,4 +1,4 @@
-// Structural allowlist for the bounded Office Math projection.
+// Structural allowlist for the bounded OMML projection.
 //
 // Every structure accepts only its declared children and property values. Anything else keeps
 // the bounded text fallback, so unknown source is never discarded by a projection.
@@ -293,7 +293,7 @@ function matrixColumnsAreSupported(columns: OoxmlGenericElementNode): boolean {
   });
 }
 
-/** True when every node belongs to the projected Office Math subset. */
+/** True when every node belongs to the projected OMML subset. */
 export function isSupportedExpressionNode(node: OoxmlNode): boolean {
   if (node.kind === 'textValue') return true;
   if (!isMathElement(node)) return false;

@@ -1,6 +1,6 @@
 // A vertical merge that crosses a page break (17.4.84 `w:vMerge`).
 //
-// Word keeps drawing a vertically merged cell on every page the merge runs onto: the same
+// Layout keeps drawing a vertically merged cell on every page the merge runs onto: the same
 // left/right rules, the bottom rule where the merge ends, and the same fill. Only the text
 // stays behind on the page that holds the restart. Each table fragment finalizes on its own,
 // so the continuation page sees a `w:vMerge` continue with no restart in its rows — and a
@@ -79,7 +79,7 @@ function cellText(cell: TableCellFragmentRecord): string {
 
 /**
  * The restart row fills what is left of page 1, so the break falls on the ROW boundary and
- * page 2 opens with the continue row alone — the fragment Word draws the merged cell into.
+ * page 2 opens with the continue row alone — the fragment the merged cell draws into.
  */
 function splitMergeLayout(): SemanticLayout {
   const filler = Array.from({ length: 3 }, (_, index) => p(`F${index}`)).join('');

@@ -1,6 +1,6 @@
 ## Why
 
-The editor preserves Office Math Markup Language (OMML), but it does not display or edit equations. The equations in `sample.docx` therefore disappear from the editable page.
+The editor preserves OMML, but it does not display or edit equations. The equations in `sample.docx` therefore disappear from the editable page.
 
 ## What Changes
 

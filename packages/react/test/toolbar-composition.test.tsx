@@ -750,7 +750,7 @@ describe('the shaped parts', () => {
       // a picker that just echoes `styles.xml` shows Heading 1 above Normal.
       '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/>' +
         '<w:rPr><w:b/><w:color w:val="1F3864"/><w:sz w:val="64"/></w:rPr></w:style>' +
-        // Unranked: keeps its document position, after everything Word's gallery ranks.
+        // Unranked: keeps its document position, after everything the gallery ranks.
         '<w:style w:type="paragraph" w:styleId="Callout"><w:name w:val="Callout"/></w:style>' +
         '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/></w:style>' +
         // A character style must NOT appear among the paragraph options.
@@ -764,7 +764,7 @@ describe('the shaped parts', () => {
     ) as HTMLButtonElement;
     expect(trigger.disabled).toBe(false);
     // The paragraph names no `w:pStyle`, but it IS written in the document's default
-    // style, and that is what Word's box shows — not a generic placeholder over a style
+    // style, and that is what the style box shows — not a generic placeholder over a style
     // the menu below lists by name with the tick beside nothing.
     expect(trigger.textContent).toBe('Normal');
 
@@ -774,9 +774,9 @@ describe('the shaped parts', () => {
     const rows = [...view.container.querySelectorAll('[data-slot="styles.style"] [role="option"]')];
     // The selected row carries a ✓ glyph, so compare the label span rather than the row.
     const items = rows.map((row) => row.querySelector('span')?.textContent);
-    // Word's gallery order, NOT the order the part lists them in, with the unranked style
+    // The standard gallery order, NOT the order the part lists them in, with the unranked style
     // keeping its document position at the end. `Heading 1` is title-cased for display:
-    // Word writes the built-in name lowercase and title-cases it in its own UI. `Callout`
+    // Saved files carry the built-in name lowercase, and the UI title-cases it. `Callout`
     // is the document's own style, so its name is shown exactly as authored.
     expect(items).toEqual(['Normal', 'Heading 1', 'Callout']);
     // The paragraph states no `w:pStyle` but IS written in the default style, so the tick
@@ -1217,7 +1217,7 @@ describe('contextual table chrome (Task 10)', () => {
     ]);
   });
 
-  test('table border color and cell fill use the full Word-style color picker', async () => {
+  test('table border color and cell fill use the full color picker', async () => {
     const { view, editor } = mountToolbar(
       <DocxEditorToolbar preset={false}>
         <DocxEditorToolbar.TableBorderColor />

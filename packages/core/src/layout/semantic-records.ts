@@ -106,7 +106,7 @@ export interface ParagraphBottomBorderRecord {
  *
  * `box` is the STROKE rectangle in the same coordinate space as the fragment, so paint sets a
  * position and a colour and nothing else. It matters that paint cannot derive these itself:
- * Word draws the side rules OUTSIDE the text column, so `box.x` on a `left`/`bar` stroke is
+ * Side rules draw OUTSIDE the text column, so `box.x` on a `left`/`bar` stroke is
  * left of the fragment box and a painter reasoning from the fragment alone would put it
  * inside the text.
  */
@@ -245,7 +245,7 @@ export interface StyleSpanRecord {
    * Paint cannot ask a font how wide a character is, so without this it had to guess and
    * deliberately overfill, leaving the dots at whatever spacing an over-long string
    * happened to produce. Measured, the leader is spaced exactly as the same character
-   * typed there would be — which is what Word draws.
+   * typed there would be — which is the expected rendering.
    */
   readonly tabLeaderAdvancePt?: number;
   /**
@@ -292,11 +292,11 @@ export interface StyleSpanRecord {
    */
   readonly changeSites?: readonly RevisionAttribution[];
   /**
-   * Present when this span is a field's displayed RESULT, for the shading Word draws under one.
+   * Present when this span is a field's displayed RESULT, for the shading drawn under one.
    *
    * `projected` cannot answer this: it is also set for note marks and inline drawings, so it
-   * says "layout owns these glyphs" rather than "this is a field". Word shades legacy form
-   * fields on a different rule from ordinary ones, which is why the marker distinguishes them.
+   * says "layout owns these glyphs" rather than "this is a field". Legacy form fields shade
+   * on a different rule from ordinary ones, which is why the marker distinguishes them.
    *
    * States the FACT, never the appearance — whether shading is drawn is a view decision, made
    * downstream from a host option and the document's own `w:doNotShadeFormData`. Deciding it
@@ -314,7 +314,7 @@ export interface StyleSpanRecord {
   readonly unsupported?: UnsupportedContentRecord;
   /** Authored inline separator rule; its advance belongs to one note atom. */
   readonly noteSeparator?: 'separator' | 'continuationSeparator';
-  /** Paint-ready geometry for one atomic Office Math equation. */
+  /** Paint-ready geometry for one atomic OMML equation. */
   readonly equation?: EquationSpanRecord;
   /**
    * Footnote/endnote navigation metadata for projected note atoms.
@@ -446,7 +446,7 @@ export interface LineRecord extends LineEffectRoom {
  * A paragraph's resolved indent in points, in the vocabulary `w:ind` uses.
  *
  * `left`/`right` are signed; `hanging` is not (`ST_TwipsMeasure`). `firstLine` is signed
- * even though the schema declares it unsigned, because Word's model keeps one signed
+ * even though the schema declares it unsigned, because the layout model keeps one signed
  * first-line indent and this engine follows it.
  */
 export interface ParagraphIndent {
@@ -502,7 +502,7 @@ export interface ParagraphFragmentRecord {
   readonly props: readonly OoxmlProperty[];
   /** Resolved paragraph style after the style/default cascade, or null when none applies. */
   readonly styleId: string | null;
-  /** Resolved Word outline level (0 = Heading 1), or null for body text. */
+  /** Resolved outline level (0 = Heading 1), or null for body text. */
   readonly outlineLevel: number | null;
   /** Resolved `w:jc` alignment used by layout. */
   readonly alignment: 'left' | 'center' | 'right' | 'both';
@@ -510,7 +510,7 @@ export interface ParagraphFragmentRecord {
    * Before/after spacing applied to THIS fragment, in points.
    *
    * Continuations carry `before: 0`; only the final fragment carries `after`. The numbers
-   * already reflect Word's adjacent-collapse against the previous paragraph's after.
+   * already reflect the adjacent-collapse against the previous paragraph's after.
    */
   readonly spacing: ParagraphSpacing;
   /**
@@ -523,7 +523,7 @@ export interface ParagraphFragmentRecord {
    * inside a table and is displaced by float zones.
    *
    * `firstLine` and `hanging` are kept as OOXML spells them. A consumer wanting the one
-   * signed first-line offset Word models takes `hanging > 0 ? -hanging : firstLine` —
+   * signed first-line offset the layout model uses takes `hanging > 0 ? -hanging : firstLine` —
    * hanging WINS, it is not summed (ECMA-376 §17.3.1.12).
    */
   readonly indent: ParagraphIndent;
@@ -547,7 +547,7 @@ export interface ParagraphFragmentRecord {
    * Geometry of the paragraph shading band when {@link shading} is set. Absent when there
    * is no fill.
    *
-   * TWO SHAPES, because Word fills two different things. An UNBORDERED paragraph is filled
+   * TWO SHAPES, because layout fills two different things. An UNBORDERED paragraph is filled
    * across its line boxes (indent-aware width), and before/after spacing stays unfilled. A
    * paragraph that publishes any {@link borders} stroke is filled across the rectangle those
    * strokes draw instead — `w:space` padding and rule extent included — so a callout's fill
@@ -591,7 +591,7 @@ export interface ParagraphFragmentRecord {
    * The tracked FORMAT change on this paragraph's mark (`w:pPr/w:rPr/w:rPrChange`), absent
    * when there is none. Final fragment only, and `all-markup` only, like the decisions above.
    *
-   * Published without a glyph of its own on purpose. Word draws no pilcrow for a mark whose
+   * Published without a glyph of its own on purpose. No pilcrow draws for a mark whose
    * only change is its own formatting — the decision belongs to the review pane, which lists
    * it either way. What was missing was GEOMETRY: with nothing on the fragment, a card had
    * no place on the page to point at.

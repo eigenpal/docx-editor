@@ -38,7 +38,7 @@ export interface UseParagraphIndentReturn {
    *
    * The values are the FIRST touched paragraph's, with `mixed` reporting per field
    * whether the rest agree. Unlike the other formatting reads it does not go null on
-   * disagreement: a ruler has to draw its handles somewhere, and Word draws them at the
+   * disagreement: a ruler has to draw its handles somewhere, and it draws them at the
    * first selected paragraph rather than hiding them.
    *
    * Reference-stable across ticks that did not move it, so a subscriber re-renders only

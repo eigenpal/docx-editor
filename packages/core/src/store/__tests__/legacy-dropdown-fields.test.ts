@@ -77,7 +77,7 @@ describe('legacy dropdown choice', () => {
     expect(result.ok).toBe(true);
     if (result.ok) expect(serializeOoxmlPart(result.part)).toContain('<w:t>Blue</w:t>');
   });
-  test('creates a separator and cached result for Word fields without a result phase', () => {
+  test('creates a separator and cached result for legacy fields without a result phase', () => {
     const { part, op } = fixture('', '', '', false);
     const result = applyTreeOp(part, op);
     expect(result.ok).toBe(true);

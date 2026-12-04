@@ -295,7 +295,7 @@ describe('interopHtmlFromFragment', () => {
     expect(html).toContain('text-align:center');
   });
 
-  test('Word built-in paragraph styles emit their interop classes', () => {
+  test('built-in paragraph styles emit their interop classes', () => {
     const html = interopHtmlFromFragment(
       fragment({
         styles:
@@ -463,7 +463,7 @@ describe('interopHtmlFromFragment', () => {
     expect(html).not.toContain('border-bottom');
   });
 
-  test('table inside borders remain Word hints and interior cell edges', () => {
+  test('table inside borders remain interop hints and interior cell edges', () => {
     const cell = (text: string): string =>
       `<w:tc><w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p></w:tc>`;
     const html = interopHtmlFromFragment(
@@ -704,7 +704,7 @@ describe('interopHtmlFromFragment', () => {
     expect(html).toContain('RESULT');
   });
 
-  test('paragraph flow controls, tabs, shading, and borders become Word-compatible CSS', () => {
+  test('paragraph flow controls, tabs, shading, and borders become interop CSS', () => {
     const html = interopHtmlFromFragment(
       fragment({
         body:
@@ -730,7 +730,7 @@ describe('interopHtmlFromFragment', () => {
     expect(html).toContain('mso-border-bottom-alt:1.5pt double #112233');
   });
 
-  test('tabs and typed page breaks map to Word-compatible HTML', () => {
+  test('tabs and typed page breaks map to interop HTML', () => {
     const html = interopHtmlFromFragment(
       fragment({
         footnotes:

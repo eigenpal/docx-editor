@@ -44,14 +44,14 @@ const HIGHLIGHT_NAME =
 /**
  * Drawn size of a run in half points, after any superscript or subscript reduction.
  *
- * `w:sz` is authored in half points, and the reference reduces in that unit: an 11pt script
+ * `w:sz` is authored in half points, and the reduction applies in that unit: an 11pt script
  * run is `round(22 * 0.65) = 14` half points, which is 7pt and draws at 6.96pt. Reducing the
  * point size instead gives 7.15pt and draws 7.20, a whole device unit away. Eleven
- * Word-rendered base sizes from 8pt to 24pt fit this and fit no rule applied to points.
+ * measured base sizes from 8pt to 24pt fit this and fit no rule applied to points.
  *
  * Paint only. Layout keeps its own script scale, so advances and line breaking do not move;
  * applying this reduction to layout instead made `footnote-overlap-regression.docx` worse
- * against its Word reference, from 0.906% to 2.160%.
+ * against its expected render, from 0.906% to 2.160%.
  */
 function reducedHalfPoints(fontSizePt: number, factor: number): number {
   const authored = Math.max(1, Math.round(fontSizePt * 2));
@@ -59,11 +59,11 @@ function reducedHalfPoints(fontSizePt: number, factor: number): number {
 }
 
 /**
- * Word's synthetic style for a face that lacks the requested weight or slant, measured from
- * Word 16 PDF output of single-weight faces (Noto Sans Arabic, Noto Sans Math) at 10pt and
+ * The synthetic style for a face that lacks the requested weight or slant, as measured on
+ * the PDF output of single-weight faces (Noto Sans Arabic, Noto Sans Math) at 10pt and
  * 20pt. Bold fills and strokes the outline (`2 Tr`) with a line of `size / 50 + 0.12` points,
  * draws it 1/1.02 as tall, and raises the baseline by half the line over 1.02. Italic skews the
- * text matrix by 87/256 of its height. Word also widens synthetic-bold advances by about
+ * text matrix by 87/256 of its height. Synthetic bold also widens its advances by about
  * 0.018em; layout does not model that, so paint keeps layout's advances.
  */
 const SYNTHETIC_ITALIC_SKEW = 87 / 256;
@@ -96,7 +96,7 @@ const MAX_TJ_ADJUSTMENT = 1_000_000;
  * does not cancel, it grows with the glyph count. Summing before rounding and rounding once,
  * at the absolute position, removes it. Worth 0.0022pt at the end of a 90-glyph 11pt line in
  * `footnote-overlap-regression.docx` — small, because the layout grid is 1/1000pt. The larger
- * residual against the reference on that page is the REFERENCE's own quantisation: it shows a
+ * residual against the expected PDF on that page is that PDF's own quantisation: it shows a
  * whole run at once and lets the consumer accumulate integer 1/1000-em widths, which is
  * 0.0055pt of step at 11pt. See `.cache/pdf/claude-advance-exact/`.
  *
@@ -267,9 +267,9 @@ export class TextWriter {
     if (!face) return '';
     const style = styleForFontSlot(span.style, span.fontSlot);
     const factor = glyphSizeFactorOf(style);
-    // The reference emits the drawn size on the same 0.24pt device grid it paints baselines
-    // and rules on, never on a half point: 11 draws at 11.04, 13 at 12.96, 10.5 at 10.56 and
-    // 21 at 21.12. Eleven Word-rendered base sizes from 8pt to 24pt agree, and so do their
+    // The drawn size goes on the same 0.24pt device grid as baselines
+    // and rules, never on a half point: 11 draws at 11.04, 13 at 12.96, 10.5 at 10.56 and
+    // 21 at 21.12. Eleven measured base sizes from 8pt to 24pt agree, and so do their
     // superscripts once `glyphSizeFactorOf` reduces in half points: 11pt reduces to 7pt and
     // draws at 6.96. Paint only — the shaped advances keep the size layout used, which is the
     // same reduced size, so the run that follows a script still starts where it is painted.
@@ -285,7 +285,7 @@ export class TextWriter {
     const scale = factor / shaped.fixedPointScale;
     const x =
       absoluteBox.x - visit.page.box.x + (span.glyphOffsetPt ?? 0) + paragraphGridOffsetX(visit);
-    // Reference PDFs put every text baseline on a 0.24pt grid measured from the page top:
+    // Every text baseline goes on a 0.24pt grid measured from the page top:
     // 109.44, 126.00, 141.84 and 168.72 are 456, 525, 591 and 703 units exactly.
     // `paintedBaselineUnits` holds the rule that picks the unit. The line's HEIGHT is never
     // rounded: layout keeps its exact metrics, so flow and pagination cannot move.
@@ -592,7 +592,7 @@ export class TextWriter {
       out.push('Q');
     }
     const metricScale = size / face.font.unitsPerEm;
-    // Every edge of every thin filled rule in the reference lands on the device grid, so the
+    // Every edge of every thin filled rule lands on the device grid, so the
     // ends do too, not just the offset and the thickness. Rounding each end rather than the
     // width keeps two rules that abut sharing one edge, which is how a single underline split
     // across runs stays continuous.
@@ -621,10 +621,10 @@ export class TextWriter {
             ? 'double'
             : 'single'
           : (style.underline?.variant ?? 'single');
-      // `post.underlinePosition` is the TOP of the stroke, not its centre, and the reference
-      // puts both the offset and the thickness on whole device units. Times New Roman at
-      // 10.5pt suggests 1.1433pt and 0.5127pt; the reference draws every underline in
-      // `issue-483-firstline-marker.docx` at exactly 1.20pt below the baseline and 0.48pt
+      // `post.underlinePosition` is the TOP of the stroke, not its centre, and both the
+      // offset and the thickness sit on whole device units. Times New Roman at
+      // 10.5pt suggests 1.1433pt and 0.5127pt; every underline in
+      // `issue-483-firstline-marker.docx` draws at exactly 1.20pt below the baseline and 0.48pt
       // thick, which are 5 and 2 units. Centring on the suggested position instead put the
       // stroke 0.31pt high.
       //
@@ -761,7 +761,7 @@ export class TextWriter {
    * the selection band, and the screen painter seats it on the baseline with
    * `vertical-align`. Filling the box where it is published puts a small highlighted run at
    * the top of a line a larger run made tall, with its glyphs hanging out under the band.
-   * Word draws the band around the run's own face, ascent and external leading above the
+   * The band goes around the run's own face, ascent and external leading above the
    * baseline and descent below, so a mixed-size line highlights stepped: each run at its own
    * height, all seated on one baseline. A raised or lowered script carries its band with it.
    *

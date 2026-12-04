@@ -180,7 +180,7 @@ export function bodySectionIndexOf(
  * The body paragraph whose `w:footnoteReference` / `w:endnoteReference` cites the note that
  * holds `paragraphId`, or `null` when the id is not note content or nothing cites it.
  *
- * An orphaned note — one no reference points at — legitimately answers `null`. Word treats it
+ * An orphaned note — one no reference points at — legitimately answers `null`. It counts
  * as unreachable content, and guessing a section for it would be inventing one.
  */
 export function referencingBodyParagraph(

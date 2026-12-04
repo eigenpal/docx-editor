@@ -8,7 +8,7 @@ import { ADVANCE_MARKER_TEXT, type AdvanceFieldSpec } from './advance-field.ts';
 // machinery. The caller keeps offset ownership, visibility guards, link/attribution carry and
 // the actual `push`.
 //
-// Branch order (mutually exclusive keywords, cached result winning where Word trusts it):
+// Branch order (mutually exclusive keywords, cached result winning where it is trusted):
 //   1. SYMBOL — synthesized glyph wins over any stale cached text.
 //   2. legacy form field — checkbox from ffData state, dropdown from the selected entry.
 //   3. allowlisted PAGE-family — live value from the page context, or in the body a placeholder
@@ -117,7 +117,7 @@ export function synthesizeAtomicField(
   if (characterValue !== undefined) {
     return { text: characterValue, props: pending.props, style: pending.style };
   }
-  // SYMBOL renders from its instruction — Word never trusts a cached result for it.
+  // SYMBOL renders from its instruction — a cached result for it is never trusted.
   if (pending.symbolSpec) {
     const glyph = symbolFieldGlyph(pending.symbolSpec, pending.props, ctx.themeFonts);
     if (glyph) return { text: glyph.text, props: glyph.props, style: glyph.style };
@@ -208,7 +208,7 @@ export function synthesizeAtomicField(
       }
     }
   }
-  // An AUTONUM-family field has no separator and no cached result — Word computes the number
+  // An AUTONUM-family field has no separator and no cached result — the number is computed
   // at display time and never stores it — so the synthesized sequential value is its only
   // display, and it wins over whatever stray cache a producer wrote. An anchor the scan never
   // saw paints nothing, the field's historical rendering.

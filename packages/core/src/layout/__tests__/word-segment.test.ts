@@ -1,4 +1,4 @@
-// Word segmentation tests (interactive-paginated-editing 5.3).
+// Segmentation-by-word tests (interactive-paginated-editing 5.3).
 
 import { describe, expect, test } from 'bun:test';
 import {

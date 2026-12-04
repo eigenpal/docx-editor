@@ -133,7 +133,7 @@ function settingsPartOfPackage(pkg: OoxmlPackage): OoxmlPart | null {
 // ---------------------------------------------------------------------------
 
 /**
- * `CT_Settings` members that PRECEDE `w:documentProtection`. Word reads `settings.xml` in
+ * `CT_Settings` members that PRECEDE `w:documentProtection`. DOCX applications read `settings.xml` in
  * schema order and reports a file whose members are out of sequence as damaged, so the element
  * lands after the last of these and before everything else — never appended.
  */
@@ -180,7 +180,7 @@ const SETTINGS_BEFORE_PROTECTION: ReadonlySet<string> = new Set([
  * Enforcing keeps every attribute the element already carried except the three it decides:
  * `@w:edit` becomes `forms`, `@w:enforcement` becomes on, and the `AG_Password` group goes,
  * because re-arming an old hash would lock the document behind a password the reader never
- * typed. `@w:formatting` is Word's separate "limit formatting to a selection of styles"
+ * typed. `@w:formatting` is the separate "limit formatting to a selection of styles"
  * restriction and survives: rebuilding the element from scratch turned it off in a house-style
  * template whose user only wanted the form fields locked.
  *
@@ -189,8 +189,8 @@ const SETTINGS_BEFORE_PROTECTION: ReadonlySet<string> = new Set([
  * WEAKEN a protection the author declared — off and on would look like a round trip and would
  * not be one.
  *
- * Lifting keeps `@w:edit` and sets `w:enforcement="0"`, which is what Word's Stop Protection
- * writes, and refuses when the element carries a password: Word asks for it, and this editor
+ * Lifting keeps `@w:edit` and sets `w:enforcement="0"`, which is what Stop Protection
+ * writes, and refuses when the element carries a password: other applications ask for it, and this editor
  * never verifies one.
  */
 export function applyDocumentProtection(

@@ -5,7 +5,7 @@ import { sliceTocParagraph } from './toc-result.ts';
 // Resolve a cached TOC result row back to the heading it stands for.
 //
 // A refresh that only rewrites page numbers must not assume the cached rows line up with the
-// current outline: the whole reason the command exists is that they may not. Word matches a
+// current outline: the whole reason the command exists is that they may not. The update matches a
 // row to its heading through the row's own `PAGEREF`, so this reads the row's identity from
 // the row — its hyperlink anchor first, its title text second — and never from its position.
 
@@ -34,7 +34,7 @@ function rowAnchor(paragraph: OoxmlNode, depth = 0): string | undefined {
   return undefined;
 }
 
-/** Word can link a plain TOC row through PAGEREF without a hyperlink wrapper. */
+/** Producers can link a plain TOC row through PAGEREF without a hyperlink wrapper. */
 function rowPageRefAnchor(paragraph: OoxmlNode): string | undefined {
   const stack: { instruction: string; separated: boolean }[] = [];
   let overflow = 0;

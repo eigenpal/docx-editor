@@ -13,7 +13,7 @@ import { isLegacyPlaceholder } from './legacy-vml-refusal.ts';
 import { drawingRenderers, installDrawingRenderers } from '../package/drawing-renderers.ts';
 import { legacyTextArt } from '../package/legacy-vml-text-art.ts';
 
-// The WordArt fixture projects through an installed text art renderer; the engine's watermark
+// The VML text path fixture projects through an installed text art renderer; the engine's watermark
 // reader stands in for it.
 const installed = drawingRenderers().legacyTextArt;
 beforeAll(() => installDrawingRenderers({ legacyTextArt }));
@@ -45,21 +45,21 @@ function count(source: string, shape: string): number {
   return result;
 }
 
-test('recognizes complete standard photo and straight WordArt templates without trusting the id alone', () => {
+test('recognizes complete standard photo and straight text path templates without trusting the id alone', () => {
   const photo = template('watermark-picture.docx', 'word/header1.xml', 75);
   const art = template('watermark-confidential.docx', 'word/header1.xml', 136);
   const image =
     '<v:shape type="#_x0000_t75" style="width:80pt;height:40pt"><v:imagedata r:id="rPhoto"/></v:shape>';
-  const wordArt =
+  const textPathShape =
     '<v:shape type="#_x0000_t136" style="width:120pt;height:30pt" stroked="f"><v:textpath on="t" fitshape="t" style="font-size:24pt" string="Label"/></v:shape>';
   expect(count(photo, image)).toBe(1);
-  expect(count(art, wordArt)).toBe(1);
+  expect(count(art, textPathShape)).toBe(1);
   expect(count(photo.replace('prod @3 21600 pixelWidth', 'prod @3 10000 pixelWidth'), image)).toBe(
     0
   );
-  expect(count(art.replace('adj="10800"', 'adj="8000"'), wordArt)).toBe(0);
-  expect(count('<v:shapetype id="_x0000_t136"/>', wordArt)).toBe(0);
-  expect(count(art, wordArt.replace('style="width', 'adj="8000" style="width'))).toBe(0);
+  expect(count(art.replace('adj="10800"', 'adj="8000"'), textPathShape)).toBe(0);
+  expect(count('<v:shapetype id="_x0000_t136"/>', textPathShape)).toBe(0);
+  expect(count(art, textPathShape.replace('style="width', 'adj="8000" style="width'))).toBe(0);
 });
 
 test('refuses picture effects and duplicate style nodes instead of dropping authored appearance', () => {

@@ -2,8 +2,9 @@
  * Custom nodes, end to end.
  *
  * Insert a citation at the caret, see it painted as a chip, right-click it to edit, and save.
- * Open the result in Word: the citation is an ordinary content control there, so Word shows
- * its text and hands it back untouched. Reopen it here and it is recognized from the same tag.
+ * Open the result in another DOCX application: the citation is an ordinary content control
+ * there, so it shows its text and hands it back untouched. Reopen it here and it is
+ * recognized from the same tag.
  */
 
 import { useCallback, useState } from 'react';

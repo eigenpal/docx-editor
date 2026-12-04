@@ -161,7 +161,7 @@ describe('text operations over UTF-16 offsets (task 5.1)', () => {
     expect(out).toContain('drawing');
   });
 
-  test('typing at a run boundary takes the LEFT run, the way Word does', () => {
+  test('typing at a run boundary takes the LEFT run', () => {
     // A PDF-converted document writes every inter-word space as its own run carrying
     // `w:spacing` (character tracking). Joining the run that STARTS at the offset gave typed
     // text that run's tracking, so typing after a word came out letter-spaced: "x x x x".
@@ -182,7 +182,7 @@ describe('text operations over UTF-16 offsets (task 5.1)', () => {
     const [id] = paragraphIds(part);
     const typed = apply(part, { op: 'insertText', paragraphId: id!, offset: 0, text: 'X' });
     expect(paragraphTextOf(typed, id!)).toBe('Xbold');
-    // No run to the left, so the bold run to the right owns it — Word's rule at offset 0.
+    // No run to the left, so the bold run to the right owns it — the rule at offset 0.
     expect(serializeOoxmlPart(typed)).toContain('<w:r><w:rPr><w:b/></w:rPr><w:t>Xbold</w:t></w:r>');
   });
 
@@ -277,7 +277,7 @@ describe('split and join (task 5.1)', () => {
     expect(paragraphTextOf(result.part, ids[1]!)).toBe(' world');
     expect(result.effect.split).toEqual({ from: id!, tail: ids[1]! });
     expect(result.effect.impact).toBe('flow-structural');
-    // Alignment survives on both halves, as Word does.
+    // Alignment survives on both halves.
     expect(serializeOoxmlPart(result.part).match(/w:jc/g)).toHaveLength(2);
   });
 
@@ -795,8 +795,8 @@ describe('setSectionProperties writes page setup surgically', () => {
   });
 
   test('a multi-section document is updated WHOLE — every sectPr, not just the last', () => {
-    // Word's dialog semantics: page setup applies to the whole document. Touching only
-    // the body-level section leaves "portrait, …, landscape", which Word renders as one
+    // Page setup dialog semantics: page setup applies to the whole document. Touching only
+    // the body-level section leaves "portrait, …, landscape", which renders as one
     // landscape page among portrait ones.
     const part = load(
       '<w:p><w:pPr><w:sectPr><w:pgSz w:w="12240" w:h="15840"/>' +
@@ -903,7 +903,7 @@ describe('split and join carry w14 paragraph identity', () => {
     expect(tailId).not.toBe('4C000001');
     expect(Number.parseInt(tailId!, 16)).toBeGreaterThan(0);
     expect(Number.parseInt(tailId!, 16)).toBeLessThan(0x80000000);
-    // Word writes the pair together; the tail's textId mirrors its paraId.
+    // Producers write the pair together; the tail's textId mirrors its paraId.
     const serialized = serializeOoxmlPart(next);
     expect(serialized).toContain(`w14:paraId="${tailId}" w14:textId="${tailId}"`);
   });

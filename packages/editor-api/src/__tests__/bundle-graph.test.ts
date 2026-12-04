@@ -198,7 +198,7 @@ describe('the browser bundle', () => {
 });
 
 describe('neither bundle', () => {
-  test('reaches a Microsoft package or an upstream declaration bundle', () => {
+  test('reaches an upstream Office.js package or declaration bundle', () => {
     for (const reach of [server, browser]) {
       expect([...reach.external].filter((name) => /office|microsoft|word-js/i.test(name))).toEqual(
         []

@@ -1,6 +1,6 @@
 // A list button over a selection that holds list items and plain paragraphs together.
 //
-// Measured on reference renderings. When the selection starts with a plain paragraph right
+// When the selection starts with a plain paragraph right
 // below an item of the pressed kind, the whole selection joins that list, and the items it
 // holds move to the level the plain paragraph joins at. Otherwise the selection starts a new
 // list of its own: the items keep their levels and the plain paragraphs go to level 0. That

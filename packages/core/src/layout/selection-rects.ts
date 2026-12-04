@@ -228,7 +228,7 @@ function indexesOf(order: readonly string[]): ReadonlyMap<string, number> {
   return index;
 }
 
-/** A compact Word-like block for a selected paragraph mark, in layout points. */
+/** A compact block for a selected paragraph mark, in layout points. */
 function paragraphMarkWidth(lineHeight: number): number {
   return Math.max(3, Math.min(8, lineHeight * 0.25));
 }

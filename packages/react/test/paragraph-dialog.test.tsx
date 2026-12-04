@@ -1,6 +1,6 @@
 // The Paragraph dialog, against the real engine.
 //
-// It is the escape hatch the line-spacing menu never had. That menu's rows are Word's
+// It is the escape hatch the line-spacing menu never had. That menu's rows are standard
 // shortcuts — a fixed 10pt Add, a zeroing Remove — and on a document whose style already
 // supplies space-after they move a paragraph by the DIFFERENCE, which reads as a control
 // that does nothing (issue #360). What these pin down: the form SEEDS from the selection,
@@ -145,7 +145,7 @@ describe('the Paragraph dialog', () => {
     expect((field(view, 'Alignment') as HTMLSelectElement).value).toBe('center');
     expect(field(view, 'Before text').value).toBe('0.5');
     expect(field(view, 'After text').value).toBe('0.25');
-    // A negative signed first line is Word's "Hanging", shown as a positive magnitude.
+    // A negative signed first line is "Hanging", shown as a positive magnitude.
     expect((field(view, 'Special') as HTMLSelectElement).value).toBe('hanging');
     expect(field(view, 'By').value).toBe('0.25');
     expect(field(view, 'Before').value).toBe('12');

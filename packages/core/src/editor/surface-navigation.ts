@@ -98,7 +98,7 @@ export interface SurfaceNavigation {
   ): boolean | 'shown';
   /**
    * Scroll a bookmark into view and place the caret at it. Answers false for a name no
-   * bookmark declares — an inert click, which is what Word does with a dangling anchor.
+   * bookmark declares — an inert click, the expected result for a dangling anchor.
    */
   goToBookmark(name: string): boolean;
   /**
@@ -302,7 +302,7 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
     if (!link) return;
 
     const accel = event.metaKey || event.ctrlKey;
-    // Ctrl/Cmd+Click follows Word: open now, no popover. Through the same single gate.
+    // Ctrl/Cmd+Click opens now, no popover. Through the same single gate.
     if (accel) {
       if (link.kind === 'external') openExternal(link.href);
       else if (link.anchor) goToBookmark(link.anchor);

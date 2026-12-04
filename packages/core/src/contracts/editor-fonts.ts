@@ -21,7 +21,7 @@ export interface FontSource {
 export interface FontSourceSubstitution {
   readonly from: FontFaceRequest;
   readonly to: FontFaceRequest;
-  /** Word line-box metrics for the requested face, expressed as em ratios. */
+  /** Line-box metrics of the requested face, expressed as em ratios. */
   readonly lineMetrics?: {
     readonly heightEm: number;
     readonly baselineEm: number;

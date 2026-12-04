@@ -155,7 +155,7 @@ describe('eastAsiaRunsOfSegments — the slot projection for piece splitting', (
   });
 
   test('ASCII characters never resolve through the eastAsia slot (ECMA-376 w:ascii)', () => {
-    // Word measures the `, ` in `中文, Hello` in the Latin face; inheriting the eastAsia
+    // Layout measures the `, ` in `中文, Hello` in the Latin face; inheriting the eastAsia
     // slot painted the same separator at two widths depending on which side it sat.
     expect(one('中文, Hello')).toEqual([{ segment: 0, from: 0, to: 2 }]);
     expect(one('Hello, 中文')).toEqual([{ segment: 0, from: 7, to: 9 }]);

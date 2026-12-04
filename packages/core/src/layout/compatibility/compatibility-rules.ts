@@ -1,4 +1,4 @@
-// Every layout behavior that depends on the Word compatibility mode or on a compatibility
+// Every layout behavior that depends on the compatibility mode or on a compatibility
 // option, as a named rule. Layout asks `hasCompatibilityRule(compatibilityMode, 'name')` or
 // `profile.has('name')` and never compares mode numbers itself; the
 // `docx/no-raw-compatibility-mode` lint rule enforces that. See
@@ -9,11 +9,10 @@ import type { CompatibilityProfile } from './compatibility-profile.ts';
 /**
  * How a mode value lays out.
  *
- * - `legacy`: no declaration, 11, 12 or 14. Word lays out a document without a declaration
+ * - `legacy`: no declaration, 11, 12 or 14. Layout treats a document without a declaration
  *   as one that declares 12, the [MS-DOCX] default.
- * - `modern`: 15 and every value above it. Word lays out 16, 17, 99 and 9999 as 15.
- * - `unlisted`: any other value, such as 13, which Word reports as unreadable content. No
- *   rule applies.
+ * - `modern`: 15 and every value above it. Layout treats 16, 17, 99 and 9999 as 15.
+ * - `unlisted`: any other value, such as 13, which is an invalid declaration. No rule applies.
  */
 export type CompatibilityModeClass = 'legacy' | 'modern' | 'unlisted';
 

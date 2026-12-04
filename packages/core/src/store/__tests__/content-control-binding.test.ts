@@ -235,7 +235,7 @@ describe('a bound control is refused by every mutating path, not just the text o
 // The desync the `bound` refusal prevents is content changing while a control still claims to
 // mirror a part. Removing the control removes the claim: afterwards nothing in the document says
 // the text is a projection of anything, and the custom XML part is exactly as the file wrote it.
-// Refusing removal instead would make a bound control indelible — Word removes it, and a template
+// Refusing removal instead would make a bound control indelible, and a template
 // author who wants their content back would have no way to get it.
 describe('removing a bound control is allowed, and takes the binding with it', () => {
   test('keeping the content leaves the characters and drops the binding', () => {

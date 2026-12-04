@@ -4,7 +4,7 @@ name: Office.js compatibility drift check
 # a temporary directory, verifies its integrity, and regenerates the
 # normalized reference fixture (packages/editor-api/compat/reference/word.reference.json)
 # to see whether it differs from what's checked in. This is the ONLY
-# workflow in this repository that needs network access to Microsoft-derived
+# workflow in this repository that needs network access to vendor-published
 # material; normal CI (ci.yml) never fetches it and never depends on it.
 #
 # What happens on drift depends on what actually drifted:
@@ -15,7 +15,7 @@ name: Office.js compatibility drift check
 #     normal PR (`compat:adopt`). The source commit that PR pins is proved
 #     against the published bytes, not assumed: see
 #     packages/editor-api/scripts/lib/definitely-typed-commit.mjs.
-#   * A symbol or member moved — that is a fact about the Word API and needs
+#   * A symbol or member moved — that is a fact about the Office.js API and needs
 #     a maintainer. This job opens (or updates) a single tracking issue with
 #     the delta and changes nothing in the repository.
 #
@@ -259,7 +259,7 @@ jobs:
                   'no longer matches `packages/editor-api/compat/reference/word.reference.json`, and the',
                   'delta is a **shape change**: the reference moved beyond the version string.',
                   'Provenance-only republishes are adopted automatically by PR; this one is not,',
-                  'because it is a fact about the Word API.',
+                  'because it is a fact about the Office.js API.',
                 ];
             // A fence long enough to survive whatever the delta contains:
             // upstream type strings are attacker-controlled, and a ``` inside

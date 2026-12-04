@@ -32,7 +32,7 @@ def _font(spec: str) -> FontFace | str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="docx-to-markdown",
-        description="Convert DOCX files to Markdown with Word-faithful pages.",
+        description="Convert DOCX files to Markdown with layout-faithful pages.",
     )
     parser.add_argument("inputs", nargs="+", type=Path, metavar="INPUT.docx")
     parser.add_argument(

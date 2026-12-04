@@ -1,4 +1,4 @@
-// The bounded expression tree that the Office Math projection reads OMML into.
+// The bounded expression tree that the OMML projection reads OMML into.
 
 /**
  * Marks a structure whose property element carries `m:ctrlPr` operator run formatting that

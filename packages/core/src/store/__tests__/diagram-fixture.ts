@@ -1,4 +1,4 @@
-// A minimal synthetic DOCX holding one SmartArt drawing: the story part's `w:drawing` with
+// A minimal synthetic DOCX holding one DrawingML diagram drawing: the story part's `w:drawing` with
 // `dgm:relIds`, the data model with its `dsp:dataModelExt` pointer, stub layout, quick style
 // and colour parts, the saved `dsp:drawing` built from shape specs, a theme and settings.
 // Every part is generated here; no real document content is used.
@@ -21,7 +21,7 @@ export const COLORS_REL = `${R}/diagramColors`;
 export const DRAWING_REL = 'http://schemas.microsoft.com/office/2007/relationships/diagramDrawing';
 
 /** One saved `dsp:sp`; XML-valued fields are inserted verbatim. */
-export interface SmartArtShapeSpec {
+export interface DiagramShapeSpec {
   readonly preset?: string;
   readonly avLst?: Readonly<Record<string, number>>;
   /** Raw `a:custGeom` element, used instead of the preset. */
@@ -49,18 +49,18 @@ export interface SmartArtShapeSpec {
   readonly extraSpPr?: string;
 }
 
-export interface SmartArtGroupSpec {
+export interface DiagramGroupSpec {
   readonly group: Readonly<{
     off: readonly [number, number];
     ext: readonly [number, number];
     chOff: readonly [number, number];
     chExt: readonly [number, number];
   }>;
-  readonly children: readonly (SmartArtShapeSpec | SmartArtGroupSpec)[];
+  readonly children: readonly (DiagramShapeSpec | DiagramGroupSpec)[];
 }
 
-export interface SmartArtDocxOptions {
-  readonly shapes?: readonly (SmartArtShapeSpec | SmartArtGroupSpec)[];
+export interface DiagramDocxOptions {
+  readonly shapes?: readonly (DiagramShapeSpec | DiagramGroupSpec)[];
   /** Graphic frame extent in EMU. */
   readonly extent?: readonly [number, number];
   readonly anchored?: boolean;
@@ -69,7 +69,7 @@ export interface SmartArtDocxOptions {
   /** Raw `dgm:whole` children, such as an `a:ln`. */
   readonly whole?: string;
   /**
-   * Where the drawing relationship lives: the story part (as Office writes it), the data
+   * Where the drawing relationship lives: the story part (the usual place), the data
    * part, nowhere (`none`), or a relationship to a part missing from the package.
    */
   readonly drawingRelationship?: 'document' | 'data' | 'none' | 'dangling';
@@ -99,11 +99,11 @@ const DEFAULT_STYLE =
   '<a:effectRef idx="0"><a:scrgbClr r="0" g="0" b="0"/></a:effectRef>' +
   '<a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef>';
 
-function isGroup(spec: SmartArtShapeSpec | SmartArtGroupSpec): spec is SmartArtGroupSpec {
+function isGroup(spec: DiagramShapeSpec | DiagramGroupSpec): spec is DiagramGroupSpec {
   return 'group' in spec;
 }
 
-function shapeXml(spec: SmartArtShapeSpec): string {
+function shapeXml(spec: DiagramShapeSpec): string {
   const xfrmAttributes =
     (spec.rot ? ` rot="${spec.rot}"` : '') +
     (spec.flipH ? ' flipH="1"' : '') +
@@ -133,7 +133,7 @@ function shapeXml(spec: SmartArtShapeSpec): string {
   );
 }
 
-function treeXml(specs: readonly (SmartArtShapeSpec | SmartArtGroupSpec)[]): string {
+function treeXml(specs: readonly (DiagramShapeSpec | DiagramGroupSpec)[]): string {
   return specs
     .map((spec) => {
       if (!isGroup(spec)) return shapeXml(spec);
@@ -205,8 +205,8 @@ function relationships(entries: readonly (readonly [string, string, string, bool
   );
 }
 
-/** The bytes of a DOCX with one SmartArt drawing. */
-export function smartArtDocx(options: SmartArtDocxOptions = {}): Uint8Array {
+/** The bytes of a DOCX with one DrawingML diagram drawing. */
+export function diagramDocx(options: DiagramDocxOptions = {}): Uint8Array {
   const [cx, cy] = options.extent ?? [5486400, 3200400];
   const placement = options.drawingRelationship ?? 'document';
   const relIds =
@@ -303,6 +303,6 @@ export function openPackage(bytes: Uint8Array): OoxmlPackage {
   return result.package;
 }
 
-export function smartArtPackage(options: SmartArtDocxOptions = {}): OoxmlPackage {
-  return openPackage(smartArtDocx(options));
+export function diagramPackage(options: DiagramDocxOptions = {}): OoxmlPackage {
+  return openPackage(diagramDocx(options));
 }

@@ -281,7 +281,7 @@ describe('click count', () => {
 
   test('a double-click at the END of a word takes the word, not the space after it', () => {
     // The caret sits between characters, so the edge is ambiguous. Preferring the character
-    // on the right and falling back to the left is what resolves it the way Word does.
+    // on the right and falling back to the left is what resolves it.
     const mounted = mount(paragraph('hello world'));
     press(mounted, 30, 5);
     press(mounted, 30, 5);

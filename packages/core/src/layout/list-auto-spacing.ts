@@ -80,7 +80,7 @@ export function resolveListAutoSpacing<T extends SpacingBlock>(
       lineUnitPt,
       fixedAutoSpacing,
     });
-    // Word also suppresses automatic before-spacing at the start of a story/section.
+    // Layout also suppresses automatic before-spacing at the start of a story/section.
     let before =
       (block.listItem && index === 0) || suppressesAuto(-1) ? inner.before : outer.before;
     let after = lastMember

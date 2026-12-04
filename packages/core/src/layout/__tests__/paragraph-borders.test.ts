@@ -56,7 +56,7 @@ const lay = (body: string, geometry?: PageGeometry) =>
 const paragraph = (text: string, pPr = '') =>
   `<w:p>${pPr ? `<w:pPr>${pPr}</w:pPr>` : ''}${text ? `<w:r><w:t>${text}</w:t></w:r>` : ''}</w:p>`;
 
-/** A four-edge box: 1pt rules, 4pt from the text — Word's own Box defaults. */
+/** A four-edge box: 1pt rules, 4pt from the text — the standard Box defaults. */
 const BOX =
   '<w:pBdr>' +
   '<w:top w:val="single" w:sz="8" w:space="4" w:color="C00000"/>' +
@@ -465,7 +465,7 @@ describe('paint draws every published stroke and invents no geometry', () => {
   });
 
   test('the left rule is painted OUTSIDE the fragment box, and nothing clips it', () => {
-    // Word draws the side rules beyond the text column without reflowing the text, so the
+    // Side rules draw beyond the text column without reflowing the text, so the
     // left rule's fragment-relative offset is NEGATIVE. That only reaches the screen if no
     // ancestor the painter builds clips it — an `overflow: hidden` anywhere on the chain
     // would silently shave the left edge off every callout in the document.
@@ -526,7 +526,7 @@ describe('paint draws every published stroke and invents no geometry', () => {
 
 describe('a shaded box is filled across the frame, not just the text band', () => {
   test('shading covers the bordered rectangle, corner to corner', () => {
-    // A callout is `w:pBdr` plus `w:shd`. Word fills the box the borders draw — the
+    // A callout is `w:pBdr` plus `w:shd`. Layout fills the box the borders draw — the
     // `w:space` padding included — so a fill clipped to the line area left a pale stripe
     // floating inside an empty rectangle, which is what every callout looked like.
     const fragment = paragraphsOf(
@@ -563,7 +563,7 @@ describe('a shaded box is filled across the frame, not just the text band', () =
 
 describe('misplaced body-level w:pBdr is not a thematic break', () => {
   // ECMA-376 §17.3.1.24 / wml.xsd CT_PPr: `w:pBdr` is a child of paragraph properties, not of
-  // `w:body`. A bare `<w:pBdr>` between paragraphs is invalid placement; Word ignores it and
+  // `w:body`. A bare `<w:pBdr>` between paragraphs is invalid placement; it has no effect and
   // paints no rule. The reader keeps it as a lossless `generic` sibling — it must not become
   // an empty bordered paragraph or publish strokes.
 
@@ -600,7 +600,7 @@ describe('misplaced body-level w:pBdr is not a thematic break', () => {
   });
 
   test('a legitimate empty paragraph bottom border still paints', () => {
-    // Guard against over-correcting: Word's AutoFormat "---" line IS an empty paragraph with
+    // Guard against over-correcting: the AutoFormat "---" line IS an empty paragraph with
     // `w:pPr/w:pBdr/w:bottom`, and that rule must keep rendering (border-overlay demo, callouts).
     const body =
       paragraph('above') +
@@ -619,14 +619,14 @@ describe('misplaced body-level w:pBdr is not a thematic break', () => {
     expect(container.querySelectorAll('.docx-paragraph-border-bottom')).toHaveLength(1);
   });
   test('a misplaced body-level w:pBdr is kept as generic and paints no rule', () => {
-    // Word writes `w:pBdr` inside `w:pPr`. A producer that emits one as a BODY sibling has
+    // Producers write `w:pBdr` inside `w:pPr`. A producer that emits one as a BODY sibling has
     // written something the schema does not allow, and the canonical tree demotes it to
     // `generic` rather than losing it. The paragraphs either side must be unaffected: the
     // stray element is not a thematic break and must not put a rule on anything.
     //
     // Built here rather than read from a fixture — the comprehensive document used to carry
-    // one of these and was repaired to open in Word, so the malformed shape has to be
-    // authored by the test that asserts the tolerance.
+    // one of these and was repaired, so the malformed shape has to be authored by the test that
+    // asserts the tolerance.
     const part = load(
       '<w:p><w:r><w:t>11.3 Thematic Break</w:t></w:r></w:p>' +
         '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr>' +

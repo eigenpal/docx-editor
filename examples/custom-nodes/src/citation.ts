@@ -2,8 +2,8 @@
  * One custom node, defined once and used everywhere.
  *
  * A custom node is an inline node type YOU define — here a legal citation. It is stored as a
- * Word content control (`w:sdt`) whose `w:tag` carries the identity, so Word opens the document,
- * shows the citation's text, and hands it back unchanged. Open the saved file in Word and the
+ * content control (`w:sdt`) whose `w:tag` carries the identity, so other DOCX applications open it,
+ * show the citation's text, and hand it back unchanged. Open the saved file elsewhere and the
  * citation is still there; open it here again and it is recognized from the same tag.
  *
  * `w:tag` caps at 64 characters, which is enough to say WHAT something is and never enough to

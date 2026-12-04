@@ -91,7 +91,7 @@
       }
     },
 
-    // Library code branches on the Word compatibility mode only through the named rules in
+    // Library code branches on the compatibility mode only through the named rules in
     // packages/core/src/layout/compatibility/, never by comparing mode numbers. The module itself
     // classifies the numbers, and tests state modes as literal fixtures.
     {
@@ -339,7 +339,7 @@
     // lines of the file's length, so a cap is a ratchet, not a permanent ceiling.
 
     // word-features.ts is the feature-support matrix — a flat data table with one entry per
-    // Word feature and no logic. It grows with every shipped feature by design, so its cap
+    // DOCX feature and no logic. It grows with every shipped feature by design, so its cap
     // buys headroom and is never met by trimming an honest note.
     {
       "files": ["docs/site/data/word-features.ts"],

@@ -21,7 +21,7 @@ import { Range } from './range.ts';
 import { ItemCollection, type PromisedItem } from './item-collection.ts';
 
 /**
- * An inert Word field. Code writes and evaluation support PAGE and NUMPAGES. A field inside a
+ * An inert DOCX field. Code writes and evaluation support PAGE and NUMPAGES. A field inside a
  * pending tracked insertion reads, but refuses code writes and `updateResult` until accepted.
  * Its cached result reads and writes through {@link Field.result}.
  *

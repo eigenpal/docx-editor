@@ -1,4 +1,4 @@
-// `a:lum` → CSS filter transfer, checked against Word's own rendering (issue #821).
+// `a:lum` → CSS filter transfer, checked against expected rendering (issue #821).
 
 import { describe, expect, test } from 'bun:test';
 import { drawingFilterStyle, lumFilterFunctions, lumTransfer } from '../drawing-lum-filter.ts';
@@ -8,10 +8,10 @@ const RAMP = Array.from({ length: 16 }, (_, index) => index * 17);
 const NAVY = [28, 41, 58] as const;
 
 /**
- * Word 16 renders of the ramp and the navy band, sampled from its PDF export at 96 dpi.
+ * Expected renders of the ramp and the navy band, sampled from a PDF export at 96 dpi.
  * `bright`/`contrast` are the `a:lum` attribute values (1/1000 %).
  */
-const WORD_SAMPLES: readonly {
+const MEASURED_SAMPLES: readonly {
   readonly name: string;
   readonly bright: number;
   readonly contrast: number;
@@ -139,8 +139,8 @@ function filterFor(bright: number, contrast: number): string {
   return lumFilterFunctions(transfer!);
 }
 
-describe('lum transfer matches Word', () => {
-  for (const sample of WORD_SAMPLES) {
+describe('lum transfer matches the expected renders', () => {
+  for (const sample of MEASURED_SAMPLES) {
     test(sample.name, () => {
       const filter = filterFor(sample.bright, sample.contrast);
       const ramp = RAMP.map((level) => applyCssFilter(filter, level));
@@ -172,7 +172,7 @@ describe('lumTransfer', () => {
     expect(lumTransfer(0, Number.POSITIVE_INFINITY)).toBeNull();
   });
 
-  test('clamps out-of-schema percentages to Word range', () => {
+  test('clamps out-of-schema percentages to the valid range', () => {
     expect(lumTransfer(250, 0)).toEqual(lumTransfer(100, 0));
     expect(lumTransfer(0, 100)).toEqual(lumTransfer(0, 100.5));
     expect(lumTransfer(0, -400)).toEqual({ slope: 0, intercept: 0.5 });

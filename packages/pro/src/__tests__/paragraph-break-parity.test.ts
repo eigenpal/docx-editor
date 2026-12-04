@@ -106,7 +106,7 @@ const languageChange = `<w:pPr><w:rPr><w:lang w:val="sv-SE"/><w:rPrChange w:id="
 const mixedInsertion = `<w:p>${insertedMark(0)}</w:p><w:p>${insertedMark(1)}<w:ins w:id="2" ${stamp}><w:r><w:t>Example</w:t></w:r></w:ins></w:p><w:p>${insertedMark(3)}</w:p><w:p>${languageChange}</w:p>`;
 
 for (const action of ['acceptReviewItem', 'rejectReviewItem'] as const) {
-  test(`Word parity: ${action} resolves text and breaks together and preserves the language revision`, async () => {
+  test(`Paragraph-break parity: ${action} resolves text and breaks together and preserves the language revision`, async () => {
     const editor = mount({ body: mixedInsertion });
     const bytes = await editor.save();
     const reopened = createDocxEditor({
@@ -153,7 +153,7 @@ for (const separator of [
   '<w:p><w:r><w:t>unchanged</w:t></w:r></w:p>',
   '<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>',
 ]) {
-  test('Word parity: paragraph grouping does not cross untracked content or tables', () => {
+  test('Paragraph-break parity: paragraph grouping does not cross untracked content or tables', () => {
     const editor = mount({
       body: `<w:p>${insertedMark(0)}</w:p>${separator}<w:p>${insertedMark(1)}</w:p><w:p/>`,
     });
@@ -162,7 +162,7 @@ for (const separator of [
   });
 }
 
-test('Word parity: paragraph grouping does not cross authors or table cells', () => {
+test('Paragraph-break parity: paragraph grouping does not cross authors or table cells', () => {
   const editor = mount({
     body: `<w:p>${insertedMark(0)}</w:p><w:p>${insertedMark(1).replace('Ada', 'Grace')}</w:p><w:p/><w:tbl><w:tr><w:tc><w:p>${insertedMark(5)}</w:p></w:tc><w:tc><w:p>${insertedMark(6)}</w:p></w:tc></w:tr></w:tbl>`,
   });

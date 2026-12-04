@@ -21,7 +21,7 @@ const INLINE =
   `<a:graphicData uri="${SHAPE_URI}">${GRAPHIC}</a:graphicData></a:graphic></wp:inline>` +
   '</w:drawing></w:r>';
 
-const WORD_INLINE = INLINE.replace(
+const FALLBACK_INLINE = INLINE.replace(
   '<w:r><w:drawing>',
   `<w:r><mc:AlternateContent xmlns:mc="${MC}"><mc:Choice Requires="wps"><w:drawing>`
 ).replace(
@@ -31,7 +31,7 @@ const WORD_INLINE = INLINE.replace(
 
 for (const [label, drawing] of [
   ['an inline text box', INLINE],
-  ['an inline text box with a VML fallback', WORD_INLINE],
+  ['an inline text box with a VML fallback', FALLBACK_INLINE],
 ] as const) {
   test(`${label} does not take its paragraph mark's bold or italic`, async () => {
     const mark = '<w:pPr><w:rPr><w:b/><w:i/></w:rPr></w:pPr>';

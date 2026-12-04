@@ -23,16 +23,16 @@ import { isRunKerningEnabled, kernsText } from './run-kerning.ts';
 // residual below is the amount by which one file paginates differently with HarfBuzz loaded
 // and without it.
 //
-// Word's single-spaced line box is ascent + descent + `hhea.lineGap`, which the shaped path
+// The single-spaced line box is ascent + descent + `hhea.lineGap`, which the shaped path
 // reads straight out of the font. `TextMetrics` reports no leading at all — there is no
 // `fontBoundingBoxLeading`, and the one place a browser sums the three is CSS `line-height:
 // normal`, which this module may not reach for. Canvas cannot even say WHETHER a face has a
 // gap, so "use the face box when it is already complete" is not implementable here.
 //
-// What the face box IS is a lower bound on Word's box, because the term it omits is
+// What the face box IS is a lower bound on the full line box, because the term it omits is
 // non-negative. The height below is therefore the larger of that bound and the deterministic
 // 1.15 em floor — a trade, not an agreement. Measured in Chrome against the five shipped
-// faces at 10/20/40/80 px, error against Word's own number:
+// faces at 10/20/40/80 px, error against ascent + descent + lineGap:
 //
 //   face                face box alone     with the floor
 //   Liberation Sans     -3.3 .. -4.3%      0.0%
@@ -42,7 +42,7 @@ import { isRunKerningEnabled, kernsText } from './run-kerning.ts';
 //   Liberation Mono     -2.9 .. +1.5%      +1.5%
 //
 // The floor is the better trade — worst case 4.3% down to 1.5%, and the two faces carrying
-// Arial's and Times New Roman's gaps come exactly onto Word's number — but it is not free:
+// Arial's and Times New Roman's gaps come exactly onto that number — but it is not free:
 // Liberation Mono is 1.1328 em, under the floor, so a Liberation Mono document paginates at
 // 1.15 em per line here against the shaper's 1.1328. Closing that needs the gap from
 // somewhere other than canvas. Chrome also rounds `fontBoundingBox*` to whole pixels, which
@@ -60,7 +60,7 @@ import { fontFamilyClassFromName } from '../store/package/font-family-class.ts';
  *
  * Paint only sets `font-family` when `w:rFonts` supplies a validated name, so an unstyled
  * run inherits the surrounding face. Measuring one stack and painting another drifts every
- * advance; this is the Word-like Latin fallback the canvas path measures against.
+ * advance; this is the standard Latin fallback the canvas path measures against.
  */
 export const DEFAULT_CANVAS_FONT_STACK = 'Calibri, Carlito, Helvetica, Arial, sans-serif';
 
@@ -504,9 +504,9 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
         baseline = ascent / scale;
         if (typeof descent === 'number' && Number.isFinite(descent) && descent >= 0) {
           // Canvas reports the face box (ascent + descent) and no leading, so it is a LOWER
-          // BOUND on Word's ascent + descent + `hhea.lineGap`: short by the gap for a face
+          // BOUND on the full ascent + descent + `hhea.lineGap`: short by the gap for a face
           // that carries one, exact for a face that does not. Take the larger of it and the
-          // deterministic 1.15 em floor, which is Word's own ratio for the gapped faces.
+          // deterministic 1.15 em floor, which is the gap-inclusive ratio for the gapped faces.
           // See the module header for the measured error per face.
           const box = (ascent + descent) / scale;
           if (box > 0) height = Math.max(box, height);

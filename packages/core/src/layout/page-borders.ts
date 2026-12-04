@@ -1,4 +1,4 @@
-// `w:pgBorders` — the frame Word draws around the SHEET (ECMA-376 §17.6.10, CT_PageBorders).
+// `w:pgBorders` — the frame drawn around the SHEET (ECMA-376 §17.6.10, CT_PageBorders).
 //
 // Read here, beside the rest of `w:sectPr`, because a page border is section geometry and not
 // decoration: where the rule lands is a function of `w:offsetFrom` AND the page margins, and
@@ -27,7 +27,7 @@ export type PageBorderSide = (typeof PAGE_BORDER_SIDES)[number];
 /**
  * `w:offsetFrom` (`ST_PgBorderOffset`) — what `w:space` on each edge is measured from.
  *
- * The schema default is `text`, NOT `page`. Word's own UI opens on "Edge of page", which is
+ * The schema default is `text`, NOT `page`. The usual UI opens on "Edge of page", which is
  * why the wrong default is easy to assume and expensive to hold: at `text` the rule sits
  * `w:space` points outside the TEXT, so its distance from the sheet edge is the margin minus
  * the space — a number that moves whenever the margins do.

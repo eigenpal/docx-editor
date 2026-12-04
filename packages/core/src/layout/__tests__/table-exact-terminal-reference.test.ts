@@ -19,7 +19,7 @@ function deps(): TableFlowDeps {
   };
 }
 
-// The reference keeps the same terminal rule across these authored table shapes.
+// The same terminal rule holds across these authored table shapes.
 for (const [name, options] of [
   ['header row', { header: true }],
   ['first-column terminal merge', { rows: 3, terminalMerge: true }],

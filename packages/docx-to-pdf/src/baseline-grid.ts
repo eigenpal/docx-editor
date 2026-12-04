@@ -7,7 +7,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import type { SemanticSpanVisit } from '@docx-editor.dev/core/layout';
 import type { EmbeddedFace } from './fonts.ts';
 
-/** Grid the reference puts painted baselines on. Paint only; layout never sees it. */
+/** Grid that painted baselines sit on. Paint only; layout never sees it. */
 export const PDF_PAINT_GRID_PT = 0.24;
 
 /**
@@ -48,7 +48,7 @@ const EXACT_LINE_ASCENT_SHARE = 0.8;
  * of generated controls over four metric families, sizes from 7pt to 48pt, and the three line
  * rules. It is not a rule of the standard.
  *
- * The reference rounds each PART of a line to whole device units, not the baseline position:
+ * Each PART of a line rounds to whole device units, not the baseline position:
  * the ascent (line top to baseline), the descent, and any slack. The parts must then fit the
  * rounded line. Which part gives way decides the baseline, and it depends on where the line
  * has slack:

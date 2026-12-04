@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// Compares synthesized SmartArt drawings with drawings Office saved for the same parts.
+// Compares synthesized DrawingML diagram drawings with drawings saved for the same parts.
 //
 // The fixture set is a gzipped JSON file: deduplicated parts (data model, layout, quick
 // style, colours) and, per case, the frame and the compared fields of each saved shape.

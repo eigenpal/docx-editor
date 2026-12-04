@@ -156,7 +156,7 @@ function defectsIn(fixture: string): OffsetDefect[] {
  * three field bugs were not.
  *
  * Concentrated in `sdt-custom-node-databinding*.docx` (7 body + 3 footer paragraphs each),
- * `comprehensive-word-element-test.docx` (7), and single paragraphs in a few headers. Lowering
+ * `comprehensive-element-test.docx` (7), and single paragraphs in a few headers. Lowering
  * this number is a content-control change and wants its own proposal; raising it is a
  * regression.
  */

@@ -66,16 +66,16 @@ export interface DocxEditorConfig {
    */
   container?: HTMLElement;
   /**
-   * A document to load at construction: DOCX bytes, or `'blank'` for Word's blank
+   * A document to load at construction: DOCX bytes, or `'blank'` for the standard blank
    * template. A `DocumentHandle` cannot be re-opened (the handle is identity, not
    * content), so passing one emits a typed `error` event rather than silently loading
    * nothing. Omitting this mounts NO document, which is not the same as an empty one.
    */
   document?: DocumentSource;
   /**
-   * Font bytes for Word-accurate (HarfBuzz-shaped) line wrap and pagination. Omitted,
+   * Font bytes for accurate (HarfBuzz-shaped) line wrap and pagination. Omitted,
    * layout falls back to a fixed-width estimate; fonts embedded in the document are
-   * wired in automatically either way. For Word's default faces (Calibri, Times New
+   * wired in automatically either way. For the common default faces (Calibri, Times New
    * Roman, …) pass `await loadDefaultFonts()` from `@docx-editor.dev/fonts` — a bare
    * fragment (`{ sources, substitutions }`) is accepted and composed with defaults, or
    * merge several origins yourself with `composeFontConfiguration`. Sampled per load;
@@ -106,7 +106,7 @@ export interface DocxEditorConfig {
    * Opt-in relaxation of content-control `w:lock`: with `allowFormattingInLockedContent`,
    * `contentLocked` / `sdtContentLocked` controls refuse typing, pasting and deleting their
    * text as always, but accept run formatting (toolbar, shortcuts, automation `setFont`) —
-   * for hosts that protect WHAT a control says and let authors style it. Default: Word's
+   * for hosts that protect WHAT a control says and let authors style it. Default: the standard
    * behaviour, where a content lock refuses every edit including formatting.
    */
   contentLockPolicy?: ContentLockPolicy;
@@ -130,7 +130,7 @@ export interface DocxEditorConfig {
    * How painted tracked changes are coloured. Presentation only — nothing is serialised.
    *
    * - `'author'` (the DEFAULT) — every change takes its author's colour from the
-   *   `--doc-review-author-N` ramp, by order of first appearance, as Word does. Restyle a
+   *   `--doc-review-author-N` ramp, by order of first appearance. Restyle a
    *   slot under `.docx-editor` to change the ramp.
    * - `'kind'` — insertions green, deletions red, so "added" and "removed" are what a
    *   glance tells apart, whoever proposed them.
@@ -179,8 +179,8 @@ export interface DocxEditorConfig {
   fieldDate?: Date;
   /**
    * How the caret moves through an inline control with a content lock. `'atomic'` makes such a
-   * control one caret unit; `'characters'` (the default) walks through its characters, as Word
-   * does. Fixed for the instance.
+   * control one caret unit; `'characters'` (the default) walks through its characters. Fixed
+   * for the instance.
    */
   lockedControlNavigation?: LockedControlNavigation;
   /** Override raster decode for insert/replace image commands; defaults to browser/headless. */
@@ -321,7 +321,7 @@ export interface BookmarkMarkOptions {
   readonly print?: boolean;
 }
 
-/** Host chrome that edits a clicked Office Math equation. */
+/** Host chrome that edits a clicked OMML equation. */
 export interface EquationChromeHandlers {
   readonly onPopover?: (activation: EquationActivation) => void;
 }
@@ -478,7 +478,7 @@ export interface DocxEditorInstance extends Editor {
   stateVersion(): number;
   /**
    * Which measurer the current document's layout runs on, and whether shaped
-   * resolution is still in flight — the honest "are wrap points Word-accurate yet?"
+   * resolution is still in flight — the honest "are wrap points accurate yet?"
    * readout a host shows instead of guessing. `fixed` with `resolving: false` is the
    * steady state for a document with no usable font source (the documented zero-config
    * fallback); `shaped` means HarfBuzz measurement over real font bytes. Changes bump
@@ -486,7 +486,7 @@ export interface DocxEditorInstance extends Editor {
    */
   fontMeasurement(): FontMeasurementState;
   /**
-   * Every author the review surface DRAWS, in Word's slot order, with the colour the review
+   * Every author the review surface DRAWS, in slot order, with the colour the review
    * chrome draws them in. The discovery surface a legend or colour picker builds on —
    * authors depend on the loaded file, so they cannot be known at configuration time.
    *

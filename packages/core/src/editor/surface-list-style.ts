@@ -1,6 +1,6 @@
-// Word's List Paragraph style, and the `w:pStyle` writes the list gesture carries.
+// The built-in List Paragraph style, and the `w:pStyle` writes the list gesture carries.
 //
-// Word's list buttons do not just add `w:numPr`: they put the paragraph in the built-in
+// The standard list buttons do not just add `w:numPr`: they put the paragraph in the built-in
 // List Paragraph style, and THAT style is what states `w:contextualSpacing` — the property
 // that closes the gap between consecutive items. So a list gesture is two writes, and the
 // second one is a style decision with rules of its own about which paragraphs it may touch.
@@ -26,9 +26,9 @@ export interface ListStyleDeps {
   storyPart(): OoxmlPart;
 }
 
-/** The `w:name` Word gives the built-in, case-folded for comparison. */
+/** The `w:name` of the built-in, case-folded for comparison. */
 const LIST_PARAGRAPH_NAME = 'list paragraph';
-/** The styleId Word gives the built-in. */
+/** The styleId of the built-in. */
 const LIST_PARAGRAPH_STYLE_ID = 'ListParagraph';
 
 const isIndent = (property: { readonly localName: string }): boolean =>
@@ -75,9 +75,9 @@ export function listParagraphStyleId(
 /** The two writes a list gesture may need, resolved against one document's styles. */
 export interface ListStyleWrites {
   /**
-   * The `w:pStyle` writes that turning a list ON carries, the way Word's own gesture does.
+   * The `w:pStyle` writes that turning a list ON carries, the way the standard gesture does.
    *
-   * A paragraph in a NON-DEFAULT style keeps it: bulleting a Heading 1 in Word leaves it a
+   * A paragraph in a NON-DEFAULT style keeps it: bulleting a Heading 1 leaves it a
    * heading. A paragraph in the default style does not, and that is not the same as
    * authoring no style at all — a converter stamps `<w:pStyle w:val="Normal"/>` on every
    * paragraph it writes, and reading that as "has a style of its own" left the whole class
@@ -88,16 +88,16 @@ export interface ListStyleWrites {
    * other order would drop the numbering the same transaction had just written.
    *
    * A paragraph for which `dropsIndent` holds also loses its own `w:ind`, as a paragraph that
-   * joins the list above does in reference renderings, whether or not its style changes.
+   * joins the list above does, whether or not its style changes.
    */
   applyOps(touched: readonly string[], dropsIndent?: (paragraphId: string) => boolean): TreeDocOp[];
   /**
    * The write that takes a paragraph OUT of List Paragraph, or null when it is not in it.
    *
-   * Enter on an empty item is Word's "I am done with this list", and Word returns the text
+   * Enter on an empty item is the "I am done with this list" gesture, and it returns the text
    * to the LEFT MARGIN. Dropping only `w:numPr` leaves the style's own `w:ind w:left="720"`
    * standing, so the paragraph would keep sitting half an inch in with no marker to explain
-   * it. The toolbar toggle deliberately does NOT do this: clicking Bullets off in Word
+   * it. The toolbar toggle deliberately does NOT do this: clicking Bullets off
    * leaves the paragraph styled, and indented.
    */
   clearOp(paragraphId: string): TreeDocOp | null;

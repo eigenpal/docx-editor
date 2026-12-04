@@ -19,27 +19,27 @@ The system SHALL store a custom node's payload in a customXml data part and bind
 - **THEN** the insert SHALL be refused with a reason naming the failing field
 - **AND** the document SHALL be unchanged
 
-### Requirement: A payload SHALL round-trip through Word
+### Requirement: A payload SHALL round-trip through other DOCX applications
 
-The system SHALL author bindings Word preserves.
+The system SHALL author bindings that other DOCX applications preserve.
 
-#### Scenario: Reopening a document Word saved
+#### Scenario: Reopening a document another application saved
 
-- **WHEN** a document with a bound custom node is opened, edited and saved by Word
+- **WHEN** a document with a bound custom node is opened, edited and saved by another DOCX application
 - **THEN** the `w:dataBinding` SHALL still resolve to the node it named
 - **AND** the payload SHALL be unchanged
 - **AND** the node SHALL be recognized with its payload on reopen
 
 ### Requirement: A payload SHALL NOT outlive the control that bound it
 
-The system SHALL remove a payload whose control is gone, including when the control was deleted by Word.
+The system SHALL remove a payload whose control is gone, including when the control was deleted by another application.
 
 #### Scenario: Deleting a chip in the editor
 
 - **WHEN** a custom node is deleted
 - **THEN** its payload SHALL be removed in the same transaction
 
-#### Scenario: A control deleted in Word
+#### Scenario: A control deleted in another application
 
 - **WHEN** a document is opened whose store holds a node no control binds
 - **THEN** that node SHALL be removed

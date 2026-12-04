@@ -19,7 +19,7 @@ function settingsRoot(inner: string) {
 }
 
 describe('w:doNotShadeFormData', () => {
-  test('absent means Word SHADES form fields', () => {
+  test('absent means form fields are SHADED', () => {
     // The element turns shading OFF, so its absence is the shading case. Reading the name as
     // "shade form data" inverts it and blanks the shading on every ordinary form.
     expect(readViewSettings(settingsRoot('')).doNotShadeFormData).toBe(false);

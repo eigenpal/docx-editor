@@ -34,7 +34,7 @@ The converter includes substitutes for common DOCX default fonts:
 | Arial           | Liberation Sans    |
 | Courier New     | Liberation Mono    |
 
-These substitutes target matching character widths for the glyphs they cover. Differences in glyphs and kerning can still change line and page breaks. For matching page references, compare representative exports with a reference rendering that uses the same revision visibility.
+These substitutes target matching character widths for the glyphs they cover. Differences in glyphs and kerning can still change line and page breaks. For matching page references, compare representative exports with expected output that uses the same revision visibility.
 
 If a font remains unresolved, the default `fontPolicy: 'best-effort'` allows approximate measurement. Check the resolution report before relying on page citations.
 

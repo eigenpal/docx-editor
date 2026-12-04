@@ -195,7 +195,7 @@ test('does not overlay meaningful, left-aligned or field-bearing anchor content'
   expectPlacedBeside(body.replace('</w:pPr></w:p>', `</w:pPr>${field}</w:p>`));
 });
 
-test('accepts the switches Word writes after PAGE without moving the frame', () => {
+test('accepts the switches producers write after PAGE without moving the frame', () => {
   const plain = layoutHeaderFooterStory(partOf(), 400, measurer, 'plain');
   for (const instruction of [' PAGE \\* MERGEFORMAT ', ' PAGE \\# "0" ', ' page ']) {
     const story = layoutHeaderFooterStory(

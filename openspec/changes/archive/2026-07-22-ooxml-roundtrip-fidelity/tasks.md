@@ -13,7 +13,7 @@
 
 - [ ] Map predefined highlight colors to `w:highlight w:val="name"`
 - [ ] Route custom colors to `w:shd w:val="clear" w:fill="RRGGBB"`
-- [ ] Test roundtrip: apply custom highlight → save → reopen in Word
+- [ ] Test roundtrip: apply custom highlight → save → reopen in another DOCX application
 
 ## Theme color fix
 

@@ -26,7 +26,7 @@ import type { TableInteractionLabelKey } from '../contracts/editor.ts';
  * How the caret moves through an inline content control whose effective lock is
  * `contentLocked` or `sdtContentLocked`.
  *
- * - `'characters'` (the default) — the caret walks through the control's characters, as in Word.
+ * - `'characters'` (the default) — the caret walks through the control's characters.
  * - `'atomic'` — the control is one caret unit, as a `w:showingPlcHdr` prompt already is. Arrows
  *   step over it, Shift+arrows select it whole, and a press or double click inside it selects it
  *   whole. A press on its edge still places a caret beside it.
@@ -117,7 +117,7 @@ export interface PaginatedSurfaceOptions {
   /** Authors whose changes open in their accepted view-time projection. */
   readonly hiddenRevisionAuthors?: readonly string[];
   /**
-   * When a field's result wears Word's grey shading. Omitted keeps Word's own default,
+   * When a field's result wears the grey field shading. Omitted keeps the standard default,
    * `when-selected`.
    *
    * Applies to ORDINARY fields only. Legacy form fields follow the document's
@@ -151,7 +151,7 @@ export interface PaginatedSurfaceOptions {
   /**
    * Opt-in relaxation of `w:lock` for run-property writes: `contentLocked` / `sdtContentLocked`
    * controls can be restyled (toolbar, shortcuts, automation `setFont`) but not retyped.
-   * Absent, they refuse both, as ECMA-376 / Word do.
+   * Absent, they refuse both, as ECMA-376 requires.
    */
   readonly contentLockPolicy?: ContentLockPolicy;
   /**
@@ -206,7 +206,7 @@ export interface PaginatedSurfaceOptions {
   readonly onHyperlinkPopover?: (activation: HyperlinkActivation) => void;
   readonly onEquationPopover?: (activation: EquationActivation) => void;
   /**
-   * Ctrl/Cmd+K — Word's Insert Hyperlink. The engine reports the request; the host's chrome
+   * Ctrl/Cmd+K — Insert Hyperlink. The engine reports the request; the host's chrome
    * decides what a link dialog looks like. A host that passes nothing leaves the key alone
    * rather than doing something surprising with it. Answering `false` leaves it alone too.
    */

@@ -12,7 +12,7 @@ export function validateSetParagraphTabStops(
   op: SetParagraphTabStopsOp
 ): TreeOpRejection | null {
   // Bounded here because nothing downstream is: `w:pos` is a layout dimension, and a
-  // file-supplied count becomes an element count. Word's own dialog tops out well
+  // file-supplied count becomes an element count. The standard dialog tops out well
   // inside both.
   if (!Array.isArray(op.stops) || op.stops.length > 64) return 'invalid-range';
   for (const stop of op.stops) {
@@ -40,7 +40,7 @@ export function validateSetParagraphTabStops(
       return 'invalid-range';
     }
   }
-  // Two stops at one position is markup Word never writes, and the reader keeps only
+  // Two stops at one position is markup producers never write, and the reader keeps only
   // the last — so accepting it would mean the file says one thing and the editor
   // another. The dialog dedupes already; this covers the public command.
   if (new Set(op.stops.map((stop) => Math.round(stop.positionTwips))).size !== op.stops.length) {

@@ -1,4 +1,4 @@
-// Which formatting commands are APPLIED at the selection — Word's agreement rule.
+// Which formatting commands are APPLIED at the selection — the agreement rule.
 //
 // Pulled out of the facade's `isActive` so the composition root spends its lines on
 // composition. The rule is the same one `toggleRunProperty` toggles against: a mark is

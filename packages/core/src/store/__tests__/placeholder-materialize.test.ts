@@ -1,4 +1,4 @@
-// An empty content control opens showing its prompt, the way Word displays the glossary
+// An empty content control opens showing its prompt: the glossary
 // placeholder its `w:placeholder/w:docPart` names, so the caret can enter it and the first
 // keystroke replaces the prompt whole.
 

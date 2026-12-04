@@ -194,11 +194,11 @@ test('the Times New Roman exception falls back to ignoring the hint when faces c
   });
   const theme = rFonts({ asciiTheme: 'minorHAnsi', hAnsiTheme: 'minorHAnsi' });
   const override = rFonts({ hAnsi: 'Calibri', eastAsia: 'Times New Roman', hint: 'eastAsia' });
-  // One theme slot beside one explicit name and no resolver: Word compares resolved faces,
+  // One theme slot beside one explicit name and no resolver: the rule compares resolved faces,
   // this reader cannot, so it keeps the exception (hint ignored), the behavior before.
   expect(hasTimesNewRomanEastAsiaException([theme, override], 'Times New Roman')).toBe(true);
   expect(applyEastAsiaFontSlots([piece('·', [theme, override])])[0]!.fontSlot).toBeUndefined();
-  // With the document's theme fonts the token resolves and the faces compare as Word does.
+  // With the document's theme fonts the token resolves and the resolved faces compare.
   const calibri = { major: 'Cambria', minor: 'Calibri' };
   expect(hasTimesNewRomanEastAsiaException([theme, override], 'Times New Roman', calibri)).toBe(
     true

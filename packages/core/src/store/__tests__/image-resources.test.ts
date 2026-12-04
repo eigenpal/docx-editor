@@ -460,7 +460,7 @@ describe('image resource validation and cache (task 4)', () => {
     });
 
     test('a top-down BMP has a negative height, not a malformed one', () => {
-      // Word-era encoders write these routinely; read as unsigned it is ~4 billion tall.
+      // Older encoders write these routinely; read as unsigned it is ~4 billion tall.
       expect(validateBmpHeader(bmp24(4, -3))).toEqual({ pixelWidth: 4, pixelHeight: 3 });
     });
 

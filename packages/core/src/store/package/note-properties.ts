@@ -61,8 +61,8 @@ export const DEFAULT_FOOTNOTE_PROPERTIES: ResolvedFootnoteProperties = Object.fr
 });
 
 /**
- * Word-compatible defaults. ECMA-376 says omitted endnote `numFmt` is decimal;
- * MS-OE376 / MS-OI29500 document that Word’s default is `lowerRoman` instead.
+ * Compatible defaults. ECMA-376 says omitted endnote `numFmt` is decimal;
+ * MS-OE376 / MS-OI29500 document a default of `lowerRoman` instead.
  * Resolved (not authored) — unedited packages still invent nothing on save.
  */
 export const DEFAULT_ENDNOTE_PROPERTIES: ResolvedEndnoteProperties = Object.freeze({

@@ -3,17 +3,17 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// The pyramid algorithm (`pyra`) against drawings Office saved for synthetic pyramids: level
+// The pyramid algorithm (`pyra`) against drawings saved for synthetic pyramids: level
 // sizes and slopes, accent text beside the levels, and levels a user resized and moved.
 
 import { describe, expect, test } from 'bun:test';
 import { isElement } from '../../../../core/src/store/package/drawing-projection-walk.ts';
 import { readOoxmlPart, type OoxmlElement } from '../../../../core/src/store/package/ooxml-tree.ts';
 import { synthesizeDiagramDrawing } from '../diagram-layout-synthesis.ts';
-import { drawingShapes, loadLayoutFixtures } from './smartart-layout-harness.ts';
+import { drawingShapes, loadLayoutFixtures } from './diagram-layout-harness.ts';
 
 const fixtures = loadLayoutFixtures(
-  new URL('./fixtures/smartart-layout-cases.json.gz', import.meta.url).pathname
+  new URL('./fixtures/diagram-layout-cases.json.gz', import.meta.url).pathname
 );
 
 function parse(xml: string): OoxmlElement {
@@ -63,7 +63,7 @@ function guides(drawing: OoxmlElement): string[][] {
 
 const PT = 12_700;
 
-describe('SmartArt pyramid', () => {
+describe('diagram pyramid', () => {
   test('levels stack in equal heights and widen by one step each', () => {
     const drawing = lay('probe-p5-pyr3-1')!;
     const boxes = drawingShapes(drawing).map((shape) => shape.xfrm!);

@@ -6,7 +6,7 @@ const em = (units: number, sizePt = 12) => (units / 2048) * sizePt;
 test('a Times New Roman face that declares no gap takes the legacy 87 units', () => {
   const gap = faceLineGapPt('Times New Roman', em(1825), em(443), 0, 12);
   expect(gap).toBeCloseTo(em(87), 9);
-  // The same face box as the earlier face, whose 12pt lines step 13.7937pt in the reference.
+  // The same face box as the earlier face, whose 12pt lines step 13.7937pt.
   expect(em(1825) + em(443) + gap).toBeCloseTo((2355 / 2048) * 12, 9);
 });
 

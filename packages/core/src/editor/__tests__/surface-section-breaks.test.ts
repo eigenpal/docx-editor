@@ -34,7 +34,7 @@ const anyHeld = (body: string): boolean => paragraphHazards(load(body)).held.siz
 describe('paragraphHazards: which controls hold content', () => {
   test.each([
     ['a plain document', P],
-    // Word writes this inside `v:shapetype` for every legacy picture. Matching `lock` on its
+    // Producers write this inside `v:shapetype` for every legacy picture. Matching `lock` on its
     // local name alone made one stray shape say true for the whole document.
     [
       'a VML o:lock',

@@ -46,7 +46,7 @@ const SMALL_CAPS_PROBE_ALPHABET = 'abcdefghijklmnopqrstuvwxyz';
 export function layoutRunHalfPointsOf(style: ResolvedRunStyle): number {
   const halfPoints = Math.round(style.fontSizePt * 2);
   // A zero-sized run would shape to nothing and make a line of no height; the smallest size
-  // Word records is half a point.
+  // a DOCX file records is half a point.
   return Math.max(1, halfPoints);
 }
 

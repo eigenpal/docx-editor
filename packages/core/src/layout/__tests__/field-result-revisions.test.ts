@@ -4,10 +4,10 @@
 // the field is open and flushed when `fldChar end` arrives, by which point the depth-first walk
 // has left whatever `w:del`/`w:ins` enclosed it. Attribution read at flush time was therefore
 // empty, and a deleted field result painted as ordinary unchanged text: no strike, no author,
-// nothing for a reviewer to see. Fields are how Word writes cross-references, page numbers and
+// nothing for a reviewer to see. Fields are how DOCX files carry cross-references, page numbers and
 // form-field values, so this covered a lot of a real contract.
 //
-// The two arms below are the two shapes Word actually writes, and they need different capture
+// The two arms below are the two shapes producers actually write, and they need different capture
 // points — one wraps the whole `begin`…`end` sequence, the other wraps only the result run.
 
 import { describe, expect, test } from 'bun:test';
@@ -79,7 +79,7 @@ const FIELD_CHROME =
   '<w:r><w:fldChar w:fldCharType="separate"/></w:r>';
 
 describe('a deletion around only the field RESULT', () => {
-  // How Word records a legacy form field whose filled-in value was replaced: begin and end sit
+  // How producers record a legacy form field whose filled-in value was replaced: begin and end sit
   // outside the deletion, and only the run holding the displayed value is struck.
   const body =
     '<w:p>' +
@@ -145,7 +145,7 @@ describe('a deletion around only the field RESULT', () => {
 });
 
 describe('a revision around the WHOLE field', () => {
-  // How Word records an inserted cross-reference: `w:ins` encloses begin, instruction,
+  // How producers record an inserted cross-reference: `w:ins` encloses begin, instruction,
   // separate, result and end together.
   const inserted =
     '<w:p>' +

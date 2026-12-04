@@ -47,7 +47,7 @@ export interface FragmentPasteInput {
    * A paste freshens three package-wide namespaces — bookmark `@w:id`, revision `@w:id` and
    * `wp:docPr/@id` — and the merge reads the actor off the open transaction. Without one, two
    * replicas pasting the same fragment from one snapshot mint the same numbers, and only the
-   * merged document shows it. Omitted (solo) keeps Word's dense sequences.
+   * merged document shows it. Omitted (solo) keeps the standard dense sequences.
    */
   readonly actorId?: string;
   /**
@@ -65,7 +65,7 @@ export interface FragmentPasteInput {
 }
 
 /**
- * The end of the pasted content: where Word leaves the caret after a paste.
+ * The end of the pasted content: where the caret goes after a paste.
  *
  * The id names a paragraph the story holds after the change published, including when a
  * collaboration session re-keyed the paragraphs that the paste created.

@@ -1,6 +1,6 @@
 // The level a paragraph takes when a list button joins it to the list above.
 //
-// Measured on reference renderings. A list whose levels link paragraph styles (a heading
+// A list whose levels link paragraph styles (a heading
 // numbering) puts the paragraph on the level its first line reaches, one level per default
 // tab stop: with the default half inch, 0.6 in becomes a Heading 2 and 1 in a Heading 3. The
 // level indents and the level of the item above do not count. A level with no linked style

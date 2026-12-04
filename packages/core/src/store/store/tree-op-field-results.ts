@@ -18,7 +18,7 @@ import { applySetLegacyCheckbox } from './legacy-checkbox-fields.ts';
 // The rewrite is fail-closed per field: it re-locates the anchor at apply time and touches
 // only a result made of plain runs (`w:rPr` / `w:t` / `w:tab`). A result carrying revision
 // markup, nested fields, bookmarks or any other structure is left exactly as it was — a
-// stale cached value is recoverable in Word; a corrupted revision is not.
+// stale cached value is recoverable in other DOCX applications; a corrupted revision is not.
 
 import {
   fieldOnOffAttribute,
@@ -201,7 +201,7 @@ function consumeComplexField(
     budget.nodes -= 1;
     if (budget.nodes <= 0) return { field: null, nextIndex: children.length };
     const node = children[index]!;
-    // Word's legacy forms place the named bookmark before their instruction.
+    // Legacy forms place the named bookmark before their instruction.
     // Keep it in place; it is outside the rewritten result. Computed refresh stays strict.
     if (
       allowInstructionBookmarks &&

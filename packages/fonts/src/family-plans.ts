@@ -1,10 +1,10 @@
-// Which packaged face stands in for which Word family, and how each one is named on disk.
+// Which packaged face stands in for which DOCX family, and how each one is named on disk.
 //
 // This lives apart from `index.ts` so the CI width-fidelity gate can IMPORT the table
 // rather than restate its numbers. A gate that repeats a `lineMetrics` literal asserts
 // that its own literal round-trips; only reading the shipped plan can catch a wrong one.
 
-/** The common Word families this package can stand in for. */
+/** The common DOCX families this package can stand in for. */
 export type DefaultFontFamily =
   | 'Calibri'
   | 'Cambria'
@@ -20,7 +20,7 @@ export interface LineBox {
   readonly baselineEm: number;
 }
 
-/** One Word family's packaged substitute: the face, its filenames, and its line box. */
+/** One DOCX family's packaged substitute: the face, its filenames, and its line box. */
 export interface FamilyPlan {
   readonly substitute: string;
   readonly filePrefix: string;
@@ -31,7 +31,7 @@ export interface FamilyPlan {
    */
   readonly uprightOnly?: true;
   /**
-   * Word's line box for the REQUESTED family, when the substitute's own vertical metrics
+   * The real line box of the REQUESTED family, when the substitute's own vertical metrics
    * differ. Omitted means the substitute's `hhea` already agrees.
    *
    * Keyed by WEIGHT, because a real family's ascent moves with weight. Century Gothic's
@@ -67,8 +67,8 @@ export const FAMILY_PLANS: ReadonlyMap<DefaultFontFamily, FamilyPlan> = new Map(
       substitute: 'TeX Gyre Adventor',
       filePrefix: 'TeXGyreAdventor',
       extension: 'otf',
-      // Century Gothic's own ascent/descent, read from the `hhea` of the subsets Word
-      // embeds in its own PDF export, over 2048 units per em:
+      // Century Gothic's own ascent/descent, read from the `hhea` of the subsets
+      // that saved PDFs embed, over 2048 units per em:
       //   regular / italic  asc 1989  desc -451  gap 0
       //   bold / bold italic asc 2032 desc -451  gap 0
       // Adventor's own `hhea` is taller than either, so without this a Century Gothic
@@ -82,8 +82,8 @@ export const FAMILY_PLANS: ReadonlyMap<DefaultFontFamily, FamilyPlan> = new Map(
   [
     'Segoe UI',
     {
-      // Selawik's advance widths equal Segoe UI's (checked against the subsets Word embeds
-      // in its own PDF export). Its own `hhea` is 1.2 em; Segoe UI's line is
+      // Selawik's advance widths equal Segoe UI's (checked against the subsets that saved
+      // PDFs embed). Its own `hhea` is 1.2 em; Segoe UI's line is
       //   ascender 2210  descender -514  gap 0, over 2048 units per em.
       substitute: 'Selawik',
       filePrefix: 'Selawik',
@@ -167,7 +167,7 @@ export function facesNeeded(
 }
 
 /**
- * The packaged faces of `family` that no earlier origin paints, under the Word name or under
+ * The packaged faces of `family` that no earlier origin paints, under the document name or under
  * the substitute's own name. `covered` answers for one face key.
  */
 export function uncoveredFaces(

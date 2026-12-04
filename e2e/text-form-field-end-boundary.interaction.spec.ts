@@ -100,7 +100,7 @@ for (const shortcut of ['Shift+Backspace', 'Alt+Backspace', 'Control+Backspace']
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press(shortcut);
     if (shortcut === 'Shift+Backspace') {
-      // Word first selects the complete field, then removes it on the next press.
+      // The first press selects the complete field, and the next press removes it.
       expect(
         await page.evaluate(() => {
           const selection = window.__fieldBoundaryEditor.surface!.state().selection;

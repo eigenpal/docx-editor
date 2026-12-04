@@ -4,7 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/editor-a
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 /**
- * Office field types. This runtime authors Page, NumPages, Ref, PageRef, NoteRef, Seq, StyleRef,
+ * Office.js field types. This runtime authors Page, NumPages, Ref, PageRef, NoteRef, Seq, StyleRef,
  * Date, Time, TOC, and Empty with an instruction of one of those types.
  *
  * @public
@@ -102,5 +102,5 @@ export enum FieldType {
   xe = 'XE',
 }
 
-/** String forms of Office field types. @public */
+/** String forms of Office.js field types. @public */
 export type FieldTypeLiteral = `${FieldType}`;

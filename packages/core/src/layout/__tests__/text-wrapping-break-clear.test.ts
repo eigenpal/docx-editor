@@ -173,7 +173,7 @@ describe('the side a break clears', () => {
 describe('the side a break clears in a right-to-left paragraph', () => {
   // ST_BrClear names the left and right sides of the page and gives no reading-order rule, so
   // the sides stay physical in a `w:bidi` paragraph. This pins that reading; it has not been
-  // compared with a reference render.
+  // verified against expected output.
   const after = (picture: Float, clear: string) =>
     lineAt(
       layout(

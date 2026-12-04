@@ -1,10 +1,10 @@
 // Which legacy symbol faces a measurer really has, for list-marker glyph resolution.
 //
-// `mapSymbolPuaText` rewrites a Word bullet's private-use codepoint (U+F0B7 in Symbol) to
+// `mapSymbolPuaText` rewrites a symbol bullet's private-use codepoint (U+F0B7 in Symbol) to
 // its Unicode twin because no ordinary face can draw it. The rewrite is a FALLBACK: when the
 // authored face is genuinely present, the file's own codepoint must survive so the intended
 // typeface draws it — and, just as importantly, so the line box is sized by that face. A
-// 12 pt Symbol ascends 12.06 pt where a 12 pt text face ascends 11.52, and Word's line grows
+// 12 pt Symbol ascends 12.06 pt where a 12 pt text face ascends 11.52, and the line grows
 // by the difference.
 //
 // The oracle is derived from the measurer rather than passed in by every host, because the

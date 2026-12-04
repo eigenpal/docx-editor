@@ -79,7 +79,7 @@ export interface SectionColumns {
  * `ST_SectionMark`).
  *
  * All five schema values are read. `nextColumn` paginates like `nextPage` for now: in a
- * single-column section that IS Word's behaviour, and multi-column flow is not modelled,
+ * single-column section that IS the correct behaviour, and multi-column flow is not modelled,
  * so collapsing it at the parse boundary would only hide the authored value from a
  * consumer that asks.
  */
@@ -89,7 +89,7 @@ export type SectionBreakType = 'nextPage' | 'continuous' | 'evenPage' | 'oddPage
  * Authored `w:pgNumType` (ECMA-376 CT_PageNumber).
  *
  * Distinguishes three states via {@link SectionProperties.pageNumbering}:
- * - element absent → `undefined` (Word defaults; no empty element to re-emit)
+ * - element absent → `undefined` (defaults; no empty element to re-emit)
  * - empty `<w:pgNumType/>` → `{}` (present, no authored attrs; must round-trip empty)
  * - attributes set → only those keys appear (never invent schema defaults like `fmt=decimal`)
  *
@@ -174,7 +174,7 @@ export interface DocumentSection {
   readonly blockEndExclusive: number;
 }
 
-/** US Letter, portrait, one-inch margins: Word's own default when a section says nothing. */
+/** US Letter, portrait, one-inch margins: the default when a section says nothing. */
 export const DEFAULT_SECTION_PROPERTIES: SectionProperties = Object.freeze({
   pageSize: Object.freeze({ widthTwips: 12240, heightTwips: 15840 }),
   margins: Object.freeze({
@@ -335,7 +335,7 @@ export function parsePageNumbering(sectPr: OoxmlNode): SectionPageNumbering | un
   const startRaw = attribute(pgNumType, 'start');
   if (startRaw !== undefined && /^-?\d{1,7}$/.test(startRaw)) {
     const start = Number(startRaw);
-    // Page starts are positive; Word rejects 0 / negative in practice. Cap hostile sizes.
+    // Page starts are positive; producers reject 0 / negative in practice. Cap hostile sizes.
     if (Number.isFinite(start) && start >= 0 && start <= 9999) numbering.start = start;
   }
 
@@ -366,7 +366,7 @@ export function parsePageNumbering(sectPr: OoxmlNode): SectionPageNumbering | un
  */
 const parsedSectionProperties = new WeakMap<object, SectionProperties>();
 
-/** Parse one `w:sectPr` into geometry/break properties (null reads as Word's defaults). */
+/** Parse one `w:sectPr` into geometry/break properties (null reads as the defaults). */
 export function parseSectionProperties(sectPr: OoxmlNode | null | undefined): SectionProperties {
   if (!sectPr) return DEFAULT_SECTION_PROPERTIES;
   const cached = parsedSectionProperties.get(sectPr);
@@ -441,7 +441,7 @@ function parseSectionPropertiesUncached(sectPr: OoxmlNode): SectionProperties {
       definitions: equalWidth ? [] : columnDefinitions(cols, count, contentWidthTwips),
       ...(count > 1 && readOnOffChild(sectPr, 'bidi') ? { rightToLeft: true as const } : {}),
     },
-    // Render-truthful: Word writes swapped dimensions AND the attribute, but a file may
+    // Render-truthful: producers write swapped dimensions AND the attribute, but a file may
     // carry only one. Width exceeding height IS a landscape page whatever the attribute
     // says, because layout paginates against the dimensions.
     landscape: orientation === 'landscape' || width > height,
@@ -527,11 +527,11 @@ export function paragraphSectionNode(paragraph: OoxmlElement): OoxmlElement | un
 }
 
 /**
- * The section properties a part declares, or Word's defaults where it says nothing.
+ * The section properties a part declares, or the defaults where it says nothing.
  *
  * Returns the FINAL section (body-level `w:sectPr`, else the last paragraph-level one).
  * Multi-section geometry belongs to `enumerateDocumentSections`; chrome that needs "the
- * document's page" still reads the last section, which is what Word's body-level sectPr is.
+ * document's page" still reads the last section, which is what the body-level sectPr is.
  */
 export function readSectionProperties(part: OoxmlPart): SectionProperties {
   const sections = enumerateDocumentSections(part);
@@ -543,7 +543,7 @@ export function readSectionProperties(part: OoxmlPart): SectionProperties {
  *
  * A paragraph carrying `w:pPr/w:sectPr` ends the current section (that paragraph is IN the
  * section being ended). The body-level `w:sectPr` ends the final section. A document with
- * neither yields one section of Word defaults covering every block.
+ * neither yields one section of defaults covering every block.
  *
  * Enumeration is capped at {@link MAX_DOCUMENT_SECTIONS}. Further paragraph-level section
  * breaks are ignored and remaining blocks fold into the last accepted section (fail closed).

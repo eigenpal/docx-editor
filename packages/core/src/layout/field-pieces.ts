@@ -64,7 +64,7 @@ export interface PositionalTab {
 }
 
 /**
- * What a piece says about the FIELD result it came from, for Word's shading.
+ * What a piece says about the FIELD result it came from, for field shading.
  *
  * Carried from layout rather than decided at paint time because only the walk knows an atom was
  * a field at all — by paint the result is just text. Whether the shading is actually drawn is a
@@ -80,7 +80,7 @@ export interface FieldAtomMarker {
   /**
    * A legacy form field: `w:fldChar/w:ffData` (FORMTEXT, FORMCHECKBOX, FORMDROPDOWN).
    *
-   * Word shades these on a different rule from ordinary fields — always, unless the document
+   * These shade on a different rule from ordinary fields — always, unless the document
    * turns it off — because they mark the blanks somebody is meant to fill in.
    */
   readonly formField: boolean;
@@ -466,7 +466,7 @@ export interface PieceEmitExtras {
   readonly linkOverride?: SpanLinkRecord;
   /** The `w:dir` and `w:bdo` wrappers captured for an atomic field, used instead of the live stack. */
   readonly directivesOverride?: { readonly bidiDirectives?: readonly BidiDirective[] };
-  /** Marks this piece as a field's displayed result, for the shading Word draws under one. */
+  /** Marks this piece as a field's displayed result, for the shading drawn under one. */
   readonly fieldAtom?: FieldAtomMarker;
   /** Marks the zero-width piece of an ADVANCE field; see {@link FieldAwarePiece.advance}. */
   readonly advance?: AdvanceFieldSpec;
@@ -506,7 +506,7 @@ export interface PendingFieldProjection {
    * Parsed SYMBOL instruction, or null when the field is not one.
    *
    * Captured while the machine still holds the raw instruction — at `separate`, or at the
-   * outermost `end` for the begin/instr/end shape Word also writes — because `onFldCharEnd`
+   * outermost `end` for the begin/instr/end shape producers also write — because `onFldCharEnd`
    * resets the buffer before the flush reads anything. SYMBOL has no cached result in real
    * files, so the flush renders from this and it wins over any stale cached text.
    */
@@ -516,7 +516,7 @@ export interface PendingFieldProjection {
    *
    * Captured at the same points as {@link symbolSpec} and for the same reason. Only consulted
    * when {@link resultLink} stays empty: an ENCLOSING `w:hyperlink` outranks the field's own
-   * instruction, exactly as Word resolves the nesting.
+   * instruction.
    */
   linkSpec: HyperlinkFieldSpec | null;
   /**
@@ -532,8 +532,8 @@ export interface PendingFieldProjection {
    *
    * Captured at the same points as {@link symbolSpec}. Display text only — the macro / target
    * is discarded at parse and nothing ever executes or navigates. Unlike SYMBOL, a cached
-   * result WINS when present (it is what Word last painted); the flush synthesizes from this
-   * only when the cache is empty.
+   * result WINS when present (it is what the producer last painted); the flush synthesizes from
+   * this only when the cache is empty.
    */
   buttonSpec: ButtonFieldSpec | null;
   /**
@@ -570,7 +570,7 @@ export interface PendingFieldProjection {
    * Recognized AUTONUM / AUTONUMLGL / AUTONUMOUT instruction, or null when the field is none.
    *
    * Captured at the same points as {@link symbolSpec}. These fields carry NO separator and NO
-   * cached result — Word computes the number at display time and never stores it — so the
+   * cached result — the number is computed at display time and never stored — so the
    * synthesized sequential value is the only display they have; there is no cache to prefer.
    */
   autonumSpec: AutonumFieldSpec | null;
@@ -620,7 +620,7 @@ export interface PendingFieldProjection {
    * FORMDROPDOWN selected entry) fills only the first — painting over a vanished result would
    * resurrect what the document hides. A result the display mode resolves AWAY (a
    * `w:del`-wrapped cache in the proposed view) does not set it: that view has no cached
-   * result left, and Word synthesizes there after the deletion is accepted. FORMCHECKBOX
+   * result left, and the value synthesizes there after the deletion is accepted. FORMCHECKBOX
    * ignores this on purpose: its ffData state is the authority, and a hidden FIELD is
    * already covered by the flush's style guard.
    */
@@ -647,7 +647,7 @@ export interface PendingFieldProjection {
    * an insertion with no underline.
    *
    * Both shapes reach here: a `w:del` around only the RESULT run with `begin`/`end` outside it
-   * (how Word records a form field whose value was replaced), and a wrapper around the whole
+   * (how producers record a form field whose value was replaced), and a wrapper around the whole
    * `begin`…`end` sequence. The second used to demote instead — `atomicFieldSpansOf` did not
    * descend into revision wrappers — until that walk was widened so the store and layout would
    * stop disagreeing about what such a field is worth. Anything reasoning about "a wrapped field
@@ -655,7 +655,7 @@ export interface PendingFieldProjection {
    * itself, because it can be reached with a stack that the display mode resolves away.
    *
    * A field whose result runs carry DIFFERENT stacks collapses to the first: the atom is one
-   * model unit and Word treats a field as one decision, so splitting it would invent a boundary
+   * model unit and review treats a field as one decision, so splitting it would invent a boundary
    * the model does not have.
    */
   resultRevisions: readonly RevisionAttribution[];
@@ -663,7 +663,7 @@ export interface PendingFieldProjection {
   resultFormatSite: RevisionAttribution | null;
   /** Whether {@link resultRevisions} has been donated yet — an EMPTY stack is a real answer. */
   capturedResultRevisions: boolean;
-  /** `w:ffData` on the begin marker — a legacy form field, which Word shades on its own rule. */
+  /** `w:ffData` on the begin marker — a legacy form field, which shades on its own rule. */
   formField: boolean;
   /**
    * The link enclosing the displayed result, captured at `begin` for the same reason.

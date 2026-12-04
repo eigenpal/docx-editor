@@ -9,14 +9,14 @@ import { projectHtmlImage } from './clipboard-html-images.ts';
 import {
   semanticHtmlListKind,
   semanticHtmlListStart,
-  wordListDefinitionsFromStyleText,
+  desktopListDefinitionsFromStyleText,
 } from './clipboard-html-numbering.ts';
 import { clipboardBookmarkName, isClipboardHyperlink } from './clipboard-html-links.ts';
 import { createGestureMemo } from './clipboard-html-memo.ts';
 import {
   withCompleteFields,
   withCompleteNoteFields,
-  wordFieldRuns,
+  desktopFieldRuns,
 } from './clipboard-html-fields.ts';
 import { reconcileUnreachableNotes } from './clipboard-html-note-reconcile.ts';
 import { allocateList, msoListNumPr } from './clipboard-html-list-alloc.ts';
@@ -42,23 +42,19 @@ import {
   applyElementRunProps,
   applyParaCss,
   applyRunCss,
-  applyWordParagraphAlignment,
+  applyDesktopParagraphAlignment,
   isElement,
   isMsoListIgnoreMarker,
-  isWordClipboardHtml,
+  isDesktopClipboardHtml,
   parseInlineStyle,
   tagOf,
-  wordClassAlignmentsFromDocument,
-  wordParagraphStyleId,
-  wordStyleTextFromDocument,
+  desktopClassAlignmentsFromDocument,
+  desktopParagraphStyleId,
+  desktopStyleTextFromDocument,
   type HtmlParaProps,
   type HtmlRunProps,
 } from './clipboard-html-styles.ts';
-import {
-  hasWordEquationMarkup,
-  isEquationPiece,
-  prepareWordEquations,
-} from './clipboard-html-equations.ts';
+import { isEquationPiece, prepareDesktopEquations } from './clipboard-html-equations.ts';
 import type { FlowContext, ListState, Projection } from './clipboard-html-projection.ts';
 import {
   htmlRevisionOf,
@@ -80,10 +76,10 @@ import {
   PARAGRAPH_TAGS,
   domDepthOf,
   hasBlockChild,
-  isWordPageBreakBlock,
-  isWordPageBreakSpacer,
-  wordBlockSdtNodes,
-} from './clipboard-html-word-structure.ts';
+  isDesktopPageBreakBlock,
+  isDesktopPageBreakSpacer,
+  desktopBlockSdtNodes,
+} from './clipboard-html-desktop-structure.ts';
 
 export interface HtmlProjectionLimits {
   /** UTF-8 size cap applied BEFORE parse. Default 4 MiB. */
@@ -101,7 +97,7 @@ export type HtmlProjectionResult =
       readonly ok: true;
       /** A fragment package zip, readable by `readOoxmlPackage`. */
       readonly fragmentBytes: Uint8Array;
-      /** True when the final projected paragraph carries a mapped Word style. */
+      /** True when the final projected paragraph carries a mapped built-in style. */
       readonly lastMarkCovered: boolean;
       /** How many `data:` images the projection accepted into the fragment. */
       readonly imageCount: number;
@@ -173,7 +169,7 @@ function collectInline(
       }
       return;
     }
-    // Collapse ASCII whitespace only: an NBSP is real content Word preserves, and
+    // Collapse ASCII whitespace only: an NBSP is real content the source preserves, and
     // JS `\s` would fold it into a plain breakable space.
     let collapsed = raw.replace(/[ \t\r\n\f\v]+/g, ' ');
     // A collapsed space that starts the line after a `<br>` does not render, so it is not text.
@@ -188,12 +184,12 @@ function collectInline(
     runs.push(textRunXml(collapsed, ctx.run));
     return;
   }
-  // Word keeps a field's begin, instruction, separator and end in conditional comments.
-  if (node.nodeType === 8 /* COMMENT_NODE */ && p.wordHtml) {
-    for (const run of wordFieldRuns(node.nodeValue ?? '', p)) runs.push(run);
+  // The clipboard keeps a field's begin, instruction, separator and end in conditional comments.
+  if (node.nodeType === 8 /* COMMENT_NODE */ && p.desktopHtml) {
+    for (const run of desktopFieldRuns(node.nodeValue ?? '', p)) runs.push(run);
   }
   if (!isElement(node)) return;
-  // A recovered Word equation lands as canonical OMML; the prepass charged its nodes.
+  // A recovered clipboard equation lands as canonical OMML; the prepass charged its nodes.
   const equations = p.equations.get(node);
   if (equations !== undefined) {
     for (const equation of equations) runs.push(equation);
@@ -202,7 +198,7 @@ function collectInline(
   const tag = tagOf(node);
   if (IGNORED_TAGS.has(tag)) return;
   const style = parseInlineStyle(node);
-  // Word's literal list marker never becomes text — but ONLY when the paragraph
+  // The literal list marker never becomes text — but ONLY when the paragraph
   // projected `w:numPr` to replace it; otherwise the visible marker stays.
   if (isMsoListIgnoreMarker(node) && ctx.para.numPr !== undefined) return;
   const msoElement = style.get('mso-element')?.trim().toLowerCase();
@@ -236,7 +232,7 @@ function collectInline(
     // underline), not just the parent context's.
     const tabRun = applyRunCss(applyInlineTag(ctx.run, tag), style);
     runs.push(`<w:r>${rPrXml(tabRun)}${tabContent}</w:r>`);
-    // Word's tab spans hold only spacer whitespace; an element with real content —
+    // Clipboard tab spans hold only spacer whitespace; an element with real content —
     // text OR element children like an image — keeps it after the tabs.
     if ((node.textContent ?? '').trim().length === 0 && node.children.length === 0) return;
   }
@@ -254,7 +250,7 @@ function collectInline(
     return;
   }
   // A tracked `<ins>` / `<del>` is a revision, not underline or strike formatting.
-  const found = htmlRevisionOf(node, tag, p.wordHtml);
+  const found = htmlRevisionOf(node, tag, p.desktopHtml);
   // `w:del` cannot hold `w:ins`: an insertion inside a deletion is struck along with it.
   const nested = found?.kind === 'ins' && ctx.revisions?.some((open) => open.kind === 'del');
   const revision = nested ? null : found;
@@ -283,7 +279,7 @@ function collectInline(
     return;
   }
   if (noteReference !== null) {
-    // Word renders note marks superscript via a character style the fragment does
+    // Note marks render superscript via a character style the fragment does
     // not carry; direct formatting keeps the number off the baseline — always.
     const markRun: RunProps = { ...nextCtx.run, vertAlign: 'superscript' };
     if (
@@ -345,7 +341,7 @@ function collectInline(
     if (anchor !== null) {
       content = `<w:hyperlink w:anchor="${escapeXmlAttribute(anchor)}">${linked()}</w:hyperlink>`;
     } else if (href !== null && !href.startsWith('#')) {
-      // A fragment-only href never becomes an EXTERNAL relationship: Word treats
+      // A fragment-only href never becomes an EXTERNAL relationship: receivers treat
       // that target as a URI and the click errors. Unstorable fragment names are
       // mangled into bookmark names upstream, so this branch is URL-only.
       const sanitized = sanitizeHref(href);
@@ -383,7 +379,7 @@ function paragraphContextOf(
   const style = parseInlineStyle(element);
   const para: ParaProps = {};
   if (pageBreakBefore) para.pageBreakBefore = true;
-  const styleId = wordParagraphStyleId(element, p.wordHtml);
+  const styleId = desktopParagraphStyleId(element, p.desktopHtml);
   if (styleId !== undefined) para.styleId = styleId;
   if (ctx.para.numPr) para.numPr = ctx.para.numPr;
   if (ctx.para.jc) para.jc = ctx.para.jc;
@@ -405,7 +401,7 @@ function paragraphContextOf(
   if (tag === 'pre') run.font = 'Courier New';
   const mso = msoListNumPr(element, style, p, ctx.noteBody);
   if (mso) para.numPr = mso;
-  applyWordParagraphAlignment(para, element, p.classAlignments);
+  applyDesktopParagraphAlignment(para, element, p.classAlignments);
   applyParaCss(para, style);
   applyParagraphPropertyChange(para, element, style);
   // The background lands on BOTH the paragraph (w:pPr/w:shd) and its runs: the
@@ -561,7 +557,7 @@ function projectFlow(
       }
       return;
     }
-    // Bare inline text consumes a pending Word page break like a block would,
+    // Bare inline text consumes a pending clipboard page break like a block would,
     // so the break lands BEFORE the text, not appended after it.
     const para = pageBreak.pending ? { ...flushPara, pageBreakBefore: true } : flushPara;
     out.push(paragraphXml(withMarkRevision(para, p), pending));
@@ -578,8 +574,8 @@ function projectFlow(
     }
     if (isElement(node)) {
       const tag = tagOf(node);
-      const blockSdtNodes = tag === 'w:sdt' ? wordBlockSdtNodes(node) : null;
-      if (extractPageBreakBlocks && isWordPageBreakBlock(node)) {
+      const blockSdtNodes = tag === 'w:sdt' ? desktopBlockSdtNodes(node) : null;
+      if (extractPageBreakBlocks && isDesktopPageBreakBlock(node)) {
         flush();
         p.nodesLeft -= 1;
         // Consecutive break blocks: materialize the earlier one so an intentionally
@@ -626,12 +622,12 @@ function projectFlow(
       if (PARAGRAPH_TAGS.has(tag)) {
         flush();
         p.nodesLeft -= 1;
-        if (pageBreak.pending && pageBreak.skipSpacer && isWordPageBreakSpacer(node)) {
+        if (pageBreak.pending && pageBreak.skipSpacer && isDesktopPageBreakSpacer(node)) {
           pageBreak.skipSpacer = false;
           continue;
         }
         if (tag === 'div' && hasBlockChild(node)) {
-          // Word's section wrapper (`WordSection1`): block flow continues through it,
+          // The section wrapper (`WordSection1`): block flow continues through it,
           // so page-break extraction and the spacer state must survive the descent.
           // A break declared ON the wrapper carries to its first child paragraph.
           const wrapperCtx = paragraphContextOf(node, ctx, p, false);
@@ -700,7 +696,7 @@ function projectFlow(
     }
     // An inter-block text node of pure whitespace — NBSP included — is layout
     // chrome, never a paragraph of its own. NBSP INSIDE a paragraph's flow (real
-    // pending runs exist) stays real content Word preserves.
+    // pending runs exist) stays real content the source preserves.
     if (
       node.nodeType === 3 &&
       /^[\s\u00a0]+$/.test(node.nodeValue ?? '') &&
@@ -818,7 +814,7 @@ function projectBlocks(html: string, limits: HtmlProjectionLimits): ProjectedBlo
   if (!body) return { ok: false, reason: 'no-content' };
   const maxNodes = limits.maxNodes ?? DEFAULT_MAX_NODES;
   // Before any other pass: it unwraps equation comments and drops fallback pictures.
-  const equations = hasWordEquationMarkup(html) ? prepareWordEquations(parsed, maxNodes) : null;
+  const equations = prepareDesktopEquations(html, parsed, maxNodes);
 
   const noteDefinitions = clipboardNoteDefinitions(parsed);
   const definedNotes: Record<ClipboardNoteKind, Set<number>> = {
@@ -834,10 +830,10 @@ function projectBlocks(html: string, limits: HtmlProjectionLimits): ProjectedBlo
   };
   collectReferencedNoteIds(parsed, noteDefinitions, referencedNotes);
   const projection: Projection = {
-    nodesLeft: maxNodes - (equations?.visited ?? 0),
+    nodesLeft: maxNodes - equations.visited,
     maxDepth: limits.maxDepth ?? DEFAULT_MAX_DEPTH,
     maxImageBytes: limits.maxImageBytes ?? DEFAULT_MAX_IMAGE_BYTES,
-    wordHtml: isWordClipboardHtml(html),
+    desktopHtml: isDesktopClipboardHtml(html),
     truncated: false,
     lastMarkCovered: false,
     markRevision: null,
@@ -852,8 +848,8 @@ function projectBlocks(html: string, limits: HtmlProjectionLimits): ProjectedBlo
     imageCount: 0,
     docPrId: 0,
     nextBookmarkId: 1,
-    classAlignments: wordClassAlignmentsFromDocument(parsed),
-    listDefinitions: wordListDefinitionsFromStyleText(wordStyleTextFromDocument(parsed)),
+    classAlignments: desktopClassAlignmentsFromDocument(parsed),
+    listDefinitions: desktopListDefinitionsFromStyleText(desktopStyleTextFromDocument(parsed)),
     notes: { footnote: new Map(), endnote: new Map() },
     noteRels: { footnote: [], endnote: [] },
     definedNotes,
@@ -861,7 +857,7 @@ function projectBlocks(html: string, limits: HtmlProjectionLimits): ProjectedBlo
     noteNoteRefs: new Map(),
     noteMarkFallbacks: new Map(),
     definedNoteElements,
-    equations: equations?.byElement ?? new Map(),
+    equations: equations.byElement,
   };
   let rootRun: RunProps = {};
   rootRun = applyElementRunProps(rootRun, parsed.documentElement);

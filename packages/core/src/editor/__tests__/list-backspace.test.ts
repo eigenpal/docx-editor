@@ -3,7 +3,7 @@
 // The text stays on its own line where the list put it: the paragraph keeps its style, and
 // its own left indent takes the list's text position when the style alone does not give it.
 // Only a later Backspace joins it to the previous paragraph. The expected properties are the
-// ones a reference editor writes for each case.
+// ones each case must write.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();

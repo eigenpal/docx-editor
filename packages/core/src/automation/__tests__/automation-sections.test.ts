@@ -392,7 +392,7 @@ describe('a footnote is a story too', () => {
   });
 
   test('the reserved separators are not notes a caller can reach', () => {
-    // `w:id="-1"` and `w:id="0"` are the separator and continuation-separator Word writes into
+    // `w:id="-1"` and `w:id="0"` are the separator and continuation-separator producers write into
     // every notes part. Listing them would report a document with two more footnotes than it has.
     const host = withFootnotes();
     const notes = handlesAt(

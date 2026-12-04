@@ -22,7 +22,7 @@ import { planInlineInsertPlacement } from './plan-inline-insert.ts';
 
 type InsertFieldOperation = Extract<AutomationOperation, { op: 'insertField' }>;
 
-/** Office field types and the instruction word each writes. */
+/** Office.js field types and the instruction word each writes. */
 const FIELD_TYPE_WORDS: Readonly<Record<string, string>> = {
   Page: 'PAGE',
   NumPages: 'NUMPAGES',

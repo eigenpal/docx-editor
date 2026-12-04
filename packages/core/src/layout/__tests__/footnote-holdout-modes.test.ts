@@ -1,6 +1,6 @@
 // A paragraph that splits across pages returns its opening lines with only the notes those
-// lines reference. The pagination is the same in every compatibility mode: Word places the same
-// body and note lines on each page for these documents with no mode and with modes 11 to 16.
+// lines reference. The pagination is the same in every compatibility mode: the same
+// body and note lines land on each page for these documents with no mode and with modes 11 to 16.
 
 import { expect, test } from 'bun:test';
 import { readOoxmlPart } from '../../store/package/ooxml-tree.ts';

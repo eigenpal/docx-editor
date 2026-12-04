@@ -7,7 +7,7 @@ import { HIGHLIGHT_COLOR_HEX } from '../output/semantic-paint-highlight-colors.t
  *  UNDERLINE_STYLE), as canonical emission values. The closed allowlist is what
  *  makes interpolating a value into `w:u w:val` or a `text-underline` CSS hint
  *  safe on both lanes. */
-export const WORD_UNDERLINE_VALUES = [
+export const DESKTOP_UNDERLINE_VALUES = [
   'single',
   'words',
   'double',
@@ -26,9 +26,9 @@ export const WORD_UNDERLINE_VALUES = [
   'wavyHeavy',
   'wavyDouble',
 ] as const;
-export type HtmlUnderlineVal = (typeof WORD_UNDERLINE_VALUES)[number];
+export type HtmlUnderlineVal = (typeof DESKTOP_UNDERLINE_VALUES)[number];
 
-const WORD_PARAGRAPH_CLASSES: Readonly<Record<string, string>> = {
+const DESKTOP_PARAGRAPH_CLASSES: Readonly<Record<string, string>> = {
   Normal: 'MsoNormal',
   ListParagraph: 'MsoListParagraph',
   Title: 'MsoTitle',
@@ -46,13 +46,13 @@ const WORD_PARAGRAPH_CLASSES: Readonly<Record<string, string>> = {
 
 /**
  * Class → style id, the read lane's inverse of the table above. `MsoNormal` is
- * omitted ON PURPOSE: stamping `pStyle Normal` on every plain Word paragraph would
- * cover each paragraph mark and force the structural paste path. Word also emits
+ * omitted ON PURPOSE: stamping `pStyle Normal` on every plain pasted paragraph would
+ * cover each paragraph mark and force the structural paste path. Desktop clipboards also emit
  * `CxSp` (contextual-spacing) variants of `MsoListParagraph`, which the read lane
  * accepts as plain `ListParagraph`.
  */
-export const WORD_CLASS_PARAGRAPH_STYLES: ReadonlyMap<string, string> = new Map([
-  ...Object.entries(WORD_PARAGRAPH_CLASSES)
+export const DESKTOP_CLASS_PARAGRAPH_STYLES: ReadonlyMap<string, string> = new Map([
+  ...Object.entries(DESKTOP_PARAGRAPH_CLASSES)
     .filter(([styleId]) => styleId !== 'Normal')
     .map(([styleId, className]): [string, string] => [className, styleId]),
   ['MsoListParagraphCxSpFirst', 'ListParagraph'],
@@ -60,20 +60,22 @@ export const WORD_CLASS_PARAGRAPH_STYLES: ReadonlyMap<string, string> = new Map(
   ['MsoListParagraphCxSpLast', 'ListParagraph'],
 ]);
 
-export function wordParagraphClassOf(styleId: string | undefined): string | null {
+export function desktopParagraphClassOf(styleId: string | undefined): string | null {
   if (styleId === undefined) return null;
   if (/^Heading[7-9]$/.test(styleId)) return `Mso${styleId}`;
   // The style id is file-derived: guard the record lookup against prototype keys.
-  return Object.hasOwn(WORD_PARAGRAPH_CLASSES, styleId) ? WORD_PARAGRAPH_CLASSES[styleId]! : null;
+  return Object.hasOwn(DESKTOP_PARAGRAPH_CLASSES, styleId)
+    ? DESKTOP_PARAGRAPH_CLASSES[styleId]!
+    : null;
 }
 
 /** ST_HighlightColor names to CSS colors — the painter's own table, so copied HTML
  *  shows exactly the highlight the editor paints. */
-export const WORD_HIGHLIGHT_COLORS: Readonly<Record<string, string>> =
+export const DESKTOP_HIGHLIGHT_COLORS: Readonly<Record<string, string>> =
   Object.fromEntries(HIGHLIGHT_COLOR_HEX);
 
 /** `w:jc` values to CSS `text-align`. */
-export const WORD_JC_TO_TEXT_ALIGN: Readonly<Record<string, string>> = {
+export const DESKTOP_JC_TO_TEXT_ALIGN: Readonly<Record<string, string>> = {
   left: 'left',
   start: 'left',
   center: 'center',
@@ -89,7 +91,7 @@ export const WORD_JC_TO_TEXT_ALIGN: Readonly<Record<string, string>> = {
  *  family would smuggle whole declarations out of an attacker-chosen font name.
  *  `escapeCssString` (the engine's ONE designated CSS escaper) then covers what
  *  the allowlist keeps. */
-export function wordCssFontFamily(raw: string): string | null {
+export function desktopCssFontFamily(raw: string): string | null {
   const trimmed = raw.trim();
   if (trimmed.length === 0 || trimmed.length > 255) return null;
   const value = trimmed.replace(/[^\p{L}\p{N} _.,-]/gu, '');
@@ -101,7 +103,7 @@ export function wordCssFontFamily(raw: string): string | null {
  *  STYLE_FROM_VAL), collapsed to the CSS-representable set — the copy must show
  *  the same dashes the editor paints, and a missing `w:sz` defaults to the
  *  painter's 0.5pt hairline, never a fatter 1pt. */
-const WORD_BORDER_CSS_STYLES: ReadonlyMap<string, string> = new Map([
+const DESKTOP_BORDER_CSS_STYLES: ReadonlyMap<string, string> = new Map([
   ['single', 'solid'],
   ['thick', 'solid'],
   ['double', 'double'],
@@ -117,11 +119,11 @@ const WORD_BORDER_CSS_STYLES: ReadonlyMap<string, string> = new Map([
   ['outset', 'solid'],
 ]);
 
-export function wordBorderCss(edge: OoxmlElement | null): string | null {
+export function desktopBorderCss(edge: OoxmlElement | null): string | null {
   if (edge === null) return null;
   const val = attributeValueOf(edge, 'val', WML_NAMESPACE_URI);
   if (val === undefined || val === 'nil' || val === 'none') return null;
-  const style = WORD_BORDER_CSS_STYLES.get(val) ?? 'solid';
+  const style = DESKTOP_BORDER_CSS_STYLES.get(val) ?? 'solid';
   const rawSize = attributeValueOf(edge, 'sz', WML_NAMESPACE_URI);
   const size =
     rawSize !== undefined && /^\d{1,4}$/.test(rawSize) ? Number.parseInt(rawSize, 10) : 0;
@@ -133,7 +135,7 @@ export function wordBorderCss(edge: OoxmlElement | null): string | null {
   return `${width} ${style} ${color.toLowerCase()}`;
 }
 
-export function wordLineSpacingCss(
+export function desktopLineSpacingCss(
   line: number | null,
   rule: string | undefined
 ): readonly string[] {
@@ -166,16 +168,16 @@ const UNDERLINE_DECORATION_STYLE: ReadonlyMap<string, string> = new Map([
   ['wave', 'wavy'],
   ['wavyHeavy', 'wavy'],
 ]);
-const UNDERLINE_HINT_VALUES: ReadonlySet<string> = new Set<string>(WORD_UNDERLINE_VALUES);
+const UNDERLINE_HINT_VALUES: ReadonlySet<string> = new Set<string>(DESKTOP_UNDERLINE_VALUES);
 
-export function wordUnderlineCss(underline: OoxmlElement | null): readonly string[] {
+export function desktopUnderlineCss(underline: OoxmlElement | null): readonly string[] {
   if (underline === null) return [];
   const value = attributeValueOf(underline, 'val', WML_NAMESPACE_URI);
   const rules: string[] = [];
   // Solid is the CSS default; emitting it would shadow the double-strike marker.
   const style = value === undefined ? undefined : UNDERLINE_DECORATION_STYLE.get(value);
   if (style !== undefined) rules.push(`text-decoration-style:${style}`);
-  // The exact variant travels as Word's own `text-underline` hint, so the read
+  // The exact variant travels as the `text-underline` hint, so the read
   // lane restores `w:u w:val="dotDash"` instead of degrading it to single.
   // Interpolation is safe: only closed-allowlist values pass.
   if (value !== undefined && value !== 'single' && UNDERLINE_HINT_VALUES.has(value)) {
@@ -189,20 +191,20 @@ export function wordUnderlineCss(underline: OoxmlElement | null): readonly strin
   return rules;
 }
 
-export function wordTableRowCss(height: number | null, rule: string | undefined): string {
+export function desktopTableRowCss(height: number | null, rule: string | undefined): string {
   if (height === null || height <= 0) return '';
   const points = Math.round((height / 20) * 100) / 100;
   return `height:${points}pt;mso-height-rule:${rule === 'exact' ? 'exactly' : 'at-least'}`;
 }
 
-export interface WordNoteBodyContext {
+export interface DesktopNoteBodyContext {
   readonly kind: 'footnote' | 'endnote';
   readonly id: number;
 }
 
-export function wordNoteReferenceHtml(
+export function desktopNoteReferenceHtml(
   node: OoxmlElement,
-  noteBody: WordNoteBodyContext | null,
+  noteBody: DesktopNoteBodyContext | null,
   ordinalOf: (kind: 'footnote' | 'endnote', id: number) => number,
   hasDefinition: (kind: 'footnote' | 'endnote', id: number) => boolean
 ): string {
@@ -253,11 +255,11 @@ export function wordNoteReferenceHtml(
   );
 }
 
-/** Map a closed-enumeration OOXML positional tab to Word clipboard HTML.
+/** Map a closed-enumeration OOXML positional tab to clipboard HTML.
  *  Tolerant like `layout/field-pieces.ts`: `leftMargin` folds to margin and a
  *  missing `w:leader` means no leader — dropping the tab would run a TOC entry's
  *  title straight into its page number. */
-export function wordPositionalTabHtml(node: OoxmlElement): string {
+export function desktopPositionalTabHtml(node: OoxmlElement): string {
   if (node.namespaceUri !== WML_NAMESPACE_URI || node.localName !== 'ptab') return '';
   const alignment = attributeValueOf(node, 'alignment', WML_NAMESPACE_URI);
   const relativeToRaw = attributeValueOf(node, 'relativeTo', WML_NAMESPACE_URI);

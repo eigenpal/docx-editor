@@ -27,7 +27,7 @@ export const MAX_GROUP_SHAPE_CHILDREN = 128;
  * `TRUE`, `yes`, `2` — is schema-invalid, and the sender chose it, so it refuses the shape
  * rather than painting as if the flag were unset. The collapse inside
  * {@link parseSchemaBoolean} is load-bearing here: comparing the raw string would refuse a
- * shape Word paints, which is the one way a fail-closed read can be worse than the
+ * shape other DOCX applications paint, which is the one way a fail-closed read can be worse than the
  * permissive one it replaced.
  */
 export function schemaFlagIsUnset(value: string | undefined): boolean {

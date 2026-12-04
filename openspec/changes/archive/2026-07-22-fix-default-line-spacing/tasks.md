@@ -21,5 +21,5 @@
 
 ## 5. Regression Check
 
-- [x] 5.1 Test a Word-created DOCX with explicit `w:line="276"` to confirm 1.15× still works
+- [x] 5.1 Test a DOCX with explicit `w:line="276"` to confirm 1.15× still works
 - [x] 5.2 Run broader test suite (`npx playwright test --timeout=30000 --workers=4`) to catch regressions (77 passed, 0 failures across 5 test files)

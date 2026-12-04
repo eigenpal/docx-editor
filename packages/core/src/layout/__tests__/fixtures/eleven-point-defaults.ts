@@ -1,7 +1,7 @@
 // The `w:sz="22"` docDefaults that layout fixtures measure against.
 //
 // `createFixedMeasurer(6, 14)` documents its base width and height as describing an 11pt run,
-// while `DEFAULT_RUN_STYLE.fontSizePt` is 10 — Word's terminal fallback when no level of the
+// while `DEFAULT_RUN_STYLE.fontSizePt` is 10 — the terminal fallback when no level of the
 // style hierarchy authors `w:sz` at all. Both are correct: 11pt is what modern Normal
 // templates author, and a document that authors nothing really does land on 10pt.
 //

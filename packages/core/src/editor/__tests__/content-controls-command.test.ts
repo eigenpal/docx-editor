@@ -332,7 +332,7 @@ describe('insertContentControl command', () => {
     expect(editor.query({ type: 'paragraphs' })[0]?.text).toBe('Between ACME CORP and BUYER LTD');
   });
 
-  // Word's own gesture, and the one the reported use case needs: a host inserts a field where
+  // The standard gesture, and the one the reported use case needs: a host inserts a field where
   // the user is looking, with nothing selected.
   test('a caret inserts an empty control showing its prompt', () => {
     const editor = mount(p('Between  and BUYER LTD'));

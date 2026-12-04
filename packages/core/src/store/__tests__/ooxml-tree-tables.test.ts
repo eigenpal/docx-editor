@@ -65,7 +65,7 @@ describe('typed table vocabulary round-trips through both D9 oracles', () => {
       const pkg = loadPackage(name);
       const part = pkg.parts.get(pkg.mainDocumentPart)!;
 
-      // Anti-vacuity: promotion actually happened on a real Word document. A silent
+      // Anti-vacuity: promotion actually happened on a real DOCX document. A silent
       // demotion (bad validKnownKind arm) would keep these all generic and this test —
       // not just layout — must catch that.
       const tables = collectByKind(part.root, 'table');

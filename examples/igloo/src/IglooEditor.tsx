@@ -6,7 +6,7 @@
 // colours and the art; the engine, the rows, the pickers and every enabled state are the
 // library's, and none of them had to be reimplemented to be re-skinned.
 //
-// The DOCUMENT CANVAS is deliberately NOT themed. Painter output stays Word-faithful — a
+// The DOCUMENT CANVAS is deliberately NOT themed. Painter output stays faithful to the file — a
 // page that looked like ice would be a lie about what the file contains — so the theme lives
 // in the chrome, in the sea behind, and in the berg the page rides on.
 
@@ -53,7 +53,7 @@ export function IglooEditor({ fixtureUrl }: IglooEditorProps) {
   const [blizzard, setBlizzard] = useState(false);
   const iglooT = useChromeTranslate(ICE_LABELS);
 
-  // The whole boot: fetch the bytes, load Word's default faces, register them for paint,
+  // The whole boot: fetch the bytes, load the default document faces, register them for paint,
   // compose the configuration, and cancel the fetch if this unmounts. `packagedFonts()` is
   // passed rather than imported by the hook, so a host bringing its own faces — or none —
   // does not ship the default font bytes. It resolves per document, so this igloo pays for
@@ -131,7 +131,7 @@ export function IglooEditor({ fixtureUrl }: IglooEditorProps) {
             </DocxEditor.Navigation>
 
             <DocxEditor.Viewport className="igloo-viewport">
-              {/* The vertical ruler sits at the EDITING AREA's left edge, where Word and Docs
+              {/* The vertical ruler sits at the EDITING AREA's left edge, where word processors
                 put it — not beside the page. It rides inside the scroll container as an
                 absolutely positioned child, so it scrolls with the document and its zero
                 stays on the first page's top edge; that offset is the stage's own top

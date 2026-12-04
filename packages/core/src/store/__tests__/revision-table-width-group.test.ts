@@ -8,8 +8,8 @@ import {
   serializeOoxmlPart,
 } from '../index.ts';
 import { reviewTableGroupingCases } from './fixtures/review-table-grouping-cases.ts';
-import { wordCreatedTableWidth } from './fixtures/word-created-table-width.ts';
-const load = (body = wordCreatedTableWidth) => {
+import { trackedTableWidth } from './fixtures/tracked-table-width.ts';
+const load = (body = trackedTableWidth) => {
   const r = readOoxmlPart(
     `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`,
     { name: '/word/document.xml', contentType: 'application/xml' }
@@ -18,10 +18,10 @@ const load = (body = wordCreatedTableWidth) => {
   return r.part;
 };
 for (const action of ['accept', 'reject'] as const) {
-  test(`${action}: Word-created nested width edit is one table decision`, () => {
+  test(`${action}: tracked nested width edit is one table decision`, () => {
     let part = load();
     const items = revisionItemsOf(part);
-    // Word's Reviewing Pane shows one Formatted Table entry (2026-09-18).
+    // The edit is one Formatted Table review entry (2026-09-18).
     expect(items).toHaveLength(1);
     const batch = planRevisionBatch(part, action, [reviewItemKey(items[0]!)]);
     expect(batch.result.skipped).toEqual([]);
@@ -48,16 +48,16 @@ for (const action of ['accept', 'reject'] as const) {
 }
 
 test('a meaningful table snapshot stays independent of the cell-width decision', () => {
-  const body = wordCreatedTableWidth.replace(
+  const body = trackedTableWidth.replace(
     /(<w:tblPrChange[^>]*><w:tblPr><w:tblW w:w=")4000/,
     '$13000'
   );
-  expect(body).not.toBe(wordCreatedTableWidth);
+  expect(body).not.toBe(trackedTableWidth);
   expect(revisionItemsOf(load(body))).toHaveLength(2);
 });
 test('an unchanged table snapshot from another author stays independent', () => {
-  const body = wordCreatedTableWidth.replace(/(<w:tblPrChange[^>]*w:author=")Ada/, '$1Grace');
-  expect(body).not.toBe(wordCreatedTableWidth);
+  const body = trackedTableWidth.replace(/(<w:tblPrChange[^>]*w:author=")Ada/, '$1Grace');
+  expect(body).not.toBe(trackedTableWidth);
   expect(revisionItemsOf(load(body))).toHaveLength(2);
 });
 
@@ -73,7 +73,7 @@ test('a table snapshot spanning separate row groups remains independently addres
 });
 
 test('a standalone table snapshot without the shared-grid bundle stays independent', () => {
-  const body = wordCreatedTableWidth.replace(/<w:tblGridChange\b[^>]*>.*?<\/w:tblGridChange>/, '');
-  expect(body).not.toBe(wordCreatedTableWidth);
+  const body = trackedTableWidth.replace(/<w:tblGridChange\b[^>]*>.*?<\/w:tblGridChange>/, '');
+  expect(body).not.toBe(trackedTableWidth);
   expect(revisionItemsOf(load(body))).toHaveLength(2);
 });

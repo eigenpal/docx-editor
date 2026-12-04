@@ -104,7 +104,7 @@ test('normal text disables the math variant but literal text alone keeps it', ()
   ).toEqual(['QN', '𝑄𝑁']);
 });
 
-test('keeps the default math style separate from inherited and Word-run bold or italic', () => {
+test('keeps the default math style separate from inherited and text-run bold or italic', () => {
   const { projection } = project(run('QN', '<w:rPr><w:b/><w:i w:val="0"/></w:rPr>'));
   const inherited = Object.freeze({ ...resolveRunStyle([]), bold: true, italic: false });
   const result = layoutEquation(projection, createFixedMeasurer(), inherited);

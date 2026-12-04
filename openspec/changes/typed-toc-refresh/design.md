@@ -1,6 +1,6 @@
 ## Context
 
-Body TOC fields are multi-paragraph complex fields. Word wraps many in a block SDT (`docPartObj` / untyped gallery). The engine already:
+Body TOC fields are multi-paragraph complex fields. Producers wrap many in a block SDT (`docPartObj` / untyped gallery). The engine already:
 
 - types `fldChar` / `instrText` and walks per-paragraph atomic fields;
 - flattens block SDTs in layout;

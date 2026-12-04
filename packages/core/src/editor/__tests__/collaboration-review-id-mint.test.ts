@@ -1,7 +1,7 @@
 // Browser review writes must bind the collaboration actor before minting `w:comment/@w:id`.
 //
 // `commitReviewOps` is the gate every comment takes. Without an actor, `nextCommentId` falls
-// back to Word's dense "one past highest" sequence, so two peers holding comments 0..2 both
+// back to the dense "one past highest" sequence, so two peers holding comments 0..2 both
 // mint `w:id="3"` and the merged anchors cross-link.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';

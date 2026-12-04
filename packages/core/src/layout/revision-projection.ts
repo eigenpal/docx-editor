@@ -61,7 +61,7 @@ export interface RevisionAttribution {
 export type RevisionDisplayMode = 'all-markup' | 'proposed' | 'original';
 
 /**
- * The views the review chrome offers, in Word's terms: the three layout projections plus
+ * The views the review chrome offers, in review terms: the three layout projections plus
  * Simple Markup, which reads as the proposed result with a red change bar beside every line
  * a change touched — the document as accepting everything would leave it, and where.
  */
@@ -75,7 +75,7 @@ export function layoutProjectionOf(mode: ReviewDisplayMode): RevisionDisplayMode
 /**
  * How a document renders tracked changes when nothing says otherwise.
  *
- * `all-markup` matches Word's own default: a reader who opens a document with pending changes
+ * `all-markup` is the standard default: a reader who opens a document with pending changes
  * sees them, rather than a clean-looking document hiding edits nobody has accepted.
  */
 export const DEFAULT_REVISION_DISPLAY_MODE: RevisionDisplayMode = 'all-markup';
@@ -97,7 +97,7 @@ export interface RevisionFilter {
   readonly excludedNodeMode?: (nodeId: string, author: string) => 'proposed' | 'original';
   /**
    * In a resolved view, content the view keeps paints as ORDINARY text: no author ink, no
-   * decoration, no change bar of its own. This is Word's No Markup, Original and Simple
+   * decoration, no change bar of its own. This is the standard No Markup, Original and Simple
    * Markup, which the review chrome asks for. Without it the accepted projection keeps the
    * attribution on kept insertions, which is what the engine paints when no review module
    * is registered — colour by author, deletions resolved — and what its roster reads.
@@ -622,12 +622,11 @@ export function paragraphMarkMarkupVisible(
  * that spans whole paragraphs is recorded here and nowhere else.
  *
  * `EG_ParaRPrTrackChanges` records that the pilcrow itself was inserted or deleted, which is how
- * Word writes a paragraph split or merge. It is not content — there is no text to decorate — so
- * a surface shows it as a mark of its own beside the paragraph, the way Word draws a struck-
- * through ¶.
+ * DOCX files record a paragraph split or merge. It is not content, as there is no text to
+ * decorate, so a surface shows it as a mark of its own beside the paragraph: a struck-through ¶.
  *
  * A LIST, because the group is `ins? del? moveFrom? moveTo?` and the first two can both be
- * there: that pair is what Word writes when a second author proposes removing a mark the first
+ * there: that pair is what producers write when a second author proposes removing a mark the first
  * proposed adding, and it is what this engine's own writer emits (`tree-op-tracked.ts`).
  * Answering with the first one hid the second author's decision from the PAGE. The review pane
  * walks the tree itself and always listed both, which is the worse shape of the two: a card
@@ -653,7 +652,7 @@ const MARK_REVISION_KINDS: Readonly<Record<string, RevisionKind | undefined>> = 
 /**
  * The tracked FORMAT change on a paragraph's own mark, from `w:pPr/w:rPr/w:rPrChange`.
  *
- * `CT_ParaRPr` ends with it (§17.13.5.32), and Word writes it when a user changes the mark's
+ * `CT_ParaRPr` ends with it (§17.13.5.32), and producers write it when a user changes the mark's
  * own run properties with tracking on. It reaches the fragment rather than a span because it
  * decorates no characters, and it is not in `props`: a fragment's `props` carry the mark's
  * `w:rPr` by NAME only, with none of its children.
@@ -776,7 +775,7 @@ export function paragraphMarkRevisionOf(paragraph: OoxmlNode): RevisionAttributi
  * The tracked FORMAT change on a property list, from `w:rPrChange` or `w:pPrChange`.
  *
  * A property change alters no characters, so it has no span of its own to strike or underline.
- * Word marks the affected text and says what changed; the minimum a reader needs is to see that
+ * Review UIs mark the affected text and say what changed; the minimum a reader needs is to see that
  * this text's formatting is itself a pending decision.
  *
  * Read from the flattened property list because that is what layout already carries — the

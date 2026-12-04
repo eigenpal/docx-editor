@@ -1,6 +1,6 @@
 // The level a paragraph takes when a list toggle joins it to the list above it.
 //
-// Reference renderings use two rules. A list whose levels link paragraph styles, such as a
+// Two rules apply. A list whose levels link paragraph styles, such as a
 // heading numbering, puts the paragraph on the level its first line reaches: one level per
 // default tab stop, so with the default half inch a first line at 0.6 in joins at level 1
 // and becomes a Heading 2. The level indents and the level of the item above do not count. A

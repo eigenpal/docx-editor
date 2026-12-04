@@ -46,10 +46,10 @@ const textbox = (id: number, name: string, y: number) =>
 
 const TEXTBOX = textbox(15, 'Note', 250 * EMU);
 
-/** A text box as Word writes it: the DrawingML copy in `mc:Choice`, a VML copy in `mc:Fallback`. */
+/** A text box as producers write it: the DrawingML copy in `mc:Choice`, a VML copy in `mc:Fallback`. */
 const WP14 = 'http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing';
-const WORD_TEXTBOX = textbox(16, 'Word note', 450 * EMU)
-  // Word writes a relative size after the graphic on almost every text box; `wp:inline` takes none.
+const FALLBACK_TEXTBOX = textbox(16, 'Fallback note', 450 * EMU)
+  // Producers write a relative size after the graphic on almost every text box; `wp:inline` takes none.
   .replace(
     '</a:graphic></wp:anchor>',
     `</a:graphic><wp14:sizeRelH xmlns:wp14="${WP14}" relativeFrom="margin"><wp14:pctWidth>0` +
@@ -64,7 +64,7 @@ const WORD_TEXTBOX = textbox(16, 'Word note', 450 * EMU)
     '</w:drawing></w:r>',
     `</w:drawing></mc:Choice><mc:Fallback><w:pict><v:rect xmlns:v="${VML}" ` +
       'style="position:absolute;width:144pt;height:72pt" fillcolor="yellow"><v:textbox>' +
-      '<w:txbxContent><w:p><w:r><w:t>Word note</w:t></w:r></w:p></w:txbxContent></v:textbox>' +
+      '<w:txbxContent><w:p><w:r><w:t>Fallback note</w:t></w:r></w:p></w:txbxContent></v:textbox>' +
       '</v:rect></w:pict></mc:Fallback></mc:AlternateContent></w:r>'
   );
 
@@ -110,7 +110,7 @@ function anchorXml(xml: string, name: string): string {
 }
 
 test('a text box, shape, line and group each take behind and in front of text', async () => {
-  const body = p(SHAPE + LINE + GROUP + TEXTBOX + WORD_TEXTBOX + text('Anchor')) + FILLERS;
+  const body = p(SHAPE + LINE + GROUP + TEXTBOX + FALLBACK_TEXTBOX + text('Anchor')) + FILLERS;
   const { editor, container } = await mount(body);
   try {
     const all = drawings(editor).filter((record) => record.kind === 'anchoredDrawing');
@@ -130,7 +130,7 @@ test('a text box, shape, line and group each take behind and in front of text', 
     // Each text box keeps its story: its paragraphs still lay out and paint.
     expectStories(editor, container);
     const behind = await saved(editor);
-    for (const name of ['Oval', 'Rule', 'Group', 'Note', 'Word note']) {
+    for (const name of ['Oval', 'Rule', 'Group', 'Note', 'Fallback note']) {
       expect(anchorXml(behind, name)).toContain('behindDoc="1"');
       expect(anchorXml(behind, name)).toContain('<wp:wrapNone/>');
     }
@@ -142,7 +142,7 @@ test('a text box, shape, line and group each take behind and in front of text', 
       expect(editor.getSelectedImage!()?.wrap).toBe('inFront');
     }
     const front = await saved(editor);
-    for (const name of ['Oval', 'Rule', 'Group', 'Note', 'Word note']) {
+    for (const name of ['Oval', 'Rule', 'Group', 'Note', 'Fallback note']) {
       expect(anchorXml(front, name)).toContain('behindDoc="0"');
     }
   } finally {
@@ -152,9 +152,9 @@ test('a text box, shape, line and group each take behind and in front of text', 
 });
 
 test('each kind goes inline and floats again, and the saved file reopens', async () => {
-  const body = p(SHAPE + LINE + GROUP + TEXTBOX + WORD_TEXTBOX + text('Anchor')) + FILLERS;
+  const body = p(SHAPE + LINE + GROUP + TEXTBOX + FALLBACK_TEXTBOX + text('Anchor')) + FILLERS;
   const { editor, container } = await mount(body);
-  const names = ['Oval', 'Rule', 'Group', 'Note', 'Word note'];
+  const names = ['Oval', 'Rule', 'Group', 'Note', 'Fallback note'];
   try {
     for (const name of names) {
       select(editor, drawingByName(editor, name));
@@ -196,7 +196,7 @@ function expectStories(editor: DocxEditorInstance, container: HTMLElement): void
   const stories = drawings(editor).filter((record) => record.textboxStory);
   expect(stories).toHaveLength(2);
   for (const record of stories) expect(record.textboxStory!.fragments.length).toBeGreaterThan(0);
-  expect(container.textContent).toContain('Word note');
+  expect(container.textContent).toContain('Fallback note');
   expect(container.textContent).toContain('Note');
 }
 

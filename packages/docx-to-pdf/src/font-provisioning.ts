@@ -208,7 +208,7 @@ const STATIC_FACES = [
  * The packaged resolvers, over one way to locate the CJK face.
  *
  * The locator runs at most once per instance, and its answer holds for the process: a
- * package is installed or it is not. Whether the face resolved is decided per export: a Word
+ * package is installed or it is not. Whether the face resolved is decided per export: a common
  * CJK family that no source covers takes the generic stand-in of its class, which the export
  * reports. When the locator found no package, missing CJK glyphs also name it. Tests supply
  * their own locator.
@@ -262,7 +262,7 @@ export function packagedFontResolvers(locateCjkFace: CjkFaceLocator = importCjkF
 
   /**
    * The CJK face from `@docx-editor.dev/fonts-cjk`, with the substitutions that point the
-   * Word CJK families at it.
+   * common CJK families at it.
    *
    * Only a family no earlier origin paints goes to the CJK face. A family with a painted face
    * keeps it: its missing faces resolve to its nearest face through the stand-in, as a
@@ -333,7 +333,7 @@ export function packagedFontResolvers(locateCjkFace: CjkFaceLocator = importCjkF
     standInFonts,
     /**
      * Whether a face resolved through the generic stand-in rather than a metric-compatible
-     * plan: a substitution whose family this package does not answer for, or a Word CJK
+     * plan: a substitution whose family this package does not answer for, or a common CJK
      * family in its stand-in rather than the CJK face. The writer reports these, since the
      * page carries the text in another font's metrics.
      */
@@ -358,7 +358,7 @@ export const {
   missingGlyphHint,
 } = packagedFontResolvers();
 
-const wordFontRoots =
+const docxFontRoots =
   process.platform === 'darwin'
     ? [
         '/System/Library/Fonts/Supplemental',
@@ -396,7 +396,7 @@ const systemFontRoots =
           join(homedir(), '.fonts'),
         ];
 /** Internal factory: tests supply isolated trusted directories without mocking global fs. */
-export function installedWordFontResolver(
+export function installedFontResolver(
   roots: readonly string[],
   indexRoots: readonly string[] = roots
 ) {
@@ -457,7 +457,7 @@ export function installedWordFontResolver(
     return found;
   };
   return defineFontResolver(async ({ families, defaultFamily, signal }) => {
-    // Filename stems that take Word's ` Bold` / `bd` style suffixes.
+    // Filename stems that take the ` Bold` / `bd` style suffixes.
     const names: Record<string, readonly string[]> = {
       Arial: ['Arial', 'arial'],
       'Times New Roman': ['Times New Roman', 'times'],
@@ -475,7 +475,7 @@ export function installedWordFontResolver(
       'MS UI Gothic': ['MS UI Gothic'],
       'Arial Narrow': ['Arial Narrow', 'ArialNarrow'],
       'Malgun Gothic': ['malgun'],
-      // Legacy symbol-encoded faces. A Word bullet is the font's own byte plus 0xF000
+      // Legacy symbol-encoded faces. A DOCX bullet is the font's own byte plus 0xF000
       // (U+F0B7 in Symbol), a private-use codepoint only these faces carry — and the face
       // also SIZES the line it sits on, because a 12 pt Symbol ascends 12.06 pt where a
       // 12 pt text face ascends 11.52. Without them the glyph falls to the shared symbol
@@ -617,7 +617,7 @@ function collectionFaceMatches(
 }
 
 /**
- * Read known Word font filenames from trusted OS font locations, and any other installed
+ * Read known DOCX font filenames from trusted OS font locations, and any other installed
  * family from an index of the OS font folders.
  */
-export const installedWordFonts = installedWordFontResolver(wordFontRoots, systemFontRoots);
+export const installedFonts = installedFontResolver(docxFontRoots, systemFontRoots);

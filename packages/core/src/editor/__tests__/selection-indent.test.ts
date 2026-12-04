@@ -153,7 +153,7 @@ describe('the effective indent read', () => {
     const surface = mount(para('one', IND('w:left="720"')) + para('two', IND('w:left="1440"')));
     selectParagraphs(surface, 0, 1);
     const indent = surface.formatting().indent;
-    // Word draws the handles at the first selected paragraph rather than hiding them.
+    // The handles draw at the first selected paragraph rather than hiding.
     expect(indent?.left).toBe(720);
     expect(indent?.mixed.left).toBe(true);
     // Disagreeing on one field leaves the others agreed, so their handles stay honest.
@@ -169,7 +169,7 @@ describe('the effective indent read', () => {
 
   test('a negative w:firstLine survives as a hanging indent', () => {
     // Regression: the non-list reader flattened this to zero while the list reader read it
-    // signed, so a body paragraph rendered flush where Word renders a hanging.
+    // signed, so a body paragraph rendered flush where it should render a hanging indent.
     const surface = mount(para('body', IND('w:left="720" w:firstLine="-360"')));
     caretIn(surface);
     expect(surface.formatting().indent?.firstLine).toBe(-360);

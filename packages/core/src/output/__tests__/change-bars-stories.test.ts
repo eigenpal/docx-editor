@@ -1,8 +1,8 @@
 import { resolveRevisionMarkup } from '../../contracts/revision-markup.ts';
 // Change bars beyond the body: one column per sheet, whatever story the change is in.
 //
-// Word draws the rule at half the left margin for a header line, a footnote line and a
-// table cell's line exactly as for a body line (measured on Word 16). The body-only unit
+// The rule sits at half the left margin for a header line, a footnote line and a
+// table cell's line exactly as for a body line. The body-only unit
 // tests in revision-paint.test.ts cannot reach these stories, so they are mounted here
 // through the surface, which lays out the whole package.
 
@@ -126,7 +126,7 @@ afterEach(() => {
 
 const bars = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('.docx-change-bar')];
 
-/** Half the left margin, in sheet coordinates — Word's change-bar column. */
+/** Half the left margin, in sheet coordinates — the change-bar column. */
 function barColumn(surface: PaginatedSurface): number {
   const page = surface.layout().pages[0]!;
   return Math.round((page.contentBox.x - page.box.x) / 2);

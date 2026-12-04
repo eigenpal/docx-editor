@@ -1,7 +1,7 @@
 // SYMBOL field (§17.16.5.60) rendering from its instruction.
 //
 // `SYMBOL n [switches]` displays character code n. Real files carry NO cached result for it —
-// Word always re-renders from the instruction — so the engine must synthesize the glyph or the
+// it always re-renders from the instruction — so the engine must synthesize the glyph or the
 // field paints nothing. The instruction is attacker-controlled: tokenization is one bounded
 // pass over an already-capped string, numeric parses are length-capped before conversion, and
 // every failure resolves to null (the caller falls back to whatever it painted before).

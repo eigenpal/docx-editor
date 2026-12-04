@@ -6,11 +6,11 @@
 
 The `@docx-editor.dev/fonts` package SHALL export `loadDefaultFonts(options?)`
 returning a Promise of a configuration fragment `{ sources, substitutions }` covering
-metric-compatible OFL substitutes for Word default families: Carlito (for Calibri),
+metric-compatible OFL substitutes for common DOCX default families: Carlito (for Calibri),
 Caladea (for Cambria), Liberation Serif (for Times New Roman), Liberation Sans (for
 Arial), and Liberation Mono (for Courier New), each in regular, bold, italic, and
 bold-italic faces. The substitution map SHALL target the substitute family from the
-Word family name so documents naming Word defaults resolve without host mapping.
+original family name so documents naming those defaults resolve without host mapping.
 
 #### Scenario: Calibri document measures via Carlito
 - **WHEN** an app composes `loadDefaultFonts()` output into its `FontConfiguration`

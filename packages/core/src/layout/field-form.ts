@@ -9,7 +9,7 @@ import { parseAdvanceInstruction, type AdvanceFieldSpec } from './advance-field.
 // - FORMCHECKBOX always renders from ffData — the checked bit is the authority, so a stale
 //   cached glyph never wins. ☒ (U+2612) when checked, ☐ (U+2610) when not; an explicit
 //   `w:size` overrides the run's font size, `w:sizeAuto` keeps it.
-// - FORMDROPDOWN prefers its cached result (what Word last painted) and synthesizes the
+// - FORMDROPDOWN prefers its cached result (what the producer last painted) and synthesizes the
 //   selected entry only when the file cached none at all — a cached result that exists but
 //   is hidden stays hidden.
 //
@@ -36,7 +36,7 @@ import { resolveRunStyle, type ResolvedRunStyle, type ThemeFonts } from './run-s
 /** Which legacy form field a complex-field instruction names. */
 export type FormFieldKind = 'checkbox' | 'dropdown';
 
-/** BALLOT BOX WITH X — what Word paints for a checked FORMCHECKBOX. */
+/** BALLOT BOX WITH X — what a checked FORMCHECKBOX paints. */
 export const CHECKBOX_CHECKED_GLYPH = '☒';
 /** BALLOT BOX — the unchecked FORMCHECKBOX glyph. */
 export const CHECKBOX_UNCHECKED_GLYPH = '☐';
@@ -116,7 +116,7 @@ export function captureInstructionSpecs(pending: CapturedInstructionSpecs, raw: 
  *
  * Font preflight and field projection share this allowlist so adding a new synthesized field to
  * Core cannot silently leave headless exporters measuring it with the fixed fallback. PAGE-family
- * fields require a separator; SYMBOL and AUTONUM are valid in Word's begin/instruction/end shape.
+ * fields require a separator; SYMBOL and AUTONUM are valid in the begin/instruction/end shape.
  * A form field additionally requires the legacy state payload that supplies its display value.
  * @internal
  */

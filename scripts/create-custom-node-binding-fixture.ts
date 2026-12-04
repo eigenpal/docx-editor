@@ -1,16 +1,16 @@
 #!/usr/bin/env bun
 //
-// Writes a `.docx` carrying a bound custom node, for testing against Word by hand.
+// Writes a `.docx` carrying a bound custom node, for testing in other DOCX applications by hand.
 //
 //   bun run scripts/create-custom-node-binding-fixture.ts [out.docx]
 //
 // WHY THIS EXISTS
 //
 // The store layer landed before the write path that fills it, so nothing in the product emits
-// a `w:dataBinding` yet — and the one question the fixtures cannot answer is whether Word
-// PRESERVES a binding across an open/edit/save. `sdt-custom-tag-word-roundtrip.docx` proves
+// a `w:dataBinding` yet — and the one question the fixtures cannot answer is whether another DOCX
+// application PRESERVES a binding across an open/edit/save. `sdt-custom-tag-roundtrip.docx` proves
 // the data part survives; it contains no binding at all. This produces the file that settles
-// it: open the output in Word (desktop and web), edit an unrelated paragraph, save, and unzip
+// it: open the output in another DOCX application, edit an unrelated paragraph, save, and unzip
 // the result. What to look for is printed at the end.
 //
 // The payload is validated by a real zod schema on the way in, which is the shape a host
@@ -58,7 +58,7 @@ const payload = Citation.parse({
 
 const source = resolve(
   import.meta.dirname,
-  '../e2e/fixtures/comprehensive-word-element-test.docx'
+  '../e2e/fixtures/comprehensive-element-test.docx'
 );
 const read = readOoxmlPackage(new Uint8Array(readFileSync(source)));
 if (!read.ok) throw new Error(`could not open the source document: ${read.reason}`);
@@ -80,7 +80,7 @@ if (xpath === null || mappings === null) throw new Error('the binding address is
 //
 // CHILD ORDER IS LOAD BEARING. `CT_SdtPr` is an `xsd:sequence`, and `w:dataBinding` sits after
 // `w:lock` (and after `placeholder`/`showingPlcHdr`, which this does not use), before `w:label`.
-// Word rejects the document outright when a child appears out of order.
+// Consumers reject the document outright when a child appears out of order.
 const sdtXml =
   `<w:sdt xmlns:w="${WML_NAMESPACE_URI}">` +
   `<w:sdtPr>` +
@@ -119,8 +119,8 @@ console.log(`  store        ${authored.part.partName} (${authored.part.itemId})`
 console.log(`  xpath        ${xpath}`);
 console.log(`  payload      ${JSON.stringify(payload)}`);
 console.log('');
-console.log('Open it in Word, edit an unrelated paragraph, save, then unzip the result:');
+console.log('Open it in another DOCX application, edit an unrelated paragraph, save, then unzip the result:');
 console.log('  1. is customXml/item1.xml still there, with the <data> payload intact?');
-console.log('  2. does word/document.xml still carry <w:dataBinding …>, or did Word drop it?');
-console.log('  3. did Word rewrite the control text from <label>, or leave the run alone?');
+console.log('  2. does word/document.xml still carry <w:dataBinding …>, or did the application drop it?');
+console.log('  3. did the application rewrite the control text from <label>, or leave the run alone?');
 console.log('  4. does the ds:itemID in customXml/itemProps1.xml still match w:storeItemID?');

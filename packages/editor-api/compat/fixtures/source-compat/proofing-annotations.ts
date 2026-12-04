@@ -1,5 +1,5 @@
 /**
- * Adapted from representative Word JavaScript API proofing samples ("insert annotations",
+ * Adapted from representative Office.js API proofing samples ("insert annotations",
  * "get annotations", "accept or reject an annotation"), namespace-rewritten `Word` ->
  * `DocxEditor`. A checker reads each paragraph's text, sends it to a service, marks the issues
  * it returns, and later applies or dismisses one. See `insert-text.ts` for why the trailing

@@ -17,7 +17,7 @@ import { NODE_SPLIT_POINTS_FIELD } from './split-points.ts';
 import * as Y from 'yjs';
 import type { CanonicalBinaryDescriptor } from '@docx-editor.dev/core/collaboration/replication';
 import { partNameKey } from '@docx-editor.dev/core/store';
-import { type LogicalId, type NodeIdentityMeta, wordFacingIdsOf } from './identity.ts';
+import { type LogicalId, type NodeIdentityMeta, documentFacingIdsOf } from './identity.ts';
 import { SplitDedupIndex, type SplitTextOverlays } from './split-dedup.ts';
 import { runIsPresent } from './run-text-reads.ts';
 import { mergeLimits, rejectDangerousKey, type DocumentLimits } from './limits.ts';
@@ -338,7 +338,7 @@ export class DocumentRegistry {
     return {
       logicalId,
       yjsItemKey: itemKeyOf(rec),
-      wordFacingIds: wordFacingIdsOf(attributes),
+      documentFacingIds: documentFacingIdsOf(attributes),
     };
   }
 

@@ -2,7 +2,7 @@
 
 `deferred-features.md` now records the partial boundary: engine typed layout/paint/round-trip for DrawingML pictures, React authoring chrome, Vue authoring deferred to `vue-drawing-authoring-parity`, VML to `typed-vml-watermarks`.
 
-Layout being deferred means a `w:drawing` occupies no space and paints nothing. `comprehensive-word-element-test.docx` has eleven of them — ten inline, one floating — and the four PNGs behind them are in the package, related, and never seen. A user opening a document with a logo, a chart image, or a signature block sees the text reflowed around holes where the pictures were, with no indication that anything is missing.
+Layout being deferred means a `w:drawing` occupies no space and paints nothing. `comprehensive-element-test.docx` has eleven of them — ten inline, one floating — and the four PNGs behind them are in the package, related, and never seen. A user opening a document with a logo, a chart image, or a signature block sees the text reflowed around holes where the pictures were, with no indication that anything is missing.
 
 Two chrome slots already name the intent: `image.insert` and `image.properties` are in `CHROME_GROUPS` with `state: { kind: 'command' }`, and neither appears in `SLOT_COMMANDS`, so both render disabled with "not wired to an editor command". Wiring each is one row. The `image` group is `contextual`, so how it reaches the default bar has to be settled alongside.
 
@@ -43,7 +43,7 @@ This lane also carries the most security surface of the five. An image is a rela
 
 - Wire `image.wrap` (value-typed) and `image.altText` in `SLOT_COMMANDS`. `image.insert` and `image.properties` are payload-bearing controls: they retain probe/custom-control routing rather than fixed `SLOT_COMMANDS` rows that cannot carry bytes or dialog state. Wiring a value-typed wrap menu needs two engine extensions: a value command that is not a `setMarkAttr`, and a current value on `ToolbarCommandState` — shared with `review.displayMode`.
 - Selection handles for resize, a drag affordance for an anchored image, and a properties dialog with size, crop, alt text, and position.
-- A wrap menu keyed on Word's user-facing choices — In Line with Text, Square, Square Left, Square Right, Tight, Through, Top and Bottom, Behind Text, In Front of Text — each mapping to exactly one representation. Behind Text and In Front of Text are both `wrapNone` and differ only by `@behindDoc`, so the menu's model is the choice, not the wrap element.
+- A wrap menu keyed on the standard user-facing choices — In Line with Text, Square, Square Left, Square Right, Tight, Through, Top and Bottom, Behind Text, In Front of Text — each mapping to exactly one representation. Behind Text and In Front of Text are both `wrapNone` and differ only by `@behindDoc`, so the menu's model is the choice, not the wrap element.
 
 ## Capabilities
 
@@ -59,7 +59,7 @@ This lane also carries the most security surface of the five. An image is a rela
 
 ## Fixture evidence
 
-Measured from `e2e/fixtures/comprehensive-word-element-test.docx`. Eleven `w:drawing` elements, four PNG parts.
+Measured from `e2e/fixtures/comprehensive-element-test.docx`. Eleven `w:drawing` elements, four PNG parts.
 
 Exercised:
 
@@ -82,7 +82,7 @@ Not exercised:
 - `@behindDoc="1"` — nothing behind text.
 - Rotation, `@flipH` / `@flipV`, `a:ln` borders, `a:effectLst`, `a:tile`.
 - Non-PNG media: no JPEG, GIF, SVG, TIFF, EMF, or WMF.
-- Non-picture graphics: no chart, SmartArt, group, canvas, or text box.
+- Non-picture graphics: no chart, DrawingML diagram, group, canvas, or text box.
 - `a:hlinkClick` on a drawing.
 - Drawings inside a header, footer, note, or comment.
 - Anchored objects overlapping each other, which is what `@allowOverlap` and `@relativeHeight` exist to arbitrate.
@@ -102,4 +102,4 @@ The fixture proves inline layout and a single anchored square wrap. It proves no
 - `packages/react/src` — handles, wrap menu, properties dialog, i18n.
 - **Vue**: deferred to the named follow-up `vue-drawing-authoring-parity`; no production support claim follows from this change alone.
 - **VML watermarks** (`w:pict`): deferred to the named follow-up `typed-vml-watermarks`; DrawingML image watermarks are in scope here.
-- **Not included**: a TIFF/EMF/WMF converter, charts and SmartArt, text boxes and groups, and `a:effectLst` rendering. Each reserves its extent and paints a placeholder, which is honest and is not support.
+- **Not included**: a TIFF/EMF/WMF converter, charts and DrawingML diagrams, text boxes and groups, and `a:effectLst` rendering. Each reserves its extent and paints a placeholder, which is honest and is not support.

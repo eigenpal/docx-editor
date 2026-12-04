@@ -86,7 +86,7 @@ describe('deriveNoteDisplayMarks', () => {
     expect(marks[1]!.mark).toBe('1');
   });
 
-  test('Word-default endnote numFmt is lowerRoman (MS-OE376)', () => {
+  test('default endnote numFmt is lowerRoman (MS-OE376)', () => {
     expect(DEFAULT_ENDNOTE_PROPERTIES.numFmt).toBe('lowerRoman');
     const marks = deriveNoteDisplayMarks(
       'endnote',
@@ -102,7 +102,7 @@ describe('deriveNoteDisplayMarks', () => {
     expect(noteDisplayMarkMap(marks).get(4)).toBe('iv');
   });
 
-  test('explicit decimal endnote numFmt still wins over Word default', () => {
+  test('explicit decimal endnote numFmt still wins over the default', () => {
     const marks = deriveNoteDisplayMarks(
       'endnote',
       [

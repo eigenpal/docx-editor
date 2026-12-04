@@ -83,7 +83,7 @@ export type {
 } from './paginated-surface-state.ts';
 
 /**
- * Where the section after an inserted break begins — Word's Layout > Breaks menu.
+ * Where the section after an inserted break begins — the Layout > Breaks menu.
  *
  * `evenPage` / `oddPage` sections from a file paginate with their blank parity sheet, but
  * inserting one is not offered here.
@@ -248,7 +248,7 @@ export interface PaginatedSurface
   /**
    * Toggle a run property over the selection, e.g. `b`, `i`, `u`.
    *
-   * AT A COLLAPSED CARET this ARMS the property instead of writing it — Word's stored
+   * AT A COLLAPSED CARET this ARMS the property instead of writing it — stored
    * marks. Nothing reaches the document until the next characters are typed there, and
    * those take the armed format; the armed state shows in `formatting()` and in
    * `state().pendingFormat` immediately, so a toolbar reflects the press. It survives the
@@ -315,7 +315,7 @@ export interface PaginatedSurface
    */
   setParagraphFormat(update: SurfaceParagraphFormat): boolean;
   /**
-   * Word's Clear All Formatting: direct run properties off the selected text, and every
+   * Clear All Formatting: direct run properties off the selected text, and every
    * paragraph the selection touches back to the default style with its direct paragraph
    * properties and mark dropped.
    *
@@ -329,8 +329,7 @@ export interface PaginatedSurface
    * Formatting as it stands at the selection, for a toolbar to reflect.
    *
    * With a typing format armed at the caret this reports what the NEXT characters typed
-   * will look like, not what the document holds — which is the answer a toolbar wants and
-   * the one Word gives.
+   * will look like, not what the document holds — which is the answer a toolbar wants.
    */
   formatting(): SurfaceFormatting;
   /**
@@ -360,7 +359,7 @@ export interface PaginatedSurface
   /**
    * Write section page-setup fields — size, orientation, margins — as ONE undoable
    * transaction. Twips throughout; omitted fields are left as authored. With
-   * `anchorParagraphId` only that paragraph's governing section is written (Word's
+   * `anchorParagraphId` only that paragraph's governing section is written (the
    * "Apply to: This section"); without it, every section. Returns whether the write
    * committed (a hostile value is refused by the op layer).
    */
@@ -376,11 +375,11 @@ export interface PaginatedSurface
   }): boolean;
   /**
    * Insert a section break at the caret: the paragraph splits, and the head ends a new
-   * section cloning the governing section's page setup — Word's Layout > Breaks. One
+   * section cloning the governing section's page setup — Layout > Breaks. One
    * undoable step. Returns whether the break committed.
    *
    * `breakType` says where the section AFTER the break begins: `'nextPage'` (the default,
-   * Word's Next Page) starts a new sheet, `'continuous'` keeps it on the sheet the
+   * Next Page) starts a new sheet, `'continuous'` keeps it on the sheet the
    * previous section ended, which is how a mid-page column or margin change is authored.
    */
   insertSectionBreak(breakType?: SectionBreakInsertType): boolean;
@@ -426,7 +425,7 @@ export interface PaginatedSurface
    * Show-all and form-fill are surface chrome and never reflow layout.
    */
   readonly contentControls: ContentControlOps;
-  /** Word's Format Painter: capture, apply, and the transient armed mode. */
+  /** Format Painter: capture, apply, and the transient armed mode. */
   readonly formatPainter: FormatPainterOps;
   /** Whether a `rows`×`cols` table can be inserted at the caret. */
   canInsertTable(rows: number, cols: number): boolean;
@@ -527,7 +526,7 @@ export interface PaginatedSurface
   /** Replace the localized title used by later TOC insertions. */
   setTocLabels(labels: NonNullable<PaginatedSurfaceOptions['tocLabels']>): void;
   /**
-   * Every author with a revision in the CURRENT layout, mapped to Word's colour slot by
+   * Every author with a revision in the CURRENT layout, mapped to a colour slot by
    * order of first appearance. One map instance per layout, so a caller can key caches on
    * its identity.
    */
@@ -668,7 +667,7 @@ export interface PaginatedSurface
   /**
    * How the current selection came to address a drawing, if it does at all.
    *
-   * Word's rule: a caret NEXT TO a floating object is a text caret, never an object selection —
+   * The rule: a caret NEXT TO a floating object is a text caret, never an object selection —
    * only clicking the object (or a host selection write) selects it. The engine's selection is a
    * caret at the anchor offset either way, so offsets cannot tell them apart; this is the
    * discriminator. `none` for a fresh mount (the initial caret routinely coincides with a drawing
@@ -771,7 +770,7 @@ export interface PaginatedSurface
   ): void;
   /**
    * `bookmarkName -> position` over the current revision, for resolving an internal link.
-   * First in document order wins a duplicate name, matching Word.
+   * First in document order wins a duplicate name.
    */
   bookmarks(): BookmarkIndex;
   /** The selected text, for copy and cut. */

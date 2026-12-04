@@ -87,7 +87,7 @@ Control properties SHALL be typed per `CT_SdtPr`, which is an `xsd:sequence`: `r
 
 #### Scenario: `w14:checkbox` is typed as an extension, not as an ECMA-376 type
 
-- **WHEN** a control declares the Microsoft `w14:checkbox` element
+- **WHEN** a control declares the vendor `w14:checkbox` element
 - **THEN** it is typed as a vendor extension and is distinguishable from the ECMA-376 type elements
 
 #### Scenario: The checkbox extension is read before a control is called untyped
@@ -233,9 +233,9 @@ Parts containing content controls SHALL pass the canonical tree fingerprint on a
 - **WHEN** a dropdown's value is set, the package is saved and reopened
 - **THEN** the digest reports that control's type, items, tag, alias, lock, and new value as equivalent, and every other control unchanged
 
-### Requirement: Content-control identifiers are allocated inside the range Word accepts
+### Requirement: Content-control identifiers are allocated inside the signed 32-bit range
 
-`CT_SdtPr/w:id` is `CT_DecimalNumber`, whose `@w:val` is `ST_DecimalNumber` — `xsd:integer`, unbounded in the schema — while Word treats it as a signed 32-bit integer. Where this change writes a `w:id`, it SHALL seed from the maximum control id already present in the document, plus one, clamped to signed 32-bit, and SHALL NOT derive one from a clock, timestamp, random source, or hash.
+`CT_SdtPr/w:id` is `CT_DecimalNumber`, whose `@w:val` is `ST_DecimalNumber` — `xsd:integer`, unbounded in the schema — while consumers treat it as a signed 32-bit integer. Where this change writes a `w:id`, it SHALL seed from the maximum control id already present in the document, plus one, clamped to signed 32-bit, and SHALL NOT derive one from a clock, timestamp, random source, or hash.
 
 `w:id` remains optional and SHALL NOT be fabricated for a control that does not declare one; five controls in the comprehensive fixture omit it and must round-trip without gaining one.
 
@@ -246,7 +246,7 @@ Parts containing content controls SHALL pass the canonical tree fingerprint on a
 
 #### Scenario: Exported ids stay inside signed 32-bit
 
-- **WHEN** a package containing an engine-authored control is saved and opened in Word
+- **WHEN** a package containing an engine-authored control is saved and opened in other DOCX applications
 - **THEN** it opens without a repair prompt
 - **AND** a conformance test asserts the bound directly
 

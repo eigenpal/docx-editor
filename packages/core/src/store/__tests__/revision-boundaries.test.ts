@@ -108,7 +108,7 @@ for (const action of ['accept', 'reject'] as const) {
     expect(serializeOoxmlPart(current)).toContain('w:pPrChange');
     expect(serializeOoxmlPart(current)).toContain('A</w:t>');
   });
-  test(`${action}: numbering insertion metadata keeps the list reference, as in Word`, () => {
+  test(`${action}: numbering insertion metadata keeps the list reference`, () => {
     const result = resolve(
       p('list', `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/>${mark('ins')}</w:numPr>`)
     );
@@ -126,7 +126,7 @@ for (const action of ['accept', 'reject'] as const) {
     expect(result.ok).toBe(false);
   });
 }
-test('reject section history restores only recorded attributes, as in Word', () => {
+test('reject section history restores only recorded attributes', () => {
   const part = load(
     p(
       'section',

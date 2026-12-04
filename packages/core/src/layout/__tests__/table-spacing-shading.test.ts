@@ -1,5 +1,5 @@
-// Table-level shading (`w:tblPr/w:shd`) shows only in the cell-spacing gaps. Measured on
-// reference renderings in compatibility modes 14 and 15: an unshaded cell of a shaded table
+// Table-level shading (`w:tblPr/w:shd`) shows only in the cell-spacing gaps. In
+// compatibility modes 14 and 15: an unshaded cell of a shaded table
 // shows what lies behind the table, with or without spacing; the gaps take the table's fill,
 // the closing gap below the last row and at each page break included; a cell's own fill
 // paints over it; and a row's `w:tblPrEx` fill replaces the table's around that row.

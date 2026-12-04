@@ -19,8 +19,8 @@
 //                          and the toolbar shows that face first (`mark-character-style-run.ts`)
 //
 // ONE PLACE IS DELIBERATELY LEFT OUT: sizing a line that has content in it. Under a 24pt mark,
-// by direct size or by style, in body text or in a table cell, a 12pt text line does not grow
-// in the reference, and neither do superscript, subscript, inline-picture and equation lines.
+// by direct size or by style, in body text or in a table cell, a 12pt text line does not grow,
+// and neither do superscript, subscript, inline-picture and equation lines.
 // `paragraph-mark-metrics.ts` keeps the mark's size off a line with content. The readers of a
 // DIRECT mark next to content (the line-start estimate in `paragraph-mark-styles.ts` and the
 // end-mark row floor in `table-cell-end-mark.ts`) take the mark WITHOUT its character style

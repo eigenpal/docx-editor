@@ -64,9 +64,9 @@ See [documentation coverage](docs-coverage.md) for the public inventory and exam
 checks. The report consumer's recorded retest score is 9.1/10 on its stated rubric.
 That score is scoped to its workflow; it is not a claim about all Office.js behavior.
 
-The original Word inspection in [review.md](review.md) verifies generated document
+The original manual inspection in [review.md](review.md) verifies generated document
 rendering. This follow-up uses executable API and save/reopen checks; it does not
-claim that the new edge cases ran through native Office.js in Word.
+claim that the new edge cases ran through native Office.js in a host application.
 
 ## Final verification
 

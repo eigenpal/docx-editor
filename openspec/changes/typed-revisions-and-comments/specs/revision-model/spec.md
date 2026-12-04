@@ -263,7 +263,7 @@ Parts containing revisions SHALL pass the canonical tree fingerprint on an unedi
 
 A revision identifier SHALL be allocated from the maximum revision id already present in the document, plus one, clamped to signed 32-bit. It SHALL NOT be derived from a clock, a timestamp, a random source, or a hash.
 
-This is a range the schema does not enforce: `CT_Markup/@w:id` is `ST_DecimalNumber`, a restriction of `xsd:integer` with **no bounds**, while Word treats it as a signed 32-bit integer. A schema validator therefore accepts a value Word rejects, and the document opens with a repair prompt.
+This is a range the schema does not enforce: `CT_Markup/@w:id` is `ST_DecimalNumber`, a restriction of `xsd:integer` with **no bounds**, while consumers treat it as a signed 32-bit integer. A schema validator therefore accepts a value consumers reject, and the document opens with a repair prompt.
 
 `@w:id` is **not** unique and **not** author-scoped. Two authors' revisions may legally share an id in one part, and one logical revision deliberately spans many elements sharing a single id — a tracked row insertion is `w:trPr/w:ins` on the row plus `w:cellIns` on each of its cells. A revision SHALL therefore be identified by the triple `(id, author, date)`, and addressed together with the part that contains it. Addressing by `(part, id)` alone SHALL NOT be used: it merges two authors' distinct revisions and cannot express a multi-site revision.
 
@@ -279,9 +279,9 @@ This is a range the schema does not enforce: `CT_Markup/@w:id` is `ST_DecimalNum
 - **THEN** every `w:id` on every revision element is within signed 32-bit range
 - **AND** a conformance test asserts the bound directly, because schema validation will not catch a violation
 
-#### Scenario: Round-trip through Word
+#### Scenario: Round-trip through another DOCX application
 
-- **WHEN** a document edited in suggesting mode is saved and opened in Word
+- **WHEN** a document edited in suggesting mode is saved and opened in other DOCX applications
 - **THEN** it opens without a repair prompt and its revisions are listed in the review pane
 
 #### Scenario: Two authors sharing one id
@@ -311,7 +311,7 @@ This is a range the schema does not enforce: `CT_Markup/@w:id` is `ST_DecimalNum
 - **WHEN** the signed 32-bit space has no value left
 - **THEN** allocation fails with `invalidArgs` and publishes no `ModelChange`, rather than wrapping or truncating
 
-### Requirement: The revision vocabulary covers the markup Word writes around a revision
+### Requirement: The revision vocabulary covers the markup producers write around a revision
 
 Typing the four content wrappers is not enough to round-trip a reviewed document. The canonical tree SHALL additionally cover:
 
@@ -355,7 +355,7 @@ Each SHALL round-trip, SHALL contribute its `@w:id` to revision-id allocation wh
 
 ### Requirement: Document-level tracking settings are read and honoured
 
-`settings.xml` states whether the DOCUMENT asks for tracking. The engine SHALL read `w:trackRevisions` and SHALL enter suggesting mode when a document declares it, rather than presenting a document that asks for tracking as an ordinary editable one. Saving SHALL preserve the setting, and turning suggesting mode on or off SHALL write it, because that is where Word looks.
+`settings.xml` states whether the DOCUMENT asks for tracking. The engine SHALL read `w:trackRevisions` and SHALL enter suggesting mode when a document declares it, rather than presenting a document that asks for tracking as an ordinary editable one. Saving SHALL preserve the setting, and turning suggesting mode on or off SHALL write it, because that is where consumers look.
 
 `w:documentProtection/@w:edit="trackedChanges"` states something stronger: the document permits editing ONLY as tracked changes. The engine SHALL honour it by refusing to leave suggesting mode. It SHALL NOT be treated as a security boundary — the protection is advisory, the password hash in `@w:hash` is not verified, and a file is editable by anyone holding it — but ignoring it silently produces untracked edits in a document whose author asked for the opposite.
 

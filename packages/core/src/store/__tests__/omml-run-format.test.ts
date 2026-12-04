@@ -21,7 +21,7 @@ function run(properties: string, text = 'al'): OoxmlElement {
   return found;
 }
 
-test('reads explicit Word face and math normal/literal without mutating canonical source', () => {
+test('reads explicit run font face and math normal/literal without mutating canonical source', () => {
   const node = run(
     '<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/><w:b w:val="0"/></w:rPr><m:rPr><m:lit/><m:nor/></m:rPr>'
   );
@@ -42,7 +42,7 @@ test.each(['0', 'false', 'off'])('retains explicit false math toggle %s', (value
 });
 
 test.each(['p', 'b', 'i', 'bi'] as const)(
-  'retains math style %s independently of Word italics',
+  'retains math style %s independently of run italics',
   (mathStyle) => {
     const node = run(`<w:rPr><w:i w:val="0"/></w:rPr><m:rPr><m:sty m:val="${mathStyle}"/></m:rPr>`);
     const before = JSON.stringify(node);

@@ -189,9 +189,9 @@ export async function paint(
   work: Work,
   includeComments: boolean
 ): Promise<void> {
-  // The reference puts the page box on the same 0.24pt device grid it paints on. A4 is
-  // authored as 11906 x 16838 twips, which is 595.30 x 841.90pt, and the reference writes
-  // 595.20 x 841.92 — 2480 and 3508 units. Twenty-three reference documents agree, Letter
+  // The page box goes on the same 0.24pt device grid that painting uses. A4 is
+  // authored as 11906 x 16838 twips, which is 595.30 x 841.90pt, and the page box is
+  // 595.20 x 841.92 — 2480 and 3508 units. Twenty-three expected PDFs agree, Letter
   // included, where the authored size is already on the grid and nothing moves. Leaving the
   // exact size in shifts every top-down position by the height's own remainder.
   // Without viewer preferences, revision marks follow the defaults: one color per author.
@@ -580,7 +580,7 @@ export async function paint(
       markers.add(visit.paragraph);
       // A picture bullet replaces the marker glyph. Anything undrawable — missing, external,
       // still decoding, refused, or a format this writer cannot embed — answers '' and the
-      // level's `w:lvlText` is painted instead, which is the same fall back Word shows.
+      // level's `w:lvlText` is painted instead, which is the standard fall back.
       const picture = marker.picture
         ? await images.paintListMarkerPicture(
             marker.picture,

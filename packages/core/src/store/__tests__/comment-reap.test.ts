@@ -1,4 +1,4 @@
-// Deleting the words a comment covers deletes the comment — the way Word does it.
+// Deleting the words a comment covers deletes the comment.
 //
 // The failure this pins: the rail went on drawing a card for a remark whose text was gone, with
 // an author, a date and nothing under it, and saving produced a file whose `w:comment` pointed at
@@ -38,7 +38,7 @@ import {
 
 const FIXTURE = resolve(
   import.meta.dir,
-  '../../../../../e2e/fixtures/comprehensive-word-element-test.docx'
+  '../../../../../e2e/fixtures/comprehensive-element-test.docx'
 );
 
 function fixture(): OoxmlPackage {
@@ -190,7 +190,7 @@ describe('a comment dies with the words it covered', () => {
     const store = new TreePackageStore(pkg, pkg.parts.get(mainName)!);
 
     // Remove just the `w:commentRangeStart`, the way deleting a block that held it does. The
-    // end marker, the reference and the commented words all survive, and Word keeps the
+    // end marker, the reference and the commented words all survive, and the document keeps the
     // comment: the REFERENCE is what anchors it. Reading "no usable range" as "this edit
     // emptied it" deleted a remark whose text was still on screen.
     const start = markersFor(store.currentPackage().parts.get(mainName)!, commentId)[0];

@@ -60,7 +60,7 @@ describe('resolveOoxmlShadingFill', () => {
   });
 
   test('a theme reference keeps the fill the producer resolved next to it', () => {
-    // Word writes both: the reference AND the computed value. Reading `w:fill` here is
+    // Producers write both: the reference AND the computed value. Reading `w:fill` here is
     // reading what the producer resolved, not inventing a colour from the theme.
     expect(resolveOoxmlShadingFill({ themeFill: 'accent1', fill: 'F0F4F8' })).toBe('F0F4F8');
     expect(
@@ -81,8 +81,8 @@ describe('resolveOoxmlShadingFill', () => {
 describe('pattern shading mixes its colour into its fill', () => {
   const red = (val: string) => resolveOoxmlShadingFill({ val, color: 'FF0000', fill: 'FFFFFF' });
 
-  test('percent patterns match reference renderings, eighths included', () => {
-    // Each pair is a pattern and the solid colour reference renderings paint for it.
+  test('percent patterns match the expected colours, eighths included', () => {
+    // Each pair is a pattern and the solid colour it paints as.
     const measured: [string, string][] = [
       ['pct5', 'FFF2F2'],
       ['pct10', 'FFE5E5'],
@@ -289,7 +289,7 @@ describe('paragraph shading geometry excludes before/after spacing', () => {
     expect(fragment.box.height).toBe(10 + 14 + 6);
     expect(fragment.shading).toBe('F0F4F8');
     expect(fragment.shadingBox).toBeDefined();
-    // Band matches the single line — Word Online parity with character shading height.
+    // Band matches the single line — parity with character shading height.
     expect(fragment.shadingBox).toEqual({
       x: fragment.box.x,
       y: fragment.lines[0]!.box.y,

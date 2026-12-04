@@ -13,10 +13,10 @@ export type LineSpacingRuleName = 'multiple' | 'exact' | 'atLeast';
  *
  * `undefined` states nothing: the side a call does not name keeps whatever the paragraph
  * authored. `null` REMOVES the attribute, so the value inherits from the style again —
- * which is not the same as a zero, and a zero is what Word's "Remove space before" writes.
+ * which is not the same as a zero, and a zero is what "Remove space before" writes.
  *
  * The two attributes beside the measurement go with it, because each SUPERSEDES it
- * (§17.3.1.33): `w:beforeAutospacing` substitutes Word's own gap, and `w:beforeLines`
+ * (§17.3.1.33): `w:beforeAutospacing` substitutes an automatic gap, and `w:beforeLines`
  * measures in hundredths of a line instead of twips. A merging write that left either in
  * place wrote a number the file then ignored.
  *

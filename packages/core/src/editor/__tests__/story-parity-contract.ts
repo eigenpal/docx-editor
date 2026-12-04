@@ -178,7 +178,7 @@ export const SLOT_PARITY: Readonly<Record<ChromeSlotId, ParityRule>> = Object.fr
   'insert.goToBookmark': { parity: 'same' },
 
   // A note reference is a body-story concept: `w:footnoteReference` lives in the main document
-  // part, and Word refuses a note inside a note for the same reason.
+  // part, and a note inside a note is refused for the same reason.
   'insert.textBox': {
     parity: 'bodyOnly',
     reason: 'Textboxes can only be inserted in body editing mode',
@@ -190,7 +190,7 @@ export const SLOT_PARITY: Readonly<Record<ChromeSlotId, ParityRule>> = Object.fr
   'insert.toc': {
     parity: 'bodyOnly',
     reason: 'a table of contents can only be inserted in the editable document body',
-    // Word refuses a TOC inside a content control, in the body as much as anywhere else. The
+    // A TOC inside a content control is refused, in the body as much as anywhere else. The
     // engine publishes one string for every `canInsertToc` falsehood, so the reason it gives
     // there talks about the body while the caret IS in the body — misleading, and the reason
     // this is an exemption rather than a passing assertion.

@@ -282,14 +282,14 @@ function collectRevisionSitesIn(
         });
       }
       // A CHANGE RECORD'S CONTENTS ARE A COPY, NOT A DECISION. `CT_ParaRPrOriginal` admits
-      // `EG_ParaRPrTrackChanges` and `CT_PPrBase` admits `w:numPr/w:ins`, so a Word-written
+      // `EG_ParaRPrTrackChanges` and `CT_PPrBase` admits `w:numPr/w:ins`, so a producer-written
       // record legitimately holds revision elements — and they are the container as it WAS,
       // already answered by accepting or rejecting the record around them.
       //
       // Descending classified those copies as sites of their own. A `w:ins` inside
       // `w:pPr/w:rPr/w:rPrChange/w:rPr` has parent `rPr` and grandparent `rPrChange`, so it
       // read as a misplaced mark, and one refused site refuses the whole decision: Accept All
-      // and Reject All failed for EVERY revision in a document Word had written normally,
+      // and Reject All failed for EVERY revision in a document a producer had written normally,
       // with a reason no reviewer can act on.
       //
       // OUTSIDE the addressed-site branch, because a wrapper missing `@w:id` or `@w:author` is
@@ -329,7 +329,7 @@ export function collectRevisionSitesTransient(part: OoxmlPart): RevisionSite[] {
   return collectRevisionSitesIn(part, undefined, false);
 }
 
-/** Word preserves a named destination with no source, including its paragraph mark. */
+/** Resolution preserves a named destination with no source, including its paragraph mark. */
 export function orphanMoveDestinationSites(
   root: OoxmlNode,
   sites: readonly RevisionSite[]
@@ -595,7 +595,7 @@ function rebuildChildren(
     // A revision wrapper the resolution emptied goes the same way. Accepting one author's
     // deletion of another author's insertion removes the deleted runs and leaves the `w:ins`
     // holding no characters to decide about — yet it carded as a blank entry and kept the
-    // document reporting tracked changes. "Emptied" means no CONTENT left: Word writes
+    // document reporting tracked changes. "Emptied" means no CONTENT left: producers write
     // bookmark, comment-range and proofing markers directly inside a wrapper, and a wrapper
     // reduced to those is as hollow as one with nothing. The markers themselves are hoisted,
     // not dropped, because each pairs with a counterpart elsewhere. Move halves sweep too: the
@@ -883,7 +883,7 @@ export function resolveRevisions(
       continue;
     }
     if (site.paragraphMark) {
-      // `w:pPr/w:rPr/w:ins|w:del` marks the paragraph MARK itself, which is how Word records a
+      // `w:pPr/w:rPr/w:ins|w:del` marks the paragraph MARK itself, which is how producers record a
       // split or a merge. Accepting a deleted mark, or rejecting an inserted one, removes the
       // mark — and the paragraph then runs into the one after it. Removing only the element
       // would report the decision applied while leaving the split in place.

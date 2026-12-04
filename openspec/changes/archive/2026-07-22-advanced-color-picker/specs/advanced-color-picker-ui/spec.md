@@ -13,7 +13,7 @@ The advanced color picker SHALL display the document's theme colors (dk1, lt1, d
 #### Scenario: No theme available (fallback)
 
 - **WHEN** the color picker opens and no theme is loaded
-- **THEN** the top row displays 10 colors from the Office 2016 default theme
+- **THEN** the top row displays 10 colors from the 2016 default theme
 - **AND** tint/shade rows use the same defaults
 
 #### Scenario: Theme color cell tooltip

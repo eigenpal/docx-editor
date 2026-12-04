@@ -207,7 +207,7 @@ describe('line metrics come from the font, not from a multiplier (task 7.7)', ()
     expect(metrics).toEqual({ height: 12, baseline: 9.5 });
   });
 
-  test('hhea lineGap precedes the baseline inside the Word line box', () => {
+  test('hhea lineGap precedes the baseline inside the single-spaced line box', () => {
     const withExternalGap = createShapedMeasurer({
       shaper: {
         shape(input) {
@@ -229,14 +229,14 @@ describe('line metrics come from the font, not from a multiplier (task 7.7)', ()
       fixedPointScale: 1_000,
     });
 
-    // Word's single-spaced line box is ascent + descent + lineGap. Measured against Word's
-    // own PDF: an Arial 10 pt line pitch is 11.50 pt, which is (1854 + 434 + 67) / 2048 em,
+    // The single-spaced line box is ascent + descent + lineGap. The expected Arial 10 pt
+    // line pitch is 11.50 pt, which is (1854 + 434 + 67) / 2048 em,
     // not the 11.17 pt that dropping the gap gives.
     expect(withExternalGap.lineMetrics(style())).toEqual({ height: 11.5, baseline: 9.5 });
   });
 
-  test('Liberation Sans measures Word\u2019s Arial line box, gap included', () => {
-    // Word\u2019s own PDF of an Arial 10 pt paragraph puts consecutive baselines 11.50 pt
+  test('Liberation Sans measures the Arial line box, gap included', () => {
+    // An Arial 10 pt paragraph puts consecutive baselines 11.50 pt
     // apart. Liberation Sans carries Arial\u2019s metrics exactly \u2014 hhea 1854 / -434 / 67
     // over 2048 units \u2014 so the shipped substitute has to land on the same number.
     const bytes = new Uint8Array(
@@ -255,7 +255,7 @@ describe('line metrics come from the font, not from a multiplier (task 7.7)', ()
     if (resolved instanceof FontResolutionError) throw resolved;
     const metrics = measurer(() => resolved).lineMetrics(style({ fontSizePt: 10 }));
     expect(metrics.height).toBeCloseTo(11.5, 2);
-    // The saved Word sample places Arial 36pt 1.2pt below its hhea ascent alone.
+    // Arial 36pt sits 1.2pt below its hhea ascent alone.
     // Arial/Liberation Sans external leading is 67/2048 em: 1.178pt at 36pt.
     expect(metrics.baseline).toBeCloseTo(9.38, 2);
   });
@@ -399,7 +399,7 @@ describe('advances are summed glyph advances (task 7.7)', () => {
   });
 
   test('horizontal scaling multiplies the advance, character spacing adds to it', () => {
-    // Word's order: scale the shaped advance, then add spacing per character, so spacing is
+    // The order: scale the shaped advance, then add spacing per character, so spacing is
     // an absolute addition the scale does not multiply.
     const measure = measurer();
     const plain = measure.measure('abc', style());

@@ -2,7 +2,7 @@
 //
 // Paint and measurement share one fallback stack, so a family the platform cannot
 // resolve still lays out and paints consistently — but in a different face than the
-// author chose. Word surfaces that as a compatibility notice; this module answers the
+// author chose. The chrome surfaces that as a compatibility notice; this module answers the
 // question the notice needs: "which declared families fell through to the fallback?".
 //
 // Detection is a canvas width probe, not `document.fonts.check`: `check()` answers
@@ -17,7 +17,7 @@
 // "Resolved" is not the same question as "renders in a face the author would notice".
 // A declared family the platform cannot resolve still measures and paints against the
 // surface fallback stack, and for Calibri that stack names Carlito — the metric twin.
-// Identical advance widths mean wrap and pagination land where Word puts them, so no
+// Identical advance widths mean wrap and pagination land where Calibri puts them, so no
 // fidelity is lost and there is nothing for a fidelity notice to report. Detection asks
 // about the face measurement will really use, never about the declared name alone.
 
@@ -107,7 +107,7 @@ export function fontResolverFamilies(
   }
   const keptFolds = (size: number): ReadonlySet<string> =>
     new Set(declared.slice(0, Math.max(size, 0)).map((family) => family.toLowerCase()));
-  // Only the symbol faces the declared list would not carry anyway need reserving. Word
+  // Only the symbol faces the declared list would not carry anyway need reserving. Producers
   // writes a symbol face on the run too, so a checkbox face is usually declared as well —
   // and `documentFonts()` sorts by code point, which puts Symbol, Webdings and Wingdings
   // near the end of a long list. One that lands inside the bound costs nothing; one that
@@ -156,7 +156,7 @@ export function detectFontSubstitutions(
     if (covered(family)) continue;
     if (resolves(family)) continue;
     // The declared face is missing, but the stack may still fall through to its metric
-    // twin. That is a substitution the user cannot measure and Word cannot out-paginate,
+    // twin. That is a substitution the user cannot measure and that paginates the same,
     // so it is not what this notice reports.
     const twin = METRIC_COMPATIBLE_FALLBACK_FAMILIES.get(family.toLowerCase());
     if (twin !== undefined && resolves(twin)) continue;

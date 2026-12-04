@@ -1,9 +1,9 @@
 // Repairing the built-in List Paragraph style for a list gesture.
 //
-// Word puts `w:contextualSpacing` on List Paragraph. Some converters keep the built-in
+// The built-in List Paragraph style carries `w:contextualSpacing`. Some converters keep the built-in
 // name and id but omit that property. Applying such a style preserves each paragraph's
 // direct before/after spacing between consecutive items, which makes the new list look
-// unlike the list Word creates.
+// unlike a standard list.
 
 import { createNodeIdAllocator, insertChildren, replaceNode } from './ooxml-edit.ts';
 import { stylesPartOf } from './ooxml-indexes.ts';
@@ -107,7 +107,7 @@ function sequenceInsertIndex(children: readonly OoxmlNode[], localName: string):
 }
 
 /**
- * Ensure one paragraph style carries Word's contextual-spacing rule.
+ * Ensure one paragraph style carries the standard contextual-spacing rule.
  *
  * Returns the unchanged package when the rule is already on. Returns null when the named
  * paragraph style or a valid authored replacement cannot be found.

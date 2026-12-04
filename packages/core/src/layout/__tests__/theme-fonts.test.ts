@@ -1,6 +1,6 @@
 // Where a themed document's font comes from: the theme part, through `w:rFonts`.
 //
-// Word states the body face once, as `w:asciiTheme="minorHAnsi"` in `w:docDefaults`, and the
+// Producers state the body face once, as `w:asciiTheme="minorHAnsi"` in `w:docDefaults`, and the
 // heading face as `majorHAnsi` on the heading styles. A template built that way names no
 // concrete font anywhere, so a lane that reads only `w:ascii`/`w:hAnsi` resolves EVERY run to
 // no family and measures and paints the whole document in the surface's fallback face — the

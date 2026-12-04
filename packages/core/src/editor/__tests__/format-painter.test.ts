@@ -1,4 +1,4 @@
-// Word's Format Painter: copy the formatting here, paint it there, move no text.
+// Format Painter: copy the formatting here, paint it there, move no text.
 //
 // Three things are worth pinning and nothing else in the suite covers them:
 //
@@ -8,7 +8,7 @@
 //      copying from a styled heading whose runs author nothing must still carry the face
 //      the reader can see, or the feature does nothing on exactly the documents that need
 //      it most.
-//   2. The LEVEL follows the selection, the way Word's does. A range inside a paragraph is
+//   2. The LEVEL follows the selection. A range inside a paragraph is
 //      character formatting; a range that covers a paragraph mark carries the paragraph
 //      style and its direct properties too.
 //   3. Painting is SUBTRACTIVE as well as additive. A capture spells out the properties
@@ -243,7 +243,7 @@ describe('the capture', () => {
     });
   });
 
-  test('a collapsed caret copies paragraph formatting, as Word does', () => {
+  test('a collapsed caret copies paragraph formatting', () => {
     withEditor(STYLED + PLAIN, (editor) => {
       caretAt(editor, 0, 3);
       expect(editor.exec({ type: 'copyFormatting' })).toMatchObject({ ok: true });
@@ -496,7 +496,7 @@ describe('the control', () => {
     });
   });
 
-  test('a press on a LOCKED painter stands it down, as a second click does in Word', () => {
+  test('a press on a LOCKED painter stands it down, as a second click does', () => {
     withEditor(STYLED + PLAIN, (editor) => {
       select(editor, [0, 0], [0, 6]);
       runToolbarCommand(editor, 'format.painter');
@@ -896,7 +896,7 @@ describe('the drag gesture', () => {
       surface.formatPainter.press();
 
       // ONE click, in the middle of "line" on the second paragraph. A caret selects nothing,
-      // so painting the range would paint nothing at all — Word paints the word under the
+      // so painting the range would paint nothing at all — the painter paints the word under the
       // pointer, which is what leaves the gesture with something to spend its arming on.
       pages.dispatchEvent(pointer('pointerdown', 40, 25));
       document.dispatchEvent(pointer('pointerup', 40, 25));

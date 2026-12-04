@@ -35,7 +35,7 @@ describe('customNodeXml', () => {
     expect(sdt.ok).toBe(true);
     if (!sdt.ok) return;
     expect(sdt.xml).toContain('w:lock w:val="contentLocked"');
-    // Word Online drops id-less controls on resave; the builder writes one like Word does.
+    // Web editors drop id-less controls on resave; the builder writes one.
     expect(sdt.xml).toMatch(/<w:id w:val="\d+"\/>/);
     const [node] = recognizeCustomNodes(partWith(sdt.xml), [citation]);
     expect(node?.attrs).toEqual({ sourceId: 'src_9f3', locator: 'p.42' });
@@ -53,7 +53,7 @@ describe('customNodeXml', () => {
     expect(node?.text).toBe(`label ${hostile}`);
   });
 
-  test('refuses a tag past the Word cap, like insertCustomNode', () => {
+  test('refuses a tag past the `w:tag` cap, like insertCustomNode', () => {
     const sdt = customNodeXml(citation, { payload: 'x'.repeat(80) }, 'label');
     expect(sdt.ok).toBe(false);
     if (!sdt.ok) {

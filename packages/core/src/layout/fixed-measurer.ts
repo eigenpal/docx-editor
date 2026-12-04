@@ -27,7 +27,7 @@ export function createFixedMeasurer(
   const scale = (style: ResolvedRunStyle): number => style.fontSizePt / 11;
   return {
     measure: (text, style) => {
-      // Advance, then horizontal scaling, then character spacing — the order Word applies
+      // Advance, then horizontal scaling, then character spacing — the expected order for
       // them, and the order that makes `w:spacing` an absolute per-character addition
       // rather than something the scale multiplies.
       const advance = text.length * charWidth * scale(style) * glyphSizeFactorOf(style);

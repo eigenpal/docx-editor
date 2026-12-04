@@ -50,7 +50,7 @@ declare namespace Word {
 }
 declare namespace Word {
     /**
-     * Executes a batch script against the Word object model.
+     * Executes a batch script against the Office.js object model.
      */
     function run<T>(batch: (context: Word.RequestContext) => Promise<T>): Promise<T>;
 }

@@ -441,7 +441,7 @@ describe('a shift-extended keyboard move brings its head into view', () => {
 
     surface.selectAll();
 
-    // Word does not travel to the end of the document on Ctrl+A, and neither does this.
+    // Ctrl+A does not travel to the end of the document.
     expect(scroller.scrollTop).toBe(0);
   });
 

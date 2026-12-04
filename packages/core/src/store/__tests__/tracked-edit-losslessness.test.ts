@@ -7,7 +7,7 @@
 //
 // The comparison is the D9 SEMANTIC DIGEST with adjacent identical runs collapsed. Not the
 // canonical fingerprint: rejecting an insertion leaves the run it split standing as two
-// halves, which is a different tree saying exactly the same thing, and Word's own files carry
+// halves, which is a different tree saying exactly the same thing, and real producers' files carry
 // that residue too. Everything a reader can observe — the characters, their order, the
 // properties they carry, the structure holding them — has to match, and does.
 //
@@ -15,7 +15,7 @@
 // reject-all resolves what the file already carried as well as what this edit added.
 //
 // The shapes are the ones whose offsets the tracked writer had wrong: a hyperlink, a note
-// reference, a complex field, a simple field, a tab. Every one is a paragraph Word writes.
+// reference, a complex field, a simple field, a tab. Every one is a paragraph producers write.
 
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, semanticDigest, serializeOoxmlPart, type OoxmlPart } from '../index.ts';

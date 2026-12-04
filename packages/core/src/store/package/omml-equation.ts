@@ -1,4 +1,4 @@
-// Bounded Office Math projection and compact linear-math conversion.
+// Bounded OMML projection and compact linear-math conversion.
 //
 // OMML stays generic in the canonical tree. This module reads that preserved source into a
 // small immutable expression tree and creates fresh generic OMML for supported user input.
@@ -51,7 +51,7 @@ import type {
   OoxmlNodeId,
 } from './ooxml-tree.ts';
 
-/** Office Math Markup Language namespace. */
+/** OMML namespace (ECMA-376 Part 1, §22.1). */
 export const OFFICE_MATH_NAMESPACE_URI =
   'http://schemas.openxmlformats.org/officeDocument/2006/math';
 

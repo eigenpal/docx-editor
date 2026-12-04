@@ -29,7 +29,7 @@ function resolve(part: ReturnType<typeof load>, action: 'accept' | 'reject', key
   }
   return serializeOoxmlPart(part);
 }
-// Independently confirmed with Word's single-revision and document-wide Reject commands.
+// Single-revision and document-wide Reject give the same result.
 test('reject restores unrecorded neighbour formatting to auto width', () => {
   const part = load('format-one-cell');
   const xml = resolve(part, 'reject');
@@ -95,7 +95,7 @@ for (const fixed of [false, true]) {
       fixed ? xml.replace('</w:tblPr>', '<w:tblLayout w:type="fixed"/></w:tblPr>') : xml
     );
     const xml = resolve(part, 'reject');
-    // Word's fixed-layout result records these exact boundaries. Autofit recomputes
+    // The expected fixed-layout result records these exact boundaries. Autofit recomputes
     // the displayed widths on reopening, retaining the same omitted trailing space.
     expect(xml.match(/<w:gridCol w:w="(\d+)"\/>/g)).toEqual(
       [360, 360, 1280, 2000].map((w) => `<w:gridCol w:w="${w}"/>`)

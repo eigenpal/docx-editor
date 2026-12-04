@@ -501,7 +501,7 @@ export function mountPaginatedSurface(
   // of a contenteditable is editable content a keystroke could land in.
   const overlayLayer = overlaySheet(mountDocument, 'docx-selection-overlay');
 
-  // Commented text, highlighted the way Word highlights it. Its own layer OVER the pages —
+  // Commented text, highlighted as a comment range. Its own layer OVER the pages —
   // under them the band is invisible, because a page paints an opaque sheet — and the band
   // multiplies rather than covers, which is what a real highlighter does: the yellow darkens
   // the paper and leaves the black glyphs black.
@@ -592,7 +592,7 @@ export function mountPaginatedSurface(
     head: { paragraphId: firstParagraph, offset: 0 },
   };
   /**
-   * How the current selection came to address a drawing — Word's object-selection rule.
+   * How the current selection came to address a drawing — the object-selection rule.
    *
    * A caret at a drawing's anchor offset is a TEXT caret unless something selected the
    * object: a pointer press on the painted drawing (`pointer`, carrying its id), or an
@@ -647,7 +647,7 @@ export function mountPaginatedSurface(
    * A document has one selection. The moment a panel focuses an input of its own, the browser
    * moves that selection into the input and the text the user highlighted stops looking
    * highlighted — which is exactly when they most need to see what the panel is about to act
-   * on. Word and Google Docs both keep the range lit; this is how.
+   * on. The range stays lit; this is how.
    *
    * It is a SIBLING of `selection`, not a replacement: the model selection is untouched, so
    * the op the panel finally runs still addresses the same characters. This only decides what
@@ -993,7 +993,7 @@ export function mountPaginatedSurface(
   // Style and numbering indexes are identity-memoized and shared by every story.
   const { styleCascade, numberingIndex, defaultTabStopPt, compatibilityMode } =
     createSurfaceStyleDeps(session);
-  // Word's "style for following paragraph". Its own lane, because it is a question about
+  // The "style for following paragraph". Its own lane, because it is a question about
   // `styles.xml` rather than about the selection an Enter is standing in.
   const nextStyle = createNextStyleWrites({
     styleCascade,
@@ -1021,7 +1021,7 @@ export function mountPaginatedSurface(
    *
    * Collapsed-ness ONLY. Focus and IME composition are the painted caret's own state, held in
    * `surface-caret.ts`, and are not consulted here — so field shading stays lit across a blur
-   * and through a composition, which is what Word does with a field the caret is in.
+   * and through a composition, which is the expected behavior for a field the caret is in.
    */
   const collapsedCaretPosition = (): { paragraphId: string; offset: number } | null => {
     if (
@@ -1377,7 +1377,7 @@ export function mountPaginatedSurface(
     paragraphTextOf: (paragraphId) => textOf(paragraphId),
     // Resolved through `w:numStyleLink` the way LAYOUT resolves markers (§17.9.21):
     // against the raw index a delegating definition has no levels of its own, so every
-    // level of Word's List Bullet / List Number styles read as missing and a plain
+    // level of the built-in List Bullet / List Number styles read as missing and a plain
     // `setListLevel` was refused where layout would have rendered the marker fine.
     numberingLevelExists: (numId, level) =>
       resolveNumberingLevel(
@@ -2558,7 +2558,7 @@ export function mountPaginatedSurface(
     pictureWidget.cancel();
     // Re-pressing the native widget toggles its current menu shut.
     if (removeExistingContentControlMenu()?.dataset.docxCcId === controlId) return;
-    // A picture press selects the picture first, as in Word, so the host's image commands
+    // A picture press selects the picture first, so the host's image commands
     // address it whichever renderer takes the pick.
     if (kind === 'picture') pictureWidget.select(controlId);
     // A host renderer that took the session owns the interaction — for a checkbox too, so a
@@ -3131,7 +3131,7 @@ export function mountPaginatedSurface(
     return promptInsertionLanding(part, paragraphId, offset, length, tracked);
   }
 
-  /** Suggesting attributes text and structural row edits as Word tracked changes. */
+  /** Suggesting attributes text and structural row edits as tracked changes. */
   function trackedOps(ops: readonly TreeDocOp[], date = revisionDateNow()): TreeDocOp[] {
     const author = trackedAuthorOrNone();
     if (author === undefined) return [...ops];
@@ -3217,7 +3217,7 @@ export function mountPaginatedSurface(
           readonly automation?: boolean;
           /**
            * Re-anchor this armed typing format at the POST-edit caret instead of retiring
-           * it. Word's rule: Backspace, Delete and Enter keep the typing format — bold
+           * it. The rule: Backspace, Delete and Enter keep the typing format — bold
            * pressed at a caret survives deleting a character or opening a new paragraph,
            * and applies to whatever is typed next there.
            */
@@ -3242,7 +3242,7 @@ export function mountPaginatedSurface(
     // DOM selection it installed still points at the PRE-edit anchor. Left standing it kept
     // painting a highlight over text that had moved, kept suppressing selection adoption, and
     // kept feeding a stale cell list to the toolbar. Formatting is the one caller that
-    // legitimately keeps it — Word leaves cells selected after Bold.
+    // legitimately keeps it — cells stay selected after Bold.
     if (!options?.keepCellSelection) cellSelection = null;
     // A committed edit retires the stored caret format unless the caller re-arms it below:
     // the consumers (`type()`, the IME readback) capture the properties BEFORE calling here,
@@ -3288,7 +3288,7 @@ export function mountPaginatedSurface(
           selection = next;
           // An edit placed a TEXT caret — typing beside an anchored image must not ring it.
           // Image property edits commit with no selectionAfter, so a resize or move drag
-          // keeps its object selection, exactly as Word does.
+          // keeps its object selection.
           setDrawingIntent(
             options?.selectsDrawing ? { kind: 'programmatic' } : { kind: 'none' },
             false
@@ -3416,7 +3416,7 @@ export function mountPaginatedSurface(
       caretFormatHistory.endGroup();
     }
     next = fieldSelection ?? next;
-    // Moving the caret discards a stored caret format — Word's rule. Landing back on the
+    // Moving the caret discards a stored caret format. Landing back on the
     // exact armed position (the mirror re-adopting the same caret) keeps it.
     reconcilePendingWith(next);
     releaseRetainedIfEscaped(next);
@@ -4133,7 +4133,7 @@ export function mountPaginatedSurface(
     const op = insertTableOp(rows, cols);
     if (!op) return false;
     // The op publishes the first cell's paragraph as its caret hint, and that hint is the
-    // whole point of the gesture — Word leaves you typing in cell one. Adopting it needs the
+    // whole point of the gesture — the user keeps typing in cell one. Adopting it needs the
     // committed-caret subscription, the same way a table command plan does: without it the
     // pre-edit selection mark is restored and the caret stays in the anchor paragraph
     // BELOW the new table.
@@ -4318,7 +4318,7 @@ export function mountPaginatedSurface(
    *
    * COLLABORATIVE SESSIONS SKIP THE REFRESH: the collaboration gate admits only body
    * insert/delete text ops, so the rewrite cannot journal to peers. The save then exports
-   * the cached results (the pre-refresh behavior; Word refreshes fields on open), and the
+   * the cached results (the pre-refresh behavior; fields refresh on open elsewhere), and the
    * `false` return says so rather than claiming freshness.
    */
   function refreshRefFieldResults(): boolean {
@@ -4540,7 +4540,7 @@ export function mountPaginatedSurface(
       // properties plus the armed ones, in the SAME transaction — one undo step.
       const pendingOps = consumePendingFormatOps(target.paragraphId, target.offset, text.length);
       // The caret's own control OWNS the insert: at a control's trailing edge the store's
-      // default lands beside it (right for a link), but Word keeps typing inside a control.
+      // default lands beside it (right for a link), but typing stays inside a control.
       const inside =
         !plan.outsidePromptId && plan.ops.length === 0
           ? insertOwnerOf(contentControlAtCaret())
@@ -4597,7 +4597,7 @@ export function mountPaginatedSurface(
         return;
       }
       if (removeCaretParagraph('backward')) return;
-      // Word keeps the typing format across Backspace: bold armed at a caret survives
+      // The typing format survives Backspace: bold armed at a caret survives
       // deleting the character before it, re-anchored where the caret lands.
       const armed = armedAtCaret() ?? undefined;
       const position = hiddenMarks.shown(selection.head);
@@ -4643,7 +4643,7 @@ export function mountPaginatedSurface(
         // table, so Backspace at the start of the paragraph after one built a join the store
         // is guaranteed to refuse — the key did nothing AND left `not-adjacent-siblings` on
         // the surface, where a host that surfaces refusals reported an error for an ordinary
-        // Backspace. Word moves the caret into the last cell instead; doing nothing is the
+        // Backspace. The caret should move into the last cell instead; doing nothing is the
         // half of that this lane can honestly promise.
         const joins = hiddenMarks.joinOps(previous, position.paragraphId);
         if (!joins) {
@@ -4846,7 +4846,7 @@ export function mountPaginatedSurface(
       }
       const anchor = extend ? hiddenMarks.shown(selection.anchor) : moved.position;
       const target = { anchor, head: moved.position };
-      // A prompt is one unit for the caret, as in Word: arrowing into it selects the whole
+      // A prompt is one unit for the caret: arrowing into it selects the whole
       // prompt rather than parking the caret inside text the first keystroke replaces, which
       // left the buffered keystrokes after it aimed past the end of the shortened paragraph.
       // `head` for EVERY navigation, extending or not. The end the reader is moving has to
@@ -6141,7 +6141,7 @@ export function mountPaginatedSurface(
       focus: () => {
         if (focusPagesLayerInPlace(pagesLayer)) selectionSync.mirrorToDom(true);
       },
-      // An armed format painter paints the selection the gesture just produced. Word's
+      // An armed format painter paints the selection the gesture just produced. The standard
       // gesture exactly: arm, then drag over the text that should take the formatting.
       onSelectionSettled: () => formatPainter.applyIfArmed(),
       activeHeaderFooter: () => pointerHeaderFooterState(hfOutsideBox()),

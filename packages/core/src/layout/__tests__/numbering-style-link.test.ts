@@ -1,6 +1,6 @@
 // `w:numStyleLink` / `w:styleLink` indirection (ECMA-376 §17.9.21, §17.9.23).
 //
-// Word's built-in List Bullet / List Number styles are authored this way: the abstract
+// The built-in List Bullet / List Number styles are authored this way: the abstract
 // definition a paragraph names carries NO `w:lvl` at all and delegates to a style, whose
 // `w:numPr` names the `w:num` that owns the real levels. Without following the link the
 // level resolves to nothing and the paragraph renders with no marker whatsoever.
@@ -17,7 +17,7 @@ const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
 const measurer = createFixedMeasurer(6, 14);
 
-/** The shape Word writes for List Bullet: a delegating abstract + the style that owns it. */
+/** The shape producers write for List Bullet: a delegating abstract + the style that owns it. */
 const LINKED_NUMBERING = `
   <w:abstractNum w:abstractNumId="0">
     <w:multiLevelType w:val="singleLevel"/>

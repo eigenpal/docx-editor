@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
  * MenuDropdown — a reusable dropdown menu with text label trigger
  *
  * Uses position:fixed so dropdowns escape overflow:auto/hidden ancestors.
- * Supports submenu panels that appear to the right on hover (Google Docs style).
+ * Supports submenu panels that appear to the right on hover.
  */
 
 import { useState, useRef, useEffect, useCallback } from 'react';

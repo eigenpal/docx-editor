@@ -33,9 +33,9 @@ export function number(value: number): string {
   return String(Number(value.toFixed(6)));
 }
 /**
- * Device grid the reference paints filled rectangles on: 1/300 inch, the same grid
+ * Device grid that filled rectangles are painted on: 1/300 inch, the same grid
  * `text.ts` snaps baselines to. Measured, not guessed: every edge of every filled
- * rectangle in the reference PDFs lands on it — 5348 of 5348 thin-rule edges and 380 of
+ * rectangle in the expected PDFs lands on it — 5348 of 5348 thin-rule edges and 380 of
  * 384 larger fill edges across seventeen documents.
  */
 const PAINT_GRID_PT = 0.24;
@@ -45,10 +45,10 @@ const onGrid = (value: number): number => Math.round(value / PAINT_GRID_PT) * PA
 /**
  * A filled rectangle in PDF user space.
  *
- * `grid` rounds the ORIGIN to the grid and takes the EXTENT DOWN to it, which is what the
- * reference does: an authored 0.5pt border paints 0.48, 1pt paints 0.96 and 4pt paints
+ * `grid` rounds the ORIGIN to the grid and takes the EXTENT DOWN to it, which is the expected
+ * output: an authored 0.5pt border paints 0.48, 1pt paints 0.96 and 4pt paints
  * 3.84. Rounding both edges instead would make a border's painted thickness depend on
- * where it happens to sit, which the reference's thicknesses show it does not.
+ * where it happens to sit, which the expected thicknesses show it does not.
  *
  * The origin is a finished absolute position, rounded exactly once, so nothing accumulates
  * and layout cannot move. That is the distinction that matters: the same snap applied to a
@@ -137,10 +137,10 @@ export function unicodeHex(text: string): string {
   for (let i = 0; i < text.length; i++) out.push(hex(text.charCodeAt(i)));
   return out.join('');
 }
-/** Device grid the reference paints on: 1/300 inch. */
+/** Device grid that painted output uses: 1/300 inch. */
 const PAGE_GRID_PT = 0.24;
 
-/** Round a page dimension onto the device grid, as the reference writes it. */
+/** Round a page dimension onto the device grid, as saved PDF output writes it. */
 export function onDeviceGrid(value: number): number {
   return Number((Math.round(value / PAGE_GRID_PT) * PAGE_GRID_PT).toFixed(6));
 }

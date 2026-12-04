@@ -180,7 +180,7 @@ export function listItemNumberSource(item: ResolvedListItem): FullContextNumberS
 /**
  * The `w:numId` a style numbers with, following `w:basedOn` (§17.9.21 link target).
  *
- * A `w:numStyleLink` names a style, not a number: Word's own List Bullet / List Number are
+ * A `w:numStyleLink` names a style, not a number: the built-in List Bullet / List Number are
  * paragraph styles whose `w:numPr` points at the `w:num` that owns the real levels. The walk
  * is depth-capped with a visited set because the `basedOn` chain comes from the file.
  */
@@ -362,7 +362,7 @@ function resolveListSequence(
       prelude.perLevel.set(advanced.level, levelDerived);
     }
     const { indent, markerStyle: authoredMarkerStyle } = levelDerived;
-    // Word writes a Symbol/Wingdings bullet as font-byte + 0xF000 (`` = U+F0B7 in
+    // Producers write a Symbol/Wingdings bullet as font-byte + 0xF000 (`` = U+F0B7 in
     // Symbol), which is a private-use codepoint no other font can draw. Mapping it here —
     // where the marker's FAMILY is finally known — keeps measurement and paint on the same
     // string; doing it in the painter would size the marker box for a glyph nobody draws.

@@ -68,7 +68,7 @@ export interface ParagraphDisagreements {
 /**
  * The five paragraph flags a Paragraph dialog shows as checkboxes.
  *
- * `contextualSpacing` is Word's "Don't add space between paragraphs of the same style";
+ * `contextualSpacing` is "Don't add space between paragraphs of the same style";
  * the rest are its Pagination block. `null` means the selection disagrees.
  *
  * @public
@@ -92,7 +92,7 @@ export interface ParagraphFlags {
 export interface ParagraphFormatCommand {
   alignment?: 'left' | 'center' | 'right' | 'justify';
   /**
-   * Paragraph base direction (`w:bidi`), Word's Direction setting. `ltr` writes an explicit
+   * Paragraph base direction (`w:bidi`), the Direction setting. `ltr` writes an explicit
    * off value where a style would otherwise make the paragraph right-to-left.
    */
   direction?: 'ltr' | 'rtl';
@@ -365,7 +365,7 @@ export interface RunFormatting {
    *
    * The measurement the cascade STATES — `w:docDefaults`, the style chain and direct
    * formatting resolved together — not the gap the page finally draws. The two differ for a
-   * paragraph carrying `w:beforeAutospacing`, where Word substitutes its own value and
+   * paragraph carrying `w:beforeAutospacing`, where layout substitutes its own value and
    * ignores the measurement, and again where two paragraphs collapse their adjacent spacing.
    * A document that sets `w:doNotUseHTMLParagraphAutoSpacing` does neither: the measurement
    * stays, and adjacent spacing adds up.
@@ -410,7 +410,7 @@ export interface RunFormatting {
  * Indent at the selection, in twips.
  *
  * Unlike every other field here, this does NOT go absent when the selection's paragraphs
- * disagree. A ruler has to draw its handles somewhere, and Word draws them at the FIRST
+ * disagree. A ruler has to draw its handles somewhere, and it draws them at the FIRST
  * selected paragraph's values — Select All is the commonest indent gesture, and hiding the
  * handles for it would be worse than showing one paragraph's truth. The values are
  * therefore always the first touched paragraph's, and {@link mixed} records per field
@@ -418,7 +418,7 @@ export interface RunFormatting {
  *
  * `firstLine` is ONE SIGNED offset: negative is a hanging indent. OOXML spells it as two
  * mutually exclusive attributes and this collapses them hanging-wins (§17.3.1.12), which
- * is the model Word itself keeps.
+ * is the model the Office.js API keeps.
  *
  * Absent inside a table. The value would be correct there, but it is measured from the
  * cell's content edge while a ruler is drawn against the page's margin, and the ruler does
@@ -427,7 +427,7 @@ export interface RunFormatting {
 export interface IndentFormatting {
   /**
    * Leading indent (`w:left`), signed: the left one, or the right one in a right-to-left
-   * paragraph. Negative pulls text into the margin, as Word allows.
+   * paragraph. Negative pulls text into the margin.
    */
   readonly left: number;
   /** Trailing indent (`w:right`), signed: the right one, or the left one right to left. */
@@ -670,8 +670,8 @@ export interface NumberingRef {
  * A colour as the FILE expresses it, not as a resolved RGB string.
  *
  * A theme colour stays a theme reference — slot plus tint or shade — so that changing the theme
- * repaints the document the way Word does. Flattening to hex at read time would freeze the
- * resolved value and break that link. `auto` is Word's "let the renderer decide", usually black
+ * repaints the document. Flattening to hex at read time would freeze the
+ * resolved value and break that link. `auto` means "let the renderer decide", usually black
  * on white.
  */
 export type ColorValue =

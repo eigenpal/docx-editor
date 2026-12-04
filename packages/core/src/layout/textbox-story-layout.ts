@@ -779,7 +779,7 @@ export function layoutTextboxStory(
     fallbackReason = 'textbox-fragment-limit';
   }
 
-  // Word clips overflow at the box. Keep fragments that START inside the content height so a
+  // Layout clips overflow at the box. Keep fragments that START inside the content height so a
   // partially visible line still paints (the container clips precisely); drop fully-below ones.
   // DrawingML shape text does not clip: lines past the box keep painting around it.
   const overflows = story.drawingText === true;
@@ -796,7 +796,7 @@ export function layoutTextboxStory(
   }
 
   // Vertical anchoring positions the flowed content inside the box; overflow pins to the top
-  // (offsets never go negative, matching Word's clip-from-top behaviour).
+  // (offsets never go negative, so overflow clips from the top).
   const slack =
     fit === undefined
       ? overflows

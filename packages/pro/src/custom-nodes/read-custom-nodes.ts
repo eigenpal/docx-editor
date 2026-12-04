@@ -66,8 +66,8 @@ export function customNodesOf(
   // only the body reported a document with fewer of them than the review queue beside it listed
   // — so a host building a picker from this could not offer the one the reader was looking at.
   const pkg = surface.session.currentPackage();
-  // The store hangs off the MAIN part in every case: Word only reads one authored there. So the
-  // part that holds the CONTROLS and the part that relates the STORE are two questions, and a
+  // The store hangs off the MAIN part in every case: applications only read one authored there. So
+  // the part that holds the CONTROLS and the part that relates the STORE are two questions, and a
   // furniture story answers them differently.
   const owner = surface.session.part().name;
   const onDiagnostic =

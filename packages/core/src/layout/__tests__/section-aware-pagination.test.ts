@@ -26,7 +26,7 @@ const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 
 const FIXTURE = resolve(
   import.meta.dir,
-  '../../../../../e2e/fixtures/comprehensive-word-element-test.docx'
+  '../../../../../e2e/fixtures/comprehensive-element-test.docx'
 );
 
 function pageText(layout: ReturnType<typeof layoutSemanticDocument>, pageIndex: number): string {
@@ -206,7 +206,7 @@ describe('section-aware pagination (cover + furniture)', () => {
     expect(heading?.kind).toBe('paragraph');
     if (!heading || heading.kind !== 'paragraph') return;
     expect(paragraphText(heading)).toMatch(/Text Formatting/);
-    // Hard page break mid-section: Word Online suppresses the 18pt before.
+    // Hard page break mid-section: layout suppresses the 18pt before.
     expect(heading.spacing.before).toBe(0);
     expect(heading.spacing.after).toBe(10);
     expect(heading.box.y).toBe(0);

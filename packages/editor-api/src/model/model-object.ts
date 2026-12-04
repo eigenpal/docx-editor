@@ -28,7 +28,7 @@ import {
 } from '../runtime/model-support.ts';
 
 export abstract class ModelObject extends ClientObject {
-  /** Runtime-wide revision view behind standard Office-compatible text reads and searches. */
+  /** Runtime-wide revision view behind standard Office.js-compatible text reads and searches. */
   protected revisionTextView(): 'allMarkup' | 'original' {
     return internalsOf(this.context).revisionTextView;
   }

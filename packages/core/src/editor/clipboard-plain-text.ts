@@ -31,7 +31,7 @@ const NAMED_ENTITIES: Record<string, string> = {
   apos: "'",
   // A real U+00A0, written as an escape so it is not an invisible literal in the
   // source. It stays non-breaking rather than collapsing to a space: it is a distinct
-  // character with distinct line-breaking behaviour, and Word preserves it too.
+  // character with distinct line-breaking behaviour, and DOCX preserves it too.
   nbsp: '\u00a0',
 };
 

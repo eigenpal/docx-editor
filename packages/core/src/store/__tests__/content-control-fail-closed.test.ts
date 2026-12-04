@@ -360,7 +360,7 @@ describe('forms protection reaches the same ops', () => {
 // A LOCK PROTECTS CONTENT; IT IS NOT A LICENCE OVER THE DOCUMENT. `w:sdtPr/w:lock` says what may
 // happen to the control and to the characters it holds. Page setup, section furniture and note
 // numbering change none of those, so a control that forbids content edits must not be able to
-// freeze the document's own properties — Word does not work that way, and a template with one
+// freeze the document's own properties, and a template with one
 // locked field would otherwise have unchangeable margins.
 //
 // Forms protection is the opposite question and keeps its own answer: `w:edit="forms"` means the

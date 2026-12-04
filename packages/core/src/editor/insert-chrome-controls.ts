@@ -74,7 +74,7 @@ export const INSERT_CHROME_GROUP = {
     },
     {
       // The section that starts here keeps the sheet the previous one ended, which is
-      // how Word authors a mid-page column or margin change.
+      // how a mid-page column or margin change is authored.
       id: 'sectionBreakContinuous',
       labelKey: 'toolbar.sectionBreakContinuous',
       paths: GENERATED_ICON_PATHS['border_horizontal'],

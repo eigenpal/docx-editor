@@ -453,8 +453,8 @@ export class TreeDocumentStore {
      * emits an op per RUN — so a Select All + Bold in suggesting mode paid a document-wide
      * walk thousands of times over, quadratic in document size. And one press is ONE decision:
      * cards group on `localName` plus the address, so a fresh id per record turned a two-
-     * paragraph Bold into seven cards the reviewer had to answer one at a time, where Word
-     * writes one. A revision spanning many elements that share an id is the shape this module
+     * paragraph Bold into seven cards the reviewer had to answer one at a time, where producers
+     * write one. A revision spanning many elements that share an id is the shape this module
      * is built around.
      *
      * PER WRAPPER NAME because the grouping is, and the CARD is not. `w:rPrChange` and
@@ -757,7 +757,7 @@ export class TreeDocumentStore {
     // Package invariants are checked HERE and nowhere else, for the same reason part
     // validation moved to the commit: a transaction may pass through a package that has a
     // relationship to a part it has not created yet, as long as nothing can observe it. What
-    // must never be published is a package Word refuses to open.
+    // must never be published is a package DOCX applications refuse to open.
     const packageValidation = validatePackageInvariants(working);
     if (!packageValidation.ok) {
       return {

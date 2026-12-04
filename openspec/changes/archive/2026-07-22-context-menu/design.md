@@ -16,7 +16,7 @@ The click-to-position pipeline (`getPositionFromMouse`) already maps pixel coord
 
 **Non-Goals:**
 
-- Nested submenus (e.g., "Format options >" submenu like Google Docs) — keep flat for v1
+- Nested submenus (e.g., a "Format options >" submenu) — keep flat for v1
 - Custom context menu items via consumer API — defer to follow-up
 - Touch/long-press support — desktop-first for now
 - Replacing the toolbar or TableOptionsDropdown — context menu complements them
@@ -27,7 +27,7 @@ The click-to-position pipeline (`getPositionFromMouse`) already maps pixel coord
 
 **Decision:** Create one `ContextMenu` component that receives a list of menu items. A `resolveContextMenuItems()` function inspects the PM state at the click position and assembles the item list from registered providers.
 
-**Why:** This is simpler than multiple specialized menu components (TableContextMenu, ImageContextMenu, etc.) and matches how Google Docs works — one menu, different items. Adding a new context (e.g., shapes) means adding one provider function, not a new component.
+**Why:** This is simpler than multiple specialized menu components (TableContextMenu, ImageContextMenu, etc.) and keeps one model — one menu, different items. Adding a new context (e.g., shapes) means adding one provider function, not a new component.
 
 **Alternative considered:** Separate components per context type — rejected because contexts overlap (e.g., right-clicking a link inside a table should show both link and table items).
 
@@ -70,11 +70,11 @@ The click-to-position pipeline (`getPositionFromMouse`) already maps pixel coord
 
 1. `preventDefault()` to suppress browser menu
 2. Map click position to PM position via `getPositionFromMouse()`
-3. If click is outside current selection, move cursor to click position (matching Google Docs behavior)
+3. If click is outside current selection, move cursor to click position
 4. If click is inside current selection, keep selection (so cut/copy operate on selected text)
 5. Resolve context and show menu
 
-**Why:** Google Docs moves the cursor on right-click outside selection, preserves selection on right-click inside. This is the expected behavior.
+**Why:** Right-click outside the selection moves the cursor; right-click inside preserves the selection. This is the expected behavior.
 
 ### 6. Clipboard operations via document.execCommand / Clipboard API
 
@@ -82,7 +82,7 @@ The click-to-position pipeline (`getPositionFromMouse`) already maps pixel coord
 
 **Why:** ProseMirror already handles clipboard serialization/deserialization with full formatting. Reimplementing clipboard logic would be error-prone and duplicate work.
 
-**Caveat:** `document.execCommand('paste')` is blocked by most browsers for security. The Paste item may need to show "Use Cmd+V" hint, or use `navigator.clipboard.readText()` with permission. This matches Google Docs behavior (their Paste menu item also shows the shortcut hint).
+**Caveat:** `document.execCommand('paste')` is blocked by most browsers for security. The Paste item may need to show "Use Cmd+V" hint, or use `navigator.clipboard.readText()` with permission. Browser-based editors commonly show the shortcut hint on their Paste menu item too.
 
 ### 7. File structure
 
@@ -98,7 +98,7 @@ packages/core/src/prosemirror/
 
 ## Risks / Trade-offs
 
-**[Risk] Clipboard paste blocked by browsers** → Mitigation: Show keyboard shortcut hint next to Paste item (Cmd+V / Ctrl+V). Use Clipboard API with `navigator.clipboard.read()` where permissions allow. This is the same approach Google Docs uses.
+**[Risk] Clipboard paste blocked by browsers** → Mitigation: Show keyboard shortcut hint next to Paste item (Cmd+V / Ctrl+V). Use Clipboard API with `navigator.clipboard.read()` where permissions allow. This is a common approach in browser-based editors.
 
 **[Risk] Context menu interferes with ProseMirror focus** → Mitigation: Apply `onMouseDown` with `preventDefault` + `stopPropagation` on all menu elements, matching the pattern used in every existing dropdown (TableOptionsDropdown, ColorPicker, etc.).
 

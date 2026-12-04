@@ -1,4 +1,4 @@
-// Word writes Symbol/Wingdings bullets as font-byte + 0xF000 (U+F0B7, U+F0A7). Those are
+// Producers write Symbol/Wingdings bullets as font-byte + 0xF000 (U+F0B7, U+F0A7). Those are
 // private-use codepoints: any font that is not the symbol-encoded original draws a tofu box.
 
 import { describe, expect, test } from 'bun:test';
@@ -17,7 +17,7 @@ import { paragraphFragmentsOf } from '../semantic-records.ts';
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const measurer = createFixedMeasurer(6, 14);
 
-/** What Word actually writes for its default level 0 / level 2 bullets. */
+/** What producers actually write for the default level 0 / level 2 bullets. */
 const SYMBOL_BULLET = '';
 const WINGDINGS_SQUARE = '';
 
@@ -79,7 +79,7 @@ describe('symbol-font private-use mapping', () => {
     expect(isSymbolEncodedFamily(null)).toBe(false);
   });
 
-  test('maps the bullets Word writes', () => {
+  test('maps the bullets producers write', () => {
     expect(hasSymbolPua(SYMBOL_BULLET)).toBe(true);
     expect(mapSymbolPuaText(SYMBOL_BULLET, 'Symbol')).toBe('•');
     expect(mapSymbolPuaText(WINGDINGS_SQUARE, 'Wingdings')).toBe('▪');

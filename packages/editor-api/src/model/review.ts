@@ -7,11 +7,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 //
 // A COMMENT IS A CONVERSATION, NOT A REMARK. `replies` is where the answers are, and resolving is a
 // property of the whole thread — assigning `resolved` marks the comment and everything answering it,
-// which is what Word's own pane does. A reply is authored over the comment's own range, because that
-// is where the conversation is anchored and OOXML gives a reply no other place to be.
+// which is what the standard review pane does. A reply is authored over the comment's own range,
+// because that is where the conversation is anchored and OOXML gives a reply no other place to be.
 //
 // WHAT IS NOT PUBLISHED, AND WHY. `authorEmail` is not in the file: `CT_Comment` records an author
-// and initials, and Word's own address comes from `people.xml`, a part this slice does not read.
+// and initials, and the author address comes from `people.xml`, a part this slice does not read.
 // `content` replaces a supported comment body through the canonical package transaction.
 //
 // A TRACKED CHANGE IS A DECISION THE ENGINE CAN MAKE. Rows, cells, cell merges, and tracked
@@ -52,7 +52,7 @@ export type {
 } from '@docx-editor.dev/core/automation';
 
 /**
- * Word's own names for a kind of change.
+ * The Office.js names for a kind of change.
  *
  * The WHOLE upstream vocabulary, because a declaration says what a caller may be handed and a caller
  * switching on it should not have to be told which subset this engine happens to produce. Nine of
@@ -350,8 +350,8 @@ export class CommentReplyCollection extends HandleCollection<CommentReply> {
  * A comment: a conversation about a stretch of the document, not a single remark.
  *
  * {@link Comment.replies} holds the answers, and resolving is a property of the whole thread —
- * assigning `resolved` marks this comment and everything answering it, which is what Word's own
- * pane does.
+ * assigning `resolved` marks this comment and everything answering it, which is what the standard
+ * review pane does.
  *
  * `authorEmail` is absent because this API does not read `people.xml`.
  * Use `content` to read or replace the body. `text` remains a legacy read-only alias.
@@ -556,7 +556,7 @@ export class Revision extends ModelObject implements PromisedItem {
     return this.loadedProperty<Date | null>('date');
   }
 
-  /** What kind of change it is, by Word's own name for it. */
+  /** What kind of change it is, by its Office.js name. */
   get type(): RevisionType {
     return this.loadedProperty<RevisionType>('type');
   }

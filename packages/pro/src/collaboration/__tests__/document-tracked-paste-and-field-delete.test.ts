@@ -25,9 +25,9 @@ const harness = createPeerHarness('tracked-paste-field-delete-room');
 
 afterEach(() => harness.cleanup());
 
-const WORD_HTML = readFileSync(
+const DESKTOP_HTML = readFileSync(
   new URL(
-    '../../../../core/src/editor/__tests__/fixtures/word-mac-tracked-changes.html',
+    '../../../../core/src/editor/__tests__/fixtures/clipboard-mac-tracked-changes.html',
     import.meta.url
   ),
   'utf8'
@@ -56,7 +56,7 @@ describe('pasted tracked changes in collaboration', () => {
     const { alice, bob } = await harness.pair(
       zipDocument('<w:p><w:r><w:t>Host paragraph</w:t></w:r></w:p>')
     );
-    const projected = projectExternalHtml(WORD_HTML);
+    const projected = projectExternalHtml(DESKTOP_HTML);
     if (!projected.ok) throw new Error(projected.reason);
     const pasted = alice.store.applyFragmentPaste(
       { kind: 'body' },
@@ -102,7 +102,7 @@ describe('a rich paste suggested in collaboration', () => {
     const { alice, bob } = await harness.pair(
       zipDocument('<w:p><w:r><w:t>Host paragraph</w:t></w:r></w:p>')
     );
-    const projected = projectExternalHtml(WORD_HTML);
+    const projected = projectExternalHtml(DESKTOP_HTML);
     if (!projected.ok) throw new Error(projected.reason);
     const pasted = alice.store.applyFragmentPaste(
       { kind: 'body' },

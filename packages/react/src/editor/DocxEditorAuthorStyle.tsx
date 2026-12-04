@@ -7,7 +7,7 @@
 // changing a prop re-applies it, unmounting restores what was left. Both compose with
 // `useReviewAuthors` (the roster) and `useReviewAuthor` (inside custom cards).
 //
-// The DEFAULT needs no component at all: the engine colours by author, as Word does.
+// The DEFAULT needs no component at all: the engine colours by author.
 
 import { useContext, useEffect, useRef } from 'react';
 import type { RevisionAuthorStyle } from '@docx-editor.dev/core/editor';
@@ -22,7 +22,7 @@ function useDeclarationId(): symbol {
 /**
  * Colour tracked changes by the TYPE of change instead of by author, while mounted.
  *
- * The editor colours by author out of the box — Word's own default, so a paragraph three
+ * The editor colours by author out of the box — the standard default, so a paragraph three
  * people edited reads as three people. Mount this to opt out: insertions take
  * `--doc-revision-insertion` and deletions `--doc-revision-deletion`, whoever proposed
  * them. Renders nothing; unmounting it returns to by-author colouring.

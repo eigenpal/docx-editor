@@ -10,7 +10,7 @@ import { DIAGRAM_RESCALE_REFUSAL } from '../../store/store/tree-op-diagram-drawi
 import { findNode } from '../../store/package/ooxml-edit.ts';
 import type { OoxmlElement, OoxmlNode } from '../../store/package/ooxml-tree.ts';
 import { paragraphContainingNode } from '../../store/store/tree-op-nodes.ts';
-import { simpleTextBody, smartArtDocx } from '../../store/__tests__/smartart-fixture.ts';
+import { simpleTextBody, diagramDocx } from '../../store/__tests__/diagram-fixture.ts';
 
 const cleaners: Array<() => void> = [];
 afterEach(() => {
@@ -34,7 +34,7 @@ function find(node: OoxmlNode, match: (node: OoxmlElement) => boolean): OoxmlEle
 const attr = (node: OoxmlElement, name: string) =>
   node.attributes.find((a) => a.localName === name && a.namespaceUri === '')?.value;
 
-function mount(bytes = smartArtDocx({ shapes: SHAPES, extent: EXTENT, leadingParagraphs: 1 })) {
+function mount(bytes = diagramDocx({ shapes: SHAPES, extent: EXTENT, leadingParagraphs: 1 })) {
   const container = document.createElement('div');
   document.body.append(container);
   const editor = createDocxEditor({ container, document: bytes });
@@ -128,7 +128,7 @@ describe('diagram frame edits', () => {
   });
 
   test('a resize past the coordinate range refuses with the rescale reason', () => {
-    const editor = mount(smartArtDocx({ shapes: SHAPES, extent: [1, 1], leadingParagraphs: 1 }));
+    const editor = mount(diagramDocx({ shapes: SHAPES, extent: [1, 1], leadingParagraphs: 1 }));
     select(editor);
     for (const hyperlink of [undefined, 'https://example.com/']) {
       const result = editor.exec({
@@ -144,7 +144,7 @@ describe('diagram frame edits', () => {
   });
 
   test('a diagram whose saved drawing another diagram shares cannot resize', () => {
-    const files = unzipSync(smartArtDocx({ shapes: SHAPES, extent: EXTENT, leadingParagraphs: 1 }));
+    const files = unzipSync(diagramDocx({ shapes: SHAPES, extent: EXTENT, leadingParagraphs: 1 }));
     const xml = strFromU8(files['word/document.xml']!);
     const paragraph = /<w:p><w:r><w:drawing>.*?<\/w:drawing><\/w:r><\/w:p>/.exec(xml)![0];
     files['word/document.xml'] = strToU8(xml.replace(paragraph, paragraph + paragraph));

@@ -11,7 +11,7 @@
 
 import { readTwipsMeasure, type OoxmlElement, type OoxmlNode } from '@docx-editor.dev/core/store';
 
-/** Soft ceiling matching Word's practical custom-tab UI limit. */
+/** Soft ceiling matching the practical custom-tab UI limit. */
 export const MAX_TAB_STOPS = 64;
 
 /**
@@ -20,7 +20,7 @@ export const MAX_TAB_STOPS = 64;
  */
 export const MAX_TAB_POSITION_TWIPS = 31_680;
 
-/** OOXML / Word default when `w:settings/w:defaultTabStop` is absent: 720 twips = 0.5". */
+/** OOXML default when `w:settings/w:defaultTabStop` is absent: 720 twips = 0.5". */
 export const DEFAULT_TAB_INTERVAL_TWIPS = 720;
 
 /** The default tab interval in points — {@link DEFAULT_TAB_INTERVAL_TWIPS} converted. */
@@ -38,7 +38,7 @@ export type TabAlignment = 'left' | 'center' | 'right' | 'decimal';
  * `w:tab/@w:leader` (ECMA-376 §17.3.1.38, ST_TabTlc): the character repeated across the
  * space a tab reserves. `none` is the default and is represented by an absent leader.
  *
- * This is the difference between a Word table of contents and a column of headings floating
+ * This is the difference between a laid-out table of contents and a column of headings floating
  * next to a column of page numbers, so it is carried through layout to paint rather than
  * dropped as a geometry-irrelevant attribute.
  */
@@ -274,12 +274,12 @@ export function withDefaultTabInterval(
 /**
  * Read `w:settings/w:defaultTabStop` (ECMA-376 §17.15.1.25), in points.
  *
- * Word's own interval, not a constant: a metric-locale template writes `w:val="1134"` (2cm)
+ * The document's own interval, not a constant: a metric-locale template writes `w:val="1134"` (2cm)
  * and every default-interval tab in the document lands on that grid instead of the 0.5"
  * one. The value is FILE-DERIVED, so a non-integer, non-positive or out-of-range `val` falls
  * back to the schema default rather than being trusted into layout arithmetic.
  *
- * `ST_TwipsMeasure` also admits a universal measure (`"2cm"`); Word writes plain twips, and
+ * `ST_TwipsMeasure` also admits a universal measure (`"2cm"`); producers write plain twips, and
  * the spelled form falls back to the default rather than being parsed here.
  */
 export function defaultTabIntervalFromSettings(settings: OoxmlNode | null | undefined): number {

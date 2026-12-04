@@ -1,7 +1,7 @@
 // A list marker inherits its face from the PARAGRAPH MARK (`w:pPr/w:rPr`).
 //
-// Marker resolution was already Word-faithful — level `w:rPr`, then the mark, then the
-// style. What was missing was on the editing side: Word writes the same run properties
+// Marker resolution was already faithful — level `w:rPr`, then the mark, then the
+// style. What was missing was on the editing side: producers write the same run properties
 // onto the mark whenever formatting covers a whole paragraph, which is why the bullet
 // grows with the text. Without it, sizing a bulleted paragraph left a tiny bullet beside
 // large text.

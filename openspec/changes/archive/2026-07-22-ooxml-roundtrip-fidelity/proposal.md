@@ -4,7 +4,7 @@
 
 Several data integrity issues corrupt documents during the import-edit-export cycle:
 
-1. **Highlight export uses invalid OOXML** — custom highlight colors exported as `<w:highlight w:fill="FFEB3B">` which is invalid. `<w:highlight>` only accepts predefined color names (yellow, green, cyan, etc.). Custom colors must use `<w:shd>` (run shading). Word silently ignores the invalid element, so highlights disappear.
+1. **Highlight export uses invalid OOXML** — custom highlight colors exported as `<w:highlight w:fill="FFEB3B">` which is invalid. `<w:highlight>` only accepts predefined color names (yellow, green, cyan, etc.). Custom colors must use `<w:shd>` (run shading). Consumers silently ignore the invalid element, so highlights disappear.
 
 2. **Theme color resolution corrupts text colors** — text using theme colors (e.g., `w:themeColor="dark1"` which resolves to black) can export as the wrong color (e.g., white) after roundtrip, especially in table headers.
 

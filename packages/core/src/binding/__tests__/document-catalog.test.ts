@@ -129,7 +129,7 @@ describe('documentFonts', () => {
   });
 
   test('an eastAsiaTheme reference surfaces the a:ea face, not the Latin one', () => {
-    // Word's own templates author the body's CJK face as `w:eastAsiaTheme="minorEastAsia"`.
+    // Standard templates author the body's CJK face as `w:eastAsiaTheme="minorEastAsia"`.
     // Mapping that token to the LATIN minor face meant the East Asian face never entered
     // `documentFonts()`, so a function-form `resolveFonts` never fetched it and
     // `detectFontSubstitutions` could not warn about it.
@@ -201,7 +201,7 @@ describe('documentFonts', () => {
 
 describe('rendersText', () => {
   test('a document that only DECLARES a family renders no text', () => {
-    // Word's blank template in miniature: docDefaults name a face, the body is one empty
+    // The standard blank template in miniature: docDefaults name a face, the body is one empty
     // paragraph. `documentFonts` still reports the family (the picker wants it); nothing
     // is on the page for a substitute face to get wrong.
     const session = open(

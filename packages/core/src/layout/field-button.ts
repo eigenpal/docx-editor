@@ -1,7 +1,7 @@
 // MACROBUTTON / GOTOBUTTON (§17.16.5.36, §17.16.5.31) display-text parsing.
 //
 // `MACROBUTTON MacroName display text` and `GOTOBUTTON target display text` DISPLAY everything
-// after their first argument. Word paints that text, and real files carry no cached result for
+// after their first argument. That text paints, and real files carry no cached result for
 // these fields, so without synthesis they paint nothing. The macro name / jump target is
 // consumed and DISCARDED: this module produces display strings only — nothing here executes a
 // macro, resolves a target, or navigates, and no caller may wire a click to one.
@@ -19,12 +19,12 @@
  */
 export const MAX_BUTTON_INSTRUCTION_CHARS = 256;
 
-/** One parsed MACROBUTTON / GOTOBUTTON instruction: the text Word paints, nothing else. */
+/** One parsed MACROBUTTON / GOTOBUTTON instruction: the text that paints, nothing else. */
 export interface ButtonFieldSpec {
   /**
    * The display text: the raw remainder after the first argument, end-trimmed, surrounding
    * quotes removed when the whole remainder is one quoted token. Internal whitespace and
-   * quotes survive verbatim — Word preserves them. Never empty.
+   * quotes survive verbatim. Never empty.
    */
   readonly display: string;
 }

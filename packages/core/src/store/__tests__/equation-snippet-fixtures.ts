@@ -11,7 +11,7 @@ export const X_SQUARED =
   '<m:oMath><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e>' +
   '<m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:oMath>';
 
-/** The rels part every Flat OPC package from an Office host carries. */
+/** The rels part every Flat OPC package from a DOCX host carries. */
 export const RELS_PART =
   `<pkg:part pkg:name="/_rels/.rels" ` +
   `pkg:contentType="application/vnd.openxmlformats-package.relationships+xml" pkg:padding="512">` +

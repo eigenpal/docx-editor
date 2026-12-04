@@ -1,4 +1,4 @@
-// The Word keymap and Increase/Decrease Indent.
+// The standard keymap and Increase/Decrease Indent.
 //
 // Two things a user notices immediately if they are wrong: Enter/Shift+Enter/Ctrl+Enter
 // must produce three DIFFERENT breaks, and Tab in a list must demote the item rather than
@@ -27,7 +27,7 @@ const NUMBERING =
   '<w:lvl w:ilvl="1"><w:numFmt w:val="bullet"/><w:lvlText w:val="○"/>' +
   '<w:pPr><w:ind w:left="1440" w:hanging="360"/></w:pPr></w:lvl>' +
   '</w:abstractNum>' +
-  // Level 0 ONLY — the shape a great many real documents have, including Word's own
+  // Level 0 ONLY — the shape a great many real documents have, including the
   // "Simple Bullet List" and "Upper Roman" in the comprehensive fixture.
   '<w:abstractNum w:abstractNumId="1">' +
   '<w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="§"/>' +
@@ -188,7 +188,7 @@ describe('Increase/Decrease Indent', () => {
   });
 });
 
-describe('the Word keymap', () => {
+describe('the standard keymap', () => {
   test('Tab demotes inside a list and inserts a tab outside one', () => {
     const list = mount(listItem('alpha'), true);
     createKeyDownHandler(list)(key({ key: 'Tab' }));
@@ -336,7 +336,7 @@ describe('the Word keymap', () => {
     expect(surface.state().selection.head.offset).toBe(11);
   });
 
-  test('Ctrl+Y redoes, like Word on Windows', () => {
+  test('Ctrl+Y redoes, as on Windows', () => {
     const surface = mount('<w:p><w:r><w:t>x</w:t></w:r></w:p>');
     const handler = createKeyDownHandler(surface);
     handler(key({ key: 'm', ctrlKey: true }));
@@ -466,7 +466,7 @@ describe('a list definition that declares only level 0', () => {
   test('indenting DECLARES the missing level rather than erasing the bullet', () => {
     // numId 2 declares `ilvl 0` only. Demoting to a level it does not declare used to
     // resolve to no marker at all — and before that was guarded, the paragraph silently
-    // stopped being a list item. Word never greys Increase Indent out here: it defines
+    // stopped being a list item. Increase Indent stays enabled here: it defines
     // the level with its stock bullet for that depth, and so does this.
     const surface = mount(shallow('alpha', '2'), true);
     expect(markerOf(surface)).toMatchObject({ text: '▪', level: 0 });
@@ -477,11 +477,11 @@ describe('a list definition that declares only level 0', () => {
     expect(markerOf(surface)).toMatchObject({ text: '▪', level: 0 });
   });
 
-  test("a numbered list gains Word's default format for the depth", () => {
+  test('a numbered list gains the default format for the depth', () => {
     const surface = mount(shallow('Introduction', '3'), true);
     expect(markerOf(surface)?.text).toBe('I.');
     expect(surface.adjustIndent('increase')).toBe(true);
-    // Depth 1 of Word's default cycle is lowerLetter.
+    // Depth 1 of the default cycle is lowerLetter.
     expect(markerOf(surface)?.text).toBe('a.');
   });
 
@@ -577,7 +577,7 @@ describe('numbering.xml that fights the graft', () => {
 });
 
 describe('a w:numStyleLink definition', () => {
-  // Word's built-in List Bullet shape: the abstract a paragraph names carries NO levels
+  // The built-in List Bullet shape: the abstract a paragraph names carries NO levels
   // and delegates to a style, whose w:numPr names the num that owns the real levels.
   const linked = (ownerLevels: string) =>
     '<w:abstractNum w:abstractNumId="0"><w:numStyleLink w:val="ListBullet"/></w:abstractNum>' +
@@ -624,7 +624,7 @@ describe('a w:numStyleLink definition', () => {
 });
 
 describe('a list item numbered through its paragraph style', () => {
-  // Word's List Bullet shape: the paragraph names only its style, and the style's w:numPr
+  // The List Bullet shape: the paragraph names only its style, and the style's w:numPr
   // names the list. The item has no w:numPr of its own.
   const STYLES =
     '<w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/>' +

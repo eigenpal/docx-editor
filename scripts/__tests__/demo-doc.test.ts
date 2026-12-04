@@ -78,7 +78,7 @@ test('chart titles and legends reserve space and doughnut labels show percentage
   }
 });
 
-test('each SmartArt data part resolves its saved drawing through its own relationships', async () => {
+test('each DrawingML diagram data part resolves its saved drawing through its own relationships', async () => {
   for (const index of [1, 2]) {
     const data = await zip.file(`word/diagrams/data${index}.xml`)!.async('string');
     const id = /\brelId="([^"]+)"/.exec(data)?.[1];

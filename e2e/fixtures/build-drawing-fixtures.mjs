@@ -656,76 +656,76 @@ const GENERATED = {
 
 const EXISTING = [
   {
-    file: 'comprehensive-word-element-test.docx',
-    source: 'Word-authored',
-    version: 'Microsoft Word (repository fixture)',
+    file: 'comprehensive-element-test.docx',
+    source: 'Externally authored',
+    version: 'Desktop DOCX application (repository fixture)',
     features: ['inline layout', 'square wrap sample', 'eleven drawings', 'empty a:srcRect on all pictures'],
     geometry: 'mixed inline/anchor; see fixture labels',
     branch: 'canonical tree',
     refusal: 'none for supported drawings',
-    wordEvidence: 'pending — editor-only baseline captured Task 0',
-    tolerance: 'n/a until Word screenshots (9.5)',
+    visualEvidence: 'pending — editor-only baseline captured Task 0',
+    tolerance: 'n/a until visual evidence (9.5)',
   },
   {
     file: 'list-pagination-break.docx',
-    source: 'Word-authored',
-    version: 'Microsoft Word (repository fixture)',
+    source: 'Externally authored',
+    version: 'Desktop DOCX application (repository fixture)',
     features: ['27 TargetMode=External image relationships', 'list pagination', 'zero-fetch rule'],
     geometry: 'multi-page body lists',
     branch: 'external rel refusal',
     refusal: 'external image — no fetch',
-    wordEvidence: 'n/a — security oracle',
+    visualEvidence: 'n/a — security oracle',
     tolerance: 'zero network requests',
   },
   {
     file: 'float-wrap-comprehensive-test.docx',
-    source: 'Word-authored',
-    version: 'Microsoft Word (repository fixture)',
+    source: 'Externally authored',
+    version: 'Desktop DOCX application (repository fixture)',
     features: ['wrapTight', 'wrapThrough', 'wrapTopAndBottom'],
     geometry: 'multiple anchored wraps',
     branch: 'polygon/bbox exclusion',
     refusal: 'none',
-    wordEvidence: 'pending (9.5)',
-    tolerance: 'pending Word comparison',
+    visualEvidence: 'pending (9.5)',
+    tolerance: 'pending visual comparison',
   },
   {
     file: 'image-layout-modes-demo.docx',
-    source: 'Word-authored',
-    version: 'Microsoft Word (repository fixture)',
+    source: 'Externally authored',
+    version: 'Desktop DOCX application (repository fixture)',
     features: ['inline', 'square wrap', 'top-and-bottom', 'Playwright acceptance target'],
     geometry: 'six drawings on one page',
     branch: 'authoring chrome',
     refusal: 'none',
-    wordEvidence: 'pending (9.5)',
+    visualEvidence: 'pending (9.5)',
     tolerance: 'browser acceptance only',
   },
   {
     file: 'issue-705-anchored-header-letterhead.docx',
-    source: 'Word-authored',
-    version: 'Microsoft Word (repository fixture)',
+    source: 'Externally authored',
+    version: 'Desktop DOCX application (repository fixture)',
     features: ['page-relative header anchor', 'header flow-height rule'],
     geometry: 'header letterhead anchor',
     branch: 'HF furniture',
     refusal: 'none',
-    wordEvidence: 'pending (9.5)',
-    tolerance: 'pending Word comparison',
+    visualEvidence: 'pending (9.5)',
+    tolerance: 'pending visual comparison',
   },
   {
     file: 'wrap-none-positioned-image-demo.docx',
-    source: 'Word-authored',
-    version: 'Microsoft Word (repository fixture)',
+    source: 'Externally authored',
+    version: 'Desktop DOCX application (repository fixture)',
     features: ['wrapNone', 'behindDoc positioning'],
     geometry: 'positioned wrap-none seals',
     branch: 'layer order',
     refusal: 'none',
-    wordEvidence: 'pending (9.5)',
-    tolerance: 'pending Word comparison',
+    visualEvidence: 'pending (9.5)',
+    tolerance: 'pending visual comparison',
   },
   {
     file: 'footer-textbox-page-fields.docx',
     source:
-      'Word-authored, sanitized (length-preserving text scramble, neutral metadata and media)',
-    version: 'Microsoft Word (repository fixture)',
+      'Externally authored, sanitized (length-preserving text scramble, neutral metadata and media)',
+    version: 'Desktop DOCX application (repository fixture)',
     features: [
       '42 sections',
       'anchored page-positioned footer textboxes',
@@ -736,7 +736,7 @@ const EXISTING = [
     geometry: 'A4; page-relative posOffset anchors in footers 1, 2 and 4',
     branch: 'textbox story layout',
     refusal: 'cached field text never painted',
-    wordEvidence: 'pending (9.5)',
+    visualEvidence: 'pending (9.5)',
     tolerance: 'fingerprint + digest equality',
   },
 ];
@@ -780,7 +780,7 @@ async function main() {
       geometry: 'see builder',
       branch,
       refusal,
-      wordEvidence: 'not applicable — synthetic OPC',
+      visualEvidence: 'not applicable — synthetic OPC',
       tolerance: 'fingerprint + digest equality',
       sha256: sha256(bytes),
     });
@@ -791,20 +791,20 @@ async function main() {
     `# Drawings fixture manifest\n\n` +
     // Counted, not spelled out: a hand-written total silently goes stale the next time
     // a fixture is added, and the manifest is the thing tests count against.
-    `${entries.length} inputs: ${EXISTING.length} Word-authored repository fixtures and ${GENERATED_META.length} deterministic builder outputs.\n\n` +
+    `${entries.length} inputs: ${EXISTING.length} externally authored repository fixtures and ${GENERATED_META.length} deterministic builder outputs.\n\n` +
     `Regenerate focused fixtures:\n\n\`\`\`bash\nbun e2e/fixtures/build-drawing-fixtures.mjs\n\`\`\`\n\n` +
     `## Evidence status\n\n` +
-    `- **9.5 Word visual comparison:** blocked — Microsoft Word desktop not available in CI/dev; \`screenshots/typed-drawings-word-comparison/\` holds editor output only, labeled NOT Word reference.\n` +
-    `- **3.4 / 6.8a:** unchecked without Word evidence.\n` +
-    `- **7.9 comprehensive empty srcRect:** all eleven \`a:srcRect\` elements in \`comprehensive-word-element-test.docx\` are empty — not crop coverage.\n` +
+    `- **9.5 Visual comparison:** blocked — not verified in this environment (CI/dev); \`screenshots/typed-drawings-word-comparison/\` holds editor output only, labeled NOT a verified render.\n` +
+    `- **3.4 / 6.8a:** unchecked without visual evidence.\n` +
+    `- **7.9 comprehensive empty srcRect:** all eleven \`a:srcRect\` elements in \`comprehensive-element-test.docx\` are empty — not crop coverage.\n` +
     `- **7.1 list-pagination:** 27 \`TargetMode="External"\` image relationships; zero network fetch oracle.\n\n` +
     `## Entries\n\n` +
-    `| File | Source | SHA-256 | Branch / refusal | Word evidence |\n` +
+    `| File | Source | SHA-256 | Branch / refusal | Visual evidence |\n` +
     `| --- | --- | --- | --- | --- |\n` +
     entries
       .map(
         (e) =>
-          `| ${e.file} | ${e.source} | \`${e.sha256.slice(0, 16)}…\` | ${e.branch ?? ''} / ${e.refusal ?? ''} | ${e.wordEvidence ?? 'n/a'} |`
+          `| ${e.file} | ${e.source} | \`${e.sha256.slice(0, 16)}…\` | ${e.branch ?? ''} / ${e.refusal ?? ''} | ${e.visualEvidence ?? 'n/a'} |`
       )
       .join('\n') +
     `\n\n<!-- DRAWINGS_FIXTURE_MANIFEST\n${manifestJson}\n-->\n`;

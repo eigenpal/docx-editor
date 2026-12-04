@@ -103,7 +103,7 @@ export interface MenuRowProps {
  * One menu row: icon column, label, shortcut column.
  *
  * The icon column is reserved even when a row has no icon, so labels line up down the
- * panel the way Word's and Docs' menus do.
+ * panel the way word-processor menus do.
  *
  * @public
  */
@@ -753,7 +753,7 @@ export interface MenuProps {
   /**
    * Icon shown before the trigger's label.
    *
-   * OPT-IN and unset by default, because neither Word nor Docs puts icons on a menu bar and
+   * OPT-IN and unset by default, because word processors do not put icons on a menu bar and
    * the packaged bar should look like the thing it is imitating. It exists because every
    * other control in this library takes one — toolbar parts, menu rows — and a product with
    * its own visual language should not have to rebuild the trigger to add a glyph to it.

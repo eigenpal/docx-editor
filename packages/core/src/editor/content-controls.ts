@@ -5,7 +5,7 @@ import { settingsPartOf } from '../store/package/note-properties.ts';
 //
 // Projects typed `w:sdt` nodes — and generic WML `sdt` fallbacks until the canonical model
 // lands — into `ContentControlSummary` values. Foreign-namespace `<x:sdt>` elements stay
-// opaque and are never enumerated. `contentControls` lists every Word control in reading
+// opaque and are never enumerated. `contentControls` lists every content control in reading
 // order; `contentControlAt` resolves the innermost control at the caret using inline UTF-16
 // ranges first (half-open `[start, end)` affinity), then block-ancestor fallback.
 

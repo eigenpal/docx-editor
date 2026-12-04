@@ -109,7 +109,7 @@ export function validateInsertBuildingBlock(
   if (refused) return refused;
   if (wrapsTableStructure(control)) return 'unsupported';
   // An inline control holds runs: only a one-paragraph block has runs to give it. A block
-  // body with several paragraphs or a table needs a block-level control, as in Word.
+  // body with several paragraphs or a table needs a block-level control.
   if (isInlineControl(part, op.controlId)) {
     if (op.blocks.length !== 1 || op.blocks[0]!.kind !== 'paragraph') return 'unsupported';
   }

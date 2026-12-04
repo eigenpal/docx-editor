@@ -59,7 +59,7 @@ const REFUSED_FIELD_WORDS: ReadonlySet<string> = new Set([
   'SUBSCRIBER',
 ]);
 
-type Word = { readonly text: string; readonly kind: 'switch' | 'quoted' | 'word' };
+type Token = { readonly text: string; readonly kind: 'switch' | 'quoted' | 'word' };
 
 /**
  * Whether MERGEFIELD arguments are a field name and its switches (§17.16.5.35): one bare word
@@ -67,7 +67,7 @@ type Word = { readonly text: string; readonly kind: 'switch' | 'quoted' | 'word'
  * formatting switches (§17.16.4): `\@` and `\#` with a picture, a bare word or a quoted string,
  * and `\*` with a bare-word format.
  */
-function mergeFieldArguments(args: readonly Word[]): boolean {
+function mergeFieldArguments(args: readonly Token[]): boolean {
   const [name, ...switches] = args;
   if (!name || name.kind === 'switch') return false;
   if (name.kind === 'quoted' && name.text.slice(1, -1).trim() === '') return false;
@@ -128,7 +128,7 @@ export function inertFieldInstruction(instruction: unknown): string | null {
   if (instruction.length > MAX_AUTHORED_FIELD_INSTRUCTION_CHARS) return null;
   if (CONTROL.test(instruction)) return null;
   let rest = instruction.trim();
-  const words: Word[] = [];
+  const words: Token[] = [];
   while (rest) {
     const match = TOKEN.exec(rest);
     if (!match) return null;

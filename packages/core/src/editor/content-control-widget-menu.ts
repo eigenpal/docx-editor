@@ -28,7 +28,7 @@ let listSequence = 0;
 
 /** Where a pop-up anchors, in pages-layer pixels. */
 export interface ContentControlMenuAnchor {
-  /** Left edge of the control's first fragment — the pop-up lines up under it, like Word. */
+  /** Left edge of the control's first fragment — the pop-up lines up under it. */
   readonly left: number;
   /** Bottom edge of that fragment. */
   readonly top: number;
@@ -184,7 +184,7 @@ export function buildContentControlListMenu(
     });
     list.append(option);
   }
-  // A gallery with nothing to offer says so, as Word's empty gallery does, instead of
+  // A gallery with nothing to offer says so, instead of
   // opening an empty list the reader cannot tell from a broken one.
   if (kind === 'buildingBlockGallery' && items.length === 0) {
     const empty = host.document.createElement('div');
@@ -251,7 +251,7 @@ export function focusContentControlCalendar(menu: HTMLElement, focusIso?: string
 
 /**
  * The date picker: month header, weekday row in the locale's order, a six-week grid and a
- * Today button, matching Word's picker. Arrow keys roam the grid and cross month edges; a
+ * Today button. Arrow keys roam the grid and cross month edges; a
  * day press commits an ISO date through the surface.
  */
 export function buildContentControlCalendar(

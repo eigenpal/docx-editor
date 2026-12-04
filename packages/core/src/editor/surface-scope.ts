@@ -587,7 +587,7 @@ export function findNoteAtSheetPoint(
 }
 
 /**
- * Word-style furniture activation band: the full header/footer margin region, not only
+ * Furniture activation band: the full header/footer margin region, not only
  * the flowed story box. Story content is often a thin strip inside a much taller margin;
  * clicks in that whitespace must still open the story.
  */
@@ -627,7 +627,7 @@ export function furnitureActivationBox(
 /**
  * The header/footer margin band of a page that has NO story of that kind, or null.
  *
- * The counterpart of {@link findStoryAtSheetPoint} for blank furniture: Word lets a reader
+ * The counterpart of {@link findStoryAtSheetPoint} for blank furniture: a reader can
  * double-click the empty top margin to create and open a header, and the hit test has to
  * answer from geometry because there is nothing painted to hit.
  */

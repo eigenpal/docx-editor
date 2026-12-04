@@ -514,7 +514,7 @@ describe('legacy chrome descriptor', () => {
   });
 
   test('the Insert menu reaches all three break kinds the engine wires', () => {
-    // Word's three break choices are three live commands. The two section kinds are
+    // The three break choices are three live commands. The two section kinds are
     // separate `insertBreak` kinds, not one command with a flag, so a host reading the
     // registry dispatches each without knowing what a `w:type` is.
     expect(commandForSlot('insert.pageBreak')).toEqual({ type: 'insertBreak', kind: 'page' });

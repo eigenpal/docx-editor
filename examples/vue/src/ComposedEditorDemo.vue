@@ -20,7 +20,7 @@
          changes identity. The React demo does the same, so both open the same way.
 
          Authoring is ambient: comments and tracked changes take their `@w:author` from
-         `author`, the way the Office JS API sources it from context. A real app supplies
+         `author`, the way the Office.js API sources it from context. A real app supplies
          the signed-in user; a demo supplies a name so replies can be written at all. -->
       <DocxEditorRoot
         v-else

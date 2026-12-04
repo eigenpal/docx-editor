@@ -163,7 +163,7 @@ export function createSurfaceCaret(
   element.dataset.docxMarker = '';
   element.setAttribute('contenteditable', 'false');
   element.setAttribute('aria-hidden', 'true');
-  // Dark mode inverts `.docx-page-content` wholesale to get Word's dark page. The caret is
+  // Dark mode inverts `.docx-page-content` wholesale to get a dark page. The caret is
   // painted inside that subtree, so it counter-inverts the way images and highlights
   // already do — otherwise the dark theme's light `--doc-caret` inverts to dark-on-dark.
   // The stylesheet's contrast ring rides through the same inversion as the core it rings,

@@ -90,7 +90,7 @@ describe('insertCustomNode', () => {
     expect(xml).toContain('w:lock');
     expect(xml).toContain('w:lock w:val="contentLocked"');
     expect(xml).toContain('acme:citation?sourceId=s1');
-    // Word writes `w:id` on every control; Word Online DROPS an id-less control on
+    // Producers write `w:id` on every control; web editors DROP an id-less control on
     // resave, so the id is part of surviving a cloud round-trip.
     expect(xml).toMatch(/<w:id w:val="\d+"\/><w:lock/);
 
@@ -288,7 +288,7 @@ describe('insertCustomNode', () => {
     expect(node?.text).toBe('LABEL');
   });
 
-  test('a tag past the Word cap is refused with the data-part hint', () => {
+  test('a tag past the `w:tag` cap is refused with the data-part hint', () => {
     const editor = mount('<w:p><w:r><w:t>text</w:t></w:r></w:p>');
     const result = insertCustomNode(editor, citation, {
       attrs: { payload: 'x'.repeat(80) },

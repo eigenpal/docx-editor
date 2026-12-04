@@ -242,7 +242,7 @@ for (const name of ['format-table-property', 'format-grid-only'])
 
 for (const action of ['acceptReviewItem', 'rejectReviewItem'] as const) {
   for (const target of ['moveTo', 'insert'] as const) {
-    test(`${action} orphan ${target} matches Word and undoes atomically`, () => {
+    test(`${action} orphan ${target} resolves as one decision and undoes atomically`, () => {
       const editor = mount('move-range-wrapper-destination');
       try {
         const before = editor.getReviewItems();

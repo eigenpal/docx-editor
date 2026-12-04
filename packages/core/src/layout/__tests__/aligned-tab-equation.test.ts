@@ -1,7 +1,7 @@
 // OMML equations aligned at center, right, and decimal tab stops (`w:tab` in `w:tabs`, Custom Tab
 // Stop, `CT_TabStop`, ECMA-376 Part 1, 17.3.1.37; `ST_TabJc`, 17.18.84; `w:ptab`, 17.3.3.23).
 //
-// `measureFollowingTabSegment` must measure an inline `m:oMath` atom (Office Math, 22.1.2.77) by its laid-out equation
+// `measureFollowingTabSegment` must measure an inline `m:oMath` atom (OMML, 22.1.2.77) by its laid-out equation
 // width rather than its U+FFFC placeholder glyph, so a numbered-equation line
 // (`<w:tab/><m:oMath>...</m:oMath><w:tab/>(2.1)`) centers the equation on the center stop and
 // right-aligns the equation number on the right stop.

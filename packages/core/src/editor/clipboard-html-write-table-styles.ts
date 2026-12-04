@@ -1,7 +1,7 @@
 import { WML_NAMESPACE_URI, type OoxmlElement } from '../store/package/ooxml-tree.ts';
 import { attributeValueOf } from '../store/store/tree-op-nodes.ts';
 import { readTwipsMeasure } from '../store/units.ts';
-import { wordBorderCss } from './clipboard-html-word-elements.ts';
+import { desktopBorderCss } from './clipboard-html-desktop-elements.ts';
 import { tableSide } from './clipboard-table-direction.ts';
 import { cssShading, wmlChild } from './clipboard-html-write-tree.ts';
 import { tableLookOf } from '../layout/table-conditional-formats.ts';
@@ -61,7 +61,7 @@ export interface TableConditionalFormats {
 
 /**
  * The `w:tblStylePr` formatting a table style declares for the whole table, the
- * first row/column and the horizontal bands, gated by `w:tblLook` — Word's
+ * first row/column and the horizontal bands, gated by `w:tblLook` — the
  * conditional table formatting, so a styled built-in table does not copy as a
  * plain grid that loses its header's fill, bold and text color.
  */
@@ -152,7 +152,7 @@ export function conditionalCellFormat(
   return null;
 }
 
-export function wordTableCellCss(
+export function desktopTableCellCss(
   tcPr: OoxmlElement | null,
   tblBorders: OoxmlElement | null,
   rowIndex: number,
@@ -182,8 +182,8 @@ export function wordTableCellCss(
       tableEdge === 'left' ? 'start' : tableEdge === 'right' ? 'end' : tableEdge;
     const border =
       cellEdge !== null
-        ? wordBorderCss(cellEdge)
-        : wordBorderCss(wmlChild(tblBorders, tableEdge) ?? wmlChild(tblBorders, tableRelative));
+        ? desktopBorderCss(cellEdge)
+        : desktopBorderCss(wmlChild(tblBorders, tableEdge) ?? wmlChild(tblBorders, tableRelative));
     if (border) rules.push(`border-${tableSide(edge, rtl)}:${border}`);
   }
   // A cell's own `w:shd` wins even with an `auto` fill, which paints no colour; `nil` states none.

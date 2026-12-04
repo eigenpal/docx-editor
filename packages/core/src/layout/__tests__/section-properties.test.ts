@@ -38,7 +38,7 @@ const withSection = (sectPr: string) =>
   load(`<w:p><w:r><w:t>x</w:t></w:r></w:p><w:sectPr>${sectPr}</w:sectPr>`);
 
 describe('a section is read from the document (task 11.1)', () => {
-  test('a document with no sectPr gets Word’s defaults, not zero', () => {
+  test('a document with no sectPr gets the standard defaults, not zero', () => {
     expect(readSectionProperties(load('<w:p/>'))).toEqual(DEFAULT_SECTION_PROPERTIES);
   });
 

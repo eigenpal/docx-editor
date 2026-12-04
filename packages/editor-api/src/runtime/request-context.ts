@@ -52,7 +52,7 @@ export interface RuntimeSession {
   readonly capabilities: DocumentCapabilities;
   /** Who a comment this runtime writes is recorded as, or absent when it may not write one. */
   readonly author?: string;
-  /** Revision view used by standard Office-compatible text reads and searches. */
+  /** Revision view used by standard Office.js-compatible text reads and searches. */
   readonly revisionTextView: RevisionTextView;
   /**
    * Told about each refused batch before it is thrown, with the batch's operations. A listener
@@ -197,7 +197,7 @@ export class RequestContext {
   /**
    * Resolve read prerequisites, then commit queued writes atomically and hydrate answers.
    *
-   * An empty queue is not a round trip. Office-shaped code syncs defensively at the end of a
+   * An empty queue is not a round trip. Office.js-shaped code syncs defensively at the end of a
    * batch, and turning "nothing to say" into a host call would make a no-op sync advance a
    * revision and fire a change event for nobody.
    */

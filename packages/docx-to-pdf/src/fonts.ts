@@ -68,7 +68,7 @@ export class EmbeddedFace {
   readonly hasSpace: boolean;
   /**
    * Whether the face's own outlines are bold or slanted. A bold or italic run drawn in a
-   * face that is not (a single-weight face, or a substituted regular) gets Word's synthetic
+   * face that is not (a single-weight face, or a substituted regular) gets the synthetic
    * style at paint; a real bold or italic face draws as it is.
    */
   readonly bold: boolean;
@@ -133,10 +133,10 @@ export class EmbeddedFace {
   /**
    * One drawn glyph, and the text it should EXTRACT as.
    *
-   * A legacy symbol face draws Word's own private-use codepoint (U+F0B7 is Symbol's bullet),
-   * which is the right glyph and the wrong character: copied out of the page it is a private
-   * character that means nothing outside that font. `ToUnicode` therefore carries the Unicode
-   * twin, exactly as Word's own PDF export does. Drawing and extraction stay separate — the
+   * A legacy symbol face draws the document's own private-use codepoint (U+F0B7 is Symbol's
+   * bullet), which is the right glyph and the wrong character: copied out of the page it is a
+   * private character that means nothing outside that font. `ToUnicode` therefore carries the
+   * Unicode twin, so copied text reads correctly. Drawing and extraction stay separate — the
    * glyph id is untouched — and a codepoint with no exact twin keeps what the file had rather
    * than gaining an approximate character.
    */

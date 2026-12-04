@@ -54,7 +54,7 @@ function publishCustomNodeWrite(
  * Insert a custom node on one story and publish the new package shell.
  *
  * The store hangs off the main document part even when the control lands in a header:
- * Word enumerates data stores from that part and nowhere else.
+ * Consumers enumerate data stores from that part and nowhere else.
  */
 export function insertPackageCustomNode(
   packageStore: TreePackageStore,

@@ -24,7 +24,7 @@
 - [x] 2.0c Run a minimal nested Yjs XML move kill test before implementing its complete backend.
 - [x] 2.1 Add one scratch-only harness outside production import graphs with two independent `Y.Doc` replicas and no provider.
 - [x] 2.2 Implement the same bounded backend contract for nested Yjs XML and a stable-node registry with replicated child-ID sequences.
-- [x] 2.3 Define replicated logical node metadata independently from Yjs item IDs and Word-facing IDs.
+- [x] 2.3 Define replicated logical node metadata independently from Yjs item IDs and DOCX-facing IDs.
 - [x] 2.4 Materialize a correct frozen `OoxmlPart` from each backend and pass canonical fingerprint plus validation round trips.
 - [x] 2.5 Derive equivalent dirty paths from XML events and registry deltas, then invalidate only changed ancestors.
 - [x] 2.6 Rebuild changed children with one scratch-only bounded range replacement helper and preserve unaffected references.
@@ -65,7 +65,7 @@
 - [x] 4.3 Map locally minted canonical node ids to replica-scoped logical ids through `LogicalIdentityMap` in `packages/collaboration-yjs/src/document-identity.ts`.
 - [x] 4.3a Record that a minted canonical id has the shape `<partName>#new:<counter>`. The counter is scoped to one part. Two replicas that start from the same baseline bytes mint the SAME id for DIFFERENT nodes. Shared state keyed on that id merges the two nodes and destroys one author's content.
 - [x] 4.3b Reject process-wide `setNodeIdMintScope` in `packages/core/src/store/package/ooxml-edit.ts`. Two replicas in one process share module state. The last attach won, so the scope changed ids without making them unique. Core is unchanged. `packages/core/src/store/__tests__/ooxml-edit.test.ts` pins that two documents opened from the same bytes mint the SAME ids.
-- [ ] 4.4 Define deterministic Word-facing paragraph, comment, revision, relationship, drawing, bookmark, note, and numbering ID allocation and collision repair.
+- [ ] 4.4 Define deterministic DOCX-facing paragraph, comment, revision, relationship, drawing, bookmark, note, and numbering ID allocation and collision repair.
 - [ ] 4.5 Define XML part create, delete, and reference-update transactions while capability-gating rename.
 - [x] 4.6 Carry binary bytes in `Y.Map` `docx-package-blobs-v1`, keyed by digest, capped at 64 MiB total. Digests are immutable, so two replicas writing one key write the same bytes.
 - [ ] 4.7 Add consumer-supplied blob put, get, retain, and release contracts. Blob lease and garbage collection stay deferred.
@@ -97,7 +97,7 @@ Quarantine and repair origins remain deferred.
 
 - [ ] 5.1 Enumerate repairable invariant issue codes from the spike and assign stable rule versions and ordering.
 - [ ] 5.2 Implement bounded idempotent repair for duplicate parent references and unambiguous structural normalization.
-- [ ] 5.3 Implement deterministic collision repair for Word-facing IDs without changing logical node identity.
+- [ ] 5.3 Implement deterministic collision repair for DOCX-facing IDs without changing logical node identity.
 - [ ] 5.4 Preserve unknown content by generic demotion when placement is invalid but semantics remain lossless.
 - [ ] 5.5 Refuse repair that chooses user text, invents review intent, or drops unknown content.
 - [ ] 5.6 Publish pure canonical repairs under `ORIGIN_IDS.mutationRepair` without competing Yjs writes and exclude them from actor undo.

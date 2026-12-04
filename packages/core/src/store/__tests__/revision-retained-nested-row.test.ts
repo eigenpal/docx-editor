@@ -26,7 +26,7 @@ for (const [name, action] of [
   ['nested-opposite-row-ins', 'reject'],
   ['nested-opposite-row-del', 'accept'],
 ] as const) {
-  test(`${action} ${name}: preserve Word's nested table and pending outer row`, () => {
+  test(`${action} ${name}: preserve the expected nested table and pending outer row`, () => {
     let part = load(name);
     const plan = planRevisionBatch(part, action);
     expect(plan.result.skipped).toHaveLength(1);

@@ -216,7 +216,7 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
    * Memoized per package revision.
    *
    * The font-substitution notice reads this one: `documentFonts` reports what the
-   * document DECLARES, and Word writes latent styles (Balloon Text naming Segoe UI)
+   * document DECLARES, and producers write latent styles (Balloon Text naming Segoe UI)
    * into documents that never render a character in them.
    */
   renderedFontFamilies(): readonly string[];
@@ -236,7 +236,7 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
    * {@link TreeDocxSessionView.documentFonts} reads. Memoized per package revision.
    *
    * The font-substitution notice needs it: `documentFonts` reports what the document
-   * DECLARES, and a brand-new document declares Word's Calibri default over a single
+   * DECLARES, and a brand-new document declares the standard Calibri default over a single
    * empty paragraph — a declaration with no glyph behind it.
    */
   rendersText(): boolean;
@@ -273,13 +273,13 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
    * What `settings.xml` says about tracking — `w:trackRevisions`, the tracked-changes
    * protection, and the two do-not-track switches.
    *
-   * Read from the document rather than assumed, because Word records the tracking state on
+   * Read from the document rather than assumed, because DOCX files record the tracking state on
    * the FILE: a package that asks to be edited as tracked changes, presented as an ordinary
    * editable one, takes its first keystroke as an untracked edit.
    */
   trackingSettings(): DocumentTrackingSettings;
   /**
-   * The theme's ten picker colours (`a:clrScheme`), in Word's column order, or `[]`
+   * The theme's ten picker colours (`a:clrScheme`), in the standard column order, or `[]`
    * when the package has no complete scheme. Memoized once: the theme part is
    * immutable for the session's lifetime.
    */
@@ -289,7 +289,7 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
    * paragraph style's `basedOn` chain, then `w:docDefaults`, with theme `rFonts`
    * attributes resolved through the font scheme. `runProperties` (the span's own
    * authored properties) lets a theme-only run-level `w:rFonts` resolve too. This is
-   * what lets a toolbar always show the effective font, the way Word does.
+   * what lets a toolbar always show the effective font.
    */
   effectiveRunDefaults(
     paragraphId: string,
@@ -353,7 +353,7 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
    * when the write was refused.
    *
    * Only the body changes: the id, author, date, thread state, replies and range markers stay, so
-   * the comment keeps its place in its thread in Word.
+   * the comment keeps its place in its thread in other DOCX applications.
    */
   setCommentText(commentId: string, text: string, options?: PackageWriteOptions): boolean;
   /** Replace several validated comment bodies in one package transaction. */
@@ -392,7 +392,7 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
    *
    * A package write reaching through the body store, exactly as a comment is: the customXml data
    * part, the node inside it and the bound `w:sdt` commit together or not at all. A control bound
-   * to a store that was never written is a document Word offers to repair.
+   * to a store that was never written is a document other DOCX applications offer to repair.
    *
    * Omitting the payload authors the ordinary tagged control, which is what a node small enough
    * to live in its `w:tag` needs.
@@ -447,7 +447,7 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
    * The `w:numId` of a bullet or numbered list definition, creating one where the document
    * has none — including `numbering.xml` itself, its relationship and its content type.
    *
-   * A document Word has never numbered carries no numbering part at all, so the first
+   * A document that has never been numbered carries no numbering part at all, so the first
    * bullet a user asks for has to bring the whole definition with it. An existing
    * definition of the same kind is reused rather than duplicated.
    */
@@ -477,7 +477,7 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
    *
    * Lives on the PACKAGE, outside `store.transact`, like the numbering definitions: the
    * undoable half is the tree op that names the id. An unreferenced relationship left
-   * behind by an undo is inert and is what Word writes anyway. Scoped inserts mint onto
+   * behind by an undo is inert and is what saved files carry anyway. Scoped inserts mint onto
    * the story's own `.rels` so a header/footer or note link never creates a stray body
    * relationship.
    */
@@ -490,16 +490,16 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
    */
   ensureListDefinition(kind: ListKind, geometry?: ListDefinitionGeometry): string | null;
   /**
-   * Declare `level` in the list definition `numId` names, with Word's default format for
+   * Declare `level` in the list definition `numId` names, with the standard default format for
    * that depth, or answer false.
    *
-   * Word never greys Increase Indent out on a list item: demoting past the deepest level
-   * a definition declares makes Word define the level, cycling its stock bullets and
+   * Increase Indent is never disabled on a list item: demoting past the deepest level
+   * a definition declares defines the level, cycling its stock bullets and
    * number formats. An already-declared level answers true without changing anything.
    *
    * The declaration lives on the PACKAGE, outside the store's history — undoing the edit
    * that needed it restores the paragraph but leaves the level declared, which is
-   * harmless: an unreferenced level renders nothing and Word writes files full of them.
+   * harmless: an unreferenced level renders nothing and saved files are full of them.
    */
   ensureNumberingLevel(numId: string, level: number, kind: ListKind): boolean;
   /**

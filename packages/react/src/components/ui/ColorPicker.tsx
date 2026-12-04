@@ -34,7 +34,7 @@ export interface ColorPickerProps {
   /** Override the auto/no-color button label */
   autoLabel?: string;
   /**
-   * Word-style split button. When true (default), renders two halves:
+   * Split button. When true (default), renders two halves:
    *  - left (apply): re-applies the last picked color directly
    *  - right (arrow): opens the color picker
    * When false, the legacy single button is rendered (one click toggles dropdown).
@@ -189,7 +189,7 @@ const S_COLOR_BAR: CSSProperties = {
 };
 
 // ── Split-button styles ─────────────────────────────────────────────────────
-// Two distinct buttons sitting side by side, like in MS Word. Each half has
+// Two distinct buttons sitting side by side. Each half has
 // full rounded corners and its own hover state; a 2px gap between them sells
 // the "two separate buttons" affordance without a visible divider line.
 const S_SPLIT_GROUP: CSSProperties = {
@@ -388,7 +388,7 @@ export function ColorPicker({
   const [applyHovered, setApplyHovered] = useState(false);
   const [arrowHovered, setArrowHovered] = useState(false);
   const [customHex, setCustomHex] = useState('');
-  // Word-style: a sensible default until the user picks something — red for
+  // A sensible default until the user picks something — red for
   // font color, yellow for highlight, black for border. The swatch still
   // mirrors the selection's actual color when one is set; this is just the
   // fallback for uncolored selections.
@@ -426,7 +426,7 @@ export function ColorPicker({
   );
 
   // The swatch shows the last picked color (or the mode default if nothing
-  // has been picked yet). It does NOT follow the cursor / selection — Word's
+  // has been picked yet). It does NOT follow the cursor / selection — the standard
   // behavior is: pick once, the swatch stays put while you move around and
   // click apply on multiple selections. The dropdown's "selected cell"
   // indicator separately reflects the selection's actual color (driven by

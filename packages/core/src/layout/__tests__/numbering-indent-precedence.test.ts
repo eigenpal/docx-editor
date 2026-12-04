@@ -1,9 +1,9 @@
 // Where a list paragraph's indent comes from: STYLE, then the numbering LEVEL, then DIRECT.
 //
-// Word applies a level's `w:pPr/w:ind` between the paragraph style and the paragraph's own
+// Layout applies a level's `w:pPr/w:ind` between the paragraph style and the paragraph's own
 // formatting, per attribute. Reading the flattened cascade as "the paragraph's indent" hands
 // the STYLE's value to a level that overrode it — which is what put every lettered sub-item
-// of a converted agreement a full indent step left of where Word draws it.
+// of a converted agreement a full indent step left of where it belongs.
 
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlElement, type OoxmlPart } from '@docx-editor.dev/core/store';

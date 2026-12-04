@@ -231,7 +231,7 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'insertPageField requires an open header or footer scope':
     'disabledReason.furnitureOnlyPageField',
   // Not a scope refusal: the story is right and the MODE is not. A section break's type
-  // lands on the section that follows it, and Word's record for that change is one this
+  // lands on the section that follows it, and the saved record for that change is one this
   // engine refuses to accept or reject — so it cannot be proposed.
   'a section break that changes where the next section starts cannot be suggested; turn off suggesting to insert it':
     'disabledReason.suggestingSectionBreak',

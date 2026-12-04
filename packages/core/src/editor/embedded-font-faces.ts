@@ -144,7 +144,7 @@ export function fontFaceEnvironmentOf(doc?: Document | null): EmbeddedFontFaceEn
  * `Calibri` while the registered face is `Carlito`, so without the map the text measures
  * shaped and then paints in a platform substitute. Aliasing the `from` name is what makes
  * app-supplied stand-ins paintable WITHOUT registering a face called "Calibri" globally —
- * the shadowing hole this module exists to avoid applies to Word's family names just as
+ * the shadowing hole this module exists to avoid applies to standard family names just as
  * much as to a document's own.
  */
 export async function registerEmbeddedFontFaces(

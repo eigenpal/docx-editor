@@ -2,7 +2,7 @@ import type { DocxEditorChildren } from '../docx-editor-children';
 import type { ReactNode } from 'react';
 // `DocxEditor.HyperLink` — the link popover, on the toolbar's customization ladder.
 //
-// The arrangement is Google Docs': click a link and a small panel appears under it with the
+// The arrangement: click a link and a small panel appears under it with the
 // target and three actions (copy, edit, unlink); Ctrl/Cmd+K or the toolbar button opens the
 // same panel in edit mode with display-text and URL fields.
 //
@@ -481,7 +481,7 @@ function HyperLinkFields({ className, hidden }: HyperLinkPartProps) {
   const textId = useId();
   const urlId = useId();
 
-  // Focus the URL field on open: it is the one field that always needs a value, and Word's
+  // Focus the URL field on open: it is the one field that always needs a value, and a standard
   // dialog does the same. Guarded to edit mode so a re-render in reading mode cannot steal
   // focus back from the document.
   useEffect(() => {

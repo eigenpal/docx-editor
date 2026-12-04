@@ -62,7 +62,7 @@ export function paginationContextFor(
   );
   if (!found || !Number.isInteger(found.pageNumber) || found.pageNumber < 1) return null;
   // Repeating header/footer fields keep the first rendered occurrence as their saved cache.
-  // Word and the engine project the same field separately on each physical page.
+  // The engine projects the same field separately on each physical page.
   return {
     pageNumber: found.pageNumber,
     pageNumberText: found.pageNumberText,

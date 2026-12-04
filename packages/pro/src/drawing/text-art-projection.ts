@@ -34,7 +34,7 @@ import { textArtExtrusion, textArtFill, textArtShadow, vmlOpacity } from './text
 import { textArtGuides } from './text-art-geometry.ts';
 import type { TextArtRenderData, TextArtStrokeData } from './text-art-render-data.ts';
 
-/** The longest text the projection fits; WordArt is a short phrase. */
+/** The longest text the projection fits; a VML text path is a short phrase. */
 const MAX_TEXT_ART_LENGTH = 256;
 
 const TEXTPATH_STYLES = new Set([

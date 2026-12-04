@@ -9,7 +9,7 @@ import { expect, test } from 'bun:test';
 import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { installedWordFontResolver } from '../src/font-provisioning.ts';
+import { installedFontResolver } from '../src/font-provisioning.ts';
 import { buildSystemFontIndex, indexedFace } from '../src/system-font-index.ts';
 
 const fixture = (name: string) =>
@@ -58,7 +58,7 @@ test('an installed family with no fixed rule resolves its installed faces from t
   await directory(async (root) => {
     await copyFile(fixture('DejaVuSans.ttf'), join(root, 'regular.ttf'));
     await copyFile(fixture('DejaVuSans-Bold.ttf'), join(root, 'bold.ttf'));
-    const resolve = installedWordFontResolver([], [root]);
+    const resolve = installedFontResolver([], [root]);
     const result = await resolve({ families: ['DejaVu Sans'], defaultFamily: 'Unavailable Font' });
     // Each file loads once. The italics have no file of their own; the engine maps them to
     // the nearest face, which the renderer slants.

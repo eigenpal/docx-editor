@@ -18,11 +18,11 @@
 //   - `\r` / `\w` → the target's number in FULL CONTEXT, composed from the counter path by
 //     `composeFullContextNumber` — a deep legal level like `(%3)` states only its own
 //     placeholder, so its marker (`(c)`) is not the number a reader cites; `\n` → the
-//     target's OWN level expansion (`(c)`, `(ii)`), which is what Word's cached values show
+//     target's OWN level expansion (`(c)`, `(ii)`), which is what the cached values show
 //     for that switch;
 //   - a plain REF → the bookmarked text inside the target paragraph, length-capped.
 //
-// CALIBRATION — the document's own cached results are the oracle. Word's full-context join is
+// CALIBRATION — the document's own cached results are the oracle. The full-context join is
 // scheme-dependent in ways the composition cannot reproduce across every real numbering shape
 // (a mixed ordinalText/letter/decimal chain whose level texts never chain concatenates every
 // ancestor into garbage). So each field is gated ONCE: when its authored cache is non-empty,
@@ -35,9 +35,9 @@
 // has nothing to regress against and stays eligible. Net: live updating everywhere composition
 // is provably right, and no document ever renders worse than its cache.
 //
-// DEVIATION: `\r` (relative context) paints the full-context number. Deriving Word's relative
+// DEVIATION: `\r` (relative context) paints the full-context number. Deriving the relative
 // form would need the referencing paragraph's own list position and is out of scope. All three
-// number switches share Word's trailing-period trim (`1.2` stays `1.2`, a bare `1.` becomes
+// number switches share the trailing-period trim (`1.2` stays `1.2`, a bare `1.` becomes
 // `1`). When one instruction states several number switches, `\n` outranks `\r` outranks `\w`
 // — the cached evidence for `\w \n` instructions shows the `\n`-shaped value — and calibration
 // guards the rest.
@@ -219,7 +219,7 @@ interface ScannedRefField {
    *
    * Recorded raw (the scan is memoized per paragraph node, shared across display modes) and
    * resolved against the mode in the AUTONUM prepass: a `w:del`-wrapped field does not exist
-   * in the proposed view, so it must not advance the counter there — Word after accepting
+   * in the proposed view, so it must not advance the counter there — accepting
    * the deletion renumbers the survivors.
    */
   readonly revisions: readonly RevisionAttribution[];
@@ -643,7 +643,7 @@ function buildRefFieldContext(
   // AUTONUM prepass: one counter per kind, advanced in document order over the SAME scan (a
   // Map iterates in insertion order, and note stories joined after the body). Computed before
   // any REF resolves because a REF number switch aimed at an AUTONUM paragraph reads the
-  // paragraph's first value — Word numbers those targets from the field, not from a list.
+  // paragraph's first value — those targets number from the field, not from a list.
   const autonumByAnchor = new Map<string, string>();
   const autonumByParagraph = new Map<string, string>();
   const autonumCounters = new Map<AutonumFieldKind, number>();
@@ -651,7 +651,7 @@ function buildRefFieldContext(
     for (const field of fields) {
       if (!field.autonum) continue;
       // A field the display mode resolves away does not exist in that view, so it must not
-      // advance the counter: Word after accepting a deletion renumbers the survivors.
+      // advance the counter: accepting a deletion renumbers the survivors.
       if (!revisionsVisible(field.revisions, displayMode, authorFilter)) continue;
       const next = (autonumCounters.get(field.autonum.kind) ?? 0) + 1;
       autonumCounters.set(field.autonum.kind, next);

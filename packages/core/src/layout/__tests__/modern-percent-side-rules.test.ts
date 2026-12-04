@@ -3,7 +3,7 @@ import { readOoxmlPart, serializeOoxmlPart, type OoxmlElement } from '@docx-edit
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import { readTableStructure, tableOriginX } from '../semantic-table.ts';
 
-// Reference renderings of mode-15 tables whose cells all have one simple rule width (0.5, 1.5
+// Mode-15 tables whose cells all have one simple rule width (0.5, 1.5
 // and 3pt rules, cell margins of 0 to 5.4pt, 50 to 150%, fixed and AutoFit, both
 // directions) centre every rule on a grid line and measure each margin from that line. A
 // percentage is then a share of the container less the rule, and the grid moves in by half

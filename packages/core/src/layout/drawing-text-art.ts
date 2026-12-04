@@ -1,4 +1,4 @@
-// VML text art (a text watermark, or WordArt on the line) laid out for paint.
+// VML text art (a text watermark, or a `v:textpath` on the line) laid out for paint.
 //
 // The text path stretches the string's glyph ink to fill the shape box inside the VML default
 // text inset: 0.1in left and right, 0.05in top and bottom. A trimmed text path (`trim`) fills

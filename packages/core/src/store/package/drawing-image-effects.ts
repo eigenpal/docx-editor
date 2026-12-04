@@ -13,7 +13,7 @@ export interface DrawingImageEffects {
   readonly bilevel?: number;
 }
 
-/** ST_FixedPercentage in 1/1000 %: `70001` reads as `70.001`, clamped to Word's [-100, 100]. */
+/** ST_FixedPercentage in 1/1000 %: `70001` reads as `70.001`, clamped to [-100, 100]. */
 function parseLumPercent(value: string | undefined): number | null {
   if (value === undefined || !/^-?\d+$/.test(value)) return null;
   const parsed = Number(value);

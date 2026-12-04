@@ -373,7 +373,7 @@ describe('oversized footnote starts on its reference page (issue #608)', () => {
 
 /** Pages (in order) whose body fragments draw `paragraph "Body para <n>"` text. */
 function pagesOwningParagraph(layout: SemanticLayout, paragraphIndex: number): number[] {
-  // Word boundary, not a substring: "Body para 8" must not also claim "Body para 80".
+  // A word boundary, not a substring: "Body para 8" must not also claim "Body para 80".
   const needle = new RegExp(`Body para ${paragraphIndex}\\b`);
   const found: number[] = [];
   for (const page of layout.pages) {
@@ -415,7 +415,7 @@ function noteRecordCount(layout: SemanticLayout, id: number): number {
 
 describe('a footnote that cannot fit below its reference moves with it (keep-whole)', () => {
   // ~50 body lines fill a page; the reference sits close to the bottom, and the 4-line
-  // note cannot fit below it. Word does not split a footnote that fits in a page's note
+  // note cannot fit below it. Layout does not split a footnote that fits in a page's note
   // column: the reference LINE moves to the next page and the note lays out whole there.
   test('short note near the page bottom does not split', () => {
     const refAt = 47;

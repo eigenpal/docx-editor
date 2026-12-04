@@ -44,7 +44,7 @@ The inert-by-default rule is a security requirement. Non-page-number instruction
 
 ### H8: The literal-tab rule is scheduled, not asserted
 
-Five comprehensive-fixture parts use literal U+0009 with a declared right tab stop and zero `w:tab` elements. Task 3.5 settles against Word before pinning a test.
+Five comprehensive-fixture parts use literal U+0009 with a declared right tab stop and zero `w:tab` elements. Task 3.5 settles it by verified comparison before pinning a test.
 
 ## D8 boundary expansion
 
@@ -63,7 +63,7 @@ Task 0.4 requires review acceptance of this expansion before typing any node.
 
 ## Contract reconciliation and semver
 
-Reconcile against shipped `@public` members before implementation (`word-fidelity-review-findings.md` §1):
+Reconcile against shipped `@public` members before implementation (`layout-fidelity-review-findings.md` §1):
 
 | Shipped member | This change |
 | --- | --- |

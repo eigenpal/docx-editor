@@ -18,7 +18,7 @@ import { useDropdownClose } from './useDropdownClose';
 
 const DEFAULT_PARAGRAPH_SPACE_PT = 10;
 // Remove writes an explicit ZERO, not nothing: dropping the attribute lets the style's own
-// space come back, so on a Word default document Remove gave the space straight back.
+// space come back, so on a standard default document Remove gave the space straight back.
 const REMOVED_PARAGRAPH_SPACE_PT = 0;
 
 const selectSpacing = (snapshot: EditorSnapshot) => ({
@@ -189,9 +189,9 @@ export const ToolbarLineSpacing = defineComponent({
               </button>
             </div>
           ) : null}
-          {/* The rows above are Word's shortcuts — a fixed Add, a zeroing Remove. The
+          {/* The rows above are standard shortcuts — a fixed Add, a zeroing Remove. The
               dialog is the escape hatch for an exact value, which is what "Line spacing
-              options…" opens in Word and what this menu had no answer for. */}
+              options…" opens and what this menu had no answer for. */}
         </span>
       );
     };

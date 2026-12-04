@@ -14,7 +14,7 @@ import { runPropertyLayers, runToggleOn } from './clipboard-html-write-cascade.t
 import { renderedTableCellContexts } from './clipboard-html-write-table.ts';
 import type { FieldState, RenderContext } from './clipboard-html-write.ts';
 
-export type WordNoteKind = 'footnote' | 'endnote';
+export type DesktopNoteKind = 'footnote' | 'endnote';
 
 /** One id parser for every site, so the cap cannot drift: a collected id the
  *  renderer would refuse would leave a dead anchor in the copied HTML. The store
@@ -35,7 +35,7 @@ function isSeparatorNote(child: OoxmlElement): boolean {
 }
 
 /** The note ids a notes part actually defines. */
-export function noteIdsOf(root: OoxmlElement | null, kind: WordNoteKind): ReadonlySet<number> {
+export function noteIdsOf(root: OoxmlElement | null, kind: DesktopNoteKind): ReadonlySet<number> {
   const ids = new Set<number>();
   if (root === null) return ids;
   for (const child of root.children) {
@@ -57,7 +57,7 @@ type AdvanceFieldState = (node: OoxmlElement, fields: FieldState) => void;
 function collectNoteReferences(
   ctx: RenderContext,
   node: OoxmlElement,
-  out: Array<{ readonly kind: WordNoteKind; readonly id: number }>,
+  out: Array<{ readonly kind: DesktopNoteKind; readonly id: number }>,
   field: FieldState,
   advance: AdvanceFieldState,
   pPr: OoxmlElement | null,
@@ -146,7 +146,7 @@ function collectNoteReferences(
 
 function noteElementOf(
   root: OoxmlElement | null,
-  kind: WordNoteKind,
+  kind: DesktopNoteKind,
   id: number
 ): OoxmlElement | null {
   if (root === null) return null;
@@ -166,14 +166,14 @@ function noteElementOf(
  */
 export function shippedNoteIds(
   ctx: RenderContext,
-  roots: Record<WordNoteKind, OoxmlElement | null>,
+  roots: Record<DesktopNoteKind, OoxmlElement | null>,
   advance: AdvanceFieldState
-): Record<WordNoteKind, Set<number>> {
-  const shipped: Record<WordNoteKind, Set<number>> = {
+): Record<DesktopNoteKind, Set<number>> {
+  const shipped: Record<DesktopNoteKind, Set<number>> = {
     footnote: new Set(ctx.noteOrdinals.footnote.keys()),
     endnote: new Set(ctx.noteOrdinals.endnote.keys()),
   };
-  const queue: Array<{ kind: WordNoteKind; id: number }> = [];
+  const queue: Array<{ kind: DesktopNoteKind; id: number }> = [];
   for (const kind of ['footnote', 'endnote'] as const) {
     for (const id of shipped[kind]) queue.push({ kind, id });
   }
@@ -186,7 +186,7 @@ export function shippedNoteIds(
     const probe: FieldState = { stack: [], inert: false };
     advance(element, probe);
     const field: FieldState = { stack: [], inert: probe.stack.length > 0 };
-    const references: Array<{ readonly kind: WordNoteKind; readonly id: number }> = [];
+    const references: Array<{ readonly kind: DesktopNoteKind; readonly id: number }> = [];
     collectNoteReferences(ctx, element, references, field, advance, null);
     for (const reference of references) {
       if (!ctx.availableNotes[reference.kind].has(reference.id)) continue;
@@ -200,7 +200,7 @@ export function shippedNoteIds(
 
 export function renderNoteList(
   ctx: RenderContext,
-  kind: WordNoteKind,
+  kind: DesktopNoteKind,
   root: OoxmlElement | null,
   shipped: ReadonlySet<number>,
   renderBlocks: (ctx: RenderContext, children: readonly OoxmlNode[]) => string

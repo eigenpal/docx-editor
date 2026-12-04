@@ -1,7 +1,7 @@
 // Header/footer band ink OVERFLOWS instead of clipping.
 //
 // The band's GEOMETRY is the flow height of its text (#856) — anchored objects never grow
-// it, and the body's effective top margin never moves for them. But Word paints header ink
+// it, and the body's effective top margin never moves for them. But header ink paints
 // wherever it lands: a letterhead strip anchored past the content width sits in the right
 // margin and reaches below the header's last line, and a negative indent hangs into the
 // left margin. An `overflow: hidden` band silently deleted both, which read as "the engine

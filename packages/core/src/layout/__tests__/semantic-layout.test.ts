@@ -177,7 +177,7 @@ describe('line breaking and pagination (task 7.3)', () => {
     expect(layout.pages).toHaveLength(2);
     expect(layout.pages[0]!.fragments[0]!.lines[0]!.spans[0]!.text).toBe('\f');
     // Unlike a column break, a page break does NOT publish an empty remainder on the page
-    // it opens — the following block starts flush at the top (Word Online / fixture parity).
+    // it opens — the following block starts flush at the top (fixture parity).
     expect(layout.pages[1]!.fragments).toHaveLength(1);
     expect(layout.pages[1]!.fragments[0]!.lines[0]!.spans[0]!.text).toBe('after');
     expect(layout.pages[1]!.fragments[0]!.box.y).toBe(0);
@@ -336,7 +336,7 @@ describe('paragraph alignment moves the published span boxes (w:jc)', () => {
   });
 
   test('the LAST line of a justified paragraph is never stretched', () => {
-    // Two lines: the first is justified, the second is set flush left like Word does.
+    // Two lines: the first is justified, the second is set flush left.
     const words = Array.from({ length: 14 }, (_, index) => `w${index}`).join(' ');
     const body = paragraph(words, '<w:jc w:val="both"/>');
     const lines = linesOf(lay(load(body), geometry));
@@ -351,7 +351,7 @@ describe('paragraph alignment moves the published span boxes (w:jc)', () => {
   });
 
   test('justification stretches only after expandable spaces, not every span boundary', () => {
-    // A leading run + tab + words: Word expands inter-word spaces, never invents slack
+    // A leading run + tab + words: layout expands inter-word spaces, never invents slack
     // before a tab. The old uniform step×index shifted every later word by N×step and the
     // caret drifted mid-glyph while paint (word-spacing on real spaces) stayed put.
     const body =
@@ -367,7 +367,7 @@ describe('paragraph alignment moves the published span boxes (w:jc)', () => {
     // No justify gap before the tab or between tab and the first word.
     expect(line.spans[1]!.box.x).toBeCloseTo(line.spans[0]!.box.x + line.spans[0]!.box.width, 5);
     expect(line.spans[2]!.box.x).toBeCloseTo(line.spans[1]!.box.x + line.spans[1]!.box.width, 5);
-    // Word boundaries that end in a space DO receive slack.
+    // Boundaries between words that end in a space DO receive slack.
     const afterSpace = line.spans.findIndex(
       (span, index) => index > 0 && line.spans[index - 1]!.text.endsWith(' ')
     );
@@ -444,7 +444,7 @@ describe('per-section pagination (the per-section lane)', () => {
     const layout = lay(part);
     expect(layout.pages).toHaveLength(1);
     // Both paragraphs are on the one sheet, and the continued section's content sits
-    // BELOW the section it continues — Word flows them as one column.
+    // BELOW the section it continues — they flow as one column.
     const fragments = layout.pages[0]!.fragments;
     expect(fragments).toHaveLength(2);
     expect(fragments[0]!.box.y).toBe(0);
@@ -482,7 +482,7 @@ describe('per-section pagination (the per-section lane)', () => {
   });
 
   test('continuous sharing tolerates mid-page margin changes on the same page size', () => {
-    // Word TOC galleries often restyle margins on a continuous section without starting a
+    // TOC galleries often restyle margins on a continuous section without starting a
     // sheet. Only paper size / orientation must force a break.
     const withMargins = (topTwips: number, type: string) =>
       `<w:sectPr><w:type w:val="${type}"/>` +
@@ -560,7 +560,7 @@ describe('per-section pagination (the per-section lane)', () => {
 
   test('a trailing page break ends the sheet: the continued section starts after it', () => {
     // `endCursorY` is 0 both when a fresh column is empty and when a page break just
-    // closed the sheet. Only the first may be continued onto; Word puts the continued
+    // closed the sheet. Only the first may be continued onto; layout puts the continued
     // section AFTER the break, not on top of the page the break ended.
     const part = load(
       `<w:p><w:pPr>${PORTRAIT}</w:pPr><w:r><w:t>one</w:t></w:r>` +
@@ -606,7 +606,7 @@ describe('per-section pagination (the per-section lane)', () => {
       const part = load(FILL + breakMark(SHORT) + paragraph('two') + SHORT);
       const layout = lay(part);
       // Two sheets, not three: the mark paints nothing, so a sheet holding only the mark
-      // would be a blank page between two sections Word sets adjacent.
+      // would be a blank page between two adjacent sections.
       expect(layout.pages).toHaveLength(2);
       expect(pageTexts(layout)).toEqual(['abcdef', 'two']);
       // The mark is still laid out — it is the section's last paragraph and the caret has to

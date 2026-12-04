@@ -369,7 +369,7 @@ describe('docx-editor selected image context', () => {
     expect(selectedDrawingOverlayTargetOf(editor.surface)).not.toBeNull();
     expect(editor.snapshot().image).not.toBeNull();
 
-    // Typing deselects the object — Word never rings an image from keystrokes.
+    // Typing deselects the object — keystrokes never ring an image.
     editor.exec({ type: 'insertText', text: 'x' });
     expect(editor.surface.drawingSelectionIntent().kind).toBe('none');
     expect(selectedDrawingOverlayTargetOf(editor.surface)).toBeNull();
@@ -565,7 +565,7 @@ describe('docx-editor image commands', () => {
   });
 
   test('insertImage scales a too-wide extent down to the section content box', async () => {
-    // Word's insert behavior: natural size when it fits, page scale when it does not.
+    // The insert behavior: natural size when it fits, page scale when it does not.
     // 468pt content width: Letter minus 1in margins.
     const editor = mountEditor(pictureLessDocument('<w:p><w:r><w:t>hello</w:t></w:r></w:p>'));
     const paragraphId = drawingParagraphId(editor);

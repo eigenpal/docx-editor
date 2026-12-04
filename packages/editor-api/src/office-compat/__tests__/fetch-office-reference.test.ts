@@ -305,7 +305,7 @@ async function adoptAfterUpstreamChange(previousDeclaration: string, nextDeclara
  * must refuse. The last three are the reason the gate compares canonical
  * fixture bytes instead of asking `diffReferenceFixtures`: that diff has no
  * vocabulary for them, so a gate built on it would call them "no differences"
- * and adopt a Word API change with no maintainer in the loop.
+ * and adopt an Office.js API change with no maintainer in the loop.
  */
 const REFUSABLE_UPSTREAM_CHANGES: {
   what: string;

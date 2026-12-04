@@ -60,7 +60,7 @@ export interface PartMemberSpec {
  * Order key for an OOXML integer id.
  *
  * String comparison puts `w:id="10"` before `w:id="9"`, and the notes parts reserve negative
- * ids for the separator and continuation notices that Word requires first. Signed numeric
+ * ids for the separator and continuation notices that come first. Signed numeric
  * order, rendered as a fixed-width string, gives both. A non-integer id keeps a deterministic
  * place at the end rather than being dropped.
  */

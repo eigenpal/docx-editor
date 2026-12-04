@@ -93,7 +93,7 @@ test.each([0, 16, 21, 31])('other code pages do not add CJK leading (bit %s)', (
 });
 
 test('a one-em CJK face with a small gap takes the same 1.3em line', () => {
-  // SimSun declares a one-em box plus 36/256 em of leading; Word lays its 12pt lines
+  // SimSun declares a one-em box plus 36/256 em of leading; its 12pt lines lay out
   // 15.6pt apart, the same box as a face with no leading.
   const metrics = measurer(18, 288).lineMetrics({ ...DEFAULT_RUN_STYLE, fontSizePt: 12 });
   expect(metrics.height).toBeCloseTo(12 * 1.3, 2);

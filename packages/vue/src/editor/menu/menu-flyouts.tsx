@@ -45,7 +45,7 @@ export interface MenuSubmenuBaseProps {
  *
  * The parent row runs nothing — disclosure is not a command — so it stays interactive
  * regardless of what its children can do, and each child answers for itself. Opening on
- * hover AND on click is what both Word and Docs do; keyboard users get the same panel
+ * hover AND on click is standard word-processor behavior; keyboard users get the same panel
  * through focus.
  *
  * @public

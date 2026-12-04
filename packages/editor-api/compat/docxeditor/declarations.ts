@@ -1,8 +1,8 @@
 /**
- * DocxEditor's own public Word-compatibility interfaces.
+ * DocxEditor's own public Office.js-compatibility interfaces.
  *
  * DocxEditor owns every type declared here. Names and call-shape
- * compatibility deliberately mirror the Microsoft Word JavaScript API
+ * compatibility deliberately mirror the Office.js API
  * subset frozen in `compat/manifest.json` / `compat/reference/word.reference.json`
  * (renamed `Word` -> `DocxEditor`, per the task-1 brief), but nothing here is
  * vendored, copied, or generated from `@types/office-js` — it is
@@ -14,7 +14,7 @@
  * *read-only*, as the authored side of the conformance comparison. It never
  * writes to this file, and this file must never be (re)generated from the
  * reference fixture — that would silently turn "DocxEditor owns its types"
- * into "Microsoft's declarations, renamed".
+ * into "upstream declarations, renamed".
  *
  * WHAT IS HERE IS WHAT WORKS. This file is an inventory of the implemented
  * subset, not a roadmap: a member whose engine backing does not exist is
@@ -27,7 +27,7 @@
  * `ContentControl` declares eight members: the control's own `id` and `subtype`
  * ARE implemented, but not in upstream's types — the id as a string, because
  * `w:id` is optional and repeatable and no number can say "the file wrote
- * none", and the subtype in the schema's own vocabulary rather than Word's UI
+ * none", and the subtype in the schema's own vocabulary rather than the upstream UI
  * enum. Neither would survive the exact-shape comparison, so both are recorded
  * omissions and the object model publishes them under its own names.
  *
@@ -49,7 +49,7 @@
  *     overloads — one keyed on an enum type, one on the equivalent
  *     string-literal union — so a same-named type must exist for the
  *     enum-typed overload to type-check at all.
- *   - `ClientRequestContext`: the generic, Word-agnostic base type that
+ *   - `ClientRequestContext`: the generic, host-agnostic base type that
  *     `ClientObject#context` returns upstream (`Word.RequestContext`
  *     extends it, adding `document`). Upstream's own `sync` is generic and
  *     pass-through (`sync<T>(passThroughValue?: T): Promise<T>`) — batching
@@ -507,8 +507,9 @@ export declare namespace DocxEditor {
   }
 
   // The whole upstream vocabulary is declared. Seven members occur as published objects; structural
-  // cards whose exact Word subtype this API cannot name are omitted from `items`. Collection-wide
-  // decisions still resolve every store-resolvable revision. See `compat/manifest.json`.
+  // cards whose exact Office.js subtype this API cannot name are omitted from `items`.
+  // Collection-wide decisions still resolve every store-resolvable revision. See
+  // `compat/manifest.json`.
   export class Revision {
     readonly author: string;
     readonly date: Date;

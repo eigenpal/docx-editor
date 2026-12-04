@@ -1,7 +1,7 @@
 // The heading outline over the tree session (`documentOutline`, facade `getOutline`).
 //
 // What these pin down: a heading is a BODY-STORY paragraph whose `w:pStyle` resolves
-// through the styles part — by Word's built-in `heading N` name (case-insensitive) or by
+// through the styles part — by the built-in `heading N` name (case-insensitive) or by
 // the style's own `w:outlineLvl` 0..8; everything else is excluded (no pStyle, unknown
 // style, outlineLvl 9, table-cell paragraphs); hostile file strings are bounded at the
 // derivation boundary; and the answer is memoized per revision but follows edits.
@@ -80,7 +80,7 @@ describe('documentOutline', () => {
           styledParagraph('H1', 'Conclusion'),
         styles: stylesXml(
           style({ styleId: 'H1', name: 'heading 1' }) +
-            // Case-insensitive: Word writes `heading 2`, files in the wild vary.
+            // Case-insensitive: producers write `heading 2`, files in the wild vary.
             style({ styleId: 'H2', name: 'Heading 2' }) +
             style({ styleId: 'Normal', name: 'Normal' })
         ),
@@ -109,7 +109,7 @@ describe('documentOutline', () => {
           styledParagraph('Junk', 'Not a heading (outlineLvl junk)'),
         styles: stylesXml(
           style({ styleId: 'Chapter', name: 'Chapter Title', outlineLvl: '2' }) +
-            // 9 is Word's "body text" sentinel, not an outline level.
+            // 9 is the "body text" sentinel, not an outline level.
             style({ styleId: 'BodyLvl', name: 'Body Level', outlineLvl: '9' }) +
             style({ styleId: 'Demoted', name: 'Heading 1', outlineLvl: '9' }) +
             style({ styleId: 'Junk', name: 'Junky', outlineLvl: 'not-a-number' })

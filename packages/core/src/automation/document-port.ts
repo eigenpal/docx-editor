@@ -99,7 +99,7 @@ export interface AutomationDocumentPort {
     paragraphId: string,
     fieldNodeId: string
   ): { pageNumber: number; pageNumberText?: string; pageCount: number } | null;
-  /** This owner supports host-local Office-shaped tracking independently of browser UI modes. */
+  /** This owner supports host-local Office.js-shaped tracking independently of browser UI modes. */
   readonly localChangeTracking?: true;
   /** True when a live collaboration session replicates package edits. */
   readonly collaborative?: () => boolean;

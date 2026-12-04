@@ -99,10 +99,10 @@ function group(extra = '', width = '200pt'): string {
 }
 
 /**
- * WordArt inside a group, which paints through the graphic preview. A WordArt shape on its
+ * A VML text path inside a group, which paints through the graphic preview. A text path shape on its
  * own projects as text art instead (`legacy-vml-text-art.test.ts`).
  */
-function wordArt(text = 'A &amp; B &lt;tag&gt; &quot;quoted&quot;', width = '120pt'): string {
+function textPathShape(text = 'A &amp; B &lt;tag&gt; &quot;quoted&quot;', width = '120pt'): string {
   return `<w:pict><v:group id="art" style="width:${width};height:30pt" coordsize="1000,1000"><v:shape id="title" type="#_x0000_t136" style="left:0;top:0;width:1000;height:1000" fillcolor="#112233" stroked="f"><v:textpath on="t" fitshape="t" style="font-family:Times New Roman;font-size:24pt;font-weight:bold" string="${text}"/></v:shape></v:group></w:pict>`;
 }
 
@@ -213,7 +213,7 @@ describe('bounded legacy VML projections', () => {
     }
   });
 
-  test('accepts inert Word styles but refuses unsupported layout or conflicting duplicates', () => {
+  test('accepts inert VML styles but refuses unsupported layout or conflicting duplicates', () => {
     const style =
       'position:absolute;width:72pt;height:36pt;mso-width-percent:0;mso-width-percent:0;text-align:left;mso-position-horizontal:absolute;mso-position-vertical:absolute';
     const content = `<w:pict>${photo(style).replace('</v:shape>', '<w10:wrap xmlns:w10="urn:schemas-microsoft-com:office:word" anchorx="page" anchory="margin"/></v:shape>')}</w:pict>`;
@@ -284,8 +284,8 @@ describe('bounded legacy VML projections', () => {
     expect(serializeOoxmlPart(part)).toBe(before);
   });
 
-  test('escapes straight WordArt text and keeps canonical OOXML unchanged', () => {
-    const part = parse(wordArt());
+  test('escapes straight VML text path text and keeps canonical OOXML unchanged', () => {
+    const part = parse(textPathShape());
     const before = serializeOoxmlPart(part);
     const projection = onlyProjection(part);
     const svg = projection.legacyGraphic!.fragments.join('');
@@ -315,9 +315,9 @@ describe('bounded legacy VML projections', () => {
       `<w:pict>${photo('width:10001pt;height:36pt')}</w:pict>`,
       `<w:pict>${photo().replace('r:id="rPhoto"', 'src="https://example.invalid/image.png"')}</w:pict>`,
       `<w:pict>${photo().replace('r:id="rPhoto"', 'r:id="rPhoto" cropleft="0.6" cropright="0.6"')}</w:pict>`,
-      wordArt().replace('#_x0000_t136', '#_x0000_t137'),
-      wordArt().replace('width:120pt', 'rotation:10;width:120pt'),
-      wordArt('x'.repeat(1025)),
+      textPathShape().replace('#_x0000_t136', '#_x0000_t137'),
+      textPathShape().replace('width:120pt', 'rotation:10;width:120pt'),
+      textPathShape('x'.repeat(1025)),
     ];
     for (const sample of samples) expectRefused(projectDrawingsInPart(parse(sample)));
   });
@@ -417,7 +417,7 @@ describe('derived legacy graphics resources', () => {
       { maxPixels: 10 },
       { maxDimension: 100 },
     ]) {
-      const pkg = packageOf(wordArt('x'.repeat(900)));
+      const pkg = packageOf(textPathShape('x'.repeat(900)));
       const decode = decodePort();
       const lookup = createImageResourceCache(pkg, { decodePort: decode, limits });
       try {
@@ -492,13 +492,13 @@ describe('derived legacy graphics resources', () => {
     }
   });
 
-  test('invalidates generated resources when geometry or WordArt text changes', async () => {
-    const pkg = packageOf(wordArt('Old'));
+  test('invalidates generated resources when geometry or text path text changes', async () => {
+    const pkg = packageOf(textPathShape('Old'));
     const lookup = createImageResourceCache(pkg, { decodePort: decodePort() });
     try {
-      const oldProjection = onlyProjection(parse(wordArt('Old')));
-      const resizedProjection = onlyProjection(parse(wordArt('Old', '240pt')));
-      const editedProjection = onlyProjection(parse(wordArt('New', '240pt')));
+      const oldProjection = onlyProjection(parse(textPathShape('Old')));
+      const resizedProjection = onlyProjection(parse(textPathShape('Old', '240pt')));
+      const editedProjection = onlyProjection(parse(textPathShape('New', '240pt')));
       expect(resizedProjection.drawingNodeId).toBe(oldProjection.drawingNodeId);
       expect(editedProjection.drawingNodeId).toBe(oldProjection.drawingNodeId);
       const oldState = await lookup.resolveForProjection(oldProjection);
@@ -524,7 +524,7 @@ describe('derived legacy graphics resources', () => {
   });
 
   test('save/reopen keeps original media and adds no synthetic part or relationship', async () => {
-    const pkg = packageOf(group() + wordArt());
+    const pkg = packageOf(group() + textPathShape());
     const before = unzipSync(writeOoxmlPackage(pkg));
     const documentBefore = serializeOoxmlPart(pkg.parts.get(pkg.mainDocumentPart)!);
     const lookup = createImageResourceCache(pkg, { decodePort: decodePort() });
@@ -680,7 +680,7 @@ describe('legacy VML picture borders', () => {
     for (const sample of [
       `<w:pict><v:group style="width:200pt;height:100pt" coordorigin="100,200" coordsize="1000,500">${member}</v:group></w:pict>`,
       rect,
-      wordArt()
+      textPathShape()
         .replace('stroked="f">', `stroked="f" xmlns:w10="${W10}"${colors}>`)
         .replace('</v:shape>', `${borders}</v:shape>`),
     ])

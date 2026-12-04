@@ -269,7 +269,7 @@ describe('w:tblLayout decides whether the PAGE bounds the table', () => {
     expect(structure.columnWidthsPt[0]).toBeCloseTo(structure.columnWidthsPt[1]!, 6);
   });
 
-  test('a fixed table with no w:tblW is left alone, as Word renders it', () => {
+  test('a fixed table with no w:tblW is left alone', () => {
     const structure = structureOf(
       `<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr>${wide}</w:tbl>`
     );
@@ -572,7 +572,7 @@ describe('a stated cell width replaces the grid width under a stated table width
   // grid and the cell preferences total the stated 9026 twips, and they disagree column by
   // column. Measured: the cell widths win (two 1684-twip cells over a 1000/2368 grid under a
   // 3368-twip width lay out equal). In this table AutoFit then widens the first column to
-  // hold `{revision_number}` whole, as the reference renders it.
+  // hold `{revision_number}` whole.
   const REVISION_HISTORY =
     '<w:tbl><w:tblPr><w:tblW w:w="9026" w:type="dxa"/></w:tblPr>' +
     `${grid(1831, 1770, 3321, 2104)}<w:tr>` +

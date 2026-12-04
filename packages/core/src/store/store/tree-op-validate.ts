@@ -828,14 +828,14 @@ export function validateTreeOp(
       if (!Number.isInteger(op.offset)) return 'invalid-range';
       if (op.offset < 0 || op.offset > length) return 'offset-out-of-range';
       if (splitsSurrogate(paragraph, op.offset)) return 'splits-surrogate-pair';
-      // The tag is the node's IDENTITY and Word caps `w:tag` at 64 characters;
-      // writing a longer one authors a control Word will refuse to keep.
+      // The tag is the node's IDENTITY and DOCX applications cap `w:tag` at 64 characters;
+      // writing a longer one authors a control DOCX applications will refuse to keep.
       if (typeof op.tag !== 'string' || op.tag.length === 0 || op.tag.length > 64) {
         return 'invalid-property-value';
       }
       if (typeof op.text !== 'string' || op.text.length === 0) return 'invalid-property-value';
       // Inside another control's content the wrapper nests; inside a LINK it is
-      // not a shape Word writes — reuse the link-nesting refusal.
+      // not a shape producers write — reuse the link-nesting refusal.
       if (rangeTouchesHyperlink(paragraph, op.offset, op.offset)) {
         return 'invalid-property-value';
       }
@@ -856,7 +856,7 @@ export function validateTreeOp(
       if (splitsSurrogate(paragraph, op.start) || splitsSurrogate(paragraph, op.end)) {
         return 'splits-surrogate-pair';
       }
-      // Nested links are not a shape Word writes and not one this engine reads: the inner
+      // Nested links are not a shape producers write and not one this engine reads: the inner
       // link's runs would resolve through the outer one's target on every walk that stops
       // at the first `w:hyperlink` it finds.
       if (rangeTouchesHyperlink(paragraph, op.start, op.end)) return 'invalid-property-value';
@@ -886,7 +886,7 @@ export function validateTreeOp(
       const pPr = paragraphPropertiesNodeOf(paragraph);
       // A paragraph already ending a section cannot end two.
       if (pPr && sectionChild(pPr, 'sectPr')) return 'invalid-property-value';
-      // A section cannot end inside a table cell: Word never writes one there, and the
+      // A section cannot end inside a table cell: producers never write one there, and the
       // read side would ignore it — a committed no-op the user cannot see.
       if (isTableNested(part, op.paragraphId)) return 'invalid-property-value';
       if (isBoundAt(part, op.paragraphId)) return 'bound';

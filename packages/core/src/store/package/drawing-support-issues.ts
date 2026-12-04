@@ -56,7 +56,7 @@ export interface DrawingSupportIssue {
  * A drawing that the document itself hides is `native` or `partial`: the editor shows it as
  * authored, which is not at all.
  *
- * Charts and SmartArt diagrams that the editor draws report `native`, because the check does
+ * Charts and DrawingML diagrams that the editor draws report `native`, because the check does
  * not read their chart or diagram parts. Inherited theme effects and image bytes are not
  * checked either.
  *

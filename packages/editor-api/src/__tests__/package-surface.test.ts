@@ -105,7 +105,8 @@ describe('what the package depends on', () => {
       'pizzip',
       'xml-js',
       // The compatible subset is authored here and checked against a reference fixture offline.
-      // A Microsoft package in any dependency kind would make the claim a dependency instead.
+      // An upstream Office.js package in any dependency kind would make the claim a dependency
+      // instead.
       'office-js',
       '@types/office-js',
       '@types/office-js-preview',

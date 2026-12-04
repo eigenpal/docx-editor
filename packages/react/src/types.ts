@@ -139,7 +139,7 @@ export interface DocxEditorProps {
   readonly loadingIndicator?: DocxEditorChildren;
   /**
    * Chrome colour mode. `'system'` follows the OS and re-resolves when it changes.
-   * Only the editor CHROME is themed — the document canvas stays Word-faithful.
+   * Only the editor CHROME is themed — the document canvas stays faithful to the file.
    */
   readonly colorMode?: 'light' | 'dark' | 'system';
   /**
@@ -295,7 +295,7 @@ export interface DocxEditorProps {
    * Defaults to `'edit'`: the packaged editor opens every document ready to type, even
    * one whose `w:trackRevisions` asks for tracked changes. Pass `'suggesting'` (needs
    * `modules` with a review module and an `author`) to open in suggesting, or `'view'`
-   * for read-only. To let the DOCUMENT decide — Word's behavior, where
+   * for read-only. To let the DOCUMENT decide — the standard behavior, where
    * `w:trackRevisions` opens in suggesting — compose `DocxEditor.Root`, which follows
    * the file's request when `mode` is omitted.
    */
@@ -345,7 +345,7 @@ export interface DocxEditorProps {
   contentLockPolicy?: ContentLockPolicy;
   /**
    * How the caret moves through an inline content control whose content is locked.
-   * `'characters'` (the default) walks through its characters, as Word does. `'atomic'` makes
+   * `'characters'` (the default) walks through its characters. `'atomic'` makes
    * the control one caret unit. Read once, when the editor is created: a later change is
    * ignored, with a development warning.
    */

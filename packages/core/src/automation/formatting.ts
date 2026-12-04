@@ -275,7 +275,7 @@ function attributeOf(element: OoxmlElement | undefined, localName: string): stri
  *
  * A toggle element with no `@w:val` is ON — `<w:b/>` is bold — and the off spellings are the
  * four the standard names. Treating a missing `@w:val` as anything but true would read half the
- * bold text Word writes as unformatted.
+ * bold text in saved files as unformatted.
  */
 function onOff(element: OoxmlElement | undefined): boolean | null {
   if (!element) return null;
@@ -409,7 +409,7 @@ function alignmentOf(properties: OoxmlElement | undefined): AutomationAlignment 
  * One paragraph's own `w:pPr` values, in points.
  *
  * `lineSpacing` is `@w:line / 20` under BOTH line rules, which is not a coincidence: an `auto`
- * rule measures in 240ths of a line and Word calls one line twelve points, so `line/240 * 12`
+ * rule measures in 240ths of a line and one line counts as twelve points, so `line/240 * 12`
  * and `line/20` are the same number. An `exact`/`atLeast` rule measures in twips, which is also
  * `line/20`. So the conversion is the same either way and the rule does not have to be guessed
  * at on the way out.
@@ -521,7 +521,7 @@ export function fontProperties(request: AutomationFontWrite): FormattingPlan<Oox
     if (halfPoints < 1 || halfPoints > MAX_HALF_POINTS)
       return { ok: false, detail: 'size: out of range' };
     properties.push({ localName: 'sz', attributes: { val: String(halfPoints) } });
-    // `w:szCs` keeps complex-script runs the same size, which is what Word writes; leaving it
+    // `w:szCs` keeps complex-script runs the same size, which is what saved files carry; leaving it
     // behind sizes Latin text and leaves Arabic or Hebrew in the same run at the old size.
     properties.push({ localName: 'szCs', attributes: { val: String(halfPoints) } });
   }

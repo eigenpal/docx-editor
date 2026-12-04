@@ -1,6 +1,6 @@
 ## 0. Baseline before code
 
-- [ ] 0.1 Load `comprehensive-word-element-test.docx` in the demo and record what each of the seventeen controls looks like today — specifically whether a placeholder prompt is indistinguishable from typed text
+- [ ] 0.1 Load `comprehensive-element-test.docx` in the demo and record what each of the seventeen controls looks like today — specifically whether a placeholder prompt is indistinguishable from typed text
 - [ ] 0.2 Confirm by experiment that typing beside a `w:showingPlcHdr` prompt appends rather than replaces, and that the saved file keeps the flag over the typed text. That is the defect this change is measured against
 - [ ] 0.3 Re-read `openspec/changes/typed-ooxml-paragraph-editor/baseline.md` and record the current `bun test` result
 - [ ] 0.4 Confirm with review that the D8 boundary expansion — control nodes, `CT_SdtPr`, type payloads — is accepted before typing any node
@@ -65,7 +65,7 @@ Focused store tests cover inline offset accounting, value ops, literal placehold
 - [x] 5.1b Publish D12 impact classes per design S10
 - [x] 5.2 Date operation writes `@w:fullDate` and formats content per `w:dateFormat` / `w:lid` in one transaction
 - [ ] 5.3 Widgets: dropdown menu, combo entry, date picker, checkbox toggle — each committing through the op, each honouring the lock, each with mousedown prevented
-- [ ] 5.4 Form-fill navigation by `w:tabIndex` then document order, skipping locked controls. **Settle Tab-inside-a-table-cell against a Word comparison before implementing** — the binding is ambiguous and must not be decided by event ordering
+- [ ] 5.4 Form-fill navigation by `w:tabIndex` then document order, skipping locked controls. **Settle Tab-inside-a-table-cell by verified comparison before implementing** — the binding is ambiguous and must not be decided by event ordering
 - [ ] 5.5 Boundary chrome on caret entry and in show-all mode; never permanently painted, never selectable, contributing no layout records
 - [ ] 5.5a Register `contentControl.showAll`, `contentControl.formFill`, `contentControl.inspector`, and `contentControl.remove` in `CHROME_GROUPS`
 - [ ] 5.6 Inspector reporting tag, alias, type, lock (content-edit axis only), placeholder, and bound state
@@ -104,7 +104,7 @@ Focused store tests cover inline offset accounting, value ops, literal placehold
 
 ## 9. Review findings — decisions resolved
 
-See `openspec/changes/word-fidelity-review-findings.md`.
+See `openspec/changes/layout-fidelity-review-findings.md`.
 
 - [x] 9.1 **Chrome slots chosen.** `contentControl.showAll`, `contentControl.formFill`, `contentControl.inspector`, `contentControl.remove` — design S14; insert-authoring deferred
 - [x] 9.2 Reconcile with the shipped contract: `ContentControlSummary.locked` = content-edit locked; `setContentControlValue` stays `string` at public layer with internal per-type mapping; `addRepeatingSectionItem`/`removeRepeatingSectionItem` refuse `unsupported`; untyped/preserved types report as `richText` — design S12

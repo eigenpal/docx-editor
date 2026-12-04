@@ -1,7 +1,7 @@
 import { sanitizeHref } from '../store/package/sinks.ts';
 
 /**
- * A name Word can store in `w:bookmarkStart` and `w:anchor`. Web anchor names
+ * A name that `w:bookmarkStart` and `w:anchor` can store. Web anchor names
  * ('section-2', 'user.content') MANGLE deterministically instead of dropping, so
  * an internal link and its target — mangled the same way in one paste — still pair.
  */

@@ -1,7 +1,7 @@
 // Picture brightness/contrast (`a:lum`) as a CSS `filter` value.
 //
-// Word applies `a:lum` as ONE linear transfer per sRGB channel, measured on Word 16
-// with a grey-ramp fixture (issue #821):
+// `a:lum` applies as ONE linear transfer per sRGB channel, measured on a grey-ramp fixture
+// (issue #821):
 //
 //   out = slope * (in - pivot) + pivot + bright
 //   slope = contrast >= 0 ? 1 / (1 - contrast) : 1 + contrast
@@ -33,7 +33,7 @@ function clampUnit(value: number): number {
 }
 
 /**
- * Word's `a:lum` transfer for `bright`/`contrast` given in percent (`70.001` for `70001`).
+ * The `a:lum` transfer for `bright`/`contrast` given in percent (`70.001` for `70001`).
  * Returns `null` for the identity transfer and for non-finite input.
  */
 export function lumTransfer(brightPercent: number, contrastPercent: number): LumTransfer | null {

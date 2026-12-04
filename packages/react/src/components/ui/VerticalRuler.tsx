@@ -6,8 +6,6 @@
  * - Top and bottom margin indicators
  * - Optional dragging to adjust margins
  * - Support for zoom levels
- *
- * Similar to Google Docs' vertical ruler.
  */
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
@@ -54,7 +52,7 @@ const DEFAULT_MARGIN_TWIPS = 1440; // 1 inch
 const TWIPS_PER_INCH = 1440;
 const TWIPS_PER_CM = 567;
 
-// Ruler styling - Google Docs style
+// Ruler styling
 // Exported so the outline toggle/panel can inset past the vertical ruler
 // (it overlays the editor's inline-start edge) instead of rendering on top of it.
 export const RULER_WIDTH = 20;

@@ -1,4 +1,4 @@
-// The line-spacing dropdown: Word's control, which is a line-spacing menu AND the
+// The line-spacing dropdown: the standard control, which is a line-spacing menu AND the
 // paragraph space-before/after commands under one caret.
 //
 // Both halves are engine commands, and both write the SAME `w:spacing` element — the line
@@ -26,7 +26,7 @@ import type { ToolbarSlotPartProps, ToolbarSlotPartComponent } from './parts';
 import { useDropdownClose } from './useDropdownClose';
 
 /**
- * What Word's "Add space before/after paragraph" writes: a flat 10pt.
+ * What "Add space before/after paragraph" writes: a flat 10pt.
  *
  * The ribbon command's own constant, not a value read from the document — a paragraph given
  * space this way lands on 10pt whatever its style states, so the pair is not a round trip
@@ -35,11 +35,11 @@ import { useDropdownClose } from './useDropdownClose';
 const DEFAULT_PARAGRAPH_SPACE_PT = 10;
 
 /**
- * Word's "Remove space before/after paragraph" writes an explicit ZERO, not nothing.
+ * "Remove space before/after paragraph" writes an explicit ZERO, not nothing.
  *
  * The two are different answers, and the command draws the same distinction: dropping the
  * attribute lets the paragraph inherit again, so on a paragraph whose SPACE CAME FROM ITS
- * STYLE — every Word default document, whose Normal states 8pt after — Remove gave the space
+ * STYLE — every standard default document, whose Normal states 8pt after — Remove gave the space
  * straight back and the row went on offering to remove it. A zero blocks the cascade, which
  * is what the row says it does.
  */
@@ -98,7 +98,7 @@ function ToolbarLineSpacingImpl({ className, hidden }: ToolbarSlotPartProps) {
 
   if (hidden) return null;
   const control = chromeControlForSlot('list.lineSpacing');
-  // Word's rows flip between Add and Remove on what the paragraph actually has, so the menu
+  // The rows flip between Add and Remove on what the paragraph actually has, so the menu
   // never offers to add space that is already there.
   const hasBefore = (spacing.spaceBeforePt ?? 0) > 0;
   const hasAfter = (spacing.spaceAfterPt ?? 0) > 0;

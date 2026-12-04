@@ -14,7 +14,7 @@ const EMPTY: readonly ReviewAuthorInfo[] = [];
 const NOOP_UNSUBSCRIBE = () => {};
 
 /**
- * Every author the review surface DRAWS, in Word's slot order, with the colour and style
+ * Every author the review surface DRAWS, in the standard slot order, with the colour and style
  * each resolves to. `[]` before an editor or document exists.
  *
  * Both halves of review: authors of tracked changes first, numbered by where their first

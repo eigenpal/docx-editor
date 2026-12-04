@@ -45,7 +45,7 @@ export interface SurfaceParagraphFormat {
   readonly widowControl?: boolean;
   readonly pageBreakBefore?: boolean;
   /**
-   * Replace the paragraph's custom tab stops. An empty list CLEARS them, which is what Word's
+   * Replace the paragraph's custom tab stops. An empty list CLEARS them, which is what
    * "Clear All" does; omit the field to leave them as authored.
    */
   readonly tabStops?: readonly ParagraphTabStop[];

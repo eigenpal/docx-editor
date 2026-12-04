@@ -26,7 +26,7 @@ This is also why wrap-mode changes are `flow-structural`: they change what fits 
 
 ### I3: `wp:extent` is authority, decoded dimensions are not
 
-`wp:extent` is what Word laid out with. The decoded image's intrinsic size can differ — a 96-DPI PNG placed at 3 inches is not 3 inches of pixels — and using it would change pagination against the authored file.
+`wp:extent` is the authored layout size. The decoded image's intrinsic size can differ — a 96-DPI PNG placed at 3 inches is not 3 inches of pixels — and using it would change pagination against the authored file.
 
 Intrinsic dimensions are used for exactly one thing: reset-to-natural-size, which is an explicit user action.
 
@@ -50,9 +50,9 @@ The requirement is written as "loading, laying out, painting, and saving perform
 
 TIFF, EMF, and WMF are common in real documents and no browser decodes them natively. Three options: omit (pagination wrong, silent), broken-image icon (looks like a bug), or reserve the extent and paint a labelled placeholder.
 
-The third keeps pagination correct — the surrounding text lays out exactly as Word does — and makes the state diagnosable. A converter is a separate change; it should not be a prerequisite for correct pagination.
+The third keeps pagination correct — the surrounding text lays out exactly as authored — and makes the state diagnosable. A converter is a separate change; it should not be a prerequisite for correct pagination.
 
-The same treatment covers charts, SmartArt, groups, and text boxes: typed as a drawing, generic graphic payload, extent reserved, placeholder painted. This is honest, and the requirement says explicitly that it is not support.
+The same treatment covers charts, DrawingML diagrams (`dgm:` parts), groups, and text boxes: typed as a drawing, generic graphic payload, extent reserved, placeholder painted. This is honest, and the requirement says explicitly that it is not support.
 
 ### I7: Media parts are shared, so deletion is refcounted
 
@@ -98,7 +98,7 @@ The engine still refuses unknown signatures and mismatches between raster, vecto
 
 ## Resolved questions
 
-1. **Overflow behaviour for an image wider than the content box.** Word clips; the engine retains authored extent, clips at the content box and page paint boundary, and never implicitly scales. Task 3.4 implements against Word comparison fixtures.
+1. **Overflow behaviour for an image wider than the content box.** The expected behavior clips; the engine retains authored extent, clips at the content box and page paint boundary, and never implicitly scales. Task 3.4 implements against verified comparison fixtures.
 
 2. **Tight and through polygons.** Exact transformed polygon exclusion with wrap distances and effect extent — not a bounding-box approximation. See I12.
 

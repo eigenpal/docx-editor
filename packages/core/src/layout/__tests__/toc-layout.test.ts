@@ -27,7 +27,7 @@ function load(body: string): OoxmlPart {
   return result.part;
 }
 
-// Word's own shape: begin, the instruction and the separator open the field INSIDE the first
+// The standard shape: begin, the instruction and the separator open the field INSIDE the first
 // entry's paragraph, followed by that entry's text. Verified against the TOC in a saved
 // corpus document, whose opening paragraph carries a `w:hyperlink` with the first heading, a tab
 // and its PAGEREF. A paragraph holding ONLY the opening is a different shape, covered below.

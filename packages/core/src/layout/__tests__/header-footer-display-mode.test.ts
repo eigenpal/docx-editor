@@ -50,7 +50,7 @@ describe('a header answers the display mode with its blocks as well as its runs'
   });
 
   test('a paragraph a revision removed leaves no blank line behind', () => {
-    // Mark deleted AND nothing left to render: Word shows no line where the paragraph was.
+    // Mark deleted AND nothing left to render: no line shows where the paragraph was.
     const emptied =
       '<w:p><w:pPr><w:rPr><w:del w:id="1" w:author="A"/></w:rPr></w:pPr>' +
       '<w:del w:id="2" w:author="A"><w:r><w:delText>gone</w:delText></w:r></w:del></w:p>' +

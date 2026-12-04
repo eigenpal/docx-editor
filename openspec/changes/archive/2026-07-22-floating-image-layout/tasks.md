@@ -33,5 +33,5 @@
 - [ ] E2E test: topAndBottom wrapping
 - [ ] E2E test: multiple images in table grid
 - [ ] E2E test: behind-text image with overlapping text
-- [ ] Visual comparison against Word for each wrapping mode
+- [ ] Visual comparison against expected output for each wrapping mode
 - [ ] Run `bun run typecheck`

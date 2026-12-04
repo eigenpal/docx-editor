@@ -8,7 +8,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // A host declares the shape its node carries, inserts one with a payload far past what 64
 // characters of `w:tag` could hold, saves, reopens, and gets the payload back as the type it
 // declared. Then the lifecycle: deleting the chip takes the payload with it, a payload whose
-// control was deleted in Word is collected on open, and `preserveOnExport` decides what a
+// control was deleted externally is collected on open, and `preserveOnExport` decides what a
 // downloaded file carries.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -248,7 +248,7 @@ describe('a payload does not outlive its control', () => {
     expect(store && strFromU8(store)).not.toContain('src_9f3');
   });
 
-  test('a payload whose control was deleted in Word is collected on open', async () => {
+  test('a payload whose control was deleted externally is collected on open', async () => {
     const editor = mount(docx('<w:p><w:r><w:t>x</w:t></w:r></w:p>'));
     insertCustomNode(editor, citation, {
       attrs: { sourceId: 'src_9f3' },
@@ -256,7 +256,8 @@ describe('a payload does not outlive its control', () => {
       at: { paragraphId: firstParagraphId(editor), offset: 1 },
       data: CITATION,
     });
-    // Word deletes the control and leaves the node behind — nothing in OOXML asks it not to.
+    // An external editor deletes the control and leaves the node behind — nothing in OOXML asks it
+    // not to.
     const saved = unzipSync(new Uint8Array(await editor.save()));
     saved['word/document.xml'] = strToU8(
       strFromU8(saved['word/document.xml']!).replace(/<w:sdt>.*<\/w:sdt>/s, '')
@@ -269,7 +270,7 @@ describe('a payload does not outlive its control', () => {
   });
 
   test('a store no module claims is left alone', async () => {
-    // Word's own Cover Page Properties store rides in most templates. Nothing here claims it.
+    // The Cover Page Properties store rides in most templates. Nothing here claims it.
     const editor = mount(docx('<w:p><w:r><w:t>x</w:t></w:r></w:p>'));
     insertCustomNode(editor, citation, {
       attrs: { sourceId: 'src_9f3' },
@@ -364,7 +365,8 @@ describe('customNodeXml, for a server with no editor', () => {
       'w:xpath="/ns0:docxEditor/ns0:node[@id=&apos;cx1&apos;]/ns0:label"'
     );
     expect(built.store.itemXml).toContain('<label>(Smith 2024)</label>');
-    // CT_SdtPr order: out of sequence, Word refuses the document rather than the element.
+    // CT_SdtPr order: out of sequence, DOCX applications refuse the document rather than the
+    // element.
     expect(built.xml.indexOf('<w:lock')).toBeLessThan(built.xml.indexOf('<w:dataBinding'));
   });
 
@@ -430,7 +432,7 @@ describe('the failures a payload store can hide', () => {
       at: { paragraphId: firstParagraphId(editor), offset: 1 },
       data: CITATION,
     });
-    // Move the whole chip into a header, which Word permits — the data store is enumerated from
+    // Move the whole chip into a header, which OOXML permits — the data store is enumerated from
     // the main part, but nothing stops a control elsewhere quoting its `w:storeItemID`.
     const saved = unzipSync(new Uint8Array(await editor.save()));
     const body = strFromU8(saved['word/document.xml']!);
@@ -618,7 +620,7 @@ describe('the failures a payload store can hide', () => {
       }).ok
     ).toBe(true);
     // A second root name for the same namespace would have authored an xpath naming an element
-    // the store does not have — Word resolves that to nothing and paints an empty control.
+    // the store does not have — that resolves to nothing and paints an empty control.
     const second = session.insertCustomNode({
       paragraphId,
       offset: 0,

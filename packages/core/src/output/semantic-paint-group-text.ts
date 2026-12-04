@@ -40,7 +40,7 @@ export function paintGroupTextboxStories(
   layer.style.top = `${(bounds.y - oy) * scale}px`;
   layer.style.width = `${bounds.width * scale}px`;
   layer.style.height = `${bounds.height * scale}px`;
-  // DrawingML shape text overflows its box and the drawing, as the reference shows it. Turned
+  // DrawingML shape text overflows its box and the drawing. Turned
   // text, or text whose turned members or groups paint past the frame, goes past it too; each
   // member's content box still clips its own text.
   const open =

@@ -38,7 +38,7 @@ import {
 export { MAX_TABLE_COLUMNS };
 
 /**
- * Soft ceiling on one grid column (~22", Word's widest page). `w:gridCol/@w:w` is the one
+ * Soft ceiling on one grid column (~22", the widest common page). `w:gridCol/@w:w` is the one
  * geometry number a file states that every cell box, row box and border stroke inherits, so
  * it is read and clamped exactly like `twipsSide` reads a margin.
  */
@@ -49,7 +49,7 @@ export const MAX_COLUMN_WIDTH_PT = 31_680 / 20;
  * width plus the unit it is stated in. Preferred is the operative word — it is what the
  * producer asked for, not what the table resolved to.
  *
- * `pct` is stated in fiftieths of a percent (5000 = 100%) by Word, and in the `"50%"`
+ * `pct` is stated in fiftieths of a percent (5000 = 100%) by most producers, and in the `"50%"`
  * string form of `ST_Percentage` by others; both are read. `auto` and `nil` carry no width.
  */
 export type PreferredWidthType = 'dxa' | 'pct' | 'auto' | 'nil';
@@ -109,8 +109,8 @@ function attributeValue(node: OoxmlElement, localName: string): string | undefin
 }
 
 /**
- * Bounded reader for `ST_MeasurementOrPercent` — the union `w:w` actually admits. Word
- * writes the plain twips form, but `ST_UniversalMeasure` (`2.5in`, `72pt`) and
+ * Bounded reader for `ST_MeasurementOrPercent` — the union `w:w` actually admits. Producers
+ * write the plain twips form, but `ST_UniversalMeasure` (`2.5in`, `72pt`) and
  * `ST_Percentage` (`33.3%`, the form 17.4.71's own example uses) are equally valid, and
  * dropping them silently loses geometry a conformant producer stated. Lengths go through
  * `readTwipsMeasure`, so a decimal (`9026.0`) truncates to whole twips.

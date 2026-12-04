@@ -1,7 +1,7 @@
 // Authoring a control over the automation protocol: a span, and a point.
 //
 // Both surfaces plan onto the same store op, so a script and a keystroke must author the same
-// element. A COLLAPSED span is the point case — the empty, prompt-showing control Word inserts
+// element. A COLLAPSED span is the point case — the empty, prompt-showing control inserted
 // with nothing selected — and it used to be refused as an invalid range, which left a template
 // generator unable to place a field it had not first written text into.
 

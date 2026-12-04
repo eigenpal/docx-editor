@@ -46,7 +46,7 @@ def runtime_path() -> Path:
 
 
 def fonts_dir() -> Path:
-    """The directory of bundled Word substitute fonts."""
+    """The directory of bundled substitute fonts."""
     return _VENDOR / "fonts"
 
 

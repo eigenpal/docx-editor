@@ -14,7 +14,7 @@
 
 - [x] 3.1 Create `src/components/TitleBar.tsx` with `TitleBar` component — renders a two-row flex layout: row 1 for logo + doc name + right actions, row 2 for menu bar. Detects which rows have content and only renders non-empty rows
 - [x] 3.2 Implement `Logo` sub-component — simple wrapper that renders children left-aligned in row 1
-- [x] 3.3 Implement `DocumentName` sub-component — controlled text input with `value`, `onChange`, `placeholder` props, styled as a borderless editable field (like Google Docs doc name)
+- [x] 3.3 Implement `DocumentName` sub-component — controlled text input with `value`, `onChange`, `placeholder` props, styled as a borderless editable field
 - [x] 3.4 Implement `MenuBar` sub-component — renders File/Format/Insert `MenuDropdown`s using handlers from `EditorToolbarContext` (same menu items currently in Toolbar.tsx lines 721-802)
 - [x] 3.5 Implement `TitleBarRight` sub-component — renders children right-aligned in row 1 with `ml-auto`
 - [x] 3.6 Add mousedown `preventDefault` on TitleBar to preserve editor focus (same pattern as current toolbar)
@@ -49,7 +49,7 @@
 
 ## 9. Documentation
 
-- [x] 9.1 Create `docs/TOOLBAR.md` with overview section explaining the 2-level Google Docs-style toolbar concept and the two API approaches (compound components vs DocxEditor props)
+- [x] 9.1 Create `docs/TOOLBAR.md` with overview section explaining the 2-level toolbar concept and the two API approaches (compound components vs DocxEditor props)
 - [x] 9.2 Add compound component API section to `docs/TOOLBAR.md` with full usage example showing `EditorToolbar` with all sub-components and props tables for each sub-component (`EditorToolbar`, `TitleBar`, `Logo`, `DocumentName`, `MenuBar`, `TitleBarRight`, `FormattingBar`)
 - [x] 9.3 Add DocxEditor props shortcut section to `docs/TOOLBAR.md` with usage example of `toolbarLayout="google-docs"` and props table for new DocxEditor props
 - [x] 9.4 Add migration guide section to `docs/TOOLBAR.md` showing how to move from classic layout with external header to google-docs layout (before/after code examples)

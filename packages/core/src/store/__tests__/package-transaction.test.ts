@@ -31,7 +31,7 @@ import { PackageEditRefusal } from '../store/package-edit-refusal.ts';
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const FIXTURE = resolve(
   import.meta.dir,
-  '../../../../../e2e/fixtures/comprehensive-word-element-test.docx'
+  '../../../../../e2e/fixtures/comprehensive-element-test.docx'
 );
 const COMMENTS_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml';
 const COMMENTS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments';
@@ -160,7 +160,7 @@ describe('package invariants', () => {
 
   test('a new part gets its SPECIFIC type, not the xml default it would have inherited', () => {
     // The `.xml` default would satisfy the invariant while leaving the part typed
-    // `application/xml`. Word reads the comment part by content type, so inheriting the
+    // `application/xml`. DOCX applications read the comment part by content type, so inheriting the
     // default produces a package that opens and has no comments in it.
     const before = fixture();
     const naive = withPart(before, part('/word/commentsExtended.xml', `<w:x xmlns:w="${W}"/>`));

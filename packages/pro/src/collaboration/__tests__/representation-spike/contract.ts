@@ -9,7 +9,7 @@ import type * as Y from 'yjs';
 /** Shared-representation candidate under test. */
 export type BackendKind = 'xml' | 'registry';
 
-/** Replicated logical identity. Never a Yjs item id or a Word-facing id. */
+/** Replicated logical identity. Never a Yjs item id or a document-facing id. */
 export type LogicalId = string;
 
 export interface EncodedAttribute {
@@ -66,7 +66,7 @@ export interface DirtyPaths {
 export interface NodeIdentityMeta {
   readonly logicalId: LogicalId;
   readonly yjsItemKey: string | null;
-  readonly wordFacingIds: readonly string[];
+  readonly documentFacingIds: readonly string[];
 }
 
 export interface ByteSizes {

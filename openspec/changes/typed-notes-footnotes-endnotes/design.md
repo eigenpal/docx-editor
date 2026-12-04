@@ -44,7 +44,7 @@ The other difference is interaction. Page furniture is `contenteditable=false` a
 
 Area height shrinks the body box, which changes what fits, which changes the area. This is genuinely circular and has no fixed point in the pathological case.
 
-D12 already requires that any unproven layout state falls back to a clean full layout and that conformance asserts on reasons rather than wall-clock. The same discipline applies here: bound the attempts per page, and on exhaustion keep the reference and its note together on the later page — the choice Word makes — and emit a named reason the conformance suite asserts on. A silent tie-break would make a mis-laid document indistinguishable from a correct one.
+D12 already requires that any unproven layout state falls back to a clean full layout and that conformance asserts on reasons rather than wall-clock. The same discipline applies here: bound the attempts per page, and on exhaustion keep the reference and its note together on the later page — the expected behavior — and emit a named reason the conformance suite asserts on. A silent tie-break would make a mis-laid document indistinguishable from a correct one.
 
 ### N6: Note operations are `flow-structural` at minimum
 
@@ -67,13 +67,13 @@ relationships — not one store per note. Editing focus still uses `EditorScope.
 
 ### N8: The fixture's separator defect is tolerated, not imitated
 
-Both separator notes in the comprehensive fixture contain a `w:footnoteRef` run that Word does not emit. Accept it, do not draw a number for it, round-trip it unchanged. A parser tuned to make this file look right — by treating any `w:footnoteRef` as a numbered mark — would draw a number above the separator rule on real files.
+Both separator notes in the comprehensive fixture contain a `w:footnoteRef` run that producers do not normally emit. Accept it, do not draw a number for it, round-trip it unchanged. A parser tuned to make this file look right — by treating any `w:footnoteRef` as a numbered mark — would draw a number above the separator rule on real files.
 
 ## Open questions
 
-1. **Endnote separators.** The fixture's `endnotes.xml` declares separators, but Word draws no separator before a `docEnd` endnote block in most templates. What we draw, and on what evidence, is unresolved. Task 3.6 requires the answer to come from a Word comparison, not from the schema.
+1. **Endnote separators.** The fixture's `endnotes.xml` declares separators, but no separator is drawn before a `docEnd` endnote block in most templates. What we draw, and on what evidence, is unresolved. Task 3.6 requires the answer to come from a verified comparison, not from the schema.
 
-2. **Notes inside headers, footers, and other notes.** The schema permits a reference anywhere a run is permitted; Word forbids authoring one in a header. The model must round-trip such a file. Whether layout has a defined answer is out of scope, and the requirement above says the reference is *removed with its note*, not that it is laid out.
+2. **Notes inside headers, footers, and other notes.** The schema permits a reference anywhere a run is permitted; word processors forbid authoring one in a header. The model must round-trip such a file. Whether layout has a defined answer is out of scope, and the requirement above says the reference is *removed with its note*, not that it is laid out.
 
 3. **Interaction with tracked changes.** Inserting a note in suggesting mode should track the reference and mark the body inserted, and rejecting the insertion should remove both. That is owned by `typed-revisions-and-comments`; this change must not invent a second revision model. Whichever lands second reconciles.
 
@@ -90,5 +90,5 @@ Both separator notes in the comprehensive fixture contain a `w:footnoteRef` run 
 - Footnote positions include all four `ST_FtnPos` values (`pageBottom`,
   `beneathText`, `sectEnd`, `docEnd`). Endnote positions are `sectEnd` /
   `docEnd` only (`pageBottom` refused at mutation).
-- Endnote separator paint at `docEnd` remains open question 1 (Word comparison).
+- Endnote separator paint at `docEnd` remains open question 1 (verified comparison).
 - Layout/surface integration is a follow-up once shared layout files are free.

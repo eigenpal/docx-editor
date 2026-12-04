@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "$comment": "Allowlisted subset of the Microsoft Word JavaScript API (Word.* namespace) that DocxEditor's public surface is measured against for source/shape compatibility. This file selects the upstream UIDs used as *reference-only conformance input*; it is not a dependency declaration and DocxEditor does not vendor, copy, or generate its own declarations from Microsoft's. See README.md in this directory for the full policy.",
+  "$comment": "Allowlisted subset of the Office.js API (Word.* namespace) that DocxEditor's public surface is measured against for source/shape compatibility. This file selects the upstream UIDs used as *reference-only conformance input*; it is not a dependency declaration and DocxEditor does not vendor, copy, or generate its own declarations from the upstream declarations. See README.md in this directory for the full policy.",
   "categories": {
     "core": [
       "RequestContext",
@@ -295,7 +295,7 @@
     },
     {
       "uid": "Word.View#revisionsFilter",
-      "reason": "Deferred to a separate view API change, including markup and view. Revision markup preferences belong to the editor host, outside the Office-shaped document model. Use createDocxEditor revisionMarkup and setRevisionMarkup; no competing document automation member is introduced."
+      "reason": "Deferred to a separate view API change, including markup and view. Revision markup preferences belong to the editor host, outside the Office.js-shaped document model. Use createDocxEditor revisionMarkup and setRevisionMarkup; no competing document automation member is introduced."
     },
     {
       "uid": "Word.ContentControl#id",
@@ -303,11 +303,11 @@
     },
     {
       "uid": "Word.ContentControl#subtype",
-      "reason": "The control's type IS implemented and readable, in the schema's own vocabulary (`plainText`, `dropDownList`, `checkbox`, `date`, ...). Not selected because upstream's enum is Word's UI wording and mixes in the two control kinds this lane defers (`Picture`, `RepeatingSection`), so answering it would mean naming types no read can produce."
+      "reason": "The control's type IS implemented and readable, in the schema's own vocabulary (`plainText`, `dropDownList`, `checkbox`, `date`, ...). Not selected because upstream's enum is user-interface wording and mixes in the two control kinds this lane defers (`Picture`, `RepeatingSection`), so answering it would mean naming types no read can produce."
     },
     {
       "uid": "Word.ContentControl#appearance",
-      "reason": "A `w15` extension property describing how Word DRAWS the control's boundary. The engine paints its own furniture from the control's properties, so there is no stored chrome value to answer and nothing would consume one."
+      "reason": "A `w15` extension property describing how an application DRAWS the control's boundary. The engine paints its own furniture from the control's properties, so there is no stored chrome value to answer and nothing would consume one."
     },
     {
       "uid": "Word.ContentControl#color",
@@ -447,7 +447,7 @@
     },
     {
       "uid": "Word.Comment#authorEmail",
-      "reason": "An address is not in comments.xml \u2014 Word keeps it in word/people.xml, keyed by author name, and this subset does not read that part. The canonical comment record therefore has no email to answer, and a name-derived guess would be a fabricated identity attached to a real person's comment."
+      "reason": "An address is not in comments.xml \u2014 producers keep it in word/people.xml, keyed by author name, and this subset does not read that part. The canonical comment record therefore has no email to answer, and a name-derived guess would be a fabricated identity attached to a real person's comment."
     },
     {
       "uid": "Word.CommentReply#authorEmail",
@@ -471,11 +471,11 @@
     },
     {
       "uid": "Word.Document#footnotes",
-      "reason": "Legacy non-Office alias enumerates the notes part. Use Body#footnotes for references within a body."
+      "reason": "Legacy non-Office.js alias enumerates the notes part. Use Body#footnotes for references within a body."
     },
     {
       "uid": "Word.Document#endnotes",
-      "reason": "Legacy non-Office alias enumerates the notes part. Use Body#endnotes for references within a body."
+      "reason": "Legacy non-Office.js alias enumerates the notes part. Use Body#endnotes for references within a body."
     },
     {
       "uid": "Word.Body#revisions",
@@ -483,7 +483,7 @@
     },
     {
       "uid": "Word.Body#bookmarks",
-      "reason": "Implemented by DocxEditor's object model as a story-scoped discovery accessor over the same BookmarkCollection that Word exposes on Range. Upstream has no Body#bookmarks member to select for exact conformance, while putting this collection on Document would falsely imply aggregation across the main body, headers, footers and notes. Each Body answers only the bookmarks declared in that body's own story."
+      "reason": "Implemented by DocxEditor's object model as a story-scoped discovery accessor over the same BookmarkCollection that Office.js exposes on Range. Upstream has no Body#bookmarks member to select for exact conformance, while putting this collection on Document would falsely imply aggregation across the main body, headers, footers and notes. Each Body answers only the bookmarks declared in that body's own story."
     },
     {
       "uid": "Word.Paragraph#readingOrder",
@@ -741,7 +741,7 @@
     },
     {
       "uid": "Word.Font#highlightColor",
-      "note": "Writes exact Word palette colors by Office name or #RRGGBB; accepts null to clear with w:highlight=none. Other colors refuse with InvalidArgument instead of approximating. Reads return #RRGGBB or null for mixed, absent, or cleared direct highlighting. Run shading is preserved and is not treated as highlighting. The public setter keeps the pinned string signature. Runtime null clearing follows Microsoft documentation and needs a type escape under that upstream declaration."
+      "note": "Writes exact highlight palette colors by Office.js name or #RRGGBB; accepts null to clear with w:highlight=none. Other colors refuse with InvalidArgument instead of approximating. Reads return #RRGGBB or null for mixed, absent, or cleared direct highlighting. Run shading is preserved and is not treated as highlighting. The public setter keeps the pinned string signature. Runtime null clearing follows the Office.js documentation and needs a type escape under that upstream declaration."
     },
     {
       "uid": "Word.Font#strikeThrough",

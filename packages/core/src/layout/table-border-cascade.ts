@@ -19,7 +19,7 @@ const later = (base: TableBorderSide, over: TableBorderSide): TableBorderSide =>
  * - edge → the cell wins outright; no weight fight with the table
  * - none → an explicit `w:val="nil"`. Suppresses a matching table border on interior
  *   and perimeter sides alike, so a table whose cells all declare none paints borderless
- *   like Word even when `tblBorders` still carry `single` rules.
+ *   even when `tblBorders` still carry `single` rules.
  */
 export function effectiveBorderSide(
   authored: TableBorderSide,
@@ -34,7 +34,7 @@ export function effectiveBorderSide(
 /**
  * Layer one border box over another: a side the later box OMITS inherits.
  *
- * This is what makes a table style visible. Word writes the grid into the style's
+ * This is what makes a table style visible. Producers write the grid into the style's
  * `w:tblBorders` and the document says only `<w:tblStyle w:val="TableGrid"/>`, so a reader
  * that looks at the table's own `w:tblPr` alone draws nothing at all. An explicit `none`
  * is not an omission — it is the document turning the inherited rule off.

@@ -117,7 +117,7 @@ export const ADDITIVE_RUN_PROPERTIES = ['rtl'] as const;
 // `w:rStyle` is deliberately ABSENT. It is preserved, not accepted: this list is the set a
 // property write REPLACES, so admitting the character style would make a bold toggle delete
 // it. `insertHyperlink` writes `w:rStyle` itself, as part of making the run a link, which is
-// what Word does and what leaves every other write alone.
+// the standard behavior and what leaves every other write alone.
 
 /** The accepted PARAGRAPH property boundary (design D8). */
 export const ACCEPTED_PARAGRAPH_PROPERTIES = [
@@ -131,11 +131,11 @@ export const ACCEPTED_PARAGRAPH_PROPERTIES = [
   'keepLines',
   'widowControl',
   'pageBreakBefore',
-  // Word's "Don't add space between paragraphs of the same style". Layout has always read
+  // The "Don't add space between paragraphs of the same style". Layout has always read
   // it (`paragraphContextualSpacing`); until now nothing could write it.
   'contextualSpacing',
   'shd', // shading
-  // Paragraph base direction: Word's Left-to-Right / Right-to-Left Text Direction. On/off
+  // Paragraph base direction: the Left-to-Right / Right-to-Left Text Direction. On/off
   // only; `w:val="0"` is the explicit left-to-right that overrides a right-to-left style.
   'bidi',
 ] as const;
@@ -266,14 +266,14 @@ export type TreeDocOp =
       readonly revision: RevisionAddress;
       /** When set, only wrappers with this element local name resolve (ins/del/moveFrom/moveTo). */
       readonly localName?: string;
-      /** Internal exact-site scope used when one Word revision address names separate decisions. */
+      /** Internal exact-site scope used when one revision address names separate decisions. */
       readonly siteNodeIds?: readonly string[];
     }
   | {
       readonly op: 'rejectRevision';
       readonly revision: RevisionAddress;
       readonly localName?: string;
-      /** Internal exact-site scope used when one Word revision address names separate decisions. */
+      /** Internal exact-site scope used when one revision address names separate decisions. */
       readonly siteNodeIds?: readonly string[];
     }
   | {
@@ -361,7 +361,7 @@ export type TreeDocOp =
       /**
        * Run properties of the PARAGRAPH MARK (`w:pPr/w:rPr`, ECMA-376 17.3.1.29).
        *
-       * The mark carries the formatting a paragraph's own pilcrow has, and Word keeps it
+       * The mark carries the formatting a paragraph's own pilcrow has, and the editor keeps it
        * in step whenever formatting is applied to a whole paragraph. It is what a list
        * marker inherits its face from — so without it, sizing a bulleted paragraph leaves
        * the bullet at the old size.
@@ -411,7 +411,7 @@ export type TreeDocOp =
        * The `w:pStyle` the MINTED tail takes, instead of the head's own.
        *
        * A split otherwise clones the whole `w:pPr`, which is right for every property but
-       * the style when the caller is an Enter at the end of a paragraph: Word gives that
+       * the style when the caller is an Enter at the end of a paragraph: the standard rule gives that
        * new paragraph the style's `w:next`, so a heading is followed by body text rather
        * than by a second heading. `null` authors no `w:pStyle` at all, which is what the
        * document's default style is spelled as. Omit to clone the head's style unchanged.
@@ -473,7 +473,7 @@ export type TreeDocOp =
   | {
       /**
        * Set page-setup fields — page size, orientation, margins — on every targeted
-       * `w:sectPr`: all of them (Word's "Apply to: Whole document", the default) or
+       * `w:sectPr`: all of them ("Apply to: Whole document", the default) or
        * only the one governing `anchorParagraphId`. A document whose write must reach
        * the implicit tail section gets a body-level `w:sectPr` minted as the body's
        * last child. Omitted fields are left exactly as authored per section. Explicit
@@ -490,7 +490,7 @@ export type TreeDocOp =
       readonly marginBottomTwips?: number;
       readonly marginLeftTwips?: number;
       /**
-       * Word's "Apply to: This section": update only the section GOVERNING this
+       * "Apply to: This section": update only the section GOVERNING this
        * paragraph — the nearest mid-body `w:sectPr` at or after it, else the body-level
        * one. Absent means every section.
        */
@@ -505,7 +505,7 @@ export type TreeDocOp =
       readonly op: 'setSectionMark';
       readonly paragraphId: string;
       /**
-       * Where the section that STARTS after this mark begins — Word's Breaks menu.
+       * Where the section that STARTS after this mark begins — the Breaks menu.
        *
        * `w:type` states how a section starts relative to the previous one (§17.6.22), so it
        * is written on the section FOLLOWING the mark, never on the minted one, which keeps
@@ -540,7 +540,7 @@ export type TreeDocOp =
        * Written HERE rather than through `setRunProperties` because `w:rStyle` is preserved,
        * not accepted: it is not in the set a property write replaces, and putting it there
        * would make a later bold toggle delete it. Marking the text is part of making it a
-       * link — Word does both in one operation — so the op that wraps it also styles it.
+       * link — the standard command does both in one operation — so the op that wraps it also styles it.
        * Omitted for a document that declares no such style.
        */
       readonly styleId?: string;
@@ -594,8 +594,8 @@ export type TreeDocOp =
        * holding one run of `text`.
        *
        * The write half of the custom-node contract (pro-review-and-custom-nodes):
-       * a node's identity lives in `w:tag`, `sdtLocked` keeps Word users from
-       * unwrapping the anchor, and the literal run text is what Word (and the
+       * a node's identity lives in `w:tag`, `sdtLocked` keeps users of other applications from
+       * unwrapping the anchor, and the literal run text is what other DOCX applications (and the
        * free tier) render. The TAG IS ATTACKER-ADJACENT ON READ but authored
        * here; it is written as an ordinary attribute value, so the serializer's
        * escaping covers it like every other attribute.
@@ -613,12 +613,12 @@ export type TreeDocOp =
        *
        * The payload half of the custom-node contract: `w:tag` caps at 64
        * characters, so anything larger lives in a data part and the control
-       * points at it. All three attributes travel together because Word needs
+       * points at it. All three attributes travel together because consumers need
        * all three — the store's `ds:itemID`, the XPath to the node's label, and
        * the prefix declaration that XPath's steps resolve through.
        *
-       * A control that carries one is READ-ONLY in Word (verified against
-       * `sdt-custom-node-databinding-word-roundtrip.docx`), and this engine
+       * A control that carries one is READ-ONLY in other DOCX applications (verified against
+       * `sdt-custom-node-databinding-roundtrip.docx`), and this engine
        * refuses content edits inside it for the same reason — see
        * `bindingRefusal`. That is what keeps the store and the page from
        * drifting: there is no edit that could move one without the other.
@@ -665,7 +665,7 @@ export type TreeDocOp =
       readonly tableId: string;
       readonly rowId: string;
       readonly where: 'above' | 'below';
-      /** When present, author the row as a Word tracked insertion. */
+      /** When present, author the row as a tracked insertion. */
       readonly revision?: RevisionAttributionInput;
     }
   | {
@@ -675,7 +675,7 @@ export type TreeDocOp =
       readonly rowId: string;
       /** Optional anchor cell for column-aware caret recovery after deletion. */
       readonly referenceCellId?: string;
-      /** When present, retain the row and author a Word tracked deletion. */
+      /** When present, retain the row and author a tracked deletion. */
       readonly revision?: RevisionAttributionInput;
     }
   | {
@@ -852,9 +852,9 @@ export type TreeDocOp =
     }
   | {
       /**
-       * Word's Protect Document: enforce or lift `w:documentProtection` in `settings.xml`.
+       * Document protection: enforce or lift `w:documentProtection` in `settings.xml`.
        * Enforcing writes `w:edit="forms"` (filling in forms, the one restriction the store
-       * applies); lifting keeps the recorded mode and clears `w:enforcement`, as Word's Stop
+       * applies); lifting keeps the recorded mode and clears `w:enforcement`, as Stop
        * Protection does. A password-protected file refuses to lift. Package-level.
        */
       readonly op: 'setDocumentProtection';
@@ -912,7 +912,7 @@ export type TreeDocOp =
        * One transaction for the whole transition: the content, `w:showingPlcHdr`, and the
        * type's own record of the value (`@w:lastValue`, `@w:fullDate`, `w14:checked`) move
        * together, because a control whose glyph says checked and whose flag says unchecked is
-       * a document Word and this engine read differently.
+       * a document other DOCX applications and this engine read differently.
        */
       readonly op: 'setContentControlValue';
       readonly controlId: string;
@@ -940,7 +940,7 @@ export type TreeDocOp =
     }
   | {
       /**
-       * Remove a control. `keepContent` splices its content into its place — Word's own
+       * Remove a control. `keepContent` splices its content into its place — the standard
        * "Remove content control" — and false takes the content with it.
        */
       readonly op: 'removeContentControl';

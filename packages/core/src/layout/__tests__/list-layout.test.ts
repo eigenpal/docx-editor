@@ -11,7 +11,7 @@ import { openTreeSession } from '@docx-editor.dev/core/binding';
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const FIXTURE = resolve(
   import.meta.dir,
-  '../../../../../e2e/fixtures/comprehensive-word-element-test.docx'
+  '../../../../../e2e/fixtures/comprehensive-element-test.docx'
 );
 
 const measurer = createFixedMeasurer(6, 14);
@@ -128,7 +128,7 @@ describe('list layout markers and indents', () => {
 });
 
 describe('comprehensive fixture sections 4.1–4.3', () => {
-  test('marker texts and indent geometry match Word Online expectations', () => {
+  test('marker texts and indent geometry match the expected values', () => {
     const bytes = new Uint8Array(readFileSync(FIXTURE));
     const loaded = readOoxmlPackage(bytes);
     if (!loaded.ok) throw new Error(loaded.reason);

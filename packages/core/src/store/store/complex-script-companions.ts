@@ -1,10 +1,10 @@
 // Run formatting writes that must also reach the complex-script lane.
 //
-// Word formats a `w:rtl` or `w:cs` run from `w:bCs`, `w:iCs`, `w:szCs` and `w:rFonts/@w:cs`
+// A `w:rtl` or `w:cs` run formats from `w:bCs`, `w:iCs`, `w:szCs` and `w:rFonts/@w:cs`
 // and ignores the Latin properties there (layout's `resolveRunStyle`). A Bold press that
 // wrote `w:b` alone would do nothing visible to Arabic or Hebrew text, so a write to such a
-// run carries the companion too — the pair Word itself saves there. Other runs get exactly
-// what was asked for: Word writes a bare `w:b` on most left-to-right runs.
+// run carries the companion too — the pair producers save there. Other runs get exactly
+// what was asked for: producers write a bare `w:b` on most left-to-right runs.
 
 import type { OoxmlNode } from '../package/ooxml-tree.ts';
 import type { OoxmlProperty } from './tree-op-types.ts';

@@ -27,7 +27,7 @@ function runElement(nextId: () => string, children: readonly OoxmlNode[]): Ooxml
   } as unknown as OoxmlNode;
 }
 
-/** Write a checkbox state as a Word symbol, retaining non-font run formatting. */
+/** Write a checkbox state as a `w:sym` symbol, retaining non-font run formatting. */
 export function mintCheckboxRun(
   nextId: () => string,
   text: string,
@@ -78,7 +78,7 @@ export function mintCheckboxRun(
       ],
     } as unknown as OoxmlNode);
   }
-  // Word symbols hold a two-byte character code. Keep the typed applier's Unicode
+  // `w:sym` symbols hold a two-byte character code. Keep the typed applier's Unicode
   // glyph fallback for supplementary code points that cannot fit in w:sym.
   const symbolHex = /^[0-9A-Fa-f]{1,4}$/.test(text) ? text.padStart(4, '0') : null;
   if (symbolHex !== null && font) {

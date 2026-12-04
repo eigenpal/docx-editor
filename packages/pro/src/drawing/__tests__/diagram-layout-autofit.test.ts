@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// Text autofit in the SmartArt layout engine, against drawings Office saved for synthetic
+// Text autofit in the DrawingML diagram layout engine, against drawings saved for synthetic
 // probes: how values in different units refer to each other, the default margins and child
 // text size, how a size rule grows a box, and how a font rule shrinks text until both the
 // text and the layout fit.
@@ -15,10 +15,10 @@ import { synthesizeDiagramDrawing } from '../diagram-layout-synthesis.ts';
 import { buildDiagramLayoutTree } from '../diagram-layout-tree.ts';
 import { isElement } from '../../../../core/src/store/package/drawing-projection-walk.ts';
 import { readOoxmlPart, type OoxmlElement } from '../../../../core/src/store/package/ooxml-tree.ts';
-import { drawingShapes, loadLayoutFixtures } from './smartart-layout-harness.ts';
+import { drawingShapes, loadLayoutFixtures } from './diagram-layout-harness.ts';
 
 const fixtures = loadLayoutFixtures(
-  new URL('./fixtures/smartart-layout-cases.json.gz', import.meta.url).pathname
+  new URL('./fixtures/diagram-layout-cases.json.gz', import.meta.url).pathname
 );
 
 function parse(xml: string): OoxmlElement {
@@ -81,7 +81,7 @@ const EMU_PER_POINT = 12_700;
 const near = (value: number, want: number, tolerance = 0.005) =>
   expect(Math.abs(value - want)).toBeLessThanOrEqual(Math.abs(want) * tolerance + 1);
 
-describe('SmartArt units', () => {
+describe('diagram units', () => {
   test('a font size that sizes geometry counts in millimetres', () => {
     // `h = 0.52 primFontSz` with custom 40 pt text: the solved size stays 65, so the box
     // is 0.52 × 65 mm high, not 0.52 × 65 pt.
@@ -108,7 +108,7 @@ describe('SmartArt units', () => {
   });
 });
 
-describe('SmartArt text defaults', () => {
+describe('diagram text defaults', () => {
   test('a margin no constraint sets is 0.56 of the primary size', () => {
     const { drawing, shapes } = lay('probe-v2-d-twokids-1');
     const child = shapes.findIndex((shape) => shape.prst === 'rect');
@@ -122,7 +122,7 @@ describe('SmartArt text defaults', () => {
   });
 });
 
-describe('SmartArt size rules', () => {
+describe('diagram size rules', () => {
   test.each([
     // Custom 40 pt text in two paragraphs needs between 1.4375 and 1.5 times the box.
     ['probe-v3-s40-2-1', 1.5],
@@ -135,7 +135,7 @@ describe('SmartArt size rules', () => {
   });
 });
 
-describe('SmartArt font rules', () => {
+describe('diagram font rules', () => {
   test('text shrinks until the stacked list fits its frame', () => {
     // Boxes sized in font units: 65 pt overflows the frame, 24 pt is the largest that fits.
     const { shapes } = lay('list1-short-1-list1');

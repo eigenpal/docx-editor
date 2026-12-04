@@ -92,7 +92,7 @@ export interface UseDocumentSearchResult {
    * search box keeps it. Returns false for an index without a match.
    */
   readonly goTo: (index: number) => boolean;
-  /** Next / previous match, wrapping at the ends the way Word's arrows do. */
+  /** Next / previous match, wrapping at the ends the way standard Find arrows do. */
   readonly next: () => boolean;
   readonly previous: () => boolean;
   /** Empty the box and drop the results, without touching the selection. */

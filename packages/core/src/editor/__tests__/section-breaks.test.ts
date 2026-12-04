@@ -1,8 +1,8 @@
-// Section breaks through the Editor facade: Word's Layout > Breaks, end to end.
+// Section breaks through the Editor facade: Layout > Breaks, end to end.
 //
 // What these pin down: `insertBreak` splits the `w:sectPr` chain at the caret, `w:type`
 // lands on the section that STARTS at the mark rather than on the minted clone, and each
-// break kind paginates the way Word does — a next-page break starts a sheet, a continuous
+// break kind paginates as its `w:type` requires — a next-page break starts a sheet, a continuous
 // one does not. Against the REAL surface: painted pages, committed ops, one undo step.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -330,7 +330,7 @@ describe('the gate agrees with the write on every selection shape', () => {
   // sections share a type routinely — so an intermediate landing could carry a third and
   // the row said yes while the write refused, or the reverse. `replacementTarget` walks the
   // landing BACK from the range end through the author's OWN pending paragraph marks, which
-  // is exactly the shape Word writes when a break is inserted with track changes on.
+  // is exactly the shape saved files carry when a break is inserted with track changes on.
   const AUTHOR = 'Ada Lovelace';
   const insMark = `<w:pPr><w:rPr><w:ins w:id="90" w:author="${AUTHOR}" w:date="2024-01-01T00:00:00Z"/></w:rPr>`;
   const sect = (type: string | null) =>
@@ -701,7 +701,7 @@ describe('a caret answers without writing anything', () => {
 });
 
 describe('the lock pre-check reads WML locks, not every element named lock', () => {
-  // It matched on the local name alone, so VML's `o:lock` — which Word writes inside
+  // It matched on the local name alone, so VML's `o:lock` — which producers write inside
   // `v:shapetype` for every legacy picture — turned it true. One stray shape then cost the
   // gate its cheap exact answers: past the span bound it answered "allowed" for a break it
   // already knew would refuse, and ordering the selection flushed pending input on the way.

@@ -1,7 +1,7 @@
 """Font faces the converter measures with.
 
-The converter paginates like Word only when it can measure the document's fonts. It
-ships metric-compatible substitutes for Word's defaults (see :data:`BUNDLED_FAMILIES`).
+The converter paginates accurately only when it can measure the document's fonts. It
+ships metric-compatible substitutes for the common DOCX defaults (see :data:`BUNDLED_FAMILIES`).
 Register any other family with :func:`font_family`, under the name the document uses.
 """
 
@@ -17,7 +17,7 @@ from typing import Any, Literal
 FontStyle = Literal["normal", "italic"]
 PathLike = str | os.PathLike[str]
 
-#: Word families the package measures with bundled metric-compatible substitutes.
+#: Common DOCX families the package measures with bundled metric-compatible substitutes.
 BUNDLED_FAMILIES: tuple[str, ...] = (
     "Calibri",
     "Cambria",
@@ -49,7 +49,7 @@ def google_font_families() -> list[str]:
 
 
 def google_font_substitutes() -> dict[str, str]:
-    """Word families ``google_fonts=True`` serves through a metric-compatible catalog face."""
+    """Common DOCX families that ``google_fonts=True`` serves through a metric-compatible face."""
     return dict(_google_catalog()["substitutes"])
 
 

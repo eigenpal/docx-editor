@@ -304,7 +304,7 @@ export function emptySectionNeedsBlankPage(
 /**
  * Whether two sections could occupy one sheet: identical page box (size / orientation).
  *
- * A sheet has ONE size. Word honours `continuous` by continuing the column on the current
+ * A sheet has ONE size. Layout honours `continuous` by continuing the column on the current
  * page; a continuous break that also changes paper size or orientation starts a new page.
  * Mid-page margin / header-distance changes stay on the sheet: the continued section takes
  * its own side margins below the resumed cursor (`continued-section-origin.ts`), and the host
@@ -413,7 +413,7 @@ function publishSectionPage(
  * (`page-parity-sheet.ts`).
  *
  * An empty final section is still laid out when its break type requires a new sheet: that
- * materializes the blank page Word keeps for the section's geometry and furniture.
+ * materializes the blank page kept for the section's geometry and furniture.
  */
 export function layoutMultiSectionDocument(
   blocks: readonly OoxmlElement[],
@@ -571,7 +571,7 @@ export function* layoutMultiSectionDocumentSteps(
 
     // CONTINUOUS: `w:type` on THIS section's trailing `w:sectPr` says how the section starts
     // relative to the previous one (ECMA-376 §17.6.22 / ST_SectionMark). Absent type is
-    // nextPage. When continuous, Word keeps the section on the page the last one ended,
+    // nextPage. When continuous, layout keeps the section on the page the last one ended,
     // resuming the column immediately below its final paragraph, when the sheet size is
     // unchanged. Header and footer furniture belongs to the host sheet: a different height or
     // `w:titlePg` does not start a new sheet. The host keeps its furniture and content box
@@ -580,7 +580,7 @@ export function* layoutMultiSectionDocumentSteps(
       sectionIndex > 0 &&
       section.properties.breakType === 'continuous' &&
       pages.length > 0 &&
-      // A trailing page break already ended the previous sheet. Word puts the continued
+      // A trailing page break already ended the previous sheet. Layout puts the continued
       // section after that break, not on top of the page it closed. A break that kept its
       // empty mark (`markJoinsBreakSheet`) leaves the sheet open for mark-only sections only.
       flowOpenPage &&
@@ -588,7 +588,7 @@ export function* layoutMultiSectionDocumentSteps(
       samePageSize(previousGeometry, geometry);
 
     // Empty nextPage/even/odd: lay out zero blocks so the section still flushes one blank
-    // page under its own geometry and furniture (Word-compatible trailing section break).
+    // page under its own geometry and furniture, as a trailing section break does.
     const sectionSession = multi?.sections[sectionIndex];
 
     // A multi-column section that ends in a continuous section break balances its columns

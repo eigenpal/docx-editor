@@ -75,7 +75,7 @@ export function paragraphFragmentBorders(
   // THE FOUR EDGES ARE ONE BOX. The side rules sit outside the text column by their own
   // `w:space`, so a top rule drawn only across the column stops short of them and the
   // frame reads as two horizontal rules with two detached vertical bars beside it —
-  // which is what a callout looked like. Word closes the rectangle, so the horizontal
+  // which is what a callout looked like. Layout closes the rectangle, so the horizontal
   // rules span from the left rule's outer edge to the right rule's.
   // Stroke thickness uses the inflated compound band for `double`/etc. so thin authored
   // doubles still publish a box paint can draw as two lines (shared with table borders).
@@ -109,7 +109,7 @@ export function paragraphFragmentBorders(
     contentTop = ruleY;
   }
   // Inside a text frame the paragraph's space after lies INSIDE the frame, above its
-  // bottom edge, and Word draws a bottom border at that edge: below the spacing, not
+  // bottom edge, and layout draws a bottom border at that edge: below the spacing, not
   // below the text. A contents heading framed with `w:after="2200"` and a bottom rule
   // shows its rule 110pt under the heading, just above the entries. A free paragraph
   // keeps the rule under its text and its space after below the rule.

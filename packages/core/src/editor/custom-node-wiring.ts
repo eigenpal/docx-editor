@@ -37,7 +37,7 @@ export type CustomNodeDiagnosticReporter = ((diagnostic: unknown) => void) & {
 /**
  * Collect payloads whose control is gone. Call on OPEN and nowhere else.
  *
- * Word does not delete a payload when a user deletes the control bound to it, so a document can
+ * Deleting a control does not delete the payload bound to it, so a document can
  * arrive holding payloads for chips that no longer exist. Not on save: a chip cut to the
  * clipboard is unbound for as long as it sits there, and a save mid-cut would destroy the
  * payload the user is about to paste.

@@ -12,7 +12,7 @@ const child = (node: OoxmlElement | undefined, name: string): OoxmlElement | und
 const attr = (node: OoxmlElement | undefined, name: string) =>
   node?.attributes.find((a) => a.namespaceUri === WML_NAMESPACE_URI && a.localName === name)?.value;
 
-/** Word reconstructs empty row snapshots with a 360-twip minimum cell width.
+/** Rejection reconstructs empty row snapshots with a 360-twip minimum cell width.
  * When unchanged rows establish a wider grid, the restored rows end before that grid does. */
 export function implicitGridRows(table: OoxmlElement, restored: ReadonlySet<string>): Set<string> {
   const result = new Set<string>();

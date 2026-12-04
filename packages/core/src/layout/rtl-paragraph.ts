@@ -742,7 +742,7 @@ export function reorderBidiSpans(
       groups.push({ start, end, rtl: direction });
       start = end;
     }
-    // Word places direction groups in paragraph order, then resolves each group's
+    // Layout places direction groups in paragraph order, then resolves each group's
     // internal Unicode order. A numeric LTR group remains intact beside an RTL run.
     if (paragraphRtl) groups.reverse();
     for (const group of groups) {

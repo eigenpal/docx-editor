@@ -230,7 +230,7 @@ export function createReviewTools(
   }
   const propose = (kind: ProposalKind) =>
     tool({
-      description: `Propose an inline ${kind} as a tracked Word change. Use a fresh snapshot and an exact, unique quote. Read again after each successful proposal.`,
+      description: `Propose an inline ${kind} as a tracked change. Use a fresh snapshot and an exact, unique quote. Read again after each successful proposal.`,
       inputSchema: proposalSchemas[kind],
       execute: (input, { toolCallId }) => once(toolCallId, () => apply(kind, input)),
     });

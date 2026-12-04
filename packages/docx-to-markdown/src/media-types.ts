@@ -10,9 +10,9 @@ export interface MarkdownImageOccurrence {
   readonly paragraphId: string;
   /** Source offset within the paragraph, in UTF-16 code units. */
   readonly start: number;
-  /** Word's extent width in CSS pixels (96 px per inch), before crop or rotation. */
+  /** The drawing's extent width in CSS pixels (96 px per inch), before crop or rotation. */
   readonly displayWidthPx: number;
-  /** Word's extent height in CSS pixels (96 px per inch), before crop or rotation. */
+  /** The drawing's extent height in CSS pixels (96 px per inch), before crop or rotation. */
   readonly displayHeightPx: number;
   /** Anchored images render at their paragraph position; Markdown does not reproduce text wrapping. */
   readonly kind: 'inline' | 'anchored';

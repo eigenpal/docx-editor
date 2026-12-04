@@ -105,7 +105,7 @@ describe('symbol-font encodings', () => {
   });
 
   test('a bare byte on a symbol font maps like its 0xF000-page twin', () => {
-    // Word accepts both `w:char="F046"` and `w:char="46"` for the same Wingdings glyph.
+    // Readers accept both `w:char="F046"` and `w:char="46"` for the same Wingdings glyph.
     const bare = project('<w:p><w:r><w:sym w:font="Wingdings" w:char="6C"/></w:r></w:p>');
     const paged = project('<w:p><w:r><w:sym w:font="Wingdings" w:char="F06C"/></w:r></w:p>');
     expect(bare.map((piece) => piece.text)).toEqual(['●']);
@@ -219,7 +219,7 @@ describe('symbolGlyphOf', () => {
 });
 
 describe('a w:sym that opens the paragraph', () => {
-  // Word writes this shape for a toggled checkbox alone in a cell: the paragraph's only
+  // Producers write this shape for a toggled checkbox alone in a cell: the paragraph's only
   // content is the `w:sym` glyph at offset 0. Its zero-width piece sits exactly at the
   // paragraph's start offset, which must not read as "before the visible range".
   const measurer = createFixedMeasurer(6, 14);

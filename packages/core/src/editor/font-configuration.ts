@@ -40,7 +40,7 @@ export function warnFontFailureOnce(error: { readonly diagnostic?: string }): vo
   const detail = error.diagnostic ? `: ${error.diagnostic}` : '.';
   console.error(
     `[@docx-editor.dev/core] text shaping is disabled${detail}\n` +
-      'Text is being measured with fallback metrics, so line and page breaks will not match Word.'
+      'Text is being measured with fallback metrics, so line and page breaks can differ.'
   );
 }
 

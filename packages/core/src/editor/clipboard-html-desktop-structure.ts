@@ -9,8 +9,8 @@ function isPageBreak(element: Element): boolean {
   );
 }
 
-/** Match Word's top-level page-break `br`, with its optional formatting `span`. */
-export function isWordPageBreakBlock(element: Element): boolean {
+/** Match the top-level page-break `br`, with its optional formatting `span`. */
+export function isDesktopPageBreakBlock(element: Element): boolean {
   if (isPageBreak(element)) return true;
   if (tagOf(element) !== 'span') return false;
   if (element.childNodes.length > 8) return false;
@@ -24,8 +24,8 @@ export function isWordPageBreakBlock(element: Element): boolean {
   return found;
 }
 
-/** Match Word's redundant empty paragraph directly after an exported page break. */
-export function isWordPageBreakSpacer(element: Element): boolean {
+/** Match the redundant empty paragraph directly after an exported page break. */
+export function isDesktopPageBreakSpacer(element: Element): boolean {
   if (tagOf(element) !== 'p') return false;
   // Inspect ALL child nodes, not only elements: a bare text sibling of the `o:p`
   // is real content, and dropping the paragraph as chrome would lose it.
@@ -94,7 +94,7 @@ const BLOCK_CHILD_TAGS: ReadonlySet<string> = new Set([
   'w:sdt',
 ]);
 
-/** True when a `div` is a wrapper over block flow (Word's `WordSection1`), not a leaf. */
+/** True when a `div` is a wrapper over block flow (`WordSection1`), not a leaf. */
 export function hasBlockChild(element: Element): boolean {
   for (let index = 0; index < element.children.length; index += 1) {
     if (BLOCK_CHILD_TAGS.has(tagOf(element.children[index]!))) return true;
@@ -125,7 +125,7 @@ const SDT_BLOCK_TAGS = new Set([
  * branches beside the block-bearing one stay lossless — inline wrappers on the way
  * down become transparent through the flow walk's block-child container branch.
  */
-export function wordBlockSdtNodes(element: Element): readonly Node[] | null {
+export function desktopBlockSdtNodes(element: Element): readonly Node[] | null {
   if (tagOf(element) !== 'w:sdt') return null;
   const queue: Element[] = [element];
   let inspected = 0;

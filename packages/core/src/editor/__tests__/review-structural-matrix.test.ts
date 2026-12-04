@@ -12,17 +12,17 @@ import {
   type OoxmlPackage,
 } from '../../store/index.ts';
 import {
-  structuralWordCases,
-  structuralWordXmlParts,
-  type StructuralWordCase,
-} from '../../store/__tests__/fixtures/structural-word-cases.ts';
+  structuralCases,
+  structuralXmlParts,
+  type StructuralCase,
+} from '../../store/__tests__/fixtures/structural-cases.ts';
 
-function mount(cases: readonly StructuralWordCase[]) {
+function mount(cases: readonly StructuralCase[]) {
   const container = document.createElement('div');
   document.body.append(container);
   const bytes = zipSync(
     Object.fromEntries(
-      Object.entries(structuralWordXmlParts(cases)).map(([name, xml]) => [name, strToU8(xml)])
+      Object.entries(structuralXmlParts(cases)).map(([name, xml]) => [name, strToU8(xml)])
     )
   );
   const editor = createDocxEditor({
@@ -57,7 +57,7 @@ function content(xml: string) {
   return [...doc.getElementsByTagName('w:t')].map((n) => n.textContent).join('');
 }
 for (const action of ['accept', 'reject'] as const) {
-  for (const fixture of structuralWordCases) {
+  for (const fixture of structuralCases) {
     test(`${action}: structural matrix ${fixture.name}, package round trip and atomic undo`, () => {
       const { editor, session, cleanup } = mount([fixture]);
       try {
@@ -172,7 +172,7 @@ for (const action of ['accept', 'reject'] as const) {
     });
   }
   test(`${action}: all structural cases resolve together as one package history entry`, () => {
-    const { editor, session, cleanup } = mount(structuralWordCases);
+    const { editor, session, cleanup } = mount(structuralCases);
     try {
       const before = snapshot(session.currentPackage());
       expect(editor.exec({ type: 'resolveAllReviewChanges', action, scope: 'document' }).ok).toBe(

@@ -292,7 +292,7 @@ export interface DocxEditorNamespace {
   readonly OpenFailure: typeof DocxEditorOpenFailure;
   readonly HeaderFooterChrome: typeof DocxEditorHeaderFooterChrome;
   readonly NotesChrome: typeof DocxEditorNotesChrome;
-  /** The default linear-math popover for a clicked Office Math equation. */
+  /** The default linear-math popover for a clicked OMML equation. */
   readonly Equation: typeof DocxEditorEquation;
   readonly HyperLink: typeof DocxEditorHyperLink;
   readonly ContextMenu: typeof ContextMenu;

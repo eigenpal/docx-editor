@@ -32,7 +32,7 @@ export interface OverlayRect {
    *
    * The same three the review card carries, and deliberately so — a host restyling one
    * reviewer writes one selector that reaches both the card and the text it annotates. The
-   * band's DEFAULT colour does not change with the author (Word keeps every comment yellow);
+   * band's DEFAULT colour does not change with the author (every comment stays yellow);
    * this only makes the author reachable from CSS.
    *
    * The SAME resolved author `getReviewAuthors` hands back, rather than a shape of this

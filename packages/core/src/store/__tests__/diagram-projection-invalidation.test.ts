@@ -1,4 +1,4 @@
-// SmartArt projections stay honest: text a shape cannot show refuses the diagram, quarter-turned
+// DrawingML diagram projections stay honest: text a shape cannot show refuses the diagram, quarter-turned
 // text lays out in the turned box, and theme or diagram part changes re-project instead of
 // reusing a stale result.
 
@@ -7,7 +7,7 @@ import { createInlineDrawingLayoutBundle } from '../../layout/inline-drawing-sou
 import { projectDrawingsInPackage, type DrawingProjection } from '../package/drawing-projection.ts';
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
 import { readOoxmlPart, type OoxmlElement, type OoxmlNode } from '../package/ooxml-tree.ts';
-import { simpleTextBody, smartArtPackage } from './smartart-fixture.ts';
+import { simpleTextBody, diagramPackage } from './diagram-fixture.ts';
 import { diagramPartsToken } from '../package/diagram-parts.ts';
 
 function projectOf(pkg: OoxmlPackage): DrawingProjection {
@@ -44,7 +44,7 @@ function recolor(node: OoxmlNode, hex: string): OoxmlNode {
 describe('diagram text the lowering cannot express', () => {
   test('an unsupported vertical mode leaves the diagram to its placeholder', () => {
     const projection = projectOf(
-      smartArtPackage({
+      diagramPackage({
         shapes: [
           {
             preset: 'rect',
@@ -62,7 +62,7 @@ describe('diagram text the lowering cannot express', () => {
 
   test('vertical text turns a quarter and lays out in the turned box', () => {
     const projection = projectOf(
-      smartArtPackage({
+      diagramPackage({
         shapes: [
           {
             preset: 'rect',
@@ -84,7 +84,7 @@ describe('diagram shape shadows', () => {
   test('a shadow turns with its shape unless rotWithShape is off', () => {
     const shadowed = (rotWithShape: string) =>
       projectOf(
-        smartArtPackage({
+        diagramPackage({
           shapes: [
             {
               preset: 'rect',
@@ -112,7 +112,7 @@ describe('diagram projection invalidation', () => {
   const options = { shapes: [{ preset: 'rect', off: [0, 0], ext: [1000, 1000], fill: FILL }] };
 
   test('an unchanged package revision reuses the lowered text that layout keys on', () => {
-    const pkg = smartArtPackage({
+    const pkg = diagramPackage({
       shapes: [
         { preset: 'rect', off: [0, 0], ext: [1000000, 500000], txBody: simpleTextBody('Kept') },
       ],
@@ -124,7 +124,7 @@ describe('diagram projection invalidation', () => {
   });
 
   test('a theme change re-projects theme colours', () => {
-    const pkg = smartArtPackage(options as never);
+    const pkg = diagramPackage(options as never);
     expect(projectOf(pkg).vectorShape!.components[0]!.fillHex).toBe('4F81BD');
     const theme = pkg.parts.get('/word/theme/theme1.xml')!.root;
     const changed = withPart(
@@ -136,7 +136,7 @@ describe('diagram projection invalidation', () => {
   });
 
   test('layout re-projects a drawing whose diagram part changed', () => {
-    let pkg = smartArtPackage({
+    let pkg = diagramPackage({
       shapes: [
         {
           preset: 'rect',
@@ -183,7 +183,7 @@ describe('diagram projection invalidation', () => {
   });
 
   test('the diagram part token follows diagram roots wherever their parts live', () => {
-    const pkg = smartArtPackage({
+    const pkg = diagramPackage({
       shapes: [
         {
           preset: 'rect',

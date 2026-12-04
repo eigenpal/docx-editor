@@ -3,10 +3,10 @@
 //
 // Split out of `clipboard-fragment-merge.ts` (max-lines cap) when the three counters stopped
 // being `++` walks. Each one seeded from "one past the highest in the target" and then counted
-// up. That is Word's own sequence and exactly what two replicas compute identically from one
+// up. That is the standard sequence and exactly what two replicas compute identically from one
 // snapshot: both peers paste the same picture and both call it `wp:docPr/@id="6"`. The tree
 // converges, so nothing reports it — only the id namespace is wrong, and only the merged
-// document shows it. Word treats a `docPr` id as document-global and renumbers on open, a
+// document shows it. DOCX applications treat a `docPr` id as document-global and renumber on open, a
 // shared bookmark id makes one hyperlink resolve to the other peer's marker, and a shared
 // revision id makes Accept on your insertion accept theirs.
 //
@@ -14,7 +14,7 @@
 // (`id % ACTOR_ID_STRIPE === actorStripe(actor)`), so no other actor's stripe can contain it.
 // Striping only the SEED is not enough and is worse than nothing: seed in the stripe, then
 // `++`, and the second id has already left it while the code reads as striped. With no actor
-// bound — a solo author, Word's case — every family keeps its dense `seed, seed + 1, …` walk
+// bound — a solo author — every family keeps its dense `seed, seed + 1, …` walk
 // byte for byte, because a file nobody is collaborating on is the fidelity baseline.
 
 import {
@@ -38,7 +38,7 @@ import { carriesRevisionId } from './tree-op-revision-ids.ts';
  * The `docPr` seed when `allocateDrawingPropertyId` refuses, unchanged from the `++` walk.
  *
  * It refuses when the package already holds an id at the `xsd:unsignedInt` ceiling. Jumping
- * clear of Word's dense range has always been this lane's answer to that, rather than refusing
+ * clear of the standard dense range has always been this lane's answer to that, rather than refusing
  * a paste over one hostile `@id`.
  */
 const DOC_PR_FALLBACK_SEED = 100_000;
@@ -91,7 +91,7 @@ export function mintFragmentUniqueIds(
 }
 
 /**
- * One paste's id sequence for a namespace: the actor's stripe, or Word's dense walk.
+ * One paste's id sequence for a namespace: the actor's stripe, or the standard dense walk.
  *
  * The dense walk carries no ceiling on purpose. `seed, seed + 1, …` is what a solo paste has
  * always written, and a solo document's ids are the thing this change must not move.
@@ -113,7 +113,7 @@ function idSequence(
 }
 
 /**
- * Record an occupied id under every spelling Word reads as the same integer.
+ * Record an occupied id under every spelling that reads as the same integer.
  *
  * `"07"` and `"7"` are one id, so a stripe that lands on 7 must not reuse a marker spelled
  * with a leading zero — the same normalization `tree-op-bookmark-ids.ts` applies before it
@@ -137,7 +137,7 @@ function raiseHighest(highest: number, raw: string | undefined): number {
 /**
  * Bookmark `@w:id`, over the owner part and every notes part a transplant lands in.
  *
- * No reserved value: `ST_DecimalNumber` admits 0, Word writes `_GoBack` with `w:id="0"`, and
+ * No reserved value: `ST_DecimalNumber` admits 0, producers write `_GoBack` with `w:id="0"`, and
  * `tree-op-bookmark-ids.ts` already lets a stripe-0 actor take it. So a striped paste may mint
  * 0 where the dense walk (seeded at `highest + 1`, and `highest` starts at 0) never could.
  * Occupancy is what keeps that safe, not a reservation.
@@ -174,7 +174,7 @@ function mintBookmarkIds(
 /**
  * Revision `@w:id`, in first-appearance order over the travelling content.
  *
- * No reserved value here either: Word numbers revisions from 0 and only ever compares them for
+ * No reserved value here either: producers number revisions from 0 and only ever compare them for
  * equality.
  *
  * Membership is `carriesRevisionId`, the same predicate `rewriteIdentifiers` rewrites through,

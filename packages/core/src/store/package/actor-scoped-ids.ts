@@ -7,8 +7,8 @@
 // cross-link. The collision is not structural — the tree is fine, the id namespace is not.
 //
 // A residue class per actor (id ≡ stripe (mod N)) makes concurrent mints land on disjoint
-// numbers, so they cannot meet. N stays small so collaborative ids stay near Word's dense
-// range rather than jumping to `rId1048577`. Solo documents pass no actor and keep Word's
+// numbers, so they cannot meet. N stays small so collaborative ids stay near the standard dense
+// range rather than jumping to `rId1048577`. Solo documents pass no actor and keep the standard
 // "one past highest" sequence byte-for-byte.
 //
 // The actor is the SAME `TransactOptions.actorId` the surface already hands the store when a
@@ -30,7 +30,7 @@ import type { OoxmlPackage } from './ooxml-package.ts';
  * 65,536 takes that to 0.02% for five and about 0.3% for twenty. The cost is only that a
  * collaborative document's first ids read `rId5095` rather than `rId3`; ids are opaque, and
  * every namespace here has a ceiling in the billions. A solo document passes no actor and keeps
- * Word's dense sequence byte-for-byte, so nothing a single author saves is affected.
+ * the standard dense sequence byte-for-byte, so nothing a single author saves is affected.
  *
  * The hash is FNV-1a, the same one paragraph ids use, so the mapping is stable across
  * processes. Its low bits are uniform enough for a power-of-two modulus: chi-square over 256
@@ -41,7 +41,7 @@ import type { OoxmlPackage } from './ooxml-package.ts';
  */
 export const ACTOR_ID_STRIPE = 65_536;
 
-/** Word reads `ST_DecimalNumber` revision and comment ids as signed 32-bit. */
+/** DOCX applications read `ST_DecimalNumber` revision and comment ids as signed 32-bit. */
 export const MAX_DECIMAL_ID = 2_147_483_647;
 
 /** `rId` scanners in this package already reject more than nine digits. */
@@ -58,7 +58,7 @@ let activeActorId: string | undefined;
  * No actor INHERITS the enclosing one rather than clearing it. Every `TreeDocumentStore.transact`
  * binds through here and most callers pass none, so assigning `undefined` would drop the actor an
  * outer boundary had bound — and every mint inside that transaction would silently fall back to
- * Word's dense sequence and agree with the other replica on the same id. An actor is only ever
+ * the standard dense sequence and agree with the other replica on the same id. An actor is only ever
  * bound when a replica is attached, which is equally true of the nested transaction.
  */
 export function runWithTransactionActor<T>(actorId: string | undefined, run: () => T): T {
@@ -81,7 +81,7 @@ export function actorStripe(actorId: string): number {
   return fnv1a32(actorId) % ACTOR_ID_STRIPE;
 }
 
-/** Resolve an explicit actor, then the open transaction, then none (solo / Word-like). */
+/** Resolve an explicit actor, then the open transaction, then none (solo / dense ids). */
 export function resolveAllocationActor(actorId?: string): string | undefined {
   return actorId ?? activeActorId;
 }

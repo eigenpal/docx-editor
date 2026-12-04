@@ -301,7 +301,7 @@ export function PdfExportDemo({ embedded = false }: { readonly embedded?: boolea
         <div className="pdf-topbar-pane pdf-topbar-pane--source">
           {embedded ? (
             <div className="pdf-export-identity pdf-source-identity">
-              <strong>Word document</strong>
+              <strong>DOCX document</strong>
             </div>
           ) : (
             <div className="pdf-brand-lockup">

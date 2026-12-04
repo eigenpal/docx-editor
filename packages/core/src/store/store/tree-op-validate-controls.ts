@@ -131,7 +131,7 @@ export function contentControlAtCaret(
     return beforeControl ?? innermostContentControlAround(part, paragraph.id);
   }
   // At an inline-control boundary the run STARTING at the caret owns the insertion —
-  // typing at a control's leading edge enters it, as in Word.
+  // typing at a control's leading edge enters it.
   if (after) return afterControl ?? innermostContentControlAround(part, paragraph.id);
   if (beforeControl) {
     // Outer edge with nothing beyond: only controls ABOVE the one being left still own

@@ -4,7 +4,7 @@
 // several independent ones, and for those a replacing write is silent data loss:
 //
 //   * `w:rFonts` holds a font per script, so a Latin font pick deleted the run's East Asian
-//     and complex-script faces — invisible here, and visible the moment Word reopens it;
+//     and complex-script faces — invisible here, and visible the moment the file reopens elsewhere;
 //   * `w:numPr` holds the level AND the definition, so converting a bullet to a number reset
 //     `w:ilvl` to 0 and the item jumped out to the left margin;
 //   * `w:u` holds the underline style AND its colour, so toggling twice repainted a red
@@ -131,7 +131,7 @@ describe('w:rFonts keeps the font slots a pick does not name', () => {
     expect(editor.exec({ type: 'setMarkAttr', mark: 'fontFamily', value: 'Georgia' }).ok).toBe(
       true
     );
-    // The three the pick never named are kept, and Word's font box does not touch them either.
+    // The three the pick never named are kept; a font box does not touch them either.
     expect(firstRunProperties(editor).rFonts).toEqual({
       ascii: 'Georgia',
       hAnsi: 'Georgia',
@@ -209,7 +209,7 @@ describe('a superseding twin is cleared with the value it supersedes', () => {
     const xml = xmlOf(editor);
     expect(xml).toContain('w:before="0"');
     // Left in place, the line-unit value outranks the twips (§17.3.1.33) and "space before
-    // 0" did not close the gap in Word.
+    // 0" did not close the gap.
     expect(xml).not.toContain('beforeLines');
   });
 

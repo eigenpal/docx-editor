@@ -1,12 +1,12 @@
 // Keep chains that cross table rows (§17.3.1.15, §17.3.1.23).
 //
 // A table whose first row starts a new page ends a keep chain: the caption before it needs no
-// room for it. Before Word 2013, a row that starts a new page ends the kept group above it,
-// and the group stays on its page. From Word 2013 on, a row after a kept row does not start a
-// new page: it is the group's next row, and the group moves only when it does not fit.
+// room for it. Before compatibility mode 15, a row that starts a new page ends the kept group
+// above it, and the group stays on its page. From mode 15 on, a row after a kept row does not
+// start a new page: it is the group's next row, and the group moves only when it does not fit.
 //
 // A `w:keepNext` paragraph before a table whose body rows all keep goes on through those rows
-// to the content after the table, so it moves with them. Before Word 2013, header rows do not
+// to the content after the table, so it moves with them. Before mode 15, header rows do not
 // keep with the body rows: the caption keeps with the header rows only, and a kept body group
 // below them moves on its own under the repeated header.
 //
@@ -191,7 +191,7 @@ const lastRowThenTable = (between: string) =>
   TAIL;
 const SEVEN_R = 'P1 P2 P3 P4 P5 P6 P7 R0c1-1 R0c2-1 R1c1-1 R1c2-1 M1 S1c1-1 S1c2-1 S2c1-1 S2c2-1';
 
-describe('from Word 2013 on, a row after a kept row does not start a new page', () => {
+describe('from compatibility mode 15 on, a row after a kept row does not start a new page', () => {
   run([
     [
       'the rows stay below a plain paragraph when they fit',
@@ -200,7 +200,7 @@ describe('from Word 2013 on, a row after a kept row does not start a new page', 
       [`P1 P2 CAP1 ${KB_ROWS} TAIL1`],
     ],
     [
-      'the row starts a new page before Word 2013',
+      'the row starts a new page before mode 15',
       [14],
       para('P', 2) + para('CAP') + table(KB) + TAIL,
       ['P1 P2 CAP1 R1c1-1 R1c2-1', 'R2c1-1 R2c2-1 R3c1-1 R3c2-1 TAIL1'],
@@ -230,7 +230,7 @@ describe('from Word 2013 on, a row after a kept row does not start a new page', 
       [`P1 ${K_PARAS} R1c1-1 R1c2-1 R2c1-1 R2c2-1`, 'R3c1-1 R3c2-1 TAIL1'],
     ],
     [
-      'the row starts a new page after a long keep chain before Word 2013',
+      'the row starts a new page after a long keep chain before mode 15',
       [14],
       para('P') + keptParas(1, 9) + table(KB) + TAIL,
       [`P1 ${K_PARAS} R1c1-1 R1c2-1`, 'R2c1-1 R2c2-1 R3c1-1 R3c2-1 TAIL1'],
@@ -272,7 +272,7 @@ describe('from Word 2013 on, a row after a kept row does not start a new page', 
       [`${KB_ROWS} TAIL1`],
     ],
     [
-      'a table at the top of the document breaks before Word 2013',
+      'a table at the top of the document breaks before mode 15',
       [14],
       table(KB) + TAIL,
       ['R1c1-1 R1c2-1', 'R2c1-1 R2c2-1 R3c1-1 R3c2-1 TAIL1'],
@@ -646,8 +646,8 @@ describe('retained layout re-places rows whose page break a kept row drops', () 
           expect(retained).toEqual(cold);
           if (JSON.stringify(before) !== JSON.stringify(cold)) moved += 1;
         }
-        // From Word 2013 on, the kept row decides whether the row's break applies, and a break
-        // under a kept row changes nothing. Before Word 2013 the break always applies.
+        // From mode 15 on, the kept row decides whether the row's break applies, and a break
+        // under a kept row changes nothing. Before mode 15 the break always applies.
         expect(moved > 0).toBe((mode === 15) === (property === 'keepNext'));
       });
     }

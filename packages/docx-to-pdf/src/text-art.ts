@@ -56,9 +56,9 @@ export function pathOperators(path: string, work: Work): string | null {
 }
 
 /**
- * Text art (a text watermark, or WordArt on the line): the outlines layout fitted to the box, turned about
- * the box centre and filled with the shape's colour and opacity, as the screen draws them. Text
- * art an installed layout drew paints its vector components instead.
+ * Text art (a text watermark, or a VML text path on the line): the outlines layout fitted to the
+ * box, turned about the box centre and filled with the shape's colour and opacity, as the screen
+ * draws them. Text art an installed layout drew paints its vector components instead.
  */
 export function paintTextArt(
   doc: PDFDocument,

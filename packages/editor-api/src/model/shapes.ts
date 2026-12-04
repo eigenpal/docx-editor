@@ -28,7 +28,7 @@ import { ItemCollection, type PromisedItem } from './item-collection.ts';
 import { ModelObject } from './model-object.ts';
 import { ShapeFill } from './shape-fill.ts';
 
-/** Word's shape types. Supported text-bearing shapes expose their own body. @public */
+/** Office.js shape types. Supported text-bearing shapes expose their own body. @public */
 export enum ShapeType {
   unsupported = 'Unsupported',
   textBox = 'TextBox',

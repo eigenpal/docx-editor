@@ -40,13 +40,13 @@ Verified successful actions:
 - Cached PAGE and NUMPAGES results both equal one after actual font-backed layout.
 - Bookmark, sentinel text, original media bytes, unrelated custom XML, and unrelated style border preservation.
 
-The initial footer font failure was fixed during follow-up. The parent owns local Word inspection. Both-host results appear below. No production source or existing implementation tests changed in this review.
+The initial footer font failure was fixed during follow-up. The parent owns local desktop inspection. Both-host results appear below. No production source or existing implementation tests changed in this review.
 
-## Follow-up: Word inspection and both-host execution
+## Follow-up: Desktop inspection and both-host execution
 
-The parent opened the original report in local Word without a repair prompt. Word showed one page and cached fields `1/1`. Word also exposed two app-intent problems: inherited list membership and oversized table columns.
+The parent opened the original report in a local desktop DOCX application without a repair prompt. It showed one page and cached fields `1/1`. The inspection also exposed two app-intent problems: inherited list membership and oversized table columns.
 
-Microsoft documents that `addColumns` copies the first or last column as its template. It does not promise automatic fitting after this operation. The original app changed only column zero after adding a column. Its resulting widths totaled 612 points, while the report body measured 504 points. The revised app sets every final width: 144, 180, and 180 points. See [Word.Table.addColumns](<https://learn.microsoft.com/en-us/javascript/api/word/word.table?view=word-js-preview#word-word-table-addcolumns-member(1)>).
+The Office.js reference documents that `addColumns` copies the first or last column as its template. It does not promise automatic fitting after this operation. The original app changed only column zero after adding a column. Its resulting widths totaled 612 points, while the report body measured 504 points. The revised app sets every final width: 144, 180, and 180 points. See [Word.Table.addColumns](<https://learn.microsoft.com/en-us/javascript/api/word/word.table?view=word-js-preview#word-word-table-addcolumns-member(1)>).
 
 The metrics heading and caption should not belong to the preceding action list. The runtime inherits paragraph formatting during insertion, including list membership. The Office.js paragraph documentation does not precisely specify that inheritance rule. Thus, this review does not claim independent Office.js behavior equivalence for inheritance. However, `detachFromList` explicitly expresses the app's intent. The revised app detaches the metrics heading before table creation and detaches the image caption. This also prevents the table-adjacent paragraph from inheriting numbering. See [Word.Paragraph.detachFromList](<https://learn.microsoft.com/en-us/javascript/api/word/word.paragraph?view=word-js-preview#word-word-paragraph-detachfromlist-member(1)>).
 

@@ -4,7 +4,7 @@ import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.
 import type { TableFragmentRecord } from '../semantic-records.ts';
 import { fitColumnsAboveMinimums } from '../table-column-fit.ts';
 
-// Column widths measured in reference renders of the same tables (modes 11, 14 and 15).
+// Expected column widths of these tables in modes 11, 14 and 15.
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const dxa = (twips: number) => `<w:tcW w:w="${twips}" w:type="dxa"/>`;
 const cell = (width = '') =>

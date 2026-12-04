@@ -497,7 +497,7 @@ function placeCellParagraph(
   // offset. Contextual spacing compares across cell and table edges (`cell-edge-neighbours.ts`).
   // A NUMBERED/BULLETED paragraph's first-line slot belongs to the MARKER: `listMarkerBox`
   // places it at `left - hanging` (or at `left + firstLine` for a positive-firstLine
-  // level), and Word's `w:suff` puts the text back at `left` — or after the marker, or at
+  // level), and `w:suff` puts the text back at `left` — or after the marker, or at
   // the next tab stop past an overflowing one (§17.9.30).
   const startOffset = options?.startOffset ?? 0;
   const startsParagraph = startOffset === 0 && (options?.lineStart ?? 0) === 0;
@@ -859,7 +859,7 @@ function placeCellParagraph(
   }
   const appliedAfter = complete && includeAfter && !collapseHeight ? spacing.after : 0;
   // Side rules run corner to corner of THIS fragment's frame. Horizontally they are
-  // publish-only: Word draws them outside the text column and never re-breaks the lines for
+  // publish-only: they draw outside the text column and never re-break the lines for
   // them, which is why `available` above is untouched by a box.
   //
   // Inside a `w:between` group they run THROUGH the inter-paragraph gap instead, so the box
@@ -1358,7 +1358,7 @@ export interface LayoutRowBoundedResult {
  * - `auto` — content-sized (no invented floor);
  * - `atLeast` — floor the finished fragment to the authored minimum when it fits the
  *   budget; mid-row page splits stay content-driven so the floor cannot overflow the page;
- * - `exact` — fixed height, content clipped (Word 17.18.37). Overflow is not continued.
+ * - `exact` — fixed height, content clipped (17.18.37). Overflow is not continued.
  *
  * `vMerge` is what a vertical merge does here (17.4.84): a head covering later rows paints
  * from this row bounded by its span, DETACHED from the row's own height.

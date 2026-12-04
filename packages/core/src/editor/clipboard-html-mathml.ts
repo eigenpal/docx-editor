@@ -1,6 +1,6 @@
 // MathML (presentation markup) converted to canonical OMML for clipboard paste.
 //
-// Word writes MathML in its `msEquation` comment on some setups, and browsers and other
+// Some setups write MathML in the `msEquation` comment, and browsers and other
 // editors put MathML on the clipboard. Every element passes a fixed switch: unknown
 // elements contribute their children, and annotations never reach the document. All text
 // is escaped by the shared run emitter, and the shared budget and depth limits bound the work.

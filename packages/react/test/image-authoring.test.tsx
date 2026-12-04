@@ -387,7 +387,7 @@ describe('inserts validated image files', () => {
   });
 });
 
-describe('offers all nine Word wrap choices', () => {
+describe('offers all nine wrap choices', () => {
   test('menu lists every target and dispatches one command', async () => {
     const cases: ReadonlyArray<{ wrap: string; expected: ImageWrapTarget }> = [
       {

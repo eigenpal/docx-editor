@@ -4,7 +4,7 @@
 // as child runs — there is no `separate` marker, so none of the complex-field machine applies to
 // it. Layout used to advance one model unit past the element and emit nothing, which kept every
 // offset correct and painted the result as blank. A document that writes its cross-references
-// this way showed empty space where Word shows text.
+// this way showed empty space where the result text belongs.
 //
 // The single model unit is the part that must not move: it is what keeps `paragraphTextOf`,
 // selection and the caret agreeing that a field is one thing.

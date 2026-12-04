@@ -6,8 +6,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // The `w:tag` codec for custom nodes: `<prefix>:<name>?<urlencoded attrs>`.
 //
 // The tag is the node's IDENTITY inside a run-level SDT — the one anchor that
-// survives Word's open→edit→save cycle (verified against Word for the web,
-// 2026-08-05: see e2e/fixtures/sdt-custom-tag-word-roundtrip.docx). Word caps
+// survives an external open→edit→save cycle (verified against a web DOCX editor,
+// 2026-08-05: see e2e/fixtures/sdt-custom-tag-roundtrip.docx). Applications cap
 // `w:tag` at 64 characters, so encoding refuses anything longer rather than
 // truncating an identity. Anything that does not fit belongs in the node's PAYLOAD — a
 // customXml data part the control binds to — which is what `insertCustomNode`'s `data` writes.
@@ -16,7 +16,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // names become object keys, so the decoder refuses the prototype-polluting
 // names outright, and attrs are returned on a null-prototype object.
 
-/** Word refuses to store more than 64 characters in `w:tag`. */
+/** DOCX applications refuse to store more than 64 characters in `w:tag`. */
 export const MAX_TAG_LENGTH = 64;
 
 const FORBIDDEN_ATTR_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
@@ -24,8 +24,8 @@ const FORBIDDEN_ATTR_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
 /**
  * What {@link encodeCustomNodeTag} answers: the encoded tag, or a refusal.
  *
- * The only refusal is `tag-overflow`. Word stores at most {@link MAX_TAG_LENGTH} characters in
- * `w:tag`, and truncating would silently change a node's IDENTITY, so an oversized payload is
+ * The only refusal is `tag-overflow`. Applications store at most {@link MAX_TAG_LENGTH} characters
+ * in `w:tag`, and truncating would silently change a node's IDENTITY, so an oversized payload is
  * reported with its `length` rather than trimmed.
  *
  * @public
@@ -34,7 +34,7 @@ export type EncodeTagResult =
   | { readonly ok: true; readonly tag: string }
   | { readonly ok: false; readonly reason: 'tag-overflow'; readonly length: number };
 
-/** Encode a node identity into a `w:tag` value, refusing the Word length cap. */
+/** Encode a node identity into a `w:tag` value, refusing the `w:tag` length cap. */
 export function encodeCustomNodeTag(
   prefix: string,
   name: string,
@@ -70,11 +70,11 @@ export interface DecodedCustomNodeTag {
  * Decode a `w:tag` value, or null when it is not a custom-node tag.
  *
  * Null rather than throwing: every inline SDT in every opened document flows
- * through this, and most SDTs in the wild are ordinary Word content controls
+ * through this, and most SDTs in the wild are ordinary content controls
  * whose tags mean something else entirely.
  */
 export function decodeCustomNodeTag(tag: string): DecodedCustomNodeTag | null {
-  // Word never stores more than 64 characters in `w:tag`; a longer value in a
+  // Applications never store more than 64 characters in `w:tag`; a longer value in a
   // crafted file is not one of ours. Rejecting early also bounds the parse.
   if (tag.length > MAX_TAG_LENGTH) return null;
   const colon = tag.indexOf(':');

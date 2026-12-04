@@ -3,7 +3,7 @@
 // The carried tail of a split footnote lays out like the rest of the note story: the last
 // paragraph's `w:spacing/@w:after` (ECMA-376 Part 1, §17.3.1.33) stays between it and the next
 // note on the continuation page. The tail height used to stop at the last line's box, so the
-// next note rose by that spacing against the reference.
+// next note rose by that spacing.
 import { describe, expect, test } from 'bun:test';
 import { splitNoteFragments } from '../note-splitting.ts';
 import type { NoteStoryLayout } from '../note-layout.ts';

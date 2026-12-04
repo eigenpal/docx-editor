@@ -160,7 +160,7 @@ export class Font extends ModelObject {
     this.#author('size', requireNumber(value, `${this.path.label}.size`));
   }
 
-  /** Office underline styles. Mixed, Hidden, and DotLine refuse at sync. */
+  /** Office.js underline styles. Mixed, Hidden, and DotLine refuse at sync. */
   get underline(): string | null {
     return this.loadedProperty<string | null>('underline');
   }
@@ -191,7 +191,7 @@ export class Font extends ModelObject {
   ) {
     this.#author('underline', requireString(value, `${this.path.label}.underline`));
   }
-  /** Exact Word palette color, returned as #RRGGBB. Null clears highlighting. */
+  /** Exact highlight palette color, returned as #RRGGBB. Null clears highlighting. */
   get highlightColor(): string | null {
     return this.loadedProperty<string | null>('highlightColor');
   }

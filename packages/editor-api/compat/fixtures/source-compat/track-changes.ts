@@ -1,4 +1,4 @@
-// Office-shaped agent editing. Host setup and collaboration live outside the document model.
+// Office.js-shaped agent editing. Host setup and collaboration live outside the document model.
 import { DocxEditor } from '../../docxeditor/declarations';
 
 export async function redlineFirstMatch(): Promise<void> {

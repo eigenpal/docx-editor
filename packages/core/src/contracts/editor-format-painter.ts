@@ -7,7 +7,7 @@
  */
 
 /**
- * Word's Format Painter, as the two halves a keyboard user drives separately.
+ * Format Painter, as the two halves a keyboard user drives separately.
  *
  * The pair is deliberately NOT one command with a direction flag: `copyFormatting` reads
  * and `pasteFormatting` writes, so they answer `can` differently — copying is allowed on a
@@ -15,13 +15,13 @@
  */
 export interface EditorFormatPainterCommands {
   /**
-   * Capture the formatting at the selection (Word's Ctrl+Shift+C).
+   * Capture the formatting at the selection (Ctrl+Shift+C).
    *
    * Reads the RESOLVED cascade rather than the direct run properties, so painting from a
    * styled paragraph carries what the reader sees rather than the little the paragraph
    * happens to state itself.
    *
-   * The LEVEL follows the selection, as Word's does. A range inside one paragraph captures
+   * The LEVEL follows the selection. A range inside one paragraph captures
    * character formatting alone; a range that covers a paragraph mark — a whole paragraph, a
    * multi-paragraph selection, or a collapsed caret — captures the paragraph style and its
    * direct paragraph properties as well.
@@ -32,7 +32,7 @@ export interface EditorFormatPainterCommands {
    */
   copyFormatting: Record<never, never>;
   /**
-   * Apply the captured formatting to the current selection (Word's Ctrl+Shift+V).
+   * Apply the captured formatting to the current selection (Ctrl+Shift+V).
    *
    * Refused with `no formatting has been copied` until `copyFormatting` has run. Paragraph
    * formatting is applied only when the capture carries it; the text itself never moves.
@@ -48,7 +48,7 @@ export interface EditorFormatPainterCommands {
 /**
  * How long the painter stays armed.
  *
- * Word's two gestures, named: a single press arms it for ONE application, a double press
+ * The two standard gestures, named: a single press arms it for ONE application, a double press
  * locks it on until the user presses `Esc`. `'off'` is the resting state.
  */
 export type FormatPainterMode = 'off' | 'once' | 'locked';

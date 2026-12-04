@@ -10,7 +10,7 @@
 // FONTS ARE PASSED IN, not imported. `@docx-editor.dev/fonts` ships font BYTES; making this
 // package depend on it would put megabytes in the bundle of every consumer who brings their
 // own faces or wants none. So the hook takes the origins — `{ fonts: packagedFonts() }` for
-// Word's defaults — and owns only the wiring around them.
+// the standard defaults — and owns only the wiring around them.
 //
 // TWO FONT PATHS, and which one a caller is on decides whether the document waits:
 //
@@ -77,7 +77,7 @@ export type DocxFontOrigin = FontOrigin | (() => DocxFontsInput | Promise<DocxFo
  * What the document itself can be: a URL to fetch, or bytes already in hand.
  *
  * A string here is ALWAYS a URL — this hook exists to fetch one. That is the opposite of
- * the `document` prop, whose `DocumentSource` reads the string `'blank'` as Word's blank
+ * the `document` prop, whose `DocumentSource` reads the string `'blank'` as the standard blank
  * template; `useDocxSource('blank')` would request `./blank` and report the 404. There is
  * nothing to fetch for an empty document, so pass `'blank'` straight to `document`.
  *
@@ -161,7 +161,7 @@ async function resolveEagerOrigin(origin: DocxFontOrigin): Promise<DocxFontsInpu
  * ```
  *
  * FONTS NEVER FAIL THE DOCUMENT. A face that will not load degrades that family to
- * fixed-width measurement — the document still opens, it just paginates less like Word — so
+ * fixed-width measurement — the document still opens, it just paginates less accurately — so
  * a font failure leaves `error` null and is the loader's to report. A document failure is
  * different: there is nothing to show, so it lands on `error`.
  *

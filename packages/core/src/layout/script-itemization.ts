@@ -230,7 +230,7 @@ const pureAscii = (text: string): boolean => {
  * text. Inheritance follows {@link itemizeScriptFontSlots} — preceding strong item first,
  * following strong item for leading Common text — with one restriction: an ASCII code
  * point NEVER resolves through the eastAsia slot, because ECMA-376 routes ASCII-range
- * characters through `w:ascii` and Word measures the `, ` in `中文, Hello` in the Latin
+ * characters through `w:ascii` and layout measures the `, ` in `中文, Hello` in the Latin
  * face. Which face a character uses does not depend on its embedding level, so this pass
  * is independent of bidi analysis.
  *

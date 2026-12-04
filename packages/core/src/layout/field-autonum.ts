@@ -1,7 +1,7 @@
 // AUTONUM / AUTONUMLGL / AUTONUMOUT legacy auto-number fields (§17.16.5.7-9).
 //
 // Unlike REF or PAGEREF, these complex fields carry NO separator and NO cached result runs —
-// Word computes the number at display time and never stores it. The engine's inert-field
+// the number is computed at display time and never stored. The engine's inert-field
 // handling therefore painted the region between `begin` and `end` as empty, and the paragraph
 // lost its number outright. There is no cache to fall back to, so the value is synthesized:
 // one counter per kind, advanced in document order by the shared story scan in `field-ref.ts`,
@@ -11,11 +11,11 @@
 // tokenize pass; anything outside the supported grammar — an unknown switch (`\s`, …), an
 // unknown `\*` format — fails the parse and the field paints nothing, exactly as before.
 //
-// DEVIATION: Word restarts these counters per heading context (AUTONUMOUT follows the outline
+// DEVIATION: these counters should restart per heading context (AUTONUMOUT follows the outline
 // numbering). This engine numbers each kind sequentially in document order, which reproduces
 // the annex/rider idiom the fields are used for; a restart scheme can layer on later.
 //
-// Save behavior: Word stores no results for these fields, so serialization stays untouched.
+// Save behavior: DOCX files store no results for these fields, so serialization stays untouched.
 
 import { normalizeFieldInstruction } from './field-instruction.ts';
 import { formatNumFmt } from './numbering-format.ts';
@@ -35,7 +35,7 @@ export interface AutonumFieldSpec {
  * Map a `\*` general-format switch onto the shared ST_NumberFormat vocabulary.
  *
  * The keyword matches case-insensitively; for the alphabetic and roman forms the switch's OWN
- * case picks the variant, which is how Word reads `\* ALPHABETIC` (A, B) against
+ * case picks the variant, which is how `\* ALPHABETIC` reads (A, B) against
  * `\* alphabetic` (a, b). Anything unrecognized returns null and fails the whole parse — the
  * field paints nothing rather than a number in the wrong form.
  */
@@ -102,7 +102,7 @@ export function parseAutonumInstruction(raw: string): AutonumFieldSpec | null {
 /**
  * The text one AUTONUM-family field displays for its sequential `value`.
  *
- * Word paints the number with a trailing period (`1.`, `A.`) unless `\e` drops it. The value
+ * The number paints with a trailing period (`1.`, `A.`) unless `\e` drops it. The value
  * comes from the story scan's own counter, never from the file, so no clamp is needed beyond
  * what the shared resolver applies.
  */

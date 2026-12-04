@@ -1,4 +1,4 @@
-// Furniture taller than its margin pushes the body content box in (Word's behaviour), and every
+// Furniture taller than its margin pushes the body content box in, and every
 // body anchored drawing resolves in that box's coordinates. The anchor frame handed out the
 // AUTHORED `w:pgMar` values instead of those insets, so a `relativeFrom="page"` anchor with a
 // zero offset painted the whole header height below the sheet top (#274).

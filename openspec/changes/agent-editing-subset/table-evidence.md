@@ -35,12 +35,12 @@ The final focused run passed 78 tests across model-tables, model-table-parity, m
 5. Parent admission claims cell text paragraphs against overlapping range edits.
 6. Cell body settlement uses the same scoped root before and after commit.
 7. Table styles use display names at the API boundary and IDs in OOXML.
-8. Shading reads return `#RRGGBB`, matching Microsoft's documented color shape.
+8. Shading reads return `#RRGGBB`, matching the documented Office.js color shape.
 9. Whole-table deletion supports existing merged tables. Rectangular authoring still refuses merged topology.
 10. Table value payloads have an aggregate one-million-character limit.
 11. Body.insertText, Body.load, and Body.getRange defer handles for read-derived cell-body dependencies.
 
-The Microsoft [TableCell reference](https://learn.microsoft.com/en-us/javascript/api/word/word.tablecell?view=word-js-preview) confirms points for uniform-column widths and the color string shape.
+The Office.js [TableCell reference](https://learn.microsoft.com/en-us/javascript/api/word/word.tablecell?view=word-js-preview) confirms points for uniform-column widths and the color string shape.
 
 ## Explicit limits
 

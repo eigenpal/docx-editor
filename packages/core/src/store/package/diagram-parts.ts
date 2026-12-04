@@ -1,8 +1,8 @@
-// The package parts behind one SmartArt drawing.
+// The package parts behind one DrawingML diagram (`dgm:`) drawing.
 //
 // A diagram `a:graphicData` holds `dgm:relIds`, whose `r:dm` names the data model part. The
-// data model carries a Microsoft extension, `dsp:dataModelExt/@relId`, that names the saved
-// drawing part: the shapes Office last laid out. Office writes that relationship on the STORY
+// data model carries a vendor extension, `dsp:dataModelExt/@relId`, that names the saved
+// drawing part: the shapes the producer last laid out. Producers write that relationship on the STORY
 // part (the part holding the `w:drawing`), not on the data part, so it resolves there first.
 // Only parsed internal parts resolve; external targets never load.
 //

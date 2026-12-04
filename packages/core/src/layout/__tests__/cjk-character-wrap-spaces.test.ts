@@ -78,7 +78,7 @@ test('alignment counts the moved space as line content', () => {
 });
 
 test('word wrapping and Korean character wrapping still hang line-end spaces', () => {
-  // Word wrapping: the space hangs past the margin and the next line starts at the word.
+  // Wrapping by word: the space hangs past the margin and the next line starts at the word.
   expect(lines(paragraph(FILLED, ''))).toEqual([['abcdefghij ', 'klm nop']]);
   expect(lines(paragraph('abcdefghij  '), KO)).toEqual([['abcdefghij  ']]);
   // Korean text keeps Latin words whole, so its spaces hang as they do under word wrapping.
@@ -184,6 +184,6 @@ test('a space before a line break that does not fit takes a line of its own', ()
 test('a no-break space keeps the letter before it and the space after it together', () => {
   // The space after "i\u00a0" does not fit, so the group moves and the line ends at "h".
   expect(lines(paragraph('abcdefghi\u00a0 jk'))).toEqual([['abcdefgh', 'i\u00a0 jk']]);
-  // Word wrapping hangs the space and moves only "jk".
+  // Wrapping by word hangs the space and moves only "jk".
   expect(lines(paragraph('abcdefghi\u00a0 jk', ''))).toEqual([['abcdefghi\u00a0 ', 'jk']]);
 });

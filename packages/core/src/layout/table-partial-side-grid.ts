@@ -54,7 +54,7 @@ export function hasPartialSimpleSideGrid(
  * The leading rule width of a partial grid ({@link hasPartialSimpleSideGrid}) whose every row
  * opens with a simple left rule of that one width, in points; else `undefined`.
  *
- * Mode-15 reference renders of `w:tblBorders` frames without inside rules (ECMA-376
+ * In mode 15, `w:tblBorders` frames without inside rules (ECMA-376
  * §17.4.38) put the outer edge of that leading rule on the aligned edge, as for a complete
  * grid: the grid moves inward by half the rule, at every cell margin and table indent.
  */

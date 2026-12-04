@@ -582,7 +582,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
       if (isFldChar(grand, 'end')) {
         const outermostEnd = field.nesting === 1;
         // A SYMBOL or FORMCHECKBOX with no `separate` at all (begin/instr/end) still renders
-        // in Word. The machine's buffer is reset by `onFldCharEnd`, so capture BEFORE advancing.
+        // as a field. The machine's buffer is reset by `onFldCharEnd`, so capture BEFORE advancing.
         if (outermostEnd && pending?.atomic && field.phase === 'instruction') {
           const effective = effectiveFieldInstruction(field);
           if (!effective.overflow && !field.nestingOverflow) {
@@ -614,7 +614,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
         // (`walkParagraph` over `atomicFieldSpansOf`) only zeroes the nodes of ATOMIC spans,
         // so ordinary `w:t` between its begin and separate keeps real model offsets — and
         // layout must paint what the store addresses, or every offset after the field lies.
-        // Word would not save such content, but a file that carries it shows it.
+        // Producers would not save such content, but a file that carries it shows it.
         if (pending?.atomic) continue;
       }
 
@@ -646,7 +646,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
           if (pending.atomic) {
             // The flag records only what THIS display mode keeps: a `w:del`-wrapped result
             // hidden by the proposed view is gone from that view, and suppressing synthesis
-            // over it would paint nothing where Word (after accepting) shows the display
+            // over it would paint nothing where the view (after accepting) shows the display
             // text. Vanish-hidden content still sets it — that is the case the flag exists
             // for.
             if (revisionsVisible(revisions, displayMode, authorFilter))
@@ -695,7 +695,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
         const modelWidth = positional ? 0 : text.length;
         if (text.length === 0) continue;
 
-        // A field can be tracked as a whole — Word writes a deleted hyperlink as `w:del`
+        // A field can be tracked as a whole — producers write a deleted hyperlink as `w:del`
         // around the begin/instr/separate/result/end run — and its result text is BUFFERED
         // here and flushed when the field closes, by which time the walk has already left the
         // wrapper and `revisions` is empty again. Apply the suppression at buffer time or a
@@ -709,7 +709,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
         // The result EXISTS in this display mode, whatever hides it below (vanish included) —
         // the flush needs the distinction to keep synthesis from painting over a result the
         // file hid on purpose. Revision-suppressed content does NOT count: the mode resolved
-        // it away, and Word (after accepting the deletion) synthesizes over the gap.
+        // it away, and the view (after accepting the deletion) synthesizes over the gap.
         if (pending.atomic && !fieldSuppressed) pending.sawResultContent = true;
 
         // Deleted characters are recorded whether or not they were laid out, exactly as they

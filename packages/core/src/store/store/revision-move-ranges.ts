@@ -72,7 +72,7 @@ export function ordinaryMoveRanges(root: OoxmlNode): readonly OrdinaryMoveRange[
     for (const child of node.children) if (isOrHoldsMoveNode(child)) scanWrappers(child);
   };
   if (containsRange(root)) scanWrappers(root);
-  // Initially support the paragraph-local run sequences verified with Word. Other
+  // Initially support the paragraph-local run sequences verified against expected output. Other
   // shapes remain explicit read-only decisions instead of being silently discarded.
   const safeProperties = (node: OoxmlNode): boolean =>
     node.kind === 'textValue' ||

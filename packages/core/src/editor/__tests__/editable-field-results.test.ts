@@ -387,7 +387,7 @@ describe('an emptied saved result', () => {
     host.select(3, 7);
     host.surface.deleteBackward();
     expect(host.text()).toBe('ab \uFFFC cd');
-    // Typing at the emptied field lands before it, as the reference does.
+    // Typing at the emptied field lands before it.
     host.surface.type('Z');
     expect(host.text()).toBe('ab Z\uFFFC cd');
     expect(resultTextOf(host.xml())).toBe('');

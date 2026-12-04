@@ -1,8 +1,8 @@
 // Save-time REF result refresh: plan the `refreshFieldResults` ops that make the saved
 // bytes carry what the pages paint.
 //
-// Painted REF values are a layout projection; the file keeps Word's cached result runs, so
-// an export after a renumbering edit is stale until Word refreshes fields. The plans reuse
+// Painted REF values are a layout projection; the file keeps the cached result runs, so
+// an export after a renumbering edit is stale until fields are refreshed. The plans reuse
 // the layout's own resolution (`resolveStoryRefFields` — grammar, bookmark index, number
 // composition AND the per-field calibration verdict, all shared, so save and paint cannot
 // drift) and pair it with the store's result locator, then keep only the fields whose

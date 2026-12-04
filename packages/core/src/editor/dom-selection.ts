@@ -310,7 +310,7 @@ export function positionFromDomPoint(
 
   // A LIST MARKER is furniture with one honest answer. It carries no source range, so it
   // cannot be mapped through a child index — but it is painted at the paragraph's own start,
-  // inside the hanging indent, which is exactly the position Word gives a click on a bullet.
+  // inside the hanging indent, which is exactly the position a click on a bullet gets.
   //
   // Returning nothing instead is what made this worth changing: a double-click on the first
   // word of a list item can anchor in the marker, the whole selection then failed to map,
@@ -699,7 +699,7 @@ function domPointFromPositionIn(searchRoot: Element, position: SemanticPosition)
   // An EMPTY paragraph paints a line with no spans, so there is no text node to point at —
   // yet it still has exactly one caret position. Without this the caret vanished after every
   // Enter, and Select All drew no highlight at all on a document ending in a blank
-  // paragraph, which is nearly every document Word writes.
+  // paragraph, which is nearly every saved document.
   const emptyLine = lineOfParagraph(searchRoot, position.paragraphId);
   return emptyLine ? { node: emptyLine, offset: 0 } : null;
 }

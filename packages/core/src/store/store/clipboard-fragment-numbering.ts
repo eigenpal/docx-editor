@@ -55,7 +55,7 @@ function freshIds(
   localName: 'abstractNum' | 'num',
   attributeName: 'abstractNumId' | 'numId'
 ): () => string | null {
-  // `0` is Word's "no numbering" sentinel; a stripe that lands on it moves to the next slot.
+  // `0` is the "no numbering" sentinel; a stripe that lands on it moves to the next slot.
   const used = new Set<string>(['0']);
   let highest = 0;
   for (const child of target?.root.children ?? []) {

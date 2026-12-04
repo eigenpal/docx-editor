@@ -29,7 +29,7 @@ import type { RevisionAttributionInput, TreeOpEffect, TreeOpResult } from './tre
 /**
  * Stamp a paragraph's own MARK as inserted or deleted.
  *
- * `w:pPr/w:rPr/w:ins|w:del` (§17.13.5, `EG_ParaRPrTrackChanges`) is how Word records a split
+ * `w:pPr/w:rPr/w:ins|w:del` (§17.13.5, `EG_ParaRPrTrackChanges`) is how producers record a split
  * or a merge: the mark is the pilcrow, and the pilcrow is what the edit added or removed.
  * There is no text to strike, which is why this is the only tracked edit with no run in it.
  *
@@ -88,7 +88,7 @@ export function applyParagraphMarkRevision(
     ? childrenOf(properties).find((child) => isWmlNamed(child, 'rPr'))
     : undefined;
   // Only the SAME-KIND mark is replaced. `EG_ParaRPrTrackChanges` is `ins? del? moveFrom?
-  // moveTo?` — both an insert and a delete may sit here, and that pair is exactly what Word
+  // moveTo?` — both an insert and a delete may sit here, and that pair is exactly what producers
   // writes when B proposes removing a mark A proposed adding. Stripping every revision took
   // A's out of the file, so rejecting B's deletion made A's break permanent and A's card
   // vanished from every reviewer's pane.
@@ -153,7 +153,7 @@ export function applyProposeParagraphMerge(
   const previous = at > 0 ? siblings[at - 1] : undefined;
   // A paragraph with nothing before it IN THE SAME CONTAINER has no mark to propose away.
   // Marking across a container boundary wrote a `w:del` on the last paragraph of a `w:tc` —
-  // markup Word repairs, and which Accept then silently dropped, because there is no
+  // markup DOCX applications repair, and which Accept then silently dropped, because there is no
   // following paragraph to merge into.
   if (!previous || previous.kind !== 'paragraph') {
     return { ok: false, reason: 'not-adjacent-siblings' };
@@ -211,7 +211,7 @@ function isMarkRevision(node: OoxmlNode): boolean {
 /**
  * The identity of a same-kind, same-author, same-moment mark on a NEIGHBOURING paragraph.
  *
- * A run of Enters, or a run of Backspaces at a paragraph start, is one editing gesture — Word
+ * A run of Enters, or a run of Backspaces at a paragraph start, is one editing gesture — the standard rule
  * groups it under one revision and offers one Accept. Both id and date must match because the
  * review queue addresses a decision by their pair. Reusing only the id still made one card per
  * second, which is why the same number of Enter presses produced an inconsistent card count.

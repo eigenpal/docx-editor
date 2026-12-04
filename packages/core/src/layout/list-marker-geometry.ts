@@ -23,7 +23,7 @@ export function listMarkerDisplayText(item: ResolvedListItem): string {
 
 /**
  * The space suffix in ems of the marker's size, whatever the marker's face: the advance of the
- * Arial space (569 of 2048 units). Reference renderings give the same gap after markers in
+ * Arial space (569 of 2048 units). The gap after markers is the same in
  * Times New Roman, Courier New, Arial, and Wingdings, at every size, superscript included.
  */
 const SUFFIX_SPACE_EM = 569 / 2048;
@@ -101,7 +101,7 @@ export function listMarkerBox(
 function markerSlotX(item: ResolvedListItem, markerWidth: number): number {
   const textLeft = item.indent.left;
   const hanging = item.indent.hanging;
-  // The hanging spelling wins when a hostile file states both (Word's collapse); a
+  // The hanging spelling wins when a hostile file states both; a
   // NEGATIVE firstLine is the hang spelled the other way and stays on the hanging model.
   const firstLineOffset = hanging > 0 ? -hanging : item.indent.firstLine;
   // A hanging marker may pass the margin, on either side and from any indent: measured

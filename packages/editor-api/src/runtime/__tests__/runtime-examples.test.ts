@@ -81,7 +81,7 @@ describe('the authored examples run against a real document', () => {
     runtime.dispose();
   });
 
-  test('a Word sample, with the one extra sync this runtime needs', async () => {
+  test('an Office.js sample, with the one extra sync this runtime needs', async () => {
     const runtime = await DocxEditor.createServer(docx(`${p('find me')}${p('and me')}`));
     await replaceFirstMatch(runtime, 'me', 'you');
     expect(await readBodyText(runtime)).toBe('find you\rand me');

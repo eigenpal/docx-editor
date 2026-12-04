@@ -136,7 +136,7 @@ export interface CreateServerOptions {
    */
   readonly author?: string;
   /**
-   * Revision view for ordinary Office-compatible `text` loads and `search()` calls.
+   * Revision view for ordinary Office.js-compatible `text` loads and `search()` calls.
    *
    * Omitted means `allMarkup`.
    */

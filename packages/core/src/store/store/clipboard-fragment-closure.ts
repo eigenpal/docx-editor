@@ -409,7 +409,7 @@ const THEME_COLOR_ATTRIBUTES = new Set([
 /**
  * Replace theme references with the values they resolve to in the SOURCE document, because
  * the fragment ships no theme and the target's theme must not restyle pasted content.
- * Theme colors keep the literal `w:val` Word caches beside them; the theme attrs drop.
+ * Theme colors keep the literal `w:val` cached beside them; the theme attrs drop.
  */
 export function literalizeThemeReferences(node: OoxmlNode, fonts: ThemeFonts): OoxmlNode {
   if (node.kind === 'textValue') return node;

@@ -11,14 +11,14 @@
 // inside table cells are structure, not document outline) whose `w:pPr/w:pStyle/@w:val`
 // names a paragraph style that is heading-shaped:
 //
-// - the style's `w:name/@w:val` matches Word's built-in heading names
+// - the style's `w:name/@w:val` matches the built-in heading names
 //   (`heading 1` … `heading 9`, case-insensitive), or
-// - the style's own `w:pPr/w:outlineLvl/@w:val` is 0..8 (9 is Word's "body text"
+// - the style's own `w:pPr/w:outlineLvl/@w:val` is 0..8 (9 is the "body text"
 //   sentinel and is NOT an outline level).
 //
 // The paragraph's own direct formatting is deliberately not consulted, and `basedOn`
 // chains are deliberately not chased: both are bounded-cost rules, and the style-level
-// answer is what Word's navigation pane keys on for the documents this slice loads.
+// answer is what a navigation pane keys on for the documents this slice loads.
 
 import { withDisplayedHyphens } from '../store/package/hyphen-text.ts';
 import { withoutSymbols } from '../store/store/paragraph-model-text.ts';

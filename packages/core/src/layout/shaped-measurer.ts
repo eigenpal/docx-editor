@@ -13,18 +13,18 @@ import {
 } from './shaped-caret-advances.ts';
 // Exact line metrics and advances, from the font itself (task 7.7).
 //
-// Every host-side measurement is a fraction out, and the fraction is not cosmetic. Word
-// derives single line spacing from the face's ascent, descent AND `hhea.lineGap` — the same
+// Every host-side measurement is a fraction out, and the fraction is not cosmetic. Single line
+// spacing comes from the face's ascent, descent AND `hhea.lineGap` — the same
 // total GDI reports as `tmHeight + tmExternalLeading`. Dropping the gap makes every line of a
 // face that has one a fraction too short, and that fraction accumulates until text paginates
-// later than Word.
+// later than it should.
 //
 // The font bytes carry the exact numbers, and the shaper already reads them. This adapts
 // that shaper to the semantic layout lane's `TextMeasurer` port, so the lane stays DOM-free
 // and becomes exact at the same time: advances are summed glyph advances, not estimated
-// character widths, and line height is Word's own formula over the real table values.
+// character widths, and line height is the standard formula over the real table values.
 //
-// Order of operations follows Word, and matches the fixed measurer so the two are
+// Order of operations matches the fixed measurer so the two are
 // substitutable: shaped advance, then horizontal scaling, then character spacing as an
 // absolute per-character addition the scaling does not multiply.
 

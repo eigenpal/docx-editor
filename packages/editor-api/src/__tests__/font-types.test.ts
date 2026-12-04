@@ -27,7 +27,7 @@ test('both public entries expose nullable font reads and non-nullable writes', (
   font.subscript = false;
   font.superscript = true;
   font.highlightColor = 'Yellow';
-  // @ts-expect-error Office's pinned declaration omits its documented runtime null clearing.
+  // @ts-expect-error The pinned Office.js declaration omits its documented runtime null clearing.
   font.highlightColor = null;
 
   // @ts-expect-error Null describes a read with no agreed authored value; it is not writable.

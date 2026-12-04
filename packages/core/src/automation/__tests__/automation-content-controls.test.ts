@@ -161,7 +161,7 @@ describe('a control answers what the document says about it', () => {
 
   // `whole` and `content` are the same stretch here and `before`/`after` collapse onto the
   // content's own edges, because a control's boundary marks occupy no offset in this model — there
-  // is no position between the mark and the first character for a caret to be at. Word draws the
+  // is no position between the mark and the first character for a caret to be at. A view draws the
   // distinction; a snapshot of the text cannot, and answering an invented offset would be worse
   // than answering the edge.
   test.each([

@@ -1,4 +1,4 @@
-// Word emits `wp14:sizeRelH`/`wp14:sizeRelV` (2010 drawing extensions, CT_Anchor trailing
+// Producers emit `wp14:sizeRelH`/`wp14:sizeRelV` (2010 drawing extensions, CT_Anchor trailing
 // children) on ordinary anchored pictures. They must not demote the typed anchor — the
 // letterhead EMF in real correspondence disappears entirely when they do.
 

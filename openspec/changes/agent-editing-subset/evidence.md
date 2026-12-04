@@ -3,7 +3,7 @@
 The 81 editing members are implemented within the documented runtime domains.
 `compat:report` compares the actual public exports against the pinned
 `@types/office-js@1.0.605` inventory: 81 members present and 81 exact signatures.
-This is not a claim of 100% Word runtime equivalence. The same command reports
+This is not a claim of 100% Office.js runtime equivalence. The same command reports
 the much larger exhaustive editing denominator separately.
 
 ## Member and workflow coverage
@@ -37,7 +37,7 @@ work around the API.
 
 The contract browser app uses Happy DOM and the real editor host. The report
 browser app runs in headless Chromium and captures the painted result. These prove
-host transactions and model/layout behavior; native Word inspection is separate
+host transactions and model/layout behavior; native desktop inspection is separate
 and recorded in `review.md`.
 Artifacts are written under `/tmp/editor-api-consumers/` and are reproducible from
 the checked-in app commands.
@@ -80,9 +80,9 @@ separately when their runs complete.
   passes the full server preservation assertions and reports no console errors.
 - `compat:report`: fixed profile **81/81 present, 81/81 exact signatures (100%)**;
   broad editing inventory **88/969 exact signatures (9.08%)**. Both are informational
-  signature metrics, with per-member runtime notes; neither is Word behavior parity.
+  signature metrics, with per-member runtime notes; neither is desktop behavior parity.
 
 The original full-suite attempt identified seven outdated tests/fixtures; their
 behavior expectations, canonical-op coverage and frozen operation manifest were
 corrected before the final clean run. The independent review has no unresolved
-required finding. Native Word evidence is recorded in `review.md`.
+required finding. Native desktop evidence is recorded in `review.md`.

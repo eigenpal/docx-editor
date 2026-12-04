@@ -1,4 +1,4 @@
-// `setSectionMark`: the op behind Word's Layout > Breaks, at the tree level.
+// `setSectionMark`: the op behind Layout > Breaks, at the tree level.
 //
 // `w:type` states how a section starts relative to the previous one (ECMA-376 §17.6.22),
 // so the break a caller asks for is written on the section that FOLLOWS the mark, never on

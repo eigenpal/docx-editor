@@ -104,7 +104,7 @@ test('a custom XML block alone in a cell keeps a paragraph in the cell', () => {
   expect(cell).toMatch(/<w:p\b/);
 });
 
-// An insertion nested in a deletion is not a shape the reference editor opens; both stay pending.
+// An insertion nested in a deletion is not a shape reject all resolves; both stay pending.
 test('reject all leaves a locked deletion that holds an insertion pending', () => {
   const control =
     '<w:p><w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>' +

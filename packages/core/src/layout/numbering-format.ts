@@ -156,7 +156,7 @@ export function formatOrdinal(value: number): string {
   return `${n}${suffix}`;
 }
 
-/** `hex` (§17.18.59): uppercase hexadecimal, the spelling Word writes. */
+/** `hex` (§17.18.59): uppercase hexadecimal, the spelling producers write. */
 export function formatHex(value: number): string {
   return clampListValue(value).toString(16).toUpperCase();
 }
@@ -274,7 +274,7 @@ export function formatOrdinalText(value: number): string {
 /**
  * Format one counter for a `w:numFmt` value (ST_NumberFormat, §17.18.59).
  *
- * `none` prints NOTHING — it is the format Word uses for a level that contributes only
+ * `none` prints NOTHING — it is the format used for a level that contributes only
  * literal text, and formatting it as decimal invents a number the document never had.
  * `bullet` is not formatted here — callers use the literal `lvlText`.
  *

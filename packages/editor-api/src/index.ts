@@ -55,9 +55,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * });
  * ```
  *
- * This is a DocxEditor-owned API whose shape is compatible with a documented subset of Word's
- * JavaScript object model. It is not Office.js, it does not run in an Office add-in host, and it
- * depends on no Microsoft package: every type in this surface is independently authored here.
+ * This is a DocxEditor-owned API whose shape is compatible with a documented subset of the
+ * Office.js object model. It is not Office.js, it does not run in an Office.js add-in host, and it
+ * depends on no upstream Office.js package: every type in this surface is independently authored
+ * here.
  *
  * @packageDocumentation
  * @public

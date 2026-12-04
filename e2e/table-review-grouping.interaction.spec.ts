@@ -11,14 +11,14 @@ for (const name of [
   'format-row-and-cells',
   'format-one-cell',
   'format-separated-rows',
-  'word-created-nested-row-ins',
-  'word-created-nested-row-del',
+  'tracked-nested-row-ins',
+  'tracked-nested-row-del',
   'format-grid-with-gap',
   'move-range-pair',
   'move-range-wrapper-destination',
-  'word-created-table-width',
-  'word-created-row-height',
-  'word-created-table-alignment',
+  'tracked-table-width',
+  'tracked-row-height',
+  'tracked-table-alignment',
 ]) {
   for (const action of ['Accept', 'Reject']) {
     test(`${action} ${name}: rendered groups, undo, and save/reopen`, async ({
@@ -65,7 +65,7 @@ for (const name of [
         await expect(cards.nth(2)).toContainText('Inserted table row');
         await expect(cards.nth(3)).toContainText('Second B');
         await expect(cards.nth(4)).toContainText('Outer');
-      } else if (name.startsWith('word-created-nested-row-')) {
+      } else if (name.startsWith('tracked-nested-row-')) {
         await expect(page.getByTestId('review-card')).toContainText(
           name.endsWith('-ins') ? 'Inserted table row' : 'Deleted table row'
         );
@@ -89,13 +89,13 @@ for (const name of [
         expect(xml.includes('First A')).toBe(action === 'Accept');
         if (action === 'Accept') await expect(page.locator('.docx-pages')).toContainText('First A');
         else await expect(page.locator('.docx-pages')).not.toContainText('First A');
-      } else if (name.startsWith('word-created-nested-row-')) {
+      } else if (name.startsWith('tracked-nested-row-')) {
         const inserted = name.endsWith('-ins');
         const removed = inserted ? action === 'Reject' : action === 'Accept';
         expect(xml.match(/<w:tr[\s>]/g) ?? []).toHaveLength(
           inserted ? (removed ? 3 : 4) : removed ? 2 : 3
         );
-        if (inserted) expect(xml.includes('Word added cell')).toBe(!removed);
+        if (inserted) expect(xml.includes('Added cell')).toBe(!removed);
         else expect(xml.includes('First A')).toBe(!removed);
         for (const text of ['Second A', 'Second B', 'Outer', 'Neighbour'])
           expect(xml).toContain(text);
@@ -106,15 +106,15 @@ for (const name of [
       } else if (name === 'move-range-pair') {
         expect(xml.includes('>Moved<')).toBe(action === 'Accept');
         expect(xml).not.toMatch(/<w:move(?:From|To)Range/);
-      } else if (name === 'word-created-table-alignment') {
+      } else if (name === 'tracked-table-alignment') {
         expect(xml).not.toMatch(/<w:\w+Change\b/);
         expect([...xml.matchAll(/<w:jc\b[^>]*w:val="([^"]+)"/g)].map((m) => m[1])).toEqual(
           action === 'Accept' ? ['center', 'center'] : []
         );
-      } else if (name === 'word-created-row-height') {
+      } else if (name === 'tracked-row-height') {
         expect(xml).not.toMatch(/<w:\w+Change\b/);
         expect(xml.includes('<w:trHeight')).toBe(action === 'Accept');
-      } else if (name === 'word-created-table-width') {
+      } else if (name === 'tracked-table-width') {
         expect(xml).not.toMatch(/<w:\w+Change\b/);
         expect(
           [...xml.matchAll(/<w:tcW[^>]*w:w="(\d+)"/g)].map((match) => Number(match[1]))

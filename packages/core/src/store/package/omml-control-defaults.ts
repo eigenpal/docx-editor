@@ -1,4 +1,4 @@
-// Default run formatting of Office Math: control properties (`m:ctrlPr`) and run properties
+// Default run formatting of OMML: control properties (`m:ctrlPr`) and run properties
 // (`w:rPr` on `m:r`).
 //
 // Most documents write the same `m:ctrlPr` on every structure and the same `w:rPr` on every

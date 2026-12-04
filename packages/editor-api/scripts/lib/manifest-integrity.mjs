@@ -8,7 +8,7 @@
  * omission entry that is malformed or contradicts an active selection.
  *
  * What this deliberately cannot check offline: whether the manifest is
- * *complete* — i.e. whether some upstream Word member exists that the
+ * *complete* — i.e. whether some upstream Office.js member exists that the
  * manifest neither selected nor recorded as a deliberate omission. That
  * requires the full upstream declaration text, which is only ever fetched
  * transiently by the scheduled drift-check job (never vendored here).
