@@ -28,12 +28,21 @@ selection when the clipboard write fails.
 - **THEN** the `text/html` flavour is written without the fragment attribute
   and the `text/plain` flavour is unchanged
 
-#### Scenario: Cell-rectangle copy stays on the text lanes
+#### Scenario: Cell-rectangle copy carries a table of the selected cells
 
-- **WHEN** the user copies while a rectangular cell selection is active
+- **WHEN** the user copies while a rectangular cell selection is active in the
+  main story
 - **THEN** `text/plain` carries the grid text with tabs between columns and
-  newlines between rows, and the `text/html` flavour carries the flattened
-  cell content without a fragment attribute
+  newlines between rows, and the `text/html` flavour and its fragment
+  attribute carry one table of the selected cells, with the table, row, and
+  cell properties and the grid columns the cells cover
+
+#### Scenario: Cell-rectangle copy in another story stays on the text lanes
+
+- **WHEN** the user copies a rectangular cell selection in a header, footer,
+  or note
+- **THEN** `text/plain` carries the grid text, and the `text/html` flavour
+  carries the flattened cell content without a fragment attribute
 
 #### Scenario: Cut deletes even when the clipboard write fails
 
