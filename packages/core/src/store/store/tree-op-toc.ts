@@ -321,32 +321,11 @@ function replaceResultParagraphs(
     return { ok: false, reason: 'invalidArgs' };
   }
 
-  // Producers commonly store TOC geometry directly on each cached result paragraph even when a
-  // TOC1…TOC9 style is also present. Preserve one template per level so refresh does not
-  // discard document-specific tabs, indents, spacing, or bidi settings. Fresh ids are minted
-  // by the builder; only the formatting shape is reused.
-  const propertiesByStyle = new Map<string, OoxmlNode>();
-  for (const paragraphId of toc.resultParagraphIds) {
-    const paragraph = findNode(part, paragraphId);
-    if (!paragraph || paragraph.kind === 'textValue') continue;
-    const properties = paragraph.children.find(
-      (child) => child.kind !== 'textValue' && child.localName === 'pPr'
-    );
-    if (!properties || properties.kind === 'textValue') continue;
-    const style = properties.children.find(
-      (child) => child.kind !== 'textValue' && child.localName === 'pStyle'
-    );
-    if (style?.kind === 'textValue') continue;
-    const styleId = style?.attributes.find((attribute) => attribute.localName === 'val')?.value;
-    if (styleId?.startsWith('TOC') && !propertiesByStyle.has(styleId)) {
-      propertiesByStyle.set(styleId, {
-        ...properties,
-        children: properties.children.filter(
-          (child) => child.kind === 'textValue' || child.localName !== 'sectPr'
-        ),
-      } as OoxmlNode);
-    }
-  }
+  // A refresh rebuilds each row from its level style alone (`w:pStyle`, ECMA-376 Part 1
+  // §17.3.1.27). The direct properties of the cached rows (`w:pPr`, §17.3.1.26: tabs,
+  // spacing, indent, justification, borders, numbering, the paragraph mark's `w:rPr`) are
+  // not carried over: direct formatting applies after the style (§17.7.2), so a value kept
+  // from one cached row would override the `TOC1`…`TOC9` style on every rebuilt row.
   const mint = createNodeIdAllocator(part);
   // Built paragraphs carry no identity; mint one each so a refreshed TOC stays addressable.
   const paraIds = new Set(usedParaIds(part.root));
@@ -360,12 +339,9 @@ function replaceResultParagraphs(
       identity,
       hostPrefix
     );
-  const newEntries = entries.map((entry) => {
-    const styleId = `TOC${Math.min(entry.level + 1, 9)}`;
-    return withIdentity(
-      buildTocEntryParagraph(mint, entry, toc.instruction, propertiesByStyle.get(styleId))
-    );
-  });
+  const newEntries = entries.map((entry) =>
+    withIdentity(buildTocEntryParagraph(mint, entry, toc.instruction))
+  );
   const begin = container.children[beginIdx] as OoxmlElement;
   const end = container.children[endIdx] as OoxmlElement;
   let prefix = sliceTocParagraph(begin, toc, 'before');

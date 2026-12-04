@@ -20,9 +20,13 @@ const STYLES =
   `<w:styles xmlns:w="${W}">` +
   '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/></w:style>' +
   '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>' +
+  '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/>' +
+  '<w:pPr><w:outlineLvl w:val="1"/></w:pPr></w:style>' +
   '</w:styles>';
 const h1 = (text: string) =>
   `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const h2 = (text: string) =>
+  `<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
 const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
 
 function bytes(body: string): Uint8Array {
@@ -76,7 +80,8 @@ async function scenario(
   room: string,
   body: string,
   at: { readonly index: number; readonly offset: number },
-  concurrent: (right: DocxEditorInstance, paragraphId: string) => void
+  concurrent: (right: DocxEditorInstance, paragraphId: string) => void,
+  edit: (left: DocxEditorInstance) => unknown = (left) => left.exec({ type: 'insertToc' })
 ): Promise<{ left: DocxEditorInstance; right: DocxEditorInstance; cleanup: () => void }> {
   const harness = createPeerHarness(room);
   const editors: DocxEditorInstance[] = [];
@@ -101,7 +106,7 @@ async function scenario(
     head: { paragraphId: id, offset: at.offset },
   });
   pair.pause();
-  expect(left.exec({ type: 'insertToc' })).toMatchObject({ ok: true });
+  expect(edit(left)).toMatchObject({ ok: true });
   concurrent(right, id);
   pair.alice.room.session.flushPendingJournals();
   pair.bob.room.session.flushPendingJournals();
@@ -209,6 +214,88 @@ test('a TOC inserted inside a heading lists both halves on both peers', async ()
     const undone = await converge(run.left, run.right);
     expect(shape(undone)).toEqual(['Alpha', 'Beta', 'After.']);
     expect(undone).not.toContain('w:bookmarkStart');
+  } finally {
+    run.cleanup();
+  }
+}, 15000);
+
+test('TOC rows take their level indent from the TOC styles on both peers', async () => {
+  const run = await scenario(
+    'insert-toc-row-indent',
+    p('Contents') + h1('Alpha') + h2('Beta') + p('After'),
+    { index: 0, offset: 8 },
+    (right) => {
+      const after = right.surface!.session.paragraphIds()[3]!;
+      right.surface!.setSelection({
+        anchor: { paragraphId: after, offset: 5 },
+        head: { paragraphId: after, offset: 5 },
+      });
+      expect(right.exec({ type: 'insertText', text: '.' })).toMatchObject({ ok: true });
+    }
+  );
+  try {
+    const noDirectIndent = (saved: string) => {
+      const content = saved.slice(
+        saved.indexOf('<w:sdtContent>'),
+        saved.indexOf('</w:sdtContent>')
+      );
+      expect(content).toContain('<w:pStyle w:val="TOC2"/>');
+      // Direct formatting would override the TOC2 style indent (ECMA-376 Part 1 §17.7.2).
+      expect(content).not.toContain('<w:ind');
+    };
+    const saved = await converge(run.left, run.right);
+    expect(rows(saved)).toEqual(['Alpha', 'Beta']);
+    noDirectIndent(saved);
+    expect(await styles(run.right)).toMatch(/w:styleId="TOC2"[\s\S]*?<w:ind w:left="/);
+    // A rebuild on the other peer writes the same rows, with no direct indent either.
+    expect(run.right.exec({ type: 'refreshToc', mode: 'entire' })).toMatchObject({ ok: true });
+    noDirectIndent(await converge(run.left, run.right));
+  } finally {
+    run.cleanup();
+  }
+}, 15000);
+
+test('a refresh drops the direct properties of cached rows on both peers', async () => {
+  const BEGIN =
+    '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> TOC \\o "1-2" \\h </w:instrText></w:r>' +
+    '<w:r><w:fldChar w:fldCharType="separate"/></w:r>';
+  const cachedToc =
+    '<w:sdt><w:sdtPr><w:alias w:val="Contents"/></w:sdtPr><w:sdtContent>' +
+    '<w:p><w:pPr><w:pStyle w:val="TOC1"/><w:spacing w:before="77"/><w:jc w:val="center"/></w:pPr>' +
+    `${BEGIN}<w:r><w:t>Old one</w:t></w:r></w:p>` +
+    '<w:p><w:pPr><w:pStyle w:val="TOC2"/><w:keepNext/><w:ind w:left="240"/></w:pPr>' +
+    '<w:r><w:t>Old two</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:sdtContent></w:sdt>';
+  const run = await scenario(
+    'refresh-toc-row-properties',
+    cachedToc + h1('Alpha') + h2('Beta') + p('After'),
+    { index: 0, offset: 0 },
+    (right) => {
+      // Bob types in a heading while Alice rebuilds the rows.
+      const beta = right.findMatches('Beta')[0]!.blockId;
+      right.surface!.setSelection({
+        anchor: { paragraphId: beta, offset: 4 },
+        head: { paragraphId: beta, offset: 4 },
+      });
+      expect(right.exec({ type: 'insertText', text: '!' })).toMatchObject({ ok: true });
+    },
+    (left) => left.exec({ type: 'refreshToc', mode: 'entire' })
+  );
+  try {
+    const saved = await converge(run.left, run.right);
+    const content = saved.slice(saved.indexOf('<w:sdtContent>'), saved.indexOf('</w:sdtContent>'));
+    expect(rows(saved)).toEqual(['Alpha', 'Beta']);
+    // Direct formatting would override the TOC1 and TOC2 styles (ECMA-376 Part 1 §17.7.2).
+    expect([...content.matchAll(/<w:pPr>[\s\S]*?<\/w:pPr>/g)].map((match) => match[0])).toEqual([
+      '<w:pPr><w:pStyle w:val="TOC1"/></w:pPr>',
+      '<w:pPr><w:pStyle w:val="TOC2"/></w:pPr>',
+    ]);
+    // Undo on the refreshing peer restores the cached rows on both peers.
+    expect(run.left.exec({ type: 'undo' })).toMatchObject({ ok: true });
+    const undone = await converge(run.left, run.right);
+    expect(undone).toContain('<w:jc w:val="center"/>');
+    expect(undone).toContain('<w:ind w:left="240"/>');
+    expect(undone).toContain('Beta!');
   } finally {
     run.cleanup();
   }
