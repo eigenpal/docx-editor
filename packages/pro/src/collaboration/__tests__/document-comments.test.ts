@@ -42,6 +42,8 @@ import {
   type DocumentCollaborationHandle,
 } from '../document-session.ts';
 import { readCollaborationDocument } from '../document-read.ts';
+import { W15_NAMESPACE_URI } from '../document/materialize-part-members.ts';
+import { PACKAGE_ATTRIBUTES_KEY, namespaceIdOf, parseAttributeMapKey } from '../document/schema.ts';
 import { findText, nodeText, packageFingerprint, saveReopenDigest } from './document-support.ts';
 
 const DOCUMENT_ID = 'comment-replication-room';
@@ -580,6 +582,27 @@ describe('first replies written at once', () => {
       expectConverged(alice, bob);
     });
   }
+
+  test('a thread entry paraId that a peer stored as a number does not stop the room', async () => {
+    const { alice, bob } = await pair(EMPTY);
+    const parentId = addCommentOn(alice, 0, 'alice remark', 'Alice');
+    replyOn(alice, parentId, 0, 'alice reply');
+    const attributes = alice.ydoc.getMap<unknown>(PACKAGE_ATTRIBUTES_KEY);
+    const w15 = namespaceIdOf(W15_NAMESPACE_URI);
+    const keys = [...attributes.keys()].filter((key) => {
+      const parsed = parseAttributeMapKey(key);
+      return parsed?.namespaceId === w15 && parsed.localName === 'paraId';
+    });
+    expect(keys.length).toBeGreaterThan(0);
+    alice.ydoc.transact(() => {
+      for (const key of keys) attributes.set(key, 17);
+    }, 'peer');
+    replyOn(bob, parentId, 0, 'bob reply');
+    alice.port.flushPendingJournals();
+    bob.port.flushPendingJournals();
+    expect(alice.room.session.status()).toBe('ready');
+    expect(bob.room.session.status()).toBe('ready');
+  });
 
   test('a resolve and a first reply at once leave the comment one thread entry', async () => {
     const { alice, bob } = await pair(EMPTY);

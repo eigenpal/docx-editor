@@ -480,9 +480,10 @@ export function sharedChildShell(registry: DocumentRegistry, id: LogicalId): Chi
   const paraId = registry.schema.attributes.get(
     attributeMapKey(id, namespaceIdOf(W15_NAMESPACE_URI), 'paraId')
   );
-  return paraId === undefined
-    ? child
-    : { ...child, key: threadEntryKey(unpackAttributeValue(paraId).value) };
+  // A peer can store any value here; the attribute index skips one that is not a string.
+  return typeof paraId === 'string'
+    ? { ...child, key: threadEntryKey(unpackAttributeValue(paraId).value) }
+    : child;
 }
 
 /** `childIds` split into the ids a replica shows, in order, and the ids a conflict hides. */
