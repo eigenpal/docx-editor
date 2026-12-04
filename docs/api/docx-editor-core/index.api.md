@@ -2825,6 +2825,7 @@ export interface EditorEvents {
     historyDiagnostic: (diagnostic: HistoryDiagnostic) => void;
     hostChange: (event: EditorHostChange) => void;
     paragraphsChange: (event: ParagraphsChangeEvent) => void;
+    refusal: (event: EditorRefusalEvent) => void;
     reviewChangesResolved: (event: ReviewChangesResolvedEvent) => void;
     reviewItemReveal: (event: ReviewItemRevealEvent) => void;
     revisionMarkupChange: (settings: ResolvedRevisionMarkup) => void;
@@ -3049,6 +3050,12 @@ export interface EditorQueryResults extends DocQueryResults, EditorChartQueryRes
     trackedChanges: readonly Revision[];
     // (undocumented)
     watermark: Watermark | null;
+}
+
+// @public
+export interface EditorRefusalEvent {
+    readonly reason: string;
+    readonly source: 'input' | 'command';
 }
 
 // @public

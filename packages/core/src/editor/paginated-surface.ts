@@ -270,7 +270,7 @@ import {
   createKeyDownHandler,
 } from './surface-input.ts';
 import { createSurfaceClipboardOps } from './surface-clipboard-ops.ts';
-import { createLockedDeletionFeedback } from './surface-locked-deletion-feedback.ts';
+import { createRefusalFeedback } from './surface-refusal-feedback.ts';
 import { createSurfaceRangeEditOps } from './surface-range-edit.ts';
 import { createSurfaceWordDeletion } from './surface-word-deletion.ts';
 import {
@@ -5754,7 +5754,7 @@ export function mountPaginatedSurface(
         pagesLayer.removeEventListener('paste', onPaste as EventListener);
         pagesLayer.removeEventListener('compositionstart', onCompositionStart);
         inputMethod.repair.destroy();
-        lockFeedback.dispose();
+        refusals.dispose();
         pagesLayer.removeEventListener('compositionend', onCompositionEndThenBreak);
         viewportBinding?.destroy();
         hostListeners.clear();
@@ -5989,7 +5989,7 @@ export function mountPaginatedSurface(
     surface,
     () => (partOfNodeId(session, selection.head.paragraphId) ?? session.part()).root
   );
-  const lockFeedback = createLockedDeletionFeedback(container, () => translate, surface);
+  const refusals = createRefusalFeedback(container, () => translate, surface, session, options);
   const onKeyDown = (event: KeyboardEvent): void => {
     const inputMethodKey = selectionSync.noteKeyDown(event);
     directionChord.keydown(event);
@@ -5999,9 +5999,9 @@ export function mountPaginatedSurface(
     // yet. Close that window before a command resolves its TreeDocOp from model selection.
     if (!event.defaultPrevented) selectionSync.adoptBeforeInput();
     if (legacyCheckboxInteraction?.keydown(event) || textFormInteraction?.keydown(event)) return;
-    lockFeedback.around(event, () => dispatchKeyDown(event));
+    refusals.around(event, () => dispatchKeyDown(event));
   };
-  const { onCopy, onCut, onPaste } = createClipboardHandlers(surface);
+  const { onCopy, onCut, onPaste } = refusals.clipboard(createClipboardHandlers(surface));
   const inputMethod = createInputMethodLane({
     pagesLayer,
     selection: () => selection,
@@ -6028,7 +6028,7 @@ export function mountPaginatedSurface(
   });
   const onBeforeInput = (event: InputEvent): void => {
     selectionSync.adoptBeforeInput();
-    lockFeedback.around(event, () => dispatchBeforeInput(event));
+    refusals.around(event, () => dispatchBeforeInput(event));
     if (!selectionSync.isComposing()) inputMethod.repair.watch(event);
   };
 

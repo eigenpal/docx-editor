@@ -604,6 +604,9 @@ export function createEditorDiagnostics(options: EditorDiagnosticsOptions) {
       return result;
     },
     /** A refusal from typing, the clipboard, a drag or the pointer. Inside `exec` it is not new. */
+    /** Whether an editing API batch runs on this editor now. */
+    automating: (): boolean => automationDepth > 0,
+
     inputRejected(reason: string, tracked: boolean): void {
       if (execDepth > 0 || automationDepth > 0) return;
       inputRejections += 1;

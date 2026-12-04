@@ -886,6 +886,8 @@ export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
                   {/* Why edits are refused at the caret (viewing mode, protection, a locked
                 control), pinned over the bottom of the workspace like the page number. */}
                   <DocxEditor.WriteLockNotice />
+                  {/* Why the last key, paste, or command was refused, in the same place. */}
+                  <DocxEditor.RefusalNotice />
                   {/* The library's loading overlay, pinned over the workspace (`.demo-main` is
                 the positioned ancestor). Zero conditions wired here: the engine opens a
                 big file behind one painted frame and reports `isOpening`, so picking a

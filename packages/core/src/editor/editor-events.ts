@@ -4,6 +4,7 @@ import type {
   EditorError,
   EditorEvents,
   EditorHostChange,
+  EditorRefusalEvent,
   EditorSnapshot,
   ParagraphsChangeEvent,
   ReviewChangesResolvedEvent,
@@ -57,6 +58,7 @@ export function createEditorEvents(
     reviewItemReveal: new Set(),
     reviewChangesResolved: new Set(),
     hostChange: new Set(),
+    refusal: new Set(),
   };
   /**
    * Report a new host document. Every attach, move, heal and detach also re-publishes the
@@ -309,6 +311,12 @@ export function createEditorEvents(
       dispatch(() => {
         const value = Object.freeze({ ...event, skipped: Object.freeze([...event.skipped]) });
         for (const handler of [...handlers.reviewChangesResolved]) handler(value);
+      });
+    },
+    emitRefusal(event: EditorRefusalEvent) {
+      dispatch(() => {
+        const value = Object.freeze({ ...event });
+        for (const handler of [...handlers.refusal]) handler(value);
       });
     },
     emitReviewItemReveal(event: ReviewItemRevealEvent) {

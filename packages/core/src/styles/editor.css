@@ -8241,10 +8241,13 @@ p.docx-review__refused {
   outline-offset: 1px;
 }
 
-/* Why edits are refused at the selection (`snapshot().writeLock`). An overlay sibling of the
- * viewport inside the positioned workspace, like the page number, so it never moves the page
- * when the caret enters a locked region. Clicks pass through to the page under it. */
-.docx-write-lock-notice {
+/* Why edits are refused at the selection (`snapshot().writeLock`), and why the reader's last
+ * action was refused (the `refusal` event). An overlay sibling of the viewport inside the
+ * positioned workspace, like the page number, so it never moves the page when the caret
+ * enters a locked region. Clicks pass through to the page under it. The two never show at
+ * the same time. */
+.docx-write-lock-notice,
+.docx-refusal-notice {
   position: absolute;
   bottom: 16px;
   left: 50%;

@@ -180,6 +180,12 @@ export interface PaginatedSurfaceOptions {
    */
   readonly onRejection?: (reason: string) => void;
   /**
+   * Told the published refusal of a key, typing, or clipboard event in the pages that changed
+   * nothing, so the owner can show it to the reader. Without it, the surface announces only a
+   * deletion that a content control lock refused.
+   */
+  readonly onInputRefusal?: (reason: string) => void;
+  /**
    * The pages turned up in another document without a `moveTo`: a host moved the mount
    * element itself (a Vue `Teleport` retargeted, or a plain `appendChild`). The surface has
    * already re-bound its own listeners; the owner re-registers what is per document.

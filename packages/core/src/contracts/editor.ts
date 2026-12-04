@@ -64,6 +64,7 @@ export type {
   EditorEvents,
   EditorHostChange,
   EditorHostDocument,
+  EditorRefusalEvent,
   ParagraphsChangeEvent,
   ReviewChangesResolvedEvent,
   ReviewItemRevealEvent,
