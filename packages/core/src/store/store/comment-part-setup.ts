@@ -20,6 +20,7 @@ import {
 import { createCommentScanBudget } from '../package/comment-lifecycle-scan.ts';
 import { indexCommentThread } from '../package/comment-lifecycle.ts';
 import { withNewPart, withoutPart } from '../package/package-edit.ts';
+import { findNode } from '../package/ooxml-edit.ts';
 import { WML_NAMESPACE_URI } from '../package/ooxml-tree.ts';
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
 import { commentPackageContext } from './comment-package-edit.ts';
@@ -153,11 +154,28 @@ export function addCommentPartNeeds(
 ): CommentPartNeeds | null {
   if (validateCommentAuthor(request.author) || validateCommentText(request.text)) return null;
   if (validateCommentDate(request.date)) return null;
+  // An anchor that names no paragraph of the story refuses too. A refusal the write finds
+  // later still removes the parts again (`discardSharedCommentParts`).
+  if (!anchorParagraphsExist(pkg, storyPartName, request)) return null;
   const parentId = request.replyToCommentId;
   if (parentId === undefined) return { comments: true };
   const part = pkg.parts.get(commentsPartNameFor(pkg, storyPartName));
   if (!part || !commentsOfPart(part).some((comment) => comment.id === parentId)) return null;
   return { extended: true };
+}
+
+function anchorParagraphsExist(
+  pkg: OoxmlPackage,
+  storyPartName: string,
+  request: AddCommentRequest
+): boolean {
+  const story = pkg.parts.get(storyPartName);
+  if (!story) return false;
+  const { anchor } = request;
+  if (!(anchor.start >= 0) || !(anchor.end >= 0)) return false;
+  return [anchor.paragraphId, anchor.endParagraphId ?? anchor.paragraphId].every(
+    (id) => findNode(story, id)?.kind === 'paragraph'
+  );
 }
 
 /**

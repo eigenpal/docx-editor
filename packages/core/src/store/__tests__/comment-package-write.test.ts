@@ -133,15 +133,30 @@ describe('addPackageComment journals the comments part, not only the story marke
     expect(store.currentPackage().parts.has('/word/comments.xml')).toBe(false);
   });
 
+  test('an anchor that names no paragraph creates no part', () => {
+    const store = openStore();
+    const journals: CanonicalPrimitiveJournal[] = [];
+    observeCanonicalPrimitiveJournal(store, (journal) => journals.push(journal));
+    const result = addPackageComment(store, {
+      anchor: { paragraphId: 'no-such-paragraph', start: 0, end: 5 },
+      author: 'Ada',
+      text: 'a remark',
+    });
+    expect(result.ok).toBe(false);
+    flushPendingCanonicalJournals(store);
+    expect(journals).toHaveLength(0);
+    expect(store.currentPackage().parts.has('/word/comments.xml')).toBe(false);
+  });
+
   test('a comment refused after the setup removes the part again, outside undo', () => {
     const store = openStore();
     const journals: CanonicalPrimitiveJournal[] = [];
     observeCanonicalPrimitiveJournal(store, (journal) => journals.push(journal));
     const before = store.currentPackage();
-    // The input is valid, so the setup commits; the anchor names no paragraph, so the write
-    // refuses after it.
+    // The input and the paragraph are valid, so the setup commits; the range is past the end
+    // of the paragraph, so the write refuses after it.
     const result = addPackageComment(store, {
-      anchor: { paragraphId: 'no-such-paragraph', start: 0, end: 5 },
+      anchor: { paragraphId: paragraphIdOf(store.bodyStore().part), start: 0, end: 5000 },
       author: 'Ada',
       text: 'a remark',
     });
