@@ -920,12 +920,6 @@ a.docx-hyperlink:focus-visible {
   cursor: text;
 }
 
-/* A generated table of contents takes no caret (the pointer refuses presses in it), but a
-   range across it selects it, so the browser highlight covers its rows like any text. */
-.docx-generated-region {
-  cursor: pointer;
-}
-
 /*
  * Empty TOC furniture — the ONE box an empty region gets; paint-only, never model text.
  *
