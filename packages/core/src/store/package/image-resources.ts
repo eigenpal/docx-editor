@@ -804,7 +804,7 @@ function rememberDecode(
 
 const peeks = new WeakMap<
   ImageResourceLookup,
-  (projection: DrawingProjection) => ImageResourceState | undefined
+  (ownerPartName: string, relationshipId: string) => ImageResourceState | undefined
 >();
 
 /**
@@ -818,7 +818,27 @@ export function peekImageResource(
   lookup: ImageResourceLookup,
   projection: DrawingProjection
 ): ImageResourceState | undefined {
-  return peeks.get(lookup)?.(projection);
+  const picture = projection.legacyGraphic
+    ? undefined
+    : (projection.picture ?? projection.groupPicture);
+  const embedded = picture?.embeddedRelationshipId;
+  return embedded
+    ? peekEmbeddedImageResource(lookup, projection.ownerPartName, embedded)
+    : undefined;
+}
+
+/**
+ * {@link peekImageResource} for a picture named by its owner part and relationship id, such as
+ * a numbering picture bullet (`w:numPicBullet`, §17.9.20) whose `v:imagedata` embeds it.
+ *
+ * @internal
+ */
+export function peekEmbeddedImageResource(
+  lookup: ImageResourceLookup,
+  ownerPartName: string,
+  relationshipId: string
+): ImageResourceState | undefined {
+  return peeks.get(lookup)?.(ownerPartName, relationshipId);
 }
 
 function createImageResourceCacheInternal(
@@ -1365,13 +1385,7 @@ function createImageResourceCacheInternal(
       unregisterLookupIfCurrent(pkg, decodePort, limits, lookup);
     },
   });
-  peeks.set(lookup, (projection) => {
-    const picture = projection.legacyGraphic
-      ? undefined
-      : (projection.picture ?? projection.groupPicture);
-    const embedded = picture?.embeddedRelationshipId;
-    return embedded ? peekEmbedded(projection.ownerPartName, embedded) : undefined;
-  });
+  peeks.set(lookup, peekEmbedded);
   return lookup;
 }
 

@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A picture bullet always started pending after a load and resolved its image asynchronously.",
+  "after": "A picture bullet whose bytes the editor decoded before is ready in the first layout of the load.",
+  "reason": "Decoded pictures and resource states are local to one editor. Shared document data and operations do not change, so released peers see the same content.",
+  "tests": [
+    "packages/core/src/editor/__tests__/picture-reload.test.ts",
+    "packages/core/src/layout/__tests__/list-picture-bullet.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-layout-continuation.test.ts"
+  ],
+  "changeset": "picture-bullet-reuse",
+  "migration": null
+}
