@@ -25,11 +25,11 @@ import {
   type OoxmlPart,
   type OoxmlParagraphNode,
 } from './ooxml-tree.ts';
-import { bindMissingPrefixes } from './edit-namespace-scope.ts';
 import type { OoxmlPackage } from './ooxml-package.ts';
 import { withPart } from './ooxml-package.ts';
 import { WML_NAMESPACE_URI } from './ooxml-shared.ts';
-import { namespaceBindingsAt } from './wml-namespace.ts';
+import { normalizeParagraphIdentity } from './para-id.ts';
+import { withNoteParagraphIds } from './note-paragraph-ids.ts';
 import {
   allocateNoteId,
   findNoteById,
@@ -326,7 +326,13 @@ function applyInsertNote(
   if (!noteNode) return fail('tree-invariant', 'note-body-missing');
 
   const notesNextId = createNodeIdAllocator(notesPart);
-  const freshNote = withFreshIds(noteNode, notesNextId);
+  // The note's paragraph gets its `w14:paraId` before the insert records it, so every
+  // replica that applies the op saves the same value (`note-paragraph-ids.ts`).
+  const freshNote = withNoteParagraphIds(
+    withFreshIds(noteNode, notesNextId),
+    notesPart,
+    `${notesPart.name}#${noteId}`
+  );
   const appended = insertChildren(notesPart, notesPart.root.id, notesPart.root.children.length, [
     freshNote,
   ]);
@@ -542,9 +548,13 @@ function applyConvertNote(
 
   // Fresh copy into target part with rewritten localName + id.
   const targetNextId = createNodeIdAllocator(targetPart);
-  const moved = bindMissingPrefixes(
+  // A moved paragraph keeps its `w14:paraId` when the target part does not use it yet; any
+  // other paragraph gets one before the insert records it (`note-paragraph-ids.ts`).
+  // `withNoteParagraphIds` also binds the prefixes the moved note uses and the target lacks.
+  const moved = withNoteParagraphIds(
     rewriteNoteNode(sourceNote, toKind, styled.rename, newId, targetNextId),
-    namespaceBindingsAt(targetPart, targetPart.root)
+    targetPart,
+    `${targetPart.name}#${newId}`
   );
   const appended = insertChildren(targetPart, targetPart.root.id, targetPart.root.children.length, [
     moved,
@@ -766,7 +776,15 @@ function emptyNotesPart(
     `</w:${el}>` +
     `</w:${root}>`;
   const read = readOoxmlPart(xml, { name: partName, contentType });
-  return read.ok ? read.part : null;
+  // The separator paragraphs get their `w14:paraId` and `w14:textId` here, in the op that
+  // creates the part, the way a split mints the id of the paragraph it adds. A story store
+  // mints ids for a part that lacks them when it opens, but that mint is local: it records
+  // no journal effect, so in a collaboration room only the replica that opened the new part
+  // wrote the ids. Minted here, they travel with the part to every replica, and undo and redo
+  // restore the same values. (`w:footnotes` CT_Footnotes, ECMA-376 Part 1 §17.11.15;
+  // `w:endnotes` CT_Endnotes, §17.11.8; the ids are an extension outside ECMA-376, see
+  // `para-id.ts`.)
+  return read.ok ? normalizeParagraphIdentity(read.part) : null;
 }
 
 function newNoteXml(noteKind: NoteKind, noteId: number, styles: NoteStyleIds): string {
