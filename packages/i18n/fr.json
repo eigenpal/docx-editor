@@ -1181,7 +1181,8 @@
     "tableAtBottom": "Le tableau est déjà tout en bas. Un paragraphe doit rester après lui.",
     "tableAtTop": "Le tableau est déjà tout en haut",
     "bodyOnlyPageBreak": "Les sauts de page se placent dans le corps du document.",
-    "suggestingTablePageBreak": "Désactivez le mode suggestion pour insérer ce saut de page. Il divise le tableau, ce qui ne peut pas être suggéré."
+    "suggestingTablePageBreak": "Désactivez le mode suggestion pour insérer ce saut de page. Il divise le tableau, ce qui ne peut pas être suggéré.",
+    "tableLockedControl": "Un contrôle de contenu verrouillé se trouve dans cette partie du tableau, elle ne peut donc pas être modifiée ici."
   },
   "equationPopup": {
     "apply": "Appliquer",

@@ -1,5 +1,10 @@
 import type { TreeOpReach, TreeOpTarget } from './tree-op-reach-types.ts';
 export type { TreeOpReach, TreeOpTarget } from './tree-op-reach-types.ts';
+import {
+  isTableStructureOp,
+  tableStructureBindingRefusal,
+  tableStructureLockRefusal,
+} from './table-structure-locks.ts';
 import { formatContentControlDate, parseIsoDate } from './content-control-dates.ts';
 export { formsProtectionCommandRefusal } from './forms-protection-command.ts';
 import { withDisplayedHyphens } from '../package/hyphen-text.ts';
@@ -425,34 +430,19 @@ const TREE_OP_REACH: {
     kind: 'nodes',
     targets: [{ nodeId: op.tableId, removes: true }, { nodeId: op.beforeBlockId }],
   }),
-  insertTableRow: (op) => restructuring(op.tableId),
+  // A row or column insert or delete changes only the rows and cells it names. Locks INSIDE the
+  // table answer it in `table-structure-locks.ts`, which knows which cells those are; the reach
+  // names the row or the table, so a control around it is asked as for any edit.
+  insertTableRow: (op) => ({ kind: 'nodes', targets: [{ nodeId: op.rowId }] }),
   // A row or column move rearranges the table around the moved nodes, like an insert; the
   // tracked form also copies the rows, which takes nothing away from any control.
   moveTableRows: (op) => restructuring(op.tableId),
   moveTableColumns: (op) => restructuring(op.tableId),
-  deleteTableRow: (op) => ({
-    kind: 'nodes',
-    targets: [
-      { nodeId: op.tableId, structural: true },
-      // The row goes and takes its cells' controls with it, so removal locks apply to them.
-      // A tracked deletion retains the row, but the reach is the same question either way.
-      { nodeId: op.rowId, removes: true },
-    ],
-  }),
-  insertTableColumn: (op) => restructuring(op.tableId),
-  // A column delete removes one cell FROM EVERY ROW, and which cells those are is a topology
-  // question resolved in the applier, not re-derived here. Both targets name the whole table
-  // on purpose: the first says its content is rearranged, which is what a `w:dataBinding`
-  // answers, and the second says content is destroyed, which is what a removal lock answers.
-  // Collapsing them into one target answered whichever question that target's flags reached
-  // and left the other side of the table's protection unasked.
-  deleteTableColumn: (op) => ({
-    kind: 'nodes',
-    targets: [
-      { nodeId: op.tableId, structural: true },
-      { nodeId: op.tableId, removes: true },
-    ],
-  }),
+  // The row goes and takes its cells' controls with it, so removal locks apply to them. A
+  // tracked deletion retains the row, but the reach is the same question either way.
+  deleteTableRow: (op) => ({ kind: 'nodes', targets: [{ nodeId: op.rowId, removes: true }] }),
+  insertTableColumn: (op) => ({ kind: 'nodes', targets: [{ nodeId: op.tableId }] }),
+  deleteTableColumn: (op) => ({ kind: 'nodes', targets: [{ nodeId: op.tableId }] }),
   // A merge removes cells and moves their content, so it asks both questions a column delete
   // asks. A split only rearranges.
   mergeTableCells: (op) => ({
@@ -1020,6 +1010,10 @@ const MAX_REVISION_NODES = 50_000;
  * inside it or retarget the link it holds has not been stopped by anything.
  */
 export function contentControlLockRefusal(part: OoxmlPart, op: TreeDocOp): TreeOpRejection | null {
+  if (isTableStructureOp(op)) {
+    const refusal = tableStructureLockRefusal(part, op);
+    if (refusal) return refusal;
+  }
   // Alignment, indents, and spacing place the paragraph around the locked text; binding and
   // forms checks still run.
   if (changesOnlyLockFreeParagraphProperties(part, op)) return null;
@@ -1087,6 +1081,10 @@ export function contentControlBindingRefusal(
   // cannot desync a custom XML part, and refusing them would make a bound field freeze the
   // document's own layout.
   if (reach.kind === 'part' || reach.kind === 'documentProperties') return null;
+  if (isTableStructureOp(op)) {
+    const refusal = tableStructureBindingRefusal(part, op);
+    if (refusal) return refusal;
+  }
   // The binding mirrors text, so paragraph properties stay free (`bound-paragraph-properties.ts`).
   if (writesOnlyParagraphProperties(op)) return null;
   for (const touch of resolveReach(part, reach).touches) {

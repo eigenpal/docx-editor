@@ -1181,7 +1181,8 @@
     "tableAtBottom": "Tabel sudah berada di paling bawah. Sebuah paragraf harus tetap ada setelahnya.",
     "tableAtTop": "Tabel sudah berada di paling atas",
     "bodyOnlyPageBreak": "Hentian halaman ditempatkan di isi dokumen.",
-    "suggestingTablePageBreak": "Matikan mode saran untuk menyisipkan hentian halaman ini. Hentian ini membagi tabel, dan itu tidak dapat disarankan."
+    "suggestingTablePageBreak": "Matikan mode saran untuk menyisipkan hentian halaman ini. Hentian ini membagi tabel, dan itu tidak dapat disarankan.",
+    "tableLockedControl": "Ada kontrol konten terkunci di bagian tabel ini, jadi bagian ini tidak dapat diubah di sini."
   },
   "equationPopup": {
     "apply": "Terapkan",

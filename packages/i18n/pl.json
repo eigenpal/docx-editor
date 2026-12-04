@@ -1181,7 +1181,8 @@
     "tableAtBottom": "Tabela jest już na samym dole. Po niej musi pozostać akapit.",
     "tableAtTop": "Tabela jest już na samej górze",
     "bodyOnlyPageBreak": "Podziały stron umieszcza się w treści dokumentu.",
-    "suggestingTablePageBreak": "Wyłącz tryb sugestii, aby wstawić ten podział strony. Dzieli on tabelę, czego nie można zasugerować."
+    "suggestingTablePageBreak": "Wyłącz tryb sugestii, aby wstawić ten podział strony. Dzieli on tabelę, czego nie można zasugerować.",
+    "tableLockedControl": "W tej części tabeli znajduje się zablokowana kontrolka zawartości, więc nie można jej tu zmienić."
   },
   "equationPopup": {
     "apply": "Zastosuj",
