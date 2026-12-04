@@ -395,6 +395,40 @@ describe('DocxEditor.HeaderFooterChrome', () => {
     expect(editor().snapshot().scope?.kind).toBe('headerFooter');
   });
 
+  test('a refused link keeps the dialog open with the translated reason', async () => {
+    const { view, editor } = mountChrome(docxInheritedHeader());
+    await act(async () => {
+      editor().exec({ type: 'editHeaderFooter', position: 'header', sectionIndex: 1 });
+    });
+    await act(async () => {
+      editor().exec({ type: 'unlinkHeaderFooterFromPrevious' });
+    });
+    fireEvent.click(view.getByText('Options'));
+    await act(async () => {
+      fireEvent.click(view.getByText('Link to previous'));
+    });
+    // The refusal a collaborator's pending update gives while the session waits.
+    const instance = editor();
+    const exec = instance.exec.bind(instance);
+    instance.exec = (command) =>
+      command.type === 'linkHeaderFooterToPrevious'
+        ? {
+            ok: false,
+            code: 'invalidArgs',
+            reason: 'header/footer lifecycle refused: collaboration-session-not-ready',
+          }
+        : exec(command);
+    await act(async () => {
+      fireEvent.click(view.getByTestId('docx-hf-link-confirm'));
+    });
+    const dialog = document.querySelector('[data-docx-dialog="headerFooterLink"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.querySelector('[role="alert"]')?.textContent).toBe(
+      'Waiting for the latest changes from collaborators. Try again in a moment.'
+    );
+    expect(editor().getHeaderFooterState()?.inherited).toBe(false);
+  });
+
   test('the linkHeaderFooterToPrevious command links without asking', async () => {
     const { editor } = mountChrome(docxInheritedHeader());
     await act(async () => {

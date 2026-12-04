@@ -1077,6 +1077,7 @@
     "unavailable": "Cette commande est indisponible",
     "viewing": "Ce document est ouvert en mode affichage",
     "compareCollaboration": "La comparaison de documents n’est pas disponible dans une session de modification partagée.",
+    "collaborationWaiting": "En attente des dernières modifications des collaborateurs. Réessayez dans un instant.",
     "bodyOnlyNote": "Les notes de bas de page et de fin s’ajoutent depuis le corps du document.",
     "bodyOnlySectionBreak": "Les sauts de section s’insèrent dans le corps du document.",
     "bodyOnlyToc": "Une table des matières s’insère dans le corps du document.",

@@ -1077,6 +1077,7 @@
     "unavailable": "此命令不可用",
     "viewing": "此文档已在查看模式下打开",
     "compareCollaboration": "共享编辑会话中无法比较文档。",
+    "collaborationWaiting": "正在等待协作者的最新更改。请稍后重试。",
     "bodyOnlyNote": "脚注和尾注需从文档正文中添加。",
     "bodyOnlySectionBreak": "分节符需插入文档正文。",
     "bodyOnlyToc": "目录需插入文档正文。",

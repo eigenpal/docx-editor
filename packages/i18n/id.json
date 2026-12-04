@@ -1077,6 +1077,7 @@
     "unavailable": "Perintah ini tidak tersedia",
     "viewing": "Dokumen ini terbuka untuk dilihat",
     "compareCollaboration": "Bandingkan dokumen tidak tersedia dalam sesi pengeditan bersama.",
+    "collaborationWaiting": "Menunggu perubahan terbaru dari kolaborator. Coba lagi sebentar lagi.",
     "bodyOnlyNote": "Catatan kaki dan catatan akhir ditambahkan dari isi dokumen.",
     "bodyOnlySectionBreak": "Pemisah bagian ditempatkan di isi dokumen.",
     "bodyOnlyToc": "Daftar isi ditempatkan di isi dokumen.",

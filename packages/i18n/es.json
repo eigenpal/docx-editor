@@ -22,6 +22,7 @@
     "notWired": "Este control no está conectado a un comando del editor",
     "viewing": "Este documento está abierto en modo de lectura",
     "compareCollaboration": "Comparar documentos no está disponible en una sesión de edición compartida.",
+    "collaborationWaiting": "Esperando los cambios más recientes de los colaboradores. Inténtalo de nuevo en un momento.",
     "trackedOnly": "Este documento solo permite ediciones como cambios controlados",
     "noDocument": "No hay ningún documento cargado",
     "noReviewAuthors": "Este documento no tiene autores de revisión",

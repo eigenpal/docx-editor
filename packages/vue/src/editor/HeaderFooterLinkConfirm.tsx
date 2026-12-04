@@ -7,6 +7,7 @@
 // call it directly.
 
 import { defineComponent, getCurrentInstance, ref, type PropType } from 'vue';
+import { localizeDisabledReason } from '@docx-editor.dev/i18n';
 import { useTranslation } from '../i18n';
 import { useDocxEditor } from './context';
 import { NativeDialog } from './dialog-parts';
@@ -30,7 +31,7 @@ export const HeaderFooterLinkConfirm = defineComponent({
       const result = editorRef.value?.exec({ type: 'linkHeaderFooterToPrevious' });
       if (!result) return;
       if (!result.ok) {
-        refusal.value = result.reason;
+        refusal.value = localizeDisabledReason(result.reason, t);
         return;
       }
       returnToDocument.value = true;

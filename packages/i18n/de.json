@@ -1077,6 +1077,7 @@
     "unavailable": "Dieser Befehl ist nicht verfügbar",
     "viewing": "Dieses Dokument ist zur Ansicht geöffnet",
     "compareCollaboration": "Dokumente vergleichen ist in einer gemeinsamen Bearbeitungssitzung nicht verfügbar.",
+    "collaborationWaiting": "Es wird auf die neuesten Änderungen der Mitbearbeitenden gewartet. Versuchen Sie es gleich noch einmal.",
     "bodyOnlyNote": "Fußnoten und Endnoten werden im Haupttext des Dokuments hinzugefügt.",
     "bodyOnlySectionBreak": "Abschnittsumbrüche werden im Haupttext des Dokuments eingefügt.",
     "bodyOnlyToc": "Ein Inhaltsverzeichnis wird im Haupttext des Dokuments eingefügt.",

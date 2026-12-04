@@ -1077,6 +1077,7 @@
     "unavailable": "Bu komut kullanılamıyor",
     "viewing": "Bu belge görüntüleme için açık",
     "compareCollaboration": "Belgeleri karşılaştırma, paylaşılan bir düzenleme oturumunda kullanılamaz.",
+    "collaborationWaiting": "Ortak çalışanlardan en son değişiklikler bekleniyor. Birazdan yeniden deneyin.",
     "bodyOnlyNote": "Dipnotlar ve son notlar belgenin gövdesinden eklenir.",
     "bodyOnlySectionBreak": "Bölüm sonları belgenin gövdesine eklenir.",
     "bodyOnlyToc": "İçindekiler tablosu belgenin gövdesine eklenir.",

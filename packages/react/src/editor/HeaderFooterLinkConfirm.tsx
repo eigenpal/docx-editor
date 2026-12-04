@@ -8,6 +8,7 @@
 
 import { useId, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
+import { localizeDisabledReason } from '@docx-editor.dev/i18n';
 import { useTranslation } from '../i18n';
 import { useDocxEditor } from './context';
 import { DialogFrame } from './dialog-parts';
@@ -28,7 +29,7 @@ export function HeaderFooterLinkConfirm(props: {
     const result = editor?.exec({ type: 'linkHeaderFooterToPrevious' });
     if (!result) return;
     if (!result.ok) {
-      setRefusal(result.reason);
+      setRefusal(localizeDisabledReason(result.reason, t));
       return;
     }
     returnToDocument.current = true;

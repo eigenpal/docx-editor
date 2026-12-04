@@ -1077,6 +1077,7 @@
     "unavailable": "To polecenie jest niedostępne",
     "viewing": "Ten dokument jest otwarty do wyświetlania",
     "compareCollaboration": "Porównywanie dokumentów jest niedostępne w sesji wspólnej edycji.",
+    "collaborationWaiting": "Oczekiwanie na najnowsze zmiany od współpracowników. Spróbuj ponownie za chwilę.",
     "bodyOnlyNote": "Przypisy dolne i końcowe dodaje się z treści głównej dokumentu.",
     "bodyOnlySectionBreak": "Podziały sekcji wstawia się w treści głównej dokumentu.",
     "bodyOnlyToc": "Spis treści wstawia się w treści głównej dokumentu.",

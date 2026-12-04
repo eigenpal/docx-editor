@@ -1077,6 +1077,7 @@
     "unavailable": "Este comando não está disponível",
     "viewing": "Este documento está aberto para exibição",
     "compareCollaboration": "Comparar documentos não está disponível em uma sessão de edição compartilhada.",
+    "collaborationWaiting": "Aguardando as alterações mais recentes dos colaboradores. Tente novamente em instantes.",
     "bodyOnlyNote": "As notas de rodapé e de fim são adicionadas a partir do corpo do documento.",
     "bodyOnlySectionBreak": "As quebras de seção devem ficar no corpo do documento.",
     "bodyOnlyToc": "O sumário deve ficar no corpo do documento.",

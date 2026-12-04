@@ -193,6 +193,47 @@ describe('DocxEditorHeaderFooterChrome', () => {
     }
   });
 
+  test('a refused link keeps the dialog open with the translated reason', async () => {
+    const mounted = mountChrome(docxWithHeader());
+    try {
+      await flush();
+      const editor = mounted.editor() as DocxEditorInstance;
+      editor.exec({ type: 'editHeaderFooter', position: 'header', sectionIndex: 1 });
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await flush();
+      editor.exec({ type: 'unlinkHeaderFooterFromPrevious' });
+      await flush();
+      const button = (label: string) =>
+        [...document.querySelectorAll('button')].find(
+          (item) => item.textContent?.trim() === label
+        ) as HTMLButtonElement;
+      button('Options').click();
+      await flush();
+      button('Link to previous').click();
+      await flush();
+      // The refusal a collaborator's pending update gives while the session waits.
+      const exec = editor.exec.bind(editor);
+      editor.exec = (command) =>
+        command.type === 'linkHeaderFooterToPrevious'
+          ? {
+              ok: false,
+              code: 'invalidArgs',
+              reason: 'header/footer lifecycle refused: collaboration-session-not-ready',
+            }
+          : exec(command);
+      button('Yes').click();
+      await flush();
+      const dialog = document.querySelector('[data-docx-dialog="headerFooterLink"]');
+      expect(dialog).not.toBeNull();
+      expect(dialog!.querySelector('[role="alert"]')?.textContent).toBe(
+        'Waiting for the latest changes from collaborators. Try again in a moment.'
+      );
+      expect(editor.getHeaderFooterState()?.inherited).toBe(false);
+    } finally {
+      mounted.unmount();
+    }
+  });
+
   test('a press on the pages closes the options menu, although the pages cancel it', async () => {
     const mounted = mountChrome(docxWithHeader());
     try {
