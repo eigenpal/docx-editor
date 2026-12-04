@@ -64,6 +64,12 @@ export interface TextIdentities {
    * the deleted characters it was typed after. Null everywhere else.
    */
   readonly anchors: readonly (readonly FollowAnchor[] | null)[];
+  /**
+   * For the first character of each item with a follow attribute, the characters that the
+   * attribute's character was typed after, nearest first (`anchorsBehind`). The item follows
+   * them only when no other rule places it: a participant deleted its anchor. Null elsewhere.
+   */
+  readonly behind: readonly (readonly FollowAnchor[] | null)[];
   /** Whether any position has anchors. */
   readonly hasAnchors: boolean;
   /** Whether each position is the first character of its Yjs item. */
@@ -197,6 +203,29 @@ function walkLeftFrom(
 }
 
 /**
+ * The characters the anchor `follow` itself was typed after, nearest first. A participant can
+ * delete the moved character that text was typed after; the text then follows the characters
+ * before it, so an undo of the move takes it back with the rest of the moved text, to where
+ * the deleted character stood. The walk reads the origins Yjs keeps for every item, deleted
+ * ones too, so it gives the same characters on every replica.
+ */
+function anchorsBehind(
+  doc: Y.Doc,
+  follow: FollowAnchor,
+  identityAt: (item: Y.Item, clock: number) => Identity | null
+): FollowAnchor[] | null {
+  if (follow.before || follow.identity === STAY) return null;
+  const parsed = parseClientClock(follow.identity);
+  const item = parsed ? structAt(doc, parsed) : null;
+  if (!parsed || !item) return null;
+  const walk = walkLeftFrom(doc, originOfClock(item, parsed.clock), identityAt);
+  const behind = walk.live === null ? walk.deleted : [...walk.deleted, walk.live];
+  return behind
+    .filter((identity) => identity !== follow.identity)
+    .map((identity) => ({ identity, before: false }));
+}
+
+/**
  * The character text was typed in front of: its right origin, past formatting markers still
  * in the text. Only that one: following text never anchors on other following text, so a
  * walk on through deleted characters reached text that shows elsewhere only by a chain, and
@@ -298,6 +327,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
   const deleted: boolean[] = [];
   const deletions = text.doc ? textDeletionsOf(text.doc) : null;
   const anchors: (readonly FollowAnchor[] | null)[] = [];
+  const behind: (readonly FollowAnchor[] | null)[] = [];
   const starts: boolean[] = [];
   const lefts: (Identity | null)[] = [];
   const copiedAfter: (readonly Identity[] | null)[] = [];
@@ -352,8 +382,10 @@ export function textIdentities(text: Y.Text): TextIdentities {
     // A follow attribute is what the typer meant, so it is the only anchor. Without one, the
     // deleted characters the text was typed after are, nearest first.
     let anchor: FollowAnchor[] | null = null;
+    let fallback: FollowAnchor[] | null = null;
     if (typed && follow && (walk.deleted.length > 0 || walk.live === null)) {
       anchor = [follow];
+      fallback = doc ? anchorsBehind(doc, follow, identityAt) : null;
     } else if (typed && walk.deleted.length > 0) {
       anchor = walk.deleted.map((identity) => ({ identity, before: false }));
     }
@@ -403,6 +435,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
       lefts.push(offset === 0 ? walk.live : null);
       copiedAfter.push(offset === 0 ? after : null);
       anchors.push(offset === 0 ? anchor : null);
+      behind.push(offset === 0 && fallback && fallback.length > 0 ? fallback : null);
     }
   }
   return {
@@ -416,6 +449,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
     reput,
     deleted,
     anchors,
+    behind,
     hasAnchors,
     starts,
     lefts,
