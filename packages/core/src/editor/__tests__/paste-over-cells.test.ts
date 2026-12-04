@@ -247,6 +247,19 @@ describe('rich paste over a cell rectangle', () => {
     expect(cells(surface)).toEqual(ORIGINAL);
   });
 
+  test('content with a bookmark pastes as text, so no cell repeats its id', () => {
+    const surface = mount();
+    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
+    surface.pasteRich('BM', '<p><a name="mark"></a><b>BM</b></p>');
+    expect(cells(surface)).toEqual([
+      [['BM'], ['BM']],
+      [['BM'], ['BM']],
+    ]);
+    const xml = serializeOoxmlPart(surface.session.part());
+    expect(xml).not.toContain('<w:bookmarkStart');
+    expect(xml).not.toContain('<w:b/>');
+  });
+
   test('a pasted table keeps the plain grid rule for now', () => {
     const surface = mount();
     selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });

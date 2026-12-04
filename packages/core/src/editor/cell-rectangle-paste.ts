@@ -17,12 +17,45 @@ import type { TreeDocOp } from '@docx-editor.dev/core/store';
 import type { CellLanding } from './surface-range-edit.ts';
 import { readOoxmlPackage } from '../store/package/ooxml-package.ts';
 import { withoutStoryEndParagraph } from '../store/package/ooxml-story-end-repair.ts';
+import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
+import { MAX_FRAGMENT_DECODED_BYTES } from '../store/store/tree-package-fragment.ts';
 
 /**
- * Whether a clipboard fragment holds only paragraphs (`w:p`, §17.3.1.22), so each one can fill
- * a row of cells. A table, a block content control, or an unreadable fragment does not.
+ * Markup that names a package-wide id or an anchor: a copy in each cell would repeat the id
+ * (bookmarks, §17.13.6; comments, §17.13.4; notes, §17.11; permissions, §17.13.7; content
+ * controls, §17.5.2). Rich content that holds any of them pastes as text over cells.
+ */
+const ONCE_ONLY = new Set([
+  'bookmarkStart',
+  'bookmarkEnd',
+  'commentRangeStart',
+  'commentRangeEnd',
+  'commentReference',
+  'footnoteReference',
+  'endnoteReference',
+  'permStart',
+  'permEnd',
+  'sdt',
+]);
+
+function holdsOnceOnlyMarkup(node: OoxmlNode): boolean {
+  const pending: OoxmlNode[] = [node];
+  while (pending.length > 0) {
+    const next = pending.pop()!;
+    if (next.kind === 'textValue') continue;
+    if (ONCE_ONLY.has(next.localName)) return true;
+    for (const child of next.children) pending.push(child);
+  }
+  return false;
+}
+
+/**
+ * Whether a clipboard fragment holds only paragraphs (`w:p`, §17.3.1.22) that can repeat, so
+ * each one can fill a row of cells. A table, a block content control, markup with a
+ * package-wide id, or an unreadable fragment does not.
  */
 export function fragmentHoldsOnlyParagraphs(bytes: Uint8Array): boolean {
+  if (bytes.byteLength > MAX_FRAGMENT_DECODED_BYTES) return false;
   const read = readOoxmlPackage(bytes);
   if (!read.ok) return false;
   const pkg = withoutStoryEndParagraph(read.package);
@@ -31,8 +64,10 @@ export function fragmentHoldsOnlyParagraphs(bytes: Uint8Array): boolean {
   if (!body || body.kind !== 'body') return false;
   let paragraphs = 0;
   for (const child of body.children) {
-    if (child.kind === 'paragraph') paragraphs += 1;
-    else if (child.kind !== 'generic' || child.localName !== 'sectPr') return false;
+    if (child.kind === 'paragraph') {
+      if (holdsOnceOnlyMarkup(child)) return false;
+      paragraphs += 1;
+    } else if (child.kind !== 'generic' || child.localName !== 'sectPr') return false;
   }
   return paragraphs > 0;
 }

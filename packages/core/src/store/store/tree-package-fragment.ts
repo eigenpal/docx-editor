@@ -237,6 +237,20 @@ export function applyFragmentPaste(
               });
               return;
             }
+            // Every cell takes a copy: the copies share the insert budget, so a large
+            // rectangle cannot multiply a large fragment past it.
+            let copies = 0;
+            for (const cell of input.cells) copies += nodeCount(rows[cell.row % rows.length]!);
+            if (copies > MAX_FRAGMENT_NODES) {
+              refusalDetail = 'fragment-over-budget';
+              ctx.apply({
+                op: 'insertText',
+                paragraphId: '\0fragment-abort',
+                offset: 0,
+                text: 'x',
+              });
+              return;
+            }
             // `insertFragment` clones each block with fresh ids, so one paragraph can fill
             // several cells. One paragraph without its mark joins the host paragraph as runs.
             for (const cell of input.cells) {
@@ -324,6 +338,18 @@ export function applyFragmentPaste(
     published.ok ? published.store.part : null
   );
   return end ? { ...rest, end } : rest;
+}
+
+/** The nodes under and including `node`, stopping once past the insert budget. */
+function nodeCount(node: OoxmlNode): number {
+  let count = 0;
+  const pending: OoxmlNode[] = [node];
+  while (pending.length > 0 && count <= MAX_FRAGMENT_NODES) {
+    const next = pending.pop()!;
+    count += 1;
+    if (next.kind !== 'textValue') for (const child of next.children) pending.push(child);
+  }
+  return count;
 }
 
 /** The paragraphs of every story in a part, in the order the editor addresses them. */

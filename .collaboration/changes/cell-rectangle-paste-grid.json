@@ -7,7 +7,8 @@
   "tests": [
     "packages/core/src/editor/__tests__/paste-over-cells.test.ts",
     "packages/core/src/editor/__tests__/suggesting-keystrokes.test.ts",
-    "packages/pro/src/collaboration/__tests__/document-cell-rectangle-typing.test.ts"
+    "packages/pro/src/collaboration/__tests__/document-cell-rectangle-typing.test.ts",
+    "packages/core/src/store/__tests__/clipboard-fragment-cells.test.ts"
   ],
   "changeset": "paste-over-cells-grid",
   "migration": null
