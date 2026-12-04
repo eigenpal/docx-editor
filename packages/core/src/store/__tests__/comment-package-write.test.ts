@@ -9,7 +9,10 @@ import { strToU8, zipSync } from 'fflate';
 import { observeCanonicalPrimitiveJournal } from '../../collaboration/primitive-journal.ts';
 import { flushPendingCanonicalJournals } from '../package/canonical-primitive-capture.ts';
 import { readOoxmlPackage } from '../package/ooxml-package.ts';
-import type { CanonicalPrimitiveJournal } from '../package/canonical-primitive-journal.ts';
+import {
+  isJournalOutsideUndo,
+  type CanonicalPrimitiveJournal,
+} from '../package/canonical-primitive-journal.ts';
 import {
   addPackageComment,
   deletePackageComments,
@@ -77,24 +80,57 @@ describe('addPackageComment journals the comments part, not only the story marke
     });
     expect(result.ok).toBe(true);
     flushPendingCanonicalJournals(store);
-    expect(journals).toHaveLength(1);
-    const kinds = journals[0]!.effects.map((effect) => effect.kind);
+    // Two journals: the part setup outside shared undo, then the comment itself. An undo of
+    // the comment must not delete a part that later comments of other participants share.
+    expect(journals).toHaveLength(2);
+    const [setup, comment] = journals as [CanonicalPrimitiveJournal, CanonicalPrimitiveJournal];
+    expect(isJournalOutsideUndo(setup)).toBe(true);
+    expect(isJournalOutsideUndo(comment)).toBe(false);
+    const kinds = setup.effects.map((effect) => effect.kind);
     expect(kinds).toContain('putXmlPart');
     expect(kinds).toContain('putRelationship');
     expect(kinds).toContain('putContentTypeOverride');
     expect(
-      journals[0]!.effects.some(
+      setup.effects.some(
         (effect) => effect.kind === 'putXmlPart' && effect.name === '/word/comments.xml'
       )
     ).toBe(true);
     expect(
-      journals[0]!.effects.some(
+      setup.effects.some(
         (effect) =>
           effect.kind === 'putContentTypeOverride' && effect.partName === '/word/comments.xml'
       )
     ).toBe(true);
-    expect(kinds).toContain('putNode');
-    expect(kinds).toContain('spliceChildren');
+    const commentKinds = comment.effects.map((effect) => effect.kind);
+    expect(commentKinds).not.toContain('putXmlPart');
+    expect(commentKinds).not.toContain('putRelationship');
+    expect(commentKinds).toContain('putNode');
+    expect(commentKinds).toContain('spliceChildren');
+  });
+
+  test('without observers the part and the comment stay one transaction', () => {
+    const store = openStore();
+    const result = addPackageComment(store, {
+      anchor: { paragraphId: paragraphIdOf(store.bodyStore().part), start: 0, end: 5 },
+      author: 'Ada',
+      text: 'a remark',
+    });
+    expect(result.ok).toBe(true);
+    expect(store.currentPackage().parts.has('/word/comments.xml')).toBe(true);
+    expect(store.undo()).not.toBeNull();
+    expect(store.currentPackage().parts.has('/word/comments.xml')).toBe(false);
+  });
+
+  test('a refused comment creates no part', () => {
+    const store = openStore();
+    observeCanonicalPrimitiveJournal(store, () => {});
+    const result = addPackageComment(store, {
+      anchor: { paragraphId: paragraphIdOf(store.bodyStore().part), start: 0, end: 5 },
+      author: '   ',
+      text: 'a remark',
+    });
+    expect(result.ok).toBe(false);
+    expect(store.currentPackage().parts.has('/word/comments.xml')).toBe(false);
   });
 });
 
@@ -115,18 +151,23 @@ describe('setPackageCommentResolved journals commentsExtended.xml', () => {
     const resolved = setPackageCommentResolved(store, added.commentId, true);
     expect(resolved.ok).toBe(true);
     flushPendingCanonicalJournals(store);
-    expect(journals).toHaveLength(1);
-    const kinds = journals[0]!.effects.map((effect) => effect.kind);
+    // The thread part commits first, outside shared undo; the resolve follows it.
+    expect(journals).toHaveLength(2);
+    const [setup, resolve] = journals as [CanonicalPrimitiveJournal, CanonicalPrimitiveJournal];
+    expect(isJournalOutsideUndo(setup)).toBe(true);
+    expect(isJournalOutsideUndo(resolve)).toBe(false);
+    expect(resolve.effects.map((effect) => effect.kind)).not.toContain('putXmlPart');
+    const kinds = setup.effects.map((effect) => effect.kind);
     expect(kinds).toContain('putXmlPart');
     expect(kinds).toContain('putRelationship');
     expect(kinds).toContain('putContentTypeOverride');
     expect(
-      journals[0]!.effects.some(
+      setup.effects.some(
         (effect) => effect.kind === 'putXmlPart' && effect.name === '/word/commentsExtended.xml'
       )
     ).toBe(true);
     expect(
-      journals[0]!.effects.some(
+      setup.effects.some(
         (effect) =>
           effect.kind === 'putContentTypeOverride' &&
           effect.partName === '/word/commentsextended.xml'

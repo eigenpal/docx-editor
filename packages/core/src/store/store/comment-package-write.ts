@@ -28,6 +28,11 @@ import {
 import type { StoryScope, TreePackageStore } from './tree-package-store.ts';
 import { settingsPartOf } from '../package/note-properties.ts';
 import { lifecycleProtectionRefusal } from './forms-protection.ts';
+import {
+  addCommentPartNeeds,
+  prepareSharedCommentParts,
+  resolveNeedsThreadPart,
+} from './comment-part-setup.ts';
 import type { HistoryGroup } from './history-group.ts';
 
 const BODY: StoryScope = { kind: 'body' };
@@ -46,6 +51,10 @@ export function addPackageComment(
 ): AddCommentResult {
   const resolved = scope.kind === 'body' ? null : packageStore.resolveStory(scope);
   const store = resolved?.ok ? resolved.store : packageStore.bodyStore();
+  // In a session the parts commit first, outside shared undo (`comment-part-setup.ts`).
+  const needs = addCommentPartNeeds(packageStore.currentPackage(), store.part.name, request);
+  const refused = needs && prepareSharedCommentParts(packageStore, store, store.part.name, needs);
+  if (refused) return { ok: false, reason: refused };
   const beforePackage = packageStore.currentPackage();
   const checkpoint = store.checkpoint();
   store.graftPackage(() => packageStore.currentPackage());
@@ -78,7 +87,7 @@ export function setPackageCommentResolved(
   historyGroup?: HistoryGroup
 ): SetCommentResolvedResult {
   const store = packageStore.bodyStore();
-  const beforePackage = packageStore.currentPackage();
+  let beforePackage = packageStore.currentPackage();
   // A package-ONLY write: no story op accompanies it, so the per-op gate never sees it and
   // the package channel cannot refuse forms protection without also refusing a legitimate
   // field fill. Asked here instead, or a form sent out for filling came back with every
@@ -87,6 +96,14 @@ export function setPackageCommentResolved(
     op: 'setCommentResolved',
   });
   if (locked) return { ok: false, reason: locked };
+  // In a session the thread part commits first, outside shared undo (`comment-part-setup.ts`).
+  if (resolveNeedsThreadPart(beforePackage, store.part.name, commentId, resolved)) {
+    const refused = prepareSharedCommentParts(packageStore, store, store.part.name, {
+      extended: true,
+    });
+    if (refused) return { ok: false, reason: refused };
+    beforePackage = packageStore.currentPackage();
+  }
   const checkpoint = store.checkpoint();
   store.graftPackage(() => packageStore.currentPackage());
   return runObservedStoreTransaction(

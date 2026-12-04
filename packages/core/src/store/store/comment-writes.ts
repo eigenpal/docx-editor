@@ -63,17 +63,17 @@ import type { TreeOpRejection } from './tree-op-types.ts';
 
 const COMMENTS_PART = '/word/comments.xml';
 const COMMENTS_EXTENDED_PART = '/word/commentsExtended.xml';
-const COMMENTS_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml';
-const COMMENTS_EXTENDED_TYPE =
+export const COMMENTS_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml';
+export const COMMENTS_EXTENDED_TYPE =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml';
 const COMMENTS_EXTENDED_TYPES = [
   COMMENTS_EXTENDED_TYPE,
   'application/vnd.ms-word.commentsExtended+xml',
 ] as const;
-const COMMENTS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments';
-const COMMENTS_EXTENDED_REL =
+export const COMMENTS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments';
+export const COMMENTS_EXTENDED_REL =
   'http://schemas.microsoft.com/office/2011/relationships/commentsExtended';
-const W15_NAMESPACE_URI = 'http://schemas.microsoft.com/office/word/2012/wordml';
+export const W15_NAMESPACE_URI = 'http://schemas.microsoft.com/office/word/2012/wordml';
 
 /** Where a comment is anchored, in the model offset space of one story. */
 export interface CommentAnchorRequest {
@@ -192,7 +192,7 @@ function relatedPartName(
  * through `withRelationshipsPartFor` so a package that loaded without a modeled `.rels` tree
  * still records `putRelationship` instead of publishing `comments.xml` that nothing points at.
  */
-function withMainDocumentRelationship(
+export function withMainDocumentRelationship(
   pkg: OoxmlPackage,
   relationshipType: string,
   targetPartName: string
@@ -218,11 +218,11 @@ function withMainDocumentRelationship(
 }
 
 /** The comment part this story points at, or the conventional name when it has none yet. */
-function commentsPartNameFor(pkg: OoxmlPackage, storyPartName: string): string {
+export function commentsPartNameFor(pkg: OoxmlPackage, storyPartName: string): string {
   return relatedPartName(pkg, storyPartName, COMMENTS_REL, COMMENTS_TYPE, COMMENTS_PART);
 }
 
-function extendedPartNameFor(pkg: OoxmlPackage, storyPartName: string): string {
+export function extendedPartNameFor(pkg: OoxmlPackage, storyPartName: string): string {
   const commentsPart = commentsPartNameForStory(pkg, storyPartName);
   const existing = metadataPartNamesFor(pkg, storyPartName, commentsPart).extended;
   if (existing !== null) return existing;
@@ -397,7 +397,7 @@ function commentElement(
   );
 }
 
-function emptyPart(name: string, xml: string): OoxmlElement | null {
+export function emptyPart(name: string, xml: string): OoxmlElement | null {
   const parsed = readOoxmlPart(xml, { name, contentType: 'application/xml' });
   return parsed.ok ? parsed.part.root : null;
 }

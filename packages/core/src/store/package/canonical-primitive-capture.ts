@@ -186,6 +186,11 @@ function storeObserverCount(store: object): number {
   return observersByStore.get(store)?.size ?? 0;
 }
 
+/** Whether a transaction on `store` publishes a journal (a collaboration session listens). */
+export function hasCanonicalPrimitiveObservers(store: object): boolean {
+  return storeObserverCount(store) > 0;
+}
+
 function pushFrame(observed: boolean, historyGroup: HistoryGroup | undefined): void {
   const effects = observed ? [] : null;
   if (observed) allocationCount += 1;
