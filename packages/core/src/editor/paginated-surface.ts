@@ -716,7 +716,8 @@ export function mountPaginatedSurface(
     () => partOfNodeId(session, selection.head.paragraphId) ?? session.part(),
     () => session.packageRevision(),
     () => resolveSelectedDrawingRecord(surface)?.drawingNodeId ?? null,
-    () => promptBoundary()
+    () => promptBoundary(),
+    () => cellSelection
   );
   function moveDocumentHistory(direction: 'undo' | 'redo'): void {
     let mark: ReturnType<TreeDocxSession['undo']> = null;
@@ -734,6 +735,11 @@ export function mountPaginatedSurface(
     // peers changed since.
     const carried = historySelectionOf(direction, collaborationSession, collaborationPort);
     restoreSelection(carried ?? result.selection ?? mark);
+    // A step made from selected cells selects the same cells again (`w:tc`, CT_Tc, ECMA-376
+    // Part 1 §17.4.65), also one cell, whose text range alone reads back as text in the cell.
+    // Only in the story being edited: a step from another story leaves its cells alone.
+    const cells = result.selection && remapCellSelection(editingLayout(), result.cells);
+    if (cells && paragraphOrder().includes(cells.text.head.paragraphId)) setCellSelection(cells);
     retainPromptBoundary(result.outsidePromptId);
     // A chart or picture edit steps back with the object still selected, so the next undo,
     // the Chart pane, and the handles stay on it. `selectDrawing` refuses a drawing that the
