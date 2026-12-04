@@ -166,14 +166,16 @@ export function tocEditableNear<M extends CaretMove>(
   return distance(after) < distance(before) ? after : before;
 }
 
-/** Weight of one page in `caretDistanceFrom`: larger than any sheet is tall, in points. */
+/** Weight of one page in `caretDistanceFrom`: larger than any document is tall, in points. */
 const PAGE_WEIGHT = 1_000_000;
 
 /**
- * How far a position's caret is from the `click` caret: whole pages first, then points down
- * the sheet. Every side on the clicked page is at distance 0, so a side on that page always
- * wins, and a tie between two other pages goes to the side nearer the pointer. An unplaced
- * position is infinitely far.
+ * How far a position's caret is from the `click` caret: whole pages first, then the vertical
+ * distance in points in the whole document (each page's `contentBox.y` is below the page
+ * before it, and caret `y` is relative to that box). Every side on the clicked page is at
+ * distance 0, so a side on that page always wins, and a tie between two other pages goes to
+ * the side nearer the pointer. In a multi-column section that tie compares height only, not
+ * reading order. An unplaced position is infinitely far.
  */
 export function caretDistanceFrom(
   layout: SemanticLayout,
