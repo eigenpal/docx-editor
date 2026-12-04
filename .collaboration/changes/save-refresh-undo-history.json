@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A save that refreshed stale REF or PAGEREF results recorded one local undo step.",
+  "after": "The save refresh records no undo step. Undo after a save reverses the last edit.",
+  "reason": "Collaborative sessions skip the save refresh. Only local undo history changes; no operation, shared state, or saved format changes.",
+  "tests": [
+    "packages/core/src/editor/__tests__/ref-field-save-refresh.test.ts",
+    "packages/core/src/editor/__tests__/ref-field-note-save-refresh.test.ts"
+  ],
+  "changeset": "save-refresh-no-undo",
+  "migration": null
+}

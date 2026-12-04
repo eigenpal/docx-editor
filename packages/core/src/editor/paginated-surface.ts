@@ -4245,10 +4245,10 @@ export function mountPaginatedSurface(
    * the pages paint. Planning is read-only — the note parts are read from the package,
    * never through `partFor`, which would durably open a notes store — so a document whose
    * results are already fresh commits no transaction, bumps no revision and adds no undo
-   * entry. Every stale story commits together as ONE transaction and ONE undo unit
-   * (`applyTreeOpsAtomic`): a refusal anywhere rolls the whole refresh back, so the saved
-   * file can never mix refreshed and stale values, and a single undo restores the exact
-   * pre-save document. Viewing and a non-editable session write nothing.
+   * entry. Every stale story commits together as ONE transaction (`applyTreeOpsAtomic`): a
+   * refusal anywhere rolls the whole refresh back, so the saved file can never mix refreshed
+   * and stale values. The refresh records NO undo entry: a save is not an edit, so undo after
+   * a save reverses the user's last edit. Viewing and a non-editable session write nothing.
    *
    * In a collaboration session the refresh commits through the session gate with the
    * participant's actor, so it replicates: every peer, the saved file, and a later joiner

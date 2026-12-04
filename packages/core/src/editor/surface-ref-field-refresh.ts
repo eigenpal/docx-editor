@@ -80,15 +80,23 @@ export function refreshSurfaceRefFieldResults(input: {
   for (const plan of notePlans) {
     groups.push({ scope: { kind: 'notesPart', noteKind: plan.noteKind }, ops: [plan.op] });
   }
+  // The refresh rewrites cached field results so the file matches the painted pages: REF
+  // (ECMA-376 Part 1, 17.16.5.51) and PAGEREF (17.16.5.45) results after a `w:fldChar`
+  // separate (CT_FldChar, 17.16.18) or inside `w:fldSimple` (CT_SimpleField, 17.16.19). It is
+  // not a user edit, so it adds no undo step: undo after a save reverses the last edit.
+  // Undo restores package snapshots, so a later undo or redo stays consistent; a restored
+  // stale result is refreshed again at the next save.
   const { collaboration } = input;
-  if (!collaboration) return session.applyTreeOpsAtomic(groups).committed;
+  if (!collaboration)
+    return session.applyTreeOpsAtomic(groups, { recordsHistory: false }).committed;
   // In a session the refresh replicates like any edit: the gate answers readiness for every
   // group, and the actor binds the commit. A refused gate keeps the cached results and says so.
-  // PAGEREF (ECMA-376 Part 1, §17.16.5.45), REF (§17.16.5.51), and NOTEREF (§17.16.5.40)
-  // results then save the same in a session as outside one.
+  // NOTEREF (§17.16.5.40) results then save the same in a session as outside one.
   for (const group of groups) {
     if (collaboration.gateOperations(group.ops, group.scope) !== null) return false;
   }
   const actor = collaboration.identity.actorId;
-  return runWithTransactionActor(actor, () => session.applyTreeOpsAtomic(groups)).committed;
+  return runWithTransactionActor(actor, () =>
+    session.applyTreeOpsAtomic(groups, { recordsHistory: false })
+  ).committed;
 }
