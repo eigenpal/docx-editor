@@ -4242,17 +4242,17 @@ export function mountPaginatedSurface(
    * file can never mix refreshed and stale values, and a single undo restores the exact
    * pre-save document. Viewing and a non-editable session write nothing.
    *
-   * COLLABORATIVE SESSIONS SKIP THE REFRESH: the collaboration gate admits only body
-   * insert/delete text ops, so the rewrite cannot journal to peers. The save then exports
-   * the cached results (the pre-refresh behavior; fields refresh on open elsewhere), and the
-   * `false` return says so rather than claiming freshness.
+   * In a collaboration session the refresh commits through the session gate with the
+   * participant's actor, so it replicates: every peer, the saved file, and a later joiner
+   * read the same results. A refused gate keeps the cached results, and the `false` return
+   * says so rather than claiming freshness.
    */
   function refreshRefFieldResults(): boolean {
     completeProgressiveOpen(surface); // PAGEREF results read the whole pagination.
     return refreshSurfaceRefFieldResults({
       session,
       editingMode,
-      collaborationActive: collaborationSession !== undefined,
+      collaboration: collaborationSession,
       reviewerFilterActive: revisionAuthorVisibility.filterForSession(session) !== undefined,
       layout: surface.layout(),
       canonicalUnfilteredLayout: canonicalUnfilteredLayoutForSave,

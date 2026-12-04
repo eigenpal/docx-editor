@@ -307,29 +307,50 @@ describe('save() refreshes stale REF results inside note parts', () => {
     editor.destroy();
   });
 
-  test('a collaborative session skips the refresh instead of claiming freshness', () => {
-    // The collaboration gate admits only body insert/delete text ops, so the rewrite cannot
-    // journal to peers. The refresh must skip CLEANLY — no transaction, no revision bump —
-    // and return false so the caller knows the save exports cached results.
+  function mountInSession(gate: () => string | null) {
     const body =
-      `<w:p>${bookmarked('term', 'Closing Date')}</w:p>` +
+      bodyWithReferences(['footnote']) +
       `<w:p>${refField(' REF term \\h ', '<w:r><w:t>Closing Date</w:t></w:r>')}</w:p>`;
+    const notes = { footnote: freshNoteContent() };
     const container = document.createElement('div');
-    const mounted = mountPaginatedSurface(container, docx(body, {}), {
+    const mounted = mountPaginatedSurface(container, docx(body, notes), {
       scale: 1,
-      collaborationModel: { session: stubCollaborationSession() },
+      collaborationModel: {
+        session: stubCollaborationSession({ gateOperations: gate as never }),
+      },
     });
     if (!mounted.ok) throw new Error(mounted.reason);
     const surface = mounted.surface;
+    surface.layout(); // Calibrate the fresh caches before the edit makes them stale.
     const edited = surface.session.applyTreeOps([
       {
         op: 'insertText',
         paragraphId: surface.session.part().root.id.replace(/#.*$/, '#0.0.0'),
-        offset: 'Closing Date'.length,
-        text: 's',
+        // At the bookmark's start, so the typed text joins the bookmark.
+        offset: 0,
+        text: 'The ',
       },
     ]);
     expect(edited.committed).toBe(true);
+    return { surface, container };
+  }
+
+  test('a collaborative session refreshes body and note results in one commit', () => {
+    // The rewrite is an ordinary commit in a session, so it replicates: ECMA-376 Part 1,
+    // §17.16.5.51 REF. Body and note results move together.
+    const { surface, container } = mountInSession(() => null);
+    const revisionAfterEdit = surface.session.packageRevision();
+    expect(surface.refreshRefFieldResults()).toBe(true);
+    expect(surface.session.packageRevision()).toBe(revisionAfterEdit + 1);
+    const saved = surface.session.save();
+    expect(strFromU8(unzipSync(saved)['word/document.xml']!)).toContain('The Closing Date');
+    expect(strFromU8(unzipSync(saved)['word/footnotes.xml']!)).toContain('The Closing Date');
+    surface.destroy();
+    container.remove();
+  });
+
+  test('a refused collaboration gate keeps the cached results and says so', () => {
+    const { surface, container } = mountInSession(() => 'collaboration-session-not-ready');
     const revisionAfterEdit = surface.session.packageRevision();
     expect(surface.refreshRefFieldResults()).toBe(false);
     expect(surface.session.packageRevision()).toBe(revisionAfterEdit);

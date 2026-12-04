@@ -508,6 +508,46 @@ function collectPageRefTargets(block: BlockFragmentRecord, into: Set<string>): v
   }
 }
 
+/**
+ * The PAGEREF verdicts one finalized page list painted, keyed by target paragraph id and
+ * normalized cache. True means the field painted its computed number, false its cache.
+ *
+ * Paint reads each span's own calibration cell. A fragment that layout reused can carry the
+ * cell of an earlier resolution, so a save that asks a fresh resolution can get a different
+ * answer than the pages show. This reads the cells the pages hold. Two fields with the same
+ * target and the same cache compute the same number, so one painted live counts for both.
+ */
+export function paintedPageRefVerdicts(pages: readonly PageRecord[]): ReadonlyMap<string, boolean> {
+  const verdicts = new Map<string, boolean>();
+  const visit = (block: BlockFragmentRecord): void => {
+    if (block.kind !== 'paragraph') {
+      for (const row of block.rows) {
+        for (const cell of row.cells) for (const inner of cell.blocks) visit(inner);
+      }
+      return;
+    }
+    for (const line of block.lines) {
+      for (const span of line.spans) {
+        const pageRef = span.fieldAtom?.pageRef;
+        if (!pageRef) continue;
+        const key = paintedPageRefKey(pageRef.targetParagraphId, pageRef.cached);
+        const live = pageRefLiveLatches.has(pageRef.calibration);
+        verdicts.set(key, live || verdicts.get(key) === true);
+      }
+    }
+  };
+  for (const page of pages) {
+    if (page.hasBodyPageFields === false) continue;
+    for (const fragment of page.fragments) visit(fragment);
+  }
+  return verdicts;
+}
+
+/** The {@link paintedPageRefVerdicts} key of one PAGEREF field. */
+export function paintedPageRefKey(targetParagraphId: string, cached: string): string {
+  return `${targetParagraphId}\u0000${cached}`;
+}
+
 /** The resolved PAGEREF target → host-page map for one finalize, plus its reuse token. */
 interface PageRefTargetIndex {
   readonly hosts: ReadonlyMap<string, PageRefHostRecord>;
