@@ -14,7 +14,7 @@
 // diagram or an embedded object, for example) and a picture too large for the clipboard each
 // name a reason.
 //
-// Other applications read the interop HTML and the plain text: a text box gives its text, and a
+// In the interop HTML and the plain text, a text box gives its text, and a
 // shape with nothing to show gives nothing rather than an empty paragraph.
 
 import type { TreeApplyResult } from '@docx-editor.dev/core/binding';
@@ -295,7 +295,7 @@ export function drawingCopyFlavours(deps: SurfaceClipboardDeps): CopyFlavours | 
     coverage,
     pkg: deps.session.currentPackage(),
     requireFullFragment: true,
-    // Other applications get the text box's text, or a picture, or nothing at all.
+    // The interop HTML holds the text box's text, or a picture, or nothing at all.
     interopHtml: (rendered) =>
       text
         ? text

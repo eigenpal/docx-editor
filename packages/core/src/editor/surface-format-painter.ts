@@ -1,6 +1,6 @@
 import { createContextualRunFormatting } from '../layout/complex-script-formatting.ts';
 
-// Word's Format Painter over the selection (paginated-surface seam).
+// The format painter over the selection (paginated-surface seam).
 //
 // Two halves that never meet in the document: a CAPTURE, which reads and writes nothing,
 // and an APPLY, which writes formatting and never moves text. They sit in their own lane
@@ -94,7 +94,7 @@ export interface SurfaceFormatPainterDeps {
  * The captured RUN formatting, spelled out as run properties.
  *
  * Every property is stated, including the ones that are OFF. That is what makes painting
- * subtractive as well as additive: Word's painter un-bolds bold text when the source is not
+ * subtractive as well as additive: the painter un-bolds bold text when the source is not
  * bold, and a capture that listed only what was on could never do that.
  *
  * EVERY property the op vocabulary admits is stated, not just the ones a toolbar shows.
@@ -114,7 +114,7 @@ export interface SurfaceFormatPainterDeps {
 function runPropertiesOf(style: ResolvedRunStyle): readonly SurfaceProperty[] {
   const onOff = (on: boolean): { val: string } => ({ val: on ? '1' : '0' });
   const halfPointsOf = (pt: number) => String(Math.max(2, Math.min(3276, Math.round(pt * 2))));
-  // Word's painter copies each lane into its own properties. A `w:rtl` or `w:cs` source
+  // The painter copies each lane into its own properties. A `w:rtl` or `w:cs` source
   // shows its complex-script lane and keeps its Latin one in `latinLane`; every source
   // carries its complex-script lane in `complexLane`, so an LTR source run from an Arabic
   // document still hands its `w:szCs` and `w:bCs` to an Arabic target.
@@ -236,7 +236,7 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
    * The engine has no separate offset for the pilcrow, so the proxy is the one every other
    * write in this lane already uses: a range that covers a paragraph's whole text, or that
    * reaches past it into another paragraph, owns that paragraph's mark. A collapsed caret
-   * counts too — Word copies paragraph formatting from a caret, and a caret has no range
+   * counts too — a caret copies paragraph formatting, and a caret has no range
    * for character formatting to mean anything else.
    */
   const coversAParagraphMark = (
@@ -292,7 +292,7 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
    * `wrote` is whether the DOCUMENT moved — the only honest answer to "did it work". `armed`
    * is the collapsed-caret consolation: no text to paint, so the character half went to the
    * stored-marks lane instead. The public `apply` reports either; the armed painter stands
-   * down only for `wrote`, because a click that painted no text is the FIRST half of Word's
+   * down only for `wrote`, because a click that painted no text is the FIRST half of the
    * paint-a-word double-click and the painter has to still be live for the second.
    */
   const applyNow = (): { wrote: boolean; armed: boolean; built: boolean } => {
@@ -302,8 +302,8 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
     const rectangular = cells !== undefined && cells.length > 0;
     const { from, to } = deps.orderedRange();
     const caret = !rectangular && from.paragraphId === to.paragraphId && from.offset === to.offset;
-    // A CARET takes the WORD under it, which is what a single click with the painter armed
-    // means in Word. Without it the click painted no text at all: the character half went to
+    // A CARET takes the WORD under it, so a single click with the painter armed paints that
+    // word. Without it the click painted no text at all: the character half went to
     // the stored-marks lane, the painter had nothing to spend its arming on, and it stayed
     // live with the copy cursor on the pages until the user pressed Escape.
     //
@@ -425,7 +425,7 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
     }
     const wrote = session.packageRevision() !== before;
     // At a collapsed caret there is no text to paint, so the character half of the capture
-    // arms for the next characters typed instead — Word's stored-marks lane, and the same
+    // arms for the next characters typed instead — the stored-marks lane, and the same
     // thing picking a font with nothing selected does. AFTER the commit, because a commit
     // that moves the caret discards what is armed at the old one. Only once the write landed:
     // arming a format the document just refused would let the next keystroke carry it in.
@@ -498,8 +498,8 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
         deps.publish();
         return true;
       }
-      // Any other press while it is armed stands it down, which is what a second click on a
-      // live painter means in Word — including a click on a LOCKED one. `standDown`, not
+      // Any other press while it is armed stands it down: a second click on a live painter
+      // turns it off — including a click on a LOCKED one. `standDown`, not
       // `disarm`: the window has to keep running for the branch below.
       if (previous !== 'off') {
         standDown();
@@ -524,7 +524,7 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
     applyIfArmed() {
       if (mode === 'off' || captured === null) return;
       // Only a paint that reached the DOCUMENT consumes a single-application arming. A click
-      // with a character-level capture selects nothing to paint, and Word's gesture there is
+      // with a character-level capture selects nothing to paint, and the gesture there is
       // the double-click whose SECOND release selects the word — so the painter has to still
       // be armed when that release arrives. A refused write does not consume it either.
       if (applyNow().wrote && mode === 'once') disarm();

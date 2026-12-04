@@ -1,12 +1,10 @@
 // The frame of a DrawingML diagram (`dgm:` graphic data): find a bare diagram drawing, and
 // rescale its saved drawing part (`dsp:drawing`) when the frame changes size.
 //
-// Other DOCX applications lay a diagram out again from its data model for `wp:extent` and
-// rewrite the saved drawing with absolute positions for the new frame, leaving
-// `dsp:grpSpPr` empty. The saved drawing serves applications that read it instead, and this
-// engine paints from it, so a resize keeps it in step: every shape and text rectangle scales
-// on each axis, and font sizes follow the smaller axis, rounded to whole points. Line widths,
-// insets, and geometry adjustments keep their values.
+// The engine paints a diagram from its saved drawing and does not lay it out again from its data
+// model, so a resize keeps the saved drawing in step with `wp:extent`: every shape and text
+// rectangle scales on each axis, and font sizes follow the smaller axis, rounded to whole points.
+// Line widths, insets, and geometry adjustments keep their values.
 
 import {
   DIAGRAM_DRAWING_NAMESPACE_URI,

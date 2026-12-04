@@ -377,7 +377,7 @@ describe('pasting Word equations into the editor', () => {
   });
 });
 
-describe('copying equations to other applications', () => {
+describe('copying equations to the clipboard', () => {
   const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
   const body =
     `<w:p xmlns:m="${M}"><w:r><w:t xml:space="preserve">Inline </w:t></w:r>` +
@@ -396,7 +396,7 @@ describe('copying equations to other applications', () => {
     return html;
   }
 
-  test('writes OMML for Word and MathML for other applications', () => {
+  test('writes OMML and MathML in the clipboard HTML', () => {
     const html = copied();
     expect(
       html.startsWith('<html xmlns:m="http://schemas.microsoft.com/office/2004/12/omml">')

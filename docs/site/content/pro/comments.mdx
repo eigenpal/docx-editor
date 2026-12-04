@@ -235,7 +235,7 @@ Each comment or reply write emits the editor's `change` event. Use it for autosa
 useEditorEvent('change', (change) => void autosave(change.revision));
 ```
 
-The editor saves author, initials, date, reply threading, and resolved state in the comments part. Other DOCX applications can continue these threads.
+The editor saves author, initials, date, reply threading, and resolved state in the comments part. A reopened file keeps these threads.
 
 ## Limits
 

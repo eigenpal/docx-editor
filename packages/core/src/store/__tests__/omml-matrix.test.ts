@@ -233,7 +233,7 @@ describe('m:m projection', () => {
   });
 
   test('a matrix over the node limit of the projection keeps the text fallback', () => {
-    // Runs as other DOCX applications save them: font and italic run properties on each run.
+    // Font and italic run properties on each run.
     const properties =
       '<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/><w:i/></w:rPr>';
     const control = `<m:ctrlPr>${properties}</m:ctrlPr>`;

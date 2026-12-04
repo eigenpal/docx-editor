@@ -382,7 +382,7 @@ test('a pasted legacy text box chain links its own renumbered boxes', async () =
   expect(links).toEqual(['1027', spids[3]]);
 });
 
-test('a text box with a compatibility fallback gives other applications its text once', async () => {
+test('a text box with a compatibility fallback puts its text on the clipboard once', async () => {
   const box = anchor({
     id: 6,
     name: 'Wrapped',
@@ -497,12 +497,12 @@ test('a text box linked to another refuses to copy with its reason', async () =>
   }
 });
 
-test('other applications read a text box as its text and a line as nothing', async () => {
+test('the clipboard holds a text box as its text and a line as nothing', async () => {
   const { editor } = await mounted();
   select(editor, drawingNamed(editor, 2));
   const line = editor.surface!.copyFlavours();
   expect(line.text).toBe('');
-  // No empty paragraph for other applications: the wrapper holds the fragment and nothing else.
+  // No empty paragraph in the interop HTML: the wrapper holds the fragment and nothing else.
   expect(line.html).toMatch(/^<div data-docx-editor-drawing="1" [^>]*><\/div>$/);
 
   const bytes = new Uint8Array(readFileSync('examples/vite/public/textboxes.docx'));

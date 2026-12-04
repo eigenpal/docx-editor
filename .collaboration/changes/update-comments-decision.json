@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Code comments and test names in the clipboard, format painter, diagram frame, and equation modules described the behavior in indirect terms.",
+  "after": "The same comments and test names state the editor behavior directly.",
+  "reason": "Only comments, test names, and documentation text change. No code, shared field, operation, node identity, snapshot, or awareness payload changes.",
+  "tests": [
+    "packages/core/src/editor/__tests__/clipboard-html-equations.test.ts",
+    "packages/core/src/editor/__tests__/drawing-clipboard.test.ts"
+  ],
+  "changeset": "update-comments",
+  "migration": null
+}

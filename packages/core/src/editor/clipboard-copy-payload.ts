@@ -32,7 +32,7 @@ export interface CopyFlavourInput {
    * fragment. One copied drawing is nothing without its image.
    */
   readonly requireFullFragment?: boolean;
-  /** Replace the rendered interop HTML, which other applications read. */
+  /** Replace the rendered interop HTML, the clipboard's HTML flavor. */
   readonly interopHtml?: (rendered: string) => string;
 }
 

@@ -71,7 +71,7 @@ Ask the engine before you run a host action. `useFrost.ts` calls `Editor.can` wi
 
 `defineCustomNode` registers an iceberg and an igloo. Each node uses a run-level `w:sdt`. Its `w:tag` stores the identity and attributes.
 
-Other DOCX applications and readers without the definition show each node as plain text. They preserve the content during a save and reopen cycle.
+Without the definition, each node reads as plain text. Its content survives a save and reopen cycle.
 
 Use **Custom Actions** or the **Custom elements** context menu to insert a node. The dialog collects attributes and calls `insertCustomNode`. The popover calls `updateCustomNode` for later changes.
 
