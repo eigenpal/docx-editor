@@ -143,12 +143,13 @@ export interface CellExpandedFragment {
  * The fragment with its body replaced by one copy of each target cell's source content, so
  * the merge renumbers every copy: each cell then holds its own revision, bookmark, and
  * drawing ids (`w:ins` `w:id`, §17.13.5.18; `wp:docPr/@id`), never a repeat. Null when the
- * fragment cannot fill cells.
+ * fragment cannot fill cells; `over-budget` when the copies hold more than `maxNodes` nodes.
  */
 export function expandedForCells(
   pkg: OoxmlPackage,
-  cells: readonly { readonly row: number; readonly column?: number }[]
-): CellExpandedFragment | null {
+  cells: readonly { readonly row: number; readonly column?: number }[],
+  maxNodes: number
+): CellExpandedFragment | 'over-budget' | null {
   const part = pkg.parts.get(pkg.mainDocumentPart);
   const root = part?.root;
   if (!part || !root || root.kind !== 'document') return null;
@@ -157,6 +158,18 @@ export function expandedForCells(
   const isSectPr = (node: OoxmlNode) => node.kind === 'generic' && node.localName === 'sectPr';
   const fill = fragmentCellFill(body.children.filter((child) => !isSectPr(child)));
   if (!fill) return null;
+  // Count before copying: the copies must fit the insert budget, so a large rectangle cannot
+  // multiply a large fragment into an allocation past it.
+  const sizes = new Map<OoxmlNode, number>();
+  let total = 0;
+  for (const cell of cells) {
+    for (const block of fill.source(cell.row, cell.column ?? 0)) {
+      let size = sizes.get(block);
+      if (size === undefined) sizes.set(block, (size = boundedNodeCount(block, maxNodes)));
+      total += size;
+      if (total > maxNodes) return 'over-budget';
+    }
+  }
   const nextId = createNodeIdAllocator(part, 'paste');
   const copies: OoxmlNode[] = [];
   const counts: number[] = [];
@@ -173,4 +186,16 @@ export function expandedForCells(
   const parts = new Map(pkg.parts);
   parts.set(pkg.mainDocumentPart, { ...part, root: nextRoot } as OoxmlPart);
   return { pkg: { ...pkg, parts }, counts };
+}
+
+/** The nodes under and including `node`, stopping once past `limit`. */
+function boundedNodeCount(node: OoxmlNode, limit: number): number {
+  let count = 0;
+  const pending: OoxmlNode[] = [node];
+  while (pending.length > 0 && count <= limit) {
+    const next = pending.pop()!;
+    count += 1;
+    if (next.kind !== 'textValue') for (const child of next.children) pending.push(child);
+  }
+  return count;
 }

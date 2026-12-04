@@ -170,7 +170,10 @@ export function applyFragmentPaste(
   }
   const unpacked = withoutStoryEndParagraph(read.package);
   // Over cells, one copy per target cell BEFORE the merge, so the merge renumbers each copy.
-  const expanded = input.cells ? expandedForCells(unpacked, input.cells) : null;
+  const expanded = input.cells ? expandedForCells(unpacked, input.cells, MAX_FRAGMENT_NODES) : null;
+  if (expanded === 'over-budget') {
+    return { ok: false, reason: 'invalidArgs', detail: 'fragment-over-budget' };
+  }
   if (input.cells && !expanded) {
     return { ok: false, reason: 'invalidArgs', detail: 'fragment-cells:blocks' };
   }
