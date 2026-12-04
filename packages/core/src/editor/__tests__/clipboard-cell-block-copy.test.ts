@@ -87,7 +87,7 @@ describe('cell rectangle copy', () => {
     expect(xml.match(/<w:trHeight w:val="600"\/>/g)?.length).toBe(2);
     for (const text of ['B2', 'C2', 'B3', 'C3']) expect(xml).toContain(`<w:t>${text}</w:t>`);
     for (const text of ['A1', 'A2', 'B1', 'A3']) expect(xml).not.toContain(`<w:t>${text}</w:t>`);
-    // Other applications read the visible HTML: a table with borders and widths.
+    // The HTML flavor holds the visible table, with its borders and widths.
     expect(flavours.html).toContain('<table');
     expect(flavours.html).toContain('background-color:#ffff00');
     expect(flavours.html).toContain('border-bottom:1.5pt double #0070c0');
