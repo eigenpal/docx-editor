@@ -127,14 +127,25 @@ editor.exec({ type: 'openBookmarkDialog' });
 
 If an entry is `false`, the editor does not open it. For `bookmark`, the command then reports `unsupported` and the menu row is disabled.
 
-Backspace deletes whole selected rows or columns at once. For any other block of cells, it opens the `deleteCells` dialog with the deletions that the editor can run: **Delete entire row** and **Delete entire column**. The editor cannot shift the remaining cells left or up, so the dialog does not offer that. If `deleteCells` is `false`, Backspace clears the cells.
+Backspace deletes whole selected rows or columns at once. For any other block of cells, it opens the `deleteCells` dialog with the deletions that the editor can run now: **Shift cells left** (the default), **Shift cells up**, **Delete entire row**, and **Delete entire column**. If `deleteCells` is `false`, Backspace clears the cells.
+
+- **Shift cells left** removes the cells. The cells to their right move left, and each row ends early with `w:gridAfter`, so the column grid stays.
+- **Shift cells up** keeps the cells and moves the content below them up the selected columns. The bottom cells become empty.
+
+The shift options are not offered in suggesting mode, because a shift has no tracked form, or when a merged cell or an uneven row is in the way. Run the same deletions from code with the `deleteCells` command:
+
+```ts
+const result = editor.exec({ type: 'deleteCells', shift: 'left' });
+if (!result.ok) console.warn(result.reason);
+```
 
 Without an adapter, register your own dialog with `setDeleteCellsChrome`:
 
 ```ts
 const dispose = editor.setDeleteCellsChrome({
   onRequest(session) {
-    // session.options lists 'deleteRows' and 'deleteColumns' when each can run.
+    // session.options lists 'shiftLeft', 'shiftUp', 'deleteRows', and 'deleteColumns'
+    // when each can run.
     const result = session.apply(session.defaultOption);
     if (!result.ok) session.cancel();
   },

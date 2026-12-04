@@ -79,6 +79,8 @@
     "cannotIndentFurther": "選択範囲のインデントをこれ以上増やせません",
     "noGoToView": "ここではジャンプを使用できません",
     "noBookmarkDialog": "ここにはブックマークを追加できません",
+    "cellsCannotShift": "結合されたセルまたは不揃いな行があるため、これらのセルはシフトできません。",
+    "suggestingCellShift": "提案モードではセルをシフトできません。シフトするには提案モードを終了するか、行全体または列全体を削除してください。",
     "groupMemberMove": "グループ内の図形は単独で移動、サイズ変更、削除できません。Esc キーを押してグループを選択してください。",
     "groupMemberProperties": "グループ内の図形の折り返し、代替テキスト、プロパティはグループのものです。Esc キーを押してグループを選択してください。",
     "drawingClipboardParts": "この描画は、図表や埋め込みオブジェクトなど、コピーできないデータにリンクしています。",
@@ -569,6 +571,8 @@
       "submit": "分割"
     },
     "deleteCells": {
+      "shiftLeft": "左方向にシフト",
+      "shiftUp": "上方向にシフト",
       "deleteColumns": "列全体を削除",
       "deleteRows": "行全体を削除",
       "ok": "OK",

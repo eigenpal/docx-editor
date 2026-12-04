@@ -33,7 +33,6 @@ import {
   MIN_TABLE_BORDER_SIZE_EIGHTHS,
   MIN_TABLE_COLUMN_WIDTH_TWIPS,
 } from '../store/store/table-constraints.ts';
-import { tableInteractionIndex } from '../layout/semantic-table-interaction.ts';
 import { tableAnchorAt } from '../layout/semantic-cell-selection.ts';
 import type { CellSelection } from '../layout/semantic-cell-selection.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
@@ -52,18 +51,8 @@ import type {
 } from '../store/store/tree-op-types.ts';
 import { TABLE_BORDER_STYLES } from '../store/table-border-style.ts';
 import { planSelectTableRegion } from './table-select-plan.ts';
-
-function isVisualRtlTable(layout: SemanticLayout, tableId: string): boolean {
-  return tableInteractionIndex(layout).occurrences.some(
-    (occ) =>
-      occ.table.tableId === tableId &&
-      occ.row.cells.some((cell) => cell.logicalGridColumn !== undefined)
-  );
-}
-
-function visualBorderTarget(target: TableBorderEdgeTarget, rtl: boolean): TableBorderEdgeTarget {
-  return rtl ? (target === 'left' ? 'right' : target === 'right' ? 'left' : target) : target;
-}
+import { isVisualRtlTable, visualBorderTarget } from './table-visual-rtl.ts';
+import { planDeleteCells } from './table-delete-cells-plan.ts';
 
 let plannerCallCount = 0;
 
@@ -134,6 +123,7 @@ const TABLE_COMMANDS = new Set([
   'insertColumn',
   'deleteColumn',
   'deleteTable',
+  'deleteCells',
   'setCellFill',
   'setTableCellVerticalAlignment',
   'setTableBorders',
@@ -747,6 +737,8 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
   if (viewing || !editable) {
     return refusal('locked', 'the document is open for viewing');
   }
+  if (command.type === 'deleteCells')
+    return planDeleteCells(input, resolveAnchor(input), planValidated);
 
   switch (command.type) {
     case 'toggleHeaderRow':

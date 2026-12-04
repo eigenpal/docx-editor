@@ -69,17 +69,13 @@ function mount(popups?: { deleteCells?: false }) {
     view.container.ownerDocument.querySelector<HTMLDialogElement>(
       '[data-docx-dialog="deleteCells"]'
     );
-  const texts = () =>
-    editor()
-      .findMatches('R')
-      .map((match) => match.text);
   return { view, editor, selectFirstColumnOfTwoRows, backspace, dialog };
 }
 
 afterEach(cleanup);
 
 describe('Delete cells dialog', () => {
-  test('opens with both deletions, the first chosen, and OK deletes the rows', () => {
+  test('opens with four options, Shift cells left chosen, and OK shifts the cells left', () => {
     const { editor, selectFirstColumnOfTwoRows, backspace, dialog } = mount();
     selectFirstColumnOfTwoRows();
     backspace();
@@ -87,21 +83,42 @@ describe('Delete cells dialog', () => {
     expect(panel).not.toBeNull();
     expect(panel!.getAttribute('aria-label')).toBe('Delete cells');
     const radios = [...panel!.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
-    expect(radios.map((radio) => radio.value)).toEqual(['deleteRows', 'deleteColumns']);
-    expect(radios.map((radio) => radio.checked)).toEqual([true, false]);
-    expect(panel!.querySelector('[data-docx-field="deleteRows"]')!.textContent).toBe(
-      'Delete entire row'
-    );
+    expect(radios.map((radio) => radio.value)).toEqual([
+      'shiftLeft',
+      'shiftUp',
+      'deleteRows',
+      'deleteColumns',
+    ]);
+    expect(radios.map((radio) => radio.checked)).toEqual([true, false, false, false]);
+    expect(
+      [...panel!.querySelectorAll('[data-docx-part="field"]')].map((label) => label.textContent)
+    ).toEqual(['Shift cells left', 'Shift cells up', 'Delete entire row', 'Delete entire column']);
     act(() => {
       fireEvent.click(panel!.querySelector('[data-docx-part="apply"]')!);
     });
     expect(dialog()).toBeNull();
     expect(editor().findMatches('R1C1')).toHaveLength(0);
+    expect(editor().findMatches('R1C2')).toHaveLength(1);
     expect(editor().findMatches('R3C1')).toHaveLength(1);
     act(() => {
       editor().exec({ type: 'undo' });
     });
     expect(editor().findMatches('R1C1')).toHaveLength(1);
+  });
+
+  test('Delete entire row deletes the rows that the block spans', () => {
+    const { editor, selectFirstColumnOfTwoRows, backspace, dialog } = mount();
+    selectFirstColumnOfTwoRows();
+    backspace();
+    const panel = dialog()!;
+    act(() => {
+      fireEvent.click(panel.querySelector('input[value="deleteRows"]')!);
+    });
+    act(() => {
+      fireEvent.click(panel.querySelector('[data-docx-part="apply"]')!);
+    });
+    expect(editor().findMatches('R1C2')).toHaveLength(0);
+    expect(editor().findMatches('R3C1')).toHaveLength(1);
   });
 
   test('Delete entire column chosen with the keyboard and Enter', () => {

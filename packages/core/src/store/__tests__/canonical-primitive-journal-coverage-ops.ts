@@ -526,6 +526,15 @@ export function authorableCoverageFixtures(): JournalCoverageFixture[] {
       const ids = tableIds(store);
       return { op: 'mergeTableCells', tableId: ids.tableId, cellIds: ids.cellIds };
     }),
+    story('shiftTableCells', zipDoc({ body: TABLE }), (store) => {
+      const ids = tableIds(store);
+      return {
+        op: 'shiftTableCells',
+        tableId: ids.tableId,
+        cellIds: [ids.cellIds[0]!],
+        direction: 'left',
+      };
+    }),
     story('splitTableCell', zipDoc({ body: TABLE }), (store) => {
       const ids = tableIds(store);
       return {

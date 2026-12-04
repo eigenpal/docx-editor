@@ -131,7 +131,9 @@
     "outermostLevel": "The selection is already at the outermost level",
     "cannotIndentFurther": "The selection can't be indented any further",
     "noGoToView": "Go To isn't available here",
-    "noBookmarkDialog": "Bookmarks can't be added here"
+    "noBookmarkDialog": "Bookmarks can't be added here",
+    "cellsCannotShift": "These cells cannot shift, because a merged cell or an uneven row is in the way.",
+    "suggestingCellShift": "Suggesting cannot shift cells. Stop suggesting to shift them, or delete whole rows or columns."
   },
   "toolbar": {
     "ariaLabel": "Formatting toolbar",
@@ -569,6 +571,8 @@
       "submit": "Split"
     },
     "deleteCells": {
+      "shiftLeft": "Shift cells left",
+      "shiftUp": "Shift cells up",
       "title": "Delete cells",
       "deleteRows": "Delete entire row",
       "deleteColumns": "Delete entire column",

@@ -514,7 +514,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Both adapters let you insert, delete, and resize rows and columns. Backspace over selected cells deletes their rows or columns, but cannot shift the remaining cells. Some merged cells limit resizing, and suggesting mode cannot move or delete a whole table.',
+      'Both adapters let you insert, delete, and resize rows and columns, and delete cells with a shift left or up. Merged cells limit resizing and shifting. Suggesting mode cannot shift cells or move or delete a whole table.',
   },
   {
     id: 'tables.borders-shading',

@@ -438,6 +438,8 @@
       "submit": "Bagi"
     },
     "deleteCells": {
+      "shiftLeft": "Geser sel ke kiri",
+      "shiftUp": "Geser sel ke atas",
       "deleteColumns": "Hapus seluruh kolom",
       "deleteRows": "Hapus seluruh baris",
       "ok": "OK",
@@ -1105,6 +1107,8 @@
     "cannotIndentFurther": "Indentasi pilihan tidak dapat ditambah lagi",
     "noGoToView": "Buka tidak tersedia di sini",
     "noBookmarkDialog": "Penanda tidak dapat ditambahkan di sini",
+    "cellsCannotShift": "Sel ini tidak dapat digeser karena ada sel gabungan atau baris yang tidak rata.",
+    "suggestingCellShift": "Mode saran tidak dapat menggeser sel. Hentikan mode saran untuk menggesernya, atau hapus seluruh baris atau kolom.",
     "groupMemberMove": "Bentuk di dalam grup tidak dapat dipindahkan, diubah ukurannya, atau dihapus sendiri. Tekan Escape untuk memilih grup.",
     "groupMemberProperties": "Bentuk di dalam grup mengambil pembungkusan, teks alternatif, dan propertinya dari grup. Tekan Escape untuk memilih grup.",
     "drawingClipboardParts": "Gambar ini tertaut ke data yang tidak dapat disalin, seperti diagram atau objek tersemat.",

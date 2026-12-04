@@ -1,10 +1,11 @@
 // Backspace over a block of selected cells.
 //
 // Whole rows and whole columns are deleted at once. Any other block opens the host's Delete
-// cells dialog, which offers the deletions the engine supports: the rows or the columns that
-// the block spans (`w:tr`, `CT_Row`, ECMA-376 Part 1 §17.4.78; `w:tc`, `CT_Tc`, §17.4.65).
-// Shifting the remaining cells left or up is not supported, so the dialog does not offer it.
-// With no dialog registered, Backspace clears the cells as Delete does.
+// cells dialog, in the order other DOCX applications use: shift the cells left (the default),
+// shift them up, or delete the rows or the columns that the block spans (`w:tr`, `CT_Row`,
+// ECMA-376 Part 1 §17.4.78; `w:tc`, `CT_Tc`, §17.4.65). The dialog offers only the options the
+// editor can run now: suggesting mode, for example, has no tracked form of a shift. With no
+// dialog registered, Backspace clears the cells as Delete does.
 
 import type { CanResult, EditorCommand, ExecResult } from '../contracts/editor.ts';
 import type { CellSelection } from '@docx-editor.dev/core/layout';
@@ -14,6 +15,8 @@ import type { DeleteCellsOption, DeleteCellsSession } from './popup-sessions.ts'
 import { createSessionChrome } from './text-form-field-chrome.ts';
 
 const COMMANDS: Record<DeleteCellsOption, EditorCommand> = {
+  shiftLeft: { type: 'deleteCells', shift: 'left' },
+  shiftUp: { type: 'deleteCells', shift: 'up' },
   deleteRows: { type: 'deleteRow' },
   deleteColumns: { type: 'deleteColumn' },
 };

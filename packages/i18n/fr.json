@@ -438,6 +438,8 @@
       "submit": "Fractionner"
     },
     "deleteCells": {
+      "shiftLeft": "Décaler les cellules vers la gauche",
+      "shiftUp": "Décaler les cellules vers le haut",
       "deleteColumns": "Supprimer toute la colonne",
       "deleteRows": "Supprimer toute la ligne",
       "ok": "OK",
@@ -1105,6 +1107,8 @@
     "cannotIndentFurther": "Impossible d’augmenter davantage le retrait de la sélection",
     "noGoToView": "Atteindre n’est pas disponible ici",
     "noBookmarkDialog": "Impossible d’ajouter des signets ici",
+    "cellsCannotShift": "Ces cellules ne peuvent pas être décalées, car une cellule fusionnée ou une ligne inégale les en empêche.",
+    "suggestingCellShift": "Le mode suggestion ne peut pas décaler des cellules. Quittez-le pour les décaler, ou supprimez des lignes ou des colonnes entières.",
     "groupMemberMove": "Une forme dans un groupe ne se déplace pas, ne se redimensionne pas et ne se supprime pas seule. Appuyez sur Échap pour sélectionner le groupe.",
     "groupMemberProperties": "Une forme dans un groupe prend l'habillage, le texte de remplacement et les propriétés du groupe. Appuyez sur Échap pour sélectionner le groupe.",
     "drawingClipboardParts": "Ce dessin est lié à des données qui ne peuvent pas être copiées, comme un diagramme ou un objet incorporé.",

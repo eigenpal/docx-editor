@@ -2193,7 +2193,7 @@ export interface DeleteCellsChromeHandlers {
 }
 
 // @public
-export type DeleteCellsOption = 'deleteRows' | 'deleteColumns';
+export type DeleteCellsOption = 'shiftLeft' | 'shiftUp' | 'deleteRows' | 'deleteColumns';
 
 // @public
 export interface DeleteCellsSession {

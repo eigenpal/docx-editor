@@ -1745,7 +1745,7 @@ export interface DeleteCellsChromeHandlers {
 }
 
 // @public
-export type DeleteCellsOption = 'deleteRows' | 'deleteColumns';
+export type DeleteCellsOption = 'shiftLeft' | 'shiftUp' | 'deleteRows' | 'deleteColumns';
 
 // @public
 export interface DeleteCellsSession {
@@ -2540,6 +2540,10 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
     copy: Record<never, never>;
     cut: Record<never, never>;
     decreaseFontSize: Record<never, never>;
+    // (undocumented)
+    deleteCells: {
+        shift: 'left' | 'up';
+    };
     // (undocumented)
     deleteColumn: {
         target?: TableColumnOccurrenceTarget;

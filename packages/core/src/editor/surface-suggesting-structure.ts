@@ -5,6 +5,9 @@ import type { TreeDocOp } from '../store/store/tree-op-types.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { SUGGESTING_CELL_STRUCTURE_REFUSAL } from './table-cell-structure-plan.ts';
 
+export const SUGGESTING_CELL_SHIFT_REFUSAL =
+  'suggesting cannot shift cells; stop suggesting to shift them, or delete whole rows or columns';
+
 export const SUGGESTING_TABLE_MOVE_REFUSAL =
   'suggesting cannot move a table; stop suggesting to move it';
 
@@ -76,6 +79,8 @@ export function suggestingStructureRefusal(
   const restructuresCells = (op: TreeDocOp) =>
     (op.op === 'mergeTableCells' || op.op === 'splitTableCell') && !isOwnProposedTable(op.tableId);
   if (ops.some(restructuresCells)) return SUGGESTING_CELL_STRUCTURE_REFUSAL;
+  // Shifting cells has no tracked form, so it is refused rather than written untracked.
+  if (ops.some((op) => op.op === 'shiftTableCells')) return SUGGESTING_CELL_SHIFT_REFUSAL;
   // A tracked table deletion would mark every row deleted, but the store refuses a tracked
   // deletion of the last live row, so a whole-table deletion has no tracked form.
   if (ops.some((op) => op.op === 'deleteBlock' && isTable(op.blockId))) {

@@ -454,6 +454,14 @@ const TREE_OP_REACH: {
       { nodeId: op.tableId, removes: true },
     ],
   }),
+  // A shift removes cells or their content and moves content, as a merge does.
+  shiftTableCells: (op) => ({
+    kind: 'nodes',
+    targets: [
+      { nodeId: op.tableId, structural: true },
+      { nodeId: op.tableId, removes: true },
+    ],
+  }),
   splitTableCell: (op) => restructuring(op.tableId),
   // Geometry and cell decoration change PROPERTIES. Every control inside keeps every character
   // it held, so only the controls ENCLOSING the addressed node are asked — the same answer

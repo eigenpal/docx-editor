@@ -69,18 +69,27 @@ async function mount(popups?: { deleteCells?: false }) {
 }
 
 describe('Delete cells dialog (Vue)', () => {
-  test('opens with both deletions, the first chosen, and OK deletes the rows', async () => {
+  test('opens with four options, Shift cells left chosen, and OK shifts the cells left', async () => {
     const { editor, dialog } = await mount();
     const panel = dialog();
     expect(panel).not.toBeNull();
     expect(panel!.getAttribute('aria-label')).toBe('Delete cells');
     const radios = [...panel!.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
-    expect(radios.map((radio) => radio.value)).toEqual(['deleteRows', 'deleteColumns']);
-    expect(radios.map((radio) => radio.checked)).toEqual([true, false]);
+    expect(radios.map((radio) => radio.value)).toEqual([
+      'shiftLeft',
+      'shiftUp',
+      'deleteRows',
+      'deleteColumns',
+    ]);
+    expect(radios.map((radio) => radio.checked)).toEqual([true, false, false, false]);
+    expect(
+      [...panel!.querySelectorAll('[data-docx-part="field"]')].map((label) => label.textContent)
+    ).toEqual(['Shift cells left', 'Shift cells up', 'Delete entire row', 'Delete entire column']);
     panel!.querySelector<HTMLButtonElement>('[data-docx-part="apply"]')!.click();
     await flush();
     expect(dialog()).toBeNull();
     expect(editor().findMatches('R1C1')).toHaveLength(0);
+    expect(editor().findMatches('R1C2')).toHaveLength(1);
     expect(editor().findMatches('R3C1')).toHaveLength(1);
   });
 

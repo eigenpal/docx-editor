@@ -1171,6 +1171,10 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
     cut: Record<never, never>;
     decreaseFontSize: Record<never, never>;
     // (undocumented)
+    deleteCells: {
+        shift: 'left' | 'up';
+    };
+    // (undocumented)
     deleteColumn: {
         target?: TableColumnOccurrenceTarget;
     };

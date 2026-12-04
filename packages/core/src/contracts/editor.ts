@@ -1118,6 +1118,7 @@ export interface EditorCommands
   deleteRow: { target?: TableRowOccurrenceTarget };
   deleteColumn: { target?: TableColumnOccurrenceTarget };
   deleteTable: Record<never, never>;
+  deleteCells: { shift: 'left' | 'up' };
   mergeCells: Record<never, never>;
   splitCell: { rows: number; cols: number };
   /** Selected-cell fill. `null` clears direct fill so the table-style cascade applies again. */

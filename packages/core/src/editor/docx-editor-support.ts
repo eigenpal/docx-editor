@@ -799,6 +799,7 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
     case 'insertColumn':
     case 'deleteColumn':
     case 'deleteTable':
+    case 'deleteCells':
     case 'setCellFill':
     case 'setTableCellVerticalAlignment':
     case 'setTableBorders':

@@ -1,8 +1,9 @@
 // The Delete cells dialog that Backspace opens over a block of selected cells.
 //
-// The engine sends a session with the deletions it can run on the selection (the rows or the
-// columns that the block spans) and the one to preselect. OK runs the chosen deletion as one
-// undo step and returns the focus to the document. Cancel and Escape change nothing.
+// The engine sends a session with the deletions it can run on the selection (shift the cells
+// left or up, or delete the rows or the columns that the block spans) and the one to preselect.
+// OK runs the chosen deletion as one undo step and returns the focus to the document. Cancel and
+// Escape change nothing.
 
 import {
   defineComponent,
@@ -31,6 +32,8 @@ export interface DocxEditorDeleteCellsDialogProps {
 }
 
 const LABELS = {
+  shiftLeft: 'dialogs.deleteCells.shiftLeft',
+  shiftUp: 'dialogs.deleteCells.shiftUp',
   deleteRows: 'dialogs.deleteCells.deleteRows',
   deleteColumns: 'dialogs.deleteCells.deleteColumns',
 } as const satisfies Record<DeleteCellsOption, string>;

@@ -79,6 +79,8 @@
     "cannotIndentFurther": "No se puede aumentar más la sangría de la selección",
     "noGoToView": "Ir a no está disponible aquí",
     "noBookmarkDialog": "No se pueden agregar marcadores aquí",
+    "cellsCannotShift": "Estas celdas no se pueden desplazar porque una celda combinada o una fila desigual lo impide.",
+    "suggestingCellShift": "El modo de sugerencias no puede desplazar celdas. Desactívelo para desplazarlas, o elimine filas o columnas completas.",
     "groupMemberMove": "Una forma dentro de un grupo no se mueve, cambia de tamaño ni se elimina por sí sola. Presione Esc para seleccionar el grupo.",
     "groupMemberProperties": "Una forma dentro de un grupo toma el ajuste, el texto alternativo y las propiedades del grupo. Presione Esc para seleccionar el grupo.",
     "drawingClipboardParts": "Este dibujo está vinculado a datos que no se pueden copiar, como un diagrama o un objeto incrustado.",
@@ -569,6 +571,8 @@
       "submit": "Dividir"
     },
     "deleteCells": {
+      "shiftLeft": "Desplazar las celdas hacia la izquierda",
+      "shiftUp": "Desplazar las celdas hacia arriba",
       "deleteColumns": "Eliminar toda la columna",
       "deleteRows": "Eliminar toda la fila",
       "ok": "Aceptar",
