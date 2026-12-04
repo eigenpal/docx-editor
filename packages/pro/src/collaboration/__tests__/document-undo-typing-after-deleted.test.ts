@@ -159,5 +159,25 @@ for (const order of [
         expectBoth([...mid]);
       });
     }
+
+    test('the typing, the deletion, and the undo made while the replicas are apart converge', async () => {
+      const { alice, bob, expectBoth, apart } = await peers(p('Alpha') + p('Inside') + p('Omega'));
+      later();
+      select(alice, [0, 2], [2, 2]);
+      alice.surface!.deleteBackward();
+      expectBoth(['Alega']);
+      later();
+      apart(() => {
+        select(bob, [0, 5], [0, 5]);
+        bob.surface!.type('!');
+        later();
+        select(bob, [0, 5], [0, 5]);
+        bob.surface!.deleteBackward();
+        later();
+        expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+      });
+      expectBoth(['Alpha', 'Inside', 'Omeg!']);
+      expect(reopened(bob.surface!.session.currentPackage())).toEqual(['Alpha', 'Inside', 'Omeg!']);
+    });
   });
 }

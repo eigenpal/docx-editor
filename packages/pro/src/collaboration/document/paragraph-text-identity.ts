@@ -202,27 +202,35 @@ function walkLeftFrom(
   return { live: null, deleted };
 }
 
+/** How many characters before a deleted anchor its text can follow (`anchorsBehind`). */
+const MAX_BEHIND = 16;
+
 /**
  * The characters the anchor `follow` itself was typed after, nearest first. A participant can
  * delete the moved character that text was typed after; the text then follows the characters
  * before it, so an undo of the move takes it back with the rest of the moved text, to where
- * the deleted character stood. The walk reads the origins Yjs keeps for every item, deleted
- * ones too, so it gives the same characters on every replica.
+ * the deleted character stood. The walk reads only the origins Yjs keeps for every item, live
+ * or deleted, never whether an item is deleted now: a read in another order, or before a
+ * peer's deletion arrived, gives the same characters on every replica.
  */
-function anchorsBehind(
-  doc: Y.Doc,
-  follow: FollowAnchor,
-  identityAt: (item: Y.Item, clock: number) => Identity | null
-): FollowAnchor[] | null {
-  if (follow.before || follow.identity === STAY) return null;
+function anchorsBehind(doc: Y.Doc, follow: FollowAnchor, marks: MarkLookup): FollowAnchor[] {
+  if (follow.before || follow.identity === STAY) return [];
   const parsed = parseClientClock(follow.identity);
-  const item = parsed ? structAt(doc, parsed) : null;
-  if (!parsed || !item) return null;
-  const walk = walkLeftFrom(doc, originOfClock(item, parsed.clock), identityAt);
-  const behind = walk.live === null ? walk.deleted : [...walk.deleted, walk.live];
-  return behind
-    .filter((identity) => identity !== follow.identity)
-    .map((identity) => ({ identity, before: false }));
+  const start = parsed ? structAt(doc, parsed) : null;
+  if (!parsed || !start) return [];
+  const behind: FollowAnchor[] = [];
+  let at = originOfClock(start, parsed.clock);
+  for (let steps = 0; at && steps < MAX_ORIGIN_STEPS && behind.length < MAX_BEHIND; steps += 1) {
+    const item = structAt(doc, at);
+    if (!item) break;
+    // A format marker never has a copy. A collected one counts, as in `walkLeftFrom`.
+    if (!(item.content instanceof Y.ContentFormat)) {
+      const identity = identityIn(marks, item.id.client, at.clock);
+      if (identity !== follow.identity) behind.push({ identity, before: false });
+    }
+    at = originOfClock(item, at.clock);
+  }
+  return behind;
 }
 
 /**
@@ -385,7 +393,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
     let fallback: FollowAnchor[] | null = null;
     if (typed && follow && (walk.deleted.length > 0 || walk.live === null)) {
       anchor = [follow];
-      fallback = doc ? anchorsBehind(doc, follow, identityAt) : null;
+      fallback = doc ? anchorsBehind(doc, follow, marks) : null;
     } else if (typed && walk.deleted.length > 0) {
       anchor = walk.deleted.map((identity) => ({ identity, before: false }));
     }
