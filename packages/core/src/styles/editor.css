@@ -3619,27 +3619,143 @@ a.docx-hyperlink:focus-visible {
   user-select: none;
   -webkit-user-select: none;
 }
+.docx-pages[data-docx-active-story='body'] .docx-hf::selection,
+.docx-pages[data-docx-active-story='body'] .docx-hf .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='body'] .docx-hf .docx-line::selection,
+.docx-pages[data-docx-active-story='body'] .docx-hf .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='body'] .docx-hf .docx-table-row::selection,
+.docx-pages[data-docx-active-story='body'] .docx-hf .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='body'] .docx-hf .docx-note::selection,
 .docx-pages[data-docx-active-story='body'] .docx-hf .layout-run::selection,
 .docx-pages[data-docx-active-story='body'] .docx-hf img::selection,
+.docx-pages[data-docx-active-story='body'] .docx-notes::selection,
+.docx-pages[data-docx-active-story='body'] .docx-notes .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='body'] .docx-notes .docx-line::selection,
+.docx-pages[data-docx-active-story='body'] .docx-notes .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='body'] .docx-notes .docx-table-row::selection,
+.docx-pages[data-docx-active-story='body'] .docx-notes .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='body'] .docx-notes .docx-note::selection,
 .docx-pages[data-docx-active-story='body'] .docx-notes .layout-run::selection,
 .docx-pages[data-docx-active-story='body'] .docx-notes img::selection,
+.docx-pages[data-docx-active-story='body'] .docx-page > .docx-hf-behind-layer::selection,
+.docx-pages[data-docx-active-story='body']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='body'] .docx-page > .docx-hf-behind-layer .docx-line::selection,
+.docx-pages[data-docx-active-story='body']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='body']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='body']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='body'] .docx-page > .docx-hf-behind-layer .docx-note::selection,
 .docx-pages[data-docx-active-story='body']
   .docx-page
   > .docx-hf-behind-layer
   .layout-run::selection,
 .docx-pages[data-docx-active-story='body'] .docx-page > .docx-hf-behind-layer img::selection,
+.docx-pages[data-docx-active-story='body'] .docx-page > [data-docx-hf-front]::selection,
+.docx-pages[data-docx-active-story='body']
+  .docx-page
+  > [data-docx-hf-front]
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='body'] .docx-page > [data-docx-hf-front] .docx-line::selection,
+.docx-pages[data-docx-active-story='body']
+  .docx-page
+  > [data-docx-hf-front]
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='body']
+  .docx-page
+  > [data-docx-hf-front]
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='body']
+  .docx-page
+  > [data-docx-hf-front]
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='body'] .docx-page > [data-docx-hf-front] .docx-note::selection,
 .docx-pages[data-docx-active-story='body'] .docx-page > [data-docx-hf-front] .layout-run::selection,
 .docx-pages[data-docx-active-story='body'] .docx-page > [data-docx-hf-front] img::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-page-content::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page-content
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-page-content .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page-content
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-page-content .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-page-content .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-page-content .docx-note::selection,
 .docx-pages[data-docx-active-story='header-footer'] .docx-page-content .layout-run::selection,
 .docx-pages[data-docx-active-story='header-footer'] .docx-page-content img::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes .docx-note::selection,
 .docx-pages[data-docx-active-story='header-footer'] .docx-notes .layout-run::selection,
 .docx-pages[data-docx-active-story='header-footer'] .docx-notes img::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-hf:not([data-docx-hf-active])::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-hf:not([data-docx-hf-active])
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-hf:not([data-docx-hf-active])
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-hf:not([data-docx-hf-active])
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-hf:not([data-docx-hf-active])
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-hf:not([data-docx-hf-active])
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-hf:not([data-docx-hf-active])
+  .docx-note::selection,
 .docx-pages[data-docx-active-story='header-footer']
   .docx-hf:not([data-docx-hf-active])
   .layout-run::selection,
 .docx-pages[data-docx-active-story='header-footer']
   .docx-hf:not([data-docx-hf-active])
   img::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front])::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front])
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front])
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front])
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front])
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front])
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front])
+  .docx-note::selection,
 .docx-pages[data-docx-active-story='header-footer']
   .docx-page
   > .docx-drawing-layer:not([data-docx-hf-front])
@@ -3650,12 +3766,66 @@ a.docx-hyperlink:focus-visible {
   img::selection,
 .docx-pages[data-docx-active-story='header-footer']
   .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
   > .docx-hf-behind-layer
   .layout-run::selection,
 .docx-pages[data-docx-active-story='header-footer']
   .docx-page:not([data-docx-hf-active-kind])
   > .docx-hf-behind-layer
   img::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front]::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front]
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front]
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front]
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front]
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front]
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front]
+  .docx-note::selection,
 .docx-pages[data-docx-active-story='header-footer']
   .docx-page:not([data-docx-hf-active-kind])
   > [data-docx-hf-front]
@@ -3666,12 +3836,66 @@ a.docx-hyperlink:focus-visible {
   img::selection,
 .docx-pages[data-docx-active-story='header-footer']
   .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer']::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer']
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer']
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer']
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer']
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer']
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer']
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
   > [data-docx-hf-behind='footer']
   .layout-run::selection,
 .docx-pages[data-docx-active-story='header-footer']
   .docx-page[data-docx-hf-active-kind='header']
   > [data-docx-hf-behind='footer']
   img::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer']::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer']
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer']
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer']
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer']
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer']
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer']
+  .docx-note::selection,
 .docx-pages[data-docx-active-story='header-footer']
   .docx-page[data-docx-hf-active-kind='header']
   > [data-docx-hf-front='footer']
@@ -3682,6 +3906,33 @@ a.docx-hyperlink:focus-visible {
   img::selection,
 .docx-pages[data-docx-active-story='header-footer']
   .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header']::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header']
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header']
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header']
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header']
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header']
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header']
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
   > [data-docx-hf-behind='header']
   .layout-run::selection,
 .docx-pages[data-docx-active-story='header-footer']
@@ -3690,46 +3941,245 @@ a.docx-hyperlink:focus-visible {
   img::selection,
 .docx-pages[data-docx-active-story='header-footer']
   .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header']::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header']
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header']
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header']
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header']
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header']
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header']
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
   > [data-docx-hf-front='header']
   .layout-run::selection,
 .docx-pages[data-docx-active-story='header-footer']
   .docx-page[data-docx-hf-active-kind='footer']
   > [data-docx-hf-front='header']
   img::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page-content::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page-content
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page-content .docx-line::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page-content .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page-content .docx-table-row::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page-content .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page-content .docx-note::selection,
 .docx-pages[data-docx-active-story='footnotes'] .docx-page-content .layout-run::selection,
 .docx-pages[data-docx-active-story='footnotes'] .docx-page-content img::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf .docx-line::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf .docx-table-row::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf .docx-note::selection,
 .docx-pages[data-docx-active-story='footnotes'] .docx-hf .layout-run::selection,
 .docx-pages[data-docx-active-story='footnotes'] .docx-hf img::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page > .docx-hf-behind-layer::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-note::selection,
 .docx-pages[data-docx-active-story='footnotes']
   .docx-page
   > .docx-hf-behind-layer
   .layout-run::selection,
 .docx-pages[data-docx-active-story='footnotes'] .docx-page > .docx-hf-behind-layer img::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page > .docx-drawing-layer::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-note::selection,
 .docx-pages[data-docx-active-story='footnotes']
   .docx-page
   > .docx-drawing-layer
   .layout-run::selection,
 .docx-pages[data-docx-active-story='footnotes'] .docx-page > .docx-drawing-layer img::selection,
 .docx-pages[data-docx-active-story='footnotes']
+  .docx-notes:not([data-docx-notes='footnotes'])::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-notes:not([data-docx-notes='footnotes'])
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-notes:not([data-docx-notes='footnotes'])
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-notes:not([data-docx-notes='footnotes'])
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-notes:not([data-docx-notes='footnotes'])
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-notes:not([data-docx-notes='footnotes'])
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-notes:not([data-docx-notes='footnotes'])
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='footnotes']
   .docx-notes:not([data-docx-notes='footnotes'])
   .layout-run::selection,
 .docx-pages[data-docx-active-story='footnotes']
   .docx-notes:not([data-docx-notes='footnotes'])
   img::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page-content::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page-content
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page-content .docx-line::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page-content .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page-content .docx-table-row::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page-content .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page-content .docx-note::selection,
 .docx-pages[data-docx-active-story='endnotes'] .docx-page-content .layout-run::selection,
 .docx-pages[data-docx-active-story='endnotes'] .docx-page-content img::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf .docx-line::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf .docx-table-row::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf .docx-note::selection,
 .docx-pages[data-docx-active-story='endnotes'] .docx-hf .layout-run::selection,
 .docx-pages[data-docx-active-story='endnotes'] .docx-hf img::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page > .docx-hf-behind-layer::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-note::selection,
 .docx-pages[data-docx-active-story='endnotes']
   .docx-page
   > .docx-hf-behind-layer
   .layout-run::selection,
 .docx-pages[data-docx-active-story='endnotes'] .docx-page > .docx-hf-behind-layer img::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page > .docx-drawing-layer::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-note::selection,
 .docx-pages[data-docx-active-story='endnotes']
   .docx-page
   > .docx-drawing-layer
   .layout-run::selection,
 .docx-pages[data-docx-active-story='endnotes'] .docx-page > .docx-drawing-layer img::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-notes:not([data-docx-notes='endnotes'])::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-notes:not([data-docx-notes='endnotes'])
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-notes:not([data-docx-notes='endnotes'])
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-notes:not([data-docx-notes='endnotes'])
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-notes:not([data-docx-notes='endnotes'])
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-notes:not([data-docx-notes='endnotes'])
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-notes:not([data-docx-notes='endnotes'])
+  .docx-note::selection,
 .docx-pages[data-docx-active-story='endnotes']
   .docx-notes:not([data-docx-notes='endnotes'])
   .layout-run::selection,

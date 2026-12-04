@@ -63,7 +63,7 @@ const CASES: readonly [StoryKind, keyof ReturnType<typeof storyText>][] = [
 describe('only the open story takes the selection highlight', () => {
   test('the stylesheet has the rule', () => {
     expect(UNSELECTABLE.length).toBeGreaterThan(0);
-    expect(CLEARED.length).toBe(UNSELECTABLE.length * 2);
+    expect(CLEARED.length).toBe(UNSELECTABLE.length * 9);
   });
 
   for (const [story, own] of CASES) {
