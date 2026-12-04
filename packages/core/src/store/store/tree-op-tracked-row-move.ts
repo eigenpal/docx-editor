@@ -1,6 +1,6 @@
 // A table row move proposed in suggesting mode, in the moved-paragraph form.
 //
-// Other DOCX applications record a tracked row move without a row marker (`w:trPr/w:ins`,
+// A tracked row move in this form has no row marker (`w:trPr/w:ins`,
 // 17.13.5.17, or `w:trPr/w:del`, 17.13.5.12). The rows stay at the source and arrive at the
 // destination. Each paragraph of the source rows carries a moved-away paragraph mark
 // (`w:pPr/w:rPr/w:moveFrom`, `CT_TrackChange`, 17.13.5.21), and its runs sit in `w:moveFrom`
@@ -236,7 +236,7 @@ function withoutRowIdentity(row: OoxmlTableRowNode): OoxmlTableRowNode {
 
 /**
  * Put a range end right after `lastRowId`: inside the table, or after the table when no row
- * follows, as other DOCX applications write it.
+ * follows.
  */
 export function placeRangeEnd(
   current: OoxmlPart,
@@ -346,7 +346,7 @@ const attributeOf = (node: OoxmlElement, localName: string): string | undefined 
  * The end of the arrived range that `rows` hold whole, when they are the destination rows of a
  * move `author` proposed: every paragraph carries the author's `w:moveTo` mark, the first one
  * opens the range, and its end follows the last row (inside the table, or after it). Moving such
- * rows again moves the proposal, as other DOCX applications do: the source rows stay, and the
+ * rows again moves the proposal: the source rows stay, and the
  * range end goes along with the rows.
  */
 export function arrivedRangeEnd(
