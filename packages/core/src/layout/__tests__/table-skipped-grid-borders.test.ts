@@ -103,3 +103,31 @@ test('merged right edges switch between internal and exposed row intervals', () 
   expect(segments![0]).toMatchObject({ gridStart: 0, gridEnd: 1, edge: { color: '008000' } });
   expect(segments![1]).toMatchObject({ gridStart: 1, gridEnd: 2, edge: { color: '0000FF' } });
 });
+
+// An edge that faces an empty grid area (`gridBefore` §17.4.15, `gridAfter` §17.4.14 in the
+// next or previous row) is an outer edge: it takes the table's top or bottom border.
+test('edges beside skipped columns of the row above or below take the outer borders', () => {
+  const box: TableBorderBox = {
+    ...table,
+    top: edge('111111'),
+    bottom: edge('222222'),
+    insideH: edge('333333'),
+  };
+  const result = resolveTableCellBorderGrid(
+    [
+      [cell(1), cell(2)],
+      [cell(0), cell(1), cell(2), cell(3)],
+      [cell(0), cell(1)],
+    ],
+    box,
+    4
+  );
+  // Row 1: column 0 has nothing above (gridBefore), column 3 has nothing above (gridAfter).
+  expect(result[1]![0]!.top?.color).toBe('111111');
+  expect(result[1]![3]!.top?.color).toBe('111111');
+  expect(result[1]![1]!.top).toBeUndefined();
+  // Row 1 bottom: columns 2 and 3 have nothing below.
+  expect(result[1]![2]!.bottom?.color).toBe('222222');
+  expect(result[1]![3]!.bottom?.color).toBe('222222');
+  expect(result[1]![0]!.bottom?.color).toBe('333333');
+});
