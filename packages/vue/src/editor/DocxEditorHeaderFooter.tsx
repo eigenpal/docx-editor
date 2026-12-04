@@ -15,6 +15,7 @@ import { MeasurementInput } from './MeasurementInput';
 import { useMeasurementUnit } from './measurement-unit-context';
 import { useHeaderFooterState, type HeaderFooterState } from './useHeaderFooterState';
 import { useScopedChromeAnchor } from './useScopedChromeAnchor';
+import { usePopupEscape } from './toolbar/usePopupEscape';
 
 /** Props for `DocxEditor.HeaderFooterChrome`. @public */
 export interface DocxEditorHeaderFooterChromeProps {
@@ -162,6 +163,16 @@ const OptionsMenu = defineComponent({
     const runAndFinish = (command: EditorCommand): void => {
       if (editorRef.value?.exec(command).ok) finishInDocument();
     };
+    // Escape closes only the menu. The header or footer stays open, with the caret where it
+    // was, as for every other chrome popup. A second Escape leaves the header or footer.
+    usePopupEscape(
+      () => open.value,
+      menuRef,
+      (fromInside) => {
+        open.value = false;
+        if (fromInside) editorRef.value?.focus();
+      }
+    );
 
     const titlePageGate = useCommandGate(titlePageCmd.value);
     const evenOddGate = useCommandGate(evenOddCmd.value);
