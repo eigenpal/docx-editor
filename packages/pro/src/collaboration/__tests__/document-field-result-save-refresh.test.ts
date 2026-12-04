@@ -199,3 +199,44 @@ test('a save while another peer deletes the field paragraph converges', async ()
   // The deletion wins: the PAGEREF field is gone on every peer.
   expect(savedResults(new Uint8Array(await alice.save()))).toEqual(['Tarsget']);
 });
+
+test('a save refreshes a footnote REF result for every peer', async () => {
+  const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const footnotes =
+    `<w:footnotes xmlns:w="${W}">` +
+    '<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>' +
+    `<w:footnote w:id="1"><w:p><w:r><w:t xml:space="preserve">see </w:t></w:r>${field(' REF target \\h ', 'Target')}</w:p></w:footnote>` +
+    '</w:footnotes>';
+  const bytes = zipDocument(
+    '<w:p><w:bookmarkStart w:id="1" w:name="target"/><w:r><w:t>Target</w:t></w:r>' +
+      '<w:bookmarkEnd w:id="1"/></w:p>' +
+      '<w:p><w:r><w:t>cites</w:t><w:footnoteReference w:id="1"/></w:r></w:p><w:sectPr/>',
+    {
+      overrides:
+        '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>',
+      documentRels: `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdF" Type="${R}/footnotes" Target="footnotes.xml"/></Relationships>`,
+      extraXml: { 'word/footnotes.xml': footnotes },
+    }
+  );
+  const peers = await harness.pair(bytes);
+  peers.alice.detach();
+  const alice = mount({
+    document: peers.alice.room.document,
+    modules: [collaborationModule({ session: peers.alice.room.session })],
+  });
+  const target = harness.paragraphIdAt(peers.bob, 0);
+  harness.apply(peers.bob, [{ op: 'insertText', paragraphId: target, offset: 0, text: 'The ' }]);
+  peers.alice.room.session.flushPendingJournals();
+  peers.bob.room.session.flushPendingJournals();
+  alice.surface!.layout();
+
+  const saved = new Uint8Array(await alice.save());
+  expect(strFromU8(unzipSync(saved)['word/footnotes.xml']!)).toContain('The Target');
+  peers.alice.room.session.flushPendingJournals();
+  peers.bob.room.session.flushPendingJournals();
+  // The note part change reached Bob's replica in the same commit.
+  expect(packageFingerprint(harness.packageOf(peers.bob))).toBe(
+    packageFingerprint(alice.surface!.session.currentPackage())
+  );
+});

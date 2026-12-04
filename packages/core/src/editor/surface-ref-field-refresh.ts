@@ -3,15 +3,18 @@
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import {
   pageRefPageNumbersFromLayout,
-  pageRefPaintedLiveFromLayout,
-  planRefFieldResultRefresh,
   type NumberingIndex,
   type RevisionDisplayMode,
   type SemanticLayout,
   type StyleCascadeTable,
 } from '@docx-editor.dev/core/layout';
 import type { StoryScope, TreeDocOp } from '@docx-editor.dev/core/store';
-import { planNoteRefFieldResultRefreshes } from '../layout/field-ref-refresh.ts';
+import {
+  pageRefPaintedLiveFromLayout,
+  planNoteRefFieldResultRefreshes,
+  planRefFieldResultRefreshAsPainted,
+  type PageRefPaintedLive,
+} from '../layout/field-ref-refresh.ts';
 import type { EditorCollaborationSession } from '../collaboration/index.ts';
 import { runWithTransactionActor } from '../store/package/actor-scoped-ids.ts';
 
@@ -51,9 +54,9 @@ export function refreshSurfaceRefFieldResults(input: {
       }
     : pageRefPageNumbersFromLayout(input.layout);
   // The verdict each PAGEREF painted, read off the same pages the number comes from.
-  let filteredPaintedLive: ((target: string, cached: string) => boolean | undefined) | undefined;
-  const pageRefPaintedLive = input.reviewerFilterActive
-    ? (target: string, cached: string): boolean | undefined => {
+  let filteredPaintedLive: PageRefPaintedLive | undefined;
+  const pageRefPaintedLive: PageRefPaintedLive = input.reviewerFilterActive
+    ? (target, cached) => {
         filteredPaintedLive ??= pageRefPaintedLiveFromLayout(input.canonicalUnfilteredLayout());
         return filteredPaintedLive(target, cached);
       }
@@ -64,9 +67,12 @@ export function refreshSurfaceRefFieldResults(input: {
     numberingIndex: input.numberingIndex,
     displayMode: input.displayMode,
     pageRefPageNumberOf,
-    pageRefPaintedLive,
   };
-  const bodyOp = planRefFieldResultRefresh(session.part(), refreshOptions);
+  const bodyOp = planRefFieldResultRefreshAsPainted(
+    session.part(),
+    refreshOptions,
+    pageRefPaintedLive
+  );
   const notePlans = planNoteRefFieldResultRefreshes(session.part(), refreshOptions);
   if (!bodyOp && notePlans.length === 0) return true;
   const groups: { scope: StoryScope; ops: readonly TreeDocOp[] }[] = [];

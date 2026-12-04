@@ -73,12 +73,6 @@ export interface RefFieldRefreshOptions {
    * PAGEREF result as loaded. The same calibration verdict paint took gates each rewrite.
    */
   readonly pageRefPageNumberOf?: (targetParagraphId: string) => string | null;
-  /**
-   * Whether the pages painted one PAGEREF field's computed number (true) or its cache
-   * (false), or undefined when no page painted it. When it answers, it replaces the
-   * calibration verdict, so the save carries exactly what the pages show.
-   */
-  readonly pageRefPaintedLive?: (targetParagraphId: string, cached: string) => boolean | undefined;
 }
 
 /**
@@ -99,12 +93,14 @@ export function pageRefPageNumbersFromLayout(
 }
 
 /**
- * A {@link RefFieldRefreshOptions.pageRefPaintedLive} source over one finalized layout. The
- * walk runs once, on first demand.
+ * Whether the pages painted one PAGEREF field's computed number (true) or its cache (false),
+ * or undefined when no page painted it. When it answers, it replaces the calibration verdict,
+ * so the save carries exactly what the pages show.
  */
-export function pageRefPaintedLiveFromLayout(
-  layout: SemanticLayout
-): (targetParagraphId: string, cached: string) => boolean | undefined {
+export type PageRefPaintedLive = (targetParagraphId: string, cached: string) => boolean | undefined;
+
+/** A {@link PageRefPaintedLive} source over one finalized layout; the walk runs on first demand. */
+export function pageRefPaintedLiveFromLayout(layout: SemanticLayout): PageRefPaintedLive {
   let verdicts: ReadonlyMap<string, boolean> | undefined;
   return (targetParagraphId, cached) => {
     verdicts ??= paintedPageRefVerdicts(layout.pages);
@@ -170,7 +166,7 @@ function collectStaleResultUpdates(
   context: RefFieldContext,
   updates: { paragraphId: string; fieldNodeId: string; text: string }[],
   pageRefPageNumberOf?: (targetParagraphId: string) => string | null,
-  pageRefPaintedLive?: (targetParagraphId: string, cached: string) => boolean | undefined
+  pageRefPaintedLive?: PageRefPaintedLive
 ): void {
   for (const paragraph of paragraphs) {
     if (updates.length >= MAX_FIELD_RESULT_UPDATES) return;
@@ -227,6 +223,19 @@ export function planRefFieldResultRefresh(
   part: OoxmlPart,
   options: RefFieldRefreshOptions
 ): RefreshFieldResultsOp | null {
+  return planRefFieldResultRefreshAsPainted(part, options, undefined);
+}
+
+/**
+ * {@link planRefFieldResultRefresh} with the PAGEREF verdicts the pages painted. The editor's
+ * save passes them, so a resolution that minted new calibration cells cannot disagree with
+ * the pages.
+ */
+export function planRefFieldResultRefreshAsPainted(
+  part: OoxmlPart,
+  options: RefFieldRefreshOptions,
+  pageRefPaintedLive: PageRefPaintedLive | undefined
+): RefreshFieldResultsOp | null {
   const { blocks, context } = resolveRefreshContext(part, options);
   if (context === null) return null;
   const updates: { paragraphId: string; fieldNodeId: string; text: string }[] = [];
@@ -238,7 +247,7 @@ export function planRefFieldResultRefresh(
     context,
     updates,
     options.pageRefPageNumberOf,
-    options.pageRefPaintedLive
+    pageRefPaintedLive
   );
   if (updates.length === 0) return null;
   return { op: 'refreshFieldResults', updates };

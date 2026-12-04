@@ -519,7 +519,6 @@ export {
 } from './field-autonum.ts';
 export {
   pageRefPageNumbersFromLayout,
-  pageRefPaintedLiveFromLayout,
   planRefFieldResultRefresh,
   type RefFieldRefreshOptions,
 } from './field-ref-refresh.ts';
