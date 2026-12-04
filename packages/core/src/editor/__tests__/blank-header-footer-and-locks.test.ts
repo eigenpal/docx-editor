@@ -101,6 +101,23 @@ describe('openBlankHeaderFooter', () => {
     ]);
   });
 
+  test('creates the first-page header on an even-numbered title page (ECMA-376 Part 1 §17.10.6)', () => {
+    // Page index 1 is page number 2, and it is the first page of its section.
+    const result = press([section({ titlePage: true, evenAndOddHeaders: true })], 1, {
+      sectionStart: 1,
+      createdRId: 'rId5',
+    });
+    expect(result.created).toEqual([
+      {
+        op: 'createHeaderFooter',
+        sectionIndex: 0,
+        kind: 'header',
+        variant: 'first',
+        titlePage: true,
+      },
+    ]);
+  });
+
   test('opens nothing when the create is refused', () => {
     const result = press([section({})], 0);
     expect(result.created).toHaveLength(1);

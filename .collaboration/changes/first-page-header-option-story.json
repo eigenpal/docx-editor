@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Turning on a header or footer option while a header or footer was open left the editor bound to a story that the page no longer showed.",
+  "after": "The editor creates the missing header or footer with the existing createHeaderFooter package operation in the same history group, and each participant whose page now shows another header or footer follows it locally.",
+  "reason": "The change uses the existing setSectionFurnitureOptions and createHeaderFooter operations without new fields. The follow behavior is local scope state and is not shared.",
+  "tests": [
+    "packages/core/src/editor/__tests__/header-footer-options-story-move.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-first-page-header-toggle.test.ts"
+  ],
+  "changeset": "first-page-header-option-story",
+  "migration": null
+}

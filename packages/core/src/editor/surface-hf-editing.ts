@@ -62,6 +62,16 @@ export interface HeaderFooterScopeController {
    */
   reconcileOccurrence(): void;
   headerFooterState(): HeaderFooterStateSnapshot | null;
+  /**
+   * The part to create with a furniture options change, so the page the reader edits keeps a
+   * story of the open kind to edit. Null when the page still shows the open story's type, when
+   * that type already resolves in the section, or when no story is open.
+   */
+  furnitureOptionsFollowUp(op: {
+    readonly sectionIndex?: number;
+    readonly titlePage?: boolean;
+    readonly evenAndOddHeaders?: boolean;
+  }): FurnitureCreateOp | null;
   /** Stable frozen snapshot for Editor.getHeaderFooterState / selectors. */
   headerFooterStateStable(packageRevision: number): HeaderFooterStateSnapshot | null;
 }
@@ -206,8 +216,90 @@ export function createHeaderFooterScopeController(deps: {
     );
   };
 
+  /**
+   * The section flags that choose which header or footer type a page shows: `w:titlePg`
+   * (CT_OnOff, ECMA-376 Part 1 §17.10.6) and `w:evenAndOddHeaders` (CT_OnOff, §17.10.1).
+   * Recorded at entry, so a later change to them is seen as a change, not as the state the
+   * story was opened in.
+   */
+  let flagsSeen: string | null = null;
+  // Whether the reader's page showed the open story when the flags were last recorded. A story
+  // opened where no page shows it (an even header on a one-page document) is not followed away.
+  let shownWhenSeen = false;
+  // A flag change waits here until the page shows a story to move to: a collaborator's change
+  // can arrive as the flag first and the new part in a later update.
+  let followPending = false;
+  // The caret when the follow began to wait. Once the reader moves it or types, the wait ends:
+  // a story created later is a separate change and must not take the caret away.
+  let pendingCaret = '';
+  const caretKey = (): string => {
+    const { anchor, head } = deps.selection();
+    return `${anchor.paragraphId}:${anchor.offset}:${head.paragraphId}:${head.offset}`;
+  };
+  const sourceSectionOf = (pageIndex: number): number => {
+    const { sectionIndex } = deps.sectionAtPage(pageIndex);
+    return sectionProjection().sourceIndexes[sectionIndex] ?? sectionIndex;
+  };
+  const flagsOf = (sourceIndex: number): string | null => {
+    const section = deps.session.headerFooterResolutionBySection()[sourceIndex];
+    return section ? `${section.titlePage}|${section.evenAndOddHeaders}` : null;
+  };
+  const recordFlags = (pageIndex: number): void => {
+    flagsSeen = flagsOf(sourceSectionOf(pageIndex));
+    const page = deps.layout().pages[pageIndex];
+    shownWhenSeen = !!activeHf && !!page && !!storyOnPage(page, activeHf);
+    followPending = false;
+  };
+
+  /**
+   * After a flag change (Different first page, Different odd and even pages, their undo or
+   * redo, or a collaborator's change), the page the reader edits can show another type of the
+   * open kind. The band then moves to the story that page now shows, on the same page, so the
+   * caret stays in a header or footer that the reader can see.
+   */
+  const followReaderPage = (): void => {
+    if (!activeHf) return;
+    const pageIndex = readerPage ?? activeHf.pageIndex;
+    const page = deps.layout().pages[pageIndex];
+    const flags = flagsOf(sourceSectionOf(pageIndex));
+    if (flags !== flagsSeen) {
+      flagsSeen = flags;
+      if (shownWhenSeen) {
+        followPending = true;
+        pendingCaret = caretKey();
+      }
+    }
+    if (followPending && caretKey() !== pendingCaret) followPending = false;
+    if (!page) return;
+    if (storyOnPage(page, activeHf)) {
+      shownWhenSeen = true;
+      followPending = false;
+      return;
+    }
+    if (!followPending) return;
+    const shown = activeHf.kind === 'header' ? page.header : page.footer;
+    if (!shown?.rId || deps.session.partFor({ kind: 'headerFooter', rId: shown.rId }) === null) {
+      return;
+    }
+    followPending = false;
+    shownWhenSeen = true;
+    activeHf = {
+      ...activeHf,
+      scope: { kind: 'headerFooter', rId: shown.rId },
+      pageIndex,
+      sectionIndex: deps.sectionAtPage(pageIndex).sectionIndex,
+      variant: shown.variant,
+      partName: shown.partName,
+    };
+    const first = deps.session.paragraphIdsIn(storyScopeOf(activeHf))[0];
+    if (!first) return;
+    const start = { paragraphId: first, offset: 0 };
+    deps.setScopeSelection({ anchor: start, head: { ...start } });
+  };
+
   const reconcileOccurrence = (): void => {
     rebindToSectionSlot();
+    followReaderPage();
     if (!activeHf) return;
     // The open part is gone: a collaborator removed it with its reference (ECMA-376 Part 1
     // §17.10.5 `w:headerReference`, §17.10.2 `w:footerReference`, `CT_HdrFtrRef`), or an undo
@@ -380,6 +472,7 @@ export function createHeaderFooterScopeController(deps: {
       partName: story.partName,
       savedBodySelection,
     };
+    recordFlags(pageIndex);
 
     const ids = deps.session.paragraphIdsIn(storyScopeOf(activeHf));
     const first = ids[0];
@@ -435,6 +528,36 @@ export function createHeaderFooterScopeController(deps: {
     enterHeaderFooter,
     exitHeaderFooter,
     reconcileOccurrence,
+    furnitureOptionsFollowUp(op) {
+      if (!activeHf) return null;
+      if (op.titlePage === undefined && op.evenAndOddHeaders === undefined) return null;
+      const pageIndex = readerPage ?? activeHf.pageIndex;
+      const { sectionIndex, sectionStart } = deps.sectionAtPage(pageIndex);
+      const sourceIndex = sourceSectionOf(pageIndex);
+      const section = deps.session.headerFooterResolutionBySection()[sourceIndex];
+      if (!section) return null;
+      const layout = deps.layout();
+      // Only a story the page shows now is followed: one opened where no page shows it stays.
+      const page = layout.pages[pageIndex];
+      if (!page || !storyOnPage(page, activeHf)) return null;
+      const variant = furnitureVariantShownOnPage({
+        // `w:titlePg` belongs to one section; `w:evenAndOddHeaders` to the whole document.
+        titlePage:
+          op.titlePage !== undefined &&
+          (op.sectionIndex === undefined || op.sectionIndex === sectionIndex)
+            ? op.titlePage
+            : section.titlePage,
+        evenAndOddHeaders: op.evenAndOddHeaders ?? section.evenAndOddHeaders,
+        firstOfSection: pageIndex === sectionStart,
+        pageNumber: layout.pages[pageIndex]?.pageFieldSource?.pageNumber ?? pageIndex + 1,
+      });
+      if (variant === activeHf.variant) return null;
+      // A type that resolves, declared or inherited from the previous section, is shown as it
+      // is (§17.10.5). Only a type with no story at all gets an empty part.
+      const slots = activeHf.kind === 'header' ? section.headers : section.footers;
+      if (slots.get(variant)) return null;
+      return { op: 'createHeaderFooter', sectionIndex: sourceIndex, kind: activeHf.kind, variant };
+    },
     headerFooterState() {
       if (!activeHf) return null;
       const bySection = deps.session.headerFooterResolutionBySection();
@@ -600,6 +723,31 @@ function resolveFurnitureByRId(
 
 type SectionResolutions = ReturnType<TreeDocxSessionView['headerFooterResolutionBySection']>;
 
+/** Creates one header or footer part for a section, as one package lifecycle op. */
+export type FurnitureCreateOp = {
+  readonly op: 'createHeaderFooter';
+  readonly sectionIndex: number;
+  readonly kind: 'header' | 'footer';
+  readonly variant: 'default' | 'first' | 'even';
+};
+
+/**
+ * The header or footer type a page shows. The first page of a section with `w:titlePg` shows
+ * the first-page type (ECMA-376 Part 1 §17.10.6), and that wins over the even/odd choice.
+ * Otherwise an even page number shows the even type when `w:evenAndOddHeaders` is on (§17.10.1),
+ * and every other page shows the default (odd) type.
+ */
+export function furnitureVariantShownOnPage(page: {
+  readonly titlePage: boolean;
+  readonly evenAndOddHeaders: boolean;
+  readonly firstOfSection: boolean;
+  readonly pageNumber: number;
+}): 'default' | 'first' | 'even' {
+  if (page.titlePage && page.firstOfSection) return 'first';
+  if (page.evenAndOddHeaders && page.pageNumber % 2 === 0) return 'even';
+  return 'default';
+}
+
 /**
  * Open the header or footer that a press on a page's blank band asks for, and create the part
  * first when the page has none. The variant is the one the page DISPLAYS: `even` on an even page
@@ -637,12 +785,12 @@ export function openBlankHeaderFooter(
   const resolution = deps.session.headerFooterResolutionBySection();
   const section = sectionOf(resolution);
   const pageNumber = deps.layout.pages[pageIndex]?.pageFieldSource?.pageNumber ?? pageIndex + 1;
-  const variant: 'default' | 'first' | 'even' =
-    section?.evenAndOddHeaders && pageNumber % 2 === 0
-      ? 'even'
-      : section?.titlePage && pageIndex === sectionStart
-        ? 'first'
-        : 'default';
+  const variant = furnitureVariantShownOnPage({
+    titlePage: section?.titlePage === true,
+    evenAndOddHeaders: section?.evenAndOddHeaders === true,
+    firstOfSection: pageIndex === sectionStart,
+    pageNumber,
+  });
   let rId = slotsOf(resolution)?.get(variant)?.rId;
   if (!rId) {
     const created = deps.create({
