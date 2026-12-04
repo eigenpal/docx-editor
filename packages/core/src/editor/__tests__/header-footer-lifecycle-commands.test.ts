@@ -25,11 +25,12 @@ function build(options: {
   readonly rels?: string;
   readonly headerParts?: Record<string, string>;
   readonly overrides?: string;
+  readonly secondSectionParagraphs?: number;
 }): Uint8Array {
   const body =
     options.secondSectPr !== undefined
       ? `<w:p><w:pPr><w:sectPr>${options.references ?? ''}</w:sectPr></w:pPr><w:r><w:t>one</w:t></w:r></w:p>` +
-        '<w:p><w:r><w:t>two</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:t>two</w:t></w:r></w:p>'.repeat(options.secondSectionParagraphs ?? 1) +
         `<w:sectPr>${options.secondSectPr}</w:sectPr>`
       : '<w:p><w:r><w:t>body</w:t></w:r></w:p>' +
         `<w:sectPr>${options.references ?? ''}</w:sectPr>`;
@@ -292,6 +293,106 @@ describe('Editor header/footer lifecycle commands', () => {
     expect(editor.exec({ type: 'linkHeaderFooterToPrevious' }).ok).toBe(true);
     expect(editor.getHeaderFooterState()?.inherited).toBe(true);
     expect(editor.getHeaderFooterState()?.rId).toBe('rId7');
+    editor.destroy();
+    host.remove();
+  });
+
+  test('link, unlink, and an inherited slot keep the band on the page being edited', () => {
+    // Section 2 inherits section 1's header (ECMA-376 Part 1 §17.10.5), and it spans several
+    // pages. Binding by "the first page that paints the part" moved the band, and the view,
+    // to page 1 or to the first page of the section.
+    const { editor, host } = mountEditor(
+      build({
+        references: '<w:headerReference w:type="default" r:id="rId7"/>',
+        secondSectPr: '',
+        secondSectionParagraphs: 160,
+        rels: `<Relationship Id="rId7" Type="${R}/header" Target="header1.xml"/>`,
+        headerParts: { 'word/header1.xml': HEADER_XML('SHARED') },
+        overrides: HEADER_OVERRIDE,
+      })
+    );
+    const activeBandPage = (): string | undefined =>
+      host
+        .querySelector<HTMLElement>('[data-docx-hf-active]')
+        ?.closest<HTMLElement>('[data-page-index]')?.dataset.pageIndex;
+    const pages = host.querySelectorAll('[data-page-index]').length;
+    expect(pages).toBeGreaterThan(3);
+
+    // The section opens on its first page; the reader then works on its third page.
+    expect(editor.exec({ type: 'editHeaderFooter', position: 'header', sectionIndex: 1 }).ok).toBe(
+      true
+    );
+    expect(activeBandPage()).toBe('1');
+    const header = editor.getSelectionRange();
+    if (!header) throw new Error('no caret in the header');
+    expect(
+      editor.exec({
+        type: 'setSelection',
+        range: {
+          anchor: { blockId: header.head.blockId, offset: 2 },
+          head: { blockId: header.head.blockId, offset: 4 },
+          scope: header.scope,
+        },
+      }).ok
+    ).toBe(true);
+    // As a double click on that page's header does.
+    expect(
+      editor.surface!.enterHeaderFooter({
+        rId: 'rId7',
+        pageIndex: 3,
+        position: { paragraphId: header.head.blockId, offset: 2 },
+      })
+    ).toBe(true);
+    const onThird = activeBandPage();
+    expect(onThird).toBe('3');
+
+    expect(editor.exec({ type: 'unlinkHeaderFooterFromPrevious' }).ok).toBe(true);
+    expect(activeBandPage()).toBe(onThird);
+    expect(editor.getHeaderFooterState()?.inherited).toBe(false);
+    // The copy has the same text, so the selection keeps its place in it.
+    const carried = editor.getSelectionRange();
+    expect(carried?.head.blockId).not.toBe(header.head.blockId);
+
+    // Undo and redo of Unlink keep the band on the same page, bound to the part that the
+    // section uses after each step.
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(editor.getHeaderFooterState()?.rId).toBe('rId7');
+    expect(editor.getHeaderFooterState()?.inherited).toBe(true);
+    expect(activeBandPage()).toBe(onThird);
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(editor.getHeaderFooterState()?.rId).not.toBe('rId7');
+    expect(editor.getHeaderFooterState()?.sectionIndex).toBe(1);
+    expect(activeBandPage()).toBe(onThird);
+
+    expect(editor.exec({ type: 'linkHeaderFooterToPrevious' }).ok).toBe(true);
+    expect(editor.getHeaderFooterState()?.rId).toBe('rId7');
+    expect(activeBandPage()).toBe(onThird);
+    expect(editor.getHeaderFooterState()?.sectionIndex).toBe(1);
+    editor.destroy();
+    host.remove();
+  });
+
+  test('unlink keeps the selection at the same place in the copied header', () => {
+    const { editor, host } = mountEditor(inheritedDoc());
+    expect(editor.exec({ type: 'editHeaderFooter', position: 'header', sectionIndex: 1 }).ok).toBe(
+      true
+    );
+    const before = editor.getSelectionRange();
+    if (!before) throw new Error('no caret in the header');
+    expect(
+      editor.exec({
+        type: 'setSelection',
+        range: {
+          anchor: { blockId: before.head.blockId, offset: 2 },
+          head: { blockId: before.head.blockId, offset: 4 },
+          scope: before.scope,
+        },
+      }).ok
+    ).toBe(true);
+    expect(editor.exec({ type: 'unlinkHeaderFooterFromPrevious' }).ok).toBe(true);
+    const carried = editor.getSelectionRange();
+    expect(carried?.head.blockId).not.toBe(before.head.blockId);
+    expect([carried?.anchor.offset, carried?.head.offset]).toEqual([2, 4]);
     editor.destroy();
     host.remove();
   });
