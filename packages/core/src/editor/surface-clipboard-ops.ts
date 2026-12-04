@@ -62,6 +62,8 @@ import type { OoxmlPart } from '@docx-editor.dev/core/store';
 import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import type { FragmentPasteEnd } from '../store/store/tree-package-fragment.ts';
 import { clampTextFormPaste } from './text-form-field-paste.ts';
+import { cellRectanglePasteOps, pastedTextGrid } from './cell-rectangle-paste.ts';
+import type { CellLanding } from './surface-range-edit.ts';
 import {
   collapsedAt,
   fragmentCoverageOf,
@@ -91,9 +93,10 @@ export interface SurfaceClipboardDeps {
   textFormFieldId?(): string | null;
   /** The control that owns text inserted at the caret, as `type()` names it. */
   insertOwner?(): string | undefined;
-  typingSelectionPlan?(options?: {
-    readonly everyCell?: boolean;
-  }): RangeDeletionPlan & { readonly outsidePromptId?: string };
+  typingSelectionPlan?(options?: { readonly everyCell?: boolean }): RangeDeletionPlan & {
+    readonly outsidePromptId?: string;
+    readonly cellLandings?: readonly CellLanding[];
+  };
   retainPromptBoundary?(controlId?: string): void;
   richPasteAllowed?(): boolean;
   paragraphIds?(): readonly string[];
@@ -258,6 +261,10 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     // feed, and either one left in run text is a control character the store refuses —
     // which vetoes the whole transaction and makes the paste do nothing at all.
     const normalized = insertableText(text);
+    if (deps.cellSelection()) {
+      pasteIntoCells(normalized);
+      return;
+    }
     const range = deps.orderedRange();
     const lines = clampTextFormPaste(
       session,
@@ -356,6 +363,23 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
         const landing = minted[minted.length - 1];
         return landing ? collapsedAt({ paragraphId: landing, offset: lastLine.length }) : null;
       }
+    );
+  }
+
+  /**
+   * Plain text over a cell rectangle: every selected cell is cleared and takes its part of the
+   * text grid (`cell-rectangle-paste.ts`). One commit, so one undo step restores every cell.
+   */
+  function pasteIntoCells(normalized: string): void {
+    if (normalized.length === 0) return;
+    const plan = deps.typingSelectionPlan?.({ everyCell: true });
+    if (!plan?.cellLandings) return;
+    const filled = cellRectanglePasteOps(pastedTextGrid(normalized), plan.cellLandings);
+    const ops: TreeDocOp[] = [...plan.ops, ...filled.ops];
+    if (ops.length === 0) return;
+    deps.commit(
+      () => deps.withoutPendingOnRejection(ops, ops, deps.selectionMark(), undefined),
+      () => (filled.caret ? collapsedAt(filled.caret) : null)
     );
   }
 

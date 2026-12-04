@@ -1,0 +1,40 @@
+// Plain text pasted over a cell rectangle (table cells, `w:tc`, CT_Tc, ECMA-376 Part 1,
+// 17.4.65, in a `w:tbl`, CT_Tbl, 17.4.37).
+//
+// The text is read as a grid: each line is a row and each tab starts the next column, the shape
+// that a copy of a rectangle writes (`cellSelectionText`). The grid fills the rectangle from its
+// first cell and repeats when the rectangle is larger, so one word fills every selected cell and
+// one row fills every selected row. Grid rows and columns past the rectangle are dropped, and
+// cells outside the selection do not change. Each selected cell loses its content first, so it
+// holds only the pasted text.
+
+import type { SemanticPosition } from '@docx-editor.dev/core/layout';
+import type { TreeDocOp } from '@docx-editor.dev/core/store';
+import type { CellLanding } from './surface-range-edit.ts';
+
+/** The rows and columns of pasted plain text. One final line break ends the last row. */
+export function pastedTextGrid(text: string): string[][] {
+  const rows = (text.endsWith('\n') ? text.slice(0, -1) : text).split('\n');
+  return rows.map((row) => row.split('\t'));
+}
+
+/**
+ * The inserts that put `grid` into the cells of a rectangle, after the ops that clear them,
+ * and where the caret goes: the start of the text in the first cell.
+ */
+export function cellRectanglePasteOps(
+  grid: readonly (readonly string[])[],
+  cells: readonly CellLanding[]
+): { readonly ops: TreeDocOp[]; readonly caret: SemanticPosition | null } {
+  const ops: TreeDocOp[] = [];
+  // A reduce, not a spread: a long paste has more rows than a call takes arguments.
+  const width = grid.reduce((widest, row) => Math.max(widest, row.length), 1);
+  for (const cell of cells) {
+    const row = grid[cell.row % grid.length] ?? [];
+    const text = row[cell.column % width] ?? '';
+    if (text.length === 0) continue;
+    const { paragraphId, offset } = cell.landing;
+    ops.push({ op: 'insertText', paragraphId, offset, text });
+  }
+  return { ops, caret: cells[0]?.landing ?? null };
+}

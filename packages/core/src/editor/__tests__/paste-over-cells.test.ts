@@ -1,0 +1,194 @@
+// Plain text pasted over a cell rectangle (ECMA-376 Part 1, 17.4.65 tc, 17.4.37 tbl) is a grid:
+// lines are rows and tabs are columns. The grid fills the rectangle from its first cell, repeats
+// when the rectangle is larger, and is cut off when the rectangle is smaller.
+
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+
+import { describe, expect, test } from 'bun:test';
+import { paragraphTextOf } from '../../store/store/tree-ops.ts';
+import { serializeOoxmlPart } from '../../store/package/ooxml-serialize.ts';
+import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
+import { docx, selectCellRectangle } from './paginated-surface-fixtures.ts';
+
+const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const tc = (content: string) =>
+  `<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>${content}</w:tc>`;
+const TABLE =
+  '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+  `<w:tr>${tc(p('A1') + p('A1b'))}${tc(p('B1'))}</w:tr>` +
+  `<w:tr>${tc(p('A2'))}${tc(p('B2') + p('B2b'))}</w:tr>` +
+  '</w:tbl>';
+const BODY = p('Before') + TABLE + p('After');
+const ORIGINAL = [
+  [['A1', 'A1b'], ['B1']],
+  [['A2'], ['B2', 'B2b']],
+];
+
+function mount(options: { author?: string } = {}): PaginatedSurface {
+  const container = document.createElement('div');
+  const result = mountPaginatedSurface(container, docx(BODY), { scale: 1, ...options });
+  if (!result.ok) throw new Error(`${result.reason}: ${result.detail ?? ''}`);
+  return result.surface;
+}
+
+/** Each cell's paragraph texts, row by row. */
+function cells(surface: PaginatedSurface): string[][][] {
+  const part = surface.session.part();
+  const table = surface
+    .layout()
+    .pages.flatMap((page) => page.fragments)
+    .find((fragment) => fragment.kind === 'table');
+  if (!table || table.kind !== 'table') throw new Error('no table');
+  return table.rows.map((row) =>
+    row.cells.map((cell) =>
+      cell.blocks.flatMap((block) =>
+        block.kind === 'paragraph' ? [paragraphTextOf(part, block.paragraphId)] : []
+      )
+    )
+  );
+}
+
+function pasteOverAll(surface: PaginatedSurface, text: string): void {
+  selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
+  surface.insertPlainText(text);
+  expect(surface.state().lastRejection).toBeNull();
+}
+
+describe('plain paste over a cell rectangle', () => {
+  test('one line goes into every selected cell, and one undo step restores them', () => {
+    const surface = mount();
+    pasteOverAll(surface, 'PS');
+    expect(cells(surface)).toEqual([
+      [['PS'], ['PS']],
+      [['PS'], ['PS']],
+    ]);
+    surface.undo();
+    expect(cells(surface)).toEqual(ORIGINAL);
+  });
+
+  test('the caret goes to the start of the first cell', () => {
+    const surface = mount();
+    pasteOverAll(surface, 'PS');
+    expect(surface.state().cellSelection).toBeNull();
+    surface.type('MK');
+    expect(cells(surface)[0]).toEqual([['MKPS'], ['PS']]);
+  });
+
+  test('a final line break adds no row', () => {
+    const surface = mount();
+    pasteOverAll(surface, 'PS\r\n');
+    expect(cells(surface)).toEqual([
+      [['PS'], ['PS']],
+      [['PS'], ['PS']],
+    ]);
+  });
+
+  test('lines fill the rows and repeat in each column', () => {
+    const surface = mount();
+    pasteOverAll(surface, 'L1\nL2');
+    expect(cells(surface)).toEqual([
+      [['L1'], ['L1']],
+      [['L2'], ['L2']],
+    ]);
+  });
+
+  test('tabs fill the columns and repeat in each row', () => {
+    const surface = mount();
+    pasteOverAll(surface, 'a\tb');
+    expect(cells(surface)).toEqual([
+      [['a'], ['b']],
+      [['a'], ['b']],
+    ]);
+  });
+
+  test('a grid of the same size fills one cell each', () => {
+    const surface = mount();
+    pasteOverAll(surface, 'a\tb\nc\td');
+    expect(cells(surface)).toEqual([
+      [['a'], ['b']],
+      [['c'], ['d']],
+    ]);
+  });
+
+  test('a larger grid is cut off at the rectangle', () => {
+    const surface = mount();
+    pasteOverAll(surface, 'a\tb\tc\nd\te\tf\ng\th\ti');
+    expect(cells(surface)).toEqual([
+      [['a'], ['b']],
+      [['d'], ['e']],
+    ]);
+  });
+
+  test('cells outside a column selection keep their content', () => {
+    const surface = mount();
+    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 0 });
+    surface.insertPlainText('a\tb\nc\td');
+    expect(cells(surface)).toEqual([
+      [['a'], ['B1']],
+      [['c'], ['B2', 'B2b']],
+    ]);
+  });
+
+  test('a selection dragged from the last cell fills the same cells', () => {
+    const surface = mount();
+    selectCellRectangle(surface, { row: 1, column: 1 }, { row: 0, column: 0 });
+    surface.insertPlainText('a\tb\nc\td');
+    expect(cells(surface)).toEqual([
+      [['a'], ['b']],
+      [['c'], ['d']],
+    ]);
+  });
+
+  test('rich text over the rectangle pastes its text the same way', () => {
+    const surface = mount();
+    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
+    expect(surface.pasteRich('RB plain', '<p><b>RB</b> plain</p>')).toBe(true);
+    expect(cells(surface)).toEqual([
+      [['RB plain'], ['RB plain']],
+      [['RB plain'], ['RB plain']],
+    ]);
+  });
+
+  test('an empty paste changes nothing', () => {
+    const surface = mount();
+    pasteOverAll(surface, '');
+    expect(cells(surface)).toEqual(ORIGINAL);
+  });
+
+  test('suggesting mode strikes each cell and proposes the text after the strike', () => {
+    const surface = mount({ author: 'Reviewer' });
+    surface.setEditingMode('suggest');
+    pasteOverAll(surface, 'PS');
+    expect(cells(surface)).toEqual([
+      [['A1', 'A1bPS'], ['B1PS']],
+      [['A2PS'], ['B2', 'B2bPS']],
+    ]);
+    const xml = serializeOoxmlPart(surface.session.part());
+    expect(xml.match(/<w:ins /g)?.length).toBe(4);
+    expect(xml).toContain('<w:delText>A1</w:delText>');
+    expect(xml).toContain('<w:delText>B2b</w:delText>');
+    surface.undo();
+    expect(cells(surface)).toEqual(ORIGINAL);
+    expect(serializeOoxmlPart(surface.session.part())).not.toContain('<w:ins ');
+  });
+});
+
+describe('plain paste over a right-to-left table', () => {
+  test('the first column of the grid goes into the first cell of each row', () => {
+    const rtl =
+      '<w:tbl><w:tblPr><w:bidiVisual/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+      `<w:tr>${tc(p('R1'))}${tc(p('L1'))}</w:tr><w:tr>${tc(p('R2'))}${tc(p('L2'))}</w:tr></w:tbl>`;
+    const container = document.createElement('div');
+    const result = mountPaginatedSurface(container, docx(p('Before') + rtl), { scale: 1 });
+    if (!result.ok) throw new Error(result.reason);
+    const surface = result.surface;
+    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
+    surface.insertPlainText('a\tb\nc\td');
+    // Paragraphs in document order: the first `w:tc` of each row is the rightmost cell.
+    expect(
+      surface.session.paragraphIds().map((id) => paragraphTextOf(surface.session.part(), id))
+    ).toEqual(['Before', 'a', 'b', 'c', 'd', '']);
+  });
+});

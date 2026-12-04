@@ -6,6 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // Typing and Delete over a cell rectangle (ECMA-376 Part 1, 17.4.65 tc) between an editor and a
 // peer: typing replaces the first cell only, Delete clears every cell to one paragraph, and
 // both converge with concurrent peer typing, undo, redo, and an offline edit on reconnect.
+// Plain paste fills every selected cell with its part of the text grid.
 
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -224,6 +225,45 @@ describe('Delete over a cell rectangle with a peer', () => {
     ctx.reconnect();
     await ctx.settle();
     expect(ctx.peerCells()[2]).toEqual(['A3', 'B3']);
+    ctx.harness.expectConverged(ctx.peer, await ctx.observer());
+  });
+});
+
+describe('plain paste over a cell rectangle with a peer', () => {
+  test('the peer sees the grid in every selected cell, and undo and redo follow', async () => {
+    const ctx = await editorWithPeer();
+    ctx.selectTopTwoRows();
+    ctx.surface.insertPlainText('a\tb\nc\td');
+    await ctx.settle();
+    expect(ctx.peerCells()).toEqual([
+      ['a', 'b'],
+      ['c', 'd'],
+      ['A3', 'B3'],
+    ]);
+    ctx.surface.undo();
+    await ctx.settle();
+    expect(ctx.peerCells()[0]).toEqual(['A1+A1b', 'B1+B1b']);
+    ctx.surface.redo();
+    await ctx.settle();
+    expect(ctx.peerCells()[1]).toEqual(['c', 'd']);
+    ctx.harness.expectConverged(ctx.peer, await ctx.observer());
+  });
+
+  test('an offline paste converges with peer typing in a pasted cell and outside', async () => {
+    const ctx = await editorWithPeer();
+    const pasted = ctx.peerParagraph('B2');
+    const outside = ctx.peerParagraph('A3');
+    ctx.offline();
+    ctx.selectTopTwoRows();
+    ctx.surface.insertPlainText('PS');
+    ctx.harness.apply(ctx.peer, [
+      { op: 'insertText', paragraphId: pasted, offset: 2, text: '-p' },
+      { op: 'insertText', paragraphId: outside, offset: 2, text: '-q' },
+    ]);
+    ctx.reconnect();
+    await ctx.settle();
+    expect(ctx.peerCells()[2]).toEqual(['A3-q', 'B3']);
+    expect(ctx.peerCells()[0]).toEqual(['PS', 'PS']);
     ctx.harness.expectConverged(ctx.peer, await ctx.observer());
   });
 });
