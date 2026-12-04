@@ -295,6 +295,63 @@ export function cellSelectionBetween(
   };
 }
 
+/**
+ * The same cell selection in a newer layout, after an edit that this editor did not make,
+ * such as a collaborator's row or column deletion.
+ *
+ * Cells (`w:tc`, CT_Tc, ECMA-376 Part 1 §17.4.65) keep their ids across such an edit, but
+ * their row ordinals and the selection's text range move, and deleted cells are gone. The
+ * selection becomes the rectangle around the selected cells that are left, grown over merges
+ * as {@link cellSelectionBetween} does. Null when no selected cell is left. The same object
+ * when nothing about it changed.
+ */
+export function remapCellSelection(
+  layout: SemanticLayout,
+  selection: CellSelection | null
+): CellSelection | null {
+  if (!selection) return null;
+  const table = tableIndex(layout).get(selection.tableId);
+  if (!table) return null;
+  const wanted = new Set(selection.cellIds);
+  let first: PlacedCell | null = null;
+  let last: PlacedCell | null = null;
+  let columnFrom = Infinity;
+  let columnTo = -Infinity;
+  for (const entry of table.placed) {
+    if (entry.isHeaderRepeat || !wanted.has(entry.cell.id)) continue;
+    first ??= entry;
+    last = entry;
+    columnFrom = Math.min(columnFrom, spans(entry.cell).from);
+    columnTo = Math.max(columnTo, spans(entry.cell).to);
+  }
+  if (!first || !last) return null;
+  const corner = (entry: PlacedCell, gridColumn: number) => ({
+    tableId: selection.tableId,
+    rowId: '',
+    cellId: entry.cell.id,
+    rowIndex: entry.rowIndex,
+    gridColumn,
+    gridSpan: 1,
+  });
+  const next = cellSelectionBetween(layout, corner(first, columnFrom), corner(last, columnTo));
+  if (!next) return null;
+  const same =
+    next.cellIds.length === selection.cellIds.length &&
+    next.cellIds.every((id, index) => id === selection.cellIds[index]) &&
+    next.rows.from === selection.rows.from &&
+    next.rows.to === selection.rows.to &&
+    next.columns.from === selection.columns.from &&
+    next.columns.to === selection.columns.to &&
+    sameSelection(next.text, selection.text);
+  return same ? selection : next;
+}
+
+const sameSelection = (left: SemanticSelection, right: SemanticSelection): boolean =>
+  left.anchor.paragraphId === right.anchor.paragraphId &&
+  left.anchor.offset === right.anchor.offset &&
+  left.head.paragraphId === right.head.paragraphId &&
+  left.head.offset === right.head.offset;
+
 /** Every cell of a table, as one rectangle; null when the table is not laid out. */
 export function wholeTableCellSelection(
   layout: SemanticLayout,

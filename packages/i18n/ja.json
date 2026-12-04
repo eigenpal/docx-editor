@@ -79,6 +79,7 @@
     "cannotIndentFurther": "選択範囲のインデントをこれ以上増やせません",
     "noGoToView": "ここではジャンプを使用できません",
     "noBookmarkDialog": "ここにはブックマークを追加できません",
+    "sharedUndoRefused": "別の参加者がこの内容を編集したため、元に戻せません。",
     "groupMemberMove": "グループ内の図形は単独で移動、サイズ変更、削除できません。Esc キーを押してグループを選択してください。",
     "groupMemberProperties": "グループ内の図形の折り返し、代替テキスト、プロパティはグループのものです。Esc キーを押してグループを選択してください。",
     "drawingClipboardParts": "この描画は、図表や埋め込みオブジェクトなど、コピーできないデータにリンクしています。",

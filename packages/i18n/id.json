@@ -1099,6 +1099,7 @@
     "cannotIndentFurther": "Indentasi pilihan tidak dapat ditambah lagi",
     "noGoToView": "Buka tidak tersedia di sini",
     "noBookmarkDialog": "Penanda tidak dapat ditambahkan di sini",
+    "sharedUndoRefused": "Peserta lain mengedit konten ini, sehingga tidak dapat dibatalkan.",
     "groupMemberMove": "Bentuk di dalam grup tidak dapat dipindahkan, diubah ukurannya, atau dihapus sendiri. Tekan Escape untuk memilih grup.",
     "groupMemberProperties": "Bentuk di dalam grup mengambil pembungkusan, teks alternatif, dan propertinya dari grup. Tekan Escape untuk memilih grup.",
     "drawingClipboardParts": "Gambar ini tertaut ke data yang tidak dapat disalin, seperti diagram atau objek tersemat.",

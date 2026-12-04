@@ -1099,6 +1099,7 @@
     "cannotIndentFurther": "Nie można bardziej zwiększyć wcięcia zaznaczenia",
     "noGoToView": "Przejdź do jest tutaj niedostępne",
     "noBookmarkDialog": "Nie można tutaj dodawać zakładek",
+    "sharedUndoRefused": "Inny uczestnik edytował tę zawartość, więc nie można jej cofnąć.",
     "groupMemberMove": "Kształtu w grupie nie można osobno przenieść, zmienić jego rozmiaru ani usunąć. Naciśnij Esc, aby zaznaczyć grupę.",
     "groupMemberProperties": "Kształt w grupie przejmuje zawijanie, tekst alternatywny i właściwości od grupy. Naciśnij Esc, aby zaznaczyć grupę.",
     "drawingClipboardParts": "Ten rysunek jest połączony z danymi, których nie można skopiować, takimi jak diagram lub obiekt osadzony.",

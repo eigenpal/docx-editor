@@ -1099,6 +1099,7 @@
     "cannotIndentFurther": "Seçimin girintisi daha fazla artırılamaz",
     "noGoToView": "Git burada kullanılamıyor",
     "noBookmarkDialog": "Buraya yer işareti eklenemez",
+    "sharedUndoRefused": "Başka bir katılımcı bu içeriği düzenlediği için geri alınamaz.",
     "groupMemberMove": "Grup içindeki bir şekil tek başına taşınamaz, yeniden boyutlandırılamaz veya silinemez. Grubu seçmek için Esc tuşuna basın.",
     "groupMemberProperties": "Grup içindeki bir şekil kaydırma, alternatif metin ve özelliklerini gruptan alır. Grubu seçmek için Esc tuşuna basın.",
     "drawingClipboardParts": "Bu çizim, diyagram veya katıştırılmış nesne gibi kopyalanamayan verilere bağlı.",

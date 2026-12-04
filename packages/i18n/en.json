@@ -130,7 +130,8 @@
     "outermostLevel": "The selection is already at the outermost level",
     "cannotIndentFurther": "The selection can't be indented any further",
     "noGoToView": "Go To isn't available here",
-    "noBookmarkDialog": "Bookmarks can't be added here"
+    "noBookmarkDialog": "Bookmarks can't be added here",
+    "sharedUndoRefused": "Another participant edited this content, so it cannot be undone."
   },
   "toolbar": {
     "ariaLabel": "Formatting toolbar",

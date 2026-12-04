@@ -12,6 +12,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * other, because a remote publication deliberately emits no journal.
  */
 
+import { stepRemovesOthersHeaderEdits } from './document/undo-created-parts.ts';
 import { projectTypingOrJournal } from './document/projected-journal.ts';
 import { prepareMemberRootJournal } from './document/prepare-member-root-journal.ts';
 import { editWaits } from './document/journal.ts';
@@ -421,6 +422,16 @@ class DocumentSession implements DocumentCollaborationSession {
     if (!this.canWriteSharedState()) return false;
     const stack = direction === 'undo' ? this.undoManager.undoStack : this.undoManager.redoStack;
     if (stack.length === 0) return false;
+    // An undo keeps others' edits. A step that created a header or footer part (Unlink from
+    // previous) which another participant has typed in since cannot come undone without
+    // losing that typing, so it leaves the history and this undo is refused.
+    if (
+      direction === 'undo' &&
+      stepRemovesOthersHeaderEdits(this.registry.schema, stack.at(-1), this.ydoc.clientID)
+    ) {
+      stack.pop();
+      return false;
+    }
     this.historyGroups.reset();
     this.historySelections.noteBefore();
     this.historySelections.startPop();

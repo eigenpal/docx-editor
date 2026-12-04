@@ -35,6 +35,10 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   // Keyed on `NO_COPIED_FORMATTING` in the engine's format-painter lane; the two must stay
   // the same sentence or the refusal reaches every locale in English.
   'no formatting has been copied': 'disabledReason.noCopiedFormatting',
+  // Keyed on `SHARED_HISTORY_REFUSAL` in the engine's `surface-remote-caret.ts`; the sentences
+  // must stay the same.
+  'another participant edited this content, so it cannot be undone':
+    'disabledReason.sharedUndoRefused',
   'there is nothing at the selection to copy': 'disabledReason.nothingToCopyFormatting',
   'the selection has nothing to paint': 'disabledReason.nothingToPaint',
   'no drawing is selected': 'disabledReason.noDrawing',

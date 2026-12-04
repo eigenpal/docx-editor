@@ -1099,6 +1099,7 @@
     "cannotIndentFurther": "Der Einzug der Auswahl kann nicht weiter vergrößert werden",
     "noGoToView": "Gehe zu ist hier nicht verfügbar",
     "noBookmarkDialog": "Textmarken können hier nicht hinzugefügt werden",
+    "sharedUndoRefused": "Ein anderer Teilnehmer hat diesen Inhalt bearbeitet, daher kann er nicht rückgängig gemacht werden.",
     "groupMemberMove": "Eine Form in einer Gruppe lässt sich nicht einzeln verschieben, skalieren oder löschen. Drücken Sie Esc, um die Gruppe auszuwählen.",
     "groupMemberProperties": "Eine Form in einer Gruppe übernimmt Umbruch, Alternativtext und Eigenschaften von der Gruppe. Drücken Sie Esc, um die Gruppe auszuwählen.",
     "drawingClipboardParts": "Diese Zeichnung ist mit Daten verknüpft, die nicht kopiert werden können, etwa einem Diagramm oder einem eingebetteten Objekt.",

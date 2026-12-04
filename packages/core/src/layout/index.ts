@@ -728,6 +728,7 @@ export {
   cellSelectionRects,
   cellSelectionText,
   paragraphsInCells,
+  remapCellSelection,
   spansInCells,
   tableContextAt,
   type CellSelection,
