@@ -8257,7 +8257,7 @@ p.docx-review__refused {
   background: var(--doc-surface);
   box-shadow: 0 2px 8px var(--doc-shadow);
   color: var(--doc-text);
-  font-family: var(--doc-font-ui);
+  font-family: var(--doc-font-ui, system-ui, sans-serif);
   font-size: 13px;
   line-height: 1.4;
   text-align: center;
