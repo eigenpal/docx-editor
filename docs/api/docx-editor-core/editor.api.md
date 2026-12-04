@@ -4467,6 +4467,9 @@ export function placeContextMenu(pointer: {
 };
 
 // @internal
+export function placeDropdownMenu(button: HTMLElement, menu: HTMLElement): void;
+
+// @internal
 export function placeSubmenu(row: {
     readonly left: number;
     readonly right: number;
