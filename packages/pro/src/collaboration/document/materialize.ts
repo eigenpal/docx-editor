@@ -46,7 +46,7 @@ import {
   planCustomXmlStores,
 } from './materialize-custom-xml.ts';
 import { partMemberSpecFor, shownMemberChildren } from './materialize-part-members.ts';
-import { adoptLooseMembers } from './materialize-orphans.ts';
+import { adoptLooseMembers, orderPartMembers } from './materialize-orphans.ts';
 import { rescuedPartEntries, typeUntypedParts } from './materialize-rescued-parts.ts';
 import { PackageProjectionCache } from './materialize-package-cache.ts';
 import { MaterializeSplitProjection } from './materialize-split-projection.ts';
@@ -121,6 +121,8 @@ export class PackageMaterializer {
   private readonly mergeSources = new Map<LogicalId, readonly LogicalId[]>();
   /** The copies each winner showed in its cached build, to know when that build is stale. */
   private readonly builtMerges = new Map<LogicalId, string>();
+  /** Adopted part members each part root hides as repeats of members it shows. */
+  private readonly hiddenMembers = new Map<LogicalId, readonly LogicalId[]>();
   private readonly contests: ListingContests;
   private readonly splitProjection = new MaterializeSplitProjection();
   /**
@@ -779,6 +781,11 @@ export class PackageMaterializer {
     return shownMemberChildren(this.partCache.values(), rootId);
   }
 
+  /** The members a part root adopted and hides as repeats of ones it shows, in order. */
+  hiddenPartChildren(rootId: LogicalId): readonly LogicalId[] {
+    return this.hiddenMembers.get(rootId) ?? [];
+  }
+
   /**
    * Re-parent directory members the part-map LWW dropped.
    *
@@ -799,6 +806,7 @@ export class PackageMaterializer {
     for (const [name, part] of parts) {
       const spec = partMemberSpecFor(part.root);
       if (!spec) continue;
+      this.hiddenMembers.delete(idOf(part.root));
       const isMember = (record: ElementRecord): boolean =>
         record.logicalId !== part.root.id && spec.isMember(record);
       const members: OoxmlElement[] = [];
@@ -838,16 +846,8 @@ export class PackageMaterializer {
         loose
       );
       if (adopted === 0 && gone.size === 0) continue;
-      const bySortKey = (left: OoxmlElement, right: OoxmlElement): number =>
-        spec.sortKey(left).localeCompare(spec.sortKey(right));
-      if (spec.adoptedAfterListed) {
-        // Listed members keep their order and adopted ones follow, sorted, so a pass that
-        // adopts nothing and reuses this order agrees with a full pass.
-        const listed = members.length - adopted;
-        members.splice(listed, adopted, ...members.slice(listed).sort(bySortKey));
-      } else {
-        members.sort(bySortKey);
-      }
+      const repeats = orderPartMembers(this.registry, spec, part.root, members, adopted);
+      if (repeats.length > 0) this.hiddenMembers.set(idOf(part.root), repeats);
       const kept: OoxmlNode[] = [];
       for (const child of part.root.children) {
         if (seen.has(idOf(child)) || gone.has(idOf(child))) continue;

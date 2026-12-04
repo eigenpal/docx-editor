@@ -318,6 +318,8 @@ Keep both server calls, and change the browser storage key. Update clients, serv
 
 Format `docx-collaboration:1.6.6.1` makes rooms 5% to 18% smaller, depending on the document. Each participant downloads less data to join, and a room server holds less memory for each room. For a 75 KB document, a room is 3.5 MiB instead of 4.2 MiB. Compressed rooms in storage change little. The format also includes the paragraph split rules of format 1.5.6.1, which no release has on its own.
 
+When participants add the first reply to a comment at the same time, format `docx-collaboration:1.6.6.1` keeps one thread entry for that comment. Format `docx-collaboration:1.5.5.1` participants show two entries and then refuse to resolve, reopen or delete any comment in the document.
+
 The shared schema version increases to 6, because the format stores records under other names. Format `docx-collaboration:1.5.5.1` participants and format `docx-collaboration:1.6.6.1` participants refuse each other's rooms.
 
 Export each saved room with your current release. Check the paragraph order in the export before you reseed the room. Change the browser storage key, and upgrade clients, servers, export workers, and agents together.

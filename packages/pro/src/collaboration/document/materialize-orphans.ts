@@ -16,7 +16,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * useful signal anyway: one issue names the break instead of one per node below it.
  */
 
-import type { LogicalId } from './identity.ts';
+import { idOf, type LogicalId } from './identity.ts';
+import type { PartMemberSpec } from './materialize-part-members.ts';
 import type { DocumentRegistry } from './registry.ts';
 import {
   isElementRecord,
@@ -25,6 +26,7 @@ import {
   type ElementRecord,
   type RepairIssueCode,
 } from './schema.ts';
+import { partitionChildIds, sharedChildShell } from './singleton-children.ts';
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 
 type Push = (code: RepairIssueCode, logicalId?: LogicalId) => void;
@@ -173,4 +175,37 @@ export function adoptLooseMembers(
     adopted += 1;
   }
   return adopted;
+}
+
+/**
+ * Put a part's members in the order it shows them, after a pass adopted `adopted` of them,
+ * and take out the repeats the singleton rule hides. Returns the ids it took out.
+ *
+ * Each peer that made the part wrote its own members, so two can stand for one comment's
+ * thread: the rule that hides a repeat in one child list hides it here too.
+ */
+export function orderPartMembers(
+  registry: DocumentRegistry,
+  spec: PartMemberSpec,
+  root: OoxmlElement,
+  members: OoxmlElement[],
+  adopted: number
+): readonly LogicalId[] {
+  const bySortKey = (left: OoxmlElement, right: OoxmlElement): number =>
+    spec.sortKey(left).localeCompare(spec.sortKey(right));
+  if (spec.adoptedAfterListed) {
+    // Listed members keep their order and adopted ones follow, sorted, so a pass that
+    // adopts nothing and reuses this order agrees with a full pass.
+    const listed = members.length - adopted;
+    members.splice(listed, adopted, ...members.slice(listed).sort(bySortKey));
+  } else {
+    members.sort(bySortKey);
+  }
+  const { hidden } = partitionChildIds(root, members.map(idOf), (id) =>
+    sharedChildShell(registry, id)
+  );
+  if (hidden.length === 0) return hidden;
+  const losers = new Set(hidden);
+  members.splice(0, members.length, ...members.filter((member) => !losers.has(idOf(member))));
+  return hidden;
 }

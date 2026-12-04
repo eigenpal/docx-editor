@@ -29,8 +29,17 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { WML_NAMESPACE_URI } from '@docx-editor.dev/core/store';
 import { rejectDangerousKey } from './limits.ts';
 import { replicaOfLogicalId, type LogicalId } from './identity.ts';
-import { childArrayOf, isNodeMap, namespaceUriOf, readNodeShell } from './schema.ts';
+import {
+  attributeMapKey,
+  childArrayOf,
+  isNodeMap,
+  namespaceIdOf,
+  namespaceUriOf,
+  readNodeShell,
+  unpackAttributeValue,
+} from './schema.ts';
 import type { DocumentRegistry } from './registry.ts';
+import { W15_NAMESPACE_URI } from './materialize-part-members.ts';
 
 /** What the rule needs to know about one child. Null for a child that does not exist. */
 export interface ChildShell {
@@ -39,6 +48,32 @@ export interface ChildShell {
   readonly localName: string;
   /** An element with no children. Absent means it has some, or that nobody asked. */
   readonly empty?: boolean;
+  /** What a part holds one entry for, such as a thread entry's `w15:paraId`. */
+  readonly key?: string;
+}
+
+/**
+ * A comment's thread entry (`w15:commentEx`), which a part holds once per `w15:paraId`.
+ *
+ * A comment gets its entry from its first reply or its first resolve. Two peers replying at
+ * once each write one for the same paraId, and the thread index then reads the part as
+ * malformed: every resolve, reopen and delete in it is refused, on every replica.
+ */
+export function isThreadEntry(shell: {
+  readonly kind: string;
+  readonly namespaceUri: string;
+  readonly localName: string;
+}): boolean {
+  return (
+    shell.kind === 'generic' &&
+    shell.namespaceUri === W15_NAMESPACE_URI &&
+    shell.localName === 'commentEx'
+  );
+}
+
+/** The paraId a thread entry is kept for, read the way the thread index compares it. */
+export function threadEntryKey(paraId: string): string {
+  return paraId.toUpperCase();
 }
 
 /** Known child kinds that one parent kind holds at most once. */
@@ -187,6 +222,7 @@ export function singletonParentKind(
     return 'shapeProperties';
   if (localName === 'ln' && namespaceUri === DRAWINGML_NAMESPACE_URI) return 'lineProperties';
   if (localName === 'bodyPr' && namespaceUri === WPS_NAMESPACE_URI) return 'bodyProperties';
+  if (localName === 'commentsEx' && namespaceUri === W15_NAMESPACE_URI) return 'commentThreads';
   return kind;
 }
 
@@ -277,8 +313,14 @@ const UNIQUE_PROPERTY_PARENTS = new Set([
   'tableProperties',
 ]);
 
+/** Parents that hold one child per key: a thread part, one entry per comment. */
+const KEYED_PARENTS = new Set(['commentThreads']);
+
 function groupKey(parentKind: string, child: ChildShell): string | null {
   if (SINGLETON_KINDS.get(parentKind)?.includes(child.kind)) return `kind:${child.kind}`;
+  if (KEYED_PARENTS.has(parentKind)) {
+    return child.key !== undefined && isThreadEntry(child) ? `thread:${child.key}` : null;
+  }
   const choice = CHOICE_GROUPS.get(parentKind)?.(child);
   if (choice) return choice;
   const unique = UNIQUE_DRAWINGML.get(parentKind);
@@ -303,7 +345,8 @@ export function hasSingletonRules(parent: SingletonParent): boolean {
       CHOICE_GROUPS.has(parentKind) ||
       NOT_ALLOWED.has(parentKind) ||
       UNIQUE_DRAWINGML.has(parentKind) ||
-      UNIQUE_PROPERTY_PARENTS.has(parentKind))
+      UNIQUE_PROPERTY_PARENTS.has(parentKind) ||
+      KEYED_PARENTS.has(parentKind))
   );
 }
 
@@ -427,12 +470,19 @@ export function sharedChildShell(registry: DocumentRegistry, id: LogicalId): Chi
   const record = registry.schema.nodes.get(id);
   if (!isNodeMap(record)) return null;
   const shell = readNodeShell(record);
-  return {
+  const child: ChildShell = {
     kind: shell.kind,
     namespaceUri: namespaceUriOf(registry.schema.namespaces, shell.namespaceId),
     localName: shell.localName,
     ...(childArrayOf(record)?.length === 0 ? { empty: true } : {}),
   };
+  if (!isThreadEntry(child)) return child;
+  const paraId = registry.schema.attributes.get(
+    attributeMapKey(id, namespaceIdOf(W15_NAMESPACE_URI), 'paraId')
+  );
+  return paraId === undefined
+    ? child
+    : { ...child, key: threadEntryKey(unpackAttributeValue(paraId).value) };
 }
 
 /** `childIds` split into the ids a replica shows, in order, and the ids a conflict hides. */

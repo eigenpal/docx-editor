@@ -17,10 +17,13 @@ import { SplitTextSources, type SplitTextRange } from './split-text-sources.ts';
 import { captureInsertionBoundary } from './split-text-boundaries.ts';
 import {
   MERGED_KINDS,
+  isThreadEntry,
   sharedChildShell,
   singletonLayout,
+  threadEntryKey,
   type ChildShell,
 } from './singleton-children.ts';
+import { W15_NAMESPACE_URI } from './materialize-part-members.ts';
 import { PACKAGE_NODES_KEY, NODE_TEXT_FIELD, makeTextRecord, type SharedRecord } from './schema.ts';
 import { splitWinnerOrder } from './split-dedup.ts';
 import { splitSiblingOrder, type SiblingRanks } from './split-sibling-order.ts';
@@ -321,6 +324,8 @@ export interface ShownTree {
   shownPartChildren(rootId: LogicalId): readonly LogicalId[] | null;
   /** The node the tree shows `id` under, or null when it does not show it. */
   shownParentOf(id: LogicalId): LogicalId | null;
+  /** The members a part root adopted and hides as repeats of ones it shows. */
+  hiddenPartChildren?(rootId: LogicalId): readonly LogicalId[];
 }
 
 const NOTHING_SHOWN: ShownTree = { shownPartChildren: () => null, shownParentOf: () => null };
@@ -393,17 +398,21 @@ export function projectJournalToShared(
     (id) => tree.shownPartChildren(id)
   );
   const descriptors = new Map<LogicalId, SharedNodeDescriptor>();
+  // The paraId of each thread entry this journal creates, as the materializer will read it.
+  const entryKeys = new Map<LogicalId, string>();
   const kindOf = (id: LogicalId): string | null => descriptors.get(id)?.kind ?? registry.kindOf(id);
   const shellOf = (id: LogicalId): ChildShell | null => {
     const descriptor = descriptors.get(id);
     if (!descriptor) return sharedChildShell(registry, id);
-    return descriptor.kind === 'textValue'
-      ? { kind: 'textValue', namespaceUri: '', localName: '' }
-      : {
-          kind: descriptor.kind,
-          namespaceUri: descriptor.qname.namespaceUri,
-          localName: descriptor.qname.localName,
-        };
+    if (descriptor.kind === 'textValue')
+      return { kind: 'textValue', namespaceUri: '', localName: '' };
+    const key = entryKeys.get(id);
+    return {
+      kind: descriptor.kind,
+      namespaceUri: descriptor.qname.namespaceUri,
+      localName: descriptor.qname.localName,
+      ...(key === undefined ? {} : { key }),
+    };
   };
   // Indexes of the children a replica shows under `parentId`, in the order it shows them.
   // This is the materializer's rule, so a local edit's visible indexes map back exactly:
@@ -609,9 +618,19 @@ export function projectJournalToShared(
     const shown = tree.shownPartChildren(parentId);
     const parent = raw.node(parentId);
     if (!shown || !parent || parent.isText) return;
+    // Repeats it hides are listed after what it shows, so the singleton rule hides them
+    // again and deleting the member they repeat deletes them with it.
+    const repeats = tree.hiddenPartChildren?.(parentId) ?? [];
     const listed = parent.children;
-    if (shown.length === listed.length && shown.every((id, at) => listed[at] === id)) return;
-    for (const id of shown) {
+    if (
+      repeats.length === 0 &&
+      shown.length === listed.length &&
+      shown.every((id, at) => listed[at] === id)
+    ) {
+      return;
+    }
+    const order = [...shown, ...repeats];
+    for (const id of order) {
       if (listed.includes(id)) continue;
       for (const lister of registry.listingParents(id)) {
         const source = raw.node(lister);
@@ -626,13 +645,13 @@ export function projectJournalToShared(
         });
       }
     }
-    const kept = listed.filter((id) => !shown.includes(id));
+    const kept = listed.filter((id) => !order.includes(id));
     emit({
       kind: 'spliceChildren',
       parentLogicalId: parentId,
       start: 0,
       deleteCount: listed.length,
-      childLogicalIds: [...shown, ...kept],
+      childLogicalIds: [...order, ...kept],
     });
   };
   // A proposal of a concurrent split shows on another paragraph mark than the one that lists
@@ -827,6 +846,17 @@ export function projectJournalToShared(
       projectEffect(visible, effect);
       if (effect.kind === 'putNode')
         descriptors.set(effect.descriptor.logicalId, effect.descriptor);
+      if (
+        effect.kind === 'setAttribute' &&
+        effect.qname.namespaceUri === W15_NAMESPACE_URI &&
+        effect.qname.localName === 'paraId'
+      ) {
+        const shell = shellOf(effect.logicalId);
+        if (shell && descriptors.has(effect.logicalId) && isThreadEntry(shell)) {
+          if (effect.value === null) entryKeys.delete(effect.logicalId);
+          else entryKeys.set(effect.logicalId, threadEntryKey(effect.value));
+        }
+      }
       if (effect.kind === 'spliceText') {
         const range = text.range(effect.logicalId);
         emit(
