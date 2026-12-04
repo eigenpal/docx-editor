@@ -2,12 +2,13 @@
   "impact": "compatible",
   "fields": [],
   "before": "Creating the first header or footer adds xmlns:r to the main part root without a shared binding effect, so other replicas refuse the main part as invalid-qname. An undo also removes a namespace binding that a later write still uses.",
-  "after": "The create records the root binding as a setNamespaceBinding effect, so every replica receives xmlns:r with the new r:id reference. An undo keeps a namespace binding that its step added, and still restores a binding that its step changed.",
+  "after": "The create records the root binding as a setNamespaceBinding effect, so every replica receives xmlns:r with the new r:id reference. An undo keeps a namespace binding that its step added, and still restores a binding that its step changed. The materializer rebuilds a node whose namespace bindings changed even when its children and attributes did not, so the undoing replica shows the kept binding too.",
   "reason": "The fix uses the existing namespace binding effect and shared binding map. The shared schema, operation kinds, and serialization stay unchanged. An unused binding changes no element or attribute name. A replica on an older release still removes an added binding on undo, which the old behavior already did.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-header-footer-create-namespace.test.ts",
     "packages/pro/src/collaboration/__tests__/document-header-automation-namespace.test.ts",
-    "packages/pro/src/collaboration/__tests__/document-undo-beside-concurrent-edits.test.ts"
+    "packages/pro/src/collaboration/__tests__/document-undo-beside-concurrent-edits.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-tracked-equation-insert.test.ts"
   ],
   "changeset": "hf-create-relationship-namespace",
   "migration": null

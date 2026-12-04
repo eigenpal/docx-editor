@@ -230,6 +230,18 @@ export function freezeElement(
   );
 }
 
+/**
+ * Whether a build of a node still shows its record's own fields: attributes and bindings.
+ *
+ * A binding can change while the children and attributes stay the same: an undo keeps a
+ * binding that its step added (`undo-delete-filter.ts`), and the build cached from before the
+ * step does not show it. Reusing that build drops the binding from the view, and a name that
+ * uses the prefix then fails validation.
+ */
+export function ownFieldsMatch(node: OoxmlElement, record: ElementRecord): boolean {
+  return attributesMatch(node, record) && sameBindings(node, record);
+}
+
 export function attributesMatch(node: OoxmlElement, record: ElementRecord): boolean {
   if (node.attributes.length !== record.attributes.length) return false;
   const encoded = new Map(
