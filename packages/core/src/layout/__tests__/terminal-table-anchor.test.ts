@@ -212,7 +212,7 @@ describe('terminal empty text-table anchors', () => {
     for (const source of anchors) expect(terminalGroup(source)).toBeUndefined();
   });
 
-  test('accepts Word bookmarks, proofing boundaries and formatting-only empty runs', () => {
+  test('accepts bookmarks, proofing boundaries and formatting-only empty runs', () => {
     for (const content of [
       '<w:bookmarkStart w:id="0" w:name="_GoBack"/><w:bookmarkEnd w:id="0"/>',
       '<w:proofErr w:type="spellStart"/><w:proofErr w:type="spellEnd"/>',

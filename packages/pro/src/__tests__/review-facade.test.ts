@@ -908,7 +908,7 @@ describe('suggesting mode', () => {
     // restore the words and not the boundary — the original was unrecoverable.
     expect(editor.surface!.session.paragraphIds()).toHaveLength(2);
     const kinds = editor.getReviewItems(H).map((item) => rev(item).revisionKind);
-    // Word presents the text and boundary as one deletion decision.
+    // The text and boundary present as one deletion decision.
     expect(kinds).toEqual(['delete']);
     expect(rev(editor.getReviewItems(H)[0]!).item.ranges).toHaveLength(3);
 
@@ -1344,7 +1344,7 @@ describe('tracked changes in headers', () => {
     ).toHaveLength(1);
   });
 
-  test('opening a header card enters the header scope, like Word', () => {
+  test('opening a header card enters the header scope', () => {
     const editor = mount({ body: INSERTION, header: HEADER_INSERTION });
     const header = editor.getReviewItems(H).find((card) => card.author === 'Margaret Hamilton')!;
     editor.setActiveReviewItem(header.key);
@@ -1653,7 +1653,7 @@ describe('tracked changes in notes', () => {
   });
 
   test('a note card can be replied to', () => {
-    // Word writes `w:footnoteRef` as the first run of every footnote, and the comment
+    // Producers write `w:footnoteRef` as the first run of every footnote, and the comment
     // offset walk counted that atom as zero characters while the offset model counts one:
     // every offset at or after it was refused, so no note could be commented on at all.
     const editor = mount(noteDoc());

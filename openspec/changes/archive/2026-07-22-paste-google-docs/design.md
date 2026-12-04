@@ -1,10 +1,10 @@
-# Design: Google Docs Paste Formatting
+# Design: Paste formatting from browser-based word processors
 
-## How Google Docs clipboard works
+## How the browser-based clipboard works
 
-Google Docs puts HTML on the clipboard with inline styles on `<p>` and `<td>` elements. It does NOT use semantic HTML for most formatting — instead relies on CSS properties.
+Browser-based word processors put HTML on the clipboard with inline styles on `<p>` and `<td>` elements. They do NOT use semantic HTML for most formatting — they rely instead on CSS properties.
 
-### Typical Google Docs HTML
+### Typical browser-based HTML
 
 ```html
 <p style="text-align: center; line-height: 1.8; margin-top: 12pt; margin-left: 30pt">

@@ -1,5 +1,5 @@
-// A table style's own `w:tcPr/w:shd` fills every cell of a table that uses it. Measured on
-// reference renderings: a first-row condition's fill wins over the whole table's, a cell's own
+// A table style's own `w:tcPr/w:shd` fills every cell of a table that uses it. The rules:
+// a first-row condition's fill wins over the whole table's, a cell's own
 // fill wins over both, a derived style's fill wins over its base's (and a derived style with
 // none inherits it), the whole-table fill applies whatever `w:tblLook` says, and a cell's own
 // `auto` fill clears the style's colour while `w:val="nil"` leaves it showing. A first-row

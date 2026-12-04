@@ -1,5 +1,5 @@
 // `w:suff` (§17.9.30) — what sits between a marker and the text it numbers — and the case
-// Word handles with the same mechanism: a marker WIDER than its hanging slot.
+// handled with the same mechanism: a marker WIDER than its hanging slot.
 
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlPart } from '@docx-editor.dev/core/store';

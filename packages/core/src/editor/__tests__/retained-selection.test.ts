@@ -3,7 +3,7 @@
 // A document has ONE selection. The moment the hyperlink panel focuses its URL field, the
 // browser moves that selection into the input and the words the user highlighted stop looking
 // highlighted — at exactly the moment the panel is asking "what should this text link to?".
-// Word and Google Docs both keep the range lit while their dialog is up.
+// The range stays lit while the dialog is up.
 //
 // The engine draws it on its own overlay instead, and owns the release rule: the pin drops
 // when the caret LEAVES the range. That rule lives here rather than in an adapter so a host

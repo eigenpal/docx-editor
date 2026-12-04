@@ -124,7 +124,7 @@ export function pageSetupWhileOpening(
  * THE page-setup derivation — `getPageSetup()` and `snapshot().pageSetup` both read
  * this shape, so the dialog and the rulers can never disagree about the section. In a
  * multi-section document it is the CARET's section, which is what a ruler reflects
- * when the caret crosses a section boundary — Word's behaviour.
+ * when the caret crosses a section boundary.
  */
 export function pageSetupOf(surface: PaginatedSurface | null): PageSetup | null {
   if (!surface) return null;
@@ -387,7 +387,7 @@ export function gateCommand(
   }
   // History commands are gated on the HISTORY, not just the mode: `can` drives the
   // toolbar's enabled state, and an undo button that stays live over an empty stack
-  // silently no-ops — Word greys it out.
+  // silently no-ops — it must be disabled.
   // Indent is gated the same way, and for the same reason: a list item at level 0 cannot
   // outdent, and one whose definition declares no deeper level cannot indent without
   // losing its marker entirely.
@@ -570,7 +570,7 @@ export function gateCommand(
     }
     // Suggesting mode: a break that RETYPES the following section cannot be proposed. `w:type`
     // lands on the section that starts at the mark, which hangs on a paragraph the break does
-    // not touch, and Word's record for that — `w:sectPrChange` — is one this engine refuses in
+    // not touch, and the record for that — `w:sectPrChange` — is one this engine refuses in
     // accept and reject. Written untracked it would survive the reject that removes the split.
     //
     // Asked of the SURFACE rather than answered here. The two inputs are both ones only it
@@ -590,7 +590,7 @@ export function gateCommand(
   // to every page, and a note flows inside the note area. So `w:br w:type="page"` written into
   // `header1.xml` or `footnotes.xml` is markup nothing reads. The command reported `ok`, the
   // part changed, and the screen did not — which is the failure mode this gate exists to stop.
-  // Word disables the gesture in those stories for the same reason.
+  // The gesture is disabled in those stories for the same reason.
   if (command.type === 'insertBreak' && command.kind === 'page') {
     const active = surface.activeScope?.() ?? { kind: 'body' as const };
     if (active.kind !== 'body') {

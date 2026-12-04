@@ -1,5 +1,5 @@
 /**
- * Adapted from representative Word JavaScript API samples ("read/write a
+ * Adapted from representative Office.js API samples ("read/write a
  * content control's text", "apply a style to paragraphs"), namespace-rewritten
  * `Word` -> `DocxEditor`. See `insert-text.ts` for why the trailing
  * `context.sync()` call is included.

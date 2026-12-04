@@ -49,7 +49,7 @@ export function insertOwnerOf(control: ContentControlBoundaryRecord | null): str
 /**
  * The keyboard's `insertText`, owned by the control the caret sits in when one does. Named,
  * the control's trailing edge means "the end of the field", so typing after the last character
- * of a control stays inside it, as in Word; unnamed, the store's default lands the text beside
+ * of a control stays inside it; unnamed, the store's default lands the text beside
  * the control, which is right for a hyperlink and wrong for a form field.
  */
 export function typedInsertText(

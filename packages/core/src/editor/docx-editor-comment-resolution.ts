@@ -169,7 +169,7 @@ export function setReviewCommentResolved(
     };
   }
 
-  // Resolve the CONVERSATION even if a host hands the hook one of its reply items. Word's done
+  // Resolve the CONVERSATION even if a host hands the hook one of its reply items. The done
   // state belongs to the thread; writing it on a reply alone creates a split state no pane can
   // represent.
   let thread = item;

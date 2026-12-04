@@ -21,7 +21,7 @@ import type { AutomationError, AutomationErrorCode } from './protocol.ts';
 /**
  * Every control under a scope, nested ones included, in document order.
  *
- * For the lookups that search what the FILE wrote — an id, a tag, a title. Word's own numbering
+ * For the lookups that search what the FILE wrote — an id, a tag, a title. The file's own numbering
  * is not scoped to a nesting level, so a lookup restricted to a scope's direct children would
  * report a control that plainly exists as absent.
  */

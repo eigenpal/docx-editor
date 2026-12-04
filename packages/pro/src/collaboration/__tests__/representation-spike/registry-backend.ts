@@ -19,7 +19,7 @@ import type {
   TextRecord,
 } from './contract.ts';
 import { isElementRecord } from './contract.ts';
-import { wordFacingIdsOf, yjsItemKey } from './identity.ts';
+import { documentFacingIdsOf, yjsItemKey } from './identity.ts';
 import { writePart, type SeedSink } from './seed.ts';
 
 function itemKeyOf(type: Y.AbstractType<unknown> | Y.Map<unknown> | Y.XmlElement): string | null {
@@ -124,7 +124,7 @@ export class RegistryBackend implements RepresentationBackend {
     return {
       logicalId,
       yjsItemKey: itemKeyOf(rec),
-      wordFacingIds: wordFacingIdsOf(attributes),
+      documentFacingIds: documentFacingIdsOf(attributes),
     };
   }
 

@@ -50,7 +50,7 @@ export const EQUATION_FONT_FAMILY = 'Cambria Math';
 const equationTextStyles = new WeakMap<ResolvedRunStyle, ResolvedRunStyle>();
 const equationMathStyles = new WeakMap<ResolvedRunStyle, ResolvedRunStyle>();
 
-/** Use Word's math face when installed while retaining the measurer's safe fallback stack. */
+/** Use the standard math face when installed while retaining the measurer's safe fallback stack. */
 export function equationRunStyle(style: ResolvedRunStyle): ResolvedRunStyle {
   const cached = equationMathStyles.get(style);
   if (cached) return cached;

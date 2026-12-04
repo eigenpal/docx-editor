@@ -75,7 +75,7 @@ test('legacy, trailing-aligned and autofit bidi tables share their side rules to
     for (const cell of structure.rows[0]!.cells) expect(cell.centeredSideRules).toBe(true);
 });
 
-// Mode-15 reference renderings of right-to-left tables with 3pt rules put a centred table's
+// In mode 15, right-to-left tables with 3pt rules put a centred table's
 // grid half a rule left of centre, a leading percentage table one rule in from its visual
 // right, and a nested leading table half a rule in from its cell's right edge.
 test('percent, centred and nested bidi tables share their side rules too', () => {

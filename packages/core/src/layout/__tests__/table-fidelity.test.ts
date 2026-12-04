@@ -1,4 +1,4 @@
-// Word-fidelity divergences in the table path: conditional-format precedence, the
+// Layout-fidelity divergences in the table path: conditional-format precedence, the
 // `w:tblLook` encodings, grid-column (not cell-index) structural conditions, an explicit
 // `w:val="nil"` against an inherited interior rule, border conflict weight, and the two
 // unbounded file-derived numbers in table geometry.
@@ -79,7 +79,7 @@ function structureOf(bodyXml: string) {
 const shadingGrid = (structure: ReturnType<typeof structureOf>) =>
   structure.rows.map((row) => row.cells.map((c) => c.shading));
 
-describe('B3 — conditional formats apply in Word’s precedence, not bit order', () => {
+describe('B3 — conditional formats apply in the specified precedence, not bit order', () => {
   // ECMA-376 Part 1 §17.7.6: a table style's conditional formats are layered whole table < row bands <
   // column bands < first/last column < first/last row < corners.
   const ALL_ON =
@@ -241,7 +241,7 @@ describe('B14 — structural conditions key on the grid column, not the cell ind
 
 // A cell's nil clears its OWN side only. The neighbour that inherits the interior rule keeps
 // it: a column whose cells state `w:left w:val="nil"` beside a column that inherits
-// `insideV` still shows the rule between them in the reference rendering.
+// `insideV` still shows the rule between them.
 describe('B11 — an explicit w:val="nil" clears only its own side of an interior rule', () => {
   const omitted: TableBorderSide = { state: 'omitted' };
   const none: TableBorderSide = { state: 'none' };
@@ -312,7 +312,7 @@ describe('B11 — an explicit w:val="nil" clears only its own side of an interio
   });
 });
 
-describe('B8 — border conflict uses Word weighted widths, then style precedence', () => {
+describe('B8 — border conflict uses weighted widths, then style precedence', () => {
   // Not a conformance rule: ECMA-376 Part 1 §17.4.38 and §17.4.66 specify no conflict algorithm.
   const edge = (
     style: 'single' | 'dashed' | 'dotted' | 'double',

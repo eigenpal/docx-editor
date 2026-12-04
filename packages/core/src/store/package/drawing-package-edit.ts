@@ -174,10 +174,10 @@ export function drawingPropertyIdOccupancy(pkg: OoxmlPackage): {
 /**
  * Mint a `wp:docPr` id unused anywhere in the package.
  *
- * Package-wide rather than per-part: Word treats these ids as document-global, and a collision
- * makes it renumber on open.
+ * Package-wide rather than per-part: DOCX applications treat these ids as document-global, and a collision
+ * makes them renumber on open.
  *
- * Solo: `highest + 1`, the dense sequence Word writes. With a collaboration actor bound —
+ * Solo: `highest + 1`, the standard dense sequence. With a collaboration actor bound —
  * explicit argument, or the open store transaction — the id is the next unused value in that
  * actor's stripe. Two peers inserting a picture from one snapshot otherwise both mint `id="1"`,
  * and the merged document carries two drawings under one document-global id.

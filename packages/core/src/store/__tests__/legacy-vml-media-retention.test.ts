@@ -103,7 +103,7 @@ describe('canonical VML media retention', () => {
   for (const [name, content, relationshipId] of [
     ['shared relationship', opaqueVml('r:id="rId2"'), 'rId2'],
     ['aliased namespace', opaqueVml('alias:id="rId2"'), 'rId2'],
-    ['legacy Office relationship', opaqueVml('o:relid="rId2"'), 'rId2'],
+    ['legacy o:relid relationship', opaqueVml('o:relid="rId2"'), 'rId2'],
     ['different relationship to the same media', opaqueVml('r:id="rId3"'), 'rId3'],
     [
       'unselected MC fallback',

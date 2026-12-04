@@ -341,7 +341,7 @@ export function projectionFromPieces(pieces: readonly VisiblePiece[]): Projected
           found = haystack.indexOf(needle, found + 1);
           continue;
         }
-        // Word boundaries are read where search compares, so an optional hyphen joins a word.
+        // Boundaries between words are read where search compares, so an optional hyphen joins a word.
         if (!wholeWord || isWholeWord(folded.text, found, foundEnd)) {
           const first = positioned.find(
             (piece) => cursor >= piece.projectedStart && cursor < piece.projectedEnd
@@ -464,8 +464,8 @@ export function visibleParagraphPieces(
       continue;
     }
     const result = results.get(span.node.id);
-    // Nested simple fields keep the store segment order here. This does not endorse Word's
-    // visible ordering; changing it would change the model offset authority.
+    // Nested simple fields keep the store segment order here. This does not claim to match the
+    // expected visible ordering; changing it would change the model offset authority.
     if (span.kind === 'simple' && result) {
       pieces.push({
         text: result.text,

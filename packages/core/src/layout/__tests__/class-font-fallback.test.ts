@@ -68,7 +68,7 @@ const FACES = [
   [700, 'italic'],
 ] as const;
 
-/** Bundled faces under their own names, reached from Word names by host substitution. */
+/** Bundled faces under their own names, reached from document font names by host substitution. */
 function hostFonts() {
   const pairs = [
     ['Calibri', 'Carlito'],

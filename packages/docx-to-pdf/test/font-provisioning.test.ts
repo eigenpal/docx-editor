@@ -11,7 +11,7 @@ import {
   canonicalFamily,
   cjkFonts,
   genericSubstituteFor,
-  installedWordFontResolver,
+  installedFontResolver,
   isGenericSubstitution,
   standInFonts,
   supplementalFonts,
@@ -32,7 +32,7 @@ test('installed discovery includes the default family when no run names it', asy
       new URL('../../core/src/layout/__tests__/fixtures/fonts/DejaVuSans.ttf', import.meta.url),
       join(root, 'Arial.ttf')
     );
-    const resolve = installedWordFontResolver([root]);
+    const resolve = installedFontResolver([root]);
     const implicit = await resolve({ families: [], defaultFamily: 'Arial' });
     const explicit = await resolve({ families: ['Arial'], defaultFamily: 'Arial' });
     expect(implicit.sources).toHaveLength(1);
@@ -49,7 +49,7 @@ test('installed discovery finds Garamond by its short file names', async () => {
     );
     for (const name of ['GARA.ttf', 'GARABD.ttf', 'GARAIT.ttf', 'GARABDIT.ttf'])
       await copyFile(face, join(root, name));
-    const result = await installedWordFontResolver([root])({
+    const result = await installedFontResolver([root])({
       families: ['Garamond'],
       defaultFamily: 'Unavailable Font',
     });
@@ -68,7 +68,7 @@ test('a collection without the requested family never substitutes its first face
       new URL('./fixtures/Collection.ttc', import.meta.url),
       join(root, 'msgothic.ttc')
     );
-    const result = await installedWordFontResolver([root])({
+    const result = await installedFontResolver([root])({
       families: ['MS Gothic'],
       defaultFamily: 'Unavailable Font',
     });
@@ -76,13 +76,13 @@ test('a collection without the requested family never substitutes its first face
   });
 });
 
-test('installed discovery admits the Word symbol face when requested for glyph fallback', async () => {
+test('installed discovery admits the legacy symbol face when requested for glyph fallback', async () => {
   await directory(async (root) => {
     await copyFile(
       new URL('../../core/src/layout/__tests__/fixtures/fonts/DejaVuSans.ttf', import.meta.url),
       join(root, 'seguisym.ttf')
     );
-    const result = await installedWordFontResolver([root])({
+    const result = await installedFontResolver([root])({
       families: ['Segoe UI Symbol'],
       defaultFamily: 'Arial',
     });
@@ -97,7 +97,7 @@ test('installed discovery admits the Word symbol face when requested for glyph f
 
 test('unknown and prototype-property family names do not become file candidates', async () => {
   await directory(async (root) => {
-    const result = await installedWordFontResolver([root])({
+    const result = await installedFontResolver([root])({
       families: ['constructor', 'toString', '../../Arial', 'Unavailable Font'],
       defaultFamily: 'Unavailable Font',
     });
@@ -110,7 +110,7 @@ test('installed discovery observes cancellation before reading a candidate', asy
     const controller = new AbortController();
     controller.abort(new Error('stop font lookup'));
     await expect(
-      installedWordFontResolver([root])({
+      installedFontResolver([root])({
         families: ['Arial'],
         defaultFamily: 'Arial',
         signal: controller.signal,
@@ -119,7 +119,7 @@ test('installed discovery observes cancellation before reading a candidate', asy
   });
 });
 
-test('installed discovery admits the legacy symbol faces a Word bullet names', async () => {
+test('installed discovery admits the legacy symbol faces a DOCX bullet names', async () => {
   await directory(async (root) => {
     const sample = new URL(
       '../../core/src/layout/__tests__/fixtures/fonts/DejaVuSans.ttf',
@@ -128,7 +128,7 @@ test('installed discovery admits the legacy symbol faces a Word bullet names', a
     for (const file of ['symbol.ttf', 'Wingdings.ttf', 'Wingdings 2.ttf', 'webdings.ttf']) {
       await copyFile(sample, join(root, file));
     }
-    const result = await installedWordFontResolver([root])({
+    const result = await installedFontResolver([root])({
       families: ['Symbol', 'Wingdings', 'Wingdings 2', 'Webdings'],
       defaultFamily: 'Arial',
     });
@@ -149,7 +149,7 @@ test('a symbol face is only read when the document asks for it', async () => {
       new URL('../../core/src/layout/__tests__/fixtures/fonts/DejaVuSans.ttf', import.meta.url),
       join(root, 'symbol.ttf')
     );
-    const result = await installedWordFontResolver([root])({
+    const result = await installedFontResolver([root])({
       families: ['Arial'],
       defaultFamily: 'Arial',
     });
@@ -171,7 +171,7 @@ test('packaged faces are read only for the families that ask for them', async ()
   expect(cambria.substitutions.every((s) => s.to.family === 'Noto Sans Math')).toBe(true);
 });
 
-test('a styled or localized family name resolves to the face Word would use', () => {
+test('a styled or localized family name resolves to its canonical face', () => {
   expect(canonicalFamily('Times New Roman Bold')).toEqual({
     family: 'Times New Roman',
     bold: true,
@@ -201,7 +201,7 @@ test('installed discovery reads a face-named family and a styled family name', a
     for (const file of ['Aptos.ttf', 'Aptos-Bold.ttf', 'timesbd.ttf', 'SimHei.ttf']) {
       await copyFile(sample, join(root, file));
     }
-    const result = await installedWordFontResolver([root])({
+    const result = await installedFontResolver([root])({
       families: ['Aptos', 'Times New Roman Bold', '黑体'],
       defaultFamily: 'Aptos',
     });
@@ -216,7 +216,7 @@ test('installed discovery reads a face-named family and a styled family name', a
   });
 });
 
-test('packaged Latin substitutes stand in for Helvetica and for a styled Word family', async () => {
+test('packaged Latin substitutes stand in for Helvetica and for a styled DOCX family', async () => {
   const helvetica = await supplementalFonts({ families: ['Helvetica'], defaultFamily: 'Arial' });
   expect(helvetica.sources.map((source) => source.request)).toEqual([
     { family: 'Liberation Sans', weight: 400, style: 'normal' },

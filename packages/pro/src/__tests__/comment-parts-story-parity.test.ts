@@ -3,9 +3,9 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// A comment authored in any story leaves a package Word can read.
+// A comment authored in any story leaves a package other DOCX applications can read.
 //
-// `comments.xml` is related from the MAIN DOCUMENT part; Word resolves it through no other
+// `comments.xml` is related from the MAIN DOCUMENT part; consumers resolve it through no other
 // relationship. The write minted it on the story part instead, and the helper that mints one
 // fails closed when the owner has no `.rels` part — which a header, a footer and a notes part
 // normally do not have. So a comment authored in furniture wrote `comments.xml` and its
@@ -155,7 +155,7 @@ async function savedParts(editor: DocxEditorInstance): Promise<Map<string, strin
 /**
  * A package where the HEADER already relates `comments.xml`, which is what an earlier version
  * of this engine wrote. Reopening one and adding a comment must repair it rather than leave
- * Word unable to see any of them.
+ * other DOCX applications unable to see any of them.
  */
 function headerOwnsCommentsRelDocx(): Uint8Array {
   const entries = unzipSync(fixture());
@@ -182,7 +182,7 @@ describe('a package that relates comments from a story is repaired', () => {
 
     const saved = await savedParts(editor);
     // The comments part already existed, so the creation branch is skipped — and with the
-    // relationship minted only inside it, the main document never gained its own and Word
+    // relationship minted only inside it, the main document never gained its own and consumers
     // still could not see a single comment in the file.
     expect(saved.get(DOCUMENT_RELS) ?? '').toContain(COMMENTS_REL_TYPE);
     // And the story's own relationship is left alone: it is not wrong, only insufficient.
@@ -193,7 +193,7 @@ describe('a package that relates comments from a story is repaired', () => {
   });
 });
 
-/** A header relating a NON-CONVENTIONAL comments part, which OPC permits and Word writes. */
+/** A header relating a NON-CONVENTIONAL comments part, which OPC permits and producers write. */
 function headerRelatesRenamedCommentsDocx(): Uint8Array {
   const entries = unzipSync(fixture());
   entries['word/commentsAlt.xml'] = strToU8(`<w:comments xmlns:w="${W}"/>`);
@@ -240,7 +240,7 @@ describe('a comment in any story is reachable from the main document', () => {
       commentWithReply(editor);
 
       const rels = (await savedParts(editor)).get(DOCUMENT_RELS) ?? '';
-      // Word looks here and nowhere else. Minting on `header1.xml` wrote nothing at all,
+      // Consumers look here and nowhere else. Minting on `header1.xml` wrote nothing at all,
       // because that part has no `.rels` and the helper fails closed rather than inventing
       // one — so the parts existed with no path to them.
       expect(rels, 'no comments relationship on the main document').toContain(COMMENTS_REL_TYPE);

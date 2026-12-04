@@ -514,7 +514,7 @@ function sessionPort(
     // and there is no second coordinate space that could drift. Collapsing to one end is done
     // by pointing both ends at it, which is what a caret IS to the surface.
     //
-    // THROUGH THE EDITOR COMMAND, not `surface.setSelection` directly. The public Office-shaped
+    // THROUGH THE EDITOR COMMAND, not `surface.setSelection` directly. The public Office.js-shaped
     // contract says selecting also navigates the reader to the range, and `setSelection` is the
     // canonical focus-independent path that installs the logical selection and reveals its head
     // from layout geometry. That keeps virtualized pages viable: the target usually has no DOM

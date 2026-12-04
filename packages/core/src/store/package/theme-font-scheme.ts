@@ -233,7 +233,7 @@ const TOKEN_FACE: ReadonlyMap<string, (faces: ThemeSchemeFaces) => string | null
   ['minorHAnsi', (faces: ThemeSchemeFaces) => faces.minor],
   ['majorAscii', (faces: ThemeSchemeFaces) => faces.major],
   ['majorHAnsi', (faces: ThemeSchemeFaces) => faces.major],
-  // The East Asian tokens are legal on the LATIN theme attributes too: Word's "use East
+  // The East Asian tokens are legal on the LATIN theme attributes too: the "use East
   // Asian fonts also on Latin text" writes `w:asciiTheme="minorEastAsia"`, and both
   // scripts then paint in the East Asian face. The token decides the face; which
   // attribute carried it does not.
@@ -275,7 +275,7 @@ export function eastAsianScript(language: string | undefined): string | null {
   return parts.some((part) => ['tw', 'hk', 'mo'].includes(part)) ? 'Hant' : 'Hans';
 }
 
-// These complex-script language tags select supplemental Office theme faces. Explicit scripts
+// These complex-script language tags select supplemental theme faces. Explicit scripts
 // also cover less common document languages without host-locale inference.
 const THEME_LANGUAGE_SCRIPTS = new Map([
   ['ar', 'Arab'],

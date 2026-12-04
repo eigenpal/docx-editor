@@ -351,7 +351,7 @@ describe('clipboard fragment round trip', () => {
     const source = normalizedBodySignatures(sample, sample.mainDocumentPart);
     let landed = normalizedBodySignatures(after, after.mainDocumentPart);
 
-    // The host's own empty paragraph survives at the end (Word's Ctrl+A paste shape).
+    // The host's own empty paragraph survives at the end (the Ctrl+A paste shape).
     const targetPart = after.parts.get(after.mainDocumentPart)!;
     const blocks = bodyOf(targetPart).children.filter(
       (child) =>
@@ -746,7 +746,7 @@ describe('clipboard fragment round trip', () => {
     expect(stylesOut).toContain('<w:b/>');
   });
 
-  test('mid-paragraph paste assigns paragraph marks like Word', () => {
+  test('mid-paragraph paste assigns paragraph marks to the right paragraphs', () => {
     const fragment = buildPackage(
       '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>ONE</w:t></w:r></w:p>' +
         '<w:p><w:r><w:t>TWO</w:t></w:r></w:p>'

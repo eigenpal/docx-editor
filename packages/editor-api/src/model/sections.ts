@@ -32,7 +32,7 @@ import { HandleCollection, type PromisedItem } from './item-collection.ts';
 import { ModelObject } from './model-object.ts';
 
 /**
- * Which way round a page is, in Word's own spelling.
+ * Which way round a page is, in the Office.js spelling.
  *
  * Capitalised here and lower-case in the engine on purpose: the engine speaks OOXML's vocabulary,
  * and this is the public API's. The mapping lives in this file and nowhere else.
@@ -40,7 +40,7 @@ import { ModelObject } from './model-object.ts';
 export { PageOrientation } from './editing-enums.ts';
 import { PageOrientation } from './editing-enums.ts';
 
-/** Which header or footer of a section: Word's own three variants. */
+/** Which header or footer of a section: the three Office.js variants. */
 export type HeaderFooterType = 'Primary' | 'FirstPage' | 'EvenPages';
 
 const VARIANTS: Readonly<Record<HeaderFooterType, 'default' | 'first' | 'even'>> = Object.freeze({

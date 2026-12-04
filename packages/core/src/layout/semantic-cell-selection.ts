@@ -207,7 +207,7 @@ const spans = (cell: GridExtent): { from: number; to: number } => ({
  * The rectangle two cells define.
  *
  * Grown to a fixpoint rather than taken literally: a cell that spans two columns cannot be
- * half selected, and a vertically merged run cannot be selected in the middle. Word grows the
+ * half selected, and a vertically merged run cannot be selected in the middle. Selection grows the
  * rectangle until every cell it touches is wholly inside it, so dragging into a merged cell
  * pulls the selection out to that cell's full extent.
  */

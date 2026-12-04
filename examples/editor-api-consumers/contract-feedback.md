@@ -25,7 +25,7 @@ The final run returned `PASS` with exit status 0. It completed these paths:
 - Browser save/reopen semantic parity against the server result.
 - Preservation of duplicate sentinels and an unrelated named bookmark.
 
-The file contains 42 assertion call sites. Four revision branches reuse several assertions. There are eleven DOCX artifacts and twelve JSON evidence artifacts. Browser coverage uses Happy DOM. It does not establish native rendering or Word compatibility. The browser run covers the plan and protected-control refusal, unlocking, refilling, and save/reopen. The decision and cleanup branches use the server host.
+The file contains 42 assertion call sites. Four revision branches reuse several assertions. There are eleven DOCX artifacts and twelve JSON evidence artifacts. Browser coverage uses Happy DOM. It does not establish native rendering or desktop application compatibility. The browser run covers the plan and protected-control refusal, unlocking, refilling, and save/reopen. The decision and cleanup branches use the server host.
 
 TypeScript passed with a temporary configuration extending the root configuration. This configuration includes this consumer and its public source dependencies. It disables unused-declaration checks only. Strict type checking remains enabled. Prettier completed for the consumer script.
 

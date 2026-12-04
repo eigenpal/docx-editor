@@ -24,7 +24,7 @@ function firstLineOffsetOf(
     const h = property.attributes?.hanging;
     const f = property.attributes?.firstLine;
     // Mutually exclusive (§17.3.1.10, §17.3.1.12): one signed first-line offset, two spellings,
-    // so an `w:ind` stating either replaces both. `w:firstLine` is read SIGNED because Word
+    // so an `w:ind` stating either replaces both. `w:firstLine` is read SIGNED because layout
     // keeps a negative value as a hang. A bare `w:left` states neither and leaves them alone.
     if (h === undefined && f === undefined) continue;
     const hanging = readTwipsMeasure(h);
@@ -74,7 +74,7 @@ function statesRight(props: readonly OoxmlProperty[], rtl: boolean): boolean {
  * `left=775 hanging=624`, and states only `hanging="737"` on the paragraph itself. Reading
  * the flattened cascade as "the paragraph's indent" gave the STYLE's 775 to a level that had
  * overridden it, so every lettered sub-item hung a full indent step to the left of where
- * Word puts it.
+ * it belongs.
  *
  * `inherited` is what the level outranks and `direct` is what outranks it. When the
  * paragraph's own `w:pPr` states a `w:numPr`, these are the style chain (after the document

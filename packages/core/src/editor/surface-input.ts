@@ -39,7 +39,7 @@ function keySelectsReadOnly(event: KeyboardEvent): boolean {
   return (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a';
 }
 
-/** Paragraph alignment shortcuts (`w:jc`), matching Word. */
+/** Paragraph alignment shortcuts (`w:jc`). */
 const ALIGNMENT: Record<string, string> = {
   l: 'left',
   e: 'center',
@@ -48,7 +48,7 @@ const ALIGNMENT: Record<string, string> = {
 };
 
 /**
- * Line-spacing shortcuts, in 240ths of a line — Word's Ctrl+1 / Ctrl+5 / Ctrl+2.
+ * Line-spacing shortcuts, in 240ths of a line — Ctrl+1 / Ctrl+5 / Ctrl+2.
  *
  * `w:lineRule="auto"` is what makes these MULTIPLES rather than fixed heights.
  */
@@ -58,7 +58,7 @@ const LINE_SPACING: Record<string, string> = {
   '2': '480',
 };
 
-/** Run-property shortcuts, matching Word and every browser editor. */
+/** Run-property shortcuts, matching every browser editor. */
 const FORMATTING: Record<string, { localName: string; attributes?: Record<string, string> }> = {
   b: { localName: 'b' },
   i: { localName: 'i' },
@@ -116,7 +116,7 @@ export function createKeyDownHandler(
   surface: PaginatedSurface,
   hooks: {
     /**
-     * Ctrl/Cmd+K — Word's Insert Hyperlink. The keymap does not know what a link dialog
+     * Ctrl/Cmd+K — Insert Hyperlink. The keymap does not know what a link dialog
      * looks like, so it reports the request and the host's chrome answers it; a host with
      * no hyperlink UI simply does not pass this, and the key falls through to the browser
      * rather than doing something surprising. Answering `false` (no link UI took it) lets
@@ -143,7 +143,7 @@ export function createKeyDownHandler(
     //
     // This keymap is wired to the painted pages, which sit inside the host's own chrome, and
     // hosts bind accelerators of their own — React's live zoom takes Ctrl/Cmd+`=`/`-`/`0` in
-    // the CAPTURE phase, and Word's subscript/superscript is bound to the same `=` chord
+    // the CAPTURE phase, and subscript/superscript is bound to the same `=` chord
     // below. Both firing made one keystroke zoom AND rewrite the selection's run properties.
     // A prevented event has an owner, so there is nothing left here to do.
     if (event.defaultPrevented) return;
@@ -218,7 +218,7 @@ export function createKeyDownHandler(
       event.preventDefault();
       return;
     }
-    // Word: Ctrl/Cmd+Alt+F footnote, Ctrl/Cmd+Alt+D endnote, and the Format Painter pair.
+    // Ctrl/Cmd+Alt+F footnote, Ctrl/Cmd+Alt+D endnote, and the Format Painter pair.
     const altLetter = chordLetter(event);
     if (isAltAccelerator(event, altLetter) && !event.shiftKey) {
       const key = altLetter;
@@ -269,7 +269,7 @@ export function createKeyDownHandler(
       return;
     }
     if (event.key === 'Backspace') {
-      // Ctrl/Alt+Backspace deletes the word before the caret — Word, and every native
+      // Ctrl/Alt+Backspace deletes the word before the caret, like every native
       // text field on both platforms.
       if (accel || event.altKey) surface.deleteWordBackward();
       else surface.deleteBackward();
@@ -319,7 +319,7 @@ export function createKeyDownHandler(
       return;
     }
     if (event.key === 'Enter') {
-      // Three different breaks on one key, exactly as Word maps them:
+      // Three different breaks on one key:
       //   Enter        end the paragraph and start a new one
       //   Shift+Enter  a line break INSIDE the paragraph (`w:br`)
       //   Ctrl+Enter   a hard page break (`w:br w:type="page"`)
@@ -344,7 +344,7 @@ export function createKeyDownHandler(
       return;
     }
     if (accel && !event.shiftKey && event.key.toLowerCase() === 'k' && hooks.onRequestHyperlink) {
-      // Word's Insert Hyperlink. On an existing link this opens EDIT mode seeded from it,
+      // Insert Hyperlink. On an existing link this opens EDIT mode seeded from it,
       // which is the host's job — the keymap only says the user asked.
       if (hooks.onRequestHyperlink() === false) return;
       event.preventDefault();
@@ -356,7 +356,7 @@ export function createKeyDownHandler(
       event.preventDefault();
       return;
     }
-    // Word's Ctrl+= / Ctrl+Shift+=, kept for hosts that leave the chord to this keymap.
+    // Ctrl+= / Ctrl+Shift+=, kept for hosts that leave the chord to this keymap.
     //
     // The two controls' tooltips no longer advertise it: React's live zoom claims the same
     // chord in the capture phase (the `defaultPrevented` return at the top of this handler),

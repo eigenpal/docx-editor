@@ -268,7 +268,7 @@ describe('React zoom shortcuts', () => {
     expect(editor.surface!.state().revision).toBe(revisionBefore);
     expect(editor.can({ type: 'undo' }).ok).toBe(false);
 
-    // The shifted spelling is Word's SUPERSCRIPT chord and reports `+` on a US layout.
+    // The shifted spelling is the SUPERSCRIPT chord and reports `+` on a US layout.
     const superscriptChord = await dispatchShortcut(pages, {
       key: '+',
       ctrlKey: true,

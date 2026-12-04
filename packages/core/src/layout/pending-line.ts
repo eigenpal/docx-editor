@@ -37,7 +37,7 @@ export interface PendingLine {
   /**
    * Auto/atLeast line-spacing depth below the painted glyph band.
    *
-   * Word lets this external depth cross the bottom text margin when the glyphs themselves
+   * Layout lets this external depth cross the bottom text margin when the glyphs themselves
    * still fit. Pagination therefore budgets {@link height} minus this amount at a page
    * bottom, while paint keeps the full box and padding.
    */
@@ -115,7 +115,7 @@ export interface PendingLine {
    *
    * `start` is where the line's content begins (after any first-line indent) and `end` is the
    * passage's right edge, both in paragraph-local coordinates. Centring, right alignment and
-   * justification align INSIDE this passage: Word centres a heading between the two pictures
+   * justification align INSIDE this passage: layout centres a heading between the two pictures
    * beside it, not between the page margins, and stretches a justified line to the float's
    * near edge rather than through it. Absent when no float shortens the line, when the line
    * steps over a float into a later passage, or when the passage is the whole measure.
@@ -176,7 +176,7 @@ const ZERO_WIDTH_OPENER = /^[\u200b-\u200f\u2060\ufeff]$/u;
  * in, so a segment too wide for that passage is broken there by character rather than moved
  * below the floats.
  *
- * Two cases, both observed in reference renders: the line opens with a zero-width character,
+ * Two cases: the line opens with a zero-width character,
  * which fits any passage and so admits it; or the line continues a segment that the line
  * before cut by character because it did not fit. The line breaker reports that cut as
  * `continuesCutSegment`; the text alone cannot tell it, since a line also ends legally after

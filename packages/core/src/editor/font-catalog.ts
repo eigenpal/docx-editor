@@ -11,9 +11,9 @@ import { supportedFontFamilies } from '../layout/supported-font-families.ts';
 // Symbol faces are NOT excluded, deliberately. The editor asks a resolver for the face a
 // `w:sym` names, so an app can supply the Wingdings a private-use glyph needs — and once it
 // has, the editor can honour that family for text as well, which is the only question the
-// CONFIGURED half of this catalog answers. Word lists installed symbol fonts in its own
+// CONFIGURED half of this catalog answers. A font picker lists installed symbol fonts in its own
 // picker for the same reason. A symbol face also reaches the DOCUMENT half whenever the
-// file declares it in a `w:rFonts`, which Word's checkbox markup does (and which
+// file declares it in a `w:rFonts`, which standard checkbox markup does (and which
 // `applySetContentControlValue` mints when a user ticks one), supplied or not: the document
 // half is a catalog of what the file names, and has always offered names nothing can paint.
 
@@ -45,7 +45,7 @@ const FONT_NAME = /^[\p{L}\p{N}\p{M} \-.+_,;]{1,64}$/u;
 
 /**
  * Every family a font picker can offer: standard choices plus the configured catalog
- * (default face, substitution Word-names, host-registered sources) merged with the document's
+ * (default face, substitution family names, host-registered sources) merged with the document's
  * declared families. Deduplicated case-insensitively — configuration first, so its
  * casing wins over a document respelling — and sorted by code point for the same
  * deterministic order as the document derivation. Invalid names are dropped, never

@@ -158,7 +158,7 @@ export interface ResolvedRunStyle {
   /**
    * `w:vanish` (ECMA-376 §17.3.2.45): the run is hidden text.
    *
-   * Word does not draw it AND does not paginate it — hidden index or comment text takes no
+   * Layout does not draw it AND does not paginate it — hidden index or comment text takes no
    * space at all. So this cannot be a paint-time opacity: a hidden run that is still measured
    * pushes every following line, and every following page break, to the wrong place. Layout
    * drops the content instead (see `piecesOfParagraph`).
@@ -174,7 +174,7 @@ export const DEFAULT_RUN_STYLE: ResolvedRunStyle = Object.freeze({
   fontFamily: null,
   fontFamilyEastAsia: null,
   // OOXML leaves the terminal fallback application-defined when no level in the style
-  // hierarchy authors `w:sz`. Microsoft Word uses 10pt; 11pt comes from modern Normal
+  // hierarchy authors `w:sz`. The engine uses 10pt; 11pt comes from modern Normal
   // templates explicitly authoring `w:sz="22"`, not from the absence of a size.
   fontSizePt: 10,
   color: null,
@@ -244,7 +244,7 @@ export const NO_THEME_FONTS: ThemeFonts = {
 };
 
 /**
- * Complex-script values when no level authors them. Word sizes an unsized complex-script
+ * Complex-script values when no level authors them. Layout sizes an unsized complex-script
  * run at 10pt whatever `w:sz` says, and draws it in Times New Roman when no level names a
  * `w:cs` face or `w:cstheme` resolves to one.
  */
@@ -315,7 +315,7 @@ export function resolveRunStyle(
       case 'rFonts': {
         // `w:ascii` is the Latin face; `w:hAnsi` is the fallback this lane uses when it is
         // the only one authored. A theme attribute OVERRIDES the explicit one beside it
-        // (§17.3.2.26): Word writes both, the concrete name only so legacy readers have
+        // (§17.3.2.26): producers write both, the concrete name only so legacy readers have
         // something to use, and following it would ignore a retheme the author can see.
         // An unresolvable theme slot falls back to that explicit name rather than to
         // nothing, because a stale face still beats no face at all.
@@ -334,8 +334,8 @@ export function resolveRunStyle(
           paintedFontFamilyName(attributes?.hAnsi);
         if (family) style.fontFamily = family;
         // A theme reference with no theme face to resolve to still replaces the format
-        // default beneath it, so the run takes the surface default face. (The reference
-        // application uses its built-in theme here, Aptos; probe n01.)
+        // default beneath it, so the run takes the surface default face. (A built-in
+        // theme would give Aptos here; probe n01.)
         else if (attributes?.asciiTheme !== undefined || attributes?.hAnsiTheme !== undefined)
           style.fontFamily = null;
         // The eastAsia slot resolves independently, on the same theme-over-explicit rule.
@@ -353,7 +353,7 @@ export function resolveRunStyle(
         const themedComplex = themeFonts
           ? themeFontFamilyOf(attributes?.cstheme, themeFonts)
           : null;
-        // `||`: an Office theme's `a:cs` is usually empty, which names no face.
+        // `||`: a standard theme's `a:cs` is usually empty, which names no face.
         const familyComplex = themedComplex || paintedFontFamilyName(attributes?.cs);
         if (familyComplex) {
           complex.fontFamily = familyComplex;
@@ -502,10 +502,10 @@ export function resolveRunStyle(
     italic: complex.italic,
   };
   if (complex.rtl || complex.forced) {
-    // Word formats a `w:rtl` or `w:cs` run ENTIRELY from its complex-script properties,
+    // Layout formats a `w:rtl` or `w:cs` run ENTIRELY from its complex-script properties,
     // Latin letters and digits included, and ignores `w:sz`, `w:b`, `w:i` and the Latin
     // face there. A run with neither uses the Latin properties even for Arabic or Hebrew
-    // characters. Verified against Word 16 PDF output (`w:rtl w:val="0"` turns it off).
+    // characters. Verified against expected PDF output (`w:rtl w:val="0"` turns it off).
     style.latinLane = {
       fontFamily: style.fontFamily,
       fontFamilyEastAsia: style.fontFamilyEastAsia,
@@ -650,9 +650,9 @@ export function baselineShiftPtOf(style: ResolvedRunStyle): number {
 /**
  * Shared glyph-size factor for baseline, superscript, and subscript text.
  *
- * The 65% script scale follows the common Word font metrics (Arial, Calibri, Times New
- * Roman) and improves the saved Word reference at 10pt and 11pt. It is a uniform policy;
- * per-face script metrics and Word's output-device rounding are not modeled here.
+ * The 65% script scale follows the common default font metrics (Arial, Calibri, Times New
+ * Roman) and improves the match with expected output at 10pt and 11pt. It is a uniform policy;
+ * per-face script metrics and output-device rounding are not modeled here.
  * Layout, surface paint, and exporters must apply the same factor to avoid caret drift.
  * @public
  */

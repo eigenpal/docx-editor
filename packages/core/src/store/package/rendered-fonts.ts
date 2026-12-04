@@ -2,7 +2,7 @@
 //
 // `collectDocumentFonts` answers what the document DECLARES — every `w:rFonts` anywhere,
 // including styles no paragraph references. That is what a font picker wants and exactly
-// what a substitution notice must not use: Word writes latent styles (`BalloonText` names
+// what a substitution notice must not use: producers write latent styles (`BalloonText` names
 // Segoe UI in nearly every file) into documents that never render a character in them, and
 // a notice built on declarations warns about faces with no glyph behind them.
 //
@@ -185,7 +185,7 @@ function addFamily(families: Map<string, string>, family: string | null): void {
  *
  * `w:sym` is NOT one of them when it names a face of its own. `layout/symbol-run.ts`
  * overrides the run's `rFonts` with `w:sym/@w:font`, so the run's own face draws nothing
- * there — and Word writes that face on the run as well (a checkbox content control is
+ * there — and producers write that face on the run as well (a checkbox content control is
  * `w:rFonts ascii="MS Gothic"` beside `w:sym w:font="MS Gothic"`), which would put a
  * symbol face in this answer through the back door. It is ONE glyph whose code point
  * `layout/symbol-encoding.ts` resolves to a real Unicode character wherever it can, so the

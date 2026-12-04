@@ -74,7 +74,7 @@ export interface ParagraphFlowOptions {
   /**
    * The list marker face's own ascent, reserved above the FIRST line's baseline.
    *
-   * Word sets the number or bullet on that baseline, so a level `w:rFonts`/`w:sz` taller
+   * Layout sets the number or bullet on that baseline, so a level `w:rFonts`/`w:sz` taller
    * than the paragraph's own font pushes the line down by the excess. It applies BEFORE line
    * spacing, because the marker grows the natural line that an `auto` multiple then scales.
    * The marker never deepens the line below its baseline ({@link listMarkerFirstLineMetrics}).
@@ -101,7 +101,7 @@ export interface ParagraphFlowOptions {
   readonly showFieldCodes?: boolean;
   /** @internal */
   readonly fieldCodeRanges?: readonly import('./field-code-toc.ts').FieldCodeRange[];
-  /** @internal Word TOC character-style suppression. */
+  /** @internal TOC character-style suppression. */
   readonly tocLinkStyleRanges?: readonly import('./toc-link-formatting.ts').TocLinkRange[];
   /**
    * The document's parsed metadata, for document-property fields (TITLE, AUTHOR, …).

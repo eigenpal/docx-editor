@@ -99,10 +99,10 @@ export interface DocxEditorRootProps {
    * not. Omitting this mounts NO document, which is not the same as an empty one. */
   document?: DocumentSource;
   /**
-   * Font bytes for Word-accurate (HarfBuzz-shaped) wrap and pagination. Omitted, layout
+   * Font bytes for layout-accurate (HarfBuzz-shaped) wrap and pagination. Omitted, layout
    * uses a fixed-width estimate; fonts embedded in the document are wired automatically
    * either way. Pass `await loadDefaultFonts()` from `@docx-editor.dev/fonts` for
-   * Word's default faces — a bare fragment is accepted — or compose several origins
+   * the standard default faces — a bare fragment is accepted — or compose several origins
    * with `composeFontConfiguration`. An identity change replaces the fonts in place
    * (`setFonts`), keeping the document, selection and undo history; keep the reference stable
    * across renders. Failures degrade to the fixed measurer and report through `onFontError`.
@@ -192,7 +192,7 @@ export interface DocxEditorRootProps {
   contentLockPolicy?: ContentLockPolicy;
   /**
    * How the caret moves through an inline content control whose content is locked.
-   * `'characters'` (the default) walks through its characters, as Word does. `'atomic'` makes
+   * `'characters'` (the default) walks through its characters. `'atomic'` makes
    * the control one caret unit. Read once, when the editor is created: a later change is
    * ignored, with a development warning.
    */

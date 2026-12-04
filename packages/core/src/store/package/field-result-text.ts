@@ -1,4 +1,4 @@
-// Visible cached text for atomic Word fields.
+// Visible cached text for atomic fields.
 //
 // Field instructions are inert source text. This walk exposes only saved result content.
 // It follows the same typed run vocabulary as `paragraphTextOf`. Unknown generic content,

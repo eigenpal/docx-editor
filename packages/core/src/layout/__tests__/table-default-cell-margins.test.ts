@@ -1,10 +1,10 @@
-// Word's default cell metrics: the default table style, the fallback beneath it, and the
+// Default cell metrics: the default table style, the fallback beneath it, and the
 // empty paragraph a cell must end with when its content ends with a table.
 //
-// A `w:tbl` that states no `w:tblStyle` is not unstyled. Word applies
-// `w:style[@w:type='table'][@w:default='1']`, which in a Word-authored styles.xml is
+// A `w:tbl` that states no `w:tblStyle` is not unstyled. Layout applies
+// `w:style[@w:type='table'][@w:default='1']`, which in a typical styles.xml is
 // `TableNormal` and states 0 top, 0 bottom, 108 twips left and right. Charging 3 pt on all
-// four sides instead makes every row of every such table 6 pt taller than Word's, and the
+// four sides instead makes every row of every such table 6 pt taller than it should be, and the
 // error compounds down the table until it paginates a page early.
 
 import { describe, expect, test } from 'bun:test';
@@ -25,8 +25,8 @@ function part(xml: string, name: string): OoxmlPart {
   return result.part;
 }
 
-/** `TableNormal` exactly as Word writes it, plus a named style based on it. */
-const WORD_STYLES =
+/** `TableNormal` exactly as producers write it, plus a named style based on it. */
+const PRODUCER_STYLES =
   `<w:styles xmlns:w="${W}">` +
   '<w:style w:type="table" w:styleId="TableNormal" w:default="1">' +
   '<w:name w:val="Normal Table"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar>' +
@@ -69,14 +69,14 @@ const marginsOf = (table: OoxmlElement, styles?: OoxmlPart) =>
 
 describe("a table with no w:tblStyle takes the document's default table style", () => {
   test('TableNormal supplies 0 top and bottom, 108 twips left and right', () => {
-    const margins = marginsOf(tableOf(ONE_CELL_TABLE()), part(WORD_STYLES, '/word/styles.xml'));
+    const margins = marginsOf(tableOf(ONE_CELL_TABLE()), part(PRODUCER_STYLES, '/word/styles.xml'));
     expect(margins).toEqual({ top: 0, right: 5.4, bottom: 0, left: 5.4 });
   });
 
   test('a named style still wins, and inherits the default through w:basedOn', () => {
     const margins = marginsOf(
       tableOf(ONE_CELL_TABLE('<w:tblStyle w:val="Roomy"/>')),
-      part(WORD_STYLES, '/word/styles.xml')
+      part(PRODUCER_STYLES, '/word/styles.xml')
     );
     // `Roomy` states only top and bottom; left and right come from `TableNormal`.
     expect(margins).toEqual({ top: 10, right: 5.4, bottom: 10, left: 5.4 });
@@ -89,18 +89,18 @@ describe("a table with no w:tblStyle takes the document's default table style", 
           '<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>'
         )
       ),
-      part(WORD_STYLES, '/word/styles.xml')
+      part(PRODUCER_STYLES, '/word/styles.xml')
     );
     expect(margins).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
   });
 
   test('a w:tblStyle naming a style nobody defines falls to the default too', () => {
-    // Word resolves an unknown style reference to the default table style. Returning
+    // An unknown style reference resolves to the default table style. Returning
     // nothing instead costs such a table the borders, conditional formats and cell margins
     // `TableNormal` supplies.
     const margins = marginsOf(
       tableOf(ONE_CELL_TABLE('<w:tblStyle w:val="NoSuchStyle"/>')),
-      part(WORD_STYLES, '/word/styles.xml')
+      part(PRODUCER_STYLES, '/word/styles.xml')
     );
     expect(margins).toEqual({ top: 0, right: 5.4, bottom: 0, left: 5.4 });
   });
@@ -108,7 +108,7 @@ describe("a table with no w:tblStyle takes the document's default table style", 
   test('two tables naming one style share the resolved chain', () => {
     // The chain is flattened once per (cascade, style id): every table in a document asks
     // the same question, and allocating five containers per table showed up as GC.
-    const cascade = buildStyleCascadeTable(part(WORD_STYLES, '/word/styles.xml').root);
+    const cascade = buildStyleCascadeTable(part(PRODUCER_STYLES, '/word/styles.xml').root);
     const first = readTableStructure(tableOf(ONE_CELL_TABLE()), 468, 0, cascade)!;
     const second = readTableStructure(
       tableOf(ONE_CELL_TABLE('<w:tblStyle w:val="Roomy"/>')),
@@ -237,7 +237,7 @@ describe('the empty paragraph a nested table forces at the end of a cell', () =>
   });
 
   test('typing into it makes it an ordinary paragraph again', () => {
-    // The zero box is what Word draws, and it is not a trap: the moment the paragraph holds
+    // The zero box is the expected geometry, and it is not a trap: the moment the paragraph holds
     // anything it stops being a terminator and takes its full line back.
     const withText = outerRowHeight(layoutOf(cellWithNestedTable(p('x'))));
     const withNone = outerRowHeight(layoutOf(cellWithNestedTable('')));
@@ -245,7 +245,7 @@ describe('the empty paragraph a nested table forces at the end of a cell', () =>
   });
 
   test('the caret in it is visible, inside the row, and reachable by pointer', () => {
-    // Zero flow height is Word's geometry, but a zero-height CARET is not a caret: the
+    // Zero flow height is the expected geometry, but a zero-height CARET is not a caret: the
     // engine suppresses the native one for as long as it paints its own, so the user would
     // type blind. The caret falls back to the ascent the line was measured at.
     //
@@ -287,7 +287,7 @@ describe('the empty paragraph a nested table forces at the end of a cell', () =>
     // vanishes, so a tracked delete of that mark is invisible or misplaced.
     //
     // Only in All Markup, because that is the only view that publishes them: the resolved
-    // view shows Word's accept-all output, where the terminator is an ordinary empty
+    // view shows the accept-all output, where the terminator is an ordinary empty
     // paragraph after a table and takes no height at all.
     const del =
       '<w:p><w:pPr><w:rPr>' +
@@ -419,7 +419,7 @@ describe('the empty paragraph a nested table forces at the end of a cell', () =>
     // numbered paragraph empty — and `publishListMarker` then hands paint a marker on a
     // zero-height line, which paint centres half a line above its own row. Suppressing the
     // marker would hide something the author asked for; the honest answer is that a
-    // paragraph carrying a list marker is not the terminator Word writes.
+    // paragraph carrying a list marker is not the terminator producers write.
     const numbering =
       '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0">' +
       '<w:numFmt w:val="bullet"/><w:lvlText w:val="&#8226;"/>' +
@@ -474,7 +474,7 @@ describe('the empty paragraph a nested table forces at the end of a cell', () =>
 
 test('omitted margins differ from authored TableNormal margins across compatibility modes', () => {
   const table = tableOf(ONE_CELL_TABLE());
-  const source = part(WORD_STYLES, '/word/styles.xml');
+  const source = part(PRODUCER_STYLES, '/word/styles.xml');
   const cascade = buildStyleCascadeTable(source.root);
   for (const mode of [undefined, 11, 12, 14, 15]) {
     const read = (styles?: typeof cascade) =>

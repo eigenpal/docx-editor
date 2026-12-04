@@ -15,7 +15,7 @@ export interface CheckboxSymbol {
   readonly states: readonly string[];
 }
 
-/** Both state glyphs a checkbox declares, with Word's defaults for the ones it leaves out. */
+/** Both state glyphs a checkbox declares, with the defaults for the ones it leaves out. */
 export function checkboxStateHexes(checkbox: {
   readonly checkedState?: { readonly value?: string };
   readonly uncheckedState?: { readonly value?: string };
@@ -161,7 +161,7 @@ export function paragraphMarkProperties(
 }
 
 /**
- * The run properties a rewritten display run keeps. Word's prompt run is styled
+ * The run properties a rewritten display run keeps. The standard prompt run is styled
  * `PlaceholderText`; the same write clears `w:showingPlcHdr`, so that style must not follow
  * the value onto the glyph.
  */
@@ -204,7 +204,7 @@ function glyphOf(hex: string): string | null {
   return String.fromCodePoint(code);
 }
 
-/** A run's content children: properties and Word's rendered page-break hint are not content. */
+/** A run's content children: properties and the rendered page-break hint are not content. */
 export function runContentOf(run: OoxmlElement): readonly OoxmlNode[] {
   return run.children.filter(
     (child) =>
@@ -262,7 +262,7 @@ export function checkboxContent(
   nextId: () => string,
   inline: boolean
 ): readonly OoxmlNode[] | null {
-  // Word's defaults stand in for a state that names no font. The fallback text for a code
+  // The defaults stand in for a state that names no font. The fallback text for a code
   // point too wide for `w:sym` is the decoded glyph, never the hex digits the state declares.
   const font = symbol.font || 'MS Gothic';
   const fallback = decodeCheckboxGlyph(symbol.hex) ?? text;

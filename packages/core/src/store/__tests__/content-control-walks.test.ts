@@ -90,7 +90,7 @@ describe('content-control walk helpers', () => {
     expect(isContentControl(foreign)).toBe(false);
     expect(contentControlContentOf(foreign)).toBeNull();
 
-    // Foreign wrapper is not flattened — only the sibling Word paragraphs participate.
+    // Foreign wrapper is not flattened — only the sibling `w:p` paragraphs participate.
     const blocks: string[] = [];
     walkStoryBlocks(bodyOf(result.part).children, 0, (block) => {
       blocks.push(block.kind);

@@ -38,15 +38,15 @@ the tests that would have caught them were failing for an unrelated reason:
 
 The remaining 104 were test defects, not product defects. The largest group by far: PR #119
 (`feat: add rich table editing`) changed `DEFAULT_RUN_STYLE.fontSizePt` from 11 to 10 as an
-unrelated one-liner. The change is right — 10pt is Word's terminal fallback when no level of
+unrelated one-liner. The change is right — 10pt is the terminal fallback when no level of
 the style hierarchy authors `w:sz`, and `run-style.test.ts` asserts exactly that — but
 `createFixedMeasurer`'s 6pt/14pt base describes an 11pt run, so 51 layout and paint tests
 silently began measuring everything at 10/11. They now author `w:sz="22"` (or the
 `elevenPointDefaults()` docDefaults) so the expectation is stated rather than inherited.
 
-## Re-recorded at section 13 (Word-accurate pointer interaction)
+## Re-recorded at section 13 (accurate pointer interaction)
 
-- `bun test`: **2682 pass, 0 fail, 0 errors**, with section 13 rebased onto the Word-fidelity
+- `bun test`: **2682 pass, 0 fail, 0 errors**, with section 13 rebased onto the layout-fidelity
   work. 2606 of those predate this section; it adds 76.
 - `bun run typecheck`: passed (all packages; `@docx-editor.dev/agents` skips for the reason
   recorded under 11.3).

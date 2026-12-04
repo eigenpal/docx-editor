@@ -1,4 +1,4 @@
-// Simple Markup, as Word offers it: the document reads as the proposed result — no
+// Simple Markup: the document reads as the proposed result — no
 // underlines, no strikes, no author colour — and a red bar in the margin marks every line a
 // change touched. A click on the bar swaps to All Markup and back.
 //
@@ -162,7 +162,7 @@ describe('Simple Markup', () => {
     expect(paintedSpans(container).map((span) => span.text)).toContain('gone');
   });
 
-  test("a click on the bar toggles the view both ways, as Word's does", () => {
+  test('a click on the bar toggles the view both ways', () => {
     const { editor, container } = mount(REDLINE);
     const press = (): void => {
       const bar = bars(container)[0]!;
@@ -199,7 +199,7 @@ describe('Simple Markup', () => {
       expect.arrayContaining(['simpleMarkup', 'allMarkup', 'noMarkup', 'original'])
     );
     const slots = JSON.stringify(CHROME_MENUS);
-    // Word's order: Simple Markup first, then All Markup, No Markup, Original.
+    // The standard order: Simple Markup first, then All Markup, No Markup, Original.
     expect(slots.indexOf('review.simpleMarkup')).toBeLessThan(slots.indexOf('review.allMarkup'));
     expect(slots.indexOf('review.allMarkup')).toBeLessThan(slots.indexOf('review.noMarkup'));
   });

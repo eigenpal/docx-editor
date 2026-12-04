@@ -5,7 +5,7 @@
 - [ ] Check how header/footer area height is calculated in `paintPage.ts`
 - [ ] Test with DOCX containing oversized header image
 - [ ] Test with DOCX using 3-section tab-stop header layout
-- [ ] Compare rendering against Word for both cases
+- [ ] Compare rendering against expected output for both cases
 
 ## Content clipping
 
@@ -24,5 +24,5 @@
 - [ ] E2E test: header with large image — no clipping
 - [ ] E2E test: footer with 3-section tab-stop layout
 - [ ] E2E test: different header on first page
-- [ ] Visual comparison against Word
+- [ ] Visual comparison against expected output
 - [ ] Run `bun run typecheck`

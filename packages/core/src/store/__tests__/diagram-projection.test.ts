@@ -1,4 +1,4 @@
-// SmartArt drawings projected from their saved drawing part: placed shape geometry, diagram
+// DrawingML diagram drawings projected from their saved drawing part: placed shape geometry, diagram
 // background, lowered text members, refusal of unsupported content, and memo identity.
 
 import { describe, expect, test } from 'bun:test';
@@ -6,15 +6,15 @@ import { projectDrawingsInPackage, type DrawingProjection } from '../package/dra
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
 import {
   simpleTextBody,
-  smartArtPackage,
-  type SmartArtDocxOptions,
-  type SmartArtShapeSpec,
-} from './smartart-fixture.ts';
+  diagramPackage,
+  type DiagramDocxOptions,
+  type DiagramShapeSpec,
+} from './diagram-fixture.ts';
 
 type Point = Readonly<{ x: number; y: number }>;
 
-function project(options: SmartArtDocxOptions): DrawingProjection {
-  return projectOf(smartArtPackage(options));
+function project(options: DiagramDocxOptions): DrawingProjection {
+  return projectOf(diagramPackage(options));
 }
 
 function projectOf(pkg: OoxmlPackage): DrawingProjection {
@@ -38,11 +38,11 @@ function close(actual: number, expected: number): void {
   expect(Math.abs(actual - expected)).toBeLessThan(1);
 }
 
-const RECT: SmartArtShapeSpec = { preset: 'rect', off: [1000, 2000], ext: [3000, 4000] };
+const RECT: DiagramShapeSpec = { preset: 'rect', off: [1000, 2000], ext: [3000, 4000] };
 const NO_PAINT = '<a:noFill/>';
 const NO_LINE = '<a:ln><a:noFill/></a:ln>';
 
-describe('SmartArt diagram projection', () => {
+describe('DrawingML diagram projection', () => {
   test('a rectangle paints at its offset in the frame', () => {
     const projection = project({ shapes: [RECT] });
     const [component] = projection.vectorShape!.components;
@@ -227,7 +227,7 @@ describe('SmartArt diagram projection', () => {
   });
 
   test('more shapes than the diagram bound refuse the diagram', () => {
-    const shapes = Array.from({ length: 513 }, (_, index): SmartArtShapeSpec => ({
+    const shapes = Array.from({ length: 513 }, (_, index): DiagramShapeSpec => ({
       preset: 'rect',
       off: [index, 0],
       ext: [10, 10],
@@ -250,7 +250,7 @@ describe('SmartArt diagram projection', () => {
   });
 
   test('projection returns identical text stories while the diagram is unchanged', () => {
-    const pkg = smartArtPackage({ shapes: [{ ...RECT, txBody: simpleTextBody('Alpha') }] });
+    const pkg = diagramPackage({ shapes: [{ ...RECT, txBody: simpleTextBody('Alpha') }] });
     const first = projectOf(pkg);
     const again = projectOf(pkg);
     expect(again.groupTextboxes).toBe(first.groupTextboxes);

@@ -91,7 +91,7 @@ test('unequal, separated, positioned and percentage tables retain their geometry
     expect(read(table, 12).rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
 });
 
-// Nested reference renderings with 0.5pt rules put each rule centre on a grid line that sits
+// Nested tables with 0.5pt rules put each rule centre on a grid line that sits
 // half a rule in from the cell edge, and the text a margin from that line, in every mode.
 test('a nested table with one rule width shares its grid lines in every mode', () => {
   for (const mode of [12, 14, 15]) {

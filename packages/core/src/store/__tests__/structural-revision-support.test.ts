@@ -217,7 +217,7 @@ test('rejecting section properties preserves live header and footer references',
   expect(result.xml).toContain('12000');
   expect(result.xml).not.toContain('10000');
 });
-test('an empty section snapshot leaves unrecorded properties unchanged, as in Word', () => {
+test('an empty section snapshot leaves unrecorded properties unchanged', () => {
   const result = resolve(
     load(
       `${p()}<w:sectPr><w:pgSz w:w="10000"/><w:sectPrChange w:author="Ada" w:id="1"/></w:sectPr>`

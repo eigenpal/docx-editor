@@ -312,7 +312,7 @@ describe('the painter is a non-authoritative consumer', () => {
   });
 
   test('an underlined tab paints a rule across its advance, not via text-decoration on \\t', () => {
-    // Form blanks are often `w:u` on a bare `w:tab`. Word underlines the stop advance;
+    // Form blanks are often `w:u` on a bare `w:tab`. The underline covers the stop advance;
     // CSS text-decoration on a clipped `\t` draws no visible ink across that width.
     const container = paint(
       '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="2400"/></w:tabs></w:pPr>' +
@@ -349,7 +349,7 @@ describe('each run is its own box, so a mixed-size line highlights stepped', () 
     // The browser draws a selection band to the box it finds. A plain inline shares the
     // line box with everything else on the line, so a line mixing 8pt and 36pt highlighted
     // as one slab as tall as the largest run. An inline-block gives every run a box of its
-    // own size — the band steps with the text, which is how Word draws it — and character
+    // own size — the band steps with the text — and character
     // granularity is unaffected, so a word can still be selected part-way through.
     const span = paint('<w:p><w:r><w:t>hello</w:t></w:r></w:p>').querySelector<HTMLElement>(
       '.layout-run-text'
@@ -394,7 +394,7 @@ describe('each run is its own box, so a mixed-size line highlights stepped', () 
   });
 
   test('auto line spacing puts the extra depth below the glyph band', () => {
-    // Double spacing doubles the line box. Word adds that extra BELOW the glyphs, so run
+    // Double spacing doubles the line box. The extra goes BELOW the glyphs, so run
     // padding-top stays 0 and the line carries padding-bottom.
     // Fixed measurer: height scales from its 11pt base, so the docDefaults run is 14 and
     // the `w:sz="44"` run is 28.
@@ -466,7 +466,7 @@ describe('each run is its own box, so a mixed-size line highlights stepped', () 
   });
 
   test('an exact line rule below the natural height caps every band at the line', () => {
-    // `exact` can shrink the box below the glyphs (Word clips). Bands must not grow past
+    // `exact` can shrink the box below the glyphs (the line clips). Bands must not grow past
     // the published line height, or a selection would spill over the neighbouring lines.
     const container = paint(
       '<w:p><w:pPr><w:spacing w:line="200" w:lineRule="exact"/></w:pPr>' +
@@ -599,7 +599,7 @@ describe('only the pages worth building are built (task 9.4)', () => {
 describe('a highlighted run is marked so dark mode can spare it', () => {
   test('the highlight name is stamped on the run', () => {
     // Dark mode lightness-inverts the page content, and that turns yellow into a dark olive
-    // bar — Word keeps a highlight its authored colour, so the run has to be identifiable
+    // bar — a highlight keeps its authored colour, so the run has to be identifiable
     // for the stylesheet to counter-invert it.
     const span = paint(
       '<w:p><w:r><w:rPr><w:highlight w:val="yellow"/></w:rPr><w:t>hi</w:t></w:r></w:p>'

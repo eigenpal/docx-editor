@@ -122,7 +122,7 @@ describe('w:tblpPr is read off the table', () => {
     expect(zero.yPt).toBe(-0.05);
   });
 
-  test('a negative offset survives — Word pulls a table into the margin with one', () => {
+  test('a negative offset survives — it pulls a table into the margin', () => {
     const float = structureOf(floatingTable('<w:tblpPr w:tblpX="-720"/>')).float;
     expect(float?.xPt).toBe(-36.05);
   });
@@ -135,7 +135,7 @@ describe('w:tblpPr is read off the table', () => {
     expect(float?.xPt).toBe(35.95);
   });
 
-  test('a nested table stays in flow — Word floats only the top-level one', () => {
+  test('a nested table stays in flow — only the top-level one floats', () => {
     expect(structureOf(floatingTable('<w:tblpPr w:tblpXSpec="center"/>'), 1).float).toBeUndefined();
   });
 });
@@ -247,7 +247,7 @@ describe('a floated table lays out at its anchored position', () => {
 
   test('the comprehensive fixture §16 callout table centres on the margin', () => {
     const bytes = readFileSync(
-      `${import.meta.dir}/../../../../../e2e/fixtures/comprehensive-word-element-test.docx`
+      `${import.meta.dir}/../../../../../e2e/fixtures/comprehensive-element-test.docx`
     );
     const opened = readOoxmlPackage(bytes);
     if (!opened.ok) throw new Error(opened.reason);

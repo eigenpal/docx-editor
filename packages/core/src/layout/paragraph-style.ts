@@ -31,7 +31,7 @@ export function paragraphHasDirectMarkFormatting(paragraph: OoxmlNode): boolean 
  *
  * LAST WINS, like every other toggle read off the cascade (`paragraphKeeps` does the same
  * for `w:keepNext`). An any-wins `.some()` cannot be switched off: a Chapter or Heading style
- * carries `w:pageBreakBefore`, and Word writes `w:val="0"` on the one instance whose author
+ * carries `w:pageBreakBefore`, and producers write `w:val="0"` on the one instance whose author
  * unchecked the box — that paragraph still broke, so the document grew a blank page and every
  * page number after it was wrong.
  *
@@ -54,7 +54,7 @@ export function paragraphBreaksBefore(props: readonly OoxmlProperty[]): boolean 
  */
 export const MAX_PARAGRAPH_SPACING_PT = 31_680 / 20;
 
-/** Soft ceiling on border width (96 eighths = 12pt). Word's UI tops out well below this. */
+/** Soft ceiling on border width (96 eighths = 12pt). Common UIs top out well below this. */
 export const MAX_BORDER_WIDTH_PT = 12;
 
 /** Soft ceiling on border-to-text gap (`w:space`, already in points). */
@@ -74,19 +74,20 @@ export interface ParagraphSpacing {
 }
 
 /**
- * The gap Word substitutes when `w:beforeAutospacing` / `w:afterAutospacing` is on
+ * The gap substituted when `w:beforeAutospacing` / `w:afterAutospacing` is on
  * (ECMA-376 §17.3.1.33, the `w:spacing` clause both attributes belong to).
  *
  * The attribute means "the consumer decides", and the authored `@before` / `@after` beside it
- * is IGNORED rather than used as the value. Word's answer is HTML's default `<p>` margin,
- * 14pt, which is what a document round-tripped through Word's HTML filter carries — and this
- * one is everywhere, because Word writes `w:before="100" w:beforeAutospacing="1"` for it. Reading
- * only the literal 100 twips lays every such paragraph out 9pt tight, which moves page breaks.
+ * is IGNORED rather than used as the value. The answer is HTML's default `<p>` margin,
+ * 14pt, which is what a document round-tripped through an HTML filter carries — and this
+ * one is everywhere, because producers write `w:before="100" w:beforeAutospacing="1"` for it.
+ * Reading only the literal 100 twips lays every such paragraph out 9pt tight, which moves page
+ * breaks.
  */
 export const AUTO_PARAGRAPH_SPACING_PT = 14;
 
 /**
- * Where a paragraph sits, for the contexts in which Word's auto spacing resolves to 0
+ * Where a paragraph sits, for the contexts in which auto spacing resolves to 0
  * instead of {@link AUTO_PARAGRAPH_SPACING_PT}.
  *
  * This resolves the interior list-item value. Body layout restores each outer list margin
@@ -94,7 +95,7 @@ export const AUTO_PARAGRAPH_SPACING_PT = 14;
  * nothing gets the body answer.
  *
  * A TABLE CELL is not such a context. Measured on a captured control at 10pt, where the
- * line pitch is 11.52pt: the reference puts 26.16pt between two paragraphs in the body with
+ * line pitch is 11.52pt: there are 26.16pt between two paragraphs in the body with
  * auto spacing on, and the SAME 26.16pt between two paragraphs inside a cell. With an empty
  * paragraph between them it is 52.32, exactly twice. Reading it as 0 in a cell lays every
  * such paragraph 13.92pt tight, which is enough to pull a signature block back onto the
@@ -108,7 +109,7 @@ export interface ParagraphAutoSpacingContext {
    * list resolution reads it; it does NOT zero auto spacing.
    */
   readonly inTableCell?: boolean;
-  /** Section grid pitch in points; no grid uses Word's fixed 12pt line unit. */
+  /** Section grid pitch in points; no grid uses the fixed 12pt line unit. */
   readonly lineUnitPt?: number;
   /**
    * `w:doNotUseHTMLParagraphAutoSpacing` is on (§17.15.3, "Use Fixed Paragraph Spacing for
@@ -123,12 +124,12 @@ export interface ParagraphAutoSpacingContext {
  * Resolved line spacing (`w:spacing/@line` + `@lineRule`, ECMA-376 17.3.1.33).
  *
  * `auto` is the interesting one: `@line` is 240ths of a line, so 240 is single, 360 is
- * one-and-a-half, 480 is double — and Word's own Normal style since 2013 is 259, i.e.
+ * one-and-a-half, 480 is double — and the common Normal style is 259, i.e.
  * 1.08. A document laid out at a flat single spacing is ~8% tight on EVERY line, which
  * moves every page break, so this is not a cosmetic detail.
  *
- * `exact` fixes the line box at `@line` twips and lets tall glyphs clip, the way Word
- * does. `atLeast` uses it as a floor.
+ * `exact` fixes the line box at `@line` twips and lets tall glyphs clip.
+ * `atLeast` uses it as a floor.
  */
 export type LineSpacingRule = 'auto' | 'exact' | 'atLeast';
 
@@ -178,7 +179,7 @@ export const SINGLE_LINE_SPACING: ParagraphLineSpacing = Object.freeze({
 });
 
 /**
- * Word's Format > Paragraph tops out at 132pt exact/atLeast and "Multiple 132". The
+ * The usual Format > Paragraph dialog tops out at 132pt exact/atLeast and "Multiple 132". The
  * ceilings here are wider than the UI but bounded: `@line` is attacker-controlled and
  * becomes a line height, and an unbounded one paginates a short document into millions of
  * sheets.
@@ -202,7 +203,7 @@ export interface ParagraphBorderEdge {
   /** Gap from text to the rule, in points (`w:space`). */
   readonly spacePt: number;
   /**
-   * `w:shadow` — Word offsets a drop shadow behind the rule.
+   * `w:shadow` — layout offsets a drop shadow behind the rule.
    *
    * Present only when authored true, so an edge that says nothing keeps the shape earlier
    * fixtures assert. Resolved and carried; drawing it is deferred.
@@ -366,7 +367,7 @@ export function paragraphSpacing(
     // Merged PER ATTRIBUTE, not per element. `w:spacing` is one element carrying
     // independent attributes, and a later entry in the cascade overrides only what it
     // actually states: a style that sets `w:before` alone must not erase the `w:after`
-    // that `w:docDefaults` set, which is exactly the shape Word's own Heading styles have.
+    // that `w:docDefaults` set, which is exactly the shape the standard Heading styles have.
     const authoredBefore = property.attributes?.before;
     const authoredAfter = property.attributes?.after;
     if (authoredBefore !== undefined) before = spacingPoints(authoredBefore);
@@ -391,7 +392,7 @@ export function paragraphSpacing(
   // a paragraph sets its spacing in points over a style that set it in lines.
   // `hidden-paragraph-mark.ts` reads the same rule (a positive value only).
   //
-  // Word uses a fixed 12pt line unit for paragraph margins without a document grid,
+  // Layout uses a fixed 12pt line unit for paragraph margins without a document grid,
   // independently of the font size and the paragraph's line-spacing rule.
   if (beforeLines !== null && beforeLines > 0)
     before = clampNonNegative(
@@ -441,7 +442,7 @@ export function paragraphLineSpacing(props: readonly OoxmlProperty[]): Paragraph
     if (!(multiple > 0)) return SINGLE_LINE_SPACING;
     return { rule: 'auto', value: Math.min(multiple, MAX_LINE_SPACING_MULTIPLE) * 240 };
   }
-  // A negative or zero exact/atLeast is not a line box Word would draw; fall back rather
+  // A negative or zero exact/atLeast is not a line box to draw; fall back rather
   // than paginate into a zero-height column.
   const points = line / 20;
   if (!(points > 0)) return SINGLE_LINE_SPACING;
@@ -458,7 +459,7 @@ export function paragraphLineSpacing(props: readonly OoxmlProperty[]): Paragraph
  *
  * `atLeast` does the OPPOSITE: the box grows upward and the glyphs sit on its floor. A
  * captured control settles it — Times New Roman 12 pt at `w:line="360" w:lineRule="atLeast"`
- * puts the reference's baseline at 15.36 pt, which is `18 - descent` snapped to the device
+ * puts the baseline at 15.36 pt, which is `18 - descent` snapped to the device
  * grid, where treating it like `auto` leaves the baseline at 11.28 and the text 4.08 pt too
  * high. `w:line="240" atLeast` is below the natural line, falls through to the natural
  * height, and is unaffected. See `.cache/pdf/claude-linerule/`.
@@ -503,7 +504,7 @@ export function applyLineSpacing(
   }
   if (delta < 0) {
     // A multiple below single scales the baseline with the line instead of keeping the
-    // natural baseline and cutting the descent: measured against reference renders of
+    // natural baseline and cutting the descent: measured against expected renders of
     // documents under 0.8x spacing, every body line then lands within 0.3pt.
     const baseline =
       spacing.rule === 'auto' ? naturalBaseline * (spacing.value / 240) : naturalBaseline;
@@ -518,7 +519,7 @@ export function applyLineSpacing(
 
 /**
  * `w:contextualSpacing` (17.3.1.9): drop before/after between paragraphs of the SAME
- * style. Word's built-in `ListParagraph` sets it, so every list authored in Word gets a
+ * style. The built-in `ListParagraph` sets it, so every list authored with it gets a
  * paragraph gap between items without this.
  */
 export function paragraphContextualSpacing(props: readonly OoxmlProperty[]): boolean {
@@ -553,7 +554,7 @@ export function borderEdgeFromAttributes(
   if (!val || NO_BORDER.has(val)) return undefined;
 
   // `w:sz` is eighths of a point. Missing size yields a hairline so a border that declares
-  // a style but no thickness still paints — matching Word's default of ½pt for bare edges.
+  // a style but no thickness still paints — matching the default of ½pt for bare edges.
   const eighths = integer(attributes?.sz);
   const widthPt =
     eighths === null ? 0.5 : clampNonNegative(eighths / 8, MAX_BORDER_WIDTH_PT) || 0.5;
@@ -662,8 +663,8 @@ export function paragraphBorderStrokeWidthPt(edge: ParagraphBorderEdge): number 
  *
  * Vertically that is flow height — a top rule pushes the first line down, a bottom rule holds
  * the page open below the last one — so pagination has to see it. Horizontally it is
- * publish-only: Word draws left/right paragraph rules OUTSIDE the text column and never
- * re-breaks the lines, which is why adding a box to a paragraph in Word does not reflow it.
+ * publish-only: left/right paragraph rules draw OUTSIDE the text column and never
+ * re-break the lines, which is why adding a box to a paragraph does not reflow it.
  */
 export function paragraphBorderExtentPt(edge: ParagraphBorderEdge | undefined): number {
   if (!edge) return 0;
@@ -681,10 +682,10 @@ export function bottomBorderExtentPt(edge: ParagraphBorderEdge | undefined): num
 /**
  * Identity of a paragraph's border set, for the `w:between` group rule.
  *
- * Word treats consecutive paragraphs whose border settings are IDENTICAL as ONE bordered
+ * Layout treats consecutive paragraphs whose border settings are IDENTICAL as ONE bordered
  * block: the top rule draws above the first, the bottom rule below the last, and each
  * interior boundary gets `w:between` or nothing (§17.3.1.24). That is why applying a box to
- * three selected paragraphs in Word draws one box and not three.
+ * three selected paragraphs draws one box and not three.
  *
  * Empty string means "no borders", which never groups with anything.
  */
@@ -702,14 +703,14 @@ export function paragraphBordersFingerprint(borders: ParagraphBorders): string {
 
 /**
  * Gap to insert before a paragraph once the previous paragraph's `after` is already in the
- * flow cursor — Word takes the larger of the two rather than summing them.
+ * flow cursor — layout takes the larger of the two rather than summing them.
  */
 export function collapsedSpaceBefore(before: number, previousAfter: number): number {
   return Math.max(before, previousAfter) - previousAfter;
 }
 
 /**
- * Applied before-spacing for placement (Word 2013+ / compat mode 15).
+ * Applied before-spacing for placement (compatibility mode 15 and above).
  *
  * Adjacent before/after still collapse to the larger gap, but before is dropped entirely when
  * the paragraph naturally moves to the top of a page mid-section. An explicit page-break-before

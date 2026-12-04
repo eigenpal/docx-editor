@@ -1,12 +1,12 @@
-// Word's paragraph direction chords: Ctrl+Left Shift is Left-to-Right Text Direction and
+// Paragraph direction chords: Ctrl+Left Shift is Left-to-Right Text Direction and
 // Ctrl+Right Shift is Right-to-Left Text Direction.
 //
 // The chord is two modifiers and no key, so it cannot act on keydown: Ctrl+Shift+Z starts
 // the same way. It arms when Shift goes down with Ctrl held and fires when a modifier comes
 // back up; any other key, a pointer press or a focus loss in between disarms it, which is how
-// Word tells the chord from a shortcut that merely begins with it.
+// the engine tells the chord from a shortcut that merely begins with it.
 //
-// Word offers the chord only with a right-to-left editing language enabled. The engine has no
+// The chord is usually offered only with a right-to-left editing language enabled. The engine has no
 // editing-language setting, so the nearest honest gate is the document itself: the chord is
 // live only in a document that already carries right-to-left markup. Ctrl+Shift is also the
 // Windows keyboard-layout switch, and flipping direction on every layout switch in a

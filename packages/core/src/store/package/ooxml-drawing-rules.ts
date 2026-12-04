@@ -498,8 +498,8 @@ const ANCHOR_REQUIRED_CHILD_SEQUENCE = [
 const WP14_NAMESPACE_URI = 'http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing';
 
 /**
- * Word 2010 drawing-extension trailing children of `wp:anchor` (`wp14:sizeRelH` /
- * `wp14:sizeRelV`). Word emits them on ordinary anchored pictures; they stay generic
+ * 2010 drawing-extension trailing children of `wp:anchor` (`wp14:sizeRelH` /
+ * `wp14:sizeRelV`). Producers emit them on ordinary anchored pictures; they stay generic
  * (preserved, ignored by layout) and must not demote the typed anchor.
  */
 function anchorSizeRelKind(child: OoxmlNode): 'drawingSizeRelH' | 'drawingSizeRelV' | null {

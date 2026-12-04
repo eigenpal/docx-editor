@@ -84,7 +84,7 @@ export function DocxEditorViewport({ className, style, children }: DocxEditorVie
   // A column that does not fit scrolls sideways. On the left, in a right-to-left interface,
   // the scroller starts at its right end and keeps it as the content grows.
   // CAPTURE, not bubble: the engine's keymap is bound to the painted pages inside this
-  // element and binds Word's subscript/superscript to the same Ctrl/Cmd+`=` chord. On the way
+  // element and binds subscript/superscript to the same Ctrl/Cmd+`=` chord. On the way
   // up it had already scripted the selection by the time zoom ran, so one keystroke both
   // zoomed and rewrote run properties. Zoom wins on these keys, so it claims the event before
   // the pages see it; the keymap fails soft on an event that is already default-prevented.

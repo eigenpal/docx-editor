@@ -66,8 +66,8 @@
     * colors. Components reference these via var(--doc-*); component styles
     * carry no raw hex/rgba. Override the whole set under .docx-editor.dark to
     * theme the UI. The document canvas is painted from the .docx and is
-    * intentionally NOT themed here (it stays Word-faithful, like a page in
-    * Word/Google Docs that stays white regardless of app chrome).
+    * intentionally NOT themed here (it stays faithful to the file, like a printed page that
+    * stays white regardless of app chrome).
     * ==================================================================== */
 
   /* Surfaces */
@@ -79,7 +79,7 @@
   --doc-bg-hover: #f1f3f4; /* hover states */
   --doc-bg-input: #f8f9fa; /* input backgrounds */
 
-  /* Primary action color (Google blue) */
+  /* Primary action color (blue) */
   --doc-primary: #1a73e8;
   --doc-primary-hover: #1557b0;
   --doc-primary-light: #e8f0fe; /* selected/active backgrounds */
@@ -93,7 +93,7 @@
   --doc-on-primary: #ffffff;
 
   /* Active toolbar toggle (bold/italic/comments/...): dark slab in light mode,
-    * Word-accent tint in dark mode (where a dark slab would flip light). */
+    * accent-blue tint in dark mode (where a dark slab would flip light). */
   --doc-toggle-active-bg: hsl(var(--foreground));
   --doc-toggle-active-fg: #ffffff;
 
@@ -145,7 +145,7 @@
   /* Revision indicators */
   --doc-revision-insertion: #2e7d32;
   --doc-revision-deletion: #c62828;
-  /* Word marks inserted text with a thin solid underline that sits slightly below the
+  /* Inserted text gets a thin solid underline that sits slightly below the
      glyphs. Hosts can change these three presentation tokens without changing revision
      data or editor configuration. */
   --doc-revision-insertion-decoration-style: solid;
@@ -178,7 +178,7 @@
      clearly deeper colour. Keep the two pairs in step — this is the faint end of that ramp. */
   --doc-revision-insertion-wash: rgba(46, 125, 50, 0.05);
   --doc-revision-deletion-wash: rgba(198, 40, 40, 0.05);
-  /* The grey block behind a FIELD's result — Word's field shading. It says the text was
+  /* The grey block behind a FIELD's result — field shading. It says the text was
      computed rather than typed, which is the whole message, so it is a flat neutral and not
      part of the revision ramp: a field is not a pending decision. Kept light enough that a
      contents page dense with them still reads as text. Never printed. */
@@ -198,11 +198,11 @@
      words carry no wash of their own, so without it a reader could not tell which paragraph
      a "Formatted" card is about. */
   --doc-revision-format-hover: rgba(107, 127, 140, 0.08);
-  /* Word's tracked-change palette. Deletions read as removal, insertions as addition, and the
+  /* The tracked-change palette. Deletions read as removal, insertions as addition, and the
      margin rules take the same two colours so the margin says WHAT happened, not only that
      something did. */
-  /* Per-AUTHOR review colours. OOXML carries no colour on a revision — Word assigns one per
-     author in the application — so this ramp is presentation policy, and overriding a slot
+  /* Per-AUTHOR review colours. OOXML carries no colour on a revision — the viewer assigns one per
+     author — so this ramp is presentation policy, and overriding a slot
      under `.docx-editor` restyles both the painted document and the review cards.
      One hue family per slot, so two authors never read as the same colour: red, blue, purple,
      teal, amber, magenta, slate, green. Each stays dark enough to carry white text on a filled
@@ -221,14 +221,14 @@
      The chrome is not inverted in dark mode, so one ink serves both themes. */
   --doc-review-avatar-ink: #ffffff;
   /* The change bar: the rule in the left margin beside every line a tracked change touches.
-     Word's All Markup paints it neutral grey whatever the change was (its red bar belongs to
-     Simple Markup), and the ink here is Word's own on-screen grey. The width is a one-pixel
-     hairline at every zoom, as in Word. The bar also carries `docx-change-bar-insertion` /
+     All Markup paints it neutral grey whatever the change was (its red bar belongs to
+     Simple Markup), and the ink here is the standard on-screen grey. The width is a one-pixel
+     hairline at every zoom. The bar also carries `docx-change-bar-insertion` /
      `-deletion` / `-format` classes for a host that wants the kind back in the margin, and
      `data-docx-story` naming the story it stands beside. */
   --doc-review-change-bar: #a4a4a4;
   --doc-review-change-bar-width: 1px;
-  /* Simple Markup's bar: red and heavier, as Word draws it (Word's on-screen red, half again
+  /* Simple Markup's bar: red and heavier (the standard on-screen red, half again
      the grey bar's width), beside every line a resolved change touched. A click on either
      bar swaps the two views. */
   --doc-review-change-bar-simple: #ea3425;
@@ -248,7 +248,7 @@
   /* Open header/footer: body + inactive furniture opacity (screen chrome only; print resets). */
   --doc-hf-dim-opacity: 0.45;
 
-  /* Sidebar card elevation (Google-grey, compound) — shared by React's
+  /* Sidebar card elevation (grey, compound) — shared by React's
     * cardStyles.ts and the Vue comment/tracked-change cards so both match. */
   --doc-card-shadow: 0 1px 3px rgba(60, 64, 67, 0.2), 0 2px 6px rgba(60, 64, 67, 0.08);
   --doc-card-shadow-strong: 0 1px 3px rgba(60, 64, 67, 0.3), 0 4px 8px 3px rgba(60, 64, 67, 0.15);
@@ -309,7 +309,7 @@
    * rather than by a report.
    *
    * A literal, not a themed token: the canvas is deliberately not themed, and dark mode
-   * overrides it to the grey Word uses. */
+   * overrides it to a dark grey. */
   --doc-page-bg: #ffffff;
   /* The colour a sheet is PAINTED. In the legacy lane the page is lightness-inverted, so
      `--doc-page-bg` is a pre-filter value and this is what it lands on; the paginated lane
@@ -351,7 +351,7 @@
   * (Tailwind darkMode: ['class'] is already configured). Theming is driven by
   * these token overrides — every UI token above is re-pointed here, so all
   * chrome re-themes automatically. The document canvas is left untouched on
-  * purpose: it must stay Word-faithful.
+  * purpose: it must stay faithful to the file.
   *
   * NOTE: because `important: '.docx-editor'` emits `dark:` utilities as
   * `.docx-editor .dark\:x:is(.dark *)`, those variants only match DESCENDANTS of a
@@ -363,7 +363,7 @@
   * `.docx-editor` light tokens don't shadow these inside a dark tree. */
 .docx-editor.dark,
 .docx-editor.dark .docx-editor {
-  /* Palette sampled from Microsoft Word Online dark mode (chrome + canvas).
+  /* Dark-mode palette (chrome + canvas).
     * shadcn / Tailwind tokens (HSL triples) — mirror the --doc-* chrome values
     * below so shadcn-based components (Select, Button) re-theme in lockstep. */
   --background: 0 0% 12%; /* #1f1f1f ribbon/surface */
@@ -372,7 +372,7 @@
   --card-foreground: 0 0% 91%;
   --popover: 0 0% 18%; /* #2d2d2d */
   --popover-foreground: 0 0% 91%;
-  --primary: 212 100% 65%; /* #4e9dff Word accent */
+  --primary: 212 100% 65%; /* #4e9dff accent */
   --primary-foreground: 0 0% 12%;
   --secondary: 0 0% 20%; /* #333333 */
   --secondary-foreground: 0 0% 91%;
@@ -386,14 +386,14 @@
   --input: 0 0% 24%;
   --ring: 212 100% 60%;
 
-  /* chrome palette (Word Online dark) */
+  /* chrome palette (dark) */
   --doc-surface: #1f1f1f; /* ribbon / toolbar / title bar */
   --doc-card: #2d2d2d; /* collapsed comment / suggestion cards */
   --doc-bg: #262626; /* workspace behind the page */
   --doc-bg-subtle: #2d2d2d; /* dropdowns, dialogs, panels */
   --doc-bg-hover: #3a3a3a; /* hover states */
   --doc-bg-input: #333333; /* input fields */
-  --doc-primary: #4e9dff; /* Word accent blue (Home-tab underline) */
+  --doc-primary: #4e9dff; /* accent blue (Home-tab underline) */
   --doc-primary-hover: #6cb0ff;
   --doc-primary-light: rgba(78, 157, 255, 0.18); /* selected/active bg */
   --doc-accent: #4e9dff;
@@ -455,7 +455,7 @@
   --doc-selection: rgba(78, 157, 255, 0.32);
 
   /* Document canvas in dark mode (a VIEW transform — the saved DOCX never
-    * changes). Word doesn't just swap two colors; it perceptually inverts the
+    * changes). It does not just swap two colors; it perceptually inverts the
     * LIGHTNESS of every document color while keeping its hue, so black text →
     * white, dark-navy headings → light blue, dark-red → light red, etc. We get
     * that for free by rendering the page in normal (light) colors and applying
@@ -463,7 +463,7 @@
     * the hue flip that invert() introduces, leaving only the lightness flip.
     *
     * So the page is painted light here: pre-filter #ccc inverts to the ~#333
-    * canvas Word uses; text stays #000 (→ near-white). Images are inverted back
+    * canvas; text stays #000 (→ near-white). Images are inverted back
     * to normal by the counter-filter below. */
   --doc-page-bg: #cccccc;
   --doc-page-bg-rendered: #333333;
@@ -486,7 +486,7 @@
 /* Highlights are COUNTER-INVERTED, like images.
    `invert(1) hue-rotate(180deg)` preserves hue for most colours but not on the yellow/blue
    axis: yellow inverts to blue, and the hue-rotate matrix drives the blue channel negative
-   where it clamps to zero, landing on a dark olive that reads as a redaction bar. Word keeps
+   where it clamps to zero, landing on a dark olive that reads as a redaction bar. The view keeps
    a highlight its authored colour, so the run is inverted back — the same treatment media
    already gets, for the same reason. */
 .docx-editor.dark
@@ -530,7 +530,7 @@
     .docx-page > .docx-drawing-layer
   ) {
   /* contrast(0.92) softens the pure black/white extremes a plain invert
-    * produces, landing on Word's gentler off-white text / dark-grey fills
+    * produces, landing on gentler off-white text / dark-grey fills
     * rather than #fff on #000. The page FRAME sits outside this filter, so
     * its own shadow needs no counter-treatment. */
   filter: invert(1) hue-rotate(180deg) contrast(0.92);
@@ -548,7 +548,7 @@
 }
 
 /* Printing is always on white paper: drop the inversion and paint the page
-  * white with black text (matches Word, saves toner). */
+  * white with black text (saves toner). */
 @media print {
   .docx-editor.dark {
     --doc-page-bg: #ffffff;
@@ -752,7 +752,7 @@
 /* Painted hyperlinks.
  *
  * The anchor is FURNITURE: colour and underline come from the resolved `Hyperlink`
- * character style on the runs inside it, exactly as Word paints them, so this must not
+ * character style on the runs inside it, exactly as the file asks, so this must not
  * impose a colour of its own or an authored override would be overruled by chrome.
  * What it adds is the affordance the character style cannot carry — a pointer cursor, a
  * visible focus ring — plus the inert case, where there is nothing to click. */
@@ -1069,7 +1069,7 @@ a.docx-hyperlink:focus-visible {
 /* The label tab, shown only while a control is ACTIVE or OPEN — never on plain hover.
    An inline control sits in running text with no clearance above it, so the tab lands on the
    previous line; on hover that means moving the pointer across a paragraph flashes labels over
-   the words being read. Word shows it when you are in the control, and so does this. The ring
+   the words being read. It shows only when you are in the control. The ring
    and shadow are what keep it legible over whatever line it does land on. */
 .docx-content-control-label {
   box-sizing: border-box;
@@ -1113,7 +1113,7 @@ a.docx-hyperlink:focus-visible {
   border-color: color-mix(in srgb, var(--doc-primary) 55%, transparent) !important;
 }
 
-/* Word shows a control's tab only while the pointer or the caret is on the control; a page
+/* A control's tab shows only while the pointer or the caret is on the control; a page
    of forms is otherwise plain text. The widget keeps its box (the press target and the
    focus stop stay where they are) and only its paint waits: it appears under the pointer,
    at the caret, while its pop-up is open, under show-all, and when it holds keyboard focus.
@@ -1178,7 +1178,7 @@ a.docx-hyperlink:focus-visible {
 }
 
 /* A picture control's widget opens a file picker: a small frame with a "mountain" inside,
-   the same glyph Word draws on its picture placeholder, in `em` so it follows the zoom. */
+   the standard glyph for a picture placeholder, in `em` so it follows the zoom. */
 .docx-content-control-widget[data-docx-cc-widget='picture']::after {
   content: '';
   inset: 0.1875em;
@@ -1219,10 +1219,10 @@ a.docx-hyperlink:focus-visible {
 }
 
 /* A checkbox control's widget is a hit target over the document's own state glyph (☐ / ☒ in
-   the state font, exactly what Word shows), so it paints nothing of its own: a drawn check over
+   the state font, exactly what the file holds), so it paints nothing of its own: a drawn check over
    a see-through chip showed both the check and the glyph on hover. The chip hugs the glyph box
    (the painter sizes it from the glyph's span), so hover and active states are a soft tint
-   behind the glyph, the way Word lights a control under the pointer, never a second box. */
+   behind the glyph, the standard hover state, never a second box. */
 .docx-content-control-widget[data-docx-cc-widget='checkbox'],
 .docx-content-control-chrome[data-read-only]:hover
   .docx-content-control-widget[data-docx-cc-widget='checkbox'] {
@@ -1312,7 +1312,7 @@ a.docx-hyperlink:focus-visible {
   border-radius: 12px;
 }
 
-/* The picker footer holds the Today shortcut, as Word's does. */
+/* The picker footer holds the Today shortcut. */
 .docx-content-control-calendar-footer {
   display: flex;
   justify-content: center;
@@ -1496,7 +1496,7 @@ a.docx-hyperlink:focus-visible {
 
 .docx-drawing {
   pointer-events: auto;
-  /* An arrow over pictures, as Word shows. Inline drawings paint INSIDE the line, so
+  /* An arrow over pictures. Inline drawings paint INSIDE the line, so
    * without this they inherit the content box's I-beam. */
   cursor: default;
 }
@@ -1971,7 +1971,7 @@ a.docx-hyperlink:focus-visible {
 }
 
 /* Outline / navigation toggle button (shown when the panel is collapsed).
-  * Google-Docs-style filled circular control: a resting disc + ring so it
+  * A filled circular control: a resting disc + ring so it
   * reads as a button against the gray document gutter (--doc-bg), darkening
   * on hover. Adapters supply only position (it tracks horizontal scroll). */
 .docx-outline-toggle {
@@ -2127,7 +2127,7 @@ a.docx-hyperlink:focus-visible {
   opacity: 0.6;
 }
 
-/* FIELD SHADING — the grey block Word draws behind computed text (a page number, a
+/* FIELD SHADING — the grey block drawn behind computed text (a page number, a
    cross-reference, the blank in a form). It marks where text came from, not what it says.
 
    A stylesheet rule rather than painter inline style, for the same reason the format-change
@@ -2137,15 +2137,15 @@ a.docx-hyperlink:focus-visible {
    overrides one selector instead of passing an option through every call site.
 
    `--shaded` is the resolved "draw it now" state. Legacy form fields carry it from paint
-   (Word shades them on sight); an ordinary field gets it either because the host asked for
+   (they are shaded on sight); an ordinary field gets it either because the host asked for
    `always` or because the caret is inside it, which the surface toggles as `--active`. */
 .docx-field-atom--shaded,
 .docx-field-atom--active {
   background-color: var(--doc-field-shading);
 }
 
-/* A legacy FORMCHECKBOX paints Word's square box over its glyph. The run's font decides the
-   size (`w:size` lands as `w:sz`), and the box is 1em square, which is Word's 12pt box for a
+/* A legacy FORMCHECKBOX paints the standard square box over its glyph. The run's font decides the
+   size (`w:size` lands as `w:sz`), and the box is 1em square, which is the standard 12pt box for a
    12pt field. The box, not the fallback font's ballot glyph, is what the reader sees and
    presses. The glyph stays in the DOM for copy and search. */
 .docx-page [data-docx-form-checkbox] {
@@ -2180,7 +2180,7 @@ a.docx-hyperlink:focus-visible {
   width: 1em;
   height: 1em;
   transform: translate(-50%, -50%);
-  /* Word's checked state is a bold X across the box. */
+  /* The checked state is a bold X across the box. */
   background:
     linear-gradient(
       to top right,
@@ -2219,7 +2219,7 @@ a.docx-hyperlink:focus-visible {
   }
 }
 
-/* Field shading NEVER prints — Word does not print it either. A printed form has no blanks
+/* Field shading NEVER prints — it is a view affordance only. A printed form has no blanks
    left to find, and a page number on paper is just a page number. */
 @media print {
   .docx-field-atom--shaded,
@@ -2249,7 +2249,7 @@ a.docx-hyperlink:focus-visible {
   box-shadow: inset 0 0 0 100vmax var(--doc-revision-format-hover);
 }
 
-/* Show/Hide is independent of the active revision, as in Word. */
+/* Show/Hide is independent of the active revision. */
 .docx-paragraph-mark {
   opacity: 0;
 }
@@ -2376,7 +2376,7 @@ a.docx-hyperlink:focus-visible {
   /* 1.5px, not 1: a hairline caret disappears against body text at 100% zoom on a
    * high-DPI screen, and reads as a rendering artefact rather than a cursor.
    * Not 2 either: with the contrast ring below, a 2px core read as a 4px slab that
-   * overlapped the neighbouring glyphs — Word's insertion bar is thinner. */
+   * overlapped the neighbouring glyphs — a standard insertion bar is thinner. */
   width: 1.5px;
   background: var(--doc-caret);
   /* A CONTRASTING 1px ring, because a caret position is not always beside text: the offset
@@ -3145,7 +3145,7 @@ a.docx-hyperlink:focus-visible {
   color: var(--doc-on-primary);
 }
 
-/* The page floats on the workspace backdrop with a drop shadow, as in the reference. */
+/* The page floats on the workspace backdrop with a drop shadow. */
 .docx-editor__content .docx-editor-one-surface__page {
   box-shadow:
     0 1px 3px rgb(60 64 67 / 30%),
@@ -3154,7 +3154,7 @@ a.docx-hyperlink:focus-visible {
 
 /* Brand block, framework/theme toggles, and outline button (M6V.1, second pass).
  * All parity-only: this build IS the React adapter (Vue chrome is 10V.1), and the
- * document canvas is deliberately unthemed so it stays Word-faithful. */
+ * document canvas is deliberately unthemed so it stays faithful to the file. */
 .docx-editor__brand-text {
   display: flex;
   flex-direction: column;
@@ -3222,7 +3222,7 @@ a.docx-hyperlink:focus-visible {
   padding: 3px 8px;
 }
 
-/* Title indented to align with the page, as in the reference, rather than flush left. */
+/* Title indented to align with the page, rather than flush left. */
 /* Retained so an existing consumer's selector still resolves; the region is indented by
  * default now that it lives inside the header row. */
 .docx-editor__title-region--indented {
@@ -3372,7 +3372,7 @@ a.docx-hyperlink:focus-visible {
   /* A rebuilt sheet must not invalidate style/layout/paint across hundreds of sibling pages. */
   contain: layout style paint;
   /* The TOKEN, not a literal. Dark mode sets `--doc-page-bg` to #ccc precisely so the
-     page inversion lands on Word's grey canvas; a hardcoded #fff inverts to pure black
+     page inversion lands on a dark grey canvas; a hardcoded #fff inverts to pure black
      and takes the text down to unreadable with it. */
   background: var(--doc-page-bg-rendered, #fff);
   /* The page states its OWN text colour rather than inheriting the chrome's: a light chrome
@@ -3391,7 +3391,7 @@ a.docx-hyperlink:focus-visible {
   outline: none;
 }
 
-/* The text column shows an I-beam over its whole box, as Word does — over the gaps
+/* The text column shows an I-beam over its whole box — over the gaps
  * between paragraphs and below the last one, not only over glyphs (where selectable
  * text already produces one). Anchored drawings live in sibling layers; inline
  * drawings opt back to the arrow on `.docx-drawing`. */
@@ -3399,7 +3399,7 @@ a.docx-hyperlink:focus-visible {
   cursor: text;
 }
 
-/* Inactive furniture: Word-like affordance that the band is enterable. Active band and
+/* Inactive furniture: an affordance that the band is enterable. Active band and
  * open-scope dimming live under `.docx-pages--hf-editing` so screen chrome never mutates
  * painted ink for print (print media resets opacity). */
 :is(.docx-paginated-surface, .docx-preview-surface) .docx-hf:not([data-docx-hf-active]),
@@ -3411,7 +3411,7 @@ a.docx-hyperlink:focus-visible {
  * Invisible until hovered; the hover invites the double-click that creates the story.
  * The hint text comes from the interface language through `--docx-hf-*` properties the
  * surface sets on the pages layer, with English as the fallback, and the
- * document canvas stays Word-faithful because nothing shows until the pointer asks. */
+ * document canvas stays faithful to the file because nothing shows until the pointer asks. */
 .docx-pages .docx-hf--placeholder {
   display: flex;
   align-items: center;
@@ -4278,8 +4278,8 @@ a.docx-hyperlink:focus-visible {
 
 /* The STYLE trigger is fixed width, not content width: the label changes with every
  * caret move ("Normal" -> "Heading 1" -> "List Paragraph"), and a box that resizes with it
- * shunts the whole toolbar sideways as the user clicks around the document. Word and Docs
- * both hold this box at a constant width and ellipsise. */
+ * shunts the whole toolbar sideways as the user clicks around the document. So the box keeps a
+ * constant width and ellipsises the label. */
 .docx-toolbar__style-trigger {
   width: 132px;
   flex: none;
@@ -4600,7 +4600,7 @@ a.docx-hyperlink:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-/* Line spacing: an icon button with a caret, opening Word's combined menu (the
+/* Line spacing: an icon button with a caret, opening the combined menu (the
  * multiples, then the paragraph space-before/after rows). */
 .docx-toolbar__line-spacing {
   position: relative;
@@ -4757,7 +4757,7 @@ a.docx-hyperlink:focus-visible {
   cursor: default;
 }
 
-/* Word's picker: the clear row (Automatic / No Color), the theme matrix, the
+/* The colour picker: the clear row (Automatic / No Color), the theme matrix, the
  * standard row and the custom hex field, stacked in one panel. */
 .docx-toolbar__swatch-popup {
   position: absolute;
@@ -4794,12 +4794,12 @@ a.docx-hyperlink:focus-visible {
   gap: 3px;
 }
 
-/* Base row breathes before the tint/shade block, the way Word separates them. */
+/* Base row breathes before the tint/shade block, to separate them. */
 .docx-toolbar__swatch-grid--theme > .docx-toolbar__swatch:nth-child(10) {
   margin-bottom: 3px;
 }
 
-/* Word's highlighter is five colours per row. */
+/* The highlighter is five colours per row. */
 .docx-toolbar__swatch-grid--highlight {
   grid-template-columns: repeat(5, 18px);
 }
@@ -5440,7 +5440,7 @@ a.docx-hyperlink:focus-visible {
 
 /* ─── Hyperlink popover (DocxEditor.HyperLink) ────────────────────────────────────────
  *
- * The Google-Docs arrangement: a small panel under the clicked link, showing the target
+ * A small panel under the clicked link, showing the target
  * and the actions on it. CHROME, not document — so it is themed from the `--doc-*` tokens
  * like the toolbar, unlike the painted page it sits over.
  *
@@ -5830,7 +5830,7 @@ a.docx-hyperlink:focus-visible {
   border-color: var(--doc-review-author-ink, var(--doc-primary, #1a73e8));
 }
 
-/* The Word-style decision balloon: clicking a format or structural change in the page
+/* The decision balloon: clicking a format or structural change in the page
    raises its card beside the text. The wrapper is a zero-size positioning origin only —
    the balloon positions in rail coordinates, so it scrolls with the text it annotates. */
 .docx-review__balloon-root {
@@ -6133,7 +6133,7 @@ a.docx-hyperlink:focus-visible {
  * scroll container; the rule below is the one place that consumes it.
  *
  * Everything here is chrome, so it is token-driven and dark-mode-aware. The
- * document canvas underneath stays Word-faithful and untouched.
+ * document canvas underneath stays faithful to the file and untouched.
  * ========================================================================= */
 
 /* The page column moves ONLY by what the adapter computed, and only while a pane
@@ -7078,7 +7078,7 @@ p.docx-review__refused {
   font-size: 12px;
 }
 
-/* Commented text, highlighted the way Word highlights it.
+/* Commented text, highlighted in the standard comment yellow.
  *
  * The layer sits OVER the pages and MULTIPLIES: under them the band would be hidden by the
  * opaque sheet, and a plain translucent wash on top greys the very text it is drawing
@@ -7097,7 +7097,7 @@ p.docx-review__refused {
   box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--doc-comment-border) 55%, transparent);
 }
 
-/* The one the caret is in. Word deepens the same yellow rather than switching colour, so the
+/* The one the caret is in deepens the same yellow rather than switching colour, so the
    reader sees "this one" without having to learn a second meaning. */
 .docx-comment-band--active {
   background: var(--doc-comment-active-bg);
@@ -7113,7 +7113,7 @@ p.docx-review__refused {
  *
  * Every band carries `data-review-author`, `data-review-author-slot` and `--doc-review-author-current` — the same
  * three hooks the review card carries, so one selector restyles a reviewer's card and the text
- * it annotates together. Nothing here paints them: Word keeps every comment the same yellow,
+ * it annotates together. Nothing here paints them: every comment keeps the same yellow,
  * and eight highlighter colours down a page reads as eight meanings rather than eight people.
  * The author is a HANDLE, not a default.
  *
@@ -7392,7 +7392,7 @@ p.docx-review__refused {
   background: var(--doc-bg-hover);
 }
 
-/* The active result reads as the one the caret is on: bordered, like Word's. */
+/* The active result reads as the one the caret is on: bordered. */
 .docx-editor .docx-nav__result--active {
   border-color: var(--doc-primary);
   color: var(--doc-text);
@@ -7738,7 +7738,7 @@ p.docx-review__refused {
   transition: background-color 0.12s ease;
 }
 
-/* An OPT-IN trigger icon. The bar has none by default — Word and Docs do not — so this
+/* An OPT-IN trigger icon. The bar has none by default, so this
  * only ever applies where a host passed one, and it inherits the trigger's colour so the
  * glyph tracks hover and open state with the label. */
 .docx-editor .docx-menubar__trigger-icon {
@@ -8387,7 +8387,7 @@ p.docx-review__refused {
 /* ── Dialogs ───────────────────────────────────────────────────────────────
    Dialog parts are a public styling contract: `.docx-dialog__*` classes,
    `data-docx-dialog` kinds and `data-docx-part` names. The defaults follow the
-   Word and Google Docs dialog idiom: a white panel with rounded corners, bordered
+   standard document-editor dialog idiom: a white panel with rounded corners, bordered
    inputs, a filled primary button and an outlined secondary one.
 
    Every default rule is anchored to `.docx-editor` and carries exactly two-class

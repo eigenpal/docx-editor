@@ -1,10 +1,10 @@
 // Legacy FORMCHECKBOX interaction: a press on the painted box, or Space on the selected
 // field, flips `w:checked` through the ordinary commit path.
 //
-// Word only ticks these boxes in a document protected for forms; in an unprotected document
+// These boxes usually tick only in a document protected for forms; in an unprotected document
 // a click just puts the caret there. This surface ticks them in edit mode as well, because
 // its content-control checkboxes already do and a form that toggles in one shape but not the
-// other reads as broken. Everything else follows Word: a field with `w:enabled` off refuses,
+// other reads as broken. Otherwise the usual rules apply: a field with `w:enabled` off refuses,
 // and a view-only or comments-only document refuses.
 
 import {

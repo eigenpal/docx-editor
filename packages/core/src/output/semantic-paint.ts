@@ -144,15 +144,15 @@ import { prepareTextPaintHost } from './semantic-paint-line-end-whitespace.ts';
 import { applyTextOutline } from './semantic-paint-text-outline.ts';
 
 /**
- * When a field's result is drawn on its grey block, following Word's own View option.
+ * When a field's result is drawn on its grey block, following the standard View option.
  *
- * `when-selected` is Word's default and the reason the option exists at all: a document dense
+ * `when-selected` is the standard default and the reason the option exists at all: a document dense
  * with cross-references turns largely grey under `always`, and under `never` a reader cannot
  * tell computed text from typed text at all.
  */
 export type FieldShadingMode = 'never' | 'when-selected' | 'always';
 
-/** Word's default: shaded only while the caret is inside the field. */
+/** The standard default: shaded only while the caret is inside the field. */
 export const DEFAULT_FIELD_SHADING: FieldShadingMode = 'when-selected';
 
 /**
@@ -207,9 +207,9 @@ export interface PaintContext {
   /** Host port for ready-image blob URLs; omitted means ready images paint as placeholders. */
   readonly imageUrlPort?: PaintImageUrlPort;
   /**
-   * How field results are shaded, mirroring what Word draws.
+   * How field results are shaded on screen.
    *
-   * Word keeps two independent rules, and this is the one for ORDINARY fields (PAGE, REF, TOC):
+   * There are two independent rules, and this is the one for ORDINARY fields (PAGE, REF, TOC):
    * an application preference, defaulting to `when-selected`, that never reaches the file.
    * LEGACY FORM FIELDS follow the document's own `w:doNotShadeFormData` instead, which is why
    * {@link shadeFormFields} is separate — a form's blanks stay findable whatever this says.
@@ -311,7 +311,7 @@ export interface PaintOptions {
   readonly shadeFormFields?: boolean;
   /**
    * How tracked changes are coloured: by AUTHOR through the `--doc-review-author-N`
-   * ramp (the default, as in Word), by kind, or by author with host-pinned colours.
+   * ramp (the default), by kind, or by author with host-pinned colours.
    * See {@link RevisionStyles}.
    */
   readonly revisionStyles?: RevisionStyles;
@@ -326,7 +326,7 @@ export interface PaintOptions {
    */
   readonly changeBars?: ChangeBarsMode;
   /**
-   * Whether a change bar takes the pointer as Word's does — a click swaps Simple and All
+   * Whether a change bar takes the pointer — a click swaps Simple and All
    * Markup. Only a host that can act on the press should set it; the bars stay inert
    * furniture otherwise.
    */
@@ -600,7 +600,7 @@ function applyRunFaceStyle(element: HTMLElement, style: ResolvedRunStyle, ctx: P
   if (highlight) {
     css.backgroundColor = highlight;
     // Marked so dark mode can counter-invert it: a highlight keeps its authored colour in
-    // Word, and the lightness inversion turns yellow into a near-black bar.
+    // dark mode, and the lightness inversion turns yellow into a near-black bar.
     element.dataset.highlight = style.highlight ?? '';
   } else if (style.shading && HEX.test(style.shading)) {
     // Highlight overrides character shading; only paint `w:shd` when no recognised highlight.
@@ -651,7 +651,7 @@ function positioned(
  *
  * Applied to the run BOX rather than the inner text layers: `w:u` and `w:strike` already own
  * those, and a revision's decoration is a second, independent statement about the same glyphs.
- * Word draws both — struck-through text that was also underlined by its author keeps both rules.
+ * Both draw — struck-through text that was also underlined by its author keeps both rules.
  *
  * The colour lands as a custom property on the element rather than a resolved value, so a host
  * restyling `--doc-review-author-N` under `.docx-editor` changes the painted document with it.
@@ -661,10 +661,10 @@ function positioned(
  * id — comment and revision metadata are attacker-controlled.
  */
 /**
- * The grey block Word draws behind a field's result.
+ * The grey block drawn behind a field's result.
  *
  * A view affordance, never document formatting: it says "this text was computed, not typed",
- * and Word does not print it. So it lands as a CLASS, not as inline style — the stylesheet owns
+ * and it does not print. So it lands as a CLASS, not as inline style — the stylesheet owns
  * the colour and the `@media print` rule that drops it, and it must lose cleanly to a revision
  * wash, which is inline and therefore outranks it. That ordering is the point: a deleted field
  * has to read as deleted first and as a field second.
@@ -728,7 +728,7 @@ function paintSpan(
   // The browser draws a selection band to the box it finds, and a plain inline shares the
   // line box with everything else on the line — so a line mixing 8pt and 36pt highlighted
   // as one slab as tall as the largest run. An inline-block gives every run a box of its
-  // own size, which is how Word draws it: the band steps with the text.
+  // own size, so the band steps with the text.
   element.style.display = 'inline-block';
   element.style.verticalAlign = 'baseline';
   // THE BAND IS THE BOX; `extraLeadingPt` IS SPACE ABOVE THE GLYPHS INSIDE IT.
@@ -785,7 +785,7 @@ function paintSpan(
     // takes it out of the baseline calculation entirely; the box still clips, and its top
     // is exactly where a baseline-aligned run of the same band lands anyway.
     element.style.verticalAlign = 'top';
-    // Form blanks: `w:u` on `w:tab` underlines the ADVANCE (Word), not the `\t` glyph.
+    // Form blanks: `w:u` on `w:tab` underlines the ADVANCE, not the `\t` glyph.
     // An underscore leader already supplies that rule with repeated glyphs in the active
     // face. Adding the advance border as well paints two parallel lines; retain the border
     // for every other leader, where underline remains independent.
@@ -873,8 +873,8 @@ function paintHyperlinkAnchor(
   //
   // Nothing is lost by taking it out of the tab order, because tabbing was never how a link
   // is reached here: the caret is, and Ctrl/Cmd+K opens the popover on the link the caret is
-  // in. That is Word's model rather than a browser's tab-through-links model, and it is the
-  // one the rest of this surface already implements.
+  // in. That is the document-editing model rather than a browser's tab-through-links model,
+  // and it is the one the rest of this surface already implements.
   element.setAttribute('tabindex', '-1');
   // Inert furniture links (headers and footers) are not activation targets either: header
   // editing is a later slice, so a live `href` there would be the one part of the furniture
@@ -889,7 +889,7 @@ function paintHyperlinkAnchor(
     // the anchor leaves the editable surface entirely.
     if (link.kind === 'external') element.setAttribute('rel', 'noopener noreferrer');
   }
-  // `w:tooltip` is Word's hover text. `title` takes a plain string, not markup.
+  // `w:tooltip` is the hover text. `title` takes a plain string, not markup.
   if (link.tooltip) element.setAttribute('title', link.tooltip);
   // SHRINK-WRAPPED, BASELINE-ALIGNED — the same box model the runs inside it use.
   //
@@ -948,7 +948,7 @@ function paintLine(
   element.style.left = `${line.contentX * scale}px`;
   element.style.height = `${line.box.height * scale}px`;
   // Each run keeps its OWN box, which is how a mixed-size line should highlight: an 8pt
-  // run gets an 8pt band and a 36pt run a 36pt one, stepped, the way Word draws it.
+  // run gets an 8pt band and a 36pt run a 36pt one, stepped.
   // Forcing the line's height onto every run instead paints one uniform slab.
   //
   // Kill the anonymous line strut that inherits the host page's 16px font-size. That strut
@@ -976,7 +976,7 @@ function paintLine(
   // a margin is never highlighted, but a space character's advance is.
   // Per-run band heights, chosen so the browser's line-box math cannot move a glyph:
   // the tallest run's band is the glyph band (own height + space-above leading), and any
-  // remaining line-box depth is padding-bottom — Word's auto/atLeast extras sit BELOW the
+  // remaining line-box depth is padding-bottom — auto/atLeast extras sit BELOW the
   // text. Capped at the line height so an `exact`-spaced line cannot grow past its box.
   //
   // The leading is READ, not recovered from the box. The marker and the tab leader place
@@ -1327,7 +1327,7 @@ function paintFragment(
     lineElements.push(painted);
   }
   paintParagraphEndFurniture(document, fragment, lineElements, ctx, scale);
-  // Layout owns border geometry. Side rules sit OUTSIDE the text column — Word draws them
+  // Layout owns border geometry. Side rules sit OUTSIDE the text column — they draw
   // there and never reflows the text for them — so a painter deriving an edge from the
   // fragment box would put the frame through the words.
   if (fragment.borders) {
@@ -1472,7 +1472,7 @@ function paintTabLeader(
   glyphs.style.lineHeight = `${(band - leading) * scale}px`;
   if (span.tabLeader === 'heavy') glyphs.style.fontWeight = 'bold';
   // ONE GLYPH PER ITS OWN ADVANCE — the leader is the same character typed over and over,
-  // and Word spaces it exactly as typing it would. Layout measured that advance in this
+  // and it spaces exactly as typing it would. Layout measured that advance in this
   // run's face; guessing it (a fifth of the em, deliberately short so the repeat overfilled
   // and the clip decided where it ended) left the dots at whatever spacing an over-long
   // string happened to produce, reading as a fine dotted rule rather than periods. Falls
@@ -1539,7 +1539,7 @@ function paintParagraphBorder(
   const publishedLeft = (stroke.box.x - fragment.box.x) * scale;
   const publishedTop = (stroke.box.y - fragment.box.y) * scale;
   // Preserve layout geometry, but snap a very thin SINGLE rule to a visible screen hairline.
-  // Word's 1/4pt header rules otherwise become 0.33 CSS px at 96dpi and effectively disappear.
+  // 1/4pt header rules otherwise become 0.33 CSS px at 96dpi and effectively disappear.
   // Compound styles already inflate in layout, so they keep the published thickness.
   const vertical = stroke.side === 'left' || stroke.side === 'right' || stroke.side === 'bar';
   const publishedThickness = (vertical ? stroke.box.width : stroke.box.height) * scale;
@@ -1873,7 +1873,7 @@ function paintPage(
     // A SLIM strip where a real header/footer would FLOW — the default furniture distance
     // from the sheet edge — not the whole margin and not the content edge: anchored to
     // content, a cover page with a deep top area drew the invitation halfway down the
-    // page, glued to its own heading. Word's header area is a couple of lines near the
+    // page, glued to its own heading. The header area is a couple of lines near the
     // edge; the pointer still accepts the full margin band, so the visual stays modest
     // without shrinking the target.
     const marginHeight =
@@ -1897,7 +1897,7 @@ function paintPage(
   for (const hint of hfHints) element.append(hint);
 
   paintContentControlChrome(document, element, page, options);
-  // CHANGE BARS. Word draws a rule in the margin beside every line a revision touches, in
+  // CHANGE BARS. A rule sits in the margin beside every line a revision touches, in
   // one column per sheet. Painted from the whole page — body, notes, header, footer and
   // text boxes — so a change that crosses a paragraph or a cell boundary is one unbroken
   // rule. LAST on the sheet, which is also where block adoption puts a rebuilt one.

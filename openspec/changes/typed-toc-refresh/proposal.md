@@ -1,6 +1,6 @@
 ## Why
 
-Existing Word TOC fields round-trip as inert cached results. `EditorCommands.refreshToc` and `EditorQueries.isInsideToc` are honest stubs (`false` / unsupported). Heading page numbers already exist on the semantic layout (`pageFieldSource`), and the document outline already walks body headings — Tier 2 needs an explicit refresh path that regenerates cached TOC result paragraphs from those sources without a second document model and without live field projection.
+Existing TOC fields round-trip as inert cached results. `EditorCommands.refreshToc` and `EditorQueries.isInsideToc` are honest stubs (`false` / unsupported). Heading page numbers already exist on the semantic layout (`pageFieldSource`), and the document outline already walks body headings — Tier 2 needs an explicit refresh path that regenerates cached TOC result paragraphs from those sources without a second document model and without live field projection.
 
 ## What Changes
 

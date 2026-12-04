@@ -2,7 +2,7 @@
  * NOTE: `load(...)` is deliberately absent, as in the other fixtures here; the
  * runtime needs `borders.load('items')` and a sync before an item is written.
  *
- * Adapted from a representative Word JavaScript API pattern ("put a rule under the
+ * Adapted from a representative Office.js API pattern ("put a rule under the
  * first paragraph"), namespace-rewritten `Word` -> `DocxEditor`. See `insert-text.ts`
  * for why the trailing `context.sync()` call is included.
  *

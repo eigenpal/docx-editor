@@ -132,7 +132,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       revisionAuthorSlots,
       fidelityPolicy: fidelityPolicy as 'strict' | 'best-effort',
       timeoutMs: DEADLINE_MS,
-      // The platform has no installed Word fonts; the packaged faces are the whole set here.
+      // The platform has no installed document fonts; the packaged faces are the whole set here.
       useSystemFonts: false,
     });
     return json(res, 200, {

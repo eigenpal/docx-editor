@@ -7,7 +7,7 @@
  * The document.xml is hand-authored so every block-SDT shape is covered with
  * precise control over the w:sdtPr (including unmodeled features that must
  * survive lossless passthrough). Each control is labeled with visible text so
- * a human can see, in Word and in the editor, exactly what should round-trip.
+ * a human can see, in another DOCX application and in the editor, exactly what should round-trip.
  */
 
 import JSZip from 'jszip';
@@ -59,7 +59,7 @@ function blockSdt(sdtPrInner, contentXml, endPrInner = '') {
 // ── the body: one control per scenario, each self-describing ────────────────
 const body = [
   p('Block SDT test document (#622)', { style: 'Heading1' }),
-  p('Each boxed region below is a block-level content control. Edit inside it, then Save and reopen in Word — the control, its tag/alias, and any unmodeled properties must survive.'),
+  p('Each boxed region below is a block-level content control. Edit inside it, then Save and reopen in another DOCX application — the control, its tag/alias, and any unmodeled properties must survive.'),
 
   // 1. Rich-text control over a single paragraph
   p('1. Rich-text control wrapping one paragraph', { style: 'Heading2', bold: true }),

@@ -33,7 +33,7 @@ function drawing(
   return `<w:p><w:pPr><w:spacing w:before="80" w:after="160"/><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${width}" cy="${height}"/><wp:docPr id="${id}" name="${escape(name)}" descr="${escape(name)}"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="${A}"><a:graphicData uri="${uri}">${content}</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
 }
 
-function smartArt(index: number): string {
+function diagramRelIds(index: number): string {
   return `<dgm:relIds xmlns:dgm="${DGM}" r:dm="rIdDemoDiagramData${index}" r:lo="rIdDemoDiagramLayout${index}" r:qs="rIdDemoDiagramStyle${index}" r:cs="rIdDemoDiagramColors${index}"/>`;
 }
 
@@ -64,7 +64,7 @@ function blocks(): string {
   return [
     heading('22. DrawingML diagrams and charts', '_TocDemoDrawingML', 910000),
     paragraph(
-      'These examples show nested SmartArt, grouped tasks, combination charts, and doughnut charts.'
+      'These examples show nested DrawingML diagrams, grouped tasks, combination charts, and doughnut charts.'
     ),
     subheading('22.1 Nested workflow'),
     paragraph('Nested containers place planning, writing, and checking tasks within one workflow.'),
@@ -74,11 +74,11 @@ function blocks(): string {
       5000000,
       2314000,
       DGM,
-      smartArt(1)
+      diagramRelIds(1)
     ),
     subheading('22.2 Grouped task list'),
     paragraph('Three columns group six tasks. Each group keeps its own color and text hierarchy.'),
-    drawing(9120, 'Grouped tasks for Plan Write and Ship', 4400000, 2531000, DGM, smartArt(2)),
+    drawing(9120, 'Grouped tasks for Plan Write and Ship', 4400000, 2531000, DGM, diagramRelIds(2)),
     paragraph('DrawingML charts', '<w:pStyle w:val="Heading2"/><w:pageBreakBefore/>'),
     subheading('22.3 Delivery and capacity'),
     paragraph('Paired columns compare planned and delivered work. The line shows capacity.'),

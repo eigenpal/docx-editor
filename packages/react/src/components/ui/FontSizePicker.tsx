@@ -1,5 +1,5 @@
 /**
- * Font Size Picker Component (Google Docs Style)
+ * Font Size Picker Component
  *
  * A font size control with minus/plus buttons and editable input.
  * Features:
@@ -161,7 +161,7 @@ export function FontSizePicker({
     setIsEditing(false);
     const size = parseFloat(inputValue);
     if (!isNaN(size) && size >= minSize && size <= maxSize) {
-      // Round to nearest 0.5 to match Word's font size granularity
+      // Round to nearest 0.5 to match the standard font size granularity
       const rounded = Math.round(size * 2) / 2;
       onChange?.(rounded);
     }

@@ -133,7 +133,7 @@ export interface ReviewRevisionItem {
    *
    * `w:ins` wrapping `w:del` is content one reviewer added and another struck. Both stay
    * pending, so both are cards, over one identical range — and a range then cannot say which
-   * change a caret is in. Word treats the innermost as the operative one, so it wins the caret
+   * change a caret is in. The innermost is the operative one, so it wins the caret
    * and the change enclosing it stays listed and reachable.
    */
   readonly nesting: number;
@@ -542,7 +542,7 @@ export function reviewItemsAt(
       }
       // NESTING is the last word, and the only one that separates two changes whose ranges are
       // identical: `w:ins` wrapping `w:del`, content one reviewer added and another struck.
-      // Word reads the innermost as the operative change — the words are struck on the page
+      // The innermost is the operative change — the words are struck on the page
       // because of the deletion, and accepting the change under them deletes them — so the
       // deepest wins. Without it the order fell out of the tree walk and sort stability, which
       // put the WRAPPER first: a click on struck text opened an "Added" card, and the deletion

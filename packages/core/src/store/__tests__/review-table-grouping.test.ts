@@ -13,8 +13,8 @@ import {
   reviewTableGroupingParts,
 } from './fixtures/review-table-grouping-cases.ts';
 
-// Counts recorded from native Microsoft Word's Reviewing Pane, 2026-09-18.
-const wordCounts: Record<string, number> = {
+// Expected review entry counts, recorded 2026-09-18.
+const expectedCounts: Record<string, number> = {
   'one-row-ins': 1,
   'one-row-del': 1,
   'two-rows-ins': 1,
@@ -100,11 +100,11 @@ const wordCounts: Record<string, number> = {
   'move-wrapper-destination': 1,
   'move-range-wrapper-destination': 2,
   'move-range-wrapper-pair': 2,
-  'word-created-nested-row-ins': 1,
-  'word-created-nested-row-del': 1,
-  'word-created-table-width': 1,
-  'word-created-row-height': 1,
-  'word-created-table-alignment': 1,
+  'tracked-nested-row-ins': 1,
+  'tracked-nested-row-del': 1,
+  'tracked-table-width': 1,
+  'tracked-row-height': 1,
+  'tracked-table-alignment': 1,
 };
 function fixture(name: string) {
   const c = reviewTableGroupingCases.find((c) => c.name === name)!;
@@ -118,7 +118,7 @@ function fixture(name: string) {
 for (const action of ['accept', 'reject'] as const) {
   test(`${action} a complete nested row leaves a following independent insertion pending`, () => {
     const source = reviewTableGroupingCases.find(
-      (entry) => entry.name === 'word-created-nested-row-ins'
+      (entry) => entry.name === 'tracked-nested-row-ins'
     )!;
     const body = source.body.replace(
       '<w:r><w:t>First A</w:t></w:r>',
@@ -146,8 +146,8 @@ for (const action of ['accept', 'reject'] as const) {
       ['99', 'First A'],
     ]);
   });
-  test(`${action} a Word-created nested row deletion preserves the other rows`, () => {
-    let part = fixture('word-created-nested-row-del');
+  test(`${action} a tracked nested row deletion preserves the other rows`, () => {
+    let part = fixture('tracked-nested-row-del');
     const items = revisionItemsOf(part);
     expect(items).toHaveLength(1);
     expect(items[0]!.addresses.map((address) => address.id).sort()).toEqual([
@@ -172,8 +172,8 @@ for (const action of ['accept', 'reject'] as const) {
     expect(xml.includes('First B')).toBe(action === 'reject');
     for (const text of ['Second A', 'Second B', 'Outer', 'Neighbour']) expect(xml).toContain(text);
   });
-  test(`${action} a Word-created nested row includes its cell paragraphs and text`, () => {
-    let part = fixture('word-created-nested-row-ins');
+  test(`${action} a tracked nested row insertion includes its cell paragraphs and text`, () => {
+    let part = fixture('tracked-nested-row-ins');
     const items = revisionItemsOf(part);
     expect(items).toHaveLength(1);
     expect(items[0]!.addresses.map((address) => address.id).sort()).toEqual(['0', '1', '2', '3']);
@@ -188,7 +188,7 @@ for (const action of ['accept', 'reject'] as const) {
     expect(revisionItemsOf(part)).toEqual([]);
     expect(xml).not.toMatch(/<w:(?:ins|del)\b/);
     expect(xml.match(/<w:tr[\s>]/g)).toHaveLength(action === 'accept' ? 4 : 3);
-    expect(xml.includes('Word added cell')).toBe(action === 'accept');
+    expect(xml.includes('Added cell')).toBe(action === 'accept');
     for (const text of ['First A', 'First B', 'Second A', 'Second B', 'Outer', 'Neighbour'])
       expect(xml).toContain(text);
   });
@@ -214,7 +214,7 @@ for (const direction of ['ins', 'del']) {
     });
   }
 }
-test('Word attributes mixed-author cell formatting to the last cell history', () => {
+test('review attributes mixed-author cell formatting to the last cell history', () => {
   const items = revisionItemsOf(fixture('format-cell-authors'));
   expect(items).toHaveLength(1);
   expect(items[0]!.author).toBe('Bob');
@@ -331,8 +331,8 @@ for (const direction of ['ins', 'del']) {
     expect(destructive.result.skipped[0]?.reason).toBe('incomplete-group');
   });
 }
-for (const [name, count] of Object.entries(wordCounts)) {
-  test(`Word review grouping: ${name}`, () => {
+for (const [name, count] of Object.entries(expectedCounts)) {
+  test(`expected review grouping: ${name}`, () => {
     expect(revisionItemsOf(fixture(name))).toHaveLength(count);
   });
 }
@@ -364,7 +364,7 @@ for (const entry of reviewTableGroupingCases.filter((candidate) =>
     });
   }
 }
-// Engine safety checks, not Word grouping expectations: the native entry
+// Engine safety checks, not expected grouping results: the review entry
 // boundaries for these fixtures still need to be recorded separately.
 for (const entry of reviewTableGroupingCases.filter((c) => c.name.startsWith('format-'))) {
   for (const action of ['accept', 'reject'] as const) {

@@ -155,7 +155,7 @@ function paintSeparatorRule(
     host.style.height = `${heightPt * scale}px`;
     return;
   }
-  // Double: two short rules stacked with a Word-like gap (layout box already sized).
+  // Double: two short rules stacked with a standard gap (layout box already sized).
   host.style.opacity = '0.85';
   const gap = Math.max(1, scale * 1.25);
   for (const top of [0, stroke + gap]) {

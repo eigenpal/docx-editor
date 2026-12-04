@@ -48,25 +48,25 @@ function ecmaShadeHex(baseHex: string, themeRetained: number): string {
   return toHex(s * base.r, s * base.g, s * base.b);
 }
 
-const OFFICE_ACCENT1 = '4472C4';
+const DEFAULT_THEME_ACCENT1 = '4472C4';
 const CUSTOM_ACCENT2 = 'ED7D31';
 
 describe('ECMA theme tint/shade (independent reference)', () => {
-  test('tint 50% on Office accent1 — hand check R=162 G=185 B=226', () => {
+  test('tint 50% on the default theme accent1 — hand check R=162 G=185 B=226', () => {
     // accent1 rgb(68,114,196); tintByte=128; R=128+127/255*68≈162 (0xA2), etc.
-    expect(ecmaTintHex(OFFICE_ACCENT1, 0.5)).toBe('A2B9E2');
+    expect(ecmaTintHex(DEFAULT_THEME_ACCENT1, 0.5)).toBe('A2B9E2');
     const resolved = resolveThemeColorHex({ kind: 'theme', slot: 'accent1', tint: 0.5 }, [
-      { slot: 'accent1', hex: OFFICE_ACCENT1 },
+      { slot: 'accent1', hex: DEFAULT_THEME_ACCENT1 },
     ]);
     expect(resolved.ok).toBe(true);
     if (!resolved.ok) return;
     expect(resolved.hex).toBe('A2B9E2');
   });
 
-  test('shade 50% on Office accent1 — hand check R=34 G=57 B=98', () => {
-    expect(ecmaShadeHex(OFFICE_ACCENT1, 0.5)).toBe('223962');
+  test('shade 50% on the default theme accent1 — hand check R=34 G=57 B=98', () => {
+    expect(ecmaShadeHex(DEFAULT_THEME_ACCENT1, 0.5)).toBe('223962');
     const resolved = resolveThemeColorHex({ kind: 'theme', slot: 'accent1', shade: 0.5 }, [
-      { slot: 'accent1', hex: OFFICE_ACCENT1 },
+      { slot: 'accent1', hex: DEFAULT_THEME_ACCENT1 },
     ]);
     expect(resolved.ok).toBe(true);
     if (!resolved.ok) return;
@@ -84,9 +84,9 @@ describe('ECMA theme tint/shade (independent reference)', () => {
   });
 
   test('tint boundary: full theme retained leaves base unchanged', () => {
-    expect(ecmaTintHex(OFFICE_ACCENT1, 1)).toBe('4472C4');
+    expect(ecmaTintHex(DEFAULT_THEME_ACCENT1, 1)).toBe('4472C4');
     const resolved = resolveThemeColorHex({ kind: 'theme', slot: 'accent1', tint: 1 }, [
-      { slot: 'accent1', hex: OFFICE_ACCENT1 },
+      { slot: 'accent1', hex: DEFAULT_THEME_ACCENT1 },
     ]);
     expect(resolved.ok).toBe(true);
     if (!resolved.ok) return;
@@ -95,7 +95,7 @@ describe('ECMA theme tint/shade (independent reference)', () => {
 
   test('shade boundary 0 is out of range', () => {
     const resolved = resolveThemeColorHex({ kind: 'theme', slot: 'accent1', shade: 0 }, [
-      { slot: 'accent1', hex: OFFICE_ACCENT1 },
+      { slot: 'accent1', hex: DEFAULT_THEME_ACCENT1 },
     ]);
     expect(resolved.ok).toBe(false);
   });

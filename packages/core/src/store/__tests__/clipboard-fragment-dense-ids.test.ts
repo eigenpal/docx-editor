@@ -1,7 +1,7 @@
 // The pin that keeps actor striping honest on the paste path.
 //
 // Bookmark `@w:id`, revision `@w:id` and `wp:docPr/@id` are all minted by a counter that
-// seeds from "one past the highest in the target" and counts up, which is Word's own
+// seeds from "one past the highest in the target" and counts up, which is the standard
 // sequence. With no collaboration actor bound that sequence must not move: a solo author's
 // saved file is the fidelity baseline, and two concurrent peers are the only reason to
 // leave it. Its striped twin lives in

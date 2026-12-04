@@ -13,8 +13,8 @@ import { revisionItemsOf, serializeOoxmlPart } from '@docx-editor.dev/core/store
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { docx, putCaret } from './paginated-surface-fixtures.ts';
 
-const WORD_HTML = readFileSync(
-  new URL('./fixtures/word-mac-tracked-changes.html', import.meta.url),
+const DESKTOP_HTML = readFileSync(
+  new URL('./fixtures/clipboard-mac-tracked-changes.html', import.meta.url),
   'utf8'
 );
 
@@ -34,10 +34,10 @@ const xmlOf = (surface: PaginatedSurface) =>
 const GRACE = 'w:author="Grace Hopper"';
 
 describe('rich paste in suggesting mode', () => {
-  test('Word HTML lands as one insertion that keeps the other authors deletions', () => {
+  test('desktop clipboard HTML lands as one insertion that keeps the other authors deletions', () => {
     const surface = mountSuggesting('<w:p><w:r><w:t>host</w:t></w:r></w:p>');
     putCaret(surface, 4);
-    surface.pasteRich('fallback', WORD_HTML);
+    surface.pasteRich('fallback', DESKTOP_HTML);
     const xml = xmlOf(surface);
     // The other author's deletion stays, inside the pasting author's insertion.
     expect(xml).toMatch(
@@ -187,7 +187,7 @@ describe('rich paste in suggesting mode', () => {
     const surface = mountSuggesting('<w:p><w:r><w:t>host</w:t></w:r></w:p>');
     const before = xmlOf(surface);
     putCaret(surface, 4);
-    surface.pasteRich('fallback', WORD_HTML);
+    surface.pasteRich('fallback', DESKTOP_HTML);
     expect(xmlOf(surface)).not.toBe(before);
     surface.undo();
     expect(xmlOf(surface)).toBe(before);

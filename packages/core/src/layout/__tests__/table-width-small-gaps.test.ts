@@ -231,7 +231,7 @@ describe('legacy percentage reference box', () => {
   });
 });
 
-// Mode-15 reference renderings of right-to-left percentage tables with 0.5 to 3pt rules
+// In mode 15, right-to-left percentage tables with 0.5 to 3pt rules
 // mirror the left-to-right shared grid lines, then move half a rule toward the visual left:
 // a leading grid ends one rule short of the right edge, a centred one sits half a rule left
 // of centre, and a trailing one starts on the left edge.

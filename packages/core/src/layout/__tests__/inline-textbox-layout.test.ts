@@ -60,7 +60,7 @@ function run(text: string): string {
   return `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
 }
 
-/** An inline text box in an `mc:AlternateContent` run, as Word writes one. */
+/** An inline text box in an `mc:AlternateContent` run, as producers write one. */
 function inlineTextbox(
   content: string,
   options: {

@@ -64,7 +64,7 @@ export function admittedDocumentSubstitutions(
   const hostServed = new Set(
     (hostSubstitutions ?? []).map((substitution) => substitution.from.family.trim().toLowerCase())
   );
-  // A document fallback named by its Word family reaches its face through the host's own
+  // A document fallback named by its document family reaches its face through the host's own
   // substitution (Times New Roman to Liberation Serif), so either name is the planned target.
   const hostTargets = new Map<string, string>();
   for (const substitution of configuration.substitutions ?? []) {
@@ -317,9 +317,9 @@ export function applyDocumentFontSubstitutions(
   const existing = new Set(
     (configuration.substitutions ?? []).map((substitution) => fontRequestKey(substitution.from))
   );
-  // A fallback named by its Word family (Times New Roman, Calibri) reaches bytes through the
+  // A fallback named by its document family (Times New Roman, Calibri) reaches bytes through the
   // host's own substitution (Liberation Serif, Carlito), with that substitution's line box.
-  // Looking for a source of the Word name alone dropped every such fallback, and the text
+  // Looking for a source of the document name alone dropped every such fallback, and the text
   // then painted in whatever face the browser picked.
   const hostSubstitutions = new Map(
     (configuration.substitutions ?? []).map((substitution) => [

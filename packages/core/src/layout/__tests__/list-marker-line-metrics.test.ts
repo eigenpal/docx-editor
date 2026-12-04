@@ -16,7 +16,7 @@ import type { TextMeasurer } from '../semantic-records.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
-/** Word's default level-0 bullet: Symbol's byte 0xB7 on the private-use page. */
+/** The default level-0 bullet: Symbol's byte 0xB7 on the private-use page. */
 const SYMBOL_PUA_BULLET = '\u{f0b7}';
 const UNICODE_BULLET = '\u{2022}';
 

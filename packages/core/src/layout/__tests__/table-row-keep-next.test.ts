@@ -42,7 +42,7 @@ const P = 'P1 P2 P3 P4 P5 P6 P7 P8';
 const R4_TAIL = 'R4c1-1 R4c1-2 R4c2-1 TAIL1';
 
 // Captured probes. Compatibility modes 14 and 15 give the same pages.
-const wordProbes: readonly (readonly [string, string, readonly string[]])[] = [
+const expectedProbes: readonly (readonly [string, string, readonly string[]])[] = [
   [
     'a row without keepNext stays',
     P8 + table([row('R1'), row('R2'), row('R3'), R4]) + TAIL,
@@ -148,7 +148,7 @@ const wordProbes: readonly (readonly [string, string, readonly string[]])[] = [
 ];
 
 // Probes captured in compatibility mode 15 only.
-const wordProbes15: readonly (readonly [string, string, readonly string[]])[] = [
+const expectedProbes15: readonly (readonly [string, string, readonly string[]])[] = [
   [
     'a caption, the header rows and a kept first row move as one group',
     P8 +
@@ -282,7 +282,7 @@ const wordProbes15: readonly (readonly [string, string, readonly string[]])[] = 
 ];
 
 describe('table row keep-with-next, compatibility mode 15 only', () => {
-  for (const [name, body, expected] of wordProbes15) {
+  for (const [name, body, expected] of expectedProbes15) {
     test(name, () => {
       expect(pages(lay(load(body), 15))).toEqual([...expected]);
     });
@@ -307,7 +307,7 @@ describe('table row keep-with-next, compatibility mode 15 only', () => {
 
 for (const mode of [15, 14]) {
   describe(`table row keep-with-next, compatibility mode ${mode}`, () => {
-    for (const [name, body, expected] of wordProbes) {
+    for (const [name, body, expected] of expectedProbes) {
       test(name, () => {
         expect(pages(lay(load(body), mode))).toEqual([...expected]);
       });

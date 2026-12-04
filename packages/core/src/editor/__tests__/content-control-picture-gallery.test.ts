@@ -183,7 +183,7 @@ describe('picture content controls', () => {
       );
     expect(painted).toHaveLength(1);
     expect(session.value).toBe(painted[0]!.drawingNodeId);
-    // The press selected the picture, as Word does, so image commands address it.
+    // The press selected the picture, so image commands address it.
     expect(surface.state().selection.head.paragraphId).toBe(surface.session.paragraphIds()[0]!);
     // No text stands for an image.
     expect(session.apply('x')).toBe(false);

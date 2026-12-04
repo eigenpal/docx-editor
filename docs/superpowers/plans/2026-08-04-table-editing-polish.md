@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make table colors use the full Word-style picker, show insertion controls immediately, and render explicit borderless OOXML without a perimeter frame.
+**Goal:** Make table colors use the full color picker, show insertion controls immediately, and render explicit borderless OOXML without a perimeter frame.
 
 **Architecture:** Keep table commands and OOXML writes unchanged where they are already correct. Share the existing color-picker presentation with table chrome, specialize the pointer FSM so insertion hits bypass only the reveal timer, and correct border cascade resolution so explicit cell `none` suppresses matching table borders.
 
@@ -18,7 +18,7 @@
 
 ---
 
-### Task 1: Match Word's borderless-table cascade
+### Task 1: Fix the borderless-table cascade
 
 **Files:**
 - Modify: `packages/core/src/layout/table-border-cascade.ts`
@@ -33,7 +33,7 @@
 - [ ] **Step 1: Add fixture-level failing layout coverage**
 
 Add a test that finds the table containing `Column A|Column B|Column C` in
-`comprehensive-word-element-test.docx` and asserts every cell has no resolved
+`comprehensive-element-test.docx` and asserts every cell has no resolved
 `top`, `right`, `bottom`, or `left` border:
 
 ```ts
@@ -106,7 +106,7 @@ Expected: all pass.
 
 ```bash
 git add packages/core/src/layout/table-border-cascade.ts packages/core/src/layout/__tests__/table-borders.test.ts packages/core/src/layout/__tests__/comprehensive-table-fidelity.test.ts packages/core/src/output/__tests__/semantic-paint-table-borders.test.ts
-git commit -m "fix(core): render explicit borderless tables like Word"
+git commit -m "fix(core): render explicit borderless tables without a frame"
 ```
 
 ---
@@ -193,7 +193,7 @@ git commit -m "fix(core): reveal table insertion controls immediately"
 
 ---
 
-### Task 3: Share the full Word-style color picker with table chrome
+### Task 3: Share the full color picker with table chrome
 
 **Files:**
 - Modify: `packages/react/src/editor/toolbar/ColorSplit.tsx`

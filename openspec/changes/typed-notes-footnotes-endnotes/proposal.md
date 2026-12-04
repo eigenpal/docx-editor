@@ -11,7 +11,7 @@ if (root.localName === 'hdr' || root.localName === 'ftr') return root;
 
 `word/footnotes.xml` and `word/endnotes.xml` have `w:footnotes` and `w:endnotes` roots. They are never a story, so they are never laid out, and no note text reaches a page. `w:footnoteReference` inside a body paragraph is a `generic` node inside a typed `run` — it round-trips through the canonical tree and paints nothing. A reader of the rendered document loses every citation in the file with no diagnostic.
 
-`e2e/fixtures/comprehensive-word-element-test.docx` makes that concrete: three footnote references, two endnote references, three real footnotes, two real endnotes, and separators — none of it visible.
+`e2e/fixtures/comprehensive-element-test.docx` makes that concrete: three footnote references, two endnote references, three real footnotes, two real endnotes, and separators — none of it visible.
 
 D8 fixes the accepted paragraph-property boundary and states that expanding it "requires a reviewed specification change". This is that change for the note lane.
 
@@ -61,7 +61,7 @@ None. The note lane in `deferred-features.md` moves from deferred to supported, 
 
 ## Fixture evidence
 
-Measured from `e2e/fixtures/comprehensive-word-element-test.docx` (md5 `51f0d1ee47b01afc02a848154be8ac26`).
+Measured from `e2e/fixtures/comprehensive-element-test.docx` (md5 `51f0d1ee47b01afc02a848154be8ac26`).
 
 Exercised:
 
@@ -83,7 +83,7 @@ Not exercised, so not claimable from this file:
 - Note continuation across a page break, and `w:continuationNotice`.
 - Notes referenced from a header, a footer, or another note.
 
-Fixture defect to tolerate, not to imitate: both `w:separator` and `w:continuationSeparator` notes contain a `w:footnoteRef` run, which Word does not emit. The parser must accept it, must not draw a number for it, and must round-trip it unchanged.
+Fixture defect to tolerate, not to imitate: both `w:separator` and `w:continuationSeparator` notes contain a `w:footnoteRef` run, which producers do not normally emit. The parser must accept it, must not draw a number for it, and must round-trip it unchanged.
 
 ## Impact
 

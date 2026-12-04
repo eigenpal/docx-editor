@@ -8,7 +8,7 @@ const borders = { top: edge, right: edge, bottom: edge, left: edge };
 test('collapsed rows reserve one shared border instead of two at every boundary', () => {
   const inset = contentInsets(margins, borders);
   // Arial 9pt's native single line plus authored 4pt top/bottom padding.
-  // The saved Word summary rows average 18.46pt; double-charging gives 18.60pt.
+  // The expected summary rows average 18.46pt; double-charging gives 18.60pt.
   const row = 10.348 + inset.top + inset.bottom;
   expect(row).toBeCloseTo(18.448, 6);
   expect(row * 52).toBeCloseTo(959.296, 6);

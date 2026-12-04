@@ -184,7 +184,7 @@ describe('a click above or below the lines', () => {
 describe('the nearest-block rule weights the vertical axis', () => {
   // An indented first paragraph and a full-width second one. A point in the left margin,
   // LEVEL with the first line, is horizontally nearer the second paragraph's box and
-  // vertically nearer the first. Word puts the caret on the line you are level with.
+  // vertically nearer the first. The caret goes on the line you are level with.
   const layout = lay(
     `<w:p><w:pPr><w:ind w:left="1440"/></w:pPr><w:r><w:t>first</w:t></w:r></w:p>` + p('second')
   );

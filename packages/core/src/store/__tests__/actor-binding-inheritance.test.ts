@@ -50,7 +50,7 @@ describe('transaction actor binding', () => {
     expect(transactionActorId()).toBeUndefined();
   });
 
-  it('resolves to no actor outside any binding, which is the solo Word-like path', () => {
+  it('resolves to no actor outside any binding, which is the solo dense-id path', () => {
     expect(transactionActorId()).toBeUndefined();
     expect(resolveAllocationActor()).toBeUndefined();
   });

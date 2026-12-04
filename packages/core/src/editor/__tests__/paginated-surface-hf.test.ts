@@ -20,7 +20,7 @@ import {
 
 const COMPREHENSIVE_FIXTURE = resolve(
   import.meta.dir,
-  '../../../../../e2e/fixtures/comprehensive-word-element-test.docx'
+  '../../../../../e2e/fixtures/comprehensive-element-test.docx'
 );
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -150,7 +150,7 @@ describe('headers and footers, read-only', () => {
     // Two default lines (14pt each with the fixed measurer) — nowhere near a 9144000-EMU extent.
     expect(height).toBeGreaterThan(0);
     expect(height).toBeLessThan(60);
-    // The band's GEOMETRY stops at flow height, but its INK must not: Word paints header
+    // The band's GEOMETRY stops at flow height, but its INK must not: header
     // overflow (negative indents, anchored shapes past the box) into the margins.
     expect(header.style.overflow).toBe('visible');
   });

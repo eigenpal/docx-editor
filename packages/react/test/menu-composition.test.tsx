@@ -246,7 +246,7 @@ describe('rows carry the engine, not a paraphrase', () => {
     });
     expect(view.container.querySelectorAll('[role="menu"]').length).toBe(0);
 
-    // Same inside the submenu: Word's three break choices are three live rows.
+    // Same inside the submenu: the three break choices are three live rows.
     openMenu(view, 'toolbar.insert');
     openSubmenu(view, 'toolbar.break');
     expect(row(view, 'insert.sectionBreakContinuous').getAttribute('aria-disabled')).toBeNull();

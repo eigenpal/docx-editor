@@ -56,9 +56,9 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'open.invalid-limits':
     'The limits passed to createServer are not valid numbers. Check the limits option.',
   'open.content-types-invalid':
-    'The file has no valid [Content_Types].xml part, so it is not a usable Office package. Save it again as .docx.',
+    'The file has no valid [Content_Types].xml part, so it is not a usable Office Open XML package. Save it again as .docx.',
   'open.missing-main-document':
-    'The package has no main document part. The file may be a different Office format, such as .xlsx or .pptx, renamed to .docx.',
+    'The package has no main document part. The file may be a different Office Open XML format, such as .xlsx or .pptx, renamed to .docx.',
   'open.relationships-invalid':
     'A relationship in the package is invalid or duplicated. Opening and saving the file in a desktop editor usually repairs it.',
   'open.relationship-limit':

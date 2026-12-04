@@ -117,7 +117,7 @@ describe('reading what the document asks for', () => {
       settingsOf('<w:documentProtection w:edit="trackedChanges" w:enforcement="1"/>')
         .restrictedToTrackedChanges
     ).toBe(true);
-    // A recorded but UNENFORCED protection locks nothing — Word lets the document be edited
+    // A recorded but UNENFORCED protection locks nothing — the document can be edited
     // freely, and honouring it would lock a document its author left open.
     expect(
       settingsOf('<w:documentProtection w:edit="trackedChanges" w:enforcement="0"/>')

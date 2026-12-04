@@ -36,7 +36,7 @@ import type {
 import { namespaceBindingsAt } from '../store/package/wml-namespace.ts';
 import { vmlShapesOf } from './vml-shapes.ts';
 
-/** Word's shape types, as `Word.ShapeType` spells them. */
+/** Shape types, as `Word.ShapeType` spells them. */
 export type AutomationShapeType =
   'TextBox' | 'GeometricShape' | 'Picture' | 'Group' | 'Canvas' | 'Unsupported';
 

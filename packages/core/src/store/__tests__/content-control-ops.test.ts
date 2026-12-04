@@ -354,7 +354,7 @@ describe('placeholder and temporary state are transitions, not text', () => {
       offset: 0,
       text: 'A',
     });
-    // Word does not leave "AClick here to enter text." behind: the prompt is state, and the
+    // The editor does not leave "AClick here to enter text." behind: the prompt is state, and the
     // first character the user types is the control's whole content.
     expect(contentControlTextOf(controlOf(next))).toBe('A');
     expect(contentControlPropertiesOf(controlOf(next)).showingPlaceholder).toBe(false);
@@ -410,7 +410,7 @@ describe('placeholder and temporary state are transitions, not text', () => {
 });
 
 // D9: a value edit is the only thing the file records. The digest is taken from the saved bytes
-// and reopened bytes, so a difference here is a difference a consumer's Word would see, not an
+// and reopened bytes, so a difference here is a difference a consumer's application would see, not an
 // in-memory tree shape; every control the edit did not name must compare equal across it.
 describe('a value edit survives save and reopen, and touches nothing else', () => {
   const THREE = parseDoc(
@@ -1344,7 +1344,7 @@ describe('showingPlcHdr first-input replacement', () => {
     expect(collectTextV2(childNamedV2(after, 'sdtContent')!)).toBe('Apollo');
   });
 
-  test('emptying a filled control shows the prompt again, as Word does (no glossary)', () => {
+  test('emptying a filled control shows the prompt again (no glossary)', () => {
     // The wrapper stays and the type's own prompt returns under `w:showingPlcHdr`, so the
     // control never becomes a zero-width gap the caret cannot enter.
     const part = loadV2(
@@ -1404,7 +1404,7 @@ describe('showingPlcHdr first-input replacement', () => {
       end: 4,
     });
     // The store lane cannot read the glossary, so the type's prompt stands in for the
-    // block's text; the reference itself survives for Word and for the next open.
+    // block's text; the reference itself survives for other DOCX applications and for the next open.
     const restored = findContentControl(emptied, control.id)!;
     expect(isShowingPlaceholder(restored)).toBe(true);
     expect(hasGlossaryPlaceholderRef(restored)).toBe(true);

@@ -1,6 +1,6 @@
 // What `settings.xml` says about TRACKING.
 //
-// Word records the tracking state on the DOCUMENT, not on the session, so a file can arrive
+// A DOCX file records the tracking state on the DOCUMENT, not on the session, so a file can arrive
 // asking to be edited as tracked changes and a reader that ignores it presents an ordinary
 // editable document — and the first keystroke is an untracked edit in a document whose author
 // asked for the opposite.
@@ -42,7 +42,7 @@ export interface DocumentTrackingSettings {
   /**
    * `w:documentProtection/@w:edit="forms"` enforced — Track Changes is UNAVAILABLE.
    *
-   * Word refuses to turn tracking on while a document is protected for filling in forms. A
+   * Tracking cannot be turned on while a document is protected for filling in forms. A
    * document tracked BEFORE it was protected keeps the revisions it already carries; what the
    * protection stops is making new ones.
    */

@@ -212,7 +212,7 @@ for (const mode of ['native', 'custom', 'manual'] as const)
       );
       await flush();
       // The packaged dropdown is the same list the engine paints: one option per entry, the
-      // current value marked, and a press commits at once — no Apply step, as in Word.
+      // current value marked, and a press commits at once — no Apply step.
       // Scoped to the pop-up: the painted widget button itself carries role="listbox".
       const reopened = container.querySelector<HTMLElement>(
         '[data-docx-popup="contentControlWidget"]'

@@ -1,4 +1,4 @@
-// Atomic Office Math reads and writes for the paginated surface.
+// Atomic OMML reads and writes for the paginated surface.
 
 import { isUnsupportedComponentTarget } from '../output/unsupported-elements.ts';
 import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core/binding';

@@ -1,6 +1,6 @@
-// How Word's clipboard states list geometry and format, beyond the marker glyph:
+// How desktop clipboard HTML states list geometry and format, beyond the marker glyph:
 // - a right-aligned number's `text-indent` is `-margin-left` for browsers, padded with nbsp,
-//   while `mso-text-indent-alt` keeps the hang Word authored;
+//   while `mso-text-indent-alt` keeps the authored hang;
 // - `@list` rules state each level's number position;
 // - an all-default level gets no `@list` rule, and a `<li>` item may have no marker span.
 
@@ -39,10 +39,10 @@ function levelOf({ docXml, numberingXml }: ReturnType<typeof project>, text: str
   return new RegExp(`<w:lvl w:ilvl="${ilvl}">.*?</w:lvl>`).exec(abstract ?? '')?.[0] ?? '';
 }
 
-const wordHtml = (style: string, body: string): string =>
+const desktopHtml = (style: string, body: string): string =>
   `<html><head><style>${style}</style></head><body>${body}</body></html>`;
 
-test('a right-aligned Word list number keeps the hanging from mso-text-indent-alt', () => {
+test('a right-aligned clipboard list number keeps the hanging from mso-text-indent-alt', () => {
   const { docXml } = project(
     '<p style="margin-left:72.0pt;text-indent:-18.0pt;mso-list:l0 level2 lfo2">' +
       '<span style="mso-list:Ignore">a.<span>&nbsp;&nbsp;</span></span>Nested</p>' +
@@ -79,12 +79,12 @@ test('an unparseable mso-text-indent-alt falls back to text-indent', () => {
   expect(docXml).toContain('w:hanging="360"');
 });
 
-test("Word's mso-level-number-position sets each level's alignment", () => {
+test("mso-level-number-position sets each level's alignment", () => {
   const item = (ilvl: number, marker: string): string =>
     `<p style="mso-list:l0 level${ilvl} lfo1"><span style="mso-list:Ignore">${marker}</span>` +
     `item ${ilvl}</p>`;
   const projected = project(
-    wordHtml(
+    desktopHtml(
       '@list l0:level1 {mso-level-number-position:right;}\n' +
         '@list l0:level2 {mso-level-number-format:roman-lower;mso-level-number-position:left;}\n' +
         '@list l0:level3 {mso-level-number-format:alpha-lower;mso-level-number-position:center;}',
@@ -98,11 +98,11 @@ test("Word's mso-level-number-position sets each level's alignment", () => {
   expect(levelOf(projected, 'item 3')).toContain('<w:lvlJc w:val="center"/>');
 });
 
-test('a Word <li> with no level rule and no marker takes its list element format', () => {
+test('a clipboard <li> with no level rule and no marker takes its list element format', () => {
   const li = (ilvl: number, text: string, nested = ''): string =>
     `<li style="mso-list:l1 level${ilvl} lfo13">${text}${nested}</li>`;
   const projected = project(
-    wordHtml(
+    desktopHtml(
       '@list l1 {mso-list-id:1846162424;}\n@list l1:level2 {mso-level-number-format:alpha-lower;}',
       '<ol start=1 type=1>' +
         li(1, 'one', `<ol start=1 type=a>${li(2, 'nested')}</ol>`) +
@@ -117,19 +117,19 @@ test('a Word <li> with no level rule and no marker takes its list element format
 
 // Clipboard HTML states each level's text, marker format, and geometry in its `@list` rule. The marker
 // span only shows the result, so the level comes from the rule.
-const wordItem = (list: string, ilvl: number, marker: string, text: string): string =>
+const desktopListItem = (list: string, ilvl: number, marker: string, text: string): string =>
   `<p class=MsoNormal style="mso-list:${list} level${ilvl} lfo1">` +
   `<span style="mso-list:Ignore">${marker}<span>&nbsp;</span></span>${text}</p>`;
 
 test("a level rule's mso-level-text becomes the level text", () => {
   const projected = project(
-    wordHtml(
+    desktopHtml(
       '@list l0:level1 {mso-level-text:"%1\\)";}\n' +
         '@list l0:level2 {mso-level-number-format:alpha-lower;mso-level-text:"\\(%2\\)";}\n' +
         '@list l0:level3 {mso-level-text:"Art\\. %3\;\\\\";}',
-      wordItem('l0', 1, '1)', 'one') +
-        wordItem('l0', 2, '(a)', 'two') +
-        wordItem('l0', 3, 'x', 'three')
+      desktopListItem('l0', 1, '1)', 'one') +
+        desktopListItem('l0', 2, '(a)', 'two') +
+        desktopListItem('l0', 3, 'x', 'three')
     )
   );
   expect(levelOf(projected, 'one')).toContain('<w:lvlText w:val="%1)"/>');
@@ -140,12 +140,12 @@ test("a level rule's mso-level-text becomes the level text", () => {
 
 test('a level rule keeps the marker run format', () => {
   const projected = project(
-    wordHtml(
+    desktopHtml(
       '@list l0:level1 {mso-level-text:"%1\\)";color:red;mso-ansi-font-weight:bold;}\n' +
         '@list l0:level2 {mso-level-number-format:roman-upper;mso-ansi-font-weight:normal;' +
         'mso-ansi-font-style:italic;mso-ansi-font-size:14.0pt;font-family:"Arial",sans-serif;' +
         'color:#0070C0;text-decoration:underline;text-underline:single;}',
-      wordItem('l0', 1, '1)', 'red') + wordItem('l0', 2, 'I.', 'blue')
+      desktopListItem('l0', 1, '1)', 'red') + desktopListItem('l0', 2, 'I.', 'blue')
     )
   );
   expect(levelOf(projected, 'red')).toContain('<w:rPr><w:b/><w:color w:val="FF0000"/></w:rPr>');
@@ -157,11 +157,11 @@ test('a level rule keeps the marker run format', () => {
 
 test('a symbol-font bullet keeps its glyph and font', () => {
   const projected = project(
-    wordHtml(
+    desktopHtml(
       '@list l0:level1 {mso-level-number-format:bullet;mso-level-text:;font-family:Wingdings;}\n' +
         '@list l0:level2 {mso-level-number-format:bullet;mso-level-text:●;' +
         'font-family:"Segoe UI Symbol",sans-serif;}',
-      wordItem('l0', 1, 'Ø', 'arrow') + wordItem('l0', 2, '●', 'dot')
+      desktopListItem('l0', 1, 'Ø', 'arrow') + desktopListItem('l0', 2, '●', 'dot')
     )
   );
   const arrow = levelOf(projected, 'arrow');
@@ -174,7 +174,7 @@ test('a symbol-font bullet keeps its glyph and font', () => {
 
 test('a level rule sets the level indents and number tab stop', () => {
   const projected = project(
-    wordHtml(
+    desktopHtml(
       '@list l0:level1 {margin-left:54.0pt;text-indent:-27.0pt;}\n' +
         '@list l0:level2 {mso-level-tab-stop:72.0pt;margin-left:90.0pt;text-indent:-36.0pt;}\n' +
         // The clipboard leaves out a margin-left of 36pt per level.
@@ -193,7 +193,7 @@ test('a level rule sets the level indents and number tab stop', () => {
 
 test('a level rule keeps a negative left indent', () => {
   const projected = project(
-    wordHtml(
+    desktopHtml(
       '@list l0:level1 {margin-left:-18.0pt;text-indent:-18.0pt;}',
       '<ol><li style="mso-list:l0 level1 lfo1">outdented</li></ol>'
     )
@@ -204,7 +204,7 @@ test('a level rule keeps a negative left indent', () => {
 test('a bullet glyph with no stated font gets no font of its own', () => {
   // The glyph then draws in the paragraph font, as the rule states nothing else.
   const projected = project(
-    wordHtml(
+    desktopHtml(
       '@list l0:level1 {mso-level-number-format:bullet;mso-level-text:;text-indent:-18.0pt;}',
       '<ul><li style="mso-list:l0 level1 lfo1">plain</li></ul>'
     )
@@ -216,10 +216,10 @@ test('a bullet glyph with no stated font gets no font of its own', () => {
 
 test('hostile level rules stay bounded and escaped', () => {
   const projected = project(
-    wordHtml(
+    desktopHtml(
       `@list l0:level1 {mso-level-text:"${'%1'.repeat(40)}";margin-left:99999pt;}\n` +
         '@list l0:level2 {mso-level-text:"<b>&\\"%2\\0 \\1 ";text-indent:-99999pt;}',
-      wordItem('l0', 1, '1.', 'long') + wordItem('l0', 2, '1.', 'markup')
+      desktopListItem('l0', 1, '1.', 'long') + desktopListItem('l0', 2, '1.', 'markup')
     )
   );
   const long = levelOf(projected, 'long');
@@ -236,7 +236,7 @@ test('a marker-free item with a level rule starts from the rule, not from its li
   // `<ol start>` around the item does not move it. The clipboard writes both from one level, so
   // they disagree only in HTML from elsewhere, and the rule is the level definition.
   const projected = project(
-    wordHtml(
+    desktopHtml(
       '@list l0:level1 {mso-level-tab-stop:none;text-indent:-18.0pt;}\n' +
         '@list l1:level1 {mso-level-start-at:4;text-indent:-18.0pt;}',
       '<ol start=3 type=1><li style="mso-list:l0 level1 lfo1">plain</li></ol>' +

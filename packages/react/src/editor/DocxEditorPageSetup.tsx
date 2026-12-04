@@ -7,8 +7,8 @@ import {
 } from './dialog-parts';
 // The Page Setup dialog as a context-fed part (`DocxEditor.PageSetupDialog`).
 //
-// Size preset, orientation and margins — the fields Word's dialog and the reference
-// Google-Docs chrome expose — read from `usePageSetup()` and written back as ONE
+// Size preset, orientation and margins — the fields a Page Setup dialog
+// exposes — read from `usePageSetup()` and written back as ONE
 // `setPageSetup` command on Apply, so the whole dialog is a single undo step. The host
 // owns visibility (`open`/`onClose`); the engine owns everything else.
 

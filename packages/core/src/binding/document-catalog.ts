@@ -419,7 +419,7 @@ function isPrivateUseText(text: string): boolean {
  * `collectDocumentFonts` answers what the document DECLARES, which is what a font picker
  * wants: a catalog of names. A font-substitution notice asks a different question — is
  * any text rendering in the wrong face — and a declaration alone never renders anything.
- * A freshly created document carries Word's `w:docDefaults` (Calibri) over a single empty
+ * A freshly created document carries the standard `w:docDefaults` (Calibri) over a single empty
  * paragraph, so it declares a family while showing no glyph of it.
  *
  * Deliberately literal characters only: `w:t` (typed or demoted to generic) holding a
@@ -445,8 +445,8 @@ export function documentRendersText(roots: readonly OoxmlElement[]): boolean {
 }
 
 /**
- * How a style LOOKS, for a picker to preview it in its own face — Word shows the gallery
- * that way, and a list of identical rows makes the user apply a style to find out what it
+ * How a style LOOKS, for a picker to preview it in its own face — a styles gallery shows
+ * them that way, and a list of identical rows makes the user apply a style to find out what it
  * is. PRESENTATION ONLY: these are the few properties a one-line preview can show, not the
  * cascade layout resolves. Every value is already bounded here (the family against the same
  * shape the CSS sink enforces, the colour against six hex digits), because a picker renders
@@ -482,7 +482,7 @@ const HEX_COLOR = /^[0-9A-Fa-f]{6}$/;
 const BASED_ON_DEPTH = 16;
 
 /**
- * Word's Styles gallery order, which is NOT the order `styles.xml` lists definitions in —
+ * The standard Styles gallery order, which is NOT the order `styles.xml` lists definitions in —
  * a round-tripped file commonly puts Heading 6 above Heading 1, and a picker showing that
  * looks broken. Everything unranked keeps its document order after the ranked ones.
  */

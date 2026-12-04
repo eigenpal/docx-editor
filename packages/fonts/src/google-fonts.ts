@@ -21,7 +21,7 @@
  */
 // @docx-editor.dev/fonts/google — Google-hosted faces, fetched on demand.
 //
-// `defaultFonts()` loads Word's five document-default families whichever document opens.
+// `defaultFonts()` loads the five common document-default families whichever document opens.
 // `googleFonts()` inverts that: nothing loads until a document turns out to name a family
 // this module can answer. Open a file that uses only Calibri and exactly one family is
 // fetched; open one that names nothing it covers and no request is made at all.
@@ -54,8 +54,8 @@
 // in by passing `googleFonts()`, and `defaultFonts()` stays the zero-network answer.
 //
 // Metric compatibility is the reason the substitution map is short. Carlito/Caladea/
-// Tinos/Cousine have the same advance widths as the Word faces they stand in for, so wrap
-// and pagination land where Word puts them. Century Gothic is answered from this package's
+// Tinos/Cousine have the same advance widths as the faces they stand in for, so wrap
+// and pagination land as with the original faces. Century Gothic is answered from this package's
 // own bundled TeX Gyre Adventor, which is close rather than identical (within 1%).
 //
 // Anything else would be a guess that moves line breaks, so it is left to the app's own
@@ -90,11 +90,11 @@ import type {
 } from './index.ts';
 
 /**
- * Word families the package ships bytes for that the catalog cannot serve, keyed by the
+ * DOCX families the package ships bytes for that the catalog cannot serve, keyed by the
  * case-folded name a document would write.
  *
  * Century Gothic is the concrete one: no google/fonts family is metric-compatible with
- * it, while the packaged TeX Gyre Adventor lands within 1% of Word's own widths. Serving
+ * it, while the packaged TeX Gyre Adventor lands within 1% of the original widths. Serving
  * it from the bundle here is what makes `googleFonts()` the ON-DEMAND path for it, so
  * `defaultFonts()` does not have to load ~709 KB of it for every document that never asks.
  */
@@ -135,8 +135,8 @@ export const GOOGLE_FONT_FAMILIES: readonly string[] = Object.freeze([
 ]);
 
 /**
- * Word families with a METRIC-COMPATIBLE catalogued stand-in: identical advance widths,
- * so a document laid out on the substitute paginates like Word.
+ * DOCX families with a METRIC-COMPATIBLE catalogued stand-in: identical advance widths,
+ * so a document laid out on the substitute paginates like the original.
  *
  * Arial and Helvetica are absent on purpose. Their match is Arimo, which google/fonts now
  * ships variable-only, and the shaper refuses variation axes — a variable file would
@@ -183,7 +183,7 @@ export interface GoogleFontsOptions {
   /**
    * Extra document-family -> catalog-family mappings, merged OVER
    * {@link GOOGLE_METRIC_SUBSTITUTES}. Only metric-compatible pairs keep pagination
-   * Word-accurate; anything else trades line breaks for closer-looking glyphs.
+   * layout-accurate; anything else trades line breaks for closer-looking glyphs.
    */
   readonly substitute?: Readonly<Record<string, string>>;
   /** Injectable for tests and CSP-constrained hosts; defaults to global `fetch`. */
@@ -308,7 +308,7 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
    * would go on to call `.toLowerCase()` on a function — one `w:rFonts w:ascii="toString"`
    * away from throwing out of the resolver and dropping every other family with it.
    *
-   * Case-folded because Word matches font names case-insensitively and the catalog lookup
+   * Case-folded because font names match case-insensitively and the catalog lookup
    * below already does; an exact-case map left `w:ascii="calibri"` resolving to nothing at
    * all while `Calibri` resolved to four faces.
    */
@@ -365,7 +365,7 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
     // renders in one, and leaving it out would fetch nothing for a file that is entirely
     // default-styled.
     const wanted = new Map<string, readonly GoogleFontFace[]>();
-    /** Catalog faces of the families in use that no text uses yet, with their Word names. */
+    /** Catalog faces of the families in use that no text uses yet, with their document names. */
     const otherCatalogFaces = new Map<GoogleFontFace, string[]>();
     // The faces the document uses under one declared name, or every face when the request
     // does not say.
@@ -377,7 +377,7 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
       );
     const substitutions: DefaultFontSubstitution[] = [];
     const failures: GoogleFontLoadFailure[] = [];
-    /** Declared spelling -> the packaged Word family whose bundled bytes answer it. */
+    /** Declared spelling -> the packaged DOCX family whose bundled bytes answer it. */
     const packaged = new Map<string, DefaultFontFamily>();
     /** The faces each bundled family loads. */
     const packagedStyles = new Map<DefaultFontFamily, Set<(typeof FACES)[number]>>();

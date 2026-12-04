@@ -114,7 +114,7 @@ Core already freezes `mutationHuman`, `mutationAgent`, `mutationRemote`, `mutati
 
 Alternative considered: expose `Y.Doc` directly on `DocxEditor`. Rejected because it would make a third-party storage type public editor architecture, force adapters to know Yjs, and prevent future backends from implementing the same engine contract.
 
-### D3: Versioned minimal Yjs schema keyed by Word paragraph identity
+### D3: Versioned minimal Yjs schema keyed by DOCX paragraph identity
 
 The proof schema is versioned and private to the optional package:
 

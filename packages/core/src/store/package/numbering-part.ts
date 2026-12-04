@@ -2,7 +2,7 @@
 //
 // Toggling a bullet or numbered list is not a property edit: `w:numPr` names a `w:num`,
 // which names a `w:abstractNum`, which is where the nine levels and their formats live.
-// A document Word has never numbered has no `numbering.xml` at all, so the part, its
+// A document that has never been numbered has no `numbering.xml` at all, so the part, its
 // relationship and its content-type override all have to be created before the first
 // bullet can exist.
 //
@@ -45,12 +45,12 @@ const NUMBERING_PART = '/word/numbering.xml';
 export type ListKind = 'bullet' | 'ordered';
 
 /**
- * Word's own bullet glyphs and fonts, by level, cycling every three.
+ * The standard bullet glyphs and fonts, by level, cycling every three.
  *
- * The codepoints are the SYMBOL-FONT ones Word writes, not their Unicode lookalikes:
+ * The codepoints are the SYMBOL-FONT ones producers write, not their Unicode lookalikes:
  * U+F0B7 in Symbol and U+F0A7 in Wingdings, both in the private-use range those legacy
  * fonts map through. Writing `•` (U+2022) and `§` (U+00A7) instead produced a file whose
- * glyphs differ from Word's the moment the named font is present, because the font maps
+ * glyphs differ from the standard ones the moment the named font is present, because the font maps
  * F0xx, not the Unicode character with the same picture.
  */
 const BULLETS = [
@@ -59,7 +59,7 @@ const BULLETS = [
   { text: '\uF0A7', font: 'Wingdings' },
 ] as const;
 
-/** Word's own numbering formats, by level, cycling every three. */
+/** The standard numbering formats, by level, cycling every three. */
 const NUMBER_FORMATS = ['decimal', 'lowerLetter', 'lowerRoman'] as const;
 
 /** Nine levels, the count `w:ilvl` allows (ECMA-376 17.9.24). */
@@ -209,10 +209,10 @@ const ALIGNMENTS = new Set(['left', 'center', 'right']);
  * `xsd:sequence`: `start, numFmt, lvlRestart, pStyle, isLgl, suff, lvlText,
  * lvlPicBulletId, lvlJc, pPr, rPr`. This used to emit `numFmt, lvlText, start, lvlJc, pPr`,
  * which puts `w:start` two slots late and `w:lvlText` ahead of its own predecessors — so
- * every list this engine created was schema-invalid. Word calls such a `numbering.xml`
- * unreadable content, repairs the file, and drops the part and every list with it.
+ * every list this engine created was schema-invalid. DOCX applications call such a `numbering.xml`
+ * unreadable content, repair the file, and drop the part and every list with it.
  *
- * `w:lvlJc="left"` and `w:ind w:left=` are the TRANSITIONAL spellings Word writes. The
+ * `w:lvlJc="left"` and `w:ind w:left=` are the TRANSITIONAL spellings producers write. The
  * schema copy under `reference/` is ISO 29500 Strict, where those same slots read
  * `start`/`end`; that is a namespace difference, not a defect here.
  *
@@ -239,7 +239,7 @@ function levelXml(kind: ListKind, ilvl: number, geometry?: ListLevelGeometry): s
     );
   }
   const format = NUMBER_FORMATS[ilvl % NUMBER_FORMATS.length]!;
-  // Word's stock template right-aligns its roman levels in a narrower 180-twip hanging
+  // The stock template right-aligns its roman levels in a narrower 180-twip hanging
   // slot (a "viii." grows leftward from the marker edge); the other formats are
   // left-aligned in the ordinary 360-twip slot.
   const roman = format === 'lowerRoman';
@@ -353,7 +353,7 @@ const CT_NUMBERING_SEQUENCE = ['numPicBullet', 'abstractNum', 'num', 'numIdMacAt
  * "After the last sibling of my own kind, or 0" is the rule this replaces, and it is wrong
  * twice over: on a part holding a `w:numPicBullet` the fallback put the first
  * `w:abstractNum` at index 0 — ahead of the picture bullet — and appending at the end put
- * `w:num` after `w:numIdMacAtCleanup`. Both make Word repair the file.
+ * `w:num` after `w:numIdMacAtCleanup`. Both make DOCX applications repair the file.
  *
  * The rule here is "after the last sibling whose slot is at or before mine". Whitespace and
  * elements the sequence does not model are TRANSPARENT: they neither move the insert nor
@@ -382,7 +382,7 @@ function sequenceInsertIndex(
  * Next unused `w:numId` / `w:abstractNumId`.
  *
  * No actor: one past the highest, the sequence this file minted before striping. `w:numId`
- * 0 is Word's "no numbering" sentinel, so even a stripe that lands on 0 advances one class.
+ * 0 is the "no numbering" sentinel, so even a stripe that lands on 0 advances one class.
  * An attached actor takes the next unused id in its residue, so two peers creating lists
  * from the same snapshot cannot weld `numbering.xml` onto one shared `numId`.
  */
@@ -603,7 +603,7 @@ export function ensureListDefinition(
  *
  * `nsid?, multiLevelType?, tmpl?, name?, styleLink?, numStyleLink?, lvl*` is a strict
  * `xsd:sequence`, so a grafted `w:lvl` must land after every header element. Among the
- * `w:lvl` siblings themselves the schema imposes no order, but Word writes them by `ilvl`
+ * `w:lvl` siblings themselves the schema imposes no order, but producers write them by `ilvl`
  * and this keeps that shape.
  */
 const CT_ABSTRACT_NUM_SEQUENCE = [
@@ -642,11 +642,11 @@ function levelInsertIndex(children: readonly OoxmlNode[], ilvl: number): number 
 }
 
 /**
- * Declare `level` in the definition `numId` names, with Word's default format for that
+ * Declare `level` in the definition `numId` names, with the default format for that
  * level, or refuse.
  *
- * Word never greys Increase Indent out on a list item: demoting past the deepest level a
- * `w:abstractNum` declares makes Word DEFINE the level, cycling its stock bullets
+ * Increase Indent is never disabled on a list item: demoting past the deepest level a
+ * `w:abstractNum` declares DEFINES the level, cycling its stock bullets
  * (Symbol •, Courier `o`, Wingdings ▪) or number formats (decimal, lowerLetter,
  * lowerRoman) by depth. This is that write. An already-declared level returns the package
  * unchanged, so callers may ask first and act second without a second lookup.
@@ -684,7 +684,7 @@ export function ensureNumberingLevel(
   if (levels.some((node) => parsedIlvl(node) === level)) return pkg;
   // `CT_AbstractNum` caps `lvl` at nine (17.9.1). An abstract already at the cap whose
   // levels do not include this one is authored junk (duplicate ilvls); a tenth would make
-  // the part schema-invalid, which Word repairs by dropping it.
+  // the part schema-invalid, which DOCX applications repair by dropping it.
   if (levels.length >= LEVEL_COUNT) return null;
 
   const authored = authoredElements(levelXml(kind, level), [
@@ -809,7 +809,7 @@ const NUMBERING_OVERRIDE = `<Override PartName="${NUMBERING_PART}" ContentType="
  *   * Every failure returns null and `ensureListDefinition` refuses the whole operation.
  *     Returning `pkg` unchanged was silent corruption: `/word/numbering.xml` was already in
  *     `parts`, so `writeOoxmlPackage` emitted a part with no content-type override — invalid
- *     OPC, which Word repairs by dropping it. No oracle sees content types, so nothing
+ *     OPC, which DOCX applications repair by dropping it. No oracle sees content types, so nothing
  *     caught it.
  *
  * The inserted markup is an ENGINE LITERAL — no file-derived value is interpolated — so

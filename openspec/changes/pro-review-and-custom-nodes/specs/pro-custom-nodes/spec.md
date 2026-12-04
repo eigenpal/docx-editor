@@ -4,11 +4,11 @@
 
 ### Requirement: defineCustomNode anchors on run-level SDTs with w:tag identity
 
-`@docx-editor.dev/pro` SHALL export `defineCustomNode(definition)` producing a custom node type anchored on a run-level SDT. Node identity and attrs SHALL be carried in `w:tag` as `<prefix>:<name>?<urlencoded attrs>`; payloads exceeding the 64-character tag limit SHALL be stored in a customXml data part referenced from the tag. Inline `w:customXml` markup SHALL NOT be used (Word 2010+ strips it). Serialized SDTs SHALL default to `w:lock val="sdtLocked"` unless the definition opts out.
+`@docx-editor.dev/pro` SHALL export `defineCustomNode(definition)` producing a custom node type anchored on a run-level SDT. Node identity and attrs SHALL be carried in `w:tag` as `<prefix>:<name>?<urlencoded attrs>`; payloads exceeding the 64-character tag limit SHALL be stored in a customXml data part referenced from the tag. Inline `w:customXml` markup SHALL NOT be used (common producers strip it). Serialized SDTs SHALL default to `w:lock val="sdtLocked"` unless the definition opts out.
 
-#### Scenario: Custom node survives Word round-trip
+#### Scenario: Custom node survives an external round-trip
 
-- **WHEN** a document containing a custom node is edited and saved in Word, then reopened in the editor
+- **WHEN** a document containing a custom node is edited and saved in another DOCX application, then reopened in the editor
 - **THEN** the SDT wrapper and tag survive and `fromDocx` re-recognizes the node with its attrs
 
 #### Scenario: Oversized attrs use a data part
@@ -18,7 +18,7 @@
 
 ### Requirement: Tag-prefix recognition and sanitized serialization
 
-`fromDocx` SHALL be invoked for inline SDTs whose tag matches the registered prefix, receiving parsed attrs and the literal SDT content (so integrators can detect label drift from Word edits); returning null SHALL leave the SDT rendered as literal content. `toDocx` SHALL build SDT content through a ctx whose builders route every URL through `sanitizeHref` and escape all attacker-derived strings on serialize. Attrs parsed from documents SHALL be documented as untrusted input.
+`fromDocx` SHALL be invoked for inline SDTs whose tag matches the registered prefix, receiving parsed attrs and the literal SDT content (so integrators can detect label drift from external edits); returning null SHALL leave the SDT rendered as literal content. `toDocx` SHALL build SDT content through a ctx whose builders route every URL through `sanitizeHref` and escape all attacker-derived strings on serialize. Attrs parsed from documents SHALL be documented as untrusted input.
 
 #### Scenario: Unrecognized SDT renders literally
 

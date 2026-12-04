@@ -49,7 +49,7 @@ interface ParagraphOccurrence {
   readonly textboxPath: readonly string[];
   readonly noteScopeId: string | null;
   readonly noteAreaKind: 'footnotes' | 'endnotes' | null;
-  /** Authored Word story lane, including note scope and exact nested textbox path. */
+  /** Authored document story lane, including note scope and exact nested textbox path. */
   readonly laneKey: string;
   readonly intervals: Array<{ readonly start: number; readonly end: number }>;
   intervalKeys?: Set<string>;

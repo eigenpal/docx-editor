@@ -1,6 +1,6 @@
 import type { StyleSpanRecord } from '@docx-editor.dev/core/layout';
 
-/** Keep Word's painted result while a native select supplies the platform picker. */
+/** Keep the painted result while a native select supplies the platform picker. */
 export function paintLegacyDropdown(element: HTMLElement, span: StyleSpanRecord): void {
   const field = span.fieldAtom?.formControl;
   if (field?.kind !== 'dropdown' || field.entries.length === 0) return;

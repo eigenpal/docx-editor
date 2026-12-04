@@ -5,7 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // The automatic layout of a whole chart: chart area, title, legend and plot area.
 //
-// Distances are in points and follow the layout Office gives a chart with nothing placed by
+// Distances are in points and follow the standard layout for a chart with nothing placed by
 // hand: an 11 pt margin, the title centred at the top, the legend against its edge, and the
 // plot area taking the rest. Elements with a manual layout keep their authored place.
 

@@ -988,7 +988,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
    * it resized.
    *
    * The paragraph MARK's own `w:rPr` is written for every paragraph the span covers WHOLE, which
-   * is what Word does and is not cosmetic: a list marker takes its face from the pilcrow, so a
+   * is required and is not cosmetic: a list marker takes its face from the pilcrow, so a
    * whole-paragraph size change that skipped it leaves the bullet at the old size.
    *
    * A span covering no characters is refused: there is nothing to format, and writing the mark
@@ -1203,8 +1203,8 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
    * ONE transaction and no numbering op of its own: a paragraph created beside a list item is
    * created BY SPLITTING it, and a split copies the paragraph's `w:pPr` — its `w:numPr` with it —
    * to both halves. So the new paragraph is in the list at the same level because it is the same
-   * paragraph properties, which is also why Enter at the end of a list item continues the list in
-   * Word. Stating the numbering again would mean naming a node the transaction has not made yet,
+   * paragraph properties, which is also why Enter at the end of a list item continues the list.
+   * Stating the numbering again would mean naming a node the transaction has not made yet,
    * and that is a second commit.
    */
   const planInsertListParagraph = (
@@ -1701,7 +1701,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
           return refuse(paragraph.code, 'that handle does not name a paragraph', paragraph.detail);
         const story = packageReads.story(paragraph.value.story);
         const read = story?.paragraph(paragraph.value.paragraphId);
-        // A document Word never touched may carry no `w14:paraId`; empty text says "this
+        // A document from another producer may carry no `w14:paraId`; empty text says "this
         // document does not write one" rather than inventing an identity the file lacks.
         return query({ kind: 'text', text: read?.paraId ?? '' });
       }
@@ -2424,7 +2424,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
           );
         }
         // Document order over the WHOLE scope subtree, nested controls included: an id lookup is
-        // a search of what the file wrote, and Word's own numbering is not scoped to a nesting
+        // a search of what the file wrote, and the file's own numbering is not scoped to a nesting
         // level. The first match wins because `w:id` is not unique.
         const found = allControlsUnder(scope.node).find(
           (control) => contentControlPropertiesOf(control).id === operation.id
@@ -2642,7 +2642,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
               controlId: found.control.nodeId,
               ...(operation.tag === undefined ? {} : { tag: operation.tag }),
               // `title` in the object model is `w:alias` in the file. One name each side, and the
-              // translation happens here rather than leaking Word's UI wording into the tree.
+              // translation happens here rather than leaking UI wording into the tree.
               ...(operation.title === undefined ? {} : { alias: operation.title }),
               ...(lock === undefined ? {} : { lock }),
             },

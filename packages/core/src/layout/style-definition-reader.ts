@@ -176,8 +176,8 @@ function builtInNormalTableProperties(): OoxmlElement | undefined {
 
 /**
  * Whether a style is the built-in "Normal Table", matched by name and not id. Its authored
- * definition never applies in any compatibility mode: reference renderings drop its indent,
- * alignment, cell margins, borders, shading, and paragraph and run properties, and keep only
+ * definition never applies in any compatibility mode: layout drops its indent,
+ * alignment, cell margins, borders, shading, and paragraph and run properties, and keeps only
  * the built-in properties.
  */
 function isBuiltInNormalTable(node: OoxmlElement, type: string, name: string | undefined): boolean {

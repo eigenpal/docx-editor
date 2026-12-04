@@ -221,7 +221,7 @@ function furnitureWithDrawings(
               undefined,
               pageContext,
               undefined,
-              // Word 2013 mode: before it, header text does not wrap around header objects.
+              // Compatibility mode 15: before it, header text does not wrap around header objects.
               { compatibilityMode: 15 }
             ),
             'rId1'

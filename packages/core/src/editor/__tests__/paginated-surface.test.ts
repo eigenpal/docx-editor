@@ -447,7 +447,7 @@ describe('undo never strands the caret (review regressions)', () => {
       head: { paragraphId: id, offset: 5 },
     });
     surface.splitParagraph();
-    // Word replaces the selection; leaving it in place and cutting at the head put the
+    // Enter replaces the selection; leaving it in place and cutting at the head put the
     // selected text on the wrong side of the break.
     expect(surface.session.bodyText()).toBe('\n world');
   });

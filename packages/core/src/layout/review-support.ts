@@ -236,7 +236,7 @@ export function reviewItemGeometry(
   // annotate the first inch of the document.
   //
   // The LINE the range starts on, not the paragraph's top: a comment on the last line of a
-  // twelve-line paragraph belongs beside that line, which is where Word puts it.
+  // twelve-line paragraph belongs beside that line.
   const geometry = {
     pageIndex: anchor.pageIndex,
     y: anchor.contentY + anchorLineY(anchor, range.start.paragraphId, range.start.offset),

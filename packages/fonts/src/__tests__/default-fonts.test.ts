@@ -2,7 +2,7 @@
 //
 // Pins the package's promises: no fetch without a call, family narrowing fetches only
 // the requested assets, baked hashes match the shipped bytes, and the fragment's
-// substitution map speaks the Word family names.
+// substitution map speaks the document family names.
 
 import { describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
@@ -58,16 +58,16 @@ describe('packaged manifest', () => {
     }
   });
 
-  test('every Word family has its faces packaged: four, or two for an upright-only plan', () => {
+  test('every substituted family has its faces packaged: four, or two for an upright-only plan', () => {
     expect(ALL_DEFAULT_FONT_FAMILIES).toHaveLength(7);
     // Six four-face families, Segoe UI's two upright Selawik faces, and one face for each of
     // the five glyph fallback families.
     expect(FONT_ASSET_MANIFEST).toHaveLength(26 + GLYPH_FALLBACK_FACE_FAMILIES.length);
   });
 
-  test('the omitted-families default carries only Word DOCUMENT defaults', () => {
+  test('the omitted-families default carries only DOCUMENT defaults', () => {
     // Every family here costs four faces on EVERY load, whether or not the file names it.
-    // Century Gothic is not a Word document default and most documents never name it, so
+    // Century Gothic is not a document default and most documents never name it, so
     // it is opt-in (`families`) or on-demand (`googleFonts()`), not a 709 KB tax on both.
     expect([...DEFAULT_FONT_FAMILIES]).toEqual([
       'Calibri',
@@ -149,8 +149,8 @@ describe('loadDefaultFonts', () => {
       // with kerning OFF. ECMA-376 17.3.2.16 says an omitted `w:kern` means kerning is not
       // performed for the run, and this style omits it. The numbers were higher while
       // shaping passed no `kern` feature at all and HarfBuzz applied its own default, which
-      // kerned text Word would not; the canvas host sets `fontKerning: 'none'` for the same
-      // reason, so the two agree again.
+      // kerned text that must stay unkerned; the canvas host sets `fontKerning: 'none'` for the
+      // same reason, so the two agree again.
       const cases = [
         ['Document layout', 84.89],
         ['Precise font metrics', 93.63],
@@ -200,7 +200,7 @@ describe('loadDefaultFonts', () => {
         fallback: createFixedMeasurer(),
       });
       const style = { ...DEFAULT_RUN_STYLE, fontFamily: 'Segoe UI', fontSizePt: 10 };
-      // The advance sum of the Segoe UI subset Word embeds for this text, at 10 pt.
+      // The advance sum of the Segoe UI subset that saved PDFs embed for this text, at 10 pt.
       expect(measurer.measure('Shape of the layout', style)).toBeCloseTo(85.92, 1);
       // Segoe UI's line, hhea 2210/-514/0 over 2048, not Selawik's own 1.2 em.
       const line = { height: 10 * (2724 / 2048), baseline: 10 * (2210 / 2048) };

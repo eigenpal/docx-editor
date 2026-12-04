@@ -1,5 +1,5 @@
 // List allocation for the external-HTML projection: numIds, per-level observations,
-// and Word desktop's `mso-list` convention — split from clipboard-html-read.ts at
+// and the desktop `mso-list` convention — split from clipboard-html-read.ts at
 // the max-lines cap.
 
 import {
@@ -34,7 +34,7 @@ export function allocateList(
   return numId;
 }
 
-/** Word desktop's `mso-list:l<N> level<M> lfo<K>` convention on `MsoListParagraph`. */
+/** The desktop `mso-list:l<N> level<M> lfo<K>` convention on `MsoListParagraph`. */
 export function msoListNumPr(
   element: Element,
   style: ReadonlyMap<string, string>,
@@ -51,7 +51,7 @@ export function msoListNumPr(
   // names THIS slice's first ordinal under that format. Glyph sniffing alone is
   // only the fallback — it cannot tell 'i.' the roman 1 from 'i.' the 9th letter.
   const lfoMatch = /\blfo(\d{1,4})\b/i.exec(declaration);
-  // The lfo-specific @list rule (Word's lvlOverride) outranks the base rule.
+  // The lfo-specific @list rule (the clipboard form of lvlOverride) outranks the base rule.
   const definition =
     (lfoMatch !== null
       ? p.listDefinitions.get(`l${match[1]}:level${match[2]}:lfo${lfoMatch[1]}`)
@@ -75,7 +75,7 @@ export function msoListNumPr(
 }
 
 /**
- * A Word `<li>` with no `@list` level rule (Word omits an all-default level) and no marker
+ * A clipboard `<li>` with no `@list` level rule (an all-default level is omitted) and no marker
  * span: its `<ol>`/`<ul>` is the only statement of its format left.
  */
 function enclosingListLevel(element: Element): HtmlListLevel {

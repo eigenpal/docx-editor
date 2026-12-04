@@ -1,6 +1,6 @@
 ## 0. Baseline before code
 
-- [x] 0.1 Load `comprehensive-word-element-test.docx` in the demo and confirm the current loss: 9.1 paints "Visit  or .", 9.2 paints "Jump to:  |  |", zero `<a>` elements inside painted pages
+- [x] 0.1 Load `comprehensive-element-test.docx` in the demo and confirm the current loss: 9.1 paints "Visit  or .", 9.2 paints "Jump to:  |  |", zero `<a>` elements inside painted pages
 - [x] 0.2 Record the current `bun test` baseline per the active change's convention
 - [x] 0.3 Run `e2e/hyperlinks.interaction.spec.ts` and record it red — it is this lane's acceptance gate and must only turn green through the tasks below
 

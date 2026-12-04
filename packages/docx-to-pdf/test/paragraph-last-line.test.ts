@@ -79,13 +79,12 @@ async function lastLineShiftInUnits(after: number): Promise<number> {
 // baseline fall between a gridded natural box and a gridded descent. The two differ by one
 // device unit for this face, so the SAME line moves when text after it makes it ordinary.
 //
-// Controls rendered by Word place such a last line one unit lower at every paragraph length
-// from one line to six.
+// Such a last line sits one unit lower at every paragraph length from one line to six.
 test('the line that ends a spaced paragraph rounds its ascent', async () => {
   expect(await lastLineShiftInUnits(120)).toBe(1);
 });
 
-// The spacing is what decides it, not the paragraph end. Two Word renders identical but for
+// The spacing is what decides it, not the paragraph end. Two documents identical but for
 // `w:after` place the same line, at the same position, a unit apart. Without this case a rule
 // keyed on the paragraph end alone passes, and it moves every header line in the corpus.
 test('a paragraph with no after-spacing keeps the box rule on its last line', async () => {
@@ -93,7 +92,7 @@ test('a paragraph with no after-spacing keeps the box rule on its last line', as
 });
 
 // The rule keys on the after-spacing Core APPLIED, which `w:contextualSpacing` collapses to
-// zero between paragraphs of one style, not on what was authored. A Word render of two
+// zero between paragraphs of one style, not on what was authored. A document of two
 // same-style paragraphs with `w:after="120"` and contextual spacing, then a third of another
 // style, places the first paragraph's last line by the box rule and the second's by the
 // rounded ascent — all nine baselines exact. So a collapsed last line stays put.

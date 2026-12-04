@@ -18,7 +18,7 @@ import { hitTestStoryAtLocalPoint } from '../surface-scope.ts';
 
 const COMPREHENSIVE_FIXTURE = resolve(
   import.meta.dir,
-  '../../../../../e2e/fixtures/comprehensive-word-element-test.docx'
+  '../../../../../e2e/fixtures/comprehensive-element-test.docx'
 );
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -961,7 +961,7 @@ describe('surface-root pointer delegation for HF / notes', () => {
     expect(
       JSON.stringify(surface.session.partFor({ kind: 'headerFooter', rId: 'rId10' })!.root)
     ).not.toContain('"kind":"hyperlink"');
-    // Relationship leftovers are intentional (Word-compatible); ownership stays on the header.
+    // Relationship leftovers are intentional (interoperable); ownership stays on the header.
     expect(
       surface.session
         .currentPackage()

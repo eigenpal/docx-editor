@@ -5,7 +5,7 @@
 // span that is ABOUT to become one, so it resolves a RANGE instead: the caller's target when
 // there is one, the live selection when there is not.
 //
-// A collapsed range is a caret, and a caret is Word's own gesture — the control arrives empty,
+// A collapsed range is a caret, and a caret is the standard gesture — the control arrives empty,
 // showing its type's prompt, and the first character typed replaces the prompt whole. Refusing
 // it would leave a host inserting a field at the caret with nothing to call.
 

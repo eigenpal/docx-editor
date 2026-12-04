@@ -4,7 +4,7 @@ import type { DocumentSource } from '@docx-editor.dev/core/contracts/editor';
 import { blankDocumentBytes } from './blank-document.ts';
 
 export function normalizeSource(source: DocumentSource): Uint8Array | null {
-  // `'blank'` is Word's blank template, minted here rather than by every host: omitting
+  // `'blank'` is the standard blank template, minted here rather than by every host: omitting
   // the document is NOT a way to ask for an empty one, and the engine should not make
   // hosts discover that the hard way. Fresh bytes per call, so two editors opened blank
   // never alias one buffer.

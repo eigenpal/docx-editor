@@ -276,7 +276,7 @@ export interface OoxmlParagraphNode extends OoxmlElementBase<
  * Nothing here is a runtime URL — the sanitized projection is computed separately (see
  * `hyperlinkTargetOf`), and only that reaches a DOM or navigation sink.
  *
- * Bookmark markers are admitted as children because Word writes them inside links; anything
+ * Bookmark markers are admitted as children because producers write them inside links; anything
  * else it can carry (a drawing, a field, a nested SDT) stays `generic` at its position, so a
  * link around a picture keeps both the picture and the link.
  *
@@ -1186,7 +1186,7 @@ export interface OoxmlContentControlDataBindingNode extends OoxmlElementBase<
 }
 
 /**
- * `w14:checkbox` — Microsoft extension, not an ECMA-376 type choice. Distinguishable from
+ * `w14:checkbox` — a vendor extension, not an ECMA-376 type choice. Distinguishable from
  * untyped rich-text controls that merely wrap a `w:sym`.
  */
 export interface OoxmlContentControlCheckboxNode extends OoxmlElementBase<

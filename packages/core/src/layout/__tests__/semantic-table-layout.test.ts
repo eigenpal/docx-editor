@@ -989,8 +989,8 @@ describe('table row pagination (tiny page)', () => {
 });
 
 describe('comprehensive fixture table pagination regression', () => {
-  test('comprehensive-word-element-test lays out without content-box overflow', () => {
-    const part = fixturePart('comprehensive-word-element-test.docx');
+  test('comprehensive-element-test lays out without content-box overflow', () => {
+    const part = fixturePart('comprehensive-element-test.docx');
     const result = layout(part);
     expect(result.pages.length).toBeGreaterThan(0);
     assertNoContentOverflow(result);

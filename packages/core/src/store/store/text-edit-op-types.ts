@@ -27,7 +27,7 @@ export type InsertTextOp = {
    */
   readonly inside?: string;
   /**
-   * Which side of a run BOUNDARY the text joins. Default `'left'` — Word's typing rule:
+   * Which side of a run BOUNDARY the text joins. Default `'left'` — the standard typing rule:
    * the next character takes the formatting of the character before the caret.
    *
    * `'right'` is for a caller that is not typing but placing text inside the run that

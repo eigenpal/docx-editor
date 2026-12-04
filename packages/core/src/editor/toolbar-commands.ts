@@ -402,7 +402,7 @@ export function toolbarCommandState(editor: Editor | null, id: ChromeSlotId): To
       value: mode,
     };
   }
-  // Word's Format Painter. Surface-owned like the content-control toggles below, and for
+  // Format Painter. Surface-owned like the content-control toggles below, and for
   // the same reason: the capture and the armed mode are chrome state, not document bytes.
   //
   // `value` carries the MODE, the way the editing-mode pill's does. A control that only knew

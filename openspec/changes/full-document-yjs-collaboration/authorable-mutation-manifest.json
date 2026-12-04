@@ -1900,7 +1900,7 @@
     },
     {
       "id": "openspec-non-directory",
-      "detail": "openspec/changes/word-fidelity-review-findings.md sits beside change directories. It is not an OpenSpec change."
+      "detail": "openspec/changes/layout-fidelity-review-findings.md sits beside change directories. It is not an OpenSpec change."
     }
   ]
 }

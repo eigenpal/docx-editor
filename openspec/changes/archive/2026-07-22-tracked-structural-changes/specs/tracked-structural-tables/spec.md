@@ -86,7 +86,7 @@ When suggesting mode is active, `addColumn` SHALL insert cells across all rows w
 
 ### Requirement: Track horizontal cell merge as cellIns/cellDel pair
 
-When suggesting mode is active, horizontal `mergeCells` SHALL NOT collapse the cells in the editor model. The convention matches Word's on-disk representation: the leftmost cell carries `cellMarker: { kind: 'ins' }` (the merged-result placeholder) and each absorbed cell carries `cellMarker: { kind: 'del' }`, sharing one revision triple. There is no horizontal cellMerge OOXML element.
+When suggesting mode is active, horizontal `mergeCells` SHALL NOT collapse the cells in the editor model. The convention matches the on-disk representation producers use: the leftmost cell carries `cellMarker: { kind: 'ins' }` (the merged-result placeholder) and each absorbed cell carries `cellMarker: { kind: 'del' }`, sharing one revision triple. There is no horizontal cellMerge OOXML element.
 
 #### Scenario: Merge two cells horizontally in suggesting mode
 
@@ -120,7 +120,7 @@ When suggesting mode is active, commands that modify table, row, or cell propert
 - **WHEN** the user clears the shading in the same suggesting session
 - **THEN** the cell has `shading: null` and `tcPrChange` no longer contains the entry
 
-### Requirement: Accept and reject table revisions per Word semantics
+### Requirement: Accept and reject table revisions per the revision semantics
 
 The system SHALL extend accept/reject to operate on table revision attrs:
 

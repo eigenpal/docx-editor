@@ -32,7 +32,7 @@ import {
 
 const FIXTURE = resolve(
   import.meta.dir,
-  '../../../../e2e/fixtures/comprehensive-word-element-test.docx'
+  '../../../../e2e/fixtures/comprehensive-element-test.docx'
 );
 
 function fixture(): OoxmlPackage {
@@ -297,11 +297,11 @@ describe('adding a comment', () => {
 });
 
 describe('replying', () => {
-  test('serializes coincident parent/reply markers in Word classic order', () => {
-    // Word accepts a thread only when the shared range serializes as
+  test('serializes coincident parent/reply markers in classic order', () => {
+    // Consumers accept a thread only when the shared range serializes as
     // start_parent, start_reply, end_reply, end_parent, ref_parent, ref_reply.
     // Interleaved per-comment end→ref pairs (end_r, ref_r, end_p, ref_p) keep
-    // commentsExtended intact in our reader but make Word drop paraIdParent.
+    // commentsExtended intact in our reader but make other DOCX applications drop paraIdParent.
     const store = open();
     const target = paragraphWithText(store.part, 20);
     const parent = addComment(store, {
@@ -449,7 +449,7 @@ describe('replying', () => {
     const parentParaId = paraIdOfCommentInPart(comments, '0');
     expect(parentParaId).toMatch(/^[0-9A-F]{8}$/);
 
-    // The thread entry names that same id as its parent, which is what makes Word draw the
+    // The thread entry names that same id as its parent, which is what makes consumers draw the
     // reply under the comment instead of beside it.
     const extended = store.package.parts.get('/word/commentsExtended.xml');
     expect(extended).toBeDefined();

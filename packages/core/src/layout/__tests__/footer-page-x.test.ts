@@ -307,7 +307,7 @@ test('out of bounds dimensions and signed offsets do not enter the floating lane
     expect(first(s).outOfFlow).not.toBe(true);
   }
 });
-test('zero exact height is Word auto and is not treated as an empty clipped frame', () => {
+test('zero exact height is auto and is not treated as an empty clipped frame', () => {
   const s = layout(body(frame.replace('w:h="155"', 'w:h="0"')));
   expect(first(s).outOfFlow).not.toBe(true);
   expect(first(s).clipToBox).not.toBe(true);

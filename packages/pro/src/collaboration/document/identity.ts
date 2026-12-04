@@ -29,7 +29,7 @@ export function idOf(node: { readonly id: string }): LogicalId {
 
 const HEX = 16;
 const REPLICA_BYTES = 16;
-const WORD_FACING_NAMES = new Set(['paraId', 'textId', 'id', 'numId', 'bookmarkId']);
+const DOCUMENT_FACING_NAMES = new Set(['paraId', 'textId', 'id', 'numId', 'bookmarkId']);
 
 function bytesToHex(bytes: Uint8Array): string {
   let hex = '';
@@ -54,7 +54,7 @@ export function isReplicaIdentity(value: string): boolean {
   return /^[0-9a-f]{32}$/.test(value);
 }
 
-/** Actor-scoped logical ids stay independent from Yjs clocks and Word-facing ids. */
+/** Actor-scoped logical ids stay independent from Yjs clocks and document-facing ids. */
 export function mintLogicalId(replicaId: string, counter: number): LogicalId {
   if (!isReplicaIdentity(replicaId)) {
     throw new Error('invalid replica identity');
@@ -111,12 +111,12 @@ export function replicaOfLogicalId(id: string): string | null {
   return isReplicaIdentity(replica) ? replica : null;
 }
 
-export function wordFacingIdsOf(
+export function documentFacingIdsOf(
   attributes: readonly { readonly localName: string; readonly value: string }[]
 ): string[] {
   const ids: string[] = [];
   for (const attribute of attributes) {
-    if (WORD_FACING_NAMES.has(attribute.localName)) ids.push(attribute.value);
+    if (DOCUMENT_FACING_NAMES.has(attribute.localName)) ids.push(attribute.value);
   }
   return ids;
 }
@@ -124,15 +124,15 @@ export function wordFacingIdsOf(
 export interface NodeIdentityMeta {
   readonly logicalId: LogicalId;
   readonly yjsItemKey: string | null;
-  readonly wordFacingIds: readonly string[];
+  readonly documentFacingIds: readonly string[];
 }
 
 export function assertIndependentIdentity(meta: NodeIdentityMeta): void {
   if (meta.yjsItemKey !== null && meta.logicalId === meta.yjsItemKey) {
     throw new Error('logical id equals Yjs item id');
   }
-  if (meta.wordFacingIds.includes(meta.logicalId)) {
-    throw new Error('logical id equals a Word-facing id');
+  if (meta.documentFacingIds.includes(meta.logicalId)) {
+    throw new Error('logical id equals a document-facing id');
   }
 }
 

@@ -47,7 +47,7 @@ test('bold in a single-weight face is stroked, and each inked glyph advances 1/5
     exported(arabic('<w:b/><w:bCs/>')),
   ]);
   const stream = await contentStreams(bold.bytes);
-  // Word 16 draws 10pt (10.08 on the grid) with `1.34 w` in 0.24pt units: 0.3216pt.
+  // Bold at 10pt (10.08 on the grid) draws with `1.34 w` in 0.24pt units: 0.3216pt.
   expect(stream).toContain('0.3216 w 2 Tr');
   expect(stream).toMatch(/0 0 0 RG/);
   expect(stream).toMatch(/1 0 0 0\.980392 [\d.]+ [\d.]+ Tm/);

@@ -1,6 +1,6 @@
 // `w:between` border grouping for paragraphs inside a `w:tc` (ECMA-376 §17.3.1.24).
 //
-// Word treats consecutive paragraphs whose border settings are IDENTICAL as ONE bordered
+// Layout treats consecutive paragraphs whose border settings are IDENTICAL as ONE bordered
 // block: the top rule draws above the first, the bottom rule below the last, and every
 // interior boundary carries `w:between` or nothing. Applying a box to three selected
 // paragraphs draws one box, not three. Body flow does this from a prepared array that already

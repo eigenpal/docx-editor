@@ -46,7 +46,7 @@ describe('the document and its body', () => {
       await context.sync();
       return body.text;
     });
-    // A carriage return, the separator Word's own text property uses.
+    // A carriage return, the separator the Office.js text property uses.
     expect(text).toBe('alpha\rbeta');
   });
 
@@ -69,7 +69,7 @@ describe('revision text projections', () => {
       '<w:ins w:id="2" w:author="Ada"><w:r><w:t>added</w:t></w:r></w:ins></w:p>'
   );
 
-  test('keeps the Office shape while a runtime selects a consistent original view', async () => {
+  test('keeps the Office.js shape while a runtime selects a consistent original view', async () => {
     const compatibilityRuntime = await serverRuntime(document);
     const compatibility = await compatibilityRuntime.run(async (context) => {
       const body = context.document.body;
@@ -170,7 +170,7 @@ describe('the paragraphs of a story', () => {
     expect(texts).toEqual(['alpha', 'beta']);
   });
 
-  test('include the ones inside table cells, because Word counts those too', async () => {
+  test('include the ones inside table cells, because Office.js counts those too', async () => {
     const runtime = await serverRuntime(TABLE_DOCUMENT);
     const texts = await runtime.run(async (context) => {
       const paragraphs = context.document.body.paragraphs;
@@ -464,7 +464,7 @@ describe('searching a story', () => {
   });
 
   test('refuses a narrowing this API does not have, naming it', async () => {
-    // Word narrows a search in more ways than this subset selects. Dropping one silently would
+    // Office.js narrows a search in more ways than this subset selects. Dropping one silently would
     // answer matches the caller did not ask for, at offsets they would then write to.
     const runtime = await serverRuntime();
     const code = await codeOf(() =>

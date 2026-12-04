@@ -98,7 +98,7 @@ The exporter does not await callback promises. `fontPolicy` and `onFontResolutio
 
 | Symptom | Action |
 | --- | --- |
-| Page breaks differ from a reference rendering | Supply the source fonts through `fonts` and match `displayMode`. |
+| Page breaks differ from the expected layout | Supply the source fonts through `fonts` and match `displayMode`. |
 | `incomplete-font` warning | Supply the regular, bold, italic, and bold italic faces that `faces` does not list. |
 | `font-origin-failed` warning | Fix the resolver or path in `fontResolution.originFailures`. For remote sources, check network access. |
 | Google Fonts does not change a font | Move the replacement to `fonts`. `fallbackFonts` never overrides a resolved face. |

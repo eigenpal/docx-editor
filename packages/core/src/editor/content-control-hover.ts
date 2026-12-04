@@ -4,7 +4,7 @@
 // the chrome only fires over its button — and the button now waits for the hover to paint.
 // The pointer's position is compared with the painted boundary boxes instead, on the one
 // page under the pointer, so hovering a control's text (or the gap where its button sits)
-// lights the chrome the way Word shows a control's tab under the pointer. TOC chrome keeps
+// lights the chrome, the way a control's tab shows under the pointer. TOC chrome keeps
 // its own hover projection and is left alone here.
 import { hostTimers } from './host-realm.ts';
 

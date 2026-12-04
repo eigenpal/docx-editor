@@ -161,7 +161,7 @@ describe('reading paragraph borders', () => {
     expect(bordersOf(host, cell!)[2]?.isVisible).toBe(false);
   });
 
-  test('a line style no Office value names reads null, art and thick included', () => {
+  test('a line style no Office.js value names reads null, art and thick included', () => {
     const host = open(
       docx(
         '<w:p><w:pPr><w:pBdr><w:top w:val="thick"/><w:bottom w:val="apples" w:sz="24"/></w:pBdr>' +
@@ -200,7 +200,7 @@ describe('writing paragraph borders', () => {
     expect(xml).toContain('<w:right w:color="auto" w:space="0" w:sz="4" w:val="single"/>');
   });
 
-  test('every Office line style and width writes its OOXML value, and reads back', () => {
+  test('every Office.js line style and width writes its OOXML value, and reads back', () => {
     const styles = {
       Single: 'single',
       Dot: 'dotted',
@@ -494,7 +494,7 @@ describe('writing paragraph borders', () => {
   });
 
   const refused: readonly [string, unknown][] = [
-    ['an edge Office does not address', [a('bar', 'isVisible', true)]],
+    ['an edge Office.js does not address', [a('bar', 'isVisible', true)]],
     ['an unknown edge', [a('middle', 'isVisible', true)]],
     ['an unknown property', [a('top', 'width', 'Pt050')]],
     ['an unknown line style', [a('top', 'lineStyle', 'Zigzag')]],

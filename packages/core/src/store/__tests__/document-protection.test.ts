@@ -1,4 +1,4 @@
-// Word's Protect Document, at the store: reading `w:documentProtection`, writing it in schema
+// Document protection, at the store: reading `w:documentProtection`, writing it in schema
 // order, refusing to lift a password, and the read-only / comments-only refusals.
 
 import { describe, expect, test } from 'bun:test';
@@ -97,7 +97,7 @@ describe('reading document protection', () => {
 
   test('an absent @w:enforcement is not enforced, for every restriction', () => {
     // `ST_OnOff` ATTRIBUTE, not a `CT_OnOff` element: there is no presence to read as a yes,
-    // and Word writes `w:enforcement="1"` whenever it protects. Reading absence as enforced
+    // and producers write `w:enforcement="1"` whenever they protect. Reading absence as enforced
     // would make a document from a producer that omits one attribute completely dead.
     for (const edit of ['readOnly', 'comments', 'trackedChanges', 'forms'] as const) {
       const state = readDocumentProtection(
@@ -227,7 +227,7 @@ describe('the setDocumentProtection op', () => {
   });
 
   test('enforcing keeps every attribute it does not decide', () => {
-    // `@w:formatting` is Word's separate "limit formatting to a selection of styles"
+    // `@w:formatting` is the separate "limit formatting to a selection of styles"
     // restriction. A reader locking the form fields must not turn it off as a side effect.
     const styled = build(
       '<w:documentProtection w:edit="forms" w:formatting="1" w:enforcement="0"/>'

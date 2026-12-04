@@ -21,13 +21,13 @@ export function hasEastAsiaSymbolHint(properties: readonly OoxmlProperty[]): boo
 }
 
 /**
- * MS-OI29500 2.1.88: Word ignores `hint="eastAsia"` when the East Asian face is Times New
+ * MS-OI29500 2.1.88: layout ignores `hint="eastAsia"` when the East Asian face is Times New
  * Roman AND the ascii and hAnsi faces are the same.
  *
  * `eastAsiaFace` is the run's RESOLVED East Asian face, so a theme slot that resolves to
  * Times New Roman counts. The Latin faces are read from the same cascaded properties as
  * {@link hasEastAsiaSymbolHint}, last specified value per attribute winning (§17.3.2.26),
- * and compared as resolved faces through `themeFonts`, the way Word compares them. When a
+ * and compared as resolved faces through `themeFonts`. When a
  * theme token has no resolved or explicit fallback face, or a face is left unspecified,
  * the comparison falls back to the exception (hint ignored), which is the conservative
  * pre-widening behavior.

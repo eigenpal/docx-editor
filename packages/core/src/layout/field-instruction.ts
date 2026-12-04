@@ -243,7 +243,7 @@ export function consumeScanNode(budget: FieldScanBudget): boolean {
 /**
  * Shared complex-field parse machine used by furniture detection and piece projection.
  *
- * State spans runs in document order within one paragraph (Word's normal split of
+ * State spans runs in document order within one paragraph (the normal split of
  * begin / instrText / separate / result / end). Callers reset at paragraph boundaries so
  * malformed cross-paragraph fields stay inert. Nested fields beyond {@link MAX_FIELD_NESTING}
  * and instructions past {@link MAX_FIELD_INSTRUCTION_CHARS} fail closed.
@@ -829,7 +829,7 @@ export function detectStoryPageFields(root: OoxmlNode): StoryPageFieldNeeds {
     if (depth > MAX_STORY_FIELD_SCAN_DEPTH) return;
     if (node.kind === 'textValue') return;
 
-    // Paragraph boundary: Word complex fields do not legally span paragraphs. Reset so a
+    // Paragraph boundary: complex fields do not legally span paragraphs. Reset so a
     // begin in one paragraph cannot pair with separate/end in another.
     if (node.kind === 'paragraph') {
       resetFieldParseState(field);

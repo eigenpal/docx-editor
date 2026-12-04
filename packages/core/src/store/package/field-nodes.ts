@@ -198,7 +198,7 @@ export function isFieldChrome(node: OoxmlNode): boolean {
 /**
  * True when a `w:fldChar` carries `w:ffData` — a LEGACY FORM FIELD (§17.16.17).
  *
- * FORMTEXT, FORMCHECKBOX and FORMDROPDOWN are what a fillable Word form is made of, and Word
+ * FORMTEXT, FORMCHECKBOX and FORMDROPDOWN are what a fillable legacy form is made of, and the editor
  * shades them on sight so a reader can find the blanks. That is a presentation question,
  * answered by the element's presence alone — this predicate never looks inside.
  *
@@ -589,7 +589,7 @@ export function fieldResultAddressing(
   return SAVED_RESULT_FIELD_TYPES.has(fieldTypeOf(instruction)) ? 'saved-result' : 'atomic';
 }
 
-/** Whether a bounded instruction denotes Word's editable legacy text-form input. */
+/** Whether a bounded instruction denotes the editable legacy text-form input. */
 export function isEditableFormTextInstruction(
   raw: string,
   maxChars = MAX_FIELD_INSTRUCTION_CHARS

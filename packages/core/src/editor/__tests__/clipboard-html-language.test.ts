@@ -28,7 +28,7 @@ describe('clipboard HTML language inheritance', () => {
     expect(xml).toContain('<w:rtl/>');
   });
 
-  test('Word language declarations keep separate script slots', () => {
+  test('clipboard language declarations keep separate script slots', () => {
     const xml = documentXmlOf(
       '<p><span style="direction:rtl;mso-ansi-language:EN-US;' +
         'mso-fareast-language:JA-JP;mso-bidi-language:AR-SA">mixed</span></p>'

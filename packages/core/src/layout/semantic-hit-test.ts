@@ -1094,7 +1094,7 @@ export function spanOffsetX(
  *
  * The height comes from the RUN at the insertion point, not from the line. A line is as tall
  * as its largest run, so a caret in 11pt text on a line that also carries 36pt text was drawn
- * three times the height of the text it sits in. Word sizes the insertion point to the run it
+ * three times the height of the text it sits in. The engine sizes the insertion point to the run it
  * would type into, which is also how the painter already draws the selection band: every run
  * is its own inline box, and the band steps with the text.
  *

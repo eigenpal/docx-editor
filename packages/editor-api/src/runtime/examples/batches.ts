@@ -10,7 +10,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // `__tests__/runtime-examples.test.ts` against a real document, so they cannot drift into
 // pseudocode — which is the whole reason they are here rather than in prose.
 //
-// They use the published object model. Anyone who has written against Word's own JavaScript API
+// They use the published object model. Anyone who has written against the Office.js API
 // should recognize every line; what is worth reading them for is WHERE the syncs are, because that
 // is the part a batching API cannot hide and the part that decides what is atomic.
 
@@ -67,7 +67,7 @@ export async function firstParagraphTextOrNull(runtime: DocxEditorRuntime): Prom
 }
 
 /**
- * A Word sample, run against a real document.
+ * An Office.js sample, run against a real document.
  *
  * The statements are those of `compat/fixtures/source-compat/search-and-format.ts#replaceFirstMatch`
  * — a namespace-rewritten Office.js sample, type-checked against the authored declarations — plus

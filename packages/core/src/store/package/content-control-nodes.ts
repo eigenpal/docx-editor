@@ -41,7 +41,7 @@ export const MAX_CONTENT_CONTROL_NESTING = 32;
 /** Cap on controls one walk reports, so a hostile file cannot make a read unbounded. */
 export const MAX_CONTENT_CONTROLS_PER_PART = 10_000;
 
-/** `CT_SdtPr/w:id` is `ST_DecimalNumber`; Word treats it as a signed 32-bit integer. */
+/** `CT_SdtPr/w:id` is `ST_DecimalNumber`; DOCX applications treat it as a signed 32-bit integer. */
 export const CONTENT_CONTROL_ID_MAX = 0x7fffffff;
 
 /** `ST_Lock` (§17.5.2.24). An absent `w:lock` is `unlocked`. */
@@ -63,11 +63,11 @@ const LOCK_VALUES: ReadonlySet<string> = new Set([
 /**
  * What kind of control this is.
  *
- * `checkbox` is the Microsoft `w14:checkbox` extension rather than an ECMA-376 type
+ * `checkbox` is the `w14:checkbox` extension rather than an ECMA-376 type
  * element, and the two are not mutually exclusive with "declares no type": four controls
  * in the comprehensive fixture declare the extension and no `w:`-prefixed type, so a scan
  * that read only the ECMA-376 choice reported them untyped. `untyped` means the control
- * declares neither — a rich-text container, which is what Word treats it as.
+ * declares neither — a rich-text container, which is how DOCX applications treat it.
  */
 /** Which kind of control a `w:sdt` is, and therefore what a written value must look like. */
 export type ContentControlKind =
@@ -147,7 +147,7 @@ export interface ContentControlDataBinding {
 /**
  * A control's whole `w:sdtPr`, projected into one typed shape.
  *
- * What every other lane reads instead of walking `localName` strings — which also means a Word
+ * What every other lane reads instead of walking `localName` strings — which also means a producer's
  * re-save that demotes the properties node to generic does not break the projection.
  */
 export interface ContentControlProperties {
@@ -188,7 +188,7 @@ export function isContentControlContentNode(
  * A `w:sdt` wrapper, TYPED or DEMOTED.
  *
  * Flattening predates typing and must not stop at a control the reader refused to type: a
- * demoted wrapper still renders its content in place in Word, so a walk that only saw the
+ * demoted wrapper still renders its content in place in other DOCX applications, so a walk that only saw the
  * typed kind would drop every paragraph inside a malformed control out of the story.
  */
 export function isContentControlWrapper(node: OoxmlNode): boolean {
@@ -262,7 +262,7 @@ export function flattenContentControls(
   return flat;
 }
 
-/** A control's `w:sdtPr`, or null. Matches structurally, so a Word-demoted node still resolves. */
+/** A control's `w:sdtPr`, or null. Matches structurally, so a demoted node still resolves. */
 export function contentControlPropertiesNodeOf(
   control: OoxmlNode
 ): OoxmlContentControlPropertiesNode | undefined {
@@ -474,7 +474,7 @@ export function contentControlPropertiesOf(control: OoxmlNode): ContentControlPr
       break;
     }
   }
-  // The Microsoft extension is read BEFORE a control is called untyped: it lives outside
+  // The `w14` extension is read BEFORE a control is called untyped: it lives outside
   // `CT_SdtPr`'s type choice, so "declares no ECMA-376 type" and "is a checkbox" are not
   // mutually exclusive — four controls in the comprehensive fixture are exactly that.
   const checkboxElement = namedChild(sdtPr, W14_NAMESPACE_URI, 'checkbox');
@@ -878,7 +878,7 @@ function usedContentControlIds(root: OoxmlNode): Set<string> {
  * The next `w:id` to write.
  *
  * Solo: one past the document's own maximum. Never a clock, a timestamp, a random source
- * or a hash: those collide with ids already in the file and produce values Word rejects.
+ * or a hash: those collide with ids already in the file and produce values DOCX applications reject.
  * Null when the document already reaches the signed 32-bit bound, so the caller refuses
  * rather than wrapping into a negative id. Hostile or out-of-range existing values are
  * ignored for seeding rather than counted past.

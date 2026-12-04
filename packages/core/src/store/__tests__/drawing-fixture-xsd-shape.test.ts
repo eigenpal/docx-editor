@@ -1,4 +1,4 @@
-// ECMA XSD-shape oracles for deterministic drawing fixtures (Word compatibility gate).
+// ECMA XSD-shape oracles for deterministic drawing fixtures (compatibility gate).
 
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -174,7 +174,7 @@ function assertPartPictureDrawings(part: OoxmlPart): void {
   }
 }
 
-describe('deterministic fixture XSD shape (Word compatibility)', () => {
+describe('deterministic fixture XSD shape (compatibility)', () => {
   for (const file of GENERATED_PICTURE_FIXTURES) {
     test(`${file}: typed pictures include required pic:cNvPr before pic:cNvPicPr`, () => {
       const pkg = openFixture(file);

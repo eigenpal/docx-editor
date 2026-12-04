@@ -27,7 +27,7 @@ const CONTENT_CONTROL_LOCKS: ReadonlySet<string> = new Set([
 /** Longest tag/title/value a caller may author, so a script cannot ask for an unbounded write. */
 const MAX_CONTROL_STRING = 4_096;
 
-/** Word's own `w:tag` cap. A node needing more than this is what the payload store is for. */
+/** The standard `w:tag` cap. A node needing more than this is what the payload store is for. */
 const MAX_CONTROL_TAG = 64;
 
 /**
@@ -53,7 +53,7 @@ export function customNodePayloadOf(
       return { ok: false, field: name };
     }
   }
-  // An empty LABEL is allowed and an empty `data` is not: Word paints the control from the label,
+  // An empty LABEL is allowed and an empty `data` is not: the control paints from the label,
   // so a blank one is a legitimate (if odd) empty chip, whereas a node carrying no payload is a
   // store entry with no reason to exist.
   if (typeof fields.label !== 'string' || fields.label.length > MAX_CUSTOM_NODE_LABEL_LENGTH) {
@@ -101,7 +101,7 @@ export function customNodeRequestRefusal(
   if (typeof operation.tag !== 'string' || operation.tag.length === 0) {
     return { message: 'a custom node carries its identity in its tag', detail: 'tag' };
   }
-  // Word's own cap, enforced here as well as in the op so a caller learns which of the two
+  // The standard cap, enforced here as well as in the op so a caller learns which of the two
   // limits it hit — the tag it built is too long, not "the insert was refused".
   if (operation.tag.length > MAX_CONTROL_TAG) {
     return {

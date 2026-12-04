@@ -1,6 +1,6 @@
 // A control a content edit emptied shows its prompt again.
 //
-// Word's rule: delete the last character of a text, date or list control and the
+// The rule: delete the last character of a text, date or list control and the
 // placeholder comes back under `w:showingPlcHdr`, ready for the next keystroke to replace
 // it whole. The text is the glossary block's that `w:placeholder/w:docPart` names, which the
 // store hands in through `EditOptions.placeholderText`; without one, the type's own prompt

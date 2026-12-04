@@ -81,7 +81,7 @@ export interface UseParagraphStyleResult {
   readonly setValue: (styleId: string) => void;
   /**
    * The document's paragraph styles — validated ids and display names, in the engine's
-   * Word-gallery order (Normal, Title, Subtitle, the headings, then everything else in
+   * standard gallery order (Normal, Title, Subtitle, the headings, then everything else in
    * document order), NOT the order `styles.xml` happens to list them in.
    */
   readonly options: readonly ParagraphStyleOption[];

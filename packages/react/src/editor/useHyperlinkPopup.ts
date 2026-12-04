@@ -300,7 +300,7 @@ export function useHyperlinkPopupInstance(active = true): UseHyperlinkPopupResul
 
   /**
    * Open for the caret's own link, or for a new one — what Ctrl/Cmd+K and the toolbar
-   * button do. Reading mode when the caret is already inside a link (Word reopens the
+   * button do. Reading mode when the caret is already inside a link (the standard is to reopen the
    * dialog on it), editing mode otherwise.
    */
   const openAtCaret = useCallback(() => {

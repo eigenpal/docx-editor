@@ -31,7 +31,7 @@ export { HandleCollection, ItemCollection, type PromisedItem } from './item-coll
  * The paragraphs of a story, a range, or a list, as of the batch that loaded them.
  *
  * Contains paragraphs at every depth — inside table cells, nested tables, and block-level content
- * controls — matching Word's own collection rather than only the owner's direct children.
+ * controls — matching the Office.js collection rather than only the owner's direct children.
  *
  * One of the two collections whose members are not plain handles: the pieces a
  * {@link Paragraph.split} answers are filled in by the split's own command rather than by a

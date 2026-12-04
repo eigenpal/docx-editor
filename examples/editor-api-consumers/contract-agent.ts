@@ -1,4 +1,4 @@
-/** Deterministic consumer agent. Document edits use only public Office-shaped APIs. */
+/** Deterministic consumer agent. Document edits use only public Office.js-shaped APIs. */
 import {
   DocxEditor,
   isDocxEditorError,

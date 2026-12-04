@@ -1,6 +1,6 @@
 # Compatibility modes
 
-A DOCX file declares the Word feature set it was saved with, and it can turn on legacy layout options. The layout engine reads both once, and every layout branch that depends on them is a named rule. The code lives in `packages/core/src/layout/compatibility/`:
+A DOCX file declares the feature set it was saved with, and it can turn on legacy layout options. The layout engine reads both once, and every layout branch that depends on them is a named rule. The code lives in `packages/core/src/layout/compatibility/`:
 
 - `compatibility-profile.ts` reads the mode and the options from `settings.xml`.
 - `compatibility-rules.ts` names each rule and says when it applies.
@@ -12,20 +12,20 @@ The mode is a `w:compatSetting` with `w:name="compatibilityMode"` and `w:uri="ht
 | Value | Feature set | Lays out as |
 | --- | --- | --- |
 | None | [MS-DOCX] default | `legacy` |
-| 11 | Word 2003 | `legacy` |
-| 12 | Word 2007 | `legacy` |
-| 14 | Word 2010 | `legacy` |
-| 15 | Word 2013 and later | `modern` |
-| Above 15 | Not defined by Microsoft | `modern` |
+| 11 | 2003 feature set | `legacy` |
+| 12 | 2007 feature set | `legacy` |
+| 14 | 2010 feature set | `legacy` |
+| 15 | 2013 and later feature set | `modern` |
+| Above 15 | Not defined by [MS-DOCX] | `modern` |
 | 13 | Not defined | `unlisted`: no mode rule applies |
 | Duplicated, malformed, below 11, or above 9999 | Refused | `legacy` |
 
-[MS-DOCX] covers Word 2007 through Word LTSC 2024 and defines no value above 15, and the `WdCompatibilityMode` enumeration ends at `wdWord2013 = 15`. Word 16 for Mac lays out a document without a declaration exactly as one that declares 12, and a document that declares 16 exactly as one that declares 15. Declarations of 17, 99, and 9999 also lay out as 15. Word reports a document that declares 13 as unreadable content, so no rule applies to 13.
+[MS-DOCX] covers the 2007 through LTSC 2024 releases and defines no value above 15, and the `WdCompatibilityMode` enumeration ends at `wdWord2013 = 15`. A document without a declaration lays out exactly as one that declares 12, and a document that declares 16 exactly as one that declares 15. Declarations of 17, 99, and 9999 also lay out as 15. A document that declares 13 is reported as unreadable content, so no rule applies to 13.
 
 Sources:
 
 - [[MS-DOCX] 2.3.5 compatibilityMode](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-docx/90138c4d-eb18-4edc-aa6c-dfb799cb1d0d)
-- [WdCompatibilityMode enumeration (Word)](https://learn.microsoft.com/en-us/office/vba/api/word.wdcompatibilitymode)
+- [WdCompatibilityMode enumeration (VBA reference)](https://learn.microsoft.com/en-us/office/vba/api/word.wdcompatibilitymode)
 
 ## Read a rule
 
@@ -111,4 +111,4 @@ Each rule in `compatibility-rules.ts` also names the specification section of th
 1. Add the rule to `MODE_RULES` or `PROFILE_RULES` in `compatibility-rules.ts`, with its behavior and source. If it reads a new option, add the option to `compatibility-profile.ts`.
 1. Branch on it with `hasCompatibilityRule(compatibilityMode, 'ruleName')`, or with `profile.has('ruleName')`.
 1. Add it to the matrix in `packages/core/src/layout/__tests__/compatibility-rules.test.ts` and to the table on this page.
-1. Before you make a rule depend on the mode, render the same markup with Word in each mode and confirm that the layout differs.
+1. Before you make a rule depend on the mode, compare captured renders of the same markup in each mode and verify that the layout differs.

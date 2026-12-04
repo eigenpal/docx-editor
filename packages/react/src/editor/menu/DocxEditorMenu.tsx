@@ -767,7 +767,7 @@ export interface DocxEditorMenuNamespace {
   readonly Group: typeof MenuGroup;
   readonly Separator: typeof MenuSeparator;
   readonly Submenu: typeof MenuSubmenu;
-  /** Word's 6×6 insert-table size picker. */
+  /** The 6×6 insert-table size picker. */
   readonly TableGrid: typeof MenuTableGrid;
   /** One registry entry as its row, for a host arranging registry data itself. */
   readonly Entry: typeof MenuEntry;

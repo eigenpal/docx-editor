@@ -158,7 +158,7 @@ describe('computeDrawingGeometry', () => {
 
   test('sub-1pt extents keep full paintBounds (hairline form-rule bars)', () => {
     // Regression: cropLocalPoints used Math.max(dim, 1) as the normalization divisor, so a
-    // 0.75pt-tall wp:extent (Word's ~9525 EMU solid fill bars) painted at 0.5625pt and
+    // 0.75pt-tall wp:extent (the common ~9525 EMU solid fill bars) painted at 0.5625pt and
     // disappeared as a sub-pixel SVG clip. The floor must only avoid divide-by-zero.
     const geometry = computeDrawingGeometry({
       extentWidth: 55.35,

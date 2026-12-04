@@ -30,7 +30,7 @@ for (const [input, expected] of [
   ['a1b2c3', '123'],
 ]) {
   for (const format of ['', '0.00']) {
-    test(`numeric field exit converts ${input} with ${format || 'no picture'} like Word`, () => {
+    test(`numeric field exit converts ${input} with ${format || 'no picture'}`, () => {
       const { part, paragraph, field } = numberField(input!, format);
       const op = {
         op: 'commitTextFormField',
@@ -79,7 +79,7 @@ for (const [input, format, expected] of [
   ['-12.9', '', '-12'],
   ['1250%', '', '12'],
 ]) {
-  test(`Word numeric conversion: ${input} with ${format || 'empty picture'}`, () => {
+  test(`expected numeric conversion: ${input} with ${format || 'empty picture'}`, () => {
     const { part, paragraph, field } = numberField(input!, format!);
     const op = {
       op: 'commitTextFormField',

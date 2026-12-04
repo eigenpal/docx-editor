@@ -13,10 +13,10 @@
 // so it is priced whole. When the group and that opening do not fit below the content already
 // on the page, the group moves to the next page. Legacy layout releases a group that cannot
 // fit a fresh page; modern layout moves it once before releasing that impossible keep.
-// Before Word 2013 layout, a row that starts a new page (`w:pageBreakBefore`) ends the group
-// and needs no room beside it, as a page break ends a paragraph keep chain. From Word 2013
+// Before compatibility mode 15, a row that starts a new page (`w:pageBreakBefore`) ends the group
+// and needs no room beside it, as a page break ends a paragraph keep chain. From mode 15
 // on, a row after a kept row does not start a new page (`rowStartsPage`): it is the group's
-// next row, and the group moves only when it does not fit. Before Word 2013, header rows do
+// next row, and the group moves only when it does not fit. Before mode 15, header rows do
 // not keep with the body rows.
 //
 // Header rows keep with the first body row in the same way, and a `w:keepNext` paragraph
@@ -81,8 +81,8 @@ function rowBreaksPage(row: SemanticTableRow, styleCascade: StyleCascadeTable | 
 
 /**
  * Whether row `index` of `structure` starts a new page (`w:pageBreakBefore`,
- * `table-row-page-break.ts`). From Word 2013 on, a row does not start a page when the row
- * before it keeps with it: it stays that row's next row, placed by the ordinary fit rules.
+ * `table-row-page-break.ts`). From compatibility mode 15 on, a row does not start a page when
+ * the row before it keeps with it: it stays that row's next row, placed by the ordinary fit rules.
  */
 export function rowStartsPage(
   structure: SemanticTableStructure,
@@ -458,7 +458,7 @@ const openingsByPass = new WeakMap<TableFlowDeps, WeakMap<OoxmlElement, OpeningM
  *
  * When the kept rows run from the first body row to the table's end, `throughHeight` is the
  * header and those rows: the chain goes on with the content after the table. A first row that
- * starts a new page ends the chain before the table (`breaksPage`). Before Word 2013 the
+ * starts a new page ends the chain before the table (`breaksPage`). Before mode 15 the
  * chain ends at the header rows of a table that has them.
  */
 export function tableKeepOpening(
@@ -524,7 +524,8 @@ function measureTableKeepOpening(
     headerRows.length = 0;
     header = 0;
   }
-  // Before Word 2013, header rows do not keep with the body rows, so the chain ends there.
+  // Before compatibility mode 15, header rows do not keep with the body rows, so the chain ends
+  // there.
   const laterLayout = hasCompatibilityRule(at.compatibilityMode, 'headerRowsKeepWithBody');
   if (headerRows.length > 0 && !laterLayout) return { height: header };
   const rows = structure.rows.slice(headerRows.length);

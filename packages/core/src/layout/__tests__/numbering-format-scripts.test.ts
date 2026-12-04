@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { expandLvlText, formatNumFmt } from '../numbering-format.ts';
 
-// Expected strings are the reference renderer's own list strings for these values.
+// Expected strings are the list strings these values must produce.
 const RLM = '‏';
 const ZWNJ = '‌';
 

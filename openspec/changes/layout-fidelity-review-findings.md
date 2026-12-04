@@ -28,8 +28,8 @@ All five changes describe new `TreeDocOp`s and new model shapes without reconcil
 
 ## 2. ECMA-376 gaps that produce wrong output, not missing output
 
-1. **`mc:AlternateContent` is unhandled everywhere.** Word wraps shapes, text boxes, and `wp14` relative-sizing anchors in `mc:Choice`/`mc:Fallback`. It is Part 3 markup and appears in none of the Part 1 schemas. Under D1 the wrapper demotes to `generic`, so the anchor inside never types and never lays out — on the majority of real files. **Resolved for drawings by `typed-drawings-and-images` design I10:** first supported `mc:Choice`, else `mc:Fallback`; projection-only selection; all branches preserved on save. Content controls still open. *(drawings — resolved; content controls — open)*
-2. **Paragraph-mark revisions are missing.** `CT_ParaRPr` opens with `EG_ParaRPrTrackChanges` — `w:ins`, `w:del`, `w:moveFrom`, `w:moveTo` inside `w:pPr/w:rPr`. This is how Word records a paragraph split or merge. Accepting a deleted paragraph mark merges with the following paragraph. Without it, accept-all produces the wrong paragraph structure on any real tracked document. *(revisions — now in the proposal, still needs spec scenarios)*
+1. **`mc:AlternateContent` is unhandled everywhere.** Producers wrap shapes, text boxes, and `wp14` relative-sizing anchors in `mc:Choice`/`mc:Fallback`. It is Part 3 markup and appears in none of the Part 1 schemas. Under D1 the wrapper demotes to `generic`, so the anchor inside never types and never lays out — on the majority of real files. **Resolved for drawings by `typed-drawings-and-images` design I10:** first supported `mc:Choice`, else `mc:Fallback`; projection-only selection; all branches preserved on save. Content controls still open. *(drawings — resolved; content controls — open)*
+2. **Paragraph-mark revisions are missing.** `CT_ParaRPr` opens with `EG_ParaRPrTrackChanges` — `w:ins`, `w:del`, `w:moveFrom`, `w:moveTo` inside `w:pPr/w:rPr`. This records a paragraph split or merge. Accepting a deleted paragraph mark merges with the following paragraph. Without it, accept-all produces the wrong paragraph structure on any real tracked document. *(revisions — now in the proposal, still needs spec scenarios)*
 3. **Row and cell revisions have types but no accept/reject.** `CT_TrPr` holds `w:ins`/`w:del`/`w:trPrChange`; `CT_TcPr` holds `w:cellIns`/`w:cellDel`/`w:cellMerge`. As written, accepting a tracked row deletion removes the `w:del` element and leaves the row. Silent table corruption. *(revisions)*
 4. **Move pairing has no key.** `@w:name` on `CT_MoveBookmark` is the join between a `moveFrom` and its `moveTo`. The headline "a move is one decision" requirement never mentions it. *(revisions — now in the proposal)*
 5. **The note mark and separator have no nodes.** `w:footnoteRef`, `w:endnoteRef`, `w:separator`, `w:continuationSeparator`, `w:annotationRef` are all `EG_RunInnerContent`, not note types. `typed-notes` requires the note's own mark be clickable and styled, and the document's separator be drawn, with nothing typed to hang either on. *(notes)*
@@ -57,7 +57,7 @@ All five changes describe new `TreeDocOp`s and new model shapes without reconcil
 - **Value-typed slots do not generalize.** `commandForSlotValue` is hardcoded to `setMarkAttr`, and `ToolbarCommandState` has no `value`. `review.displayMode`, `review.editingMode`, and `image.wrap` all require rendering a current value. Extend the mechanism or these cannot be wired as slots.
 - **The customization ladder is absent from all five.** Every UX requirement names a bespoke component; none mentions `className`/`data-active`, the `icon` prop, `asChild`, slot override, `hidden`/`preset={false}`, or the compound pattern.
 - **Subscription discipline is unaddressed.** The review sidebar, control inspector, and header/footer chrome all report live per-caret or per-layout state with no mention of `useEditorState` selectors or reference stability. The natural implementation re-renders a 40-card sidebar on every keystroke.
-- **Cross-cutting Word behaviour absent from all five**: copy/paste of these constructs, print/PDF resolution (including the viewport-materialization fallback), find-and-replace scope across note and comment bodies, zoom scaling of handles and overlays, RTL, undo across scopes, drag-and-drop image insert, and empty/error states.
+- **Cross-cutting expected behaviour absent from all five**: copy/paste of these constructs, print/PDF resolution (including the viewport-materialization fallback), find-and-replace scope across note and comment bodies, zoom scaling of handles and overlays, RTL, undo across scopes, drag-and-drop image insert, and empty/error states.
 
 ## 6. What reviewed clean
 
@@ -67,19 +67,19 @@ The structural weakness is uniform: each change types the element it is named af
 
 ## 7. Identifier allocation
 
-A revision-id counter seeded from a clock produces values around 1.8e12 — thirteen digits. Word's revision ids are signed 32-bit, so those values overflow, and the exported file opens with a repair prompt. The document is unusable in the application it was written for, and the symptom appears only on export.
+A revision-id counter seeded from a clock produces values around 1.8e12 — thirteen digits. Consumers read revision ids as signed 32-bit, so those values overflow, and the exported file opens with a repair prompt. The document is unusable in the application it was written for, and the symptom appears only on export.
 
-**The schema will not catch this.** `CT_Markup/@w:id` is `ST_DecimalNumber`, a restriction of `xsd:integer` with no bounds at all. A validator passes the file; Word rejects it. Any conformance test that relies on schema validation to police an identifier is testing nothing.
+**The schema will not catch this.** `CT_Markup/@w:id` is `ST_DecimalNumber`, a restriction of `xsd:integer` with no bounds at all. A validator passes the file; consumers reject it. Any conformance test that relies on schema validation to police an identifier is testing nothing.
 
 Every identifier space this repository writes now carries an explicit requirement: seed from the document's existing maximum, clamp to the consuming application's range, never derive from a clock, timestamp, random source, or hash, and fail with `invalidArgs` on exhaustion rather than wrapping.
 
 | Identifier | Schema type | Real bound |
 | --- | --- | --- |
-| Revision `w:id` (`CT_Markup`) | `ST_DecimalNumber` = `xsd:integer`, unbounded | Word: signed 32-bit |
-| Comment `w:id` | same | Word: signed 32-bit |
-| Note `w:id` (`CT_FtnEdn`) | same | Word: signed 32-bit; `-1` and `0` reserved for the separators |
-| Content control `w:id` | `CT_DecimalNumber/@w:val` | Word: signed 32-bit; optional, never fabricate |
-| `wp:docPr/@id` | `ST_DrawingElementId` = `xsd:unsignedInt` | Word: unique per document, non-zero | **Requirement in `typed-drawings-and-images/specs/core-image-commit/spec.md`:** package-wide scan, above max existing id, `invalidArgs` on exhaustion. |
+| Revision `w:id` (`CT_Markup`) | `ST_DecimalNumber` = `xsd:integer`, unbounded | Consumers: signed 32-bit |
+| Comment `w:id` | same | Consumers: signed 32-bit |
+| Note `w:id` (`CT_FtnEdn`) | same | Consumers: signed 32-bit; `-1` and `0` reserved for the separators |
+| Content control `w:id` | `CT_DecimalNumber/@w:val` | Consumers: signed 32-bit; optional, never fabricate |
+| `wp:docPr/@id` | `ST_DrawingElementId` = `xsd:unsignedInt` | Consumers: unique per document, non-zero | **Requirement in `typed-drawings-and-images/specs/core-image-commit/spec.md`:** package-wide scan, above max existing id, `invalidArgs` on exhaustion. |
 | `w14:paraId` | `ST_LongHexNumber` = `xsd:hexBinary` length 4 | exactly 8 hex digits, not `00000000` |
 
 The current `packages/core/src` has no clock-seeded identifier — the only `Date.now()` is a performance timer fallback in `paginated-surface.ts`. The requirements exist so the regression cannot return through the new allocators these five changes introduce.

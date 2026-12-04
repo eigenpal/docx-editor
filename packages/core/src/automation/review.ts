@@ -2,7 +2,7 @@
 //
 // NOTHING IS DERIVED HERE. Both are read by `review-reads.ts` in the store lane — the same
 // derivation the review rail draws its cards from — and this file only projects those items into
-// the protocol's vocabulary: which comment is a reply to which, what Word calls a kind of change,
+// the protocol's vocabulary: which comment is a reply to which, what Office.js calls a kind of change,
 // and which decisions this engine can actually make. A second derivation would be a second answer
 // to "what does this document hold", and the two would part company at the first document neither
 // author had in mind.
@@ -42,11 +42,11 @@ import {
 } from '../layout/review-inert-property-changes.ts';
 
 /**
- * Word's own name for a kind of change.
+ * The Office.js name for a kind of change.
  *
  * A mapping rather than a passthrough, because the two vocabularies were written for different
- * purposes: the engine classifies by what it has to DO to resolve a change, Word by what the
- * change is. Where they disagree the Word name is the one a caller programs against.
+ * purposes: the engine classifies by what it has to DO to resolve a change, Office.js by what the
+ * change is. Where they disagree the Office.js name is the one a caller programs against.
  */
 const REVISION_TYPES = {
   insert: 'Insert',
@@ -60,7 +60,7 @@ const REVISION_TYPES = {
 
 /**
  * A paragraph mark proposed or struck (`w:pPr/w:rPr/w:ins|w:del|w:moveFrom|w:moveTo`) is a
- * change to the text: the mark is a character. Word reports it by direction, so a split reads
+ * change to the text: the mark is a character. Office.js reports it by direction, so a split reads
  * as `Insert` and a merge as `Delete`, never as `ParagraphProperty`, which names a formatting
  * change of the paragraph (`w:pPrChange`).
  */
@@ -175,7 +175,7 @@ function structuralType(
 /**
  * The decisions of one story, in document order.
  *
- * Omits `readOnly` items and structural cards whose Word subtype this protocol cannot name.
+ * Omits `readOnly` items and structural cards whose Office.js subtype this protocol cannot name.
  * That listing is not the collection decision set: store-resolvable structural revisions are
  * still resolved by collection accept/reject.
  */
@@ -221,7 +221,7 @@ export interface AutomationCommentReads {
  * Whether the comment at the top of this one's thread is anchored in the story being read.
  *
  * A REPLY has no markers: `addComment` writes the entry and the `w15:paraIdParent` link and leaves
- * the range to the comment it answers, which is also how Word writes one. So a reply's story is its
+ * the range to the comment it answers, which is also how saved files carry one. So a reply's story is its
  * thread's story, and a thread whose head is anchored somewhere else — another note, the body — is
  * not this story's however many replies it has.
  *

@@ -61,7 +61,7 @@ export interface SurfaceFormatting {
    *
    * The one field here that does NOT go null on disagreement: the values are the FIRST
    * touched paragraph's and `mixed` reports the disagreement per field, because a ruler
-   * must draw its handles somewhere and Word draws them at the first selected paragraph.
+   * must draw its handles somewhere and the first selected paragraph is where they go.
    */
   readonly indent: IndentFormatting | null;
   /**
@@ -143,7 +143,7 @@ export interface PaginatedSurfaceState {
   readonly collaborationStatus: CollaborationStatus | 'inactive';
   readonly lastRejection: string | null;
   /**
-   * The typing format armed at the caret (Word's stored marks), or null.
+   * The typing format armed at the caret (stored marks), or null.
    *
    * NOT document state — nothing is written until the next characters are typed — but it
    * IS observable state: `formatting()` reports it, so a host that reflects the toolbar

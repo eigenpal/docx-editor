@@ -7,7 +7,7 @@
  *   shorter than the rows it covers together. The span is as tall as the minimums add up
  *   to, and each row keeps its own height.
  * - `TALL` — the merged content is taller than every row of the span put together. The
- *   surplus grows the LAST row of the span, which is where Word puts it.
+ *   surplus grows the LAST row of the span.
  *
  * The first row's minimum is deliberately SHORTER than the merged content: that is the
  * configuration the defect needs to show. A fixture whose merged content fits the first

@@ -36,7 +36,7 @@ export function useFrost(): FrostActions {
   //
   // `useEditorCommand` reports whether the ENGINE would honour the command — false in a
   // read-only document. But the engine says yes at a collapsed caret, and correctly so:
-  // `setMarkAttr` there arms the typing format, which is exactly what Word's Bold does. It
+  // `setMarkAttr` there arms the typing format, which is exactly what a Bold button does. It
   // paints nothing, though, so a highlight button that stays live at a caret is one the user
   // presses and sees nothing happen.
   //

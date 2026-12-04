@@ -72,8 +72,8 @@ import {
  * `customNodesModule` shows `defineCustomNode`: an inline content control tagged
  * `docx:citation?...` is recognized as a typed node carrying the payload above (open
  * e2e/fixtures/sdt-custom-tag-original.docx to see one). `drawingModule()` paints charts,
- * SmartArt saved without its drawing, glow and reflection effects, WordArt, and EMF and WMF
- * pictures. Each accepts `{ licenseKey }` — optional while
+ * DrawingML diagrams saved without a drawing, glow and reflection effects, VML text paths, and
+ * EMF/WMF pictures. Each accepts `{ licenseKey }` — optional while
  * licensing is honor-system.
  */
 const PRO_MODULES = [
@@ -141,7 +141,7 @@ const PERF_TIPS = {
     'Keystroke to next paint, from the Event Timing API. delay = how long the event sat queued before its handler ran. The browser only reports events over 16ms, so quiet typing may not update this.',
   stale: 'Layout passes discarded because the document changed again before they could publish.',
   fonts:
-    'Which measurer produced this layout. shaped = HarfBuzz over real font bytes (Word-accurate wrap points); fixed = monospace estimate, the zero-config fallback.',
+    'Which measurer produced this layout. shaped = HarfBuzz over real font bytes (accurate wrap points); fixed = monospace estimate, the zero-config fallback.',
   rev: 'Document revision — the number of committed transactions this session.',
 } as const;
 
@@ -714,7 +714,7 @@ export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
   const [citationForm, setCitationForm] = useState<CitationFormState | null>(null);
   const closeCitationForm = useCallback(() => setCitationForm(null), []);
 
-  // The whole boot in ONE call: fetch the fixture, serve Word's default substitute faces
+  // The whole boot in ONE call: fetch the fixture, serve the default substitute faces
   // (Carlito for Calibri, Liberation Serif for Times, …), register them for paint, compose
   // the configuration, and cancel the fetch if this unmounts. Only the fetch — on the
   // on-demand path there is no font work in flight to cancel, because none starts until
@@ -770,13 +770,13 @@ export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
           </div>
         ) : (
           // Authoring is ambient: comments and tracked changes take their `@w:author` from
-          // `author`, the way the Office JS API sources it from context. A real app supplies
+          // `author`, the way the Office.js API sources it from context. A real app supplies
           // the signed-in user; a demo supplies a name so replies can be written at all.
           //
           // In a room that name is the one the author typed when they joined. Two names for one
           // person is a bug the document keeps: the room showed "Timur" while every comment they
           // wrote was signed "Demo Reviewer", and `@w:author` is what a reviewer opening the file
-          // in Word reads months later.
+          // elsewhere reads months later.
           <DocxEditor.Root
             key={collaboration.session?.documentId ?? 'local-document'}
             {...(activeDocument ? { document: activeDocument } : {})}

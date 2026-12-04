@@ -56,7 +56,7 @@ function locateOffset(
   // Nodes an atom swallowed: a complex field is one offset unit spread over its begin, its
   // instruction, its separator, its cached result and its end. Each of those after the first
   // measures zero, so a boundary would otherwise match INSIDE the group — between the field's
-  // begin and its instruction — where Word drops the marker the next time it rebuilds the
+  // begin and its instruction — where the marker is lost the next time a producer rebuilds the
   // field. The boundary belongs after the whole group.
   // `removeNodeIds` names the field's INNER nodes (`w:fldChar`, `w:instrText`), so the set is
   // mapped up to the container's own children — the runs holding them — before it is useful
@@ -208,10 +208,10 @@ function isCoincidentCommentMarkup(node: OoxmlNode): boolean {
 /**
  * Where a new marker sits among zero-width comment markup already at this offset.
  *
- * Word's accepted coincident-range shape is
+ * The accepted coincident-range shape is
  * `start_outer…start_inner…end_inner…end_outer…ref_outer…ref_inner`. Equal-offset
  * insertion otherwise always lands *before* the marker already there and produces
- * interleaved end→ref pairs that make Word drop `@w15:paraIdParent`.
+ * interleaved end→ref pairs that make consumers drop `@w15:paraIdParent`.
  */
 function coincidentInsertIndex(
   container: OoxmlElement,
@@ -291,7 +291,7 @@ export interface InsertCommentMarkerOp {
  * paragraph — and every anchor addressed by one — is unmoved.
  *
  * Coincident markers (a reply on its parent's range, or a second remark on the same span) are
- * ordered for Word: starts outer→inner, ends inner→outer, references outer→inner.
+ * ordered for consumers: starts outer→inner, ends inner→outer, references outer→inner.
  */
 export function applyInsertCommentMarker(
   part: OoxmlPart,

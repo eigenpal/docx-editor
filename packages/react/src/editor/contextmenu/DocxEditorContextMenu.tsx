@@ -392,7 +392,7 @@ function rowOfChild(child: ReactNode): string | null {
  * menu its own scroller. Listening here rather than on `.docx-paginated-surface` is
  * deliberate: the surface is centred inside the scroller with a margin, and a right-click in
  * the grey gutter beside the page originates on the scroller and never reaches a listener
- * further in. Word opens its menu there too.
+ * further in. The menu opens there too.
  */
 function scrollerFor(anchor: HTMLElement | null): HTMLElement | null {
   return anchor?.closest<HTMLElement>('.docx-editor__scroll-container') ?? null;

@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// A pasted Word equation is an `m:oMath` atom. It must reach every peer intact, merge
+// A pasted OMML equation is an `m:oMath` atom. It must reach every peer intact, merge
 // with concurrent typing in the same paragraph, and stay removable by any participant.
 
 import { afterEach, describe, expect, test } from 'bun:test';
@@ -93,7 +93,7 @@ function expectSame(left: OoxmlPackage, right: OoxmlPackage): void {
   expect(saveReopenDigest(right)).toEqual(saveReopenDigest(left));
 }
 
-describe('pasted Word equations in collaboration', () => {
+describe('pasted OMML equations in collaboration', () => {
   test('paragraph-local equation namespaces survive paste, undo, redo, and reconnect', async () => {
     const { alice, bob } = await harness.pair(zipDocument('<w:p><w:r><w:t>Host</w:t></w:r></w:p>'));
     const result = alice.store.applyFragmentPaste(

@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 # Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-pdf/LICENSE.md.
 # Production use requires a commercial agreement: licensing@eigenpal.com
-"""Export a read-only DOCX in proposed/no-markup view through an isolated Writer profile."""
+"""Export a read-only DOCX in proposed/no-markup view through an isolated `soffice` profile."""
 import argparse
 import os
 from pathlib import Path
@@ -62,7 +62,7 @@ def convert(source: Path, output: Path, timeout=60):
         bootstrap_output.mkdir()
         initialized = run(command + ['--convert-to', 'txt', '--outdir', str(bootstrap_output), str(bootstrap)])
         if initialized.returncode:
-            raise RuntimeError('Writer profile initialization failed: ' + initialized.stderr)
+            raise RuntimeError('soffice profile initialization failed: ' + initialized.stderr)
         basic = profile / 'user/basic'
         standard = basic / 'Standard'
         standard.mkdir(parents=True, exist_ok=True)
@@ -110,9 +110,9 @@ End Sub
         )
         result = run(command + ['macro:///Standard.Reference.ExportReference()'])
         if error_path.exists():
-            raise RuntimeError('Writer reference export failed: ' + error_path.read_text().strip())
+            raise RuntimeError('soffice reference export failed: ' + error_path.read_text().strip())
         if result.returncode or not output.exists() or output.stat().st_size == 0:
-            raise RuntimeError('Writer did not produce a reference PDF: ' + result.stderr)
+            raise RuntimeError('soffice did not produce a reference PDF: ' + result.stderr)
         return result
 
 

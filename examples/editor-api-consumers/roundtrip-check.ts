@@ -1,10 +1,10 @@
-/** Verify a disposable contract after native Word editing, undo/redo, and save. */
+/** Verify a disposable contract after native desktop editing, undo/redo, and save. */
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DocxEditor } from '@docx-editor.dev/editor-api';
 
-const directory = process.argv[2] ?? '/tmp/pr811-word-round2';
+const directory = process.argv[2] ?? '/tmp/pr811-roundtrip-round2';
 const runtime = await DocxEditor.createServer(
   await readFile(join(directory, 'contract-pending.docx'))
 );
@@ -21,7 +21,7 @@ try {
     const link = document.body.search('support portal').getFirst();
     link.load('hyperlink');
     await context.sync();
-    assert.ok(document.body.text.includes('SERVICE AGREEMENT — WORD CHECK'));
+    assert.ok(document.body.text.includes('SERVICE AGREEMENT — ROUNDTRIP CHECK'));
     assert.ok(document.body.text.includes('Signed by Ada Lovelace on 13 September 2026.'));
     assert.ok(document.body.text.includes('Confidential material remains protected.'));
     assert.equal(control.text, 'REF-2026-0913');
@@ -39,7 +39,7 @@ try {
     await context.sync();
   });
   const bytes = await runtime.save();
-  await writeFile(join(directory, 'contract-word-then-api-accepted.docx'), bytes);
+  await writeFile(join(directory, 'contract-desktop-then-api-accepted.docx'), bytes);
   const reopened = await DocxEditor.createServer(bytes);
   try {
     await reopened.run(async (context) => {
@@ -48,14 +48,14 @@ try {
       await context.sync();
       assert.ok(context.document.body.text.includes('Pay within 30 days.'));
       assert.ok(!context.document.body.text.includes('within 7 days'));
-      assert.ok(context.document.body.text.includes('SERVICE AGREEMENT — WORD CHECK'));
+      assert.ok(context.document.body.text.includes('SERVICE AGREEMENT — ROUNDTRIP CHECK'));
       assert.equal(context.document.revisions.items.length, 0);
     });
   } finally {
     reopened.dispose();
   }
   console.log(
-    'PASS native Word edit/save, preserved controls/links/comments, API acceptance, and reopen'
+    'PASS native desktop edit/save, preserved controls/links/comments, API acceptance, and reopen'
   );
 } finally {
   runtime.dispose();

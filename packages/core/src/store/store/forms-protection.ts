@@ -65,7 +65,7 @@ export function documentProtectionRefusal(
 /**
  * Whether `settings.xml` enforces `w:documentProtection w:edit="forms"` (§17.15.1.29).
  *
- * Enforcement is a separate attribute from the mode: Word stores the mode a document was last
+ * Enforcement is a separate attribute from the mode: producers store the mode a document was last
  * protected with even after the protection is lifted, so a file with `w:enforcement="0"` is an
  * ordinary editable document and treating it as protected would lock users out of their own
  * text.

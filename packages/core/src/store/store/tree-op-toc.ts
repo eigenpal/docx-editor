@@ -315,7 +315,7 @@ function replaceResultParagraphs(
     return { ok: false, reason: 'invalidArgs' };
   }
 
-  // Word commonly stores TOC geometry directly on each cached result paragraph even when a
+  // Producers commonly store TOC geometry directly on each cached result paragraph even when a
   // TOC1…TOC9 style is also present. Preserve one template per level so refresh does not
   // discard document-specific tabs, indents, spacing, or bidi settings. Fresh ids are minted
   // by the builder; only the formatting shape is reused.
@@ -383,7 +383,7 @@ function replaceResultParagraphs(
       ),
     } as OoxmlElement;
   }
-  // Word places the first generated entry beside the separator. Keeping a standalone
+  // The first generated entry goes beside the separator. Keeping a standalone
   // prefix paragraph inserts a blank line above every refreshed TOC.
   const firstEntry = newEntries.shift();
   if (firstEntry && firstEntry.kind !== 'textValue') {

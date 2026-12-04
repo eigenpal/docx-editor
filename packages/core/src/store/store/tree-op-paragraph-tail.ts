@@ -6,7 +6,7 @@ import { PARAGRAPH_VOCABULARY, propertyElement, schemaInsertIndex } from './tree
  * The tail's `w:pPr`: a clone of the head's, with `w:pStyle` restated when the caller named
  * one.
  *
- * The clone is the default because every other paragraph property survives an Enter in Word
+ * The clone is the default because every other paragraph property survives an Enter
  * — centring, spacing, borders. A different following style also drops direct numbering,
  * allowing the new style to decide whether the following paragraph is a list item.
  * A tail left with nothing in its `w:pPr` drops the container rather than serializing an

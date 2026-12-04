@@ -440,7 +440,7 @@ function rowIdsOfSelection(
   if (rowIds.length === 0) return { rowIds: [anchor.rowId], wholeTable: false };
   // A table has to keep one row (`CT_Tbl`), and `deleteTableRow` says so by refusing the
   // last one — a refusal that takes the whole transaction, so selecting every row and
-  // pressing Delete Rows would delete NOTHING. Word deletes the table.
+  // pressing Delete Rows would delete NOTHING. Deleting every row must delete the table.
   return { rowIds, wholeTable: rowIds.length === topo.topology.rows.length };
 }
 
@@ -469,7 +469,7 @@ function gridColumnIdsOfSelection(
     }
   }
   // The last column is refused for the reason the last row is, and would veto the whole
-  // transaction with it. Word deletes the table.
+  // transaction with it. Deleting every column must delete the table.
   return {
     gridColumnIds: [...columns],
     wholeTable: columns.size > 0 && columns.size === topo.topology.gridColumns.length,

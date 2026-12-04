@@ -69,7 +69,7 @@ export function numPrFieldsOf(
  * the same way borders and tabs do.
  *
  * `w:ilvl` and `w:numId` inherit INDEPENDENTLY through the style chain and the direct
- * `w:pPr` (§17.3.1.19): a tier stating only the level keeps the id it inherits — Word's
+ * `w:pPr` (§17.3.1.19): a tier stating only the level keeps the id it inherits — the
  * standard Heading2–Heading9 shape, where only Heading1 names the `w:num` — and a tier
  * stating only the id keeps the inherited level. Treating each `w:numPr` node as a full
  * replacement dropped the id at every level-only tier and unnumbered the paragraph. A

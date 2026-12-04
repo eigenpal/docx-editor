@@ -92,7 +92,7 @@ export type CommandSupport =
  * membership must not answer `constructor` or `__proto__` from the prototype chain.
  */
 export const HIGHLIGHT_NAMES: ReadonlySet<string> = new Set([
-  // `none` is part of the enumeration: Word's "No Color". The read lane reports it as
+  // `none` is part of the enumeration: "No Color". The read lane reports it as
   // "no highlight" (run-style maps it to null), so writing it clears the swatch.
   'none',
   'black',
@@ -163,7 +163,7 @@ export function resolveMarkAttr(command: { mark: string; value: unknown }): Reso
       return { ok: true, localName: 'sz', attributes: { val: String(value) } };
     }
     case 'color': {
-      // `auto` is ST_HexColor's other member — Word's "Automatic". The read lane
+      // `auto` is ST_HexColor's other member — "Automatic". The read lane
       // already treats it as "no colour" (run-style's hexColor), so it round-trips.
       if (typeof value !== 'string' || (value !== 'auto' && !HEX_COLOR_VALUE.test(value))) {
         return {
@@ -251,9 +251,9 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
     case 'pasteFormatting':
       return { supported: true, mutating: true };
     case 'setLineSpacing': {
-      // Bounds are `w:spacing/@w:line`'s own (ST_SignedTwipsMeasure in practice, but Word
+      // Bounds are `w:spacing/@w:line`'s own (ST_SignedTwipsMeasure in practice, but other applications
       // rejects a non-positive line height outright). Checked here so a malformed pick is
-      // refused with a typed reason rather than writing a `w:spacing` Word will not open.
+      // refused with a typed reason rather than writing a `w:spacing` other applications will not open.
       const rules = ['multiple', 'exact', 'atLeast'];
       if (!rules.includes(command.rule)) {
         return {
@@ -442,7 +442,7 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
           ) {
             return { supported: false, code: 'invalidArgs', reason: 'unknown tab leader' };
           }
-          // Two stops at one position is markup Word never writes, and the reader keeps
+          // Two stops at one position is markup producers never write, and the reader keeps
           // only the last — so the file would say one thing and the editor another.
           if (positions.has(stop.positionTwips)) {
             return {

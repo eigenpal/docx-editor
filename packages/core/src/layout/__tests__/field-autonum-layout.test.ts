@@ -1,5 +1,5 @@
 // AUTONUM / AUTONUMLGL / AUTONUMOUT fields through full layout: synthesized sequential
-// numbers. These fields carry no separator and no cached result — Word computes the number at
+// numbers. These fields carry no separator and no cached result — the number is computed at
 // display time and never stores it — so the engine numbers each kind in document order and
 // formats through the shared ST_NumberFormat resolver. Unsupported switches paint nothing,
 // the fields' historical rendering.
@@ -64,7 +64,7 @@ describe('parseAutonumInstruction', () => {
       numFmt: null,
       suppressPeriod: false,
     });
-    // The switch's own case picks the variant, the way Word reads the general formats.
+    // The switch's own case picks the variant, as for the general formats.
     expect(parseAutonumInstruction(' AUTONUM \\* alphabetic ')?.numFmt).toBe('lowerLetter');
     expect(parseAutonumInstruction(' AUTONUM \\* roman ')?.numFmt).toBe('lowerRoman');
     expect(parseAutonumInstruction(' AUTONUM \\* ROMAN ')?.numFmt).toBe('upperRoman');
@@ -119,7 +119,7 @@ describe('AUTONUM-family fields synthesize sequential numbers in layout', () => 
   });
 
   test('a revision-hidden field does not advance the counter in the resolved views', () => {
-    // A `w:del`-wrapped field does not exist in the proposed view: Word after accepting the
+    // A `w:del`-wrapped field does not exist in the proposed view: accepting the
     // deletion renumbers the survivors, so the third field must paint 2., not 3. The
     // all-markup view keeps every field and numbers straight through.
     const body =

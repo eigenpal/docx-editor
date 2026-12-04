@@ -269,13 +269,13 @@ describe('clipboardPasteLandsContent — the image-file stand-down predicate for
   const REAL_PNG =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
-  test('a Word-for-Mac text copy (HTML with text, PNG file beside it) stands the file lane down', () => {
-    const wordHtml =
+  test('a macOS desktop text copy (HTML with text, PNG file beside it) stands the file lane down', () => {
+    const desktopHtml =
       '<html xmlns:o="urn:schemas-microsoft-com:office:office"><head>' +
       '<meta name=ProgId content=Word.Document><style>p.MsoNormal{margin:0}</style></head>' +
       '<body><!--StartFragment--><p class=MsoNormal align=center><b>' +
       '<span style="font-size:26.0pt">DOCX TITLE</span></b></p><!--EndFragment--></body></html>';
-    const payload = transfer({ 'text/html': wordHtml, 'text/plain': 'DOCX TITLE' });
+    const payload = transfer({ 'text/html': desktopHtml, 'text/plain': 'DOCX TITLE' });
     expect(clipboardPasteLandsContent(payload)).toBe(true);
   });
 
@@ -348,7 +348,7 @@ describe('clipboardPasteLandsContent — the image-file stand-down predicate for
 
   test('a payload with no HTML stands down on visible plain text', () => {
     // text/plain + image file and no text/html: the engine's plain lane inserts the text,
-    // so the file is Word's duplicate rendering.
+    // so the file is a duplicate rendering of the text.
     expect(clipboardPasteLandsContent(transfer({ 'text/plain': 'plain words' }))).toBe(true);
   });
 

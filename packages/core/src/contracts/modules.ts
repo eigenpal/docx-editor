@@ -194,12 +194,12 @@ export interface EditorModule {
   /**
    * customXml payload namespaces this module OWNS, swept for orphans when a document opens.
    *
-   * A payload lives in a customXml data part, and Word will not delete one when a user deletes
-   * the control bound to it — nothing in OOXML asks it to. So a document can arrive holding
+   * A payload lives in a customXml data part, and applications do not delete one when a user deletes
+   * the control bound to it — nothing in OOXML asks them to. So a document can arrive holding
    * payloads for chips that no longer exist, and reconciling against what the story actually
    * binds is the only thing that collects them.
    *
-   * The claim is what keeps the sweep off other people's stores: Word's own Cover Page
+   * The claim is what keeps the sweep off other people's stores: the standard Cover Page
    * Properties store rides in most templates, and a sweep that walked every customXml part
    * would be deleting from it on the strength of a name collision. A namespace no module names
    * is never touched.

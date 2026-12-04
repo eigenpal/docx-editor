@@ -52,7 +52,7 @@ function mountStyled(body: string): DocxEditorInstance {
     '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/></w:style>' +
     '<w:style w:type="paragraph" w:styleId="Tabbed"><w:name w:val="Tabbed"/>' +
     '<w:pPr><w:tabs><w:tab w:val="center" w:pos="2160"/></w:tabs></w:pPr></w:style>' +
-    // Keeps with the next paragraph, and turns Word's ON-by-default widow control OFF.
+    // Keeps with the next paragraph, and turns the ON-by-default widow control OFF.
     '<w:style w:type="paragraph" w:styleId="Kept"><w:name w:val="Kept"/>' +
     '<w:pPr><w:keepNext/><w:widowControl w:val="0"/></w:pPr></w:style>' +
     '</w:styles>';
@@ -570,7 +570,7 @@ describe('tab stops, which a flat property write could never author', () => {
       });
       editor.exec({ type: 'setParagraphFormat', tabStops: [] });
     }
-    // Ten stops at once, well inside what Word allows, all of them readable back.
+    // Ten stops at once, well inside the format's limit, all of them readable back.
     const wanted = Array.from({ length: 10 }, (_unused, index) => ({
       positionTwips: 1000 + index * 500,
       alignment: 'left' as const,

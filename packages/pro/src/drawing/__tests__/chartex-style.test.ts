@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// The chartex look, with the rules measured against reference renderings: text takes the run
+// The chartex look, with its rules: text takes the run
 // properties at the end of a `cx:txPr` paragraph, not its default run; the chart space's
 // `cx:txPr` cannot change the text size; a point's shape properties layer over its series'.
 

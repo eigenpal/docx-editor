@@ -82,7 +82,7 @@ for (const action of ['accept', 'reject'] as const) {
     expect(xml).toContain('top');
     expect(xml).not.toContain('hidden');
   });
-  test(`${action}: named orphan move destinations remain, matching Word`, () => {
+  test(`${action}: named orphan move destinations remain`, () => {
     const xml = resolve(
       `<w:p><w:pPr><w:rPr>${marker('moveTo')}</w:rPr></w:pPr><w:moveToRangeStart w:id="7" w:author="Ada" w:name="orphan"/><w:moveTo w:id="1" w:author="Ada"><w:r><w:t>destination</w:t></w:r></w:moveTo><w:moveToRangeEnd w:id="7"/></w:p>${p('next')}`,
       action

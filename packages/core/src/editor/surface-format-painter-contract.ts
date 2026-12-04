@@ -64,7 +64,7 @@ export const FORMAT_PAINTER_OFF: FormatPainterSurfaceState = Object.freeze({
  */
 export type FormatPainterPaintResult = 'painted' | 'armed' | 'nothingToPaint' | 'refused';
 
-/** Word's Format Painter over the surface. */
+/** Format Painter over the surface. */
 export interface FormatPainterOps {
   state(): FormatPainterSurfaceState;
   /**
@@ -75,7 +75,7 @@ export interface FormatPainterOps {
   /** Paint the captured formatting over the current selection. */
   apply(): FormatPainterPaintResult;
   /**
-   * One press of the painter control, with Word's meaning.
+   * One press of the painter control, with its standard meaning.
    *
    * A press while the painter is off captures and arms it for a single application. A press
    * that lands within the double-press window locks it on. A press while it is armed and

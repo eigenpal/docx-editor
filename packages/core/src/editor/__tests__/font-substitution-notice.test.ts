@@ -1,10 +1,10 @@
 // What `snapshot().fontSubstitutions` — the chrome font-compatibility notice — reports.
 //
 // The notice is a FIDELITY warning: these families render in a face with different
-// advance widths, so wrap and pagination will not match Word. What these pin down end to
+// advance widths, so line and page breaks can differ. What these pin down end to
 // end, on a platform where nothing the document names is installed:
 //
-// - a brand-new blank document reports nothing. It DECLARES Calibri (Word's blank-template
+// - a brand-new blank document reports nothing. It DECLARES Calibri (the blank-template
 //   `w:docDefaults`) over a single empty paragraph, and a declaration paints no glyph.
 // - the first typed character reports it. The gate is "no text rendered", never "this
 //   document is exempt", so a real fidelity loss is never hidden.
@@ -12,7 +12,7 @@
 //   both measurement and paint use falls through to it and the metrics are identical.
 // - a family the app's own font configuration REDIRECTS to a loaded face reports nothing.
 //   `defaultFonts()` deliberately answers Times New Roman with metric-compatible Liberation
-//   Serif, so the family is available and the document paginates as Word paginates it;
+//   Serif, so the family is available and the document paginates as it does in Times New Roman;
 //   naming it in a "these fonts aren't available" notice says the opposite of the truth.
 //   A redirect whose target never loaded is not coverage and is still reported.
 
@@ -168,7 +168,7 @@ describe('font substitution notice', () => {
   });
 
   test('a family declared only by an unused style is not reported', () => {
-    // Word writes latent styles into real files — Balloon Text names Segoe UI in nearly
+    // Producers write latent styles into real files — Balloon Text names Segoe UI in nearly
     // every document — and no rendered character resolves to them. The notice reads the
     // RENDERED families, so the declaration stays in the picker and out of the warning.
     installed = [];
@@ -215,7 +215,7 @@ describe('font substitution notice', () => {
 
   test('an installed metric twin is not a reportable substitution', () => {
     // Carlito has Calibri's advance widths and is the next entry in the stack measurement
-    // and paint both use, so this document paginates exactly as Word paginates it.
+    // and paint both use, so this document paginates exactly as it does in Calibri.
     installed = ['Carlito'];
     const editor = createDocxEditor({
       container: document.createElement('div'),

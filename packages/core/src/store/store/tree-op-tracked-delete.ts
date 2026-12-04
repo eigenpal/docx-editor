@@ -71,7 +71,7 @@ export function applyDeleteTracked(
   const mintRevision = (): string =>
     revisionIds ? revisionIds.mint() : (ownMint ??= nextRevisionId(part))();
   // Join the deletion the caret is already working on, rather than minting a fresh id per
-  // keystroke. Holding Backspace through a word is ONE decision — Word records it as one
+  // keystroke. Holding Backspace through a word is ONE decision — it records as one
   // `w:del` and offers one Accept — and a new id per character turned a deleted word into a
   // column of one-letter cards, the same way untracked insertions did before they coalesced.
   //
@@ -82,7 +82,7 @@ export function applyDeleteTracked(
   const adjacent = adjacentDeletion(paragraph, offsets, start, end, revision.author, revision.date);
   // Taken LAZILY, on the first wrapper actually written: a range covering only this author's
   // own pending insertion retracts it and strikes nothing, and minting there left a hole in
-  // the dense sequence Word writes — and, under a collaboration actor, burnt a slot in that
+  // the standard dense sequence — and, under a collaboration actor, burnt a slot in that
   // actor's stripe.
   let minted: string | null = null;
   const revisionId = (): string => adjacent?.id ?? (minted ??= mintRevision());
@@ -227,7 +227,7 @@ export function applyDeleteTracked(
         // still holds content stays, because it is still saying something about that
         // content. A CONTROL is not a wrapper: it is document structure the user placed,
         // so it keeps its (possibly emptied) `w:sdtContent` — dropping it left a `w:sdt`
-        // husk with properties and no content element, a shape Word never writes.
+        // husk with properties and no content element, a shape producers never write.
         const structural =
           node.kind === 'contentControl' ||
           node.kind === 'contentControlContent' ||

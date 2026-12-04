@@ -141,7 +141,7 @@ export interface PointerHost {
    * Called after mousedown is prevented so the caret is not stolen.
    */
   onContentControlWidget?(controlId: string, kind: string): void;
-  /** A change bar was clicked: Word toggles Simple and All Markup. The caret stays put. */
+  /** A change bar was clicked: the view toggles Simple and All Markup. The caret stays put. */
   onChangeBarToggle?(): void;
   /** Options interaction on a legacy text form, before ordinary word selection. */
   onTextFormDoubleClick?(event: PointerEvent): boolean;
@@ -648,7 +648,7 @@ export function createPointerController(
     // Content-control widgets: prevent mousedown so chrome does not steal the caret, then
     // dispatch the engine-level interaction (checkbox toggle, dropdown menu, date picker).
     // (Furniture clicks continue below into the scoped header/footer / note enter paths.)
-    // A change bar is furniture in the margin with one job: Word toggles the view on a
+    // A change bar is furniture in the margin with one job: it toggles the view on a
     // click. Prevented like a widget so the press never reaches the caret.
     if (
       host.onChangeBarToggle &&
@@ -779,7 +779,7 @@ export function createPointerController(
           return;
         }
         // While a header is open, double-clicking the blank footer band (or vice versa)
-        // creates and opens that story — Word's behaviour — instead of swallowing the press.
+        // creates and opens that story instead of swallowing the press.
         const empty =
           clicks() >= 2
             ? findEmptyFurnitureBandAtSheetPoint(layout, sheet, host.pageOffsetX)
@@ -792,7 +792,7 @@ export function createPointerController(
         return;
       }
     } else if (onFurniture && clicks() >= 2) {
-      // Match Word's activation model: an inactive header/footer takes a double click.
+      // The activation model: an inactive header/footer takes a double click.
       // A single press in page-margin whitespace must not dim and lock the body — fall
       // through to body hit-testing below instead.
       // Enter from the activation band / story box (semantic furniture record). When the
@@ -832,7 +832,7 @@ export function createPointerController(
       return;
     } else if (clicks() >= 2 && !inEditedBox) {
       // No painted furniture under the press: a double click in the blank header/footer
-      // margin band creates that story and opens it, matching Word. Single presses keep
+      // margin band creates that story and opens it. Single presses keep
       // falling through to body hit-testing — a click in the top margin still just places
       // the caret in the nearest body line.
       const empty = findEmptyFurnitureBandAtSheetPoint(layout, sheet, host.pageOffsetX);

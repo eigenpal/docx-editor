@@ -1,7 +1,7 @@
 // `w:sym` (§17.3.3.30) glyph resolution.
 //
 // A symbol is one model character that reads as "(" (`hyphen-text.ts`); the glyph is what it
-// shows. Word stores a symbol font's byte as 0xF000 + byte (the same encoding
+// shows. Producers store a symbol font's byte as 0xF000 + byte (the same encoding
 // `symbol-encoding.ts` handles for list bullets); it also accepts the bare byte. Both
 // attributes are attacker-controlled, so parsing fails closed to "no glyph": strict bounded
 // hex, no surrogates, no noncharacters, capped family length.
@@ -9,7 +9,7 @@
 import { WML_NAMESPACE_URI, type OoxmlNode } from './ooxml-tree.ts';
 import { isSymbolEncodedFamily, mapSymbolPuaText } from './symbol-encoding.ts';
 
-/** PUA page Word adds to a symbol font's byte value (mirrors `symbol-encoding.ts`). */
+/** PUA page producers add to a symbol font's byte value (mirrors `symbol-encoding.ts`). */
 export const SYMBOL_PUA_BASE = 0xf000;
 export const SYMBOL_PUA_END = 0xf0ff;
 
@@ -75,9 +75,9 @@ export function isRenderableCodePoint(code: number): boolean {
  * Resolve a `w:sym` node to the single glyph it should paint, or null for no glyph.
  *
  * Symbol-encoded fonts (Symbol, Wingdings, …) resolve through `mapSymbolPuaText` so a
- * Word-authored checkbox or bullet gets its real Unicode equivalent; an unmapped code keeps
+ * authored checkbox or bullet gets its real Unicode equivalent; an unmapped code keeps
  * the PUA character with the symbol font, which the shaper may still resolve. A bare byte
- * (`@w:char="46"`) on a symbol font is normalized to the 0xF000 page first, because Word
+ * (`@w:char="46"`) on a symbol font is normalized to the 0xF000 page first, because producers
  * accepts both encodings.
  *
  * DELIBERATE DIVERGENCE from list markers: `mapSymbolPuaText` takes an `isFontAvailable`

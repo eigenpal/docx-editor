@@ -1,6 +1,6 @@
 // The caret moves freely through struck text; edits never land inside the deletion.
 //
-// Word's split of responsibilities, and now this surface's: navigation treats visible
+// The split of responsibilities on this surface: navigation treats visible
 // deleted characters as ordinary caret stops, while the INSERT lanes relocate a collapsed
 // insertion point past the deletion it rests in — new content beside a `w:del`, never
 // inside it, where it would serialize as `w:t` under a wrapper that requires `w:delText`.

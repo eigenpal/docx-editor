@@ -137,7 +137,7 @@ describe('hostile input', () => {
   });
 
   test('an empty-quoted first target forfeits the target; a later token never takes it', () => {
-    // Word takes the FIRST target-position token; a decoy `""` must not promote the second.
+    // The parser takes the FIRST target-position token; a decoy `""` must not promote the second.
     expect(parseHyperlinkInstruction(' HYPERLINK "" https://second.example ')).toBeNull();
     // The `\l` anchor is its own lane: the forfeited target still leaves an internal link.
     expect(parseHyperlinkInstruction(' HYPERLINK "" https://second.example \\l top ')).toEqual({

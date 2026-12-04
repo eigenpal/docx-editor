@@ -7,10 +7,7 @@ import {
   revisionItemsOf,
   serializeOoxmlPart,
 } from '../index.ts';
-import {
-  wordCreatedNewRowHeight,
-  wordCreatedExistingRowHeight,
-} from './fixtures/word-created-row-height.ts';
+import { trackedNewRowHeight, trackedExistingRowHeight } from './fixtures/tracked-row-height.ts';
 const load = (body: string) => {
   const read = readOoxmlPart(
     `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`,
@@ -32,10 +29,10 @@ const resolve = (body: string, action: 'accept' | 'reject') => {
 };
 for (const action of ['accept', 'reject'] as const) {
   for (const [name, body, old] of [
-    ['absent', wordCreatedNewRowHeight, undefined],
-    ['existing', wordCreatedExistingRowHeight, '400'],
+    ['absent', trackedNewRowHeight, undefined],
+    ['existing', trackedExistingRowHeight, '400'],
   ] as const) {
-    test(`${action}: Word-created height restores ${name} prior row properties`, () => {
+    test(`${action}: tracked height edit restores ${name} prior row properties`, () => {
       expect(revisionItemsOf(load(body))).toHaveLength(1);
       const xml = resolve(body, action);
       expect(xml).not.toMatch(/<w:\w+Change\b/);
@@ -74,13 +71,13 @@ for (const [name, alter] of [
   ],
 ] as const)
   test(`reject: ${name} does not imply an absent old height`, () => {
-    const body = alter(wordCreatedNewRowHeight);
-    expect(body).not.toBe(wordCreatedNewRowHeight);
+    const body = alter(trackedNewRowHeight);
+    expect(body).not.toBe(trackedNewRowHeight);
     expect(resolve(body, 'reject')).toContain('<w:trHeight');
   });
 test('a locked containing control keeps implicit row restoration pending', () => {
   const part = load(
-    `<w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>${wordCreatedNewRowHeight}</w:sdtContent></w:sdt>`
+    `<w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>${trackedNewRowHeight}</w:sdtContent></w:sdt>`
   );
   const plan = planRevisionBatch(part, 'reject');
   expect(plan.ops).toEqual([]);
@@ -88,8 +85,8 @@ test('a locked containing control keeps implicit row restoration pending', () =>
 });
 
 test('implicit row restoration checks locked descendants outside the property snapshots', () => {
-  const paragraph = wordCreatedNewRowHeight.match(/<w:p>.*?<\/w:p>/)![0];
-  const body = wordCreatedNewRowHeight.replace(
+  const paragraph = trackedNewRowHeight.match(/<w:p>.*?<\/w:p>/)![0];
+  const body = trackedNewRowHeight.replace(
     paragraph,
     `<w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>${paragraph}</w:sdtContent></w:sdt>`
   );
@@ -106,7 +103,7 @@ test('implicit row restoration checks locked descendants outside the property sn
 });
 
 test('an explicit partial cell-history operation does not reset the row height', () => {
-  const part = load(wordCreatedNewRowHeight);
+  const part = load(trackedNewRowHeight);
   const site = collectRevisionSites(part).find((site) => site.node.localName === 'tcPrChange')!;
   const result = applyTreeOp(part, { op: 'rejectAllRevisions', siteNodeIds: [site.node.id] });
   if (!result.ok) throw Error(result.reason);

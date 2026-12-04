@@ -7,13 +7,13 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 //
 // This module is the RECOGNITION half of the contract: definitions, the module registration,
 // and the pass that turns a document's inline SDTs into typed, recognized nodes. A node's
-// identity rides in `w:tag`, which Word caps at 64 characters; anything larger is a PAYLOAD in
-// a customXml data part the control binds to, resolved here and handed to the hooks already
-// checked against the definition's `schema`.
+// identity rides in `w:tag`, which DOCX applications cap at 64 characters; anything larger is a
+// PAYLOAD in a customXml data part the control binds to, resolved here and handed to the hooks
+// already checked against the definition's `schema`.
 //
 // The write side is `insert-custom-node.ts` / `update-custom-node.ts`; a document opened without
 // a matching definition renders its SDT content literally, which is also the free tier's and
-// Word's fallback.
+// other DOCX applications' fallback.
 
 import type { EditorModule } from '@docx-editor.dev/core/editor';
 import {
@@ -37,7 +37,7 @@ export interface RecognizedCustomNode {
   readonly name: string;
   /** Attrs after the definition's `fromDocx` had its say. Untrusted input. */
   readonly attrs: Readonly<Record<string, string>>;
-  /** The SDT's literal content text — what Word users see and may have edited. */
+  /** The SDT's literal content text — what users of other DOCX applications see and may have edited. */
   readonly text: string;
   /** The SDT node's stable id in the canonical tree. */
   readonly nodeId: string;
@@ -94,8 +94,8 @@ export interface CustomNodeDiagnostic {
  * identity.
  *
  * A definition claims a tag PREFIX, so `acme` recognizes every `acme:*` tag. An SDT whose prefix
- * no definition claims stays literal — which is also what the free tier and Word itself render,
- * so an unrecognized node never loses content or locks editing.
+ * no definition claims stays literal — which is also what the free tier and other DOCX applications
+ * render, so an unrecognized node never loses content or locks editing.
  *
  * Build one with {@link defineCustomNode}, which validates the shape, then register it through
  * {@link customNodesModule}.
@@ -138,7 +138,7 @@ export interface CustomNodeDefinition<
    * and the words in the paragraph are computed, so they cannot drift from the data they
    * describe. Without it, pass `text` on every call and keep the two in step yourself.
    *
-   * Word paints a bound control's text from the payload and will not let a user type into it,
+   * A bound control's text paints from the payload and does not let a user type into it,
    * so this is the only thing that decides what a reader sees.
    */
   readonly text?: (data: InferSchemaOutput<Schema>) => string;
@@ -149,12 +149,12 @@ export interface CustomNodeDefinition<
    * nodes need nothing here. Add it when a reader that opens the document WITHOUT the payload
    * store should still be able to tell which one this is — a `sourceId` on a citation, say.
    *
-   * Word caps the encoded tag at 64 characters, prefix and name included.
+   * DOCX applications cap the encoded tag at 64 characters, prefix and name included.
    */
   readonly tagAttrs?: (data: InferSchemaOutput<Schema>) => Readonly<Record<string, string>>;
   /**
    * Recognition hook. Receives the decoded attrs and the SDT's literal text
-   * (so label drift from Word edits is visible) and returns the attrs the node
+   * (so label drift from external edits is visible) and returns the attrs the node
    * should carry — or null to leave this SDT unrecognized and literal.
    *
    * Every input value originates in a file an attacker controls; treat it as
@@ -524,7 +524,7 @@ export function customNodesModule(options: CustomNodesModuleOptions): EditorModu
 }
 
 function wmlTag(node: OoxmlElement): string | undefined {
-  // STRUCTURAL, not kind-keyed: a Word re-save adds `w:placeholder` (and
+  // STRUCTURAL, not kind-keyed: an external re-save adds `w:placeholder` (and
   // friends) to `w:sdtPr`, which demotes the properties node to GENERIC under
   // the lossless-preservation rule — the tag is still right there. Matching on
   // localName reads it in both the typed and the demoted shape.

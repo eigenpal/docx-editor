@@ -1,6 +1,6 @@
 ## Why
 
-`word-like-field-rendering` taught the page to paint a field's CACHED result. A whole class of text-like fields has no cached result to paint, because Word derives their display from somewhere else and re-renders it on every open:
+`word-like-field-rendering` taught the page to paint a field's CACHED result. A whole class of text-like fields has no cached result to paint, because applications derive their display from somewhere else and re-render it on every open:
 
 - **`SYMBOL`** (§17.16.5.60) displays a character code named in the instruction. Real files carry no result runs at all, so the field painted nothing.
 - **`MACROBUTTON` / `GOTOBUTTON`** (§17.16.5.36, §17.16.5.31) display the text after their first argument. Same shape: no cached result, blank page.
@@ -10,7 +10,7 @@
 - **A `PAGE`-family field nested inside another complex field** (a `STYLEREF` wrapping `PAGE`, say) stamped the producer's cached sheet number onto every page. The nested-field lane only evaluated the `w:fldSimple` shape.
 - **A field code under a tracked edit** leaves `w:delInstrText` beside `w:instrText`. The deleted chunks were invisible to the instruction buffer, so a field whose whole code was pending deletion lost its instruction — and with it, its rendering.
 
-Each of these is display the file fully specifies. Painting nothing where Word paints text is a fidelity defect, not a deferral.
+Each of these is display the file fully specifies. Painting nothing where the file specifies text is a fidelity defect, not a deferral.
 
 ## What Changes
 

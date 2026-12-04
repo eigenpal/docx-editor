@@ -773,7 +773,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       initialTextFormInput,
       editingMode:
         editingMode === 'suggesting' ? 'suggest' : editingMode === 'viewing' ? 'view' : 'edit',
-      // The free engine renders the FINAL-STATE projection (Word's "No Markup"):
+      // The free engine renders the FINAL-STATE projection ("No Markup"):
       // insertions applied, deletions hidden, lossless on save. Markup rendering is a
       // review-module display mode; with one registered the surface keeps the layout
       // default (`all-markup`), which is what the review rail annotates.
@@ -2147,7 +2147,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       return { ok: true };
     },
 
-    // Derived for marks and alignment from the cached snapshot's formatting — Word's
+    // Derived for marks and alignment from the cached snapshot's formatting — the
     // agreement rule, the same one `toggleRunProperty` toggles against. Everything else
     // stays honest-false until its derivation exists.
     isActive(command) {
@@ -2397,7 +2397,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           reason: reviewActivationRefusal(item),
         };
       }
-      // A card whose range lives in a header/footer opens that scope, exactly as Word does:
+      // A card whose range lives in a header/footer opens that scope:
       // the body selection cannot address a furniture paragraph, so setting it would only
       // clamp the caret to some unrelated body position. The mounted `enterHeaderFooter`
       // reveals the band on the way. Falls THROUGH to the announcement below — returning

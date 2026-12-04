@@ -73,14 +73,14 @@ export const MAX_DATA_BINDING_ATTRIBUTE_LENGTH = 2_048;
 /**
  * Whether a `w:dataBinding` is one this engine will author.
  *
- * ALL THREE OR NONE. Word needs the store id to find the part, the xpath to find the node in
+ * ALL THREE OR NONE. A consumer needs the store id to find the part, the xpath to find the node in
  * it, and the prefix mappings to resolve that xpath's steps; a binding missing any of them
- * resolves to nothing, and Word then paints the control's own content and quietly stops
+ * resolves to nothing, and a consumer then paints the control's own content and quietly stops
  * mirroring the store — which is the drift the payload lane exists to make impossible.
  *
  * The control characters are refused rather than escaped, exactly as `authorableHyperlinkTarget`
  * refuses them: XML 1.0 cannot represent them in an attribute value at all, so a document
- * carrying one is one Word refuses to open.
+ * carrying one is one DOCX applications refuse to open.
  */
 export function isAuthorableDataBinding(binding: unknown): boolean {
   if (typeof binding !== 'object' || binding === null) return false;
@@ -97,7 +97,7 @@ export function isAuthorableDataBinding(binding: unknown): boolean {
   return true;
 }
 
-/** `{ABC-…}` and `abc-…` name one store. Word compares them the same way. */
+/** `{ABC-…}` and `abc-…` name one store. Consumers compare them the same way. */
 function sameStore(left: string, right: string): boolean {
   const bare = (value: string): string => value.replace(/^\{|\}$/g, '').toUpperCase();
   return bare(left) === bare(right);
@@ -107,7 +107,7 @@ function sameStore(left: string, right: string): boolean {
  * Every node id the story's controls bind to in one store, in document order.
  *
  * This is the input the orphan sweep takes: a node whose id is not in here is one no control
- * names, whether it was deleted in this editor or in Word. Reading it from the STORY rather than
+ * names, whether it was deleted in this editor or in another application. Reading it from the STORY rather than
  * from a host's bookkeeping is what makes the two cases one mechanism.
  */
 export function boundCustomXmlNodeIds(part: OoxmlPart, storeItemId: string): Set<string> {
@@ -123,10 +123,10 @@ export function boundCustomXmlNodeIds(part: OoxmlPart, storeItemId: string): Set
  * Every node id ANY story in the package binds, in one store.
  *
  * THE WHOLE PACKAGE, not one story. A payload is reachable from a header as easily as from the
- * body — Word enumerates its data store from the main part, but nothing stops a control
+ * body — consumers enumerate the data store from the main part, but nothing stops a control
  * elsewhere quoting the same `w:storeItemID` — and the two callers that decide what is an orphan
  * both destroy data when they are wrong. The sweep would collect a payload a header still paints;
- * the export would strip a store a header still names, which is a document Word offers to repair.
+ * the export would strip a store a header still names, which is a document DOCX applications offer to repair.
  *
  * Costs one walk per story per store, on open and on export. Neither is a keystroke.
  */

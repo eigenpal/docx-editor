@@ -95,7 +95,7 @@ function recordNameOf(container: PropertyChangeContainer): 'rPr' | 'pPr' {
  * `CT_PPrChange` records a `CT_PPrBase`, which by construction cannot hold `w:rPr` or
  * `w:sectPr` — `CT_PPr` is `CT_PPrBase`, then `w:rPr`, then `w:sectPr`, then the change
  * wrapper. So the paragraph mark and the section break are not part of what a paragraph
- * property change records, and putting them in produces a `w:pPr` Word calls unreadable.
+ * property change records, and putting them in produces a `w:pPr` DOCX applications call unreadable.
  *
  * The MARK REVISIONS come out even though `CT_ParaRPrOriginal` admits them, because a reject
  * restores the container from the record and they are somebody's PENDING DECISION about the

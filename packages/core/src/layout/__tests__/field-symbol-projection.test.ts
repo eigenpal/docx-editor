@@ -1,6 +1,6 @@
 // The SYMBOL field paints from its instruction (§17.16.5.60).
 //
-// Real files carry NO cached result for SYMBOL — Word always renders from the instruction —
+// Real files carry NO cached result for SYMBOL — it always renders from the instruction —
 // so layout synthesizes the glyph over the field's single reserved model unit. Every hostile
 // instruction falls back to the previous behavior (cached text or nothing), never a throw.
 

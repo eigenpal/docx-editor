@@ -143,7 +143,7 @@ function textElementFrom(node: OoxmlElement): OoxmlElement {
  * `w:delText` is the deleted form of `w:t`, and `w:delInstrText` is the deleted form of
  * `w:instrText` (`EG_RunInnerContent`, §17.3.3.7 / §17.16.23). BOTH have to be inverted.
  * Restoring the text but leaving the instruction in its deleted form outside any `w:del` means
- * Word stops reading it as an instruction: the field's code is silently lost and the field
+ * consumers stop reading it as an instruction: the field's code is silently lost and the field
  * never updates again.
  */
 export function withDeletedTextRestored(node: OoxmlNode): OoxmlNode {

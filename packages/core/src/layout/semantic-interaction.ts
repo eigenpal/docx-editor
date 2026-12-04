@@ -178,7 +178,7 @@ function pushSegmentCaretStops(
     // The start of a field's result side, where it paints at the end of the first side, is
     // that end: one caret stop (`joinStopShared`).
     if (offset === 0 && joinStopShared(line, segment, measurer)) continue;
-    // VISIBLE deleted content is fully navigable — Word lets the caret rest between struck
+    // VISIBLE deleted content is fully navigable — the caret can rest between struck
     // characters, and the tracked lane already accepts inserts there (`tree-op-tracked.ts`).
     // What is skipped is a deleted offset the display mode resolved AWAY: in the proposed
     // result those characters paint no span at all, and an offset-by-offset walk would stop
@@ -519,7 +519,7 @@ export function orderPositions(
 }
 
 /**
- * One caret movement, in Word's own vocabulary.
+ * One caret movement, in standard editing vocabulary.
  *
  * Visual rather than logical where the two differ: `left` means left on screen, which in
  * right-to-left text is forward through the string.
@@ -541,8 +541,8 @@ export type NavigationCommand =
 /**
  * The text of one paragraph, read back from the layout records.
  *
- * Word boundaries need characters, and the records carry them: every span holds the text it
- * was laid out from, keyed by the source range it covers. Reading them back keeps word
+ * Boundaries between words need characters, and the records carry them: every span holds the
+ * text it was laid out from, keyed by the source range it covers. Reading them back keeps word
  * motion in the interaction lane instead of making it a second consumer of the model.
  */
 export function paragraphTextFromLayout(layout: SemanticLayout, paragraphId: string): string {
@@ -968,7 +968,7 @@ export function spansInSelection(
 }
 
 /**
- * The span a collapsed caret reports formatting from: the character to its LEFT (Word's
+ * The span a collapsed caret reports formatting from: the character to its LEFT (the standard
  * rule — typing continues what came before), falling back to the character to its right
  * at a paragraph start.
  */

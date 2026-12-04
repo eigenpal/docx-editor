@@ -374,7 +374,7 @@ export function handleListShortcut(
     if (event.shiftKey && event.key.toLowerCase() === 'l') {
       return 'bullet';
     }
-    // Note: Ctrl+Shift+L is often bullet in Word-like editors
+    // Note: Ctrl+Shift+L is often bullet in word processors
   }
 
   return undefined;

@@ -16,7 +16,7 @@ For table cells, `renderTable.ts` → `renderCellContent()` sets `insideTableCel
 
 **Goals:**
 
-- Text wraps around floating images matching Microsoft Word behavior for `wrapSquare`, `wrapTight`, `wrapThrough` wrap types
+- Text wraps around floating images for `wrapSquare`, `wrapTight`, `wrapThrough` wrap types
 - `wrapTopAndBottom` pushes text entirely below the image
 - `wrapText` modes (`bothSides`, `left`, `right`, `largest`) control which sides text flows on
 - Wrap distances (`distT/B/L/R`) are respected as padding around exclusion zones
@@ -80,7 +80,7 @@ For table cells, `renderTable.ts` → `renderCellContent()` sets `insideTableCel
 
 **[Performance] Measurement with exclusion zones adds per-line computation** → The `computeAvailableWidth()` call does a linear scan of exclusion zones per line. For typical documents (< 10 floating images per page), this is O(lines × floats) which is negligible. For pathological cases, we can add spatial indexing later.
 
-**[Accuracy] Floating image Y position depends on paragraph layout which depends on floating image position (circular dependency)** → In OOXML, floating image positions are specified relative to anchors (paragraph, column, margin, page). We resolve positions in a single pass using the paragraph's pre-layout Y position. This matches Word's behavior for most documents, but complex cases with paragraph-relative vertical offsets on images that cause text to reflow differently may need iterative layout. Mitigation: Accept single-pass approximation, iterate only if visually broken in real documents.
+**[Accuracy] Floating image Y position depends on paragraph layout which depends on floating image position (circular dependency)** → In OOXML, floating image positions are specified relative to anchors (paragraph, column, margin, page). We resolve positions in a single pass using the paragraph's pre-layout Y position. This gives the expected layout for most documents, but complex cases with paragraph-relative vertical offsets on images that cause text to reflow differently may need iterative layout. Mitigation: Accept single-pass approximation, iterate only if visually broken in real documents.
 
 **[Scope creep] Cell-level floating images add complexity to table rendering** → Table rendering is already complex. Mitigation: Keep the cell-level logic as a self-contained helper function that mirrors page-level patterns. If it proves too complex, ship page-level wrapping first (#143) and follow up with cell-level (#188) separately.
 

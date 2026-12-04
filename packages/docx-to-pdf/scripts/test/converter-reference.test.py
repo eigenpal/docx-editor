@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from libreoffice_reference import convert
+from converter_reference import convert
 
 
 @unittest.skipUnless(os.name == 'posix', 'Process-group cleanup is POSIX-specific')
@@ -35,7 +35,7 @@ class ReferenceProcessTest(unittest.TestCase):
                     convert(source, output, timeout=0.5)
             self.assertTrue(launched.exists())
             time.sleep(1.6)
-            self.assertFalse(marker.exists(), 'Timed-out Writer child kept running')
+            self.assertFalse(marker.exists(), 'Timed-out soffice child kept running')
 
     def test_interrupt_stops_only_owned_launcher_children(self):
         with tempfile.TemporaryDirectory(prefix='reference-interrupt-') as temporary:
@@ -66,7 +66,7 @@ class ReferenceProcessTest(unittest.TestCase):
                             convert(source, output, timeout=5)
                 self.assertTrue(launched.exists())
                 time.sleep(1.6)
-                self.assertFalse(survived.exists(), 'Cancelled Writer child kept running')
+                self.assertFalse(survived.exists(), 'Cancelled soffice child kept running')
                 self.assertIsNone(unrelated.poll(), 'Cleanup terminated an unrelated process')
             finally:
                 unrelated.kill()
@@ -102,7 +102,7 @@ if any(arg.startswith('macro:///') for arg in sys.argv):
             self.assertFalse(survived.exists(), 'Successful launcher left a child running')
 
 
-@unittest.skipUnless(shutil.which('soffice') and shutil.which('pdftotext'), 'Requires LibreOffice and Poppler')
+@unittest.skipUnless(shutil.which('soffice') and shutil.which('pdftotext'), 'Requires soffice and Poppler')
 class ReferenceTest(unittest.TestCase):
     def test_proposed_text_without_source_mutation(self):
         with tempfile.TemporaryDirectory(prefix='reference-test-') as temporary:

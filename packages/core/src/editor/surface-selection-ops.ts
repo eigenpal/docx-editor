@@ -43,13 +43,13 @@ const isWordCharacter = (character: string | undefined): boolean =>
 /**
  * The WORD one position sits in, as a range.
  *
- * A caret sits BETWEEN characters, so a position at a word's edge is ambiguous. Word resolves
+ * A caret sits BETWEEN characters, so a position at a word's edge is ambiguous. The rule resolves
  * it by preferring the character to the right and falling back to the one on the left, which
  * is what stops a double-click at the end of a word from selecting the space after it instead
  * of the word itself.
  *
  * Shared rather than owned by the pointer, because two gestures ask it: a double-click, and
- * the format painter applied at a caret — Word paints the word under a single click there.
+ * the format painter applied at a caret — it paints the word under a single click there.
  * Two answers to "which word is this" is two gestures that select differently.
  */
 export function wordRangeAt(

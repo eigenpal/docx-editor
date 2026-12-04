@@ -576,7 +576,7 @@ export function breakParagraph(
   /**
    * First usable x at or after the pen, with the first-line indent preserved.
    *
-   * Word measures a first-line indent from the start of the line's USABLE segment, so an
+   * Layout measures a first-line indent from the start of the line's USABLE segment, so an
    * exclusion that swallows the indent's origin moves the indent along with the edge.
    * Snapping alone deleted it: the first line then began flush with every other line of the
    * paragraph, at the float's near edge.
@@ -692,7 +692,7 @@ export function breakParagraph(
     // Only move a pen standing INSIDE the picture. Skipping to the next passage whenever one
     // existed emptied the near column of a centred float: every word after the anchor hopped
     // the picture, so the space beside it took one word per line and the rest piled up on the
-    // far side. Filling the near passage first, then advancing on overflow, is what Word does.
+    // far side. The expected behavior fills the near passage first, then advances on overflow.
     if (containingIndex >= 0) return;
     const target = penTargetAfterExclusion(currentX, intervals);
     if (target !== null && target > currentX + 0.001) {
@@ -808,7 +808,7 @@ export function breakParagraph(
       growScriptLineMetrics(line, measurer);
     }
     // The list marker is painted as furniture, but it sits on THIS line's baseline, so its
-    // face reserves space above it like the run the marker is in Word. The descent is the
+    // face reserves space above it like the run the marker is in. The descent is the
     // text's alone. Only the paragraph's first line carries a marker.
     const firstLine = opensFirstLine();
     if (firstLine && firstLineOffset !== 0) line.firstLineOffset = firstLineOffset;

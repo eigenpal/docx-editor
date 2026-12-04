@@ -43,9 +43,9 @@ export type Alignment = 'left' | 'center' | 'right' | 'both';
 /**
  * The PHYSICAL alignment of a paragraph.
  *
- * In a bidi paragraph Word reads `left` and `right` as the leading and trailing edges, the
+ * In a bidi paragraph layout reads `left` and `right` as the leading and trailing edges, the
  * same as `start` and `end`: `<w:bidi/><w:jc w:val="left"/>` sits at the right margin
- * (verified against Word 16 PDF output). The kashida and Thai variants justify.
+ * (verified against expected PDF output). The kashida and Thai variants justify.
  */
 export function paragraphAlignment(props: readonly OoxmlProperty[]): Alignment {
   const rtl = paragraphIsRtl(props);
@@ -92,7 +92,7 @@ export function jcValueForAlignment(
 }
 
 /**
- * True when this span's trailing U+0020 is an inter-word slot Word can stretch.
+ * True when this span's trailing U+0020 is an inter-word slot that can stretch.
  *
  * Paint reapplies justification as CSS `word-spacing` on those same spaces. Inserting layout
  * slack at every style-span boundary (tabs, run splits mid-phrase) put gaps where paint has
@@ -258,7 +258,7 @@ function alignLogicalSpans(
   }
 
   // Trailing whitespace hangs into the margin rather than pushing the text off-centre, which
-  // is what Word does and what stops a line ending in a space from looking misaligned.
+  // is the expected behavior and what stops a line ending in a space from looking misaligned.
   const last = spans[spans.length - 1]!;
   // `box.width` was reserved from the DRAWN text, so the visible part has to be measured the
   // same way: the difference is what the trailing whitespace measures, and mixing a drawn
@@ -318,7 +318,7 @@ function alignLogicalSpans(
   // A justified line keeps the closing side of the border it ends in inside the measure.
   if (lineUsedWidth === undefined && !paragraphRtl) used += closingRunBorderPad(contentEnd);
   let rtlTrailingAdvance = 0;
-  // A space retained at a natural wrap still owns its model/caret advance, but Word
+  // A space retained at a natural wrap still owns its model/caret advance, but layout
   // centers/right-aligns the visible text. Do not subtract from drawing-owned width,
   // tabs or nonbreaking spaces: only a text span reaching the measured line end qualifies.
   // A space before a zero-width space is content while it fits, and hangs when it overflows.

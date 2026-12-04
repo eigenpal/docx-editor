@@ -174,7 +174,7 @@ export function positionFixedFooterPageFrame<
     left = Math.min(left, span.box.x - first.box.x);
     right = Math.max(right, span.box.x + span.box.width - first.box.x);
   }
-  // A tab can place the entire value past the frame (Word keeps the value but clips its ink).
+  // A tab can place the entire value past the frame (layout keeps the value but clips its ink).
   // If it instead straddles the edge, wrapping requires a frame-width text-flow pass; defer it.
   if (
     !Number.isFinite(left) ||

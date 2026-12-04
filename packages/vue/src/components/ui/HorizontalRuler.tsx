@@ -1,16 +1,16 @@
 /**
- * The horizontal ruler — page margins plus Word's four indent handles.
+ * The horizontal ruler — page margins plus the four standard indent handles.
  *
  * Margins are the grey zones at either end; dragging the grey/white boundary moves them.
  *
- * The indent handles are Word's, not Google's three:
+ * There are four indent handles, not three:
  *
  *   ▽  first line   at leftMargin + left + firstLine
  *   △  hanging      at leftMargin + left      — drags `left`, PINS the first-line marker
  *   ▭  left box     at leftMargin + left      — drags `left`, TAKES the first line with it
  *   △  right        at pageWidth - rightMargin - right
  *
- * The hanging triangle and the left box are coincident horizontally, as in Word, and are
+ * The hanging triangle and the left box are coincident horizontally, and are
  * separated vertically instead — the box sits below the strip. They differ only in what a
  * drag takes with them.
  *
@@ -69,8 +69,8 @@ export interface HorizontalRulerProps {
    * Paint the four indent handles.
    *
    * Off by default so a ruler with no paragraph context does not show handles pinned at
-   * zero. When on they are painted whatever `indentEditable` says: Word shows the markers
-   * on a read-only document and simply refuses the drag, and hiding them would remove the
+   * zero. When on they are painted whatever `indentEditable` says: the markers show
+   * on a read-only document and the drag is refused, and hiding them would remove the
    * only place a reader can see a paragraph's indents.
    */
   showIndentHandles?: boolean;
@@ -426,7 +426,7 @@ export const HorizontalRuler = defineComponent({
             />
           ))}
 
-          {/* === WORD'S FOUR INDENT HANDLES === */}
+          {/* === THE FOUR INDENT HANDLES === */}
           {(props.showIndentHandles ?? false) && (
             <>
               <IndentTriangle
@@ -603,7 +603,7 @@ function IndentTriangle({ direction, anchor, ...props }: IndentTriangleProps): V
 }
 
 /**
- * The left-indent box — Word's rectangle below the hanging triangle.
+ * The left-indent box — the rectangle below the hanging triangle.
  *
  * Below rather than beside, which is what lets it share an x with the hanging triangle
  * without the two fighting over the same hit target.

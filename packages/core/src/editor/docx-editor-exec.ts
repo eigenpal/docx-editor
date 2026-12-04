@@ -150,14 +150,14 @@ export function execEditorCommand(
         'spacing',
         {
           // `null` REMOVES the attribute, which is not the same as writing a zero: a removed
-          // value inherits from the style again, while a zero blocks the cascade. Word's
+          // value inherits from the style again, while a zero blocks the cascade.
           // "Remove space before paragraph" is the ZERO — the toolbar sends 0, not null.
           //
           // The autospacing flag on the same side goes with the measurement, because it
           // REPLACES it: `w:beforeAutospacing="1"` is worth 14pt whatever `w:before` says, so
-          // a paragraph inheriting the flag — which is what Word writes for HTML-shaped
+          // a paragraph inheriting the flag — which is what producers write for HTML-shaped
           // content, as `w:before="100" w:beforeAutospacing="1"` — swallowed this write
-          // whole and the page did not move. Word clears the flag the same way when a value
+          // whole and the page did not move. The flag clears the same way when a value
           // is typed. An explicit `0` is written rather than the attribute dropped: dropping
           // it would let the inherited flag come back and win again.
           ...spacingSideAttributes('before', command.beforePt),
@@ -273,7 +273,7 @@ export function execEditorCommand(
         anchor = target.kind === 'anchor' ? target.paragraphId : undefined;
       }
       // When orientation arrives WITH explicit dimensions, the dimensions are
-      // oriented here — Word stores landscape as swapped dimensions plus the
+      // oriented here — saved files store landscape as swapped dimensions plus the
       // attribute. Orientation ALONE stays alone: the op swaps each written
       // section's own dimensions, so distinct paper sizes survive the flip.
       let width = command.pageWidth;

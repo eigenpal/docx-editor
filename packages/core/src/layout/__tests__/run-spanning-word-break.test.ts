@@ -4,7 +4,7 @@
 // or in another face, or carries any run property at all. Breaking at the run boundary put half
 // a word at the end of one line and half at the start of the next — which no word processor
 // does, and which then changed where every following line broke, so a document's line and page
-// count drifted from Word's.
+// count drifted.
 
 import { describe, expect, spyOn, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlNode } from '@docx-editor.dev/core/store';
@@ -148,7 +148,7 @@ describe('a word split across runs stays whole', () => {
 });
 
 describe('a dash is a break opportunity', () => {
-  test('a hyphenated word wraps after the hyphen, the way Word does', () => {
+  test('a hyphenated word wraps after the hyphen', () => {
     expect(linesOf(`<w:p>${run('aaaa-bbbb')}</w:p>`, 36)).toEqual(['aaaa-', 'bbbb']);
   });
 

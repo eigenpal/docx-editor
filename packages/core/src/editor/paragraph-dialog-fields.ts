@@ -97,7 +97,7 @@ export interface ParagraphDialogFields {
  * A `null` field means the selection DISAGREES about that setting. There is no third
  * checkbox state to show it with, so the control opens on the least surprising value and
  * {@link changedFields} keeps the disagreement alive by not writing what the user did not
- * touch. `widowControl` opens ON because that is the Word default a document inherits
+ * touch. `widowControl` opens ON because that is the standard default a document inherits
  * when nothing says otherwise.
  * @public
  */

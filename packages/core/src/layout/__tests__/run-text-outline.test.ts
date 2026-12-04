@@ -20,7 +20,7 @@ function part(xml: string, name = '/word/document.xml') {
 const props = (xml: string) =>
   propertiesOfRunContainer(part(`<w:rPr ${namespaces}>${xml}</w:rPr>`).root);
 
-describe('solid Word 2010 text outlines', () => {
+describe('solid w14 text outlines', () => {
   test('projects EMU width and an opaque RGB outline, without making text bold', () => {
     const resolved = resolveRunStyle(
       props(outline('123abc', '3556', '<w14:prstDash w14:val="solid"/><w14:miter w14:lim="1"/>'))

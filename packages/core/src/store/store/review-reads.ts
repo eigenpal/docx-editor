@@ -276,7 +276,7 @@ function computeRevisionItemsOf(
       });
     }
 
-    // Keyed on the ELEMENT too. `@w:id` has no uniqueness constraint and Word writes one
+    // Keyed on the ELEMENT too. `@w:id` has no uniqueness constraint and producers write one
     // date per editing burst, so an insertion and a deletion can legally share the triple —
     // and grouping on it alone showed them as one `insert` card with both texts run together,
     // whose Accept deleted the half the card claimed to be inserting.

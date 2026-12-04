@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { PAINTED_PAGE } from './painted-page.ts';
 
 // The composed demo mounts the packaged note chrome, which shows the hover preview.
-const URL = 'http://localhost:5273/?fixture=comprehensive-word-element-test.docx';
+const URL = 'http://localhost:5273/?fixture=comprehensive-element-test.docx';
 const FOOTNOTE_TEXT = 'Standard footnote';
 
 async function open(page: Page): Promise<void> {

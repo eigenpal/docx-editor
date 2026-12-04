@@ -1,5 +1,5 @@
 // The customXml DATA PART: a package-level XML store a document carries alongside its body,
-// and the only place a payload too large for `w:tag` can live and still survive Word.
+// and the only place a payload too large for `w:tag` can live and still survive other DOCX applications.
 //
 // WHY THIS SHAPE
 //
@@ -8,29 +8,29 @@
 // `/customXml/itemN.xml` holding the payload, `/customXml/itemPropsN.xml` giving it a
 // `ds:itemID` GUID, and a `customXml` relationship from the story that owns it. An SDT binds
 // to a node inside it through `w:dataBinding` (`@w:storeItemID` = that GUID, `@w:xpath` =
-// the node), which is the one link Word itself maintains.
+// the node), which is the one link consumers themselves maintain.
 //
-// The inline `w:customXml` ELEMENT is a different thing and is not what this writes: Word for
-// the web refuses a document containing one outright. The data PART is what survives.
+// The inline `w:customXml` ELEMENT is a different thing and is not what this writes: web DOCX
+// applications refuse a document containing one outright. The data PART is what survives.
 //
-// The evidence is two fixtures. `sdt-custom-tag-word-roundtrip.docx` is a round trip of a
+// The evidence is two fixtures. `sdt-custom-tag-roundtrip.docx` is a round trip of a
 // document carrying a store: parts, relationships and payload all came back intact. It
 // carries no binding.
 //
-// `sdt-custom-node-databinding-word-roundtrip.docx` is a round trip of a document that DOES
+// `sdt-custom-node-databinding-roundtrip.docx` is a round trip of a document that DOES
 // carry one, and it settles the rest:
 //
 //   - `w:dataBinding` survives, with its `prefixMappings`, `storeItemID` and `xpath` intact;
 //   - the payload in the store survives unchanged;
 //   - `ds:itemID` still matches `w:storeItemID`;
-//   - the child order below is right — Word refuses a document whose `sdtPr` children are out
+//   - the child order below is right — DOCX applications refuse a document whose `sdtPr` children are out
 //     of sequence, so a file that comes back at all had them in order;
-//   - a bound control with no type child is READ-ONLY in Word. The text is painted from the
+//   - a bound control with no type child is READ-ONLY in other DOCX applications. The text is painted from the
 //     xpath and a user cannot type into it, which is why the store is the source of truth and
-//     the two can never drift. Making one editable in Word means adding `<w:text/>` to turn
-//     Word's binding two-way, which is an opt-in, not the default.
+//     the two can never drift. Making one editable there means adding `<w:text/>` to turn
+//     the binding two-way, which is an opt-in, not the default.
 //
-// One normalization to expect: Word drops `xml:space="preserve"` from the bound run when the
+// One normalization to expect: producers drop `xml:space="preserve"` from the bound run when the
 // text has no leading or trailing space, so a label that needs it must re-assert it.
 //
 // SECURITY: everything read back out of one of these parts came from a file the sender
@@ -84,7 +84,7 @@ export interface CustomXmlDataPart {
  *
  * Exported so a caller that authors a store OUTSIDE a package — a template engine splicing
  * markup it will assemble into a `.docx` later — mints the id the same way this does, rather
- * than inventing a second GUID shape Word has to be tolerant of.
+ * than inventing a second GUID shape consumers have to be tolerant of.
  *
  * The store is a pure function of what it is asked to write: the same document written twice
  * has to produce the same bytes, or a save/reopen/save round trip stops being a fixed point
@@ -98,7 +98,7 @@ export function datastoreItemIdFor(seed: string): string {
   const b = block('b');
   const c = block('c');
   const d = block('d');
-  // 8-4-4-4-12, the shape Word writes and expects to read back.
+  // 8-4-4-4-12, the shape producers write and expect to read back.
   return `{${a}-${b.slice(0, 4)}-${b.slice(4)}-${c.slice(0, 4)}-${c.slice(4)}${d}}`;
 }
 
@@ -106,10 +106,10 @@ export function datastoreItemIdFor(seed: string): string {
  * Something stable that differs between documents, folded into every item id.
  *
  * Without it the id is a function of the namespace alone, so every document this library
- * writes carries the SAME GUID — and Word's data store dedupes on it. Paste a bound control
- * from one of our documents into another and Word declines to import the incoming store,
+ * writes carries the SAME GUID — and the consumer's data store dedupes on it. Paste a bound control
+ * from one of our documents into another and the consumer declines to import the incoming store,
  * silently binding the pasted control to the host document's payload instead. Nothing repairs
- * that: Word preserves the GUID it is given rather than reissuing one.
+ * that: the consumer preserves the GUID it is given rather than reissuing one.
  *
  * The bytes as loaded, over the parts that distinguish one document from another. Read once,
  * at mint time; afterwards the id is read back out of the store rather than recomputed, so
@@ -117,7 +117,7 @@ export function datastoreItemIdFor(seed: string): string {
  *
  * The main part alone is not enough, and that gap is why this reads more than one: two
  * documents made from one corporate template have byte-identical body content the moment they
- * are opened, so a seed of body bytes alone hands them the same GUID — and Word's data store
+ * are opened, so a seed of body bytes alone hands them the same GUID — and the consumer's data store
  * dedupes on it, so a bound control pasted from one into the other binds to the wrong payload.
  * `core.xml` carries the revision and the modified time, `settings.xml` the editing-session
  * rsids: two documents that have been edited at all differ in those long before they differ
@@ -206,7 +206,7 @@ export function customXmlDataParts(pkg: OoxmlPackage, storyPartName: string): Cu
     // A relationship of the right type is the sender's claim, not proof. Without the checks
     // below, any XML part in the package can be presented as a store — including
     // `/word/_rels/document.xml.rels`, which a caller would then write payload nodes into,
-    // producing a relationships part with foreign children that Word repairs away.
+    // producing a relationships part with foreign children that DOCX applications repair away.
     if (RELS_PART.test(resolved.partName)) continue;
     const props = relationshipsOf(pkg, resolved.partName).find(
       (r) => r.type === CUSTOM_XML_PROPS_REL && r.targetMode !== 'External'
@@ -215,7 +215,7 @@ export function customXmlDataParts(pkg: OoxmlPackage, storyPartName: string): Cu
     const resolvedProps = resolveInternalTarget(resolved.partName, props.rawTarget);
     if (!resolvedProps.ok) continue;
     // The properties must actually BE properties. A planted rels part otherwise lets a sender
-    // choose which `ds:itemID` we hand back, and so which store Word binds the control to.
+    // choose which `ds:itemID` we hand back, and so which store consumers bind the control to.
     if (resolveContentTypeOf(pkg, resolvedProps.partName) !== CUSTOM_XML_PROPS_TYPE) continue;
     const itemId = itemIdOf(pkg, resolvedProps.partName);
     if (itemId === null) continue;
@@ -254,8 +254,8 @@ export interface CustomXmlDataPartResult {
  * Idempotent: a package that already has one for the namespace comes back untouched, so a
  * second node added to the same store does not author a second store.
  *
- * @param storyPartName - Whose relationships the store hangs off. Word enumerates its data
- * store from the MAIN DOCUMENT part, so a store authored off a header or footer is one Word
+ * @param storyPartName - Whose relationships the store hangs off. Consumers enumerate the data
+ * store from the MAIN DOCUMENT part, so a store authored off a header or footer is one a consumer
  * never sees.
  */
 export function withCustomXmlDataPart(
@@ -268,7 +268,7 @@ export function withCustomXmlDataPart(
   if (existing) {
     // THE ROOT NAME HAS TO MATCH TOO. A store is located by namespace, but a binding's xpath
     // names the ROOT — so reusing a store whose root is called something else authors
-    // `/ns0:asked/ns0:node[…]` into a part whose root is `<got>`, and Word resolves that to
+    // `/ns0:asked/ns0:node[…]` into a part whose root is `<got>`, and consumers resolve that to
     // nothing and paints an empty control. Two ways in: a caller passing a second root name for
     // one namespace, and a file that planted a store under a namespace this host claims.
     const root = pkg.parts.get(existing.partName)?.root;
@@ -281,7 +281,7 @@ export function withCustomXmlDataPart(
   // text. Only an NCName may be templated in.
   if (!isValidNCName(rootLocalName)) return { pkg, part: null };
 
-  // First free index, so a document that already carries Word's own stores (the Cover Page
+  // First free index, so a document that already carries the standard stores (the Cover Page
   // Properties one is in most templates) gains a sibling rather than overwriting one.
   //
   // Case-folded, over `partBytes` as well as `parts`, and counting the item's own `.rels`:
@@ -308,7 +308,7 @@ export function withCustomXmlDataPart(
   while (!free(index)) index += 1;
   const names = itemNames(index);
   // Derivation is public and the package is the sender's, so a store precomputed with our own
-  // id is cheap to plant: two stores, one `ds:itemID`, and Word binds to whichever it prefers.
+  // id is cheap to plant: two stores, one `ds:itemID`, and consumers bind to whichever they prefer.
   // Re-salt until the id is one the package does not already carry.
   const used = existingItemIds(pkg);
   const seed = `${documentIdentityOf(pkg)} ${storyPartName} ${namespaceUri} ${names.item}`;
@@ -342,7 +342,7 @@ export function withCustomXmlDataPart(
   // never read back, idempotency was lost, and every call authored another one.
   // The STORY's `.rels` too, not just the item's. A document that has never needed a
   // relationship carries no `.rels` for its main part — a bare two-part package is legal and
-  // Word opens one — and `withRelationship` refuses rather than inventing the part, so without
+  // DOCX applications open one — and `withRelationship` refuses rather than inventing the part, so without
   // this the first store a document ever gets is refused with `store-not-authored`.
   const stored = withRelationship(
     withRelationshipsPartFor(next, storyPartName),
@@ -409,7 +409,7 @@ function existingItemIds(pkg: OoxmlPackage): Set<string> {
  * Remove a store from a document: both parts, both relationships, the Override.
  *
  * PACKAGE ONLY. It does not touch the body, so a `w:sdt` bound to the store keeps its
- * `w:dataBinding`, its `w:storeItemID` and its `w:tag`, and Word then opens a control bound to
+ * `w:dataBinding`, its `w:storeItemID` and its `w:tag`, and a consumer then opens a control bound to
  * a store that is not there. Stripping those is the export path's job and is not built; this
  * is the half that removes the payload, which is the half a caller can rely on.
  *

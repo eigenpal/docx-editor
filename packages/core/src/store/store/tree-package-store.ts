@@ -408,7 +408,7 @@ export class TreePackageStore {
     let mayDeleteNoteAtoms = false;
     const deleteTargets = new Set<string>();
     // Same shape, different question: whether the transaction can leave a comment covering no
-    // characters. Word deletes a comment whose words are deleted, and the reap that does it is
+    // characters. A comment whose words are deleted is deleted, and the reap that does it is
     // a before/after diff, so it needs the same "was it even possible" gate.
     let mayEmptyComments = false;
     let anyComment: boolean | undefined;

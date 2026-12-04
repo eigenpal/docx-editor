@@ -2,7 +2,7 @@
 //
 // A table style states more than borders, margins and fill: its `w:pPr`/`w:rPr` set the look
 // of every paragraph in the table, and each conditional format restates them for the rows and
-// columns it covers. That is how Word makes a header row bold and centred while the document
+// columns it covers. That is how a style makes a header row bold and centred while the document
 // carries nothing but `<w:tblStyle w:val="…"/>` and plain runs.
 //
 // Cascade, weakest first (17.7.2): whole-table style → conditional formats in banding →
@@ -17,7 +17,7 @@ import type { SemanticLayout, StyleSpanRecord, TableFragmentRecord } from '../se
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
 /**
- * A style shaped like Word's own banded table styles: italic everywhere, a bold centred
+ * A style shaped like the standard banded table styles: italic everywhere, a bold centred
  * header row, a coloured banded row.
  */
 const STYLES =

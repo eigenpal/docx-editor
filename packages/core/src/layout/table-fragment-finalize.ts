@@ -202,7 +202,7 @@ export function finalizeTableRows(
             if (cell.vMergeContinue && resolvedSpan === undefined) {
               return { ...cell, paintInert: true, rowSpan: 1, borders: {}, blocks: [] };
             }
-            // A carried-in continuation paints like the restart it continues: Word draws the
+            // A carried-in continuation paints like the restart it continues: layout draws the
             // merged cell's rules, fill and box on every page the merge crosses. Its content
             // stayed with the restart on the earlier page, so `blocks` is empty either way.
             const carried = cell.vMergeContinue;

@@ -163,7 +163,7 @@ describe('a w:ptab leader is PAINTED across the advance, not merely published', 
   });
 
   test('the dots rest on the text baseline, not the middle of the line', () => {
-    // Word and Docs both draw leader dots as the typed punctuation they stand in for,
+    // Leader dots draw as the typed punctuation they stand in for,
     // sitting on the baseline. The layer uses a zero-size strut, whose baseline lands at
     // HALF its line-height — with the full line height that is the vertical centre, which
     // is where the dots floated. The line-height has to be twice the PUBLISHED baseline
@@ -376,7 +376,7 @@ describe('a PAGE break carries the caret onto the page it opened', () => {
     // `<w:p><w:r><w:br w:type="page"/></w:r></w:p>` is the commonest way to end a page, and
     // its line is one break wide with the rest of the column blank. Resolving that blank to
     // the position AFTER the break sent the caret to a page the click never touched — and
-    // the typing with it. Word stops in front of the mark, so the click types where it is.
+    // the typing with it. The caret stops in front of the mark, so the click types where it is.
     const body = `${ALPHA}<w:p><w:r><w:br w:type="page"/></w:r></w:p>${BETA}`;
     const layout = lay(body);
     const fragment = paragraphs(layout).find(

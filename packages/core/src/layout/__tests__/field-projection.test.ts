@@ -847,7 +847,7 @@ describe('w:delInstrText — a tracked-deleted field instruction', () => {
     if (!paragraph) throw new Error('no paragraph');
     return paragraph;
   };
-  // Word rewrites `w:instrText` as `w:delInstrText` inside a deletion; the machine must
+  // Producers rewrite `w:instrText` as `w:delInstrText` inside a deletion; the machine must
   // ingest it per phase exactly like the live form, and it must never paint.
   const deletedField =
     '<w:p><w:r><w:t>A</w:t></w:r>' +

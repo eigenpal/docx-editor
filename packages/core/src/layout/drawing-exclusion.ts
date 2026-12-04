@@ -296,7 +296,7 @@ export function mergeAvailableIntervalsAtY(
     available = next;
     if (available.length === 0) break;
   }
-  // Word leaves passages of a quarter inch or less beside floating tables empty,
+  // Layout leaves passages of a quarter inch or less beside floating tables empty,
   // even when individual letters fit. Apply this after all exclusions intersect,
   // so a second float cannot reduce an admitted passage to a column of letters.
   if (wrapsTable)
@@ -528,7 +528,7 @@ export function synthesizeParagraphTopAndBottomZones(options: {
   readonly anchorLineTopByModelStart: ReadonlyMap<number, number>;
   readonly sourceOrderOf?: (drawingNodeId: string) => number | undefined;
   readonly columnIndex?: number;
-  /** Set inside a table cell; with the scope, drops the anchors Word lays out off the cell. */
+  /** Set inside a table cell; with the scope, drops the anchors laid out off the cell. */
   readonly anchorCellBox?: LayoutBox | null;
   readonly cellAnchorScope?: CellAnchorScope;
   /** Which revisions this pass resolves away — see {@link publishAnchoredDrawingsForParagraph}. */

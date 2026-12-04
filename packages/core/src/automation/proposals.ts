@@ -1,4 +1,4 @@
-// Explicit proposals must remain independent review decisions. Adjacent Word revisions
+// Explicit proposals must remain independent review decisions. Adjacent tracked revisions
 // can coalesce, so pending revision boundaries are excluded as well as their interiors.
 import { isInsertableText } from '../store/store/tree-op-inline-elements.ts';
 import { PARAGRAPH_MARK_IN_TEXT } from './line-break-text.ts';

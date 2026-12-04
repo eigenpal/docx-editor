@@ -156,7 +156,7 @@ describe('setCommentText', () => {
   );
 });
 
-/** Comment 1 is resolved and has a reply (2), as Word writes a thread. */
+/** Comment 1 is resolved and has a reply (2), as saved files carry a thread. */
 function thread(comments: string): () => Uint8Array {
   return () =>
     writeOoxmlPackage(

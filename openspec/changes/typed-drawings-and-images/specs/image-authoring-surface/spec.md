@@ -109,9 +109,9 @@ The third extension is shared: `review.displayMode` and `review.editingMode` nee
 - **THEN** the `image` group's controls are reachable
 - **AND** how a `contextual` group surfaces is settled once for the whole group rather than per control
 
-### Requirement: The wrap menu presents Word's choices, each with one OOXML representation
+### Requirement: The wrap menu presents the standard choices, each with one OOXML representation
 
-`image.wrap` SHALL present the user-facing wrap choices Word offers, not the raw wrap-element vocabulary. A choice SHALL map to exactly one representation, and the mapping SHALL be total in both directions so a loaded document selects the right menu item:
+`image.wrap` SHALL present the user-facing wrap choices that word processors offer, not the raw wrap-element vocabulary. A choice SHALL map to exactly one representation, and the mapping SHALL be total in both directions so a loaded document selects the right menu item:
 
 The nine choices are `setImageWrapType`'s `target` values, unchanged:
 
@@ -158,10 +158,10 @@ Changing a choice SHALL commit through the store in one transaction and re-run l
 - **WHEN** a drawing is `wrapSquare` with `@wrapText="left"`
 - **THEN** the menu shows Square Left active, not a generic Square
 
-#### Scenario: Which side `left` means is settled against Word
+#### Scenario: Which side `left` means is settled by verified comparison
 
 - **WHEN** the Square Left and Square Right items are implemented
-- **THEN** the reading of `ST_WrapText` `left` and `right` — which side the text flows on — is confirmed against Word and recorded, rather than inferred from the attribute name
+- **THEN** the reading of `ST_WrapText` `left` and `right` — which side the text flows on — is verified and recorded, rather than inferred from the attribute name
 
 #### Scenario: Inline to floating
 

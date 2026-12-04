@@ -286,7 +286,7 @@ export function validContentControlContentChildren(children: readonly OoxmlNode[
       child.kind === 'commentRangeStart' ||
       child.kind === 'commentRangeEnd' ||
       // Revision wrappers belong to `EG_RunLevelElts`, another member of the same content
-      // groups. Refusing them made a tracked strike of a control's text — markup Word
+      // groups. Refusing them made a tracked strike of a control's text — markup producers
       // writes with tracking on — invalidate the whole part.
       child.kind === 'revisionInsert' ||
       child.kind === 'revisionDelete' ||

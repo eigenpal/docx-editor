@@ -21,7 +21,7 @@ function layout(options: Parameters<typeof squareAnchorInCell>[0], compatibility
   return { table: table!, drawing: drawing! };
 }
 
-// Word 16.113, mode 14: a float a cell anchors with `layoutInCell="0"` wraps like a body float.
+// Compatibility mode 14: a float a cell anchors with `layoutInCell="0"` wraps like a body float.
 // It stays where the unpushed table puts it, and the table's rows move below it, whether or
 // not they overlap it horizontally. From mode 15 the float is in the cell and nothing moves.
 describe('out-of-cell floats push the table rows (mode 14)', () => {

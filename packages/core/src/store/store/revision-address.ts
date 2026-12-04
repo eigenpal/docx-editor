@@ -30,7 +30,7 @@ export function sameRevision(a: RevisionAddress, b: RevisionAddress): boolean {
 /**
  * The key a revision is grouped under: its address PLUS the element it is written on.
  *
- * `@w:id` carries no uniqueness constraint, and Word writes one `w:date` for a whole editing
+ * `@w:id` carries no uniqueness constraint, and producers write one `w:date` for a whole editing
  * burst — so an insertion and a deletion can legally share all three. Grouping on the triple
  * alone showed them as one card reading `insert` with both texts concatenated, and Accept
  * then deleted the half the card said it was inserting.

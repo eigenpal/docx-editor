@@ -22,26 +22,26 @@ Two adjacent gaps surfaced while tracing it:
 - A `w:del` around an atomic field produced a deleted range of `{start: -16, end: 1}`. The range was derived from the running offset, valid only on the non-atomic path; the atomic path reserves one unit at `begin` and never advances by the text length. Caret stepping consumes those ranges.
 - A `w:ins` wrapping a `w:fldSimple` DEMOTED to a generic element, because `w:fldSimple` was missing from the revision wrapper's allowed children even though `CT_RunTrackChange` admits `EG_ContentRunContent`. The wrapper stopped being a revision at all, so the insertion vanished from the page and the review surface together.
 
-Separately, `w:fldSimple` rendered nothing: layout advanced one model unit past the element and emitted no piece, so a document writing its cross-references as simple fields showed blank space where Word shows text. `semantic-paragraph-layout` lists "body fields (including inert generic `w:fldSimple`)" outside its acceptance, so this was a deliberate deferral rather than a defect — **this change closes it**.
+Separately, `w:fldSimple` rendered nothing: layout advanced one model unit past the element and emitted no piece, so a document writing its cross-references as simple fields showed blank space where the field result belongs. `semantic-paragraph-layout` lists "body fields (including inert generic `w:fldSimple`)" outside its acceptance, so this was a deliberate deferral rather than a defect — **this change closes it**.
 
-Finally, none of the fields the engine now paints correctly are distinguishable from typed text. Word shades them, which is how a reader tells computed text from authored text and how anyone finds the blanks in a form.
+Finally, none of the fields the engine now paints correctly are distinguishable from typed text. Field shading marks them, which is how a reader tells computed text from authored text and how anyone finds the blanks in a form.
 
 ## What Changes
 
 **Attribution survives the field boundary**
 
 - A field's displayed result carries the revision stack and hyperlink enclosing it, captured while the walk is inside the wrapper and replayed at flush.
-- Both shapes Word writes are covered: `w:del` around only the RESULT run (begin/end outside it), and a wrapper around the whole `begin`…`end` sequence.
-- A field whose result runs carry different stacks collapses to the first. The atom is one model unit and Word treats a field as one decision.
+- Both shapes producers write are covered: `w:del` around only the RESULT run (begin/end outside it), and a wrapper around the whole `begin`…`end` sequence.
+- A field whose result runs carry different stacks collapses to the first. The atom is one model unit and a field is one decision.
 
 **The deleted-range and typing fixes above**, each pinned by a test that fails without it.
 
 **`w:fldSimple` paints its cached result**, as one projected piece over the same single model unit it already occupied. The offset contract does not move; this supersedes the exclusion in `semantic-paragraph-layout`.
 
-**Word's field shading**, as two independent rules:
+**Field shading**, as two independent rules:
 
 - Legacy form fields (`w:fldChar/w:ffData`) follow the document's own `w:doNotShadeFormData`, defaulting to shaded.
-- Ordinary fields follow a host option — `never` / `when-selected` / `always` — defaulting to Word's `when-selected`.
+- Ordinary fields follow a host option — `never` / `when-selected` / `always` — defaulting to `when-selected`.
 - Neither prints.
 
 Layout publishes only the FACT that a span is a field. Whether shading is drawn is settled downstream, and `when-selected` is resolved from the caret in the DOM: putting the caret into layout's cache key would remeasure the document on every arrow press, and into paint's would rebuild every span just as often.

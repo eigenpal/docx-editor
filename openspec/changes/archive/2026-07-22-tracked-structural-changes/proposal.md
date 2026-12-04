@@ -1,6 +1,6 @@
 ## Why
 
-Track changes in the editor today covers only inline text (insertions and deletions of characters wrapped in `<w:ins>` / `<w:del>`). Every other category of revision that Word produces is silently lost.
+Track changes in the editor today covers only inline text (insertions and deletions of characters wrapped in `<w:ins>` / `<w:del>`). Every other category of revision that DOCX files carry is silently lost.
 
 This bites in two directions:
 
@@ -11,7 +11,7 @@ GitHub issue #614 reports the second symptom. The first is a quieter, larger sou
 
 ## What Changes
 
-Add Word-parity coverage of OOXML structural and property revisions, end-to-end: schema, parser, serializer, suggesting-mode keymap, accept/reject, painter, review sidebar.
+Add full coverage of OOXML structural and property revisions, end-to-end: schema, parser, serializer, suggesting-mode keymap, accept/reject, painter, review sidebar.
 
 ### Schema (PM nodes)
 
@@ -25,7 +25,7 @@ Revision attrs that can stack from multiple authors are **arrays** (`pPrChange[]
 
 All revision attrs carry the OOXML triple: `{ revisionId: number; author: string; date: string | null }`. `revisionId` is `number` to match OOXML `w:id` (decimal integer) and the existing model/agents-package signatures. `date` is ISO 8601 UTC with `Z` suffix; `null` if `w:date` is absent (it is optional in the schema).
 
-Prior-state attrs (`*Change`) carry a **full frozen snapshot** of the prior `*Base` schema type (e.g. `pPrChange.prior: CT_PPrBase`, not `CT_PPr` — so prior cannot itself nest `rPr`, `sectPr`, or further changes). The snapshot is frozen on first edit per `(id, author, date)` session. After each subsequent edit, if all snapshotted fields equal current values, the change is cleared (Word's "no-op net change ⇒ no revision" behavior).
+Prior-state attrs (`*Change`) carry a **full frozen snapshot** of the prior `*Base` schema type (e.g. `pPrChange.prior: CT_PPrBase`, not `CT_PPr` — so prior cannot itself nest `rPr`, `sectPr`, or further changes). The snapshot is frozen on first edit per `(id, author, date)` session. After each subsequent edit, if all snapshotted fields equal current values, the change is cleared (the "no-op net change ⇒ no revision" rule).
 
 ### Identity and grouping
 
@@ -48,7 +48,7 @@ Sidebar entries and `acceptChangeById` resolution group by the **triple `(w:id, 
 - **Insert table row / column** — set `trIns` / `cellMarker: ins`.
 - **Delete table row / column** — set `trDel` / `cellMarker: del`.
 - **Vertical cell merge** — set `cellMarker: { kind: 'merge', vMerge: 'rest' | 'cont' }` on the involved cells.
-- **Horizontal cell merge** — `cellMarker: ins` on the merging cell and `cellMarker: del` on each absorbed cell (matching Word's actual on-disk convention; `cellMerge` only encodes vertical).
+- **Horizontal cell merge** — `cellMarker: ins` on the merging cell and `cellMarker: del` on each absorbed cell (matching the on-disk convention producers use; `cellMerge` only encodes vertical).
 - **Change paragraph / run / table / cell / section properties** — snapshot prior props, set the appropriate `*Change` attr; clear if subsequent edits revert to prior values.
 
 A small `withSuggestingSnapshot(commandImpl, snapshotter)` helper applied at each property-command site centralizes the snapshot-on-first-edit logic (new infrastructure; lands in Phase 1).

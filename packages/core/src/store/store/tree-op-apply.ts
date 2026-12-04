@@ -960,7 +960,7 @@ function applyInsertContent(
 
   // AT A BOUNDARY, THE RUN TO THE LEFT WINS.
   //
-  // Word types into the run holding the character BEFORE the caret; `authoredRunPropertiesAt`
+  // Typing goes into the run holding the character BEFORE the caret; `authoredRunPropertiesAt`
   // states the same rule for what the toolbar reports, and the two have to agree or the
   // toolbar describes formatting the next keystroke will not use. Joining the run that
   // STARTS at the offset gave typed text the FOLLOWING run's properties — which on a
@@ -1494,8 +1494,8 @@ const RELATIONSHIP_NAMESPACE_URI =
 /**
  * A `w:hyperlink` element with the attributes an op asked for.
  *
- * `w:history="1"` is written on every link Word creates — it is the "followed links" flag,
- * and a link without it reads as an oddity in Word's own UI. Attribute VALUES are validated
+ * `w:history="1"` is written on every link producers create — it is the "followed links" flag,
+ * and a link without it reads as an oddity in other applications' UI. Attribute VALUES are validated
  * by `validateHyperlinkTarget` before this runs, so nothing unescapable reaches the tree; the
  * serializer escapes on the way out regardless.
  */
@@ -1568,7 +1568,7 @@ function hyperlinkElement(
  *
  * `w:rStyle` is the FIRST child of `w:rPr` (CT_RPr, ECMA-376 §17.3.2.27) and there is at
  * most one, so an existing reference is REPLACED in place rather than joined by a second —
- * two `w:rStyle` children make the `w:rPr` schema-invalid, which Word repairs by dropping
+ * two `w:rStyle` children make the `w:rPr` schema-invalid, which DOCX applications repair by dropping
  * the run's formatting entirely.
  */
 function withCharacterStyle(
@@ -1632,8 +1632,8 @@ function withCharacterStyle(
  * paragraph break would. The three buckets are then reassembled with the middle wrapped, in
  * one `replaceChildren`, so the whole insert is a single tree revision.
  *
- * `styleId` marks the wrapped runs with a character style (`w:rStyle`), which is how Word
- * makes a new link LOOK like one. It is written here rather than through `setRunProperties`
+ * `styleId` marks the wrapped runs with a character style (`w:rStyle`), which is how producers
+ * make a new link LOOK like one. It is written here rather than through `setRunProperties`
  * because `w:rStyle` is preserved, not accepted: it is not in the set a property write
  * replaces, so routing it through one would make a later bold toggle delete it. Direct
  * formatting on the runs is untouched — a style reference sits beside it, and the cascade
@@ -1877,7 +1877,7 @@ function inlineContentControlElement(
   // the parser produces, so a document that round-trips through this op is
   // indistinguishable from one that was authored elsewhere.
   const propertiesId = nextId();
-  // Word writes `w:id` on every control it authors — and Word Online DROPS an
+  // Producers write `w:id` on every control they author — and web DOCX applications DROP an
   // id-less control on resave, which silently deleted the chip on a cloud
   // round-trip. Deterministic (FNV-1a over the minted node id + tag): same
   // session state produces the same bytes, so the save/reopen digests stay
@@ -1885,7 +1885,7 @@ function inlineContentControlElement(
   // schema sequence (alias, tag, id, lock) — the deep validator enforces it.
   const wordId = String(fnv1a32(`${propertiesId} ${op.tag}`) & 0x7fffffff || 1);
   // `w:dataBinding` sits after `w:lock` and before `w:label` in CT_SdtPr's
-  // sequence (§17.5.2.6). Out of order Word refuses the whole document rather
+  // sequence (§17.5.2.6). Out of order, DOCX applications refuse the whole document rather
   // than ignoring the element, so this is load-bearing rather than tidy —
   // `CONTENT_CONTROL_PROPERTY_ORDER` spells the same sequence and
   // `insert-custom-node-payload.test.ts` asserts what this emits.
@@ -1902,7 +1902,7 @@ function inlineContentControlElement(
         wmlAttribute('prefixMappings', binding!.prefixMappings),
         wmlAttribute('xpath', binding!.xpath),
         // `storeItemID`, with that capitalization: it is the attribute name in
-        // the schema, and Word matches it case-sensitively.
+        // the schema, and consumers match it case-sensitively.
         wmlAttribute('storeItemID', binding!.storeItemId),
       ],
       children: [],
@@ -2471,8 +2471,8 @@ export function segmentsForChild(child: OoxmlNode, segments: readonly Segment[])
  * across it is cut in two, with `w:rPr` duplicated onto both halves so formatting survives.
  *
  * A HYPERLINK divides by recursion, and the result is TWO hyperlinks carrying the same
- * authored attributes — the same target, tooltip and history on each half. That is what Word
- * writes when Enter lands inside a link, and the alternative (sending the whole link to one
+ * authored attributes — the same target, tooltip and history on each half. That is what producers
+ * write when Enter lands inside a link, and the alternative (sending the whole link to one
  * side) either drags text backwards out of the sentence it belongs to or carries it forward
  * into a paragraph the user meant to be empty. Either half may come back empty, in which case
  * only the other is emitted; an empty `w:hyperlink` is markup with nothing to click.
@@ -2657,7 +2657,7 @@ function applySplit(
     if (divided.tail) tailChildren.push(divided.tail);
   }
 
-  // A `w:sectPr` in the split paragraph's mark belongs to the TAIL: Word splits by
+  // A `w:sectPr` in the split paragraph's mark belongs to the TAIL: a split works by
   // inserting a fresh mark before the existing one, so the original mark — and the
   // section boundary it carries — stays after ALL the paragraph's content. Cloning it
   // onto both halves minted a phantom section (and a spurious page break) on every
@@ -2665,7 +2665,7 @@ function applySplit(
   // (`tree-op-split-mark.ts`).
   const headPPr = pPr ? withoutOriginalMark(pPr) : undefined;
   // The HEAD keeps the original paragraph's `w14:paraId` (it is spread below); the tail
-  // is the new paragraph and gets a fresh deterministic mint, exactly as Word assigns a
+  // is the new paragraph and gets a fresh deterministic mint, exactly as producers assign a
   // new id to the paragraph an Enter creates. Seeded by (head id, offset) so one
   // `splitParagraphMany` and its equivalent sequence of single splits mint identically.
   const identity = splitIdentityOf(part, paragraph);
@@ -2952,7 +2952,7 @@ export function distributeInline(
  * resulting paragraph keep their identity, exactly as an untouched run survives a single
  * split; only content straddling a boundary is rebuilt. `w:pPr` and `w:rPr` are duplicated
  * onto every tail with fresh identities, so direct formatting survives the break the way
- * Word carries it across a paragraph mark.
+ * it carries across a paragraph mark.
  */
 function applySplitMany(
   part: OoxmlPart,
@@ -3183,7 +3183,7 @@ function applyJoin(
   };
 
   // The survivor keeps ITS paragraph properties; the removed paragraph's are dropped, which
-  // matches Word: joining into a paragraph adopts that paragraph's formatting.
+  // is the standard rule: joining into a paragraph adopts that paragraph's formatting.
   const moved = second.children.filter((child) => !isParagraphPropertiesNode(child));
 
   // A single edit against the shared parent: the surviving `w:p` receives the second
@@ -3222,7 +3222,7 @@ function applyJoin(
  * a mark that no longer exists.
  *
  * Formatting is the other way round, and stays as it was: the survivor keeps its own
- * properties, which is what Word does when you join into a paragraph.
+ * properties, which is the standard rule when you join into a paragraph.
  */
 function withSectionMarkOf(
   first: OoxmlNode & { readonly children: readonly OoxmlNode[] },

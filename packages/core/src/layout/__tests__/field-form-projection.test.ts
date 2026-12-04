@@ -1,9 +1,9 @@
 // FORMCHECKBOX / FORMDROPDOWN legacy form fields render from their `w:ffData` state.
 //
-// The checkbox state is the authority — Word paints ☐/☒ from `w:checked`, never from a stale
-// cached glyph. The dropdown prefers its cached result (what Word last painted) and falls back
-// to the selected `w:listEntry` only when the cache is empty. Everything hostile or malformed
-// falls back to the previous behavior (cached text or nothing), never a throw.
+// The checkbox state is the authority — ☐/☒ paints from `w:checked`, never from a stale
+// cached glyph. The dropdown prefers its cached result (what the producer last painted) and
+// falls back to the selected `w:listEntry` only when the cache is empty. Everything hostile or
+// malformed falls back to the previous behavior (cached text or nothing), never a throw.
 
 import { describe, expect, test } from 'bun:test';
 import {
@@ -45,7 +45,7 @@ function project(body: string, mode: RevisionDisplayMode = 'all-markup') {
   return piecesOfParagraph(paragraphOf(body), [], undefined, undefined, undefined, undefined, mode);
 }
 
-/** FORMCHECKBOX the way Word writes it: begin(ffData)/instr/end, NO separate. */
+/** FORMCHECKBOX the way producers write it: begin(ffData)/instr/end, NO separate. */
 function checkboxField(checkBoxInner: string, chromeRpr = ''): string {
   return (
     `<w:r>${chromeRpr}<w:fldChar w:fldCharType="begin">` +
@@ -57,7 +57,7 @@ function checkboxField(checkBoxInner: string, chromeRpr = ''): string {
   );
 }
 
-/** FORMDROPDOWN the way Word writes it: begin(ffData)/instr/separate/result/end. */
+/** FORMDROPDOWN the way producers write it: begin(ffData)/instr/separate/result/end. */
 function dropdownField(ddListInner: string, result = ''): string {
   return (
     `<w:r><w:fldChar w:fldCharType="begin">` +
@@ -217,7 +217,7 @@ describe('a FORMCHECKBOX field', () => {
 });
 
 describe('a FORMDROPDOWN field', () => {
-  test('a non-empty cached result wins — it is what Word last painted', () => {
+  test('a non-empty cached result wins — it is what the producer last painted', () => {
     const pieces = project(
       `<w:p>${dropdownField(`<w:result w:val="1"/>${ENTRIES}`, '<w:r><w:t>Cached</w:t></w:r>')}</w:p>`
     );
@@ -296,7 +296,7 @@ describe('a FORMDROPDOWN field', () => {
   });
 
   test('a w:del-wrapped cached result synthesizes in the proposed view only', () => {
-    // The proposed view resolves the deletion away — after accepting, Word shows the
+    // The proposed view resolves the deletion away — after accepting, the view shows the
     // selected entry there. The views that keep the deletion keep the cached pick.
     const field = dropdownField(
       `<w:result w:val="1"/>${ENTRIES}`,

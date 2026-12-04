@@ -11,7 +11,7 @@ All packages are Apache-2.0 and unpublished; the free/pro line can be drawn with
 - Paid code physically and legally outside Apache-licensed packages.
 - Free tier stays honest: lossless round-trip, correct final-state ("No Markup") rendering, no dead pro code in the free bundle.
 - One narrow seam in core, designed once for both launch features; the one-pipeline principle survives.
-- Word interop for custom nodes: anchors survive Word open→edit→save.
+- Interop for custom nodes: anchors survive open→edit→save in other DOCX applications.
 
 **Non-Goals:**
 
@@ -43,11 +43,11 @@ No module: review slots render disabled with a new `pro` unavailable-reason (exi
 
 ### D5: Custom nodes anchor on run-level SDTs with `w:tag`
 
-**Verified by experiment (2026-08-05, Word for the web):** a probe doc with three run-level SDTs carrying non-standard tags (`docx:citation?sourceId=…`, `docx:mention?…`, `docx:chip?ref=cx1`), `sdtLocked` on two, plus a `customXml/item1.xml` data part was uploaded, edited, and re-saved in Word Online. All three tags, both locks, and the data part payload survived byte-intact in the rewritten package. Fixtures: `e2e/fixtures/sdt-custom-tag-original.docx` (pre-Word) and `sdt-custom-tag-word-roundtrip.docx` (Word Online output). A first probe additionally containing an inline `w:customXml` element was refused outright by Word Online.
+**Verified by experiment (2026-08-05, a web-based DOCX application):** a probe doc with three run-level SDTs carrying non-standard tags (`docx:citation?sourceId=…`, `docx:mention?…`, `docx:chip?ref=cx1`), `sdtLocked` on two, plus a `customXml/item1.xml` data part was uploaded, edited, and re-saved in that application. All three tags, both locks, and the data part payload survived byte-intact in the rewritten package. Fixtures: `e2e/fixtures/sdt-custom-tag-original.docx` (before the round trip) and `sdt-custom-tag-roundtrip.docx` (round-trip output). A first probe additionally containing an inline `w:customXml` element was refused outright by that application.
 
-Identity + attrs in `w:tag` (`<prefix>:<name>?<urlencoded attrs>`, 64-char Word limit; overflow goes to a customXml data part referenced by id — data parts survived the i4i ruling, inline `w:customXml` markup did not and is stripped by Word 2010+, which rules it out). `sdtLocked` is the default lock so Word users cannot casually unwrap the anchor while still editing the label. `fromDocx` keys on the tag prefix; `toDocx` builds SDT content through a ctx that routes URLs through `sanitizeHref`. Fallback in Word: the SDT renders its literal run content.
+Identity + attrs in `w:tag` (`<prefix>:<name>?<urlencoded attrs>`, 64-char tag limit; overflow goes to a customXml data part referenced by id — data parts survived the i4i ruling, inline `w:customXml` markup did not and is stripped by common desktop producers, which rules it out). `sdtLocked` is the default lock so users cannot casually unwrap the anchor while still editing the label. `fromDocx` keys on the tag prefix; `toDocx` builds SDT content through a ctx that routes URLs through `sanitizeHref`. Fallback in other DOCX applications: the SDT renders its literal run content.
 
-*Alternatives:* hyperlink-with-magic-URL (survives Word but hijacks a user-visible affordance and collides with real links — kept possible via `fromDocx`, not the blessed path); inline `w:customXml` (stripped by desktop Word 2010+; verified 2026-08-05 that Word for the web refuses to even open a document containing one — "this document can't be opened because it contains custom XML elements").
+*Alternatives:* hyperlink-with-magic-URL (survives the round trip but hijacks a user-visible affordance and collides with real links — kept possible via `fromDocx`, not the blessed path); inline `w:customXml` (stripped by common desktop producers; verified 2026-08-05 that a web-based DOCX application refuses to even open a document containing one — "this document can't be opened because it contains custom XML elements").
 
 ### D6: Framework-neutral render + measured extent; React is sugar
 
@@ -55,7 +55,7 @@ Core contract: `render(node) => { element: HTMLElement, extent: { width, height 
 
 ### D7: Atomic offset semantics
 
-A custom node occupies the UTF-16 offsets of its underlying SDT run text under the single paragraph offset authority. Caret skips it as one unit, backspace/delete removes the whole SDT, copy/paste carries the underlying OOXML. Label drift (Word user edits the text, attrs unchanged) is surfaced to `fromDocx`, which chooses to keep or re-derive the label.
+A custom node occupies the UTF-16 offsets of its underlying SDT run text under the single paragraph offset authority. Caret skips it as one unit, backspace/delete removes the whole SDT, copy/paste carries the underlying OOXML. Label drift (a user edits the text in another application, attrs unchanged) is surfaced to `fromDocx`, which chooses to keep or re-derive the label.
 
 ### D8: Licensing and packaging
 

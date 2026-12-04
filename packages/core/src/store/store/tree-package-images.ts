@@ -88,7 +88,7 @@ export interface InsertImageInput {
    * EXPLICIT, and not the ambient `runWithTransactionActor` binding, because this entry is
    * async: the mint runs after `await validateEmbeddedImageForCommit` and the ambient actor
    * is synchronous-only. A wrap around the call would compile, read as correct, and be gone
-   * by the time the id is taken. Omitted (solo) keeps Word's dense `highest + 1` sequence.
+   * by the time the id is taken. Omitted (solo) keeps the standard dense `highest + 1` sequence.
    */
   readonly actorId?: string;
 }

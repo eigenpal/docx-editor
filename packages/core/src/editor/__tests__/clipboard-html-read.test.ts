@@ -8,7 +8,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
 import { projectExternalHtml } from '../clipboard-html-read.ts';
-import { WORD_STYLE_TEXT_MAX, wordClassAlignmentsFromStyleText } from '../clipboard-html-styles.ts';
+import * as styles from '../clipboard-html-styles.ts';
 import { readOoxmlPackage, type OoxmlPackage } from '../../store/package/ooxml-package.ts';
 import { serializeOoxmlPart } from '../../store/package/ooxml-tree.ts';
 import { strFromU8 } from '../../store/package/zip.ts';
@@ -65,7 +65,7 @@ function openFragment(html: string): OpenedFragment {
 }
 
 describe('run and paragraph mapping', () => {
-  test('headings become bold direct formatting at Word sizes', () => {
+  test('headings become bold direct formatting at built-in heading sizes', () => {
     const { docXml, lastMarkCovered } = openFragment('<h1>Alpha</h1><h3>Beta</h3>');
     expect(docXml).toContain('w:sz w:val="64"');
     expect(docXml).toContain('w:sz w:val="44"');
@@ -82,7 +82,7 @@ describe('run and paragraph mapping', () => {
     expect(docXml).not.toContain('<w:b/>');
   });
 
-  test('fragment-only Word Heading 1 through 4 use their target styles', () => {
+  test('fragment-only Heading 1 through 4 use their target styles', () => {
     for (const level of [1, 2, 3, 4]) {
       const html =
         `<!--StartFragment--><h${level}><span style="mso-ansi-language:PL">` +
@@ -94,7 +94,7 @@ describe('run and paragraph mapping', () => {
     }
   });
 
-  test('Word desktop and online heading classes map to target styles', () => {
+  test('desktop and online heading classes map to target styles', () => {
     const { docXml, lastMarkCovered } = openFragment(
       '<p class="MsoHeading2">Desktop</p><p class="Heading3">Online</p>'
     );
@@ -103,7 +103,7 @@ describe('run and paragraph mapping', () => {
     expect(lastMarkCovered).toBe(true);
   });
 
-  test('Word caption classes use target styles and include their paragraph mark', () => {
+  test('clipboard caption classes use target styles and include their paragraph mark', () => {
     const { docXml, lastMarkCovered } = openFragment(
       '<p class="MsoCaption" style="text-align:center">Figure 1</p>'
     );
@@ -141,7 +141,7 @@ describe('run and paragraph mapping', () => {
     expect(docXml).toContain('w:fill="FFFF00"');
   });
 
-  test('Word highlighter named colours become w:highlight, not shading', () => {
+  test('clipboard highlighter named colours become w:highlight, not shading', () => {
     const cases: Array<{ css: string; val: string; text: string }> = [
       { css: 'background:yellow;mso-highlight:yellow', val: 'yellow', text: 'y' },
       { css: 'background:aqua;mso-highlight:aqua', val: 'cyan', text: 'a' },
@@ -196,7 +196,7 @@ describe('run and paragraph mapping', () => {
     expect(onRun!).toContain('<w:b/>');
   });
 
-  test('Word caps and underline variants remain run properties', () => {
+  test('clipboard caps and underline variants remain run properties', () => {
     const { docXml } = openFragment(
       '<p><span style="font-variant:small-caps">small</span>' +
         '<span style="text-transform:uppercase">caps</span>' +
@@ -242,7 +242,7 @@ describe('run and paragraph mapping', () => {
     expect(docXml).toContain('w:firstLine="360"');
   });
 
-  test('Word absolute line heights preserve exact and at-least rules', () => {
+  test('clipboard absolute line heights preserve exact and at-least rules', () => {
     const { docXml } = openFragment(
       '<p style="line-height:18pt;mso-line-height-rule:exactly">exact</p>' +
         '<p style="line-height:20pt;mso-line-height-rule:at-least">minimum</p>'
@@ -255,7 +255,7 @@ describe('run and paragraph mapping', () => {
     expect(minimum).toContain('w:lineRule="atLeast"');
   });
 
-  test('Word paragraph geometry maps absolute lengths and percentage line spacing', () => {
+  test('clipboard paragraph geometry maps absolute lengths and percentage line spacing', () => {
     const { docXml } = openFragment(
       '<p style="margin-top:10pt;margin-right:.25in;margin-bottom:20pt;' +
         'margin-left:.5in;text-indent:-.25in;line-height:115%;' +
@@ -290,7 +290,7 @@ describe('run and paragraph mapping', () => {
     expect(paragraph!.match(/<w:shd/g)).toHaveLength(2);
   });
 
-  test('Word CSS length units map to equivalent twip values', () => {
+  test('clipboard CSS length units map to equivalent twip values', () => {
     const { docXml } = openFragment(
       '<p style="margin-left:1in">in</p>' +
         '<p style="margin-left:2.54cm">cm</p>' +
@@ -310,8 +310,8 @@ describe('run and paragraph mapping', () => {
     expect(docXml).not.toContain('evil.example');
   });
 
-  test('Word stylesheet text-align on Title/Subtitle is copied as direct jc', () => {
-    // Word clipboard HTML puts alignment in a detached <style> block. Title often
+  test('clipboard stylesheet text-align on Title/Subtitle is copied as direct jc', () => {
+    // Desktop clipboard HTML puts alignment in a detached <style> block. Title often
     // also carries inline text-align / align=center; Subtitle often does not.
     // The fragment has no styles.xml, so merge reuses the target Title/Subtitle
     // definitions, which have no w:jc. Direct jc on the paragraph is what survives.
@@ -325,13 +325,13 @@ describe('run and paragraph mapping', () => {
       '</style></head><body>' +
       '<p class=MsoTitle align=center style="text-align:center">DOCX-EDITOR.DEV</p>' +
       '<p class=MsoSubtitle>ELEMENT TEST DOCUMENT</p>' +
-      '<p class="other">not a Word title</p>' +
+      '<p class="other">not a styled title</p>' +
       '</body></html>';
     const { docXml } = openFragment(html);
     const paras = docXml.split('</w:p>');
     const title = paras.find((para) => para.includes('DOCX-EDITOR.DEV'));
     const subtitle = paras.find((para) => para.includes('ELEMENT TEST DOCUMENT'));
-    const other = paras.find((para) => para.includes('not a Word title'));
+    const other = paras.find((para) => para.includes('not a styled title'));
     expect(title).toBeDefined();
     expect(subtitle).toBeDefined();
     expect(title!).toContain('<w:pStyle w:val="Title"/>');
@@ -341,7 +341,7 @@ describe('run and paragraph mapping', () => {
     expect(other!).not.toContain('<w:jc w:val="center"/>');
   });
 
-  test('a left-aligned Word Subtitle stylesheet is not forced to center', () => {
+  test('a left-aligned Subtitle stylesheet is not forced to center', () => {
     const html =
       '<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><style>' +
       'p.MsoTitle { text-align:center; }' +
@@ -359,14 +359,14 @@ describe('run and paragraph mapping', () => {
     expect(subtitle!).not.toContain('<w:jc w:val="center"/>');
   });
 
-  test('a Word title class with no stylesheet alignment is not forced to center', () => {
+  test('a clipboard title class with no stylesheet alignment is not forced to center', () => {
     const { docXml } = openFragment('<p class="MsoSubtitle">plain subtitle</p>');
     const subtitle = docXml.split('</w:p>').find((para) => para.includes('plain subtitle'));
     expect(subtitle).toContain('<w:pStyle w:val="Subtitle"/>');
     expect(subtitle).not.toContain('<w:jc');
   });
 
-  test('inline text-align on a Word title class still wins over the stylesheet', () => {
+  test('inline text-align on a clipboard title class still wins over the stylesheet', () => {
     const html =
       '<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><style>' +
       'p.MsoSubtitle { text-align:center; }' +
@@ -398,9 +398,9 @@ describe('run and paragraph mapping', () => {
   });
 });
 
-describe('Word stylesheet class alignment scan', () => {
+describe('clipboard stylesheet class alignment scan', () => {
   test('unrelated and mixed selectors never contribute', () => {
-    const alignments = wordClassAlignmentsFromStyleText(
+    const alignments = styles.desktopClassAlignmentsFromStyleText(
       'p.other { text-align:center; }' +
         'p.MsoSubtitle, p.other { text-align:center; }' +
         'p .MsoSubtitle { text-align:center; }' +
@@ -412,19 +412,19 @@ describe('Word stylesheet class alignment scan', () => {
   });
 
   test('malformed CSS does not throw and does not apply a truncated rule', () => {
-    const alignments = wordClassAlignmentsFromStyleText(
+    const alignments = styles.desktopClassAlignmentsFromStyleText(
       'p.MsoSubtitle { text-align:center\n' + 'p.MsoTitle { text-align:right; }'
     );
     expect(alignments.size).toBe(0);
   });
 
   test('oversized CSS is refused rather than scanned', () => {
-    const css = `${'x'.repeat(WORD_STYLE_TEXT_MAX + 1)}p.MsoSubtitle{text-align:center;}`;
-    expect(wordClassAlignmentsFromStyleText(css).size).toBe(0);
+    const css = `${'x'.repeat(styles.DESKTOP_STYLE_TEXT_MAX + 1)}p.MsoSubtitle{text-align:center;}`;
+    expect(styles.desktopClassAlignmentsFromStyleText(css).size).toBe(0);
   });
 
   test('text-align values with url() or functions are refused', () => {
-    const alignments = wordClassAlignmentsFromStyleText(
+    const alignments = styles.desktopClassAlignmentsFromStyleText(
       'p.MsoSubtitle { text-align:url(https://evil.example/); }' +
         'p.MsoTitle { text-align:center; }'
     );
@@ -466,7 +466,7 @@ describe('lists', () => {
     expect(numberingXml).toContain('w:numFmt w:val="none"');
   });
 
-  test('Word desktop mso-list markup maps to numbering; marker span never becomes text', () => {
+  test('desktop mso-list markup maps to numbering; marker span never becomes text', () => {
     const html =
       '<p class="MsoListParagraph" style="text-indent:-18.0pt;mso-list:l3 level2 lfo5">' +
       '<span style="mso-list:Ignore">1.<span>&nbsp;&nbsp;</span></span>Item text</p>' +
@@ -478,7 +478,7 @@ describe('lists', () => {
     expect(docXml).toContain('w:numId w:val="1001"');
     expect(docXml).toContain('Item text');
     expect(docXml).toContain('Second');
-    // The literal "1." marker is Word furniture, not content.
+    // The literal "1." marker is list furniture, not content.
     expect(docXml).not.toContain('>1.<');
     expect(docXml).not.toContain('>2.<');
     // The marker text sniffs as ordered.
@@ -486,7 +486,7 @@ describe('lists', () => {
     expect(numberingXml).toContain('w:numFmt w:val="decimal"');
   });
 
-  test('Word lfo values allocate distinct instances of one list definition', () => {
+  test('clipboard lfo values allocate distinct instances of one list definition', () => {
     const item = (lfo: number, text: string): string =>
       `<p style="mso-list:l3 level1 lfo${lfo}">` +
       `<span style="mso-list:Ignore">1.</span>${text}</p>`;
@@ -495,7 +495,7 @@ describe('lists', () => {
     expect(docXml).toContain('w:numId w:val="1002"');
   });
 
-  test('Word list markers preserve Roman, letter, and restarted decimal numbering', () => {
+  test('clipboard list markers preserve Roman, letter, and restarted decimal numbering', () => {
     const item = (id: number, marker: string, text: string): string =>
       `<p style="mso-list:l${id} level1 lfo${id}">` +
       `<span style="mso-list:Ignore">${marker}</span>${text}</p>`;
@@ -546,7 +546,7 @@ describe('tables', () => {
     expect(docXml.split('<w:gridCol').length - 1).toBe(2);
   });
 
-  test('Word table and cell widths define the fixed grid', () => {
+  test('clipboard table and cell widths define the fixed grid', () => {
     const { docXml } = openFragment(
       '<table align="center" style="width:3in"><tr style="height:18pt;mso-height-rule:exactly">' +
         '<td style="width:1in">narrow</td><td style="width:2in">wide</td>' +
@@ -562,7 +562,7 @@ describe('tables', () => {
     expect(docXml.match(/<w:tcW[^>]+w:w="2880"/g)).toHaveLength(1);
   });
 
-  test('Word floating table center position overrides its fallback left alignment', () => {
+  test('clipboard floating table center position overrides its fallback left alignment', () => {
     const { docXml } = openFragment(
       '<table align="left" style="width:250pt;mso-table-anchor-horizontal:margin;' +
         'mso-table-anchor-vertical:paragraph;mso-table-left:center;mso-table-top:10pt">' +
@@ -576,7 +576,7 @@ describe('tables', () => {
     expect(docXml).toContain('<w:jc w:val="center"/>');
   });
 
-  test('Word table border styles and internal borders remain distinct', () => {
+  test('clipboard table border styles and internal borders remain distinct', () => {
     const { docXml } = openFragment(
       '<table style="border:none;mso-border-alt:double #112233 1.5pt;' +
         'mso-border-insideh:.5pt dotted #445566;mso-border-insidev:1pt dashed #778899">' +
@@ -638,7 +638,7 @@ describe('hyperlinks', () => {
     expect(docXml).not.toContain('<w:color w:val="0563C1"/>');
   });
 
-  test('an explicit Word link span can override the default hyperlink appearance', () => {
+  test('an explicit clipboard link span can override the default hyperlink appearance', () => {
     const { docXml } = openFragment(
       '<p><a href="#target"><span style="color:windowtext;text-decoration:none">TOC</span></a></p>'
     );
@@ -647,7 +647,7 @@ describe('hyperlinks', () => {
     expect(docXml).not.toContain('<w:u w:val="single"/>');
   });
 
-  test('Word bookmarks and same-document links remain internal', () => {
+  test('clipboard bookmarks and same-document links remain internal', () => {
     const { docXml, relsXml } = openFragment(
       '<p><a name="_Ref1"></a>target <a href="#_Ref1">jump</a> ' +
         '<a href="#javascript:bad">unsafe</a></p>'
@@ -663,7 +663,7 @@ describe('hyperlinks', () => {
 });
 
 describe('notes', () => {
-  test('Word footnote and endnote HTML becomes referenced note parts', () => {
+  test('clipboard footnote and endnote HTML becomes referenced note parts', () => {
     const { docXml, pkg, relsXml } = openFragment(
       '<p>See<a style="mso-footnote-id:ftn1" href="#_ftn1">' +
         '<span class="MsoFootnoteReference">[1]</span></a> and ' +
@@ -754,7 +754,7 @@ describe('images', () => {
     }
   });
 
-  test('Word bare image dimensions use points', () => {
+  test('desktop clipboard bare image dimensions use points', () => {
     const html =
       '<html xmlns:o="urn:schemas-microsoft-com:office:office"><body><p>' +
       `<img src="data:image/png;base64,${TINY_PNG_BASE64}" width="10" height="20">` +
@@ -786,7 +786,7 @@ describe('images', () => {
     expect(read.package.partBytes.get('/word/media/image1.png')).toBeUndefined();
   });
 
-  test('sniffed image bytes override Word preview MIME labels', () => {
+  test('sniffed image bytes override clipboard preview MIME labels', () => {
     const { docXml, pkg } = openFragment(
       `<p><img src="data:image/jpeg;base64,${TINY_PNG_BASE64}">` +
         `<img src="data:image/emf;base64,${TINY_PNG_BASE64}"></p>`
@@ -874,7 +874,7 @@ describe('whitespace and breaks', () => {
     expect(docXml).toContain('<w:br/>');
   });
 
-  test('Word top-level page-break and spacer become pageBreakBefore on the next paragraph', () => {
+  test('top-level clipboard page-break and spacer become pageBreakBefore on the next paragraph', () => {
     const { docXml } = openFragment(
       "<p>before</p><span><br clear=all style='mso-special-character:line-break;" +
         "page-break-before:always;mso-break-type:section-break'></span>" +
@@ -915,7 +915,7 @@ describe('whitespace and breaks', () => {
     expect(trailing.docXml).toContain('<w:br w:type="page"/>');
   });
 
-  test('only Word office-space paragraphs are removed after page breaks', () => {
+  test('only office-space paragraphs are removed after page breaks', () => {
     const { docXml } = openFragment(
       "<br style='page-break-before:always'>" +
         '<p><a name="_Keep"></a></p><p style="text-align:center"></p><p>after</p>'
@@ -925,7 +925,7 @@ describe('whitespace and breaks', () => {
     expect(docXml).toContain('after');
   });
 
-  test('inline Word checkbox SDTs do not split their host paragraphs', () => {
+  test('inline clipboard checkbox SDTs do not split their host paragraphs', () => {
     const { docXml } = openFragment(
       '<p><w:Sdt CheckBox="t"><span>☒</span></w:Sdt> Task completed</p>'
     );
@@ -934,7 +934,7 @@ describe('whitespace and breaks', () => {
     expect(docXml).toContain(' Task completed');
   });
 
-  test('Word tab count and positional tab markup remain semantic tabs', () => {
+  test('clipboard tab count and positional tab markup remain semantic tabs', () => {
     const { docXml } = openFragment(
       '<p style="tab-stops:right 451.3pt"><b>Left</b>' +
         "<span style='mso-tab-count:1'> </span>Right</p>" +
@@ -950,7 +950,7 @@ describe('whitespace and breaks', () => {
     expect(docXml).toContain('w:leader="dot"');
   });
 
-  test('Word TOC wrappers keep rows while comment and note chrome stays out', () => {
+  test('clipboard TOC wrappers keep rows while comment and note chrome stays out', () => {
     const { docXml, pkg } = openFragment(
       '<w:Sdt><w:SdtPr></w:SdtPr><p>first<w:PTab Alignment="RIGHT" ' +
         'RelativeTo="MARGIN" Leader="DOT"></w:PTab></p><p>second</p></w:Sdt>' +

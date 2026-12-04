@@ -52,7 +52,7 @@ export function applyRevisionPresentation(
     // rest green/red" is expressible.
     //
     // Under author colouring the KIND still reads from the decoration — underline for an
-    // insertion, strike for a deletion — while the colour answers "whose", exactly Word's
+    // insertion, strike for a deletion — while the colour answers "whose", exactly the standard
     // by-author view. The strike/underline rules above are untouched by the scheme.
     const byAuthor =
       colors !== undefined && (authorStyle?.color !== undefined || colors.others === 'author');

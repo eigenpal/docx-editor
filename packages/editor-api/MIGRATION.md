@@ -1,6 +1,6 @@
 # Migrate to the object model
 
-`@docx-editor.dev/editor-api` replaces `@docx-editor.dev/agents`. It exposes a supported subset of Word's Office.js object model. Use it on a server or with an open browser editor.
+`@docx-editor.dev/editor-api` replaces `@docx-editor.dev/agents`. It exposes a supported subset of the Office.js object model. Use it on a server or with an open browser editor.
 
 The migration removes the reviewer, editor bridge, tool catalog, Model Context Protocol (MCP) server, and framework chat components. Removed exports have no aliases.
 
@@ -127,6 +127,6 @@ The React editor removes `agentPanel`, `agentPanelOpen`, and `onAgentPanelClose`
 
 ## Check compatibility
 
-The object model implements a documented Office.js subset. It runs independently of Office and does not require a Microsoft package. Matching signatures do not guarantee identical runtime behavior.
+The object model implements a documented Office.js subset. It runs independently of any Office.js host and does not require an upstream Office.js package. Matching signatures do not guarantee identical runtime behavior.
 
 Tables and inline pictures have supported editing subsets. Repeating-section objects and custom XML mapping APIs remain unavailable. Check [Office.js compatibility](https://www.docx-editor.dev/docs/2.x/editor-api/office-js-api) for each operation your integration needs.

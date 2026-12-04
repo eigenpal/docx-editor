@@ -9,7 +9,7 @@ import {
   type TextBodyLowering,
 } from '../package/drawingml-text-lowering.ts';
 import { readOoxmlPart, type OoxmlElement, type OoxmlNode } from '../package/ooxml-tree.ts';
-import { A, DSP } from './smartart-fixture.ts';
+import { A, DSP } from './diagram-fixture.ts';
 
 const DEFAULTS: DrawingTextDefaults = { fontSlot: 'minor', color: { hex: 'FFFFFF', alpha: 1 } };
 const SCHEME: Record<string, string> = { accent1: '4F81BD', lt1: 'FFFFFF', dk1: '000000' };

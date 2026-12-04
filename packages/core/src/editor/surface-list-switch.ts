@@ -59,8 +59,8 @@ const twips = (points: number): number => Math.round(points * 20);
  *
  * Turning a list back on continues the list above it rather than minting a second definition,
  * so re-bulleting one item in the middle of a list keeps its neighbours' glyph. The list
- * below never counts: reference renderings start a new list for a paragraph above a list
- * item, and above a heading of a heading numbering.
+ * below never counts: a paragraph above a list item starts a new list, as does a paragraph
+ * above a heading of a heading numbering.
  */
 export function adjacentListMarker(
   deps: Pick<ListSwitchDeps, 'order' | 'markerOf'>,
@@ -180,8 +180,8 @@ export function switchedListNumIds(
   /** How the selection mixes items and plain paragraphs: {@link mixedListSelection}. */
   mixed: ReturnType<typeof mixedListSelection> = mixedListSelection(deps, touched)
 ): Map<string, string> | null {
-  // A heading of a heading numbering is not a list the selection is in: reference renderings
-  // put a plain paragraph and such a heading on a new list together, the heading keeping its
+  // A heading of a heading numbering is not a list the selection is in: the toggle
+  // puts a plain paragraph and such a heading on a new list together, the heading keeping its
   // style and level. A template list such as List Bullet links its levels to styles too, but
   // those are no headings, and its items keep their list and indents.
   const markers = touched.map((paragraphId) => {
@@ -197,7 +197,7 @@ export function switchedListNumIds(
   // plain paragraph, and its items then join at that paragraph's level. Any other mix starts a
   // stock list of its own: never the list above, nor one an item is on.
   // Only a plain list above takes items along: a heading numbering would turn them into
-  // headings, which no reference rendering showed.
+  // headings, which a list toggle never does.
   const above = adjacentListMarker(deps, touched, kind);
   if (mixed === 'item-first' || (mixed && above && deps.headingLevel(above.numId, above.level))) {
     return everyItem(deps.ensureListDefinition(kind));
@@ -321,8 +321,8 @@ export interface LinkedStyleReads extends Pick<
 /**
  * The style writes for the paragraphs a toggle puts on a level linked to a paragraph style.
  *
- * Joining a heading numbering puts the paragraph in the heading style the level names, the way
- * reference renderings do, and the style then numbers it. That holds only when the style
+ * Joining a heading numbering puts the paragraph in the heading style the level names,
+ * and the style then numbers it. That holds only when the style
  * numbers on the same definition and level, whichever `w:num` instance names it: a style that
  * numbers elsewhere, or not at all, would leave the paragraph on another list or with no
  * number, so those paragraphs keep their own `w:numPr`. A plain paragraph joins at the level

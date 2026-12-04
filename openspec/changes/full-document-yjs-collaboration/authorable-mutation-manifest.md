@@ -177,7 +177,7 @@ Independent of this freeze:
 - `withoutPart` is not on the public package barrel.
 - One command can emit several ops. Slot mapping is not 1:1 with kinds.
 - Generic OOXML has no dedicated op. Admitted ops must keep generic children.
-- `openspec/changes/word-fidelity-review-findings.md` is not a change directory.
+- `openspec/changes/layout-fidelity-review-findings.md` is not a change directory.
 
 ## Coverage
 

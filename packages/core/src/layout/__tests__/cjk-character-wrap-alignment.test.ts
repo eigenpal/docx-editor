@@ -1,7 +1,7 @@
 // `w:wordWrap` off (`CT_OnOff`, ECMA-376 §17.3.1.45) breaks lines at the character level. The
 // spaces that end a line are then content: right and centered alignment counts them, and the
 // caret and hit tests read the same aligned geometry. A field result divides at the margin like
-// other text. Word wrapping and a Korean paragraph mark keep hanging line-end spaces.
+// other text. Wrapping by word and a Korean paragraph mark keep hanging line-end spaces.
 import { expect, test } from 'bun:test';
 import { caretAt, hitTestSemantic } from '@docx-editor.dev/core/layout';
 import { emptyPendingLine, frozenLine } from '../pending-line.ts';
@@ -85,7 +85,7 @@ const RESULT = 'cdefghijkl mnopq';
 test('a field result divides at the margin when lines break at characters', () => {
   expect(lines(field(OFF, RESULT))).toEqual([['ab cdefghi', 'jkl mnopq']]);
   expect(lines(complexField(RESULT))).toEqual([['ab cdefghi', 'jkl mnopq']]);
-  // Word wrapping keeps the result's words whole.
+  // Wrapping by word keeps the result's words whole.
   expect(lines(field('', RESULT))).toEqual([['ab ', 'cdefghijkl ', 'mnopq']]);
   // A Korean paragraph mark keeps them whole too.
   expect(lines(field(OFF, RESULT), KO)).toEqual([['ab ', 'cdefghijkl ', 'mnopq']]);

@@ -13,7 +13,7 @@ import {
   validateThemeModifier,
 } from '@docx-editor.dev/core/editor';
 
-/** Office default theme color scheme, used when a document supplies none. */
+/** Standard default theme color scheme, used when a document supplies none. */
 const DEFAULT_THEME_COLORS: Readonly<Record<string, string>> = {
   dk1: '000000',
   lt1: 'FFFFFF',

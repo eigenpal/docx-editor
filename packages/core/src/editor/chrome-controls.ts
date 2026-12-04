@@ -424,7 +424,7 @@ export const CHROME_GROUPS = [
     labelKey: 'formattingBar.groups.format',
     controls: [
       {
-        // Word's Format Painter, and a toggle with THREE resting states rather than two:
+        // Format Painter, and a toggle with THREE resting states rather than two:
         // off, armed for one application, and locked on until Escape. The extra state is
         // not in this descriptor — `toolbarCommandState` reports it as the control's
         // `value`, the way the editing-mode pill reports which mode is live, because a

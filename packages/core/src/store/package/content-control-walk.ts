@@ -37,7 +37,7 @@ function nodeKind(node: OoxmlNode): string {
  * Block or inline structured-document-tag wrapper — typed or generic during migration.
  *
  * Generic fallback requires the WordprocessingML namespace so foreign-namespace
- * `<x:sdt>` elements stay opaque wrappers and are never treated as Word controls.
+ * `<x:sdt>` elements stay opaque wrappers and are never treated as `w:sdt` controls.
  */
 export function isContentControl(node: OoxmlNode): node is ContentControlLike {
   if (node.kind === 'textValue') return false;

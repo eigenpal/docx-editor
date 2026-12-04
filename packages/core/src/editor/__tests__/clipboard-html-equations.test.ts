@@ -1,9 +1,9 @@
-// Word clipboard Office Math pastes as editable equations.
+// Clipboard OMML pastes as editable equations.
 //
-// fixtures/word-mac-equations.html is a Word for Mac clipboard capture of one inline
+// fixtures/clipboard-mac-equations.html is a macOS desktop clipboard capture of one inline
 // and one display equation, with the preview pictures replaced by a 1x1 PNG.
 //
-// The clipboard shapes and the Mac Word equation sample come from the wordpaste
+// The clipboard shapes and the macOS equation sample come from the wordpaste
 // test suite (https://github.com/smrifat1411/wordpaste, test/omml-to-latex.test.ts
 // and test/word-paste-cleaner.test.ts at commit 8efd286).
 // Copyright (c) 2026 Rifat Hossain. Used under the MIT License; the full license
@@ -33,8 +33,8 @@ const PNG =
 
 const FALLBACK = `<![if !msEquation]><span><img width=40 height=20 src="${PNG}"></span><![endif]>`;
 
-/** The real Mac Word clipboard equation: fraction plus sub/superscripts, no `m:t`. */
-const MAC_WORD_EQUATION =
+/** The real macOS desktop clipboard equation: fraction plus sub/superscripts, no `m:t`. */
+const MAC_DESKTOP_EQUATION =
   '<m:oMath>' +
   '<m:sSub><m:e><m:r>Z</m:r></m:e><m:sub><m:r>A</m:r></m:sub></m:sSub>' +
   '<m:r>-</m:r>' +
@@ -45,7 +45,7 @@ const MAC_WORD_EQUATION =
   '</m:num><m:den><m:r>2gD</m:r></m:den></m:f>' +
   '</m:oMath>';
 
-function wordHtml(body: string): string {
+function desktopHtml(body: string): string {
   return (
     '<html xmlns:m="http://schemas.microsoft.com/office/2004/12/omml">' +
     '<head><meta name=ProgId content=Word.Document></head><body>' +
@@ -54,7 +54,7 @@ function wordHtml(body: string): string {
 }
 
 function project(body: string): { xml: string; imageCount: number; equations: OoxmlNode[] } {
-  const projected = projectExternalHtml(wordHtml(body));
+  const projected = projectExternalHtml(desktopHtml(body));
   if (!projected.ok) throw new Error(projected.reason);
   const read = readOoxmlPackage(projected.fragmentBytes);
   if (!read.ok) throw new Error(read.reason);
@@ -78,10 +78,10 @@ function linearOf(equation: OoxmlNode): string {
   return equationExpressionToLinearMath(projection.expression);
 }
 
-describe('Word clipboard equations', () => {
-  test('recovers both equations from a Word for Mac capture', () => {
+describe('clipboard equations', () => {
+  test('recovers both equations from a macOS desktop capture', () => {
     const html = readFileSync(
-      new URL('./fixtures/word-mac-equations.html', import.meta.url),
+      new URL('./fixtures/clipboard-mac-equations.html', import.meta.url),
       'utf8'
     );
     const projected = projectExternalHtml(html);
@@ -128,15 +128,15 @@ describe('Word clipboard equations', () => {
     }
   });
 
-  test('keeps the structure of the Mac Word sample', () => {
-    const { equations } = project(`<p class=MsoNormal>${MAC_WORD_EQUATION}${FALLBACK}</p>`);
+  test('keeps the structure of the macOS sample', () => {
+    const { equations } = project(`<p class=MsoNormal>${MAC_DESKTOP_EQUATION}${FALLBACK}</p>`);
     expect(equations).toHaveLength(1);
     expect(linearOf(equations[0]!)).toBe('Z_{A}-Z_{B}=f{LV^{2}}/{2gD}');
   });
 
   test('drops the paired fallback picture of a recovered equation', () => {
     const { imageCount, xml } = project(
-      `<p class=MsoNormal>before ${MAC_WORD_EQUATION}${FALLBACK} after</p>`
+      `<p class=MsoNormal>before ${MAC_DESKTOP_EQUATION}${FALLBACK} after</p>`
     );
     expect(imageCount).toBe(0);
     expect(xml).not.toContain('<w:drawing>');
@@ -146,7 +146,7 @@ describe('Word clipboard equations', () => {
 
   test('drops a fallback with nested VML conditionals', () => {
     const { imageCount, equations } = project(
-      `<p class=MsoNormal>${MAC_WORD_EQUATION}<![if !msEquation]>` +
+      `<p class=MsoNormal>${MAC_DESKTOP_EQUATION}<![if !msEquation]>` +
         `<![if !vml]><img src="${PNG}"><![endif]><![endif]></p>`
     );
     expect(equations).toHaveLength(1);
@@ -223,7 +223,7 @@ describe('Word clipboard equations', () => {
 
   test('a paragraph with only an equation still projects as a paragraph', () => {
     const { xml, equations } = project(
-      `<p class=MsoNormal>${MAC_WORD_EQUATION}</p><p class=MsoNormal>next</p>`
+      `<p class=MsoNormal>${MAC_DESKTOP_EQUATION}</p><p class=MsoNormal>next</p>`
     );
     expect(equations).toHaveLength(1);
     expect((xml.match(/<w:p[ >]/g) ?? []).length).toBe(2);
@@ -244,7 +244,7 @@ describe('Word clipboard equations', () => {
     const depth = 200;
     const nested = '<m:e><m:d>'.repeat(depth) + '<m:r>x</m:r>' + '</m:d></m:e>'.repeat(depth);
     const projected = projectExternalHtml(
-      wordHtml(`<p class=MsoNormal><m:oMath><m:d>${nested}</m:d></m:oMath>tail</p>`)
+      desktopHtml(`<p class=MsoNormal><m:oMath><m:d>${nested}</m:d></m:oMath>tail</p>`)
     );
     expect(projected.ok).toBe(true);
   });
@@ -358,13 +358,13 @@ describe('MathML clipboard equations', () => {
   });
 });
 
-describe('pasting Word equations into the editor', () => {
+describe('pasting clipboard equations into the editor', () => {
   test('lands an editable equation that survives save and reopen', async () => {
     const target = mount(paragraph('ab'));
     putCaret(target.surface, 1);
     target.surface.pasteRich(
       'Z',
-      wordHtml(`<p class=MsoNormal>${MAC_WORD_EQUATION}${FALLBACK}</p>`)
+      desktopHtml(`<p class=MsoNormal>${MAC_DESKTOP_EQUATION}${FALLBACK}</p>`)
     );
     const markup = serializeOoxmlPart(target.surface.session.part());
     expect(markup).toContain('<m:oMath');

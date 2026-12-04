@@ -37,7 +37,7 @@ const MAX_TWIPS = 31_680;
  * value map. Names are lower-cased; values keep their case, because a level text or a font
  * name is case-sensitive.
  */
-export function wordListRuleDeclarations(body: string): ReadonlyMap<string, string> {
+export function desktopListRuleDeclarations(body: string): ReadonlyMap<string, string> {
   const out = new Map<string, string>();
   const take = (declaration: string): void => {
     const colon = declaration.indexOf(':');
@@ -135,7 +135,7 @@ function markerRunXml(declarations: ReadonlyMap<string, string>): string | undef
 }
 
 /** The level text, marker format, and geometry of one rule's declarations. */
-export function wordListLevelFormat(
+export function desktopListLevelFormat(
   declarations: ReadonlyMap<string, string>
 ): ListLevelRuleFormat | undefined {
   const rawText = declarations.get('mso-level-text');

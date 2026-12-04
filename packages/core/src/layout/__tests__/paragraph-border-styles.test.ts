@@ -79,7 +79,7 @@ describe('paragraph ST_Border styles — layout geometry', () => {
   });
 
   test('fixture-shaped thin double top publishes the full 1.125pt band', () => {
-    // Verbatim from comprehensive-word-element-test.docx end paragraph:
+    // Verbatim from comprehensive-element-test.docx end paragraph:
     // <w:top w:val="double" w:color="1B3A5C" w:sz="3" w:space="8"/>
     const body = paragraph(
       'END',

@@ -66,7 +66,7 @@ describe('isValidParaId', () => {
   });
 
   test('rejects zero, the high-bit range, and malformed tokens', () => {
-    expect(isValidParaId('00000000')).toBe(false); // Word treats as absent
+    expect(isValidParaId('00000000')).toBe(false); // treated as absent
     expect(isValidParaId('80000000')).toBe(false);
     expect(isValidParaId('FFFFFFFF')).toBe(false);
     expect(isValidParaId('1234567')).toBe(false); // 7 chars
@@ -110,7 +110,7 @@ describe('normalizeParagraphIdentity', () => {
       `<w:document xmlns:w="${W}"><w:body>` +
         '<w:p><w:r><w:t>plain</w:t></w:r></w:p>' +
         '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
-        // A w:p with a w:val attribute demotes to generic — still a paragraph to Word.
+        // A w:p with a w:val attribute demotes to generic — still a paragraph to other DOCX applications.
         '<w:p w:val="bogus"><w:r><w:t>demoted</w:t></w:r></w:p>' +
         '</w:body></w:document>'
     );
@@ -147,7 +147,7 @@ describe('normalizeParagraphIdentity', () => {
     expect(normalizeParagraphIdentity(part)).toBe(part);
   });
 
-  test('real Word fixtures with full identity normalize to the same reference', () => {
+  test('real DOCX fixtures with full identity normalize to the same reference', () => {
     for (const fixture of ['example-with-image.docx', 'issue-319-sections.docx']) {
       const main = mainPartOf(fixture);
       expect(normalizeParagraphIdentity(main)).toBe(main);

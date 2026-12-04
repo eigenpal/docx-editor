@@ -140,7 +140,7 @@ export interface SemanticLayoutOptions {
    * here — which is why the prepared-block memo does not key on it.
    */
   readonly defaultTabStopPt?: number;
-  /** Explicit Word compatibility mode; absent retains existing geometry. */
+  /** Explicit compatibility mode; absent retains existing geometry. */
   readonly compatibilityMode?: number;
   /**
    * Turns a typed `w:hyperlink` into the SANITIZED record its spans carry.
@@ -178,7 +178,7 @@ export interface SemanticLayoutOptions {
   readonly fieldDate?: Date;
   /** @internal */
   readonly fieldCodeRanges?: import('./field-code-toc.ts').FieldCodeRanges;
-  /** @internal Word TOC character-style suppression. */
+  /** @internal TOC character-style suppression. */
   readonly tocLinkStyleRanges?: import('./toc-link-formatting.ts').TocLinkRanges;
   /**
    * The document's parsed metadata, for document-property fields (TITLE, AUTHOR, …). Read once

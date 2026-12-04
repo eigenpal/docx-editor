@@ -226,7 +226,7 @@ const STYLE_FROM_VAL = new Map<string, TableBorderStyle>([
   ['dashSmallGap', 'dashed'],
   ['dotDash', 'dashed'],
   ['dotDotDash', 'dashed'],
-  // Common Word aliases → nearest CSS-representable style.
+  // Common aliases → nearest CSS-representable style.
   ['wave', 'single'],
   ['hairline', 'single'],
   ['inset', 'single'],
@@ -359,7 +359,7 @@ export function readCellBorders(tcPr: OoxmlElement | undefined): CellBorderBox {
   };
 }
 
-/** Word's weighted border selection (MS-OI29500 §2.1.169, tcBorders).
+/** Weighted border selection (MS-OI29500 §2.1.169, tcBorders).
  * https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/7c791c5d-44c3-4fe8-abdd-8f136761bb93
  */
 export function borderWeight(side: TableBorderSide): number {
@@ -697,7 +697,7 @@ export function publishFromIntervals(
       ) {
         // Multi-interval simple edges cannot use CSS border-*; publish stroke geometry.
         // A full simple RIGHT edge publishes it too: CSS draws a right border INSIDE its
-        // element, and the reference draws every vertical rule from the grid line
+        // element, and every vertical rule draws from the grid line
         // rightward. A left, top or separated bottom edge already starts at its own line,
         // which is exactly what CSS border-box draws, so those stay on CSS. A patterned or
         // multi-stroke line style always publishes, split into its own strokes.

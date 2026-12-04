@@ -588,7 +588,7 @@ export function Toolbar(explicitProps: ToolbarProps) {
       //
       // This is a `document`-level BUBBLE listener, so anything the host claimed on the way
       // down has already run: `DocxEditor.Viewport` takes Ctrl/Cmd `=` (and its shifted `+`
-      // spelling) for live zoom during capture, and Word's subscript/superscript is bound to
+      // spelling) for live zoom during capture, and subscript/superscript is bound to
       // the same chord below. Without this, a host that mounts this toolbar around the new
       // viewport got the zoom AND the script toggle from one keystroke.
       if (event.defaultPrevented || isComposingKeyEvent(event)) return;

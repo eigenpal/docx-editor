@@ -12,7 +12,7 @@ if (!host) throw new Error('missing #root');
 // match descendants only.
 // `docx-editor` scopes every editor style; `dark` is toggled at runtime by the theme switch
 // in the room bar. Dark puts the WHOLE editor on the library's dark palette — chrome and the
-// page, which the engine renders as Word's own dark page rather than a white sheet on a dark
+// page, which the engine renders as the standard dark page rather than a white sheet on a dark
 // desk — and the demo's own frame follows the same switch.
 host.classList.add('docx-editor');
 // BEFORE the first render, and outside React: a remembered dark choice applied from inside a

@@ -59,7 +59,7 @@ export interface FormattingRevisionAuthorFilter {
 /**
  * What the formatting lanes assume when nobody names a view.
  *
- * The RESOLVED result — Word's "No Markup" — because a caller with no view is a caller with
+ * The RESOLVED result — the "No Markup" view — because a caller with no view is a caller with
  * no reader: a headless automation host answers for the text that survives. It is not what a
  * mounted surface uses; that one names its own mode, and with the review module registered
  * the layout default is `all-markup`.

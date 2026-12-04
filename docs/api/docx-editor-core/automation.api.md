@@ -269,7 +269,7 @@ export type AutomationContentControlOperation =
     readonly contentControl: AutomationHandle;
     readonly op: 'getContentControlTag';
 }
-/** `w:alias` — what Word's UI calls the title. Empty where absent. */
+/** `w:alias` — what the UI calls the title. Empty where absent. */
 | {
     readonly contentControl: AutomationHandle;
     readonly op: 'getContentControlTitle';
@@ -359,7 +359,7 @@ export type AutomationContentControlOperation =
     readonly tag?: string | null;
     readonly title?: string | null;
 }
-/** Remove the control. `keepContent` is Word's own "Remove content control". */
+/** Remove the control. `keepContent` is the standard "Remove content control". */
 | {
     readonly contentControl: AutomationHandle;
     readonly keepContent: boolean;
@@ -687,7 +687,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 *
 * Includes paragraphs inside tables — descending through rows, cells and nested tables — and
 * inside block-level content controls, because those are ordinary editable paragraphs and
-* Word's own paragraph collection contains them. A story with no paragraphs answers none.
+* the Office.js paragraph collection contains them. A story with no paragraphs answers none.
 */
 | {
     readonly body: AutomationHandle;
@@ -702,7 +702,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 * Text of a body or a paragraph.
 *
 * A story reads as its paragraphs joined by a carriage return — one paragraph mark, one
-* `\r` — which is the separator Word's own text property uses. Display projections expand
+* `\r` — which is the separator the Office.js text property uses. Display projections expand
 * fields, so clients must not derive model offsets from this text.
 */
 | {
@@ -774,7 +774,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 * A paragraph's own identity as the DOCUMENT writes it (`w14:paraId`).
 *
 * Not an index and not a handle ref: it survives paragraphs being inserted or deleted around
-* it, and it is the same value a file written by Word carries.
+* it, and it is the same value a saved file carries.
 */
 | {
     readonly op: 'getParagraphId';
@@ -802,7 +802,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 * the ones it was planned with. Addressing distinct paragraphs keeps a batch
 * order-independent.
 */
-/** Explicit inline Word revision, independent of a browser's editing mode. */
+/** Explicit inline tracked revision, independent of a browser's editing mode. */
 | {
     readonly author: string;
     readonly op: 'proposeInsertion';
@@ -884,7 +884,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 * Author run properties over a span. Only the fields present are written.
 *
 * A span covering a WHOLE paragraph also writes the paragraph MARK's own `w:rPr`, which is
-* what Word does — the pilcrow carries the formatting a list marker inherits its face from,
+* required — the pilcrow carries the formatting a list marker inherits its face from,
 * so sizing a bulleted paragraph without it leaves the bullet at the old size.
 */
 | {
@@ -941,7 +941,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 /**
 * The document's sections, in document order.
 *
-* A document nobody sectioned still has one: the body-level `w:sectPr` Word writes even for a
+* A document nobody sectioned still has one: the body-level `w:sectPr` producers write even for a
 * file that has never been sectioned. The index a section answers to is the one the furniture
 * lifecycle ops take, so a read here and a header written afterwards agree about which section
 * is which.
@@ -956,7 +956,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
     readonly section: AutomationHandle;
 }
 /**
-* Author page geometry on ONE section — Word's "Apply to: This section".
+* Author page geometry on ONE section — "Apply to: This section".
 *
 * Only the fields present are written; the rest of that `w:sectPr` is left exactly as authored.
 * `orientation` without dimensions swaps the section's own, so a document of mixed paper sizes
@@ -1093,7 +1093,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 * Add a paragraph to a list, at one of its edges. Answers the NEW paragraph.
 *
 * The new paragraph is numbered with the list it joins, at the level of the item it is inserted
-* beside — which is what continuing a list means, and what Word does when the caret is at the
+* beside — which is what continuing a list means, and what happens when the caret is at the
 * end of one and Enter is pressed.
 */
 | {
@@ -1121,7 +1121,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 * Make a span a link, re-aim the link it already is, or unlink it.
 *
 * `''` unlinks: the `w:hyperlink` element goes and its runs stay exactly as they were, which is
-* what Word's Remove Hyperlink does. `#name` points at a bookmark THIS document declares — an
+* what Remove Hyperlink does. `#name` points at a bookmark THIS document declares — an
 * anchor nothing declares is refused rather than written as a jump to nowhere. Anything else is
 * an external address, and it is authored only if the engine would open it: a refused scheme
 * never reaches the package, and nothing is written at all.
@@ -1135,8 +1135,8 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 * The bookmarks a scope holds, in document order.
 *
 * `{ body }` is a whole story; a narrower span answers the ones it OVERLAPS, which is what
-* "the bookmarks of this range" means. Word's own scratch names (`_GoBack` and the rest of the
-* underscore-prefixed ones) are not answered, matching Word's default.
+* "the bookmarks of this range" means. Hidden scratch names (`_GoBack` and the rest of the
+* underscore-prefixed ones) are not answered by default.
 */
 | {
     readonly op: 'getBookmarks';
@@ -1265,7 +1265,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 /**
 * Resolve a comment thread, or reopen it.
 *
-* A THREAD: the comment and its replies together, which is what resolving means in Word. Marking
+* A THREAD: the comment and its replies together, which is what resolving means. Marking
 * the parent alone would leave a reply reading as open under a closed remark.
 */
 | {
@@ -1311,7 +1311,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 /**
 * The tracked changes of a story, in document order.
 *
-* Structural revisions are omitted because this protocol does not publish their exact Word
+* Structural revisions are omitted because this protocol does not publish their exact Office.js
 * subtype. Collection accept/reject can still resolve structural revisions the store supports,
 * such as a complete tracked row.
 */
@@ -1363,7 +1363,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
     readonly op: 'setRevisionAuthorBatch';
     readonly revisions?: readonly AutomationHandle[];
 }
-/** Word's name for the kind of change: `Insert`, `Delete`, `Replace`, `Property`, … */
+/** The Office.js name for the kind of change: `Insert`, `Delete`, `Replace`, `Property`, … */
 | {
     readonly op: 'getRevisionType';
     readonly revision: AutomationHandle;
@@ -1458,7 +1458,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 * `w:tag` caps at 64 characters, so a node whose identity is a query string fits and a node
 * carrying authors, a year and a locator does not. The payload answers that — it lives in a
 * customXml data part and the control points at it — and the store, the node and the control
-* are ONE transaction. A control bound to a store that was never written is a document Word
+* are ONE transaction. A control bound to a store that was never written is a document a DOCX application
 * offers to repair, and repairing it throws the control away.
 *
 * It lives HERE rather than on the editor session so both hosts answer it identically: a

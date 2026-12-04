@@ -1,7 +1,7 @@
 // Paragraph styles through the protocol: a style is named by its NAME, and only a name the
 // document already defines can be applied.
 //
-// THE VOCABULARY IS THE DOCUMENT'S. Word's own object model names a style by the name a reader sees
+// THE VOCABULARY IS THE DOCUMENT'S. The Office.js object model names a style by the name a reader sees
 // in the styles gallery (`heading 1`), not by the internal `w:styleId` (`Heading1`), and the two are
 // routinely different. So both directions go through `styles.xml`: a read answers the name the part
 // gives the id the paragraph states, and a write looks the name up and writes the id it belongs to.

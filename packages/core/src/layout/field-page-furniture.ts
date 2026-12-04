@@ -53,8 +53,8 @@ import {
  * finalize substitutes the value the atom lands on ({@link substituteBodyPageFields}). The field
  * is measured at this one-digit width. A one-digit value lays out exactly. A multi-digit value
  * that is NOT last on its line paints its extra digits over the following same-line content,
- * because that content was placed at the one-digit x; Word instead re-measures and reflows.
- * Last-on-line and label usage (the common cases) are unaffected.
+ * because that content was placed at the one-digit x; a full implementation re-measures and
+ * reflows. Last-on-line and label usage (the common cases) are unaffected.
  *
  * A field with a `\#` picture measures through {@link pageFieldPlaceholder} instead: the
  * picture states the width, so there is no reason to guess at one digit.

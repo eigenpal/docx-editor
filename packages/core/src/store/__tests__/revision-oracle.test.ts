@@ -1,26 +1,22 @@
 import { expect, test } from 'bun:test';
 import { applyTreeOp, readOoxmlPart, type OoxmlElement, type OoxmlNode } from '../index.ts';
-import {
-  structuralWordCases,
-  structuralWordXmlParts,
-  WORD_NS,
-} from './fixtures/structural-word-cases.ts';
-import oracle from './fixtures/structural-word-oracle.json';
+import { structuralCases, structuralXmlParts, WML_NS } from './fixtures/structural-cases.ts';
+import oracle from './fixtures/structural-oracle.json';
 
 // Compare content/topology, ignoring run splitting, generated IDs and explicit defaults.
-// Column widths are not compared here: Word autofits nested-table inputs on opening.
+// Column widths are not compared here: nested-table inputs autofit on opening.
 // Empty SDT placeholder spaces normalize to an empty paragraph.
 function child(node: OoxmlElement, name: string): OoxmlElement | undefined {
   return node.children.find(
     (n): n is OoxmlElement =>
-      n.kind !== 'textValue' && n.namespaceUri === WORD_NS && n.localName === name
+      n.kind !== 'textValue' && n.namespaceUri === WML_NS && n.localName === name
   );
 }
 function value(node: OoxmlElement, path: string[], fallback: string): string {
   let current: OoxmlElement | undefined = node;
   for (const name of path) current = current && child(current, name);
   return (
-    current?.attributes.find((a) => a.namespaceUri === WORD_NS && a.localName === 'val')?.value ??
+    current?.attributes.find((a) => a.namespaceUri === WML_NS && a.localName === 'val')?.value ??
     fallback
   );
 }
@@ -61,9 +57,9 @@ function blocks(node: OoxmlElement): unknown[] {
 }
 for (const action of ['accept', 'reject'] as const) {
   for (const [name, expected] of Object.entries(oracle[action])) {
-    test(`Word oracle ${action}: ${name}`, () => {
-      const fixture = structuralWordCases.find((c) => c.name === name)!;
-      const read = readOoxmlPart(structuralWordXmlParts([fixture])['word/document.xml']!, {
+    test(`oracle ${action}: ${name}`, () => {
+      const fixture = structuralCases.find((c) => c.name === name)!;
+      const read = readOoxmlPart(structuralXmlParts([fixture])['word/document.xml']!, {
         name: '/word/document.xml',
         contentType: 'application/xml',
       });

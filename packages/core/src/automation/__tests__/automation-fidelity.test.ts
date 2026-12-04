@@ -34,7 +34,7 @@ import {
   table,
 } from './support/protocol.ts';
 
-/** A fixture that already carries the identity Word writes, so an open mints nothing. */
+/** A fixture that already carries the identity producers write, so an open mints nothing. */
 const AUTHORED = docx(
   pWithId('alpha', '11111111') + pWithId('beta', '22222222') + pWithId('gamma', '33333333')
 );
@@ -197,7 +197,7 @@ describe('a formatting edit survives the serializer, and stays where it was made
   test('a style write names the id the part declares, and keeps the rest of the pPr', () => {
     // The document names the style `heading 1` and identifies it as `Heading1`. A host that wrote
     // the caller's string straight into `w:pStyle` would produce a paragraph pointing at a style
-    // definition that does not exist — Word would silently render it as the default.
+    // definition that does not exist — it would silently render as the default.
     const source = docx(
       '<w:p w14:paraId="77777777"><w:pPr><w:spacing w:after="120"/></w:pPr>' +
         '<w:r><w:t>plain</w:t></w:r></w:p>',

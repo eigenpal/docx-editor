@@ -45,7 +45,7 @@ describe('packagedAssetRootOverride', () => {
 describe(`${FONT_ASSET_ROOT_ENV} at module scope`, () => {
   // The variable is read once when `index.ts` loads, so a fresh process is the only
   // honest observer. The child copies the packaged faces to a scratch directory and
-  // loads Word's defaults from there, proving both the root and every face URL moved.
+  // loads the default families from there, proving both the root and every face URL moved.
   test('relocates FONT_ASSET_ROOT and the faces loadDefaultFonts reads', () => {
     const scratch = mkdtempSync(join(tmpdir(), 'docx-fonts-root-'));
     cpSync(join(packageRoot, 'assets'), scratch, { recursive: true });

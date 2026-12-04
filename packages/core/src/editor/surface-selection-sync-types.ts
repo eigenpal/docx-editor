@@ -89,7 +89,7 @@ export interface SurfaceSelectionSyncDeps {
   later?: ComposedLaneDeps['later'];
   /**
    * The ops that apply the surface's armed caret formatting (stored marks) to text the
-   * readback is about to insert at `offset`, or `[]` when nothing is armed there. Word
+   * readback is about to insert at `offset`, or `[]` when nothing is armed there. The engine
    * applies the typing format to composed text exactly like typed text, and this is the
    * only insertion lane that does not go through `type()`.
    *

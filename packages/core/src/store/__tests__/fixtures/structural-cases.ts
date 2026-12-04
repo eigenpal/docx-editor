@@ -1,6 +1,6 @@
 /** Synthetic interoperability inputs. No customer document content. */
-export const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-export interface StructuralWordCase {
+export const WML_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+export interface StructuralCase {
   name: string;
   body: string;
 }
@@ -19,7 +19,7 @@ const row = (cells: string, pr = '') =>
   `<w:tr>${pr ? `<w:trPr>${pr}</w:trPr>` : ''}${cells}</w:tr>`;
 const table = (rows: string, widths = [2000, 2000], pr = '') =>
   `<w:tbl><w:tblPr><w:tblW w:w="${widths.reduce((a, b) => a + b, 0)}" w:type="dxa"/>${pr}</w:tblPr><w:tblGrid>${widths.map((w) => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${rows}</w:tbl>`;
-const cases: StructuralWordCase[] = [];
+const cases: StructuralCase[] = [];
 const add = (name: string, body: string) => cases.push({ name, body });
 for (const kind of ['ins', 'del']) {
   add(
@@ -211,9 +211,9 @@ add(
   'paired-move',
   `<w:p><w:moveFromRangeStart w:id="${sourceRange}" w:name="${moveName}" w:author="Audit" w:date="2026-01-02T03:04:05Z"/>${wrap('moveFrom', run('Moved'))}<w:moveFromRangeEnd w:id="${sourceRange}"/></w:p>${p('Between')}<w:p><w:moveToRangeStart w:id="${targetRange}" w:name="${moveName}" w:author="Audit" w:date="2026-01-02T03:04:05Z"/>${wrap('moveTo', run('Moved'))}<w:moveToRangeEnd w:id="${targetRange}"/></w:p>`
 );
-export const structuralWordCases: readonly StructuralWordCase[] = cases;
-export function structuralWordXmlParts(
-  selectedCases: readonly StructuralWordCase[] = cases
+export const structuralCases: readonly StructuralCase[] = cases;
+export function structuralXmlParts(
+  selectedCases: readonly StructuralCase[] = cases
 ): Record<string, string> {
   const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -230,20 +230,20 @@ export function structuralWordXmlParts(
       `<Relationships xmlns="${REL}">${['styles', 'numbering', 'settings', 'footnotes'].map((type) => `<Relationship Id="r${type}" Type="${R}/${type}" Target="${type}.xml"/>`).join('')}<Relationship Id="rHeader" Type="${R}/header" Target="header1.xml"/><Relationship Id="rLink" Type="${R}/hyperlink" Target="https://example.com/audit" TargetMode="External"/></Relationships>`
     ),
     'word/document.xml': xml(
-      `<w:document xmlns:w="${WORD_NS}" xmlns:r="${R}"><w:body>${selectedCases.map((c, i) => `<w:sdt><w:sdtPr><w:alias w:val="${c.name}"/><w:tag w:val="audit:${c.name}"/><w:id w:val="${1000 + i}"/></w:sdtPr><w:sdtContent>${p('CASE ' + c.name)}${c.body}${p('END ' + c.name)}</w:sdtContent></w:sdt>`).join('')}<w:sectPr><w:headerReference w:type="default" r:id="rHeader"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:gutter="0" w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="360" w:footer="360"/></w:sectPr></w:body></w:document>`
+      `<w:document xmlns:w="${WML_NS}" xmlns:r="${R}"><w:body>${selectedCases.map((c, i) => `<w:sdt><w:sdtPr><w:alias w:val="${c.name}"/><w:tag w:val="audit:${c.name}"/><w:id w:val="${1000 + i}"/></w:sdtPr><w:sdtContent>${p('CASE ' + c.name)}${c.body}${p('END ' + c.name)}</w:sdtContent></w:sdt>`).join('')}<w:sectPr><w:headerReference w:type="default" r:id="rHeader"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:gutter="0" w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="360" w:footer="360"/></w:sectPr></w:body></w:document>`
     ),
     'word/styles.xml': xml(
-      `<w:styles xmlns:w="${WORD_NS}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="100"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`
+      `<w:styles xmlns:w="${WML_NS}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="100"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`
     ),
     'word/settings.xml': xml(
-      `<w:settings xmlns:w="${WORD_NS}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`
+      `<w:settings xmlns:w="${WML_NS}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`
     ),
-    'word/header1.xml': xml(`<w:hdr xmlns:w="${WORD_NS}">${p('Structural audit header')}</w:hdr>`),
+    'word/header1.xml': xml(`<w:hdr xmlns:w="${WML_NS}">${p('Structural audit header')}</w:hdr>`),
     'word/footnotes.xml': xml(
-      `<w:footnotes xmlns:w="${WORD_NS}"><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>${[2, 3].map((id) => `<w:footnote w:id="${id}">${p('Note ' + id)}</w:footnote>`).join('')}</w:footnotes>`
+      `<w:footnotes xmlns:w="${WML_NS}"><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>${[2, 3].map((id) => `<w:footnote w:id="${id}">${p('Note ' + id)}</w:footnote>`).join('')}</w:footnotes>`
     ),
     'word/numbering.xml': xml(
-      `<w:numbering xmlns:w="${WORD_NS}"><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:lvlJc w:val="left"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="720"/></w:tabs><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`
+      `<w:numbering xmlns:w="${WML_NS}"><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:lvlJc w:val="left"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="720"/></w:tabs><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`
     ),
   };
 }

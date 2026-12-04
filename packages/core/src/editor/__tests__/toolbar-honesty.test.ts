@@ -105,7 +105,7 @@ describe('a run-formatting control never looks live over a selection it cannot w
     select(editor, [0, 2], [0, 2]);
     const revision = editor.surface!.session.revision();
 
-    // Word's stored-marks lane: the controls stay live at a caret, and pressing one arms
+    // The stored-marks lane: the controls stay live at a caret, and pressing one arms
     // the format for the next characters typed.
     for (const slot of [
       'text.bold',

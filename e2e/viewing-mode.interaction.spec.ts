@@ -5,7 +5,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { PAINTED_PAGE } from './painted-page.ts';
 
-const URL = 'http://localhost:5273/?e2e=1&fixture=comprehensive-word-element-test.docx';
+const URL = 'http://localhost:5273/?e2e=1&fixture=comprehensive-element-test.docx';
 const HYPERLINK_TEXT = 'Visit Example.com or Anthropic';
 const FOOTNOTE_TEXT = 'Standard footnote';
 const INLINE_PICTURES_TEXT = 'Inline:';

@@ -25,7 +25,7 @@
 
 - [x] 4.1 Scaffold `packages/fonts` workspace package: tsconfig, build, exports map, fixed-version release group membership, OFL license texts for Carlito/Caladea/Liberation
 - [x] 4.2 Add TTF assets (5 families × 4 faces) referenced via `new URL(..., import.meta.url)`; build step computes and bakes `sha256:` hashes
-- [x] 4.3 Implement `loadDefaultFonts(options?)`: family narrowing, lazy asset fetch, returns `{ sources, substitutions }` with the Word-name → substitute map
+- [x] 4.3 Implement `loadDefaultFonts(options?)`: family narrowing, lazy asset fetch, returns `{ sources, substitutions }` with the original-name → substitute map
 - [x] 4.4 CI checks: baked hashes match shipped bytes; JS entry contains no inlined font bytes (size guard); no core → fonts import (lane boundary)
 - [x] 4.5 Tests: Calibri→Carlito substitution resolves through a composed configuration; `families` narrowing fetches only requested assets; no fetch without a call
 

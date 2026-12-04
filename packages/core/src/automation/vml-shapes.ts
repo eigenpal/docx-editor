@@ -1,6 +1,6 @@
 // Legacy VML shapes in a standalone `w:pict`, as the shape collection lists them.
 //
-// INTERNAL. Each VML shape element a `w:pict` holds is one shape. Word names it by the number in
+// INTERNAL. Each VML shape element a `w:pict` holds is one shape. Office.js names it by the number in
 // its shape id: `o:spid`, or `id` when the file writes no `o:spid`, spelled `_x0000_s1025` for a
 // floating shape and `_x0000_i1025` for one on the line. A shape whose id does not have that form
 // has no number to name it by and is not listed. Its name is `id` when `o:spid` carries the number,

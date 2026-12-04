@@ -278,7 +278,7 @@ jobs:
       - name: Fonts package Google catalog check
         if: "matrix.check == 'packages'"
         run: bun run check:google-catalog
-      - name: Word font width fidelity
+      - name: Font width fidelity
         if: "matrix.check == 'packages'"
         timeout-minutes: 5
         run: bun run check:font-width-fidelity

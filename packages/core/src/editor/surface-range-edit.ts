@@ -228,7 +228,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     if (!span) return null;
     // Only an ATOM goes as one unit: a content-locked chip (custom nodes), a checkbox glyph, a
     // picture. A text, date or list control is typed into, so the key at its edge takes one
-    // character, as in Word, and a control emptied that way shows its prompt again instead of
+    // character, and a control emptied that way shows its prompt again instead of
     // vanishing with its wrapper.
     const control = findContentControl(part, span.controlId);
     const summary = control ? contentControlPropertiesOf(control) : null;
@@ -418,20 +418,20 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
   }
 
   /**
-   * Whether this Enter ends the paragraph it leaves behind, so Word's follower style applies
+   * Whether this Enter ends the paragraph it leaves behind, so the follower style applies
    * to the one it starts.
    *
    * A REPLACING Enter has two positions, not one: the split point, and the end of the text
    * the same transaction deletes. Everything between them goes — including whole paragraphs,
    * which the plan joins into the first — so what survives after the break is whatever
-   * followed the range's END. Select a heading's last word and press Enter, and Word gives
-   * you a body paragraph; reading only the split point said "not at the end" and gave a
+   * followed the range's END. Select a heading's last word and press Enter, and the result is
+   * a body paragraph; reading only the split point said "not at the end" and gave a
    * second heading.
    *
    * Declines outright for a SUGGESTED break and for a CELL RECTANGLE. A suggested break
    * proposes a `w:ins` mark on the head, and rejecting it merges the paragraphs back keeping
    * the SURVIVING tail's `w:pPr` — a tail in the follower style would demote the heading the
-   * reviewer took the break back from. Word records a `w:pPrChange` for that case, and this
+   * reviewer took the break back from. The format records a `w:pPrChange` for that case, and this
    * engine has no tracked paragraph-property write. A rectangle is not the range it stands
    * in for, so its ends do not describe what the plan deletes.
    */
@@ -589,8 +589,8 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     // A RECTANGLE is not the range it stands in for. Rows one and two of column one, read as
     // a range, run through every cell between them — so deleting through the range empties
     // cells the drag never covered, which is the exact failure the rectangle exists to
-    // prevent. Clear each selected cell's own paragraphs instead, and join nothing: Word
-    // empties the cells and never merges them.
+    // prevent. Clear each selected cell's own paragraphs instead, and join nothing: the
+    // cells are emptied and never merged.
     if (rectangle) {
       const ops: TreeDocOp[] = [];
       for (const paragraphId of paragraphsInCells(deps.layout(), rectangle.cellIds)) {
@@ -605,7 +605,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
       selection.anchor.paragraphId === selection.head.paragraphId &&
       selection.anchor.offset === selection.head.offset
     ) {
-      // The caret may rest anywhere in struck text — Word's rule — but new content must
+      // The caret may rest anywhere in struck text, but new content must
       // never land INSIDE the `w:del`, so an insert aimed at an interior offset relocates
       // past the deletion. The store enforces the same rule; adjusting here as well lands
       // the post-edit caret beside the typed text instead of back among the struck words.
@@ -708,7 +708,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     const start = plan.collapseTo;
     if (trackedAuthor === undefined && deps.editingMode() !== 'suggest') return start;
     if (rectangle) {
-      // A RECTANGLE strikes every selected cell in place and, as Word does, hands the
+      // A RECTANGLE strikes every selected cell in place and hands the
       // replacement to the FIRST cell — after that cell's struck content, like every other
       // tracked replacement. Nothing merges, so the landing is simply the first cell's last
       // paragraph, past its struck text. Landing at `collapseTo` (offset 0 of the first

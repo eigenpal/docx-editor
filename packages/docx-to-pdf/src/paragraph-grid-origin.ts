@@ -5,7 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import type { SemanticSpanVisit } from '@docx-editor.dev/core/layout';
 
-/** Device grid the reference paints on: 1/300 inch. */
+/** Device grid that painted output uses: 1/300 inch. */
 const PDF_PAINT_GRID_PT = 0.24;
 
 /**
@@ -27,19 +27,19 @@ function justifiedTextStartX(line: SemanticSpanVisit['line']): number {
 /**
  * Horizontal shift that puts a line's text origin on the device grid.
  *
- * The reference rounds a text origin to the same 0.24pt grid it puts baselines on, then
- * advances every glyph from there by exact widths. Returning one offset per line, rather
+ * A text origin rounds to the same 0.24pt grid that baselines sit on, then each glyph
+ * advances from there by exact widths. Returning one offset per line, rather
  * than rounding each span, keeps the spacing inside a line exact.
  *
- * WHICH origin it rounds depends on alignment. For a left-aligned or justified line it is
+ * WHICH origin rounds depends on alignment. For a left-aligned or justified line it is
  * where the text actually starts, the leftmost span, which already carries the indent and any
  * float exclusion and is measured from the story origin. On page 5 of
  * `float-wrap-comprehensive-test.docx` those lines start at exact half units — 381.00, 177.00
- * and 171.00 — and the reference paints 381.12, 177.12 and 171.12. One at 103.50 rounds the
- * other way to 103.44, and the reference agrees.
+ * and 171.00 — and they paint at 381.12, 177.12 and 171.12. One at 103.50 rounds the
+ * other way to 103.44.
  *
- * For a centered or right-aligned line the reference rounds only the paragraph EDGE and
- * measures the alignment from there without rounding again. The title of
+ * For a centered or right-aligned line only the paragraph EDGE rounds, and alignment is
+ * measured from there without rounding again. The title of
  * `issue-483-firstline-marker.docx` starts at 190.733, off the grid, while the body text of
  * the same document starts at 63.84, on it.
  *

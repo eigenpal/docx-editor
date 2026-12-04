@@ -1,4 +1,4 @@
-/** Word characters for motion purposes: letters, digits and the marks that join them. */
+/** Characters that form words for motion purposes: letters, digits and the marks that join them. */
 const WORD_CHARACTER = /[\p{L}\p{N}_'\u2019]/u;
 /** No stops. Shared so the common call allocates nothing. */
 const EMPTY_STOPS: ReadonlySet<number> = new Set<number>();
@@ -6,8 +6,9 @@ const EMPTY_STOPS: ReadonlySet<number> = new Set<number>();
 /**
  * The next word boundary from `offset`, in `direction`.
  *
- * Word-LEFT skips any whitespace immediately behind the caret and then the word behind that,
- * which makes repeated presses walk words rather than alternate with the preceding space.
+ * A move one word left skips any whitespace immediately behind the caret and then the word
+ * behind that, which makes repeated presses walk words rather than alternate with the preceding
+ * space.
  *
  * `stops` are offsets a word may not run THROUGH even when the characters either side are
  * word characters. They exist because the text this walks is what the VIEW is showing, and a

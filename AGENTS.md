@@ -32,7 +32,7 @@ All public document automation APIs keep the Office.js shape: member names, sign
 - Refuse unsupported modes and operations explicitly. Never approximate them silently.
 - Record supported subsets and differences in `packages/editor-api/compat/manifest.json` and the public documentation.
 - For each new public member, extend the pinned Office.js reference, conformance fixtures, and runtime tests.
-- Keep host creation, collaboration transport, and job orchestration separate from the Office-shaped document model.
+- Keep host creation, collaboration transport, and job orchestration separate from the Office.js-shaped document model.
 - Do not claim full Office.js compatibility from subset conformance.
 - Record per-endpoint runtime differences in `packages/editor-api/compat/runtime-notes.json`. A signature match does not prove runtime equivalence.
 

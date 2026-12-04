@@ -56,7 +56,7 @@ export interface NumberingPictureBullet {
  * A level's picture bullet with the size it is actually DRAWN at.
  *
  * Separate from {@link NumberingPictureBullet} because the authored `v:shape` extent is not
- * the painted extent: Word scales it by the marker run's font size. Layout, hit testing and
+ * the painted extent: layout scales it by the marker run's font size. Layout, hit testing and
  * both paint sinks read `width` / `height`; `authored` is kept so the scale stays inspectable.
  * @public
  */
@@ -82,7 +82,7 @@ export interface ResolvedPictureBullet {
  * measured 11/3), and the authored extent is NOT used unchanged (that predicts 9pt against a
  * measured 15pt). Evidence lives with the captures, not here.
  *
- * Unquantized on purpose. The reference's painted values sit on its own 0.24pt paint grid;
+ * Unquantized on purpose. Painted values sit on a 0.24pt paint grid;
  * layout must carry the exact number and leave quantization to whatever paints.
  */
 export function pictureBulletFontScale(markerFontSizePt: number): number {
@@ -106,8 +106,8 @@ export function pictureBulletScale(markerFontSizePt: number, pixelHeight?: numbe
  *
  * Null is the marker falling back to the level's `w:lvlText`, which is what every other
  * picture-bullet refusal does. It covers a marker font small enough to make the scale zero or
- * negative (`w:sz` of 2pt or less — Word allows 1pt), a non-finite size, and a result past the
- * same extent ceiling the authored value is clamped to.
+ * negative (`w:sz` of 2pt or less — DOCX files allow 1pt), a non-finite size, and a result past
+ * the same extent ceiling the authored value is clamped to.
  *
  * `markerFontSizePt` is the marker run's RESOLVED size, so it already carries the documented
  * cascade: `w:docDefaults`, then the paragraph style, then the paragraph mark's `w:rPr`, then

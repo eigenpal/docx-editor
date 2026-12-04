@@ -16,7 +16,7 @@ const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const FIXTURE = resolve(
   import.meta.dir,
-  '../../../../../e2e/fixtures/comprehensive-word-element-test.docx'
+  '../../../../../e2e/fixtures/comprehensive-element-test.docx'
 );
 
 function packageWithBody(body: string) {
@@ -122,7 +122,7 @@ describe('multi-column section layout', () => {
   });
 
   test('a column break in an otherwise empty paragraph leaves an empty line in the next column', () => {
-    // Word authoring form for an explicit column cut: a paragraph whose only run is the
+    // The usual authoring form for an explicit column cut: a paragraph whose only run is the
     // break. After the break advances the flow, the paragraph's remainder still occupies a
     // line at the top of the new column — the empty line visible above "After Column Break"
     // in section 19 of the comprehensive fixture.

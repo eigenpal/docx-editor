@@ -72,8 +72,8 @@ const DOCUMENT_TRACKING_AUTHOR_REASON =
 /**
  * The refusal suggesting gets under enforced filling-in-forms protection.
  *
- * Word greys Track Changes out there and refuses to turn it on, so a document protected this
- * way never carries a tracked edit made in Word. Entering suggesting used to succeed and then
+ * Track Changes is unavailable there and cannot be turned on, so a document protected this
+ * way never carries a tracked edit. Entering suggesting used to succeed and then
  * refuse every keystroke: the pill read Suggesting while the document ignored typing.
  */
 export const FORMS_PROTECTION_SUGGESTING_REASON =
@@ -103,7 +103,7 @@ export const READ_ONLY_REVISION_REASON = 'this revision kind has no structural a
  * document is protected, and the mode pill is where the engine says so.
  */
 export const READ_ONLY_PROTECTION_REASON =
-  'this document is protected against editing; open it in Word to change that';
+  'this document is protected against editing; open it in another DOCX application to change that';
 
 /** Comments-only keeps review writes available and refuses content edits. */
 export const COMMENTS_PROTECTION_REASON = 'this document is protected for comments only';

@@ -13,7 +13,7 @@ import {
 // command on OK, so the dialog is a single undo step. The host owns visibility
 // (`open`/`onClose`); the engine owns everything else.
 //
-// This is the escape hatch the line-spacing menu never had. That menu's rows are Word's
+// This is the escape hatch the line-spacing menu never had. That menu's rows are standard
 // shortcuts — a fixed 10pt Add, a 0pt Remove — and on a document whose style already
 // supplies space-after they move a paragraph by the DIFFERENCE, which reads as a control
 // that does nothing (issue #360). A field you type a number into does not have that
@@ -59,7 +59,7 @@ export interface DocxEditorParagraphDialogProps extends DialogCustomizationProps
   onClose: () => void;
 }
 
-// Two columns, the way Word lays this dialog out: General and Indentation and the tab
+// Two columns, the standard layout for this dialog: General and Indentation and the tab
 // stops on the left, Spacing and Pagination on the right. It halves the height, so the
 // whole form fits an ordinary viewport without scrolling.
 
@@ -485,7 +485,7 @@ function ParagraphDialogRoot({
           isHTMLElementNode(event.target) &&
           (event.target.localName === 'button' || event.target.localName === 'select');
         if (event.key === 'Enter' && !ownsEnter) {
-          // Enter inside the tab-stop entry row means "Set", the way it does in Word.
+          // Enter inside the tab-stop entry row means "Set".
           // Submitting the whole form there threw the pending row away without a word:
           // it is not part of `tabStops` yet, so OK closed and wrote nothing.
           const target = event.target;

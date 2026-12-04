@@ -2,7 +2,7 @@
 
 - [x] 1.1 Add `generateThemeTintShadeMatrix()` function to `colorResolver.ts` that takes a `ThemeColorScheme` and returns a 10x6 grid of `{ hex, themeSlot, tint?, shade? }` objects using OOXML tint percentages (80%, 60%, 40%) and shade percentages (25%, 50%)
 - [x] 1.2 Add `getThemeTintShadeHex()` helper that computes a single tinted/shaded hex from a base color + percentage using existing `applyTint()`/`applyShade()`
-- [x] 1.3 Add unit tests for the matrix generation — verify output dimensions, known color values for Office 2016 defaults, and edge cases (e.g., white/black themes)
+- [x] 1.3 Add unit tests for the matrix generation — verify output dimensions, known color values for the 2016 default theme, and edge cases (e.g., white/black themes)
 
 ## 2. AdvancedColorPicker Component
 
@@ -68,7 +68,7 @@
 - [x] 8.9 Apply yellow highlight to text — verify background color changes. Click "No Color" — verify highlight is removed
 - [x] 8.10 Insert/select a table, open border color picker — verify theme matrix and standard colors appear. Apply a border color and verify table borders update. Screenshot to `screenshots/color-picker-border.png`
 - [x] 8.11 Save the document as DOCX, re-open it — verify all applied colors (text, highlight, border) are preserved after round-trip
-- [x] 8.12 Compare the picker visually against Word's color picker — verify the layout (theme matrix rows, standard row, custom section) matches Word's structure. Record a GIF of the full workflow using `gif_creator` and save to `screenshots/color-picker-walkthrough.gif`
+- [x] 8.12 Verify the picker layout visually — theme matrix rows, standard row, and custom section in that order. Record a GIF of the full workflow using `gif_creator` and save to `screenshots/color-picker-walkthrough.gif`
 
 ## 9. Cleanup & Deprecation
 

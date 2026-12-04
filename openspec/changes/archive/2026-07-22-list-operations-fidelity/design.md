@@ -12,7 +12,7 @@ Same pattern as indent: the toggle command should iterate all paragraphs in sele
 
 ## List indicator in table cells
 
-Word's behavior: list indicator (bullet/number) sits at the paragraph's left margin, and the text starts at the hanging indent position. Inside a table cell, the left margin is the cell's content edge.
+Expected behavior: list indicator (bullet/number) sits at the paragraph's left margin, and the text starts at the hanging indent position. Inside a table cell, the left margin is the cell's content edge.
 
 Our rendering may be offsetting the indicator by the hanging indent amount. Fix: position the indicator at `max(0, indent.left - indent.hanging)` relative to the cell content edge, and start text at `indent.left`.
 

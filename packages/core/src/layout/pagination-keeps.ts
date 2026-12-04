@@ -1,4 +1,4 @@
-// Word's paragraph-level pagination controls: widow/orphan, keep-with-next, keep-lines.
+// Paragraph-level pagination controls: widow/orphan, keep-with-next, keep-lines.
 //
 // These decide WHERE a paragraph is allowed to cross a page boundary, not how it measures.
 // `semantic-layout.ts` owns the flow cursor and calls in here for the decision, so the rule
@@ -34,15 +34,15 @@ export const KEEP_BREAK_RETRY_ALLOWANCE = 8;
 /** Bound for note holdout scans, independent of paragraph-chain membership. */
 export const MAX_NOTE_KEEP_SCAN = 8;
 
-/** Minimum lines Word leaves on each side of a page break under widow/orphan control. */
+/** Minimum lines left on each side of a page break under widow/orphan control. */
 const MIN_LINES_EITHER_SIDE = 2;
 
 /**
  * A paragraph's resolved pagination keeps.
  *
  * `widowControl` is the one that matters for every document: ECMA-376 §17.3.1.44 says that
- * when the setting is never specified anywhere in the style hierarchy it is ON, and Word's
- * own UI ships it checked. A renderer that treats absence as "off" strands a single line at
+ * when the setting is never specified anywhere in the style hierarchy it is ON, and the
+ * usual UI ships it checked. A renderer that treats absence as "off" strands a single line at
  * the top or bottom of a page on documents that never mention the property at all.
  */
 export interface ParagraphKeeps {
@@ -63,7 +63,7 @@ export const DEFAULT_PARAGRAPH_KEEPS: ParagraphKeeps = Object.freeze({
 
 /**
  * `w:val` of an `CT_OnOff` toggle. Absent attribute means true (the element's presence IS
- * the assertion); `0`/`false`/`off` is the explicit negation Word writes when a style turns
+ * the assertion); `0`/`false`/`off` is the explicit negation producers write when a style turns
  * an inherited toggle back off.
  */
 function onOff(attributes: Readonly<Record<string, string>> | undefined): boolean {
@@ -116,12 +116,12 @@ export function paragraphKeeps(props: readonly OoxmlProperty[]): ParagraphKeeps 
  * retreat that then strands one line at the bottom retreats again to move the lot.
  *
  * Order matters: the widow test runs first because fixing it can CREATE an orphan (a 3-line
- * paragraph with room for 2 moves entirely, which is what Word does), and the orphan test
+ * paragraph with room for 2 moves entirely), and the orphan test
  * then finishes the job.
  *
  * `aloneOnPage` — the lines from `fragmentStart` are all this page holds — is the fail-open
  * switch. Moving them again lands them on an identical empty page, so the rule would fire
- * forever; Word prints the near miss instead, and so does this.
+ * forever; the near miss prints instead.
  */
 export function adjustedBreakIndex(
   lineIndex: number,
@@ -684,7 +684,7 @@ export function contextualSpacingFlowKeys(
 /**
  * Flow keys that also carry each block's PARAGRAPH BORDER GROUP membership.
  *
- * Consecutive paragraphs with identical border settings are ONE bordered block in Word
+ * Consecutive paragraphs with identical border settings are ONE bordered block
  * (`w:between`, §17.3.1.24): the box opens above the first and closes below the last, and
  * every interior boundary carries the `between` rule instead of a top and a bottom. So a
  * paragraph's own bottom edge — which rule is drawn, how much vertical extent it claims, and

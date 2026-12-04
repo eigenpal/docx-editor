@@ -14,7 +14,7 @@ import { installDrawing } from '@docx-editor.dev/pro/drawing';
 import { FONT_ASSET_ROOT, packagedFonts } from '@docx-editor.dev/fonts';
 import {
   cjkFonts,
-  installedWordFonts,
+  installedFonts,
   standInFonts,
   supplementalFonts,
   PDF_GLYPH_FALLBACKS,
@@ -58,12 +58,12 @@ export function openExportSession(
   options: SessionOptions,
   signal?: AbortSignal
 ): Promise<OpenFontBackedDocumentForExportResult> {
-  // Charts and SmartArt layout paint in every export.
+  // Charts and DrawingML diagram layout paint in every export.
   installDrawing();
   const { fonts, fallbackFonts, lastResortFonts, useSystemFonts = true, ...core } = options;
   const origins: OpenFontBackedDocumentForExportOptions['fonts'] = [
     ...(fonts ? (Array.isArray(fonts) ? fonts : [fonts]) : []),
-    ...(useSystemFonts ? [installedWordFonts] : []),
+    ...(useSystemFonts ? [installedFonts] : []),
     bundledFonts,
     ...(fallbackFonts ? (Array.isArray(fallbackFonts) ? fallbackFonts : [fallbackFonts]) : []),
     supplementalFonts,

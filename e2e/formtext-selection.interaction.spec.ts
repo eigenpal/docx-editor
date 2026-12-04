@@ -111,7 +111,7 @@ test.beforeEach(async ({ page }) => {
   await placeStaleModelCaretAtParagraphEnd(page);
 });
 
-test('clicking a justified NBSP form field selects and deletes the whole result like Word', async ({
+test('clicking a justified NBSP form field selects and deletes the whole result', async ({
   page,
 }) => {
   const field = streetField(page);

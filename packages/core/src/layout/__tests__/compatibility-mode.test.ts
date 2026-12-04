@@ -19,7 +19,7 @@ function settings(body: string, namespace = W) {
 const setting = (mode: string) =>
   `<w:compatSetting w:name="compatibilityMode" w:uri="${URI}" w:val="${mode}"/>`;
 
-test('projects every explicitly authored Word compatibility mode', () => {
+test('projects every explicitly authored compatibility mode', () => {
   // Including the ones no lane branches on. A document declaring 16 is modern; one declaring
   // nothing is legacy. Reporting both as `undefined` would make those indistinguishable.
   for (const mode of ['11', '12', '14', '15', '16', '13', '17', '9999']) {
@@ -27,7 +27,7 @@ test('projects every explicitly authored Word compatibility mode', () => {
       Number(mode)
     );
   }
-  // Absent, malformed, or below Word's first mode: not a mode, so indistinguishable from absent.
+  // Absent, malformed, or below the first defined mode: not a mode, so the same as absent.
   for (const mode of ['0', '10', '-1', '12.0', '+12', ' 12 ', 'NaN', '9999999999999999999999']) {
     expect(
       compatibilityModeFromSettings(settings(`<w:compat>${setting(mode)}</w:compat>`))
@@ -62,7 +62,7 @@ test('a valid mode declared directly under settings applies when compat holds no
 test('requires the settings/compat path and expanded names, not a matching local name alone', () => {
   const valid = setting('14');
   const bodies = [
-    // Outside compat, only a valid Word declaration counts.
+    // Outside compat, only a valid declaration counts.
     valid.replace(URI, 'urn:other'),
     valid.replace('compatibilityMode', 'other'),
     valid.replaceAll('w:compatSetting', 'x:compatSetting'),

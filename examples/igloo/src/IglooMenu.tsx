@@ -9,7 +9,7 @@
 // - Help replaced outright, because the packaged Help row points at THIS project's issue
 //   tracker and a product embedding the editor should point at its own.
 //
-// Placement follows origin: a command the editor already has goes where a Word user expects
+// Placement follows origin: a command the editor already has goes where a word-processor user expects
 // it (a page break belongs under Insert), and the product's own menu is for what the product
 // added.
 
@@ -56,7 +56,7 @@ export function IglooMenu() {
     <DocxEditor.Menu className="igloo-menubar" t={iglooT}>
       {/* The registry's menus, re-iconed IN PLACE. Nothing else about them changes — each
           still derives its rows from `CHROME_MENUS`, so a row added to the registry still
-          appears here. The packaged bar has no icons at all (neither Word nor Docs does),
+          appears here. The packaged bar has no icons at all (neither do common word processors),
           which is exactly why this is worth showing: it is opt-in, per trigger. */}
       <DocxEditor.Menu.File icon={IceFile} />
       <DocxEditor.Menu.Format icon={IceFormat} />
@@ -79,7 +79,7 @@ export function IglooMenu() {
       <DocxEditor.Menu.Menu id="igloo" label="Custom Actions" icon={IceIgloo} preset={false}>
         {/* `Menu.Group` is a real `role="group"` taking its heading as the accessible name.
             Each row authors a run-level content control whose `w:tag` carries the node's
-            identity — a saveable document node Word opens as ordinary text. */}
+            identity — a saveable document node other DOCX applications open as ordinary text. */}
         <DocxEditor.Menu.Group label="Custom elements">
           <DocxEditor.Menu.Row icon={IceBerg} {...nodeGate} onSelect={() => compose('iceberg')}>
             Calve an iceberg…

@@ -7,7 +7,7 @@ import { equalShareWidenedWidths } from '../table-autofit-distribution.ts';
 // A percentage AutoFit table whose every cell states a percentage width: once a column widens
 // to its minimum, the other columns each give up an equal part of what it grew by. A column
 // that part takes below its own minimum keeps the minimum, and the next column gives up the
-// difference. Reference renderings: the expected widths below, to the 0.24pt their rules
+// difference. The expected widths below hold to the 0.24pt their rules
 // are placed at, in both the current and the legacy layout.
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 

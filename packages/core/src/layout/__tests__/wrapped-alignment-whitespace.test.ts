@@ -28,7 +28,7 @@ test.each(['center', 'right'] as const)(
   }
 );
 
-// Word spells a bidi paragraph's physical RIGHT edge `left`: it is the leading edge.
+// OOXML spells a bidi paragraph's physical RIGHT edge `left`: it is the leading edge.
 const jcFor = (alignment: 'center' | 'right') => (alignment === 'right' ? 'left' : alignment);
 
 // A wrapped space stands at the left of right-to-left text. In a `w:rtl` run it hangs there;

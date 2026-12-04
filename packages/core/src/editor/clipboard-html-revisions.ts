@@ -103,11 +103,11 @@ function attributionFromMso(value: string | undefined): HtmlRevisionAttribution 
 export function htmlRevisionOf(
   element: Element,
   tag: string,
-  wordHtml: boolean
+  desktopHtml: boolean
 ): HtmlRevision | null {
   if (tag !== 'ins' && tag !== 'del') return null;
   const cite = element.getAttribute('cite');
-  if (!wordHtml && !/^\s*mailto:/i.test(cite ?? '')) return null;
+  if (!desktopHtml && !/^\s*mailto:/i.test(cite ?? '')) return null;
   const date = dateFromDatetime(element.getAttribute('datetime'));
   return { kind: tag, author: authorFromCite(cite), ...(date === undefined ? {} : { date }) };
 }

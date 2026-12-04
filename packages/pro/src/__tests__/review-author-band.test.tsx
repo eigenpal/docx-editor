@@ -11,7 +11,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // the rail walks the QUEUE — which is exactly why the agreement needs a test rather than a
 // comment.
 //
-// The band's colour does NOT change with the author: Word keeps every comment yellow, and
+// The band's colour does NOT change with the author: every comment stays yellow by default, and
 // these hooks exist so a host can opt into more, not so the engine does it for them.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -242,7 +242,7 @@ describe('the comment band carries its author', () => {
     ).toBe('1');
   });
 
-  test('the band stays Word’s yellow: the author is a handle, not a default', async () => {
+  test('the band stays the standard yellow: the author is a handle, not a default', async () => {
     const { view } = await mount();
     const band = view.container.querySelector<HTMLElement>(
       '.docx-comment-band[data-review-author]'

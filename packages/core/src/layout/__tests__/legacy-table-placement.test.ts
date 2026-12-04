@@ -1,6 +1,6 @@
 // Legacy table placement for tables with cell spacing and rows that skip grid columns.
 //
-// Measured on reference renderings in modes 11, 12 and 14 and without a mode: a left-aligned
+// In modes 11, 12 and 14 and without a mode: a left-aligned
 // table that states an indent or takes a table style puts the text of its first cell on the
 // text edge plus the indent, also with `w:tblCellSpacing`, whose frame then reaches into the
 // margin, whatever the spacing, the border widths and the cell margins. A right-aligned table

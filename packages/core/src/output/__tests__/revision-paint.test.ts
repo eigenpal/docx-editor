@@ -62,7 +62,7 @@ function trackedSpans(root: HTMLElement): HTMLElement[] {
 }
 
 describe('the reader can see which text is tracked', () => {
-  test('an insertion uses the configurable thin Word-like underline', () => {
+  test('an insertion uses the configurable thin underline', () => {
     const root = paint(`<w:p>${run('keep ')}${ins('1', run('added'))}</w:p>`);
     const spans = trackedSpans(root);
     expect(spans.length).toBeGreaterThan(0);
@@ -74,7 +74,7 @@ describe('the reader can see which text is tracked', () => {
       'var(--doc-revision-insertion-decoration-thickness)'
     );
     expect(span.style.textUnderlineOffset).toBe('var(--doc-revision-insertion-underline-offset)');
-    // Coloured by AUTHOR by default, as Word does — the decoration is what says "added".
+    // Coloured by AUTHOR by default — the decoration is what says "added".
     expect(span.style.color).toBe('var(--doc-review-author-0)');
   });
 
@@ -138,7 +138,7 @@ describe('the reader can see which text is tracked', () => {
       { measurer }
     );
     const slots = authorSlotsOf(layout);
-    // Assigned in order of first appearance, which is Word's rule and cannot collide until
+    // Assigned in order of first appearance, which is the standard rule and cannot collide until
     // there are more authors than slots.
     expect(slots.get('Ada')).toBe(0);
     expect(slots.get('Grace')).toBe(1);
@@ -387,7 +387,7 @@ describe('colouring by author', () => {
 });
 
 describe('change bars', () => {
-  // The painted overlay is one per SHEET, in Word's column: half the left margin in from
+  // The painted overlay is one per SHEET, in the change-bar column: half the left margin in from
   // the page edge, whatever the paragraph's indent.
   const bars = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('.docx-change-bar')];
   const sheetTop = (layout: ReturnType<typeof layoutSemanticDocument>) => {
@@ -413,7 +413,7 @@ describe('change bars', () => {
   });
 
   test('adjacent changed paragraphs draw one unbroken rule across the boundary', () => {
-    // Word's rule owns each changed line's whole pitch, spacing after included, so two
+    // The rule owns each changed line's whole pitch, spacing after included, so two
     // changed paragraphs in a row are one mark. Two short bars with a gap between them read
     // as two separate edits.
     const { root, layout } = paintWithLayout(
@@ -440,7 +440,7 @@ describe('change bars', () => {
     expect(bars(root)).toHaveLength(2);
   });
 
-  test("the rule covers the paragraph's spacing before and after, as Word's does", () => {
+  test("the rule covers the paragraph's spacing before and after", () => {
     const { root, layout } = paintWithLayout(
       `<w:p>${run('plain')}</w:p>` +
         `<w:p><w:pPr><w:spacing w:before="480" w:after="480"/></w:pPr>${ins('1', run('spaced'))}</w:p>` +
@@ -509,7 +509,7 @@ describe('change bars', () => {
 
   test('the rule stops at the content box when the last paragraph overhangs it', () => {
     // A page-final paragraph keeps its spacing after in its box even when that spacing runs
-    // past the content bottom; Word's rule stops at the text, not in the bottom margin.
+    // past the content bottom; the rule stops at the text, not in the bottom margin.
     const fillers = `<w:p>${run('filler')}</w:p>`.repeat(46);
     const { root, layout } = paintWithLayout(
       fillers +
@@ -567,9 +567,9 @@ describe('change bars', () => {
   });
 
   test('the ink is the neutral change-bar token, never the revision colour', () => {
-    // Word's All Markup paints the rule grey whatever the change was; the coloured text
+    // All Markup paints the rule grey whatever the change was; the coloured text
     // already says what happened. A red rule beside a deletion and a green one beside an
-    // insertion is the look of no mode Word has.
+    // insertion is the look of no standard markup mode.
     const root = paint(`<w:p>${del('2', delRun('gone'))}${ins('1', run('added'))}</w:p>`);
     const rule = bars(root)[0]!;
     expect(rule.style.backgroundColor).toBe('var(--doc-review-change-bar)');
@@ -601,7 +601,7 @@ describe('change bars', () => {
     expect(parseFloat(b.style.left)).toBeCloseTo(parseFloat(a.style.left) * 2, 0);
     expect(parseFloat(b.style.top)).toBeCloseTo(parseFloat(a.style.top) * 2, 3);
     expect(parseFloat(b.style.height)).toBeCloseTo(parseFloat(a.style.height) * 2, 3);
-    // A hairline at every zoom, as Word draws it: the width is the token, unscaled.
+    // A hairline at every zoom: the width is the token, unscaled.
     expect(b.style.width).toBe('var(--doc-review-change-bar-width)');
   });
 
@@ -690,7 +690,7 @@ describe('changes that decorate no characters', () => {
   });
 
   test('a mark carrying both decisions draws ONE pilcrow, and it reads as deleted', () => {
-    // `EG_ParaRPrTrackChanges` is `ins? del? …`, and both halves are what Word writes when a
+    // `EG_ParaRPrTrackChanges` is `ins? del? …`, and both halves are what files carry when a
     // second author proposes removing a break the first proposed adding. There is still one
     // pilcrow — a second glyph beside it would read as a second paragraph break — and the
     // deletion takes the face, because that is where the pair lands if every decision is
@@ -744,7 +744,7 @@ describe('changes that decorate no characters', () => {
     // every reformatted run draws a dotted line beneath nearly every line on the page, and it
     // competes with the insertions and deletions that are the decisions a reviewer must make.
     // The attributes stay so the review surface can list it and highlight its range on demand,
-    // which is where Word puts it too: a "Formatted:" note rather than a mark on the words.
+    // which is the standard place for it: a "Formatted:" note rather than a mark on the words.
     const root = paint(
       `<w:p><w:r><w:rPr><w:b/><w:rPrChange w:id="3" w:author="QA" w:date="D">` +
         `<w:rPr/></w:rPrChange></w:rPr><w:t>reformatted</w:t></w:r></w:p>`

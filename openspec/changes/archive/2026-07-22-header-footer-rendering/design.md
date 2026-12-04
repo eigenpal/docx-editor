@@ -4,7 +4,7 @@
 
 The header/footer area has a fixed height based on `w:headerDistance`/`w:footerDistance` from section properties. When content (especially images) exceeds this height, it clips.
 
-**Word behavior:** Word expands the header area and pushes the body content down (or footer up). If the image is anchored with specific positioning, it may extend into the margin without affecting body layout.
+**Expected behavior:** The header area expands and pushes the body content down (or footer up). If the image is anchored with specific positioning, it may extend into the margin without affecting body layout.
 
 **Fix:** After rendering header/footer content, measure actual content height. If it exceeds the allocated area, either:
 

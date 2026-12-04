@@ -1,17 +1,17 @@
 // Legacy symbol-font encoding (U+F020–U+F0FF) → Unicode, for list markers.
 //
-// Word writes a Symbol/Wingdings bullet as the font's own byte PLUS 0xF000: the default
+// Producers write a Symbol/Wingdings bullet as the font's own byte PLUS 0xF000: the default
 // bullet is `<w:lvlText w:val=""/>` with `<w:rFonts w:ascii="Symbol"/>`, not U+2022.
 // Those codepoints are in the Private Use Area, so they mean "glyph 0xB7 of THIS font" and
 // nothing at all to any other font. A (3,0) symbol-cmap Symbol/Wingdings resolves them; a
 // Unicode-cmap font of the same name (macOS ships one) does not, and the reader gets a tofu
-// box where every Word-authored bullet should be.
+// box where every authored bullet should be.
 //
 // The mapping is a FALLBACK, not a substitution policy: when the caller can prove the
 // authored family is really available, the file's own codepoint is left alone so the
 // intended typeface draws it. Pure and DOM-free — no font loading happens here.
 
-/** PUA offset Word adds to a symbol font's byte value. */
+/** PUA offset producers add to a symbol font's byte value. */
 const SYMBOL_PUA_BASE = 0xf000;
 
 const SYMBOL_PUA_END = 0xf0ff;
@@ -204,7 +204,7 @@ const WINGDINGS_TO_UNICODE: ReadonlyMap<number, string> = new Map([
   [0x6f, '\u25a1'], // 'o' — white square □
   [0x71, '\u2751'], // 'q' — lower right shadowed white square ❑
   [0x72, '\u2752'], // 'r' — upper right shadowed white square ❒
-  [0xa7, '\u25aa'], // small black square ▪ — Word's default level-2 bullet
+  [0xa7, '\u25aa'], // small black square ▪ — the default level-2 bullet
   [0xa8, '\u25fb'], // white medium square ◻
   [0xd8, '\u27a2'], // three-D arrowhead ➢
   [0xfb, '\u2717'], // ballot X ✗
@@ -334,7 +334,7 @@ export function hasSymbolPua(text: string): boolean {
  *
  * Called without the oracle it is also the EXTRACTION answer: the text a symbol glyph should
  * read as when the drawn glyph stays the authored one. A PDF exporter maps the drawn private
- * codepoint back through this for its `ToUnicode` table, so copying a Word bullet out of the
+ * codepoint back through this for its `ToUnicode` table, so copying a symbol-font bullet out of the
  * page yields a bullet rather than a private-use character.
  *
  * @public

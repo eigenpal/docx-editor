@@ -5,7 +5,7 @@
  * wants and syncs. The runtime's own examples in `src/runtime/examples/` are
  * where `load` is exercised.
  *
- * Adapted from representative Word JavaScript API samples for the objects a
+ * Adapted from representative Office.js API samples for the objects a
  * document has beyond its text — a numbered list, a hyperlink, a bookmark, a
  * section's page setup, a footnote, a comment thread and a tracked change —
  * namespace-rewritten `Word` -> `DocxEditor`. See `insert-text.ts` for why the

@@ -215,7 +215,7 @@ function ToolbarFontSizeImpl({ className, hidden }: ToolbarSlotPartProps) {
         decreaseTitle={shortcut(label('fontSize.decreaseShortcut'))}
         increaseTitle={shortcut(label('fontSize.increaseShortcut'))}
         middle={
-          // A combobox, not a readout: Word's size box takes a typed value as readily as a
+          // A combobox, not a readout: a size box takes a typed value as readily as a
           // picked one, and 13pt is not on any preset ladder.
           <input
             ref={inputRef}
@@ -250,7 +250,7 @@ function ToolbarFontSizeImpl({ className, hidden }: ToolbarSlotPartProps) {
                 event.preventDefault();
                 dismiss(true);
               } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                // Word's box steps with the arrows; opening the list on the way is what a
+                // The box steps with the arrows; opening the list on the way is what a
                 // combobox is expected to do.
                 event.preventDefault();
                 setOpen(true);
@@ -258,7 +258,7 @@ function ToolbarFontSizeImpl({ className, hidden }: ToolbarSlotPartProps) {
               }
             }}
             onBlur={() => {
-              // Committing on blur is what Word does, and it is the only way a click
+              // Committing on blur is standard, and it is the only way a click
               // straight back into the document keeps the size that was typed. Preset rows
               // suppress their own mousedown, so picking one never reaches this path.
               commitDraft();

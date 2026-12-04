@@ -64,7 +64,7 @@ export interface ContextInternals {
    * write refuses (`NotSupported`) rather than putting a made-up name in the file.
    */
   readonly author?: string;
-  /** Revision view used by standard Office-compatible text reads and searches. */
+  /** Revision view used by standard Office.js-compatible text reads and searches. */
   readonly revisionTextView: RevisionTextView;
   /** The runtime's proofing annotations, or absent where they are refused, as in a preview. */
   readonly annotations?: AnnotationStore;

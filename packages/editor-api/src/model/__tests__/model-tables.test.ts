@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test';
 import { styledTableDocument } from './support/table-documents.ts';
 import { docx, p, serverRuntime, reopen, mainXmlOf } from './support/documents.ts';
 
-describe('Office-shaped table editing', () => {
+describe('Office.js-shaped table editing', () => {
   test('values, returned rows, named styles, and table deletion use the public contract', async () => {
     const runtime = await serverRuntime(styledTableDocument());
     try {

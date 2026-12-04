@@ -43,7 +43,7 @@ const MANIFEST_PATH = resolve(FIXTURES_DIR, 'drawings-fixtures.md');
 const OWNER = '/word/document.xml';
 
 /**
- * The whole-package oracles read, save, reopen and lay out real Word documents — a quarter of a
+ * The whole-package oracles read, save, reopen and lay out real DOCX documents — a quarter of a
  * megabyte of XML in the case of `list-pagination-break.docx`. Seconds is what that costs, and
  * the default per-test timeout is five of them, so on a loaded CI box these went red for being
  * slow rather than for being wrong. The budget is stated instead of inherited.
@@ -58,7 +58,7 @@ interface ManifestEntry {
   readonly geometry?: string;
   readonly branch?: string;
   readonly refusal?: string;
-  readonly wordEvidence?: string;
+  readonly visualEvidence?: string;
   readonly tolerance?: string;
   readonly sha256: string;
 }
@@ -185,8 +185,8 @@ describe('fixture manifest matches checked-in drawings', () => {
 });
 
 describe('comprehensive fixture empty srcRect scope (7.9)', () => {
-  test('all eleven pictures in comprehensive-word-element-test.docx have empty a:srcRect', () => {
-    const xml = unzipEntry('comprehensive-word-element-test.docx', 'word/document.xml');
+  test('all eleven pictures in comprehensive-element-test.docx have empty a:srcRect', () => {
+    const xml = unzipEntry('comprehensive-element-test.docx', 'word/document.xml');
     const rects = [...xml.matchAll(/<a:srcRect[^/]*\/>/g)].map((m) => m[0]!);
     expect(rects.length).toBeGreaterThanOrEqual(11);
     for (const rect of rects) {

@@ -254,7 +254,7 @@ export interface ComposeFontOriginsOptions {
 }
 
 /**
- * Face identity for coverage bookkeeping: family (case-folded, as Word matches names),
+ * Face identity for coverage bookkeeping: family (case-folded, as font names match),
  * weight and style.
  *
  * Its own function rather than `fontRequestKey`, which asserts its argument and throws on

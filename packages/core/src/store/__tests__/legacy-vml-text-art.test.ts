@@ -105,7 +105,7 @@ describe('VML text art', () => {
     for (const run of refused) expect(projected(run)).toEqual([]);
   });
 
-  test('without a text art renderer, WordArt outside a watermark is refused', () => {
+  test('without a text art renderer, a VML text path outside a watermark is refused', () => {
     const shape = (style: string) =>
       `<w:pict>${TEMPLATE}<v:shape id="title" type="#_x0000_t136" style="${style}" ` +
       'fillcolor="black"><v:textpath style="font-family:Cambria;font-size:24pt" ' +

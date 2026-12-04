@@ -511,7 +511,7 @@ export function createTextFormFieldInteraction(
           (direction === 'backward' ? candidate.end === offset : candidate.start === offset)
       );
       if (!field) return false;
-      // Word selects a field before deleting from its boundary. Interior edits remain text edits.
+      // A delete from a field's boundary selects the field first. Interior edits remain text edits.
       select(paragraphId, field);
       return true;
     },

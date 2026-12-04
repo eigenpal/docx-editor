@@ -3,9 +3,10 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// A Word list pasted on one peer lands with the same geometry and format on every replica.
+// A list pasted as `mso-` HTML on one peer lands with the same geometry and format on every
+// replica.
 //
-// Word writes a right-aligned number's `text-indent` as `-margin-left` and keeps the real hang
+// That HTML writes a right-aligned number's `text-indent` as `-margin-left` and keeps the real hang
 // in `mso-text-indent-alt`, states number positions in `@list` rules, and may send a `<li>` with
 // neither a level rule nor a marker. The paste reads all three into ordinary `w:ind` and levels.
 
@@ -18,7 +19,7 @@ import { createPeerHarness, zipDocument } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
 
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
-const harness = createPeerHarness('paste-word-list-indent-room', { offlineEditing: true });
+const harness = createPeerHarness('paste-list-indent-room', { offlineEditing: true });
 type Editor = ReturnType<typeof createDocxEditor>;
 const editors: Editor[] = [];
 afterEach(() => {
@@ -59,7 +60,7 @@ async function pastedOnBoth(plain: string, html: string): Promise<Editor> {
   return bob;
 }
 
-test('a pasted right-aligned Word list number replicates with its authored hanging', async () => {
+test('a pasted right-aligned `mso-` list number replicates with its authored hanging', async () => {
   const bob = await pastedOnBoth(
     'Nested\nIndented\nOn',
     item(2, '', 'a.', 'Nested') +
@@ -73,7 +74,7 @@ test('a pasted right-aligned Word list number replicates with its authored hangi
   expect(roman).toContain('w:hanging="360"');
 });
 
-test('pasted Word list positions and marker-free items replicate as numbered levels', async () => {
+test('pasted `mso-` list positions and marker-free items replicate as numbered levels', async () => {
   const bob = await pastedOnBoth(
     'Ten\nOne',
     '<html><head><style>@list l0:level1 {mso-level-number-position:right;}\n' +

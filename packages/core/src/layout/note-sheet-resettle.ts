@@ -15,7 +15,7 @@ import type { LayoutBox, NoteAreaRecord, PageRecord, SemanticLayout } from './se
  * A sheet resolves its shell when it is minted, from where it lands at that moment. That is
  * final for a sheet inserted inside its own section, but not for the footnote drain: the drain
  * appends at the document's end BEFORE the section loop runs, because that is the document
- * order Word uses, and an earlier section's `sectEnd` insertion then moves every drain sheet
+ * order the notes take, and an earlier section's `sectEnd` insertion then moves every drain sheet
  * one position along for each sheet it adds. Under `w:evenAndOddHeaders` an odd number of them
  * leaves each drain sheet showing the other variant's header over the other variant's box.
  *

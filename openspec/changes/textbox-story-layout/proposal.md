@@ -5,7 +5,7 @@
 Documents that put their page numbers, letterheads, or callouts inside floating
 text boxes currently render nothing where that content should be: the drawing
 projection rejects `wps:txbx` payloads, and when the drawing is wrapped in
-`mc:AlternateContent` (as Word always emits for `wps` shapes) the whole drawing
+`mc:AlternateContent` (as producers always emit for `wps` shapes) the whole drawing
 becomes invisible rather than a placeholder. A common real-world footer pattern —
 `PAGE` / `NUMPAGES` fields inside an anchored text box — produces an empty
 footer today even though the field evaluator itself already works.
@@ -21,7 +21,7 @@ footer today even though the field evaluator itself already works.
 - A node-scoped textbox story layout flows the `w:txbxContent` blocks at the
   drawing's extent width, clipped at extent height, with `PAGE` / `NUMPAGES` /
   `SECTIONPAGES` fields evaluated per page through the existing field-projection
-  machinery — never from Word's cached result text.
+  machinery — never from the cached result text.
 - Laid-out textbox stories paint as clipped, absolutely positioned containers at
   the drawing's resolved anchor position (page-relative anchors included),
   reusing the existing fragment painter. Solid fill and outline on the hosting
@@ -31,7 +31,7 @@ footer today even though the field evaluator itself already works.
   editing.
 - Out of scope (future changes): inline (`wp:inline`) textboxes, editing and
   selection inside textbox stories, linked textbox chains (`wps:linkedTxbx`),
-  `spAutoFit` height growth, rotation and flips, WordArt, group shapes, and
+  `spAutoFit` height growth, rotation and flips, warped text, group shapes, and
   charts/diagrams (which keep their placeholder behaviour).
 
 ## Capabilities

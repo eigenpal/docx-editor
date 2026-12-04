@@ -43,11 +43,11 @@ export interface SaveForExportOptions extends DocumentExportOptions {
 /**
  * Save the document as the copy that leaves your system.
  *
- * NOT THE DEFAULT PATH. A custom node is an ordinary inline content control: Word and Word Online
- * both render its text and hand the tag, binding and payload back unchanged, so `editor.save()`
- * already produces a file that opens correctly for a recipient who has never heard of this
- * library. This is for the narrower case where the recipient should not have the nodes at all —
- * internal annotations that must not leave, markup that means nothing outside your system.
+ * NOT THE DEFAULT PATH. A custom node is an ordinary inline content control: desktop and web DOCX
+ * applications render its text and hand the tag, binding and payload back unchanged, so
+ * `editor.save()` already produces a file that opens correctly for a recipient who has never heard
+ * of this library. This is for the narrower case where the recipient should not have the nodes at
+ * all — internal annotations that must not leave, markup that means nothing outside your system.
  *
  * `editor.save()` is the copy you keep — every node intact, reopens here with the chips working.
  * This is its pair: the same document with each definition's `preserveOnExport` applied, for a

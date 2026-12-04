@@ -9,7 +9,7 @@ import {
 } from '../index.ts';
 import type { OoxmlNode } from '../package/ooxml-tree.ts';
 import { textUnder } from '../store/review-text.ts';
-import references from './fixtures/word-move-action-reference.json';
+import references from './fixtures/move-action-reference.json';
 import {
   reviewTableGroupingCases,
   reviewTableGroupingParts,
@@ -50,7 +50,7 @@ for (const action of ['accept', 'reject'] as const) {
     expect(plan.result.skipped.some((entry) => entry.reason === 'incomplete-group')).toBe(true);
   });
 }
-test('ordinary move cards retain Word order and nonempty source/destination anchors', () => {
+test('ordinary move cards retain expected order and nonempty source/destination anchors', () => {
   const items = revisionItemsOf(load(pair));
   expect(items.map((item) => item.revisionKind)).toEqual([
     'moveFrom',
@@ -73,7 +73,7 @@ test('a malformed paired range keeps both move decisions read-only', () => {
 });
 
 for (const reference of references) {
-  test(`Word ordinary move: ${reference.name} ${reference.action} ${reference.kind}`, () => {
+  test(`expected ordinary move: ${reference.name} ${reference.action} ${reference.kind}`, () => {
     const fixture = reviewTableGroupingCases.find((entry) => entry.name === reference.name)!;
     const parsed = readOoxmlPart(reviewTableGroupingParts(fixture)['word/document.xml']!, {
       name: '/word/document.xml',

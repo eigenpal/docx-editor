@@ -33,7 +33,7 @@ export function caretKeyCommand(event: CaretKeys): NavigationCommand | null {
   // Ctrl/Cmd they jump to the document edge. Open furniture stays within its story stops.
   if (event.key === 'Home' || event.key === 'PageUp') return accel ? 'documentStart' : command;
   if (event.key === 'End' || event.key === 'PageDown') return accel ? 'documentEnd' : command;
-  // Word-wise motion: Alt on macOS, Ctrl elsewhere. Both are accepted rather than
+  // Per-word motion: Alt on macOS, Ctrl elsewhere. Both are accepted rather than
   // sniffing the platform, so a mac keyboard on Linux still behaves.
   if (horizontal && (event.altKey || event.ctrlKey)) {
     return event.key === 'ArrowLeft' ? 'wordLeft' : 'wordRight';

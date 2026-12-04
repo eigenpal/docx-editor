@@ -194,8 +194,8 @@ const NO_END_SPACES = { takesRoom: false, room: 0 } as const;
 /**
  * The kerning pair between a word's trailing space and the first letter of the next word of
  * the same run, in points (negative tightens). Words are measured one at a time, so a pair
- * whose first glyph is a space never reaches the shaper. Measured in the reference with a
- * `w:kern` run at 48pt bold: the space before an "A" advanced by the font's space-A pair.
+ * whose first glyph is a space never reaches the shaper. In a
+ * `w:kern` run at 48pt bold, the space before an "A" advances by the font's space-A pair.
  * Zero when the run does not kern.
  */
 export function spaceKern(

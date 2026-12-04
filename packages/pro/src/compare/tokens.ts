@@ -4,7 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 /**
- * Word tokens of a compare: the tokenizer and the token kinds a hunk diffs.
+ * Text tokens of a compare: the tokenizer and the token kinds a hunk diffs.
  */
 import type { MoveEnd } from './moves.ts';
 import {
@@ -41,7 +41,7 @@ function classOf(char: string): CharClass {
 let dictionarySegmenter: Intl.Segmenter | null | undefined;
 
 /**
- * Word tokens as `[from, to)` code-unit ranges. A token is a run of one class: Han text with
+ * Text tokens as `[from, to)` code-unit ranges. A token is a run of one class: Han text with
  * its full-width punctuation, a kana run, a run of letters and digits, or a run of white space.
  * Scripts written without spaces between words (Thai, Lao, Khmer, Myanmar) split at dictionary
  * word boundaries where the platform offers them. Anything else is one character.

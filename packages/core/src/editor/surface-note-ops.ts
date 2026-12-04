@@ -390,7 +390,7 @@ export function createNoteOps(deps: {
           offset: start.offset,
         } as TreeDocOp,
         // The reference occupies one model unit AT `start.offset`, so the caret belongs after
-        // it — where Word leaves it, and where the next character has to go.
+        // it — where the caret belongs, and where the next character has to go.
         () => {
           const after = { paragraphId: start.paragraphId, offset: start.offset + 1 };
           return { anchor: after, head: after };

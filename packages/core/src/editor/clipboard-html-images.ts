@@ -30,7 +30,7 @@ function clamp(value: number, low: number, high: number): number {
 /** The projection state slice the image lane reads and advances. */
 export interface HtmlImageProjectionState {
   readonly maxImageBytes: number;
-  readonly wordHtml: boolean;
+  readonly desktopHtml: boolean;
   imageCount: number;
   docPrId: number;
   readonly media: Map<string, Uint8Array>;
@@ -68,8 +68,8 @@ export function projectHtmlImage(
       : null;
 
   const style = parseInlineStyle(element);
-  let widthPx = imageDimensionPx(element, style, 'width', p.wordHtml);
-  let heightPx = imageDimensionPx(element, style, 'height', p.wordHtml);
+  let widthPx = imageDimensionPx(element, style, 'width', p.desktopHtml);
+  let heightPx = imageDimensionPx(element, style, 'height', p.desktopHtml);
   // A sniffed image whose header does not parse keeps its declared CSS extents,
   // completing a missing axis at the 3:2 fallback ratio.
   if (header !== null) {

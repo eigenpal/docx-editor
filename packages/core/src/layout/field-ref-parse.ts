@@ -8,7 +8,7 @@
 
 import { MAX_FIELD_INSTRUCTION_CHARS } from './field-instruction.ts';
 
-/** Word's own bookmark-name limit is 40; this is the fail-closed bound, not a fidelity claim. */
+/** The common bookmark-name limit is 40; this is the fail-closed bound, not a fidelity claim. */
 export const MAX_REF_BOOKMARK_NAME_CHARS = 256;
 
 /** One recognized REF instruction: the target name and the supported switches, nothing else. */

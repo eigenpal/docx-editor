@@ -4,10 +4,10 @@
 // + direct formatting — and the formatting lane used to merge the toggled property over that
 // bag and send it back as one op across the whole range. Two things a user could see:
 //
-//  - Word's own `styles.xml` puts `w:lang` (and usually `w:noProof`) in
+//  - The standard `styles.xml` puts `w:lang` (and usually `w:noProof`) in
 //    `docDefaults/rPrDefault` (17.7.5.3). Neither is in the D8 run vocabulary, so
 //    `setRunProperties` refused the op outright and Bold did nothing at all, silently, on
-//    every document Word had written.
+//    nearly every saved document.
 //  - One op carried ONE run's properties across the whole range, so a mixed selection came
 //    out homogenised: bolding two runs in different fonts gave both the first one's font.
 
@@ -30,13 +30,15 @@ const styles = (defaults: string) =>
   `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/>${defaults}` +
   '</w:rPr></w:rPrDefault></w:docDefaults></w:styles>';
 
-/** `docDefaults` as Word writes them: two properties outside the op vocabulary. */
-const WORD_STYLES = styles('<w:noProof/><w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA"/>');
+/** `docDefaults` as producers write them: two properties outside the op vocabulary. */
+const PRODUCER_STYLES = styles(
+  '<w:noProof/><w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA"/>'
+);
 
 /** The same defaults with nothing unauthorable, so the op is applied rather than refused. */
 const PLAIN_STYLES = styles('');
 
-function docx(body: string, stylesXml = WORD_STYLES): Uint8Array {
+function docx(body: string, stylesXml = PRODUCER_STYLES): Uint8Array {
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
@@ -59,7 +61,7 @@ function docx(body: string, stylesXml = WORD_STYLES): Uint8Array {
 function withSurface(
   body: string,
   run: (surface: PaginatedSurface) => void,
-  stylesXml = WORD_STYLES
+  stylesXml = PRODUCER_STYLES
 ): void {
   const container = document.createElement('div');
   document.body.append(container);
@@ -136,7 +138,7 @@ function selectAll(surface: PaginatedSurface, length: number): void {
 
 describe('a run property change authors only what the run itself states', () => {
   test('bold works on a document whose docDefaults carry w:lang', () => {
-    // The headline symptom: on a file Word wrote, pressing Bold changed nothing and
+    // The headline symptom: on a typical saved file, pressing Bold changed nothing and
     // reported nothing, because the op restated `w:lang`/`w:noProof` from the cascade and
     // the store refused the whole transaction with `unsupported-property`.
     withSurface(paragraph(textRun('hello world')), (surface) => {

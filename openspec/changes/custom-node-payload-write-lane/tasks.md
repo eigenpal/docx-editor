@@ -3,10 +3,10 @@
 ## 1. The operation
 
 - [x] 1.1 `insertCustomNode` in `core/automation/operations.ts`: span or position, tag, text, and an optional payload (`namespaceUri`, `rootLocalName`, `nodeId`, `label`, `data`). Add to the mutation list, not the query list.
-- [x] 1.2 Plan it in `core/automation/plan.ts` as ONE transaction: `withCustomXmlDataPart` → `withCustomXmlNode` → the `w:sdt` with `w:dataBinding`. Partial application is the failure this must not have — a control bound to a store that was never written is a document Word repairs.
-- [x] 1.3 `w:dataBinding` goes after `w:lock` and before `w:label` in the `CT_SdtPr` sequence. Out of order, Word refuses the document rather than ignoring the element. Assert the order in a test, not only in a comment.
+- [x] 1.2 Plan it in `core/automation/plan.ts` as ONE transaction: `withCustomXmlDataPart` → `withCustomXmlNode` → the `w:sdt` with `w:dataBinding`. Partial application is the failure this must not have — a control bound to a store that was never written is a document that consumers repair.
+- [x] 1.3 `w:dataBinding` goes after `w:lock` and before `w:label` in the `CT_SdtPr` sequence. Out of order, consumers refuse the document rather than ignoring the element. Assert the order in a test, not only in a comment.
 - [x] 1.4 Refuse, with a typed reason, when: the id is not addressable by an XPath, the payload fails its schema, the payload exceeds the cap, or the store cannot be authored. `{ ok: false, reason }`, never a silent no-op.
-- [x] 1.5 Re-assert `xml:space="preserve"` on a label with leading or trailing space. Word drops it when the text has neither, so it cannot be relied on to survive.
+- [x] 1.5 Re-assert `xml:space="preserve"` on a label with leading or trailing space. Producers drop it when the text has neither, so it cannot be relied on to survive.
 
 ## 2. Pro
 

@@ -95,7 +95,7 @@ describe('a paragraph command over a cell rectangle', () => {
       expect(alignmentOf(surface, 'B1')).toBeNull();
       expect(alignmentOf(surface, 'B2')).toBeNull();
       expect(alignmentOf(surface, 'after')).toBeNull();
-      // Word keeps the cells selected afterwards, exactly as it does after Bold.
+      // The cells stay selected afterwards, exactly as they do after Bold.
       expect(surface.state().cellSelection?.cellIds).toHaveLength(2);
     } finally {
       editor.destroy();
@@ -130,7 +130,7 @@ describe('deleting over a cell rectangle', () => {
     }
   });
 
-  test('a rectangle over EVERY row deletes the table, as Word does', () => {
+  test('a rectangle over EVERY row deletes the table', () => {
     // A table must keep one row, so the last `deleteTableRow` is refused — and a refusal
     // takes the whole transaction, which is how selecting every row came to delete nothing.
     const editor = mountEditor(TABLE_2X2 + p('after'));

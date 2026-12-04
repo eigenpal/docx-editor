@@ -218,7 +218,7 @@ export interface DocumentHandle {
  * (`PackageModel` is canonical); there is intentionally no structured-tree input,
  * which would be lossy against the canonical package.
  *
- * `'blank'` is Word's blank template, the same bytes `blankDocumentBytes()` returns from
+ * `'blank'` is the standard blank template, the same bytes `blankDocumentBytes()` returns from
  * `@docx-editor.dev/core/editor`. OMITTING the document is not a way to ask for an empty
  * one: with no document there is no editing surface, so every command refuses with "no
  * document is loaded" behind a loading screen waiting for bytes that are not coming.
@@ -333,7 +333,7 @@ export interface Editor
    * greenfield architecture forbids in adapters.
    *
    * The derivation EXISTS for marks and alignment: `toggleMark` bold/italic/underline/
-   * strike answers from the snapshot's selection formatting (Word's agreement rule — true
+   * strike answers from the snapshot's selection formatting (the agreement rule — true
    * only when the WHOLE selection carries the mark), and `setAlignment` compares the
    * command's `align` (with justify↔`both` mapped the way `exec` writes it) to the
    * selection's paragraph alignment. Every other command still returns `false`: it must
@@ -376,14 +376,14 @@ export interface Editor
 
   /**
    * Selectable standard and provider-supported families plus the configured catalog (the default face,
-   * the Word-name families the substitution map stands in for, and host-registered
+   * the proprietary-name families the substitution map stands in for, and host-registered
    * source families) merged with {@link getDocumentFonts}. Never empty — a brand-new
    * document offers the same standard choices. This does not report installed or loaded fonts.
    */
   getAvailableFonts(): readonly string[];
 
   /**
-   * The document theme's ten picker colours (`a:clrScheme`) in Word's column order
+   * The document theme's ten picker colours (`a:clrScheme`) in the standard column order
    * (Background 1, Text 1, Background 2, Text 2, Accent 1-6), each a six-digit hex
    * without '#'. Empty when the document has no complete scheme — the picker then
    * falls back to a default palette.
@@ -581,7 +581,7 @@ export interface Editor
    *
    * Anchored to the RETAINED range when there is one, so a compose box that took focus does
    * not lose the words it is about — that is what retention exists for. Refused on a
-   * collapsed caret: a comment with no range has nothing to point at, and Word writes none.
+   * collapsed caret: a comment with no range has nothing to point at, and saved files carry none.
    *
    * A refused write names its cause, as every review write does: `code: 'locked'` with
    * `'the document is open for viewing'` in viewing or under read-only protection, and
@@ -725,7 +725,7 @@ export interface Editor
    * Discard the item behind a card: the destructive half of the review verbs.
    *
    * On a COMMENT it deletes the thread — the `w:comment` body, the `w15:commentEx` record and
-   * the story's range markers, in one transaction and therefore one undo step. Word deletes a
+   * the story's range markers, in one transaction and therefore one undo step. Delete removes a
    * conversation rather than one remark, and a reply whose parent is gone has nothing left to
    * answer.
    *
@@ -885,7 +885,7 @@ export interface Editor
 /**
  * In the editor a command targets the current selection unless told otherwise,
  * and authoring is ambient — the author comes from `DocxEditorConfig`/the session,
- * the way the Office JS API sources it from context — so the document layer's
+ * the way the Office.js API sources it from context — so the document layer's
  * required `target` and `author` both become optional here.
  */
 export type EditorCommandShape<T> = {
@@ -987,9 +987,9 @@ export interface EditorCommands
   compareDocuments: CompareDocumentsRequest;
   /** Replace the document with a DOCX file as one undoable edit; see {@link ReplaceDocumentRequest}. */
   replaceDocument: ReplaceDocumentRequest;
-  /** Word's Show/Hide paragraph marks; presentation only. */
+  /** Show/Hide paragraph marks; presentation only. */
   toggleParagraphMarks: Record<never, never>;
-  /** Word's Protect Document: enforce filling-in-forms protection, or lift the enforced one. */
+  /** Protect Document: enforce filling-in-forms protection, or lift the enforced one. */
   toggleDocumentProtection: Record<never, never>;
   /**
    * Navigate tracked changes, including hidden formatting balloons, and wrap at the end.
@@ -1035,13 +1035,13 @@ export interface EditorCommands
   /** Shrink the selection one size step, the reverse of `increaseFontSize`, down to 1 pt. */
   decreaseFontSize: Record<never, never>;
   /**
-   * Word's Clear All Formatting (Home > Font > the eraser).
+   * Clear All Formatting (Home > Font > the eraser).
    *
    * Takes direct CHARACTER formatting off the selected text, and resets every paragraph the
    * selection touches to the document's default paragraph style with its direct paragraph
    * properties dropped — alignment, indents, spacing, list membership. Character formatting
    * is a range and paragraph formatting is not, so a partial selection clears the text it
-   * covers and still resets the paragraph it sits in, which is Word's split.
+   * covers and still resets the paragraph it sits in, which is the standard split.
    *
    * Formatting inherited from a style is not touched: this removes what the document states
    * DIRECTLY, so the text falls back to what its style gives it rather than to nothing.
@@ -1049,7 +1049,7 @@ export interface EditorCommands
    * A CHARACTER STYLE survives, and so do paragraph borders and hidden text. Those live
    * outside the property vocabulary an edit can name — a run's `w:rStyle`, `w:vanish` and
    * `w:bdr`, a paragraph's `w:pBdr` and `w:outlineLvl` — and are preserved rather than
-   * dropped, which is where this stops short of Word: clearing a run that carries a
+   * dropped, which is where this stops short of a full clear: clearing a run that carries a
    * character style leaves that style's face on it.
    */
   clearFormatting: Record<never, never>;
@@ -1060,7 +1060,7 @@ export interface EditorCommands
    */
   setAlignment: { align: 'left' | 'center' | 'right' | 'justify' };
   /**
-   * Word's Left-to-Right and Right-to-Left Text Direction: the base direction (`w:bidi`) of
+   * Left-to-Right and Right-to-Left Text Direction: the base direction (`w:bidi`) of
    * every paragraph the selection touches, table cells included. `rtl` writes `w:bidi`.
    * `ltr` removes a direct `w:bidi`, and writes `w:bidi w:val="0"` only where a style would
    * otherwise make the paragraph right-to-left. Run text, run direction (`w:rtl`)
@@ -1070,9 +1070,9 @@ export interface EditorCommands
    */
   setParagraphDirection: { direction: 'ltr' | 'rtl' };
   /**
-   * Word's Line Spacing, on every paragraph the selection touches.
+   * Line Spacing, on every paragraph the selection touches.
    *
-   * `value` is in the unit the RULE implies, which is the unit Word's own dialog uses:
+   * `value` is in the unit the RULE implies, which is the unit a Paragraph dialog uses:
    * LINES for `multiple` (1, 1.15, 1.5, 2), points for `exact` and `atLeast`. The
    * OOXML attribute is one number meaning two different quantities depending on
    * `w:lineRule`, and a caller should not have to know which.
@@ -1081,7 +1081,7 @@ export interface EditorCommands
   /**
    * Space above and below a paragraph, in points, on every paragraph the selection
    * touches. Omitting a field leaves it as authored; `null` clears it, which is how
-   * Word's "Remove space before/after paragraph" differs from setting it to zero.
+   * "Remove space before/after paragraph" differs from setting it to zero.
    */
   setParagraphSpacing: { beforePt?: number | null; afterPt?: number | null };
   /**
@@ -1094,7 +1094,7 @@ export interface EditorCommands
    * `firstLine` is ONE SIGNED offset from the left indent: negative IS the hanging indent.
    * OOXML spells it as two mutually exclusive attributes (`w:firstLine`/`w:hanging`, where
    * hanging wins per §17.3.1.12); collapsing them here means a caller cannot state a
-   * contradiction, and matches the single signed value Word's own model keeps.
+   * contradiction, and matches the single signed value the Office.js model keeps.
    */
   setIndent: {
     left?: number | null;
@@ -1170,15 +1170,15 @@ export interface EditorCommands
     justification?: 'left' | 'center' | 'right' | null;
   };
 
-  // Page/section breaks go through the inherited `insertBreak`. The Office JS
+  // Page/section breaks go through the inherited `insertBreak`. The Office.js
   // API we intend to expose has a single insertBreak(breakType); the section
   // subtypes ride that open breakType — `section` and `sectionContinuous` are
   // there now, even / odd join them when layout skips their blank sheet.
   /**
-   * Section-level page setup: the fields Word's Page Setup dialog and the rulers'
+   * Section-level page setup: the fields a Page Setup dialog and the rulers'
    * margin drags change. Twips throughout, matching OOXML. Every field is optional —
    * a margin drag sends one, the dialog sends several — and an omitted field is left
-   * as it is rather than reset. `scope` is Word's "Apply to": `'document'` (the
+   * as it is rather than reset. `scope` is "Apply to": `'document'` (the
    * default) writes every section; `'section'` writes only the section the selection
    * is in. An orientation change without explicit dimensions swaps each written
    * section's own dimensions, preserving distinct paper sizes.
@@ -1313,7 +1313,7 @@ export interface EditorCommands
   /**
    * Insert a raster image at the caret as one package undo unit.
    *
-   * `widthPoints`/`heightPoints` are the extent to insert AT MOST: Word's insert rule, an
+   * `widthPoints`/`heightPoints` are the extent to insert AT MOST: the insert rule, an
    * extent that does not fit where the caret flows (its cell, column, or page content box)
    * is scaled down proportionally to fit. Read the committed extent back from
    * `snapshot().image` or `getSelectedImage()`; use `setImageProperties` to enlarge past
@@ -1395,7 +1395,7 @@ export interface EditorCommands
   // gets one honest `can()` for it, instead of composing it from `selectedText` +
   // `deleteText` and re-deriving enablement itself, differently, every time.
 
-  /** Select the whole body. Word's Ctrl+A, as a command rather than only a keystroke. */
+  /** Select the whole body. Ctrl+A, as a command rather than only a keystroke. */
   selectAll: Record<never, never>;
 
   /**
@@ -1671,11 +1671,11 @@ export interface EditorSnapshot {
   /**
    * Document font families that are NOT AVAILABLE: declared by the document, but with no byte
    * source admitted, no redirect to an admitted face, nothing embedded, and nothing the platform
-   * could resolve. Chrome shows a compatibility notice from this the way Word does.
+   * could resolve. Chrome shows a compatibility notice from this.
    *
-   * A family the app answers with a metric-compatible stand-in — Word's Times New Roman
+   * A family the app answers with a metric-compatible stand-in — Times New Roman
    * with Liberation Serif — is AVAILABLE and stays out: the outlines differ, the advance
-   * widths do not, so wrap and pagination land where Word puts them. The face a `w:sym`
+   * widths do not, so wrap and pagination land where the named font puts them. The face a `w:sym`
    * names (MS Gothic for a checkbox, Wingdings for a bullet) stays out while each glyph it
    * draws has a Unicode equivalent, because any face can paint that. A `w:sym` face joins
    * when one of its glyphs is a private-use code point with no equivalent, because that

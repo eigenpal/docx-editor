@@ -316,7 +316,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
       // The mark follows a paragraph whose PILCROW the selection contains, which is what a
       // list marker inherits its face from.
       //
-      // In Word the pilcrow is a character in the stream, so a selection cannot reach the
+      // The pilcrow is a character in the stream, so a selection cannot reach the
       // next paragraph without passing through this one's: every paragraph before the last
       // has its mark inside the range no matter where the range started. Requiring whole
       // coverage instead missed the FIRST paragraph of a drag that began mid-text — bolding
@@ -393,7 +393,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
       }
     }
     if (ops.length === 0) return null;
-    // Word leaves the cells selected after formatting them, so the rectangle survives.
+    // Cells stay selected after formatting, so the rectangle survives.
     return commit(() => applyOps(ops, selectionMark()), undefined, {
       keepCellSelection: true,
     });
@@ -510,7 +510,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
     }
     if (from.paragraphId === to.paragraphId && from.offset === to.offset) {
       // A collapsed caret arms the value for the NEXT characters typed — picking a font
-      // with nothing selected is how Word starts typing in that font.
+      // with nothing selected is how typing in that font starts.
       incoming.forEach(armPending);
       return null;
     }
@@ -571,7 +571,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
           // in one element. `w:spacing` holds the line rule, the space before and the space
           // after; replacing it wholesale meant picking a line spacing deleted the
           // paragraph's space-before, and adding space after deleted the line spacing. A
-          // null-valued attribute REMOVES that one, which is how Word's "Remove space before
+          // null-valued attribute REMOVES that one, which is how "Remove space before
           // paragraph" differs from setting it to zero.
           const merged = entry.mergeAttributes
             ? {
@@ -591,7 +591,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
         return wrote ? [{ op: 'setParagraphProperties' as const, paragraphId, properties }] : [];
       });
     if (ops.length === 0) return;
-    // Word leaves the cells selected after a paragraph command, exactly as it does after
+    // Cells stay selected after a paragraph command, exactly as they do after
     // Bold — the run-property writes above already say so.
     commit(() => applyOps(ops, selectionMark()), undefined, {
       keepCellSelection: rectangle !== null,
@@ -721,7 +721,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
       // Toggling OFF sends an explicit off value rather than dropping the element: the
       // property may be inherited from a style, and removing the local override would let the
       // inherited value come back. Two of these are closed enumerations, not booleans, and
-      // `val="0"` is a value Word rejects in both: `w:u` turns off as `none`, `w:vertAlign`
+      // `val="0"` is not a valid value in either: `w:u` turns off as `none`, `w:vertAlign`
       // as `baseline`.
       const incoming = active
         ? { localName, attributes: { val: OFF_VALUES[localName] ?? '0' } }
@@ -732,7 +732,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
       if (word) return writeRunProperty(word.from, word.to, incoming);
       if (from.paragraphId === to.paragraphId && from.offset === to.offset) {
         // The stored-marks lane: a collapsed caret has no range to format, so the toggle is
-        // remembered and applied to the next characters typed at this position (Word's
+        // remembered and applied to the next characters typed at this position (the expected
         // behavior). Moving the caret discards it — the composition root owns that rule.
         //
         // A toggle that lands BACK on what the document already gives disarms the entry
@@ -752,7 +752,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
 
     clearFormatting() {
       if (refuseRunFormat()) return;
-      // Word's eraser, and Word's split: character formatting is a RANGE, paragraph
+      // The eraser, and the split: character formatting is a RANGE, paragraph
       // formatting is not. The selected text loses its direct `w:rPr`; every paragraph the
       // selection touches loses its direct `w:pPr` — which includes `w:pStyle`, so the
       // paragraph falls back to the document's default style — and its mark.

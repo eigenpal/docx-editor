@@ -105,7 +105,7 @@
   },
   "Word.Font#highlightColor": {
     "status": "partial",
-    "notes": "Writes exact Word palette colors by Office name or #RRGGBB; accepts null to clear with w:highlight=none. Other colors refuse with InvalidArgument instead of approximating. Reads return #RRGGBB or null for mixed, absent, or cleared direct highlighting. Run shading is preserved and is not treated as highlighting. The public setter keeps the pinned string signature. Runtime null clearing follows Microsoft documentation and needs a type escape under that upstream declaration. TrackMineOnly records property revisions; accept retains formatting and reject restores previous properties. A write through a range whose text moved since it was read refuses with StaleDocument."
+    "notes": "Writes exact highlight palette colors by Office.js name or #RRGGBB; accepts null to clear with w:highlight=none. Other colors refuse with InvalidArgument instead of approximating. Reads return #RRGGBB or null for mixed, absent, or cleared direct highlighting. Run shading is preserved and is not treated as highlighting. The public setter keeps the pinned string signature. Runtime null clearing follows the Office.js documentation and needs a type escape under that upstream declaration. TrackMineOnly records property revisions; accept retains formatting and reject restores previous properties. A write through a range whose text moved since it was read refuses with StaleDocument."
   },
   "Word.Font#strikeThrough": {
     "status": "partial",
@@ -173,7 +173,7 @@
   },
   "Word.Table#deleteRows": {
     "status": "partial",
-    "notes": "Deletes count rows from a zero-based index; default count is one. Deleting all rows removes the table. Merged tables are supported: a vertical merge that starts in a deleted row restarts in the next row, or ends there when no further row continues it. A merged cell above the next row on the same grid columns takes it over instead. Rows with different cell counts are supported. TrackMineOnly keeps the merge unchanged until the deletion is accepted. Accepting the deletion applies the same merge rule as an untracked delete. Word's own accept can instead end the merge above and leave the next row unmerged. Rows the editor cannot place in the grid refuse with InvalidArgument. Invalid bounds refuse atomically. Structural mutations are solitary. TrackMineOnly retains deleted rows as native row deletion revisions. Each tracked deletion must leave a row without a pending deletion. Deleting the final surviving row refuses, including after earlier suggestions. Independent concurrent deletions can mark every row; bulk accept/reject resolves the combined result. Bulk accept/reject resolves complete rows. Tracked deletion refuses rows with pending row or cell structure revisions with NotImplemented; existing proposals and authors remain unchanged."
+    "notes": "Deletes count rows from a zero-based index; default count is one. Deleting all rows removes the table. Merged tables are supported: a vertical merge that starts in a deleted row restarts in the next row, or ends there when no further row continues it. A merged cell above the next row on the same grid columns takes it over instead. Rows with different cell counts are supported. TrackMineOnly keeps the merge unchanged until the deletion is accepted. Accepting the deletion applies the same merge rule as an untracked delete. An Office.js host's own accept can instead end the merge above and leave the next row unmerged. Rows the editor cannot place in the grid refuse with InvalidArgument. Invalid bounds refuse atomically. Structural mutations are solitary. TrackMineOnly retains deleted rows as native row deletion revisions. Each tracked deletion must leave a row without a pending deletion. Deleting the final surviving row refuses, including after earlier suggestions. Independent concurrent deletions can mark every row; bulk accept/reject resolves the combined result. Bulk accept/reject resolves complete rows. Tracked deletion refuses rows with pending row or cell structure revisions with NotImplemented; existing proposals and authors remain unchanged."
   },
   "Word.Table#deleteColumns": {
     "status": "partial",
@@ -397,7 +397,7 @@
   },
   "Word.Shape#type": {
     "status": "partial",
-    "notes": "TextBox for a wps shape that wps:cNvSpPr/@txBox marks as a text box, GeometricShape for any other wps shape, Picture, Group, Canvas, or Unsupported. A chart (classic or chartex) is Unsupported, also when its saved fallback is a picture. A legacy VML shape is a TextBox when it uses the text box template (#_x0000_t202 or o:spt 202), a Group for v:group, a Picture for a picture, Unsupported for WordArt, a horizontal rule, or an embedded object preview inside w:pict, and a GeometricShape otherwise. An embedded object in w:object is not listed."
+    "notes": "TextBox for a wps shape that wps:cNvSpPr/@txBox marks as a text box, GeometricShape for any other wps shape, Picture, Group, Canvas, or Unsupported. A chart (classic or chartex) is Unsupported, also when its saved fallback is a picture. A legacy VML shape is a TextBox when it uses the text box template (#_x0000_t202 or o:spt 202), a Group for v:group, a Picture for a picture, Unsupported for a VML text path (v:textpath), a horizontal rule, or an embedded object preview inside w:pict, and a GeometricShape otherwise. An embedded object in w:object is not listed."
   },
   "Word.Shape#body": {
     "status": "partial",
@@ -405,7 +405,7 @@
   },
   "Word.Shape#fill": {
     "status": "partial",
-    "notes": "Fills a wps shape, text box, line, every shape of a group or canvas, or a legacy VML shape. Reads resolve the shape style and theme. Pictures, charts and diagrams refuse with InvalidArgument. Writes in one sync are one fill change; with change tracking on, a write refuses, as Word records no tracked fill change. The editor commands setShapeFill and setShapeOutline apply untracked, like other drawing properties. A member that inherits its group's fill (a:grpFill) gets that fill written as its own; the group keeps its fill. In collaboration, two participants who set a transparency on one fill at once can leave two a:alpha values, and a concurrent hide and recolour can leave the VML fallback out of step with the DrawingML shape."
+    "notes": "Fills a wps shape, text box, line, every shape of a group or canvas, or a legacy VML shape. Reads resolve the shape style and theme. Pictures, charts and diagrams refuse with InvalidArgument. Writes in one sync are one fill change; with change tracking on, a write refuses, because OOXML records no tracked fill change. The editor commands setShapeFill and setShapeOutline apply untracked, like other drawing properties. A member that inherits its group's fill (a:grpFill) gets that fill written as its own; the group keeps its fill. In collaboration, two participants who set a transparency on one fill at once can leave two a:alpha values, and a concurrent hide and recolour can leave the VML fallback out of step with the DrawingML shape."
   },
   "Word.ShapeFill#type": {
     "status": "partial",
@@ -417,7 +417,7 @@
   },
   "Word.ShapeFill#transparency": {
     "status": "partial",
-    "notes": "From 0 to 1, written as a:alpha on the fill color. A shape with no solid fill of its own or from its group refuses a transparency instead of inventing a fill. A legacy VML shape refuses a transparency, and the VML fallback gets none, as Word writes none."
+    "notes": "From 0 to 1, written as a:alpha on the fill color. A shape with no solid fill of its own or from its group refuses a transparency instead of inventing a fill. A legacy VML shape refuses a transparency, and the VML fallback gets none."
   },
   "Word.ShapeFill#setSolidColor": {
     "status": "partial",
@@ -425,7 +425,7 @@
   },
   "Word.ShapeFill#clear": {
     "status": "partial",
-    "notes": "Writes a:noFill and keeps the previous fill in a14:hiddenFill, as Word does. The VML fallback gets filled=\"f\"."
+    "notes": "Writes a:noFill and keeps the previous fill in a14:hiddenFill. The VML fallback gets filled=\"f\"."
   },
   "Word.ShapeFill#backgroundColor": {
     "status": "unsupported",
@@ -705,7 +705,7 @@
   },
   "Word.ContentControl#cannotEdit": {
     "status": "partial",
-    "notes": "Writes one lock axis without requiring a prior load. Assignments on the same proxy coalesce and preserve the other axis. Effective ancestor locks and bound controls remain enforced; this is not a protection bypass. A browser runtime over an editor created with contentLockPolicy.allowFormattingInLockedContent lets untracked font writes pass a content lock; text writes and tracked font writes still refuse. The server runtime does not take this option and refuses both, as Word does."
+    "notes": "Writes one lock axis without requiring a prior load. Assignments on the same proxy coalesce and preserve the other axis. Effective ancestor locks and bound controls remain enforced; this is not a protection bypass. A browser runtime over an editor created with contentLockPolicy.allowFormattingInLockedContent lets untracked font writes pass a content lock; text writes and tracked font writes still refuse. The server runtime does not take this option and refuses both."
   },
   "Word.ContentControl#cannotDelete": {
     "status": "partial",

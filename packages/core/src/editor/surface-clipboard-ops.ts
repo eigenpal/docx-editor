@@ -284,8 +284,8 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     const target = plan.replaceAt ?? plan.collapseTo;
     const joined = lines.join('');
     const ops: TreeDocOp[] = [...plan.ops];
-    // Plain text pasted at a caret takes the armed typing format, like typed text — Word
-    // formats a plain paste as if you had typed it. Written over the PRE-SPLIT offsets, so
+    // Plain text pasted at a caret takes the armed typing format, like typed text — a plain
+    // paste is formatted as if it had been typed. Written over the PRE-SPLIT offsets, so
     // the op runs before `splitParagraphMany` cuts the paragraph up.
     const pendingOps = deps.consumePendingFormatOps(
       target.paragraphId,
@@ -544,7 +544,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
             break;
           }
         }
-        // Word leaves the caret at the END of the pasted content, as the plain lane does.
+        // The caret lands at the END of the pasted content, as the plain lane does.
         // The landing paragraph is created inside the transaction, so the store reports it.
         return collapsedAt(end ?? target);
       }

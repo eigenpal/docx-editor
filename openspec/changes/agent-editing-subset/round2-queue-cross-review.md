@@ -48,5 +48,5 @@ They also verify saved list markup or public property reads after save/reopen.
 - The editor-api typecheck passes.
 - Scoped ESLint and diff checks pass.
 
-Test log: `/tmp/pr811-word-round2/queue-cross-review-tests.log`.
+Test log: `/tmp/pr811-roundtrip-round2/queue-cross-review-tests.log`.
 No production source changed during this cross-review.

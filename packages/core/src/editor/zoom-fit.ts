@@ -32,7 +32,7 @@ export const ZOOM_MAX = 5;
  *
  * The page stack hugs its pages (`.docx-editor-one-surface__pages` is `width: max-content`),
  * so a fit computed against the bare available width paints the sheet flush against both
- * edges of the scroller with its drop shadow clipped. This is the breathing room Word leaves.
+ * edges of the scroller with its drop shadow clipped. This is the breathing room around the page.
  */
 export const FIT_GUTTER_PX = 24;
 
@@ -56,7 +56,7 @@ export const AUTO_ZOOM_FLOOR = 0.5;
  *
  * A wide container keeps the 100% it has always had, and only one too narrow to hold the
  * sheet shrinks. Uncapped fitting would render a Letter page at 183% on a 1600px monitor,
- * which is a reader app, not Word; unfloored fitting would render it at 20% beside an open
+ * which is a reader app, not a page editor; unfloored fitting would render it at 20% beside an open
  * comments rail on a phone.
  */
 export const AUTO_ZOOM_MODE: ZoomMode = {

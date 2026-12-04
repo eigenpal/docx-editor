@@ -66,9 +66,9 @@ export function createListExit(deps: ListExitDeps) {
   /**
    * The paragraph's own `w:ind` after its marker goes, holding the text where it was.
    *
-   * Word writes the left indent the list gave the text as the paragraph's own, and drops the
-   * hanging indent that made room for the marker. A style that numbers the paragraph always
-   * gets the left indent written. Otherwise Word writes it only when the style alone would
+   * The left indent the list gave the text is written as the paragraph's own, and the
+   * hanging indent for the marker is dropped. A style that numbers the paragraph always
+   * gets the left indent written. Otherwise it is written only when the style alone would
    * put the text elsewhere, and cancels a first-line or hanging indent the style carries with
    * `w:firstLine="0"`. List Paragraph at the first level needs neither, so nothing is written.
    */
@@ -184,10 +184,10 @@ export function createListExit(deps: ListExitDeps) {
 
   return {
     /**
-     * Enter on an EMPTY list item leaves the list, the way Word does.
+     * Enter on an EMPTY list item leaves the list.
      *
      * Pressing Enter at the end of a list makes another item; pressing it again on that
-     * still-empty item is how a user says "I am done with this list". Word outdents one
+     * still-empty item is how a user says "I am done with this list". It outdents one
      * level per press and drops the numbering at level 0.
      */
     exitListOnEmptyItem(): boolean {
@@ -222,7 +222,7 @@ export function createListExit(deps: ListExitDeps) {
     },
 
     /**
-     * Backspace at the START of a list item removes its number or bullet, the way Word does.
+     * Backspace at the START of a list item removes its number or bullet.
      *
      * The text stays on its own line, where the list put it, and the paragraph keeps its
      * style. Only a later Backspace reaches the previous paragraph. The caller has already
@@ -242,7 +242,7 @@ export function createListExit(deps: ListExitDeps) {
     },
 
     /**
-     * Backspace at the START of an indented paragraph removes the indent, the way Word does.
+     * Backspace at the START of an indented paragraph removes the indent.
      *
      * The left and the first-line or hanging indent go together; the right indent stays. A
      * paragraph in List Paragraph leaves that style, which is where its indent comes from. An

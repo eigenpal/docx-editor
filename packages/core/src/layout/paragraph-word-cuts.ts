@@ -1,5 +1,5 @@
-// Word boundaries read over paragraph text and mapped back to the pieces that hold it, shared
-// by line breaking (`paragraph-word-breaks.ts`) and table AutoFit minimums.
+// Boundaries between words, read over paragraph text and mapped back to the pieces that hold
+// it, shared by line breaking (`paragraph-word-breaks.ts`) and table AutoFit minimums.
 //
 // Per-piece `wordBoundaries` cannot see the text before a piece, so a dash that opens a run
 // never broke after itself ("ALPHA" | "-PRIME"), though the same text in one run did. The
@@ -50,7 +50,7 @@ export function paragraphBreakText(
   return { text: strings.join(''), starts };
 }
 
-/** Word boundaries per piece, read over the paragraph text. */
+/** Boundaries between words per piece, read over the paragraph text. */
 export interface ParagraphWordCuts {
   /**
    * The piece's break boundaries, ending at `text.length`: the space, zero-width-space, dash,

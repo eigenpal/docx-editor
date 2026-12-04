@@ -28,7 +28,7 @@ function attributeValue(node: OoxmlElement, localName: string): string | undefin
  *   - With neither, including no element at all, the look is `04A0`: header row, first
  *     column and row banding.
  *
- * Measured against reference renders in compatibility modes 12, 14 and 15 with a style
+ * Checked in compatibility modes 12, 14 and 15 with a style
  * that shades every condition differently.
  */
 export interface TableLook {

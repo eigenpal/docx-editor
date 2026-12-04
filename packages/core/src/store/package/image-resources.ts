@@ -32,7 +32,7 @@ import { createHostAbortController } from '../runtime/host-abort-controller.ts';
  *
  * BMP and WebP are here for the same reason the other three are: an `<img>` decodes them
  * natively, so they need a signature and a structural header and nothing else. BMP is what
- * older documents carry; WebP is what current Word writes.
+ * older documents carry; WebP is what current producers write.
  */
 export type SupportedImageMime =
   'image/png' | 'image/jpeg' | 'image/gif' | 'image/bmp' | 'image/webp';
@@ -163,7 +163,7 @@ const CONTENT_TYPE_TO_MIME: ReadonlyMap<string, RenderableImageMime | PreservedI
     ['image/jpeg', 'image/jpeg'],
     ['image/jpg', 'image/jpeg'],
     ['image/gif', 'image/gif'],
-    // `image/bmp` is the registered type; Word and older producers also write these two.
+    // `image/bmp` is the registered type; older producers also write these two.
     ['image/bmp', 'image/bmp'],
     ['image/x-ms-bmp', 'image/bmp'],
     ['image/x-bmp', 'image/bmp'],
@@ -471,7 +471,7 @@ const TIFF_FIELD_TYPE_LONG = 4;
  *
  * Read before any converter runs, so the pixel caps are applied to the declared extent
  * rather than to whatever a third-party decoder allocated on the way to reporting it.
- * Only the first image is inspected — Word paints page one of a multi-page TIFF.
+ * Only the first image is inspected — page one of a multi-page TIFF paints.
  * BigTIFF (magic 43) has a different directory layout and is refused here.
  */
 export function validateTiffHeader(bytes: Uint8Array): ValidatedRasterHeader | null {

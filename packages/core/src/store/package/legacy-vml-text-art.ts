@@ -1,4 +1,4 @@
-// A floating VML text path (`#_x0000_t136`, plain text WordArt): the shape every text
+// A floating VML text path (`#_x0000_t136`, plain text path): the shape every text
 // watermark is written as. Unlike the preview subset in `legacy-vml-shapes.ts`, this projects
 // the text itself, so layout can fit real glyph outlines into the box and every output paints
 // the same ink. The canonical XML is never rewritten here.

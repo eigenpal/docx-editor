@@ -16,7 +16,7 @@
 //   element."
 //
 // So three values enter the combination, and a whole `basedOn` chain contributes one of them.
-// Combining a chain by parity instead is what made an ordinary Word edit — re-tick bold on a
+// Combining a chain by parity instead is what made an ordinary edit — re-tick bold on a
 // style whose base is already bold — come back unbold.
 //
 // A LEVEL IS TRI-STATE: on, off, or absent.
@@ -58,8 +58,8 @@ import type { OoxmlProperty } from '@docx-editor.dev/core/store';
  *
  * `w:dstrike` (§17.3.2.9) is NOT in that list, and its own section uses the non-toggle
  * wording ("leave the formatting applied at previous level in the style hierarchy"). Treating
- * it as a toggle made two levels that each set `<w:dstrike/>` cancel, where Word keeps the
- * double strikethrough on.
+ * it as a toggle made two levels that each set `<w:dstrike/>` cancel, where the
+ * double strikethrough should stay on.
  *
  * `w:bCs` and `w:iCs` are in the list and are therefore in this set, even though the
  * complex-script lane does not read them yet: leaving them out would resolve them by

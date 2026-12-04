@@ -50,7 +50,7 @@ export function blockContentSummary(blocks: readonly BlockFragmentRecord[]): Blo
   const see = (author: string): void => {
     // A MISSING `w:author` is not a person. `@w:author` is required by the schema and a
     // malformed file can still omit it, and recording `''` made the blank a roster entry that
-    // took slot 0 — pushing the first real reviewer off the colour Word gives them, and
+    // took slot 0 — pushing the first real reviewer off the first colour slot, and
     // putting an empty, colour-consuming chip in any legend built from the roster. The review
     // queue's own walk already skips it, so recording it here made the two disagree.
     if (author === '' || seen.has(author)) return;

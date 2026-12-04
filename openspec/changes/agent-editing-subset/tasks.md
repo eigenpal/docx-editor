@@ -140,7 +140,7 @@ Each item requires implementation, positive behavior, refusal/preservation check
 
 ## 5. Review and delivery
 
-- [x] 5.1 Local Word verification for ambiguous semantics and generated document rendering; record evidence.
+- [x] 5.1 Local manual verification for ambiguous semantics and generated document rendering; record evidence.
 - [x] 5.2 Fixed subset metrics and per-member notes; informational CI integration with the exhaustive checker.
 - [x] 5.3 Public API/reference fixtures, examples, CLAUDE guidance, and changeset.
 - [x] 5.4 Required tests, build/API, typecheck, lint, formatting, license and parity checks.
@@ -164,6 +164,6 @@ Each item requires implementation, positive behavior, refusal/preservation check
 - [x] 7.1 Independently review structural preservation, protection, malformed topology, and browser undo/redo.
 - [x] 7.2 Review text and Unicode edits with exact preservation and save/reopen assertions.
 - [x] 7.3 Fix sync capture timing and independently test delayed setters and failed-batch recovery.
-- [x] 7.4 Extend local Word checks to report layout, landscape sections, page fields, and review objects.
-- [x] 7.5 Complete native Word edit/undo/redo/save, then API edit/save and Word reopen.
+- [x] 7.4 Extend local manual checks to report layout, landscape sections, page fields, and review objects.
+- [x] 7.5 Complete native edit/undo/redo/save, then API edit/save and native reopen.
 - [x] 7.6 Complete final repository gates and update PR #811 with the second review evidence.

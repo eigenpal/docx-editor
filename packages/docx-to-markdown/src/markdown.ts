@@ -397,7 +397,7 @@ function paragraphMarkdown(
   } else if (marker) {
     const bullet = marker.numFmt === 'bullet' ? '-' : `${marker.ordinal ?? 1}.`;
     // CommonMark permits a heading as list-item content. Preserve both authored semantics so a
-    // numbered Word heading remains navigable without losing its visible ordinal.
+    // numbered DOCX heading remains navigable without losing its visible ordinal.
     projected = wrapMarkdown(body, `${indent}${bullet} ${heading}`);
   } else projected = wrapMarkdown(body, heading);
   if (!context.sourceCapture?.allSourceScopes.has(context.sourceScope)) return projected;

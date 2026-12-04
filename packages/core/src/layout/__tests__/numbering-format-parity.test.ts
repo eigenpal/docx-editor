@@ -1,4 +1,4 @@
-// Number formats Word paints that we used to render as a plain decimal (ST_NumberFormat,
+// Number formats DOCX files use that we used to render as a plain decimal (ST_NumberFormat,
 // §17.18.59) plus `w:isLgl` legal numbering (§17.9.9).
 
 import { describe, expect, test } from 'bun:test';

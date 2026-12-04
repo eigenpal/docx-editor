@@ -31,7 +31,7 @@ import {
   type FontRequest,
 } from './font-resource.ts';
 
-/** Word's four embed slots, in the vocabulary the resolver requests faces in. */
+/** The four embed slots, in the vocabulary the resolver requests faces in. */
 const STYLE_REQUESTS: Record<FontStyleKey, { weight: number; style: 'normal' | 'italic' }> = {
   regular: { weight: 400, style: 'normal' },
   bold: { weight: 700, style: 'normal' },

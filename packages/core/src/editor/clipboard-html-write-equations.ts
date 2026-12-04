@@ -1,6 +1,6 @@
 // Equations in the interop `text/html` flavour.
 //
-// Each `m:oMath` or `m:oMathPara` atom copies twice. Word reads OMML from an
+// Each `m:oMath` or `m:oMathPara` atom copies twice. Receivers read OMML from an
 // `<!--[if gte msEquation 12]>` comment when the document root declares the `m` prefix;
 // italic and bold variables travel as `<i>` and `<b>` wrappers, and run color as a span.
 // Browsers and other editors read the MathML in the downlevel `<![if !msEquation]>` block.
@@ -21,8 +21,8 @@ import {
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 
-/** The namespace Word's HTML uses for the `m` prefix. */
-export const WORD_HTML_MATH_NAMESPACE = 'http://schemas.microsoft.com/office/2004/12/omml';
+/** The namespace that clipboard HTML uses for the `m` prefix. */
+export const DESKTOP_HTML_MATH_NAMESPACE = 'http://schemas.microsoft.com/office/2004/12/omml';
 const MATHML_NAMESPACE = 'http://www.w3.org/1998/Math/MathML';
 
 const MAX_NODES = 4096;
@@ -65,7 +65,7 @@ function textOf(node: OoxmlNode, walk: Walk, depth: number): string {
   return out;
 }
 
-/** One math run with Word's clipboard formatting wrappers. */
+/** One math run with the clipboard formatting wrappers. */
 function runHtml(run: OoxmlNode, walk: Walk, depth: number): string {
   if (run.kind === 'textValue') return '';
   let text = '';
@@ -94,7 +94,7 @@ function runHtml(run: OoxmlNode, walk: Walk, depth: number): string {
   if (text.length === 0) return '';
   let html = `<m:r>${escapeXml(text)}</m:r>`;
   if (color !== undefined) html = `<span style="color:#${color}">${html}</span>`;
-  // Word reads an unwrapped run as upright text; the math default is italic.
+  // Receivers read an unwrapped run as upright text; the math default is italic.
   const italic = !normal && (style === undefined || style === 'i' || style === 'bi');
   const bold = style === 'b' || style === 'bi';
   if (italic) html = `<i>${html}</i>`;
@@ -105,7 +105,7 @@ function runHtml(run: OoxmlNode, walk: Walk, depth: number): string {
 function ommlHtml(node: OoxmlNode, walk: Walk, depth: number): string {
   if (node.kind === 'textValue' || !isMath(node) || !enter(walk, depth)) return '';
   if (node.localName === 'r') return runHtml(node, walk, depth);
-  // Word's clipboard carries run properties as HTML wrappers, never as `m:ctrlPr` markup.
+  // The clipboard carries run properties as HTML wrappers, never as `m:ctrlPr` markup.
   if (node.localName === 'ctrlPr') return '';
   const value = valueOf(node, OFFICE_MATH_NAMESPACE_URI);
   const attribute = value === undefined ? '' : ` m:val="${escapeXmlAttribute(value)}"`;
@@ -267,7 +267,7 @@ export function equationHtml(node: OoxmlNode): string {
   return `<!--[if gte msEquation 12]>${omml}<![endif]--><![if !msEquation]>${fallback}<![endif]>`;
 }
 
-/** True when interop HTML carries Word equations, so its root must declare `m`. */
+/** True when interop HTML carries equations, so its root must declare `m`. */
 export function hasEquationHtml(html: string): boolean {
   return html.includes('<!--[if gte msEquation 12]>');
 }

@@ -54,7 +54,7 @@ export function validRevisionPropertyRecord(node: OoxmlNode, parent: OoxmlNode |
   );
 }
 
-/** Word restores the recorded section fields, retaining fields absent from the record. */
+/** Rejection restores the recorded section fields, retaining fields absent from the record. */
 export function restoredSectionProperties(
   current: readonly OoxmlNode[],
   recorded: readonly OoxmlNode[]
@@ -76,7 +76,7 @@ export function restoredSectionProperties(
   return [...restored, ...recorded.filter((n) => !seen.has(key(n)))];
 }
 
-/** Numbering-reference history is metadata; Word retains numPr in either direction. */
+/** Numbering-reference history is metadata; numPr stays in either direction. */
 export function validNumberingRevision(node: OoxmlNode, parent: OoxmlNode | null): boolean {
   const named = (n: OoxmlNode, name: string) =>
     n.kind !== 'textValue' && n.namespaceUri === WML_NAMESPACE_URI && n.localName === name;

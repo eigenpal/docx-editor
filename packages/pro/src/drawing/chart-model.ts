@@ -198,7 +198,7 @@ export interface ChartLegend {
 export interface ChartModel {
   readonly chartSpace: OoxmlElement;
   readonly date1904: boolean;
-  /** Office chart style number (1..48); 2 when absent. */
+  /** Chart style number (1..48); 2 when absent. */
   readonly style: number;
   readonly roundedCorners: boolean;
   readonly spPr: OoxmlElement | null;

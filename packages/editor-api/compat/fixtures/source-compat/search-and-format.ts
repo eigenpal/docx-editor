@@ -1,11 +1,11 @@
 /**
- * Adapted from a representative Word JavaScript API sample ("search the
+ * Adapted from a representative Office.js API sample ("search the
  * document body and format the matches"), namespace-rewritten `Word` ->
  * `DocxEditor`. See `insert-text.ts` for why the trailing `context.sync()`
  * call is included.
  *
  * This fixture keeps its original bold and color operations. The public runtime also
- * supports exact Word-palette highlighting; see Font runtime notes in manifest.json.
+ * supports exact highlight-palette highlighting; see Font runtime notes in manifest.json.
  */
 import { DocxEditor } from '../../docxeditor/declarations';
 

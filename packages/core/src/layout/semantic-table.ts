@@ -153,7 +153,7 @@ export const MAX_TABLE_ROW_HEIGHT_PT = 31_680 / 20;
  * `w:trPr/w:trHeight` (17.4.80) resolved for layout. Points leave the reader already —
  * twips convert once here, matching every other table geometry boundary.
  *
- * Word quirk (matches Form025U and Word's UI export): a present `@w:val` with an omitted
+ * Producer quirk (matches Form025U and common UI export): a present `@w:val` with an omitted
  * `@w:hRule` is treated as `atLeast`, not ECMA's `auto`. Explicit `auto` still ignores val.
  */
 export type TableRowHeightRule = 'auto' | 'atLeast' | 'exact';
@@ -236,7 +236,7 @@ export interface SemanticTableCell {
   readonly vAlign: CellVerticalAlign;
   /** `w:textDirection`; unsupported values keep horizontal layout. */
   readonly textDirection: 'horizontal' | 'btLr';
-  /** Resolved per-side margins (tcMar over tblCellMar over the table style over Word's default). */
+  /** Resolved per-side margins (tcMar over tblCellMar over the table style over the default). */
   readonly margins: CellMarginsPt;
   /** Three-state authored `tcBorders` (omitted / none / edge). */
   readonly borders: CellBorderBox;
@@ -274,7 +274,7 @@ export interface SemanticTableCell {
 /** One row in the resolved structure: its cells, its height rule, and any row-level revision. */
 export interface SemanticTableRow {
   readonly id: string;
-  /** Pending Word row insertion/deletion authored in `w:trPr`. */
+  /** Pending tracked row insertion/deletion authored in `w:trPr`. */
   readonly revisionKind?: 'insert' | 'delete';
   /**
    * The `w:trPr/w:ins|w:del` attribution, carried with the kind so a painted row can say
@@ -405,12 +405,12 @@ export interface SemanticTableStructure {
   /**
    * `w:tblPr/w:tblLayout/@w:type="fixed"` (17.4.52 — 17.4.53 is the `w:tblPrEx` exception
    * variant, not this element). Fixed layout takes the grid as final;
-   * anything else is autofit, which in Word never renders wider than the text column.
+   * anything else is autofit, which never renders wider than the text column.
    */
   readonly layoutFixed: boolean;
   /** Table-level `tblBorders` (three-state, including insideH/insideV). */
   readonly tableBorders: TableBorderBox;
-  /** Table-level `tblCellMar` defaults (per-side, Word's own default when a side is omitted). */
+  /** Table-level `tblCellMar` defaults (per-side, the default when a side is omitted). */
   readonly defaultMargins: CellMarginsPt;
 }
 
@@ -584,9 +584,9 @@ function readTableRows(
   const table = healedTableView(source); // Repeated row/cell containers show as a save merges them.
 
   const tblPr = childNamed(table, 'tblPr');
-  // A table's appearance mostly lives in its STYLE. Word writes
+  // A table's appearance mostly lives in its STYLE. Producers write
   // `<w:tblStyle w:val="TableGrid"/>` and keeps the grid in styles.xml, so reading the
-  // table's own `w:tblPr` alone draws a borderless table where Word draws a full grid.
+  // table's own `w:tblPr` alone draws a borderless table where the style draws a full grid.
   const styleId =
     tblPr && childNamed(tblPr, 'tblStyle')
       ? attributeValue(childNamed(tblPr, 'tblStyle')!, 'val')
@@ -624,7 +624,7 @@ function readTableRows(
   // Bound the shared memo so hostile condition combinations do not grow it indefinitely.
   let styleByConditions = cellStyleFormattingMemos.get(tableStyle);
   if (!styleByConditions) cellStyleFormattingMemos.set(tableStyle, (styleByConditions = new Map()));
-  // Word's `TableNormal` states `w:tblPr` and nothing else, and every table now resolves it,
+  // The standard `TableNormal` states `w:tblPr` and nothing else, and every table now resolves it,
   // so the identity check against `EMPTY_TABLE_FORMATTING` that used to short-circuit here
   // stopped firing — every cell of every unstyled table flattened a chain that could only
   // ever answer "nothing". Ask what the style actually contributes to a CELL instead.

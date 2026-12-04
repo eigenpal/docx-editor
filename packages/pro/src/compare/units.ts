@@ -138,7 +138,7 @@ export const fromPlaceholder = (value: string) => decodeURIComponent(value);
 const REL_ATTRIBUTE =
   /(\b([A-Za-z_][\w.-]*):(id|embed|link|pict|href|dm|lo|qs|cs|relid)=")([^"]+)"/g;
 
-/** VML image data names its relationship with `o:relid`, in the Office VML namespace. */
+/** VML image data names its relationship with `o:relid`, in the `o:` VML namespace. */
 const O_NS = 'urn:schemas-microsoft-com:office:office';
 /**
  * Revised-side relationship ids are written as `<MARK>REL:<revised owner part>|<id>§` and resolved

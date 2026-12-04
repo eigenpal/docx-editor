@@ -47,7 +47,7 @@ export interface BuildingBlockGalleryFilter {
 }
 
 /**
- * Word writes the control's gallery as the display name of the gallery ("Quick Parts") while a
+ * Producers write the control's gallery as the display name of the gallery ("Quick Parts") while a
  * block records the schema value (`docParts`). Both spellings resolve to the schema value.
  */
 const GALLERY_DISPLAY_NAMES: ReadonlyMap<string, string> = new Map<string, string>([
@@ -199,7 +199,7 @@ export function buildingBlockGalleryOf(control: OoxmlNode): BuildingBlockGallery
 
 /**
  * The blocks a gallery control offers: same gallery, and the control's category when it names
- * one. Sorted by category, then name, as Word groups its list.
+ * one. Sorted by category, then name, the usual list grouping.
  */
 export function buildingBlocksForControl(
   pkg: OoxmlPackage,

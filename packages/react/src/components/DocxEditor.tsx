@@ -202,7 +202,7 @@ const TITLE_BAR_STYLE: CSSProperties = {
 };
 
 /**
- * Title over menus, the way Word and Docs stack them: the document's name identifies what
+ * Title over menus, the way word processors stack them: the document's name identifies what
  * you are looking at, the menu bar acts on it. They share a column so the left slot (a
  * logo) and the right slot (host actions) span both rows.
  */
@@ -632,7 +632,7 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<
   readonly ParagraphDialog: typeof DocxEditorParagraphDialog;
   /** Floating localized page readout for the active viewport. */
   readonly PageNumber: typeof DocxEditorPageNumber;
-  /** Word-style notice when document fonts render in substitute faces. */
+  /** A notice when document fonts render in substitute faces. */
   readonly FontNotice: typeof DocxEditorFontNotice;
   /**
    * The dialog that explains a file the editor refused to open. Mounted by default;
@@ -642,7 +642,7 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<
   /** Header/footer scope chrome while editing page furniture. */
   readonly HeaderFooterChrome: typeof DocxEditorHeaderFooterChrome;
   readonly NotesChrome: typeof DocxEditorNotesChrome;
-  /** The default linear-math popover for a clicked Office Math equation. */
+  /** The default linear-math popover for a clicked OMML equation. */
   readonly Equation: typeof DocxEditorEquation;
   /**
    * The link popover — target readout, copy, edit, unlink — and its parts. Mounted by

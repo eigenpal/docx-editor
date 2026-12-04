@@ -1,5 +1,5 @@
 /**
- * Adapted from representative Word JavaScript API samples ("split a paragraph into words",
+ * Adapted from representative Office.js API samples ("split a paragraph into words",
  * "expand a range", and "get the reviewed text"), namespace-rewritten `Word` -> `DocxEditor`.
  * See `insert-text.ts` for why the trailing `context.sync()` call is included.
  */

@@ -104,7 +104,7 @@ export function loadCommentFixture(spec: {
   readonly extended?: string;
   /** Where a present commentsExtended part is related from. Default is the story. */
   readonly extendedFrom?: 'story' | 'comments';
-  /** Override content type. Word often authors the transitional `vnd.ms-word` spelling. */
+  /** Override content type. Producers often write the transitional `vnd.ms-word` spelling. */
   readonly extendedContentType?: string;
   readonly header?: string;
   readonly commentsIds?: string;

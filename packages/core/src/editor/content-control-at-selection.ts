@@ -37,7 +37,7 @@ export function contentControlAtSelection(
   const collapsed =
     selection.anchor.paragraphId === selection.head.paragraphId &&
     selection.anchor.offset === selection.head.offset;
-  // A caret on a control's trailing edge is still IN the control, as Word's is: typing there
+  // A caret on a control's trailing edge is still IN the control: typing there
   // continues the field, and ArrowRight is what leaves it. The edge itself hit-tests outside,
   // and a hair to its left is not always the control: an automatic inter-script gap
   // (`w:autoSpaceDE`/`w:autoSpaceDN`) before the next text puts the caret past that gap. An

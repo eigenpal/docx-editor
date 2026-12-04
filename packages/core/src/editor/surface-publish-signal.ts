@@ -22,7 +22,7 @@ import { noteDisplayMarkOf } from './surface-note-state.ts';
 interface PublishKeys {
   selection: SurfaceSelection | null;
   /**
-   * The armed typing format (Word's stored marks).
+   * The armed typing format (stored marks).
    *
    * Arming moves NO document revision and NO caret, so neither of the facade's two change
    * signals fires for it — and a host that only ever hears events would leave its Bold

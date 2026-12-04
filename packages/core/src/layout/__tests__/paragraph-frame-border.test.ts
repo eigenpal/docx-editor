@@ -27,7 +27,7 @@ function layoutWith(props: string) {
 
 test('a framed paragraph draws its bottom border below its space after, at the frame edge', () => {
   // 2200 twips of space after is 110pt. In a text frame that space is inside the frame, so
-  // Word's rule sits under it; a free paragraph's rule sits under the text.
+  // the rule sits under it; a free paragraph's rule sits under the text.
   const framed = layoutWith(
     `<w:framePr w:w="9072" w:hAnchor="text" w:vAnchor="text" w:y="7"/>${BORDER}${AFTER}`
   );

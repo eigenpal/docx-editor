@@ -2,7 +2,7 @@
 // `openspec/changes/typed-hyperlinks-and-bookmarks`.
 //
 // Drives section 9 ("Hyperlinks & Cross-References") of
-// `e2e/fixtures/comprehensive-word-element-test.docx` on the React demo:
+// `e2e/fixtures/comprehensive-element-test.docx` on the React demo:
 //   9.1 External links — `w:hyperlink r:id` → https://example.com and
 //       https://www.anthropic.com (TargetMode="External").
 //   9.2 Internal links — `w:hyperlink w:anchor` → the `section1`, `section6`,
@@ -22,7 +22,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { PAINTED_PAGE } from './painted-page.ts';
 
-const DEMO_URL = 'http://localhost:5273/?fixture=comprehensive-word-element-test.docx';
+const DEMO_URL = 'http://localhost:5273/?fixture=comprehensive-element-test.docx';
 const SCROLLER = '.docx-editor__scroll-container';
 const POPUP = '[data-testid="hyperlink-popup"]';
 

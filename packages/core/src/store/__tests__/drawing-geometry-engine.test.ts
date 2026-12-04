@@ -1,5 +1,5 @@
 // DrawingML geometry: every ECMA-376 preset evaluates to finite, bounded polylines, the
-// common SmartArt and diagram presets land on their exact vertices, arcs follow the visual
+// common DrawingML diagram presets land on their exact vertices, arcs follow the visual
 // angle convention, and custom geometry stays inside its caps.
 
 import { describe, expect, test } from 'bun:test';

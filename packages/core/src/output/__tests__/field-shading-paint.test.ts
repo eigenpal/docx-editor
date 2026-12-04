@@ -1,7 +1,7 @@
-// Word's field shading: the grey block behind computed text.
+// Field shading: the grey block behind computed text.
 //
 // A view affordance, not document formatting. It answers "where did this text come from" — a
-// page number, a cross-reference, the blank in a form — and Word does not print it. Two
+// page number, a cross-reference, the blank in a form — and it does not print. Two
 // independent rules, which is the part worth pinning: legacy form fields follow the DOCUMENT's
 // `w:doNotShadeFormData`, ordinary fields follow the HOST's preference.
 
@@ -80,7 +80,7 @@ describe('marking which spans are fields', () => {
 });
 
 describe('legacy form fields follow the document', () => {
-  test('shaded by default, because Word shades them unless told not to', () => {
+  test('shaded by default, unless the document turns shading off', () => {
     const span = fieldSpans(paint(complexField('Placeholder', true)))[0]!;
     expect(span.classList.contains('docx-field-atom--shaded')).toBe(true);
   });

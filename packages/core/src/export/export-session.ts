@@ -84,7 +84,7 @@ export interface OpenDocumentForExportOptions {
   /**
    * Text measurement used for line wrapping and pagination. Omit only when deterministic
    * approximate pagination is acceptable. Core then uses a fixed-width fallback that neither
-   * resolves nor shapes the document's fonts, so line and page breaks can differ from Word.
+   * resolves nor shapes the document's fonts, so line and page breaks can differ.
    * Exporters promising physical-page fidelity must supply a font-backed measurer. For immutable
    * DOCX bytes with document-aware font origins, use {@link openFontBackedDocumentForExport};
    * {@link acquireSharedExportShaping} is for process-static prepared configurations or a live

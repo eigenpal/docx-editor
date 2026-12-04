@@ -12,7 +12,7 @@ import {
   styleElementsOf,
 } from './style-definition-edit.ts';
 
-/** The default Office theme's `hlink` color, used when the document has no theme. */
+/** The standard default theme's `hlink` color, used when the document has no theme. */
 const DEFAULT_HYPERLINK_HEX = '0563C1';
 const HEX = /^[0-9A-Fa-f]{6}$/;
 

@@ -55,7 +55,7 @@ export type { LegacyGraphicProjection } from './legacy-vml-shapes.ts';
 
 const emptyEdges = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
 const memo = new WeakMap<OoxmlNode, DrawingProjection | null>();
-// Layer order is a signed CSS integer, not a geometric coordinate. Word routinely
+// Layer order is a signed CSS integer, not a geometric coordinate. Producers routinely
 // writes 251658240 here; the coordinate reader's one-million limit rejects that.
 function layerOrder(raw = '0'): number {
   if (raw.toLowerCase() === 'auto') return 0;
@@ -340,7 +340,7 @@ function lineGeometry(root: OoxmlElement, floating: boolean): LineGeometry | nul
   const width = Math.abs(to[0] - from[0]),
     height = Math.abs(to[1] - from[1]);
   if (width + height <= 0) return null;
-  // A flip mirrors the line inside the box its points span, as the reference draws it.
+  // A flip mirrors the line inside the box its points span.
   const flip = (styleOf(root)?.get('flip') ?? '').trim().split(/\s+/).filter(Boolean);
   if (flip.some((axis) => axis !== 'x' && axis !== 'y')) return null;
   const end = ([px, py]: readonly [number, number]) =>

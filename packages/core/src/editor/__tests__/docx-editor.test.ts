@@ -132,7 +132,7 @@ describe('createDocxEditor', () => {
     expect(editor.exec({ type: 'redo' })).toEqual({ ok: true, changed: true });
     expect(editor.surface!.session.bodyText()).toBe('Xab');
     // An empty history REFUSES rather than silently no-opping: `can` drives the
-    // toolbar, and Word greys out undo/redo when there is nothing left.
+    // toolbar, and undo/redo is disabled when there is nothing left.
     editor.exec({ type: 'undo' });
     expect(editor.can({ type: 'undo' }).ok).toBe(false);
     const spent = editor.exec({ type: 'undo' });
@@ -543,7 +543,7 @@ describe('createDocxEditor', () => {
     const { editor } = mount(p('hello'));
     expect(editor.exec({ type: 'insertBreak', kind: 'page' })).toMatchObject({ ok: true });
 
-    // Word reads a hard page break as `w:br w:type="page"`. A plain `w:br` is Shift+Enter,
+    // A hard page break is `w:br w:type="page"`. A plain `w:br` is Shift+Enter,
     // a line break inside the paragraph — a different element with a different meaning.
     const breaks: string[] = [];
     const walk = (node: {
@@ -949,11 +949,11 @@ describe('setMarkAttr (value-typed run formatting)', () => {
     expect(span!.style.fontFamily).toContain('Calibri');
   });
 
-  test('the blank-document template is Word: Calibri 11, Normal, Letter', () => {
+  test('the blank-document template is the standard one: Calibri 11, Normal, Letter', () => {
     const container = document.createElement('div');
     const editor = createDocxEditor({ container, document: blankDocumentBytes() });
     expect(editor.surface).not.toBeNull();
-    // The toolbar's boxes read Word's blank-template defaults, authored in docDefaults —
+    // The toolbar's boxes read the standard blank-template defaults, authored in docDefaults —
     // not the format's 10pt floor.
     expect(editor.snapshot().formatting?.fontFamily).toBe('Calibri');
     expect(editor.snapshot().formatting?.fontSizePt).toBe(11);
@@ -1207,7 +1207,7 @@ describe("document: 'blank'", () => {
     expect(blank.snapshot().isLoading).toBe(false);
   });
 
-  test('is Word’s blank template, byte for byte', () => {
+  test('is the standard blank template, byte for byte', () => {
     const container = document.createElement('div');
     const fromLiteral = createDocxEditor({ container, document: 'blank' });
     const fromBytes = createDocxEditor({

@@ -1,4 +1,4 @@
-// The expedition permit: every Word content control, with pop-ups cut from ice.
+// The expedition permit: every content control type, with pop-ups cut from ice.
 //
 // A document's controls carry their own sessions — a dropdown's items, a date's ISO value, a
 // gallery's building blocks, a picture's drawing — and the engine paints a serviceable pop-up
@@ -255,7 +255,7 @@ function IcePicture() {
 
 /**
  * A checkbox press, taken through `contentControlCheckbox`: the toggle applies at once, as
- * Word's does, and the sled's inspector gets a word in the notice strip.
+ * a checkbox control should, and the sled's inspector gets a word in the notice strip.
  */
 function IceCheckbox({ session }: { session: ContentControlWidgetSession }) {
   useEffect(() => {

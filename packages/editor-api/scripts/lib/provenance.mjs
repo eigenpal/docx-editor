@@ -1,7 +1,7 @@
 /**
  * Builds and validates the provenance record checked in alongside the
  * normalized reference fixture: exactly which upstream package
- * version/integrity, source repository, license, Word requirement sets,
+ * version/integrity, source repository, license, WordApi requirement sets,
  * and verified `office-js-docs-reference` docs commit the fixture's facts
  * were derived from.
  */

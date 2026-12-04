@@ -1223,7 +1223,7 @@ function buildFootnoteArea(
     sepHeight + stackHeight + (keepsNoticeRoom ? noticeHeight : (activeNotice?.flowHeight ?? 0));
   // Budgets measure without trailing after-spacing ({@link bodyFitBottomPt}); PLACEMENT
   // keeps the painted flow bottom and rises into the after-spacing band only when the
-  // stack needs the room, which is also where Word draws the separator in that case.
+  // stack needs the room, which is also where the separator draws in that case.
   const flowBottom = fragmentFlowBottom(page.fragments);
   let areaTop: number;
   if (placement === 'beneathText') {
@@ -1501,7 +1501,7 @@ function buildEndnoteArea(
   const notesPartFor = (kind: NoteKind) =>
     kind === 'footnote' ? input.footnotesPart : input.endnotesPart;
   // Separator drawn from endnotes part when placing endnote area; footnotes at sect/doc end
-  // still use the endnotes-area chrome (Word draws the endnote separator for doc-end notes).
+  // still use the endnotes-area chrome (the endnote separator draws for doc-end notes).
   const sepPart = input.endnotesPart ?? input.footnotesPart;
   const maxSepHeight = Math.max(0, page.contentBox.height);
   const separator = separatorLayoutOf(
@@ -2133,7 +2133,7 @@ function computeFootnoteReservesWithPolicy(
     }
 
     // Column budget for the note stack (separator is added inside buildFootnoteArea).
-    // Each reference keeps the body band down to ITS OWN line (Word starts a footnote on
+    // Each reference keeps the body band down to ITS OWN line (a footnote starts on
     // the page that references it): a reserve that ignores the reference evicts its own
     // line to the next page, and the reflow loop then oscillates between the two
     // placements — reference pages with zero note height, later pages holding a

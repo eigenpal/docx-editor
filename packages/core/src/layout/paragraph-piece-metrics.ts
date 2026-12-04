@@ -59,7 +59,7 @@ export interface Piece {
 /**
  * Whether anything that occupies space still follows this tab on its own line.
  *
- * A TRAILING tab does not wrap in Word — same rule as a trailing space. Header lines are
+ * A TRAILING tab does not wrap — same rule as a trailing space. Header lines are
  * routinely authored as `LEFT<tab><tab><tab>RIGHT<tab><tab>`, and treating the last tabs
  * as wrappable opened a new line per tab: the header grew by several lines, and because a
  * header's flow height sets the body's effective top margin, the body was pushed down the
@@ -453,7 +453,7 @@ function oneShapedItem(before: Piece, after: Piece): boolean {
  *
  * ONLY `w:alignment` is honoured here; the reference is always the paragraph's own text
  * column (`indentLeft`..`rightEdge`), which is what `w:relativeTo="margin"` — the value
- * every contents field Word generates carries — means. `indent` differs from it only for
+ * every generated contents field carries — means. `indent` differs from it only for
  * an indented paragraph and `leftMargin` only for a ptab pointing backwards, both of which
  * the clamp in `tabAdvanceWidth` already resolves to no advance. `positionalTabOf` still
  * validates the attribute so a hostile value cannot reach geometry if that changes.

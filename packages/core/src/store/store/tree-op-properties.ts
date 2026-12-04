@@ -98,7 +98,7 @@ function sameAttributes(
  * pressing Bold once erased the run's `w:rStyle` character style and its `w:lang`, and
  * `setParagraphProperties` centring a paragraph erased its `w:sectPr`, its paragraph mark and
  * its `w:pBdr`. New children land at their schema position, so an op naming its properties in
- * toolbar order still emits a `w:pPr` Word will open.
+ * toolbar order still emits a `w:pPr` DOCX applications will open.
  */
 export function mergedPropertyChildren(
   prior: readonly OoxmlNode[],

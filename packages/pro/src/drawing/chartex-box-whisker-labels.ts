@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// The value labels of one box and whisker box, as measured against reference renderings.
+// The value labels of one box and whisker box, and where they sit.
 //
 // With value labels at the right (`pos="r"`, or no position), each label starts 0.08 pt right
 // of its mark and is centred on its value: the quartiles and the median at the box's right

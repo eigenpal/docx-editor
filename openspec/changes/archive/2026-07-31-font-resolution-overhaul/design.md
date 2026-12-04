@@ -13,7 +13,7 @@ tree-preserving remount (`docx-editor.ts` ~line 290). Three facts shape this des
   deobfuscates `word/fontTable.xml` embeds but has no consumer.
 - The `FontSource` contract requires `sha256:`-prefixed content hashes;
   `sha256FontBytes` is exported from the font-resource lane.
-- Word's default faces are proprietary; metric-compatible OFL substitutes (Carlito,
+- The common DOCX default faces are proprietary; metric-compatible OFL substitutes (Carlito,
   Caladea, Liberation) are the only redistributable path to accurate measurement for
   typical documents.
 
@@ -25,7 +25,7 @@ Constraint from the security posture: never fetch a remote resource on document 
 
 - Embedded DOCX fonts reach shaped measurement with zero configuration.
 - An opt-in package makes Calibri/Cambria/Times/Arial/Courier documents measure
-  Word-accurately without the app sourcing font files.
+  accurately without the app sourcing font files.
 - A supported helper turns app-specified URLs into verified, cached `FontSource`s.
 - At most one shaped remount per load regardless of how many font origins resolve.
 - Fixed measurer remains the zero-config default and every failure path's landing spot.
@@ -77,7 +77,7 @@ explicit first, then package-provided (e.g. Calibri→Carlito), first match wins
 When `config.fonts` is absent but the document embeds fonts, the editor synthesizes a
 `FontConfiguration`: `epoch` derived from a load counter, `maxFontBytes =
 HARD_MAX_FONT_BYTES`, `defaultFont` from the document's theme/docDefaults when
-resolvable, else `{ family: 'Calibri', sizeHalfPoints: 22 }` (Word's default). This
+resolvable, else `{ family: 'Calibri', sizeHalfPoints: 22 }` (the common default). This
 keeps `createLayoutShaping`'s validation path single.
 
 ### D5 — One remount per load: await composition as a whole
