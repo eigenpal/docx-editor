@@ -6128,7 +6128,10 @@ export function mountPaginatedSurface(
           position,
           (from, step) =>
             navigateInActiveScope(editingLayout(), from, step, null, null, null, measurer),
-          (candidate) => caretAt(editingLayout(), candidate, measurer)?.pageIndex === pageIndex
+          (candidate) =>
+            Math.abs(
+              (caretAt(editingLayout(), candidate, measurer)?.pageIndex ?? Infinity) - pageIndex
+            )
         ),
     },
     {

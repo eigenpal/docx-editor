@@ -181,6 +181,22 @@ describe('a secondary press', () => {
       mounted.surface.destroy();
     });
 
+    test('moves the caret to the nearer side when the TOC runs over several pages', () => {
+      // The TOC starts page 2 after a break and ends on page 4. A row on page 3 is two pages
+      // from the text before the TOC and one page from its closing line.
+      const broken = `<w:p>${run('Before')}<w:r><w:br w:type="page"/></w:r></w:p>`;
+      const rows = Array.from({ length: 120 }, (_, i) =>
+        i === 0 ? `<w:p>${BEGIN}${run('Entry 0')}</w:p>` : `<w:p>${run(`Entry ${i}`)}</w:p>`
+      ).join('');
+      const mounted = mount(broken + rows + `<w:p>${END}</w:p>` + paragraph('After text'));
+      const pages = mounted.surface.publishedLayout().pages;
+      expect(pages.length).toBeGreaterThanOrEqual(4);
+      caretAt(mounted, 122, 3);
+      press(mounted, 20, pages[2]!.contentBox.y - pages[0]!.contentBox.y + 20, { button: 2 });
+      expect(head(mounted)).toEqual([121, 0, 121, 0]);
+      mounted.surface.destroy();
+    });
+
     test('moves the caret to the text before the field begin in the same paragraph', () => {
       const first = `<w:p>${run('Intro')}${BEGIN}${run('Entry one')}</w:p>`;
       const mounted = mount(first + `<w:p>${END}</w:p>` + paragraph('After text'));
@@ -193,8 +209,9 @@ describe('a secondary press', () => {
     test('crosses an adjacent TOC to the closing line of the one before it', () => {
       const mounted = mount(paragraph('Before') + TOC + TOC + paragraph('After text'));
       caretAt(mounted, 7, 3);
-      // The second TOC's first row: three 14pt lines of the first TOC, then its rows.
-      press(mounted, 20, 62, { button: 2 });
+      // The middle of the second TOC's first row (56pt to 70pt): Before, the first TOC's two
+      // rows and its editable closing line take the four 14pt lines above it.
+      press(mounted, 20, 63, { button: 2 });
       expect(head(mounted)).toEqual([3, 0, 3, 0]);
       mounted.surface.destroy();
     });
