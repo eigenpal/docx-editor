@@ -79,6 +79,10 @@ function holdsBlock(node: OoxmlNode, depth: number, removed: Removed): boolean {
 /** Whether `node` is or holds a story block, so it can end a story. */
 export const holdsStoryBlock = (node: OoxmlNode): boolean => holdsBlock(node, 0, NONE);
 
+/** Whether `node` still holds a story block once the nodes with the ids `removed` are gone. */
+export const holdsStoryBlockWithout = (node: OoxmlNode, removed: Removed): boolean =>
+  holdsBlock(node, 0, removed);
+
 /** The index of the last block of `children` that is not removed, or -1. */
 function lastBlockIndex(children: readonly OoxmlNode[], depth: number, removed: Removed): number {
   for (let index = children.length - 1; index >= 0; index -= 1) {

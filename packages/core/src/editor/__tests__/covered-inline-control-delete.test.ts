@@ -239,10 +239,21 @@ describe('a range that covers a whole unlocked inline control', () => {
     expect(m.xmlNow()).toBe(before);
   });
 
-  test('a range inside one boundary of a contentLocked control refuses', () => {
+  test('a range that holds a contentLocked control and stops at its boundary removes it', () => {
+    // The content cannot be emptied, and the control can be deleted only entirely (`ST_Lock`,
+    // §17.18.49), so a deletion that holds all of it takes the control (#2344).
+    const m = mount(body('<w:lock w:val="contentLocked"/>'));
+    m.select([m.middle, START - 3], [m.middle, END]);
+    m.surface.deleteBackward();
+    expect(m.surface.state().lastRejection ?? null).toBeNull();
+    expect(m.xmlNow()).not.toContain('<w:sdt>');
+    expect(m.surface.session.bodyText()).toBe(`First.\nText befo${AFTER}\nLast.`);
+  });
+
+  test('a range that holds part of a contentLocked control refuses', () => {
     const m = mount(body('<w:lock w:val="contentLocked"/>'));
     const before = m.xmlNow();
-    m.select([m.middle, START - 3], [m.middle, END]);
+    m.select([m.middle, START - 3], [m.middle, END - 1]);
     m.surface.deleteBackward();
     expect(m.xmlNow()).toBe(before);
   });

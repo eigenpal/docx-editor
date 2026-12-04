@@ -4,7 +4,7 @@
 
 import type { EditorCommand, ExecResult } from '../contracts/editor.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
-import type { SemanticPosition } from '@docx-editor.dev/core/layout';
+import { paragraphTextFromLayout, type SemanticPosition } from '@docx-editor.dev/core/layout';
 import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import {
@@ -21,6 +21,7 @@ import { paragraphsInCells } from '../layout/semantic-cell-selection.ts';
 import { partOfNodeId, storyScopeOfNodeId } from './surface-scope.ts';
 import { heldByControl, LOCKED_CONTENT_BREAK_REFUSAL } from './surface-section-breaks.ts';
 import { INSERT_BOUND_REASON } from './editor-point-target.ts';
+import { lockedBlockControlsHeldWhole } from './locked-block-control-removal.ts';
 
 export const LOCKED_FORMAT_REASON = 'this content is locked';
 
@@ -244,7 +245,8 @@ export function contentLockEditRefusal(
  *
  * `runsPass` skips inline controls for a range (the host lets run formatting through), and
  * `atCaret` says the caret is collapsed, which no policy lets through. `removesWhole` lets a
- * removal through a `contentLocked` inline control that the range covers whole.
+ * removal through a `contentLocked` control that the range covers whole: an inline control
+ * whose content it holds, or a block control whose every paragraph it holds.
  */
 function selectionReachesContentLock(
   surface: PaginatedSurface,
@@ -253,10 +255,14 @@ function selectionReachesContentLock(
   range?: { readonly from: SemanticPosition; readonly to: SemanticPosition } | null,
   removesWhole = false
 ): boolean {
-  for (const span of selectedSpans(surface, range)) {
+  const spans = selectedSpans(surface, range);
+  const removed = removesWhole ? paragraphsOfLockedBlocksHeld(surface, spans) : NONE;
+  for (const span of spans) {
     // A pure ancestry read of the story that holds the paragraph.
     const part = partOfNodeId(surface.session, span.paragraphId) ?? surface.session.part();
     if (!storyHasContentLock(part)) continue;
+    // The paragraph goes with a locked block control that the removal holds whole.
+    if (removed.has(span.paragraphId)) continue;
     const paragraph = findNode(part, span.paragraphId);
     if (!paragraph || paragraph.kind !== 'paragraph') continue;
     if (effectiveContentLockAt(part, span.paragraphId).content) return true;
@@ -292,4 +298,42 @@ function selectionReachesContentLock(
     }
   }
   return false;
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * The paragraphs of the `contentLocked` block controls that the selection holds whole, by the
+ * coverage rule of the deletion planner: a paragraph counts when the selection holds all of its
+ * painted text. Empty for a tracked deletion.
+ */
+function paragraphsOfLockedBlocksHeld(
+  surface: PaginatedSurface,
+  spans: readonly SelectedSpan[]
+): ReadonlySet<string> {
+  const first = spans[0];
+  if (!first) return NONE;
+  // A tracked deletion has no struck form of a whole block control: the lock refuses the
+  // marks it would write inside, so a suggestion keeps the refusal.
+  if (surface.editingMode() === 'suggest' && surface.author()?.trim()) return NONE;
+  // A cell selection clears the text of each cell and removes no block.
+  if (surface.state().cellSelection) return NONE;
+  const part = partOfNodeId(surface.session, first.paragraphId) ?? surface.session.part();
+  if (!storyHasContentLock(part)) return NONE;
+  const layout = surface.layout();
+  const covered = new Set(
+    spans
+      .filter(
+        (span) =>
+          span.start === 0 &&
+          (span.end === WHOLE ||
+            span.end >= paragraphTextFromLayout(layout, span.paragraphId).length)
+      )
+      .map((span) => span.paragraphId)
+  );
+  if (covered.size === 0) return NONE;
+  const scope = storyScopeOfNodeId(surface.session, first.paragraphId, { kind: 'body' });
+  const known = new Set(surface.session.paragraphIdsIn(scope));
+  const held = lockedBlockControlsHeldWhole(part, covered, known);
+  return new Set([...held.values()].flat());
 }
