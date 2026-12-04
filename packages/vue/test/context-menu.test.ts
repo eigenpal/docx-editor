@@ -212,6 +212,20 @@ describe('DocxEditorContextMenu', () => {
       const row = mounted.container.querySelector<HTMLElement>('[data-slot="edit.paste"]')!;
       expect(row.getAttribute('aria-disabled')).toBe('true');
       expect(row.getAttribute('title')).toBe('Read permission denied.');
+      // WAI-ARIA 1.2: `aria-labelledby` names the row by its label (and shortcut), so the
+      // screen-reader copy of the reason in the row content is the description only.
+      const textOf = (ids: string | null) =>
+        (ids ?? '')
+          .split(' ')
+          .filter(Boolean)
+          .map((id) => document.getElementById(id)?.textContent ?? '')
+          .join(' ');
+      const name = textOf(row.getAttribute('aria-labelledby'));
+      expect(name.startsWith(row.querySelector('.docx-menubar__item-label')!.textContent!)).toBe(
+        true
+      );
+      expect(name).not.toContain('Read permission denied.');
+      expect(textOf(row.getAttribute('aria-describedby'))).toBe('Read permission denied.');
     } finally {
       mounted.unmount();
     }
