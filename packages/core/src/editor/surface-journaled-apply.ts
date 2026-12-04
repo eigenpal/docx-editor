@@ -21,6 +21,7 @@ import { isDocumentSetupEdit } from '../store/package/style-definition-edit.ts';
 import { duplicateSetupStylesEdit } from '../store/package/setup-style-repair.ts';
 import { FIELD_CODE_SPLIT_REFUSAL, opsAddFieldCodeMark } from './hidden-mark-joins.ts';
 import { partOfNodeId } from './surface-scope.ts';
+import type { StablePositions } from './surface-stable-positions.ts';
 
 type ApplyTreeOps = TreeDocxSessionView['applyTreeOps'];
 type PackageEdits = NonNullable<Parameters<ApplyTreeOps>[4]>['packageEdits'];
@@ -35,6 +36,8 @@ export interface JournaledApplyDeps {
   readonly canRepair: () => boolean;
   /** Run a task after the current one. */
   readonly later: (task: () => void) => void;
+  /** Told each commit, so layout knows when text positions on the screen still hold. */
+  readonly positions?: Pick<StablePositions, 'noteCommit'>;
 }
 
 export function createJournaledApply(deps: JournaledApplyDeps) {
@@ -88,15 +91,21 @@ export function createJournaledApply(deps: JournaledApplyDeps) {
       if (result.rejected) return result;
     }
     const rest = packageEdits?.filter((edit) => !setup.includes(edit));
+    const before = session.packageRevision();
     // The group of the commit in flight travels with the transaction into local history and,
     // through the journal, to the collaboration undo authority.
-    return session.applyTreeOps(
+    const result = session.applyTreeOps(
       ops,
       selectionBefore,
       selectionAfter,
       scope,
       optionsFor(rest?.length ? rest : undefined, deps.historyGroup())
     );
+    // A package edit can change anything, so it is never a format-only commit.
+    if (result.committed) {
+      deps.positions?.noteCommit(rest?.length ? [] : ops, before, session.packageRevision());
+    }
+    return result;
   }
 
   /** In a session, remove the duplicate setup styles a merge left. Safe to call often. */
