@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A created header or footer part had no w14:paraId; only the replica that opened it minted ids, locally, so other replicas saved the part without them.",
+  "after": "The create and unlink operations mint the ids into the part they add, so the ids travel with the part to every replica and through undo and redo.",
+  "reason": "The shared data keeps its shape: the new part carries ordinary paragraph attributes and a root namespace binding, which released participants already store and save for any part.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-new-header-footer-para-ids.test.ts",
+    "packages/core/src/store/__tests__/hf-lifecycle.test.ts"
+  ],
+  "changeset": "shared-header-footer-paragraph-ids",
+  "migration": null
+}

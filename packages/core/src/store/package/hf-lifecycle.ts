@@ -21,6 +21,7 @@ import { withPart } from './ooxml-package.ts';
 import { WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import { partNumberCandidates } from './actor-scoped-ids.ts';
 import { withoutPart } from './package-edit.ts';
+import { normalizeParagraphIdentity } from './para-id.ts';
 import {
   cloneOwnedRelationships,
   freeRelationshipId,
@@ -501,12 +502,20 @@ function emptyStoryPart(
   const root = kind === 'header' ? 'hdr' : 'ftr';
   // Engine literal: one empty paragraph. Creation is explicit — never auto-allocated on
   // double-click without a committed op.
+  //
+  // The paragraph gets its `w14:paraId` and `w14:textId` here, in the create op itself, the
+  // way a split mints the id of the paragraph it adds. A story store mints ids for a part
+  // that lacks them when it opens, but that mint is local: it records no journal effect, so
+  // in a collaboration room only the replica that opened the new part wrote the ids. Minted
+  // here, they travel with the part to every replica, and undo and redo restore the same
+  // values. (`w:hdr` CT_HdrFtr, ECMA-376 Part 1 §17.10.4; `w:ftr` CT_HdrFtr, §17.10.3; the
+  // ids are an extension outside ECMA-376, see `para-id.ts`.)
   const xml =
     `<w:${root} xmlns:w="${W}" xmlns:r="${R_NS}">` +
     '<w:p><w:r><w:t></w:t></w:r></w:p>' +
     `</w:${root}>`;
   const read = readOoxmlPart(xml, { name: partName, contentType });
-  return read.ok ? read.part : null;
+  return read.ok ? normalizeParagraphIdentity(read.part) : null;
 }
 
 function cloneStoryPart(
@@ -522,12 +531,16 @@ function cloneStoryPart(
   const cloned = cloneNodeIds(source.root, nextId);
   if (cloned.kind === 'textValue') return null;
   const root = cloned as OoxmlElement;
-  return Object.freeze({
-    id: `part:${partName}`,
-    name: partName,
-    contentType,
-    root,
-  });
+  // A copy keeps the source's ids, which are unique within the new part as they were within
+  // the source. A paragraph without one gets it here, for the reason `emptyStoryPart` gives.
+  return normalizeParagraphIdentity(
+    Object.freeze({
+      id: `part:${partName}`,
+      name: partName,
+      contentType,
+      root,
+    })
+  );
 }
 
 function cloneNodeIds(node: OoxmlNode, nextId: () => string): OoxmlNode {

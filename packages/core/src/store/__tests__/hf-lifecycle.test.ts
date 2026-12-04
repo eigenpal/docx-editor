@@ -5,7 +5,7 @@
 // save/reopen fingerprint/digest after structural package changes.
 
 import { describe, expect, test } from 'bun:test';
-import { zipSync, strToU8 } from 'fflate';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 import { canonicalOoxmlFingerprint } from '../package/ooxml-tree.ts';
 import { diffSemanticDigests, semanticDigest } from '../package/ooxml-digest.ts';
 import { readOoxmlPackage, writeOoxmlPackage } from '../package/ooxml-package.ts';
@@ -222,6 +222,96 @@ describe('createHeaderFooter', () => {
     if (!result.ok) expect(result.reason).toBe('invalidArgs');
     expect(store.packageRevision).toBe(beforeRev);
     expect(store.currentPackage().parts.size).toBe(beforeParts);
+  });
+});
+
+// `w14:paraId` / `w14:textId` on the paragraphs of a part the lifecycle adds (`w:hdr` / `w:ftr`
+// CT_HdrFtr, ECMA-376 Part 1 §17.10.4 / §17.10.3). The op itself carries them, so every
+// collaboration replica that applies it saves the same values.
+const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
+function paragraphIdsOf(xml: string): string[] {
+  return [...xml.matchAll(/<w:p\b([^>]*)>/g)].map((match) => {
+    const paraId = /w14:paraId="([0-9A-F]{8})"/.exec(match[1]!)?.[1] ?? '';
+    const textId = /w14:textId="([0-9A-F]{8})"/.exec(match[1]!)?.[1] ?? '';
+    return paraId && textId ? paraId : '';
+  });
+}
+function savedPart(store: TreePackageStore, partName: string): string {
+  const entry = unzipSync(writeOoxmlPackage(store.currentPackage()))[partName.slice(1)];
+  if (!entry) throw new Error(`missing ${partName}`);
+  return new TextDecoder().decode(entry);
+}
+
+describe('paragraph ids of a part the lifecycle adds', () => {
+  test('a created header or footer paragraph carries w14:paraId and w14:textId', () => {
+    for (const kind of ['header', 'footer'] as const) {
+      const store = openStore(blankDoc());
+      const result = store.applyLifecycleOp({
+        op: 'createHeaderFooter',
+        sectionIndex: 0,
+        kind,
+        variant: 'default',
+      });
+      expect(result.ok).toBe(true);
+      const part = store.currentPackage().parts.get(`/word/${kind}1.xml`)!;
+      expect(
+        part.root.namespaceBindings.some(
+          (binding) => binding.prefix === 'w14' && binding.namespaceUri === W14
+        )
+      ).toBe(true);
+      const ids = paragraphIdsOf(savedPart(store, `/word/${kind}1.xml`));
+      expect(ids).toHaveLength(1);
+      expect(ids[0]).toMatch(/^[0-7][0-9A-F]{7}$/);
+    }
+  });
+
+  test('an unlinked copy of a header without ids gets them; the source stays as authored', () => {
+    const store = openStore(inheritedDoc());
+    const result = store.applyLifecycleOp({
+      op: 'unlinkFromPrevious',
+      sectionIndex: 1,
+      kind: 'header',
+      variant: 'default',
+    });
+    expect(result.ok).toBe(true);
+    const second = resolveHeaderFooterResolutionBySection(store.currentPackage())[1]!.headers.get(
+      'default'
+    )!;
+    const copy = paragraphIdsOf(savedPart(store, second.partName));
+    expect(copy).toHaveLength(1);
+    expect(copy[0]).not.toBe('');
+    expect(savedPart(store, '/word/header1.xml')).not.toContain('w14:paraId');
+  });
+
+  test('an unlinked copy keeps the ids its source carries', () => {
+    const store = openStore(
+      build({
+        references: '<w:headerReference w:type="default" r:id="rId7"/>',
+        secondSectPr: '',
+        rels: `<Relationship Id="rId7" Type="${R}/header" Target="header1.xml"/>`,
+        headerParts: {
+          'word/header1.xml':
+            `<w:hdr xmlns:w="${W}" xmlns:w14="${W14}">` +
+            '<w:p w14:paraId="1A2B3C4D" w14:textId="77777777"><w:r><w:t>A</w:t></w:r></w:p>' +
+            '</w:hdr>',
+        },
+        overrides: HEADER_OVERRIDE,
+      })
+    );
+    expect(
+      store.applyLifecycleOp({
+        op: 'unlinkFromPrevious',
+        sectionIndex: 1,
+        kind: 'header',
+        variant: 'default',
+      }).ok
+    ).toBe(true);
+    const second = resolveHeaderFooterResolutionBySection(store.currentPackage())[1]!.headers.get(
+      'default'
+    )!;
+    expect(savedPart(store, second.partName)).toContain(
+      'w14:paraId="1A2B3C4D" w14:textId="77777777"'
+    );
   });
 });
 
