@@ -267,7 +267,7 @@ function locateFieldsInContainer(
   out: LocatedField[],
   allowInstructionBookmarks = false,
   insertions: 'skip' | 'enter' | 'inside' = 'skip',
-  openFieldMarkerIds: ReadonlySet<string> = NO_IDS
+  openFieldMarkerIds: () => ReadonlySet<string> = () => NO_IDS
 ): void {
   if (allowInstructionBookmarks ? depth >= MAX_INLINE_CONTAINER_DEPTH : depth > MAX_LOCATE_DEPTH)
     return;
@@ -295,7 +295,7 @@ function locateFieldsInContainer(
     }
     if (node.kind === 'run') {
       const begin = node.children.find((child) => isFldChar(child, 'begin'));
-      if (begin && openFieldMarkerIds.has(begin.id)) {
+      if (begin && openFieldMarkerIds().has(begin.id)) {
         // A TOC (or other list field) that ends in a later paragraph: its result is ordinary
         // content here, so the fields nested in it are found on their own.
         index += 1;
@@ -364,10 +364,14 @@ export function locatePlainFields(
 }
 
 /** The markers of a list field that continues past this paragraph (see `parsedFieldScanOf`). */
-function openFieldMarkerIdsOf(paragraph: OoxmlElement): ReadonlySet<string> {
-  return paragraph.kind === 'paragraph'
-    ? parsedFieldScanOf(paragraph as OoxmlParagraphNode).openFieldMarkerIds
-    : NO_IDS;
+function openFieldMarkerIdsOf(paragraph: OoxmlElement): () => ReadonlySet<string> {
+  // Scanned at the first field `begin` only, so a paragraph without fields pays nothing.
+  let ids: ReadonlySet<string> | undefined;
+  return () =>
+    (ids ??=
+      paragraph.kind === 'paragraph'
+        ? parsedFieldScanOf(paragraph as OoxmlParagraphNode).openFieldMarkerIds
+        : NO_IDS);
 }
 
 /**

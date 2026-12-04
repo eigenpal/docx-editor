@@ -52,7 +52,7 @@
 // callers nothing downstream.
 
 import { visibleHyphenText } from '../store/package/hyphen-text.ts';
-import { parsedFieldScanOf } from '../store/package/field-nodes.ts';
+import { fldCharType, parsedFieldScanOf } from '../store/package/field-nodes.ts';
 import {
   flattenContentControls,
   fldSimpleInstr,
@@ -268,11 +268,17 @@ function scanParagraphRefs(paragraph: OoxmlElement): ParagraphRefScan {
   const budget = createScanBudget();
   const field = createFieldParseState();
   // A TOC that ends in a later paragraph is transparent, so its rows' PAGEREF fields are
-  // level-1 fields here, as the projection walk paints them.
-  const openFieldMarkerIds =
-    paragraph.kind === 'paragraph'
-      ? parsedFieldScanOf(paragraph as OoxmlParagraphNode).openFieldMarkerIds
-      : undefined;
+  // level-1 fields here, as the projection walk paints them. Read at the first marker only, so
+  // a paragraph without fields pays nothing.
+  let openFieldMarkerIds: ReadonlySet<string> | undefined;
+  const isOpenFieldMarker = (node: OoxmlNode): boolean => {
+    if (fldCharType(node) === null && !isInstrText(node)) return false;
+    openFieldMarkerIds ??=
+      paragraph.kind === 'paragraph'
+        ? parsedFieldScanOf(paragraph as OoxmlParagraphNode).openFieldMarkerIds
+        : new Set();
+    return openFieldMarkerIds.has(node.id);
+  };
 
   /** The open level-1 REF / AUTONUM field being collected, if its instruction parsed. */
   let pending: {
@@ -344,7 +350,7 @@ function scanParagraphRefs(paragraph: OoxmlElement): ParagraphRefScan {
       for (const grand of node.children) {
         if (!consumeScanNode(budget)) return;
         if (grand.kind === 'runProperties') continue;
-        if (openFieldMarkerIds?.has(grand.id)) continue;
+        if (isOpenFieldMarker(grand)) continue;
         if (isFldChar(grand, 'begin')) {
           onFldCharBegin(field);
           if (field.nesting === 1) {
