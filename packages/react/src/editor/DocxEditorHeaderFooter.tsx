@@ -278,7 +278,10 @@ function OptionsMenu(props: {
             className="docx-hf-chrome__menu-item"
             disabled={!removeGate.enabled}
             title={removeGate.reason ?? undefined}
-            onClick={() => editor?.exec(removeCmd)}
+            onClick={() => {
+              editor?.exec(removeCmd);
+              finishInDocument();
+            }}
             onMouseDown={onMouseDown}
           >
             {state.editing === 'header'
@@ -293,7 +296,7 @@ function OptionsMenu(props: {
             data-testid="docx-hf-close"
             onClick={() => {
               editor?.exec({ type: 'exitHeaderFooter' });
-              setOpen(false);
+              finishInDocument();
             }}
             onMouseDown={onMouseDown}
           >

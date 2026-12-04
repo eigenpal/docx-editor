@@ -343,7 +343,10 @@ const OptionsMenu = defineComponent({
               class="docx-hf-chrome__menu-item"
               disabled={!removeGate.value.enabled}
               title={removeGate.value.reason ?? undefined}
-              onClick={() => editorRef.value?.exec(removeCmd.value)}
+              onClick={() => {
+                editorRef.value?.exec(removeCmd.value);
+                finishInDocument();
+              }}
               onMousedown={props.onChromeMousedown}
             >
               {props.state.editing === 'header'
@@ -358,7 +361,7 @@ const OptionsMenu = defineComponent({
               data-testid="docx-hf-close"
               onClick={() => {
                 editorRef.value?.exec({ type: 'exitHeaderFooter' });
-                open.value = false;
+                finishInDocument();
               }}
               onMousedown={props.onChromeMousedown}
             >

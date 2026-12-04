@@ -452,6 +452,22 @@ describe('DocxEditor.HeaderFooterChrome', () => {
     expect((document.activeElement as HTMLElement).textContent).toBe('Insert current page number');
   });
 
+  test('Close from the keyboard leaves the header and keeps focus in the pages', async () => {
+    const { view, editor } = mountChrome(docxWithHeader());
+    await act(async () => {
+      editor().exec({ type: 'editHeaderFooter', position: 'header' });
+    });
+    await act(async () => {
+      fireEvent.click(view.getByText('Options'));
+    });
+    fireEvent.keyDown(document.activeElement!, { key: 'End' });
+    await act(async () => {
+      (document.activeElement as HTMLElement).click();
+    });
+    expect(editor().getHeaderFooterState()).toBeNull();
+    expect(document.activeElement).toBe(view.container.querySelector('.docx-pages'));
+  });
+
   test('Enter on a checkbox row toggles it', async () => {
     const { view, editor } = mountChrome(docxWithHeader());
     await act(async () => {
