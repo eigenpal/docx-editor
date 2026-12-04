@@ -673,7 +673,6 @@
     "pasteWithoutFormatting": "書式なしで貼り付け",
     "pasteWithoutFormattingShortcut": "Ctrl+Shift+V",
     "copyFormatting": "書式のコピー",
-    "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "書式の貼り付け",
     "pasteFormattingShortcut": "Ctrl+Alt+V",
     "delete": "削除",

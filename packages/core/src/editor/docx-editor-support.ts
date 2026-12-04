@@ -261,6 +261,13 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
     // formatting reads and writes nothing, so a document open for viewing still allows it —
     // the same reason `selectAll` and `copy` stay live there. Applying is an edit.
     case 'copyFormatting':
+      if (command.arm !== undefined && typeof command.arm !== 'boolean') {
+        return {
+          supported: false,
+          code: 'invalidArgs',
+          reason: 'copyFormatting arm must be a boolean',
+        };
+      }
       return { supported: true, mutating: false };
     case 'pasteFormatting':
       return { supported: true, mutating: true };

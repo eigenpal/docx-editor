@@ -131,6 +131,8 @@ Custom buttons must call `preventDefault()` on `mousedown` to keep the selection
 
 For the format painter, call the `copyFormatting` and `pasteFormatting` commands. `pasteFormatting` reports a disabled reason until something is copied.
 
+To copy formatting and apply it to the next selection, pass `arm: true`: `{ type: 'copyFormatting', arm: true }`. This arms the painter for one application, the same as one press of the `format.painter` slot. The context menu **Copy formatting** row uses it. Press Escape to disarm the painter; the copied formatting stays available to `pasteFormatting`. Without `arm`, the command and the Ctrl+Alt+C shortcut copy the formatting only. In viewing mode, the command copies without arming.
+
 ## Create and continue lists
 
 Use the bullet or numbering button to create a list from selected paragraphs. The buttons create independent lists without reusing heading numbering elsewhere in the document.

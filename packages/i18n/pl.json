@@ -480,7 +480,6 @@
     "pasteWithoutFormatting": "Wklej bez formatowania",
     "pasteWithoutFormattingShortcut": "Ctrl+Shift+V",
     "copyFormatting": "Kopiuj formatowanie",
-    "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Wklej formatowanie",
     "pasteFormattingShortcut": "Ctrl+Alt+V",
     "insertPageBreak": "Wstaw podział strony",
