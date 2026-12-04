@@ -1186,7 +1186,8 @@
     "bodyOnlyPageBreak": "Les sauts de page se placent dans le corps du document.",
     "suggestingTablePageBreak": "Désactivez le mode suggestion pour insérer ce saut de page. Il divise le tableau, ce qui ne peut pas être suggéré.",
     "tableLockedControl": "Un contrôle de contenu verrouillé se trouve dans cette partie du tableau, elle ne peut donc pas être modifiée ici.",
-    "suggestingTableJoin": "Désactivez le mode suggestion pour joindre ce paragraphe au tableau. La jonction ne peut pas être suggérée."
+    "suggestingTableJoin": "Désactivez le mode suggestion pour joindre ce paragraphe au tableau. La jonction ne peut pas être suggérée.",
+    "staleCaret": "Le curseur n’est plus dans le document. Cliquez à l’endroit où vous voulez écrire."
   },
   "equationPopup": {
     "apply": "Appliquer",

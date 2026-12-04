@@ -157,6 +157,8 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'the table of contents is generated and read-only': 'disabledReason.tocReadOnly',
   'this would land inside the table of contents; add a paragraph after this line first':
     'disabledReason.tocBlock',
+  // Keyed on `STALE_CARET_REFUSAL` in the engine's `surface-committed-caret.ts`.
+  'the caret is no longer in the document; place it again': 'disabledReason.staleCaret',
   // Keyed on `INVALID_PICTURE_REASON` and `INVALID_PREVIEW_REASON` in `editor-point-target.ts`.
   'the picture is not a valid image of a supported type': 'disabledReason.pictureInvalid',
   'the preview is not a valid picture of a supported type': 'disabledReason.previewInvalid',

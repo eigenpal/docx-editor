@@ -1186,7 +1186,8 @@
     "bodyOnlyPageBreak": "Quebras de página ficam no corpo do documento.",
     "suggestingTablePageBreak": "Desative o modo de sugestão para inserir esta quebra de página. Ela divide a tabela, o que não pode ser sugerido.",
     "tableLockedControl": "Há um controle de conteúdo bloqueado nesta parte da tabela, portanto ela não pode ser alterada aqui.",
-    "suggestingTableJoin": "Desative o modo de sugestão para unir este parágrafo à tabela. A união não pode ser sugerida."
+    "suggestingTableJoin": "Desative o modo de sugestão para unir este parágrafo à tabela. A união não pode ser sugerida.",
+    "staleCaret": "O cursor não está mais no documento. Clique onde você quer digitar."
   },
   "equationPopup": {
     "apply": "Aplicar",
