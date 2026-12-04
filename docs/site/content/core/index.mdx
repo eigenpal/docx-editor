@@ -87,6 +87,8 @@ function pageLabel(editor: Editor): string {
 
 Stable snapshots let [`useEditorState`](/docs/2.x/react/hooks) skip deep compares.
 
+A change from outside the editor, such as a refresh update, an undo on a shared store, or a collaborator's edit, lays out its pages in a later task. Until that layout finishes, `snapshot()`, `can()`, `isActive()`, and `getSelectedTable()` answer from the last finished layout, so the page stays responsive. When the layout finishes, `selectionChange` fires and the snapshot shows the new pages. `exec()`, `getCurrentPage()`, and `getPageGeometry()` finish the pending layout first, so code that acts on their answers reads the current document.
+
 | Event | Fires when |
 | --- | --- |
 | `change` | A mutation commits. Carries the revision and block ids, not bytes. |

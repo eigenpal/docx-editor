@@ -18,7 +18,15 @@ declare global {
 }
 
 export type LifecycleOutcome =
-  { readonly ok: true; readonly ms: number } | { readonly ok: false; readonly reason: string };
+  | {
+      readonly ok: true;
+      readonly ms: number;
+      /** Changes the update located on a laid-out page. */
+      readonly available?: number;
+      /** `performance.now()` when the update committed, inside the task that commits it. */
+      readonly committedAt?: number;
+    }
+  | { readonly ok: false; readonly reason: string };
 
 export interface DocumentLifecycleBench {
   /** Save the open document and return its bytes. */
@@ -63,6 +71,11 @@ export function createDocumentLifecycleBench(
     },
     async applyEdit(bytes) {
       if (!refresh || !submission) return { ok: false, reason: 'no capture' };
+      const editor = getEditor();
+      let committedAt: number | undefined;
+      const unsubscribe = editor?.on('change', () => {
+        committedAt ??= performance.now();
+      });
       const start = performance.now();
       const result = await refresh.applyUpdate({
         submission,
@@ -71,10 +84,16 @@ export function createDocumentLifecycleBench(
         mode: 'edit',
       });
       const ms = performance.now() - start;
+      unsubscribe?.();
       refresh.finish(submission);
       submission = null;
       return result.ok
-        ? { ok: true, ms }
+        ? {
+            ok: true,
+            ms,
+            available: result.changes.filter((change) => change.status === 'available').length,
+            ...(committedAt !== undefined ? { committedAt } : {}),
+          }
         : {
             ok: false,
             reason:

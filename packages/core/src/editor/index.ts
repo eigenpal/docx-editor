@@ -608,7 +608,6 @@ export {
   type LineSpacingMenuRow,
   type LineSpacingMenuValue,
 } from './line-spacing-menu.ts';
-
 export { createDocumentRefresh, DocumentRefreshError } from './document-refresh.ts';
 export { HIGHLIGHT_REFRESH_MS, watchHighlights } from './watch-highlights.ts';
 export {
@@ -941,6 +940,7 @@ export {
   type PaneSectionIds,
 } from './pane-sections.ts';
 export type { SurfaceChartOps } from './surface-chart-ops.ts';
+export type { SurfaceLayoutReads } from './surface-layout-reads-contract.ts';
 export type {
   SurfaceEmbeddedObjectOps,
   SurfaceEmbeddedObjectReplacement,

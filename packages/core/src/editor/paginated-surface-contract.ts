@@ -23,7 +23,6 @@ import type {
   CellSelection,
   NavigationCommand,
   SectionProperties,
-  SemanticLayout,
   SemanticPosition,
   SemanticSelection,
 } from '@docx-editor.dev/core/layout';
@@ -52,6 +51,7 @@ import type { SurfaceIndentAndListOps } from './surface-indent-list-contract.ts'
 import type { SurfaceChartOps } from './surface-chart-ops.ts';
 import type { SurfaceEmbeddedObjectOps } from './surface-embedded-object-ops.ts';
 import type { SurfaceSectionBreakOps } from './section-break-edits.ts';
+import type { SurfaceLayoutReads } from './surface-layout-reads-contract.ts';
 export type { ReviewWriteIntent, ContentControlOps, ContentControlSurfaceState };
 export type {
   FormatPainterLevel,
@@ -108,7 +108,8 @@ export interface PaginatedSurface
     SurfaceIndentAndListOps,
     SurfaceChartOps,
     SurfaceEmbeddedObjectOps,
-    SurfaceSectionBreakOps {
+    SurfaceSectionBreakOps,
+    SurfaceLayoutReads {
   readonly session: TreeDocxSessionView;
   /** The collaboration replica a `collaborationModule` attached, or null. */
   collaborationSession(): import('../collaboration/index.ts').EditorCollaborationSession | null;
@@ -140,12 +141,9 @@ export interface PaginatedSurface
     }
   ): Promise<import('../store/store/tree-package-images.ts').ImageIntentResult>;
   pointAt(clientX: number, clientY: number): import('./surface-pointer.ts').SurfacePointHit | null;
-  layout(): SemanticLayout;
   /** The measurer layout uses; sizes engine-authored shapes such as a watermark. */
   textMeasurer?(): import('../layout/semantic-records.ts').TextMeasurer;
   state(): PaginatedSurfaceState;
-  /** One-based page at the caret, or at the centre of the mounted viewport. */
-  currentPage(mode?: 'viewport' | 'caret'): number;
   type(text: string): void;
   /** Author one explicit tracked text change without changing the editing mode. */
   proposeTextChange(
@@ -654,16 +652,6 @@ export interface PaginatedSurface
     },
     intent?: ReviewWriteIntent
   ): string | null;
-  /**
-   * The layout as last PUBLISHED, without forcing pending work.
-   *
-   * `layout()` flushes first, which is right for a caller that is about to act on geometry
-   * and wrong for one that merely decorates it. The review rail read through `layout()` and
-   * so forced a synchronous full pass on every keystroke — eleven seconds per read on a
-   * 2432-block document. A card whose anchor is one frame stale is invisible; the paint that
-   * follows the flush republishes it.
-   */
-  publishedLayout(): SemanticLayout;
   /**
    * How the current selection came to address a drawing, if it does at all.
    *

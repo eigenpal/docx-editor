@@ -6,7 +6,8 @@
     "firstLoad": { "longestTaskMs": 126, "settledMs": 1661 },
     "reload": { "longestTaskMs": 92, "settledMs": 1369 },
     "save": { "longestTaskMs": 0, "settledMs": 403 },
-    "edit1": { "longestTaskMs": 268, "settledMs": 796 },
-    "edit9": { "longestTaskMs": 223, "settledMs": 738 }
+    "edit1": { "longestTaskMs": 201, "settledMs": 784 },
+    "edit9": { "longestTaskMs": 153, "settledMs": 670 },
+    "trackedEdit9": { "longestTaskMs": 177, "settledMs": 699 }
   }
 }
