@@ -131,6 +131,23 @@ describe('cell rectangle copy', () => {
     surface.destroy();
   });
 
+  test('keeps the continuation cells of a vertical merge in the rectangle', () => {
+    const table =
+      '<w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/></w:tblPr><w:tblGrid>' +
+      '<w:gridCol w:w="2000"/><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+      `<w:tr>${cell('A1', 2000)}${cell('B1', 2000, '<w:vMerge w:val="restart"/>')}${cell('C1', 2000)}</w:tr>` +
+      `<w:tr>${cell('A2', 2000)}${cell('', 2000, '<w:vMerge/>')}${cell('C2', 2000)}</w:tr>` +
+      `<w:tr>${cell('A3', 2000)}${cell('B3', 2000)}${cell('C3', 2000)}</w:tr></w:tbl>`;
+    const { surface } = mount(`<w:p/>${table}<w:p/>`);
+    selectCells(surface, 'A1', 'C2');
+    const xml = fragmentDocument(surface.copyFlavours().html!);
+    expect(xml.match(/<w:tc>/g)?.length).toBe(6);
+    expect(xml).toContain('<w:vMerge w:val="restart"/>');
+    expect(xml).toContain('<w:vMerge/>');
+    expect(xml).not.toContain('<w:t>A3</w:t>');
+    surface.destroy();
+  });
+
   test('a rectangle that starts after column 1 drops the columns before it', () => {
     const { surface } = mount(`<w:p/>${gridTable()}<w:p/>`);
     selectCells(surface, 'C1', 'C3');
