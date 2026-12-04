@@ -128,9 +128,11 @@ export function createReadingAnchorKeeper(
   let anchor: ReadingAnchor | null = null;
   return {
     note(remote) {
-      // The first change since the last paint decides: the reader still sees that layout.
+      // The first change since the last paint decides: the reader still sees that layout. An
+      // anchor from before the reader's own scroll is stale, so a new one replaces it.
       if (!remote) anchor = null;
-      else anchor ??= captureReadingAnchor(container, painted(), scale());
+      else if (!anchor || surfaceScroller(container)?.scrollTop !== anchor.scrollTop)
+        anchor = captureReadingAnchor(container, painted(), scale());
     },
     restore(layout, currentScale) {
       const taken = anchor;

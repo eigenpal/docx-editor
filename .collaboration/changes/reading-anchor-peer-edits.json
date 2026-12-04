@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A peer's change keeps the local scroll offset, so the text in view moves or the view shows the empty end of a shorter document.",
+  "after": "Before a peer's change is painted, the surface notes the lines in view; after the paint it scrolls so the first remaining one is at the same place, clamped to the scroll range.",
+  "reason": "Only the local scroll offset changes, after the layout is painted. Shared nodes, operations, offsets, selections, awareness, and package serialization are unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/surface-reading-anchor.test.ts"
+  ],
+  "changeset": "keep-reading-line-on-peer-edit",
+  "migration": null
+}

@@ -187,4 +187,23 @@ describe('reading anchor across a peer change', () => {
     keeper.restore(layoutOf(['Other']), scale);
     expect(scroller.scrollTop).toBe(140);
   });
+
+  test('an anchor from before a scroll is replaced at the next peer change', () => {
+    const after = layoutOf([...many('Lead', 2), 'Target', ...many('Tail', 2)]);
+    const { scroller, container } = viewport(30, 1000);
+    const keeper = createReadingAnchorKeeper(
+      container,
+      () => before,
+      () => scale
+    );
+    // A peer change that no paint spent, then the reader scrolls to Target.
+    keeper.note(true);
+    const start = (topOf(before, 'Target') - 10) * scale;
+    scroller.scrollTop = start;
+    keeper.note(true);
+    scroller.scrollHeight = 400;
+    scroller.scrollTop = Math.min(start, 400 - 60);
+    keeper.restore(after, scale);
+    expect(scroller.scrollTop / scale).toBeCloseTo(topOf(after, 'Target') - 10, 5);
+  });
 });
