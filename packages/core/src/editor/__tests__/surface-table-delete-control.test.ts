@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { docx } from './paginated-surface-fixtures.ts';
 import { paragraphTextOf } from '../../store/store/tree-ops.ts';
+import { EDITOR_ANNOUNCER_CLASS } from '../editor-announcer.ts';
 
 const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
 const tc = (text: string) =>
@@ -26,11 +27,14 @@ afterEach(() => {
   for (const container of containers.splice(0)) container.remove();
 });
 
-function mount(): Mounted {
+function mount(body = TABLE, translate?: (key: string) => string): Mounted {
   const container = document.createElement('div');
   document.body.append(container);
   containers.push(container);
-  const result = mountPaginatedSurface(container, docx(TABLE), { scale: 1 });
+  const result = mountPaginatedSurface(container, docx(body), {
+    scale: 1,
+    ...(translate ? { translate } : {}),
+  });
   if (!result.ok) throw new Error(`${result.reason}: ${result.detail ?? ''}`);
   const pages = container.querySelector<HTMLElement>('.docx-pages')!;
   Object.defineProperty(pages, 'getBoundingClientRect', {
@@ -151,5 +155,73 @@ describe('table hover delete control', () => {
     expect(document.activeElement).toBe(mounted.pages);
     remove!.click();
     expect(texts(mounted.surface)).toEqual(['A1', 'B1', 'A2', 'B2', 'after']);
+  });
+});
+
+describe('a hover control the engine refuses', () => {
+  // A legacy horizontal merge (`w:hMerge`) in the first row: the engine refuses column edits.
+  const merged = (value: string, text: string) =>
+    `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/><w:hMerge${value}/></w:tcPr>${p(text)}</w:tc>`;
+  const MERGED =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>' +
+    `<w:tr>${merged(' w:val="restart"', 'AB1')}${merged('', '')}</w:tr>` +
+    `<w:tr>${tc('A2')}${tc('B2')}</w:tr></w:tbl>${p('after')}`;
+  const REASON = 'this table uses a legacy horizontal merge the editor cannot change';
+  const MESSAGE = "This table uses an older kind of merged cell that can't be changed here";
+
+  /** The pointer reaches a control: its availability is read then. */
+  const reach = (control: HTMLElement) =>
+    control.dispatchEvent(new PointerEvent('pointerenter', { pointerId: 1, pointerType: 'mouse' }));
+
+  test('shows as unavailable, with the reason as its tooltip and description', () => {
+    const mounted = mount(MERGED);
+    const { insert, remove } = revealColumn(mounted, 0);
+    for (const control of [insert, remove!]) {
+      reach(control);
+      expect(control.getAttribute('aria-disabled')).toBe('true');
+      expect(control.getAttribute('aria-description')).toBe(MESSAGE);
+      expect(control.title).toBe(`${control.getAttribute('aria-label')}: ${MESSAGE}`);
+    }
+  });
+
+  test('a click changes nothing, publishes the reason, and announces it', async () => {
+    for (const which of ['insert', 'remove'] as const) {
+      const mounted = mount(MERGED);
+      const before = texts(mounted.surface);
+      revealColumn(mounted, 0)[which]!.click();
+      expect(texts(mounted.surface)).toEqual(before);
+      expect(mounted.surface.state().lastRejection).toBe(REASON);
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      const region = document.querySelector(`.${EDITOR_ANNOUNCER_CLASS}`);
+      expect(region?.textContent).toBe(MESSAGE);
+    }
+  });
+
+  test('the reason is in the reader language', () => {
+    const mounted = mount(MERGED, (key) =>
+      key === 'disabledReason.legacyMerge' ? 'Zusammenführung' : key
+    );
+    const { remove } = revealColumn(mounted, 0);
+    reach(remove!);
+    expect(remove!.getAttribute('aria-description')).toBe('Zusammenführung');
+  });
+
+  test('keyboard focus reads the availability too', () => {
+    const mounted = mount(MERGED);
+    const { insert, remove } = revealColumn(mounted, 0);
+    for (const control of [insert, remove!]) {
+      control.focus();
+      expect(control.getAttribute('aria-disabled')).toBe('true');
+    }
+  });
+
+  test('controls the engine accepts stay available', () => {
+    const mounted = mount(MERGED);
+    const { insert, remove } = revealRow(mounted, 1);
+    reach(insert);
+    reach(remove!);
+    expect(insert.hasAttribute('aria-disabled')).toBe(false);
+    expect(remove!.hasAttribute('aria-disabled')).toBe(false);
+    expect(remove!.title).toBe('Delete row');
   });
 });

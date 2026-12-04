@@ -6148,12 +6148,14 @@ export function mountPaginatedSurface(
       editingMode,
       themeColors: session.documentThemeColors(),
     }),
+    refusal: { publish: (reason) => void publishRefusal(reason), translate: () => translate },
   });
   tableSelectHandle = createSurfaceTableSelectHandle({
     ...tableChromeHost,
     layer: tableSelectLayer,
     read: () => ({ layout: currentLayout, selection, editingMode, author }),
     setCellSelection: (cells) => setCellSelection(cells),
+    applyTableCommandPlan: (plan) => tableInteraction.applyChromePlan(plan),
   });
 
   render();
