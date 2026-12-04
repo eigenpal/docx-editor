@@ -42,9 +42,7 @@ function mount(document_: Uint8Array, peer?: Parameters<typeof collaborationModu
 }
 
 async function pair() {
-  const peers = await harness.pair(
-    zipDocument('<w:p><w:r><w:t>Body</w:t></w:r></w:p><w:sectPr/>')
-  );
+  const peers = await harness.pair(zipDocument('<w:p><w:r><w:t>Body</w:t></w:r></w:p><w:sectPr/>'));
   const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
     peer.detach();
     return mount(peer.room.document, { session: peer.room.session });
