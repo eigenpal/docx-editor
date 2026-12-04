@@ -48,7 +48,7 @@ import { wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
 import type { TreeOpEffect, TreeOpRejection, TreeOpResult } from './tree-op-types.ts';
 
 /** The canonical table node itself, not the healed view the topology reads. */
-function liveTable(part: OoxmlPart, tableId: string): OoxmlTableNode | null {
+export function liveTable(part: OoxmlPart, tableId: string): OoxmlTableNode | null {
   const node = findNode(part, tableId);
   return node?.kind === 'table' ? node : null;
 }
@@ -58,7 +58,7 @@ function liveTable(part: OoxmlPart, tableId: string): OoxmlTableNode | null {
  * The topology lists direct rows only, so such a wrapper would make two rows read as
  * neighbours when they are not, and a move would land on the wrong side of it.
  */
-function tableHidesRows(table: OoxmlElement): boolean {
+export function tableHidesRows(table: OoxmlElement): boolean {
   return table.children.some((child) => child.kind !== 'tableRow' && subtreeHolds(child, 'row'));
 }
 
@@ -118,8 +118,11 @@ interface ResolvedRowMove {
   readonly to: number;
   readonly before: number;
   /** How the move tracks: not at all, as a copy left deleted, or as the author's own rows. */
-  readonly tracking: 'none' | 'copy' | 'own';
+  readonly tracking: RowMoveTracking;
 }
+
+/** How a row move tracks: not at all, as a copy left deleted, or as the author's own rows. */
+export type RowMoveTracking = 'none' | 'copy' | 'own';
 
 /**
  * Content a copy cannot duplicate: each carries an identity that must stay unique in the
@@ -190,10 +193,10 @@ function rowRevisionAuthor(row: OoxmlTableRowNode): string | null | false {
   return ins ? (wmlAttributeValue(ins, 'author') ?? false) : null;
 }
 
-function trackingOf(
+export function trackingOf(
   rows: readonly OoxmlTableRowNode[],
   revision: RevisionAttributionInput | undefined
-): ResolvedRowMove['tracking'] | TreeOpRejection {
+): RowMoveTracking | TreeOpRejection {
   if (revision === undefined) return 'none';
   if (invalidRevisionAttribution(revision)) return 'invalid-property-value';
   const authors = rows.map(rowRevisionAuthor);
@@ -312,10 +315,46 @@ function trackedMoveEdits(
   options: EditOptions | undefined
 ): { edits: ((current: OoxmlPart) => OoxmlEditResult)[]; created: string[] } {
   const { table, ids, rows, from, to, before } = move;
-  const nextId = createNodeIdAllocator(part);
-  const revisionIds = nextRevisionId(part);
-  const insertionId = revisionIds();
-  const deletionId = revisionIds();
+  const tracked = trackedRowCopies(part, table, rows, revision, {
+    nextId: createNodeIdAllocator(part),
+    revisionIds: nextRevisionId(part),
+  });
+  const edits = rows.map((row) => tracked.markInserted(row.id, options));
+  // The source slot: after the row above the run when the run went up (that row stayed),
+  // before the row below it when the run went down (that row passed it).
+  edits.push((current) => {
+    const live = findNode(current, table.id) as OoxmlTableNode;
+    const index =
+      before < from
+        ? live.children.findIndex((child) => child.id === ids[from - 1]) + 1
+        : live.children.findIndex((child) => child.id === ids[to + 1]);
+    return insertChildren(current, table.id, index, tracked.copies, options);
+  });
+  return { edits, created: tracked.created };
+}
+
+/**
+ * The tracked form of moving `rows`: copies of them with fresh ids, marked as a row deletion,
+ * to put back at the source, and an edit that marks a moved row as a row insertion. The copy,
+ * not the moved row, takes the fresh ids, so a peer typing in a moved row keeps typing in it.
+ */
+export function trackedRowCopies(
+  part: OoxmlPart,
+  table: OoxmlTableNode,
+  rows: readonly OoxmlTableRowNode[],
+  revision: RevisionAttributionInput,
+  ids: { readonly nextId: () => string; readonly revisionIds: () => string }
+): {
+  readonly copies: readonly OoxmlTableRowNode[];
+  readonly created: string[];
+  readonly markInserted: (
+    rowId: string,
+    options: EditOptions | undefined
+  ) => (current: OoxmlPart) => OoxmlEditResult;
+} {
+  const { nextId } = ids;
+  const insertionId = ids.revisionIds();
+  const deletionId = ids.revisionIds();
   const wml = wmlFreshNamespaceContextAt(part, table);
   const w14 = w14PrefixInScopeAt(part, table);
   const used = new Set(usedParaIds(part.root));
@@ -330,14 +369,15 @@ function trackedMoveEdits(
     ) as OoxmlTableRowNode;
     return withTrackedRowMarker(clone, 'del', deletionId, revision, nextId, wml);
   });
-  const created = copies.flatMap(subtreeIds);
-  const edits: ((current: OoxmlPart) => OoxmlEditResult)[] = rows.map(
-    (row) => (current) =>
+  return {
+    copies,
+    created: copies.flatMap(subtreeIds),
+    markInserted: (rowId, options) => (current) =>
       replaceNode(
         current,
-        row.id,
+        rowId,
         withTrackedRowMarker(
-          findNode(current, row.id) as OoxmlTableRowNode,
+          findNode(current, rowId) as OoxmlTableRowNode,
           'ins',
           insertionId,
           revision,
@@ -345,19 +385,8 @@ function trackedMoveEdits(
           wml
         ),
         options
-      )
-  );
-  // The source slot: after the row above the run when the run went up (that row stayed),
-  // before the row below it when the run went down (that row passed it).
-  edits.push((current) => {
-    const live = findNode(current, table.id) as OoxmlTableNode;
-    const index =
-      before < from
-        ? live.children.findIndex((child) => child.id === ids[from - 1]) + 1
-        : live.children.findIndex((child) => child.id === ids[to + 1]);
-    return insertChildren(current, table.id, index, copies, options);
-  });
-  return { edits, created };
+      ),
+  };
 }
 
 /** `w14:paraId` and `w14:textId` on a `w:tr` name that row only; the copy drops them. */

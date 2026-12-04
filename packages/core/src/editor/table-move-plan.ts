@@ -28,8 +28,8 @@ export const TABLE_MOVE_SLOT_COMMANDS: Partial<Record<ChromeSlotId, EditorComman
   'table.moveColumnRight': { type: 'moveColumn', direction: 'right' },
 };
 
-export const MOVE_ROW_AT_TOP = 'the rows are already at the top of the table';
-export const MOVE_ROW_AT_BOTTOM = 'the rows are already at the bottom of the table';
+export const MOVE_ROW_AT_TOP = 'nothing is above the table for the rows to move past';
+export const MOVE_ROW_AT_BOTTOM = 'nothing is below the table for the rows to move past';
 export const MOVE_COLUMN_AT_LEFT = 'the columns are already at the left edge of the table';
 export const MOVE_COLUMN_AT_RIGHT = 'the columns are already at the right edge of the table';
 export const MOVE_ROWS_SPLIT_MERGE =
@@ -109,7 +109,7 @@ function storeRefusal(rejection: TreeOpRejection, axis: 'row' | 'column'): MoveP
 function validated(input: MovePlanInput, op: TreeDocOp, axis: 'row' | 'column'): MovePlan {
   const plain = validateTreeOp(input.part, op);
   if (plain) return storeRefusal(plain, axis);
-  if (input.suggestingAuthor && op.op === 'moveTableRows') {
+  if (input.suggestingAuthor && (op.op === 'moveTableRows' || op.op === 'moveTableRowsOut')) {
     const tracked = validateTreeOp(input.part, {
       ...op,
       revision: { author: input.suggestingAuthor },
@@ -183,7 +183,7 @@ export function planMoveRow(
   const { ids, open, start, end } = run;
   const moved = ids.slice(start, end);
   if (direction === 'up') {
-    if (start === 0) return refused('invalidArgs', MOVE_ROW_AT_TOP);
+    if (start === 0) return planRowsOut(input, anchor.tableId, moved, 'up');
     const before = lastOpenAtOrBefore(open, start - 1);
     return validated(
       input,
@@ -191,7 +191,7 @@ export function planMoveRow(
       'row'
     );
   }
-  if (end === ids.length) return refused('invalidArgs', MOVE_ROW_AT_BOTTOM);
+  if (end === ids.length) return planRowsOut(input, anchor.tableId, moved, 'down');
   const after = firstOpenAfter(open, end);
   return validated(
     input,
@@ -203,6 +203,24 @@ export function planMoveRow(
     },
     'row'
   );
+}
+
+/**
+ * Rows at the table's edge leave it: they pass the next paragraph or content control and
+ * land as a new table on its far side, or join the table there. Nothing passable on that
+ * side refuses with the reason for that edge.
+ */
+function planRowsOut(
+  input: MovePlanInput,
+  tableId: string,
+  rowIds: readonly string[],
+  direction: 'up' | 'down'
+): MovePlan {
+  const op: TreeDocOp = { op: 'moveTableRowsOut', tableId, rowIds, direction };
+  if (validateTreeOp(input.part, op) === 'no-block-beside-table') {
+    return refused('invalidArgs', direction === 'up' ? MOVE_ROW_AT_TOP : MOVE_ROW_AT_BOTTOM);
+  }
+  return validated(input, op, 'row');
 }
 
 /**

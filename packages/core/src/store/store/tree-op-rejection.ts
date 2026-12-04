@@ -106,6 +106,8 @@ export type TreeOpRejection =
    * mapping cannot be trusted and the inserted row would not match it.
    */
   | 'row-hides-cell'
+  /** Nothing a row can pass (a paragraph or a block content control) is beside the table. */
+  | 'no-block-beside-table'
   /** The table carries a legacy `w:hMerge`, which grid edits cannot place. */
   | 'table-has-merge'
   /** The cells to merge do not cover one rectangle, or cover only one cell. */

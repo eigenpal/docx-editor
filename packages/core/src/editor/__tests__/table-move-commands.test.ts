@@ -13,7 +13,6 @@ import { paragraphTextOf } from '@docx-editor.dev/core/store';
 import { serializeOoxmlPart } from '../../store/package/ooxml-tree.ts';
 import {
   MOVE_COLUMN_AT_LEFT,
-  MOVE_ROW_AT_BOTTOM,
   MOVE_ROW_AT_TOP,
   MOVE_ROWS_SPLIT_MERGE,
   SUGGESTING_COLUMN_MOVE_REFUSAL,
@@ -95,7 +94,7 @@ describe('moveRow', () => {
     expect(texts(surface).slice(0, 4)).toEqual(['A1', 'A2', 'C1', 'C2']);
   });
 
-  test('refuses past either end with the reason', () => {
+  test('refuses at the top of the story with the reason', () => {
     using editor = mount(TABLE);
     const surface = editor.surface!;
     caretIn(surface, 'A2');
@@ -104,11 +103,95 @@ describe('moveRow', () => {
       reason: MOVE_ROW_AT_TOP,
     });
     caretIn(surface, 'D1');
-    expect(editor.can({ type: 'moveRow', direction: 'down' })).toMatchObject({
-      ok: false,
-      reason: MOVE_ROW_AT_BOTTOM,
-    });
+    expect(editor.can({ type: 'moveRow', direction: 'down' })).toEqual({ ok: true });
     expect(editor.can({ type: 'moveRow', direction: 'up' })).toEqual({ ok: true });
+  });
+
+  test('moves an edge row out of the table past one paragraph, in one undo step', () => {
+    using editor = mount(p('before') + TABLE);
+    const surface = editor.surface!;
+    caretIn(surface, 'A2');
+    expect(editor.exec({ type: 'moveRow', direction: 'up' })).toEqual({ ok: true, changed: true });
+    expect(texts(surface).slice(0, 4)).toEqual(['A1', 'A2', 'before', 'B1']);
+    const part = surface.session.part();
+    expect(serializeOoxmlPart(part).match(/<w:tbl>/g)).toHaveLength(2);
+    // The caret stays in the moved row.
+    expect(paragraphTextOf(part, surface.state().selection.head.paragraphId)).toBe('A2');
+    expect(editor.can({ type: 'moveRow', direction: 'up' })).toMatchObject({
+      ok: false,
+      reason: MOVE_ROW_AT_TOP,
+    });
+    // Down brings it back past the paragraph, into the table it came from.
+    expect(editor.exec({ type: 'moveRow', direction: 'down' }).ok).toBe(true);
+    expect(texts(surface).slice(0, 4)).toEqual(['before', 'A1', 'A2', 'B1']);
+    expect(serializeOoxmlPart(surface.session.part()).match(/<w:tbl>/g)).toHaveLength(1);
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(texts(surface).slice(0, 4)).toEqual(['A1', 'A2', 'before', 'B1']);
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(texts(surface).slice(0, 4)).toEqual(['before', 'A1', 'A2', 'B1']);
+    expect(serializeOoxmlPart(surface.session.part()).match(/<w:tbl>/g)).toHaveLength(1);
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(texts(surface).slice(0, 4)).toEqual(['A1', 'A2', 'before', 'B1']);
+  });
+
+  test('moves the last row past the last paragraph and adds an empty paragraph', () => {
+    using editor = mount(TABLE);
+    const surface = editor.surface!;
+    caretIn(surface, 'D1');
+    expect(editor.exec({ type: 'moveRow', direction: 'down' }).ok).toBe(true);
+    expect(texts(surface)).toEqual(['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'after', 'D1', 'D2', '']);
+  });
+
+  test('moves every edge row a cell rectangle covers out of the table', () => {
+    using editor = mount(p('before') + TABLE);
+    const surface = editor.surface!;
+    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
+    expect(editor.exec({ type: 'moveRow', direction: 'up' }).ok).toBe(true);
+    expect(texts(surface).slice(0, 6)).toEqual(['A1', 'A2', 'B1', 'B2', 'before', 'C1']);
+    // The rectangle follows its cells into their new table, so the next step moves them back.
+    const selected = surface.state().cellSelection;
+    expect(selected?.cellIds).toHaveLength(4);
+    expect(editor.exec({ type: 'moveRow', direction: 'down' })).toEqual({
+      ok: true,
+      changed: true,
+    });
+    expect(texts(surface).slice(0, 6)).toEqual(['before', 'A1', 'A2', 'B1', 'B2', 'C1']);
+  });
+
+  test('at the edge, part of a vertical merge stays, and the whole merge leaves', () => {
+    // w:vMerge (CT_VMerge, 17.4.84) joins the first two rows.
+    const merged =
+      `<w:tbl>${GRID}` +
+      tr(tc(p('A1'), '<w:vMerge w:val="restart"/>') + tc(p('A2'))) +
+      tr(tc(p(''), '<w:vMerge/>') + tc(p('B2'))) +
+      `${rows('C')}</w:tbl>`;
+    using editor = mount(p('before') + merged);
+    const surface = editor.surface!;
+    const before = texts(surface);
+    caretIn(surface, 'A2');
+    expect(editor.exec({ type: 'moveRow', direction: 'up' })).toEqual({
+      ok: false,
+      code: 'unsupported',
+      reason: MOVE_ROWS_SPLIT_MERGE,
+    });
+    expect(texts(surface)).toEqual(before);
+    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
+    expect(editor.exec({ type: 'moveRow', direction: 'up' }).ok).toBe(true);
+    expect(texts(surface).slice(0, 6)).toEqual(['A1', 'A2', '', 'B2', 'before', 'C1']);
+    const xml = serializeOoxmlPart(surface.session.part());
+    expect(xml.indexOf('<w:vMerge/>')).toBeLessThan(xml.indexOf('before'));
+  });
+
+  test('suggesting proposes the edge move as rows inserted and a deleted copy', () => {
+    using editor = mount(p('before') + TABLE);
+    const surface = editor.surface!;
+    surface.setEditingMode('suggest');
+    caretIn(surface, 'A1');
+    expect(editor.exec({ type: 'moveRow', direction: 'up' }).ok).toBe(true);
+    const xml = serializeOoxmlPart(surface.session.part());
+    expect(xml.match(/<w:tbl>/g)).toHaveLength(2);
+    expect(xml).toMatch(/<w:trPr><w:ins [^>]*w:author="Grace Hopper"/);
+    expect(xml).toMatch(/<w:trPr><w:del [^>]*w:author="Grace Hopper"/);
   });
 
   test('moves every row a cell rectangle covers and keeps the rectangle', () => {

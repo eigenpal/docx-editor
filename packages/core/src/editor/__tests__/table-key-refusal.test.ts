@@ -117,12 +117,22 @@ describe('the row-move chord', () => {
     expect(await m.announced()).toBe(en.disabledReason.rowsAtTop);
   });
 
-  test('at the bottom edge says why in the reader language', async () => {
+  test('at the top edge says why in the reader language', async () => {
     const m = mount({ translate: createT(de) });
+    m.caretIn('A2');
+    expect(m.moveRow('ArrowUp')).toBe(true);
+    expect(m.surface.state().lastRejection).toBe(MOVE_ROW_AT_TOP);
+    expect(await m.announced()).toBe(de.disabledReason.rowsAtTop);
+  });
+
+  test('at the bottom edge moves the row out of the table, past the next paragraph', async () => {
+    const m = mount();
     m.caretIn('C2');
     expect(m.moveRow('ArrowDown')).toBe(true);
-    expect(m.surface.state().lastRejection).toBe(MOVE_ROW_AT_BOTTOM);
-    expect(await m.announced()).toBe(de.disabledReason.rowsAtBottom);
+    expect(m.texts()).toEqual(['A1', 'A2', 'B1', 'B2', 'after', 'C1', 'C2', '']);
+    expect(m.surface.state().lastRejection).not.toBe(MOVE_ROW_AT_BOTTOM);
+    expect(m.surface.state().lastRejection).toBeNull();
+    expect(await m.announced()).toBeNull();
   });
 
   test('outside a table is left to the selection keys', () => {

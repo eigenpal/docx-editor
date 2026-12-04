@@ -14,6 +14,7 @@ import type {
   MoveTableColumnsOp,
   MoveTableOp,
   MoveTableRowsOp,
+  MoveTableRowsOutOp,
 } from './table-placement-op-types.ts';
 // The op vocabulary and effect/rejection contracts (tree-ops seam).
 //
@@ -679,6 +680,7 @@ export type TreeDocOp =
   | InsertTableOp
   | MoveTableOp
   | MoveTableRowsOp
+  | MoveTableRowsOutOp
   | MoveTableColumnsOp
   | InsertParagraphBesideTableOp
   | {

@@ -903,6 +903,44 @@ export function moveChildToParent(
   return result;
 }
 
+/**
+ * Move a node under another parent at `index` (clamped, counted without the moved node),
+ * keeping its identity and its whole subtree.
+ *
+ * Journaled as ONE move, for the reason {@link moveChild} gives: a peer's concurrent edit
+ * inside the moved subtree follows it to the new parent. The destination must not lie inside
+ * the moved subtree.
+ */
+export function moveNodeTo(
+  part: OoxmlPart,
+  nodeId: string,
+  destinationParentId: string,
+  index: number,
+  options?: EditOptions
+): OoxmlEditResult {
+  const node = findNode(part, nodeId);
+  const refused: OoxmlEditResult = {
+    ok: false,
+    issues: [{ code: 'known-node-invariant', path: destinationParentId, nodeId }],
+  };
+  if (!node || pathToNode(node, destinationParentId)) return refused;
+  const removed = rebuild(part, nodeId, null);
+  const destination = removed && findNode(removed, destinationParentId);
+  if (!removed || !destination || destination.kind === 'textValue') return refused;
+  // A move journals no binding, so a subtree that would need a new one at the destination
+  // is refused rather than rebound on this replica only.
+  if (bindConflictingPrefixes(node, namespaceScopeAt(removed, destination)) !== node)
+    return refused;
+  const at = Math.max(0, Math.min(index, destination.children.length));
+  const next = [...destination.children.slice(0, at), node, ...destination.children.slice(at)];
+  const result = finish(
+    rebuild(removed, destinationParentId, withChildren(destination, next)),
+    options
+  );
+  if (result.ok) captureMoveChild(destinationParentId, nodeId, at);
+  return result;
+}
+
 /** Replace one node with another, keeping its position among its siblings. */
 export function replaceNode(
   part: OoxmlPart,

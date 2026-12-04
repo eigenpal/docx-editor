@@ -75,6 +75,37 @@ export interface MoveTableRowsOp {
   readonly revision?: RevisionAttributionInput;
 }
 
+export interface MoveTableRowsOutOp {
+  /**
+   * Move the first rows of a table up, or its last rows down, out of the table and past the
+   * next block on that side, keeping every node id.
+   *
+   * The rows (`w:tr`, ECMA-376 Part 1, 17.4.78) pass one block: a paragraph (`w:p`,
+   * 17.3.1.22) or a block content control (`w:sdt`, 17.5.2.29). On the far side of it they
+   * form a new table (`w:tbl`, 17.4.37) with a copy of the source table's `w:tblPr` and
+   * `w:tblGrid`. When the block beyond that is a table with as many grid columns, the rows
+   * join it at its near edge, as two tables that touch become one table. Rows that move down
+   * past the last block of their story get an empty paragraph after them, because a table
+   * never ends a story. When the rows are the whole table, the table itself moves.
+   *
+   * Refused with `no-block-beside-table` when nothing passable is on that side, and with
+   * `table-has-merge` when the rows end inside a vertical merge (`w:vMerge`, 17.4.84).
+   *
+   * With `revision`, the moved rows become a tracked row insertion (17.13.5.17) and a copy
+   * stays in the source table as a tracked row deletion (17.13.5.12), as in
+   * {@link MoveTableRowsOp}. A paragraph the move adds is a tracked paragraph insertion (17.13.5.20).
+   */
+  readonly op: 'moveTableRowsOut';
+  /** The table the rows leave. */
+  readonly tableId: string;
+  /** The first rows of the table for `up`, its last rows for `down`, in table order. */
+  readonly rowIds: readonly string[];
+  /** `up` passes the block before the table; `down` passes the block after it. */
+  readonly direction: 'up' | 'down';
+  /** Propose the move as a tracked row insertion and a deleted copy. */
+  readonly revision?: RevisionAttributionInput;
+}
+
 export interface MoveTableColumnsOp {
   /**
    * Move a contiguous run of grid columns (`w:gridCol`, 17.4.16) and the cells (`w:tc`,

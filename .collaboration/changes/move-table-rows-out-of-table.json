@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "At the first or last row of a table, a row move was refused. No operation moved rows out of their table.",
+  "after": "The moveTableRowsOut operation moves the first or last rows of a table past the next paragraph or block content control, into a new table that copies the source table properties and grid, or into the table beyond with the same grid width. Rows that pass the last block of a story get an empty paragraph after them. In suggesting mode the moved rows are a tracked row insertion and a copy with fresh ids stays in the source table as a tracked row deletion.",
+  "reason": "Each row journals as one moveNode effect to its new table, the cross-parent form that released participants apply since 2.11.0, so a peer's concurrent text in a moved row survives. The new table, the closing paragraph and the tracked copy are ordinary inserted nodes, and an emptied source table is an ordinary removal. No shared field, operation encoding, schema or package serialization changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-move-table-rows-out.test.ts",
+    "packages/core/src/store/__tests__/tree-op-move-table-rows-out.test.ts",
+    "packages/core/src/store/__tests__/canonical-primitive-journal-coverage.test.ts",
+    "packages/core/src/editor/__tests__/table-move-commands.test.ts",
+    "packages/core/src/editor/__tests__/surface-table-row-handle.test.ts"
+  ],
+  "changeset": "move-edge-table-rows-out",
+  "migration": null
+}
