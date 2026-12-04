@@ -450,6 +450,31 @@ function stealPatchedIndex(oldRoot: OoxmlElement, newRoot: OoxmlElement): void {
 }
 
 /**
+ * `stealPatchedIndex` for a spine rebuild, which replaced one child per ancestor. The
+ * rebuilt ancestors keep their ids and every sibling is the same object under the same
+ * parent id, so only the ancestors' entries and the replaced subtree need work.
+ */
+function stealSpinePatchedIndex(
+  oldRoot: OoxmlElement,
+  newRoot: OoxmlElement,
+  rebuiltAncestors: readonly OoxmlElement[],
+  replaced: OoxmlNode,
+  replacement: OoxmlNode | null
+): void {
+  const mintState = mintStates.get(oldRoot);
+  if (mintState) mintStates.set(newRoot, mintState);
+  const index = partIndexes.get(oldRoot);
+  if (!index) return;
+  partIndexes.delete(oldRoot);
+  for (const ancestor of rebuiltAncestors) index.nodes.set(ancestor.id, ancestor);
+  const parentId = rebuiltAncestors[0]!.id;
+  if (replacement) diffPatch(index, replaced, replacement, parentId);
+  else removeIndexedSubtree(index, replaced, parentId);
+  partIndexes.set(newRoot, index);
+  mintStates.set(newRoot, index.mintState);
+}
+
+/**
  * Carry the index across a root rebuilt OUTSIDE the op executors.
  *
  * Every op executor moves the index with `stealPatchedIndex`, so the mint frontier and the
@@ -574,6 +599,12 @@ function diffPatch(
  * Rebuild the ancestor chain so `nodeId`'s subtree is replaced by `replacement`.
  * `null` removes the node. Every sibling and every unrelated subtree is REUSED by
  * reference, so their identities and contents are untouched by construction.
+ *
+ * Each ancestor finds the replaced child by object identity and copies its child list
+ * natively, and the index is patched along that spine only (`stealSpinePatchedIndex`).
+ * Matching every sibling by id and diffing every rebuilt child list made one op cost the
+ * width of the body, so a transaction of one property op per run (Bold over the whole
+ * document, `w:rPr`, CT_RPr, ECMA-376 Part 1 §17.3.2.28) grew with runs times blocks.
  */
 function rebuild(part: OoxmlPart, nodeId: string, replacement: OoxmlNode | null): OoxmlPart | null {
   const path = pathToNode(part.root, nodeId);
@@ -584,6 +615,44 @@ function rebuild(part: OoxmlPart, nodeId: string, replacement: OoxmlNode | null)
     stealPatchedIndex(part.root, replacement as OoxmlElement);
     return Object.freeze({ ...part, root: replacement as OoxmlElement });
   }
+  return rebuildSpine(part, path, replacement) ?? rebuildById(part, path, replacement);
+}
+
+/**
+ * The spine rebuild: each ancestor holds the next path node exactly once, by identity.
+ * Null when the tree does not show that shape (an index whose ids are not unique), so the
+ * caller falls back to the id walk.
+ */
+function rebuildSpine(
+  part: OoxmlPart,
+  path: readonly OoxmlNode[],
+  replacement: OoxmlNode | null
+): OoxmlPart | null {
+  if (partIndexes.get(part.root)?.uniqueIds !== true) return null;
+  const rebuilt: OoxmlElement[] = [];
+  let current: OoxmlNode | null = replacement;
+  for (let i = path.length - 2; i >= 0; i -= 1) {
+    const parent = path[i] as OoxmlElement;
+    const siblings: readonly OoxmlNode[] = parent.children;
+    const at = siblings.indexOf(path[i + 1]!);
+    if (at < 0) return null;
+    const children = siblings.slice();
+    if (current) children[at] = current;
+    else children.splice(at, 1);
+    current = withChildren(parent, children);
+    rebuilt.push(current);
+  }
+  const root = current as OoxmlElement;
+  stealSpinePatchedIndex(part.root, root, rebuilt, path[path.length - 1]!, replacement);
+  return Object.freeze({ ...part, root });
+}
+
+/** The general rebuild: every child with the path node's id is replaced (or removed). */
+function rebuildById(
+  part: OoxmlPart,
+  path: readonly OoxmlNode[],
+  replacement: OoxmlNode | null
+): OoxmlPart {
   let current: OoxmlNode | null = replacement;
   for (let i = path.length - 2; i >= 0; i -= 1) {
     const parent = path[i] as OoxmlElement;
