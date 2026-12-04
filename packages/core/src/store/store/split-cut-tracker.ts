@@ -38,7 +38,8 @@
  * - a deletion in suggesting mode leaves text other than its own-insertion rule predicts;
  * - a fragment insert's result matches neither place the old text after the offset can take;
  * - it is split twice, or an op edits a paragraph the split created;
- * - a package write changes its part;
+ * - a package write changes its part, unless the write only changes paragraphs the tracker
+ *   already reads and keeps their text, as a merge of the text elements of a run does;
  * - it is longer than `MAX_TRACKED_LENGTH`, more than `MAX_TRACKED_PARAGRAPHS` paragraphs are
  *   followed, or the transaction's reads pass `MAX_CHECKED_CHARACTERS`;
  * - a check finds text other than the prediction.
@@ -54,6 +55,7 @@ import type {
 } from '../package/canonical-primitive-journal.ts';
 import { splitCutSlot, type SplitCutSource } from '../package/canonical-primitive-capture.ts';
 import { isParagraph, segmentsOf } from './tree-op-segments.ts';
+import { changedParagraphs } from './split-cut-package-edit.ts';
 import { parentOf } from './tree-op-nodes.ts';
 import { insertionAuthor } from './tree-op-retraction.ts';
 import { paragraphModelTextOf } from './paragraph-model-text.ts';
@@ -201,6 +203,35 @@ class SplitCutTracker implements SplitCutSource {
     for (const [id, entry] of this.tracked) {
       if (entry.valid) this.check(id, entry, this.current.get(entry.partName) ?? fallback);
     }
+  }
+
+  /**
+   * A package write changed these parts. A part stays followed when the write changed only
+   * paragraphs the tracker already reads, and kept the text of each: the tracker reads old
+   * text from each paragraph's node before its first op, and the rest by offsets in the
+   * text, so the write changes nothing it follows. Any other write is one it cannot follow.
+   */
+  packageEdited(partNames: readonly string[], before: OoxmlPackage, after: OoxmlPackage): void {
+    for (const name of partNames) {
+      if (this.forgotten.has(name)) continue;
+      const old = before.parts.get(name);
+      const now = after.parts.get(name);
+      if (old && now && this.keepsFollowedText(old, now)) this.current.set(name, now);
+      else this.forget([name]);
+    }
+  }
+
+  private keepsFollowedText(old: OoxmlPart, now: OoxmlPart): boolean {
+    const changed = changedParagraphs(old.root, now.root);
+    if (changed === null) return false;
+    return changed.every(({ id, before, after }) => {
+      if (!this.oldNodes.has(id) || !isParagraph(before) || !isParagraph(after)) return false;
+      this.checked += 2;
+      if (this.checked > MAX_CHECKED_CHARACTERS) return false;
+      const text = textOf(before);
+      this.checked += text.length * 2;
+      return this.checked <= MAX_CHECKED_CHARACTERS && textOf(after) === text;
+    });
   }
 
   forget(partNames: Iterable<string>): void {
@@ -708,14 +739,15 @@ export function applySplitTrackedOp(
 }
 
 /**
- * The names of the parts a package write changed. The tracker records no split in them: it
- * cannot follow such a write.
+ * The names of the parts a package write changed. The tracker records no split in them,
+ * unless the write kept the text of every paragraph it changed and the tracker already read
+ * each of those (`packageEdited`).
  */
 export function forgetChangedParts(before: OoxmlPackage, after: OoxmlPackage): string[] {
   const changed: string[] = [];
   for (const [name, part] of after.parts) {
     if (before.parts.get(name) !== part) changed.push(name);
   }
-  splitCutSlot(() => new SplitCutTracker())?.forget(changed);
+  splitCutSlot(() => new SplitCutTracker())?.packageEdited(changed, before, after);
   return changed;
 }

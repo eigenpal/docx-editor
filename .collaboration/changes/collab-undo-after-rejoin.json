@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "After a peer undid a join, text a collaborator typed in the joined text showed in the restored paragraph as following text. Text typed later after it showed nowhere near it after a further undo: no copy of the character it was typed after showed, so it stayed where Yjs placed it. A deletion across paragraphs that took part of such text also left no record of its join, because a text normalization of the same transaction made the store forget the part, or the record named characters by tagged view IDs the writer could not find. The writer then kept one of the first paragraph's own characters as a character of the joined text.",
+  "after": "Text read rule: in a live paragraph, text whose anchors have no shown copy, or only a copy an undo wrote in that paragraph, follows the nearest anchor that shows as following text, its own paragraph's or another's, when a source holds that anchor. Writer: the store keeps a split or join record through a package write that only changes paragraphs it already reads and keeps their text, and the writer also finds each recorded character by its place in the paragraph's old text nodes.",
+  "reason": "The read rule writes nothing and gives no stored field a new meaning. It reads item IDs, origins, deleted flags, and marks, which every replica holds alike, so every replica of this release shows one result. A released participant in the same room reads the same data with its earlier rule and shows the earlier placement after such an undo. Its edits project against its own view and write valid shared updates, which this release reads with the new rule. The writer change writes the same kinds of items as before: deletions, inserted copies with the existing move marks, and the existing text encoding. The record is local metadata beside the journal and is never sent.",
+  "tests": [
+    "packages/core/src/store/__tests__/split-cut-package-edit.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-after-rejoin.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-rejoin-cycle-fuzz.test.ts"
+  ],
+  "changeset": "collab-undo-after-rejoin",
+  "migration": null
+}

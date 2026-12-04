@@ -12,9 +12,16 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * copy of them. An undo that then puts back a character the joined paragraph lost puts it
  * into that deleted paragraph, after characters whose only shown copy is that following text.
  * It shows in the paragraph that shows them, inside their piece (`paragraph-text-placement.ts`).
+ *
+ * A live paragraph waits the same way. A peer types after the joined text, and an undo of the
+ * join shows that typing as following text of the paragraph the join took it into. A later
+ * deletion across paragraphs moves the typing on, and a collaborator types after its copy.
+ * An undo of the deletion deletes the copy, so the second typing has no shown copy to follow:
+ * it follows the first typing where that shows as following text (`chainAnchorsOf`).
  */
 import type { LogicalId } from './identity.ts';
 import type { Identity } from './paragraph-text-identity.ts';
+import type { FollowAnchor } from './paragraph-text-moves.ts';
 import type { FollowingText } from './paragraph-text-follow.ts';
 import { MAX_FOLLOW_NESTING } from './paragraph-text-placement.ts';
 
@@ -22,16 +29,22 @@ import { MAX_FOLLOW_NESTING } from './paragraph-text-placement.ts';
 export interface WaitingPiece {
   readonly following: FollowingText;
   readonly after: readonly Identity[];
+  /**
+   * The piece can follow its own source's following text too: text a live paragraph passes
+   * on goes elsewhere, and text typed after it goes along, also when Yjs put it in front.
+   */
+  readonly ownSource?: true;
 }
 
 /**
  * Place each waiting piece after the nearest character it went in after that another
  * source's piece shows, in the paragraph that shows that piece, read from `incoming` once
- * every other piece is placed. A piece placed this way can hold such a character for another
+ * every other piece is placed, by another source's piece unless the waiting piece takes its
+ * own source's (`ownSource`). A piece placed this way can hold such a character for another
  * piece, so this repeats, at most {@link MAX_FOLLOW_NESTING} times. When two paragraphs show
  * one character, the one with the lower ID takes the piece, and of two sources the one with
  * the lower ID counts, on every replica. A piece none of whose characters shows is not
- * placed: it shows nowhere, as before.
+ * placed: a deleted source's shows nowhere, and a live source's stays in its paragraph.
  */
 export function placeAfterFollowing<Entry extends WaitingPiece>(
   waiting: readonly Entry[],
@@ -62,7 +75,7 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
       const { source } = entry.following;
       const after = entry.after.find((identity) => {
         const shown = shownIn.get(identity);
-        return shown !== undefined && shown.source !== source;
+        return shown !== undefined && (entry.ownSource === true || shown.source !== source);
       });
       if (after === undefined) next.push(entry);
       else {
@@ -77,4 +90,60 @@ export function placeAfterFollowing<Entry extends WaitingPiece>(
     }
     left = next;
   }
+}
+
+/** What {@link chainAnchorsOf} reads of where characters show. */
+export interface ChainReads {
+  /** The paragraph that shows a copy of the character, or null. */
+  shownCopy(identity: Identity): LogicalId | null;
+  /** The paragraph that shows a copy a move wrote of the character, or null. */
+  shownMovedCopy(identity: Identity): LogicalId | null;
+  /** The live paragraphs that hold the character. */
+  holdersOf(identity: Identity): readonly LogicalId[];
+  /** The paragraph whose text holds the character's item, deleted or not. */
+  originalParagraph(identity: Identity): LogicalId | null;
+  isDeleted(paragraph: LogicalId): boolean;
+  /** Whether the paragraph's text can follow a move (`TextFollow` sources). */
+  isSource(paragraph: LogicalId): boolean;
+}
+
+/**
+ * The characters text in the live paragraph `source` was typed after, nearest first, when no
+ * anchor leads to a shown copy elsewhere: the run can follow one of them that shows only as
+ * following text, its own source's or another's. An undo puts back a paragraph a deletion
+ * across paragraphs removed, and the characters the deletion moved out of it show again as
+ * the following text that they were before; text a peer typed after their moved copies goes
+ * with them. A copy an undo wrote in `source` can show elsewhere as following text too. A copy
+ * a move wrote in `source` keeps the text there, and text typed before a character never
+ * waits. Undefined when the run does not wait.
+ */
+export function chainAnchorsOf(
+  source: LogicalId,
+  anchors: readonly FollowAnchor[] | null | undefined,
+  reads: ChainReads
+): readonly Identity[] | undefined {
+  if (!anchors || anchors.length === 0) return undefined;
+  const after: Identity[] = [];
+  let followable = false;
+  for (const anchor of anchors) {
+    const shown = reads.shownCopy(anchor.identity);
+    if (shown !== null && (shown !== source || reads.shownMovedCopy(anchor.identity) === source))
+      return undefined;
+    if (anchor.before) continue;
+    after.push(anchor.identity);
+    followable ||= mayFollow(anchor.identity, reads);
+  }
+  // Most such anchors are characters a participant deleted before typing: nothing shows them,
+  // and the text stays without reading other sources on every placement.
+  return followable ? after : undefined;
+}
+
+/**
+ * Whether the character `identity` can show as following text: a source holds it, live, or
+ * the deleted source that holds its item does.
+ */
+function mayFollow(identity: Identity, reads: ChainReads): boolean {
+  if (reads.holdersOf(identity).some((holder) => reads.isSource(holder))) return true;
+  const original = reads.originalParagraph(identity);
+  return original !== null && reads.isDeleted(original) && reads.isSource(original);
 }
