@@ -1767,6 +1767,24 @@ export function deferFonts(origin: FontOrigin): MarkedFontResolver;
 export function defineFontResolver<T extends FontResolver>(resolve: T): MarkedFontResolver<T>;
 
 // @public
+export interface DeleteCellsChromeHandlers {
+    // (undocumented)
+    readonly onRequest?: (session: DeleteCellsSession) => void;
+}
+
+// @public
+export type DeleteCellsOption = 'deleteRows' | 'deleteColumns';
+
+// @public
+export interface DeleteCellsSession {
+    apply(option: DeleteCellsOption): ExecResult;
+    cancel(): void;
+    readonly defaultOption: DeleteCellsOption;
+    readonly options: readonly DeleteCellsOption[];
+    readonly signal: AbortSignal;
+}
+
+// @public
 export const DIAGNOSTIC_SCHEMA_VERSION = 1;
 
 // @public
@@ -2231,6 +2249,7 @@ export interface DocxEditorInstance extends Editor {
     setCommentDraftChrome(handlers: CommentDraftChromeHandlers): Unsubscribe;
     setCompareDocumentsChrome(handlers: CompareDocumentsChromeHandlers | null, options?: PopupChromeRegistrationOptions): Unsubscribe;
     setContentControlWidgetChrome(handlers: ContentControlWidgetChromeHandlers, options?: PopupChromeRegistrationOptions): Unsubscribe;
+    setDeleteCellsChrome(handlers: DeleteCellsChromeHandlers, options?: PopupChromeRegistrationOptions): Unsubscribe;
     setEquationChrome(handlers: EquationChromeHandlers): Unsubscribe;
     setFonts(fonts: DocxEditorConfig['fonts']): Promise<void>;
     setGoToChrome(handlers: GoToChromeHandlers): Unsubscribe;

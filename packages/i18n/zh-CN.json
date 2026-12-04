@@ -436,6 +436,12 @@
       "range": "请输入 1 到 {max} 之间的整数",
       "oneCell": "请至少拆分为两个单元格",
       "submit": "拆分"
+    },
+    "deleteCells": {
+      "deleteColumns": "删除整列",
+      "deleteRows": "删除整行",
+      "ok": "确定",
+      "title": "删除单元格"
     }
   },
   "units": {
@@ -1187,7 +1193,8 @@
     "suggestingTablePageBreak": "请关闭建议模式以插入此分页符。它会拆分表格，而这无法作为建议。",
     "tableLockedControl": "表格的这一部分包含已锁定的内容控件，因此无法在此处更改。",
     "suggestingTableJoin": "请关闭建议模式以将此段落合并到表格中。无法建议合并。",
-    "staleCaret": "光标已不在文档中。请在要输入的位置单击。"
+    "staleCaret": "光标已不在文档中。请在要输入的位置单击。",
+    "selectedCellsChanged": "协作者更改了所选单元格。请重新选择。"
   },
   "equationPopup": {
     "apply": "应用",

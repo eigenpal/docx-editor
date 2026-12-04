@@ -153,7 +153,8 @@
     "suggestingTablePageBreak": "Disattiva la modalità suggerimenti per inserire questa interruzione di pagina. Divide la tabella, e questo non può essere suggerito.",
     "tableLockedControl": "In questa parte della tabella è presente un controllo contenuto bloccato, quindi non può essere modificata qui.",
     "suggestingTableJoin": "Disattiva la modalità suggerimenti per unire questo paragrafo alla tabella. L'unione non può essere suggerita.",
-    "staleCaret": "Il cursore non è più nel documento. Fai clic dove vuoi scrivere."
+    "staleCaret": "Il cursore non è più nel documento. Fai clic dove vuoi scrivere.",
+    "selectedCellsChanged": "Un collaboratore ha modificato le celle selezionate. Selezionale di nuovo."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -589,6 +590,12 @@
       "range": "Inserisci un numero intero da 1 a {max}",
       "oneCell": "Dividi in almeno due celle",
       "submit": "Dividi"
+    },
+    "deleteCells": {
+      "deleteColumns": "Elimina intera colonna",
+      "deleteRows": "Elimina intera riga",
+      "ok": "OK",
+      "title": "Elimina celle"
     }
   },
   "units": {

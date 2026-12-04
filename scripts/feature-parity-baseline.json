@@ -222,6 +222,12 @@
       "emitsAddedInReact": [],
       "emitsAddedInVue": []
     },
+    "editor/DocxEditorDeleteCellsDialog": {
+      "propsAddedInReact": [],
+      "propsAddedInVue": ["name", "props"],
+      "emitsAddedInReact": [],
+      "emitsAddedInVue": []
+    },
     "editor/DocxEditorExportDialog": {
       "propsAddedInReact": [],
       "propsAddedInVue": ["inheritAttrs", "name", "onClose", "props"],

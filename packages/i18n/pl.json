@@ -436,6 +436,12 @@
       "range": "Wpisz liczbę całkowitą od 1 do {max}",
       "oneCell": "Podziel na co najmniej dwie komórki",
       "submit": "Podziel"
+    },
+    "deleteCells": {
+      "deleteColumns": "Usuń całą kolumnę",
+      "deleteRows": "Usuń cały wiersz",
+      "ok": "OK",
+      "title": "Usuń komórki"
     }
   },
   "units": {
@@ -1187,7 +1193,8 @@
     "suggestingTablePageBreak": "Wyłącz tryb sugestii, aby wstawić ten podział strony. Dzieli on tabelę, czego nie można zasugerować.",
     "tableLockedControl": "W tej części tabeli znajduje się zablokowana kontrolka zawartości, więc nie można jej tu zmienić.",
     "suggestingTableJoin": "Wyłącz tryb sugestii, aby połączyć ten akapit z tabelą. Połączenia nie można zasugerować.",
-    "staleCaret": "Kursor nie znajduje się już w dokumencie. Kliknij miejsce, w którym chcesz pisać."
+    "staleCaret": "Kursor nie znajduje się już w dokumencie. Kliknij miejsce, w którym chcesz pisać.",
+    "selectedCellsChanged": "Współpracownik zmienił zaznaczone komórki. Zaznacz je ponownie."
   },
   "equationPopup": {
     "apply": "Zastosuj",

@@ -436,6 +436,12 @@
       "range": "1 ile {max} arasında bir tam sayı girin",
       "oneCell": "En az iki hücreye bölün",
       "submit": "Böl"
+    },
+    "deleteCells": {
+      "deleteColumns": "Sütunun tamamını sil",
+      "deleteRows": "Satırın tamamını sil",
+      "ok": "Tamam",
+      "title": "Hücreleri sil"
     }
   },
   "units": {
@@ -1187,7 +1193,8 @@
     "suggestingTablePageBreak": "Bu sayfa sonunu eklemek için öneri modunu kapatın. Tabloyu böler ve bu önerilemez.",
     "tableLockedControl": "Tablonun bu bölümünde kilitli bir içerik denetimi var, bu yüzden burada değiştirilemez.",
     "suggestingTableJoin": "Bu paragrafı tabloyla birleştirmek için öneri modunu kapatın. Birleştirme önerilemez.",
-    "staleCaret": "İmleç artık belgede değil. Yazmak istediğiniz yere tıklayın."
+    "staleCaret": "İmleç artık belgede değil. Yazmak istediğiniz yere tıklayın.",
+    "selectedCellsChanged": "Bir ortak çalışan seçili hücreleri değiştirdi. Hücreleri yeniden seçin."
   },
   "equationPopup": {
     "apply": "Uygula",

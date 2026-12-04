@@ -193,6 +193,7 @@ import {
 } from '@docx-editor.dev/core/layout';
 import { attachListResolveChangeEvidence } from '../layout/list-resolve.ts';
 import { rangesOnPages } from '../layout/selection-rects.ts';
+import { cellSelectionForRange } from '../layout/semantic-cell-selection.ts';
 import { paragraphStartPages, pastLeadingBreaks } from '../layout/paragraph-start-page.ts';
 import { keyedRangeRectsWithTextboxes } from './textbox-presence-layout.ts';
 import { refreshSurfaceRefFieldResults } from './surface-ref-field-refresh.ts';
@@ -3344,7 +3345,8 @@ export function mountPaginatedSurface(
       typingHistory.end();
       caretFormatHistory.endGroup();
     }
-    next = fieldSelection ?? next;
+    const cells = cellSelectionForRange(editingLayout(), fieldSelection ?? next);
+    next = cells?.text ?? fieldSelection ?? next;
     // Moving the caret discards a stored caret format. Landing back on the
     // exact armed position (the mirror re-adopting the same caret) keeps it.
     reconcilePendingWith(next);
@@ -3354,10 +3356,9 @@ export function mountPaginatedSurface(
     retireActivationPin();
     selection = next;
     followOpenNoteToHead(noteOps, editingLayout(), next, pointerCaret?.pageIndex); // Note follows.
-    // Any plain selection cancels a rectangle. A caret placed by a click, a keystroke or an
-    // edit is a text selection by definition, and leaving the rectangle behind would keep
-    // painting cells that are no longer chosen.
-    cellSelection = null;
+    // A range from one cell into another is that rectangle of cells; any other selection
+    // cancels a rectangle, which would otherwise keep painting cells no longer chosen.
+    cellSelection = cells;
     if (!keepDesiredX) desiredX = null;
     // THE MIRROR NEEDS NODES TO WRITE INTO, AND AN UNBUILT PAGE HAS NONE.
     //

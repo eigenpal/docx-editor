@@ -28,6 +28,8 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'this document permits editing only as tracked changes': 'disabledReason.trackedOnly',
   'no document is loaded': 'disabledReason.noDocument',
   'no document is open': 'disabledReason.noDocument',
+  // Keyed on `CELLS_CHANGED_REASON` in the engine's `delete-cells-chrome.ts`.
+  'the selected cells changed': 'disabledReason.selectedCellsChanged',
   'the document has no review authors': 'disabledReason.noReviewAuthors',
   // Keyed on `SUGGESTING_AUTHOR_REASON` in the engine's opening-editing-mode lane; the two
   // must stay the same sentence or the Suggesting menu item explains itself in English only.

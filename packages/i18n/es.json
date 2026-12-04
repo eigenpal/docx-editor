@@ -153,7 +153,8 @@
     "suggestingTablePageBreak": "Desactiva el modo de sugerencias para insertar este salto de página. Divide la tabla, y eso no se puede sugerir.",
     "tableLockedControl": "Hay un control de contenido bloqueado en esta parte de la tabla, por lo que no se puede cambiar aquí.",
     "suggestingTableJoin": "Desactive el modo de sugerencias para unir este párrafo a la tabla. La unión no se puede sugerir.",
-    "staleCaret": "El cursor ya no está en el documento. Haz clic donde quieras escribir."
+    "staleCaret": "El cursor ya no está en el documento. Haz clic donde quieras escribir.",
+    "selectedCellsChanged": "Un colaborador cambió las celdas seleccionadas. Vuelva a seleccionarlas."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
@@ -589,6 +590,12 @@
       "range": "Escribe un número entero del 1 al {max}",
       "oneCell": "Divide en al menos dos celdas",
       "submit": "Dividir"
+    },
+    "deleteCells": {
+      "deleteColumns": "Eliminar toda la columna",
+      "deleteRows": "Eliminar toda la fila",
+      "ok": "Aceptar",
+      "title": "Eliminar celdas"
     }
   },
   "units": {
