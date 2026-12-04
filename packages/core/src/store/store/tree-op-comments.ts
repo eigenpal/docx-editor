@@ -22,7 +22,7 @@ import { isInlineRunContainer, MAX_INLINE_CONTAINER_DEPTH } from '../package/oox
 // disagreed — `content-control-nodes.ts` matches only a TYPED control, while the authority
 // also measures a demoted generic `w:sdt` — would refuse offsets the authority hands out.
 import { contentControlContentOf, isContentControlNode } from './tree-op-nodes.ts';
-import { paragraphOffsetIndex } from './tree-op-segments.ts';
+import { isParagraph, paragraphLength, paragraphOffsetIndex } from './tree-op-segments.ts';
 import { DEPENDENCY_KEY_IDS } from '../registry/frozen-ids.ts';
 import { splitRunsAt } from './tree-op-apply.ts';
 import type { TreeOpResult } from './tree-op-validate.ts';
@@ -230,9 +230,11 @@ function coincidentInsertIndex(
       insertIndex += 1;
     }
     if (marker === 'start') return afterThread === -1 ? insertIndex : afterThread;
-    // An end goes just inside the outermost end of its thread, mirroring the starts.
+    // An end goes just inside the outermost end of its thread, mirroring the starts. Files
+    // often write each end with its reference right after it, so references are passed over.
     for (let at = insertIndex; at < children.length; at += 1) {
       const child = children[at]!;
+      if (isCommentReferenceRun(child)) continue;
       if (child.kind !== 'commentRangeEnd') break;
       if (thread.has(markerCommentId(child) ?? '')) return at;
     }
@@ -307,6 +309,27 @@ export interface InsertCommentMarkerOp {
   readonly marker: CommentMarkerKind;
   /** See `TreeDocOp` `insertCommentMarker`: the thread whose markup this marker joins. */
   readonly threadCommentIds?: readonly string[];
+}
+
+/** Why an `insertCommentMarker` op cannot apply to `part`, or null when it can. */
+export function validateInsertCommentMarker(
+  part: OoxmlPart,
+  op: InsertCommentMarkerOp
+): TreeOpRejection | null {
+  const paragraph = findNode(part, op.paragraphId);
+  if (!paragraph) return 'unknown-paragraph';
+  if (!isParagraph(paragraph)) return 'not-a-paragraph';
+  if (!Number.isInteger(op.offset) || op.offset < 0 || op.offset > paragraphLength(paragraph)) {
+    return 'offset-out-of-range';
+  }
+  const isCommentId = (id: unknown) => typeof id === 'string' && /^\d+$/.test(id);
+  if (!isCommentId(op.commentId)) return 'invalid-property-value';
+  // A public op: a value of any shape can arrive here.
+  const thread: unknown = op.threadCommentIds;
+  if (thread !== undefined && (!Array.isArray(thread) || !thread.every(isCommentId))) {
+    return 'invalid-property-value';
+  }
+  return null;
 }
 
 /**

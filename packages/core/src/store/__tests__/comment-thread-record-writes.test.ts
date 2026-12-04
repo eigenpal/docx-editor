@@ -275,3 +275,58 @@ test('a reply keeps its markers beside its thread, before a later comment on the
     [r2, p],
   ]);
 });
+
+test('a reply joins its thread when each end marker is followed by its reference', () => {
+  // Other producers write `end:N ref:N` pairs. The reply still goes inside its parent only.
+  const store = storeOf(
+    loadCommentFixture({
+      body:
+        '<w:p><w:commentRangeStart w:id="1"/><w:commentRangeStart w:id="2"/>' +
+        '<w:r><w:t>Alpha</w:t></w:r><w:commentRangeEnd w:id="2"/>' +
+        '<w:r><w:commentReference w:id="2"/></w:r><w:commentRangeEnd w:id="1"/>' +
+        '<w:r><w:commentReference w:id="1"/></w:r></w:p>',
+      comments: comments(record('1', '11111111') + record('2', '22222222')),
+      extended:
+        `<w15:commentsEx xmlns:w15="${W15}"><w15:commentEx w15:paraId="11111111" w15:done="0"/>` +
+        '<w15:commentEx w15:paraId="22222222" w15:done="0"/></w15:commentsEx>',
+    })
+  );
+  const added = addComment(store, {
+    anchor: { paragraphId: firstParagraphId(store), start: 0, end: 5 },
+    author: 'Ada',
+    text: 'reply',
+    replyToCommentId: '1',
+  });
+  if (!added.ok) throw new Error(String(added.reason));
+  const r = added.commentId;
+  expect(markerOrder(store)).toEqual([
+    'start:1',
+    `start:${r}`,
+    'start:2',
+    'end:2',
+    'ref:2',
+    `end:${r}`,
+    'end:1',
+    'ref:1',
+    `ref:${r}`,
+  ]);
+});
+
+test('an insertCommentMarker op with a malformed thread is refused', () => {
+  const store = storeOf(
+    loadCommentFixture({ body: '<w:p><w:r><w:t>Alpha</w:t></w:r></w:p>', comments: comments('') })
+  );
+  for (const threadCommentIds of [7, 'abc', ['x'], [1]]) {
+    const result = store.transact((tx) =>
+      tx.apply({
+        op: 'insertCommentMarker',
+        paragraphId: firstParagraphId(store),
+        offset: 0,
+        commentId: '5',
+        marker: 'start',
+        threadCommentIds: threadCommentIds as unknown as readonly string[],
+      })
+    );
+    expect(result.ok ? 'applied' : result.reason).toBe('invalid-property-value');
+  }
+});
