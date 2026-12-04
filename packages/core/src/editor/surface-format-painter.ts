@@ -287,17 +287,10 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
   };
 
   /**
-   * The paint, and the two different things a caller wants to know about it.
-   *
-   * `wrote` is whether the DOCUMENT moved — the only honest answer to "did it work". `armed`
-   * is the collapsed-caret consolation: no text to paint, so the character half went to the
-   * stored-marks lane instead. The public `apply` reports either; the armed painter stands
-   * down only for `wrote`, because a click that painted no text is the FIRST half of the
-   * paint-a-word double-click and the painter has to still be live for the second.
+   * The text a paint reaches, before any write: the selection, or the WORD under a caret.
+   * `can` reads it, so a lock is judged on the span the paint would write.
    */
-  const applyNow = (): { wrote: boolean; armed: boolean; built: boolean } => {
-    const held = captured;
-    if (!held) return { wrote: false, armed: false, built: false };
+  const paintSpan = () => {
     const cells = deps.selectedCells?.();
     const rectangular = cells !== undefined && cells.length > 0;
     const { from, to } = deps.orderedRange();
@@ -330,14 +323,29 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
           )
         )
       : null;
-    const spanFrom = word?.from ?? from;
-    const spanTo = word?.to ?? to;
+    return { cells, rectangular, caret, spanFrom: word?.from ?? from, spanTo: word?.to ?? to };
+  };
+
+  /**
+   * The paint, and the two different things a caller wants to know about it.
+   *
+   * `wrote` is whether the DOCUMENT moved — the only honest answer to "did it work". `armed`
+   * is the collapsed-caret consolation: no text to paint, so the character half went to the
+   * stored-marks lane instead. The public `apply` reports either; the armed painter stands
+   * down only for `wrote`, because a click that painted no text is the FIRST half of the
+   * paint-a-word double-click and the painter has to still be live for the second.
+   */
+  const applyNow = (): { wrote: boolean; armed: boolean; built: boolean } => {
+    const held = captured;
+    if (!held) return { wrote: false, armed: false, built: false };
+    const { cells, rectangular, caret, spanFrom, spanTo } = paintSpan();
     // Still a caret for the stored-marks lane when the word came back empty — a click in the
     // whitespace at the end of a line — so the format is armed for what is typed next.
     const collapsed = caret && spanFrom.offset === spanTo.offset;
-    const paragraphIds = rectangular
-      ? [...paragraphsInCells(deps.layout(), cells)]
-      : paragraphsInRange(deps.paragraphOrder(), { from: spanFrom, to: spanTo });
+    const paragraphIds =
+      rectangular && cells
+        ? [...paragraphsInCells(deps.layout(), cells)]
+        : paragraphsInRange(deps.paragraphOrder(), { from: spanFrom, to: spanTo });
     if (paragraphIds.length === 0) return { wrote: false, armed: false, built: false };
     const part = storyPart();
     const displayMode = deps.displayMode();
@@ -469,6 +477,10 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
     state,
     capture,
     apply,
+    targetRange() {
+      const { rectangular, spanFrom, spanTo } = paintSpan();
+      return rectangular ? null : { from: spanFrom, to: spanTo };
+    },
     disarm,
     press(): boolean {
       const at = deps.now();

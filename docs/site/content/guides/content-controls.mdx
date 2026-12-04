@@ -211,6 +211,10 @@ React and Vue accept the same `lockedControlNavigation` prop. With `'atomic'`, a
 
 A content lock refuses text edits and character formatting with code `locked`. It also refuses paragraph styles, lists, text direction, tab stops, and contextual spacing. Alignment, indents, spacing, and break settings stay available. In suggesting mode, they refuse with `locked` when the paragraph already has a suggested change that records a locked property, such as a style.
 
+`editor.can()` returns the same refusal as `editor.exec()`, so menu items and toolbar controls show as disabled. The refusal also covers pasted formatting, links, breaks, notes, and bookmarks. A deletion that covers a whole `contentLocked` control removes the control, because that lock allows removal of the control as one unit.
+
+A data-bound control (`w:dataBinding`) refuses text edits and run formatting with the same `locked` result. Paragraph formatting stays available.
+
 Set `contentLockPolicy` to let authors style locked text:
 
 ```ts
@@ -225,7 +229,7 @@ const host = createServerAutomationHost(bytes, {
 });
 ```
 
-React and Vue accept the same `contentLockPolicy` prop. Bold, italic, color, font, size, and highlight then pass the lock.
+React and Vue accept the same `contentLockPolicy` prop. Bold, italic, color, font, size, highlight, and pasted formatting then pass the lock.
 
 - Typing, deletion, paragraph styles, and lists still refuse with `locked`.
 - Tracked character formatting in suggesting mode still refuses.
