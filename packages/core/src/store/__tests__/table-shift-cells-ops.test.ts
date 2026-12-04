@@ -1,5 +1,5 @@
-// Delete cells and shift the others left or up, through the tree ops. Each case mirrors what
-// other DOCX applications save for the same selection: `w:tc` (CT_Tc, ECMA-376 Part 1
+// Delete cells and shift the others left or up, through the tree ops. Each case checks the
+// saved markup for the selection: `w:tc` (CT_Tc, ECMA-376 Part 1
 // §17.4.65), `w:gridAfter` (§17.4.14), `w:wAfter` (§17.4.85), `w:vMerge` (§17.4.84).
 
 import { describe, expect, test } from 'bun:test';

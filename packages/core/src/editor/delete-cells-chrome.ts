@@ -1,7 +1,7 @@
 // Backspace over a block of selected cells.
 //
 // Whole rows and whole columns are deleted at once. Any other block opens the host's Delete
-// cells dialog, in the order other DOCX applications use: shift the cells left (the default),
+// cells dialog with these options, in this order: shift the cells left (the default),
 // shift them up, or delete the rows or the columns that the block spans (`w:tr`, `CT_Row`,
 // ECMA-376 Part 1 §17.4.78; `w:tc`, `CT_Tc`, §17.4.65). The session lists the options the
 // editor can run now, and the reason for each other option: suggesting mode, for example, has
