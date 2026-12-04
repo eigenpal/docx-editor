@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Range.delete() and Range.clear() across paragraphs trimmed both ends, emitted deleteBlock for each paragraph between them, and joined the first and last paragraphs with joinParagraphs.",
+  "after": "Without change tracking, a range from inside the first paragraph emits no joinParagraphs and keeps the last paragraph. A range from the start of the first paragraph emits deleteBlock for each paragraph before the last. A range from the end of the first paragraph into the next one, a replacement, a tracked deletion, and a range across a container boundary join as before.",
+  "reason": "The plan uses existing operations (deleteText, deleteBlock on a paragraph, joinParagraphs) with their released fields and meaning, so released peers apply the same changes. Paragraphs with section marks, comment ranges, fields, controls, or bookmarks that continue outside the range keep the join plan.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-api-range-delete-edge-paragraphs.test.ts",
+    "packages/editor-api/src/runtime/__tests__/runtime-range-delete-edge-paragraphs.test.ts",
+    "packages/core/src/automation/__tests__/automation-control-prompt-delete.test.ts"
+  ],
+  "changeset": "automation-range-delete-edge-paragraphs",
+  "migration": null
+}
