@@ -1167,7 +1167,8 @@
     "objectMoveSource": "Ten obiekt jest źródłem śledzonego przeniesienia i nie można go zastąpić.",
     "replaceMoveDestination": "Tryb sugestii nie może zaproponować zastąpienia wewnątrz śledzonego przeniesienia. Zastąp go w trybie edycji.",
     "objectLinked": "Obiekt połączony zachowuje swój zewnętrzny cel i nie można go zastąpić.",
-    "turnedShapeResize": "Nie można zmienić rozmiaru obróconego kształtu"
+    "turnedShapeResize": "Nie można zmienić rozmiaru obróconego kształtu",
+    "dataBound": "Ta zawartość jest powiązana z danymi."
   },
   "equationPopup": {
     "apply": "Zastosuj",
@@ -1531,5 +1532,15 @@
         "sysDot": "Okrągła kropka"
       }
     }
+  },
+  "writeLock": {
+    "contentLocked": "Ta zawartość jest zablokowana.",
+    "dataBound": "Ta zawartość jest powiązana z danymi i nie można jej tu edytować.",
+    "preview": "Edytowanie jest wstrzymane, gdy podgląd jest otwarty. Zaakceptuj lub odrzuć podgląd, aby kontynuować.",
+    "protected": "Ten dokument jest chroniony. Dozwolone są tylko niektóre zmiany.",
+    "readOnly": "Ten dokument jest tylko do odczytu.",
+    "refresh": "Edytowanie jest wstrzymane podczas odświeżania dokumentu.",
+    "tableOfContents": "Spis treści jest generowany. Odśwież go lub przenieś kursor poza niego, aby edytować.",
+    "viewing": "Przeglądasz ten dokument. Przełącz na Edytowanie lub Sugerowanie, aby wprowadzić zmiany."
   }
 }

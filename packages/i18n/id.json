@@ -1167,7 +1167,8 @@
     "objectMoveSource": "Objek ini adalah sumber pemindahan terlacak dan tidak dapat diganti.",
     "replaceMoveDestination": "Mode saran tidak dapat mengusulkan penggantian di dalam pemindahan terlacak. Ganti di mode pengeditan.",
     "objectLinked": "Objek tertaut mempertahankan target eksternalnya dan tidak dapat diganti.",
-    "turnedShapeResize": "Bentuk yang diputar tidak dapat diubah ukurannya"
+    "turnedShapeResize": "Bentuk yang diputar tidak dapat diubah ukurannya",
+    "dataBound": "Konten ini terikat ke data."
   },
   "equationPopup": {
     "apply": "Terapkan",
@@ -1531,5 +1532,15 @@
         "sysDot": "Titik bulat"
       }
     }
+  },
+  "writeLock": {
+    "contentLocked": "Konten ini dikunci.",
+    "dataBound": "Konten ini terikat ke data dan tidak dapat diedit di sini.",
+    "preview": "Pengeditan dijeda selama pratinjau terbuka. Terima atau buang pratinjau untuk melanjutkan.",
+    "protected": "Dokumen ini dilindungi. Hanya beberapa perubahan yang diizinkan.",
+    "readOnly": "Dokumen ini hanya-baca.",
+    "refresh": "Pengeditan dijeda selama dokumen diperbarui.",
+    "tableOfContents": "Daftar isi dibuat otomatis. Perbarui, atau pindahkan kursor keluar darinya untuk mengedit.",
+    "viewing": "Anda sedang melihat dokumen ini. Beralih ke Pengeditan atau Saran untuk membuat perubahan."
   }
 }

@@ -1167,7 +1167,8 @@
     "objectMoveSource": "Bu nesne izlenen bir taşımanın kaynağıdır ve değiştirilemez.",
     "replaceMoveDestination": "Öneri modu, izlenen bir taşımanın içinde değiştirme öneremez. Düzenleme modunda değiştirin.",
     "objectLinked": "Bağlantılı bir nesne dış hedefini korur ve değiştirilemez.",
-    "turnedShapeResize": "Döndürülmüş bir şeklin boyutu değiştirilemez"
+    "turnedShapeResize": "Döndürülmüş bir şeklin boyutu değiştirilemez",
+    "dataBound": "Bu içerik verilere bağlı."
   },
   "equationPopup": {
     "apply": "Uygula",
@@ -1531,5 +1532,15 @@
         "sysDot": "Yuvarlak nokta"
       }
     }
+  },
+  "writeLock": {
+    "contentLocked": "Bu içerik kilitli.",
+    "dataBound": "Bu içerik verilere bağlı ve burada düzenlenemez.",
+    "preview": "Önizleme açıkken düzenleme duraklatılır. Devam etmek için önizlemeyi kabul edin veya atın.",
+    "protected": "Bu belge korumalı. Yalnızca bazı değişikliklere izin verilir.",
+    "readOnly": "Bu belge salt okunur.",
+    "refresh": "Belge yenilenirken düzenleme duraklatılır.",
+    "tableOfContents": "İçindekiler tablosu otomatik oluşturulur. Düzenlemek için tabloyu yenileyin veya imleci tablonun dışına taşıyın.",
+    "viewing": "Bu belgeyi görüntülüyorsunuz. Değişiklik yapmak için Düzenleme veya Öneri moduna geçin."
   }
 }

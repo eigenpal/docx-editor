@@ -99,6 +99,7 @@ import { EditorPaneId } from '@docx-editor.dev/core/editor';
 import { EditorQuery } from '@docx-editor.dev/core/contracts/editor';
 import { EditorScope } from '@docx-editor.dev/core/contracts/editor';
 import { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
+import { EditorWriteLock } from '@docx-editor.dev/core/contracts/editor';
 import { ExecResult } from '@docx-editor.dev/core/contracts/editor';
 import { FieldResultsMode } from '@docx-editor.dev/core/editor';
 import { FontConfiguration } from '@docx-editor.dev/core/contracts/editor';
@@ -5257,6 +5258,7 @@ export interface DocxEditorNamespace {
     readonly Viewport: typeof DocxEditorViewport;
     readonly WatermarkDialog: typeof DocxEditorWatermarkDialog;
     readonly Window: typeof DocxEditorWindow;
+    readonly WriteLockNotice: typeof DocxEditorWriteLockNotice;
 }
 
 // @public (undocumented)
@@ -6081,6 +6083,7 @@ export interface DocxEditorProps {
     t?: (key: string, params?: Record<string, string | number>) => string;
     // (undocumented)
     title?: string;
+    writeLockNotice?: boolean | DocxEditorWriteLockNoticeProps;
     // (undocumented)
     zoom?: number;
     // (undocumented)
@@ -7421,6 +7424,69 @@ export interface DocxEditorWindowProps {
     styles?: boolean | ((from: Document, to: Document) => () => void);
     title?: string;
     url?: string;
+}
+
+// @public
+export const DocxEditorWriteLockNotice: vue.DefineComponent<vue.ExtractPropTypes<{
+    children: {
+        default: undefined;
+        type: PropType<DocxEditorWriteLockNoticeProps['children']>;
+    };
+    className: {
+        default: undefined;
+        type: StringConstructor;
+    };
+    style: {
+        default: undefined;
+        type: PropType<CSSProperties>;
+    };
+    t: {
+        default: undefined;
+        type: PropType<TFunction>;
+    };
+}>, () => VNode<vue.RendererNode, vue.RendererElement, {
+    [key: string]: any;
+}>[] | DocxEditorChildren | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+    children: {
+        default: undefined;
+        type: PropType<DocxEditorWriteLockNoticeProps['children']>;
+    };
+    className: {
+        default: undefined;
+        type: StringConstructor;
+    };
+    style: {
+        default: undefined;
+        type: PropType<CSSProperties>;
+    };
+    t: {
+        default: undefined;
+        type: PropType<TFunction>;
+    };
+}>> & Readonly<{}>, {
+    children: ((context: DocxEditorWriteLockNoticeContext) => DocxEditorChildren) | undefined;
+    className: string;
+    style: CSSProperties;
+    t: TFunction;
+}, SlotsType<{
+    default?: (context: DocxEditorWriteLockNoticeContext) => VNode[];
+}>, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+
+// @public
+export interface DocxEditorWriteLockNoticeContext {
+    readonly lock: EditorWriteLock;
+    readonly message: string;
+}
+
+// @public
+export interface DocxEditorWriteLockNoticeProps {
+    children?: (context: DocxEditorWriteLockNoticeContext) => DocxEditorChildren;
+    // (undocumented)
+    className?: string;
+    // (undocumented)
+    style?: CSSProperties;
+    // (undocumented)
+    t?: TFunction;
 }
 
 // @public (undocumented)

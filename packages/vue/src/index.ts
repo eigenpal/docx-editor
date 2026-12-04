@@ -335,6 +335,11 @@ export {
   type DocxEditorFontNoticeContext,
   type DocxEditorFontNoticeProps,
 } from './editor/DocxEditorFontNotice';
+export {
+  DocxEditorWriteLockNotice,
+  type DocxEditorWriteLockNoticeContext,
+  type DocxEditorWriteLockNoticeProps,
+} from './editor/DocxEditorWriteLockNotice';
 
 export {
   DocxEditorOpenFailure,

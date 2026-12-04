@@ -1167,7 +1167,8 @@
     "objectMoveSource": "Cet objet est la source d'un déplacement suivi et ne peut pas être remplacé.",
     "replaceMoveDestination": "Le mode suggestion ne peut pas proposer de remplacement dans un déplacement suivi. Remplacez-le en mode édition.",
     "objectLinked": "Un objet lié conserve sa cible externe et ne peut pas être remplacé.",
-    "turnedShapeResize": "Impossible de redimensionner une forme pivotée"
+    "turnedShapeResize": "Impossible de redimensionner une forme pivotée",
+    "dataBound": "Ce contenu est lié à des données."
   },
   "equationPopup": {
     "apply": "Appliquer",
@@ -1531,5 +1532,15 @@
         "sysDot": "Point rond"
       }
     }
+  },
+  "writeLock": {
+    "contentLocked": "Ce contenu est verrouillé.",
+    "dataBound": "Ce contenu est lié à des données et ne peut pas être modifié ici.",
+    "preview": "La modification est suspendue pendant qu’un aperçu est ouvert. Acceptez ou ignorez l’aperçu pour continuer.",
+    "protected": "Ce document est protégé. Seules certaines modifications sont autorisées.",
+    "readOnly": "Ce document est en lecture seule.",
+    "refresh": "La modification est suspendue pendant l’actualisation du document.",
+    "tableOfContents": "La table des matières est générée. Actualisez-la, ou déplacez le curseur hors de celle-ci pour modifier.",
+    "viewing": "Vous consultez ce document. Passez en mode Édition ou Suggestion pour apporter des modifications."
   }
 }
