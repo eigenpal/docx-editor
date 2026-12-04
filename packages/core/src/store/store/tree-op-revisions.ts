@@ -1,4 +1,5 @@
 import { revisionSiteRefusal, type RevisionSiteRefusal } from './revision-site-refusal.ts';
+import { withMovedRowGroups } from './revision-table-moved-rows.ts';
 import {
   hasRevisionMarkerContent,
   heldOnlyResolvedMarks,
@@ -404,12 +405,19 @@ export function revisionStructuralReach(
 ): ReadonlyMap<string, boolean> {
   if (options?.scopeRootId !== undefined && scopedRevisionRoot(part, options.scopeRootId) === null)
     return new Map();
-  const matched = matchingRevisionSites(
-    collectRevisionSitesIn(part, options?.scopeRootId),
+  const reachSites = collectRevisionSitesIn(part, options?.scopeRootId);
+  let matched = matchingRevisionSites(
+    reachSites,
     address,
     options?.localName,
     options?.siteNodeIds === undefined ? undefined : new Set(options.siteNodeIds)
   );
+  if (options?.siteNodeIds === undefined)
+    matched = withMovedRowGroups(
+      options?.scopeRootId ? scopedRevisionRoot(part, options.scopeRootId)! : part.root,
+      reachSites,
+      matched
+    );
   if (matched.some((site) => site.refused)) return new Map();
   const orphanDestinations = orphanMoveDestinationSites(
     options?.scopeRootId ? scopedRevisionRoot(part, options.scopeRootId)! : part.root,
@@ -770,6 +778,8 @@ export function resolveRevisions(
     options?.siteNodeIds === undefined ? undefined : new Set(options.siteNodeIds)
   );
   if (matched.length === 0) return { ok: false, reason: 'unknown-revision' };
+  // An addressed decision on part of a tracked row move decides the whole move.
+  if (options?.siteNodeIds === undefined) matched = withMovedRowGroups(scopeRoot, sites, matched);
   const movePlan = planOrdinaryMoves(
     scopeRoot,
     sites,

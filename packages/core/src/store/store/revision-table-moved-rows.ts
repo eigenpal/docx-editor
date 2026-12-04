@@ -1,0 +1,238 @@
+// Table rows moved as a tracked change.
+//
+// A tracked row move in the moved-paragraph form has no row marker (`w:trPr/w:ins` or
+// `w:trPr/w:del`, 17.13.5.17 and 17.13.5.12). Each paragraph of the moved row carries a moved
+// paragraph mark instead: `w:pPr/w:rPr/w:moveFrom` at the source and `w:pPr/w:rPr/w:moveTo` at
+// the destination (`CT_TrackChange`, 17.13.5.21 and 17.13.5.26). The run content sits in
+// `w:moveFrom` and `w:moveTo` (`CT_RunTrackChange`, 17.13.5.22 and 17.13.5.25), and one named
+// move container (`CT_MoveBookmark`: `w:moveFromRangeStart`, 17.13.5.24, and
+// `w:moveToRangeStart`, 17.13.5.28) spans the rows (`w:tr`, `CT_Row`, 17.4.78). At a table edge
+// the destination rows form a table of their own (`w:tbl`, 17.4.37).
+//
+// Accepting the move removes the source rows, and rejecting it removes the destination rows. A
+// table left with no rows goes too. One decision on any part of the move decides all of it.
+
+import {
+  WML_NAMESPACE_URI,
+  type OoxmlElement,
+  type OoxmlNode,
+  type OoxmlPart,
+} from '../package/ooxml-tree.ts';
+import { isInertMarker } from './revision-marker-content.ts';
+import { namedMoveRanges } from './revision-named-move-ranges.ts';
+import { holdsNoLiveText } from './revision-paragraph-merge.ts';
+import { tableChildren } from './revision-table-children.ts';
+import type { RevisionSite } from './tree-op-revisions.ts';
+
+type Direction = 'moveFrom' | 'moveTo';
+
+/** One row whose every paragraph mark records the same half of a move. */
+interface MovedRow {
+  readonly row: OoxmlElement;
+  readonly direction: Direction;
+  /** The moved paragraph mark sites, one per paragraph of the row. */
+  readonly marks: readonly string[];
+  /** The move wrappers of the row's direction. */
+  readonly wrappers: readonly string[];
+  /** The other inline children of the row's paragraphs, which a decision can keep. */
+  readonly rest: readonly OoxmlNode[];
+  /** The move names open at the end of the row's paragraphs. */
+  readonly names: ReadonlySet<string>;
+}
+
+const wmlAttribute = (node: OoxmlElement, name: string): string | undefined =>
+  node.attributes.find(
+    (attribute) => attribute.namespaceUri === WML_NAMESPACE_URI && attribute.localName === name
+  )?.value;
+
+/** The moved mark of a paragraph, when its mark properties carry exactly one. */
+function movedMarkOf(paragraph: OoxmlElement): OoxmlElement | null {
+  let found: OoxmlElement | null = null;
+  for (const properties of paragraph.children) {
+    if (properties.kind === 'textValue' || properties.localName !== 'pPr') continue;
+    for (const run of properties.children) {
+      if (run.kind === 'textValue' || run.localName !== 'rPr') continue;
+      for (const mark of run.children) {
+        if (mark.kind === 'textValue' || mark.namespaceUri !== WML_NAMESPACE_URI) continue;
+        if (mark.localName !== 'moveFrom' && mark.localName !== 'moveTo') continue;
+        if (found) return null;
+        found = mark;
+      }
+    }
+  }
+  return found;
+}
+
+/** Whether any of `sites` is a moved paragraph mark, the only shape a moved row can have. */
+const holdsMovedMark = (sites: readonly RevisionSite[], direction?: Direction): boolean =>
+  sites.some(
+    (site) =>
+      site.paragraphMark &&
+      (direction === undefined
+        ? site.node.localName === 'moveFrom' || site.node.localName === 'moveTo'
+        : site.node.localName === direction)
+  );
+
+const rowCache = new WeakMap<OoxmlNode, readonly MovedRow[]>();
+
+/** Every row of `root` that one half of a tracked move took away or brought in. */
+function movedRows(root: OoxmlNode): readonly MovedRow[] {
+  const cached = rowCache.get(root);
+  if (cached) return cached;
+  const rows: MovedRow[] = [];
+  // Move containers are siblings of what they cover, so the walk keeps the open names.
+  const open: { name: string; id: string | undefined; end: string }[] = [];
+  const namesAtEnd = new Map<string, ReadonlySet<string>>();
+  const visit = (node: OoxmlNode): void => {
+    if (node.kind === 'textValue') return;
+    for (const child of node.children) {
+      if (child.kind === 'textValue') continue;
+      if (child.kind === 'moveFromRangeStart' || child.kind === 'moveToRangeStart') {
+        const name = wmlAttribute(child, 'name');
+        if (name !== undefined)
+          open.push({
+            name,
+            id: wmlAttribute(child, 'id'),
+            end: child.kind.replace('Start', 'End'),
+          });
+        continue;
+      }
+      if (child.kind === 'moveFromRangeEnd' || child.kind === 'moveToRangeEnd') {
+        const id = wmlAttribute(child, 'id');
+        for (let at = open.length - 1; at >= 0; at -= 1)
+          if (open[at]!.id === id && open[at]!.end === child.kind) {
+            open.splice(at, 1);
+            break;
+          }
+        continue;
+      }
+      visit(child);
+      if (child.kind === 'paragraph') namesAtEnd.set(child.id, new Set(open.map((r) => r.name)));
+      if (child.kind === 'tableRow') {
+        const moved = movedRowOf(child, namesAtEnd);
+        if (moved) rows.push(moved);
+      }
+    }
+  };
+  visit(root);
+  rowCache.set(root, rows);
+  return rows;
+}
+
+function movedRowOf(
+  row: OoxmlElement,
+  namesAtEnd: ReadonlyMap<string, ReadonlySet<string>>
+): MovedRow | null {
+  const cells = tableChildren(row, 'tableCell');
+  if (cells.length === 0) return null;
+  let direction: Direction | null = null;
+  const marks: string[] = [];
+  const wrappers: string[] = [];
+  const rest: OoxmlNode[] = [];
+  const names = new Set<string>();
+  for (const cell of cells) {
+    let paragraphs = 0;
+    for (const block of cell.children) {
+      if (block.kind === 'textValue' || block.localName === 'tcPr' || isInertMarker(block))
+        continue;
+      if (block.kind !== 'paragraph') return null;
+      const mark = movedMarkOf(block);
+      if (!mark || (direction !== null && mark.localName !== direction)) return null;
+      direction = mark.localName as Direction;
+      marks.push(mark.id);
+      paragraphs += 1;
+      for (const name of namesAtEnd.get(block.id) ?? []) names.add(name);
+      const wrapperKind = direction === 'moveFrom' ? 'revisionMoveFrom' : 'revisionMoveTo';
+      for (const inline of block.children) {
+        if (inline.localName === 'pPr') continue;
+        if (inline.kind === wrapperKind) wrappers.push(inline.id);
+        else rest.push(inline);
+      }
+    }
+    if (paragraphs === 0) return null;
+  }
+  return direction ? { row, direction, marks, wrappers, rest, names } : null;
+}
+
+/**
+ * The sites of each tracked row move, as one group per move name: every moved paragraph mark in
+ * its rows and every move wrapper of the name. One decision on any of them decides the group.
+ */
+export function movedRowGroups(root: OoxmlNode, sites: readonly RevisionSite[]): string[][] {
+  // A document with no moved paragraph mark has no moved row: skip the walk.
+  if (!holdsMovedMark(sites)) return [];
+  const rows = movedRows(root);
+  if (rows.length === 0) return [];
+  const siteIds = new Set(sites.map((site) => site.node.id));
+  const byName = new Map<string, Set<string>>();
+  for (const moved of rows) {
+    if (moved.names.size !== 1) continue;
+    const [name] = moved.names;
+    const group = byName.get(name!) ?? new Set<string>();
+    for (const id of [...moved.marks, ...moved.wrappers]) if (siteIds.has(id)) group.add(id);
+    byName.set(name!, group);
+  }
+  if (byName.size === 0) return [];
+  // The wrappers of the name outside its rows, such as a half that is not a row, decide with it.
+  for (const [name, range] of namedMoveRanges(root)) {
+    const group = byName.get(name);
+    if (group)
+      for (const wrapper of range.wrappers) if (siteIds.has(wrapper.id)) group.add(wrapper.id);
+  }
+  return [...byName.values()].filter((group) => group.size > 1).map((group) => [...group]);
+}
+
+/**
+ * Rows that a decision on `sites` leaves with no content of their own: accepting removes a source
+ * row, rejecting removes a destination row. Each maps to the paragraph mark sites that remove it.
+ * Content the decision keeps, such as an insertion that is accepted, keeps its row.
+ */
+export function emptiedMovedRows(
+  part: OoxmlPart,
+  sites: readonly RevisionSite[],
+  action: 'accept' | 'reject'
+): ReadonlyMap<string, readonly string[]> {
+  const emptied = new Map<string, readonly string[]>();
+  const removing: Direction = action === 'accept' ? 'moveFrom' : 'moveTo';
+  if (!holdsMovedMark(sites, removing)) return emptied;
+  const chosen = new Set(sites.filter((site) => !site.refused).map((site) => site.node.id));
+  for (const moved of movedRows(part.root)) {
+    if (moved.direction !== removing) continue;
+    if (!moved.marks.every((id) => chosen.has(id))) continue;
+    if (!moved.wrappers.every((id) => chosen.has(id))) continue;
+    const keeps = moved.rest.some((node) =>
+      action === 'accept'
+        ? !holdsNoLiveText(node)
+        : !(
+            isInertMarker(node) ||
+            (node.kind === 'revisionInsert' && chosen.has(node.id)) ||
+            (node.kind === 'run' && node.children.every((child) => child.localName === 'rPr'))
+          )
+    );
+    if (!keeps) emptied.set(moved.row.id, moved.marks);
+  }
+  return emptied;
+}
+
+/**
+ * `matched` with the rest of each tracked row move it touches. A decision addressed to one change
+ * of the move, such as one cell's text, decides the whole move, marks included.
+ */
+export function withMovedRowGroups(
+  root: OoxmlNode,
+  sites: readonly RevisionSite[],
+  matched: RevisionSite[]
+): RevisionSite[] {
+  const groups = movedRowGroups(root, sites);
+  if (groups.length === 0) return matched;
+  const ids = new Set(matched.map((site) => site.node.id));
+  let grew = false;
+  for (const group of groups)
+    if (group.some((id) => ids.has(id)))
+      for (const id of group)
+        if (!ids.has(id)) {
+          ids.add(id);
+          grew = true;
+        }
+  return grew ? sites.filter((site) => ids.has(site.node.id)) : matched;
+}
