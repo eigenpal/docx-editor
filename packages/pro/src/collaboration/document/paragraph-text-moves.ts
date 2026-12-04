@@ -70,12 +70,13 @@ export function insertCopy(
   value: string,
   attributes: Readonly<Record<string, string>>,
   source: string
-): void {
+): Y.Item | null {
   const plain: Record<string, string> = { ...attributes };
   delete plain[ORIGIN_KEY];
   const item = insertAndFind(text, position, value, plain);
   if (item)
     textMarksOf(text.doc!).markCopy('move', item.id.client, item.id.clock, value.length, source);
+  return item;
 }
 
 export interface MoveToken {

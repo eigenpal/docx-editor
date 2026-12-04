@@ -746,9 +746,14 @@ export class TextFollow {
       // the typing it copies while no other copy shows that character, in this paragraph or
       // another. A copy a move wrote here shows here, so the restored copy stays.
       const shownIn = id === null ? null : this.shownCopy(id);
+      // A copy that adoption wrote here names what it showed after (`adoptFollowingText`): it
+      // follows that character, with the rest of its item, as the typing it copies did.
+      const adopted =
+        identities.moved[position] &&
+        (identities.anchors[position] !== null || (open !== null && !identities.starts[position]));
       const elsewhere =
         shownIn !== null &&
-        !(shownIn === source && identities.restored[position] && !movedHere(id!));
+        !(shownIn === source && ((identities.restored[position] && !movedHere(id!)) || adopted));
       if (
         identities.deleted[position] ||
         (id !== null && (elsewhere || (!isCopy && ownCopies.has(id))))
