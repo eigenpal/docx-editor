@@ -88,6 +88,10 @@ Use an unlocked, unbound text control that stays in the document after edits. In
 
 See [Clear an inline text control with the API](/docs/2.x/editor-api/content-controls#clear-an-inline-text-control).
 
+### Clear a block control
+
+Select all the text inside a block-level control and press **Delete** or **Backspace**. The control stays, with an empty first and last paragraph that you can type into. Typing over the same selection keeps the control and replaces its paragraphs with the typed text. An `sdtLocked` control allows both edits, because only its removal is locked. To remove the control too, include text before and after it in the selection.
+
 ## Inspect and create controls
 
 `useContentControl()` reports the control at the caret and whether you can write it:

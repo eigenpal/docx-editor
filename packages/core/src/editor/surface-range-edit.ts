@@ -135,7 +135,8 @@ export interface SurfaceRangeEditOps {
   splitEndsTheParagraph(position: SemanticPosition): boolean;
   /**
    * The plan that removes the selection. `removal` says the gesture only deletes (Backspace,
-   * Delete, Cut): a `contentLocked` control whose whole content it holds then goes whole.
+   * Delete, Cut): a `contentLocked` control whose whole content it holds then goes whole, and
+   * it keeps the paragraph marks a block content control guards.
    */
   deleteSelectionPlan(trackedAuthor?: string, removal?: boolean): RangeDeletionPlan;
   /**
@@ -344,7 +345,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     }
     let plan: PlannedDeletion;
     if (ranged) {
-      plan = deleteSelectionPlan();
+      plan = deleteSelectionPlan(undefined, true);
     } else {
       // One character, or a word when `reach` names where the word ends.
       const caret = reach === undefined ? shown(selection.head) : selection.head;
