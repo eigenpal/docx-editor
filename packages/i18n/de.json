@@ -550,6 +550,10 @@
     },
     "moreOptions": "Weitere Tabellenoptionen",
     "selectTable": "Gesamte Tabelle auswählen",
+    "select": "Auswählen",
+    "selectCell": "Zelle auswählen",
+    "selectColumn": "Spalte auswählen",
+    "selectRow": "Zeile auswählen",
     "borderStyles": {
       "dashed": "Gestrichelt",
       "dotted": "Gepunktet",

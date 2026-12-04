@@ -551,6 +551,10 @@
     },
     "moreOptions": "אפשרויות טבלה נוספות",
     "selectTable": "בחר את הטבלה כולה",
+    "select": "בחירה",
+    "selectCell": "בחירת תא",
+    "selectColumn": "בחירת עמודה",
+    "selectRow": "בחירת שורה",
     "borderStyles": {
       "dashed": "מקווקו",
       "dotted": "מנוקד",

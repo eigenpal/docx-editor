@@ -553,6 +553,10 @@
     },
     "moreOptions": "Daha fazla tablo seçeneği",
     "selectTable": "Tüm tabloyu seç",
+    "select": "Seç",
+    "selectCell": "Hücreyi seç",
+    "selectColumn": "Sütunu seç",
+    "selectRow": "Satırı seç",
     "borderStyles": {
       "dashed": "Kesik çizgili",
       "dotted": "Noktalı",

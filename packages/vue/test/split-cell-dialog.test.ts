@@ -5,14 +5,14 @@
 import './dom-setup.ts';
 
 import { afterEach, describe, expect, test } from 'bun:test';
-import { createApp, h } from 'vue';
+import { createApp, h, type VNode } from 'vue';
 import type { Editor } from '@docx-editor.dev/core/contracts/editor';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
 import { DocxEditorRoot } from '../src/editor/DocxEditorRoot';
 import { DocxEditorViewport } from '../src/editor/DocxEditorViewport';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent';
-import { DocxEditorContextMenu } from '../src/editor/contextmenu/index.ts';
+import { ContextMenuSelectTable, DocxEditorContextMenu } from '../src/editor/contextmenu/index.ts';
 import { docx, flush } from './helpers/fixtures.ts';
 import { en } from '@docx-editor.dev/i18n';
 import { reviewModule } from '../../pro/src/index';
@@ -32,7 +32,7 @@ const THREE_ROW_MERGE = docx(
     `<w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc><w:tc>${p('B3')}</w:tc></w:tr></w:tbl><w:p/>`
 );
 
-function mount(source: Uint8Array, review = false) {
+function mount(source: Uint8Array, review = false, menuChildren?: () => VNode[]) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const ready: DocxEditorInstance[] = [];
@@ -52,7 +52,11 @@ function mount(source: Uint8Array, review = false) {
             h(DocxEditorViewport, null, {
               default: () => [
                 h(DocxEditorContent),
-                h(DocxEditorContextMenu, { t: (key: string) => key }),
+                h(
+                  DocxEditorContextMenu,
+                  { t: (key: string) => key },
+                  menuChildren ? { default: menuChildren } : undefined
+                ),
               ],
             }),
         }
@@ -163,20 +167,58 @@ describe('table cell structure (Vue)', () => {
     }
   });
 
-  test('Select table leads the table rows and selects every cell', async () => {
+  test('the Select submenu leads the table rows; Select table selects every cell', async () => {
     const mounted = mount(TABLE);
     try {
       await flush();
       await caretInFirstCell(mounted.editor());
       await openMenu(mounted.container);
-      const slots = [
+      const rows = [
         ...mounted.container.querySelectorAll<HTMLElement>('.docx-contextmenu [role="menuitem"]'),
-      ].map((row) => row.dataset.slot);
-      expect(slots[slots.indexOf('table.insertRowAbove') - 1]).toBe('table.selectTable');
+      ];
+      const parent =
+        rows[rows.findIndex((row) => row.dataset.slot === 'table.insertRowAbove') - 1]!;
+      expect(parent.getAttribute('aria-haspopup')).toBe('menu');
+      expect(parent.textContent).toContain('table.select');
+      parent.click();
+      await flush();
+      const panel = document.getElementById(parent.getAttribute('aria-controls')!)!;
+      const items = [...panel.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(
+        (row) => row.dataset.slot
+      );
+      expect(items).toEqual([
+        'table.selectCell',
+        'table.selectColumn',
+        'table.selectRow',
+        'table.selectTable',
+      ]);
       mounted.container.querySelector<HTMLElement>('[data-slot="table.selectTable"]')!.click();
       await flush();
       const cells = mounted.editor().getTableCellSelection();
       expect(cells?.columns).toEqual({ from: 0, to: 1 });
+    } finally {
+      mounted.unmount();
+    }
+  });
+
+  test('a hidden Select table override hides that row inside the submenu', async () => {
+    const mounted = mount(TABLE, false, () => [h(ContextMenuSelectTable, { hidden: true })]);
+    try {
+      await flush();
+      await caretInFirstCell(mounted.editor());
+      await openMenu(mounted.container);
+      const rows = [
+        ...mounted.container.querySelectorAll<HTMLElement>('.docx-contextmenu [role="menuitem"]'),
+      ];
+      expect(rows.filter((row) => row.dataset.slot === 'table.selectTable')).toHaveLength(0);
+      const parent =
+        rows[rows.findIndex((row) => row.dataset.slot === 'table.insertRowAbove') - 1]!;
+      parent.click();
+      await flush();
+      const panel = document.getElementById(parent.getAttribute('aria-controls')!)!;
+      expect(
+        [...panel.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((row) => row.dataset.slot)
+      ).toEqual(['table.selectCell', 'table.selectColumn', 'table.selectRow']);
     } finally {
       mounted.unmount();
     }

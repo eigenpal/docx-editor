@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "selectTableRegion selected only the whole table; row and column refused.",
+  "after": "selectTableRegion selects a cell, row, column, or table as a local cell selection; the context menu offers them in a Select submenu.",
+  "reason": "Selection is local view state. The command plans no operation and changes no shared document state or format.",
+  "tests": [
+    "packages/core/src/editor/__tests__/table-region-selection.test.ts"
+  ],
+  "changeset": "table-select-submenu",
+  "migration": null
+}

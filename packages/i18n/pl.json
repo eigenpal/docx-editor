@@ -550,6 +550,10 @@
     },
     "moreOptions": "Więcej opcji tabeli",
     "selectTable": "Zaznacz całą tabelę",
+    "select": "Zaznacz",
+    "selectCell": "Zaznacz komórkę",
+    "selectColumn": "Zaznacz kolumnę",
+    "selectRow": "Zaznacz wiersz",
     "borderStyles": {
       "dashed": "Kreskowana",
       "dotted": "Kropkowana",

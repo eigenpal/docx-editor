@@ -424,7 +424,8 @@ describe('rows act through the engine', () => {
     });
 
     expect(panel(view)).toBeNull();
-    expect(editor().surface!.session.paragraphIds().length).toBe(2);
+    // The break goes in a paragraph of its own, between the text before and after the caret.
+    expect(editor().surface!.session.paragraphIds().length).toBe(3);
     act(() => {
       editor().exec({ type: 'undo' });
     });
@@ -738,9 +739,9 @@ describe('keyboard', () => {
 });
 
 describe('table context rows (Task 10)', () => {
-  // The packaged table rows, in menu order.
+  // The packaged table rows after the Select submenu, in menu order.
   const TABLE_ROW_IDS = (
-    'selectTable insertRowAbove insertRowBelow moveRowUp moveRowDown insertColumnLeft ' +
+    'insertRowAbove insertRowBelow moveRowUp moveRowDown insertColumnLeft ' +
     'insertColumnRight moveColumnLeft moveColumnRight mergeCells splitCell deleteRow ' +
     'deleteColumn deleteTable'
   )
@@ -765,14 +766,50 @@ describe('table context rows (Task 10)', () => {
       });
     });
     rightClick(view);
-    const slots = rows(view).map((row) => row.dataset.slot);
-    const tableStart = slots.indexOf('table.selectTable');
-    expect(tableStart).toBeGreaterThan(-1);
+    const all = rows(view);
+    const slots = all.map((row) => row.dataset.slot);
+    const tableStart = slots.indexOf('table.insertRowAbove');
+    expect(tableStart).toBeGreaterThan(0);
+    // The Select submenu leads the table rows.
+    expect(all[tableStart - 1]!.getAttribute('aria-haspopup')).toBe('menu');
     expect(slots.slice(tableStart, tableStart + TABLE_ROW_IDS.length)).toEqual([...TABLE_ROW_IDS]);
   });
 
-  test('Select table selects every cell of the table', () => {
-    const { view, editor } = mountDocument(TABLE_2X2);
+  function openSelectSubmenu(view: ReturnType<typeof render>): HTMLElement {
+    const all = rows(view);
+    const parent = all[all.findIndex((row) => row.dataset.slot === 'table.insertRowAbove') - 1]!;
+    act(() => parent.click());
+    return document.getElementById(parent.getAttribute('aria-controls')!)!;
+  }
+
+  for (const [slot, count] of [
+    ['table.selectCell', 1],
+    ['table.selectColumn', 2],
+    ['table.selectRow', 2],
+    ['table.selectTable', 4],
+  ] as const) {
+    test(`Select submenu: ${slot} selects ${count} cell(s)`, () => {
+      const { view, editor } = mountDocument(TABLE_2X2);
+      act(() => {
+        const paragraphId = editor().surface!.session.paragraphIds()[0]!;
+        editor().surface!.setSelection({
+          anchor: { paragraphId, offset: 1 },
+          head: { paragraphId, offset: 1 },
+        });
+      });
+      rightClick(view);
+      const submenu = openSelectSubmenu(view);
+      expect(
+        [...submenu.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((r) => r.dataset.slot)
+      ).toEqual(['table.selectCell', 'table.selectColumn', 'table.selectRow', 'table.selectTable']);
+      const row = submenu.querySelector<HTMLElement>(`[data-slot="${slot}"]`)!;
+      expect(row.getAttribute('aria-disabled')).not.toBe('true');
+      act(() => row.click());
+      expect(editor().surface!.state().cellSelection?.cellIds).toHaveLength(count);
+    });
+  }
+
+  function caretInFirstCell(editor: () => DocxEditorInstance) {
     act(() => {
       const paragraphId = editor().surface!.session.paragraphIds()[0]!;
       editor().surface!.setSelection({
@@ -780,11 +817,39 @@ describe('table context rows (Task 10)', () => {
         head: { paragraphId, offset: 1 },
       });
     });
+  }
+
+  test('a hidden Select table override hides that row inside the submenu', () => {
+    const { view, editor } = mountDocument(
+      TABLE_2X2,
+      <ContextMenu t={t}>
+        <ContextMenu.SelectTable hidden />
+      </ContextMenu>
+    );
+    caretInFirstCell(editor);
     rightClick(view);
-    const row = rows(view).find((candidate) => candidate.dataset.slot === 'table.selectTable')!;
-    expect(row.getAttribute('aria-disabled')).not.toBe('true');
-    act(() => row.click());
-    expect(editor().surface!.state().cellSelection?.cellIds).toHaveLength(4);
+    expect(rows(view).filter((row) => row.dataset.slot === 'table.selectTable')).toHaveLength(0);
+    const submenu = openSelectSubmenu(view);
+    expect(
+      [...submenu.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((r) => r.dataset.slot)
+    ).toEqual(['table.selectCell', 'table.selectColumn', 'table.selectRow']);
+  });
+
+  test('hiding all four Select rows hides the submenu', () => {
+    const { view, editor } = mountDocument(
+      TABLE_2X2,
+      <ContextMenu t={t}>
+        <ContextMenu.SelectCell hidden />
+        <ContextMenu.SelectColumn hidden />
+        <ContextMenu.SelectRow hidden />
+        <ContextMenu.SelectTable hidden />
+      </ContextMenu>
+    );
+    caretInFirstCell(editor);
+    rightClick(view);
+    const all = rows(view);
+    const at = all.findIndex((row) => row.dataset.slot === 'table.insertRowAbove');
+    expect(all[at - 1]!.getAttribute('aria-haspopup')).toBeNull();
   });
 
   test('destructive table rows carry the destructive treatment before cell alignment', () => {

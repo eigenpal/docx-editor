@@ -1,9 +1,12 @@
-// Whole-table selection and its Backspace deletion. Selecting plans no ops, so it is allowed
-// while viewing.
+// Table region selection (cell, row, column, whole table) and the whole-table Backspace
+// deletion. Selecting plans no ops, so it is allowed while viewing.
 
 import type { EditorCommand } from '@docx-editor.dev/core/contracts/editor';
 import {
+  cellAddressAt,
+  cellSelectionBetween,
   coversWholeTable,
+  tableBandCellSelection,
   tableContextAt,
   wholeTableCellSelection,
   type CellSelection,
@@ -18,20 +21,38 @@ export function planSelectTableRegion(
   input: TableCommandPlannerInput,
   command: SelectTableRegion
 ): TableCommandPlan {
-  if (command.region !== 'table') {
-    return {
-      ok: false,
-      code: 'unsupported',
-      reason: `selecting a table ${command.region} is not supported yet`,
-    };
-  }
   const tableId =
     input.cellSelection?.tableId ??
     tableContextAt(input.layout, input.selection.head.paragraphId)?.tableId;
-  const cells = tableId === undefined ? null : wholeTableCellSelection(input.layout, tableId);
-  if (!cells)
-    return { ok: false, code: 'unsupported', reason: 'the selection is not inside a table' };
-  return { ok: true, ops: [], selection: { kind: 'selectCells', cells } };
+  const outside = {
+    ok: false,
+    code: 'unsupported',
+    reason: 'the selection is not inside a table',
+  } as const;
+  if (tableId === undefined) return outside;
+  if (command.region === 'table') {
+    const cells = wholeTableCellSelection(input.layout, tableId);
+    return cells ? { ok: true, ops: [], selection: { kind: 'selectCells', cells } } : outside;
+  }
+  const current = input.cellSelection ?? cellsOfRange(input, tableId);
+  if (!current) return outside;
+  const region: string = command.region;
+  if (region !== 'cell' && region !== 'row' && region !== 'column')
+    return { ok: false, code: 'invalidArgs', reason: `unknown table region ${region}` };
+  const cells =
+    region === 'cell' ? current : tableBandCellSelection(input.layout, tableId, current, region);
+  return cells ? { ok: true, ops: [], selection: { kind: 'selectCells', cells } } : outside;
+}
+
+/**
+ * The cells that a text range touches in the table of its head: the rectangle between the
+ * cells of its two ends. An anchor outside that table counts as the head's cell.
+ */
+function cellsOfRange(input: TableCommandPlannerInput, tableId: string): CellSelection | null {
+  const head = cellAddressAt(input.layout, input.selection.head.paragraphId);
+  if (!head || head.tableId !== tableId) return null;
+  const anchor = cellAddressAt(input.layout, input.selection.anchor.paragraphId);
+  return cellSelectionBetween(input.layout, anchor?.tableId === tableId ? anchor : head, head);
 }
 
 /**

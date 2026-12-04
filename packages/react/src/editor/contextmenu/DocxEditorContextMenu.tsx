@@ -82,6 +82,12 @@ import {
   ContextMenuMergeCells,
   ContextMenuSplitCell,
   ContextMenuSelectTable,
+  ContextMenuSelectCell,
+  ContextMenuSelectColumn,
+  ContextMenuSelectRow,
+  ContextMenuSelectSubmenu,
+  SELECT_SUBMENU_ROWS,
+  SelectSubmenuOverrides,
   ContextMenuInsertRowAbove,
   ContextMenuInsertRowBelow,
   ContextMenuItem,
@@ -291,8 +297,8 @@ function tableContextEntries(): readonly DefaultEntry[] {
     { kind: 'separator', id: 'sep.table' },
     {
       kind: 'row',
-      id: ContextMenuSelectTable.docxRow,
-      render: () => <ContextMenuSelectTable />,
+      id: ContextMenuSelectSubmenu.docxRow,
+      render: () => <ContextMenuSelectSubmenu />,
     },
     {
       kind: 'row',
@@ -420,6 +426,23 @@ export function contextMenuDefaultSet(
  * Missing any of those shapes is not a no-op: an unrecognized child APPENDS, so the row it
  * meant to replace renders twice.
  */
+const NO_SELECT_OVERRIDES: ReadonlyMap<string, ReactElement> = new Map();
+
+/** Take the host children that name a row of the Select submenu out of the top level. */
+function splitSelectSubmenuOverrides(children: readonly ReactNode[]): {
+  readonly rest: ReactNode[];
+  readonly overrides: ReadonlyMap<string, ReactElement>;
+} {
+  const rest: ReactNode[] = [];
+  const overrides = new Map<string, ReactElement>();
+  for (const child of children) {
+    const id = contextMenuRowId(rowOfChild(child));
+    if (id && SELECT_SUBMENU_ROWS.includes(id) && isValidElement(child)) overrides.set(id, child);
+    else rest.push(child);
+  }
+  return { rest, overrides: overrides.size ? overrides : NO_SELECT_OVERRIDES };
+}
+
 function rowOfChild(child: ReactNode): string | null {
   if (!isValidElement(child)) return null;
   const unwrapped = unwrapFragment(child, rowOfChild);
@@ -484,7 +507,12 @@ export function DocxEditorContextMenu({
     [tableContextVisible, tocId, sectionBreakContextVisible]
   );
   // `preset={false}` renders children as written, so Start stays where the host put it.
-  const placed = preset ? partitionStartRows(children) : { start: [], rest: children };
+  const partitioned = preset ? partitionStartRows(children) : { start: [], rest: children };
+  // A host child for a row of the Select submenu applies inside the submenu.
+  const { rest, overrides: selectOverrides } = preset
+    ? splitSelectSubmenuOverrides(partitioned.rest as ReactNode[])
+    : { rest: partitioned.rest, overrides: NO_SELECT_OVERRIDES };
+  const placed = { start: partitioned.start, rest };
   warnPackagedRowsIn(placed.start, rowOfChild);
   // Placement is measured AFTER the panel renders — its size depends on the rows the host
   // composed — so the first paint is at the raw anchor and the flip lands in a layout
@@ -729,19 +757,22 @@ export function DocxEditorContextMenu({
                 {placed.start}
               </StartPlacementContext.Provider>
               <StartPlacementContext.Provider value={preset ? 'appended' : 'verbatim'}>
-                {mergeArrangement({
-                  entries: defaultSet,
-                  children: placed.rest,
-                  preset,
-                  keyOfEntry: (entry) => entry.id,
-                  keyOfChild: (child) => contextMenuRowId(rowOfChild(child)),
-                  renderEntry: (entry) =>
-                    entry.kind === 'separator' ? <MenuSeparator /> : entry.render(),
-                  onUnmatched: (id, element) => {
-                    // An unmatched override is the host's own row, unless it is hidden.
-                    if ((element.props as { hidden?: unknown }).hidden) warnUnmatchedHiddenRow(id);
-                  },
-                })}
+                <SelectSubmenuOverrides.Provider value={selectOverrides}>
+                  {mergeArrangement({
+                    entries: defaultSet,
+                    children: placed.rest,
+                    preset,
+                    keyOfEntry: (entry) => entry.id,
+                    keyOfChild: (child) => contextMenuRowId(rowOfChild(child)),
+                    renderEntry: (entry) =>
+                      entry.kind === 'separator' ? <MenuSeparator /> : entry.render(),
+                    onUnmatched: (id, element) => {
+                      // An unmatched override is the host's own row, unless it is hidden.
+                      if ((element.props as { hidden?: unknown }).hidden)
+                        warnUnmatchedHiddenRow(id);
+                    },
+                  })}
+                </SelectSubmenuOverrides.Provider>
               </StartPlacementContext.Provider>
             </div>
           </ContextMenuContext.Provider>
@@ -766,6 +797,11 @@ export interface DocxEditorContextMenuNamespace {
   readonly SelectAll: typeof ContextMenuSelectAll;
   readonly InsertPageBreak: typeof ContextMenuInsertPageBreak;
   readonly SelectTable: typeof ContextMenuSelectTable;
+  readonly SelectCell: typeof ContextMenuSelectCell;
+  readonly SelectColumn: typeof ContextMenuSelectColumn;
+  readonly SelectRow: typeof ContextMenuSelectRow;
+  /** The table Select submenu: cell, column, row, and table. */
+  readonly SelectSubmenu: typeof ContextMenuSelectSubmenu;
   readonly InsertRowAbove: typeof ContextMenuInsertRowAbove;
   readonly InsertRowBelow: typeof ContextMenuInsertRowBelow;
   readonly InsertColumnLeft: typeof ContextMenuInsertColumnLeft;
@@ -808,6 +844,10 @@ export const ContextMenu: DocxEditorContextMenuNamespace = Object.assign(DocxEdi
   SelectAll: ContextMenuSelectAll,
   InsertPageBreak: ContextMenuInsertPageBreak,
   SelectTable: ContextMenuSelectTable,
+  SelectCell: ContextMenuSelectCell,
+  SelectColumn: ContextMenuSelectColumn,
+  SelectRow: ContextMenuSelectRow,
+  SelectSubmenu: ContextMenuSelectSubmenu,
   InsertRowAbove: ContextMenuInsertRowAbove,
   InsertRowBelow: ContextMenuInsertRowBelow,
   InsertColumnLeft: ContextMenuInsertColumnLeft,

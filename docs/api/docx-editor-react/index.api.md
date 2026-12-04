@@ -746,6 +746,30 @@ export const ContextMenuSelectAll: ((input: ContextMenuCommandProps) => react.JS
 };
 
 // @public
+export const ContextMenuSelectCell: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
+export const ContextMenuSelectColumn: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
+export const ContextMenuSelectRow: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
+export function ContextMenuSelectSubmenu(input: ContextMenuCommandProps): react.JSX.Element | null;
+
+// @public (undocumented)
+export namespace ContextMenuSelectSubmenu {
+    var // (undocumented)
+    docxRow: "table.select";
+}
+
+// @public
 export const ContextMenuSelectTable: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
     docxRow: string;
 };
@@ -1156,6 +1180,13 @@ export interface DocxEditorContextMenuNamespace {
     readonly SectionBreakType: typeof ContextMenuSectionBreakType;
     // (undocumented)
     readonly SelectAll: typeof ContextMenuSelectAll;
+    // (undocumented)
+    readonly SelectCell: typeof ContextMenuSelectCell;
+    // (undocumented)
+    readonly SelectColumn: typeof ContextMenuSelectColumn;
+    // (undocumented)
+    readonly SelectRow: typeof ContextMenuSelectRow;
+    readonly SelectSubmenu: typeof ContextMenuSelectSubmenu;
     // (undocumented)
     readonly SelectTable: typeof ContextMenuSelectTable;
     // (undocumented)
