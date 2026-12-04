@@ -438,6 +438,8 @@
       "submit": "Dividir"
     },
     "deleteCells": {
+      "shiftLeft": "Deslocar células para a esquerda",
+      "shiftUp": "Deslocar células para cima",
       "deleteColumns": "Excluir coluna inteira",
       "deleteRows": "Excluir linha inteira",
       "ok": "OK",
@@ -1133,6 +1135,8 @@
     "cannotIndentFurther": "Não é possível aumentar mais o recuo da seleção",
     "noGoToView": "Ir para não está disponível aqui",
     "noBookmarkDialog": "Não é possível adicionar indicadores aqui",
+    "cellsCannotShift": "Não é possível deslocar estas células porque uma célula mesclada ou uma linha irregular impede.",
+    "suggestingCellShift": "O modo de sugestão não pode deslocar células. Saia dele para deslocá-las ou exclua linhas ou colunas inteiras.",
     "groupMemberMove": "Uma forma dentro de um grupo não se move, não muda de tamanho nem é excluída sozinha. Pressione Esc para selecionar o grupo.",
     "groupMemberProperties": "Uma forma dentro de um grupo usa a quebra, o texto alternativo e as propriedades do grupo. Pressione Esc para selecionar o grupo.",
     "drawingClipboardParts": "Este desenho está vinculado a dados que não podem ser copiados, como um diagrama ou um objeto inserido.",

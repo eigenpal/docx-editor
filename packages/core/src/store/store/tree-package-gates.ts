@@ -223,6 +223,7 @@ export const CONTENT_REMOVING_OPS: ReadonlySet<string> = new Set([
   'deleteTableRow',
   'deleteTableColumn',
   'mergeTableCells',
+  'shiftTableCells',
   'removeContentControl',
   'removeRepeatingSectionItem',
   'removeToc',

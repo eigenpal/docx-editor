@@ -438,6 +438,8 @@
       "submit": "Böl"
     },
     "deleteCells": {
+      "shiftLeft": "Hücreleri sola kaydır",
+      "shiftUp": "Hücreleri yukarı kaydır",
       "deleteColumns": "Sütunun tamamını sil",
       "deleteRows": "Satırın tamamını sil",
       "ok": "Tamam",
@@ -1133,6 +1135,8 @@
     "cannotIndentFurther": "Seçimin girintisi daha fazla artırılamaz",
     "noGoToView": "Git burada kullanılamıyor",
     "noBookmarkDialog": "Buraya yer işareti eklenemez",
+    "cellsCannotShift": "Birleştirilmiş bir hücre veya düzensiz bir satır engel olduğu için bu hücreler kaydırılamaz.",
+    "suggestingCellShift": "Öneri modu hücreleri kaydıramaz. Kaydırmak için öneri modundan çıkın veya satırların ya da sütunların tamamını silin.",
     "groupMemberMove": "Grup içindeki bir şekil tek başına taşınamaz, yeniden boyutlandırılamaz veya silinemez. Grubu seçmek için Esc tuşuna basın.",
     "groupMemberProperties": "Grup içindeki bir şekil kaydırma, alternatif metin ve özelliklerini gruptan alır. Grubu seçmek için Esc tuşuna basın.",
     "drawingClipboardParts": "Bu çizim, diyagram veya katıştırılmış nesne gibi kopyalanamayan verilere bağlı.",

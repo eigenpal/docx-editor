@@ -67,10 +67,11 @@ export interface InvalidTextFormFieldChromeHandlers {
 }
 
 /**
- * What the Delete cells dialog can do with the selected cells: delete the rows or the
- * columns that they span. Shifting the remaining cells is not supported. @public
+ * What the Delete cells dialog can do with the selected cells: delete them and shift the cells
+ * to their right left (`shiftLeft`) or the content below them up (`shiftUp`), or delete the
+ * rows or the columns that they span. @public
  */
-export type DeleteCellsOption = 'deleteRows' | 'deleteColumns';
+export type DeleteCellsOption = 'shiftLeft' | 'shiftUp' | 'deleteRows' | 'deleteColumns';
 
 /**
  * A Delete cells request. Backspace over a block of selected cells opens it when the block
@@ -80,7 +81,12 @@ export type DeleteCellsOption = 'deleteRows' | 'deleteColumns';
 export interface DeleteCellsSession {
   /** The options the editor can run on the selection now, in display order. Never empty. */
   readonly options: readonly DeleteCellsOption[];
-  /** The option to preselect. One of `options`. */
+  /**
+   * Why each option that is not in `options` cannot run now, as an engine reason in English.
+   * Localize it with `localizeDisabledReason` from `@docx-editor.dev/i18n`.
+   */
+  readonly unavailable: Readonly<Partial<Record<DeleteCellsOption, string>>>;
+  /** The option to preselect: `shiftLeft` when the editor offers it. One of `options`. */
   readonly defaultOption: DeleteCellsOption;
   /** Aborts when the session ends: after a successful `apply`, or `cancel`. */
   readonly signal: AbortSignal;

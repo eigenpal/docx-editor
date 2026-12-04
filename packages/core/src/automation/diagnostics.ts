@@ -139,6 +139,7 @@ const STORE_EDIT_CODES: Readonly<
   'unknown-grid-column': 'edit.table-structure-unsupported',
   'cross-cell-drawing': 'edit.table-structure-unsupported',
   'cells-not-rectangle': 'edit.table-merge-not-rectangle',
+  'cells-cannot-shift': 'edit.table-structure-unsupported',
   'split-rows-not-divisor': 'edit.table-split-unsupported',
   'cell-too-narrow': 'edit.table-split-unsupported',
   'split-needs-grid': 'edit.table-split-unsupported',

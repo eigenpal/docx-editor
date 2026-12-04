@@ -112,6 +112,12 @@ export type TreeOpRejection =
   | 'table-has-merge'
   /** The cells to merge do not cover one rectangle, or cover only one cell. */
   | 'cells-not-rectangle'
+  /**
+   * The cells cannot shift: a selected cell is part of a vertical merge, or, to shift up, the
+   * selection is no rectangle or a lower row has a merged cell, a cell across its edge, or a
+   * skipped grid column.
+   */
+  | 'cells-cannot-shift'
   /** A cell merged over several rows splits only into a divisor of them. */
   | 'split-rows-not-divisor'
   /** The cells hold a tracked cell insertion, deletion, or merge. */

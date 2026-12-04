@@ -226,6 +226,7 @@ import {
   applyTableCellPropertyOp,
 } from './tree-op-tables.ts';
 import { applyMergeTableCells } from './tree-op-table-merge.ts';
+import { applyShiftTableCells } from './tree-op-table-shift.ts';
 import { applySplitTableCell } from './tree-op-table-split.ts';
 import { addressesMergedColumns, applyMergedColumnOp } from './tree-op-table-merged-columns.ts';
 import { contentControlAtCaret, validateTreeOp } from './tree-op-validate.ts';
@@ -337,6 +338,7 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
     return applyTableColumnOp(part, op, options);
   }
   if (op.op === 'mergeTableCells') return applyMergeTableCells(part, op, options);
+  if (op.op === 'shiftTableCells') return applyShiftTableCells(part, op, options);
   if (op.op === 'splitTableCell') return applySplitTableCell(part, op, options);
   if (
     op.op === 'setTableColumnWidths' ||

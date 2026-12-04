@@ -736,6 +736,16 @@ export type TreeDocOp =
       readonly revision?: RevisionAttributionInput;
     }
   | {
+      /**
+       * Delete the cells and shift the cells around them: `left` moves the cells to their
+       * right left and ends each row early; `up` moves content up the selected columns.
+       */
+      readonly op: 'shiftTableCells';
+      readonly tableId: string;
+      readonly cellIds: readonly string[];
+      readonly direction: 'left' | 'up';
+    }
+  | {
       /** Split one cell into `rows` by `columns` equal cells; a one-row cell adds rows. */
       readonly op: 'splitTableCell';
       readonly tableId: string;

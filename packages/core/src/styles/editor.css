@@ -8610,10 +8610,6 @@ p.docx-review__refused {
   accent-color: var(--doc-primary);
   cursor: pointer;
 }
-.docx-editor .docx-dialog__checkbox-row:where(:has(input:disabled)) {
-  color: var(--doc-text-subtle);
-  cursor: default;
-}
 .docx-editor .docx-dialog__range {
   flex: 1 1 auto;
   min-width: 0;
@@ -8872,6 +8868,12 @@ p.docx-review__refused {
   line-height: 1.4;
   color: var(--doc-text);
   cursor: pointer;
+}
+/* After the base rule, so a disabled option reads as disabled. */
+.docx-editor .docx-dialog__checkbox-row:has(input:disabled),
+.docx-editor .docx-dialog__checkbox-row :where(input:disabled) {
+  color: var(--doc-text-subtle);
+  cursor: default;
 }
 .docx-editor .docx-dialog__checkbox-row :where(input[type='checkbox']) {
   flex: 0 0 auto;

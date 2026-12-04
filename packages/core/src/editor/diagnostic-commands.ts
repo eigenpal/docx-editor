@@ -25,6 +25,7 @@ const COMMANDS: Readonly<Record<EditorCommand['type'], true>> = {
   copyFormatting: true,
   cut: true,
   deleteBookmark: true,
+  deleteCells: true,
   deleteColumn: true,
   deleteImage: true,
   deleteNote: true,

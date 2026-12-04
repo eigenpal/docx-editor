@@ -154,7 +154,9 @@
     "sectionBreakBeforeTable": "No paragraph follows this section break, so it can't be removed",
     "suggestingSectionBreakType": "Turn off suggesting to change this section break. Its type can't be suggested.",
     "suggestingTableJoin": "Turn off suggesting to join this paragraph to the table. The join can't be suggested.",
-    "bodyOnlySectionBreakEdit": "Section breaks can only be changed in the document body"
+    "bodyOnlySectionBreakEdit": "Section breaks can only be changed in the document body",
+    "cellsCannotShift": "These cells cannot shift, because a merged cell or an uneven row is in the way.",
+    "suggestingCellShift": "Suggesting cannot shift cells. Stop suggesting to shift them, or delete whole rows or columns."
   },
   "toolbar": {
     "ariaLabel": "Formatting toolbar",
@@ -592,6 +594,8 @@
       "submit": "Split"
     },
     "deleteCells": {
+      "shiftLeft": "Shift cells left",
+      "shiftUp": "Shift cells up",
       "title": "Delete cells",
       "deleteRows": "Delete entire row",
       "deleteColumns": "Delete entire column",

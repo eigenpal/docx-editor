@@ -1,7 +1,8 @@
 // Backspace over a block of selected cells. Whole rows and whole columns are deleted at once
 // (`w:tr`, `CT_Row`, ECMA-376 Part 1 §17.4.78; `w:tc`, `CT_Tc`, §17.4.65). Any other block
-// asks the host's Delete cells dialog, which deletes the rows or the columns that the block
-// spans as one undo step. With no dialog registered, Backspace clears the cells as Delete does.
+// asks the host's Delete cells dialog: shift the cells left (the default) or up, or delete the
+// rows or the columns that the block spans, as one undo step. With no dialog registered,
+// Backspace clears the cells as Delete does.
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
@@ -9,6 +10,7 @@ import { paragraphTextFromLayout } from '../../layout/semantic-interaction.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import type { DeleteCellsSession } from '../popup-sessions.ts';
 import { docx } from './paginated-surface-fixtures.ts';
+import { stubReviewModule } from './review-test-module.ts';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()));
@@ -23,7 +25,12 @@ const BODY =
 function mount(options: { readonly chrome?: boolean } = {}) {
   const container = document.createElement('div');
   document.body.append(container);
-  const editor = createDocxEditor({ container, document: docx(BODY) });
+  const editor = createDocxEditor({
+    container,
+    document: docx(BODY),
+    author: 'Reviewer',
+    modules: [stubReviewModule()],
+  });
   const sessions: DeleteCellsSession[] = [];
   const unregister =
     options.chrome === false
@@ -81,8 +88,9 @@ describe('Backspace over selected cells', () => {
     expect(backspace()).toBe(true);
     expect(sessions).toHaveLength(1);
     const session = sessions[0]!;
-    expect(session.options).toEqual(['deleteRows', 'deleteColumns']);
-    expect(session.defaultOption).toBe('deleteRows');
+    expect(session.options).toEqual(['shiftLeft', 'shiftUp', 'deleteRows', 'deleteColumns']);
+    expect(session.unavailable).toEqual({});
+    expect(session.defaultOption).toBe('shiftLeft');
     // Nothing changes until the dialog answers.
     expect(await cells()).toEqual(ORIGINAL);
 
@@ -109,10 +117,53 @@ describe('Backspace over selected cells', () => {
     select('R1C1 text', 'R3C1 text');
     backspace();
     const session = sessions[0]!;
-    expect(session.apply('shiftLeft' as never)).toMatchObject({ ok: false, code: 'invalidArgs' });
+    expect(session.apply('shiftDown' as never)).toMatchObject({ ok: false, code: 'invalidArgs' });
     session.cancel();
     expect(session.signal.aborted).toBe(true);
     expect(await cells()).toEqual(ORIGINAL);
+  });
+
+  test('Shift cells left removes the cells and ends those rows early', async () => {
+    const { editor, select, backspace, cells, sessions } = mount();
+    select('R1C1 text', 'R3C1 text');
+    backspace();
+    expect(sessions[0]!.apply('shiftLeft').ok).toBe(true);
+    expect(await cells()).toEqual([['R1C2 text'], ['R2C2 text'], ['R3C2 text'], ORIGINAL[3]]);
+    const xml = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+    expect(xml.match(/<w:gridAfter w:val="1"\/>/g)).toHaveLength(3);
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(await cells()).toEqual(ORIGINAL);
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(await cells()).toEqual([['R1C2 text'], ['R2C2 text'], ['R3C2 text'], ORIGINAL[3]]);
+  });
+
+  test('Shift cells up moves the content below up the column', async () => {
+    const { editor, select, backspace, cells, sessions } = mount();
+    select('R1C1 text', 'R2C1 text');
+    backspace();
+    expect(sessions[0]!.apply('shiftUp').ok).toBe(true);
+    expect(await cells()).toEqual([
+      ['R3C1 text', 'R1C2 text'],
+      ['R4C1 text', 'R2C2 text'],
+      ['', 'R3C2 text'],
+      ['', 'R4C2 text'],
+    ]);
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(await cells()).toEqual(ORIGINAL);
+  });
+
+  test('suggesting mode offers no shift and the command says why', async () => {
+    const { editor, select, backspace, sessions } = mount();
+    expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' }).ok).toBe(true);
+    select('R1C1 text', 'R3C1 text');
+    backspace();
+    const reason =
+      'suggesting cannot shift cells; stop suggesting to shift them, or delete whole rows or columns';
+    expect(sessions[0]!.options).toEqual(['deleteRows', 'deleteColumns']);
+    // The dialog shows the shifts disabled, with the reason.
+    expect(sessions[0]!.unavailable).toEqual({ shiftLeft: reason, shiftUp: reason });
+    expect(sessions[0]!.defaultOption).toBe('deleteRows');
+    expect(editor.can({ type: 'deleteCells', shift: 'left' })).toMatchObject({ ok: false, reason });
   });
 
   test('a selection that changed while the dialog was open is refused', async () => {

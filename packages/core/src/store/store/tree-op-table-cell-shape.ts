@@ -211,7 +211,7 @@ function wmlAttribute(
 }
 
 /** A leaf with exactly these WML attributes, reusing the existing leaf's node id. */
-function leafWith(
+export function leafWith(
   existing: OoxmlElement | undefined,
   localName: string,
   values: readonly (readonly [string, string])[],

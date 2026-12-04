@@ -30,6 +30,12 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'no document is open': 'disabledReason.noDocument',
   // Keyed on `CELLS_CHANGED_REASON` in the engine's `delete-cells-chrome.ts`.
   'the selected cells changed': 'disabledReason.selectedCellsChanged',
+  // Keyed on `CELLS_CANNOT_SHIFT_REASON` in the engine's `table-delete-cells-plan.ts` and
+  // `SUGGESTING_CELL_SHIFT_REFUSAL` in `surface-suggesting-structure.ts`; keep the sentences.
+  'these cells cannot shift, because a merged cell or an uneven row is in the way':
+    'disabledReason.cellsCannotShift',
+  'suggesting cannot shift cells; stop suggesting to shift them, or delete whole rows or columns':
+    'disabledReason.suggestingCellShift',
   'the document has no review authors': 'disabledReason.noReviewAuthors',
   // Keyed on `SUGGESTING_AUTHOR_REASON` in the engine's opening-editing-mode lane; the two
   // must stay the same sentence or the Suggesting menu item explains itself in English only.
