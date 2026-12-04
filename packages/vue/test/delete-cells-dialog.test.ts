@@ -15,15 +15,18 @@ import { docx, flush } from './helpers/fixtures.ts';
 
 const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
 const row = (r: number) => `<w:tr><w:tc>${p(`R${r}C1`)}</w:tc><w:tc>${p(`R${r}C2`)}</w:tc></w:tr>`;
-const SOURCE = docx(
-  '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>' +
-    `${row(1)}${row(2)}${row(3)}</w:tbl>${p('After')}`
-);
+// A last row with one cell across both columns: the first column cannot shift up over it.
+const WIDE_ROW = `<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>${p('Wide')}</w:tc></w:tr>`;
+const source = (extraRows = '') =>
+  docx(
+    '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>' +
+      `${row(1)}${row(2)}${row(3)}${extraRows}</w:tbl>${p('After')}`
+  );
 
 const unmounts: (() => void)[] = [];
 afterEach(() => unmounts.splice(0).forEach((unmount) => unmount()));
 
-async function mount(popups?: { deleteCells?: false }) {
+async function mount(popups?: { deleteCells?: false }, extraRows = '') {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const ready: DocxEditorInstance[] = [];
@@ -32,7 +35,7 @@ async function mount(popups?: { deleteCells?: false }) {
       h(
         DocxEditorRoot,
         {
-          document: SOURCE,
+          document: source(extraRows),
           ...(popups ? { popups } : {}),
           onReady: (editor: Editor) => {
             ready.push(editor as DocxEditorInstance);
@@ -91,6 +94,26 @@ describe('Delete cells dialog (Vue)', () => {
     expect(editor().findMatches('R1C1')).toHaveLength(0);
     expect(editor().findMatches('R1C2')).toHaveLength(1);
     expect(editor().findMatches('R3C1')).toHaveLength(1);
+  });
+
+  test('an option the editor cannot run shows disabled, with the reason', async () => {
+    const { dialog } = await mount(undefined, WIDE_ROW);
+    const panel = dialog()!;
+    const radios = [...panel.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    expect(radios.map((radio) => radio.value)).toEqual([
+      'shiftLeft',
+      'shiftUp',
+      'deleteRows',
+      'deleteColumns',
+    ]);
+    expect(radios.map((radio) => radio.disabled)).toEqual([false, true, false, false]);
+    expect(radios[0]!.checked).toBe(true);
+    const hints = [...panel.querySelectorAll('[data-docx-part="hint"]')];
+    expect(hints.map((hint) => hint.textContent)).toEqual([
+      'These cells cannot shift, because a merged cell or an uneven row is in the way.',
+    ]);
+    expect(radios[1]!.getAttribute('aria-describedby')).toBe(hints[0]!.id);
+    expect(radios[0]!.hasAttribute('aria-describedby')).toBe(false);
   });
 
   test('Delete entire column chosen and confirmed with Enter', async () => {

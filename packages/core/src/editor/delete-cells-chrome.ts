@@ -3,9 +3,10 @@
 // Whole rows and whole columns are deleted at once. Any other block opens the host's Delete
 // cells dialog, in the order other DOCX applications use: shift the cells left (the default),
 // shift them up, or delete the rows or the columns that the block spans (`w:tr`, `CT_Row`,
-// ECMA-376 Part 1 §17.4.78; `w:tc`, `CT_Tc`, §17.4.65). The dialog offers only the options the
-// editor can run now: suggesting mode, for example, has no tracked form of a shift. With no
-// dialog registered, Backspace clears the cells as Delete does.
+// ECMA-376 Part 1 §17.4.78; `w:tc`, `CT_Tc`, §17.4.65). The session lists the options the
+// editor can run now, and the reason for each other option: suggesting mode, for example, has
+// no tracked form of a shift. With no dialog registered, Backspace clears the cells as Delete
+// does.
 
 import type { CanResult, EditorCommand, ExecResult } from '../contracts/editor.ts';
 import type { CellSelection } from '@docx-editor.dev/core/layout';
@@ -55,14 +56,19 @@ export function createDeleteCellsChrome(host: {
     // Whole rows first: a block that is the whole table deletes the table.
     if (span.wholeRows) return host.exec(COMMANDS.deleteRows).ok;
     if (span.wholeColumns) return host.exec(COMMANDS.deleteColumns).ok;
-    const options = (Object.keys(COMMANDS) as DeleteCellsOption[]).filter(
-      (option) => host.can(COMMANDS[option]).ok
-    );
+    const options: DeleteCellsOption[] = [];
+    const unavailable: Partial<Record<DeleteCellsOption, string>> = {};
+    for (const option of Object.keys(COMMANDS) as DeleteCellsOption[]) {
+      const can = host.can(COMMANDS[option]);
+      if (can.ok) options.push(option);
+      else unavailable[option] = can.reason;
+    }
     if (options.length === 0) return false;
     open?.controller.abort();
     const controller = new AbortController();
     const session: DeleteCellsSession = {
       options,
+      unavailable,
       defaultOption: options[0]!,
       signal: controller.signal,
       apply(option) {

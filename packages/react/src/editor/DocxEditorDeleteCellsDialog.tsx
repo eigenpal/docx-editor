@@ -1,9 +1,9 @@
 // The Delete cells dialog that Backspace opens over a block of selected cells.
 //
-// The engine sends a session with the deletions it can run on the selection (shift the cells
-// left or up, or delete the rows or the columns that the block spans) and the one to preselect.
-// OK runs the chosen deletion as one undo step and returns the focus to the document. Cancel and
-// Escape change nothing.
+// The dialog shows all four deletions: shift the cells left or up, or delete the rows or the
+// columns that the block spans. The ones the engine cannot run on the selection are disabled,
+// with the engine's reason under the options. OK runs the chosen deletion as one undo step and
+// returns the focus to the document. Cancel and Escape change nothing.
 
 import { useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
@@ -30,6 +30,7 @@ const LABELS = {
   deleteRows: 'dialogs.deleteCells.deleteRows',
   deleteColumns: 'dialogs.deleteCells.deleteColumns',
 } as const satisfies Record<DeleteCellsOption, string>;
+const ORDER = Object.keys(LABELS) as DeleteCellsOption[];
 
 /** The Delete cells dialog, for a custom popup renderer or the default chrome. @public */
 export function DocxEditorDeleteCellsDialog(props: DocxEditorDeleteCellsDialogProps) {
@@ -59,6 +60,19 @@ function DeleteCellsForm({
   const name = useId();
   const titleId = useId();
   const errorId = useId();
+  const hintId = useId();
+  const reasonOf = (option: DeleteCellsOption): string | null => {
+    const reason = session.options.includes(option) ? null : session.unavailable[option];
+    return reason ? (localizeDisabledReason(reason, t) ?? reason) : null;
+  };
+  // One hint per distinct reason: the two shifts usually share theirs.
+  const hints = [
+    ...new Set(ORDER.flatMap((option) => (reasonOf(option) ? [reasonOf(option)!] : []))),
+  ];
+  const hintFor = (option: DeleteCellsOption): string | undefined => {
+    const reason = reasonOf(option);
+    return reason ? `${hintId}-${hints.indexOf(reason)}` : undefined;
+  };
   useEffect(() => {
     const close = () => setClosed(true);
     session.signal.addEventListener('abort', close, { once: true });
@@ -108,7 +122,7 @@ function DeleteCellsForm({
               className="docx-dialog__fieldset"
               disabled={!!refusal}
             >
-              {session.options.map((option) => (
+              {ORDER.map((option) => (
                 <label
                   key={option}
                   data-docx-part="field"
@@ -120,12 +134,24 @@ function DeleteCellsForm({
                     name={name}
                     value={option}
                     checked={choice === option}
+                    disabled={!session.options.includes(option)}
+                    aria-describedby={hintFor(option)}
                     onChange={() => setChoice(option)}
                   />
                   {t(LABELS[option])}
                 </label>
               ))}
             </fieldset>
+            {hints.map((hint, index) => (
+              <p
+                key={hint}
+                id={`${hintId}-${index}`}
+                data-docx-part="hint"
+                className="docx-dialog__hint"
+              >
+                {hint}
+              </p>
+            ))}
             {refusal ? (
               <p id={errorId} role="alert" data-docx-part="error" className="docx-dialog__error">
                 {refusal}

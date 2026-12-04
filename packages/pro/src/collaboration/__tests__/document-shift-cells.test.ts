@@ -5,7 +5,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Delete cells with a shift left or up (`w:tc`, CT_Tc, ECMA-376 Part 1 §17.4.65; `w:gridAfter`,
 // §17.4.14) in a room: both editors converge, a peer's typing in content that moves follows
-// it, and an undo restores the table on both editors.
+// it, an undo restores the table on both editors, and a shift made offline converges on
+// reconnect.
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
@@ -66,7 +67,7 @@ async function pair() {
     expect(packageFingerprint(right)).toBe(packageFingerprint(left));
     expect(saveReopenDigest(right)).toEqual(saveReopenDigest(left));
   }
-  return { alice, bob, converged };
+  return { alice, bob, converged, pause: peers.pause, resume: peers.resume };
 }
 
 /** Each row's cell texts, from the saved document. */
@@ -135,5 +136,25 @@ describe('delete cells with a shift in a room', () => {
     expect(alice.exec({ type: 'undo' }).ok).toBe(true);
     converged();
     expect((await grid(alice)).map((cells) => cells[1])).toEqual(['b1', 'b2', 'b3Y']);
+  });
+
+  test('a shift made while a peer is offline converges on reconnect', async () => {
+    const { alice, bob, converged, pause, resume } = await pair();
+    pause();
+    caretIn(alice, 'a1');
+    later();
+    expect(alice.exec({ type: 'deleteCells', shift: 'left' }).ok).toBe(true);
+    // Offline, Bob types in a cell that moves and in a cell that stays.
+    caretIn(bob, 'b1');
+    expect(bob.exec({ type: 'insertText', text: 'X' }).ok).toBe(true);
+    caretIn(bob, 'a3');
+    expect(bob.exec({ type: 'insertText', text: 'Z' }).ok).toBe(true);
+    resume();
+    converged();
+    expect(await grid(bob)).toEqual([
+      ['b1X', 'c1'],
+      ['a2', 'b2', 'c2'],
+      ['a3Z', 'b3', 'c3'],
+    ]);
   });
 });

@@ -89,6 +89,7 @@ describe('Backspace over selected cells', () => {
     expect(sessions).toHaveLength(1);
     const session = sessions[0]!;
     expect(session.options).toEqual(['shiftLeft', 'shiftUp', 'deleteRows', 'deleteColumns']);
+    expect(session.unavailable).toEqual({});
     expect(session.defaultOption).toBe('shiftLeft');
     // Nothing changes until the dialog answers.
     expect(await cells()).toEqual(ORIGINAL);
@@ -156,13 +157,13 @@ describe('Backspace over selected cells', () => {
     expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' }).ok).toBe(true);
     select('R1C1 text', 'R3C1 text');
     backspace();
+    const reason =
+      'suggesting cannot shift cells; stop suggesting to shift them, or delete whole rows or columns';
     expect(sessions[0]!.options).toEqual(['deleteRows', 'deleteColumns']);
+    // The dialog shows the shifts disabled, with the reason.
+    expect(sessions[0]!.unavailable).toEqual({ shiftLeft: reason, shiftUp: reason });
     expect(sessions[0]!.defaultOption).toBe('deleteRows');
-    expect(editor.can({ type: 'deleteCells', shift: 'left' })).toMatchObject({
-      ok: false,
-      reason:
-        'suggesting cannot shift cells; stop suggesting to shift them, or delete whole rows or columns',
-    });
+    expect(editor.can({ type: 'deleteCells', shift: 'left' })).toMatchObject({ ok: false, reason });
   });
 
   test('a selection that changed while the dialog was open is refused', async () => {

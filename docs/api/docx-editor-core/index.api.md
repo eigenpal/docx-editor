@@ -1754,6 +1754,7 @@ export interface DeleteCellsSession {
     readonly defaultOption: DeleteCellsOption;
     readonly options: readonly DeleteCellsOption[];
     readonly signal: AbortSignal;
+    readonly unavailable: Readonly<Partial<Record<DeleteCellsOption, string>>>;
 }
 
 // @public

@@ -1,9 +1,9 @@
 // The Delete cells dialog that Backspace opens over a block of selected cells.
 //
-// The engine sends a session with the deletions it can run on the selection (shift the cells
-// left or up, or delete the rows or the columns that the block spans) and the one to preselect.
-// OK runs the chosen deletion as one undo step and returns the focus to the document. Cancel and
-// Escape change nothing.
+// The dialog shows all four deletions: shift the cells left or up, or delete the rows or the
+// columns that the block spans. The ones the engine cannot run on the selection are disabled,
+// with the engine's reason under the options. OK runs the chosen deletion as one undo step and
+// returns the focus to the document. Cancel and Escape change nothing.
 
 import {
   defineComponent,
@@ -37,6 +37,7 @@ const LABELS = {
   deleteRows: 'dialogs.deleteCells.deleteRows',
   deleteColumns: 'dialogs.deleteCells.deleteColumns',
 } as const satisfies Record<DeleteCellsOption, string>;
+const ORDER = Object.keys(LABELS) as DeleteCellsOption[];
 
 /** The Delete cells dialog, for a custom popup renderer or the default chrome. @public */
 export const DocxEditorDeleteCellsDialog = defineComponent({
@@ -56,6 +57,16 @@ export const DocxEditorDeleteCellsDialog = defineComponent({
     const name = useId();
     const titleId = useId();
     const errorId = useId();
+    const hintId = useId();
+    const reasonOf = (option: DeleteCellsOption): string | null => {
+      const session = props.session;
+      const reason = session.options.includes(option) ? null : session.unavailable[option];
+      return reason ? (localizeDisabledReason(reason, t) ?? reason) : null;
+    };
+    // One hint per distinct reason: the two shifts usually share theirs.
+    const hints = () => [
+      ...new Set(ORDER.flatMap((option) => (reasonOf(option) ? [reasonOf(option)!] : []))),
+    ];
     watch(
       () => props.session,
       (session, previous, onCleanup) => {
@@ -116,26 +127,43 @@ export const DocxEditorDeleteCellsDialog = defineComponent({
                     class="docx-dialog__fieldset"
                     disabled={!!refusal.value}
                   >
-                    {props.session.options.map((option) => (
-                      <label
-                        key={option}
-                        data-docx-part="field"
-                        data-docx-field={option}
-                        class="docx-dialog__checkbox-row"
-                      >
-                        <input
-                          type="radio"
-                          name={name}
-                          value={option}
-                          checked={choice.value === option}
-                          onChange={() => {
-                            choice.value = option;
-                          }}
-                        />
-                        {t(LABELS[option])}
-                      </label>
-                    ))}
+                    {ORDER.map((option) => {
+                      const reason = reasonOf(option);
+                      return (
+                        <label
+                          key={option}
+                          data-docx-part="field"
+                          data-docx-field={option}
+                          class="docx-dialog__checkbox-row"
+                        >
+                          <input
+                            type="radio"
+                            name={name}
+                            value={option}
+                            checked={choice.value === option}
+                            disabled={!props.session.options.includes(option)}
+                            aria-describedby={
+                              reason ? `${hintId}-${hints().indexOf(reason)}` : undefined
+                            }
+                            onChange={() => {
+                              choice.value = option;
+                            }}
+                          />
+                          {t(LABELS[option])}
+                        </label>
+                      );
+                    })}
                   </fieldset>
+                  {hints().map((hint, index) => (
+                    <p
+                      key={hint}
+                      id={`${hintId}-${index}`}
+                      data-docx-part="hint"
+                      class="docx-dialog__hint"
+                    >
+                      {hint}
+                    </p>
+                  ))}
                   {refusal.value ? (
                     <p id={errorId} role="alert" data-docx-part="error" class="docx-dialog__error">
                       {refusal.value}

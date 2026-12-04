@@ -81,6 +81,11 @@ export type DeleteCellsOption = 'shiftLeft' | 'shiftUp' | 'deleteRows' | 'delete
 export interface DeleteCellsSession {
   /** The options the editor can run on the selection now, in display order. Never empty. */
   readonly options: readonly DeleteCellsOption[];
+  /**
+   * Why each option that is not in `options` cannot run now, as an engine reason in English.
+   * Localize it with `localizeDisabledReason` from `@docx-editor.dev/i18n`.
+   */
+  readonly unavailable: Readonly<Partial<Record<DeleteCellsOption, string>>>;
   /** The option to preselect: `shiftLeft` when the editor offers it. One of `options`. */
   readonly defaultOption: DeleteCellsOption;
   /** Aborts when the session ends: after a successful `apply`, or `cancel`. */
