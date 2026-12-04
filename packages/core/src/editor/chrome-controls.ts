@@ -594,6 +594,32 @@ export const CHROME_GROUPS = [
         paths: GENERATED_ICON_PATHS['call_split'],
         state: { kind: 'command' },
       },
+      // Row and column moves: in the packaged context menu, not the default table bar.
+      // Alt+Shift+Up/Down (Control+Shift on macOS) run the row pair from the keyboard.
+      {
+        id: 'moveRowUp',
+        labelKey: 'table.moveRowUp',
+        paths: GENERATED_ICON_PATHS['arrow_upward'],
+        state: { kind: 'command' },
+      },
+      {
+        id: 'moveRowDown',
+        labelKey: 'table.moveRowDown',
+        paths: GENERATED_ICON_PATHS['arrow_downward'],
+        state: { kind: 'command' },
+      },
+      {
+        id: 'moveColumnLeft',
+        labelKey: 'table.moveColumnLeft',
+        paths: GENERATED_ICON_PATHS['arrow_back'],
+        state: { kind: 'command' },
+      },
+      {
+        id: 'moveColumnRight',
+        labelKey: 'table.moveColumnRight',
+        paths: GENERATED_ICON_PATHS['arrow_forward'],
+        state: { kind: 'command' },
+      },
     ],
   },
   {
@@ -757,6 +783,10 @@ export type ChromeSlotId =
   | 'table.cellFill'
   | 'table.mergeCells'
   | 'table.splitCell'
+  | 'table.moveRowUp'
+  | 'table.moveRowDown'
+  | 'table.moveColumnLeft'
+  | 'table.moveColumnRight'
   | 'file.open'
   | 'file.save'
   | 'file.exportMarkdown'

@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "No operation moved table rows or grid columns. A participant reordered rows only by deleting and inserting them, which made new node ids and lost a peer's concurrent text in those rows.",
+  "after": "The moveTableRows and moveTableColumns operations reorder a contiguous run of rows, or of grid columns with the cells over them, with every node id kept. In suggesting mode a row move marks the moved rows as a tracked row insertion and leaves a copy with fresh ids as a tracked row deletion.",
+  "reason": "Each move journals as moveNode effects through the existing moveChild helper, as moveTable does, so released participants apply it and a peer's concurrent text in a moved row survives. The tracked form uses the existing row insertion and deletion markers and ordinary inserted nodes. No shared field, operation encoding, schema or package serialization changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-move-table-rows.test.ts",
+    "packages/core/src/store/__tests__/tree-op-move-table-rows.test.ts",
+    "packages/core/src/store/__tests__/canonical-primitive-journal-coverage.test.ts",
+    "packages/core/src/editor/__tests__/table-move-commands.test.ts",
+    "packages/core/src/editor/__tests__/surface-table-row-handle.test.ts"
+  ],
+  "changeset": "move-table-rows-columns",
+  "migration": null
+}

@@ -83,6 +83,23 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.tableDeleteSuggesting',
   'suggesting cannot move a table; stop suggesting to move it':
     'disabledReason.tableMoveSuggesting',
+  // Keyed on the row and column move refusals in the engine's `table-move-plan.ts`; the
+  // sentences must stay the same.
+  'the rows are already at the top of the table': 'disabledReason.rowsAtTop',
+  'the rows are already at the bottom of the table': 'disabledReason.rowsAtBottom',
+  'the columns are already at the left edge of the table': 'disabledReason.columnsAtLeft',
+  'the columns are already at the right edge of the table': 'disabledReason.columnsAtRight',
+  'this table has rows inside a content control, so its rows cannot move':
+    'disabledReason.rowsWrapped',
+  'this table has rows that do not fill its column grid, so its columns cannot move':
+    'disabledReason.columnsIrregular',
+  'suggesting cannot move a table column; stop suggesting to move it':
+    'disabledReason.columnMoveSuggesting',
+  'suggesting cannot move rows that hold bookmarks, comments, notes, fields, pictures, content controls, nested tables, or tracked changes; stop suggesting to move them':
+    'disabledReason.rowMoveSuggesting',
+  'a row cannot be dropped inside merged cells': 'disabledReason.rowDropInMerge',
+  'these rows share merged cells with rows outside the selection; select all the merged rows to move them':
+    'disabledReason.rowsSplitMerge',
   // Keyed on the `selectTableRegion` refusals in the engine's `table-select-plan.ts` and
   // `docx-editor-support.ts`, which name the region they refuse.
   'selecting a table row is not supported yet': 'disabledReason.selectTableRowUnsupported',

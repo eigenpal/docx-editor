@@ -73,6 +73,10 @@ import {
   ContextMenuDeleteTableRow,
   ContextMenuInsertColumnLeft,
   ContextMenuInsertColumnRight,
+  ContextMenuMoveRowUp,
+  ContextMenuMoveRowDown,
+  ContextMenuMoveColumnLeft,
+  ContextMenuMoveColumnRight,
   ContextMenuMergeCells,
   ContextMenuSplitCell,
   ContextMenuSelectTable,
@@ -276,6 +280,16 @@ function tableContextEntries(): readonly DefaultEntry[] {
       id: ContextMenuInsertRowBelow.docxRow,
       render: () => <ContextMenuInsertRowBelow />,
     },
+    {
+      kind: 'row',
+      id: ContextMenuMoveRowUp.docxRow,
+      render: () => <ContextMenuMoveRowUp />,
+    },
+    {
+      kind: 'row',
+      id: ContextMenuMoveRowDown.docxRow,
+      render: () => <ContextMenuMoveRowDown />,
+    },
     { kind: 'separator', id: 'sep.table.columns' },
     {
       kind: 'row',
@@ -286,6 +300,16 @@ function tableContextEntries(): readonly DefaultEntry[] {
       kind: 'row',
       id: ContextMenuInsertColumnRight.docxRow,
       render: () => <ContextMenuInsertColumnRight />,
+    },
+    {
+      kind: 'row',
+      id: ContextMenuMoveColumnLeft.docxRow,
+      render: () => <ContextMenuMoveColumnLeft />,
+    },
+    {
+      kind: 'row',
+      id: ContextMenuMoveColumnRight.docxRow,
+      render: () => <ContextMenuMoveColumnRight />,
     },
     { kind: 'separator', id: 'sep.table.cells' },
     {
@@ -703,6 +727,10 @@ export interface DocxEditorContextMenuNamespace {
   readonly InsertRowBelow: typeof ContextMenuInsertRowBelow;
   readonly InsertColumnLeft: typeof ContextMenuInsertColumnLeft;
   readonly InsertColumnRight: typeof ContextMenuInsertColumnRight;
+  readonly MoveRowUp: typeof ContextMenuMoveRowUp;
+  readonly MoveRowDown: typeof ContextMenuMoveRowDown;
+  readonly MoveColumnLeft: typeof ContextMenuMoveColumnLeft;
+  readonly MoveColumnRight: typeof ContextMenuMoveColumnRight;
   readonly MergeCells: typeof ContextMenuMergeCells;
   readonly SplitCell: typeof ContextMenuSplitCell;
   readonly DeleteTableRow: typeof ContextMenuDeleteTableRow;
@@ -735,6 +763,10 @@ export const ContextMenu = Object.assign(DocxEditorContextMenu, {
   InsertRowBelow: ContextMenuInsertRowBelow,
   InsertColumnLeft: ContextMenuInsertColumnLeft,
   InsertColumnRight: ContextMenuInsertColumnRight,
+  MoveRowUp: ContextMenuMoveRowUp,
+  MoveRowDown: ContextMenuMoveRowDown,
+  MoveColumnLeft: ContextMenuMoveColumnLeft,
+  MoveColumnRight: ContextMenuMoveColumnRight,
   MergeCells: ContextMenuMergeCells,
   SplitCell: ContextMenuSplitCell,
   DeleteTableRow: ContextMenuDeleteTableRow,

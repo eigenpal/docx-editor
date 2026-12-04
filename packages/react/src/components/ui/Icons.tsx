@@ -23,6 +23,7 @@ import {
   IconVisibility,
 } from './IconsReview';
 import * as ChartIcons from './IconsChart';
+import * as ArrowIcons from './IconsArrows';
 
 export {
   IconAddComment,
@@ -924,6 +925,9 @@ const iconMap: Record<string, React.ComponentType<IconProps>> = {
   branding_watermark: IconWatermark,
   // Navigation
   arrow_back: IconArrowBack,
+  arrow_forward: ArrowIcons.IconArrowForward,
+  arrow_upward: ArrowIcons.IconArrowUpward,
+  arrow_downward: ArrowIcons.IconArrowDownward,
   // Navigation pane
   search: IconSearch,
   toc: IconToc,

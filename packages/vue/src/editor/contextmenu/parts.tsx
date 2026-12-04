@@ -368,6 +368,20 @@ export const ContextMenuInsertRowBelow = defineTableCommandRow(
   { labelKey: 'table.insertRowBelow', paths: tableChromeIconPaths('table_rows') }
 );
 
+/** Move the selected rows one step up. Alt+Shift+Up (Control+Shift+Up on macOS) does the same. @public */
+export const ContextMenuMoveRowUp = defineTableCommandRow(
+  'table.moveRowUp',
+  { type: 'moveRow', direction: 'up' },
+  { labelKey: 'table.moveRowUp', paths: tableChromeIconPaths('arrow_upward') }
+);
+
+/** Move the selected rows one step down. Alt+Shift+Down (Control+Shift+Down on macOS) does the same. @public */
+export const ContextMenuMoveRowDown = defineTableCommandRow(
+  'table.moveRowDown',
+  { type: 'moveRow', direction: 'down' },
+  { labelKey: 'table.moveRowDown', paths: tableChromeIconPaths('arrow_downward') }
+);
+
 /** @public */
 export const ContextMenuInsertColumnLeft = defineTableCommandRow(
   'table.insertColumnLeft',
@@ -380,6 +394,20 @@ export const ContextMenuInsertColumnRight = defineTableCommandRow(
   'table.insertColumnRight',
   { type: 'insertColumn', where: 'right' },
   { labelKey: 'table.insertColumnRight', paths: tableChromeIconPaths('view_column') }
+);
+
+/** Move the selected columns one step left. @public */
+export const ContextMenuMoveColumnLeft = defineTableCommandRow(
+  'table.moveColumnLeft',
+  { type: 'moveColumn', direction: 'left' },
+  { labelKey: 'table.moveColumnLeft', paths: tableChromeIconPaths('arrow_back') }
+);
+
+/** Move the selected columns one step right. @public */
+export const ContextMenuMoveColumnRight = defineTableCommandRow(
+  'table.moveColumnRight',
+  { type: 'moveColumn', direction: 'right' },
+  { labelKey: 'table.moveColumnRight', paths: tableChromeIconPaths('arrow_forward') }
 );
 
 /** Merge the selected cells into one cell. @public */
@@ -627,8 +655,12 @@ export const TABLE_CONTEXT_ROWS = [
   ContextMenuSelectTable,
   ContextMenuInsertRowAbove,
   ContextMenuInsertRowBelow,
+  ContextMenuMoveRowUp,
+  ContextMenuMoveRowDown,
   ContextMenuInsertColumnLeft,
   ContextMenuInsertColumnRight,
+  ContextMenuMoveColumnLeft,
+  ContextMenuMoveColumnRight,
   ContextMenuDeleteTableRow,
   ContextMenuDeleteTableColumn,
   ContextMenuDeleteTable,

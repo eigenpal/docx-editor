@@ -224,7 +224,9 @@ export { type InsertBuildingBlockOp } from './building-block-insert.ts';
 export {
   type InsertParagraphBesideTableOp,
   type InsertTableOp,
+  type MoveTableColumnsOp,
   type MoveTableOp,
+  type MoveTableRowsOp,
 } from './table-placement-op-types.ts';
 export {
   enclosedBookmarkDeletions,

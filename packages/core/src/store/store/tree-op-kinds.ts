@@ -51,6 +51,8 @@ export const TREE_DOC_OP_KINDS = [
   'deleteBlock',
   'insertTable',
   'moveTable',
+  'moveTableRows',
+  'moveTableColumns',
   'insertParagraphBesideTable',
   'insertTableRow',
   'deleteTableRow',

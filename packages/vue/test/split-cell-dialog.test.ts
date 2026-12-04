@@ -136,7 +136,7 @@ afterEach(() => {
 });
 
 describe('table cell structure (Vue)', () => {
-  test('the table context rows carry Merge cells and Split cells after the column inserts', async () => {
+  test('the table context rows carry Merge cells and Split cells after the column inserts and moves', async () => {
     const mounted = mount(TABLE);
     try {
       await flush();
@@ -146,8 +146,10 @@ describe('table cell structure (Vue)', () => {
         ...mounted.container.querySelectorAll<HTMLElement>('.docx-contextmenu [role="menuitem"]'),
       ].map((row) => row.dataset.slot);
       const at = slots.indexOf('table.insertColumnRight');
-      expect(slots.slice(at, at + 4)).toEqual([
+      expect(slots.slice(at, at + 6)).toEqual([
         'table.insertColumnRight',
+        'table.moveColumnLeft',
+        'table.moveColumnRight',
         'table.mergeCells',
         'table.splitCell',
         'table.deleteRow',

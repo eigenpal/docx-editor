@@ -490,6 +490,24 @@ export function authorableCoverageFixtures(): JournalCoverageFixture[] {
         beforeBlockId: paragraphIds(store)[0]!,
       })
     ),
+    story('moveTableRows', zipDoc({ body: TABLE }), (store) => {
+      const ids = tableIds(store);
+      return {
+        op: 'moveTableRows',
+        tableId: ids.tableId,
+        rowIds: [ids.rowIds[1]!],
+        beforeRowId: ids.rowIds[0]!,
+      };
+    }),
+    story('moveTableColumns', zipDoc({ body: TABLE }), (store) => {
+      const ids = tableIds(store);
+      return {
+        op: 'moveTableColumns',
+        tableId: ids.tableId,
+        gridColumnIds: [ids.gridColIds[1]!],
+        beforeGridColumnId: ids.gridColIds[0]!,
+      };
+    }),
     story('insertParagraphBesideTable', zipDoc({ body: TABLE }), (store) => ({
       op: 'insertParagraphBesideTable',
       tableId: tableIds(store).tableId,

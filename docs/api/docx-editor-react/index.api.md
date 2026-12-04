@@ -655,6 +655,26 @@ export const ContextMenuMergeCells: ((input: ContextMenuTableRowProps) => react.
 };
 
 // @public
+export const ContextMenuMoveColumnLeft: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
+export const ContextMenuMoveColumnRight: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
+export const ContextMenuMoveRowDown: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
+export const ContextMenuMoveRowUp: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
 export function ContextMenuPaste(input: ContextMenuCommandProps): react.JSX.Element | null;
 
 // @public (undocumented)
@@ -1075,6 +1095,14 @@ export interface DocxEditorContextMenuNamespace {
     readonly Item: typeof ContextMenuItem;
     // (undocumented)
     readonly MergeCells: typeof ContextMenuMergeCells;
+    // (undocumented)
+    readonly MoveColumnLeft: typeof ContextMenuMoveColumnLeft;
+    // (undocumented)
+    readonly MoveColumnRight: typeof ContextMenuMoveColumnRight;
+    // (undocumented)
+    readonly MoveRowDown: typeof ContextMenuMoveRowDown;
+    // (undocumented)
+    readonly MoveRowUp: typeof ContextMenuMoveRowUp;
     // (undocumented)
     readonly Paste: typeof ContextMenuPaste;
     // (undocumented)
