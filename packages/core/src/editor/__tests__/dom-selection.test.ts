@@ -664,3 +664,32 @@ test('an endpoint on a paragraph mark does not read back inside a text box on it
   line.append(box, seat);
   expect(positionFromDomPoint(mark, 0, root)).toEqual({ paragraphId: 'p', offset: 2 });
 });
+
+describe('a range end with no painted place', () => {
+  // Offset 0 holds an anchored drawing (`wp:anchor`), which paints outside the line, so the
+  // first painted text starts at offset 1. Select All in such a story still highlights.
+  function story(): HTMLElement {
+    const root = paintedLine([{ text: 'Sample', paragraphId: 'p1', start: 1 }]);
+    const second = paintedLine([{ text: 'License', paragraphId: 'p2', start: 0 }]);
+    root.append(...second.childNodes);
+    document.body.replaceChildren(root);
+    return root;
+  }
+
+  test('highlights from the first painted text, in both directions', () => {
+    const root = story();
+    const start = { paragraphId: 'p1', offset: 0 };
+    const end = { paragraphId: 'p2', offset: 7 };
+    expect(applySelectionToDom(root, { anchor: start, head: end }, getSelection())).toBe(true);
+    expect(getSelection()!.toString()).toBe('SampleLicense');
+    expect(applySelectionToDom(root, { anchor: end, head: start }, getSelection())).toBe(true);
+    expect(getSelection()!.toString()).toBe('SampleLicense');
+    expect(getSelection()!.anchorNode!.textContent).toBe('License');
+  });
+
+  test('a collapsed caret there is still refused', () => {
+    const root = story();
+    const caret = { paragraphId: 'p1', offset: 0 };
+    expect(applySelectionToDom(root, { anchor: caret, head: caret }, getSelection())).toBe(false);
+  });
+});

@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-The selection highlight now covers only the story you edit. Select All in the body no longer highlights header, footer, or note text, a selection in a note no longer highlights body text, and a table of contents in the selection now shows as selected. Fixes #2534
+The selection highlight covers only the story you edit. Select All in the body does not highlight header, footer, or note text, and a selection in a note does not highlight body text. A table of contents in the selection shows as selected, and Select All in a header or footer that starts with an anchored picture shows its highlight. Fixes #2534
