@@ -5,7 +5,13 @@
 
 import type { OoxmlPart } from '@docx-editor.dev/core/store';
 import type { DetectedToc } from '../store/package/toc-detect.ts';
-import type { NavigationCommand, SemanticPosition } from '../layout/semantic-interaction.ts';
+import {
+  caretAt,
+  type CaretGeometry,
+  type NavigationCommand,
+  type SemanticPosition,
+} from '../layout/semantic-interaction.ts';
+import type { SemanticLayout, TextMeasurer } from '../layout/semantic-records.ts';
 import { tocAtPosition, tocEscapePosition, tocParagraphRanges } from './surface-toc-ranges.ts';
 import { tocFieldChromeParagraphIds } from '../layout/toc-layout.ts';
 
@@ -158,6 +164,32 @@ export function tocEditableNear<M extends CaretMove>(
   const after = editableBeside(part, toc, 'after', step);
   if (!before || !after) return before ?? after;
   return distance(after) < distance(before) ? after : before;
+}
+
+/** Weight of one page in `caretDistanceFrom`: larger than any sheet is tall, in points. */
+const PAGE_WEIGHT = 1_000_000;
+
+/**
+ * How far a position's caret is from the `click` caret: whole pages first, then points down
+ * the sheet. Every side on the clicked page is at distance 0, so a side on that page always
+ * wins, and a tie between two other pages goes to the side nearer the pointer. An unplaced
+ * position is infinitely far.
+ */
+export function caretDistanceFrom(
+  layout: SemanticLayout,
+  click: CaretGeometry,
+  measurer?: TextMeasurer
+): (candidate: SemanticPosition) => number {
+  const sheetY = (caret: CaretGeometry) =>
+    (layout.pages[caret.pageIndex]?.contentBox.y ?? 0) + caret.y;
+  return (candidate) => {
+    const caret = caretAt(layout, candidate, measurer);
+    if (!caret) return Infinity;
+    const pages = Math.abs(caret.pageIndex - click.pageIndex);
+    // On the clicked page every side is in view, so the side before the TOC keeps its turn.
+    if (pages === 0) return 0;
+    return pages * PAGE_WEIGHT + Math.abs(sheetY(caret) - sheetY(click));
+  };
 }
 
 /** The nearest editable position before or after a TOC, crossing adjacent TOCs. */

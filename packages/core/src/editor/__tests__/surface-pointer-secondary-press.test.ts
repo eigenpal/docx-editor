@@ -9,6 +9,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
 import { mount, offsets, paragraph, press, release } from './surface-pointer-harness.ts';
+import { tocEditableNear } from '../surface-toc-navigation.ts';
 
 const run = (text: string) => `<w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>${text}</w:t></w:r>`;
 const BEGIN =
@@ -194,6 +195,46 @@ describe('a secondary press', () => {
       caretAt(mounted, 122, 3);
       press(mounted, 20, pages[2]!.contentBox.y - pages[0]!.contentBox.y + 20, { button: 2 });
       expect(head(mounted)).toEqual([121, 0, 121, 0]);
+      mounted.surface.destroy();
+    });
+
+    test('breaks a tie between two pages toward the side nearer the pointer', () => {
+      // The TOC fills page 2 and ends on page 3. A row on page 2 is one page from each side.
+      const broken = `<w:p>${run('Before')}<w:r><w:br w:type="page"/></w:r></w:p>`;
+      const rows = Array.from({ length: 60 }, (_, i) =>
+        i === 0 ? `<w:p>${BEGIN}${run('Entry 0')}</w:p>` : `<w:p>${run(`Entry ${i}`)}</w:p>`
+      ).join('');
+      const mounted = mount(broken + rows + `<w:p>${END}</w:p>` + paragraph('After text'));
+      const pages = mounted.surface.publishedLayout().pages;
+      expect(pages).toHaveLength(3);
+      const pageTop = pages[1]!.contentBox.y - pages[0]!.contentBox.y;
+      // Near the top of page 2: the end of the paragraph before the TOC (after its page break,
+      // offset 7) is nearer.
+      caretAt(mounted, 62, 3);
+      press(mounted, 20, pageTop + 6, { button: 2 });
+      expect(head(mounted)).toEqual([0, 7, 0, 7]);
+      // Near the bottom of page 2: the closing line is nearer.
+      caretAt(mounted, 62, 3);
+      press(mounted, 20, pageTop + pages[1]!.contentBox.height - 8, { button: 2 });
+      expect(head(mounted)).toEqual([61, 0, 61, 0]);
+      mounted.surface.destroy();
+    });
+
+    test('takes the placed side, and the side before when neither is placed', () => {
+      // Text before the begin mark and after the end mark: both sides need no caret step.
+      const mounted = mount(
+        `<w:p>${run('Intro')}${BEGIN}${run('Entry one')}</w:p>` +
+          `<w:p>${run('Entry two')}${END}${run('Tail')}</w:p>`
+      );
+      const part = mounted.surface.session.part();
+      const [first, second] = mounted.surface.session.paragraphIds();
+      const before = { paragraphId: first!, offset: 5 };
+      const after = { paragraphId: second!, offset: 9 };
+      const near = (distance: (side: { paragraphId: string }) => number) =>
+        tocEditableNear(part, { paragraphId: second!, offset: 3 }, () => null, distance);
+      expect(near(() => Infinity)).toEqual(before);
+      expect(near((side) => (side.paragraphId === first ? Infinity : 0))).toEqual(after);
+      expect(near((side) => (side.paragraphId === first ? 0 : Infinity))).toEqual(before);
       mounted.surface.destroy();
     });
 
