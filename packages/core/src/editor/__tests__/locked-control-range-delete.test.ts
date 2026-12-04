@@ -223,8 +223,8 @@ describe('a block-level contentLocked control', () => {
   test('a control inside an unlocked control it fills goes, and the unlocked control stays empty', async () => {
     // The deletion holds both ends inside the unlocked control, so that control stays with an
     // empty paragraph to type into, in a cell and in the body (§17.5.2.29). Only the locked
-    // control goes, whole (`ST_Lock`, §17.18.49). Cut keeps the outer control too, as it keeps
-    // any control whose content it holds.
+    // control goes, whole (`ST_Lock`, §17.18.49). Cut keeps the outer control too: with a locked
+    // control inside, it deletes as Delete does.
     const nested = (content: string) =>
       `<w:sdt><w:sdtPr/><w:sdtContent><w:sdt>${lock('contentLocked')}<w:sdtContent>` +
       `${content}</w:sdtContent></w:sdt></w:sdtContent></w:sdt>`;

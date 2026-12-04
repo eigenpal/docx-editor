@@ -390,6 +390,7 @@ import { resolveNotesPart } from '../store/package/note-references.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { contentLockedOrBound, removalLocked, treeLockRefusal } from './content-control-locks.ts';
 import { forwardJoinAt } from './surface-table-join.ts';
+import { cutControlRemovalOps } from './cut-control-removal.ts';
 import { overlaySheet, sizeOverlaySheets } from './surface-overlay-sheet.ts';
 import type { SurfaceOverlayFrame, SurfaceOverlayPainter } from './surface-overlay-sheet.ts';
 
@@ -4538,15 +4539,7 @@ export function mountPaginatedSurface(
       const tableDeletion = wholeTableDeletionPlan(editingLayout(), cellSelection, editingMode);
       if (tableDeletion) return void surface.applyTableCommandPlan(tableDeletion);
       if (textFormInteraction?.selectForDeletion('backward')) return;
-      if (deleteAtomicControl('backward')) return;
-      const plan = deleteSelectionPlan(undefined, true);
-      if (plan.ops.length > 0) {
-        commit(
-          () => applyOps(plan.ops, selectionMark(), caretMark(plan.collapseTo)),
-          () => collapsedAt(plan.collapseTo)
-        );
-        return;
-      }
+      if (deleteAtomicControl('backward') || surface.deleteSelection()) return;
       if (removeCaretParagraph('backward')) return;
       // The typing format survives Backspace: bold armed at a caret survives
       // deleting the character before it, re-anchored where the caret lands.
@@ -5432,14 +5425,31 @@ export function mountPaginatedSurface(
     ...refusalLog.reads,
     armForcePlainPaste,
 
-    deleteSelection() {
+    deleteSelection(options) {
       // A range that covers a content-locked control removes it, for every deleting lane.
       const ranged = !selectionsEqual(selection, collapsedAt(selection.head));
       if (ranged && deleteAtomicControl('backward')) return true;
-      const plan = deleteSelectionPlan(undefined, true);
+      // Cut of all of a control's content takes the control: its content joins into one
+      // paragraph, and the control around it goes (`cut-control-removal.ts`).
+      const removals =
+        options?.cut && ranged && trackedAuthorOrNone() === undefined
+          ? cutControlRemovalOps(session, orderedRange(), (id) => textOf(id).length)
+          : [];
+      // A `contentLocked` control inside the range goes whole only in a deleting plan
+      // (`ST_Lock`, ECMA-376 Part 1 §17.18.49); a joining plan keeps its lock refusal. Then the
+      // cut deletes as Delete does: the locked control goes, and the control around it stays.
+      const deleting = deleteSelectionPlan(undefined, true);
+      const lockedGoesWhole = deleting.ops.some((op) => {
+        if (op.op !== 'removeContentControl') return false;
+        const control = findControl(op.controlId);
+        return control !== null && treeLockRefusal(control, 'edit') !== null;
+      });
+      const plan =
+        removals.length > 0 && !lockedGoesWhole ? deleteSelectionPlan(undefined, false) : deleting;
       if (plan.ops.length === 0) return false;
+      const ops = plan === deleting ? plan.ops : [...plan.ops, ...removals];
       commit(
-        () => applyOps(plan.ops, selectionMark(), caretMark(plan.collapseTo)),
+        () => applyOps(ops, selectionMark(), caretMark(plan.collapseTo)),
         () => collapsedAt(plan.collapseTo)
       );
       return true;
