@@ -63,6 +63,16 @@ function movedMarkOf(paragraph: OoxmlElement): OoxmlElement | null {
   return found;
 }
 
+/** Whether any of `sites` is a moved paragraph mark, the only shape a moved row can have. */
+const holdsMovedMark = (sites: readonly RevisionSite[], direction?: Direction): boolean =>
+  sites.some(
+    (site) =>
+      site.paragraphMark &&
+      (direction === undefined
+        ? site.node.localName === 'moveFrom' || site.node.localName === 'moveTo'
+        : site.node.localName === direction)
+  );
+
 const rowCache = new WeakMap<OoxmlNode, readonly MovedRow[]>();
 
 /** Every row of `root` that one half of a tracked move took away or brought in. */
@@ -149,6 +159,8 @@ function movedRowOf(
  * its rows and every move wrapper of the name. One decision on any of them decides the group.
  */
 export function movedRowGroups(root: OoxmlNode, sites: readonly RevisionSite[]): string[][] {
+  // A document with no moved paragraph mark has no moved row: skip the walk.
+  if (!holdsMovedMark(sites)) return [];
   const rows = movedRows(root);
   if (rows.length === 0) return [];
   const siteIds = new Set(sites.map((site) => site.node.id));
@@ -181,9 +193,9 @@ export function emptiedMovedRows(
   action: 'accept' | 'reject'
 ): ReadonlyMap<string, readonly string[]> {
   const emptied = new Map<string, readonly string[]>();
-  const chosen = new Set(sites.filter((site) => !site.refused).map((site) => site.node.id));
-  if (chosen.size === 0) return emptied;
   const removing: Direction = action === 'accept' ? 'moveFrom' : 'moveTo';
+  if (!holdsMovedMark(sites, removing)) return emptied;
+  const chosen = new Set(sites.filter((site) => !site.refused).map((site) => site.node.id));
   for (const moved of movedRows(part.root)) {
     if (moved.direction !== removing) continue;
     if (!moved.marks.every((id) => chosen.has(id))) continue;
