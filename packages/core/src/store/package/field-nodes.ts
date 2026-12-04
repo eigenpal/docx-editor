@@ -633,6 +633,28 @@ export function parsedFieldSpansOf(
  */
 const LIST_FIELD_TYPES: ReadonlySet<string> = new Set(['TOC', 'TOA', 'INDEX', 'BIBLIOGRAPHY']);
 
+const NO_OPEN_FIELD_MARKERS: ReadonlySet<string> = new Set();
+
+/**
+ * A test for the markers of a list field that stays open past this paragraph (see
+ * `parsedFieldScanOf`): its `w:fldChar` and `w:instrText` nodes from `begin` to `separate`.
+ * A field walk that skips them sees the fields of the first TOC entry as fields of the
+ * paragraph, as layout does. The paragraph is scanned at the first field marker only, so a
+ * paragraph without fields pays nothing.
+ * @internal
+ */
+export function openListFieldMarkerTest(paragraph: OoxmlNode): (node: OoxmlNode) => boolean {
+  let ids: ReadonlySet<string> | undefined;
+  return (node) => {
+    if (fldCharType(node) === null && !isInstrText(node)) return false;
+    ids ??=
+      paragraph.kind === 'paragraph'
+        ? parsedFieldScanOf(paragraph as OoxmlParagraphNode).openFieldMarkerIds
+        : NO_OPEN_FIELD_MARKERS;
+    return ids.has(node.id);
+  };
+}
+
 /**
  * The field scan of one paragraph: the closed spans, and the markers of the list fields that
  * stay open at the paragraph end.

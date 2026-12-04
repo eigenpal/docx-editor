@@ -52,13 +52,12 @@
 // callers nothing downstream.
 
 import { visibleHyphenText } from '../store/package/hyphen-text.ts';
-import { fldCharType, parsedFieldScanOf } from '../store/package/field-nodes.ts';
+import { openListFieldMarkerTest } from '../store/package/field-nodes.ts';
 import {
   flattenContentControls,
   fldSimpleInstr,
   isFldSimple,
   type OoxmlElement,
-  type OoxmlParagraphNode,
   type OoxmlNode,
   type OoxmlPart,
 } from '@docx-editor.dev/core/store';
@@ -268,17 +267,8 @@ function scanParagraphRefs(paragraph: OoxmlElement): ParagraphRefScan {
   const budget = createScanBudget();
   const field = createFieldParseState();
   // A TOC that ends in a later paragraph is transparent, so its rows' PAGEREF fields are
-  // level-1 fields here, as the projection walk paints them. Read at the first marker only, so
-  // a paragraph without fields pays nothing.
-  let openFieldMarkerIds: ReadonlySet<string> | undefined;
-  const isOpenFieldMarker = (node: OoxmlNode): boolean => {
-    if (fldCharType(node) === null && !isInstrText(node)) return false;
-    openFieldMarkerIds ??=
-      paragraph.kind === 'paragraph'
-        ? parsedFieldScanOf(paragraph as OoxmlParagraphNode).openFieldMarkerIds
-        : new Set();
-    return openFieldMarkerIds.has(node.id);
-  };
+  // level-1 fields here, as the projection walk paints them.
+  const isOpenFieldMarker = openListFieldMarkerTest(paragraph);
 
   /** The open level-1 REF / AUTONUM field being collected, if its instruction parsed. */
   let pending: {

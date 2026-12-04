@@ -3,7 +3,9 @@
 // The anchor of each field is the node id the field projection keys synthesis on: the begin
 // `w:fldChar` of a complex field, or the `w:fldSimple` element. Only outermost fields count:
 // a LISTNUM nested in another field's instruction or result is part of that field. A field
-// inside a deletion does not count, because accepting the deletion removes it.
+// inside a deletion does not count, because accepting the deletion removes it. A TOC, TOA,
+// INDEX, or BIBLIOGRAPHY field open at the paragraph end is transparent, as in layout, so a
+// LISTNUM in the first entry counts like one in a later entry.
 
 import {
   fldSimpleInstr,
@@ -12,6 +14,7 @@ import {
   type OoxmlNode,
 } from '@docx-editor.dev/core/store';
 import { walkStoryParagraphs } from './story-paragraph-walk.ts';
+import { openListFieldMarkerTest } from '../store/package/field-nodes.ts';
 import {
   MAX_INLINE_CONTAINER_DEPTH,
   nextInlineContainerDepth,
@@ -62,6 +65,8 @@ export function listNumFieldsOf(paragraph: OoxmlElement): readonly ScannedListNu
   let beginId: string | null = null;
   let captured = false;
   let deletedDepth = 0;
+  // An open TOC's markers are skipped: the fields of its first entry are outermost here.
+  const isOpenListFieldMarker = openListFieldMarkerTest(paragraph);
 
   const capture = (): void => {
     if (captured || field.nesting !== 1 || field.phase !== 'instruction') return;
@@ -82,6 +87,7 @@ export function listNumFieldsOf(paragraph: OoxmlElement): readonly ScannedListNu
     if (node.kind === 'run') {
       for (const grand of node.children) {
         if (!consumeScanNode(budget)) return;
+        if (isOpenListFieldMarker(grand)) continue;
         if (isFldChar(grand, 'begin')) {
           onFldCharBegin(field);
           if (field.nesting === 1) {
