@@ -145,6 +145,21 @@ export const ContextMenuSelectAll = defineCommandRow(
   }
 );
 
+/**
+ * Insert a page break (`w:br` with `w:type="page"`: CT_Br, §17.3.3.1; ST_BrType, §17.18.4) at
+ * the selection. In the default set after the comment row; hide it with
+ * `<ContextMenuInsertPageBreak hidden />` inside the menu. @public
+ */
+export const ContextMenuInsertPageBreak = defineCommandRow(
+  'insert.pageBreak',
+  { type: 'insertBreak', kind: 'page' },
+  {
+    labelKey: 'contextMenu.insertPageBreak',
+    shortcutKey: 'contextMenu.insertPageBreakShortcut',
+    paths: chromeControlForSlot('insert.pageBreak')?.paths ?? [],
+  }
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Paste — the one row that reaches outside the engine
 // ─────────────────────────────────────────────────────────────────────────────

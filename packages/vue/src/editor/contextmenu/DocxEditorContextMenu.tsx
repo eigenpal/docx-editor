@@ -87,6 +87,7 @@ import {
   ContextMenuPasteFormatting,
   ContextMenuPasteWithoutFormatting,
   ContextMenuSelectAll,
+  ContextMenuInsertPageBreak,
   ContextMenuRefreshToc,
   ContextMenuRefreshTocPageNumbers,
   ContextMenuRemoveToc,
@@ -260,6 +261,8 @@ const BASE_DEFAULT_SET: readonly DefaultEntry[] = [
     id: 'review.addComment',
     render: () => <ContextMenuAddComment />,
   },
+  // Optional: a host removes it with `<ContextMenuInsertPageBreak hidden />`.
+  { kind: 'row', id: 'insert.pageBreak', render: () => <ContextMenuInsertPageBreak /> },
 ];
 
 function tableContextEntries(): readonly DefaultEntry[] {
@@ -722,6 +725,7 @@ export interface DocxEditorContextMenuNamespace {
   readonly PasteWithoutFormatting: typeof ContextMenuPasteWithoutFormatting;
   readonly Delete: typeof ContextMenuDelete;
   readonly SelectAll: typeof ContextMenuSelectAll;
+  readonly InsertPageBreak: typeof ContextMenuInsertPageBreak;
   readonly SelectTable: typeof ContextMenuSelectTable;
   readonly InsertRowAbove: typeof ContextMenuInsertRowAbove;
   readonly InsertRowBelow: typeof ContextMenuInsertRowBelow;
@@ -758,6 +762,7 @@ export const ContextMenu = Object.assign(DocxEditorContextMenu, {
   PasteWithoutFormatting: ContextMenuPasteWithoutFormatting,
   Delete: ContextMenuDelete,
   SelectAll: ContextMenuSelectAll,
+  InsertPageBreak: ContextMenuInsertPageBreak,
   SelectTable: ContextMenuSelectTable,
   InsertRowAbove: ContextMenuInsertRowAbove,
   InsertRowBelow: ContextMenuInsertRowBelow,

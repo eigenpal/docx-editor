@@ -308,6 +308,7 @@ export {
   ContextMenuPasteFormatting,
   ContextMenuPasteWithoutFormatting,
   ContextMenuSelectAll,
+  ContextMenuInsertPageBreak,
   ContextMenuDeleteTable,
   ContextMenuDeleteTableColumn,
   ContextMenuDeleteTableRow,

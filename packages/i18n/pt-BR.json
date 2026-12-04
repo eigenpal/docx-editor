@@ -482,7 +482,9 @@
     "copyFormatting": "Copiar formatação",
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Colar formatação",
-    "pasteFormattingShortcut": "Ctrl+Alt+V"
+    "pasteFormattingShortcut": "Ctrl+Alt+V",
+    "insertPageBreak": "Inserir quebra de página",
+    "insertPageBreakShortcut": "Ctrl+Enter"
   },
   "documentOutline": {
     "ariaLabel": "Estrutura do documento",

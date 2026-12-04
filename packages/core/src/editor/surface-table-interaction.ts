@@ -48,6 +48,7 @@ import {
   type TableRowOccurrenceTarget,
 } from '../layout/table-interaction-targets.ts';
 import type { TableInteractionLabelKey } from './table-chrome.ts';
+import { createTableDeleteControl } from './surface-table-delete-control.ts';
 
 const HOVER_HIDE_MS = 120;
 const PT_TO_TWIPS = 20;
@@ -197,6 +198,18 @@ export function createSurfaceTableInteraction(
   let lastPointerSheet: LastPointerSheet | null = null;
   let insertButton: HTMLButtonElement | null = null;
   let insertHit: TableInteractionHit | null = null;
+  // The "−" beside the "+": painted, kept, and removed with it.
+  const deleteControl = createTableDeleteControl({
+    layer,
+    host,
+    onPointerOver: (over) => {
+      overInsertControl = over;
+      if (over) clearTimers();
+    },
+    onBlur: () => onInsertBlur(),
+  });
+  /** The "+" or its "−": furniture that survives a hover repaint while it is live. */
+  const isPairControl = (node: Node) => isInsertButton(node) || deleteControl.owns(node);
 
   function isInsertButton(node: Node): node is HTMLButtonElement {
     return (
@@ -238,11 +251,12 @@ export function createSurfaceTableInteraction(
 
   function clearFurniture(): void {
     for (const child of [...layer.children]) {
-      if (!isInsertButton(child)) child.remove();
+      if (!isPairControl(child)) child.remove();
     }
-    const focused = focusedInsertButton();
+    const focused = focusedInsertButton() ?? (deleteControl.focused() ? insertButton : null);
     if (!focused) {
       removeExtraInsertButtons(null);
+      deleteControl.remove();
       resetInsertState();
       return;
     }
@@ -253,14 +267,16 @@ export function createSurfaceTableInteraction(
   function clearAllFurniture(restorePagesFocus: boolean): void {
     const button = insertButton ?? focusedInsertButton();
     const wasFocused = button !== null && layer.ownerDocument.activeElement === button;
+    const pairFocused = wasFocused || deleteControl.focused();
     resetInsertState();
+    deleteControl.remove();
     layer.replaceChildren();
-    if (restorePagesFocus && wasFocused) host.pagesLayer.focus({ preventScroll: true });
+    if (restorePagesFocus && pairFocused) host.pagesLayer.focus({ preventScroll: true });
   }
 
   function clearNonInsertFurniture(): void {
     for (const child of [...layer.children]) {
-      if (!isInsertButton(child)) child.remove();
+      if (!isPairControl(child)) child.remove();
     }
   }
 
@@ -337,9 +353,10 @@ export function createSurfaceTableInteraction(
   function onInsertBlur(): void {
     queueMicrotask(() => {
       if (!insertButton || layer.ownerDocument.activeElement === insertButton) return;
-      if (overInsertControl) return;
+      if (overInsertControl || deleteControl.focused()) return;
       if (hoverHit?.kind === 'insertRow' || hoverHit?.kind === 'insertColumn') return;
       insertButton.remove();
+      deleteControl.remove();
       resetInsertState();
     });
   }
@@ -411,6 +428,8 @@ export function createSurfaceTableInteraction(
       button.style.top = `${pos.top}px`;
     }
     if (!layer.contains(button)) layer.append(button);
+    const at = { left: parseFloat(button.style.left), top: parseFloat(button.style.top) };
+    deleteControl.paint(hit, at);
   }
 
   function guardInsertPointer(event: Event): void {
@@ -775,9 +794,11 @@ export function createSurfaceTableInteraction(
 
   function retireRetainedInsertButton(): void {
     const button = insertButton ?? focusedInsertButton();
-    const wasFocused = button !== null && layer.ownerDocument.activeElement === button;
+    const wasFocused =
+      (button !== null && layer.ownerDocument.activeElement === button) || deleteControl.focused();
     resetInsertState();
     if (button && layer.contains(button)) button.remove();
+    deleteControl.remove();
     if (wasFocused) host.pagesLayer.focus({ preventScroll: true });
   }
 
@@ -828,7 +849,10 @@ export function createSurfaceTableInteraction(
     }
     // The insert control can overlap another table's hit region. Keep its target
     // stable while the pointer moves onto it, so it survives through the click.
-    if (isDomNode(event.target) && insertButton?.contains(event.target)) {
+    if (
+      isDomNode(event.target) &&
+      (insertButton?.contains(event.target) || deleteControl.owns(event.target))
+    ) {
       clearTimers();
       return;
     }

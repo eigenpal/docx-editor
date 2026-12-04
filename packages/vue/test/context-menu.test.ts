@@ -142,6 +142,7 @@ describe('DocxEditorContextMenu', () => {
         'edit.delete',
         'edit.selectAll',
         'text.link',
+        'insert.pageBreak',
       ]);
     } finally {
       mounted.unmount();
@@ -294,4 +295,69 @@ test('Vue TOC context rows include Remove, and selecting it removes the TOC', as
   } finally {
     host.unmount();
   }
+});
+
+describe('Insert page break row (Vue)', () => {
+  test('writes a page break at the caret, closes, and undoes in one step', async () => {
+    const mounted = mountMenu();
+    try {
+      await flush();
+      const editor = mounted.editor();
+      const paragraphId = editor.surface!.session.paragraphIds()[0]!;
+      editor.surface!.setSelection({
+        anchor: { paragraphId, offset: 2 },
+        head: { paragraphId, offset: 2 },
+      });
+      await openMenu(mounted.container);
+      const row = panel(mounted.container)!.querySelector<HTMLElement>(
+        '[data-slot="insert.pageBreak"]'
+      )!;
+      expect(row.textContent).toContain('contextMenu.insertPageBreak');
+      expect(row.getAttribute('aria-disabled')).not.toBe('true');
+      row.click();
+      await flush();
+      expect(panel(mounted.container)).toBeNull();
+      expect(editor.surface!.session.paragraphIds().length).toBe(2);
+      editor.exec({ type: 'undo' });
+      await flush();
+      expect(editor.surface!.session.paragraphIds().length).toBe(1);
+    } finally {
+      mounted.unmount();
+    }
+  });
+
+  test('a host hides the row in place', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp({
+      render: () =>
+        h(
+          DocxEditorRoot,
+          { document: SOURCE },
+          {
+            default: () =>
+              h(DocxEditorViewport, null, {
+                default: () => [
+                  h(DocxEditorContent),
+                  h(
+                    DocxEditorContextMenu,
+                    { t },
+                    { default: () => [h(DocxEditorContextMenu.InsertPageBreak, { hidden: true })] }
+                  ),
+                ],
+              }),
+          }
+        ),
+    });
+    app.mount(container);
+    try {
+      await flush();
+      await openMenu(container);
+      expect(rows(container).map((row) => row.dataset.slot)).not.toContain('insert.pageBreak');
+      expect(rows(container).map((row) => row.dataset.slot)).toContain('edit.cut');
+    } finally {
+      app.unmount();
+      container.remove();
+    }
+  });
 });

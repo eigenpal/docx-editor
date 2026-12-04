@@ -10,7 +10,12 @@ import type { ColorValue } from './types';
 
 /** Keys for the table furniture's accessible names, resolved by `tableInteractionLabel`. */
 export type TableInteractionLabelKey =
-  'table.insertRowBelow' | 'table.insertColumnRight' | 'table.selectTable' | 'table.dragRow';
+  | 'table.insertRowBelow'
+  | 'table.insertColumnRight'
+  | 'table.deleteRow'
+  | 'table.deleteColumn'
+  | 'table.selectTable'
+  | 'table.dragRow';
 
 /** Where the caret sits inside a table: its shape and current cell. */
 export interface TableContext {

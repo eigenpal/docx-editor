@@ -622,6 +622,11 @@ export const ContextMenuInsertColumnRight: ((input: ContextMenuTableRowProps) =>
 };
 
 // @public
+export const ContextMenuInsertPageBreak: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
 export const ContextMenuInsertRowAbove: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
     docxRow: string;
 };
@@ -1089,6 +1094,8 @@ export interface DocxEditorContextMenuNamespace {
     readonly InsertColumnLeft: typeof ContextMenuInsertColumnLeft;
     // (undocumented)
     readonly InsertColumnRight: typeof ContextMenuInsertColumnRight;
+    // (undocumented)
+    readonly InsertPageBreak: typeof ContextMenuInsertPageBreak;
     // (undocumented)
     readonly InsertRowAbove: typeof ContextMenuInsertRowAbove;
     // (undocumented)

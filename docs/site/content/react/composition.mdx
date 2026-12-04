@@ -207,7 +207,7 @@ Each part reads enabled state, active state, and commands from the engine. For `
 | `zoom`, `zoomMode` | `number`, `ZoomMode \| 'auto'` | Updates in place. |
 | `colorMode` | `'light' \| 'dark' \| 'system'` | Updates the chrome theme, including dialogs and pop-out windows. |
 | `translate` | `(key, params?) => string` | Updates surface labels in place. |
-| `tableInteractionLabel` | `(key) => string` | Resolves table insertion and select-handle labels. |
+| `tableInteractionLabel` | `(key) => string` | Resolves table insertion, deletion, and select-handle labels. |
 | `popups` | Popup map | Lists popups that `Content` renders. |
 | `onReady`, `onChange`, `onFontError` | Callbacks | Report readiness, document changes, and font errors. |
 

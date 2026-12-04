@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The context menu had no page break row, and the table hover furniture offered only insert controls and the select handle.",
+  "after": "The context menu runs the existing insertBreak command with the page kind, and a delete button beside each hover insert control runs the existing deleteRow or deleteColumn plan for that row or column.",
+  "reason": "Both additions are local chrome over existing commands. They build the same operations as the toolbar and menu commands, so shared nodes, operations, and serialization stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-table-hover-delete.test.ts",
+    "packages/core/src/editor/__tests__/surface-table-delete-control.test.ts",
+    "packages/react/test/context-menu.test.tsx",
+    "packages/vue/test/context-menu.test.ts"
+  ],
+  "changeset": "page-break-row-and-delete-handles",
+  "migration": null
+}
