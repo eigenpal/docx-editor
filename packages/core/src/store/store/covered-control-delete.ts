@@ -23,8 +23,10 @@
 // - `contentLocked` and `sdtContentLocked`: the content cannot be edited. A deletion past both
 //   boundaries asks to remove the control: the store allows that for `contentLocked` and
 //   refuses it for `sdtContentLocked`. Any other deletion that holds the content refuses,
-//   except the editor's deletion keys on a selection of exactly that control's content
-//   (`lockedSelection`): the editor shows such a selection as the control selected whole.
+//   except an editor selection (`lockedSelection`): a selection that holds the whole content
+//   asks to remove the control, also when it ends at a boundary. The editor shows such a
+//   selection as holding the control whole, and the control can be deleted only entirely
+//   (`ST_Lock`, §17.18.49).
 // - `sdtLocked`: the control cannot be removed. A deletion past both of its boundaries asks to
 //   remove it, and the store refuses the whole edit.
 
@@ -73,8 +75,9 @@ export function coveredControlDeleteOps(
   options: {
     readonly prompts?: 'skip' | 'remove';
     /**
-     * The piece is the editor's selection of one locked control: its content exactly. The
-     * deletion keys remove such a control, as they remove a control selected by a first press.
+     * The piece is the editor's selection. A locked control whose whole content it holds goes
+     * as a node, also when the piece stops at one of its boundaries: the editor shows such a
+     * selection as holding the control, and a first press next to the control selects it so.
      */
     readonly lockedSelection?: boolean;
   } = {}
@@ -111,8 +114,7 @@ export function coveredControlDeleteOps(
     // Locked content goes only with the control: inside a boundary, the text deletion over
     // it refuses.
     else if (lockForbidsEdit(lock)) {
-      const selected = options.lockedSelection === true && span.start === start && span.end === end;
-      action = (before && after) || selected ? 'remove' : null;
+      action = (before && after) || options.lockedSelection === true ? 'remove' : null;
     } else if (properties.type === 'checkbox' || properties.type === 'picture') action = 'remove';
     else if (before && after) action = 'remove';
     else if (before || after) action = 'empty';
