@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An edit that gave a removed node's id to a different element under a different parent published a journal that renamed and moved that shared node; peers refused it or hid the result.",
+  "after": "The edit primitives give that element a fresh id, so the journal creates a new shared node and removes the old one, with effects that released participants already apply.",
+  "reason": "The shared schema, protocol, and repair rules do not change. Only the ids that a local edit mints change; journals keep the existing putNode and spliceChildren effects.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-reassigned-node-ids.test.ts",
+    "packages/core/src/store/__tests__/reassigned-node-ids.test.ts"
+  ],
+  "changeset": "reassigned-node-ids",
+  "migration": null
+}
