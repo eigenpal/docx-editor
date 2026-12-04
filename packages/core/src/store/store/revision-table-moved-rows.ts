@@ -1,6 +1,6 @@
 // Table rows moved as a tracked change.
 //
-// Other DOCX applications record a tracked row move without a row marker (`w:trPr/w:ins` or
+// A tracked row move in the moved-paragraph form has no row marker (`w:trPr/w:ins` or
 // `w:trPr/w:del`, 17.13.5.17 and 17.13.5.12). Each paragraph of the moved row carries a moved
 // paragraph mark instead: `w:pPr/w:rPr/w:moveFrom` at the source and `w:pPr/w:rPr/w:moveTo` at
 // the destination (`CT_TrackChange`, 17.13.5.21 and 17.13.5.26). The run content sits in
@@ -162,7 +162,7 @@ function movedRowOf(
   /**
    * The moved marks and wrappers of a table nested in a moved cell. Its paragraphs move with the
    * row: a paragraph with a mark of the row's direction joins the row's decision, and one with
-   * no mark is removed with the row, as other DOCX applications do. A mark of the other
+   * no mark is removed with the row. A mark of the other
    * direction means the row is not one half of a move.
    */
   const nested = (node: OoxmlNode): boolean => {
@@ -250,9 +250,9 @@ export interface MovedRowHalf {
 }
 
 /**
- * Each half of each tracked row move, in document order of its first row. Other DOCX
- * applications list a row move as two revisions, one per half (`w:moveFrom` and `w:moveTo`,
- * 17.13.5.21 to 17.13.5.28), so the review queue lists one card for each half.
+ * Each half of each tracked row move, in document order of its first row. A row move is two
+ * revisions, one per half (`w:moveFrom` and `w:moveTo`, 17.13.5.21 to 17.13.5.28), so the
+ * review queue lists one card for each half.
  */
 export function movedRowHalves(root: OoxmlNode, sites: readonly RevisionSite[]): MovedRowHalf[] {
   if (!holdsMovedMark(sites)) return [];
