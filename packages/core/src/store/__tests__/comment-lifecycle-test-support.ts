@@ -108,13 +108,20 @@ export function loadCommentFixture(spec: {
   readonly extendedContentType?: string;
   readonly header?: string;
   readonly commentsIds?: string;
+  /** Override the comments part's content type. */
+  readonly commentsContentType?: string;
+  /** `nowhere` leaves the comments part without a relationship. Default is the story. */
+  readonly commentsFrom?: 'story' | 'nowhere';
 }): OoxmlPackage {
   const types = [
     `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>`,
     `<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>`,
-    `<Override PartName="/word/comments.xml" ContentType="${COMMENTS_CT}"/>`,
+    `<Override PartName="/word/comments.xml" ContentType="${spec.commentsContentType ?? COMMENTS_CT}"/>`,
   ];
-  const rels = [`<Relationship Id="rId5" Type="${R}/comments" Target="comments.xml"/>`];
+  const rels =
+    spec.commentsFrom === 'nowhere'
+      ? []
+      : [`<Relationship Id="rId5" Type="${R}/comments" Target="comments.xml"/>`];
   const files: Record<string, Uint8Array> = {
     '_rels/.rels': strToU8(
       `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`

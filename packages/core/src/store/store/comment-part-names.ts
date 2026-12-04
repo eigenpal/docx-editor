@@ -73,7 +73,16 @@ function relatedPartName(
 
 /** The comment part this story points at, or the conventional name when it has none yet. */
 export function commentsPartNameFor(pkg: OoxmlPackage, storyPartName: string): string {
-  return relatedPartName(pkg, storyPartName, COMMENTS_REL, COMMENTS_TYPE, COMMENTS_PART);
+  const named = relatedPartName(pkg, storyPartName, COMMENTS_REL, COMMENTS_TYPE, COMMENTS_PART);
+  if (named !== COMMENTS_PART) return named;
+  // The conventional name is the Comments part (ECMA-376 Part 1, 11.3.2) only when the package
+  // declares that content type for it, as `commentsPartNameForStory` reads it. A part of any
+  // other type there is not one, so a new Comments part goes beside it under a free name.
+  const held = partNamed(pkg, named);
+  if (held === null) return named;
+  return resolveContentTypeOf(pkg, held) === COMMENTS_TYPE
+    ? held
+    : freePartName(pkg, '/word/comments', '.xml');
 }
 
 export function extendedPartNameFor(pkg: OoxmlPackage, storyPartName: string): string {
@@ -90,16 +99,17 @@ export function extendedPartNameFor(pkg: OoxmlPackage, storyPartName: string): s
   // A part at the conventional name that no relationship reaches is not this story's thread
   // part. No reader follows it, so its records are stale or belong to something else, and its
   // type can be anything. A new thread part goes beside it under a free name.
-  return named === COMMENTS_EXTENDED_PART && hasPartNamed(pkg, named)
+  return named === COMMENTS_EXTENDED_PART && partNamed(pkg, named) !== null
     ? freePartName(pkg, '/word/commentsExtended', '.xml')
     : named;
 }
 
-/** Whether the package holds `name`. OPC part names compare without case. */
-function hasPartNamed(pkg: OoxmlPackage, name: string): boolean {
+/** The name under which the package holds `name`, or null. OPC part names compare without case. */
+function partNamed(pkg: OoxmlPackage, name: string): string | null {
+  if (pkg.parts.has(name)) return name;
   const wanted = name.toLowerCase();
-  for (const existing of pkg.parts.keys()) if (existing.toLowerCase() === wanted) return true;
-  return false;
+  for (const existing of pkg.parts.keys()) if (existing.toLowerCase() === wanted) return existing;
+  return null;
 }
 
 /** `stem` plus the first number that names no part, plus `extension`. */

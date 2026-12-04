@@ -401,6 +401,15 @@ export function addComment(store: TreeDocumentStore, request: AddCommentRequest)
   const parentParaId = existingParentParaId ?? mintedParentParaId;
 
   const endParagraphId = request.anchor.endParagraphId ?? request.anchor.paragraphId;
+  const threadCommentIds =
+    request.replyToCommentId === undefined
+      ? undefined
+      : threadOf(
+          commentsPart,
+          pkg.parts.get(extendedName),
+          request.replyToCommentId,
+          existingParentParaId
+        );
 
   const result = store.transact(
     (transaction) => {
@@ -488,6 +497,7 @@ export function addComment(store: TreeDocumentStore, request: AddCommentRequest)
         offset: request.anchor.end,
         commentId,
         marker: 'reference',
+        ...(threadCommentIds ? { threadCommentIds } : {}),
       });
       ctx.applyTo(storyPartName, {
         op: 'insertCommentMarker',
@@ -495,6 +505,7 @@ export function addComment(store: TreeDocumentStore, request: AddCommentRequest)
         offset: request.anchor.end,
         commentId,
         marker: 'end',
+        ...(threadCommentIds ? { threadCommentIds } : {}),
       });
       ctx.applyTo(storyPartName, {
         op: 'insertCommentMarker',
@@ -502,6 +513,7 @@ export function addComment(store: TreeDocumentStore, request: AddCommentRequest)
         offset: request.anchor.start,
         commentId,
         marker: 'start',
+        ...(threadCommentIds ? { threadCommentIds } : {}),
       });
     },
     authored.actorId === undefined ? {} : { actorId: authored.actorId }
@@ -509,6 +521,29 @@ export function addComment(store: TreeDocumentStore, request: AddCommentRequest)
 
   if (!result.ok) return { ok: false, reason: result.reason };
   return { ok: true, commentId, change: result.change };
+}
+
+/**
+ * The comments of the thread a reply joins: the parent, and each reply whose record names the
+ * parent's `w14:paraId`. The reply's markers go beside theirs (`insertCommentMarker`).
+ */
+function threadOf(
+  commentsPart: OoxmlPart | undefined,
+  extendedPart: OoxmlPart | undefined,
+  parentId: string,
+  parentParaId: string | null
+): readonly string[] {
+  if (!commentsPart || parentParaId === null) return [parentId];
+  const replyParaIds = new Set<string>();
+  for (const [paraId, entry] of extendedEntries(extendedPart)) {
+    const parent = attribute(entry, W15_NAMESPACE_URI, 'paraIdParent');
+    if (parent?.toUpperCase() === parentParaId) replyParaIds.add(paraId);
+  }
+  if (replyParaIds.size === 0) return [parentId];
+  const replies = commentsOfPart(commentsPart).filter(
+    (comment) => comment.paraId !== undefined && replyParaIds.has(comment.paraId.toUpperCase())
+  );
+  return [parentId, ...replies.map((comment) => comment.id)];
 }
 
 /** Whether resolving a thread applied. Marks the comment AND every reply to it. */

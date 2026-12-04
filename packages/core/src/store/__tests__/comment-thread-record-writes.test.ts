@@ -191,3 +191,87 @@ test('a comment in a header story writes its thread record too', () => {
   const part = store.package.parts.get('/word/commentsExtended.xml')!;
   expect([...threadStateOfPart(part).values()]).toEqual([{ done: false }]);
 });
+
+const commentsRelationships = (pkg: OoxmlPackage) =>
+  relationshipsOf(pkg, pkg.mainDocumentPart).filter((rel) => rel.type.endsWith('/comments'));
+
+test('a part of another type at the comments name is left alone; the comment goes beside it', () => {
+  const store = storeOf(
+    loadCommentFixture({
+      body: '<w:p><w:r><w:t>Alpha</w:t></w:r></w:p>',
+      comments: '<data>not comments</data>',
+      commentsContentType: 'application/xml',
+      commentsFrom: 'nowhere',
+    })
+  );
+  const added = addOnAlpha(store);
+  expect(commentsRelationships(store.package).map((rel) => rel.rawTarget)).toEqual([
+    'comments1.xml',
+  ]);
+  const files = unzipSync(writeOoxmlPackage(store.package));
+  expect(strFromU8(files['word/comments.xml']!)).toBe('<data>not comments</data>');
+  expect(strFromU8(files['word/comments1.xml']!)).toContain(`w:id="${added.commentId}"`);
+});
+
+/** The comment markers of the first paragraph, as `start:id`, `end:id` and `ref:id`, in order. */
+function markerOrder(store: TreeDocumentStore): string[] {
+  const order: string[] = [];
+  const idOf = (node: OoxmlNode) =>
+    node.kind === 'textValue'
+      ? '?'
+      : (node.attributes.find((attribute) => attribute.localName === 'id')?.value ?? '?');
+  const visit = (node: OoxmlNode): void => {
+    if (node.kind === 'textValue') return;
+    if (node.kind === 'commentRangeStart') order.push(`start:${idOf(node)}`);
+    else if (node.kind === 'commentRangeEnd') order.push(`end:${idOf(node)}`);
+    else if (node.kind === 'commentReference') order.push(`ref:${idOf(node)}`);
+    else for (const child of node.children) visit(child);
+  };
+  visit(store.part.root);
+  return order;
+}
+
+test('a reply keeps its markers beside its thread, before a later comment on the same range', () => {
+  // Consumers read every comment between a parent's markers and its reply's as that thread.
+  const store = storeOf(
+    loadCommentFixture({
+      body: '<w:p><w:r><w:t>Alpha</w:t></w:r></w:p>',
+      comments: comments(''),
+    })
+  );
+  const parent = addOnAlpha(store).commentId;
+  const other = addOnAlpha(store).commentId;
+  const reply = (text: string) => {
+    const added = addComment(store, {
+      anchor: { paragraphId: firstParagraphId(store), start: 0, end: 5 },
+      author: 'Ada',
+      text,
+      replyToCommentId: parent,
+    });
+    if (!added.ok) throw new Error(String(added.reason));
+    return added.commentId;
+  };
+  const first = reply('first reply');
+  const second = reply('second reply');
+  const [p, o, r1, r2] = [parent, other, first, second];
+  expect(markerOrder(store)).toEqual([
+    `start:${p}`,
+    `start:${r1}`,
+    `start:${r2}`,
+    `start:${o}`,
+    `end:${o}`,
+    `end:${r2}`,
+    `end:${r1}`,
+    `end:${p}`,
+    `ref:${p}`,
+    `ref:${r1}`,
+    `ref:${r2}`,
+    `ref:${o}`,
+  ]);
+  expect(threads(store.package)).toEqual([
+    [p, null],
+    [o, null],
+    [r1, p],
+    [r2, p],
+  ]);
+});
