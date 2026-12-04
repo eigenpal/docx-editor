@@ -4,8 +4,9 @@
 
 import type { EditorCommand, ExecResult } from '../contracts/editor.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
+import type { SemanticPosition } from '@docx-editor.dev/core/layout';
 import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
-import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
+import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import {
   contentControlPropertiesOf,
   contentControlsIn,
@@ -18,6 +19,8 @@ import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { paragraphsInCells } from '../layout/semantic-cell-selection.ts';
 import { partOfNodeId, storyScopeOfNodeId } from './surface-scope.ts';
+import { heldByControl, LOCKED_CONTENT_BREAK_REFUSAL } from './surface-section-breaks.ts';
+import { INSERT_BOUND_REASON } from './editor-point-target.ts';
 
 export const LOCKED_FORMAT_REASON = 'this content is locked';
 
@@ -27,6 +30,28 @@ const RUN_FORMAT_COMMANDS: ReadonlySet<EditorCommand['type']> = new Set([
   'increaseFontSize',
   'decreaseFontSize',
   'clearFormatting',
+  // The painter writes the captured run formatting over the selection: the same write as a
+  // mark toggle, so it meets the same lock.
+  'pasteFormatting',
+]);
+
+/**
+ * Commands that change the TEXT or structure at the selection. A content lock refuses these
+ * whatever the host's formatting policy says: `contentLocked` and `sdtContentLocked` forbid
+ * editing the contents (`lock`, ECMA-376 §17.5.2.23; `ST_Lock`, §17.18.49).
+ */
+const CONTENT_EDIT_COMMANDS: ReadonlySet<EditorCommand['type']> = new Set([
+  'insertText',
+  'deleteText',
+  'cut',
+  'paste',
+  'pasteWithoutFormatting',
+  'insertHyperlink',
+  'removeHyperlink',
+  'insertBreak',
+  'insertBookmark',
+  'insertNote',
+  'splitParagraph',
 ]);
 
 /** One paragraph's selected span: `[start, end)` in its own offsets. */
@@ -39,17 +64,20 @@ interface SelectedSpan {
 const WHOLE = Number.MAX_SAFE_INTEGER;
 
 /** The paragraphs a format write reaches, with the same coverage rule the writer uses. */
-export function selectedSpans(surface: PaginatedSurface): SelectedSpan[] {
+export function selectedSpans(
+  surface: PaginatedSurface,
+  range?: { readonly from: SemanticPosition; readonly to: SemanticPosition } | null
+): SelectedSpan[] {
   const state = surface.state();
   const cells = state.cellSelection;
-  if (cells) {
+  if (cells && !range) {
     return [...paragraphsInCells(surface.layout(), cells.cellIds)].map((paragraphId) => ({
       paragraphId,
       start: 0,
       end: WHOLE,
     }));
   }
-  const { anchor, head } = state.selection;
+  const { anchor, head } = range ? { anchor: range.from, head: range.to } : state.selection;
   if (anchor.paragraphId === head.paragraphId) {
     // A collapsed caret arms a run format for the next characters typed, and the eraser
     // clears the paragraph's own properties: both are refused where typing would be.
@@ -86,6 +114,47 @@ export function selectedSpans(surface: PaginatedSurface): SelectedSpan[] {
   return tail && tail.end === 0 ? spans.slice(0, -1) : spans;
 }
 
+/**
+ * The refusal for a text or run write into a data-bound control. The control's content mirrors
+ * a custom XML node that this engine does not evaluate (`dataBinding`, ECMA-376 §17.5.2.6;
+ * `CT_DataBinding`), so the store refuses the write. Paragraph properties stay free.
+ */
+const BOUND_REFUSAL = { ok: false, code: 'locked', reason: INSERT_BOUND_REASON } as const;
+
+function isBound(control: OoxmlNode): boolean {
+  return contentControlPropertiesOf(control).dataBinding !== undefined;
+}
+
+/**
+ * Whether the selection reaches the content of a data-bound control. A caret at the edge of a
+ * bound inline control is free: text typed there lands outside it. No removal exemption
+ * applies, because the store keeps a bound control unless an op names that control.
+ */
+function selectionReachesBoundContent(
+  surface: PaginatedSurface,
+  range?: { readonly from: SemanticPosition; readonly to: SemanticPosition } | null
+): boolean {
+  for (const span of selectedSpans(surface, range)) {
+    const part = partOfNodeId(surface.session, span.paragraphId) ?? surface.session.part();
+    const controls = contentControlsIn(part.root);
+    if (!controls.some((entry) => isBound(entry.node))) continue;
+    if (enclosingContentControls(part, span.paragraphId).some(isBound)) return true;
+    const paragraph = findNode(part, span.paragraphId);
+    if (!paragraph || paragraph.kind !== 'paragraph') continue;
+    const offsets = paragraphOffsetIndex(paragraph);
+    const caret = span.start === span.end;
+    for (const entry of contentControlsIn(paragraph)) {
+      const at = offsets.spanOf(entry.node);
+      if (!at) continue;
+      const reached = caret
+        ? at.start < span.start && span.start < at.end
+        : at.end > span.start && at.start < span.end;
+      if (reached && enclosingContentControls(part, entry.node.id).some(isBound)) return true;
+    }
+  }
+  return false;
+}
+
 /** Whether any control in the story locks its content: most documents have none. */
 function storyHasContentLock(part: OoxmlPart): boolean {
   return contentControlsIn(part.root).some((entry) =>
@@ -115,21 +184,82 @@ export function contentLockFormatRefusal(
     Boolean(surface.author()?.trim()) &&
     !surface.session.trackingSettings().doNotTrackFormatting;
   const runsPass = policy?.allowFormattingInLockedContent === true && !tracked;
+  // The painter at a caret paints the WORD under it, so its lock is judged on that word.
+  const range = command.type === 'pasteFormatting' ? surface.formatPainter.targetRange() : null;
   // A caret only arms a format for text typed next, and no policy lets typing into a lock.
   const { selection, cellSelection } = surface.state();
+  const from = range?.from ?? selection.anchor;
+  const to = range?.to ?? selection.head;
   const atCaret =
-    !cellSelection &&
-    selection.anchor.paragraphId === selection.head.paragraphId &&
-    selection.anchor.offset === selection.head.offset;
+    (range !== null || !cellSelection) &&
+    from.paragraphId === to.paragraphId &&
+    from.offset === to.offset;
+  // The eraser also writes paragraph properties, which a binding leaves free, so it is judged
+  // by the store alone.
+  if (!clearing && selectionReachesBoundContent(surface, range)) return BOUND_REFUSAL;
   if (runsPass && !clearing && !atCaret) return null;
-  const refusal = { ok: false as const, code: 'locked' as const, reason: LOCKED_FORMAT_REASON };
-  for (const span of selectedSpans(surface)) {
+  return selectionReachesContentLock(surface, runsPass, atCaret, range)
+    ? { ok: false, code: 'locked', reason: LOCKED_FORMAT_REASON }
+    : null;
+}
+
+/**
+ * The refusal a content edit meets because the selection reaches content a control locks,
+ * or null. `can` and `exec` both ask it, so a menu row that would do nothing is disabled.
+ *
+ * A caret at the edge of a locked inline control is free: text typed there lands outside.
+ */
+export function contentLockEditRefusal(
+  command: EditorCommand,
+  surface: PaginatedSurface
+): Exclude<ExecResult, { ok: true }> | null {
+  if (!CONTENT_EDIT_COMMANDS.has(command.type)) return null;
+  // A section break keeps the section-break lane's own code and reason. That lane judges a
+  // paragraph a control holds; an inline control the selection reaches is judged here, with
+  // the code and reason the write returns there.
+  if (
+    command.type === 'insertBreak' &&
+    (command.kind === 'section' || command.kind === 'sectionContinuous')
+  ) {
+    const spans = selectedSpans(surface);
+    const blockHeld = spans.some((span) => {
+      const part = partOfNodeId(surface.session, span.paragraphId) ?? surface.session.part();
+      return heldByControl(part, span.paragraphId);
+    });
+    if (blockHeld) return null;
+    const held =
+      selectionReachesBoundContent(surface) ||
+      selectionReachesContentLock(surface, false, false, null);
+    return held ? { ok: false, code: 'invalidArgs', reason: LOCKED_CONTENT_BREAK_REFUSAL } : null;
+  }
+  if (selectionReachesBoundContent(surface)) return BOUND_REFUSAL;
+  const removes = command.type === 'deleteText' || command.type === 'cut';
+  return selectionReachesContentLock(surface, false, false, null, removes)
+    ? { ok: false, code: 'locked', reason: LOCKED_FORMAT_REASON }
+    : null;
+}
+
+/**
+ * Whether the selection reaches content a control locks.
+ *
+ * `runsPass` skips inline controls for a range (the host lets run formatting through), and
+ * `atCaret` says the caret is collapsed, which no policy lets through. `removesWhole` lets a
+ * removal through a `contentLocked` inline control that the range covers whole.
+ */
+function selectionReachesContentLock(
+  surface: PaginatedSurface,
+  runsPass: boolean,
+  atCaret: boolean,
+  range?: { readonly from: SemanticPosition; readonly to: SemanticPosition } | null,
+  removesWhole = false
+): boolean {
+  for (const span of selectedSpans(surface, range)) {
     // A pure ancestry read of the story that holds the paragraph.
     const part = partOfNodeId(surface.session, span.paragraphId) ?? surface.session.part();
     if (!storyHasContentLock(part)) continue;
     const paragraph = findNode(part, span.paragraphId);
     if (!paragraph || paragraph.kind !== 'paragraph') continue;
-    if (effectiveContentLockAt(part, span.paragraphId).content) return refusal;
+    if (effectiveContentLockAt(part, span.paragraphId).content) return true;
     if (runsPass && !atCaret) continue;
     const inside = contentControlsIn(paragraph);
     if (inside.length === 0) continue;
@@ -147,8 +277,19 @@ export function contentLockFormatRefusal(
       const locks = enclosingContentControls(part, entry.node.id).map(
         (control) => contentControlPropertiesOf(control).lock
       );
-      if (lockForbidsEdit(resolveContentControlLock(locks))) return refusal;
+      const lock = resolveContentControlLock(locks);
+      // `contentLocked` lets the control be deleted, but only in its entirety (ST_Lock,
+      // §17.18.49): a removal that covers the whole control is not an edit of its contents.
+      if (
+        removesWhole &&
+        lock === 'contentLocked' &&
+        span.start <= at.start &&
+        at.end <= span.end
+      ) {
+        continue;
+      }
+      if (lockForbidsEdit(lock)) return true;
     }
   }
-  return null;
+  return false;
 }

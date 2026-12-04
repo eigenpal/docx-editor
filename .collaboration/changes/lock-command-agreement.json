@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "can() answered ok for paste formatting, text edits, links, breaks, notes, and bookmarks inside content-locked or data-bound content controls, while exec() refused them or changed nothing.",
+  "after": "can() and exec() run the same local gate and refuse these commands with the locked code before any operation is built. Paste formatting at a caret is judged on the word it paints.",
+  "reason": "The gate refuses commands before they become operations. Shared nodes, operation shapes, and package serialization stay the same, and the store already refused the same writes.",
+  "tests": [
+    "packages/core/src/editor/__tests__/command-lock-agreement.test.ts",
+    "packages/core/src/editor/__tests__/section-breaks.test.ts"
+  ],
+  "changeset": "lock-command-agreement",
+  "migration": null
+}
