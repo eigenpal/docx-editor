@@ -920,10 +920,6 @@ a.docx-hyperlink:focus-visible {
   cursor: text;
 }
 
-.docx-generated-region {
-  user-select: none;
-}
-
 /*
  * Empty TOC furniture — the ONE box an empty region gets; paint-only, never model text.
  *
