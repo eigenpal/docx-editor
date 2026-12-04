@@ -171,8 +171,10 @@ describe('a table pasted over selected rows', () => {
 
   test('rows copied in the editor paste the same way', async () => {
     const source = mount(
-      table(BORDERS).replace(/a1|a2|b1|b2/g, (m) => ({ a1: 'c1', a2: 'c2', b1: 'd1', b2: 'd2' })[m]!) +
-        '<w:p/>'
+      table(BORDERS).replace(
+        /a1|a2|b1|b2/g,
+        (m) => ({ a1: 'c1', a2: 'c2', b1: 'd1', b2: 'd2' })[m]!
+      ) + '<w:p/>'
     );
     selectCellRectangle(source.surface, { row: 0, column: 0 }, { row: 1, column: 1 });
     const flavours = source.surface.copyFlavours();
