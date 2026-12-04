@@ -4,6 +4,7 @@ import {
   isComposingKeyEvent,
   isHTMLElementNode,
   listenForOutsidePress,
+  placeDropdownMenu,
 } from '@docx-editor.dev/core/editor';
 import type { EditorCommand } from '@docx-editor.dev/core/contracts/editor';
 import { useTranslation } from '../i18n';
@@ -124,6 +125,7 @@ const OptionsMenu = defineComponent({
     const open = ref(false);
     const menuRef = ref<HTMLDivElement | null>(null);
     const panelRef = ref<HTMLDivElement | null>(null);
+    const triggerRef = ref<HTMLButtonElement | null>(null);
     // The row that takes focus when the menu opens: the first, or the last after ArrowUp.
     let focusOnOpen: 'Home' | 'End' = 'Home';
     // Display only: the distances stay in twips, and only the fields convert.
@@ -172,7 +174,12 @@ const OptionsMenu = defineComponent({
     watch(
       open,
       (isOpen) => {
-        if (isOpen) focusMenuItemForKey(panelRef.value, focusOnOpen);
+        // It opens above its button when it does not fit below, as for a footer at the bottom
+        // of the window, before it takes focus.
+        const panel = panelRef.value;
+        if (!isOpen || !panel) return;
+        if (triggerRef.value) placeDropdownMenu(triggerRef.value, panel);
+        focusMenuItemForKey(panel, focusOnOpen);
       },
       { flush: 'post' }
     );
@@ -218,6 +225,7 @@ const OptionsMenu = defineComponent({
     return () => (
       <div ref={menuRef} class="docx-hf-chrome__options" onMousedown={props.onChromeMousedown}>
         <button
+          ref={triggerRef}
           type="button"
           class="docx-context-bar__options-trigger"
           aria-expanded={open.value}

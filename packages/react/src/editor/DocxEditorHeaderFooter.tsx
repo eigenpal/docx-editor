@@ -5,7 +5,7 @@
 // `useEditorCommand` (slot → command table). Double-click enter and Escape leave remain
 // core-owned.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, MouseEvent, ReactElement } from 'react';
 import type { EditorCommand } from '@docx-editor.dev/core/contracts/editor';
 import { useTranslation } from '../i18n';
@@ -23,6 +23,7 @@ import {
   isComposingKeyEvent,
   listenForOutsidePress,
   MEASUREMENT_UNIT_LABELS,
+  placeDropdownMenu,
 } from '@docx-editor.dev/core/editor';
 
 /** Props for `DocxEditor.HeaderFooterChrome`. @public */
@@ -69,6 +70,7 @@ function OptionsMenu(props: {
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   // The row that takes focus when the menu opens: the first, or the last after ArrowUp.
   const focusOnOpen = useRef<'Home' | 'End'>('Home');
 
@@ -114,8 +116,13 @@ function OptionsMenu(props: {
     focusOnOpen.current = edge;
     setOpen(true);
   };
-  useEffect(() => {
-    if (open) focusMenuItemForKey(panelRef.current, focusOnOpen.current);
+  // It opens above its button when it does not fit below, as for a footer at the bottom of the
+  // window, before the paint and before it takes focus.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!open || !panel) return;
+    if (triggerRef.current) placeDropdownMenu(triggerRef.current, panel);
+    focusMenuItemForKey(panel, focusOnOpen.current);
   }, [open]);
   const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
@@ -156,6 +163,7 @@ function OptionsMenu(props: {
   return (
     <div ref={menuRef} className="docx-hf-chrome__options" onMouseDown={onMouseDown}>
       <button
+        ref={triggerRef}
         type="button"
         className="docx-context-bar__options-trigger"
         aria-expanded={open}

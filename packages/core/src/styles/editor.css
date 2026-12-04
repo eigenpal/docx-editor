@@ -5005,6 +5005,12 @@ a.docx-hyperlink:focus-visible {
   z-index: var(--doc-z-dropdown, 100);
 }
 
+/* A footer near the bottom of the window: the menu opens above its button. */
+.docx-hf-chrome__options-menu[data-placement='above'] {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
 .docx-hf-chrome__menu-row {
   display: flex;
   align-items: flex-start;

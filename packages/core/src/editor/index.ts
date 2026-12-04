@@ -60,6 +60,7 @@ export { blankDocumentBytes, type BlankDocumentOptions } from './blank-document.
 export { keepScrollAtInlineEnd } from './scroll-inline-end.ts';
 export {
   placeContextMenu,
+  placeDropdownMenu,
   placeSubmenu,
   revealMenuItem,
   showInTopLayer,
@@ -583,7 +584,6 @@ export {
 } from './content-control-popup-behavior.ts';
 export { createContentControlListNavigation } from './content-control-list-navigation.ts';
 export type { ContentControlListNavigation } from './content-control-list-navigation.ts';
-
 export { CONTENT_CONTROL_PICTURE_ACCEPT } from './content-control-picture-widget.ts';
 
 export {
