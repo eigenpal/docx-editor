@@ -132,7 +132,7 @@ Other tracked changes in the moved rows follow these rules:
 - Pending formatting changes stay pending in both places.
 - A tracked deletion is dropped, and its text moves as ordinary text.
 - When the rows hold your own pending insertion, the move is proposed as inserted rows where they arrive and deleted rows where they were.
-- Block content controls move with their rows. When a control locks its content, the arrived rows are not marked and the rows left behind are proposed for deletion. The review lists three changes, and accepting or rejecting any one decides the whole move. A control that is also locked against deletion keeps the move pending, because neither decision can remove a copy of it.
+- Block content controls move with their rows. When a control locks its content, the arrived rows are not marked and the rows left behind are proposed for deletion. The review lists three changes, and accepting or rejecting any one decides the whole move. A control locked against deletion, with or without its content locked, keeps the move pending, because neither decision can remove a copy of it.
 
 A column move is refused, and so is a row move when the rows hold nested tables, inline content controls, a pending row deletion, paragraph formatting changes, or content such as bookmarks, comments, fields, or pictures.
 
