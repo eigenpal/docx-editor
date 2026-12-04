@@ -157,6 +157,12 @@ const OptionsMenu = defineComponent({
       editorRef.value?.focus();
     };
 
+    // A menu command closes the menu, as a page field row does. A refused command keeps it
+    // open, so the row still shows its reason.
+    const runAndFinish = (command: EditorCommand): void => {
+      if (editorRef.value?.exec(command).ok) finishInDocument();
+    };
+
     const titlePageGate = useCommandGate(titlePageCmd.value);
     const evenOddGate = useCommandGate(evenOddCmd.value);
     const linkGate = useCommandGate(linkCmd.value);
@@ -238,7 +244,7 @@ const OptionsMenu = defineComponent({
                 class="docx-hf-chrome__menu-item"
                 disabled={!unlinkGate.value.enabled}
                 title={unlinkGate.value.reason ?? undefined}
-                onClick={() => editorRef.value?.exec(unlinkCmd.value)}
+                onClick={() => runAndFinish(unlinkCmd.value)}
                 onMousedown={props.onChromeMousedown}
               >
                 {t('headerFooter.unlinkFromPrevious')}
@@ -250,7 +256,7 @@ const OptionsMenu = defineComponent({
                 class="docx-hf-chrome__menu-item"
                 disabled={!linkGate.value.enabled}
                 title={linkGate.value.reason ?? undefined}
-                onClick={() => editorRef.value?.exec(linkCmd.value)}
+                onClick={() => runAndFinish(linkCmd.value)}
                 onMousedown={props.onChromeMousedown}
               >
                 {t('headerFooter.linkToPrevious')}
@@ -284,7 +290,7 @@ const OptionsMenu = defineComponent({
               class="docx-hf-chrome__menu-item"
               disabled={!removeGate.value.enabled}
               title={removeGate.value.reason ?? undefined}
-              onClick={() => editorRef.value?.exec(removeCmd.value)}
+              onClick={() => runAndFinish(removeCmd.value)}
               onMousedown={props.onChromeMousedown}
             >
               {props.state.editing === 'header'

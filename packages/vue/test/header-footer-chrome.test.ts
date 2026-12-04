@@ -111,6 +111,39 @@ describe('DocxEditorHeaderFooterChrome', () => {
     }
   });
 
+  test('unlink and link close the options menu and keep the header open', async () => {
+    const mounted = mountChrome(docxWithHeader());
+    try {
+      await flush();
+      const editor = mounted.editor() as DocxEditorInstance;
+      editor.exec({ type: 'editHeaderFooter', position: 'header', sectionIndex: 1 });
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await flush();
+      const button = (label: string) =>
+        [...mounted.container.querySelectorAll('button')].find((item) =>
+          item.textContent?.includes(label)
+        ) as HTMLButtonElement;
+      const menu = () => mounted.container.querySelector('.docx-hf-chrome__options-menu');
+      button('Options').click();
+      await flush();
+      button('Unlink from previous').click();
+      await flush();
+      expect(menu()).toBeNull();
+      expect(editor.getHeaderFooterState()?.inherited).toBe(false);
+      expect(document.activeElement).toBe(mounted.container.querySelector('.docx-pages'));
+
+      button('Options').click();
+      await flush();
+      button('Link to previous').click();
+      await flush();
+      expect(menu()).toBeNull();
+      expect(editor.getHeaderFooterState()?.inherited).toBe(true);
+      expect(editor.snapshot().scope?.kind).toBe('headerFooter');
+    } finally {
+      mounted.unmount();
+    }
+  });
+
   test('a press on the pages closes the options menu, although the pages cancel it', async () => {
     const mounted = mountChrome(docxWithHeader());
     try {
