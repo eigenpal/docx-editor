@@ -187,3 +187,43 @@ test('an inline content control around an equation outlines its painted extent',
     9
   );
 });
+
+test('a block content control around an equation outlines its painted extent', () => {
+  // `w:sdt` around a paragraph (17.5.2.29): the frame holds the equation's painted extent,
+  // and hit tests keep the paragraph's content bounds. The italic "f" at the start of the
+  // line reaches left of the text column.
+  const read = readOoxmlPart(
+    `<w:document xmlns:w="${WML_NAMESPACE_URI}" xmlns:m="${OFFICE_MATH_NAMESPACE_URI}"><w:body>` +
+      '<w:sdt><w:sdtPr><w:tag w:val="block"/></w:sdtPr><w:sdtContent>' +
+      `<w:p><m:oMath>${run('f')}${FRACTION}</m:oMath></w:p></w:sdtContent></w:sdt>` +
+      '</w:body></w:document>',
+    { name: '/word/document.xml', contentType: 'app/xml' }
+  );
+  if (!read.ok) throw new Error(read.reason);
+  const layout = layoutSemanticDocument(read.part, 1, { measurer: inked });
+  const line = linesOf(layout)[0]!;
+  const span = line.spans.find((candidate) => candidate.equation)!;
+  const paint = equationHostPaintBox(span.equation!);
+  const top = span.box.y + line.baseline - span.equation!.geometry.baseline + paint.y;
+  const painted = { x: span.box.x + paint.x, y: top, width: paint.width, height: paint.height };
+  const control = layout.contentControls!.find((candidate) => candidate.tag === 'block')!;
+  expect(control.fragments).toHaveLength(1);
+  const fragment = control.fragments[0]!;
+  expect(fragment.paintBox).toBeDefined();
+  expect(holds(fragment.paintBox!, painted)).toBe(true);
+  expect(holds(fragment.paintBox!, fragment.box)).toBe(true);
+  expect(holds(fragment.box, painted)).toBe(false);
+});
+
+test('a block content control without an equation draws its content bounds', () => {
+  const read = readOoxmlPart(
+    `<w:document xmlns:w="${WML_NAMESPACE_URI}"><w:body>` +
+      '<w:sdt><w:sdtPr><w:tag w:val="block"/></w:sdtPr><w:sdtContent>' +
+      '<w:p><w:r><w:t>Text</w:t></w:r></w:p></w:sdtContent></w:sdt></w:body></w:document>',
+    { name: '/word/document.xml', contentType: 'app/xml' }
+  );
+  if (!read.ok) throw new Error(read.reason);
+  const layout = layoutSemanticDocument(read.part, 1, { measurer: inked });
+  const control = layout.contentControls!.find((candidate) => candidate.tag === 'block')!;
+  expect(control.fragments[0]!.paintBox).toBeUndefined();
+});

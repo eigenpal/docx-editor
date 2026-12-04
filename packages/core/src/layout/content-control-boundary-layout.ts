@@ -52,6 +52,11 @@ import {
 import { modelRangeOf, sameModelRange } from './content-control-model-range.ts';
 import { depthBelowGlyphs } from './run-text-effect-extent.ts';
 import { equationPaintField } from './equation-paint-box.ts';
+import {
+  fragmentsForBlockControl,
+  paragraphPaintField,
+  type PlacedBlockBox,
+} from './content-control-block-fragments.ts';
 
 export { contentControlContextToken };
 
@@ -301,12 +306,6 @@ function collectControlLists(part: OoxmlPart): readonly (readonly CollectedContr
 
 const topLevelBlockControls = new FieldResultsModeMemo<OoxmlNode, readonly CollectedControl[]>();
 
-interface PlacedBlockBox {
-  readonly pageIndex: number;
-  readonly blockId: string;
-  readonly box: LayoutBox;
-}
-
 interface PlacedSpanBox {
   readonly pageIndex: number;
   /** The painted extent, when the span paints past its band (an equation). */
@@ -422,10 +421,12 @@ function pageContribution(
     if (fragment.kind === 'paragraph') {
       if (index.neededBlockIds.has(fragment.paragraphId)) {
         work && (work.geometryEntries += 1);
+        const box = shift(paragraphContentBounds(fragment));
         blocks.push({
           pageIndex,
           blockId: fragment.paragraphId,
-          box: shift(paragraphContentBounds(fragment)),
+          box,
+          ...paragraphPaintField(fragment, box, offsetX, offsetY),
         });
       }
       const needSpans = index.neededParagraphIds.has(fragment.paragraphId);
@@ -543,32 +544,6 @@ function placedGeometryOf(
     }
   }
   return { blocksById, spansByParagraph, repeatedParagraphs };
-}
-
-function fragmentsForBlockControl(
-  blockIds: readonly string[],
-  geometry: PlacedGeometryIndex,
-  work?: ContentControlBoundaryWork
-): ContentControlGeometryFragment[] {
-  const byPage = new Map<number, LayoutBox[]>();
-  const seen = new Set<string>();
-  for (const blockId of blockIds) {
-    if (seen.has(blockId)) continue;
-    seen.add(blockId);
-    work && (work.blockLookups += 1);
-    for (const entry of geometry.blocksById.get(blockId) ?? []) {
-      work && (work.blockCandidates += 1);
-      const list = byPage.get(entry.pageIndex);
-      if (list) list.push(entry.box);
-      else byPage.set(entry.pageIndex, [entry.box]);
-    }
-  }
-  return [...byPage.entries()]
-    .sort(([a], [b]) => a - b)
-    .flatMap(([pageIndex, boxes]) => {
-      const box = unionLayoutBoxes(boxes);
-      return box ? [{ pageIndex, box }] : [];
-    });
 }
 
 function fragmentsForInlineControl(
@@ -715,7 +690,7 @@ function boundaryRecordOf(
   const fragments =
     collected.level === 'inline' && collected.paragraphId && collected.range
       ? fragmentsForInlineControl(collected.paragraphId, collected.range, geometry, work)
-      : fragmentsForBlockControl(collected.blockIds, geometry, work);
+      : fragmentsForBlockControl(collected.blockIds, geometry.blocksById, work);
   // One source for the chrome fields: a field added to the record has one place to be
   // forgotten, not two, and the no-geometry path can never drift from this one.
   return { ...recordWithoutGeometry(collected), fragments };

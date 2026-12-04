@@ -264,7 +264,10 @@ function paintContentControlBoundary(
       widget.dataset.disabledReason = readOnly ? 'readOnly' : control.bound ? 'bound' : 'locked';
       widget.setAttribute('aria-disabled', 'true');
     }
-    const box = contentControlWidgetBox(page, first.box, control.controlType, scale);
+    // A value button goes beside the frame as drawn, so a glyph past the band does not reach
+    // under it. A checkbox button covers its glyph, a press target, so it keeps the band.
+    const anchor = control.controlType === 'checkbox' ? first.box : (first.paintBox ?? first.box);
+    const box = contentControlWidgetBox(page, anchor, control.controlType, scale);
     widget.style.position = 'absolute';
     widget.style.left = `${box.left}px`;
     widget.style.top = `${box.top}px`;
