@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The header and footer Options menu left keyboard focus in the header or footer text.",
+  "after": "The open menu takes keyboard focus and moves between its rows with the arrow keys; Tab closes it.",
+  "reason": "Keyboard focus in packaged chrome is local to one participant. The menu runs the same commands as before, and nothing changes in shared nodes, operations, or package serialization.",
+  "tests": [
+    "packages/react/test/header-footer-chrome.test.tsx",
+    "packages/vue/test/header-footer-chrome.test.ts"
+  ],
+  "changeset": "header-options-keyboard",
+  "migration": null
+}

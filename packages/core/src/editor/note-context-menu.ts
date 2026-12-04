@@ -96,9 +96,16 @@ export function listenForMenuDismiss(options: MenuDismissOptions): () => void {
   };
 }
 
+/**
+ * The rows of a menu panel: menu items, checkbox and radio items, and a field that a row holds
+ * (`data-docx-menu-field`), such as a length in the header and footer options.
+ */
+const MENU_ITEM_SELECTOR =
+  '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [data-docx-menu-field]';
+
 /** The enabled rows of a menu panel, in order. */
 function enabledMenuItems(panel: Element): HTMLElement[] {
-  return [...panel.querySelectorAll<HTMLElement>('[role="menuitem"]')].filter(
+  return [...panel.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR)].filter(
     (item) => !item.hasAttribute('disabled') && item.getAttribute('aria-disabled') !== 'true'
   );
 }
