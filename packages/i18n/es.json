@@ -140,7 +140,9 @@
     "objectMoveSource": "Este objeto es el origen de un movimiento con seguimiento y no se puede reemplazar.",
     "replaceMoveDestination": "El modo de sugerencias no puede proponer un reemplazo dentro de un movimiento con seguimiento. Reemplácelo en el modo de edición.",
     "objectLinked": "Un objeto vinculado conserva su destino externo y no se puede reemplazar.",
-    "turnedShapeResize": "No se puede cambiar el tamaño de una forma girada"
+    "turnedShapeResize": "No se puede cambiar el tamaño de una forma girada",
+    "tableAtBottom": "La tabla ya está abajo del todo. Debe quedar un párrafo después de ella.",
+    "tableAtTop": "La tabla ya está arriba del todo"
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

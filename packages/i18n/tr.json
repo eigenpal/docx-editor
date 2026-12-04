@@ -1165,7 +1165,9 @@
     "objectMoveSource": "Bu nesne izlenen bir taşımanın kaynağıdır ve değiştirilemez.",
     "replaceMoveDestination": "Öneri modu, izlenen bir taşımanın içinde değiştirme öneremez. Düzenleme modunda değiştirin.",
     "objectLinked": "Bağlantılı bir nesne dış hedefini korur ve değiştirilemez.",
-    "turnedShapeResize": "Döndürülmüş bir şeklin boyutu değiştirilemez"
+    "turnedShapeResize": "Döndürülmüş bir şeklin boyutu değiştirilemez",
+    "tableAtBottom": "Tablo zaten en altta. Ondan sonra bir paragraf kalmalıdır.",
+    "tableAtTop": "Tablo zaten en üstte"
   },
   "equationPopup": {
     "apply": "Uygula",

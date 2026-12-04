@@ -16,6 +16,7 @@ import { paragraphTextFromLayout } from '../../layout/semantic-interaction.ts';
 import { wholeTableCellSelection } from '../../layout/semantic-cell-selection.ts';
 import { SUGGESTING_TABLE_MOVE_REFUSAL } from '../surface-suggesting-structure.ts';
 import { TABLE_MOVE_LOCKED_REFUSAL } from '../surface-table-move-gaps.ts';
+import { TABLE_MOVE_AT_BOTTOM, TABLE_MOVE_AT_TOP } from '../surface-table-keyboard-move.ts';
 
 const table = (props = '') =>
   `<w:tbl>${props}<w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc>${p('cell')}</w:tc></w:tr></w:tbl>`;
@@ -99,12 +100,33 @@ describe('the focused table handle', () => {
     expect(order(surface)).toEqual(['one', '[T]', 'two', 'three', 'four']);
   });
 
-  test('stays at the edges of the story', () => {
+  test('stays at the edges of the story, and the key says why', () => {
     const { surface, handle } = mount(table() + p('only'));
+    const revision = surface.session.packageRevision();
     handle().focus();
     key(handle(), 'ArrowUp');
+    expect(surface.state().lastRejection).toBe(TABLE_MOVE_AT_TOP);
     key(handle(), 'ArrowDown');
+    // A paragraph must stay after the last table of a story.
+    expect(surface.state().lastRejection).toBe(TABLE_MOVE_AT_BOTTOM);
     expect(order(surface)).toEqual(['[T]', 'only']);
+    expect(surface.session.packageRevision()).toBe(revision);
+    expect(document.activeElement).toBe(handle());
+  });
+
+  test('the row-move chord at the edges of the story reports the refusal', async () => {
+    const { surface, pages } = mount(table() + p('only'));
+    selectWholeTable(surface);
+    key(pages, 'ArrowUp', chord);
+    expect(surface.state().lastRejection).toBe(TABLE_MOVE_AT_TOP);
+    key(pages, 'ArrowDown', chord);
+    expect(surface.state().lastRejection).toBe(TABLE_MOVE_AT_BOTTOM);
+    expect(order(surface)).toEqual(['[T]', 'only']);
+    // The polite live region reads the reason in the reader's language.
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(pages.ownerDocument.querySelector(`.${EDITOR_ANNOUNCER_CLASS}`)?.textContent).toBe(
+      'The table is already at the bottom. A paragraph must stay after it.'
+    );
   });
 
   test('steps into a content control and out of it, one paragraph at a time', () => {

@@ -1165,7 +1165,9 @@
     "objectMoveSource": "Objek ini adalah sumber pemindahan terlacak dan tidak dapat diganti.",
     "replaceMoveDestination": "Mode saran tidak dapat mengusulkan penggantian di dalam pemindahan terlacak. Ganti di mode pengeditan.",
     "objectLinked": "Objek tertaut mempertahankan target eksternalnya dan tidak dapat diganti.",
-    "turnedShapeResize": "Bentuk yang diputar tidak dapat diubah ukurannya"
+    "turnedShapeResize": "Bentuk yang diputar tidak dapat diubah ukurannya",
+    "tableAtBottom": "Tabel sudah berada di paling bawah. Sebuah paragraf harus tetap ada setelahnya.",
+    "tableAtTop": "Tabel sudah berada di paling atas"
   },
   "equationPopup": {
     "apply": "Terapkan",

@@ -21,20 +21,35 @@ import type { TableCommandPlan } from './table-command-plan.ts';
 import { moveCellsOfRange } from './table-move-plan.ts';
 import { applyForKey, type ReportTableKeyRefusal } from './surface-table-tab.ts';
 
+/** The refusal of an up step from the top of the story. */
+export const TABLE_MOVE_AT_TOP = 'the table is already at the top';
+/** The refusal of a down step that would leave the table last: a paragraph must follow it. */
+export const TABLE_MOVE_AT_BOTTOM =
+  'the table is already at the bottom; a paragraph must stay after it';
+
 /**
- * The plan of one keyboard step of `tableId`, or null at the edge of its story. A step past
- * locked content is a refused plan, so the key reports why the table stays.
+ * The plan of one keyboard step of `tableId`. A step past locked content and a step past the
+ * edge of the story are refused plans, so the key reports why the table stays. A story ends
+ * with a paragraph (`CT_Body` and `CT_Tc` content end with `w:p`, ECMA-376 §17.2.2, §17.4.65),
+ * so the last stop of a table is before that paragraph.
  */
 export function tableStepPlan(
   part: OoxmlPart,
   tableId: string,
   direction: 'up' | 'down'
-): TableCommandPlan | null {
+): TableCommandPlan {
   const before = tableStepTarget(part, tableId, direction);
   if (before === 'locked') {
     return { ok: false, code: 'locked', reason: TABLE_MOVE_LOCKED_REFUSAL };
   }
-  return before === null ? null : moveTablePlan(tableId, before);
+  if (before === null) {
+    return {
+      ok: false,
+      code: 'invalidArgs',
+      reason: direction === 'up' ? TABLE_MOVE_AT_TOP : TABLE_MOVE_AT_BOTTOM,
+    };
+  }
+  return moveTablePlan(tableId, before);
 }
 
 /**
@@ -87,7 +102,8 @@ export function isFloatingTable(layout: SemanticLayout, tableId: string): boolea
 
 /**
  * The row-move chord while the whole table is selected moves the table one step. Answers
- * whether the key was taken: at the edge of the story it is taken and nothing moves.
+ * whether the key was taken: at the edge of the story it is taken, nothing moves, and the
+ * refusal says why.
  */
 export function moveWholeTableByKey(
   surface: PaginatedSurface,
@@ -99,7 +115,7 @@ export function moveWholeTableByKey(
   if (tableId === null) return false;
   if (isFloatingTable(surface.layout(), tableId)) return true;
   const plan = tableStepPlan(partOfTableIn(surface.session, tableId), tableId, direction);
-  // A refusal, such as a move in suggesting mode, goes to `report` with its reason.
-  if (plan) applyForKey(surface, plan, report);
+  // A refusal, such as a move in suggesting mode or past the story edge, goes to `report`.
+  applyForKey(surface, plan, report);
   return true;
 }

@@ -140,7 +140,9 @@
     "objectMoveSource": "Questo oggetto è l'origine di uno spostamento rilevato e non può essere sostituito.",
     "replaceMoveDestination": "La modalità suggerimento non può proporre una sostituzione all'interno di uno spostamento rilevato. Sostituiscilo in modalità modifica.",
     "objectLinked": "Un oggetto collegato mantiene la sua destinazione esterna e non può essere sostituito.",
-    "turnedShapeResize": "Non è possibile ridimensionare una forma ruotata"
+    "turnedShapeResize": "Non è possibile ridimensionare una forma ruotata",
+    "tableAtBottom": "La tabella è già in fondo. Dopo di essa deve restare un paragrafo.",
+    "tableAtTop": "La tabella è già in cima"
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

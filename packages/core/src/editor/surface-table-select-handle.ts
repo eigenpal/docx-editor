@@ -182,7 +182,7 @@ export function createSurfaceTableSelectHandle(
     const direction = event.key === 'ArrowUp' ? 'up' : 'down';
     const plan = tableStepPlan(partOfTableIn(host.session(), tableId), tableId, direction);
     // A refusal, such as a step past locked content or a move in suggesting mode, says why.
-    if (plan) applyForKey(host, plan, host.reportKeyRefusal);
+    applyForKey(host, plan, host.reportKeyRefusal);
     // The table keeps its node id, so the handle follows it and keeps focus.
     button.focus({ preventScroll: true });
   });
