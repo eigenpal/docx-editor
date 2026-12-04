@@ -25,7 +25,6 @@ import {
   cellStructureRejection,
   outerColumnOfSelection,
   outerRowOfSelection,
-  splitCellShapeRefusal,
 } from './table-cell-structure-plan.ts';
 import {
   MAX_TABLE_COLUMNS,
@@ -52,6 +51,12 @@ import type {
 } from '../store/store/tree-op-types.ts';
 import { TABLE_BORDER_STYLES } from '../store/table-border-style.ts';
 import { planSelectTableRegion } from './table-select-plan.ts';
+import { moveCellsOfRange, planMoveColumn, planMoveRow } from './table-move-plan.ts';
+import {
+  tableCommandShapeRefusal,
+  validateColumnOccurrenceTarget,
+  validateRowOccurrenceTarget,
+} from './table-command-shape.ts';
 
 function isVisualRtlTable(layout: SemanticLayout, tableId: string): boolean {
   return tableInteractionIndex(layout).occurrences.some(
@@ -133,6 +138,8 @@ const TABLE_COMMANDS = new Set([
   'deleteRow',
   'insertColumn',
   'deleteColumn',
+  'moveRow',
+  'moveColumn',
   'deleteTable',
   'setCellFill',
   'setTableCellVerticalAlignment',
@@ -183,231 +190,9 @@ function mapStoreRejection(reason: TreeOpRejection, detail?: string): TableComma
   }
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function ownKeysExactly(value: unknown, allowed: readonly string[]): boolean {
-  if (!isPlainObject(value)) return false;
-  const keys = Object.keys(value);
-  if (keys.length !== allowed.length) return false;
-  return allowed.every((key) => Object.prototype.hasOwnProperty.call(value, key));
-}
-
-function validateColorValue(value: unknown): value is ColorValue {
-  if (!isPlainObject(value)) return false;
-  const kind = value.kind;
-  if (kind === 'hex') {
-    return ownKeysExactly(value, ['kind', 'value']) && typeof value.value === 'string';
-  }
-  if (kind === 'auto') return ownKeysExactly(value, ['kind']);
-  if (kind === 'theme') {
-    if (typeof value.slot !== 'string') return false;
-    const keys = ['kind', 'slot'];
-    if (value.tint !== undefined) {
-      if (typeof value.tint !== 'number' || !Number.isFinite(value.tint)) return false;
-      keys.push('tint');
-    }
-    if (value.shade !== undefined) {
-      if (typeof value.shade !== 'number' || !Number.isFinite(value.shade)) return false;
-      keys.push('shade');
-    }
-    return ownKeysExactly(value, keys);
-  }
-  return false;
-}
-
-function validateRowOccurrenceTarget(value: unknown): value is TableRowOccurrenceTarget {
-  return (
-    isPlainObject(value) &&
-    ownKeysExactly(value, ['sourceRevision', 'tableId', 'rowId', 'isHeaderRepeat']) &&
-    typeof value.sourceRevision === 'number' &&
-    Number.isInteger(value.sourceRevision) &&
-    typeof value.tableId === 'string' &&
-    value.tableId.length > 0 &&
-    typeof value.rowId === 'string' &&
-    value.rowId.length > 0 &&
-    typeof value.isHeaderRepeat === 'boolean'
-  );
-}
-
-function validateColumnOccurrenceTarget(value: unknown): value is TableColumnOccurrenceTarget {
-  return (
-    isPlainObject(value) &&
-    ownKeysExactly(value, ['sourceRevision', 'tableId', 'gridColumnId', 'isHeaderRepeat']) &&
-    typeof value.sourceRevision === 'number' &&
-    Number.isInteger(value.sourceRevision) &&
-    typeof value.tableId === 'string' &&
-    value.tableId.length > 0 &&
-    typeof value.gridColumnId === 'string' &&
-    value.gridColumnId.length > 0 &&
-    typeof value.isHeaderRepeat === 'boolean'
-  );
-}
-
-function validateDividerResizeTarget(value: unknown): value is TableColumnDividerResizeTarget {
-  return (
-    isPlainObject(value) &&
-    ownKeysExactly(value, [
-      'sourceRevision',
-      'tableId',
-      'leftGridColumnId',
-      'rightGridColumnId',
-      'isHeaderRepeat',
-    ]) &&
-    typeof value.sourceRevision === 'number' &&
-    Number.isInteger(value.sourceRevision) &&
-    typeof value.tableId === 'string' &&
-    typeof value.leftGridColumnId === 'string' &&
-    typeof value.rightGridColumnId === 'string' &&
-    typeof value.isHeaderRepeat === 'boolean'
-  );
-}
-
-function validateRightEdgeResizeTarget(value: unknown): value is TableRightEdgeResizeTarget {
-  return (
-    isPlainObject(value) &&
-    ownKeysExactly(value, ['sourceRevision', 'tableId', 'gridColumnId', 'isHeaderRepeat']) &&
-    typeof value.sourceRevision === 'number' &&
-    Number.isInteger(value.sourceRevision) &&
-    typeof value.tableId === 'string' &&
-    typeof value.gridColumnId === 'string' &&
-    typeof value.isHeaderRepeat === 'boolean'
-  );
-}
-
-function validateBorderSpec(
-  value: unknown
-): value is { style: string; size: number; color: ColorValue } {
-  if (!isPlainObject(value) || !ownKeysExactly(value, ['style', 'size', 'color'])) return false;
-  return (
-    typeof value.style === 'string' &&
-    typeof value.size === 'number' &&
-    Number.isInteger(value.size) &&
-    validateColorValue(value.color)
-  );
-}
-
-function validateOptionalRowTarget(command: Record<string, unknown>): boolean {
-  return (
-    !('target' in command) ||
-    command.target === undefined ||
-    validateRowOccurrenceTarget(command.target)
-  );
-}
-
-function validateOptionalColumnTarget(command: Record<string, unknown>): boolean {
-  return (
-    !('target' in command) ||
-    command.target === undefined ||
-    validateColumnOccurrenceTarget(command.target)
-  );
-}
-
 function validateTableCommandShape(command: EditorCommand): TableCommandPlan | null {
-  switch (command.type) {
-    case 'splitCell': {
-      const invalid = splitCellShapeRefusal(command);
-      return invalid ? refusal('invalidArgs', invalid) : null;
-    }
-    case 'insertRow':
-      if (!isPlainObject(command) || command.type !== 'insertRow') {
-        return refusal('invalidArgs', 'insertRow command shape is invalid');
-      }
-      if (command.where !== 'above' && command.where !== 'below') {
-        return refusal('invalidArgs', 'insertRow where must be above or below');
-      }
-      if (!validateOptionalRowTarget(command)) {
-        return refusal('invalidArgs', 'insertRow target shape is invalid');
-      }
-      return null;
-    case 'deleteRow':
-      if (!isPlainObject(command) || command.type !== 'deleteRow') {
-        return refusal('invalidArgs', 'deleteRow command shape is invalid');
-      }
-      if (!validateOptionalRowTarget(command)) {
-        return refusal('invalidArgs', 'deleteRow target shape is invalid');
-      }
-      return null;
-    case 'insertColumn':
-      if (!isPlainObject(command) || command.type !== 'insertColumn') {
-        return refusal('invalidArgs', 'insertColumn command shape is invalid');
-      }
-      if (command.where !== 'left' && command.where !== 'right') {
-        return refusal('invalidArgs', 'insertColumn where must be left or right');
-      }
-      if (!validateOptionalColumnTarget(command)) {
-        return refusal('invalidArgs', 'insertColumn target shape is invalid');
-      }
-      return null;
-    case 'deleteColumn':
-      if (!isPlainObject(command) || command.type !== 'deleteColumn') {
-        return refusal('invalidArgs', 'deleteColumn command shape is invalid');
-      }
-      if (!validateOptionalColumnTarget(command)) {
-        return refusal('invalidArgs', 'deleteColumn target shape is invalid');
-      }
-      return null;
-    case 'deleteTable':
-      return !isPlainObject(command) || !ownKeysExactly(command, ['type'])
-        ? refusal('invalidArgs', 'deleteTable command shape is invalid')
-        : null;
-    case 'setCellFill':
-      if (!isPlainObject(command) || !ownKeysExactly(command, ['type', 'color'])) {
-        return refusal('invalidArgs', 'setCellFill command shape is invalid');
-      }
-      if (command.color !== null && !validateColorValue(command.color)) {
-        return refusal('invalidArgs', 'setCellFill color shape is invalid');
-      }
-      return null;
-    case 'setTableCellVerticalAlignment':
-      if (
-        !isPlainObject(command) ||
-        !ownKeysExactly(command, ['type', 'alignment']) ||
-        !['top', 'center', 'bottom'].includes(command.alignment)
-      ) {
-        return refusal('invalidArgs', 'cell vertical alignment command shape is invalid');
-      }
-      return null;
-    case 'setTableBorders':
-      if (!isPlainObject(command) || command.type !== 'setTableBorders') {
-        return refusal('invalidArgs', 'setTableBorders command shape is invalid');
-      }
-      if (command.scope === 'none') {
-        if (typeof command.target !== 'string') {
-          return refusal('invalidArgs', 'border none scope requires a target edge');
-        }
-        return null;
-      }
-      if (!('spec' in command) || !validateBorderSpec(command.spec)) {
-        return refusal('invalidArgs', 'concrete border scopes require a complete spec');
-      }
-      return null;
-    case 'commitTableColumnDividerResize':
-      if (
-        !isPlainObject(command) ||
-        !ownKeysExactly(command, ['type', 'target', 'leftWidthTwips', 'rightWidthTwips']) ||
-        !validateDividerResizeTarget(command.target) ||
-        typeof command.leftWidthTwips !== 'number' ||
-        typeof command.rightWidthTwips !== 'number'
-      ) {
-        return refusal('invalidArgs', 'column divider resize command shape is invalid');
-      }
-      return null;
-    case 'commitTableRightEdgeResize':
-      if (
-        !isPlainObject(command) ||
-        !ownKeysExactly(command, ['type', 'target', 'columnWidthTwips', 'tableWidthTwips']) ||
-        !validateRightEdgeResizeTarget(command.target) ||
-        typeof command.columnWidthTwips !== 'number' ||
-        typeof command.tableWidthTwips !== 'number'
-      ) {
-        return refusal('invalidArgs', 'right-edge resize command shape is invalid');
-      }
-      return null;
-    default:
-      return null;
-  }
+  const reason = tableCommandShapeRefusal(command);
+  return reason === null ? null : refusal('invalidArgs', reason);
 }
 
 function rowOccurrenceTargetOf(command: EditorCommand): TableRowOccurrenceTarget | null {
@@ -900,6 +685,35 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
         gridColumnId: id,
       }));
       return planValidated(part, ops, { kind: 'adoptCommittedCaret' });
+    }
+    case 'moveRow':
+    case 'moveColumn': {
+      if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
+      const moveInput = {
+        part,
+        visualRtl: isVisualRtlTable(input.layout, anchor.tableId),
+        ...(input.suggestingAuthor ? { suggestingAuthor: input.suggestingAuthor } : {}),
+      };
+      // A text range across cells moves every row or column it covers, as a cell selection.
+      const moveAnchor = input.cellSelection
+        ? anchor
+        : {
+            tableId: anchor.tableId,
+            cellIds: moveCellsOfRange(
+              input.layout,
+              input.selection,
+              anchor.tableId,
+              anchor.cellIds
+            ),
+          };
+      const planned =
+        command.type === 'moveRow'
+          ? planMoveRow(moveInput, moveAnchor, command.direction, rowTarget?.rowId)
+          : planMoveColumn(moveInput, moveAnchor, command.direction, columnTarget?.gridColumnId);
+      // The rows keep their ids, so the caret and a cell selection stay on the moved cells.
+      return planned.ok
+        ? { ok: true, ops: planned.ops, selection: { kind: 'preserveSelection' } }
+        : refusal(planned.code, planned.reason);
     }
     case 'deleteTable': {
       if (!anchor) return refusal('unsupported', 'the selection is not inside a table');

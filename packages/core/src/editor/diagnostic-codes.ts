@@ -73,6 +73,7 @@ import {
   SUGGESTING_FORM_FIELD_VALUE_REFUSAL,
   SUGGESTING_TABLE_MOVE_REFUSAL,
 } from './surface-suggesting-structure.ts';
+import { SUGGESTING_COLUMN_MOVE_REFUSAL, SUGGESTING_ROW_MOVE_REFUSAL } from './table-move-plan.ts';
 
 export {
   openDiagnosticCode,
@@ -121,6 +122,8 @@ const EDIT_SENTENCES: ReadonlyMap<string, EditDiagnosticCode> = new Map([
   [SUGGESTED_BREAK_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_TABLE_DELETE_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_TABLE_MOVE_REFUSAL, 'edit.tracked-structure-unsupported'],
+  [SUGGESTING_COLUMN_MOVE_REFUSAL, 'edit.tracked-structure-unsupported'],
+  [SUGGESTING_ROW_MOVE_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_FORM_FIELD_VALUE_REFUSAL, 'edit.tracked-structure-unsupported'],
   [TABLE_CELL_BREAK_REFUSAL, 'edit.section-mark'],
   [LOCKED_SECTION_BREAK_REFUSAL, 'edit.protected-content'],

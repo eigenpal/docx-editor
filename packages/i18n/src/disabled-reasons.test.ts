@@ -165,6 +165,25 @@ test.each([
   ['suggesting cannot move a table; stop suggesting to move it', 'tableMoveSuggesting'],
   ['selecting a table row is not supported yet', 'selectTableRowUnsupported'],
   ['selecting a table column is not supported yet', 'selectTableColumnUnsupported'],
+  ['the rows are already at the top of the table', 'rowsAtTop'],
+  ['the rows are already at the bottom of the table', 'rowsAtBottom'],
+  ['the columns are already at the left edge of the table', 'columnsAtLeft'],
+  ['the columns are already at the right edge of the table', 'columnsAtRight'],
+  ['this table has rows inside a content control, so its rows cannot move', 'rowsWrapped'],
+  [
+    'this table has rows that do not fill its column grid, so its columns cannot move',
+    'columnsIrregular',
+  ],
+  ['suggesting cannot move a table column; stop suggesting to move it', 'columnMoveSuggesting'],
+  [
+    'suggesting cannot move rows that hold bookmarks, comments, notes, fields, pictures, content controls, nested tables, or tracked changes; stop suggesting to move them',
+    'rowMoveSuggesting',
+  ],
+  ['a row cannot be dropped inside merged cells', 'rowDropInMerge'],
+  [
+    'these rows share merged cells with rows outside the selection; select all the merged rows to move them',
+    'rowsSplitMerge',
+  ],
 ] as const)('the table refusal %s is translatable', (reason, key) => {
   expect(localizeDisabledReason(reason, createT(en))).toBe(en.disabledReason[key]);
 });

@@ -16,10 +16,6 @@ import type { ResolvedReviewPane } from './review-pane.ts';
 
 import type { ZoomMode } from './editor-zoom.ts';
 
-/** Keys for the table furniture's accessible names, resolved by `tableInteractionLabel`. */
-export type TableInteractionLabelKey =
-  'table.insertRowBelow' | 'table.insertColumnRight' | 'table.selectTable';
-
 export type { ZoomFitTarget, ZoomMode } from './editor-zoom.ts';
 import type { TextMatch } from './editor-text-match.ts';
 export type { ReplaceAllMatchesOutcome, TextMatch } from './editor-text-match.ts';
@@ -137,6 +133,7 @@ import type {
   EditorFormatPainterCommands,
   FormatPainterSurfaceState,
 } from './editor-format-painter.ts';
+import type { EditorTableMoveCommands } from './editor-table-move.ts';
 import type { ImageWrapTarget } from '../store/package/drawing-projection.ts';
 import type { DocumentProtectionState } from '../store/package/document-protection.ts';
 import type { SupportedImageMime } from '../store/package/image-resources.ts';
@@ -151,6 +148,7 @@ export type * from './types';
 export type * from './interaction';
 export type * from './editor-hf-notes.ts';
 export type * from './editor-format-painter.ts';
+export type * from './editor-table-move.ts';
 export type * from './editor-bookmarks.ts';
 export type * from './editor-image-state.ts';
 export type * from './diagnostics.ts';
@@ -925,6 +923,7 @@ import type {
   TableColumnDividerResizeTarget,
   TableColumnOccurrenceTarget,
   TableContext,
+  TableInteractionLabelKey,
   TableRightEdgeResizeTarget,
   TableRowOccurrenceTarget,
 } from './table-targets.ts';
@@ -944,6 +943,7 @@ export type {
   TableColumnDividerResizeTarget,
   TableColumnOccurrenceTarget,
   TableContext,
+  TableInteractionLabelKey,
   TableRightEdgeResizeTarget,
   TableRowOccurrenceTarget,
 } from './table-targets.ts';
@@ -961,6 +961,7 @@ export interface EditorCommands
     EditorHeaderFooterCommands,
     EditorNoteCommands,
     EditorFormatPainterCommands,
+    EditorTableMoveCommands,
     EditorBookmarkCommands,
     Chart.EditorChartCommands,
     Embedded.EditorEmbeddedObjectCommands {
