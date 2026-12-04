@@ -41,6 +41,7 @@ import {
 import {
   isCanonicalPrimitiveCaptureActive,
   recordDeleteContentTypeOverride,
+  recordDeleteRelationship,
   recordDeleteXmlPart,
   recordPutContentTypeOverride,
   recordPutRelationship,
@@ -593,7 +594,28 @@ export function withoutPart(pkg: OoxmlPackage, partName: string): WithoutPartRes
   const result = runWithoutJournalCapture(() =>
     removePartFromPackage(pkg, canonical.partName, key, relsKey, removedIds)
   );
-  if (result.ok && result.pkg !== pkg) recordDeleteXmlPart(canonical.partName);
+  if (result.ok && result.pkg !== pkg) {
+    // A replica removes only what the journal names. The part's own Relationships part, each
+    // other owner's relationship to it (`Relationship`, ECMA-376 Part 2 §6.5.3.4), and its
+    // content-type override (`Override`, §7.2.3.2.5) are records of their own, or a peer keeps
+    // relationships to and from a part that is gone. They come after the part deletion: a
+    // replay that removes the part with this helper has removed them already.
+    recordDeleteXmlPart(canonical.partName);
+    const hadRels = [...pkg.parts.keys(), ...pkg.partBytes.keys()].some(
+      (name) => partNameKey(name) === relsKey
+    );
+    if (hadRels) recordDeleteXmlPart(relsPartNameFor(canonical.partName));
+    for (const record of pkg.relationships.get(canonical.partName) ?? []) {
+      recordDeleteRelationship(canonical.partName, record.id);
+    }
+    for (const [owner, ids] of removedIds) {
+      if (partNameKey(owner) === key) continue;
+      for (const id of ids) recordDeleteRelationship(owner, id);
+    }
+    if (pkg.contentTypes.overrides.has(key) && !result.pkg.contentTypes.overrides.has(key)) {
+      recordDeleteContentTypeOverride(canonical.partName);
+    }
+  }
   return result;
 }
 
