@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Unlinking a header or footer from the previous section journaled the copied part and its relationships part, but no relationship records. A collaboration session builds relationships parts from the records, so the copy had no relationships on every replica and its pictures and links did not resolve.",
+  "after": "The unlink journals one putRelationship effect for each relationship of the copy, so every replica, undo, redo, and a reopen keep the copy's pictures and links.",
+  "reason": "The change uses the existing putRelationship effect. Peers of every supported version apply it. Shared node shapes, keys, and other effects remain unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-header-unlink-relationships.test.ts",
+    "packages/core/src/store/__tests__/hf-lifecycle.test.ts",
+    "packages/core/src/editor/__tests__/header-footer-lifecycle-commands.test.ts"
+  ],
+  "changeset": "unlink-clone-relationships",
+  "migration": null
+}
