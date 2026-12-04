@@ -9,11 +9,12 @@ import { mintParaId, mintedParagraphIdentityAttributes, usedParaIds } from '../p
 import { W14_NAMESPACE_URI } from '../package/ooxml-shared.ts';
 import { WML_NAMESPACE_URI } from '../package/ooxml-shared.ts';
 
-export function mintBuildingBlockIdentities(
-  part: OoxmlPart
-): (node: OoxmlNode) => OoxmlNode | null {
+/**
+ * A source of control ids (`w:sdtPr/w:id`) that no control of `part` uses, striped per actor
+ * so that concurrent actors never mint the same one. `null` once the id space is spent.
+ */
+export function controlIdMinter(part: OoxmlPart): () => string | null {
   const used = new Set<string>();
-  const paragraphs = new Set(usedParaIds(part.root));
   const scan = (node: OoxmlNode, parent = ''): void => {
     if (node.kind === 'textValue') return;
     if (parent === 'sdtPr' && node.localName === 'id' && node.namespaceUri === WML_NAMESPACE_URI) {
@@ -28,6 +29,22 @@ export function mintBuildingBlockIdentities(
   scan(part.root);
   const actor = resolveAllocationActor();
   const striped = actor ? stripedDecimalIdSequence(used, actor, MAX_DECIMAL_ID) : null;
+  if (striped) return striped;
+  let next = 1;
+  return () => {
+    while (used.has(String(next))) next++;
+    const id = String(next++);
+    used.add(id);
+    return id;
+  };
+}
+
+export function mintBuildingBlockIdentities(
+  part: OoxmlPart
+): (node: OoxmlNode) => OoxmlNode | null {
+  const paragraphs = new Set(usedParaIds(part.root));
+  const controlIds = controlIdMinter(part);
+  const actor = resolveAllocationActor();
   const paragraphSequence = actor
     ? stripedDecimalIdSequence(
         new Set(['0', ...[...paragraphs].map((id) => String(parseInt(id, 16)))]),
@@ -35,18 +52,11 @@ export function mintBuildingBlockIdentities(
         MAX_DECIMAL_ID
       )
     : null;
-  let next = 1;
   let exhausted = false;
   const mint = (): string => {
-    if (striped) {
-      const id = striped();
-      if (id === null) exhausted = true;
-      return id ?? '0';
-    }
-    while (used.has(String(next))) next++;
-    const id = String(next++);
-    used.add(id);
-    return id;
+    const id = controlIds();
+    if (id === null) exhausted = true;
+    return id ?? '0';
   };
   const rewrite = (node: OoxmlNode, parent = ''): OoxmlNode => {
     if (node.kind === 'textValue') return node;

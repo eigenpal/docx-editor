@@ -358,7 +358,8 @@ describe('moveTableRows with a revision', () => {
   });
 
   test('refuses rows with other revisions or content a copy would duplicate', () => {
-    const other = '<w:ins w:id="7" w:author="Bob"/>';
+    // A pending row deletion; other revisions are in `tree-op-move-table-rows-revisions.test.ts`.
+    const other = '<w:del w:id="7" w:author="Bob"/>';
     const withOther = load(table(simpleRows('A') + tr(tc('B1') + tc('B2'), other)));
     expect(validateTreeOp(withOther, moveRows(withOther, 1, 1, 0, { revision }))).toBe(
       'unsupported-revision'

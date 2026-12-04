@@ -102,6 +102,12 @@ async function mainXml(editor: DocxEditorInstance): Promise<string> {
   return serializeOoxmlPart(loaded.package.parts.get(loaded.package.mainDocumentPart)!);
 }
 
+function readOoxmlPackageOrThrow(bytes: Uint8Array) {
+  const loaded = readOoxmlPackage(bytes);
+  if (!loaded.ok) throw new Error(loaded.reason);
+  return loaded.package.parts.get(loaded.package.mainDocumentPart)!;
+}
+
 /** The table rows of the saved body, cell texts joined by `,`. */
 async function rowsOf(editor: DocxEditorInstance): Promise<string[]> {
   const xml = await mainXml(editor);
@@ -303,5 +309,280 @@ test('a vertically merged group moves in the moved form and rejects on the other
     expect(after.match(/<w:vMerge\/>/g)).toHaveLength(1);
   } finally {
     r.close();
+  }
+});
+
+const INSERTED = DOC.replace(
+  `${tc('R2a')}`,
+  `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr><w:p>${run('R2a')}<w:ins w:id="90" w:author="Carol" w:date="2025-01-01T00:00:00Z">${run('X')}</w:ins></w:p></w:tc>`
+);
+const CONTROL = DOC.replace(
+  `${tc('R2a')}`,
+  `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr><w:sdt><w:sdtPr><w:alias w:val="Box"/><w:id w:val="4242"/></w:sdtPr><w:sdtContent><w:p>${run('R2a')}</w:p></w:sdtContent></w:sdt></w:tc>`
+);
+const kinds = (editor: DocxEditorInstance) =>
+  queue(editor).map((entry) => entry.item.kind === 'revision' && entry.item.revisionKind);
+
+for (const order of Object.keys(ORDERS) as Order[]) {
+  test(`${order}: a row with another author's insertion moves while the other peer decides the insertion`, async () => {
+    const r = await room(order, INSERTED);
+    try {
+      const [alice, bob] = r.peers;
+      expect(kinds(bob.editor)).toEqual(['insert']);
+      const insertion = queue(bob.editor)[0]!.key;
+      r.concurrently(
+        () => suggestMove(alice.editor, R2A, 'up'),
+        () => expect(bob.editor.rejectReviewItem(insertion).ok).toBe(true)
+      );
+      const rows = await converged(r);
+      // The arrived row follows the decision. The source copy is the row as the move saw it, so
+      // its insertion stays pending, as concurrent typing in a moved row stays out of the copy.
+      expect(rows).toEqual(['R2a,R2b', 'R1a,R1b', 'R2aX,R2b', 'R3a,R3b']);
+      expect(kinds(alice.editor)).toEqual(['moveTo', 'moveFrom', 'insert']);
+      expect(alice.editor.acceptReviewItem(queue(alice.editor)[0]!.key).ok).toBe(true);
+      r.sync();
+      expect(await converged(r)).toEqual(['R2a,R2b', 'R1a,R1b', 'R3a,R3b']);
+    } finally {
+      r.close();
+    }
+  });
+
+  test(`${order}: a row with a block content control moves while the other peer types in the control`, async () => {
+    const r = await room(order, CONTROL);
+    try {
+      const [alice, bob] = r.peers;
+      r.concurrently(
+        () => suggestMove(alice.editor, R2A, 'up'),
+        () => typeAt(bob.editor, R2A, 'z')
+      );
+      expect(await converged(r)).toEqual(['zR2a,R2b', 'R1a,R1b', 'R2a,R2b', 'R3a,R3b']);
+      expect(kinds(bob.editor)).toEqual(['moveTo', 'moveFrom']);
+      const xml = await mainXml(bob.editor);
+      expect(xml.match(/<w:sdt>/g)).toHaveLength(2);
+      expect(xml.match(/w:val="4242"/g)).toHaveLength(1);
+      expect(bob.editor.rejectReviewItem(queue(bob.editor)[1]!.key).ok).toBe(true);
+      r.sync();
+      expect(await converged(r)).toEqual(['R1a,R1b', 'R2a,R2b', 'R3a,R3b']);
+      const after = await mainXml(alice.editor);
+      expect(after.match(/<w:sdt>/g)).toHaveLength(1);
+      expect(after).not.toMatch(/moveFrom|moveTo|MoveFrom|MoveTo/);
+    } finally {
+      r.close();
+    }
+  });
+}
+
+test("undo and redo of a move that keeps another author's insertion replicate, and a reopened copy decides it", async () => {
+  const r = await room('Alice first', INSERTED);
+  try {
+    const [alice, bob] = r.peers;
+    suggestMove(alice.editor, R2A, 'up');
+    r.sync();
+    const proposed = ['R2aX,R2b', 'R1a,R1b', 'R2aX,R2b', 'R3a,R3b'];
+    expect(await converged(r)).toEqual(proposed);
+    expect(kinds(bob.editor)).toEqual(['moveTo', 'moveFrom', 'insert']);
+    expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
+    r.sync();
+    expect(await converged(r)).toEqual(['R1a,R1b', 'R2aX,R2b', 'R3a,R3b']);
+    expect(kinds(bob.editor)).toEqual(['insert']);
+    expect(alice.editor.exec({ type: 'redo' }).ok).toBe(true);
+    r.sync();
+    expect(await converged(r)).toEqual(proposed);
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const reopened = createDocxEditor({
+      container,
+      document: new Uint8Array(await bob.editor.save()),
+      modules: [reviewModule()],
+    });
+    try {
+      expect(kinds(reopened)).toEqual(['moveTo', 'moveFrom', 'insert']);
+      // Rejecting the move restores the row and accepts the insertion in it.
+      expect(reopened.rejectReviewItem(queue(reopened)[0]!.key).ok).toBe(true);
+      expect(await rowsOf(reopened)).toEqual(['R1a,R1b', 'R2aX,R2b', 'R3a,R3b']);
+      expect(kinds(reopened)).toEqual([]);
+    } finally {
+      reopened.destroy();
+      container.remove();
+    }
+  } finally {
+    r.close();
+  }
+});
+
+const carol = (id: number) => `w:id="${id}" w:author="Carol" w:date="2025-01-01T00:00:00Z"`;
+const cellOf = (body: string) =>
+  `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${body}</w:tc>`;
+const LOCKED = DOC.replace(
+  `${tc('R2a')}`,
+  cellOf(
+    `<w:sdt><w:sdtPr><w:alias w:val="Box"/><w:id w:val="4242"/><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent><w:p>${run('R2a')}</w:p></w:sdtContent></w:sdt>`
+  )
+);
+const ROW_INSERTED = DOC.replace(
+  `<w:tr>${tc('R2a')}${tc('R2b')}</w:tr>`,
+  `<w:tr><w:trPr><w:ins ${carol(91)}/></w:trPr>` +
+    cellOf(
+      `<w:p><w:pPr><w:rPr><w:ins ${carol(92)}/></w:rPr></w:pPr><w:ins ${carol(93)}>${run('R2a')}</w:ins></w:p>`
+    ) +
+    cellOf(
+      `<w:p><w:pPr><w:rPr><w:ins ${carol(94)}/></w:rPr></w:pPr><w:ins ${carol(95)}>${run('R2b')}</w:ins></w:p>`
+    ) +
+    '</w:tr>'
+);
+const OWN = DOC.replace(
+  `${tc('R2a')}`,
+  cellOf(
+    `<w:p>${run('R2a')}<w:ins w:id="96" w:author="Alice" w:date="2025-01-01T00:00:00Z">${run('X')}</w:ins></w:p>`
+  )
+);
+const DELETED = DOC.replace(
+  `${tc('R2a')}`,
+  cellOf(`<w:p>${run('R2a')}<w:del ${carol(97)}><w:r><w:delText>X</w:delText></w:r></w:del></w:p>`)
+);
+
+for (const order of Object.keys(ORDERS) as Order[]) {
+  test(`${order}: rejecting the move on the other peer accepts the insertion in the moved-away row`, async () => {
+    const r = await room(order, INSERTED);
+    try {
+      const [alice, bob] = r.peers;
+      r.concurrently(
+        () => suggestMove(alice.editor, R2A, 'up'),
+        () => typeAt(bob.editor, R1A, 'q')
+      );
+      expect(await converged(r)).toEqual(['R2aX,R2b', 'qR1a,R1b', 'R2aX,R2b', 'R3a,R3b']);
+      expect(bob.editor.rejectReviewItem(queue(bob.editor)[0]!.key).ok).toBe(true);
+      r.sync();
+      expect(await converged(r)).toEqual(['qR1a,R1b', 'R2aX,R2b', 'R3a,R3b']);
+      expect(kinds(alice.editor)).toEqual([]);
+      // Undo of the decision replicates and brings the pending changes back.
+      expect(bob.editor.exec({ type: 'undo' }).ok).toBe(true);
+      r.sync();
+      expect(await converged(r)).toEqual(['R2aX,R2b', 'qR1a,R1b', 'R2aX,R2b', 'R3a,R3b']);
+      expect(kinds(alice.editor)).toEqual(['moveTo', 'moveFrom', 'insert']);
+    } finally {
+      r.close();
+    }
+  });
+
+  test(`${order}: a content-locked row moves in the locked form while the other peer types, and decides as one move`, async () => {
+    const r = await room(order, LOCKED);
+    try {
+      const [alice, bob] = r.peers;
+      r.concurrently(
+        () => suggestMove(alice.editor, R2A, 'up'),
+        () => typeAt(bob.editor, R3A, 'w')
+      );
+      // The moved-away row's text is deleted text, which `rowsOf` does not list.
+      expect(await converged(r)).toEqual(['R2a,R2b', 'R1a,R1b', ',', 'wR3a,R3b']);
+      expect(kinds(bob.editor)).toEqual(['moveTo', 'moveFrom', 'structural']);
+      const xml = await mainXml(bob.editor);
+      expect(xml).not.toMatch(/<w:moveTo |<w:moveFrom /);
+      expect(xml.match(/<w:trPr><w:del /g)).toHaveLength(1);
+      // The arrived control (paragraph 1, after Before) still refuses typing in its text.
+      const inside = { paragraphId: bob.editor.surface!.session.paragraphIds()[1]!, offset: 1 };
+      bob.editor.surface!.setSelection({ anchor: inside, head: inside });
+      expect(bob.editor.exec({ type: 'insertText', text: 'z' })).toMatchObject({
+        ok: false,
+        code: 'locked',
+      });
+      expect(bob.editor.rejectReviewItem(queue(bob.editor)[0]!.key).ok).toBe(true);
+      r.sync();
+      expect(await converged(r)).toEqual(['R1a,R1b', 'R2a,R2b', 'wR3a,R3b']);
+      const after = await mainXml(alice.editor);
+      expect(after.match(/<w:sdt>/g)).toHaveLength(1);
+      expect(after).not.toMatch(/moveFrom|moveTo|customXml|<w:del /);
+    } finally {
+      r.close();
+    }
+  });
+
+  test(`${order}: rejecting another author's row insertion in the moved-away row on the other peer leaves the mover's insertion`, async () => {
+    const r = await room(order, ROW_INSERTED);
+    try {
+      const [alice, bob] = r.peers;
+      suggestMove(alice.editor, R2A, 'up');
+      r.sync();
+      expect(await converged(r)).toEqual(['R2a,R2b', 'R1a,R1b', 'R2a,R2b', 'R3a,R3b']);
+      const rowInsertion = queue(bob.editor).find(
+        (entry) => entry.item.kind === 'revision' && entry.item.author === 'Carol'
+      )!;
+      expect(bob.editor.rejectReviewItem(rowInsertion.key).ok).toBe(true);
+      r.sync();
+      // The insertion's marks are new nodes, and an insertion's review key names its node, which
+      // each replica names in its own id space: compare the documents and the cards' contents.
+      const fingerprint = async (editor: DocxEditorInstance) =>
+        canonicalOoxmlFingerprint(readOoxmlPackageOrThrow(new Uint8Array(await editor.save())));
+      expect(await fingerprint(alice.editor)).toBe(await fingerprint(bob.editor));
+      const cards = (editor: DocxEditorInstance) =>
+        queue(editor).map(
+          (entry) => entry.item.kind === 'revision' && [entry.item.revisionKind, entry.item.author]
+        );
+      expect(cards(alice.editor)).toEqual(cards(bob.editor));
+      expect(await rowsOf(alice.editor)).toEqual(['R2a,R2b', 'R1a,R1b', 'R3a,R3b']);
+      const xml = await mainXml(alice.editor);
+      expect(xml).not.toMatch(/moveFrom|moveTo|Carol/);
+      expect(xml.match(/<w:ins [^>]*w:author="Alice"/g)?.length).toBeGreaterThan(0);
+    } finally {
+      r.close();
+    }
+  });
+
+  test(`${order}: accepting the moved-away half on the other peer removes it with another author's row insertion`, async () => {
+    const r = await room(order, ROW_INSERTED);
+    try {
+      const [alice, bob] = r.peers;
+      r.concurrently(
+        () => suggestMove(alice.editor, R2A, 'up'),
+        () => typeAt(bob.editor, R3A, 'w')
+      );
+      expect(await converged(r)).toEqual(['R2a,R2b', 'R1a,R1b', 'R2a,R2b', 'wR3a,R3b']);
+      const movedAway = queue(bob.editor).find(
+        (entry) => entry.item.kind === 'revision' && entry.item.revisionKind === 'moveFrom'
+      )!;
+      expect(bob.editor.acceptReviewItem(movedAway.key).ok).toBe(true);
+      r.sync();
+      expect(await converged(r)).toEqual(['R2a,R2b', 'R1a,R1b', 'wR3a,R3b']);
+      expect(await mainXml(alice.editor)).not.toMatch(/moveFrom|moveTo|Carol/);
+      expect(bob.editor.exec({ type: 'undo' }).ok).toBe(true);
+      r.sync();
+      expect(await converged(r)).toEqual(['R2a,R2b', 'R1a,R1b', 'R2a,R2b', 'wR3a,R3b']);
+      expect(kinds(alice.editor)).toEqual(['moveTo', 'structural', 'moveFrom']);
+    } finally {
+      r.close();
+    }
+  });
+}
+
+test("the mover's own insertion moves as inserted and deleted rows; a deletion moves as text", async () => {
+  for (const [body, proposed, accepted] of [
+    [OWN, ['R2aX,R2b', 'R1a,R1b', 'R2a,R2b', 'R3a,R3b'], ['R2aX,R2b', 'R1a,R1b', 'R3a,R3b']],
+    [DELETED, ['R2aX,R2b', 'R1a,R1b', 'R2aX,R2b', 'R3a,R3b'], ['R2aX,R2b', 'R1a,R1b', 'R3a,R3b']],
+  ] as const) {
+    const r = await room('Alice first', body);
+    try {
+      const [alice, bob] = r.peers;
+      suggestMove(alice.editor, R2A, 'up');
+      r.sync();
+      // Saved rows list deleted text too.
+      const xml = await mainXml(bob.editor);
+      const visible = await converged(r);
+      expect(visible.length).toBe(4);
+      if (body === OWN) {
+        expect(xml.match(/<w:trPr><w:ins /g)).toHaveLength(1);
+        expect(xml.match(/<w:trPr><w:del /g)).toHaveLength(1);
+        expect(kinds(bob.editor)).toEqual(['structural', 'structural']);
+      } else {
+        expect(visible).toEqual([...proposed]);
+        expect(xml).not.toMatch(/<w:del /);
+        expect(kinds(bob.editor)).toEqual(['moveTo', 'moveFrom']);
+      }
+      expect(bob.editor.exec({ type: 'acceptAllRevisions' } as never).ok).toBe(true);
+      r.sync();
+      expect(await converged(r)).toEqual([...accepted]);
+    } finally {
+      r.close();
+    }
   }
 });
