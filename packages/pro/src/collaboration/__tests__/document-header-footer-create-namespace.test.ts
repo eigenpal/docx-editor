@@ -8,6 +8,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // the relationship (Part 2, Open Packaging Conventions) in the relationships namespace. When the
 // main part's root does not declare `xmlns:r`, the create adds the binding on the root, and every
 // collaborator must receive that binding with the reference, or its replica refuses the main part.
+// An undo keeps the binding, because a later reference from another collaborator can depend on it.
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
@@ -105,16 +106,52 @@ describe('creating a header or footer in a main part without xmlns:r', () => {
     expect(xml).toContain('<w:headerReference ');
   });
 
+  const create = (peer: Peer, kind: 'header' | 'footer') =>
+    expect(
+      peer.store.applyLifecycleOp({
+        op: 'createHeaderFooter',
+        sectionIndex: 0,
+        kind,
+        variant: 'default',
+      }).ok
+    ).toBe(true);
+  const references = (peer: Peer) =>
+    ['w:headerReference', 'w:footerReference'].filter((name) =>
+      savedMainPart(harness.packageOf(peer)).includes(`<${name} `)
+    );
+
   test('both collaborators create the first header and footer at the same time', async () => {
     const { alice, bob, pause, resume } = await harness.pair(withoutRelationshipNamespace());
     pause();
-    const op = { op: 'createHeaderFooter', sectionIndex: 0, variant: 'default' } as const;
-    expect(alice.store.applyLifecycleOp({ ...op, kind: 'header' }).ok).toBe(true);
-    expect(bob.store.applyLifecycleOp({ ...op, kind: 'footer' }).ok).toBe(true);
+    create(alice, 'header');
+    create(bob, 'footer');
     flush(alice, bob);
     resume();
     expectConverged(alice, bob);
-    const xml = savedMainPart(harness.packageOf(alice));
-    expect(xml).toContain(`xmlns:r="${R}"`);
+    expect(savedMainPart(harness.packageOf(alice))).toContain(`xmlns:r="${R}"`);
+    expect(references(alice)).toEqual(['w:headerReference', 'w:footerReference']);
+    // Each undo takes out only its own reference: the binding the other one needs stays.
+    expect(alice.room.session.undo()).toBe(true);
+    expectConverged(alice, bob);
+    expect(references(bob)).toEqual(['w:footerReference']);
+    expect(bob.room.session.undo()).toBe(true);
+    expectConverged(alice, bob);
+    expect(references(alice)).toEqual([]);
+  });
+
+  test('undo of the create that added the binding keeps a later reference valid', async () => {
+    const { alice, bob } = await harness.pair(withoutRelationshipNamespace());
+    create(alice, 'header');
+    expectConverged(alice, bob);
+    // Bob's create finds `xmlns:r` already declared and adds no binding of its own.
+    create(bob, 'footer');
+    expectConverged(alice, bob);
+    expect(alice.room.session.undo()).toBe(true);
+    expectConverged(alice, bob);
+    expect(references(bob)).toEqual(['w:footerReference']);
+    expect(savedMainPart(harness.packageOf(bob))).toContain(`xmlns:r="${R}"`);
+    expect(alice.room.session.redo()).toBe(true);
+    expectConverged(alice, bob);
+    expect(references(alice)).toEqual(['w:headerReference', 'w:footerReference']);
   });
 });
