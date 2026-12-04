@@ -163,7 +163,17 @@ function walkLeft(
   ) {
     return { live: identityAt(left, start.origin.clock), deleted };
   }
-  let at: ItemId | null = start.origin;
+  return walkLeftFrom(doc, start.origin, identityAt);
+}
+
+/** Walk back from the clock `from`, as {@link walkLeft} does past its first step. */
+function walkLeftFrom(
+  doc: Y.Doc,
+  from: ItemId | null,
+  identityAt: (item: Y.Item, clock: number) => Identity | null
+): LeftWalk {
+  const deleted: Identity[] = [];
+  let at: ItemId | null = from;
   for (let steps = 0; at && steps < MAX_ORIGIN_STEPS; steps += 1) {
     const item = structAt(doc, at);
     if (!item) break;
@@ -320,7 +330,19 @@ export function textIdentities(text: Y.Text): TextIdentities {
       stored && stored.identity !== STAY
         ? { ...stored, identity: resolvedIdentity(marks, stored.identity) }
         : stored;
-    const walk = doc ? walkLeft(doc, item, identityAt) : { live: null, deleted: [] };
+    // Retyped text with no mark of what it was typed after went in after what its original
+    // was typed after. The undo writes the copy where Yjs finds the original's left neighbor,
+    // which can be behind copies the same undo deleted, as text a join moved into this
+    // paragraph: those copies are not what the typing followed.
+    const original =
+      doc && retyped && !insertFollow
+        ? structAt(doc, { client: retyped[0], clock: retyped[1] })
+        : null;
+    const walk = !doc
+      ? { live: null, deleted: [] }
+      : original instanceof Y.Item
+        ? walkLeftFrom(doc, originOfClock(original, retyped![1]), identityAt)
+        : walkLeft(doc, item, identityAt);
     // A follow attribute is what the typer meant, so it is the only anchor. Without one, the
     // deleted characters the text was typed after are, nearest first.
     let anchor: FollowAnchor[] | null = null;
