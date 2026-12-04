@@ -1030,5 +1030,13 @@
   "Word.CritiqueAnnotation#critique": {
     "status": "partial",
     "notes": "Answers the critique data with its current start. The three popup resource ids read back as empty strings."
+  },
+  "Word.Body#fields": {
+    "status": "partial",
+    "notes": "Lists, in document order, the fields that start and end in one paragraph and hold no other field. A field that holds another field, or whose field codes or result span paragraphs, is not listed, and neither are the fields inside it. The exception is a TOC, TOA, INDEX, or BIBLIOGRAPHY field whose result spans paragraphs: it is not listed, but the fields in its result are. So each TOC row's PAGEREF field is listed, also in the row that shares its paragraph with the TOC start. Office.js lists nested and spanning fields too, and also reports each w:hyperlink element as a HYPERLINK field."
+  },
+  "Word.Range#fields": {
+    "status": "partial",
+    "notes": "Lists, in document order, the fields that start and end in one paragraph and hold no other field. A field that holds another field, or whose field codes or result span paragraphs, is not listed, and neither are the fields inside it. The exception is a TOC, TOA, INDEX, or BIBLIOGRAPHY field whose result spans paragraphs: it is not listed, but the fields in its result are. So each TOC row's PAGEREF field is listed, also in the row that shares its paragraph with the TOC start. Office.js lists nested and spanning fields too, and also reports each w:hyperlink element as a HYPERLINK field."
   }
 }

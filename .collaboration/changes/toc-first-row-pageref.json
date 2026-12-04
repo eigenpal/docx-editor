@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A TOC, TOA, INDEX, or BIBLIOGRAPHY field that starts in a paragraph and ends in a later one demotes every field after its begin in that paragraph to plain text, so the first TOC row's PAGEREF is not a field.",
+  "after": "Such a list field is transparent in the paragraph where it starts: its markers take no offsets and each field nested in its result is a field of that paragraph.",
+  "reason": "Shared nodes, operations, and package serialization are unchanged. Each participant derives paragraph model offsets and field units locally from the same shared tree, and remote carets anchor on shared characters, not offsets. The changed rule applies only to a paragraph that holds an open list field, where the editor keeps the rows read-only.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/toc-first-row-pageref-editors.test.ts",
+    "packages/core/src/layout/__tests__/field-pageref-layout.test.ts",
+    "packages/editor-api/src/runtime/__tests__/runtime-toc-row-fields.test.ts"
+  ],
+  "changeset": "toc-first-row-fields",
+  "migration": null
+}

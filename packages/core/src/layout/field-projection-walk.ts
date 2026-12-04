@@ -489,6 +489,8 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
       }
 
       if (grand.kind === 'runProperties') continue;
+      // An open list field's markers: its result is this paragraph's ordinary content.
+      if (spans.openFieldMarkerIds.has(grand.id)) continue;
 
       if (isFldChar(grand, 'begin')) {
         if (pending?.atomic) pending.hasNestedField = true;
