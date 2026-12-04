@@ -16,44 +16,28 @@ import type { StoryKind } from './story-parity-contract.ts';
 
 const cssPath = resolve(import.meta.dir, '../../styles/editor.css');
 
-/** The selectors of the rule that turns the native highlight off (`user-select: none`). */
-const UNSELECTABLE: string[] = (() => {
+/** The selectors of the scoped rules that declare `property: value`. */
+function scopedSelectors(property: string, value: string): string[] {
   const found: string[] = [];
   postcss.parse(readFileSync(cssPath, 'utf8'), { from: cssPath }).walkRules((rule) => {
     if (!rule.selector.includes('data-docx-active-story')) return;
-    if (rule.nodes.some((n) => n.type === 'decl' && n.prop === 'user-select' && n.value === 'none'))
-      found.push(...rule.selectors);
+    if (rule.nodes.some((n) => n.type === 'decl' && n.prop === property && n.value === value))
+      found.push(...rule.selectors.map((s) => s.replace(/\s+/g, ' ').trim()));
   });
   return found;
-})();
-
-/** Split at commas outside parentheses. */
-function topLevelParts(list: string): string[] {
-  const parts: string[] = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < list.length; i += 1) {
-    if (list[i] === '(') depth += 1;
-    else if (list[i] === ')') depth -= 1;
-    else if (list[i] === ',' && depth === 0) {
-      parts.push(list.slice(start, i).trim());
-      start = i + 1;
-    }
-  }
-  parts.push(list.slice(start).trim());
-  return parts;
 }
 
-/** `scope :is(a, b)` as `scope a` and `scope b`: the DOM in tests does not parse that `:is()`. */
-const EXPANDED = UNSELECTABLE.flatMap((selector) => {
-  const flat = selector.replace(/\s+/g, ' ');
-  const open = flat.indexOf(':is(');
-  const scope = flat.slice(0, open);
-  const inner = flat.slice(open + ':is('.length, flat.lastIndexOf(')'));
-  return topLevelParts(inner).map((part) => `${scope}${part}`);
-});
+/** Story containers that are not selectable: their descendants inherit it. */
+const UNSELECTABLE = scopedSelectors('user-select', 'none');
+/** Elements whose `::selection` is transparent, as plain element selectors. */
+const CLEARED = scopedSelectors('background-color', 'transparent').map((s) =>
+  s.replace(/::selection$/, '')
+);
 
-const hidden = (element: Element) => EXPANDED.some((selector) => element.matches(selector));
+/** Whether `element` shows no highlight: inside an unselectable container, or cleared. */
+const hidden = (element: Element) =>
+  UNSELECTABLE.some((selector) => element.closest(selector)) ||
+  CLEARED.some((selector) => element.matches(selector));
 
 /** The first text span inside each painted story area of the first page. */
 function storyText(pages: HTMLElement) {
@@ -79,6 +63,7 @@ const CASES: readonly [StoryKind, keyof ReturnType<typeof storyText>][] = [
 describe('only the open story takes the selection highlight', () => {
   test('the stylesheet has the rule', () => {
     expect(UNSELECTABLE.length).toBeGreaterThan(0);
+    expect(CLEARED.length).toBe(UNSELECTABLE.length * 2);
   });
 
   for (const [story, own] of CASES) {

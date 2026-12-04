@@ -31,15 +31,6 @@ function selectorsDeclaring(property: string, value: string, important = false):
   return found;
 }
 
-/** The elements one story's selector names inside its `:is(...)`. */
-function hiddenBy(selectors: readonly string[], story: string, suffix = ''): string[] {
-  const scope = `.docx-pages[data-docx-active-story='${story}'] :is(`;
-  const matching = selectors.filter((s) => s.startsWith(scope) && s.endsWith(`)${suffix}`));
-  expect(matching).toHaveLength(1);
-  const inner = matching[0]!.slice(scope.length, matching[0]!.length - 1 - suffix.length);
-  return inner.split(',').map((part) => part.trim());
-}
-
 const BODY_DRAWINGS = '.docx-page > .docx-drawing-layer';
 const NOTE_STORY = [
   '.docx-page-content',
@@ -48,7 +39,7 @@ const NOTE_STORY = [
   BODY_DRAWINGS,
 ];
 
-/** For each open story: the stories that take no highlight, and its own elements. */
+/** For each open story: the story containers that take no highlight, and its own. */
 const STORIES: Record<string, { hidden: readonly string[]; own: readonly string[] }> = {
   body: {
     hidden: ['.docx-hf', '.docx-notes', '.docx-page > [data-docx-hf-front]'],
@@ -78,21 +69,34 @@ const STORIES: Record<string, { hidden: readonly string[]; own: readonly string[
 describe('the selection highlight follows the open story', () => {
   const noSelect = selectorsDeclaring('user-select', 'none');
   const clear = selectorsDeclaring('background-color', 'transparent', true);
+  const scoped = (list: readonly string[]) =>
+    list.filter((s) => s.startsWith('.docx-pages[data-docx-active-story='));
+
+  test('no selector ends in `*` or uses `:is()`, so restyling tests few elements', () => {
+    for (const selector of [...scoped(noSelect), ...scoped(clear)]) {
+      expect(selector).not.toContain(':is(');
+      expect(selector.replace(/::selection$/, '')).not.toMatch(/\*$/);
+    }
+  });
 
   for (const [story, { hidden, own }] of Object.entries(STORIES)) {
     test(`with the ${story} open, only the ${story} takes the highlight`, () => {
-      const unselectable = hiddenBy(noSelect, story);
-      // Editable text paints its highlight under `user-select: none`, so it is cleared too,
-      // and the two lists name the same elements.
-      expect(hiddenBy(clear, story, '::selection')).toEqual(unselectable);
+      const scope = `.docx-pages[data-docx-active-story='${story}'] `;
+      const containers = noSelect
+        .filter((s) => s.startsWith(scope))
+        .map((s) => s.slice(scope.length));
       for (const target of hidden) {
-        expect(unselectable).toContain(target);
-        expect(unselectable).toContain(`${target} *`);
+        expect(containers).toContain(target);
+        // Editable text inside paints under `user-select: none`, so it is cleared as well.
+        expect(clear).toContain(`${scope}${target} .layout-run::selection`);
+        expect(clear).toContain(`${scope}${target} img::selection`);
       }
-      for (const target of own) {
-        expect(unselectable).not.toContain(target);
-        expect(unselectable).not.toContain(`${target} *`);
-      }
+      for (const target of own) expect(containers).not.toContain(target);
+      // Both rules name the same containers.
+      const cleared = clear
+        .filter((s) => s.startsWith(scope) && s.endsWith(' .layout-run::selection'))
+        .map((s) => s.slice(scope.length, -' .layout-run::selection'.length));
+      expect(cleared).toEqual(containers);
     });
   }
 

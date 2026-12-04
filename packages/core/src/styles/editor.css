@@ -3579,132 +3579,169 @@ a.docx-hyperlink:focus-visible {
    body range crosses the header, footer, and note bands, and a note range crosses the body
    of the next page. The attribute comes from `setStoryEditingChrome`; a header or footer
    band's drawing layers name their kind, and the page names the open kind.
-   `user-select: none` stops the highlight on bands that are not editable and on pictures.
-   Editable text still paints its highlight under `none` (an editable element computes
-   `user-select` as `contain`), so its `::selection` is transparent too. */
-.docx-pages[data-docx-active-story='body']
-  :is(
-    .docx-hf,
-    .docx-hf *,
-    .docx-notes,
-    .docx-notes *,
-    .docx-page > .docx-hf-behind-layer,
-    .docx-page > .docx-hf-behind-layer *,
-    .docx-page > [data-docx-hf-front],
-    .docx-page > [data-docx-hf-front] *
-  ),
+   `user-select: none` on a story container stops the highlight in a band that is not
+   editable: its children inherit it. Editable text still paints its highlight under `none`
+   (an editable element computes `user-select` as `contain`), so the text runs and pictures
+   inside get a transparent `::selection` too. Each selector ends in a class or a tag, never
+   `*` or `:is()`, so the browser tests it only against those elements when it restyles. */
+.docx-pages[data-docx-active-story='body'] .docx-hf,
+.docx-pages[data-docx-active-story='body'] .docx-notes,
+.docx-pages[data-docx-active-story='body'] .docx-page > .docx-hf-behind-layer,
+.docx-pages[data-docx-active-story='body'] .docx-page > [data-docx-hf-front],
+.docx-pages[data-docx-active-story='header-footer'] .docx-page-content,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes,
+.docx-pages[data-docx-active-story='header-footer'] .docx-hf:not([data-docx-hf-active]),
 .docx-pages[data-docx-active-story='header-footer']
-  :is(
-    .docx-page-content,
-    .docx-page-content *,
-    .docx-notes,
-    .docx-notes *,
-    .docx-hf:not([data-docx-hf-active]),
-    .docx-hf:not([data-docx-hf-active]) *,
-    .docx-page > .docx-drawing-layer:not([data-docx-hf-front]),
-    .docx-page > .docx-drawing-layer:not([data-docx-hf-front]) *,
-    .docx-page:not([data-docx-hf-active-kind]) > .docx-hf-behind-layer,
-    .docx-page:not([data-docx-hf-active-kind]) > .docx-hf-behind-layer *,
-    .docx-page:not([data-docx-hf-active-kind]) > [data-docx-hf-front],
-    .docx-page:not([data-docx-hf-active-kind]) > [data-docx-hf-front] *,
-    .docx-page[data-docx-hf-active-kind='header'] > [data-docx-hf-behind='footer'],
-    .docx-page[data-docx-hf-active-kind='header'] > [data-docx-hf-behind='footer'] *,
-    .docx-page[data-docx-hf-active-kind='header'] > [data-docx-hf-front='footer'],
-    .docx-page[data-docx-hf-active-kind='header'] > [data-docx-hf-front='footer'] *,
-    .docx-page[data-docx-hf-active-kind='footer'] > [data-docx-hf-behind='header'],
-    .docx-page[data-docx-hf-active-kind='footer'] > [data-docx-hf-behind='header'] *,
-    .docx-page[data-docx-hf-active-kind='footer'] > [data-docx-hf-front='header'],
-    .docx-page[data-docx-hf-active-kind='footer'] > [data-docx-hf-front='header'] *
-  ),
-.docx-pages[data-docx-active-story='footnotes']
-  :is(
-    .docx-page-content,
-    .docx-page-content *,
-    .docx-hf,
-    .docx-hf *,
-    .docx-page > .docx-hf-behind-layer,
-    .docx-page > .docx-hf-behind-layer *,
-    .docx-page > .docx-drawing-layer,
-    .docx-page > .docx-drawing-layer *,
-    .docx-notes:not([data-docx-notes='footnotes']),
-    .docx-notes:not([data-docx-notes='footnotes']) *
-  ),
-.docx-pages[data-docx-active-story='endnotes']
-  :is(
-    .docx-page-content,
-    .docx-page-content *,
-    .docx-hf,
-    .docx-hf *,
-    .docx-page > .docx-hf-behind-layer,
-    .docx-page > .docx-hf-behind-layer *,
-    .docx-page > .docx-drawing-layer,
-    .docx-page > .docx-drawing-layer *,
-    .docx-notes:not([data-docx-notes='endnotes']),
-    .docx-notes:not([data-docx-notes='endnotes']) *
-  ) {
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front]),
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front],
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer'],
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer'],
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header'],
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header'],
+.docx-pages[data-docx-active-story='footnotes'] .docx-page-content,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page > .docx-hf-behind-layer,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page > .docx-drawing-layer,
+.docx-pages[data-docx-active-story='footnotes'] .docx-notes:not([data-docx-notes='footnotes']),
+.docx-pages[data-docx-active-story='endnotes'] .docx-page-content,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page > .docx-hf-behind-layer,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page > .docx-drawing-layer,
+.docx-pages[data-docx-active-story='endnotes'] .docx-notes:not([data-docx-notes='endnotes']) {
   user-select: none;
   -webkit-user-select: none;
 }
+.docx-pages[data-docx-active-story='body'] .docx-hf .layout-run::selection,
+.docx-pages[data-docx-active-story='body'] .docx-hf img::selection,
+.docx-pages[data-docx-active-story='body'] .docx-notes .layout-run::selection,
+.docx-pages[data-docx-active-story='body'] .docx-notes img::selection,
 .docx-pages[data-docx-active-story='body']
-  :is(
-    .docx-hf,
-    .docx-hf *,
-    .docx-notes,
-    .docx-notes *,
-    .docx-page > .docx-hf-behind-layer,
-    .docx-page > .docx-hf-behind-layer *,
-    .docx-page > [data-docx-hf-front],
-    .docx-page > [data-docx-hf-front] *
-  )::selection,
+  .docx-page
+  > .docx-hf-behind-layer
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='body'] .docx-page > .docx-hf-behind-layer img::selection,
+.docx-pages[data-docx-active-story='body'] .docx-page > [data-docx-hf-front] .layout-run::selection,
+.docx-pages[data-docx-active-story='body'] .docx-page > [data-docx-hf-front] img::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-page-content .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-page-content img::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes img::selection,
 .docx-pages[data-docx-active-story='header-footer']
-  :is(
-    .docx-page-content,
-    .docx-page-content *,
-    .docx-notes,
-    .docx-notes *,
-    .docx-hf:not([data-docx-hf-active]),
-    .docx-hf:not([data-docx-hf-active]) *,
-    .docx-page > .docx-drawing-layer:not([data-docx-hf-front]),
-    .docx-page > .docx-drawing-layer:not([data-docx-hf-front]) *,
-    .docx-page:not([data-docx-hf-active-kind]) > .docx-hf-behind-layer,
-    .docx-page:not([data-docx-hf-active-kind]) > .docx-hf-behind-layer *,
-    .docx-page:not([data-docx-hf-active-kind]) > [data-docx-hf-front],
-    .docx-page:not([data-docx-hf-active-kind]) > [data-docx-hf-front] *,
-    .docx-page[data-docx-hf-active-kind='header'] > [data-docx-hf-behind='footer'],
-    .docx-page[data-docx-hf-active-kind='header'] > [data-docx-hf-behind='footer'] *,
-    .docx-page[data-docx-hf-active-kind='header'] > [data-docx-hf-front='footer'],
-    .docx-page[data-docx-hf-active-kind='header'] > [data-docx-hf-front='footer'] *,
-    .docx-page[data-docx-hf-active-kind='footer'] > [data-docx-hf-behind='header'],
-    .docx-page[data-docx-hf-active-kind='footer'] > [data-docx-hf-behind='header'] *,
-    .docx-page[data-docx-hf-active-kind='footer'] > [data-docx-hf-front='header'],
-    .docx-page[data-docx-hf-active-kind='footer'] > [data-docx-hf-front='header'] *
-  )::selection,
+  .docx-hf:not([data-docx-hf-active])
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-hf:not([data-docx-hf-active])
+  img::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front])
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front])
+  img::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer
+  img::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front]
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front]
+  img::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer']
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer']
+  img::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer']
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer']
+  img::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header']
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header']
+  img::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header']
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header']
+  img::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page-content .layout-run::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page-content img::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf .layout-run::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf img::selection,
 .docx-pages[data-docx-active-story='footnotes']
-  :is(
-    .docx-page-content,
-    .docx-page-content *,
-    .docx-hf,
-    .docx-hf *,
-    .docx-page > .docx-hf-behind-layer,
-    .docx-page > .docx-hf-behind-layer *,
-    .docx-page > .docx-drawing-layer,
-    .docx-page > .docx-drawing-layer *,
-    .docx-notes:not([data-docx-notes='footnotes']),
-    .docx-notes:not([data-docx-notes='footnotes']) *
-  )::selection,
+  .docx-page
+  > .docx-hf-behind-layer
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page > .docx-hf-behind-layer img::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page > .docx-drawing-layer img::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-notes:not([data-docx-notes='footnotes'])
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-notes:not([data-docx-notes='footnotes'])
+  img::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page-content .layout-run::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page-content img::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf .layout-run::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf img::selection,
 .docx-pages[data-docx-active-story='endnotes']
-  :is(
-    .docx-page-content,
-    .docx-page-content *,
-    .docx-hf,
-    .docx-hf *,
-    .docx-page > .docx-hf-behind-layer,
-    .docx-page > .docx-hf-behind-layer *,
-    .docx-page > .docx-drawing-layer,
-    .docx-page > .docx-drawing-layer *,
-    .docx-notes:not([data-docx-notes='endnotes']),
-    .docx-notes:not([data-docx-notes='endnotes']) *
-  )::selection {
+  .docx-page
+  > .docx-hf-behind-layer
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page > .docx-hf-behind-layer img::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page > .docx-drawing-layer img::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-notes:not([data-docx-notes='endnotes'])
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-notes:not([data-docx-notes='endnotes'])
+  img::selection {
   background-color: transparent !important;
 }
 
