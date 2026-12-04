@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A TOC written as w:fldSimple was plain editable text with no refresh or removal.",
+  "after": "Refresh, page-number rewrite, and removal of a simple-field TOC first rewrite it as the equivalent complex field in the same journaled transaction, with fresh node ids.",
+  "reason": "The rewrite uses existing replace and insert operations that released participants already apply; no new shared fields, and no node id is reused for a different element.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-toc-simple-field.test.ts",
+    "packages/core/src/editor/__tests__/toc-simple-field.test.ts"
+  ],
+  "changeset": "simple-field-toc-refresh",
+  "migration": null
+}

@@ -16,6 +16,7 @@ import {
   tocFieldRange,
   type DetectedToc,
 } from '../package/toc-detect.ts';
+import { complexToc } from './toc-complex-form.ts';
 import {
   applyEdits,
   createNodeIdAllocator,
@@ -456,10 +457,14 @@ function withSectionMark(
   return properties.map((node) => (node === pPr ? withChildren(pPr, children) : node));
 }
 
-export function validateRemoveToc(part: OoxmlPart, op: RemoveTocOp): TreeOpRejection | null {
+export function validateRemoveToc(original: OoxmlPart, op: RemoveTocOp): TreeOpRejection | null {
   if (typeof op.tocId !== 'string' || op.tocId.length === 0) return 'invalidArgs';
-  const toc = findDetectedToc(detectBodyTocs(part), op.tocId);
-  if (!toc) return 'unknown-block';
+  const found = findDetectedToc(detectBodyTocs(original), op.tocId);
+  if (!found) return 'unknown-block';
+  // A simple field is removed through its complex form, which keeps the text around it.
+  const complex = complexToc(original, found);
+  if (!complex) return 'unknown-block';
+  const { part, toc } = complex;
   const restriction = tocRestriction(part, toc);
   if (restriction) return restriction;
   const plan = planRemoval(part, toc);
@@ -467,12 +472,15 @@ export function validateRemoveToc(part: OoxmlPart, op: RemoveTocOp): TreeOpRejec
 }
 
 export function applyRemoveToc(
-  part: OoxmlPart,
+  original: OoxmlPart,
   op: RemoveTocOp,
   options?: EditOptions
 ): TreeOpResult {
-  const toc = findDetectedToc(detectBodyTocs(part), op.tocId);
-  if (!toc) return { ok: false, reason: 'unknown-block' };
+  const found = findDetectedToc(detectBodyTocs(original), op.tocId);
+  if (!found) return { ok: false, reason: 'unknown-block' };
+  const complex = complexToc(original, found, options);
+  if (!complex) return { ok: false, reason: 'unknown-block' };
+  const { part, toc } = complex;
   const plan = planRemoval(part, toc);
   if (typeof plan === 'string') return { ok: false, reason: plan };
   // The caret goes to the cut in the survivor, else to the start of the paragraph after the
