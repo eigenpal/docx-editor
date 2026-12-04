@@ -1,6 +1,6 @@
 ---
 title: 'Editing status'
-description: 'Show why the DOCX editor refuses edits at the selection, and how the reader can continue.'
+description: 'Show why the DOCX editor refuses edits at the selection or refused the last action, and how the reader can continue.'
 category: 'Guides'
 ---
 
@@ -38,7 +38,7 @@ The editor reports the first state that applies, in this order:
 | `contentLocked` | A content control's `w:lock` forbids edits to its content. | Move the selection out of the control. |
 | `dataBound` | A content control's `w:dataBinding` ties its content to custom XML. | Change the bound data in its source. |
 
-`snapshot().lastRejection` complements this state. It reports one refused edit after the edit, as a sentence.
+`snapshot().lastRejection` complements this state. It reports one refused edit after the edit, as a sentence. To react to each refused action as it happens, listen to the `refusal` event.
 
 ## Packaged notice
 
@@ -58,6 +58,43 @@ Remove the notice, restyle it, or replace it with your own component:
 ```
 
 With `chrome={false}`, compose `DocxEditor.WriteLockNotice` yourself. In Vue, use `DocxEditorWriteLockNotice` and its default slot.
+
+## Refused actions
+
+Some refusals depend on the action, not on the selection. For example, a lock on a content control can keep the control but allow edits to its content, so Backspace over the whole control is refused. In a collaboration session, Undo is refused when another participant has edited the same content.
+
+The editor fires the `refusal` event for each refused action of the reader: a key, typing, or a paste in the pages, or an `exec()` call outside an editing API batch. The event carries the engine's English `reason` and a `source` of `'input'` or `'command'`:
+
+```ts
+import { localizeDisabledReason } from '@docx-editor.dev/i18n';
+
+editor.on('refusal', ({ reason }) => {
+  showStatus(localizeDisabledReason(reason, t));
+});
+```
+
+The event does not fire in these cases:
+
+- A write lock is set. The write-lock notice already says why.
+- The refusal only says that there was nothing to do, such as Undo with an empty history.
+- A picture or chart refuses a copy, cut, or paste. The packaged chrome shows that refusal in a dialog.
+- The call itself is wrong, such as an `exec()` call with a target that does not exist. Read the `exec()` result instead.
+
+The editor announces each refusal once through its polite live region, in the reader's language. When the same reason repeats, for example while the reader types into a locked region, it is announced once.
+
+The packaged `<DocxEditor>` shows the translated reason in a notice at the bottom of the workspace, in the same place as the write-lock notice. The notice hides after a few seconds, or at the next document change. Remove it, restyle it, or replace it:
+
+```tsx
+<DocxEditor document={file} refusalNotice={false} />
+<DocxEditor
+  document={file}
+  refusalNotice={{
+    children: ({ message, dismiss }) => <MyToast text={message} onClose={dismiss} />,
+  }}
+/>
+```
+
+With `chrome={false}`, compose `DocxEditor.RefusalNotice` yourself. In Vue, use `DocxEditorRefusalNotice` and its default slot.
 
 ## See also
 

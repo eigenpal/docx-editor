@@ -60,6 +60,10 @@ import {
   DocxEditorWriteLockNotice,
   type DocxEditorWriteLockNoticeProps,
 } from '../editor/DocxEditorWriteLockNotice';
+import {
+  DocxEditorRefusalNotice,
+  type DocxEditorRefusalNoticeProps,
+} from '../editor/DocxEditorRefusalNotice';
 import type {
   DocxEditorFontNoticeContext,
   DocxEditorFontNoticeProps,
@@ -297,6 +301,7 @@ export interface DocxEditorNamespace {
   readonly FontNotice: typeof DocxEditorFontNotice;
   /** Why the editor refuses edits at the selection, from `snapshot().writeLock`. */
   readonly WriteLockNotice: typeof DocxEditorWriteLockNotice;
+  readonly RefusalNotice: typeof DocxEditorRefusalNotice;
   /** The dialog that explains a file the editor refused to open. Mounted by default. */
   readonly OpenFailure: typeof DocxEditorOpenFailure;
   readonly HeaderFooterChrome: typeof DocxEditorHeaderFooterChrome;
@@ -357,6 +362,10 @@ const docxEditorFrameProps = {
   },
   writeLockNotice: {
     type: [Boolean, Object] as PropType<boolean | DocxEditorWriteLockNoticeProps>,
+    default: undefined,
+  },
+  refusalNotice: {
+    type: [Boolean, Object] as PropType<boolean | DocxEditorRefusalNoticeProps>,
     default: undefined,
   },
   rulers: { type: Boolean, default: undefined },
@@ -437,6 +446,7 @@ const DocxEditorFrame = defineComponent({
     const openFailure = computed(() => props.openFailure ?? true);
     const fontNotice = computed(() => props.fontNotice ?? true);
     const writeLockNotice = computed(() => props.writeLockNotice ?? true);
+    const refusalNotice = computed(() => props.refusalNotice ?? true);
     const rulers = computed(() => props.rulers ?? true);
     const contextMenu = computed(() => props.contextMenu ?? true);
     const hyperlinkPopup = computed(() => props.hyperlinkPopup ?? true);
@@ -593,6 +603,13 @@ const DocxEditorFrame = defineComponent({
                   : h(DocxEditorWriteLockNotice, {
                       t,
                       ...(typeof writeLockNotice.value === 'object' ? writeLockNotice.value : {}),
+                    }),
+                // Why the reader's last key, paste, or command was refused, in the same place.
+                refusalNotice.value === false
+                  ? null
+                  : h(DocxEditorRefusalNotice, {
+                      t,
+                      ...(typeof refusalNotice.value === 'object' ? refusalNotice.value : {}),
                     }),
                 h(
                   DocxEditorLoading,
@@ -825,6 +842,7 @@ export const DocxEditor = Object.assign(DocxEditorImpl, {
   PageNumber: DocxEditorPageNumber,
   FontNotice: DocxEditorFontNotice,
   WriteLockNotice: DocxEditorWriteLockNotice,
+  RefusalNotice: DocxEditorRefusalNotice,
   OpenFailure: DocxEditorOpenFailure,
   HeaderFooterChrome: DocxEditorHeaderFooterChrome,
   NotesChrome: DocxEditorNotesChrome,

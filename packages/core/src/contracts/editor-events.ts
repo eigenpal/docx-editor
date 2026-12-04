@@ -136,6 +136,43 @@ export interface EditorEvents {
    * ```
    */
   hostChange: (event: EditorHostChange) => void;
+  /**
+   * The editor refused a reader's action and changed nothing: a key, typing, or a clipboard
+   * action in the pages, or an `exec()` call outside an editing API batch. The packaged chrome
+   * shows it in `DocxEditor.RefusalNotice`, and the editor announces it through its own polite
+   * live region.
+   *
+   * It does not fire while a write lock is set (`snapshot().writeLock`), because the write-lock
+   * notice already says why. It does not fire for a refusal that only says there was nothing
+   * to do, such as `nothing to undo`, or for a picture or chart clipboard refusal, which the
+   * packaged chrome shows in a dialog.
+   *
+   * @example
+   * ```ts
+   * editor.on('refusal', ({ reason }) => {
+   *   showStatus(localizeDisabledReason(reason, t));
+   * });
+   * ```
+   */
+  refusal: (event: EditorRefusalEvent) => void;
+}
+
+/**
+ * The payload of the `refusal` event.
+ *
+ * @public
+ */
+export interface EditorRefusalEvent {
+  /**
+   * The engine's reason, in English, such as `'this content is locked'`. Translate it with
+   * `localizeDisabledReason` from `@docx-editor.dev/i18n`.
+   */
+  readonly reason: string;
+  /**
+   * `'input'` for a key, typing, or a clipboard action in the pages. `'command'` for an
+   * `exec()` call, such as a toolbar button.
+   */
+  readonly source: 'input' | 'command';
 }
 
 /**

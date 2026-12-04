@@ -194,6 +194,11 @@ export {
   type DocxEditorWriteLockNoticeProps,
 } from './editor/DocxEditorWriteLockNotice';
 export {
+  DocxEditorRefusalNotice,
+  type DocxEditorRefusalNoticeContext,
+  type DocxEditorRefusalNoticeProps,
+} from './editor/DocxEditorRefusalNotice';
+export {
   DocxEditorOpenFailure,
   DocxEditorOpenFailureAction,
   useOpenFailure,

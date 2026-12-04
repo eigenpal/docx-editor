@@ -10,7 +10,7 @@ import * as replacing from './replace-document-command.ts';
 import { queryEditorDocument, watermarkOf } from './docx-editor-query.ts';
 import { writeBlockRefusal } from './refresh-write-guard.ts';
 import { createWriteLockRead, editableNow } from './write-lock.ts';
-import { announceWriteLocks } from './write-lock-announcer.ts';
+import { startEditorNotices } from './editor-refusal-notices.ts';
 import type { PaginatedSurfaceRuntimeOptions } from './surface-runtime-options.ts';
 import { endEditorPreview, registerEditorPreviewHost } from './editor-preview.ts';
 import { registerRefreshHost, type RefreshHost } from './document-refresh-host.ts';
@@ -395,10 +395,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   let readerChoseMode = false;
   /** True while the editor sits in viewing because a protection put it there, not the reader. */
   let engineAdoptedViewing = false;
-
   /** A refusal this facade made before the surface could see the request; see `snapshot`. */
   let facadeRejection: string | null = null;
-
   /** Suggesting's preconditions, read live: `author` moves through `setAuthor`. */
   const suggestingGuards = () => ({ reviewEnabled, hasAuthor: Boolean(author) });
   /** A runtime `setEditingMode('suggesting')` refused for the author alone, waiting for one. */
@@ -787,6 +785,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // default (`all-markup`), which is what the review rail annotates.
       revisionDisplayMode: reviewEnabled ? reviewDisplayMode : 'proposed',
       ...diagnostics.surfaceHooks(suggesting, () => surface),
+      onInputRefusal: (reason) => notices.report(reason),
       ...preparedOpen.takePreparedOpen(bytes),
       ...(modules.collaboration ? { collaborationModel: modules.collaboration } : {}),
       onHostMoved: followHost,
@@ -2539,7 +2538,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       fontLifetime.dispose();
       lateFonts.clear();
       suggestingReporter.dispose();
-      stopWriteLockAnnouncer();
+      notices.stop();
       openScheduler.cancel();
       zoomLane.detach();
       disposeEmbeddedFaces();
@@ -2583,7 +2582,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   registerEditorAutomation(instance, historyGroups, modules.review?.compareDocuments);
   bindPopupChromeRequests(instance, views.popupChrome);
   endPreview = () => endEditorPreview(instance);
-  const stopWriteLockAnnouncer = announceWriteLocks(hostConfig.translate, events, writeLockInputs);
+  const notices = startEditorNotices(hostConfig, events, writeLockInputs, diagnostics);
+  notices.watch(instance, () => surface);
   registerEditorPreviewHost(instance, {
     deferEvents: events.defer,
     displayOptions: displaySurfaceOptions,
