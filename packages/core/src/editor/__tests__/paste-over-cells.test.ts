@@ -243,6 +243,10 @@ describe('rich paste over a cell rectangle', () => {
     const xml = serializeOoxmlPart(surface.session.part());
     expect(xml).toContain('<w:delText>A1</w:delText>');
     expect(xml.match(/<w:ins /g)?.length).toBeGreaterThanOrEqual(4);
+    // Each cell's copy is its own proposal: no two revisions share an id
+    // (`w:ins` `w:id`, §17.13.5.18).
+    const ids = [...xml.matchAll(/<w:(ins|del) [^>]*?w:id="(\d+)"/g)].map((match) => match[2]);
+    expect(new Set(ids).size).toBe(ids.length);
     surface.undo();
     expect(cells(surface)).toEqual(ORIGINAL);
   });

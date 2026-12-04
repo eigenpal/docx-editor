@@ -149,6 +149,12 @@ describe('table pasted over a cell rectangle', () => {
     expect(xml[0]).toContain('<w:delText>A1</w:delText>');
     expect(xml[0]).toMatch(/<w:ins [^>]*>[\s\S]*<w:b\/>[\s\S]*<w:t>SB<\/w:t>/);
     expect(xml[4]).toContain('<w:delText>B2</w:delText>');
+    // Each copy is its own proposal: no two revisions share an id
+    // (`w:ins` `w:id`, §17.13.5.18).
+    const ids = [
+      ...serializeOoxmlPart(surface.session.part()).matchAll(/<w:(ins|del) [^>]*?w:id="(\d+)"/g),
+    ].map((match) => match[2]);
+    expect(new Set(ids).size).toBe(ids.length);
     surface.undo();
     expect(cells(surface)).toEqual(ORIGINAL);
   });

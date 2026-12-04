@@ -14,7 +14,10 @@
 // every cell holds only paragraphs. Empty paragraphs after the table are ignored. Any other
 // fragment returns null, and the paste keeps its text lane.
 
-import type { OoxmlNode } from '../package/ooxml-tree.ts';
+import type { OoxmlPackage } from '../package/ooxml-package.ts';
+import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import { createNodeIdAllocator } from '../package/ooxml-edit.ts';
+import { withFreshIds } from '../package/hf-lifecycle-shell.ts';
 
 /** The blocks that the cell at a rectangle row and column takes. */
 export type FragmentCellSource = (row: number, column: number) => readonly OoxmlNode[];
@@ -127,4 +130,47 @@ export function fragmentCellFill(blocks: readonly OoxmlNode[]): FragmentCellFill
       return cells[column % cells.length]!;
     },
   };
+}
+
+/** A fragment with one copy of the source content per target cell, in target order. */
+export interface CellExpandedFragment {
+  readonly pkg: OoxmlPackage;
+  /** How many top-level blocks of `pkg` each target cell takes, in target order. */
+  readonly counts: readonly number[];
+}
+
+/**
+ * The fragment with its body replaced by one copy of each target cell's source content, so
+ * the merge renumbers every copy: each cell then holds its own revision, bookmark, and
+ * drawing ids (`w:ins` `w:id`, §17.13.5.18; `wp:docPr/@id`), never a repeat. Null when the
+ * fragment cannot fill cells.
+ */
+export function expandedForCells(
+  pkg: OoxmlPackage,
+  cells: readonly { readonly row: number; readonly column?: number }[]
+): CellExpandedFragment | null {
+  const part = pkg.parts.get(pkg.mainDocumentPart);
+  const root = part?.root;
+  if (!part || !root || root.kind !== 'document') return null;
+  const body = root.children.find((child) => child.kind === 'body');
+  if (!body || body.kind !== 'body') return null;
+  const isSectPr = (node: OoxmlNode) => node.kind === 'generic' && node.localName === 'sectPr';
+  const fill = fragmentCellFill(body.children.filter((child) => !isSectPr(child)));
+  if (!fill) return null;
+  const nextId = createNodeIdAllocator(part, 'paste');
+  const copies: OoxmlNode[] = [];
+  const counts: number[] = [];
+  for (const cell of cells) {
+    const source = fill.source(cell.row, cell.column ?? 0);
+    for (const block of source) copies.push(withFreshIds(block, nextId));
+    counts.push(source.length);
+  }
+  const nextBody = { ...body, children: [...copies, ...body.children.filter(isSectPr)] };
+  const nextRoot = {
+    ...root,
+    children: root.children.map((child) => (child === body ? nextBody : child)),
+  } as OoxmlNode;
+  const parts = new Map(pkg.parts);
+  parts.set(pkg.mainDocumentPart, { ...part, root: nextRoot } as OoxmlPart);
+  return { pkg: { ...pkg, parts }, counts };
 }

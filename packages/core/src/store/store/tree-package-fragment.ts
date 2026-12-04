@@ -28,7 +28,7 @@ import type { PackageTransactResult, StoryScope, TreePackageStore } from './tree
 import type { TreeDocOp } from './tree-op-types.ts';
 import type { RevisionAttributionInput } from './tree-op-validate.ts';
 import { trackedFragment } from './clipboard-fragment-tracked.ts';
-import { fragmentCellFill } from './fragment-cell-source.ts';
+import { expandedForCells } from './fragment-cell-source.ts';
 import type { HistoryGroup } from './history-group.ts';
 
 /** Decoded fragment payloads above this cap are refused before any package work. */
@@ -168,7 +168,13 @@ export function applyFragmentPaste(
   if (!read.ok) {
     return { ok: false, reason: 'invalidArgs', detail: `fragment-read:${read.reason}` };
   }
-  const blocks = withoutStoryEndParagraph(read.package);
+  const unpacked = withoutStoryEndParagraph(read.package);
+  // Over cells, one copy per target cell BEFORE the merge, so the merge renumbers each copy.
+  const expanded = input.cells ? expandedForCells(unpacked, input.cells) : null;
+  if (input.cells && !expanded) {
+    return { ok: false, reason: 'invalidArgs', detail: 'fragment-cells:blocks' };
+  }
+  const blocks = expanded ? expanded.pkg : unpacked;
   const proposed = input.revision ? trackedFragment(blocks, input.revision) : blocks;
   if (!proposed) return { ok: false, reason: 'invalidArgs', detail: 'fragment-untrackable' };
   const fragment: OoxmlPackage = proposed;
@@ -229,47 +235,21 @@ export function applyFragmentPaste(
           }
           if (!packageApplied) return;
           blockCount = landed.blocks.length;
-          if (input.cells) {
-            const fill = fragmentCellFill(landed.blocks);
-            if (!fill) {
-              refusalDetail = 'fragment-cells:blocks';
-              ctx.apply({
-                op: 'insertText',
-                paragraphId: '\0fragment-abort',
-                offset: 0,
-                text: 'x',
-              });
-              return;
-            }
-            const sourceOf = (cell: FragmentCellTarget) => fill.source(cell.row, cell.column ?? 0);
-            // Every cell takes a copy: the copies share the insert budget, so a large
-            // rectangle cannot multiply a large fragment past it.
-            let copies = 0;
-            for (const cell of input.cells) {
-              for (const block of sourceOf(cell)) copies += nodeCount(block);
-              if (copies > MAX_FRAGMENT_NODES) break;
-            }
-            if (copies > MAX_FRAGMENT_NODES) {
-              refusalDetail = 'fragment-over-budget';
-              ctx.apply({
-                op: 'insertText',
-                paragraphId: '\0fragment-abort',
-                offset: 0,
-                text: 'x',
-              });
-              return;
-            }
-            // `insertFragment` clones each block with fresh ids, so one source can fill
-            // several cells. Without its last mark, the last paragraph joins the cell
-            // paragraph as runs, and the cell keeps that paragraph's properties.
-            for (const cell of input.cells) {
+          if (expanded && input.cells) {
+            // The copies landed in target order: each cell takes its own run of blocks.
+            // Without its last mark, the last paragraph joins the cell paragraph as runs, and
+            // the cell keeps that paragraph's properties.
+            let next = 0;
+            for (const [index, cell] of input.cells.entries()) {
+              const count = expanded.counts[index] ?? 0;
               const applied = ctx.apply({
                 op: 'insertFragment',
                 paragraphId: cell.paragraphId,
                 offset: cell.offset,
-                blocks: sourceOf(cell),
+                blocks: landed.blocks.slice(next, next + count),
                 lastMarkCovered: false,
               });
+              next += count;
               if (!applied) return;
             }
             return;
@@ -346,18 +326,6 @@ export function applyFragmentPaste(
     published.ok ? published.store.part : null
   );
   return end ? { ...rest, end } : rest;
-}
-
-/** The nodes under and including `node`, stopping once past the insert budget. */
-function nodeCount(node: OoxmlNode): number {
-  let count = 0;
-  const pending: OoxmlNode[] = [node];
-  while (pending.length > 0 && count <= MAX_FRAGMENT_NODES) {
-    const next = pending.pop()!;
-    count += 1;
-    if (next.kind !== 'textValue') for (const child of next.children) pending.push(child);
-  }
-  return count;
 }
 
 /** The paragraphs of every story in a part, in the order the editor addresses them. */
