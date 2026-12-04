@@ -535,7 +535,6 @@
     "selectAllShortcut": "Ctrl+A",
     "insertLinkShortcut": "Ctrl+K",
     "copyFormatting": "Копировать форматирование",
-    "copyFormattingShortcut": "Ctrl+Alt+C",
     "editCustomNode": "Изменить {label}",
     "pasteFormatting": "Вставить форматирование",
     "pasteFormattingShortcut": "Ctrl+Alt+V",

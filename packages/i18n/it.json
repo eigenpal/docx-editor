@@ -673,7 +673,6 @@
     "pasteWithoutFormatting": "Incolla senza formattazione",
     "pasteWithoutFormattingShortcut": "Ctrl+Maiusc+V",
     "copyFormatting": "Copia formattazione",
-    "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Incolla formattazione",
     "pasteFormattingShortcut": "Ctrl+Alt+V",
     "delete": "Elimina",

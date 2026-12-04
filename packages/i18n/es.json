@@ -673,7 +673,6 @@
     "pasteWithoutFormatting": "Pegar sin formato",
     "pasteWithoutFormattingShortcut": "Ctrl+Shift+V",
     "copyFormatting": "Copiar formato",
-    "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Pegar formato",
     "pasteFormattingShortcut": "Ctrl+Alt+V",
     "delete": "Eliminar",

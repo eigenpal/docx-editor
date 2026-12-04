@@ -85,7 +85,7 @@ export interface ContextMenuCommandProps {
 function defineCommandRow(
   rowId: string,
   command: EditorCommand,
-  defaults: { labelKey: string; shortcutKey: string; paths: readonly string[] }
+  defaults: { labelKey: string; shortcutKey?: string; paths: readonly string[] }
 ) {
   const Part = ({ icon, labelKey, shortcutKey, className, hidden }: ContextMenuCommandProps) => {
     const exec = useRowExec();
@@ -93,11 +93,12 @@ function defineCommandRow(
     const label = useMenuLabel();
     const { isEnabled, disabledReason } = useEditorCommand(command);
     if (hidden) return null;
+    const shortcut = shortcutKey ?? defaults.shortcutKey;
     return (
       <MenuRow
         slot={rowId}
         icon={icon ?? chromeIcon(defaults.paths)}
-        shortcut={label(shortcutKey ?? defaults.shortcutKey)}
+        {...(shortcut ? { shortcut: label(shortcut) } : {})}
         disabled={!isEnabled}
         {...(disabledReason ? { title: disabledReason } : {})}
         onSelect={() => {
@@ -304,20 +305,20 @@ ContextMenuPasteWithoutFormatting.docxRow = 'edit.pasteWithoutFormatting' as con
 const FORMAT_PAINTER_PATHS: readonly string[] = chromeControlForSlot('format.painter')?.paths ?? [];
 
 /**
- * Copy the formatting at the selection — the Format Painter's read half.
+ * Copy the formatting at the selection and arm the painter for one application, as one press
+ * of the `format.painter` toolbar slot does: the next selection made with the pointer
+ * receives the formatting, and `Esc` disarms it. "Paste formatting" applies the same capture
+ * explicitly.
  *
- * Stays available in a read-only document, like Copy: it writes nothing.
+ * No shortcut hint: the keyboard chord copies without arming. Stays available in a read-only
+ * document, like Copy, where it copies without arming.
  *
  * @public
  */
 export const ContextMenuCopyFormatting = defineCommandRow(
   'format.copyFormatting',
-  { type: 'copyFormatting' },
-  {
-    labelKey: 'contextMenu.copyFormatting',
-    shortcutKey: 'contextMenu.copyFormattingShortcut',
-    paths: FORMAT_PAINTER_PATHS,
-  }
+  { type: 'copyFormatting', arm: true },
+  { labelKey: 'contextMenu.copyFormatting', paths: FORMAT_PAINTER_PATHS }
 );
 
 /**

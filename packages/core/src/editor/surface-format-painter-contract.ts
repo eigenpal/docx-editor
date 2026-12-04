@@ -95,6 +95,14 @@ export interface FormatPainterOps {
    * refusal rather than looking as though it armed.
    */
   press(): boolean;
+  /**
+   * Capture the formatting at the selection and arm the painter for ONE application, the
+   * state a single press leaves. Unlike `press`, it never locks or stands the painter down:
+   * a menu row has no double-press, so its meaning cannot depend on the time since the last
+   * press. A LOCKED painter stays locked and holds the new capture. False, with the mode
+   * unchanged, when there is nothing at the selection to capture.
+   */
+  armOnce(): boolean;
   /** Turn the painter off, keeping the capture. `Esc` and a finished single application. */
   disarm(): void;
 }

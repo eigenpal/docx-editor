@@ -837,6 +837,26 @@ describe('the drag gesture', () => {
     }
   });
 
+  test('an armed copy paints the drag the same way a press does', () => {
+    const { surface, pages } = mount(STYLED + PLAIN);
+    try {
+      const ids = surface.session.paragraphIds();
+      surface.setSelection({
+        anchor: { paragraphId: ids[0]!, offset: 0 },
+        head: { paragraphId: ids[0]!, offset: 6 },
+      });
+      // The context menu's "Copy formatting": arm for one application, without a press.
+      expect(surface.formatPainter.armOnce()).toBe(true);
+      expect(pages.dataset['formatPainter']).toBe('');
+      dragSecondLine(pages);
+      expect(surface.formatPainter.state().mode).toBe('off');
+      const painted = paragraphNodes(surface.session.part())[1]!;
+      expect(painted.kind === 'paragraph' && describeProperties(painted).length).toBeGreaterThan(0);
+    } finally {
+      surface.destroy();
+    }
+  });
+
   test('a cancelled gesture does not paint and leaves the painter armed', () => {
     const { surface, pages } = mount(STYLED + PLAIN);
     try {
