@@ -1179,7 +1179,9 @@
     "sectionBreakBeforeTable": "Nenhum parágrafo segue esta quebra de seção, por isso ela não pode ser removida",
     "suggestingSectionBreakType": "Desative o modo de sugestão para alterar esta quebra de seção. O tipo dela não pode ser sugerido.",
     "tableAtBottom": "A tabela já está no final. Um parágrafo deve ficar depois dela.",
-    "tableAtTop": "A tabela já está no topo"
+    "tableAtTop": "A tabela já está no topo",
+    "bodyOnlyPageBreak": "Quebras de página ficam no corpo do documento.",
+    "suggestingTablePageBreak": "Desative o modo de sugestão para inserir esta quebra de página. Ela divide a tabela, o que não pode ser sugerido."
   },
   "equationPopup": {
     "apply": "Aplicar",

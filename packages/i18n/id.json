@@ -1179,7 +1179,9 @@
     "sectionBreakBeforeTable": "Tidak ada paragraf setelah pemisah bagian ini, jadi tidak dapat dihapus",
     "suggestingSectionBreakType": "Matikan mode saran untuk mengubah pemisah bagian ini. Jenisnya tidak dapat disarankan.",
     "tableAtBottom": "Tabel sudah berada di paling bawah. Sebuah paragraf harus tetap ada setelahnya.",
-    "tableAtTop": "Tabel sudah berada di paling atas"
+    "tableAtTop": "Tabel sudah berada di paling atas",
+    "bodyOnlyPageBreak": "Hentian halaman ditempatkan di isi dokumen.",
+    "suggestingTablePageBreak": "Matikan mode saran untuk menyisipkan hentian halaman ini. Hentian ini membagi tabel, dan itu tidak dapat disarankan."
   },
   "equationPopup": {
     "apply": "Terapkan",

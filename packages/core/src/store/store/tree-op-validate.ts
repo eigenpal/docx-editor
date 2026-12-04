@@ -750,6 +750,7 @@ export function validateTreeOp(
       }
       if (splitsSurrogate(paragraph, op.offset)) return 'splits-surrogate-pair';
       if (op.bias !== undefined && op.bias !== 'left' && op.bias !== 'right') return 'invalidArgs';
+      if (op.op === 'insertPageBreak' && !validOwnParagraphFields(op)) return 'invalidArgs';
       return rejectContentEdit(part, paragraph, op.offset, op.offset, { bias: op.bias });
     }
     case 'insertPageField':
@@ -982,4 +983,11 @@ function mathEquationInputIsValid(op: Extract<TreeDocOp, { op: 'setMathEquation'
   const hasExpression = op.expression !== undefined;
   if (hasLinear === hasExpression) return false;
   return hasExpression || (typeof op.linear === 'string' && parseLinearMath(op.linear).ok);
+}
+
+/** `ownParagraph` is a boolean, and `runProperties` a list that only goes with it. */
+function validOwnParagraphFields(op: Extract<TreeDocOp, { op: 'insertPageBreak' }>): boolean {
+  if (op.ownParagraph !== undefined && typeof op.ownParagraph !== 'boolean') return false;
+  if (op.runProperties === undefined) return true;
+  return op.ownParagraph === true && Array.isArray(op.runProperties);
 }

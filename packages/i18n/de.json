@@ -1179,7 +1179,9 @@
     "sectionBreakBeforeTable": "Auf diesen Abschnittsumbruch folgt kein Absatz, daher kann er nicht entfernt werden",
     "suggestingSectionBreakType": "Deaktivieren Sie den Vorschlagsmodus, um diesen Abschnittsumbruch zu ändern. Sein Typ kann nicht vorgeschlagen werden.",
     "tableAtBottom": "Die Tabelle ist bereits ganz unten. Nach ihr muss ein Absatz bleiben.",
-    "tableAtTop": "Die Tabelle ist bereits ganz oben"
+    "tableAtTop": "Die Tabelle ist bereits ganz oben",
+    "bodyOnlyPageBreak": "Seitenumbrüche gehören in den Dokumenttext.",
+    "suggestingTablePageBreak": "Deaktivieren Sie den Vorschlagsmodus, um diesen Seitenumbruch einzufügen. Er teilt die Tabelle, und das kann nicht vorgeschlagen werden."
   },
   "equationPopup": {
     "apply": "Übernehmen",

@@ -288,10 +288,11 @@ describe('the page-break chord during a composition', () => {
       expect(surface.session.paragraphIds()).toHaveLength(1);
       pages.dispatchEvent(compositionEvent('compositionend', '요'));
       surface.flushPendingInput();
+      // The break takes a paragraph of its own, between the text and the empty tail.
       const ids = surface.session.paragraphIds();
-      expect(ids).toHaveLength(2);
-      expect(surface.session.bodyText()).toBe('안녕하세요\f\n');
-      expect(surface.state().selection.head).toEqual({ paragraphId: ids[1]!, offset: 0 });
+      expect(ids).toHaveLength(3);
+      expect(surface.session.bodyText()).toBe('안녕하세요\n\f\n');
+      expect(surface.state().selection.head).toEqual({ paragraphId: ids[2]!, offset: 0 });
     });
   }
 
@@ -303,10 +304,10 @@ describe('the page-break chord during a composition', () => {
     pages.dispatchEvent(compositionEvent('compositionend', '요'));
     const repeat = keyDown(pages, { key: 'Enter', keyCode: 13, isComposing: false, ctrlKey: true });
     expect(repeat.defaultPrevented).toBe(true);
-    expect(surface.session.paragraphIds()).toHaveLength(2);
-    // The next press is the user's again.
-    keyDown(pages, { key: 'Enter', keyCode: 13, isComposing: false, ctrlKey: true });
     expect(surface.session.paragraphIds()).toHaveLength(3);
+    // The next press is the user's again: it adds one more break paragraph.
+    keyDown(pages, { key: 'Enter', keyCode: 13, isComposing: false, ctrlKey: true });
+    expect(surface.session.paragraphIds()).toHaveLength(4);
   });
 
   test('the chord as the commit key after compositionend inserts the break', () => {
@@ -317,8 +318,8 @@ describe('the page-break chord during a composition', () => {
     pages.dispatchEvent(compositionEvent('compositionend', '化'));
     keyDown(pages, { key: 'Enter', keyCode: 229, isComposing: false, ctrlKey: true });
     surface.flushPendingInput();
-    expect(surface.session.paragraphIds()).toHaveLength(2);
-    expect(surface.session.bodyText()).toBe('変化\f\n');
+    expect(surface.session.paragraphIds()).toHaveLength(3);
+    expect(surface.session.bodyText()).toBe('変化\n\f\n');
   });
 
   test('a cancelled composition still takes the break, at the caret', () => {
@@ -329,7 +330,7 @@ describe('the page-break chord during a composition', () => {
     write('');
     pages.dispatchEvent(compositionEvent('compositionend', ''));
     surface.flushPendingInput();
-    expect(surface.session.bodyText()).toBe('cafe\f\n');
+    expect(surface.session.bodyText()).toBe('cafe\n\f\n');
   });
 
   test('a chord that the input method does not commit on leaves no break for a later commit', () => {

@@ -28,6 +28,7 @@ import { createListNumberingOps } from './list-numbering-ops.ts';
 import { withSplitSelection } from './surface-commit-state.ts';
 import type { ArmedFormat } from './caret-format-state.ts';
 import { pageBreakOps, type SplitFace } from './surface-page-break-ops.ts';
+import { pageBreakSplitsTable } from '../store/store/tree-op-page-break-table.ts';
 import { type ListSwitchDeps, type ListSwitchReads } from './surface-list-switch.ts';
 import { indentSidesOf, isOutlineStyle, styleNumberedIndentSides } from './list-level-geometry.ts';
 import { listToggleOps } from './surface-list-toggle.ts';
@@ -81,6 +82,7 @@ import type { RangeDeletionPlan } from './surface-selection-ops.ts';
 import {
   LOCKED_CONTENT_BREAK_REFUSAL,
   PAGE_BREAK_SCOPE_REFUSAL,
+  TRACKED_TABLE_PAGE_BREAK_REFUSAL,
   TABLE_CELL_BREAK_REFUSAL,
   landedBreakRefusal,
   sectionBreakGate,
@@ -118,8 +120,8 @@ export interface SurfaceStructureDeps extends ListSwitchReads {
   deleteSelectionPlan(): RangeDeletionPlan;
   typingSelectionPlan?(): RangeDeletionPlan & { readonly outsidePromptId?: string };
   retainPromptBoundary?(controlId?: string): void;
-  /** The paragraph a split's minted tail is now: a collaboration session can rename it. */
-  splitTailNow?(tail: string, head: string): string | null;
+  /** A split's tail now, as a collaboration session can rename it: `distance` after the head. */
+  splitTailNow?(tail: string, head: string, distance?: number): string | null;
   /** The scope the caret edits, as the command gate reads it: a text box is `frame`. */
   activeScopeKind?(): string;
   /** Enter's caret run face for a split at `position`: its mark write and the format to rearm. */
@@ -573,11 +575,19 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
       deps.publishRefusal?.(PAGE_BREAK_SCOPE_REFUSAL);
       return;
     }
+    if (
+      endsParagraph &&
+      deps.editingMode?.() === 'suggest' &&
+      pageBreakSplitsTable(storyPart(), start.paragraphId)
+    ) {
+      deps.publishRefusal?.(TRACKED_TABLE_PAGE_BREAK_REFUSAL);
+      return;
+    }
     const face = endsParagraph ? deps.splitFace?.(start) : undefined;
     const bias = plan.outsidePromptId ? ('left' as const) : undefined;
     const unit: TreeDocOp = { op, ...start, ...(bias ? { bias } : {}) };
     const { withFace, withoutFace } = endsParagraph
-      ? pageBreakOps(plan.ops, start, bias, face)
+      ? pageBreakOps(plan.ops, start, face)
       : { withFace: [...plan.ops, unit], withoutFace: [] };
     const apply = (): TreeApplyResult => {
       const result = applyOps(withFace, selectionMark());
@@ -592,14 +602,15 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
           apply,
           () => {
             deps.retainPromptBoundary?.(plan.outsidePromptId);
-            // The caret starts the new paragraph, on the page after the break.
-            return endsParagraph
-              ? splitSelection()
-              : collapsedAt({ ...start, offset: start.offset + 1 });
+            // The caret starts the text after the break, on the next page. A break at the
+            // start of a paragraph splits nothing: the caret stays at the start of its text.
+            if (!endsParagraph) return collapsedAt({ ...start, offset: start.offset + 1 });
+            return splitSelection() ?? collapsedAt(start);
           },
           face ? { rearmPending: face.armed } : undefined
         ),
-      deps.splitTailNow
+      // The break paragraph sits between the head and the tail.
+      deps.splitTailNow && ((tail, head) => deps.splitTailNow!(tail, head, endsParagraph ? 2 : 1))
     );
   }
 

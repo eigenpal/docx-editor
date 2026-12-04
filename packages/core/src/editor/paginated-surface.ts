@@ -901,17 +901,17 @@ export function mountPaginatedSurface(
     return { sectionIndex, sectionStart };
   };
   /** The split's tail now: its own id, or the paragraph after the head once renamed. */
-  const splitTailNow = (tail: string, head: string): string | null => {
+  const splitTailNow = (tail: string, head: string, distance = 1): string | null => {
     if (textboxEditing?.active()) {
       const ids = textboxEditing.paragraphIds();
-      return ids.includes(tail) ? tail : (ids[ids.indexOf(head) + 1] ?? null);
+      return ids.includes(tail) ? tail : (ids[ids.indexOf(head) + distance] ?? null);
     }
     // The minted tail id names its part, even after the paragraph takes another id.
     const part = partOfNodeId(session, tail) ?? partOfNodeId(session, head) ?? session.part();
     if (findNode(part, tail)) return tail;
     const owner = parentNodeOf(part, head);
     const index = owner ? owner.children.findIndex((child) => child.id === head) : -1;
-    const next = owner && index >= 0 ? owner.children[index + 1] : undefined;
+    const next = owner && index >= 0 ? owner.children[index + distance] : undefined;
     return next?.kind === 'paragraph' ? next.id : null;
   };
 

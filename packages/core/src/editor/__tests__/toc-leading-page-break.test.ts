@@ -179,26 +179,24 @@ describe('table of contents for a heading that opens with a page break', () => {
       changed: true,
     });
     expect(await tocPages(editor)).toEqual({ 'First heading': '1', 'Second heading': '2' });
-    // The break ends its own paragraph, and the bookmark start stays in that paragraph, in
-    // front of the heading. A click on the entry still lands on the heading text, not on the
-    // break at the bottom of page 1.
+    // The break goes in a paragraph of its own before the heading, and the heading keeps its
+    // text and its bookmark. A click on the entry lands on the heading text, not on the break
+    // at the bottom of page 1.
     const headingText = editor.surface!.session.paragraphIds().at(-1)!;
-    expect(headingText).not.toBe(second);
+    expect(headingText).toBe(second);
     clickEntry(editor, 'Second heading');
     expect(editor.surface!.state().selection.head).toEqual({
       paragraphId: headingText,
       offset: 0,
     });
-    // Go To Bookmark shows the heading text too, and selects the whole bookmark, break
-    // included. The link jump puts the text a margin below the top; Go To Bookmark centers it,
-    // which scrolls further. Centering the break at the bottom of page 1 would scroll less.
+    // Go To Bookmark selects the heading text on page 2, a margin from the top like the link.
     const scroller = scrollerOf(editor);
     const linkTop = scroller.scrollTop;
     expect(linkTop).toBeGreaterThan(0);
     scroller.scrollTop = 0;
     const name = /w:anchor="(_Toc\d+)"/.exec(await lastTocRowXml(editor))![1]!;
     expect(editor.exec({ type: 'goToBookmark', name }).ok).toBe(true);
-    expect(scroller.scrollTop).toBeGreaterThan(linkTop);
+    expect(scroller.scrollTop).toBeGreaterThan(0);
     expect(editor.surface!.state().selection.anchor).toEqual({ paragraphId: second, offset: 0 });
 
     // Undo takes back the page numbers, then the break; a refresh after that gives page 1.

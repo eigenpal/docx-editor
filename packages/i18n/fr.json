@@ -1179,7 +1179,9 @@
     "sectionBreakBeforeTable": "Aucun paragraphe ne suit ce saut de section, il ne peut donc pas être supprimé",
     "suggestingSectionBreakType": "Désactivez le mode suggestion pour modifier ce saut de section. Son type ne peut pas être suggéré.",
     "tableAtBottom": "Le tableau est déjà tout en bas. Un paragraphe doit rester après lui.",
-    "tableAtTop": "Le tableau est déjà tout en haut"
+    "tableAtTop": "Le tableau est déjà tout en haut",
+    "bodyOnlyPageBreak": "Les sauts de page se placent dans le corps du document.",
+    "suggestingTablePageBreak": "Désactivez le mode suggestion pour insérer ce saut de page. Il divise le tableau, ce qui ne peut pas être suggéré."
   },
   "equationPopup": {
     "apply": "Appliquer",

@@ -41,7 +41,7 @@ function findParagraph(node: OoxmlNode, id: string): OoxmlElement | null {
 }
 
 /** Restart continuations in the first extracted row, including wrapped cells. */
-function withVMergeRestarts(row: OoxmlElement): OoxmlElement {
+export function withVMergeRestarts(row: OoxmlElement): OoxmlElement {
   const restarted = (node: OoxmlNode, insideCell: boolean): OoxmlNode => {
     if (node.kind === 'textValue') return node;
     if (insideCell && isWmlElement(node, 'vMerge')) {

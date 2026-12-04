@@ -148,7 +148,9 @@
     "sectionBreakBeforeTable": "Nessun paragrafo segue questa interruzione di sezione, quindi non può essere rimossa",
     "suggestingSectionBreakType": "Disattiva la modalità suggerimenti per modificare questa interruzione di sezione. Il suo tipo non può essere suggerito.",
     "tableAtBottom": "La tabella è già in fondo. Dopo di essa deve restare un paragrafo.",
-    "tableAtTop": "La tabella è già in cima"
+    "tableAtTop": "La tabella è già in cima",
+    "bodyOnlyPageBreak": "Le interruzioni di pagina vanno nel corpo del documento.",
+    "suggestingTablePageBreak": "Disattiva la modalità suggerimenti per inserire questa interruzione di pagina. Divide la tabella, e questo non può essere suggerito."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

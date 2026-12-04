@@ -5654,8 +5654,10 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly bias?: 'left' | 'right';
     readonly offset: number;
     readonly op: 'insertPageBreak';
+    readonly ownParagraph?: boolean;
     readonly paragraphId: string;
     readonly revision?: RevisionAttributionInput;
+    readonly runProperties?: readonly OoxmlProperty[];
 } | InsertPageFieldOp | InsertComplexFieldOp | SetFieldResultOp | InsertEquationOp | {
     readonly level: number;
     readonly op: 'setListLevel';
