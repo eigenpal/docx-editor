@@ -6,6 +6,8 @@ import { pendingSurfaceCommit } from './surface-commit-state.ts';
 import { runStepsInSlices } from './sliced-steps.ts';
 import { surfaceSave, surfaceSaveSteps } from './vml-fit-save.ts';
 
+export { registerFinalLayout } from './vml-fit-save.ts';
+
 /**
  * Save pending form values without changing focus or opening validation dialogs.
  *

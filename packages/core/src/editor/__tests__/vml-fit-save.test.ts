@@ -10,6 +10,8 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { forEachSemanticDrawing } from '../../layout/semantic-record-queries.ts';
 import { serializeOoxmlPart } from '../../store/package/ooxml-serialize.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
+import { registerFinalLayout } from '../vml-fit-save.ts';
+import { createDocxEditor } from '../docx-editor.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -126,5 +128,26 @@ describe('saving a VML text box that fits its text', () => {
     const [height] = laidOutHeights(surface);
     expect(height).toBeGreaterThan(60);
     expect(savedHeights(surface.save())).toEqual([pt(height!)]);
+  });
+});
+
+// A save before the text is measured with its final fonts would write a height from fallback
+// metrics, which differs from the final layout. Such a save keeps the authored height.
+describe('saving before the layout is final', () => {
+  test('a surface whose fonts are not final keeps the authored height', () => {
+    const surface = mount(docx(box('110pt', 't')));
+    let final = false;
+    registerFinalLayout(surface, () => final);
+    expect(savedHeights(surface.save())).toEqual(['110pt']);
+    final = true;
+    expect(savedHeights(surface.save())[0]).not.toBe('110pt');
+  });
+
+  test('an editor that measures with fallback metrics keeps the authored height', async () => {
+    const container = document.createElement('div');
+    const editor = createDocxEditor({ container, document: docx(box('110pt', 't')) });
+    expect(editor.fontMeasurement().measurer).toBe('fixed');
+    expect(savedHeights(new Uint8Array(await editor.save()))).toEqual(['110pt']);
+    editor.destroy();
   });
 });
