@@ -243,6 +243,16 @@ export interface ToolbarProps {
     columnCount?: number;
     canSplitCell?: boolean;
     hasMultiCellSelection?: boolean;
+    /**
+     * Rows the selection covers, as `snapshot().table.selectedRows` reports it. Above 1, the
+     * table menu reads "Delete rows".
+     */
+    selectedRows?: number;
+    /**
+     * Grid columns the selection covers, as `snapshot().table.selectedColumns` reports it.
+     * Above 1, the table menu reads "Delete columns".
+     */
+    selectedColumns?: number;
     cellBorderColor?: ColorValue;
     cellBackgroundColor?: string;
   } | null;
