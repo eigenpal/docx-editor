@@ -135,6 +135,7 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
    * together — the save-time field-result refresh — needs all-or-nothing semantics, or a
    * mid-sequence refusal exports a file mixing refreshed and stale values and a single undo
    * restores only the last part. Any refusal rolls every group back. Lifecycle ops refuse.
+   * `recordsHistory: false` commits the groups without an undo unit.
    */
   applyTreeOpsAtomic(
     groups: readonly { readonly scope: StoryScope; readonly ops: readonly TreeDocOp[] }[],

@@ -53,5 +53,11 @@ export function refreshSurfaceRefFieldResults(input: {
   for (const plan of notePlans) {
     groups.push({ scope: { kind: 'notesPart', noteKind: plan.noteKind }, ops: [plan.op] });
   }
-  return session.applyTreeOpsAtomic(groups).committed;
+  // The refresh rewrites cached field results so the file matches the painted pages: REF
+  // (ECMA-376 Part 1, 17.16.5.51) and PAGEREF (17.16.5.45) results after a `w:fldChar`
+  // separate (CT_FldChar, 17.16.18) or inside `w:fldSimple` (CT_SimpleField, 17.16.19). It is
+  // not a user edit, so it adds no undo step: undo after a save reverses the last edit.
+  // Undo restores package snapshots, so a later undo or redo stays consistent; a restored
+  // stale result is refreshed again at the next save.
+  return session.applyTreeOpsAtomic(groups, { recordsHistory: false }).committed;
 }

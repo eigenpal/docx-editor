@@ -183,7 +183,7 @@ Save also validates and updates fields:
 
 - Pending protected form input is validated and formatted. Invalid input rejects the save with `invalidArgs`.
 - Collaborative sessions reject saves that require form-field formatting.
-- Stale `REF` and `NOTEREF` results refresh as one undo step, so a save can change undo history.
+- Stale `REF` and `NOTEREF` results refresh in the saved file. The refresh adds no undo step, so undo after a save reverses your last edit.
 
 For field rules, see [Fields and cross-references](/docs/2.x/guides/fields).
 

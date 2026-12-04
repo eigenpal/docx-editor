@@ -149,7 +149,7 @@ Insertion writes the instruction as text and never evaluates it. For field types
 
 ## Refresh results on save
 
-`save()` updates calibrated, writable `REF` and `NOTEREF` results in the body, footnotes, and endnotes. The refresh can add one undo step for all updated parts.
+`save()` updates calibrated, writable `REF` and `NOTEREF` results in the body, footnotes, and endnotes. The refresh adds no undo step, so undo after a save reverses your last edit.
 
 - Locked fields, revision markup, nested or unsafe results, and protected content controls keep their saved result.
 - View mode, read-only sessions, and collaborative sessions do not rewrite results.
