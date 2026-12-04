@@ -83,15 +83,73 @@ interface InnermostNames {
   readonly moveTo: string | undefined;
 }
 
-const rowCache = new WeakMap<OoxmlNode, readonly MovedRow[]>();
+/**
+ * A tracked row move in the locked form (`tree-op-row-move-tracking.ts`): untracked rows inside
+ * the arrived range, and rows with a row deletion (`w:trPr/w:del`, 17.13.5.12) inside the
+ * moved-away range of the same name. Other DOCX applications write it for rows whose block
+ * content control locks its content, and decide it as one move.
+ */
+export interface LockedRowMove {
+  readonly name: string;
+  readonly from: readonly OoxmlElement[];
+  readonly to: readonly OoxmlElement[];
+  /** The range starts (`CT_MoveBookmark`, 17.13.5.24 and 17.13.5.28) and their containers. */
+  readonly fromStart: { readonly node: OoxmlElement; readonly parent: OoxmlElement };
+  readonly toStart: { readonly node: OoxmlElement; readonly parent: OoxmlElement };
+}
+
+interface Walked {
+  readonly rows: readonly MovedRow[];
+  readonly locked: readonly LockedRowMove[];
+}
+
+const rowCache = new WeakMap<OoxmlNode, Walked>();
 
 /** Every row of `root` that one half of a tracked move took away or brought in. */
 function movedRows(root: OoxmlNode): readonly MovedRow[] {
+  return walkMovedRows(root).rows;
+}
+
+/** Every tracked row move of `root` in the locked form. */
+export function lockedRowMoves(root: OoxmlNode): readonly LockedRowMove[] {
+  return walkMovedRows(root).locked;
+}
+
+/** A row with no tracked change of its own: no row marker and no moved paragraph mark. */
+function untrackedRow(row: OoxmlElement): boolean {
+  const marked = (node: OoxmlNode): boolean =>
+    node.kind !== 'textValue' &&
+    ((node.namespaceUri === WML_NAMESPACE_URI &&
+      ['ins', 'del', 'moveFrom', 'moveTo', 'cellIns', 'cellDel'].includes(node.localName)) ||
+      node.children.some(marked));
+  return !marked(row);
+}
+
+const deletedRow = (row: OoxmlElement): boolean =>
+  row.children.some(
+    (child) =>
+      child.kind !== 'textValue' &&
+      child.localName === 'trPr' &&
+      child.children.some((mark) => mark.kind !== 'textValue' && mark.localName === 'del')
+  );
+
+function walkMovedRows(root: OoxmlNode): Walked {
   const cached = rowCache.get(root);
   if (cached) return cached;
   const rows: MovedRow[] = [];
+  type Open = {
+    name: string;
+    id: string | undefined;
+    end: string;
+    node: OoxmlElement;
+    parent: OoxmlElement;
+  };
+  const candidates = new Map<
+    string,
+    { from: OoxmlElement[]; to: OoxmlElement[]; starts: Open[] }
+  >();
   // Move containers are siblings of what they cover, so the walk keeps the open names.
-  const open: { name: string; id: string | undefined; end: string }[] = [];
+  const open: Open[] = [];
   const namesAtEnd = new Map<string, InnermostNames>();
   const visit = (node: OoxmlNode): void => {
     if (node.kind === 'textValue') return;
@@ -104,6 +162,8 @@ function movedRows(root: OoxmlNode): readonly MovedRow[] {
             name,
             id: wmlAttribute(child, 'id'),
             end: child.kind.replace('Start', 'End'),
+            node: child,
+            parent: node,
           });
         continue;
       }
@@ -133,12 +193,103 @@ function movedRows(root: OoxmlNode): readonly MovedRow[] {
         const moved = movedRowOf(child, namesAtEnd);
         // The rows of a table nested in a moved row move with it: only the outer row counts.
         if (moved) rows.splice(before, rows.length - before, moved);
+        else {
+          // The range a locked-form row sits in is still open after the row: its end follows.
+          const half = deletedRow(child)
+            ? 'moveFromRangeEnd'
+            : untrackedRow(child)
+              ? 'moveToRangeEnd'
+              : '';
+          let range: Open | undefined;
+          for (let at = open.length - 1; at >= 0 && half; at -= 1)
+            if (open[at]!.end === half) {
+              range = open[at];
+              break;
+            }
+          if (range) {
+            const entry = candidates.get(range.name) ?? { from: [], to: [], starts: [] };
+            (half === 'moveFromRangeEnd' ? entry.from : entry.to).push(child);
+            if (!entry.starts.includes(range)) entry.starts.push(range);
+            candidates.set(range.name, entry);
+          }
+        }
       }
     }
   };
   visit(root);
-  rowCache.set(root, rows);
-  return rows;
+  const movedNames = new Set(rows.flatMap((row) => [...row.names]));
+  const locked: LockedRowMove[] = [];
+  for (const [name, entry] of candidates) {
+    const fromStart = entry.starts.find((start) => start.node.kind === 'moveFromRangeStart');
+    const toStart = entry.starts.find((start) => start.node.kind === 'moveToRangeStart');
+    if (movedNames.has(name) || entry.starts.length !== 2 || !fromStart || !toStart) continue;
+    if (entry.from.length === 0 || entry.to.length === 0) continue;
+    locked.push({
+      name,
+      from: entry.from,
+      to: entry.to,
+      fromStart: { node: fromStart.node, parent: fromStart.parent },
+      toStart: { node: toStart.node, parent: toStart.parent },
+    });
+  }
+  const walked = { rows, locked };
+  rowCache.set(root, walked);
+  return walked;
+}
+
+/** The sites inside `node`, in document order. */
+function sitesUnder(node: OoxmlNode, siteIds: ReadonlySet<string>, out: string[]): string[] {
+  if (node.kind === 'textValue') return out;
+  if (siteIds.has(node.id)) out.push(node.id);
+  for (const child of node.children) sitesUnder(child, siteIds, out);
+  return out;
+}
+
+/** Whether `sites` can hold a locked-form row move: it has a range start site. */
+const holdsRangeStart = (sites: readonly RevisionSite[]): boolean =>
+  sites.some((site) => site.node.kind === 'moveToRangeStart');
+
+/**
+ * Each locked-form row move as one decision group: its two range starts and every change in its
+ * moved-away rows (the row deletion and its deleted marks and text).
+ */
+function lockedRowGroups(root: OoxmlNode, siteIds: ReadonlySet<string>): string[][] {
+  return lockedRowMoves(root).map((move) => [
+    ...[move.toStart.node.id, move.fromStart.node.id].filter((id) => siteIds.has(id)),
+    ...move.from.flatMap((row) => sitesUnder(row, siteIds, [])),
+  ]);
+}
+
+/**
+ * The markers a decision on locked-form row moves spends: the named range markers, and on
+ * reject the custom XML deletion markers (`w:customXmlDelRangeStart`, 17.13.5.4, and its end)
+ * of the restored rows. `chosen` holds the decided sites.
+ */
+export function lockedMoveMarkers(
+  root: OoxmlNode,
+  chosen: ReadonlySet<string>,
+  action: 'accept' | 'reject',
+  rangeMarkers: (name: string) => readonly OoxmlElement[]
+): string[] {
+  const ids: string[] = [];
+  for (const move of lockedRowMoves(root)) {
+    if (!chosen.has(move.toStart.node.id) && !chosen.has(move.fromStart.node.id)) continue;
+    ids.push(...rangeMarkers(move.name).map((marker) => marker.id));
+    if (action === 'reject')
+      for (const row of move.from) {
+        const collect = (node: OoxmlNode): void => {
+          if (node.kind === 'textValue') return;
+          if (
+            node.namespaceUri === WML_NAMESPACE_URI &&
+            /^customXmlDelRange(?:Start|End)$/.test(node.localName)
+          )
+            ids.push(node.id);
+          node.children.forEach(collect);
+        };
+        collect(row);
+      }
+  }
+  return ids;
 }
 
 /** Run containers whose runs a move wraps in place (see `tree-op-tracked-row-move.ts`). */
@@ -266,11 +417,14 @@ function movedRowOf(
  * its rows and every move wrapper of the name. One decision on any of them decides the group.
  */
 export function movedRowGroups(root: OoxmlNode, sites: readonly RevisionSite[]): string[][] {
-  // A document with no moved paragraph mark has no moved row: skip the walk.
-  if (!holdsMovedMark(sites)) return [];
-  const rows = movedRows(root);
-  if (rows.length === 0) return [];
   const siteIds = new Set(sites.map((site) => site.node.id));
+  const locked = holdsRangeStart(sites)
+    ? lockedRowGroups(root, siteIds).filter((group) => group.length > 1)
+    : [];
+  // A document with no moved paragraph mark has no moved row: skip the walk.
+  if (!holdsMovedMark(sites)) return locked;
+  const rows = movedRows(root);
+  if (rows.length === 0) return locked;
   const byName = new Map<string, Set<string>>();
   for (const moved of rows) {
     if (moved.names.size !== 1 || moved.names.has('')) continue;
@@ -279,14 +433,17 @@ export function movedRowGroups(root: OoxmlNode, sites: readonly RevisionSite[]):
     for (const id of [...moved.marks, ...moved.wrappers]) if (siteIds.has(id)) group.add(id);
     byName.set(name!, group);
   }
-  if (byName.size === 0) return [];
+  if (byName.size === 0) return locked;
   // The wrappers of the name outside its rows, such as a half that is not a row, decide with it.
   for (const [name, range] of namedMoveRanges(root)) {
     const group = byName.get(name);
     if (group)
       for (const wrapper of range.wrappers) if (siteIds.has(wrapper.id)) group.add(wrapper.id);
   }
-  return [...byName.values()].filter((group) => group.size > 1).map((group) => [...group]);
+  return [
+    ...[...byName.values()].filter((group) => group.size > 1).map((group) => [...group]),
+    ...locked,
+  ];
 }
 
 /** One half of a tracked row move: its rows, and the sites a review card of that half lists. */
@@ -296,6 +453,8 @@ export interface MovedRowHalf {
   readonly rows: readonly OoxmlElement[];
   /** Moved paragraph marks, move wrappers, and range markers of this half that are sites. */
   readonly siteIds: ReadonlySet<string>;
+  /** A half of a locked-form move: its range start is its one site. */
+  readonly locked?: boolean;
 }
 
 /**
@@ -304,10 +463,28 @@ export interface MovedRowHalf {
  * 17.13.5.21 to 17.13.5.28), so the review queue lists one card for each half.
  */
 export function movedRowHalves(root: OoxmlNode, sites: readonly RevisionSite[]): MovedRowHalf[] {
-  if (!holdsMovedMark(sites)) return [];
-  const rows = movedRows(root);
-  if (rows.length === 0) return [];
   const siteIds = new Set(sites.map((site) => site.node.id));
+  const locked: MovedRowHalf[] = holdsRangeStart(sites)
+    ? lockedRowMoves(root).flatMap((move) =>
+        (
+          [
+            ['moveTo', move.to, move.toStart.node.id],
+            ['moveFrom', move.from, move.fromStart.node.id],
+          ] as const
+        )
+          .filter(([, , id]) => siteIds.has(id))
+          .map(([direction, rows, id]) => ({
+            name: move.name,
+            direction,
+            rows,
+            siteIds: new Set([id]),
+            locked: true,
+          }))
+      )
+    : [];
+  if (!holdsMovedMark(sites)) return locked;
+  const rows = movedRows(root);
+  if (rows.length === 0) return locked;
   const halves = new Map<
     string,
     { name: string; direction: Direction; rows: OoxmlElement[]; siteIds: Set<string> }
@@ -338,7 +515,7 @@ export function movedRowHalves(root: OoxmlNode, sites: readonly RevisionSite[]):
         if (marker.kind === `${direction}RangeStart` && siteIds.has(marker.id))
           half.siteIds.add(marker.id);
     }
-  return [...halves.values()];
+  return [...halves.values(), ...locked];
 }
 
 /**
@@ -353,8 +530,14 @@ export function emptiedMovedRows(
 ): ReadonlyMap<string, readonly string[]> {
   const emptied = new Map<string, readonly string[]>();
   const removing: Direction = action === 'accept' ? 'moveFrom' : 'moveTo';
-  if (!holdsMovedMark(sites, removing)) return emptied;
   const chosen = new Set(sites.filter((site) => !site.refused).map((site) => site.node.id));
+  // Rejecting a locked-form move removes its untracked arrived rows; accepting it removes the
+  // moved-away rows through their row deletion.
+  if (action === 'reject' && holdsRangeStart(sites))
+    for (const move of lockedRowMoves(part.root))
+      if (chosen.has(move.toStart.node.id))
+        for (const row of move.to) emptied.set(row.id, [move.toStart.node.id]);
+  if (!holdsMovedMark(sites, removing)) return emptied;
   for (const moved of movedRows(part.root)) {
     if (moved.direction !== removing) continue;
     if (!moved.marks.every((id) => chosen.has(id))) continue;
@@ -394,4 +577,108 @@ export function withMovedRowGroups(
           grew = true;
         }
   return grew ? sites.filter((site) => ids.has(site.node.id)) : matched;
+}
+
+/**
+ * Insertions in the moved-away rows of each tracked row move that `chosen` decides: run content
+ * (`w:ins`, 17.13.5.18), paragraph marks (17.13.5.16), and rows (`w:trPr/w:ins`, 17.13.5.17).
+ * Rejecting the move accepts them, as other DOCX applications do: the rows come back as the move
+ * saw them.
+ */
+export function sourceRowInsertions(
+  root: OoxmlNode,
+  sites: readonly RevisionSite[],
+  chosen: ReadonlySet<string>
+): ReadonlySet<string> {
+  const accepted = new Set<string>();
+  if (!holdsMovedMark(sites, 'moveFrom')) return accepted;
+  const rows = movedRows(root);
+  // A move is decided when its arrived half is: a decision on its moved-away rows alone, such as
+  // removing them with their row insertion, leaves the move's own decision open.
+  const decided = new Set<string>();
+  for (const moved of rows)
+    if (
+      moved.direction === 'moveTo' &&
+      moved.names.size === 1 &&
+      [...moved.marks, ...moved.wrappers].some((id) => chosen.has(id))
+    )
+      decided.add([...moved.names][0]!);
+  if (decided.size === 0) return accepted;
+  const insertions = new Set(
+    sites
+      .filter((site) => !site.refused && site.node.localName === 'ins')
+      .map((site) => site.node.id)
+  );
+  for (const moved of rows)
+    if (
+      moved.direction === 'moveFrom' &&
+      moved.names.size === 1 &&
+      decided.has([...moved.names][0]!)
+    )
+      for (const id of sitesUnder(moved.row, insertions, [])) accepted.add(id);
+  return accepted;
+}
+
+/** The arrived half of a tracked row move whose moved-away rows a rejection removes. */
+export interface OrphanedArrival {
+  /** The moved paragraph marks and move wrappers that become insertions of the move's author. */
+  readonly retag: readonly string[];
+  /** The move's named range markers, spent with it. */
+  readonly name: string;
+}
+
+/**
+ * Tracked row moves whose every moved-away row has its row insertion (`w:trPr/w:ins`) rejected
+ * by `chosen`, while the arrived half is not decided. The rows go, and other DOCX applications
+ * then record the arrived rows as inserted by the move's author: each `w:moveTo` mark and wrapper
+ * becomes `w:ins`.
+ */
+export function orphanedArrivals(
+  root: OoxmlNode,
+  sites: readonly RevisionSite[],
+  chosen: ReadonlySet<string>
+): readonly OrphanedArrival[] {
+  if (!holdsMovedMark(sites, 'moveTo')) return [];
+  const rowInsertions = new Map<string, string>();
+  for (const site of sites)
+    if (site.node.localName === 'ins' && site.parent?.localName === 'trPr')
+      rowInsertions.set(site.parent.id, site.node.id);
+  const byName = new Map<string, MovedRow[]>();
+  for (const moved of movedRows(root)) {
+    if (moved.names.size !== 1) continue;
+    const name = [...moved.names][0]!;
+    byName.set(name, [...(byName.get(name) ?? []), moved]);
+  }
+  const out: OrphanedArrival[] = [];
+  for (const [name, group] of byName) {
+    const from = group.filter((moved) => moved.direction === 'moveFrom');
+    const to = group.filter((moved) => moved.direction === 'moveTo');
+    if (from.length === 0 || to.length === 0) continue;
+    if (to.some((moved) => [...moved.marks, ...moved.wrappers].some((id) => chosen.has(id))))
+      continue;
+    const rejected = from.every((moved) => {
+      const trPr = moved.row.children.find(
+        (child) => child.kind !== 'textValue' && child.localName === 'trPr'
+      );
+      const site = trPr && rowInsertions.get(trPr.id);
+      return site !== undefined && chosen.has(site);
+    });
+    if (rejected)
+      out.push({ name, retag: to.flatMap((moved) => [...moved.marks, ...moved.wrappers]) });
+  }
+  return out;
+}
+
+/** The range starts of each locked-form row move, as revision sites. */
+export function lockedRowMoveSites(root: OoxmlNode): RevisionSite[] {
+  return lockedRowMoves(root).flatMap((move) =>
+    [move.toStart, move.fromStart].map(({ node, parent }) => ({
+      node,
+      parent,
+      refused: false,
+      paragraphMark: false,
+      propertyChange: false,
+      nesting: 0,
+    }))
+  );
 }

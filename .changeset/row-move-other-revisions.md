@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-In suggesting mode, a table row that holds another author's pending insertion or formatting change, or a block content control, now moves as a tracked move, and the other author's change stays pending. A tracked row move whose cell holds a block content control is now recognized, so accepting or rejecting it removes one whole row. Fixes #2476. Fixes #2477.
+In suggesting mode, table rows that hold other tracked changes or block content controls now move as a tracked move. Another author's insertions stay pending where the rows were and are accepted when the move is rejected, tracked deletions are dropped, rows with your own insertion move as inserted and deleted rows, and rows with a content-locked control move with an untracked destination. Changing the author of a moved content control now updates its move markers. Fixes #2476. Fixes #2477.

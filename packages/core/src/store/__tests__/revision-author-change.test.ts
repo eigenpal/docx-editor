@@ -177,3 +177,35 @@ test('planning many changes stays linear', () => {
   // Quadratic validation took about 16 s here; the deferred preview takes well under 1 s.
   expect(elapsed).toBeLessThan(5000);
 });
+
+test("a row move's custom XML move starts follow the move's new author", () => {
+  // A suggested move of a row whose cell holds a block content control: the custom XML move
+  // starts around the control's tags (`CT_TrackChange`, 17.13.5.9 and 17.13.5.11) record the
+  // author as the move does.
+  const cell = (body: string) => `<w:tc>${body}</w:tc>`;
+  const control = `<w:sdt><w:sdtPr><w:id w:val="5"/></w:sdtPr><w:sdtContent><w:p>${run('B1')}</w:p></w:sdtContent></w:sdt>`;
+  const part = load(
+    `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol/><w:gridCol/></w:tblGrid>` +
+      `<w:tr>${cell(`<w:p>${run('A1')}</w:p>`)}${cell(`<w:p>${run('A2')}</w:p>`)}</w:tr>` +
+      `<w:tr>${cell(control)}${cell(`<w:p>${run('B2')}</w:p>`)}</w:tr></w:tbl><w:p/>`
+  );
+  const table = (part.root.children[0] as Extract<OoxmlPart['root'], { children: unknown }>)
+    .children[0] as Extract<OoxmlPart['root'], { children: unknown }>;
+  const rows = table.children.filter((node) => node.kind === 'tableRow');
+  const moved = applyTreeOp(part, {
+    op: 'moveTableRows',
+    tableId: table.id,
+    rowIds: [rows[1]!.id],
+    beforeRowId: rows[0]!.id,
+    revision: { author: 'AI', date: '2026-01-01T00:00:00Z' },
+  });
+  if (!moved.ok) throw new Error(moved.reason);
+  expect(
+    serializeOoxmlPart(moved.part).match(/<w:customXmlMove\w+RangeStart w:author="AI"/g)
+  ).toHaveLength(4);
+  const xml = serializeOoxmlPart(
+    apply(moved.part, planRevisionAuthorChange(moved.part, { author: 'Ada' }).ops)
+  );
+  expect(xml).not.toContain('w:author="AI"');
+  expect(xml.match(/<w:customXmlMove\w+RangeStart w:author="Ada"/g)).toHaveLength(4);
+});

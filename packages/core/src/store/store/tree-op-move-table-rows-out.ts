@@ -160,7 +160,14 @@ function resolveRowsOut(
       ? arrivedRangeEnd(part, table, moved, op.revision.author)
       : null;
   if (arrivedEnd) tracking = 'arrived';
-  if (tracking !== 'none' && tracking !== 'copy' && tracking !== 'own' && tracking !== 'arrived') {
+  if (
+    tracking !== 'none' &&
+    tracking !== 'copy' &&
+    tracking !== 'replace' &&
+    tracking !== 'locked' &&
+    tracking !== 'own' &&
+    tracking !== 'arrived'
+  ) {
     return { rejection: tracking };
   }
 
@@ -250,12 +257,16 @@ export function applyMoveTableRowsOut(
 
   const edits: Edit[] = [];
   const created: string[] = [];
-  const tracked =
-    tracking === 'copy'
-      ? trackedRowMove(part, table, rows, op.revision!, { nextId, revisionIds })
-      : null;
+  const copies = tracking === 'copy' || tracking === 'replace' || tracking === 'locked';
+  const tracked = copies
+    ? trackedRowMove(part, table, rows, op.revision!, {
+        nextId,
+        revisionIds,
+        form: tracking === 'copy' ? 'moved' : tracking,
+      })
+    : null;
   // The control id space is spent: a copy cannot take ids of its own.
-  if (tracking === 'copy' && !tracked) return { ok: false, reason: 'unsupported-revision' };
+  if (copies && !tracked) return { ok: false, reason: 'unsupported-revision' };
   // The source table keeps nothing when every row leaves untracked.
   const emptied = resolved.whole && !tracked;
   let destination: string;
@@ -332,8 +343,11 @@ export function applyMoveTableRowsOut(
     });
     const lastMoved = rows[rows.length - 1]!.id;
     const lastCopy = tracked.copies[tracked.copies.length - 1]!.id;
-    edits.push((current) => placeRangeEnd(current, destination, lastMoved, tracked.toEnd, options));
-    edits.push((current) => placeRangeEnd(current, table.id, lastCopy, tracked.fromEnd, options));
+    const { toEnd, fromEnd } = tracked;
+    if (toEnd)
+      edits.push((current) => placeRangeEnd(current, destination, lastMoved, toEnd, options));
+    if (fromEnd)
+      edits.push((current) => placeRangeEnd(current, table.id, lastCopy, fromEnd, options));
     created.push(...tracked.created);
   }
 

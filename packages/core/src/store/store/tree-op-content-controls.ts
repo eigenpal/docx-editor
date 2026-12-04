@@ -422,15 +422,20 @@ const TREE_OP_REACH: {
     targets: [{ nodeId: op.tableId, removes: true }, { nodeId: op.beforeBlockId }],
   }),
   insertTableRow: (op) => restructuring(op.tableId),
-  // A row or column move rearranges the table around the moved nodes, like an insert; the
-  // tracked form also copies the rows, which takes nothing away from any control.
-  moveTableRows: (op) => restructuring(op.tableId),
+  // A row move rearranges the table around the moved rows, like an insert. The rows' controls
+  // move whole, with their content as it reads, so their own locks do not refuse: other DOCX
+  // applications move a row that holds a content-locked control. The tracked form also copies
+  // the rows, which takes nothing away from any control.
+  moveTableRows: (op) => ({
+    kind: 'nodes',
+    targets: [{ nodeId: op.tableId, structural: true, relocates: true }],
+  }),
   moveTableColumns: (op) => restructuring(op.tableId),
   // Rows that leave the table take content out of it, and land beside it in the same
   // container, so the controls around the table answer for both places.
   moveTableRowsOut: (op) => ({
     kind: 'nodes',
-    targets: [{ nodeId: op.tableId, structural: true, removes: true }],
+    targets: [{ nodeId: op.tableId, structural: true, removes: true, relocates: true }],
   }),
   deleteTableRow: (op) => ({
     kind: 'nodes',
@@ -816,6 +821,7 @@ export function resolveReach(part: OoxmlPart, reach: TreeOpReach): ResolvedReach
         removed,
         discarded: false,
         ...(removed ? { survivingLocks: inherited } : {}),
+        ...(target.relocates === true ? { keepsContent: true } : {}),
       });
     }
     if (enclosing.length === 0 && !filling) unprotected.push(target.nodeId);
@@ -925,10 +931,19 @@ function resolveRevisionReach(
   if (root === null) {
     return { touches, unprotected: [part.root.id] };
   }
+  // Markers can sit outside the cells and controls whose content or geometry they change.
+  const structural = revisionStructuralReach(part, action, revision, {
+    ...(localName === undefined ? {} : { localName }),
+    ...(siteNodeIds === undefined ? {} : { siteNodeIds }),
+    ...(scopeRootId === undefined ? {} : { scopeRootId }),
+  });
   let seen = 0;
   const walk = (node: OoxmlNode, controls: readonly OoxmlNode[]): void => {
     if (node.kind === 'textValue' || seen > MAX_REVISION_NODES) return;
     if (!holdsRevisionContainer(node)) return;
+    // A row or cell the decision removes whole takes its controls along: their removal is asked
+    // below, and the changes inside them edit nothing that survives.
+    if (structural.get(node.id) === true) return;
     if (isRevisionNode(node, revision, localName, siteNodeIdSet)) {
       seen += 1;
       if (controls.length === 0) unprotected.push(node.id);
@@ -975,12 +990,6 @@ function resolveRevisionReach(
     }
   };
   walk(root, []);
-  // Markers can sit outside the cells and controls whose content or geometry they change.
-  const structural = revisionStructuralReach(part, action, revision, {
-    ...(localName === undefined ? {} : { localName }),
-    ...(siteNodeIds === undefined ? {} : { siteNodeIds }),
-    ...(scopeRootId === undefined ? {} : { scopeRootId }),
-  });
   const walkStructural = (node: OoxmlNode, controls: readonly OoxmlNode[]): void => {
     if (node.kind === 'textValue' || structural.size === 0) return;
     const removed = structural.get(node.id);

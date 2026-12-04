@@ -2,6 +2,7 @@ import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '../package
 import { keepsSubtreeMemo } from '../package/subtree-memo-policy.ts';
 import { isOrHoldsMoveNode } from './revision-container-presence.ts';
 import type { RevisionSite } from './tree-op-revisions.ts';
+import { lockedRowMoves } from './revision-table-moved-rows.ts';
 
 const attr = (node: OoxmlElement, name: string) =>
   node.attributes.find((a) => a.namespaceUri === WML_NAMESPACE_URI && a.localName === name)?.value;
@@ -72,6 +73,10 @@ export function ordinaryMoveRanges(root: OoxmlNode): readonly OrdinaryMoveRange[
     for (const child of node.children) if (isOrHoldsMoveNode(child)) scanWrappers(child);
   };
   if (containsRange(root)) scanWrappers(root);
+  // A locked-form row move (`revision-table-moved-rows.ts`) decides with its rows.
+  const rowMoves = containsRange(root)
+    ? new Set(lockedRowMoves(root).map((move) => move.name))
+    : new Set<string>();
   // Initially support the paragraph-local run sequences verified with Word. Other
   // shapes remain explicit read-only decisions instead of being silently discarded.
   const safeProperties = (node: OoxmlNode): boolean =>
@@ -100,6 +105,7 @@ export function ordinaryMoveRanges(root: OoxmlNode): readonly OrdinaryMoveRange[
     }
     for (const [index, start] of node.children.entries()) {
       if (start.kind !== 'moveFromRangeStart' && start.kind !== 'moveToRangeStart') continue;
+      if (rowMoves.has(attr(start, 'name') ?? '')) continue;
       const direction = start.kind === 'moveFromRangeStart' ? 'from' : 'to';
       const endKind = direction === 'from' ? 'moveFromRangeEnd' : 'moveToRangeEnd';
       const ends = endsByKey.get(`${endKind}:${attr(start, 'id')}`) ?? [];

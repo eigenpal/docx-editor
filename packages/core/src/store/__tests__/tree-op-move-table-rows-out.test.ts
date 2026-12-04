@@ -397,6 +397,34 @@ describe('moveTableRowsOut', () => {
     ]);
   });
 
+  test("tracked: the mover's own insertion and a content-locked control take their forms at the table edge", () => {
+    const own = `<w:tc><w:p><w:r><w:t>R1</w:t></w:r><w:ins w:id="8" w:author="Ann" w:date="2025-01-01T00:00:00Z"><w:r><w:t>X</w:t></w:r></w:ins></w:p></w:tc>`;
+    const locked = `<w:tc><w:sdt><w:sdtPr><w:id w:val="77"/><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>${p('R1')}</w:sdtContent></w:sdt></w:tc>`;
+    for (const [cell, kinds] of [
+      [own, ['structural', 'structural']],
+      [locked, ['moveTo', 'moveFrom', 'structural']],
+    ] as const) {
+      const part = load(
+        p('B1') +
+          `<w:tbl>${TBLPR}<w:tblGrid><w:gridCol/><w:gridCol/></w:tblGrid><w:tr>${cell}${tc('R2')}</w:tr>${tr(tc('S1') + tc('S2'))}</w:tbl>` +
+          p('A1')
+      );
+      const moved = apply(part, out(part, 'up', 1, 0, { revision }));
+      expect(revisionItemsOf(moved).map((item) => item.revisionKind)).toEqual([...kinds]);
+      const accepted = apply(moved, { op: 'acceptAllRevisions' });
+      expect(blocks(accepted)).toEqual(
+        ['T[R1X|R2]', 'P:B1', 'T[S1|S2]', 'P:A1'].map((block) =>
+          cell === locked ? block.replace('R1X', 'R1') : block
+        )
+      );
+      expect(serializeOoxmlPart(accepted)).not.toMatch(
+        /<w:(?:ins|del|moveFrom|moveTo|customXml)\b/
+      );
+      const rejected = apply(moved, { op: 'rejectAllRevisions' });
+      expect(blocks(rejected)).toEqual(['P:B1', 'T[R1|R2,S1|S2]', 'P:A1']);
+    }
+  });
+
   test('tracked: refuses rows a copy would duplicate, and a pending table property change', () => {
     const bookmark = `<w:tc><w:p><w:bookmarkStart w:id="1" w:name="b"/><w:r><w:t>R1</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p></w:tc>`;
     const part = load(

@@ -1,14 +1,16 @@
 {
   "impact": "compatible",
   "fields": [],
-  "before": "In suggesting mode a row move was refused when the rows held another author's pending insertion or run formatting change, or a block content control. A tracked row move whose cell held a block content control was not recognized as a moved row.",
-  "after": "In suggesting mode the source copy keeps another author's insertion inside its moveFrom content and the arrived rows hold its runs as moved text; run formatting changes stay in both copies with their own revision ids. Block content controls move with custom XML move markers around their tags, and the copy takes fresh control ids. Moved rows are recognized through block content controls, and decisions drop their custom XML move markers.",
-  "reason": "The move still journals as moveNode effects plus ordinary replace and insert effects of existing node kinds that released participants apply. No shared field, operation encoding, schema, or package serialization changes.",
+  "before": "In suggesting mode a row move was refused when the rows held another author's row or paragraph mark insertion, a tracked deletion, the mover's own insertion, or a content-locked block control. Rejecting a row move kept another author's insertion in the moved-away rows pending, and changing the author of a moved content control left its custom XML move markers with the old author.",
+  "after": "Suggesting-mode row moves take the moved form (other authors' run, paragraph mark, and row insertions kept in the moved-away copy; deletions dropped), the replaced form for the mover's own insertion (w:trPr/w:ins rows and a w:trPr/w:del copy), or the locked form for content-locked controls (untracked arrived rows and a deleted copy inside the named move ranges). Rejecting a move accepts the insertions in its moved-away rows. Rejecting another author's row insertion of every moved-away row turns the arrived moveTo marks and wrappers into the mover's insertions. Locked-form moves decide as one group. Arrived block controls take fresh control ids, and the custom XML move start comes before the range start it displaces. setRevisionAttribution also rewrites custom XML move starts.",
+  "reason": "Moves still journal as moveNode effects plus replace and insert effects of existing node kinds, and decisions as rebuilds through the existing revision ops. Released participants apply these effects without a new field, operation encoding, schema, or package serialization change; they only refuse to start the new forms locally.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-suggested-row-move.test.ts",
+    "packages/core/src/store/__tests__/tree-op-move-table-rows-revisions.test.ts",
     "packages/core/src/store/__tests__/tree-op-move-table-rows.test.ts",
     "packages/core/src/store/__tests__/tree-op-move-table-rows-out.test.ts",
-    "packages/core/src/store/__tests__/revision-moved-rows.test.ts"
+    "packages/core/src/store/__tests__/revision-moved-rows.test.ts",
+    "packages/core/src/store/__tests__/revision-author-change.test.ts"
   ],
   "changeset": "row-move-other-revisions",
   "migration": null

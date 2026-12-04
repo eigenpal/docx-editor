@@ -33,13 +33,16 @@ import type { MoveTableColumnsOp, MoveTableRowsOp } from './table-placement-op-t
 import { fromEdit, TEXT_DEPS } from './tree-op-nodes.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
 import { mapTopologyRejection } from './tree-op-tables.ts';
+import { trackingOf, type RowMoveTracking } from './tree-op-row-move-tracking.ts';
+
+export { trackingOf, type RowMoveTracking };
 import {
   arrivedRangeEnd,
   followingRangeEnd,
   placeRangeEnd,
   trackedRowMove,
 } from './tree-op-tracked-row-move.ts';
-import { invalidRevisionAttribution, type RevisionAttributionInput } from './tree-op-types.ts';
+import type { RevisionAttributionInput } from './tree-op-types.ts';
 import { readEditableTableTopology, type EditableTableTopology } from './tree-op-table-topology.ts';
 import {
   buildRowGridSlots,
@@ -125,150 +128,15 @@ interface ResolvedRowMove {
   readonly arrivedEnd: OoxmlElement | null;
 }
 
-/**
- * How a row move tracks: not at all, in the moved form with a copy left at the source, as the
- * author's own proposed rows, or as the destination rows of the author's own pending move.
- */
-export type RowMoveTracking = 'none' | 'copy' | 'own' | 'arrived';
-
-/**
- * Content a copy cannot duplicate: each carries an identity that must stay unique in the
- * package (a bookmark or comment id, a note reference, a drawing's `wp:docPr` id, a field's
- * state, a control's `w:id`), or a revision the copy would restate under another author.
- */
-const NOT_COPYABLE = new Set([
-  'bookmarkStart',
-  'bookmarkEnd',
-  'commentRangeStart',
-  'commentRangeEnd',
-  'commentReference',
-  'footnoteReference',
-  'endnoteReference',
-  'drawing',
-  'pict',
-  'object',
-  'fldChar',
-  'fldSimple',
-  'instrText',
-  'sdt',
-  'customXml',
-  'permStart',
-  'permEnd',
-  'tbl',
-  'ins',
-  'del',
-  'moveFrom',
-  'moveTo',
-  'moveFromRangeStart',
-  'moveFromRangeEnd',
-  'moveToRangeStart',
-  'moveToRangeEnd',
-  'customXmlInsRangeStart',
-  'customXmlInsRangeEnd',
-  'customXmlDelRangeStart',
-  'customXmlDelRangeEnd',
-  'customXmlMoveFromRangeStart',
-  'customXmlMoveFromRangeEnd',
-  'customXmlMoveToRangeStart',
-  'customXmlMoveToRangeEnd',
-  'cellIns',
-  'cellDel',
-  'cellMerge',
-  'rPrChange',
-  'pPrChange',
-  'trPrChange',
-  'tcPrChange',
-  'tblPrExChange',
-  'numberingChange',
-]);
-
-/** Inline containers whose runs the moved form wraps in place (`tree-op-tracked-row-move.ts`). */
-const INLINE_PARENTS = new Set(['p', 'hyperlink', 'smartTag', 'dir', 'bdo']);
-
-/**
- * A revision of another author that the moved form keeps, as other DOCX applications do: an
- * insertion of run content (`w:ins`, 17.13.5.18), or a run formatting change (`w:rPrChange`,
- * 17.13.5.31). The source copy keeps it, so it stays pending. An insertion of the moving author,
- * a deletion, and a paragraph mark or row revision are not kept: the move refuses them.
- */
-function keptRevision(node: OoxmlElement, parent: string, grandparent: string, author: string) {
-  const other = (wmlAttributeValue(node, 'author') ?? author) !== author;
-  if (node.localName === 'ins') return other && INLINE_PARENTS.has(parent);
-  return node.localName === 'rPrChange' && other && parent === 'rPr' && grandparent === 'r';
-}
-
-/** Where the walk of a row stands. */
-interface WalkAt {
-  readonly node: OoxmlNode;
-  readonly parent: string;
-  readonly grandparent: string;
-  /** Inside a cell: a `w:sdt` here, outside a paragraph, is a block control. */
-  readonly cell: boolean;
-  /** Inside a paragraph: a `w:sdt` here is an inline control. */
-  readonly inline: boolean;
-  /** Inside control properties, whose extensions (`w14:checkbox`, `w15:*`) carry no ids. */
-  readonly properties: boolean;
-}
-
-/**
- * Bounded walk: an exhausted budget reads as "not copyable", fail-closed. A block content
- * control in a cell (`w:sdt`, `CT_SdtBlock`, 17.5.2.29) is copyable: the copy takes control ids
- * of its own (`tree-op-tracked-row-move.ts`).
- */
-function copyable(row: OoxmlNode, author: string): boolean {
-  const stack: WalkAt[] = [
-    { node: row, parent: '', grandparent: '', cell: false, inline: false, properties: false },
-  ];
-  let budget = 20_000;
-  while (stack.length > 0) {
-    if ((budget -= 1) < 0) return false;
-    const { node, parent, grandparent, cell, inline, properties } = stack.pop()!;
-    if (node.kind === 'textValue') continue;
-    if (node.namespaceUri !== WML_NAMESPACE_URI && node !== row) {
-      // Foreign markup (`mc:AlternateContent`, `w14:*` extensions) may carry its own ids.
-      const benign = properties || node.localName === 'ligatures' || node.localName === 'numForm';
-      if (!benign) return false;
-    }
-    const blockControl = node.kind === 'contentControl' && cell && !inline;
-    if (
-      NOT_COPYABLE.has(node.localName) &&
-      !blockControl &&
-      !keptRevision(node, parent, grandparent, author)
-    )
-      return false;
-    for (const child of node.children)
-      stack.push({
-        node: child,
-        parent: node.localName,
-        grandparent: parent,
-        cell: cell || node.kind === 'tableCell',
-        inline: inline || node.kind === 'paragraph',
-        properties: properties || node.kind === 'contentControlProperties',
-      });
-  }
-  return true;
-}
-
-function rowRevisionAuthor(row: OoxmlTableRowNode): string | null | false {
-  const trPr = wmlChildNamed(row, 'trPr');
-  if (trPr && wmlChildNamed(trPr, 'del')) return false;
-  const ins = trPr && wmlChildNamed(trPr, 'ins');
-  return ins ? (wmlAttributeValue(ins, 'author') ?? false) : null;
-}
-
-export function trackingOf(
-  rows: readonly OoxmlTableRowNode[],
-  revision: RevisionAttributionInput | undefined
-): RowMoveTracking | TreeOpRejection {
-  if (revision === undefined) return 'none';
-  if (invalidRevisionAttribution(revision)) return 'invalid-property-value';
-  const authors = rows.map(rowRevisionAuthor);
-  // Rows the author proposed already: the proposal just moves, and rejecting it still
-  // removes them, wherever they are.
-  if (authors.every((author) => author === revision.author)) return 'own';
-  if (authors.some((author) => author !== null)) return 'unsupported-revision';
-  return rows.every((row) => copyable(row, revision.author)) ? 'copy' : 'unsupported-revision';
-}
+/** The forms a resolved move can take; any other tracking answer is a refusal. */
+const MOVE_FORMS: ReadonlySet<string> = new Set([
+  'none',
+  'copy',
+  'replace',
+  'locked',
+  'own',
+  'arrived',
+] satisfies RowMoveTracking[]);
 
 function resolveRowMove(
   part: OoxmlPart,
@@ -313,9 +181,7 @@ function resolveRowMove(
       ? arrivedRangeEnd(part, table, moved, op.revision.author)
       : null;
   if (arrivedEnd) tracking = 'arrived';
-  if (tracking !== 'none' && tracking !== 'copy' && tracking !== 'own' && tracking !== 'arrived') {
-    return { rejection: tracking };
-  }
+  if (!MOVE_FORMS.has(tracking)) return { rejection: tracking as TreeOpRejection };
   return {
     arrivedEnd,
     table,
@@ -324,7 +190,7 @@ function resolveRowMove(
     from,
     to,
     before,
-    tracking,
+    tracking: tracking as RowMoveTracking,
   };
 }
 
@@ -362,7 +228,11 @@ export function applyMoveTableRows(
     const lastRow = ids[to]!;
     edits.push(...followingRangeEnd(resolved.arrivedEnd, () => table.id, lastRow, options));
   }
-  if (resolved.tracking === 'copy') {
+  if (
+    resolved.tracking === 'copy' ||
+    resolved.tracking === 'replace' ||
+    resolved.tracking === 'locked'
+  ) {
     const tracked = trackedMoveEdits(part, resolved, op.revision!, options);
     // The control id space is spent: a copy cannot take ids of its own.
     if (!tracked) return { ok: false, reason: 'unsupported-revision' };
@@ -400,6 +270,7 @@ function trackedMoveEdits(
   const tracked = trackedRowMove(part, table, rows, revision, {
     nextId: createNodeIdAllocator(part),
     revisionIds: options?.revisionIds ?? nextRevisionId(part),
+    form: move.tracking === 'replace' ? 'replace' : move.tracking === 'locked' ? 'locked' : 'moved',
   });
   if (!tracked) return null;
   const edits = rows.map((row) => tracked.markArrived(row.id, options));
@@ -418,8 +289,10 @@ function trackedMoveEdits(
   });
   const lastMoved = rows[rows.length - 1]!.id;
   const lastCopy = tracked.copies[tracked.copies.length - 1]!.id;
-  edits.push((current) => placeRangeEnd(current, table.id, lastMoved, tracked.toEnd, options));
-  edits.push((current) => placeRangeEnd(current, table.id, lastCopy, tracked.fromEnd, options));
+  const { toEnd, fromEnd } = tracked;
+  if (toEnd) edits.push((current) => placeRangeEnd(current, table.id, lastMoved, toEnd, options));
+  if (fromEnd)
+    edits.push((current) => placeRangeEnd(current, table.id, lastCopy, fromEnd, options));
   return { edits, created: [...tracked.created], deleted: tracked.deleted };
 }
 
