@@ -1,5 +1,6 @@
 import type { SetLegacyDropdownOp } from './legacy-dropdown-fields.ts';
 import type { SetFieldCodeOp } from './tree-op-field-code.ts';
+import type { PasteTableRowsOp } from './tree-op-paste-table-rows.ts';
 import type { InsertComplexFieldOp, InsertPageFieldOp } from './tree-op-field-insert.ts';
 import type { SetFieldResultOp } from './tree-op-field-result-write.ts';
 import type { InsertEquationOp } from './tree-op-equation-insert.ts';
@@ -458,6 +459,7 @@ export type TreeDocOp =
   | { readonly op: 'joinParagraphs'; readonly firstId: string; readonly secondId: string }
   /** Delete the mark of a paragraph that a table follows: its content joins the first cell. */
   | { readonly op: 'joinIntoTable'; readonly paragraphId: string }
+  | PasteTableRowsOp
   | {
       readonly op: 'setRunProperties';
       readonly paragraphId: string;

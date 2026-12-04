@@ -9,6 +9,7 @@ import { TreePackageStore } from '../store/tree-package-store.ts';
 import {
   embeddedObjectNode,
   findKind,
+  pasteTableRowsCoverageFixture,
   firstParagraphId,
   M,
   objectDoc,
@@ -744,6 +745,7 @@ export function authorableCoverageFixtures(): JournalCoverageFixture[] {
         return result.ok ? { ok: true } : { ok: false, reason: result.reason };
       },
     },
+    pasteTableRowsCoverageFixture(),
     story('insertDrawing', drawingDoc(INLINE_DRAWING), (store) => ({
       op: 'insertDrawing',
       paragraphId: paragraphIds(store)[1]!,
