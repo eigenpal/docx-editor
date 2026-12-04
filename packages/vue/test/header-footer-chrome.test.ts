@@ -137,6 +137,9 @@ describe('DocxEditorHeaderFooterChrome', () => {
       button('Link to previous').click();
       await flush();
       expect(menu()).toBeNull();
+      expect(editor.getHeaderFooterState()?.inherited).toBe(false);
+      button('Yes').click();
+      await flush();
       expect(editor.getHeaderFooterState()?.inherited).toBe(true);
       expect(editor.snapshot().scope?.kind).toBe('headerFooter');
     } finally {
@@ -202,6 +205,93 @@ describe('DocxEditorHeaderFooterChrome', () => {
       expect(mounted.container.querySelector('.docx-hf-chrome__options-menu')).toBeNull();
       expect(editor.snapshot().scope?.kind).toBe('headerFooter');
       expect(document.activeElement).toBe(mounted.container.querySelector('.docx-pages'));
+    } finally {
+      mounted.unmount();
+    }
+  });
+
+  test('Link to previous asks first; No and Escape keep the own header', async () => {
+    const mounted = mountChrome(docxWithHeader());
+    try {
+      await flush();
+      const editor = mounted.editor() as DocxEditorInstance;
+      editor.exec({ type: 'editHeaderFooter', position: 'header', sectionIndex: 1 });
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await flush();
+      editor.exec({ type: 'unlinkHeaderFooterFromPrevious' });
+      await flush();
+      const button = (label: string) =>
+        [...document.querySelectorAll('button')].find(
+          (item) => item.textContent?.trim() === label
+        ) as HTMLButtonElement;
+      const dialog = () => document.querySelector('[data-docx-dialog="headerFooterLink"]');
+      const openConfirm = async () => {
+        button('Options').click();
+        await flush();
+        button('Link to previous').click();
+        await flush();
+      };
+      await openConfirm();
+      const shown = dialog() as HTMLElement;
+      expect(shown.getAttribute('role')).toBe('alertdialog');
+      expect(document.getElementById(shown.getAttribute('aria-describedby')!)?.textContent).toBe(
+        'Delete this header and use the header of the previous section?'
+      );
+      expect(document.activeElement).toBe(button('Yes'));
+      button('No').click();
+      await flush();
+      expect(dialog()).toBeNull();
+      expect(editor.getHeaderFooterState()?.inherited).toBe(false);
+
+      await openConfirm();
+      (dialog() as HTMLElement).dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      );
+      await flush();
+      expect(dialog()).toBeNull();
+      expect(editor.getHeaderFooterState()?.inherited).toBe(false);
+      expect(editor.snapshot().scope?.kind).toBe('headerFooter');
+    } finally {
+      mounted.unmount();
+    }
+  });
+
+  test('a refused link keeps the dialog open with the translated reason', async () => {
+    const mounted = mountChrome(docxWithHeader());
+    try {
+      await flush();
+      const editor = mounted.editor() as DocxEditorInstance;
+      editor.exec({ type: 'editHeaderFooter', position: 'header', sectionIndex: 1 });
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await flush();
+      editor.exec({ type: 'unlinkHeaderFooterFromPrevious' });
+      await flush();
+      const button = (label: string) =>
+        [...document.querySelectorAll('button')].find(
+          (item) => item.textContent?.trim() === label
+        ) as HTMLButtonElement;
+      button('Options').click();
+      await flush();
+      button('Link to previous').click();
+      await flush();
+      // The refusal a collaborator's pending update gives while the session waits.
+      const exec = editor.exec.bind(editor);
+      editor.exec = (command) =>
+        command.type === 'linkHeaderFooterToPrevious'
+          ? {
+              ok: false,
+              code: 'invalidArgs',
+              reason: 'header/footer lifecycle refused: collaboration-session-not-ready',
+            }
+          : exec(command);
+      button('Yes').click();
+      await flush();
+      const dialog = document.querySelector('[data-docx-dialog="headerFooterLink"]');
+      expect(dialog).not.toBeNull();
+      expect(dialog!.querySelector('[role="alert"]')?.textContent).toBe(
+        'Waiting for the latest changes from collaborators. Try again in a moment.'
+      );
+      expect(editor.getHeaderFooterState()?.inherited).toBe(false);
     } finally {
       mounted.unmount();
     }

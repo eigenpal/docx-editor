@@ -16,6 +16,7 @@ import { useMeasurementUnit } from './measurement-unit-context';
 import { useHeaderFooterState, type HeaderFooterState } from './useHeaderFooterState';
 import { useScopedChromeAnchor } from './useScopedChromeAnchor';
 import { usePopupEscape } from './toolbar/usePopupEscape';
+import { HeaderFooterLinkConfirm } from './HeaderFooterLinkConfirm';
 
 /** Props for `DocxEditor.HeaderFooterChrome`. @public */
 export interface DocxEditorHeaderFooterChromeProps {
@@ -120,6 +121,8 @@ const OptionsMenu = defineComponent({
     const { t } = useTranslation();
     const editorRef = useDocxEditor();
     const open = ref(false);
+    // Link to previous deletes this section's own header or footer, so the menu asks first.
+    const confirmingLink = ref(false);
     const menuRef = ref<HTMLDivElement | null>(null);
     // Display only: the distances stay in twips, and only the fields convert.
     const { unit } = useMeasurementUnit();
@@ -267,7 +270,10 @@ const OptionsMenu = defineComponent({
                 class="docx-hf-chrome__menu-item"
                 disabled={!linkGate.value.enabled}
                 title={linkGate.value.reason ?? undefined}
-                onClick={() => runAndFinish(linkCmd.value)}
+                onClick={() => {
+                  open.value = false;
+                  confirmingLink.value = true;
+                }}
                 onMousedown={props.onChromeMousedown}
               >
                 {t('headerFooter.linkToPrevious')}
@@ -323,6 +329,14 @@ const OptionsMenu = defineComponent({
               {t('common.close')}
             </button>
           </div>
+        ) : null}
+        {confirmingLink.value && props.state.editing ? (
+          <HeaderFooterLinkConfirm
+            position={props.state.editing}
+            onClose={() => {
+              confirmingLink.value = false;
+            }}
+          />
         ) : null}
       </div>
     );

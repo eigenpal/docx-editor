@@ -252,7 +252,8 @@ export function DialogFrame({
     | 'imageInsertError'
     | 'export'
     | 'print'
-    | 'openFailure';
+    | 'openFailure'
+    | 'headerFooterLink';
   role?: 'dialog' | 'alertdialog';
   className?: string;
   style?: CSSProperties;
