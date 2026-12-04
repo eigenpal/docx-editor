@@ -284,7 +284,7 @@ function isIdentityAttribute(attribute: OoxmlAttribute): boolean {
 }
 
 /** Every prefix that ANY binding in the tree ties to a URI other than w14 — a prefix in this set can be shadowed at some paragraph's depth (`xmlns:w14="urn:evil"` mid-tree) and is unusable for minting. */
-function conflictingW14Prefixes(root: OoxmlElement): ReadonlySet<string> {
+export function conflictingW14Prefixes(root: OoxmlElement): ReadonlySet<string> {
   const conflicting = new Set<string>();
   const visit = (node: OoxmlNode): void => {
     if (node.kind === 'textValue') return;
@@ -298,7 +298,7 @@ function conflictingW14Prefixes(root: OoxmlElement): ReadonlySet<string> {
 }
 
 /** A prefix for the w14 URI outside the conflicting set — usable at EVERY depth. */
-function chooseW14Prefix(conflicting: ReadonlySet<string>): string {
+export function chooseW14Prefix(conflicting: ReadonlySet<string>): string {
   if (!conflicting.has('w14')) return 'w14';
   for (let suffix = 97; suffix <= 122; suffix += 1) {
     const candidate = `w14${String.fromCharCode(suffix)}`;

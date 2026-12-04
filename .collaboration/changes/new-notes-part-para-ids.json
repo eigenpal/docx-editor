@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A new notes part had no w14:paraId, and a note added to a notes part carried none; only a replica that opened the part minted ids, locally, from node ids that differ between replicas.",
+  "after": "The insert and convert operations mint the ids into the part and the note they add, so the ids travel with the operation to every replica and through undo and redo.",
+  "reason": "The shared data keeps its shape: the new part and note carry ordinary paragraph attributes and a namespace binding, which released participants already store and save.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-new-notes-part-para-ids.test.ts",
+    "packages/core/src/store/__tests__/note-paragraph-ids.test.ts"
+  ],
+  "changeset": "shared-note-paragraph-ids",
+  "migration": null
+}
