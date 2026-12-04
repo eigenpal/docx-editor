@@ -1689,6 +1689,17 @@ a.docx-hyperlink:focus-visible {
   border-color: var(--doc-destructive);
 }
 
+/* A hover control the engine would refuse: its tooltip and description give the reason. */
+.docx-table-insert-row[aria-disabled='true'],
+.docx-table-insert-column[aria-disabled='true'],
+.docx-table-delete-row[aria-disabled='true'],
+.docx-table-delete-column[aria-disabled='true'] {
+  color: var(--doc-text-muted);
+  border-color: var(--doc-border);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .docx-table-select-handle[data-draggable='true'] {
   cursor: move;
 }

@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A table chrome control applied a refused table command plan and dropped the refusal.",
+  "after": "The surface publishes and announces the refusal, and a hover control the engine would refuse shows as unavailable. Applied plans are the same as before.",
+  "reason": "Only local chrome state and refusal reporting change. A refused plan writes nothing, and an accepted plan uses the same operations, so shared nodes, operations, and serialization stay the same.",
+  "tests": ["packages/core/src/editor/__tests__/surface-table-delete-control.test.ts"],
+  "changeset": "table-hover-refusal",
+  "migration": null
+}
