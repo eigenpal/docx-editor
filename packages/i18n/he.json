@@ -235,7 +235,7 @@
     "lighterPercent": "{color}, בהיר יותר ב-{percent}%",
     "darkerPercent": "{color}, כהה יותר ב-{percent}%",
     "hexColor": "צבע הקסדצימלי",
-    "invalidHex": "הקלד צבע בתבנית #RRGGBB."
+    "invalidHex": "הקלד צבע בתבנית \u2066#RRGGBB\u2069."
   },
   "dialogs": {
     "imageProperties": {

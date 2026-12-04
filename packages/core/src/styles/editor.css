@@ -4948,6 +4948,16 @@ a.docx-hyperlink:focus-visible {
   user-select: none;
 }
 
+/* A hex code is left-to-right text (#2434). In a right-to-left row, the field comes first, so
+   `#` paints to the left of the digits and the Apply button stays at the end. */
+.docx-toolbar__swatch-hash:dir(rtl) {
+  order: 1;
+}
+
+.docx-toolbar__swatch-apply:dir(rtl) {
+  order: 2;
+}
+
 .docx-toolbar__swatch-hex {
   width: 72px;
   height: 24px;
