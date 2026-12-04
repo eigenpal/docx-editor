@@ -161,7 +161,7 @@ function consumeComplexField(
     budget.nodes -= 1;
     if (budget.nodes <= 0) return { field: null, nextIndex: children.length };
     const node = children[index]!;
-    // Word's legacy forms place the named bookmark before their instruction.
+    // Legacy form fields place the named bookmark before their instruction.
     // Keep it in place; it is outside the rewritten result. Computed refresh stays strict.
     if (
       allowInstructionBookmarks &&
