@@ -2,7 +2,8 @@
 // in the three tracked forms (`tree-op-row-move-tracking.ts`):
 //   - moved (`w:moveFrom` / `w:moveTo`, 17.13.5.21 to 17.13.5.28): another author's insertion
 //     (`w:ins`, 17.13.5.17, 17.13.5.18, and 17.13.5.20) stays in the source copy; a deletion
-//     (`w:del`, 17.13.5.14) is dropped; rejecting the move accepts the insertions in the source copy;
+//     (`w:del`, 17.13.5.14) is dropped; rejecting the move accepts the insertions in the source
+//     copy;
 //   - replaced (`w:trPr/w:ins` and `w:trPr/w:del`, 17.13.5.17 and 17.13.5.12) for the moving
 //     author's own insertion;
 //   - locked (untracked destination, deleted source) for a content-locked block control

@@ -18,8 +18,8 @@
 // A block content control (`w:sdt`, `CT_SdtBlock`, 17.5.2.29) keeps its tags. A custom XML
 // revision pair marks each tag (`w:customXmlMoveFromRangeStart`, `w:customXmlMoveToRangeStart`,
 // `w:customXmlDelRangeStart` and their ends; `CT_TrackChange` and `CT_Markup`, 17.13.5.4,
-// 17.13.5.5, and 17.13.5.8 to 17.13.5.11). When the control comes first in the cell, the named range opens before it with
-// `w:displacedByCustomXml="next"`, after the custom XML start.
+// 17.13.5.5, and 17.13.5.8 to 17.13.5.11). When the control comes first in the cell, the named
+// range opens before it with `w:displacedByCustomXml="next"`, after the custom XML start.
 
 import type { OoxmlElement, OoxmlNode, OoxmlTableRowNode } from '../package/ooxml-tree.ts';
 import { withDeletedTextRestored } from './revision-rebuild-helpers.ts';
