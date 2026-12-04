@@ -322,6 +322,21 @@ export function wholeTableCellSelection(
   };
 }
 
+/**
+ * The same rectangle on a newer layout, after an edit that changed only the content of its
+ * cells: the text range is read again. Null when a cell is no longer laid out in its table.
+ */
+export function refreshedCellSelection(
+  layout: SemanticLayout,
+  selection: CellSelection
+): CellSelection | null {
+  const table = tableIndex(layout).get(selection.tableId);
+  if (!table) return null;
+  const present = new Set(table.placed.map((entry) => entry.cell.id));
+  if (!selection.cellIds.every((id) => present.has(id))) return null;
+  return { ...selection, text: textRangeOf(layout, selection.tableId, selection.cellIds) };
+}
+
 /** Whether a rectangle holds every cell of its table. */
 export function coversWholeTable(layout: SemanticLayout, selection: CellSelection): boolean {
   const whole = wholeTableCellSelection(layout, selection.tableId);

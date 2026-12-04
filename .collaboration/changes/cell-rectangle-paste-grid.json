@@ -2,13 +2,14 @@
   "impact": "compatible",
   "fields": [],
   "before": "Plain and rich paste over a cell rectangle cleared every selected cell and inserted the whole text into the first cell.",
-  "after": "Plain paste clears every selected cell and inserts one grid value into each cell with insertText. Rich paste of paragraphs clears every selected cell and inserts one pasted paragraph into each cell with insertFragment, in the same fragment-paste transaction.",
+  "after": "Plain paste clears every selected cell and inserts one grid value into each cell with insertText. Rich paste of paragraphs clears every selected cell and inserts one pasted paragraph into each cell with insertFragment, in the same fragment-paste transaction. A pasted table with a plain grid clears every selected cell and inserts the paragraphs of the source cell at the same place into each cell with insertFragment, in the same transaction.",
   "reason": "The paste uses the existing deleteText, joinParagraphs, insertText, and insertFragment operations inside each cell, so peers apply and converge on them without a format change.",
   "tests": [
     "packages/core/src/editor/__tests__/paste-over-cells.test.ts",
     "packages/core/src/editor/__tests__/suggesting-keystrokes.test.ts",
     "packages/pro/src/collaboration/__tests__/document-cell-rectangle-typing.test.ts",
-    "packages/core/src/store/__tests__/clipboard-fragment-cells.test.ts"
+    "packages/core/src/store/__tests__/clipboard-fragment-cells.test.ts",
+    "packages/core/src/editor/__tests__/paste-table-over-cells.test.ts"
   ],
   "changeset": "paste-over-cells-grid",
   "migration": null

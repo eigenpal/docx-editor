@@ -10,7 +10,9 @@
 //
 // Rich text follows the same rule with paragraphs as rows: paragraph `row` of the pasted
 // content, with its run formatting, fills each cell of that rectangle row
-// (`FragmentPasteInput.cells`). Content that holds a table or another block pastes as text.
+// (`FragmentPasteInput.cells`). A pasted table with a plain grid, such as a copied cell
+// rectangle, fills cell by cell with each source cell's paragraphs and run formatting, and the
+// rectangle stays selected (`fragment-cell-source.ts`). Other content pastes as text.
 
 import type { SemanticPosition } from '@docx-editor.dev/core/layout';
 import type { TreeDocOp } from '@docx-editor.dev/core/store';
@@ -19,6 +21,7 @@ import { readOoxmlPackage } from '../store/package/ooxml-package.ts';
 import { withoutStoryEndParagraph } from '../store/package/ooxml-story-end-repair.ts';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { MAX_FRAGMENT_DECODED_BYTES } from '../store/store/tree-package-fragment.ts';
+import { fragmentCellFill, type FragmentCellFill } from '../store/store/fragment-cell-source.ts';
 
 /**
  * Markup that names a package-wide id or an anchor: a copy in each cell would repeat the id
@@ -50,26 +53,23 @@ function holdsOnceOnlyMarkup(node: OoxmlNode): boolean {
 }
 
 /**
- * Whether a clipboard fragment holds only paragraphs (`w:p`, §17.3.1.22) that can repeat, so
- * each one can fill a row of cells. A table, a block content control, markup with a
- * package-wide id, or an unreadable fragment does not.
+ * How a clipboard fragment fills a cell rectangle: `paragraphs` (row by row), `table` (cell by
+ * cell, from a table with a plain grid), or null when it pastes as text. Null also covers
+ * markup with a package-wide id and an unreadable fragment.
  */
-export function fragmentHoldsOnlyParagraphs(bytes: Uint8Array): boolean {
-  if (bytes.byteLength > MAX_FRAGMENT_DECODED_BYTES) return false;
+export function fragmentCellShape(bytes: Uint8Array): FragmentCellFill['shape'] | null {
+  if (bytes.byteLength > MAX_FRAGMENT_DECODED_BYTES) return null;
   const read = readOoxmlPackage(bytes);
-  if (!read.ok) return false;
+  if (!read.ok) return null;
   const pkg = withoutStoryEndParagraph(read.package);
   const root = pkg.parts.get(pkg.mainDocumentPart)?.root;
   const body = root?.kind === 'document' ? root.children.find((c) => c.kind === 'body') : undefined;
-  if (!body || body.kind !== 'body') return false;
-  let paragraphs = 0;
-  for (const child of body.children) {
-    if (child.kind === 'paragraph') {
-      if (holdsOnceOnlyMarkup(child)) return false;
-      paragraphs += 1;
-    } else if (child.kind !== 'generic' || child.localName !== 'sectPr') return false;
-  }
-  return paragraphs > 0;
+  if (!body || body.kind !== 'body') return null;
+  const blocks = body.children.filter(
+    (child) => child.kind !== 'generic' || child.localName !== 'sectPr'
+  );
+  if (blocks.some(holdsOnceOnlyMarkup)) return null;
+  return fragmentCellFill(blocks)?.shape ?? null;
 }
 
 /** The rows and columns of pasted plain text. One final line break ends the last row. */

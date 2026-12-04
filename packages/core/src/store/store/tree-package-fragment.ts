@@ -28,6 +28,7 @@ import type { PackageTransactResult, StoryScope, TreePackageStore } from './tree
 import type { TreeDocOp } from './tree-op-types.ts';
 import type { RevisionAttributionInput } from './tree-op-validate.ts';
 import { trackedFragment } from './clipboard-fragment-tracked.ts';
+import { fragmentCellFill } from './fragment-cell-source.ts';
 import type { HistoryGroup } from './history-group.ts';
 
 /** Decoded fragment payloads above this cap are refused before any package work. */
@@ -66,9 +67,10 @@ export interface FragmentPasteInput {
    * A paste over a cell rectangle (`w:tc`, CT_Tc, ECMA-376 Part 1 §17.4.65): each target is a
    * selected cell, where its text goes once `priorOps` clear it, and its row in the rectangle.
    * Paragraph `row` of the fragment, repeating when the rectangle has more rows, goes into the
-   * cell as runs at that place; the cell keeps its own paragraph properties. `paragraphId` and
-   * `offset` then name the caret only. A fragment that holds anything other than paragraphs
-   * refuses (`fragment-cells:blocks`).
+   * cell as runs at that place; the cell keeps its own paragraph properties. A table with a
+   * plain grid fills cell by cell instead: the cell takes the content of source cell (`row`,
+   * `column`), repeating (`fragment-cell-source.ts`). `paragraphId` and `offset` then name
+   * the caret only. Any other fragment refuses (`fragment-cells:blocks`).
    * @internal
    */
   readonly cells?: readonly FragmentCellTarget[];
@@ -82,6 +84,8 @@ export interface FragmentCellTarget {
   readonly offset: number;
   /** The cell's row in the rectangle, counted from 0. */
   readonly row: number;
+  /** The cell's grid column in the rectangle, counted from 0. A table fragment reads it. */
+  readonly column?: number;
 }
 
 /**
@@ -226,8 +230,8 @@ export function applyFragmentPaste(
           if (!packageApplied) return;
           blockCount = landed.blocks.length;
           if (input.cells) {
-            const rows = landed.blocks;
-            if (rows.length === 0 || rows.some((block) => block.kind !== 'paragraph')) {
+            const fill = fragmentCellFill(landed.blocks);
+            if (!fill) {
               refusalDetail = 'fragment-cells:blocks';
               ctx.apply({
                 op: 'insertText',
@@ -237,10 +241,14 @@ export function applyFragmentPaste(
               });
               return;
             }
+            const sourceOf = (cell: FragmentCellTarget) => fill.source(cell.row, cell.column ?? 0);
             // Every cell takes a copy: the copies share the insert budget, so a large
             // rectangle cannot multiply a large fragment past it.
             let copies = 0;
-            for (const cell of input.cells) copies += nodeCount(rows[cell.row % rows.length]!);
+            for (const cell of input.cells) {
+              for (const block of sourceOf(cell)) copies += nodeCount(block);
+              if (copies > MAX_FRAGMENT_NODES) break;
+            }
             if (copies > MAX_FRAGMENT_NODES) {
               refusalDetail = 'fragment-over-budget';
               ctx.apply({
@@ -251,15 +259,15 @@ export function applyFragmentPaste(
               });
               return;
             }
-            // `insertFragment` clones each block with fresh ids, so one paragraph can fill
-            // several cells. One paragraph without its mark joins the host paragraph as runs.
+            // `insertFragment` clones each block with fresh ids, so one source can fill
+            // several cells. Without its last mark, the last paragraph joins the cell
+            // paragraph as runs, and the cell keeps that paragraph's properties.
             for (const cell of input.cells) {
-              const block = rows[cell.row % rows.length]!;
               const applied = ctx.apply({
                 op: 'insertFragment',
                 paragraphId: cell.paragraphId,
                 offset: cell.offset,
-                blocks: [block],
+                blocks: sourceOf(cell),
                 lastMarkCovered: false,
               });
               if (!applied) return;

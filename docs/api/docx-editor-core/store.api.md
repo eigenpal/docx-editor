@@ -1954,6 +1954,7 @@ export function formsProtectionEnabled(root: OoxmlNode | null | undefined): bool
 
 // @internal
 export interface FragmentCellTarget {
+    readonly column?: number;
     readonly offset: number;
     readonly paragraphId: string;
     readonly row: number;

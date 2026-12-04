@@ -184,7 +184,7 @@ describe('plain paste over a right-to-left table', () => {
 });
 
 // Rich text follows the grid rule with paragraphs as rows, and each cell keeps the run
-// formatting (`rPr`, §17.3.2.28) of the pasted runs.
+// formatting (`rPr`, §17.3.2.28) of the pasted runs. A pasted table: paste-table-over-cells.test.ts.
 describe('rich paste over a cell rectangle', () => {
   /** The `w:tc` elements of the first table, in document order. */
   const cellXml = (surface: PaginatedSurface) => {
@@ -258,18 +258,5 @@ describe('rich paste over a cell rectangle', () => {
     const xml = serializeOoxmlPart(surface.session.part());
     expect(xml).not.toContain('<w:bookmarkStart');
     expect(xml).not.toContain('<w:b/>');
-  });
-
-  test('a pasted table keeps the plain grid rule for now', () => {
-    const surface = mount();
-    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
-    surface.pasteRich(
-      'ga\tgb\ngc\tgd',
-      '<table><tr><td>ga</td><td>gb</td></tr><tr><td>gc</td><td>gd</td></tr></table>'
-    );
-    expect(cells(surface)).toEqual([
-      [['ga'], ['gb']],
-      [['gc'], ['gd']],
-    ]);
   });
 });

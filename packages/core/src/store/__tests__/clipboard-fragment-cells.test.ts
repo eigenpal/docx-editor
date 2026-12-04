@@ -51,7 +51,7 @@ describe('fragment paste into cells', () => {
     expect(texts(store, main, ids)).toEqual(['C1', 'C2', 'C3']);
   });
 
-  test('a fragment with a table refuses and changes nothing', () => {
+  test('a table followed by a paragraph refuses and changes nothing', () => {
     const { store, ids, main } = hostStore();
     const table =
       '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>' +
@@ -65,6 +65,53 @@ describe('fragment paste into cells', () => {
         fragmentBytes: writeOoxmlPackage(buildPackage(table + p('x'))),
         lastMarkCovered: false,
         cells: [{ paragraphId: ids[0]!, offset: 0, row: 0 }],
+      }
+    );
+    expect(pasted.ok).toBe(false);
+    if (!pasted.ok) expect(pasted.detail).toBe('fragment-cells:blocks');
+    expect(texts(store, main, ids)).toEqual(['C1', 'C2', 'C3']);
+  });
+
+  test('a table fills cell by cell from the source cell at the same place, repeating', () => {
+    const { store, ids, main } = hostStore();
+    const cell = (text: string) =>
+      `<w:tc><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+    const table =
+      '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+      `<w:tr>${cell('S1')}${cell('S2')}</w:tr></w:tbl>`;
+    const pasted = store.applyFragmentPaste(
+      { kind: 'body' },
+      {
+        paragraphId: ids[0]!,
+        offset: 0,
+        fragmentBytes: writeOoxmlPackage(buildPackage(table)),
+        lastMarkCovered: false,
+        cells: [
+          { paragraphId: ids[0]!, offset: 0, row: 0, column: 0 },
+          { paragraphId: ids[1]!, offset: 0, row: 0, column: 1 },
+          { paragraphId: ids[2]!, offset: 0, row: 1, column: 2 },
+        ],
+      }
+    );
+    expect(pasted).toMatchObject({ ok: true });
+    expect(texts(store, main, ids)).toEqual(['S1C1', 'S2C2', 'S1C3']);
+    expect(store.undo()).toBeTruthy();
+    expect(texts(store, main, ids)).toEqual(['C1', 'C2', 'C3']);
+  });
+
+  test('a table with a merged cell refuses and changes nothing', () => {
+    const { store, ids, main } = hostStore();
+    const table =
+      '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid><w:tr>' +
+      `<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>${p('M')}</w:tc></w:tr></w:tbl>`;
+    const pasted = store.applyFragmentPaste(
+      { kind: 'body' },
+      {
+        paragraphId: ids[0]!,
+        offset: 0,
+        fragmentBytes: writeOoxmlPackage(buildPackage(table)),
+        lastMarkCovered: false,
+        cells: [{ paragraphId: ids[0]!, offset: 0, row: 0, column: 0 }],
       }
     );
     expect(pasted.ok).toBe(false);

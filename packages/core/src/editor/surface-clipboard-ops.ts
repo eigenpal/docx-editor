@@ -58,13 +58,14 @@ import {
 } from '../layout/optional-hyphen-copy-text.ts';
 import { fieldResultSpeller, REMOVED_COPY_UNIT, copiedText } from '../layout/field-copy-text.ts';
 import { paragraphMarkDeleted } from '../layout/revision-visibility.ts';
+import { refreshedCellSelection } from '../layout/semantic-cell-selection.ts';
 import type { OoxmlPart } from '@docx-editor.dev/core/store';
 import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import type { FragmentPasteEnd } from '../store/store/tree-package-fragment.ts';
 import { clampTextFormPaste } from './text-form-field-paste.ts';
 import {
   cellRectanglePasteOps,
-  fragmentHoldsOnlyParagraphs,
+  fragmentCellShape,
   pastedTextGrid,
 } from './cell-rectangle-paste.ts';
 import type { CellLanding } from './surface-range-edit.ts';
@@ -170,6 +171,8 @@ export interface SurfaceClipboardDeps {
     readonly ownerPartName: string;
     readonly groupMemberSelected?: boolean;
   } | null;
+  /** Install a cell rectangle as the selection. */
+  setCellSelection?(next: CellSelection): void;
   /** Select a pasted drawing and bring it into view. */
   selectPastedDrawing?(drawingNodeId: string, paragraphId: string): void;
   /** Where a paste payload goes while a drawing is selected (`pasteTargetOf`); html null for plain. */
@@ -503,10 +506,12 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     if (deps.storyScope().kind !== 'body') return false;
     deps.flushPendingInputAndLayout();
     // Over a cell rectangle every selected cell is cleared and takes its row's paragraph as
-    // runs (`FragmentPasteInput.cells`), as plain text fills the cells line by line.
-    const rectangle = deps.cellSelection() !== null;
-    // A table or another block over cells pastes as text, through the next lane.
-    if (rectangle && !fragmentHoldsOnlyParagraphs(bytes)) return false;
+    // runs (`FragmentPasteInput.cells`), as plain text fills the cells line by line. A table
+    // with a plain grid fills cell by cell, with each source cell's formatting.
+    const rectangle = deps.cellSelection();
+    const shape = rectangle ? fragmentCellShape(bytes) : null;
+    // Another block over cells pastes as text, through the next lane.
+    if (rectangle && !shape) return false;
     const plan: RangeDeletionPlan & {
       readonly outsidePromptId?: string;
       readonly cellLandings?: readonly CellLanding[];
@@ -514,7 +519,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
       ? (deps.typingSelectionPlan?.({ everyCell: true }) ?? deps.deleteSelectionPlan())
       : (deps.typingSelectionPlan?.() ?? deps.deleteSelectionPlan());
     const cells = rectangle
-      ? plan.cellLandings?.map((cell) => ({ ...cell.landing, row: cell.row }))
+      ? plan.cellLandings?.map((cell) => ({ ...cell.landing, row: cell.row, column: cell.column }))
       : undefined;
     if (rectangle && (cells === undefined || cells.length === 0)) return false;
     // Suggesting: the selection is struck, not removed, and the paste is one proposal.
@@ -594,6 +599,13 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
         return collapsedAt(end ?? target);
       }
     );
+    // A table pasted over cells leaves the rectangle selected, so it can be formatted, copied,
+    // or pasted over again at once.
+    if (landed && rectangle && shape === 'table') {
+      deps.flushPendingInputAndLayout();
+      const refreshed = refreshedCellSelection(deps.layout(), rectangle);
+      if (refreshed) deps.setCellSelection?.(refreshed);
+    }
     // A paste that landed exactly one floating drawing selects it, so the copy is ready to move.
     if (
       landed &&
