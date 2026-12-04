@@ -106,11 +106,13 @@ function movedRows(root: OoxmlNode): readonly MovedRow[] {
           }
         continue;
       }
+      const before = rows.length;
       visit(child);
       if (child.kind === 'paragraph') namesAtEnd.set(child.id, new Set(open.map((r) => r.name)));
       if (child.kind === 'tableRow') {
         const moved = movedRowOf(child, namesAtEnd);
-        if (moved) rows.push(moved);
+        // The rows of a table nested in a moved row move with it: only the outer row counts.
+        if (moved) rows.splice(before, rows.length - before, moved);
       }
     }
   };
@@ -130,11 +132,36 @@ function movedRowOf(
   const wrappers: string[] = [];
   const rest: OoxmlNode[] = [];
   const names = new Set<string>();
+  /**
+   * The moved marks and wrappers of a table nested in a moved cell. Its paragraphs move with the
+   * row: a paragraph with a mark of the row's direction joins the row's decision, and one with
+   * no mark is removed with the row. A mark of the other
+   * direction means the row is not one half of a move.
+   */
+  const nested = (node: OoxmlNode): boolean => {
+    if (node.kind === 'textValue') return true;
+    if (node.kind !== 'paragraph') return node.children.every(nested);
+    // Another tracked change keeps the row, as it does in the row's own paragraphs.
+    for (const inline of node.children)
+      if (inline.kind === 'revisionInsert' || inline.kind === 'revisionDelete') rest.push(inline);
+    const mark = movedMarkOf(node);
+    if (!mark) return true;
+    if (direction !== null && mark.localName !== direction) return false;
+    direction = mark.localName as Direction;
+    marks.push(mark.id);
+    const wrapperKind = direction === 'moveFrom' ? 'revisionMoveFrom' : 'revisionMoveTo';
+    for (const inline of node.children) if (inline.kind === wrapperKind) wrappers.push(inline.id);
+    return true;
+  };
   for (const cell of cells) {
     let paragraphs = 0;
     for (const block of cell.children) {
       if (block.kind === 'textValue' || block.localName === 'tcPr' || isInertMarker(block))
         continue;
+      if (block.kind === 'table') {
+        if (!nested(block)) return null;
+        continue;
+      }
       if (block.kind !== 'paragraph') return null;
       const mark = movedMarkOf(block);
       if (!mark || (direction !== null && mark.localName !== direction)) return null;
@@ -180,6 +207,58 @@ export function movedRowGroups(root: OoxmlNode, sites: readonly RevisionSite[]):
       for (const wrapper of range.wrappers) if (siteIds.has(wrapper.id)) group.add(wrapper.id);
   }
   return [...byName.values()].filter((group) => group.size > 1).map((group) => [...group]);
+}
+
+/** One half of a tracked row move: its rows, and the sites a review card of that half lists. */
+export interface MovedRowHalf {
+  readonly name: string;
+  readonly direction: Direction;
+  readonly rows: readonly OoxmlElement[];
+  /** Moved paragraph marks, move wrappers, and range markers of this half that are sites. */
+  readonly siteIds: ReadonlySet<string>;
+}
+
+/**
+ * Each half of each tracked row move, in document order of its first row. A row move is two
+ * revisions, one per half (`w:moveFrom` and `w:moveTo`, 17.13.5.21 to 17.13.5.28), so the
+ * review queue lists one card for each half.
+ */
+export function movedRowHalves(root: OoxmlNode, sites: readonly RevisionSite[]): MovedRowHalf[] {
+  if (!holdsMovedMark(sites)) return [];
+  const rows = movedRows(root);
+  if (rows.length === 0) return [];
+  const siteIds = new Set(sites.map((site) => site.node.id));
+  const halves = new Map<
+    string,
+    { name: string; direction: Direction; rows: OoxmlElement[]; siteIds: Set<string> }
+  >();
+  for (const moved of rows) {
+    if (moved.names.size !== 1) continue;
+    const [name] = moved.names;
+    const key = `${moved.direction}\u0000${name!}`;
+    const half = halves.get(key) ?? {
+      name: name!,
+      direction: moved.direction,
+      rows: [],
+      siteIds: new Set<string>(),
+    };
+    half.rows.push(moved.row);
+    for (const id of [...moved.marks, ...moved.wrappers]) if (siteIds.has(id)) half.siteIds.add(id);
+    halves.set(key, half);
+  }
+  if (halves.size === 0) return [];
+  for (const [name, range] of namedMoveRanges(root))
+    for (const direction of ['moveFrom', 'moveTo'] as const) {
+      const half = halves.get(`${direction}\u0000${name}`);
+      if (!half) continue;
+      const wrapperKind = direction === 'moveFrom' ? 'revisionMoveFrom' : 'revisionMoveTo';
+      for (const wrapper of range.wrappers)
+        if (wrapper.kind === wrapperKind && siteIds.has(wrapper.id)) half.siteIds.add(wrapper.id);
+      for (const marker of range.markers)
+        if (marker.kind === `${direction}RangeStart` && siteIds.has(marker.id))
+          half.siteIds.add(marker.id);
+    }
+  return [...halves.values()];
 }
 
 /**

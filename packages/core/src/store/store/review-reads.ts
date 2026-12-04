@@ -2,6 +2,7 @@ import { unboundTableHistories } from './revision-table-unbound-history.ts';
 import { ordinaryMoveRanges, ordinaryMoveInsertionSites } from './revision-move-ranges.ts';
 import { mergeAdjacentSameKindEdits } from './review-inline-groups.ts';
 import { groupTableRevisions } from './review-table-groups.ts';
+import { groupMovedRowCards } from './review-moved-row-cards.ts';
 import { structuralChangeOf } from './review-structural-details.ts';
 import { reviewCardText } from './review-text.ts';
 export { commentBodyText, commentInitials } from './review-text.ts';
@@ -448,7 +449,12 @@ function computeRevisionItemsOf(
         : segments.containerOf(firstSite(item)),
     sourceless
   );
-  return mergeConsecutiveParagraphPropertyChanges(textItems, part, sites, order);
+  // A tracked row move lists two cards, one per half.
+  return groupMovedRowCards(
+    part,
+    mergeConsecutiveParagraphPropertyChanges(textItems, part, sites, order),
+    sites
+  );
 }
 
 /**
