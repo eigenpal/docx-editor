@@ -3577,7 +3577,8 @@ a.docx-hyperlink:focus-visible {
 /* Only the open story shows the browser highlight. The selection is one DOM range in
    document order, so a range in one story crosses the others painted between its lines: a
    body range crosses the header, footer, and note bands, and a note range crosses the body
-   of the next page. The attribute comes from `setStoryEditingChrome`.
+   of the next page. The attribute comes from `setStoryEditingChrome`; a header or footer
+   band's drawing layers name their kind, and the page names the open kind.
    `user-select: none` stops the highlight on bands that are not editable and on pictures.
    Editable text still paints its highlight under `none` (an editable element computes
    `user-select` as `contain`), so its `::selection` is transparent too. */
@@ -3601,7 +3602,19 @@ a.docx-hyperlink:focus-visible {
     .docx-hf:not([data-docx-hf-active]),
     .docx-hf:not([data-docx-hf-active]) *,
     .docx-page > .docx-drawing-layer:not([data-docx-hf-front]),
-    .docx-page > .docx-drawing-layer:not([data-docx-hf-front]) *
+    .docx-page > .docx-drawing-layer:not([data-docx-hf-front]) *,
+    .docx-page:not([data-docx-hf-active-kind]) > .docx-hf-behind-layer,
+    .docx-page:not([data-docx-hf-active-kind]) > .docx-hf-behind-layer *,
+    .docx-page:not([data-docx-hf-active-kind]) > [data-docx-hf-front],
+    .docx-page:not([data-docx-hf-active-kind]) > [data-docx-hf-front] *,
+    .docx-page[data-docx-hf-active-kind='header'] > [data-docx-hf-behind='footer'],
+    .docx-page[data-docx-hf-active-kind='header'] > [data-docx-hf-behind='footer'] *,
+    .docx-page[data-docx-hf-active-kind='header'] > [data-docx-hf-front='footer'],
+    .docx-page[data-docx-hf-active-kind='header'] > [data-docx-hf-front='footer'] *,
+    .docx-page[data-docx-hf-active-kind='footer'] > [data-docx-hf-behind='header'],
+    .docx-page[data-docx-hf-active-kind='footer'] > [data-docx-hf-behind='header'] *,
+    .docx-page[data-docx-hf-active-kind='footer'] > [data-docx-hf-front='header'],
+    .docx-page[data-docx-hf-active-kind='footer'] > [data-docx-hf-front='header'] *
   ),
 .docx-pages[data-docx-active-story='footnotes']
   :is(
@@ -3652,7 +3665,19 @@ a.docx-hyperlink:focus-visible {
     .docx-hf:not([data-docx-hf-active]),
     .docx-hf:not([data-docx-hf-active]) *,
     .docx-page > .docx-drawing-layer:not([data-docx-hf-front]),
-    .docx-page > .docx-drawing-layer:not([data-docx-hf-front]) *
+    .docx-page > .docx-drawing-layer:not([data-docx-hf-front]) *,
+    .docx-page:not([data-docx-hf-active-kind]) > .docx-hf-behind-layer,
+    .docx-page:not([data-docx-hf-active-kind]) > .docx-hf-behind-layer *,
+    .docx-page:not([data-docx-hf-active-kind]) > [data-docx-hf-front],
+    .docx-page:not([data-docx-hf-active-kind]) > [data-docx-hf-front] *,
+    .docx-page[data-docx-hf-active-kind='header'] > [data-docx-hf-behind='footer'],
+    .docx-page[data-docx-hf-active-kind='header'] > [data-docx-hf-behind='footer'] *,
+    .docx-page[data-docx-hf-active-kind='header'] > [data-docx-hf-front='footer'],
+    .docx-page[data-docx-hf-active-kind='header'] > [data-docx-hf-front='footer'] *,
+    .docx-page[data-docx-hf-active-kind='footer'] > [data-docx-hf-behind='header'],
+    .docx-page[data-docx-hf-active-kind='footer'] > [data-docx-hf-behind='header'] *,
+    .docx-page[data-docx-hf-active-kind='footer'] > [data-docx-hf-front='header'],
+    .docx-page[data-docx-hf-active-kind='footer'] > [data-docx-hf-front='header'] *
   )::selection,
 .docx-pages[data-docx-active-story='footnotes']
   :is(

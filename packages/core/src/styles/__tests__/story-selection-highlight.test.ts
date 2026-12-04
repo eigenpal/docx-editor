@@ -4,7 +4,8 @@
 // footer, and note bands that are painted between its lines, and the browser highlighted them
 // as selected. A generated table of contents was the opposite case: the range covered it, but
 // its rows had `user-select: none`, so they showed no highlight. The highlight is pure CSS keyed
-// on `data-docx-active-story`, so the contract is asserted on the stylesheet here.
+// on `data-docx-active-story`, so the contract is asserted on the stylesheet here, and on
+// painted pages in `editor/__tests__/story-selection-highlight-dom.test.ts`.
 
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -40,7 +41,12 @@ function hiddenBy(selectors: readonly string[], story: string, suffix = ''): str
 }
 
 const BODY_DRAWINGS = '.docx-page > .docx-drawing-layer';
-const NOTE_STORY = ['.docx-page-content', '.docx-hf', BODY_DRAWINGS];
+const NOTE_STORY = [
+  '.docx-page-content',
+  '.docx-hf',
+  '.docx-page > .docx-hf-behind-layer',
+  BODY_DRAWINGS,
+];
 
 /** For each open story: the stories that take no highlight, and its own elements. */
 const STORIES: Record<string, { hidden: readonly string[]; own: readonly string[] }> = {
@@ -54,16 +60,18 @@ const STORIES: Record<string, { hidden: readonly string[]; own: readonly string[
       '.docx-notes',
       '.docx-hf:not([data-docx-hf-active])',
       `${BODY_DRAWINGS}:not([data-docx-hf-front])`,
+      ".docx-page[data-docx-hf-active-kind='header'] > [data-docx-hf-front='footer']",
+      ".docx-page[data-docx-hf-active-kind='footer'] > [data-docx-hf-behind='header']",
     ],
-    own: ['.docx-hf', '.docx-hf[data-docx-hf-active]'],
+    own: ['.docx-hf', '.docx-page > [data-docx-hf-front]'],
   },
   footnotes: {
     hidden: [...NOTE_STORY, ".docx-notes:not([data-docx-notes='footnotes'])"],
-    own: ['.docx-notes', ".docx-notes[data-docx-notes='footnotes']"],
+    own: ['.docx-notes'],
   },
   endnotes: {
     hidden: [...NOTE_STORY, ".docx-notes:not([data-docx-notes='endnotes'])"],
-    own: ['.docx-notes', ".docx-notes[data-docx-notes='endnotes']"],
+    own: ['.docx-notes'],
   },
 };
 
