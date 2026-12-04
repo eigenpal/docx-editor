@@ -230,7 +230,7 @@ If a later command fails, the commands before it stay applied as one undo step. 
 
 A grouped paste joins the group in the body, a table cell, a header, a footer, a note, or a text box. Outside the body and table cells, HTML pastes as plain text, except a copied chart. A paste that lands nothing leaves the group open.
 
-When the selection holds whole table rows, such as after `selectTableRegion` with `region: 'row'`, a pasted table adds its rows above the first selected row. The two tables share one grid, and the pasted table's properties apply. A table with a different table style splits the selected table, and the pasted table goes between the two parts.
+When the selection holds every cell of one or more table rows, such as after `selectTableRegion` with `region: 'table'` or a drag across whole rows, a pasted table adds its rows above the first selected row. The two tables share one grid, and the pasted table's properties apply. A table with a different table style splits the selected table, and the pasted table goes between the two parts.
 
 Read `result.history?.kind`:
 

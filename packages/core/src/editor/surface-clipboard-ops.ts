@@ -582,7 +582,15 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     let landed = false;
     deps.commit(
       () => {
-        const refusal = deps.collaborationGate([], { kind: 'body' });
+        // The readiness gate the other lanes ask, with the op the paste lands: an update held
+        // back for this table makes the paste wait instead of failing after the commit.
+        const gated: TreeDocOp = {
+          op: 'pasteTableRows',
+          tableId: rows.tableId,
+          rowId: rows.rowId,
+          blocks: [],
+        };
+        const refusal = deps.collaborationGate([gated], { kind: 'body' });
         if (refusal) {
           return {
             committed: false,

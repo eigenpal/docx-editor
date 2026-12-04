@@ -50,17 +50,19 @@ export function selectedRowsTarget(
   if (!table || table.kind !== 'table') return null;
   // Rows inside a content control have no plain row order to address.
   if (table.children.some((child) => child.kind === 'contentControl')) return null;
-  const rows = table.children.filter((child) => child.kind === 'tableRow');
+  // The rows come from the selected cell ids, not from the layout's row numbers, which can
+  // differ from the document's rows (a row the layout does not paint).
   const selected = new Set(cells.cellIds);
-  for (let index = cells.rows.from; index <= cells.rows.to; index += 1) {
-    const row = rows[index];
-    if (!row) return null;
+  const rows = table.children.filter(
+    (row) => row.kind === 'tableRow' && row.children.some((cell) => selected.has(cell.id))
+  );
+  for (const row of rows) {
     for (const cell of row.children) {
       if (cell.kind !== 'tableCell') continue;
       if (!selected.has(cell.id) && !continuesMerge(cell)) return null;
     }
   }
-  const first = rows[cells.rows.from];
+  const first = rows[0];
   const caretParagraphId = first && firstParagraph(first);
   if (!first || !caretParagraphId) return null;
   return { tableId: table.id, rowId: first.id, caretParagraphId };

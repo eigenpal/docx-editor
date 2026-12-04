@@ -57,7 +57,7 @@ function outline(xml: string): string[] {
   const blocks: string[] = [];
   const text = (fragment: string) =>
     [...fragment.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join('');
-  const pattern = /<w:tbl>.*?<\/w:tbl>|<w:p[ >].*?<\/w:p>|<w:p\/>/gs;
+  const pattern = /<w:tbl>.*?<\/w:tbl>|<w:p(?: [^>]*)?\/>|<w:p[ >].*?<\/w:p>/gs;
   for (const match of xml.matchAll(pattern)) {
     const block = match[0];
     if (!block.startsWith('<w:tbl>')) {
@@ -92,6 +92,20 @@ describe('a table pasted over selected rows', () => {
         '<br class="Apple-interchange-newline">'
     );
     expect(outline(await saved())).toEqual(['before', 'T[a1|a2 / ha|hb / hc|hd / b1|b2]', 'after']);
+  });
+
+  test('the paste command after selectTableRegion lands the rows the same way', async () => {
+    const { editor, surface, saved } = mount();
+    const ids = surface.session.paragraphIds();
+    surface.setSelection({
+      anchor: { paragraphId: ids[3]!, offset: 0 },
+      head: { paragraphId: ids[3]!, offset: 0 },
+    });
+    expect(editor.exec({ type: 'selectTableRegion', region: 'table' })).toMatchObject({ ok: true });
+    expect(editor.exec({ type: 'paste', text: 'ha', html: TWO_BY_TWO })).toMatchObject({
+      ok: true,
+    });
+    expect(outline(await saved())).toEqual(['before', 'T[ha|hb / hc|hd / a1|a2 / b1|b2]', 'after']);
   });
 
   test('over the whole table goes above its first row', async () => {
@@ -190,6 +204,22 @@ describe('a table pasted over selected rows', () => {
     surface.pasteRich('ha\thb\nhc\thd', TWO_BY_TWO);
     const xml = await saved();
     expect(xml.match(/<w:tr[ >]/g)).toHaveLength(2);
+  });
+
+  test('a selected row inside a vertical merge takes the whole merge, and the rows go above it', async () => {
+    const merged =
+      '<w:p/><w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+      '<w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p><w:r><w:t>m</w:t></w:r></w:p></w:tc>' +
+      `${cell('a2')}</w:tr>` +
+      '<w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc>' +
+      `${cell('b2')}</w:tr></w:tbl><w:p/>`;
+    const { surface, saved } = mount(merged);
+    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 });
+    surface.pasteRich('ha\thb\nhc\thd', TWO_BY_TWO);
+    const xml = await saved();
+    // The selection holds the merged cell, which starts one row up, so nothing splits the merge.
+    expect(outline(xml)).toEqual(['¶', 'T[ha|hb / hc|hd / m|a2 / |b2]', '¶']);
+    expect(xml.match(/<w:vMerge/g)).toHaveLength(2);
   });
 
   test('pasted paragraphs over whole rows add no rows', async () => {
