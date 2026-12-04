@@ -5495,7 +5495,7 @@ export interface TextOccurrences {
 // @public
 export function threadStateOfPart(part: OoxmlPart): Map<string, CommentThreadState>;
 
-// @public
+// @public @deprecated
 export const TOC_LEVEL_INDENT_TWIPS: Twips;
 
 // @public
@@ -5544,7 +5544,7 @@ export interface TocInstruction {
     readonly raw: string;
 }
 
-// @public
+// @public @deprecated
 export function tocLeftIndentTwips(level: number): Twips;
 
 // @public
