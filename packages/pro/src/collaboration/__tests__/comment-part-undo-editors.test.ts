@@ -56,8 +56,29 @@ function mount(document: Uint8Array, peer?: Peer): Editor {
   return editor;
 }
 
-async function pairOfEditors() {
-  const pair = await harness.pair(zipDocument('<w:p><w:r><w:t>Alpha Bravo</w:t></w:r></w:p>'));
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+/** A comment on "Alpha" in `comments.xml`, and no thread part. */
+const LEGACY_COMMENT = zipDocument(
+  '<w:p><w:commentRangeStart w:id="0"/><w:r><w:t>Alpha</w:t></w:r><w:commentRangeEnd w:id="0"/>' +
+    '<w:r><w:commentReference w:id="0"/></w:r><w:r><w:t xml:space="preserve"> Bravo</w:t></w:r></w:p>',
+  {
+    overrides:
+      '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/>',
+    documentRels:
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      `<Relationship Id="rId9" Type="${R}/comments" Target="comments.xml"/></Relationships>`,
+    extraXml: {
+      'word/comments.xml': `<w:comments xmlns:w="${W}"><w:comment w:id="0" w:author="Ada"><w:p><w:r><w:t>Loaded</w:t></w:r></w:p></w:comment></w:comments>`,
+    },
+  }
+);
+
+async function pairOfEditors(
+  document = zipDocument('<w:p><w:r><w:t>Alpha Bravo</w:t></w:r></w:p>')
+) {
+  const pair = await harness.pair(document);
   pair.alice.detach();
   pair.bob.detach();
   const alice = mount(pair.alice.room.document, pair.alice);
@@ -208,4 +229,36 @@ test('concurrent first comments in a room both survive, and each undo takes only
   expect(bob.exec({ type: 'undo' }).ok).toBe(true);
   converge();
   for (const editor of [alice, bob]) expect(threads(editor)).toEqual([['From Alice', null, 0]]);
+});
+
+test('undo of the reply that created the thread part keeps a later resolve of a peer', async () => {
+  const { alice, bob, converge } = await pairOfEditors(LEGACY_COMMENT);
+  // The file has no thread part, so the first reply creates it.
+  expect(alice.replyToReviewItem(commentKey(alice, 'Loaded'), 'Reply').ok).toBe(true);
+  converge();
+  selectBravo(bob);
+  expect(bob.addComment('From Bob').ok).toBe(true);
+  converge();
+  expect(bob.setCommentResolved(commentKey(bob, 'From Bob'), true).ok).toBe(true);
+  converge();
+
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  for (const editor of [alice, bob]) {
+    expect(threads(editor).map(([text]) => text)).toEqual(['Loaded', 'From Bob']);
+    expect(resolvedTexts(editor)).toEqual(['From Bob']);
+  }
+  const cold = await reopened(bob);
+  expect(threads(cold.editor).map(([text]) => text)).toEqual(['Loaded', 'From Bob']);
+  expect(resolvedTexts(cold.editor)).toEqual(['From Bob']);
+
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  for (const editor of [alice, bob]) {
+    expect(threads(editor)).toEqual([
+      ['Loaded', null, 1],
+      ['Reply', 'Loaded', 0],
+      ['From Bob', null, 0],
+    ]);
+  }
 });

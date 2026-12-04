@@ -19,7 +19,7 @@ import {
 } from '../package/canonical-primitive-capture.ts';
 import { createCommentScanBudget } from '../package/comment-lifecycle-scan.ts';
 import { indexCommentThread } from '../package/comment-lifecycle.ts';
-import { withNewPart } from '../package/package-edit.ts';
+import { withNewPart, withoutPart } from '../package/package-edit.ts';
 import { WML_NAMESPACE_URI } from '../package/ooxml-tree.ts';
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
 import { commentPackageContext } from './comment-package-edit.ts';
@@ -53,26 +53,76 @@ export interface CommentPartNeeds {
   readonly extended?: boolean;
 }
 
+/** What {@link prepareSharedCommentParts} did: the parts it created, or why it refused. */
+export type SharedCommentPartSetup =
+  | { readonly ok: true; readonly created: readonly string[] }
+  | { readonly ok: false; readonly reason: TreeOpRejection };
+
 /**
  * In a collaboration session, create the missing comment parts that a write on
  * `storyPartName` needs, as their own commit outside shared undo.
  *
- * Returns the refusal of the setup commit, or null. No session, or no missing part, is a
- * no-op that returns null.
+ * No session, or no missing part, creates nothing. When the write that follows refuses, pass
+ * `created` to {@link discardSharedCommentParts}, so the refusal leaves no empty part.
  */
 export function prepareSharedCommentParts(
   packageStore: TreePackageStore,
   store: TreeDocumentStore,
   storyPartName: string,
   needs: CommentPartNeeds
-): TreeOpRejection | null {
-  if (!hasCanonicalPrimitiveObservers(packageStore)) return null;
-  const edit = missingPartsEdit(packageStore.currentPackage(), storyPartName, needs);
-  if (!edit) return null;
+): SharedCommentPartSetup {
+  if (!hasCanonicalPrimitiveObservers(packageStore)) return { ok: true, created: [] };
+  const before = packageStore.currentPackage();
+  const edit = missingPartsEdit(before, storyPartName, needs);
+  if (!edit) return { ok: true, created: [] };
+  const result = commitOutsideSharedUndo(packageStore, store, edit);
+  if (!result.ok) return result;
+  const after = packageStore.currentPackage();
+  const created = [...after.parts.keys()].filter((name) => !before.parts.has(name));
+  return { ok: true, created };
+}
+
+/**
+ * Remove the parts {@link prepareSharedCommentParts} created for a write that then refused,
+ * as their own commit outside shared undo. A part that holds a record by now stays.
+ */
+export function discardSharedCommentParts(
+  packageStore: TreePackageStore,
+  store: TreeDocumentStore,
+  created: readonly string[]
+): void {
+  // A Relationships part the setup created goes last: it is empty only once its target is gone.
+  const ordered = [...created].sort((a, b) => Number(isRelsPart(a)) - Number(isRelsPart(b)));
+  const isEmpty = (pkg: OoxmlPackage, name: string): boolean => {
+    const part = pkg.parts.get(name);
+    return part !== undefined && part.root.children.length === 0;
+  };
+  const edit = (current: OoxmlPackage): OoxmlPackage =>
+    ordered.reduce(
+      (next, name) => (isEmpty(next, name) ? withoutPart(next, name).pkg : next),
+      current
+    );
+  if (edit(packageStore.currentPackage()) === packageStore.currentPackage()) return;
+  commitOutsideSharedUndo(packageStore, store, edit);
+}
+
+function isRelsPart(name: string): boolean {
+  return name.endsWith('.rels');
+}
+
+/**
+ * Commit one package edit on the story store, published as a journal outside shared undo.
+ *
+ * No `adoptGroupedPackageUnit`: the edit is not an undo step of its own, and local history
+ * returns to the checkpoint taken before it.
+ */
+function commitOutsideSharedUndo(
+  packageStore: TreePackageStore,
+  store: TreeDocumentStore,
+  edit: (pkg: OoxmlPackage) => OoxmlPackage
+): { readonly ok: true } | { readonly ok: false; readonly reason: TreeOpRejection } {
   const checkpoint = store.checkpoint();
   store.graftPackage(() => packageStore.currentPackage());
-  // No `adoptGroupedPackageUnit`: the setup is not an undo step of its own, and the
-  // comment write that follows records the undo unit.
   const result = runOutsideSharedUndo(() =>
     runObservedStoreTransaction(
       packageStore,
@@ -89,13 +139,12 @@ export function prepareSharedCommentParts(
       packageTransactionPublished
     )
   );
-  return result.ok ? null : result.reason;
+  return result.ok ? { ok: true } : { ok: false, reason: result.reason };
 }
 
 /**
  * The parts that adding `request` on `storyPartName` needs, or null when the write refuses
- * anyway. A refused write must not leave an empty part behind, so the input checks of
- * `addComment` run here first. A reply needs the thread part only when its parent exists.
+ * anyway. The input checks of `addComment` run here first, so a refused input creates no part. A reply needs the thread part only when its parent exists.
  */
 export function addCommentPartNeeds(
   pkg: OoxmlPackage,
