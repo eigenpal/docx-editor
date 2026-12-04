@@ -114,7 +114,7 @@ import {
 } from '@docx-editor.dev/core/layout';
 import { createAnchorIndex, warmAnchorsWhenIdle } from './docx-editor-anchors.ts';
 import type { PendingTextFormInput } from './surface-text-form-fields.ts';
-import { saveEditorDocument } from './docx-editor-save.ts';
+import { registerFinalLayout, saveEditorDocument } from './docx-editor-save.ts';
 import {
   enterStoryPosition,
   findDocumentMatches,
@@ -858,6 +858,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     }
     openFailure.clear();
     surface = result.surface;
+    registerFinalLayout(surface, () => !!shapedMeasurer && !fontsResolving && !stillOpening());
     embeddedFaces?.showIn(container.ownerDocument);
     mountedSeq = loadSeq;
     // A refresh or recovery mounts different content: node ids no longer name the same text.
