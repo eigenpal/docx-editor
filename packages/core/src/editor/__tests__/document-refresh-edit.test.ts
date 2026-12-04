@@ -359,4 +359,40 @@ describe('applyUpdate with mode: edit', () => {
     expect(result).toMatchObject({ ok: true, mode: 'edit' });
     expect(await savedXml(editor)).toEqual(await reloadedXml(updateFixture(EDITED)));
   });
+
+  test('reads the finished layout only when a change has a location to check', async () => {
+    const { editor, refresh } = open();
+    const surface = editor.surface!;
+    const layout = surface.layout.bind(surface);
+    // Revisions at which the layout was read; a read at the updated revision lays out every page.
+    const readAt: number[] = [];
+    surface.layout = () => {
+      readAt.push(surface.session.packageRevision());
+      return layout();
+    };
+    const first = await refresh.applyUpdate({
+      submission: await refresh.capture(),
+      sequence: 1,
+      bytes: updateFixture(EDITED),
+      mode: 'edit',
+    });
+    expect(first).toMatchObject({ ok: true, changes: [] });
+    expect(readAt).not.toContain(surface.session.packageRevision());
+
+    const paragraph = surface.session.bodyText().split('\n')[0]!;
+    const second = await refresh.applyUpdate({
+      submission: await refresh.capture(),
+      sequence: 2,
+      bytes: updateFixture(EDITED),
+      mode: 'edit',
+      changes: [
+        {
+          id: 'first',
+          location: { paragraphIndex: 0, start: 0, end: 1, text: paragraph.slice(0, 1) },
+        },
+      ],
+    });
+    expect(second).toMatchObject({ ok: true, changes: [{ id: 'first', status: 'available' }] });
+    expect(readAt).toContain(surface.session.packageRevision());
+  });
 });

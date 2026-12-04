@@ -1,0 +1,12 @@
+{
+  "fixture": "synthetic-long-proposal.docx",
+  "pages": 242,
+  "measured": "Chrome, 1440x1000, 5 runs, medians in milliseconds",
+  "steps": {
+    "firstLoad": { "longestTaskMs": 126, "settledMs": 1661 },
+    "reload": { "longestTaskMs": 92, "settledMs": 1369 },
+    "save": { "longestTaskMs": 0, "settledMs": 403 },
+    "edit1": { "longestTaskMs": 268, "settledMs": 796 },
+    "edit9": { "longestTaskMs": 223, "settledMs": 738 }
+  }
+}
