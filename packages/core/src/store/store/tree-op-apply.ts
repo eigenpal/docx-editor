@@ -656,7 +656,8 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
         op.properties,
         options,
         op.targetRunIds,
-        op.revision
+        op.revision,
+        op.withoutDirection
       );
     case 'setParagraphProperties': {
       const existing = paragraphPropertiesNodeOf(paragraph);
@@ -3342,6 +3343,15 @@ function withMarkRevisionsOf(
   } as OoxmlNode & { readonly children: readonly OoxmlNode[] };
 }
 
+/** A direct `w:rtl` or `w:cs`: the run holds right-to-left or complex script text. */
+function isDirectionMark(node: OoxmlNode): boolean {
+  return (
+    node.kind !== 'textValue' &&
+    node.namespaceUri === WML_NAMESPACE_URI &&
+    (node.localName === 'rtl' || node.localName === 'cs')
+  );
+}
+
 function applySetRunProperties(
   part: OoxmlPart,
   paragraph: OoxmlParagraphNode,
@@ -3350,7 +3360,8 @@ function applySetRunProperties(
   properties: readonly OoxmlProperty[],
   options?: EditOptions,
   targetRunIds?: readonly string[],
-  revision?: RevisionAttributionInput
+  revision?: RevisionAttributionInput,
+  withoutDirection = false
 ): TreeOpResult {
   const effect: TreeOpEffect = {
     dirty: [paragraph.id],
@@ -3407,6 +3418,9 @@ function applySetRunProperties(
       RUN_VOCABULARY,
       nextId
     );
+    // Left-to-right letters typed beside right-to-left text leave `w:rtl` (§17.3.2.30) and
+    // `w:cs` (§17.3.2.7) behind; every other property stays (`surface-typed-direction.ts`).
+    if (withoutDirection) children = children.filter((child) => !isDirectionMark(child));
     // A tracked format change keeps the run's NEW properties and records the old ones in a
     // `w:rPrChange`, so Reject restores them. Skipped inside this author's own `w:ins`: the
     // whole run is already their proposal, and rejecting it takes words and formatting

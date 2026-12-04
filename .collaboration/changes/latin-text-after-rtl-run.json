@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Latin letters typed into a run with w:rtl joined that run, and only an armed caret format emitted setRunProperties for them.",
+  "after": "The typing path emits setRunProperties for the typed range with the local withoutDirection flag, which drops the direct w:rtl and w:cs from those runs. The store applies it with the existing run split and run-property child edits.",
+  "reason": "Collaboration replays the canonical primitive journal, not the operation fields, so released peers apply the same run splits and run-property edits.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-typed-text-direction.test.ts",
+    "packages/core/src/editor/__tests__/typed-text-after-rtl-run.test.ts",
+    "packages/core/src/editor/__tests__/typed-text-direction.test.ts"
+  ],
+  "changeset": "latin-text-after-rtl-run",
+  "migration": null
+}

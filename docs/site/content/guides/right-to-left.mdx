@@ -162,7 +162,8 @@ Browser fonts do not configure the PDF server. For server fonts, see [Configure 
 - Kerning and cursive offsets across formatting run boundaries are not applied.
 - Section direction changes only the column order.
 - Typing Arabic or Hebrew letters into an LTR run starts a `w:rtl` run. The first typed letter decides; digits, spaces, and punctuation alone keep the run direction.
-- The typed text and its `w:rtl` change form one undo step, and collaboration peers receive both.
+- Typing Latin or other left-to-right letters into a `w:rtl` run starts a run without `w:rtl` and `w:cs`. The new run keeps the other formatting of the run, such as bold and the complex script font.
+- The typed text and its direction change form one undo step, and collaboration peers receive both.
 - **Clear Formatting** and the format painter keep the target run's `w:rtl`.
 - Shaping, digit order, complex-script defaults, and table geometry follow [DOCX feature support](/docs/2.x/docx-fidelity).
 

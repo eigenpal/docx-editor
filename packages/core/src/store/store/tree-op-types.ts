@@ -474,6 +474,8 @@ export type TreeDocOp =
        * share one atom offset would homogenise under a single property bag.
        */
       readonly targetRunIds?: readonly string[];
+      /** Also take direct `w:rtl` and `w:cs` off the runs: typed left-to-right letters. */
+      readonly withoutDirection?: boolean;
     }
   | {
       readonly op: 'setParagraphProperties';
