@@ -483,7 +483,9 @@
     "copyFormatting": "העתק עיצוב",
     "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "הדבק עיצוב",
-    "pasteFormattingShortcut": "Ctrl+Alt+V"
+    "pasteFormattingShortcut": "Ctrl+Alt+V",
+    "insertPageBreak": "הוסף מעבר עמוד",
+    "insertPageBreakShortcut": "Ctrl+Enter"
   },
   "documentOutline": {
     "ariaLabel": "מתווה המסמך",

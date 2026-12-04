@@ -5397,7 +5397,7 @@ export interface TableContext {
 }
 
 // @public
-export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.selectTable' | 'table.dragRow';
+export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.deleteRow' | 'table.deleteColumn' | 'table.selectTable' | 'table.dragRow';
 
 // @public
 export interface TableRightEdgeResizeTarget {
