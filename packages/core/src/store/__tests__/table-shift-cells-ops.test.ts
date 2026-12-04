@@ -252,6 +252,30 @@ describe('shiftTableCells up', () => {
     expect(shape(out)).toEqual(['r1c1 r2c2 r1c3', 'r2c1 r3c2', 'r3c1 _ r3c3']);
   });
 
+  test('keeps the span and the shading of the cells whose content moves up', () => {
+    const wide = (text: string) =>
+      CELL(text, '<w:gridSpan w:val="2"/><w:shd w:val="clear" w:color="auto" w:fill="FFFF00"/>');
+    const part = load(
+      TABLE(
+        GRID(2000, 2000, 2000),
+        ROW(wide('a1'), CELL('c1')),
+        ROW(wide('a2'), CELL('c2')),
+        ROW(wide('a3'), CELL('c3'))
+      )
+    );
+    const out = reopen(shift(part, [cellIds(part)[0]![0]!], 'up'));
+    expect(shape(out)).toEqual(['a2/2 c1', 'a3/2 c2', '_/2 c3']);
+    const fills = all(out.root, 'tableRow').map((row) => {
+      const tcPr = wmlChildNamed(
+        row.children.find((c) => c.kind === 'tableCell') as OoxmlElement,
+        'tcPr'
+      );
+      const shd = tcPr && wmlChildNamed(tcPr, 'shd');
+      return shd ? wmlAttributeValue(shd, 'fill') : null;
+    });
+    expect(fills).toEqual(['FFFF00', 'FFFF00', 'FFFF00']);
+  });
+
   test('refuses a column with a skipped grid column below', () => {
     const part = load(RAGGED);
     expect(refused(part, [cellIds(part)[0]![2]!], 'up')).toBe('cells-cannot-shift');

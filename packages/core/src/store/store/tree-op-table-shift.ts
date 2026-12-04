@@ -45,11 +45,11 @@ import {
 import { patchTrPrChild } from './tree-op-table-properties.ts';
 import { isWmlElement, wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
 import {
-  COLUMN_SAFE_TCPR_LEAVES,
   copySafePropertyContainer,
   emptyParagraph,
   freshTableCell,
   freshWmlElement,
+  SAFE_TCPR_LEAVES,
   tableWithDeclaredWmlBinding,
 } from './tree-op-tables.ts';
 import type { TreeDocOp, TreeOpRejection, TreeOpResult } from './tree-op-types.ts';
@@ -445,10 +445,9 @@ function shiftUp(
         dirty.push(own.id);
         return;
       }
-      // Its content moves up, so a fresh cell with its properties takes its place.
-      const copied = tcPr
-        ? copySafePropertyContainer(tcPr, COLUMN_SAFE_TCPR_LEAVES, nextId, wml)
-        : null;
+      // Its content moves up, so a fresh cell with its properties takes its place. Its span
+      // stays: every row of the region has the same cell layout.
+      const copied = tcPr ? copySafePropertyContainer(tcPr, SAFE_TCPR_LEAVES, nextId, wml) : null;
       const fresh = freshTableCell(
         nextId,
         [...(copied ? [copied] : []), ...blocks],

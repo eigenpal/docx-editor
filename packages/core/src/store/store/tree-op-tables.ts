@@ -87,7 +87,7 @@ const COLUMN_TC_PR_STRIP = new Set([...TC_PR_STRIP, 'gridSpan']);
 export const SAFE_TRPR_LEAVES: readonly string[] = CT_TRPR_SEQUENCE.filter(
   (name) => !TR_PR_STRIP.has(name)
 );
-const SAFE_TCPR_LEAVES: readonly string[] = CT_TCPR_SEQUENCE.filter(
+export const SAFE_TCPR_LEAVES: readonly string[] = CT_TCPR_SEQUENCE.filter(
   (name) => !TC_PR_STRIP.has(name)
 );
 export const COLUMN_SAFE_TCPR_LEAVES: readonly string[] = CT_TCPR_SEQUENCE.filter(
