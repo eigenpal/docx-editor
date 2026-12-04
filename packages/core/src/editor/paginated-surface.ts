@@ -5561,9 +5561,7 @@ export function mountPaginatedSurface(
     // The mark reads layout: flush first, as every synchronous geometry read does.
     ...surfaceNoteReads(session, () => (flushPendingInputAndLayout(), currentLayout)),
     applyTableCommandPlan(plan: TableCommandPlan): ExecResult {
-      if (!plan.ok) {
-        return { ok: false, code: plan.code, reason: plan.reason };
-      }
+      if (!plan.ok) return { ok: false, code: plan.code, reason: plan.reason };
       if (plan.selection.kind === 'selectCells') {
         setCellSelection(plan.selection.cells);
         return { ok: true, changed: false };
@@ -6153,6 +6151,7 @@ export function mountPaginatedSurface(
   tableSelectHandle = createSurfaceTableSelectHandle({
     ...tableChromeHost,
     layer: tableSelectLayer,
+    reportKeyRefusal: tableKeyRefusal.report,
     read: () => ({ layout: currentLayout, selection, editingMode, author }),
     setCellSelection: (cells) => setCellSelection(cells),
     applyTableCommandPlan: (plan) => tableInteraction.applyChromePlan(plan),

@@ -29,8 +29,8 @@ import type { TableKeyRefusal } from './surface-table-key-refusal.ts';
 export type ReportTableKeyRefusal = (refusal: TableKeyRefusal) => void;
 
 /** Apply `plan` for a key, and report a refusal. Answers whether the plan landed. */
-function applyForKey(
-  surface: PaginatedSurface,
+export function applyForKey(
+  surface: Pick<PaginatedSurface, 'applyTableCommandPlan'>,
   plan: TableCommandPlan,
   report: ReportTableKeyRefusal | undefined
 ): boolean {
@@ -38,6 +38,7 @@ function applyForKey(
   if (!result.ok) report?.({ reason: result.reason, published: plan.ok });
   return result.ok;
 }
+import { moveWholeTableByKey } from './surface-table-keyboard-move.ts';
 
 /** Whether a Tab key types a tab character in a cell instead of moving to the next one. */
 export function tabTypesTabInCell(event: Pick<KeyboardEvent, 'altKey' | 'ctrlKey'>): boolean {
@@ -136,6 +137,8 @@ export function moveRowByKey(
   // A read-only surface keeps the keys for extending the selection.
   if (!surface.session.editable || surface.editingMode() === 'view') return false;
   if (!selectionHeadInTableCell(surface)) return false;
+  // With the whole table selected, the chord moves the table among its sibling blocks.
+  if (moveWholeTableByKey(surface, direction, report)) return true;
   const state = surface.state();
   const plan = planTableCommand({
     command: { type: 'moveRow', direction },

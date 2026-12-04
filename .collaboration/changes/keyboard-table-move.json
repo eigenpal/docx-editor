@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A whole table moved only by a pointer drag of its select handle, among the paragraphs and tables of its parent element. moveTable refused a target block under another parent.",
+  "after": "Up or Down on the focused select handle, and the row-move keys with the whole table selected, apply moveTable past one paragraph or table. moveTable accepts a target block anywhere in the same story container, through block-level content controls and custom XML, so the table can enter or leave a control. The cross-parent move is journaled as one moveNode with a new destination parent.",
+  "reason": "moveNode already carries a destination parent, and released readers apply it by unlinking the node from every parent and inserting it into the destination. No operation, node, or serialization format changes. When a peer removes the control that the table entered at the same time, the table goes with the removed control on both peers, as typed text would; both peers converge.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-keyboard-table-move.test.ts",
+    "packages/core/src/editor/__tests__/table-keyboard-move.test.ts",
+    "packages/core/src/editor/__tests__/table-move-gaps.test.ts",
+    "packages/core/src/store/__tests__/tree-op-move-table.test.ts",
+    "packages/core/src/editor/__tests__/surface-table-drag.test.ts"
+  ],
+  "changeset": "keyboard-table-move",
+  "migration": null
+}

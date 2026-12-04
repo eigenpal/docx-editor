@@ -1177,7 +1177,9 @@
     "lockedSectionBreakDelete": "Pemisah bagian ini ada di konten yang terkunci atau tertaut, jadi tidak dapat dihapus",
     "noSectionBreak": "Pilihan tidak berada di pemisah bagian",
     "sectionBreakBeforeTable": "Tidak ada paragraf setelah pemisah bagian ini, jadi tidak dapat dihapus",
-    "suggestingSectionBreakType": "Matikan mode saran untuk mengubah pemisah bagian ini. Jenisnya tidak dapat disarankan."
+    "suggestingSectionBreakType": "Matikan mode saran untuk mengubah pemisah bagian ini. Jenisnya tidak dapat disarankan.",
+    "tableAtBottom": "Tabel sudah berada di paling bawah. Sebuah paragraf harus tetap ada setelahnya.",
+    "tableAtTop": "Tabel sudah berada di paling atas"
   },
   "equationPopup": {
     "apply": "Terapkan",

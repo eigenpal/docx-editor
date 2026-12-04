@@ -1177,7 +1177,9 @@
     "lockedSectionBreakDelete": "Ce saut de section se trouve dans un contenu verrouillé ou lié, il ne peut donc pas être supprimé",
     "noSectionBreak": "La sélection n'est pas sur un saut de section",
     "sectionBreakBeforeTable": "Aucun paragraphe ne suit ce saut de section, il ne peut donc pas être supprimé",
-    "suggestingSectionBreakType": "Désactivez le mode suggestion pour modifier ce saut de section. Son type ne peut pas être suggéré."
+    "suggestingSectionBreakType": "Désactivez le mode suggestion pour modifier ce saut de section. Son type ne peut pas être suggéré.",
+    "tableAtBottom": "Le tableau est déjà tout en bas. Un paragraphe doit rester après lui.",
+    "tableAtTop": "Le tableau est déjà tout en haut"
   },
   "equationPopup": {
     "apply": "Appliquer",
