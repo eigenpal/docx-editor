@@ -21,6 +21,7 @@ afterEach(() => {
   for (const editor of editors.splice(0)) editor.destroy();
   document.body.replaceChildren();
   harness.cleanup();
+  setSystemTime();
 });
 
 let now = 1_800_000_000_000;
@@ -41,8 +42,28 @@ function mount(document_: Uint8Array, peer?: Parameters<typeof collaborationModu
   return editor;
 }
 
-async function pair() {
-  const peers = await harness.pair(zipDocument('<w:p><w:r><w:t>Body</w:t></w:r></w:p><w:sectPr/>'));
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+
+/** Two sections; the first declares a header without paragraph ids, the second inherits it. */
+const inheritedHeaderDocument = () =>
+  zipDocument(
+    '<w:p><w:pPr><w:sectPr><w:headerReference w:type="default" r:id="rHeader"/>' +
+      '<w:type w:val="nextPage"/></w:sectPr></w:pPr><w:r><w:t>one</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>two</w:t></w:r></w:p><w:sectPr><w:type w:val="nextPage"/></w:sectPr>',
+    {
+      overrides:
+        '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>',
+      documentRels: `<Relationships xmlns="${REL}"><Relationship Id="rHeader" Type="${R}/header" Target="header1.xml"/></Relationships>`,
+      extraXml: {
+        'word/header1.xml': `<w:hdr xmlns:w="${W}"><w:p><w:r><w:t>Shared</w:t></w:r></w:p></w:hdr>`,
+      },
+    }
+  );
+
+async function pair(bytes = zipDocument('<w:p><w:r><w:t>Body</w:t></w:r></w:p><w:sectPr/>')) {
+  const peers = await harness.pair(bytes);
   const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
     peer.detach();
     return mount(peer.room.document, { session: peer.room.session });
@@ -150,6 +171,41 @@ describe('a header or footer that one participant creates', () => {
     const left = await storyParts(alice);
     expect(Object.keys(left)).toHaveLength(1);
     expect(Object.values(left)[0]).toMatch(PARA_ID);
+    expect(await storyParts(bob)).toEqual(left);
+  });
+
+  test('gives an unlinked copy of a header the same ids on every replica', async () => {
+    const { alice, bob, synced } = await pair(inheritedHeaderDocument());
+    later();
+    expect(alice.exec({ type: 'editHeaderFooter', position: 'header', sectionIndex: 1 }).ok).toBe(
+      true
+    );
+    later();
+    expect(alice.exec({ type: 'unlinkHeaderFooterFromPrevious' }).ok).toBe(true);
+    alice.exec({ type: 'exitHeaderFooter' });
+    synced();
+    const left = await storyParts(alice);
+    expect(Object.keys(left)).toHaveLength(2);
+    for (const xml of Object.values(left)) expect(xml).toMatch(PARA_ID);
+    expect(await storyParts(bob)).toEqual(left);
+  });
+
+  test('converges when two participants create a footer at the same time', async () => {
+    const { alice, bob, synced, pause, resume } = await pair();
+    pause();
+    later();
+    expect(alice.exec({ type: 'editHeaderFooter', position: 'footer' }).ok).toBe(true);
+    expect(alice.exec({ type: 'insertText', text: 'A' }).ok).toBe(true);
+    alice.exec({ type: 'exitHeaderFooter' });
+    expect(bob.exec({ type: 'editHeaderFooter', position: 'footer' }).ok).toBe(true);
+    expect(bob.exec({ type: 'insertText', text: 'B' }).ok).toBe(true);
+    bob.exec({ type: 'exitHeaderFooter' });
+    synced();
+    resume();
+    synced();
+    const left = await storyParts(alice);
+    expect(Object.keys(left).length).toBeGreaterThan(0);
+    for (const xml of Object.values(left)) expect(xml).toMatch(PARA_ID);
     expect(await storyParts(bob)).toEqual(left);
   });
 });

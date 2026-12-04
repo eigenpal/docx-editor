@@ -110,9 +110,10 @@ function paragraphElements(part: OoxmlPart): OoxmlNode[] {
  * publication has to diff against the whole list it is given.
  */
 export function paragraphSnapshot(part: OoxmlPart): readonly CollaborationParagraph[] {
-  // Furniture parts mint paraIds only when their store opens, and that mint does not
-  // replicate. Presence still has to name them, so this pass mints the same values a
-  // read would: deterministic from the node id, node ids unchanged, package not written.
+  // A furniture part loaded without paraIds gets them only when its store opens, and that
+  // mint does not replicate. (A part the lifecycle creates or copies carries them from the
+  // start.) Presence still has to name them, so this pass mints the same values a read
+  // would: deterministic from the node id, node ids unchanged, package not written.
   const identified = normalizeParagraphIdentity(part);
   paragraphEnumerations += 1;
   const result: CollaborationParagraph[] = [];
