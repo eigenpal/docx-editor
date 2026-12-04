@@ -1,4 +1,4 @@
-// The review cards of a tracked table row move in the form other DOCX applications write
+// The review cards of a tracked table row move in the moved-paragraph form
 // (moved paragraph marks, `CT_TrackChange`, 17.13.5.21 and 17.13.5.26). One card's decision
 // decides the whole move and removes the source row (accept) or the destination row (reject).
 // Undo brings every card back, and the saved document holds no empty row.

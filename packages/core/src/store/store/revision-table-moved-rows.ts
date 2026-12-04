@@ -1,6 +1,6 @@
 // Table rows moved as a tracked change.
 //
-// Other DOCX applications record a tracked row move without a row marker (`w:trPr/w:ins` or
+// A tracked row move in the moved-paragraph form has no row marker (`w:trPr/w:ins` or
 // `w:trPr/w:del`, 17.13.5.17 and 17.13.5.12). Each paragraph of the moved row carries a moved
 // paragraph mark instead: `w:pPr/w:rPr/w:moveFrom` at the source and `w:pPr/w:rPr/w:moveTo` at
 // the destination (`CT_TrackChange`, 17.13.5.21 and 17.13.5.26). The run content sits in

@@ -1,4 +1,4 @@
-// Tracked table row moves in the form other DOCX applications write: no `w:trPr/w:ins` or
+// Tracked table row moves in the moved-paragraph form: no `w:trPr/w:ins` or
 // `w:trPr/w:del`; each paragraph of the moved row carries `w:pPr/w:rPr/w:moveFrom` (source) or
 // `w:moveTo` (destination), `CT_TrackChange`, 17.13.5.21 and 17.13.5.26. The run content sits in
 // `w:moveFrom`/`w:moveTo` (`CT_RunTrackChange`, 17.13.5.22 and 17.13.5.25), inside one named
