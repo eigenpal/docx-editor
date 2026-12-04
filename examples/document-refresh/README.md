@@ -16,7 +16,7 @@ Open `http://localhost:5177`.
 
 ## Try the workflow
 
-1. Scroll the document and select **Simulate server updates**. Two cumulative files update the delivery date and review date.
+1. Scroll the document and select **Simulate server updates**. Two cumulative files update the delivery date and review date. The scroll position stays in place.
 2. Inspect **Review changes**. Footer and deletion summaries remain visible without highlight locations. The mock also reports one failed processor operation.
 3. Select **Show change** to navigate to an available location. Highlights disappear after five seconds.
 4. Request another update. Each request captures a fresh submission and receives two more files.
@@ -26,19 +26,14 @@ Open `http://localhost:5177`.
 
 ## How it works
 
-`runRefreshJob()` captures the document and submits its bytes.
-It verifies the response's `documentId` and `submissionId` before applying each cumulative result.
-It stops after a refusal, except for `out-of-order` results.
-Its `finally` block finishes the submission after completion or transport failure.
-Cancellation stops the network request and invalidates pending controller work.
+`runRefreshJob()` captures the document and submits its bytes. It verifies the response's `documentId` and `submissionId` before applying each cumulative result. It stops after a refusal, except for `out-of-order` results. Its `finally` block finishes the submission after completion or transport failure. Cancellation stops the network request and invalidates pending controller work.
 
 The server generates controlled sample files. It discards uploaded bytes and does not edit arbitrary documents. Reset after manual edits. A production processor must edit the captured file and preserve earlier successful changes.
 
-The review list includes processor descriptions and location diagnostics.
-An invalid location does not reject a valid replacement file.
-Keep unavailable summaries visible. Enable **Show change** only for available locations.
-These summaries do not create revisions. Highlights remain outside saved content.
+The review list includes processor descriptions and location diagnostics. An invalid location does not reject a valid replacement file. Keep unavailable summaries visible. Enable **Show change** only for available locations. These summaries do not create revisions. Highlights remain outside saved content.
 
-Each accepted file resets selection and undo history. Refresh refuses collaborative sessions. Use the document API for agent edits that require native suggestions or collaboration.
+**Apply each update as one undoable edit** is on by default. `runRefreshJob()` then passes `mode: 'edit'`, so each accepted file adds one undo step and keeps the caret in paragraphs that survive. If the editor refuses the edit with `edit-unsupported`, the job reloads the same result. Turn the option off to compare with a reload, which resets selection and undo history.
+
+An update with `mode: 'edit'` also works in a collaboration session. A reload refuses collaboration sessions. Use the document API for agent edits that require native suggestions.
 
 For options and failure handling, see [Document refresh API](https://docx-editor.dev/docs/2.x/guides/document-refresh).
