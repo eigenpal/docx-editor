@@ -294,14 +294,15 @@ import {
   applyPageOffsets,
   equalPageSets,
   equalSurfaceExtents,
-  centreViewportOn,
-  viewportCentreX,
+  restoreViewportCentre,
+  viewportCentreAnchor,
   surfaceExtent,
   surfaceScroller,
   visiblePageSet,
   viewportPage,
   type SurfaceExtent,
 } from './surface-pages.ts';
+import { createReadingAnchorKeeper } from './surface-reading-anchor.ts';
 import {
   tryCreateBrowserImageDecodePort,
   createHeadlessImageDecodePort,
@@ -1548,6 +1549,11 @@ export function mountPaginatedSurface(
   let commitPaintOwed = false;
   /** The layout the page shows: `currentLayout` until a paint is owed. */
   let paintedLayout: SemanticLayout | null = null;
+  const readingAnchor = createReadingAnchorKeeper(
+    container,
+    () => paintedLayout ?? currentLayout,
+    () => scale
+  );
   /** While an input method writes on the page, the layout it is held at; see `render`. */
   let heldLayout: SemanticLayout | null = null;
 
@@ -1902,6 +1908,7 @@ export function mountPaginatedSurface(
     // external case.
     pendingFormats = null;
     if (!flushingTypeBuffer) typingHistory.noteForeignChange(modelChange);
+    readingAnchor.note(modelChange.origin === ORIGIN_IDS.mutationRemote);
     if (modelChange.origin === ORIGIN_IDS.mutationRemote) {
       noteRemoteChange(modelChange);
       remoteCaret.note(
@@ -2847,6 +2854,7 @@ export function mountPaginatedSurface(
     container.style.height = `${materializedExtent.height * scale}px`;
     const { width, height } = materializedExtent;
     sizeOverlaySheets(sheets, `${width * scale}px`, `${height * scale}px`);
+    readingAnchor.restore(currentLayout, scale); // a peer's change keeps the reader's line
     tableInteraction.update();
     // Sizing included: the style writes above invalidate layout, and the selection sync
     // right after is what forces the browser to resolve it. Splitting the timer here would
@@ -4411,14 +4419,8 @@ export function mountPaginatedSurface(
       // rescale touches — the anchor read, the measurer resolution, layout, paint — is inside
       // the guard, and the rollback carries its own.
       try {
-        const scroller = surfaceScroller(container);
         // Preserve the viewport centre in layout coordinates across the reflow.
-        const anchor = scroller
-          ? {
-              x: viewportCentreX(container, scroller, scale),
-              y: (scroller.scrollTop - container.offsetTop + scroller.clientHeight / 2) / scale,
-            }
-          : null;
+        const anchor = viewportCentreAnchor(container, scale);
         scale = nextScale;
         if (!options.measurer) {
           defaults = defaultMeasurer();
@@ -4432,16 +4434,8 @@ export function mountPaginatedSurface(
         scheduler.invalidateAll(session.packageRevision(), 'zoom');
         scheduler.flush();
         payOwedPaint();
-        if (scroller && anchor) {
-          const targetTop = Math.max(
-            0,
-            anchor.y * scale + container.offsetTop - scroller.clientHeight / 2
-          );
-          const maxTop = Number.isFinite(scroller.scrollHeight)
-            ? Math.max(0, scroller.scrollHeight - scroller.clientHeight)
-            : null;
-          centreViewportOn(container, scroller, anchor.x, scale);
-          scroller.scrollTop = maxTop === null ? targetTop : Math.min(targetTop, maxTop);
+        if (anchor) {
+          restoreViewportCentre(container, anchor, scale);
           // The paint above chose its pages for the scroll offset the viewport had BEFORE the
           // restore. Building the destination band here keeps the zoom to one turn; leaving it
           // to the scroll listener showed the user shells for a frame.
