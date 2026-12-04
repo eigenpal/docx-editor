@@ -114,8 +114,7 @@ function addRowAndEnterIt(surface: PaginatedSurface, report?: ReportTableKeyRefu
 
 /**
  * The row-move chord: Control+Shift+Up or Down on Apple platforms, where Option+Shift extends
- * the selection to a paragraph edge, and Alt+Shift+Up or Down elsewhere. Other DOCX
- * applications bind the move the same way on each platform.
+ * the selection to a paragraph edge, and Alt+Shift+Up or Down elsewhere.
  */
 export function isRowMoveChord(event: KeyboardEvent, apple = isApplePlatform()): boolean {
   if (!event.shiftKey || event.metaKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) {
