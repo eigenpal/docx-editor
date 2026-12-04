@@ -364,6 +364,21 @@ export function cellSelectionSpan(
   };
 }
 
+/**
+ * The same rectangle on a newer layout, after an edit that changed only the content of its
+ * cells: the text range is read again. Null when a cell is no longer laid out in its table.
+ */
+export function refreshedCellSelection(
+  layout: SemanticLayout,
+  selection: CellSelection
+): CellSelection | null {
+  const table = tableIndex(layout).get(selection.tableId);
+  if (!table) return null;
+  const present = new Set(table.placed.map((entry) => entry.cell.id));
+  if (!selection.cellIds.every((id) => present.has(id))) return null;
+  return { ...selection, text: textRangeOf(layout, selection.tableId, selection.cellIds) };
+}
+
 /** Whether a rectangle holds every cell of its table. */
 export function coversWholeTable(layout: SemanticLayout, selection: CellSelection): boolean {
   const whole = wholeTableCellSelection(layout, selection.tableId);
@@ -563,6 +578,43 @@ export function cellSelectionRects(
     }
   }
   return rects;
+}
+
+/** A selected cell and its place in the rectangle, counted from the rectangle's first row and column. */
+export interface CellGridPlace {
+  readonly cellId: string;
+  readonly row: number;
+  readonly column: number;
+}
+
+/**
+ * Where each selected cell (`w:tc`, CT_Tc, ECMA-376 Part 1, 17.4.65) sits in the rectangle, in
+ * document order. A merged cell takes its leading grid column, as `cellSelectionText` reads it,
+ * so a paste puts back what a copy took. In a right-to-left table (`w:bidiVisual`, 17.4.1)
+ * column 0 is the rightmost, the column that the copy writes first.
+ */
+export function cellSelectionGrid(
+  layout: SemanticLayout,
+  selection: CellSelection
+): CellGridPlace[] {
+  const table = tableIndex(layout).get(selection.tableId);
+  if (!table) return [];
+  const wanted = new Set(selection.cellIds);
+  const rtl = table.placed.some((entry) => entry.cell.logicalGridColumn !== undefined);
+  const places = new Map<string, CellGridPlace>();
+  for (const entry of table.placed) {
+    if (entry.isHeaderRepeat || !wanted.has(entry.cell.id) || places.has(entry.cell.id)) continue;
+    const column = entry.cell.gridColumn + (rtl ? Math.max(1, entry.cell.gridSpan) - 1 : 0);
+    places.set(entry.cell.id, {
+      cellId: entry.cell.id,
+      row: entry.rowIndex - selection.rows.from,
+      column: rtl ? selection.columns.to - column : column - selection.columns.from,
+    });
+  }
+  return selection.cellIds.flatMap((id) => {
+    const place = places.get(id);
+    return place ? [place] : [];
+  });
 }
 
 /**

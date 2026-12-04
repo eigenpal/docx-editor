@@ -1,6 +1,6 @@
 // Typing over a cell rectangle (ECMA-376 Part 1, 17.4.65 tc) replaces the FIRST selected cell
 // in document order and leaves the other cells unchanged. Delete clears every selected cell to
-// one empty paragraph. Plain paste keeps its own rule.
+// one empty paragraph. Plain paste fills every selected cell (paste-over-cells.test.ts).
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();

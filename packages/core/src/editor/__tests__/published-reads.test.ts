@@ -96,7 +96,12 @@ describe('reads in the task of an outside change', () => {
 
     growThenUndoOutside(editor);
     expect(pending(editor)).toBe(true);
-    expect(editor.exec({ type: 'insertText', text: 'x' }).ok).toBe(true);
+    // The outside undo removed the caret's paragraph, so the insert is refused with the
+    // stale-caret reason. The command still runs the pending pass before it answers.
+    expect(editor.exec({ type: 'insertText', text: 'x' })).toMatchObject({
+      ok: false,
+      code: 'notFound',
+    });
     expect(pending(editor)).toBe(false);
     expect(editor.snapshot().page.total).toBe(1);
   });

@@ -4313,6 +4313,7 @@ export function mountPaginatedSurface(
       paragraphIds: editingParagraphIds,
       layout: editingLayout,
       cellSelection: () => cellSelection,
+      setCellSelection,
       editingMode: () => editingMode,
       storyScope,
       paragraphOrder,
@@ -4398,7 +4399,6 @@ export function mountPaginatedSurface(
       furniturePageIndex: () => hfScope?.getActive()?.pageIndex ?? null,
       caretPageIndex: () => caretAt(editingLayout(), selection.head)?.pageIndex ?? null,
     }),
-
     automationWriteRefusal: (ops, edits) =>
       writeRefusal(ops.some(isDocumentEdit) || edits, ops, false),
     setScale(nextScale) {

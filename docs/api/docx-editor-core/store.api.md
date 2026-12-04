@@ -1952,6 +1952,14 @@ export interface FormattingRevisionAuthorFilter {
 // @public
 export function formsProtectionEnabled(root: OoxmlNode | null | undefined): boolean;
 
+// @internal
+export interface FragmentCellTarget {
+    readonly column?: number;
+    readonly offset: number;
+    readonly paragraphId: string;
+    readonly row: number;
+}
+
 // @public
 export interface FragmentCoverage {
     readonly coveredParagraphIds: readonly string[];
@@ -2001,6 +2009,8 @@ export interface FragmentPasteEnd {
 // @public (undocumented)
 export interface FragmentPasteInput {
     readonly actorId?: string;
+    // @internal
+    readonly cells?: readonly FragmentCellTarget[];
     readonly fragmentBytes: Uint8Array;
     // @internal
     readonly historyGroup?: HistoryGroup;

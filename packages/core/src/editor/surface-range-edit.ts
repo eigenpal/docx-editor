@@ -42,7 +42,11 @@ import {
   type SemanticPosition,
   type SemanticSelection,
 } from '@docx-editor.dev/core/layout';
-import { directParagraphsInCells } from '../layout/semantic-cell-selection.ts';
+import {
+  cellSelectionGrid,
+  directParagraphsInCells,
+  type CellGridPlace,
+} from '../layout/semantic-cell-selection.ts';
 import { cellRectangleClearOps, firstCellOf } from './cell-rectangle-clear.ts';
 import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { retractedLengthOf, retractedRangesOf } from '../store/store/tree-op-retraction.ts';
@@ -147,7 +151,7 @@ export interface SurfaceRangeEditOps {
    * a field's result side, where the insert lands at the end of the first side instead.
    */
   typingSelectionPlan(options?: {
-    /** Clear every selected cell, not only the first one (plain paste keeps this rule). */
+    /** Clear every selected cell, not only the first one, and name where a paste fills each. */
     readonly everyCell?: boolean;
   }): TypingSelectionPlan;
   retainPromptBoundary(controlId?: string): void;
@@ -166,7 +170,17 @@ export interface SurfaceRangeEditOps {
 export type TypingSelectionPlan = RangeDeletionPlan & {
   readonly outsidePromptId?: string;
   readonly composesAsTyping?: true;
+  /**
+   * With `everyCell` over a cell rectangle: every selected cell, its place in the rectangle,
+   * and where text that replaces its content goes once `ops` apply.
+   */
+  readonly cellLandings?: readonly CellLanding[];
 };
+
+/** One cell of a rectangle that a paste fills. */
+export interface CellLanding extends CellGridPlace {
+  readonly landing: SemanticPosition;
+}
 
 export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRangeEditOps {
   const { session } = deps;
@@ -530,6 +544,9 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     } finally {
       replacingText = outer;
     }
+    const rectangle = options?.everyCell ? planCells() : null;
+    // Read NOW, from the layout before the ops apply: the landings name pre-edit offsets.
+    if (rectangle) Object.assign(plan, { cellLandings: cellLandingsOf(rectangle) });
     const { anchor, head } = deps.selection();
     const collapsed = anchor.paragraphId === head.paragraphId && anchor.offset === head.offset;
     const landed = collapsed && !planCells() && insertLanding(head) !== null;
@@ -723,6 +740,104 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
   }
 
   /**
+   * Where text that replaces each selected cell's content goes. Direct editing clears each
+   * cell to one paragraph, so the text goes at its start. Suggesting keeps the struck text, so
+   * the text goes after it, as typing over the rectangle does in the first cell.
+   */
+  function cellLandingsOf(rectangle: CellSelection): CellLanding[] {
+    // The same test as the clear ops: an untracked clear joins each cell into one paragraph.
+    const tracked = deps.trackedAuthorOrNone() !== undefined;
+    return cellSelectionGrid(deps.layout(), rectangle).flatMap((place) => {
+      if (tracked) {
+        const landing = trackedCellLanding(place.cellId, undefined);
+        return landing ? [{ ...place, landing }] : [];
+      }
+      const direct = directParagraphsInCells(deps.layout(), [place.cellId]);
+      const first = direct[0] ?? paragraphsInCells(deps.layout(), [place.cellId])[0];
+      return first === undefined ? [] : [{ ...place, landing: { paragraphId: first, offset: 0 } }];
+    });
+  }
+
+  /**
+   * Where a tracked replacement lands in one cell of a rectangle: past the struck text of the
+   * cell's last paragraph that keeps a word. Null when the cell holds no paragraph.
+   */
+  function trackedCellLanding(
+    cellId: string,
+    trackedAuthor: string | undefined
+  ): SemanticPosition | null {
+    // The cell's OWN paragraphs: the recursive walk drifted the landing into a nested
+    // table whenever one sat past the cell's last direct paragraph. A cell with no
+    // direct paragraph at all (schema-edge) falls back to whatever it does hold.
+    const direct = directParagraphsInCells(deps.layout(), [cellId]);
+    const cellParagraphs = direct.length > 0 ? direct : paragraphsInCells(deps.layout(), [cellId]);
+    if (cellParagraphs.length === 0) return null;
+    const offsets = new Map<string, number>();
+    const landingOffset = (id: string): number => {
+      let value = offsets.get(id);
+      if (value === undefined) {
+        value = replacementOffset(
+          { paragraphId: id, offset: 0 },
+          { paragraphId: id, offset: textOf(id).length },
+          trackedAuthor
+        );
+        offsets.set(id, value);
+      }
+      return value;
+    };
+    // Whether at least one non-whitespace character SURVIVES the plan's strike: the
+    // LAYOUT text — the same visibility oracle every offset here reads, so an image's
+    // object character and a painted field result count as content — minus the ranges
+    // this author's own pending insertion retracts. Judging the raw text let a
+    // paragraph whose words were all pending insertion win over a worded one, and no
+    // length arithmetic can tell a surviving word from retracted whitespace.
+    const author = (trackedAuthor ?? deps.author())?.trim();
+    const survivesWorded = (id: string): boolean => {
+      const text = textOf(id);
+      // No author: nothing retracts, the same bail the retraction helpers take.
+      if (!author) return /\S/.test(text);
+      // A pure ancestry read: `partOfNodeId`, never `partFor`, which would permanently
+      // retain a story store for what is only a lookup.
+      const node = findNode(partOfNodeId(session, id) ?? session.part(), id);
+      if (!node || node.kind !== 'paragraph') return /\S/.test(text);
+      let surviving = '';
+      let cursor = 0;
+      for (const range of retractedRangesOf(node, 0, text.length, author)) {
+        surviving += text.slice(cursor, Math.max(cursor, range.start));
+        cursor = Math.max(cursor, range.end);
+      }
+      surviving += text.slice(cursor);
+      return /\S/.test(surviving);
+    };
+    // ADJACENT to the struck words, so the pane can fold strike and insert into one
+    // card: the last paragraph whose SURVIVING text is more than whitespace. A trailing
+    // empty or spacer paragraph — or one holding only this author's own pending
+    // insertion, which the plan retracts — would strand the replacement a line below
+    // the strike. When no paragraph qualifies, RELAX rather than jump to the blind
+    // last: whitespace-only content still beats an empty paragraph as a neighbour, and
+    // only a cell with nothing surviving at all keeps its last paragraph. The linear
+    // branch below needs none of this: a spanning range proposes its marks away, so
+    // accepting the merge restores adjacency — a rectangle never merges anything.
+    let landing: string | null = null;
+    for (let index = cellParagraphs.length - 1; index >= 0; index -= 1) {
+      const id = cellParagraphs[index]!;
+      if (!survivesWorded(id)) continue;
+      landing = id;
+      break;
+    }
+    if (landing === null) {
+      for (let index = cellParagraphs.length - 1; index >= 0; index -= 1) {
+        const id = cellParagraphs[index]!;
+        if (landingOffset(id) === 0) continue;
+        landing = id;
+        break;
+      }
+    }
+    landing ??= cellParagraphs[cellParagraphs.length - 1]!;
+    return { paragraphId: landing, offset: landingOffset(landing) };
+  }
+
+  /**
    * Where a replacement for the current selection lands, as a full position.
    *
    * In editing mode the range simply goes and `collapseTo` is the spot. In suggesting the
@@ -758,76 +873,8 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
       // across pages can re-open as a placed cell with no blocks at all, and a landing that
       // silently fell back to `collapseTo` would be the front-of-strike misplacement again.
       for (const cellId of rectangle.cellIds) {
-        // The cell's OWN paragraphs: the recursive walk drifted the landing into a nested
-        // table whenever one sat past the cell's last direct paragraph. A cell with no
-        // direct paragraph at all (schema-edge) falls back to whatever it does hold.
-        const direct = directParagraphsInCells(deps.layout(), [cellId]);
-        const cellParagraphs =
-          direct.length > 0 ? direct : paragraphsInCells(deps.layout(), [cellId]);
-        if (cellParagraphs.length === 0) continue;
-        const offsets = new Map<string, number>();
-        const landingOffset = (id: string): number => {
-          let value = offsets.get(id);
-          if (value === undefined) {
-            value = replacementOffset(
-              { paragraphId: id, offset: 0 },
-              { paragraphId: id, offset: textOf(id).length },
-              trackedAuthor
-            );
-            offsets.set(id, value);
-          }
-          return value;
-        };
-        // Whether at least one non-whitespace character SURVIVES the plan's strike: the
-        // LAYOUT text — the same visibility oracle every offset here reads, so an image's
-        // object character and a painted field result count as content — minus the ranges
-        // this author's own pending insertion retracts. Judging the raw text let a
-        // paragraph whose words were all pending insertion win over a worded one, and no
-        // length arithmetic can tell a surviving word from retracted whitespace.
-        const author = (trackedAuthor ?? deps.author())?.trim();
-        const survivesWorded = (id: string): boolean => {
-          const text = textOf(id);
-          // No author: nothing retracts, the same bail the retraction helpers take.
-          if (!author) return /\S/.test(text);
-          // A pure ancestry read: `partOfNodeId`, never `partFor`, which would permanently
-          // retain a story store for what is only a lookup.
-          const node = findNode(partOfNodeId(session, id) ?? session.part(), id);
-          if (!node || node.kind !== 'paragraph') return /\S/.test(text);
-          let surviving = '';
-          let cursor = 0;
-          for (const range of retractedRangesOf(node, 0, text.length, author)) {
-            surviving += text.slice(cursor, Math.max(cursor, range.start));
-            cursor = Math.max(cursor, range.end);
-          }
-          surviving += text.slice(cursor);
-          return /\S/.test(surviving);
-        };
-        // ADJACENT to the struck words, so the pane can fold strike and insert into one
-        // card: the last paragraph whose SURVIVING text is more than whitespace. A trailing
-        // empty or spacer paragraph — or one holding only this author's own pending
-        // insertion, which the plan retracts — would strand the replacement a line below
-        // the strike. When no paragraph qualifies, RELAX rather than jump to the blind
-        // last: whitespace-only content still beats an empty paragraph as a neighbour, and
-        // only a cell with nothing surviving at all keeps its last paragraph. The linear
-        // branch below needs none of this: a spanning range proposes its marks away, so
-        // accepting the merge restores adjacency — a rectangle never merges anything.
-        let landing: string | null = null;
-        for (let index = cellParagraphs.length - 1; index >= 0; index -= 1) {
-          const id = cellParagraphs[index]!;
-          if (!survivesWorded(id)) continue;
-          landing = id;
-          break;
-        }
-        if (landing === null) {
-          for (let index = cellParagraphs.length - 1; index >= 0; index -= 1) {
-            const id = cellParagraphs[index]!;
-            if (landingOffset(id) === 0) continue;
-            landing = id;
-            break;
-          }
-        }
-        landing ??= cellParagraphs[cellParagraphs.length - 1]!;
-        return { paragraphId: landing, offset: landingOffset(landing) };
+        const landing = trackedCellLanding(cellId, trackedAuthor);
+        if (landing) return landing;
       }
       return start;
     }
