@@ -46,7 +46,8 @@ const PINNED_CALL_SITES: Readonly<Record<string, number>> = {
   // Same lane, same story: the painter reads and writes the ACTIVE scope's part, which the
   // formatting lane beside it has already opened for the caret sitting in it.
   'core/src/editor/surface-format-painter.ts': 1,
-  'core/src/editor/surface-hf-editing.ts': 1,
+  // Both open the header or footer that the editor then edits: the slot is spent either way.
+  'core/src/editor/surface-hf-editing.ts': 2,
   'core/src/editor/surface-hyperlinks.ts': 1,
   'core/src/editor/surface-scope.ts': 2, // storyScopeOfNodeId — documented as a known debt in-file
   'core/src/editor/surface-structure.ts': 1,
