@@ -17,6 +17,7 @@ import {
   MAX_INSERT_TABLE_ROWS,
 } from '../store/store/table-constraints.ts';
 import { fontFamilyName } from '../store/package/font-family-name.ts';
+import { isChartType } from '../store/package/chart-edit/type.ts';
 import { isDocAnchor, isDocAnchorRange } from './anchor-resolution.ts';
 import { tableCommandCanSupport } from './table-command-plan.ts';
 import { replaceMatchArgumentRefusal } from './docx-editor-replace-match.ts';
@@ -210,6 +211,9 @@ export function selectionsMatch(a: SurfaceSelection | null, b: SurfaceSelection 
   );
 }
 
+/** The paragraph alignments the commands accept; `justify` is written as `both`. */
+const ALIGNMENTS: readonly unknown[] = ['left', 'center', 'right', 'justify'];
+
 /**
  * Whether a command is in the wired subset, and whether it writes.
  *
@@ -232,7 +236,17 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
     case 'decreaseFontSize':
       return { supported: true, mutating: true };
     case 'setAlignment':
-      return { supported: true, mutating: true };
+      // `w:jc` requires `w:val` (`CT_Jc`, ECMA-376 §17.3.1.13), and the four values the
+      // contract names are the ones the writer maps onto `ST_Jc` (§17.18.44). A missing
+      // value wrote an empty `<w:jc/>`, and an unknown one wrote a value outside `ST_Jc`;
+      // both are refused here, so `can` and `exec` answer alike.
+      return ALIGNMENTS.includes(command.align)
+        ? { supported: true, mutating: true }
+        : {
+            supported: false,
+            code: 'invalidArgs',
+            reason: "setAlignment requires an align of 'left', 'center', 'right' or 'justify'",
+          };
     case 'setParagraphDirection':
       return command.direction === 'ltr' || command.direction === 'rtl'
         ? { supported: true, mutating: true }
@@ -384,10 +398,7 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
           };
         }
       }
-      if (
-        command.alignment !== undefined &&
-        !['left', 'center', 'right', 'justify'].includes(command.alignment)
-      ) {
+      if (command.alignment !== undefined && !ALIGNMENTS.includes(command.alignment)) {
         return { supported: false, code: 'invalidArgs', reason: 'unknown alignment' };
       }
       if (command.direction !== undefined && !['ltr', 'rtl'].includes(command.direction)) {
@@ -838,8 +849,13 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
     case 'insertTextBox':
       return { supported: true, mutating: true };
     case 'insertChart':
-    case 'setChartData':
     case 'setChartType':
+      // The type is checked without the document, so `can` refuses what `exec` would. The
+      // reason is the chart lane's own key, which chart chrome translates.
+      return isChartType(command.chartType)
+        ? { supported: true, mutating: true }
+        : { supported: false, code: 'invalidArgs', reason: 'chart.errors.unsupportedType' };
+    case 'setChartData':
     case 'setChartFormat':
     case 'setChartColor':
       return { supported: true, mutating: true };

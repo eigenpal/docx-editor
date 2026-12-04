@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "setAlignment, insertChart, and setChartType accepted an empty or unknown value in can() and exec().",
+  "after": "The command classifier refuses an alignment that is not left, center, right, or justify, and an unknown chart type, with the invalidArgs code before any operation is built.",
+  "reason": "The refusal happens before an operation exists. Valid commands build the same operations as before, so shared nodes, operations, and serialization stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/command-required-values.test.ts"
+  ],
+  "changeset": "set-alignment-requires-value",
+  "migration": null
+}
