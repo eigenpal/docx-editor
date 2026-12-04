@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A cell edge facing skipped grid columns in the row above painted no border, and one facing skipped columns below painted the inside border.",
+  "after": "Those edges paint the table's top or bottom border.",
+  "reason": "Only border resolution at paint time changes. Shared nodes, operations, and package serialization remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/table-skipped-grid-borders.test.ts",
+    "packages/core/src/layout/__tests__/table-borders.test.ts"
+  ],
+  "changeset": "open-grid-table-borders",
+  "migration": null
+}
