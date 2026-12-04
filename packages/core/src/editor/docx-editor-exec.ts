@@ -580,6 +580,7 @@ export function execEditorCommand(
     case 'moveRow':
     case 'moveColumn':
     case 'deleteTable':
+    case 'deleteCells':
     case 'setCellFill':
     case 'setTableCellVerticalAlignment':
     case 'setTableBorders':

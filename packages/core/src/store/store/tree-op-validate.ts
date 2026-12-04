@@ -82,6 +82,7 @@ import {
   validateTableCellPropertyOp,
 } from './tree-op-tables.ts';
 import { validateMergeTableCells } from './tree-op-table-merge.ts';
+import { validateShiftTableCells } from './tree-op-table-shift.ts';
 import { validateSplitTableCell } from './tree-op-table-split.ts';
 import { addressesMergedColumns, validateMergedColumnOp } from './tree-op-table-merged-columns.ts';
 import {
@@ -543,6 +544,7 @@ export function validateTreeOp(
     return validateTableColumnOp(part, op);
   }
   if (op.op === 'mergeTableCells') return validateMergeTableCells(part, op);
+  if (op.op === 'shiftTableCells') return validateShiftTableCells(part, op);
   if (op.op === 'splitTableCell') return validateSplitTableCell(part, op);
   if (
     op.op === 'setTableColumnWidths' ||

@@ -438,6 +438,8 @@
       "submit": "拆分"
     },
     "deleteCells": {
+      "shiftLeft": "右侧单元格左移",
+      "shiftUp": "下方单元格上移",
       "deleteColumns": "删除整列",
       "deleteRows": "删除整行",
       "ok": "确定",
@@ -1133,6 +1135,8 @@
     "cannotIndentFurther": "无法再增加所选内容的缩进",
     "noGoToView": "此处无法使用定位",
     "noBookmarkDialog": "无法在此处添加书签",
+    "cellsCannotShift": "这些单元格无法移动,因为有合并单元格或不规则的行。",
+    "suggestingCellShift": "建议模式无法移动单元格。请退出建议模式后再移动,或删除整行或整列。",
     "groupMemberMove": "组中的形状不能单独移动、调整大小或删除。按 Esc 选择该组。",
     "groupMemberProperties": "组中的形状使用组的环绕方式、替代文字和属性。按 Esc 选择该组。",
     "drawingClipboardParts": "此绘图链接到无法复制的数据，例如图示或嵌入对象。",

@@ -62,6 +62,7 @@ export const TREE_DOC_OP_KINDS = [
   'insertTableColumn',
   'deleteTableColumn',
   'mergeTableCells',
+  'shiftTableCells',
   'splitTableCell',
   'setTableColumnWidths',
   'setTableRightEdgeWidth',

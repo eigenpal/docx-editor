@@ -88,6 +88,7 @@ const TOC_POLICIES: Readonly<Record<EditorCommand['type'], TocPolicy>> = {
   copyFormatting: NONE,
   cut: TEXT,
   deleteBookmark: NONE,
+  deleteCells: NONE,
   deleteColumn: NONE,
   deleteImage: NONE,
   deleteNote: NONE,
