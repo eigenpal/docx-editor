@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Package update alignment hashed each subtree as text, twice. Refresh change resolution laid out every page before it returned.",
+  "after": "Alignment hashes each subtree once as numbers, and content hashes ignore identity attributes in any attribute order. Change resolution reads the finished layout only for a change with a location.",
+  "reason": "Alignment only chooses which open node ids an update keeps. It emits existing operations with their released fields and meaning, so released peers apply the same changes. Layout reads are local.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-refresh-edit-peers.test.ts",
+    "packages/pro/src/collaboration/__tests__/replace-document-peers.test.ts",
+    "packages/core/src/store/__tests__/package-update-align-hash.test.ts",
+    "packages/core/src/editor/__tests__/document-refresh-edit.test.ts"
+  ],
+  "changeset": "long-document-refresh-edit",
+  "migration": null
+}

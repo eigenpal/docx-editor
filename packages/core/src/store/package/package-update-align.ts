@@ -21,8 +21,23 @@ const MAX_GAP_CELLS = 4096;
 /** How far a greedy pass looks ahead for a compatible node. */
 const GREEDY_WINDOW = 32;
 
-const exactHashes = new WeakMap<OoxmlNode, string>();
-const contentHashes = new WeakMap<OoxmlNode, string>();
+/**
+ * Two independent 32-bit hashes of a subtree, exact and with identity attributes left out.
+ * Numbers, so a parent mixes its children's hashes without formatting them as text.
+ */
+interface SubtreeHashes {
+  readonly exactLeft: number;
+  readonly exactRight: number;
+  readonly contentLeft: number;
+  readonly contentRight: number;
+  /** The content hashes as a map key, made on first use. */
+  contentKey?: string;
+}
+
+const subtreeHashes = new WeakMap<OoxmlNode, SubtreeHashes>();
+const LEFT_SEED = 2166136261;
+const RIGHT_SEED = 5381;
+const RIGHT_SALT = 0x9e3779b9;
 
 function mix(hash: number, value: number): number {
   return Math.imul(hash ^ value, 16777619) >>> 0;
@@ -32,6 +47,11 @@ function mixText(hash: number, text: string): number {
   let next = mix(hash, text.length);
   for (let index = 0; index < text.length; index += 1) next = mix(next, text.charCodeAt(index));
   return next;
+}
+
+/** The second, independent hash: the same mix over a salted state. */
+function mixRight(hash: number, text: string): number {
+  return mixText(hash ^ RIGHT_SALT, text);
 }
 
 /**
@@ -45,43 +65,97 @@ function isIdentityAttribute(namespaceUri: string, localName: string): boolean {
 }
 
 /**
- * Two independent 32-bit hashes of the node's whole subtree, memoized per node object.
- * `content` leaves identity attributes out, so a reminted paragraph still hashes as itself.
+ * Both hash pairs of the node's whole subtree, in one walk, memoized per node object.
+ * The content pair leaves identity attributes out, so a reminted paragraph still hashes as
+ * itself: ECMA-376 Part 1, §17.3.1.22 `w:p` (CT_P), whose `w:rsid*` attributes are
+ * ST_LongHexNumber session ids.
  */
-function hashOf(node: OoxmlNode, content = false): string {
-  const memo = content ? contentHashes : exactHashes;
-  const known = memo.get(node);
+function hashesOf(node: OoxmlNode): SubtreeHashes {
+  const known = subtreeHashes.get(node);
   if (known !== undefined) return known;
-  let left = 2166136261;
-  let right = 5381;
-  const add = (text: string): void => {
-    left = mixText(left, text);
-    right = mixText(right ^ 0x9e3779b9, text);
-  };
+  let hashes: SubtreeHashes;
   if (node.kind === 'textValue') {
-    add('#text');
-    add(node.value);
+    const left = mixText(mixText(LEFT_SEED, '#text'), node.value);
+    const right = mixRight(mixRight(RIGHT_SEED, '#text'), node.value);
+    hashes = { exactLeft: left, exactRight: right, contentLeft: left, contentRight: right };
   } else {
-    add(node.kind);
-    add(node.namespaceUri);
-    add(node.localName);
-    add(node.prefix ?? '');
+    let left = mixText(
+      mixText(mixText(mixText(LEFT_SEED, node.kind), node.namespaceUri), node.localName),
+      node.prefix ?? ''
+    );
+    let right = mixRight(
+      mixRight(mixRight(mixRight(RIGHT_SEED, node.kind), node.namespaceUri), node.localName),
+      node.prefix ?? ''
+    );
     for (const binding of node.namespaceBindings) {
-      add(binding.prefix);
-      add(binding.namespaceUri);
+      left = mixText(mixText(left, binding.prefix), binding.namespaceUri);
+      right = mixRight(mixRight(right, binding.prefix), binding.namespaceUri);
     }
+    let exactLeft = left;
+    let exactRight = right;
+    let contentLeft = left;
+    let contentRight = right;
+    let contentAttributes = 0;
     for (const attribute of node.attributes) {
-      if (content && isIdentityAttribute(attribute.namespaceUri, attribute.localName)) continue;
-      add(attribute.namespaceUri);
-      add(attribute.localName);
-      add(attribute.prefix ?? '');
-      add(attribute.value);
+      // Each attribute hashes on its own, so leaving one out changes nothing after it.
+      const prefix = attribute.prefix ?? '';
+      const attributeLeft = mixText(
+        mixText(mixText(mixText(LEFT_SEED, attribute.namespaceUri), attribute.localName), prefix),
+        attribute.value
+      );
+      const attributeRight = mixRight(
+        mixRight(
+          mixRight(mixRight(RIGHT_SEED, attribute.namespaceUri), attribute.localName),
+          prefix
+        ),
+        attribute.value
+      );
+      exactLeft = mix(exactLeft, attributeLeft);
+      exactRight = mix(exactRight ^ RIGHT_SALT, attributeRight);
+      if (!isIdentityAttribute(attribute.namespaceUri, attribute.localName)) {
+        contentLeft = mix(contentLeft, attributeLeft);
+        contentRight = mix(contentRight ^ RIGHT_SALT, attributeRight);
+        contentAttributes += 1;
+      }
     }
-    for (const child of node.children) add(hashOf(child, content));
+    for (const child of node.children) {
+      const childHashes = hashesOf(child);
+      exactLeft = mix(exactLeft, childHashes.exactLeft);
+      exactRight = mix(exactRight ^ RIGHT_SALT, childHashes.exactRight);
+      contentLeft = mix(contentLeft, childHashes.contentLeft);
+      contentRight = mix(contentRight ^ RIGHT_SALT, childHashes.contentRight);
+    }
+    // The counts end the lists, so moving a node between attributes and children changes it.
+    const exactCount = node.attributes.length * 65536 + node.children.length;
+    const contentCount = contentAttributes * 65536 + node.children.length;
+    hashes = {
+      exactLeft: mix(exactLeft, exactCount),
+      exactRight: mix(exactRight ^ RIGHT_SALT, exactCount),
+      contentLeft: mix(contentLeft, contentCount),
+      contentRight: mix(contentRight ^ RIGHT_SALT, contentCount),
+    };
   }
-  const hash = `${left.toString(36)}.${right.toString(36)}`;
-  memo.set(node, hash);
-  return hash;
+  subtreeHashes.set(node, hashes);
+  return hashes;
+}
+
+function sameExactHash(left: OoxmlNode, right: OoxmlNode): boolean {
+  const a = hashesOf(left);
+  const b = hashesOf(right);
+  return a.exactLeft === b.exactLeft && a.exactRight === b.exactRight;
+}
+
+function sameContentHash(left: OoxmlNode, right: OoxmlNode): boolean {
+  const a = hashesOf(left);
+  const b = hashesOf(right);
+  return a.contentLeft === b.contentLeft && a.contentRight === b.contentRight;
+}
+
+/** @internal The content hash pair as text: equal for nodes that hold the same content. */
+export function contentHashKey(node: OoxmlNode): string {
+  const hashes = hashesOf(node);
+  hashes.contentKey ??= `${hashes.contentLeft.toString(36)}.${hashes.contentRight.toString(36)}`;
+  return hashes.contentKey;
 }
 
 /** Exact structural equality, including authored prefixes and attribute order. */
@@ -98,7 +172,7 @@ function sameTree(left: OoxmlNode, right: OoxmlNode): boolean {
     left.attributes.length !== right.attributes.length ||
     left.namespaceBindings.length !== right.namespaceBindings.length ||
     left.children.length !== right.children.length ||
-    hashOf(left) !== hashOf(right)
+    !sameExactHash(left, right)
   )
     return false;
   for (let index = 0; index < left.attributes.length; index += 1) {
@@ -152,13 +226,13 @@ function compatible(left: OoxmlNode, right: OoxmlNode): boolean {
 
 /** The same content, whatever ids the two carry. */
 function sameContent(left: OoxmlNode, right: OoxmlNode): boolean {
-  return compatible(left, right) && hashOf(left, true) === hashOf(right, true);
+  return compatible(left, right) && sameContentHash(left, right);
 }
 
 type Pair = readonly [number, number];
 type Key = (node: OoxmlNode) => string | null;
 
-const contentKey: Key = (node) => hashOf(node, true);
+const contentKey: Key = contentHashKey;
 
 /**
  * Pairs of indexes, ascending in both lists, of children that name the same node. A child
@@ -306,7 +380,7 @@ function matchGap(
 
 function weight(left: OoxmlNode, right: OoxmlNode): number {
   if (!compatible(left, right)) return 0;
-  if (hashOf(left, true) === hashOf(right, true)) return 4;
+  if (sameContentHash(left, right)) return 4;
   const leftKey = strongKey(left);
   return leftKey !== null && leftKey === strongKey(right) ? 3 : 1;
 }
