@@ -229,6 +229,13 @@ export function createHeaderFooterScopeController(deps: {
   // A flag change waits here until the page shows a story to move to: a collaborator's change
   // can arrive as the flag first and the new part in a later update.
   let followPending = false;
+  // The caret when the follow began to wait. Once the reader moves it or types, the wait ends:
+  // a story created later is a separate change and must not take the caret away.
+  let pendingCaret = '';
+  const caretKey = (): string => {
+    const { anchor, head } = deps.selection();
+    return `${anchor.paragraphId}:${anchor.offset}:${head.paragraphId}:${head.offset}`;
+  };
   const sourceSectionOf = (pageIndex: number): number => {
     const { sectionIndex } = deps.sectionAtPage(pageIndex);
     return sectionProjection().sourceIndexes[sectionIndex] ?? sectionIndex;
@@ -257,8 +264,12 @@ export function createHeaderFooterScopeController(deps: {
     const flags = flagsOf(sourceSectionOf(pageIndex));
     if (flags !== flagsSeen) {
       flagsSeen = flags;
-      if (shownWhenSeen) followPending = true;
+      if (shownWhenSeen) {
+        followPending = true;
+        pendingCaret = caretKey();
+      }
     }
+    if (followPending && caretKey() !== pendingCaret) followPending = false;
     if (!page) return;
     if (storyOnPage(page, activeHf)) {
       shownWhenSeen = true;

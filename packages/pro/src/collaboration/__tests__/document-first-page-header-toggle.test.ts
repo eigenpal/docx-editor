@@ -140,6 +140,34 @@ describe('Different first page from a peer', () => {
     // Alice's caret is in the new first-page header that her page 1 shows.
     const caret = alice.getSelectionRange();
     expect(caret?.scope).toEqual({ kind: 'headerFooter', rId: bob.getHeaderFooterState()!.rId! });
+    // The relay holds the same updates; Yjs ignores the copies that it already has.
     peers.resume();
+  });
+
+  test('a header created later does not take the caret after the reader types', async () => {
+    const { alice, bob, peers } = await pair();
+    const sync = () => {
+      peers.alice.room.session.flushPendingJournals();
+      peers.bob.room.session.flushPendingJournals();
+      alice.surface!.layout();
+      bob.surface!.layout();
+    };
+    openHeader(alice);
+    // Bob turns the option on without a header open, so no first-page header exists yet.
+    expect(bob.exec({ type: 'setHeaderFooterOptions', sectionIndex: 0, titlePage: true }).ok).toBe(
+      true
+    );
+    sync();
+    expect(alice.getHeaderFooterState()?.rId).toBe('rHeader');
+    expect(alice.exec({ type: 'insertText', text: 'Aa' }).ok).toBe(true);
+    sync();
+    // Later, in a separate action, Bob creates the first-page header.
+    expect(bob.exec({ type: 'editHeaderFooter', position: 'header', variant: 'first' }).ok).toBe(
+      true
+    );
+    expect(bob.exec({ type: 'exitHeaderFooter' }).ok).toBe(true);
+    sync();
+    expect(alice.getHeaderFooterState()?.rId).toBe('rHeader');
+    expect(alice.getSelectionRange()?.head.offset).toBe(2);
   });
 });
