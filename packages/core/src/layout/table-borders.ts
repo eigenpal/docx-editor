@@ -809,10 +809,14 @@ export function resolveTableCellBorderGrid(
       const isBottom = lastMergeRow === rowCount - 1;
       const lastCol = cell.gridColumn + cell.gridSpan - 1;
 
-      // --- top (outer only; interior owned by row above) — per grid column ---
+      // --- top (outer; interior owned by row above) — per grid column ---
+      // A column with no cell above (`gridBefore`/`gridAfter` in the row above, ECMA-376 Part 1
+      // §17.4.15/§17.4.14) is an outer edge too, so the cell draws the table's top border there.
+      // A row's cells are contiguous, so the row above covers exactly its extent.
       const top: RawInterval[] = [];
-      if (isTop) {
-        for (let col = cell.gridColumn; col <= lastCol; col += 1) {
+      const above = isTop ? undefined : rowExtents[rowIndex - 1];
+      for (let col = cell.gridColumn; col <= lastCol; col += 1) {
+        if (isTop || !above || col < above.start || col >= above.end) {
           appendInterval(top, col, col + 1, effective(cell, 'top', false));
         }
       }
@@ -835,10 +839,13 @@ export function resolveTableCellBorderGrid(
           // Suppress only intervals whose below cell is a vMerge continue covering this col.
           if (below?.cell.vMergeContinue) {
             edge = OMITTED;
+          } else if (!below) {
+            // No cell below this column: an outer edge, as the top edge above.
+            edge = effective(cell, 'bottom', false);
           } else {
             edge = resolveBorderConflict(
               effective(cell, 'bottom', true),
-              below ? effective(below.cell, 'top', true) : (cell.rowTableBorders ?? table).insideH
+              effective(below.cell, 'top', true)
             );
           }
         }
