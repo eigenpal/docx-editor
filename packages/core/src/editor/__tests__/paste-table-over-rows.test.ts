@@ -82,6 +82,18 @@ describe('a table pasted over selected rows', () => {
     expect(outline(xml)).toEqual(['before', 'T[a1|a2 / ha|hb / hc|hd / Xb1|b2]', 'after']);
   });
 
+  test('a table copied from a browser page, with its wrapper markup, lands as rows', async () => {
+    const { surface, saved } = mount();
+    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 });
+    surface.pasteRich(
+      'ha\thb\nhc\thd\n',
+      `<meta charset='utf-8'><table border="1" style="color: rgb(0, 0, 0); font-family: Times;">` +
+        '<tbody><tr><td>ha</td><td>hb</td></tr><tr><td>hc</td><td>hd</td></tr></tbody></table>' +
+        '<br class="Apple-interchange-newline">'
+    );
+    expect(outline(await saved())).toEqual(['before', 'T[a1|a2 / ha|hb / hc|hd / b1|b2]', 'after']);
+  });
+
   test('over the whole table goes above its first row', async () => {
     const { surface, saved } = mount();
     selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
@@ -146,7 +158,8 @@ describe('a table pasted over selected rows', () => {
   test('in suggesting mode the pasted rows are proposed insertions', async () => {
     const { surface, saved } = mount(body(), 'suggesting');
     selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 });
-    surface.pasteRich('ha\thb\nhc\thd', TWO_BY_TWO);
+    // The line break a browser copy adds after the table is proposed too, and still ignored.
+    surface.pasteRich('ha\thb\nhc\thd', TWO_BY_TWO + '<br class="Apple-interchange-newline">');
     const xml = await saved();
     const rows = [...xml.matchAll(/<w:tr[ >].*?<\/w:tr>/gs)].map((m) => m[0]);
     expect(rows).toHaveLength(4);
@@ -158,7 +171,7 @@ describe('a table pasted over selected rows', () => {
 
   test('rows copied in the editor paste the same way', async () => {
     const source = mount(
-      table('').replace(/a1|a2|b1|b2/g, (m) => ({ a1: 'c1', a2: 'c2', b1: 'd1', b2: 'd2' })[m]!) +
+      table(BORDERS).replace(/a1|a2|b1|b2/g, (m) => ({ a1: 'c1', a2: 'c2', b1: 'd1', b2: 'd2' })[m]!) +
         '<w:p/>'
     );
     selectCellRectangle(source.surface, { row: 0, column: 0 }, { row: 1, column: 1 });
