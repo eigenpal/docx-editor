@@ -1012,7 +1012,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Existing tracked moves survive save and reopen. Review lists a table row move as two changes, and either one decides it. Review controls need the review module and the EigenPal Pro License; direct move creation is unsupported.',
+      'Tracked moves survive save and reopen, and suggesting mode records a table row move as a move. Review lists a row move as two changes, and either one decides it. Review controls need the review module and the EigenPal Pro License.',
   },
 
   {

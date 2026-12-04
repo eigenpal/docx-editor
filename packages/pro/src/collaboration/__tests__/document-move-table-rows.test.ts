@@ -149,21 +149,31 @@ describe('moving table rows between peers', () => {
     expect(rows(bob)).toEqual(['A1|A2', 'D1y|D2', 'B1|B2', 'C1|C2']);
   });
 
-  test('a suggested move shows the inserted rows and the deleted copy on every peer', async () => {
+  test('a suggested move shows the moved-paragraph form on every peer, and a late joiner too', async () => {
     const { alice, bob } = await harness.pair(DOC);
     harness.apply(alice, [
       { ...moveRows(alice, ['C'], 'A'), revision: { author: 'Alice' } } as TreeDocOp,
     ]);
     harness.expectConverged(alice, bob);
     expect(rows(bob)).toEqual(['C1|C2', 'A1|A2', 'B1|B2', 'C1|C2', 'D1|D2']);
+    // `w:pPr/w:rPr/w:moveTo|w:moveFrom` (17.13.5.26, 17.13.5.21), no row markers.
     const marks = (peer: Peer, name: string) =>
-      elements(peer, 'trPr').filter((trPr) =>
-        trPr.children.some((child) => child.kind !== 'textValue' && child.localName === name)
+      elements(peer, 'rPr').filter((rPr) =>
+        rPr.children.some((child) => child.kind !== 'textValue' && child.localName === name)
       ).length;
-    expect(marks(bob, 'ins')).toBe(1);
-    expect(marks(bob, 'del')).toBe(1);
+    const names = (peer: Peer) =>
+      [...elements(peer, 'moveToRangeStart'), ...elements(peer, 'moveFromRangeStart')].map(
+        (start) => start.attributes.find((attribute) => attribute.localName === 'name')?.value
+      );
+    for (const peer of [alice, bob]) {
+      expect(marks(peer, 'moveTo')).toBe(2);
+      expect(marks(peer, 'moveFrom')).toBe(2);
+      expect(elements(peer, 'trPr')).toHaveLength(0);
+      expect(new Set(names(peer)).size).toBe(1);
+    }
     const late = await harness.join(alice, 'late');
     expect(rows(late)).toEqual(rows(alice));
+    expect(names(late)).toEqual(names(alice));
   });
 });
 

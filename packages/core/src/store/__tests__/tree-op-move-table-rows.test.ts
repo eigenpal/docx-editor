@@ -1,6 +1,7 @@
 // moveTableRows / moveTableColumns: rows and grid columns reorder inside their table with
-// every node id kept; merges are never cut; the tracked row form is a row insertion plus a
-// deleted copy at the source.
+// every node id kept; merges are never cut. The tracked row form is the moved-paragraph form:
+// `w:moveTo` marks and wrappers at the destination, a `w:moveFrom` copy at the source, and one
+// named range per half (17.13.5.21 to 17.13.5.28); no `w:trPr/w:ins` or `w:trPr/w:del`.
 
 import { describe, expect, test } from 'bun:test';
 import {
@@ -11,6 +12,7 @@ import {
   type OoxmlPart,
 } from '../package/ooxml-tree.ts';
 import { applyTreeOp, validateTreeOp, type TreeDocOp } from '../store/tree-ops.ts';
+import { revisionItemsOf } from '../store/review-reads.ts';
 
 const W = WML_NAMESPACE_URI;
 const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
@@ -211,7 +213,15 @@ describe('moveTableRows', () => {
 describe('moveTableRows with a revision', () => {
   const revision = { author: 'Ann', date: '2026-01-01T00:00:00Z' };
 
-  test('moves the rows as an insertion and leaves a deleted copy at the source', () => {
+  /** The body XML without the surrounding paragraphs, attribution dropped for reading. */
+  const bodyOf = (part: OoxmlPart) => {
+    const xml = serializeOoxmlPart(part);
+    return xml
+      .slice(xml.indexOf('<w:tbl>'), xml.indexOf('<w:sectPr'))
+      .replace(/ w:author="Ann" w:date="2026-01-01T00:00:00Z"/g, '');
+  };
+
+  test('writes the moved-paragraph form: moveTo where the rows arrive, a moveFrom copy at the source', () => {
     const part = load(table(simpleRows('ABC')));
     const original = rowsOf(part)[2]!;
     const result = applyTreeOp(part, moveRows(part, 2, 1, 0, { revision }));
@@ -223,11 +233,82 @@ describe('moveTableRows with a revision', () => {
     expect(rows[0]!.id).toBe(original.id);
     expect(idsUnder(rows[3]!).some((id) => idsUnder(original).includes(id))).toBe(false);
     expect(result.effect.created).toContain(rows[3]!.id);
-    const xml = serializeOoxmlPart(result.part);
-    const rowXml = xml.match(/<w:tr>.*?<\/w:tr>/g)!;
-    expect(rowXml[0]).toMatch(/<w:trPr><w:ins [^>]*w:author="Ann"/);
-    expect(rowXml[3]).toMatch(/<w:trPr><w:del [^>]*w:author="Ann"/);
-    expect(rowXml[1]).not.toMatch(/w:ins|w:del/);
+    const body = bodyOf(result.part);
+    expect(body).not.toMatch(/<w:trPr|w:ins|w:del|cellIns|cellDel/);
+    const id = 'w:id="\\d+"';
+    const moved = (half: string, cell: string, start = '') =>
+      `<w:p(?: w14:paraId="\\w+" w14:textId="\\w+")?><w:pPr><w:rPr><w:${half} ${id}/></w:rPr></w:pPr>${start}<w:${half} ${id}><w:r><w:t>${cell}</w:t></w:r></w:${half}></w:p>`;
+    const startOf = (half: string) => `<w:${half}RangeStart ${id} w:name="(move\\d+)"/>`;
+    const expected = new RegExp(
+      '^<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="1000"/><w:gridCol w:w="1000"/></w:tblGrid>' +
+        `<w:tr><w:tc>${moved('moveTo', 'C1', startOf('moveTo'))}</w:tc><w:tc>${moved('moveTo', 'C2')}</w:tc></w:tr>` +
+        `<w:moveToRangeEnd ${id}/>` +
+        `<w:tr><w:tc>${p('A1')}</w:tc><w:tc>${p('A2')}</w:tc></w:tr>` +
+        `<w:tr><w:tc>${p('B1')}</w:tc><w:tc>${p('B2')}</w:tc></w:tr>` +
+        `<w:tr><w:tc>${moved('moveFrom', 'C1', startOf('moveFrom'))}</w:tc><w:tc>${moved('moveFrom', 'C2')}</w:tc></w:tr>` +
+        // The source rows were the last rows: the range closes after the table.
+        `</w:tbl><w:moveFromRangeEnd ${id}/>`
+    );
+    const match = expected.exec(body);
+    expect(match).not.toBeNull();
+    // One move name on both halves; each range end closes its own start.
+    expect(match![1]).toBe(match![2]);
+    const ids = [...body.matchAll(/w:id="(\d+)"/g)].map((m) => m[1]);
+    const toStart = /<w:moveToRangeStart w:id="(\d+)"/.exec(body)![1];
+    const fromStart = /<w:moveFromRangeStart w:id="(\d+)"/.exec(body)![1];
+    expect(/<w:moveToRangeEnd w:id="(\d+)"/.exec(body)![1]).toBe(toStart);
+    expect(/<w:moveFromRangeEnd w:id="(\d+)"/.exec(body)![1]).toBe(fromStart);
+    // Every mark and wrapper has a revision id of its own.
+    expect(new Set(ids).size).toBe(ids.length - 2);
+  });
+
+  test('a move down closes the destination range after the table and the source range inside it', () => {
+    const part = load(table(simpleRows('ABC')));
+    const body = bodyOf(apply(part, moveRows(part, 0, 1, null, { revision })));
+    expect(body.indexOf('<w:moveFromRangeEnd')).toBeLessThan(body.indexOf('</w:tbl>'));
+    expect(body.indexOf('<w:moveToRangeEnd')).toBeGreaterThan(body.indexOf('</w:tbl>'));
+  });
+
+  test('keeps paragraph and mark properties, wraps hyperlink runs inside the link, and marks empty paragraphs', () => {
+    const cell =
+      '<w:tc><w:p><w:pPr><w:jc w:val="center"/><w:rPr><w:b/></w:rPr></w:pPr><w:hyperlink w:anchor="x"><w:r><w:t>L</w:t></w:r></w:hyperlink><w:r><w:t>T</w:t></w:r></w:p><w:p/></w:tc>';
+    const part = load(table(simpleRows('A') + tr(cell + tc('B2'))));
+    const body = bodyOf(apply(part, moveRows(part, 1, 1, 0, { revision })));
+    expect(body).toMatch(
+      /<w:p><w:pPr><w:jc w:val="center"\/><w:rPr><w:moveTo w:id="\d+"\/><w:b\/><\/w:rPr><\/w:pPr><w:moveToRangeStart [^>]*\/><w:hyperlink w:anchor="x"><w:moveTo w:id="\d+"><w:r><w:t>L<\/w:t><\/w:r><\/w:moveTo><\/w:hyperlink><w:moveTo w:id="\d+"><w:r><w:t>T<\/w:t><\/w:r><\/w:moveTo><\/w:p><w:p><w:pPr><w:rPr><w:moveTo w:id="\d+"\/><\/w:rPr><\/w:pPr><\/w:p>/
+    );
+  });
+
+  test('two moves take two move names, and the review lists two changes per move', () => {
+    const part = load(table(simpleRows('ABCD')));
+    const once = apply(part, moveRows(part, 2, 1, 0, { revision }));
+    // The D row, fifth now, moves above the second row.
+    const twice = apply(once, moveRows(once, 4, 1, 1, { revision }));
+    const names = [...serializeOoxmlPart(twice).matchAll(/w:name="([^"]+)"/g)].map((m) => m[1]);
+    expect(names).toHaveLength(4);
+    expect(new Set(names).size).toBe(2);
+    expect(revisionItemsOf(twice).map((item) => item.revisionKind)).toEqual([
+      'moveTo',
+      'moveTo',
+      'moveFrom',
+      'moveFrom',
+    ]);
+  });
+
+  test('the saved form reads back as the same moves', () => {
+    const part = load(table(simpleRows('ABC')));
+    const tracked = apply(part, moveRows(part, 2, 1, 0, { revision }));
+    const reread = readOoxmlPart(serializeOoxmlPart(tracked), {
+      name: '/word/document.xml',
+      contentType:
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml',
+    });
+    if (!reread.ok) throw new Error(reread.reason);
+    expect(serializeOoxmlPart(reread.part)).toBe(serializeOoxmlPart(tracked));
+    expect(revisionItemsOf(reread.part).map((item) => [item.revisionKind, item.text])).toEqual([
+      ['moveTo', 'C1\nC2'],
+      ['moveFrom', 'C1\nC2'],
+    ]);
   });
 
   test('accepting keeps the rows at the destination; rejecting restores the order', () => {
@@ -235,10 +316,10 @@ describe('moveTableRows with a revision', () => {
     const tracked = apply(part, moveRows(part, 2, 1, 0, { revision }));
     const accepted = apply(tracked, { op: 'acceptAllRevisions' });
     expect(rowTexts(accepted)).toEqual(['C1|C2', 'A1|A2', 'B1|B2']);
-    expect(serializeOoxmlPart(accepted)).not.toMatch(/w:ins|w:del|cellIns|cellDel/);
+    expect(serializeOoxmlPart(accepted)).not.toMatch(/w:ins|w:del|cellIns|cellDel|moveFrom|moveTo/);
     const rejected = apply(tracked, { op: 'rejectAllRevisions' });
     expect(rowTexts(rejected)).toEqual(['A1|A2', 'B1|B2', 'C1|C2']);
-    expect(serializeOoxmlPart(rejected)).not.toMatch(/w:ins|w:del|cellIns|cellDel/);
+    expect(serializeOoxmlPart(rejected)).not.toMatch(/w:ins|w:del|cellIns|cellDel|moveFrom|moveTo/);
   });
 
   test('re-mints paragraph identities in the copy', () => {

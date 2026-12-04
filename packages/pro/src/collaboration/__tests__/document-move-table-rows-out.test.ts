@@ -44,7 +44,12 @@ const bodyOf = (root: OoxmlNode): Element =>
 /** The body's blocks: `P:text` or `T[A1|A2,B1|B2]`. */
 function blocksOf(root: OoxmlNode): string[] {
   return bodyOf(root)
-    .children.filter((node) => node.kind !== 'textValue' && node.localName !== 'sectPr')
+    .children.filter(
+      (node) =>
+        node.kind !== 'textValue' &&
+        node.localName !== 'sectPr' &&
+        !node.localName.endsWith('RangeEnd')
+    )
     .map((node) => {
       const element = node as Element;
       if (element.localName !== 'tbl') return `P:${nodeText(element)}`;
@@ -225,17 +230,22 @@ describe('moving table rows out of their table between peers', () => {
     expect(blocks(bob)).toEqual(['P:before', 'T[A1|A2]', 'P:mid', 'T[X1|X2,Y1|Y2]', 'P:after']);
   });
 
-  test('a suggested move out shows the inserted row and the deleted copy on every peer', async () => {
+  test('a suggested move out shows the moved-paragraph form on every peer', async () => {
     const { alice, bob } = await harness.pair(DOC);
     harness.apply(alice, [out(alice, ['A'], 'up', { revision: { author: 'Alice' } })]);
     harness.expectConverged(alice, bob);
     expect(blocks(bob)).toEqual(['T[A1|A2]', 'P:before', 'T[A1|A2,B1|B2,C1|C2]', 'P:after']);
+    // The new table holds `w:moveTo` paragraphs and no row or table marker; the source keeps a
+    // `w:moveFrom` copy (17.13.5.21 to 17.13.5.28).
     const marks = (peer: Peer, name: string) =>
-      elements(peer, 'trPr').filter((trPr) =>
-        trPr.children.some((child) => child.kind !== 'textValue' && child.localName === name)
+      elements(peer, 'rPr').filter((rPr) =>
+        rPr.children.some((child) => child.kind !== 'textValue' && child.localName === name)
       ).length;
-    expect(marks(bob, 'ins')).toBe(1);
-    expect(marks(bob, 'del')).toBe(1);
+    expect(marks(bob, 'moveTo')).toBe(2);
+    expect(marks(bob, 'moveFrom')).toBe(2);
+    expect(elements(bob, 'trPr')).toHaveLength(0);
+    expect(elements(bob, 'moveToRangeEnd')).toHaveLength(1);
+    expect(elements(bob, 'moveFromRangeEnd')).toHaveLength(1);
   });
 
   test('moves out made while disconnected converge on reconnect and survive save and reopen', async () => {
