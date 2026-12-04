@@ -378,7 +378,7 @@ describe('DocxEditor.HeaderFooterChrome', () => {
     expect(document.getElementById(shown.getAttribute('aria-describedby')!)?.textContent).toBe(
       'Delete this header and use the header of the previous section?'
     );
-    // Yes is the default button, as in other DOCX applications.
+    // Yes is the default button.
     expect(document.activeElement).toBe(view.getByTestId('docx-hf-link-confirm'));
     await act(async () => {
       fireEvent.click(view.getByText('No'));
