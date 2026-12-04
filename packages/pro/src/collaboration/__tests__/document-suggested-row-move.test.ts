@@ -305,3 +305,102 @@ test('a vertically merged group moves in the moved form and rejects on the other
     r.close();
   }
 });
+
+const INSERTED = DOC.replace(
+  `${tc('R2a')}`,
+  `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr><w:p>${run('R2a')}<w:ins w:id="90" w:author="Carol" w:date="2025-01-01T00:00:00Z">${run('X')}</w:ins></w:p></w:tc>`
+);
+const CONTROL = DOC.replace(
+  `${tc('R2a')}`,
+  `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr><w:sdt><w:sdtPr><w:alias w:val="Box"/><w:id w:val="4242"/></w:sdtPr><w:sdtContent><w:p>${run('R2a')}</w:p></w:sdtContent></w:sdt></w:tc>`
+);
+const kinds = (editor: DocxEditorInstance) =>
+  queue(editor).map((entry) => entry.item.kind === 'revision' && entry.item.revisionKind);
+
+for (const order of Object.keys(ORDERS) as Order[]) {
+  test(`${order}: a row with another author's insertion moves while the other peer decides the insertion`, async () => {
+    const r = await room(order, INSERTED);
+    try {
+      const [alice, bob] = r.peers;
+      expect(kinds(bob.editor)).toEqual(['insert']);
+      const insertion = queue(bob.editor)[0]!.key;
+      r.concurrently(
+        () => suggestMove(alice.editor, R2A, 'up'),
+        () => expect(bob.editor.rejectReviewItem(insertion).ok).toBe(true)
+      );
+      const rows = await converged(r);
+      // The arrived row follows the decision. The source copy is the row as the move saw it, so
+      // its insertion stays pending, as concurrent typing in a moved row stays out of the copy.
+      expect(rows).toEqual(['R2a,R2b', 'R1a,R1b', 'R2aX,R2b', 'R3a,R3b']);
+      expect(kinds(alice.editor)).toEqual(['moveTo', 'moveFrom', 'insert']);
+      expect(alice.editor.acceptReviewItem(queue(alice.editor)[0]!.key).ok).toBe(true);
+      r.sync();
+      expect(await converged(r)).toEqual(['R2a,R2b', 'R1a,R1b', 'R3a,R3b']);
+    } finally {
+      r.close();
+    }
+  });
+
+  test(`${order}: a row with a block content control moves while the other peer types in the control`, async () => {
+    const r = await room(order, CONTROL);
+    try {
+      const [alice, bob] = r.peers;
+      r.concurrently(
+        () => suggestMove(alice.editor, R2A, 'up'),
+        () => typeAt(bob.editor, R2A, 'z')
+      );
+      expect(await converged(r)).toEqual(['zR2a,R2b', 'R1a,R1b', 'R2a,R2b', 'R3a,R3b']);
+      expect(kinds(bob.editor)).toEqual(['moveTo', 'moveFrom']);
+      const xml = await mainXml(bob.editor);
+      expect(xml.match(/<w:sdt>/g)).toHaveLength(2);
+      expect(xml.match(/w:val="4242"/g)).toHaveLength(1);
+      expect(bob.editor.rejectReviewItem(queue(bob.editor)[1]!.key).ok).toBe(true);
+      r.sync();
+      expect(await converged(r)).toEqual(['R1a,R1b', 'R2a,R2b', 'R3a,R3b']);
+      const after = await mainXml(alice.editor);
+      expect(after.match(/<w:sdt>/g)).toHaveLength(1);
+      expect(after).not.toMatch(/moveFrom|moveTo|MoveFrom|MoveTo/);
+    } finally {
+      r.close();
+    }
+  });
+}
+
+test("undo and redo of a move that keeps another author's insertion replicate, and a reopened copy decides it", async () => {
+  const r = await room('Alice first', INSERTED);
+  try {
+    const [alice, bob] = r.peers;
+    suggestMove(alice.editor, R2A, 'up');
+    r.sync();
+    const proposed = ['R2aX,R2b', 'R1a,R1b', 'R2aX,R2b', 'R3a,R3b'];
+    expect(await converged(r)).toEqual(proposed);
+    expect(kinds(bob.editor)).toEqual(['moveTo', 'moveFrom', 'insert']);
+    expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
+    r.sync();
+    expect(await converged(r)).toEqual(['R1a,R1b', 'R2aX,R2b', 'R3a,R3b']);
+    expect(kinds(bob.editor)).toEqual(['insert']);
+    expect(alice.editor.exec({ type: 'redo' }).ok).toBe(true);
+    r.sync();
+    expect(await converged(r)).toEqual(proposed);
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const reopened = createDocxEditor({
+      container,
+      document: new Uint8Array(await bob.editor.save()),
+      modules: [reviewModule()],
+    });
+    try {
+      expect(kinds(reopened)).toEqual(['moveTo', 'moveFrom', 'insert']);
+      // Rejecting the move restores the row with the insertion still pending.
+      expect(reopened.rejectReviewItem(queue(reopened)[0]!.key).ok).toBe(true);
+      expect(await rowsOf(reopened)).toEqual(['R1a,R1b', 'R2aX,R2b', 'R3a,R3b']);
+      expect(kinds(reopened)).toEqual(['insert']);
+    } finally {
+      reopened.destroy();
+      container.remove();
+    }
+  } finally {
+    r.close();
+  }
+});

@@ -365,6 +365,38 @@ describe('moveTableRowsOut', () => {
     expect(serializeOoxmlPart(moved).match(/w:author="Ann"/g)).toHaveLength(1);
   });
 
+  test("tracked: another author's insertion stays pending in the source copy, and a block control moves", () => {
+    const inserted = `<w:tc><w:p><w:r><w:t>R1</w:t></w:r><w:ins w:id="8" w:author="Bo" w:date="2025-01-01T00:00:00Z"><w:r><w:t>X</w:t></w:r></w:ins></w:p></w:tc>`;
+    const control = `<w:tc><w:sdt><w:sdtPr><w:id w:val="77"/></w:sdtPr><w:sdtContent>${p('R2')}</w:sdtContent></w:sdt></w:tc>`;
+    const part = load(
+      p('B1') +
+        `<w:tbl>${TBLPR}<w:tblGrid><w:gridCol/><w:gridCol/></w:tblGrid><w:tr>${inserted}${control}</w:tr>${tr(tc('S1') + tc('S2'))}</w:tbl>` +
+        p('A1')
+    );
+    const moved = apply(part, out(part, 'up', 1, 0, { revision }));
+    expect(blocks(moved)).toEqual([
+      'T[R1X|R2]',
+      'moveToRangeEnd:',
+      'P:B1',
+      'T[R1X|R2,S1|S2]',
+      'P:A1',
+    ]);
+    expect(revisionItemsOf(moved).map((item) => [item.revisionKind, item.author])).toEqual([
+      ['moveTo', 'Ann'],
+      ['moveFrom', 'Ann'],
+      ['insert', 'Bo'],
+    ]);
+    const xml = serializeOoxmlPart(moved);
+    expect(xml.match(/<w:ins /g)).toHaveLength(1);
+    expect(xml.match(/w:val="77"/g)).toHaveLength(1);
+    expect(blocks(apply(moved, { op: 'acceptAllRevisions' }))).toEqual([
+      'T[R1X|R2]',
+      'P:B1',
+      'T[S1|S2]',
+      'P:A1',
+    ]);
+  });
+
   test('tracked: refuses rows a copy would duplicate, and a pending table property change', () => {
     const bookmark = `<w:tc><w:p><w:bookmarkStart w:id="1" w:name="b"/><w:r><w:t>R1</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p></w:tc>`;
     const part = load(

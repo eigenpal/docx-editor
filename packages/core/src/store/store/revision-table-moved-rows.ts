@@ -148,6 +148,56 @@ const holdsWrappers = (node: OoxmlNode): node is OoxmlElement =>
     node.namespaceUri === WML_NAMESPACE_URI &&
     (node.localName === 'smartTag' || node.localName === 'dir' || node.localName === 'bdo'));
 
+/**
+ * Custom XML markup revision boundaries (`w:customXmlInsRangeStart` to
+ * `w:customXmlMoveToRangeEnd`, 17.13.5.6 to 17.13.5.11). Other DOCX applications write the move
+ * pair around the tags of a block content control in a moved cell. They mark positions only.
+ */
+const CUSTOM_XML_REVISION_MARKERS = new Set(
+  ['Ins', 'Del', 'MoveFrom', 'MoveTo'].flatMap((family) => [
+    `customXml${family}RangeStart`,
+    `customXml${family}RangeEnd`,
+  ])
+);
+
+/**
+ * The blocks of a cell that a moved row's decision reads: paragraphs and nested tables, also
+ * inside block content controls (`w:sdt`, `CT_SdtBlock`, 17.5.2.29; `w:sdtContent`,
+ * `CT_SdtContentBlock`, 17.5.2.34). The control moves with its row, and its paragraphs carry
+ * the moved marks. `null` stands for a block the row cannot hold as one half of a move.
+ */
+function* cellBlocks(container: OoxmlElement, depth = 0): Generator<OoxmlElement | null> {
+  for (const block of container.children) {
+    if (block.kind === 'textValue' || block.localName === 'tcPr' || isInertMarker(block)) continue;
+    if (
+      block.namespaceUri === WML_NAMESPACE_URI &&
+      CUSTOM_XML_REVISION_MARKERS.has(block.localName)
+    )
+      continue;
+    if (block.kind === 'contentControl') {
+      if (depth >= MAX_CONTROL_DEPTH) {
+        yield null;
+        return;
+      }
+      for (const part of block.children) {
+        if (part.kind === 'contentControlContent') yield* cellBlocks(part, depth + 1);
+        else if (
+          part.kind !== 'contentControlProperties' &&
+          part.kind !== 'contentControlEndProperties'
+        ) {
+          yield null;
+          return;
+        }
+      }
+      continue;
+    }
+    yield block;
+  }
+}
+
+/** Nested block content controls a moved cell may hold; deeper nesting is not a moved row. */
+const MAX_CONTROL_DEPTH = 32;
+
 function movedRowOf(
   row: OoxmlElement,
   namesAtEnd: ReadonlyMap<string, InnermostNames>
@@ -182,9 +232,8 @@ function movedRowOf(
   };
   for (const cell of cells) {
     let paragraphs = 0;
-    for (const block of cell.children) {
-      if (block.kind === 'textValue' || block.localName === 'tcPr' || isInertMarker(block))
-        continue;
+    for (const block of cellBlocks(cell)) {
+      if (block === null) return null;
       if (block.kind === 'table') {
         if (!nested(block)) return null;
         continue;

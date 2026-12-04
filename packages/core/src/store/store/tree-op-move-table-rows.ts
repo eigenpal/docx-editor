@@ -163,6 +163,14 @@ const NOT_COPYABLE = new Set([
   'moveFromRangeEnd',
   'moveToRangeStart',
   'moveToRangeEnd',
+  'customXmlInsRangeStart',
+  'customXmlInsRangeEnd',
+  'customXmlDelRangeStart',
+  'customXmlDelRangeEnd',
+  'customXmlMoveFromRangeStart',
+  'customXmlMoveFromRangeEnd',
+  'customXmlMoveToRangeStart',
+  'customXmlMoveToRangeEnd',
   'cellIns',
   'cellDel',
   'cellMerge',
@@ -174,21 +182,69 @@ const NOT_COPYABLE = new Set([
   'numberingChange',
 ]);
 
-/** Bounded walk: an exhausted budget reads as "not copyable", fail-closed. */
-function copyable(row: OoxmlNode): boolean {
-  const stack: OoxmlNode[] = [row];
+/** Inline containers whose runs the moved form wraps in place (`tree-op-tracked-row-move.ts`). */
+const INLINE_PARENTS = new Set(['p', 'hyperlink', 'smartTag', 'dir', 'bdo']);
+
+/**
+ * A revision of another author that the moved form keeps, as other DOCX applications do: an
+ * insertion of run content (`w:ins`, 17.13.5.18), or a run formatting change (`w:rPrChange`,
+ * 17.13.5.31). The source copy keeps it, so it stays pending. An insertion of the moving author,
+ * a deletion, and a paragraph mark or row revision are not kept: the move refuses them.
+ */
+function keptRevision(node: OoxmlElement, parent: string, grandparent: string, author: string) {
+  const other = (wmlAttributeValue(node, 'author') ?? author) !== author;
+  if (node.localName === 'ins') return other && INLINE_PARENTS.has(parent);
+  return node.localName === 'rPrChange' && other && parent === 'rPr' && grandparent === 'r';
+}
+
+/** Where the walk of a row stands. */
+interface WalkAt {
+  readonly node: OoxmlNode;
+  readonly parent: string;
+  readonly grandparent: string;
+  /** Inside a cell: a `w:sdt` here, outside a paragraph, is a block control. */
+  readonly cell: boolean;
+  /** Inside a paragraph: a `w:sdt` here is an inline control. */
+  readonly inline: boolean;
+  /** Inside control properties, whose extensions (`w14:checkbox`, `w15:*`) carry no ids. */
+  readonly properties: boolean;
+}
+
+/**
+ * Bounded walk: an exhausted budget reads as "not copyable", fail-closed. A block content
+ * control in a cell (`w:sdt`, `CT_SdtBlock`, 17.5.2.29) is copyable: the copy takes control ids
+ * of its own (`tree-op-tracked-row-move.ts`).
+ */
+function copyable(row: OoxmlNode, author: string): boolean {
+  const stack: WalkAt[] = [
+    { node: row, parent: '', grandparent: '', cell: false, inline: false, properties: false },
+  ];
   let budget = 20_000;
   while (stack.length > 0) {
     if ((budget -= 1) < 0) return false;
-    const node = stack.pop()!;
+    const { node, parent, grandparent, cell, inline, properties } = stack.pop()!;
     if (node.kind === 'textValue') continue;
     if (node.namespaceUri !== WML_NAMESPACE_URI && node !== row) {
       // Foreign markup (`mc:AlternateContent`, `w14:*` extensions) may carry its own ids.
-      const benign = node.localName === 'ligatures' || node.localName === 'numForm';
+      const benign = properties || node.localName === 'ligatures' || node.localName === 'numForm';
       if (!benign) return false;
     }
-    if (NOT_COPYABLE.has(node.localName)) return false;
-    for (const child of node.children) stack.push(child);
+    const blockControl = node.kind === 'contentControl' && cell && !inline;
+    if (
+      NOT_COPYABLE.has(node.localName) &&
+      !blockControl &&
+      !keptRevision(node, parent, grandparent, author)
+    )
+      return false;
+    for (const child of node.children)
+      stack.push({
+        node: child,
+        parent: node.localName,
+        grandparent: parent,
+        cell: cell || node.kind === 'tableCell',
+        inline: inline || node.kind === 'paragraph',
+        properties: properties || node.kind === 'contentControlProperties',
+      });
   }
   return true;
 }
@@ -211,7 +267,7 @@ export function trackingOf(
   // removes them, wherever they are.
   if (authors.every((author) => author === revision.author)) return 'own';
   if (authors.some((author) => author !== null)) return 'unsupported-revision';
-  return rows.every(copyable) ? 'copy' : 'unsupported-revision';
+  return rows.every((row) => copyable(row, revision.author)) ? 'copy' : 'unsupported-revision';
 }
 
 function resolveRowMove(
@@ -301,19 +357,23 @@ export function applyMoveTableRows(
         moveChild(current, table.id, id, anchor, options)
   );
   const created: string[] = [];
+  const deleted: string[] = [];
   if (resolved.arrivedEnd) {
     const lastRow = ids[to]!;
     edits.push(...followingRangeEnd(resolved.arrivedEnd, () => table.id, lastRow, options));
   }
   if (resolved.tracking === 'copy') {
     const tracked = trackedMoveEdits(part, resolved, op.revision!, options);
+    // The control id space is spent: a copy cannot take ids of its own.
+    if (!tracked) return { ok: false, reason: 'unsupported-revision' };
     edits.push(...tracked.edits);
     created.push(...tracked.created);
+    deleted.push(...tracked.deleted);
   }
   const effect: TreeOpEffect = {
     dirty: [table.id, ...ids.slice(Math.min(from, before), Math.max(to + 1, before))],
     created,
-    deleted: [],
+    deleted,
     dependencyKeys: TEXT_DEPS,
     impact: 'flow-structural',
   };
@@ -331,12 +391,17 @@ function trackedMoveEdits(
   move: ResolvedRowMove,
   revision: RevisionAttributionInput,
   options: EditOptions | undefined
-): { edits: ((current: OoxmlPart) => OoxmlEditResult)[]; created: string[] } {
+): {
+  edits: ((current: OoxmlPart) => OoxmlEditResult)[];
+  created: string[];
+  deleted: readonly string[];
+} | null {
   const { table, ids, rows, from, to, before } = move;
   const tracked = trackedRowMove(part, table, rows, revision, {
     nextId: createNodeIdAllocator(part),
     revisionIds: options?.revisionIds ?? nextRevisionId(part),
   });
+  if (!tracked) return null;
   const edits = rows.map((row) => tracked.markArrived(row.id, options));
   // The source slot: after the row above the run when the run went up (that row stayed),
   // before the row below it when the run went down (that row passed it).
@@ -355,7 +420,7 @@ function trackedMoveEdits(
   const lastCopy = tracked.copies[tracked.copies.length - 1]!.id;
   edits.push((current) => placeRangeEnd(current, table.id, lastMoved, tracked.toEnd, options));
   edits.push((current) => placeRangeEnd(current, table.id, lastCopy, tracked.fromEnd, options));
-  return { edits, created: [...tracked.created] };
+  return { edits, created: [...tracked.created], deleted: tracked.deleted };
 }
 
 const RANGE_ENDS = new Set([

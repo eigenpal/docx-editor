@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "In suggesting mode a row move was refused when the rows held another author's pending insertion or run formatting change, or a block content control. A tracked row move whose cell held a block content control was not recognized as a moved row.",
+  "after": "In suggesting mode the source copy keeps another author's insertion inside its moveFrom content and the arrived rows hold its runs as moved text; run formatting changes stay in both copies with their own revision ids. Block content controls move with custom XML move markers around their tags, and the copy takes fresh control ids. Moved rows are recognized through block content controls, and decisions drop their custom XML move markers.",
+  "reason": "The move still journals as moveNode effects plus ordinary replace and insert effects of existing node kinds that released participants apply. No shared field, operation encoding, schema, or package serialization changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-suggested-row-move.test.ts",
+    "packages/core/src/store/__tests__/tree-op-move-table-rows.test.ts",
+    "packages/core/src/store/__tests__/tree-op-move-table-rows-out.test.ts",
+    "packages/core/src/store/__tests__/revision-moved-rows.test.ts"
+  ],
+  "changeset": "row-move-other-revisions",
+  "migration": null
+}

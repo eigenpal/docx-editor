@@ -254,6 +254,8 @@ export function applyMoveTableRowsOut(
     tracking === 'copy'
       ? trackedRowMove(part, table, rows, op.revision!, { nextId, revisionIds })
       : null;
+  // The control id space is spent: a copy cannot take ids of its own.
+  if (tracking === 'copy' && !tracked) return { ok: false, reason: 'unsupported-revision' };
   // The source table keeps nothing when every row leaves untracked.
   const emptied = resolved.whole && !tracked;
   let destination: string;
@@ -345,7 +347,7 @@ export function applyMoveTableRowsOut(
       ]),
     ],
     created,
-    deleted: emptied && join ? [table.id] : [],
+    deleted: [...(emptied && join ? [table.id] : []), ...(tracked?.deleted ?? [])],
     dependencyKeys: TEXT_DEPS,
     impact: 'flow-structural',
   };
