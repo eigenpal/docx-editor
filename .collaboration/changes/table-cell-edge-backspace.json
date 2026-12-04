@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Backspace at a table cell edge moved the caret to the previous cell without an operation.",
+  "after": "Backspace at a table cell edge does nothing.",
+  "reason": "No operation is emitted in either case; only the local caret placement changes, so shared state and synchronization are unchanged.",
+  "tests": ["packages/core/src/editor/__tests__/table-cell-backspace.test.ts"],
+  "changeset": "table-cell-backspace",
+  "migration": null
+}
