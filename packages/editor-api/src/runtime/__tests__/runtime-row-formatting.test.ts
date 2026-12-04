@@ -6,9 +6,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // New table rows look like the row they were made from.
 //
 // A row added with `addRows` or `insertRows` copies each source cell's paragraph properties,
-// paragraph mark included, so values written into it keep the table's font size and alignment.
-// Only the paragraph mark's run properties carry over; the source cell's text runs never set
-// the face of written values. Inside a row the author proposed inserting, formatting records nothing of its own: rejecting the row removes it.
+// so values written into it keep the table's alignment. Their face is the run properties of the
+// source cell's first character (`w:rPr`, ECMA-376 Part 1 §17.3.2.28), written into the new
+// paragraph mark (§17.3.1.29); a source cell with no text gives its own mark. A first character
+// in a link, a field, or a note reference gives no face. Inside a row the author proposed
+// inserting, formatting records nothing of its own: rejecting the row removes it.
 
 import { expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
@@ -46,9 +48,9 @@ const table = (rows: string) =>
 /** Runs sized 9.5 pt, with an unformatted paragraph mark: what document generators write. */
 const runSized = (text: string) =>
   `<w:p><w:r><w:rPr><w:sz w:val="19"/><w:szCs w:val="19"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
-/** A centered paragraph whose mark carries the formatting, plus revision markers to drop. */
+/** A centered paragraph whose text carries the formatting, plus revision markers to drop. */
 const markFormatted = (text: string) =>
-  `<w:p><w:pPr><w:jc w:val="center"/><w:rPr><w:ins w:id="1" w:author="Old"/><w:b/><w:sz w:val="28"/><w:rPrChange w:id="2" w:author="Old"><w:rPr/></w:rPrChange></w:rPr><w:pPrChange w:id="3" w:author="Old"><w:pPr/></w:pPrChange></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  `<w:p><w:pPr><w:jc w:val="center"/><w:rPr><w:ins w:id="1" w:author="Old"/></w:rPr><w:pPrChange w:id="3" w:author="Old"><w:pPr/></w:pPrChange></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="28"/><w:rPrChange w:id="2" w:author="Old"><w:rPr/></w:rPrChange></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
 
 async function rowXml(r: DocxEditorServerRuntime, text: string): Promise<string> {
   const xml = strFromU8(unzipSync(await r.save())['word/document.xml']!);
@@ -73,8 +75,8 @@ function runOf(xml: string, value: string): string {
   return xml.slice(xml.lastIndexOf('<w:r>', at), xml.indexOf('</w:r>', at));
 }
 
-test('a source cell’s text runs never set the face of written values', async () => {
-  // A bold label at the start of a cell is that cell's content, not the row's face.
+test('written values take the face of the source cell’s first character', async () => {
+  // A bold label at the start of a cell sets the face of the new row's values.
   const labelled = (label: string) =>
     `<w:p><w:r><w:rPr><w:b/><w:sz w:val="19"/></w:rPr><w:t xml:space="preserve">${label}</w:t></w:r><w:r><w:t>value</w:t></w:r></w:p>`;
   const r = await DocxEditor.createServer(
@@ -87,13 +89,12 @@ test('a source cell’s text runs never set the face of written values', async (
       await c.sync();
     });
     const added = await rowXml(r, 'Ada');
-    for (const value of ['Ada', 'Counsel']) {
-      const run = runOf(added, value);
-      expect(run).not.toContain('<w:b/>');
-      expect(run).not.toContain('<w:sz w:val="19"/>');
-    }
-    // An unformatted source mark stays unformatted.
-    expect(added).not.toContain('<w:pPr><w:rPr>');
+    expect(runOf(added, 'Ada')).toContain('<w:b/>');
+    expect(runOf(added, 'Ada')).toContain('<w:sz w:val="19"/>');
+    expect(runOf(added, 'Counsel')).not.toContain('<w:b/>');
+    expect(runOf(added, 'Counsel')).toContain('<w:sz w:val="19"/>');
+    // The new paragraph mark carries the same face, so the empty line matches too.
+    expect(added).toContain('<w:pPr><w:rPr><w:b/><w:sz w:val="19"/></w:rPr></w:pPr>');
   } finally {
     r.dispose();
   }
@@ -123,7 +124,7 @@ test('inserted rows copy paragraph and mark properties without revision markers'
 test('extension properties bound on the source paragraph stay behind', async () => {
   const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
   const extended = (text: string) =>
-    `<w:p xmlns:w14="${W14}"><w:pPr><w:rPr><w14:ligatures w14:val="standard"/><w:sz w:val="19"/></w:rPr></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+    `<w:p xmlns:w14="${W14}"><w:r><w:rPr><w14:ligatures w14:val="standard"/><w:sz w:val="19"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
   const r = await DocxEditor.createServer(
     docx(table(`<w:tr>${cell(extended('Name'))}${cell(extended('Role'))}</w:tr>`)),
     { author: 'Agent' }
@@ -164,7 +165,7 @@ test('a leading reference, link, or struck run does not set the new row’s face
   }
 });
 
-test('a source mark holding only a revision marker gives no face', async () => {
+test('a hidden first character gives its face without hiding or revision markers', async () => {
   const proposed = (text: string) =>
     `<w:p><w:pPr><w:rPr><w:ins w:id="3" w:author="Old"/></w:rPr></w:pPr><w:r><w:rPr><w:vanish/><w:sz w:val="19"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
   const r = await DocxEditor.createServer(
@@ -177,7 +178,7 @@ test('a source mark holding only a revision marker gives no face', async () => {
       await c.sync();
     });
     const added = await rowXml(r, 'Ada');
-    expect(added).not.toContain('<w:sz w:val="19"/>');
+    expect(runOf(added, 'Ada')).toContain('<w:sz w:val="19"/>');
     expect(added).not.toContain('vanish');
     expect(added).not.toContain('w:author="Old"');
   } finally {
@@ -186,9 +187,9 @@ test('a source mark holding only a revision marker gives no face', async () => {
 });
 
 for (const tracking of ['Off', 'TrackMineOnly'] as const) {
-  test(`a styled source mark keeps its style and size in written values (${tracking})`, async () => {
+  test(`a styled first character keeps its style and size in written values (${tracking})`, async () => {
     const styled = (text: string) =>
-      `<w:p><w:pPr><w:rPr><w:rStyle w:val="Emphasis"/><w:sz w:val="18"/></w:rPr></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+      `<w:p><w:r><w:rPr><w:rStyle w:val="Emphasis"/><w:sz w:val="18"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
     const r = await DocxEditor.createServer(
       docx(table(`<w:tr>${cell(styled('Name'))}${cell(styled('Role'))}</w:tr>`)),
       { author: 'Agent' }
@@ -210,6 +211,27 @@ for (const tracking of ['Off', 'TrackMineOnly'] as const) {
     }
   });
 }
+
+test('a source mark is not the face when the cell has text, and is when it has none', async () => {
+  const styledMark = (text: string) =>
+    `<w:p><w:pPr><w:rPr><w:rStyle w:val="Emphasis"/><w:sz w:val="18"/></w:rPr></w:pPr>${text ? `<w:r><w:t>${text}</w:t></w:r>` : ''}</w:p>`;
+  const r = await DocxEditor.createServer(
+    docx(table(`<w:tr>${cell(styledMark('Name'))}${cell(styledMark(''))}</w:tr>`)),
+    { author: 'Agent' }
+  );
+  try {
+    await r.run(async (c) => {
+      (await rows(c)).table.addRows('End', 1, [['Ada', 'Counsel']]);
+      await c.sync();
+    });
+    const added = await rowXml(r, 'Ada');
+    expect(runOf(added, 'Ada')).not.toContain('Emphasis');
+    expect(runOf(added, 'Counsel')).toContain('<w:rStyle w:val="Emphasis"/>');
+    expect(runOf(added, 'Counsel')).toContain('<w:sz w:val="18"/>');
+  } finally {
+    r.dispose();
+  }
+});
 
 test('a leading field result and nested revision records do not reach the new row', async () => {
   const fielded =
