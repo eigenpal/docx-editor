@@ -61,12 +61,14 @@ import {
   deleteBlockMayStrandNote,
   deleteMayEmptyCommentRange,
   deleteMayStrandNote,
+  opMayRemoveSectionMark,
   FOOTER_REL_TYPE,
   HEADER_REL_TYPE,
   locateHeaderFooterPart,
   objectRelationshipsResolve,
 } from './tree-package-gates.ts';
 import { cascadeEmptiedComments } from '../package/comment-lifecycle.ts';
+import { cascadeUnreferencedHeaderFooters } from '../package/hf-orphan-cascade.ts';
 import { hasAnyComment } from './comment-reads.ts';
 import {
   TreeDocumentStore,
@@ -413,6 +415,9 @@ export class TreePackageStore {
     let mayEmptyComments = false;
     let anyComment: boolean | undefined;
     const commentTargets = new Set<string>();
+    // Whether the transaction can remove a mid-body section mark, and with it the last reference
+    // to a header or footer part. Body only; the cascade is a diff of the references.
+    let mayRemoveSectionMark = false;
     let turnsListOn = false;
     let listStyleId: string | undefined;
     // A `ctx.applyPackage` edit can write beyond the story part — a relationship, a content
@@ -480,6 +485,7 @@ export class TreePackageStore {
                 mayDeleteNoteAtoms = true;
               }
             }
+            mayRemoveSectionMark ||= story.kind === 'body' && opMayRemoveSectionMark(store, op);
             if (!mayEmptyComments) {
               if (op.op === 'deleteText' || op.op === 'deleteBlock') {
                 // One package walk answers every op; the target is read from the working story.
@@ -541,55 +547,43 @@ export class TreePackageStore {
       if (repaired) this.replacePackageShell(repaired);
     }
 
-    // Cascade note-body deletion when a reference atom was removed by text or block delete.
-    // Body mutation + cascade share one package history unit; local story history is
-    // discarded on promotion so a later undo cannot replay the orphan story entry.
+    // Package cascades, in order, each against the previous one's output. All promote through
+    // one package pointer, so one undo puts the words, the note, the remark, and the header back
+    // together; local story history is discarded on promotion so a later undo cannot replay it.
+    // 1. Note bodies whose reference atom a text or block delete removed.
+    // 2. Comments the same edit emptied, measured after the notes: a comment inside a note body
+    //    that has just been deleted is judged against the package the user will actually get.
+    // 3. Header and footer parts whose last reference a removed section break took away
+    //    (`headerReference` §17.10.5, `footerReference` §17.10.2; hf-orphan-cascade.ts).
+    const cascades: Array<readonly [NoteCascadeFn, string]> = [];
+    if (mayDeleteNoteAtoms) cascades.push([this.cascadeNoteReferences, 'note-cascade-failed']);
+    if (mayEmptyComments) {
+      const owner = { storyPartName: story.partName };
+      cascades.push([(b, a) => cascadeEmptiedComments(b, a, owner), 'comment-cascade-failed']);
+    }
+    if (mayRemoveSectionMark) {
+      cascades.push([cascadeUnreferencedHeaderFooters, 'header-footer-cascade-failed']);
+    }
     let cascaded = false;
-    if (result.change && mayDeleteNoteAtoms) {
-      const afterStory = this.currentPackage();
-      const cascadedPkg = this.cascadeNoteReferences(beforePackage, afterStory);
-      if (cascadedPkg === null) {
+    for (const [cascade, detail] of result.change ? cascades : []) {
+      const current = this.currentPackage();
+      const next = cascade(beforePackage, current);
+      if (next === null) {
         // Roll back story mutation AND history stacks (including redo cleared by transact).
         store.restoreCheckpoint(checkpoint);
         this.installPackageSnapshotInternal(beforePackage);
-        return { ok: false, reason: 'invalidArgs', detail: 'note-cascade-failed' };
+        return { ok: false, reason: 'invalidArgs', detail };
       }
-      if (cascadedPkg !== afterStory) {
-        this.installPackageSnapshotInternal(cascadedPkg);
-        if (!compositionWasOpen) {
-          store.restoreHistoryStacks(checkpoint);
-        } else if (this.compositionSession) {
-          // Defer package history until endComposition — mark so the whole IME
-          // composition promotes to one package pointer (citation + note body).
-          this.compositionSession.packageWideEffects = true;
-        }
-        cascaded = true;
+      if (next === current) continue;
+      this.installPackageSnapshotInternal(next);
+      if (!compositionWasOpen) {
+        store.restoreHistoryStacks(checkpoint);
+      } else if (this.compositionSession) {
+        // Defer package history until endComposition, so the whole IME composition promotes
+        // to one package pointer.
+        this.compositionSession.packageWideEffects = true;
       }
-    }
-
-    // Then reap the comments the same edit emptied. AFTER the note cascade and against its
-    // output, so a comment anchored inside a note body that has just been deleted is measured
-    // against the package the user will actually get. Both promote through the same pointer:
-    // one undo puts the words, the note and the remark back together.
-    if (result.change && mayEmptyComments) {
-      const afterNotes = this.currentPackage();
-      const reaped = cascadeEmptiedComments(beforePackage, afterNotes, {
-        storyPartName: story.partName,
-      });
-      if (reaped === null) {
-        store.restoreCheckpoint(checkpoint);
-        this.installPackageSnapshotInternal(beforePackage);
-        return { ok: false, reason: 'invalidArgs', detail: 'comment-cascade-failed' };
-      }
-      if (reaped !== afterNotes) {
-        this.installPackageSnapshotInternal(reaped);
-        if (!compositionWasOpen) {
-          store.restoreHistoryStacks(checkpoint);
-        } else if (this.compositionSession) {
-          this.compositionSession.packageWideEffects = true;
-        }
-        cascaded = true;
-      }
+      cascaded = true;
     }
 
     if (result.change) {

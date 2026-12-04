@@ -10,6 +10,7 @@ import { resolveRelationship, type RelationshipRecord } from '../package/relatio
 import { resolveNotesPart } from '../package/note-references.ts';
 import type { OoxmlAttribute, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { segmentsOf } from './tree-op-segments.ts';
+import { namedChild, paragraphPropertiesNodeOf } from './tree-op-nodes.ts';
 import type { TreeDocOp } from './tree-ops.ts';
 import {
   transactionStoryPart,
@@ -212,11 +213,13 @@ export const RESOLUTION_OPS: ReadonlySet<string> = new Set([
  * Ops that remove whole blocks without naming one, so no cheap subtree probe exists.
  *
  * Row and column deletion take a table id and carry away every cell paragraph under it —
- * comment range markers included. Gated by kind rather than by content: the reap they open is
- * a before/after diff and finds nothing when the table held no comment.
+ * comment range markers included. Replacing a story's blocks removes every paragraph, section
+ * marks included. Gated by kind rather than by content: the reap they open is a before/after
+ * diff and finds nothing when the removed content held no note, comment, or section mark.
  */
 export const CONTENT_REMOVING_OPS: ReadonlySet<string> = new Set([
   'authorTable',
+  'replaceStoryBlocks',
   'deleteTableRow',
   'deleteTableColumn',
   'mergeTableCells',
@@ -294,4 +297,21 @@ function relationshipIdsIn(node: OoxmlNode, into: Set<string>, depth: number): b
     )
       into.add(attribute.value);
   return node.children.every((child) => relationshipIdsIn(child, into, depth + 1));
+}
+
+/**
+ * Whether `op` can remove a mid-body section mark: the `w:sectPr` on a paragraph's mark
+ * (ECMA-376 §17.6.18), which holds the section's `w:headerReference` (§17.10.5) and
+ * `w:footerReference` (§17.10.2). A join deletes the first paragraph's mark, so it can only when
+ * that paragraph ends a section. Block deletion, revision resolution, and the content-removing
+ * ops carry whole paragraphs away and name no paragraph to probe, so they open the gate. The
+ * cascade it opens is a diff of the references, and finds nothing when none went.
+ */
+export function opMayRemoveSectionMark(store: TreeDocumentStore, op: TreeDocOp): boolean {
+  if (op.op === 'joinParagraphs') {
+    const first = findNode(transactionStoryPart(store), op.firstId);
+    if (!first || first.kind !== 'paragraph') return true;
+    return namedChild(paragraphPropertiesNodeOf(first), 'sectPr') !== undefined;
+  }
+  return op.op === 'deleteBlock' || RESOLUTION_OPS.has(op.op) || CONTENT_REMOVING_OPS.has(op.op);
 }
