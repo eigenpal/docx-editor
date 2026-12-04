@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "deleteTableRow and deleteTableColumn looked for the caret paragraph among the direct children of a cell and refused with tree-invariant when the first block was a content control or a nested table.",
+  "after": "They take the cell's first paragraph in document order, so the operation applies and the caret lands inside the first block.",
+  "reason": "The operations keep their shapes and their tree results. Only a refusal becomes a successful application of the same operation.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-table-delete-cell-control.test.ts",
+    "packages/core/src/editor/__tests__/table-delete-cell-block-first.test.ts"
+  ],
+  "changeset": "table-delete-cell-control",
+  "migration": null
+}

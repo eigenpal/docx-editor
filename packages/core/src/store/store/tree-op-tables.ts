@@ -1085,9 +1085,13 @@ function directCellInsertIndex(row: OoxmlTableRowNode, cellIndex: number): numbe
   return row.children.length;
 }
 
+/**
+ * The first paragraph of a cell in document order. A cell holds block-level content (`tc`,
+ * ECMA-376 Part 1 §17.4.65), so its first block can be a content control (`sdt`, §17.5.2.29)
+ * or a nested table rather than a paragraph.
+ */
 function firstParagraphId(cell: OoxmlTableCellNode): string | null {
-  const paragraph = cell.children.find((child) => child.kind === 'paragraph');
-  return paragraph?.id ?? null;
+  return paragraphIdsWithin(cell)[0] ?? null;
 }
 
 export function tableWithDeclaredWmlBinding(
