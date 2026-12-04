@@ -439,6 +439,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     destroyed: () => destroyed,
     changed: () => (bump(), emitSelectionChange()),
     emitError: (error) => emitError(error),
+    facade: () => instance,
     capability: (command) =>
       canEditorViewCommand(command, destroyed, reviewEnabled, editingModeRefusal),
   });
@@ -1849,7 +1850,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       return surface;
     },
 
-    ...views.popupChrome.setters,
+    ...views.setters,
 
     stateVersion: () => stateVersion,
 

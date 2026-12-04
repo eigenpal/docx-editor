@@ -436,6 +436,12 @@
       "range": "Geben Sie eine ganze Zahl von 1 bis {max} ein",
       "oneCell": "Teilen Sie in mindestens zwei Zellen",
       "submit": "Teilen"
+    },
+    "deleteCells": {
+      "deleteColumns": "Ganze Spalte löschen",
+      "deleteRows": "Ganze Zeile löschen",
+      "ok": "OK",
+      "title": "Zellen löschen"
     }
   },
   "units": {
@@ -1187,7 +1193,8 @@
     "suggestingTablePageBreak": "Deaktivieren Sie den Vorschlagsmodus, um diesen Seitenumbruch einzufügen. Er teilt die Tabelle, und das kann nicht vorgeschlagen werden.",
     "tableLockedControl": "In diesem Teil der Tabelle befindet sich ein gesperrtes Inhaltssteuerelement, daher kann er hier nicht geändert werden.",
     "suggestingTableJoin": "Deaktivieren Sie den Vorschlagsmodus, um diesen Absatz mit der Tabelle zu verbinden. Die Verbindung kann nicht vorgeschlagen werden.",
-    "staleCaret": "Die Einfügemarke befindet sich nicht mehr im Dokument. Klicken Sie an die Stelle, an der Sie tippen möchten."
+    "staleCaret": "Die Einfügemarke befindet sich nicht mehr im Dokument. Klicken Sie an die Stelle, an der Sie tippen möchten.",
+    "selectedCellsChanged": "Ein Mitarbeiter hat die ausgewählten Zellen geändert. Wählen Sie sie erneut aus."
   },
   "equationPopup": {
     "apply": "Übernehmen",

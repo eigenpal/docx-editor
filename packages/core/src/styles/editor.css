@@ -8550,6 +8550,10 @@ p.docx-review__refused {
 .docx-editor.docx-dialog:where([data-docx-dialog='watermark']) {
   max-width: 520px;
 }
+.docx-editor .docx-dialog:where([data-docx-dialog='deleteCells']),
+.docx-editor.docx-dialog:where([data-docx-dialog='deleteCells']) {
+  max-width: 320px;
+}
 /* Watermark: each choice's controls sit indented under its radio. */
 .docx-editor .docx-dialog__section--indented {
   padding-inline-start: 24px;
@@ -8570,6 +8574,11 @@ p.docx-review__refused {
   margin: 0;
   padding: 0;
   border: 0;
+}
+/* Delete cells: a short list of choices, sized to its rows. */
+.docx-editor :where([data-docx-dialog='deleteCells']) .docx-dialog__fieldset,
+.docx-editor:where([data-docx-dialog='deleteCells']) .docx-dialog__fieldset {
+  flex: none;
 }
 .docx-editor .docx-dialog__preview {
   position: relative;

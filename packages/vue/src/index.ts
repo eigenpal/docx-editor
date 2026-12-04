@@ -500,6 +500,15 @@ export {
   type SplitCellDialogFields,
   type UseSplitCellDialogReturn,
 } from './editor/DocxEditorSplitCell';
+export {
+  DocxEditorDeleteCellsDialog,
+  type DocxEditorDeleteCellsDialogProps,
+} from './editor/DocxEditorDeleteCellsDialog';
+export type {
+  DeleteCellsChromeHandlers,
+  DeleteCellsOption,
+  DeleteCellsSession,
+} from '@docx-editor.dev/core/editor';
 export { useBookmarks, type UseBookmarksReturn } from './editor/useBookmarks';
 
 export {

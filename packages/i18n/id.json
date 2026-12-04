@@ -436,6 +436,12 @@
       "range": "Masukkan bilangan bulat dari 1 sampai {max}",
       "oneCell": "Bagi menjadi sedikitnya dua sel",
       "submit": "Bagi"
+    },
+    "deleteCells": {
+      "deleteColumns": "Hapus seluruh kolom",
+      "deleteRows": "Hapus seluruh baris",
+      "ok": "OK",
+      "title": "Hapus Sel"
     }
   },
   "units": {
@@ -1187,7 +1193,8 @@
     "suggestingTablePageBreak": "Matikan mode saran untuk menyisipkan hentian halaman ini. Hentian ini membagi tabel, dan itu tidak dapat disarankan.",
     "tableLockedControl": "Ada kontrol konten terkunci di bagian tabel ini, jadi bagian ini tidak dapat diubah di sini.",
     "suggestingTableJoin": "Matikan mode saran untuk menggabungkan paragraf ini ke tabel. Penggabungan tidak dapat disarankan.",
-    "staleCaret": "Kursor tidak lagi berada di dokumen. Klik tempat Anda ingin mengetik."
+    "staleCaret": "Kursor tidak lagi berada di dokumen. Klik tempat Anda ingin mengetik.",
+    "selectedCellsChanged": "Kolaborator mengubah sel yang dipilih. Pilih lagi sel tersebut."
   },
   "equationPopup": {
     "apply": "Terapkan",

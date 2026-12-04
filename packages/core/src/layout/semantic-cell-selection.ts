@@ -301,6 +301,24 @@ export function cellSelectionBetween(
   };
 }
 
+/**
+ * The rectangle a text range stands for when its two ends sit in different cells of one table,
+ * or null. A range from inside one cell into another cell selects whole cells, as a drag does:
+ * Delete and Cut clear them, and typing replaces the first cell's text (`w:tc`, `CT_Tc`,
+ * ECMA-376 Part 1 §17.4.65). A range with an end outside the table, or in a nested table of
+ * another cell, stays a text range.
+ */
+export function cellSelectionForRange(
+  layout: SemanticLayout,
+  selection: SemanticSelection
+): CellSelection | null {
+  if (selection.anchor.paragraphId === selection.head.paragraphId) return null;
+  const anchor = cellAddressAt(layout, selection.anchor.paragraphId);
+  const head = cellAddressAt(layout, selection.head.paragraphId);
+  if (!anchor || !head || anchor.cellId === head.cellId) return null;
+  return cellSelectionBetween(layout, anchor, head);
+}
+
 /** Every cell of a table, as one rectangle; null when the table is not laid out. */
 export function wholeTableCellSelection(
   layout: SemanticLayout,
@@ -325,6 +343,24 @@ export function wholeTableCellSelection(
     rows: { from: 0, to: lastRow },
     columns: { from: 0, to: columnCountOf(table) - 1 },
     text: textRangeOf(layout, tableId, cellIds),
+  };
+}
+
+/**
+ * Whether a rectangle spans the full width of its table (whole rows) or its full height
+ * (whole columns). Backspace deletes whole rows or whole columns at once and asks about any
+ * other rectangle (`w:tr`, `CT_Row`, ECMA-376 Part 1 §17.4.78; `w:tc`, `CT_Tc`, §17.4.65).
+ */
+export function cellSelectionSpan(
+  layout: SemanticLayout,
+  selection: CellSelection
+): { readonly wholeRows: boolean; readonly wholeColumns: boolean } {
+  const whole = wholeTableCellSelection(layout, selection.tableId);
+  if (!whole) return { wholeRows: false, wholeColumns: false };
+  return {
+    wholeRows:
+      selection.columns.from <= whole.columns.from && selection.columns.to >= whole.columns.to,
+    wholeColumns: selection.rows.from <= whole.rows.from && selection.rows.to >= whole.rows.to,
   };
 }
 

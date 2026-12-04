@@ -246,6 +246,7 @@ export function DialogFrame({
     | 'watermark'
     | 'bookmark'
     | 'splitCell'
+    | 'deleteCells'
     | 'textFormField'
     | 'invalidTextFormField'
     | 'imageInsertError'

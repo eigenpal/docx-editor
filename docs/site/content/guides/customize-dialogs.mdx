@@ -115,6 +115,7 @@ Each entry accepts a `definePopup()` result, a render callback, or `false`.
 | `notePreview` | `DocxEditorNotePreviewProps` |
 | `contentControlWidget`, `contentControlCheckbox`, `contentControlPicture` | `{ session: ContentControlWidgetSession }` |
 | `invalidTextFormField` | `{ session: InvalidTextFormFieldSession }` |
+| `deleteCells` | `{ session: DeleteCellsSession }`. Backspace over selected cells that are not whole rows or columns opens it. |
 
 Omitted entries keep default behavior. Explicit entries override the `menu.onPageSetup`, `hyperlinkPopup`, and `contextMenu` shortcuts. Toolbar menus and pickers use their compound `.Content` parts instead of this map.
 
@@ -125,6 +126,20 @@ editor.exec({ type: 'openBookmarkDialog' });
 ```
 
 If an entry is `false`, the editor does not open it. For `bookmark`, the command then reports `unsupported` and the menu row is disabled.
+
+Backspace deletes whole selected rows or columns at once. For any other block of cells, it opens the `deleteCells` dialog with the deletions that the editor can run: **Delete entire row** and **Delete entire column**. The editor cannot shift the remaining cells left or up, so the dialog does not offer that. If `deleteCells` is `false`, Backspace clears the cells.
+
+Without an adapter, register your own dialog with `setDeleteCellsChrome`:
+
+```ts
+const dispose = editor.setDeleteCellsChrome({
+  onRequest(session) {
+    // session.options lists 'deleteRows' and 'deleteColumns' when each can run.
+    const result = session.apply(session.defaultOption);
+    if (!result.ok) session.cancel();
+  },
+});
+```
 
 ## Connect a custom input
 

@@ -1,3 +1,5 @@
+import type { ExecResult } from '../contracts/editor.ts';
+
 /** Priority of an editor-owned popup renderer. @public */
 export interface PopupChromeRegistrationOptions {
   /** Use only when no manually registered renderer exists. */
@@ -62,4 +64,38 @@ export interface InvalidTextFormFieldSession {
 /** Framework rendering for invalid protected-field acknowledgements. @public */
 export interface InvalidTextFormFieldChromeHandlers {
   readonly onRequest?: (session: InvalidTextFormFieldSession) => void;
+}
+
+/**
+ * What the Delete cells dialog can do with the selected cells: delete the rows or the
+ * columns that they span. Shifting the remaining cells is not supported. @public
+ */
+export type DeleteCellsOption = 'deleteRows' | 'deleteColumns';
+
+/**
+ * A Delete cells request. Backspace over a block of selected cells opens it when the block
+ * is neither whole rows nor whole columns; whole rows and whole columns are deleted at once.
+ * @public
+ */
+export interface DeleteCellsSession {
+  /** The options the editor can run on the selection now, in display order. Never empty. */
+  readonly options: readonly DeleteCellsOption[];
+  /** The option to preselect. One of `options`. */
+  readonly defaultOption: DeleteCellsOption;
+  /** Aborts when the session ends: after a successful `apply`, or `cancel`. */
+  readonly signal: AbortSignal;
+  /**
+   * Run one option on the cells that were selected when the request opened, as one undo
+   * step, and end the session. Refuses with `invalidArgs` for an option not in `options`,
+   * and with `unsupported` when the session ended or a collaborator's edit changed the
+   * selected cells. A refusal keeps the session open, so the dialog can show the reason.
+   */
+  apply(option: DeleteCellsOption): ExecResult;
+  /** End the session and change nothing. */
+  cancel(): void;
+}
+
+/** Framework rendering for the Delete cells dialog. @public */
+export interface DeleteCellsChromeHandlers {
+  readonly onRequest?: (session: DeleteCellsSession) => void;
 }

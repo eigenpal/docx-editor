@@ -67,6 +67,9 @@ import { DEFAULT_FONT } from '@docx-editor.dev/core/editor';
 import { deferFonts } from '@docx-editor.dev/core/editor';
 import { DefineComponent } from 'vue';
 import { defineFontResolver } from '@docx-editor.dev/core/editor';
+import { DeleteCellsChromeHandlers } from '@docx-editor.dev/core/editor';
+import { DeleteCellsOption } from '@docx-editor.dev/core/editor';
+import { DeleteCellsSession } from '@docx-editor.dev/core/editor';
 import { DocumentChange } from '@docx-editor.dev/core/contracts/editor';
 import { DocumentHandle } from '@docx-editor.dev/core/contracts/editor';
 import { DocumentOpenFailure } from '@docx-editor.dev/core/contracts/editor';
@@ -3718,6 +3721,12 @@ export function definePopup<C extends Component | FunctionalComponent<never>>(co
     [K in keyof P]-?: K extends keyof (VNodeProps & AllowedComponentProps & ComponentCustomProps) ? {} extends Pick<P, K> ? (VNodeProps & AllowedComponentProps & ComponentCustomProps)[K] extends P[K] ? K : never : never : never;
 }[keyof P]> : C extends (props: infer P, ...args: never[]) => unknown ? P : never) => DocxEditorChildren;
 
+export { DeleteCellsChromeHandlers }
+
+export { DeleteCellsOption }
+
+export { DeleteCellsSession }
+
 // @public
 export interface DialogCustomizationProps {
     // (undocumented)
@@ -4851,6 +4860,35 @@ export interface DocxEditorContextMenuProps {
     t?: ToolbarTranslate;
 }
 
+// @public
+export const DocxEditorDeleteCellsDialog: vue.DefineComponent<vue.ExtractPropTypes<{
+    children: PropType<DocxEditorChildren>;
+    className: StringConstructor;
+    session: {
+        required: true;
+        type: PropType<DeleteCellsSession>;
+    };
+    style: PropType<CSSProperties>;
+}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+    children: PropType<DocxEditorChildren>;
+    className: StringConstructor;
+    session: {
+        required: true;
+        type: PropType<DeleteCellsSession>;
+    };
+    style: PropType<CSSProperties>;
+}>> & Readonly<{}>, {}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+
+// @public
+export interface DocxEditorDeleteCellsDialogProps {
+    children?: DocxEditorChildren;
+    // (undocumented)
+    className?: string;
+    session: DeleteCellsSession;
+    // (undocumented)
+    style?: CSSProperties;
+}
+
 // @public (undocumented)
 export const DocxEditorDocumentOutline: vue.DefineComponent<vue.ExtractPropTypes<{
     leftOffset: {
@@ -5481,6 +5519,7 @@ export interface DocxEditorNamespace {
     readonly ContentControlWidget: typeof DocxEditorContentControlWidget;
     // (undocumented)
     readonly ContextMenu: typeof ContextMenu;
+    readonly DeleteCellsDialog: typeof DocxEditorDeleteCellsDialog;
     // (undocumented)
     readonly DocumentOutline: typeof DocxEditorDocumentOutline;
     readonly Equation: typeof DocxEditorEquation;
@@ -6195,6 +6234,7 @@ export interface DocxEditorPopups {
     contentControlWidget?: DocxEditorPopup<DocxEditorContentControlWidgetProps>;
     // (undocumented)
     contextMenu?: DocxEditorPopup<DocxEditorContextMenuProps>;
+    deleteCells?: DocxEditorPopup<DocxEditorDeleteCellsDialogProps>;
     // (undocumented)
     equation?: DocxEditorPopup<Record<string, never>>;
     export?: DocxEditorPopup<DocxEditorExportDialogProps>;
