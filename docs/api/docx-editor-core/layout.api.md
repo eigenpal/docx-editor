@@ -581,10 +581,10 @@ export interface ContentControlFragmentRecord extends LayoutBox {
 
 // @public
 export interface ContentControlGeometryFragment {
-    // (undocumented)
     readonly box: LayoutBox;
     // (undocumented)
     readonly pageIndex: number;
+    readonly paintBox?: LayoutBox;
 }
 
 // @public
@@ -1247,6 +1247,7 @@ export interface EquationSpanRecord {
     readonly fallbackText: string;
     // (undocumented)
     readonly geometry: EquationGeometry;
+    readonly paintBox?: LayoutBox;
     // (undocumented)
     readonly sourceNodeId: string;
     // (undocumented)

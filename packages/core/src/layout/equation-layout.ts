@@ -7,6 +7,7 @@ import { equationDisplayText } from './equation-display-text.ts';
 import { equationFormatKerningMinPt } from '../store/package/omml-run-format.ts';
 import { equationRunPaint } from './equation-run-paint.ts';
 import { equationInk } from './equation-ink.ts';
+import { equationPaintBox } from './equation-paint-box.ts';
 import { fitEquationLineExtent, type EquationTextBand } from './equation-line-extent.ts';
 import { attachScripts, box, shifted } from './equation-scripts.ts';
 import { layoutNary, shownNaryParts } from './equation-nary.ts';
@@ -170,6 +171,13 @@ export type EquationGeometry =
 export interface EquationSpanRecord {
   readonly sourceNodeId: string;
   readonly geometry: EquationGeometry;
+  /**
+   * The box that holds every painted part, relative to the top-left corner of `geometry.box`:
+   * font boxes, glyph ink (italic overhang included), and rules. `geometry.box` is the extent
+   * the equation claims on its line, which can be smaller. Draw frames around the equation
+   * from this box. Absent on records that equation layout did not build; use `geometry.box` then.
+   */
+  readonly paintBox?: LayoutBox;
   readonly fallbackText: string;
   readonly truncated: boolean;
 }
@@ -838,9 +846,11 @@ function layoutEquationWith(
   const root = layoutExpression(projection.expression, measurer, mathStyle, 1, cache);
   // The band is the font box of the first text atom, or of the structure size.
   const band = firstTextBand(root) ?? leadingBand(measurer, mathStyle, leadingSizePt, cache);
+  const geometry = fitEquationLineExtent(root, band, leadingSizePt, measurer, cache.display);
   return Object.freeze({
     sourceNodeId: projection.sourceNodeId,
-    geometry: fitEquationLineExtent(root, band, leadingSizePt, measurer, cache.display),
+    geometry,
+    paintBox: equationPaintBox(geometry, measurer),
     fallbackText: projection.fallbackText,
     truncated: projection.truncated,
   });

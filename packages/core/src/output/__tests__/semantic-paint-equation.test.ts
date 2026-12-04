@@ -55,7 +55,11 @@ describe('semantic equation paint', () => {
     expect(equation!.dataset.start).toBe(String(record.range.start));
     expect(equation!.dataset.end).toBe(String(record.range.end));
     expect(equation!.getAttribute('contenteditable')).toBe('false');
-    expect(equation!.style.pointerEvents).toBe('auto');
+    // Presses land on the hit area, the line extent inside the painted host.
+    expect(equation!.style.pointerEvents).toBe('none');
+    expect(
+      equation!.querySelector<HTMLElement>(':scope > .docx-equation-hit')!.style.pointerEvents
+    ).toBe('auto');
     expect(Number.parseFloat(equation!.style.width)).toBeCloseTo(
       record.equation!.geometry.box.width,
       5

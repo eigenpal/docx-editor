@@ -73,15 +73,17 @@ const OPAQUE = /^(#[0-9a-f]{6}|rgb\([^)]*\))$/i;
  * edge beside unfilled or translucent text. Null when the run has no fill of its own.
  */
 export function paintAutomaticGapFill(
-  painted: HTMLElement,
+  run: HTMLElement,
   width: number,
   runWidth: number,
   scale: number
 ): ((next: HTMLElement) => void) | null {
+  const painted = fillElementOf(run);
   const fill = painted.style.backgroundColor;
   if (!(width > 0) || !(runWidth > 0) || !(scale > 0) || !fill) return null;
   return (next) => {
-    const overlap = OPAQUE.test(next.style.backgroundColor.trim()) ? GAP_FILL_OVERLAP_PX : 0;
+    const nextFill = fillElementOf(next).style.backgroundColor.trim();
+    const overlap = OPAQUE.test(nextFill) ? GAP_FILL_OVERLAP_PX : 0;
     // The copy shifted by the gap ends at its far edge. A gap wider than the run needs more
     // copies, each starting before the previous one ends, to leave no hole.
     const end = width * scale + overlap;
@@ -91,4 +93,12 @@ export function paintAutomaticGapFill(
       offsets.push(at);
     painted.style.boxShadow = offsets.map((offset) => `${offset}px 0 0 0 ${fill}`).join(', ');
   };
+}
+
+/**
+ * The element that carries a run's background. An equation draws its background on its hit
+ * area, which spans the line extent, because its host spans the larger painted box.
+ */
+function fillElementOf(run: HTMLElement): HTMLElement {
+  return run.querySelector<HTMLElement>(':scope > .docx-equation-hit') ?? run;
 }

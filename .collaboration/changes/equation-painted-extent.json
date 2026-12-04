@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Equation hosts and content-control boundaries used the line extent of the equation.",
+  "after": "They use the painted extent. The line extent, the document tree, and operations are unchanged.",
+  "reason": "Only paint and chrome geometry change; shared state and synchronization are unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/equation-paint-box.test.ts",
+    "packages/core/src/output/__tests__/equation-line-extent-paint.test.ts"
+  ],
+  "changeset": "equation-paint-box",
+  "migration": null
+}
