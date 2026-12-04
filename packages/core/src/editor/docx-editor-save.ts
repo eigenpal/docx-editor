@@ -4,6 +4,9 @@ import { editorError } from './docx-editor-support.ts';
 import { commitTextFormInput } from './surface-text-form-fields.ts';
 import { pendingSurfaceCommit } from './surface-commit-state.ts';
 import { runStepsInSlices } from './sliced-steps.ts';
+import { surfaceSave, surfaceSaveSteps } from './vml-fit-save.ts';
+
+export { registerFinalLayout } from './vml-fit-save.ts';
 
 /**
  * Save pending form values without changing focus or opening validation dialogs.
@@ -38,7 +41,7 @@ export function saveSurfaceDocument(
   container: HTMLElement,
   isDestroyed: () => boolean
 ): Uint8Array {
-  return captureSurfaceSave(surface, container, isDestroyed, () => surface.session.save());
+  return captureSurfaceSave(surface, container, isDestroyed, () => surfaceSave(surface));
 }
 
 /**
@@ -50,7 +53,7 @@ export function saveSurfaceDocumentSteps(
   container: HTMLElement,
   isDestroyed: () => boolean
 ): Generator<void, Uint8Array> {
-  return captureSurfaceSave(surface, container, isDestroyed, () => surface.session.saveSteps());
+  return captureSurfaceSave(surface, container, isDestroyed, () => surfaceSaveSteps(surface));
 }
 
 function captureSurfaceSave<T>(
