@@ -41,6 +41,7 @@ import type {
 import {
   splitCutsOfJournal,
   type CanonicalPrimitiveJournal,
+  type CanonicalSplitCut,
   type CollaborationDocumentPort,
 } from '@docx-editor.dev/core/collaboration/replication';
 import {
@@ -57,6 +58,8 @@ import { droppedContentDetail, packageVersionFailure } from './document/schema.t
 import type { SharedBlobStore } from './shared-blob-store.ts';
 import { observeSeedRecords } from './document-bootstrap.ts';
 import type { LogicalIdentityMap } from './document-identity.ts';
+import type { LogicalId } from './document/identity.ts';
+import { oldTextNodesOf, type OldTextNode } from './document/paragraph-text-split-diff.ts';
 import { CaretAnchors } from './document-caret-anchors.ts';
 import { EditWait } from './document-edit-wait.ts';
 import { resourceUsageOf, type CollaborationResourceUsage } from './resource-usage.ts';
@@ -554,6 +557,26 @@ class DocumentSession implements DocumentCollaborationSession {
     this.participantListeners.clear();
   }
 
+  /**
+   * The text nodes of each paragraph a split record names, as the last materialization showed
+   * them: the record names old characters by those nodes (`paragraph-text-split-diff.ts`).
+   */
+  private oldTextOf(
+    cut: CanonicalSplitCut,
+    resolve: (id: string) => LogicalId
+  ): ReadonlyMap<LogicalId, readonly OldTextNode[]> {
+    const oldText = new Map<LogicalId, readonly OldTextNode[]>();
+    const ids = [cut.paragraphId, ...cut.joined.map((joined) => joined.paragraphId)];
+    for (const text of cut.deleted) ids.push(text.paragraphId);
+    for (const id of ids) {
+      const paragraphId = resolve(id);
+      if (oldText.has(paragraphId)) continue;
+      const node = this.materializer.builtNode(paragraphId);
+      if (node) oldText.set(paragraphId, oldTextNodesOf(node));
+    }
+    return oldText;
+  }
+
   private applyJournal(journal: CanonicalPrimitiveJournal): void {
     // Custom ports and headless stores can publish without the editor's operation gate.
     // Enforce admission here too, before minting identities or publishing document/blob data.
@@ -576,6 +599,7 @@ class DocumentSession implements DocumentCollaborationSession {
         paragraphId: resolve(text.paragraphId),
         nodeId: resolve(text.nodeId),
       })),
+      oldText: this.oldTextOf(cut, resolve),
     }));
     const memberRefusal = prepareMemberRootJournal(this.materializer, translated, () =>
       awaitingUpdates(this.ydoc)

@@ -23,8 +23,15 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * character: its pairs go to `markMoves` as moves. The deleted text goes to `markMoves` as
  * deleted, so no other pass moves it into the pasted text. A paragraph whose split the store
  * did not record, as one an undo restores, is diffed alone.
+ *
+ * The record names old characters by the text nodes of the paragraph as the editor showed it.
+ * The view names text that follows a move from another paragraph by that paragraph's IDs with
+ * a tag, and numbers a text element that shows in several pieces, so the shared text's own
+ * names miss such characters. The record therefore comes with the old text nodes of each
+ * paragraph, and each old character is also found by its place in the old text.
  */
 import type * as Y from 'yjs';
+import type { OoxmlNode } from '@docx-editor.dev/core/store';
 import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { diffTokens, type Step, type Token } from './paragraph-text-diff.ts';
@@ -43,6 +50,26 @@ export interface SplitOldText {
   readonly nodeId: LogicalId;
   readonly offset: number;
   readonly length: number;
+}
+
+/** One text node of a paragraph as the editor showed it, in order. */
+export interface OldTextNode {
+  readonly nodeId: LogicalId;
+  readonly text: string;
+}
+
+/** The text nodes of a shown paragraph, in document order. */
+export function oldTextNodesOf(paragraph: OoxmlNode): OldTextNode[] {
+  const nodes: OldTextNode[] = [];
+  const visit = (node: OoxmlNode): void => {
+    if (node.kind === 'textValue') {
+      if (node.value.length > 0) nodes.push({ nodeId: node.id as LogicalId, text: node.value });
+      return;
+    }
+    for (const child of node.children) visit(child);
+  };
+  visit(paragraph);
+  return nodes;
 }
 
 /** Where an edit split a paragraph, in shared identities (`CanonicalSplitCut` in core). */
@@ -64,6 +91,8 @@ export interface SplitCut {
   readonly products: readonly LogicalId[];
   /** Old text of these paragraphs the edit deleted. */
   readonly deleted: readonly SplitOldText[];
+  /** The text nodes of each of these paragraphs as the editor showed them before the edit. */
+  readonly oldText?: ReadonlyMap<LogicalId, readonly OldTextNode[]>;
 }
 
 /** What a write needs here: its paragraph, its record, and its plan. */
@@ -102,16 +131,22 @@ export function diffSplits(
   if (writes.length < 2 || cuts.length === 0) return { pairs, deleted: deletedPlaces };
   const indexOf = new Map(writes.map((write, index) => [write.id, index]));
   const placesOf = new Map<number, ReadonlyMap<string, number>>();
+  let oldText: SplitCut['oldText'];
   const place = (paragraph: number, nodeId: string, offset: number): number | undefined => {
     let places = placesOf.get(paragraph);
     if (!places) {
-      places = oldPlacesOf(registry, writes[paragraph]!);
+      const write = writes[paragraph]!;
+      places = oldPlacesOf(registry, write, oldText?.get(write.id));
       placesOf.set(paragraph, places);
     }
     return places.get(`${offset}:${nodeId}`);
   };
   const budget = { cells: MAX_SPLIT_ALIGN_CELLS };
   for (const recorded of cuts) {
+    if (recorded.oldText !== oldText) {
+      oldText = recorded.oldText;
+      placesOf.clear();
+    }
     const source = indexOf.get(recorded.paragraphId);
     if (source === undefined || registry.isTombstoned(recorded.paragraphId)) continue;
     const write = writes[source]!;
@@ -244,10 +279,20 @@ function deletedOf(
 /**
  * Each old token's index, by the character it holds: `offset:node`. A character is named by
  * its text value and its offset in it; an inline element, as a tab, by its node at offset 0.
+ * With the paragraph's old text nodes, each character is named by the node that showed it,
+ * when the old text and the tokens hold the same characters in the same order. A view that is
+ * older or newer than the tokens holds other characters, and the names alone count then.
  */
-function oldPlacesOf(registry: DocumentRegistry, write: SplitWrite): Map<string, number> {
+function oldPlacesOf(
+  registry: DocumentRegistry,
+  write: SplitWrite,
+  shown?: readonly OldTextNode[]
+): Map<string, number> {
   const places = new Map<string, number>();
   const seen = new Map<string, number>();
+  /** The token indexes of the characters of text values, in order. */
+  const characters: number[] = [];
+  let text = '';
   // The characters of one text element share their attributes: decode them once.
   const valueIds = new Map<object, string | null | undefined>();
   write.before.forEach((token, index) => {
@@ -264,7 +309,19 @@ function oldPlacesOf(registry: DocumentRegistry, write: SplitWrite): Map<string,
     const offset = seen.get(valueId) ?? 0;
     seen.set(valueId, offset + 1);
     places.set(`${offset}:${valueId}`, index);
+    characters.push(index);
+    text += token.insert;
   });
+  if (!shown || shown.map((node) => node.text).join('') !== text) return places;
+  // Same characters in the same order: a character a node showed is that token, whatever name
+  // the shared text gives it.
+  let at = 0;
+  for (const node of shown) {
+    for (let offset = 0; offset < node.text.length; offset += 1) {
+      places.set(`${offset}:${node.nodeId}`, characters[at]!);
+      at += 1;
+    }
+  }
   return places;
 }
 
