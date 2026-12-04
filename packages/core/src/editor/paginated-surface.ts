@@ -6122,9 +6122,13 @@ export function mountPaginatedSurface(
       onContentControlWidget: (controlId, kind) => openContentControlWidget(controlId, kind),
       ...(options.reviewModel ? { onChangeBarToggle: reviewView.toggleByChangeBar } : {}),
       isReadOnlyPosition: (position) => tocAtPosition(session.part(), position) !== undefined,
-      editableBeside: (position) =>
-        tocEditableNear(session.part(), position, (from, step) =>
-          navigateInActiveScope(editingLayout(), from, step, null, null, null, measurer)
+      editableBeside: (position, pageIndex) =>
+        tocEditableNear(
+          session.part(),
+          position,
+          (from, step) =>
+            navigateInActiveScope(editingLayout(), from, step, null, null, null, measurer),
+          (candidate) => caretAt(editingLayout(), candidate, measurer)?.pageIndex === pageIndex
         ),
     },
     {

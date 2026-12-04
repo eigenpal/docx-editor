@@ -158,8 +158,8 @@ export interface PointerHost {
   /** Generated navigation paragraphs refuse caret placement and text selection. */
   isReadOnlyParagraph?(paragraphId: string): boolean;
   isReadOnlyPosition?(position: SemanticPosition): boolean;
-  /** The editable position beside read-only text at `position`, or null when there is none. */
-  editableBeside?(position: SemanticPosition): SemanticPosition | null;
+  /** The editable position beside read-only text at `position`, on `pageIndex` when it can be. */
+  editableBeside?(position: SemanticPosition, pageIndex: number): SemanticPosition | null;
   /**
    * Select a content control's full addressable content atomically.
    *
@@ -622,7 +622,7 @@ export function createPointerController(
       host.isReadOnlyPosition?.(hit.position) ??
       host.isReadOnlyParagraph?.(hit.position.paragraphId)
     ) {
-      const beside = host.editableBeside?.(hit.position);
+      const beside = host.editableBeside?.(hit.position, hit.pageIndex);
       if (beside) host.focus();
       if (beside) host.setSelection({ anchor: beside, head: beside });
       return;

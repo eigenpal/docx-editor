@@ -1,7 +1,7 @@
 // Secondary presses over the painted pages: a right-click, and a Control-click on Apple
 // platforms. Inside the selection the press keeps it, so Cut and Copy act on it; outside,
 // the caret moves to the press, so the context menu acts on the text under the pointer.
-// Generated TOC rows (TOC field, ECMA-376 Part 1 §17.16.5.68) take no caret, so a press on
+// Generated TOC rows (TOC field; ECMA-376 Part 1, 17.16.5.68) take no caret, so a press on
 // one moves the caret to the nearest editable position beside the TOC.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -83,6 +83,18 @@ describe('a secondary press', () => {
       });
     });
 
+    test('on Apple platforms moves the caret beside a TOC it lands on', () => {
+      withPlatform('MacIntel', () => {
+        const mounted = mount(paragraph('Before') + TOC + paragraph('After text'));
+        const ids = mounted.surface.session.paragraphIds();
+        const caret = { paragraphId: ids[4]!, offset: 3 };
+        mounted.surface.setSelection({ anchor: caret, head: caret });
+        press(mounted, 20, 20, { ctrlKey: true });
+        expect(mounted.surface.state().selection.head).toEqual({ paragraphId: ids[0]!, offset: 6 });
+        mounted.surface.destroy();
+      });
+    });
+
     test('elsewhere is an ordinary press', () => {
       withPlatform('Win32', () => {
         const mounted = mount(paragraph('hello world'));
@@ -154,6 +166,53 @@ describe('a secondary press', () => {
       caretAt(mounted, 3, 4);
       press(mounted, 20, 6, { button: 2 });
       expect(head(mounted)).toEqual([2, 0, 2, 0]);
+      mounted.surface.destroy();
+    });
+
+    test('moves the caret after the TOC when the text before it is on another page', () => {
+      // The page break puts the TOC at the top of page 2; the text before it is on page 1.
+      const broken = `<w:p>${run('Before')}<w:r><w:br w:type="page"/></w:r></w:p>`;
+      const mounted = mount(broken + TOC + paragraph('After text'));
+      const pages = mounted.surface.publishedLayout().pages;
+      expect(pages.length).toBeGreaterThan(1);
+      caretAt(mounted, 4, 3);
+      press(mounted, 20, pages[1]!.contentBox.y - pages[0]!.contentBox.y + 6, { button: 2 });
+      expect(head(mounted)).toEqual([3, 0, 3, 0]);
+      mounted.surface.destroy();
+    });
+
+    test('moves the caret to the text before the field begin in the same paragraph', () => {
+      const first = `<w:p>${run('Intro')}${BEGIN}${run('Entry one')}</w:p>`;
+      const mounted = mount(first + `<w:p>${END}</w:p>` + paragraph('After text'));
+      caretAt(mounted, 2, 3);
+      press(mounted, 120, 6, { button: 2 });
+      expect(head(mounted)).toEqual([0, 5, 0, 5]);
+      mounted.surface.destroy();
+    });
+
+    test('crosses an adjacent TOC to the closing line of the one before it', () => {
+      const mounted = mount(paragraph('Before') + TOC + TOC + paragraph('After text'));
+      caretAt(mounted, 7, 3);
+      // The second TOC's first row: three 14pt lines of the first TOC, then its rows.
+      press(mounted, 20, 62, { button: 2 });
+      expect(head(mounted)).toEqual([3, 0, 3, 0]);
+      mounted.surface.destroy();
+    });
+
+    test('moves the caret to the end of the last cell of a table before the TOC', () => {
+      const table =
+        '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' +
+        `<w:tr><w:tc>${paragraph('Cell')}</w:tc></w:tr></w:tbl>`;
+      const mounted = mount(table + TOC + paragraph('After text'));
+      caretAt(mounted, 4, 3);
+      const row = [...mounted.container.querySelectorAll<HTMLElement>('[data-paragraph-id]')].find(
+        (element) => element.textContent?.includes('Entry one')
+      )!;
+      const ids = mounted.surface.session.paragraphIds();
+      const rowIndex = ids.indexOf(row.dataset.paragraphId!);
+      expect(rowIndex).toBe(1);
+      press(mounted, 20, 26, { button: 2 });
+      expect(head(mounted)).toEqual([0, 4, 0, 4]);
       mounted.surface.destroy();
     });
 
