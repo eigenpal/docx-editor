@@ -122,6 +122,7 @@ An update with `mode: 'edit'` behaves as follows:
 - The content matches what a reload of the returned file shows. Pending tracked changes keep their authors and dates, and comments keep their IDs and threads. The update creates no revisions of its own, even in suggesting mode.
 - The caret and selection stay in their paragraphs when those paragraphs survive. If the update removes a paragraph, its caret moves to the end of the nearest earlier paragraph. The scroll position stays where it is.
 - Each accepted cumulative result adds one undo step, so undo after the second result returns to the first.
+- Your undo and redo controls must run the editor's undo, not a version restore. See [Connect host undo and redo](/docs/2.x/guides/loading-and-saving#host-undo).
 - The `change` event has `source: 'refresh'`, so it does not start another processing job. Undo and redo are user edits and omit `source`.
 - A result identical to the open document succeeds without an undo step.
 

@@ -81,10 +81,12 @@ const messages = {
     'A reload resets selection and undo history. Edits during processing prevent the update.',
   'documentRefresh.undoable': 'Apply each update as one undoable edit',
   'documentRefresh.completeUndoable':
-    'Document updated as one edit. Press Undo to return to your version.',
+    'Document updated as one edit. Select Undo to return to your version.',
   'documentRefresh.start': 'Simulate server updates',
   'documentRefresh.cancel': 'Cancel updates',
   'documentRefresh.reset': 'Reset example',
+  'documentRefresh.undo': 'Undo',
+  'documentRefresh.redo': 'Redo',
   'documentRefresh.show': 'Highlight recent changes',
   'documentRefresh.clear': 'Clear highlights',
   'documentRefresh.previous': 'Previous change',
