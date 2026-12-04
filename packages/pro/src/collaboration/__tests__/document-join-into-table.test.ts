@@ -7,11 +7,13 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // first cell (`tbl`, ECMA-376 Part 1 §17.4.37; `tc`, §17.4.65), over a collaboration session.
 // The join reaches the peer as ordinary tree changes, so the room converges through concurrent
 // typing, undo and redo, a reconnect, and save and reopen. A paragraph between two tables of
-// the same grid (`tblGrid`, §17.4.48) also merges the tables.
+// the same grid (`tblGrid`, §17.4.48) merges the tables; tables with other grids merge on one grid
+// that keeps both tables' column edges (`gridSpan`, §17.4.17; `gridAfter`, §17.4.14).
 
 import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
@@ -192,4 +194,39 @@ test('the merge while the other peer types in a moved row keeps both edits', asy
   expect(text(alice)).toBe('Before\nA1\nA2\nMidC1\nC2\nC3!\nC4\nAfter');
   expect(tables(alice)).toBe(1);
   await reopenMatches(alice);
+});
+
+/** The same two tables, the second with wider columns and three rows. */
+const WIDE = '<w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>';
+const TWO_GRIDS =
+  p('Before') +
+  `<w:tbl>${GRID}<w:tr>${cell(p('A1'))}${cell(p('A2'))}</w:tr></w:tbl>` +
+  p('Mid') +
+  `<w:tbl>${WIDE}<w:tr>${cell(p('C1'))}${cell(p('C2'))}</w:tr>` +
+  `<w:tr>${cell(p('C3'))}${cell(p('C4'))}</w:tr></w:tbl>` +
+  p('After');
+const gridWidths = (editor: Editor) =>
+  [
+    ...serializeOoxmlPart(editor.surface!.session.part()).matchAll(/<w:gridCol w:w="(\d+)"\/>/g),
+  ].map((m) => m[1]);
+
+test('a merge on a new grid reaches the other peer, undo and redo replay, and a cell edit lands', async () => {
+  const { pair, alice, bob, flush, converge } = await peers(TWO_GRIDS);
+  pair.pause();
+  deleteAtEnd(alice, 3);
+  select(bob, 5, 2);
+  bob.surface!.type('!');
+  flush();
+  pair.resume();
+  converge();
+  expect(text(bob)).toBe('Before\nA1\nA2\nMidC1\nC2!\nC3\nC4\nAfter');
+  expect(tables(bob)).toBe(1);
+  expect(gridWidths(bob)).toEqual(['2000', '1000', '1000', '2000']);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(tables(bob)).toBe(2);
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  expect(tables(bob)).toBe(1);
+  await reopenMatches(bob);
 });

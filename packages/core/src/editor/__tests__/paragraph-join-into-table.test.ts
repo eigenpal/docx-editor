@@ -209,6 +209,30 @@ describe('Delete at the end of a paragraph before a table', () => {
     });
   });
 
+  test('suggesting mode leaves a paragraph with a section break before a table as it is', () => {
+    const editor = mount(p('S1a') + marked('Mid') + table() + p('S2b'), 'suggesting');
+    const before = body(editor);
+    deleteAtEnd(editor, 1);
+    expect(body(editor)).toBe(before);
+    expect(editor.surface!.state().lastRejection).toBeNull();
+    expect(editor.surface!.state().selection.head).toEqual({
+      paragraphId: ids(editor)[1]!,
+      offset: 3,
+    });
+  });
+
+  test('suggesting mode moves the caret from an empty section break paragraph into the table', () => {
+    const editor = mount(p('S1a') + marked('') + table() + p('S2b'), 'suggesting');
+    const before = body(editor);
+    deleteAtEnd(editor, 1);
+    expect(body(editor)).toBe(before);
+    expect(sectionCount(editor)).toBe(1);
+    expect(editor.surface!.state().selection.head).toEqual({
+      paragraphId: ids(editor)[2]!,
+      offset: 0,
+    });
+  });
+
   test('Backspace at the start of the first cell keeps a plain paragraph before the table', () => {
     const editor = mount(p('S1a') + p('Plain') + table() + p('S2b'));
     const before = body(editor);
@@ -341,21 +365,133 @@ describe('Delete at the end of a paragraph between two tables', () => {
     expect(texts(reopened)).toEqual(texts(editor));
   });
 
-  test('tables with different grids stay apart', () => {
-    const wide = '<w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>';
+  // One grid keeps the column positions of both tables (`gridBefore` §17.4.15, `gridAfter`
+  // §17.4.14, `gridSpan` §17.4.17); the second table's own properties become row exceptions
+  // (`tblPrEx`, §17.4.60).
+  const gridOf = (editor: DocxEditorInstance) =>
+    [...body(editor).matchAll(/<w:gridCol w:w="(\d+)"\/>/g)].map((match) => Number(match[1]));
+  const rowXml = (editor: DocxEditorInstance) =>
+    [...body(editor).matchAll(/<w:tr>([\s\S]*?)<\/w:tr>/g)].map((match) =>
+      match[1]!.replace(/<w:p>[\s\S]*?<\/w:p>/g, '')
+    );
+  const gridCols = (...widths: number[]) =>
+    `<w:tblGrid>${widths.map((w) => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
+  const threeColumnRows =
+    `<w:tr>${cell(p('C1'))}${cell(p('C2'))}${cell(p('C5'))}</w:tr>` +
+    `<w:tr>${cell(p('C3'))}${cell(p('C4'))}${cell(p('C6'))}</w:tr>`;
+
+  test('tables with a different column count merge on one grid', () => {
+    const second = `<w:tbl>${BORDERS}${gridCols(2000, 2000, 2000)}${threeColumnRows}</w:tbl>`;
+    const editor = mount(p('Before') + tableOf('A') + p('Mid') + second + p('After'));
+    deleteAtEnd(editor, 5);
+    expect(tableCount(editor)).toBe(1);
+    expect(gridOf(editor)).toEqual([2000, 2000, 2000]);
+    const rows = rowXml(editor);
+    expect(rows[0]).toContain(
+      '<w:trPr><w:gridAfter w:val="1"/><w:wAfter w:type="dxa" w:w="2000"/></w:trPr>'
+    );
+    expect(rows[2]).not.toContain('<w:trPr>');
+    expect(texts(editor)).toContain('MidC1');
+  });
+
+  test('tables with different column widths merge on the union of their column edges', () => {
     const editor = mount(
-      p('Before') + tableOf('A') + p('Mid') + tableOf('C', BORDERS, wide) + p('After')
+      p('Before') +
+        tableOf('A') +
+        p('Mid') +
+        tableOf('C', BORDERS, gridCols(3000, 3000)) +
+        p('After')
+    );
+    deleteAtEnd(editor, 5);
+    expect(tableCount(editor)).toBe(1);
+    expect(gridOf(editor)).toEqual([2000, 1000, 1000, 2000]);
+    const rows = rowXml(editor);
+    expect(rows[0]).toContain('<w:gridAfter w:val="1"/><w:wAfter w:type="dxa" w:w="2000"/>');
+    expect(rows[0]!.split('<w:gridSpan w:val="2"/>').length - 1).toBe(1);
+    expect(rows[2]!.split('<w:gridSpan w:val="2"/>').length - 1).toBe(2);
+    expect(rows[2]).not.toContain('<w:trPr>');
+  });
+
+  test('an indented second table starts its rows after grid columns of its indent', () => {
+    const indented =
+      '<w:tblPr><w:tblInd w:type="dxa" w:w="500"/><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tblBorders></w:tblPr>';
+    const editor = mount(
+      p('Before') + tableOf('A') + p('Mid') + tableOf('C', indented) + p('After')
+    );
+    deleteAtEnd(editor, 5);
+    expect(gridOf(editor)).toEqual([500, 1500, 500, 1500, 500]);
+    const rows = rowXml(editor);
+    expect(rows[0]).toContain('<w:gridAfter w:val="1"/><w:wAfter w:type="dxa" w:w="500"/>');
+    expect(rows[3]).toContain('<w:gridBefore w:val="1"/><w:wBefore w:type="dxa" w:w="500"/>');
+    // The indent is a grid column now, not a row exception.
+    expect(rows[3]).not.toContain('<w:tblPrEx>');
+  });
+
+  test('properties of the second table become row exceptions on its rows', () => {
+    const centered = '<w:tblPr><w:jc w:val="center"/></w:tblPr>';
+    const editor = mount(
+      p('Before') + tableOf('A') + p('Mid') + tableOf('C', centered) + p('After')
+    );
+    deleteAtEnd(editor, 5);
+    expect(tableCount(editor)).toBe(1);
+    const rows = rowXml(editor);
+    expect(rows[0]).not.toContain('<w:tblPrEx>');
+    for (const row of rows.slice(2)) {
+      expect(row).toContain('<w:tblPrEx><w:jc w:val="center"/><w:tblBorders>');
+      expect(row).toContain('<w:top w:color="auto" w:space="0" w:sz="0" w:val="none"/>');
+      expect(row).toContain('<w:trPr><w:jc w:val="center"/></w:trPr>');
+    }
+  });
+
+  test('a merged cell keeps its rows and spans the new columns between its edges', () => {
+    const spanned =
+      `<w:tbl>${BORDERS}${gridCols(1500, 1500, 1500)}` +
+      `<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/><w:vMerge w:val="restart"/></w:tcPr>${p('C1')}</w:tc>${cell(p('E1'))}</w:tr>` +
+      `<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/><w:vMerge/></w:tcPr><w:p/></w:tc>${cell(p('E2'))}</w:tr></w:tbl>`;
+    const editor = mount(p('Before') + tableOf('A') + p('Mid') + spanned + p('After'));
+    deleteAtEnd(editor, 5);
+    // The 1500 edge is inside the merged cell in every row, so it is not a column edge.
+    expect(gridOf(editor)).toEqual([2000, 1000, 1000, 500]);
+    const rows = rowXml(editor);
+    expect(rows[2]).toContain('<w:gridSpan w:val="2"/><w:vMerge w:val="restart"/>');
+    expect(rows[3]).toContain('<w:gridSpan w:val="2"/><w:vMerge/>');
+  });
+
+  test('tables with different table styles stay apart', () => {
+    const styled = (id: string) => `<w:tblPr><w:tblStyle w:val="${id}"/></w:tblPr>`;
+    const editor = mount(
+      p('Before') +
+        tableOf('A', styled('One')) +
+        p('Mid') +
+        tableOf('C', styled('Two')) +
+        p('After')
     );
     deleteAtEnd(editor, 5);
     expect(texts(editor)).toContain('MidC1');
     expect(tableCount(editor)).toBe(2);
   });
 
-  test('tables with different properties stay apart', () => {
-    const editor = mount(p('Before') + tableOf('A') + p('Mid') + tableOf('C', '') + p('After'));
+  test('undo restores both tables after a merge on a new grid, and the merge survives reopen', async () => {
+    const editor = mount(
+      p('Before') +
+        tableOf('A') +
+        p('Mid') +
+        tableOf('C', BORDERS, gridCols(3000, 3000)) +
+        p('After')
+    );
+    const before = body(editor);
     deleteAtEnd(editor, 5);
-    expect(texts(editor)).toContain('MidC1');
-    expect(tableCount(editor)).toBe(2);
+    const after = body(editor);
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(body(editor)).toBe(before);
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(body(editor)).toBe(after);
+    const reopened = createDocxEditor({
+      container: document.createElement('div'),
+      document: new Uint8Array(await editor.save()),
+    });
+    expect(gridOf(reopened)).toEqual([2000, 1000, 1000, 2000]);
+    expect(texts(reopened)).toEqual(texts(editor));
   });
 
   test('suggesting mode leaves both tables and moves the caret from an empty paragraph', () => {

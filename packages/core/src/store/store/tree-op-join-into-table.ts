@@ -12,11 +12,20 @@
 //
 // When a table also comes right before the paragraph, the paragraph was all that kept the two
 // tables apart, so they become one table: the rows of the second table (`tr`, §17.4.78) follow
-// the rows of the first. This happens only when both tables have the same grid (`tblGrid`,
-// §17.4.48) and the same table properties (`tblPr`, §17.4.59). Otherwise the rows would need a
-// new grid and per-row property exceptions, so the tables stay apart.
+// the rows of the first. Tables with the same grid (`tblGrid`, §17.4.48) and the same table
+// properties (`tblPr`, §17.4.59) only move rows. Other tables get one grid that keeps the column
+// positions of both, with row exceptions for the second table's own properties
+// (`tree-op-table-union-grid.ts`). Tables that differ in their style or in another property
+// that a row cannot state stay apart.
 
-import { findNode, replaceChildren, type EditOptions } from '../package/ooxml-edit.ts';
+import {
+  createNodeIdAllocator,
+  findNode,
+  replaceChildren,
+  type EditOptions,
+} from '../package/ooxml-edit.ts';
+import { wmlFreshNamespaceContextAt } from '../package/wml-namespace.ts';
+import { mergeOnUnionGrid } from './tree-op-table-union-grid.ts';
 import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { ooxmlTreesEqual } from '../package/ooxml-serialize.ts';
 import {
@@ -102,6 +111,23 @@ function mergeableTables(first: OoxmlNode, second: OoxmlNode): boolean {
   return true;
 }
 
+/** `first` with the rows of `second` after its own, or null when the two tables stay apart. */
+function tablesMerged(
+  part: OoxmlPart,
+  first: OoxmlNode,
+  second: OoxmlNode
+): { table: OoxmlNode; created: readonly string[]; dirty: readonly string[] } | null {
+  if (first.kind === 'textValue' || second.kind === 'textValue') return null;
+  if (mergeableTables(first, second)) {
+    const rows = second.children.filter((child) => !isTableProperty(child));
+    const table = Object.freeze({ ...first, children: [...first.children, ...rows] }) as OoxmlNode;
+    return { table, created: [], dirty: [] };
+  }
+  if (!isElement(first, 'tbl') || !isElement(second, 'tbl')) return null;
+  const wml = wmlFreshNamespaceContextAt(part, first);
+  return mergeOnUnionGrid(first, second, createNodeIdAllocator(part), wml);
+}
+
 /** `node` with the descendant `id` replaced by `next`, rebuilding only the path to it. */
 function withReplaced(node: OoxmlNode, id: string, next: OoxmlNode): OoxmlNode {
   if (node.id === id) return next;
@@ -145,18 +171,8 @@ export function applyJoinIntoTable(
   const after = withReplaced(parent.children[index + 1]!, target.id, joined);
   // The rows move under the first table in the same rebuild, so they keep their ids and are never
   // under two parents; the second table's own properties go with it.
-  const merged =
-    before && before.kind !== 'textValue' && mergeableTables(before, after)
-      ? (Object.freeze({
-          ...before,
-          children: [
-            ...before.children,
-            ...(after.kind === 'textValue'
-              ? []
-              : after.children.filter((c) => !isTableProperty(c))),
-          ],
-        }) as OoxmlNode)
-      : null;
+  const merge = before && before.kind !== 'textValue' ? tablesMerged(part, before, after) : null;
+  const merged = merge?.table ?? null;
   const siblings = parent.children.flatMap((child, at) => {
     if (at === index) return [];
     if (merged && at === index - 1) return [merged];
@@ -164,8 +180,8 @@ export function applyJoinIntoTable(
     return at === index + 1 ? [after] : [child];
   });
   return fromEdit(replaceChildren(part, parent.id, siblings, options), {
-    dirty: merged ? [parent.id, before!.id, target.id] : [parent.id, target.id],
-    created: [],
+    dirty: merged ? [parent.id, before!.id, target.id, ...merge!.dirty] : [parent.id, target.id],
+    created: merge ? [...merge.created] : [],
     deleted: merged ? [paragraphId, after.id] : [paragraphId],
     dependencyKeys: TEXT_DEPS,
     impact: 'flow-structural',
