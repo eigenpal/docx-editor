@@ -193,7 +193,7 @@ describe('TOC row styles', () => {
     const cachedRow = (style: string, direct: string, text: string, opening = '') =>
       `<w:p><w:pPr><w:pStyle w:val="${style}"/>${direct}</w:pPr>${opening}` +
       `<w:r><w:t>${text}</w:t></w:r></w:p>`;
-    // The first cached row holds the field opening, as rows saved by other applications do.
+    // The first cached row holds the field opening, as in a saved table of contents.
     const body =
       '<w:sdt><w:sdtPr><w:alias w:val="Contents"/></w:sdtPr><w:sdtContent>' +
       cachedRow(
@@ -247,7 +247,7 @@ describe('TOC row styles', () => {
     const cachedRow = (style: string, direct: string, text: string, opening = '') =>
       `<w:p><w:pPr><w:pStyle w:val="${style}"/>${direct}</w:pPr>${opening}` +
       `<w:r><w:t>${text}</w:t></w:r></w:p>`;
-    // The first cached row holds the field opening, as rows saved by other applications do.
+    // The first cached row holds the field opening, as in a saved table of contents.
     const body =
       '<w:sdt><w:sdtPr><w:alias w:val="Contents"/></w:sdtPr><w:sdtContent>' +
       cachedRow(
