@@ -471,6 +471,21 @@ describe('Delete at the end of a paragraph between two tables', () => {
     expect(tableCount(editor)).toBe(2);
   });
 
+  test('tables stay apart when the second table leaves a property to their shared style', () => {
+    const own = `<w:tblPr><w:tblStyle w:val="One"/>${BORDERS.slice('<w:tblPr>'.length, -'</w:tblPr>'.length)}</w:tblPr>`;
+    const styleOnly = '<w:tblPr><w:tblStyle w:val="One"/></w:tblPr>';
+    const editor = mount(
+      p('Before') +
+        tableOf('A', own) +
+        p('Mid') +
+        tableOf('C', styleOnly, gridCols(3000, 3000)) +
+        p('After')
+    );
+    deleteAtEnd(editor, 5);
+    expect(texts(editor)).toContain('MidC1');
+    expect(tableCount(editor)).toBe(2);
+  });
+
   test('undo restores both tables after a merge on a new grid, and the merge survives reopen', async () => {
     const editor = mount(
       p('Before') +
