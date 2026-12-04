@@ -350,8 +350,62 @@ describe('DocxEditor.HeaderFooterChrome', () => {
       fireEvent.click(view.getByText('Link to previous'));
     });
     expect(menu()).toBeNull();
+    await act(async () => {
+      fireEvent.click(view.getByTestId('docx-hf-link-confirm'));
+    });
     expect(editor().getHeaderFooterState()?.inherited).toBe(true);
     expect(editor().snapshot().scope?.kind).toBe('headerFooter');
+  });
+
+  test('Link to previous asks first; No and Escape keep the own header', async () => {
+    const { view, editor } = mountChrome(docxInheritedHeader());
+    await act(async () => {
+      editor().exec({ type: 'editHeaderFooter', position: 'header', sectionIndex: 1 });
+    });
+    await act(async () => {
+      editor().exec({ type: 'unlinkHeaderFooterFromPrevious' });
+    });
+    const dialog = () => document.querySelector('[data-docx-dialog="headerFooterLink"]');
+    const openConfirm = async () => {
+      fireEvent.click(view.getByText('Options'));
+      await act(async () => {
+        fireEvent.click(view.getByText('Link to previous'));
+      });
+    };
+    await openConfirm();
+    const shown = dialog()!;
+    expect(shown.getAttribute('role')).toBe('alertdialog');
+    expect(document.getElementById(shown.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Delete this header and use the header of the previous section?'
+    );
+    // Yes is the default button, as in other DOCX applications.
+    expect(document.activeElement).toBe(view.getByTestId('docx-hf-link-confirm'));
+    await act(async () => {
+      fireEvent.click(view.getByText('No'));
+    });
+    expect(dialog()).toBeNull();
+    expect(editor().getHeaderFooterState()?.inherited).toBe(false);
+
+    await openConfirm();
+    await act(async () => {
+      fireEvent.keyDown(dialog()!, { key: 'Escape' });
+    });
+    expect(dialog()).toBeNull();
+    expect(editor().getHeaderFooterState()?.inherited).toBe(false);
+    expect(editor().snapshot().scope?.kind).toBe('headerFooter');
+  });
+
+  test('the linkHeaderFooterToPrevious command links without asking', async () => {
+    const { editor } = mountChrome(docxInheritedHeader());
+    await act(async () => {
+      editor().exec({ type: 'editHeaderFooter', position: 'header', sectionIndex: 1 });
+    });
+    editor().exec({ type: 'unlinkHeaderFooterFromPrevious' });
+    await act(async () => {
+      expect(editor().exec({ type: 'linkHeaderFooterToPrevious' }).ok).toBe(true);
+    });
+    expect(document.querySelector('[data-docx-dialog="headerFooterLink"]')).toBeNull();
+    expect(editor().getHeaderFooterState()?.inherited).toBe(true);
   });
 
   test('a press on the pages closes the options menu, although the pages cancel it', async () => {

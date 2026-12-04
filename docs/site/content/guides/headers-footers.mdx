@@ -45,6 +45,19 @@ Outside a header or footer scope, the command returns `ok: false` with code `uns
 
 Page fields stay DOCX fields and update when the document reflows. The header **Options** menu offers the same insertions. For switch support, see [Fields and cross-references](/docs/2.x/guides/fields).
 
+## Link a section to the previous section
+
+A section with its own header or footer can use the previous section's header or footer instead. In the packaged chrome, select **Options** > **Link to previous**. The editor asks for confirmation first, because linking deletes the section's own header or footer. Select **Yes** to link, or **No** to keep it.
+
+The `linkHeaderFooterToPrevious` command links without a confirmation. Ask the user in your own chrome before you run it:
+
+```ts
+const result = editor.exec({ type: 'linkHeaderFooterToPrevious' });
+if (!result.ok) console.warn(result.reason);
+```
+
+Run `unlinkHeaderFooterFromPrevious` to give the section its own copy again. Both commands are one undo step.
+
 ## Set a watermark
 
 Run `setWatermark` to add or change a watermark. This example adds a diagonal text watermark:
