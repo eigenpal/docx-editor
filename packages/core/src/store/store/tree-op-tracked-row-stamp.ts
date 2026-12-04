@@ -5,9 +5,9 @@
 //     `w:moveTo` (`CT_TrackChange`, 17.13.5.21 and 17.13.5.26), and runs sit in `w:moveFrom` or
 //     `w:moveTo` (`CT_RunTrackChange`, 17.13.5.22 and 17.13.5.25). A deletion (`w:del`,
 //     17.13.5.14) is dropped in both halves: its text is plain moved text. Another author's
-//     insertion of runs (`w:ins`, 17.13.5.18), of a paragraph mark (17.13.5.16), or of the row
+//     insertion of runs (`w:ins`, 17.13.5.18), of a paragraph mark (17.13.5.20), or of the row
 //     (`w:trPr/w:ins`, 17.13.5.17) stays in the source copy only. A paragraph mark insertion on a
-//     cell's last paragraph is dropped in both halves, as other DOCX applications do.
+//     cell's last paragraph is dropped in both halves.
 //   - `ins` / `del`: the replaced form. The row takes `w:trPr/w:ins` or `w:trPr/w:del`, each
 //     paragraph mark `w:ins` or `w:del`, and the runs sit in `w:ins` or `w:del` with their text
 //     as `w:delText` (17.3.3.7). At the destination the moving author's own insertions and other
@@ -17,8 +17,8 @@
 //
 // A block content control (`w:sdt`, `CT_SdtBlock`, 17.5.2.29) keeps its tags. A custom XML
 // revision pair marks each tag (`w:customXmlMoveFromRangeStart`, `w:customXmlMoveToRangeStart`,
-// `w:customXmlDelRangeStart` and their ends; `CT_TrackChange` and `CT_Markup`, 17.13.5.4 to
-// 17.13.5.11). When the control comes first in the cell, the named range opens before it with
+// `w:customXmlDelRangeStart` and their ends; `CT_TrackChange` and `CT_Markup`, 17.13.5.4,
+// 17.13.5.5, and 17.13.5.8 to 17.13.5.11). When the control comes first in the cell, the named range opens before it with
 // `w:displacedByCustomXml="next"`, after the custom XML start.
 
 import type { OoxmlElement, OoxmlNode, OoxmlTableRowNode } from '../package/ooxml-tree.ts';

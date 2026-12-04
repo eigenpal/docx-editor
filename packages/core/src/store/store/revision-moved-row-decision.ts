@@ -1,7 +1,7 @@
 // What a revision decision does to tracked table row moves beyond their own marks.
 //
-//   - Rejecting a move accepts the other insertions in its moved-away rows (`w:ins`, 17.13.5.16
-//     to 17.13.5.18): the rows come back as the move saw them, as other DOCX applications do.
+//   - Rejecting a move accepts the other insertions in its moved-away rows (`w:ins`, 17.13.5.17,
+//     17.13.5.18, and 17.13.5.20): the rows come back as the move saw them.
 //   - Rejecting the row insertion (`w:trPr/w:ins`, 17.13.5.17) of every moved-away row removes
 //     those rows, and the arrived rows read as inserted by the move's author.
 //   - A move in the locked form spends its named range markers (`CT_MoveBookmark`, 17.13.5.24

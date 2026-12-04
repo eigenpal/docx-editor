@@ -423,8 +423,8 @@ const TREE_OP_REACH: {
   }),
   insertTableRow: (op) => restructuring(op.tableId),
   // A row move rearranges the table around the moved rows, like an insert. The rows' controls
-  // move whole, with their content as it reads, so their own locks do not refuse: other DOCX
-  // applications move a row that holds a content-locked control. The tracked form also copies
+  // move whole, with their content as it reads, so their own locks do not refuse: a row that
+  // holds a content-locked control can move. The tracked form also copies
   // the rows, which takes nothing away from any control.
   moveTableRows: (op) => ({
     kind: 'nodes',

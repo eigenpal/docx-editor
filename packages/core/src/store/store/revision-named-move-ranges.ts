@@ -93,8 +93,8 @@ export function namedMoveRanges(root: OoxmlNode): Map<string, MoveRange> {
 /**
  * `w:customXmlMoveFromRangeStart` to `w:customXmlMoveToRangeEnd` (17.13.5.8 to 17.13.5.11): the
  * moved tags of custom XML or a content control, which sit inside a move container. They are
- * spent with the move that holds them. Other DOCX applications may write the start just before
- * the container opens, so a pair belongs to the move that holds either of its markers.
+ * spent with the move that holds them. A file can hold the start just before the container
+ * opens, so a pair belongs to the move that holds either of its markers.
  */
 const CUSTOM_XML_MOVE_MARKERS: ReadonlySet<string> = new Set([
   'customXmlMoveFromRangeStart',

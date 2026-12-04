@@ -400,9 +400,9 @@ describe('a moved row that holds a nested table', () => {
 });
 
 describe('a moved row that holds a block content control', () => {
-  // Other DOCX applications keep a block `w:sdt` (`CT_SdtBlock`, 17.5.2.29) in a moved cell and
-  // mark its paragraphs. They write `w:customXmlMoveFromRangeStart` / `w:customXmlMoveToRangeStart`
-  // (`CT_TrackChange`, 17.13.5.9 and 17.13.5.11) and their ends around the control's own tags.
+  // A block `w:sdt` (`CT_SdtBlock`, 17.5.2.29) stays in its moved cell, and its paragraphs take
+  // the move marks. `w:customXmlMoveFromRangeStart` / `w:customXmlMoveToRangeStart`
+  // (`CT_TrackChange`, 17.13.5.9 and 17.13.5.11) and their ends sit around the control's tags.
   /** The first cell holds the control; `markers` adds the custom XML move markers. */
   function controlMove(half: Half, markers: boolean, before = false): string {
     const rangeId = nextId++;
@@ -412,7 +412,7 @@ describe('a moved row that holds a block content control', () => {
     const close = (id: number) => (markers ? `<w:${custom}RangeEnd w:id="${id}"/>` : '');
     const start = `<w:${half}RangeStart w:id="${rangeId}" w:author="${AUTHOR}" w:date="${DATE}" w:name="${NAME}"/>`;
     const [a, b] = [nextId++, nextId++];
-    // As other DOCX applications write it, the move container opens right before the control.
+    // The move container opens right before the control.
     const control =
       `${open(a)}${before ? '' : start}<w:sdt><w:sdtPr><w:alias w:val="Box"/><w:id w:val="${4000 + a}"/></w:sdtPr>` +
       `<w:sdtContent>${close(a)}${movedPara(half, { text: 'C' }, '')}${open(b)}</w:sdtContent></w:sdt>${close(b)}`;

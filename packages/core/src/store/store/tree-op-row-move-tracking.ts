@@ -1,10 +1,10 @@
 // How a table row move proposed in suggesting mode records itself, from what the rows hold.
 //
-// Other DOCX applications pick one of three forms (`tree-op-tracked-row-move.ts`):
+// It takes one of three forms (`tree-op-tracked-row-move.ts`):
 //
 //   - The moved form (`w:moveFrom` / `w:moveTo`, 17.13.5.21 to 17.13.5.28) for most rows. Another
 //     author's insertion (`w:ins`, `CT_RunTrackChange`, 17.13.5.18; a paragraph mark insertion,
-//     `CT_TrackChange`, 17.13.5.16; a row insertion, `w:trPr/w:ins`, 17.13.5.17) stays in the
+//     `CT_TrackChange`, 17.13.5.20; a row insertion, `w:trPr/w:ins`, 17.13.5.17) stays in the
 //     source copy. A deletion (`w:del`, 17.13.5.14) of any author is dropped: its text is plain
 //     moved text in both copies. A run formatting change (`w:rPrChange`, 17.13.5.31) stays in both.
 //   - The replaced form, a row insertion at the destination and a row deletion at the source

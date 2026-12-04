@@ -86,8 +86,8 @@ interface InnermostNames {
 /**
  * A tracked row move in the locked form (`tree-op-row-move-tracking.ts`): untracked rows inside
  * the arrived range, and rows with a row deletion (`w:trPr/w:del`, 17.13.5.12) inside the
- * moved-away range of the same name. Other DOCX applications write it for rows whose block
- * content control locks its content, and decide it as one move.
+ * moved-away range of the same name. It records a move of rows whose block content control
+ * locks its content, and a decision decides it as one move.
  */
 export interface LockedRowMove {
   readonly name: string;
@@ -262,7 +262,7 @@ function lockedRowGroups(root: OoxmlNode, siteIds: ReadonlySet<string>): string[
 
 /**
  * The markers a decision on locked-form row moves spends: the named range markers, and on
- * reject the custom XML deletion markers (`w:customXmlDelRangeStart`, 17.13.5.4, and its end)
+ * reject the custom XML deletion markers (`w:customXmlDelRangeStart`, 17.13.5.5, and its end)
  * of the restored rows. `chosen` holds the decided sites.
  */
 export function lockedMoveMarkers(
@@ -300,9 +300,10 @@ const holdsWrappers = (node: OoxmlNode): node is OoxmlElement =>
     (node.localName === 'smartTag' || node.localName === 'dir' || node.localName === 'bdo'));
 
 /**
- * Custom XML markup revision boundaries (`w:customXmlInsRangeStart` to
- * `w:customXmlMoveToRangeEnd`, 17.13.5.6 to 17.13.5.11). Other DOCX applications write the move
- * pair around the tags of a block content control in a moved cell. They mark positions only.
+ * Custom XML markup revision boundaries: the starts and ends of `w:customXmlDel…`,
+ * `w:customXmlIns…`, `w:customXmlMoveFrom…`, and `w:customXmlMoveTo…` (17.13.5.4 to
+ * 17.13.5.11). The move pair sits around the tags of a block content control in a moved cell.
+ * They mark positions only.
  */
 const CUSTOM_XML_REVISION_MARKERS = new Set(
   ['Ins', 'Del', 'MoveFrom', 'MoveTo'].flatMap((family) => [
@@ -581,9 +582,8 @@ export function withMovedRowGroups(
 
 /**
  * Insertions in the moved-away rows of each tracked row move that `chosen` decides: run content
- * (`w:ins`, 17.13.5.18), paragraph marks (17.13.5.16), and rows (`w:trPr/w:ins`, 17.13.5.17).
- * Rejecting the move accepts them, as other DOCX applications do: the rows come back as the move
- * saw them.
+ * (`w:ins`, 17.13.5.18), paragraph marks (17.13.5.20), and rows (`w:trPr/w:ins`, 17.13.5.17).
+ * Rejecting the move accepts them: the rows come back as the move saw them.
  */
 export function sourceRowInsertions(
   root: OoxmlNode,
@@ -629,8 +629,8 @@ export interface OrphanedArrival {
 
 /**
  * Tracked row moves whose every moved-away row has its row insertion (`w:trPr/w:ins`) rejected
- * by `chosen`, while the arrived half is not decided. The rows go, and other DOCX applications
- * then record the arrived rows as inserted by the move's author: each `w:moveTo` mark and wrapper
+ * by `chosen`, while the arrived half is not decided. The rows go, and the arrived rows then
+ * read as inserted by the move's author: each `w:moveTo` mark and wrapper
  * becomes `w:ins`.
  */
 export function orphanedArrivals(

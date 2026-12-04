@@ -1,8 +1,8 @@
 // A suggesting-mode row move of rows that hold other tracked changes or block content controls,
-// in the three forms other DOCX applications write (`tree-op-row-move-tracking.ts`):
+// in the three tracked forms (`tree-op-row-move-tracking.ts`):
 //   - moved (`w:moveFrom` / `w:moveTo`, 17.13.5.21 to 17.13.5.28): another author's insertion
-//     (`w:ins`, 17.13.5.16 to 17.13.5.18) stays in the source copy; a deletion (`w:del`,
-//     17.13.5.14) is dropped; rejecting the move accepts the insertions in the source copy;
+//     (`w:ins`, 17.13.5.17, 17.13.5.18, and 17.13.5.20) stays in the source copy; a deletion
+//     (`w:del`, 17.13.5.14) is dropped; rejecting the move accepts the insertions in the source copy;
 //   - replaced (`w:trPr/w:ins` and `w:trPr/w:del`, 17.13.5.17 and 17.13.5.12) for the moving
 //     author's own insertion;
 //   - locked (untracked destination, deleted source) for a content-locked block control
@@ -341,8 +341,8 @@ describe('a moved row that holds a block content control', () => {
       /^<w:tr[^>]*><w:trPr><w:del w:author="Ann" [^>]*\/><\/w:trPr><w:tc><w:customXmlDelRangeStart w:author="Ann" [^>]*w:id="(\d+)"\/><w:moveFromRangeStart [^>]*w:displacedByCustomXml="next"[^>]*\/><w:sdt><w:sdtPr>.*w:val="4242".*<\/w:sdtPr><w:sdtContent><w:customXmlDelRangeEnd w:id="\1"\/><w:p[^>]*><w:pPr><w:rPr><w:del [^>]*\/><\/w:rPr><\/w:pPr><w:del [^>]*><w:r><w:delText>B1<\/w:delText><\/w:r><\/w:del><\/w:p><w:customXmlDelRangeStart [^>]*\/><\/w:sdtContent><\/w:sdt><w:customXmlDelRangeEnd [^>]*\/><\/w:tc>/
     );
     expectUniqueRevisionIds(part);
-    // The review lists the move to, the move from, and the row deletion, as other DOCX
-    // applications do, and each card reads its rows' text.
+    // The review lists the move to, the move from, and the row deletion, and each card reads
+    // its rows' text.
     expect(kinds(part)).toEqual(['moveTo:Ann', 'moveFrom:Ann', 'structural:Ann']);
     expect(revisionItemsOf(part).map((item) => item.text.replace(/\n/g, '|'))).toEqual([
       'B1|B2',

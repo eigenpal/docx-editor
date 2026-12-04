@@ -17,7 +17,7 @@
 // Another author's pending insertion (`w:ins`, `CT_RunTrackChange`, 17.13.5.18) stays in the
 // source copy, inside its `w:moveFrom` wrapper. At the destination its text is plain moved text.
 // So rejecting the insertion takes the text out of the source copy only, and accepting the move
-// keeps the text, as other DOCX applications do. Another author's formatting change
+// keeps the text. Another author's formatting change
 // (`w:rPrChange`, `CT_RPrChange`, 17.13.5.31) stays in both copies.
 
 import {
@@ -202,8 +202,7 @@ const HALVES: Record<TrackedRowForm, readonly [Half, Half | null]> = {
  * The tracked form of moving `rows`. Every mark and wrapper takes its own revision id, and the
  * two range starts share one fresh move name. The rows hold no ids that a copy cannot repeat,
  * and no revisions but those the form handles (`trackingOf` refuses the others first). The
- * arrived rows' block content controls take control ids of their own, as other DOCX
- * applications write them.
+ * arrived rows' block content controls take control ids of their own.
  */
 export function trackedRowMove(
   part: OoxmlPart,

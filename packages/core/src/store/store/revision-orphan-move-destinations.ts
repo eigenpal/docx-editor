@@ -10,7 +10,7 @@ import {
 } from './revision-named-move-ranges.ts';
 import type { RevisionSite } from './tree-op-revisions.ts';
 
-/** A named destination with no source stays, with its paragraph mark, as other DOCX applications keep it. */
+/** A named destination with no source stays, with its paragraph mark. */
 export function orphanMoveDestinationSites(
   root: OoxmlNode,
   sites: readonly RevisionSite[]
