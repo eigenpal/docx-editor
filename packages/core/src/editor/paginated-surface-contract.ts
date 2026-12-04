@@ -455,8 +455,8 @@ export interface PaginatedSurface
   /**
    * Rewrite stale REF field results in the body, footnote and endnote stories so a save
    * exports what the pages paint. Fresh results commit nothing (no transaction, no revision
-   * bump, no undo entry); a rewrite is ONE transaction and ONE undo unit across every stale
-   * part. Viewing, a non-editable session, and a collaborative session write nothing — the
+   * bump); a rewrite is ONE transaction across every stale part and adds no undo entry, so
+   * undo after a save reverses the last edit. Viewing, a non-editable session, and a collaborative session write nothing — the
    * collaboration gate cannot journal the rewrite, so those saves export cached results and
    * the call returns false.
    */

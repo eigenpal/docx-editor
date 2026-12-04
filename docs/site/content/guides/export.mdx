@@ -180,7 +180,7 @@ For your own download UI, call `runChromeExport(editor, format, exporters)` from
 
 ## Limits
 
-- Export calls `save()`, which can validate form input and refresh field results with an undo step. See [Save a document](/docs/2.x/guides/loading-and-saving#save-a-document).
+- Export calls `save()`, which can validate form input and refresh field results. The refresh adds no undo step. See [Save a document](/docs/2.x/guides/loading-and-saving#save-a-document).
 - A missing handler never falls back to another format. The menu shows the required package and configuration.
 - `runChromeExport()` rejects a missing handler with `ChromeExportError`, whose `code` is `missing-exporter`.
 - The editor checks the PDF header before download. A failed conversion or another file type shows an error.
