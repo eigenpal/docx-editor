@@ -8273,6 +8273,29 @@ p.docx-review__refused {
   outline-offset: 1px;
 }
 
+/* Why edits are refused at the selection (`snapshot().writeLock`). An overlay sibling of the
+ * viewport inside the positioned workspace, like the page number, so it never moves the page
+ * when the caret enters a locked region. Clicks pass through to the page under it. */
+.docx-write-lock-notice {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  z-index: 1000;
+  max-width: min(560px, calc(100% - 32px));
+  padding: 6px 14px;
+  transform: translateX(-50%);
+  border: 1px solid var(--doc-border);
+  border-radius: 6px;
+  background: var(--doc-surface);
+  box-shadow: 0 2px 8px var(--doc-shadow);
+  color: var(--doc-text);
+  font-family: var(--doc-font-ui, system-ui, sans-serif);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
+}
+
 /* Field options use the Page Setup / Paragraph dialog visual language. */
 .docx-text-form-dialog {
   position: fixed;

@@ -1,0 +1,67 @@
+---
+title: 'Editing status'
+description: 'Show why the DOCX editor refuses edits at the selection, and how the reader can continue.'
+category: 'Guides'
+---
+
+Several states make the editor refuse edits, either everywhere or at the selection. In each state, the toolbar disables its editing controls. The editor reports the state in one place, so the reader learns why without hovering over a control.
+
+## Read the state
+
+`snapshot().writeLock` is `null` while an ordinary edit at the selection is allowed. Otherwise it holds a stable `code` and the engine's English `reason`:
+
+```ts
+const lock = editor.snapshot().writeLock;
+if (lock) console.info(lock.code, lock.reason);
+```
+
+In React, read it with `useEditorState`. In Vue, use the `useEditorState` composable:
+
+```tsx
+const lock = useEditorState((snapshot) => snapshot.writeLock ?? null);
+```
+
+The value keeps the same reference while the state holds, so a selector re-renders only when the state changes. Translate from `code`, and show `reason` only as a fallback.
+
+## States
+
+The editor reports the first state that applies, in this order:
+
+| Code | Cause | How to continue |
+| --- | --- | --- |
+| `refresh` | An external document refresh is in progress. | Wait for the refresh to finish. |
+| `preview` | A preview of other wording is open over the document. | Accept or discard the preview. |
+| `readOnly` | The host set `mode: 'view'`, or the document cannot be edited. | The host changes the mode. |
+| `protected` | The document's `w:documentProtection` allows only comments, only form fields, or no edits. | Edit form fields, or remove the protection. |
+| `viewing` | The reader chose the viewing mode. | Switch to Editing or Suggesting. |
+| `tableOfContents` | The selection is in a generated table of contents. | Refresh the table of contents, or move the selection out of it. |
+| `contentLocked` | A content control's `w:lock` forbids edits to its content. | Move the selection out of the control. |
+| `dataBound` | A content control's `w:dataBinding` ties its content to custom XML. | Change the bound data in its source. |
+
+`snapshot().lastRejection` complements this state. It reports one refused edit after the edit, as a sentence.
+
+## Packaged notice
+
+The packaged `<DocxEditor>` shows a notice at the bottom of the workspace while `writeLock` is set. The notice does not move the page. The editor also announces each new state once through its polite live region, in the reader's language.
+
+Remove the notice, restyle it, or replace it with your own component:
+
+```tsx
+<DocxEditor document={file} writeLockNotice={false} />
+<DocxEditor document={file} writeLockNotice={{ className: 'my-status' }} />
+<DocxEditor
+  document={file}
+  writeLockNotice={{
+    children: ({ lock, message }) => <MyStatus code={lock.code} text={message} />,
+  }}
+/>
+```
+
+With `chrome={false}`, compose `DocxEditor.WriteLockNotice` yourself. In Vue, use `DocxEditorWriteLockNotice` and its default slot.
+
+## See also
+
+- [Document protection](/docs/2.x/guides/document-protection)
+- [Content controls](/docs/2.x/guides/content-controls)
+- [Fields and cross-references](/docs/2.x/guides/fields)
+- [Diagnostics](/docs/2.x/guides/diagnostics)

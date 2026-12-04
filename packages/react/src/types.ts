@@ -38,6 +38,7 @@ import type {
   DocxEditorFontNoticeContext,
   DocxEditorFontNoticeProps,
 } from './editor/DocxEditorFontNotice';
+import type { DocxEditorWriteLockNoticeProps } from './editor/DocxEditorWriteLockNotice';
 import type {
   DocxEditorOpenFailureContext,
   DocxEditorOpenFailureProps,
@@ -274,6 +275,18 @@ export interface DocxEditorProps {
    * `className` and `style`, or replace it with `children`.
    */
   fontNotice?: boolean | DocxEditorFontNoticeProps;
+  /**
+   * The notice that says why the editor refuses edits at the selection, on by default with
+   * the packaged chrome. It shows only while `snapshot().writeLock` is set: the viewing mode,
+   * a read-only host, a refresh or preview in progress, document protection, a generated
+   * table of contents, or a locked or data-bound content control. Requires `chrome`; without
+   * it, compose `DocxEditor.WriteLockNotice` yourself.
+   *
+   * `false` removes it, for a host that shows the state itself from
+   * `useEditorState((snapshot) => snapshot.writeLock)`. An object is
+   * `DocxEditorWriteLockNoticeProps`, passed straight through.
+   */
+  writeLockNotice?: boolean | DocxEditorWriteLockNoticeProps;
   /**
    * Horizontal and vertical rulers, on by default with the packaged chrome.
    *

@@ -140,7 +140,8 @@
     "objectMoveSource": "Questo oggetto è l'origine di uno spostamento rilevato e non può essere sostituito.",
     "replaceMoveDestination": "La modalità suggerimento non può proporre una sostituzione all'interno di uno spostamento rilevato. Sostituiscilo in modalità modifica.",
     "objectLinked": "Un oggetto collegato mantiene la sua destinazione esterna e non può essere sostituito.",
-    "turnedShapeResize": "Non è possibile ridimensionare una forma ruotata"
+    "turnedShapeResize": "Non è possibile ridimensionare una forma ruotata",
+    "dataBound": "Questo contenuto è collegato ai dati."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -1531,5 +1532,15 @@
       "outOfRange": "Il valore è fuori intervallo.",
       "staleSelection": "La selezione è cambiata. Seleziona di nuovo la forma."
     }
+  },
+  "writeLock": {
+    "contentLocked": "Questo contenuto è bloccato.",
+    "dataBound": "Questo contenuto è collegato ai dati e non può essere modificato qui.",
+    "preview": "La modifica è sospesa mentre è aperta un’anteprima. Accetta o scarta l’anteprima per continuare.",
+    "protected": "Questo documento è protetto. Sono consentite solo alcune modifiche.",
+    "readOnly": "Questo documento è di sola lettura.",
+    "refresh": "La modifica è sospesa durante l’aggiornamento del documento.",
+    "tableOfContents": "Il sommario viene generato. Aggiornalo, oppure sposta il cursore fuori dal sommario per modificare.",
+    "viewing": "Stai visualizzando questo documento. Passa a Modifica o Suggerimenti per apportare modifiche."
   }
 }

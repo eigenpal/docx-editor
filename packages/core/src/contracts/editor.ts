@@ -34,7 +34,7 @@ export type * from './editor-selection-range.ts';
 export type * from './editor-highlights.ts';
 import type { EditorParagraphText, ReplaceAcceptedTextCommand } from './editor-paragraph-text.ts';
 export type * from './editor-paragraph-text.ts';
-import type { HyperlinkInfo, PageSetup } from './editor-read-models.ts';
+import type { PageSetup } from './editor-read-models.ts';
 export type { HyperlinkInfo, PageSetup } from './editor-read-models.ts';
 import type { ActiveNoteScope, EditorNoteReads } from './editor-note-reads.ts';
 export type { ActiveNoteScope, EditorNoteReads } from './editor-note-reads.ts';
@@ -74,7 +74,7 @@ import type { ReviewDisplayMode } from '../layout/revision-projection.ts';
 export type * from './editor-review.ts';
 export type { RevisionBatchResult } from '../store/store/revision-batch.ts';
 export type { RevisionAuthorResult } from '../store/store/revision-author-change.ts';
-import type { ContentControlSummary, DocEdits, DocQueries, DocQueryResults } from './document.ts';
+import type { DocEdits } from './document.ts';
 import type {
   CommentTextOptions,
   EditorExecOptions,
@@ -109,12 +109,10 @@ export type { EditorPosition, EditorSelection } from './editor-position.ts';
 import type { CollaborationStatus } from '../collaboration/index.ts';
 import type {
   ColorValue,
-  ContentControlFilter,
   DocAnchor,
   DocRange,
   ParagraphFormatCommand,
   Rect,
-  Revision,
   RunFormatting,
   SelectionPin,
   ExecErrorCode,
@@ -142,8 +140,10 @@ import type { ImageContext, SelectedImageState } from './editor-image-state.ts';
 import type { SetShapeFillCommand, SetShapeOutlineCommand } from './editor-shape-format.ts';
 export type * from './editor-shape-format.ts';
 import type * as Chart from './chart.ts';
-import type { BookmarkSummary, EditorBookmarkCommands } from './editor-bookmarks.ts';
+import type { EditorBookmarkCommands } from './editor-bookmarks.ts';
 import type * as Embedded from './embedded-object.ts';
+import type { EditorWriteLock } from './editor-write-lock.ts';
+export type * from './editor-write-lock.ts';
 export type * from './types';
 export type * from './interaction';
 export type * from './editor-hf-notes.ts';
@@ -1464,55 +1464,8 @@ export type EditorCommand = {
   [K in keyof EditorCommands]: { type: K } & EditorCommands[K];
 }[keyof EditorCommands];
 
-/**
- * Every query the editor answers, keyed by name with its arguments as the value.
- *
- * Extends {@link DocQueries} with the reads that only mean something against a live, laid-out
- * document: the selection, its formatting, the table or hyperlink under the caret.
- */
-export interface EditorQueries
-  extends DocQueries, Chart.EditorChartQueries, Embedded.EditorEmbeddedObjectQueries {
-  selection: Record<never, never>;
-  selectionFormatting: Record<never, never>;
-  tableContext: Record<never, never>;
-  hyperlinkAt: { pos?: number; fallbackHref?: string };
-  selectedText: Record<never, never>;
-  watermark: Record<never, never>;
-  splitCellConfig: Record<never, never>;
-  contentControlAt: { filter?: ContentControlFilter };
-  isInsideToc: { pos: number };
-  trackedChanges: Record<never, never>;
-  /** Every bookmark in the document, hidden ones included, in document order. */
-  bookmarks: Record<never, never>;
-}
-
-/**
- * One query, as a discriminated union derived from {@link EditorQueries}.
- *
- * This is what `query` takes; {@link EditorQueryResults} says what each answers.
- */
-export type EditorQuery = {
-  [K in keyof EditorQueries]: { type: K } & EditorQueries[K];
-}[keyof EditorQueries];
-
-/** What each editor query returns. Keyed identically to `EditorQueries`. */
-export interface EditorQueryResults
-  extends
-    DocQueryResults,
-    Chart.EditorChartQueryResults,
-    Embedded.EditorEmbeddedObjectQueryResults {
-  selection: DocRange | null;
-  selectionFormatting: RunFormatting | null;
-  tableContext: TableContext | null;
-  hyperlinkAt: HyperlinkInfo | null;
-  selectedText: string;
-  watermark: Watermark | null;
-  splitCellConfig: { maxRows: number; maxCols: number } | null;
-  contentControlAt: ContentControlSummary | null;
-  isInsideToc: boolean;
-  trackedChanges: readonly Revision[];
-  bookmarks: readonly BookmarkSummary[];
-}
+import type { EditorQueries, EditorQueryResults } from './editor-queries.ts';
+export type { EditorQueries, EditorQuery, EditorQueryResults } from './editor-queries.ts';
 
 /**
  * A read model of the current editor state, safe to hand to framework
@@ -1669,6 +1622,17 @@ export interface EditorSnapshot {
    * the editor had simply stopped responding.
    */
   readonly lastRejection?: string | null;
+  /**
+   * Why the editor refuses edits at the selection, or null when an ordinary edit there is
+   * allowed. One value for the whole state, so chrome that disables every control can still
+   * say why: the viewing mode, a read-only host, a refresh or preview in progress, document
+   * protection, a generated table of contents, or a locked or data-bound content control.
+   *
+   * `lastRejection` reports one refused edit after the fact; this reports the standing
+   * state before the user tries. Reference-stable while the code and the reason hold.
+   * Optional and additive: absent means the implementation has not derived it.
+   */
+  readonly writeLock?: EditorWriteLock | null;
   /**
    * Document font families that are NOT AVAILABLE: declared by the document, but with no byte
    * source admitted, no redirect to an admitted face, nothing embedded, and nothing the platform

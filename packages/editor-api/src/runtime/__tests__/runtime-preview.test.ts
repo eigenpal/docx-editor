@@ -25,6 +25,16 @@ import {
 
 const BODY = p('Notice is due within thirty (30) days of receipt.') + p('Delivery is free.');
 
+/**
+ * The painted pages, without the editor's polite live region. The region announces the
+ * preview's write lock to a screen reader and leaves on its own timer; it is not paint.
+ */
+function paintOf(container: HTMLElement): string {
+  const copy = container.cloneNode(true) as HTMLElement;
+  for (const region of copy.querySelectorAll('.docx-editor-announcer')) region.remove();
+  return copy.innerHTML;
+}
+
 function mount(options: { review?: boolean; bytes?: Uint8Array } = {}) {
   const host = document.createElement('div');
   const container = document.createElement('div');
@@ -149,7 +159,7 @@ describe('runtime.preview', () => {
     const mounted = mount();
     try {
       const { editor, runtime, container } = mounted;
-      const paint = container.innerHTML;
+      const paint = paintOf(container);
       const before = await saved(editor);
       const statuses: string[] = [];
       const preview = await runtime.preview(counterProposal);
@@ -160,7 +170,7 @@ describe('runtime.preview', () => {
       expect(statuses).toEqual(['ended']);
       expect(mounted.previewPages()).toBeNull();
       expect(container.style.visibility).toBe('');
-      expect(container.innerHTML).toBe(paint);
+      expect(paintOf(container)).toBe(paint);
       expect(await saved(editor)).toBe(before);
       expect(editor.snapshot().canUndo).toBe(false);
       expect(editor.snapshot().editable).toBe(true);

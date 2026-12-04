@@ -140,7 +140,8 @@
     "objectMoveSource": "Este objeto es el origen de un movimiento con seguimiento y no se puede reemplazar.",
     "replaceMoveDestination": "El modo de sugerencias no puede proponer un reemplazo dentro de un movimiento con seguimiento. Reemplácelo en el modo de edición.",
     "objectLinked": "Un objeto vinculado conserva su destino externo y no se puede reemplazar.",
-    "turnedShapeResize": "No se puede cambiar el tamaño de una forma girada"
+    "turnedShapeResize": "No se puede cambiar el tamaño de una forma girada",
+    "dataBound": "Este contenido está vinculado a datos."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
@@ -1531,5 +1532,15 @@
         "sysDot": "Punto redondo"
       }
     }
+  },
+  "writeLock": {
+    "contentLocked": "Este contenido está bloqueado.",
+    "dataBound": "Este contenido está vinculado a datos y no se puede editar aquí.",
+    "preview": "La edición está en pausa mientras hay una vista previa abierta. Acepta o descarta la vista previa para continuar.",
+    "protected": "Este documento está protegido. Solo se permiten algunos cambios.",
+    "readOnly": "Este documento es de solo lectura.",
+    "refresh": "La edición está en pausa mientras se actualiza el documento.",
+    "tableOfContents": "La tabla de contenido se genera automáticamente. Actualízala o mueve el cursor fuera de ella para editar.",
+    "viewing": "Estás viendo este documento. Cambia a Edición o Sugerencias para hacer cambios."
   }
 }

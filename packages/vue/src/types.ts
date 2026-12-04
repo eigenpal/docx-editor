@@ -31,6 +31,7 @@ import type { DocxEditorContextMenuProps } from './editor/contextmenu';
 import type { DocxEditorNavigationProps } from './editor/navigation';
 import type { DocxEditorOpenFailureProps } from './editor/DocxEditorOpenFailure';
 import type { DocxEditorFontNoticeProps } from './editor/DocxEditorFontNotice';
+import type { DocxEditorWriteLockNoticeProps } from './editor/DocxEditorWriteLockNotice';
 
 export { EditorFontError } from '@docx-editor.dev/core/contracts/editor';
 export type {
@@ -83,6 +84,13 @@ export interface DocxEditorProps {
    * `fontNotice` slot. Requires `chrome`; without it, compose `DocxEditorFontNotice` yourself.
    */
   fontNotice?: boolean | DocxEditorFontNoticeProps;
+  /**
+   * The notice that says why the editor refuses edits at the selection, on by default with
+   * the packaged chrome. It shows only while `snapshot().writeLock` is set. `false` removes
+   * it. An object is `DocxEditorWriteLockNoticeProps`, passed straight through. Requires
+   * `chrome`; without it, compose `DocxEditorWriteLockNotice` yourself.
+   */
+  writeLockNotice?: boolean | DocxEditorWriteLockNoticeProps;
   rulers?: boolean;
   document?: DocumentSource;
   /** Live host mode. */
