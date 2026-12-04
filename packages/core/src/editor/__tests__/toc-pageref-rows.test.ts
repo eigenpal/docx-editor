@@ -144,11 +144,12 @@ describe('TOC rows name their page with PAGEREF', () => {
       head: { paragraphId: filler, offset: 6 },
     });
     expect(editor.exec({ type: 'insertBreak', kind: 'page' }).ok).toBe(true);
-    // A row keeps its cached number until a page-number pass, like any field result in a TOC.
+    // The row's PAGEREF follows the document, as every TOC row's does (the first row too), so
+    // it paints the new page at once.
     const row = [...container.querySelectorAll<HTMLElement>('.docx-paragraph-fragment')].find(
       (candidate) => candidate.textContent?.includes('Introduction\t')
     )!;
-    expect(row.textContent?.endsWith('1')).toBe(true);
+    expect(row.textContent?.endsWith('2')).toBe(true);
 
     // Save, reopen, and run a page-number pass on the reopened TOC.
     const saved = new Uint8Array(await editor.save());

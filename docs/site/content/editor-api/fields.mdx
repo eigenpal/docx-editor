@@ -122,9 +122,11 @@ const codes = await runtime.run(async (context) => {
 
 | Member | Behavior |
 | --- | --- |
-| `Body.fields`, `Range.fields` | A `FieldCollection` with `items`, `getFirst()`, `getLast()`, and their `OrNullObject` forms. A range lists fields it fully contains. |
+| `Body.fields`, `Range.fields` | A `FieldCollection` with `items`, `getFirst()`, `getLast()`, and their `OrNullObject` forms, in document order. A range lists fields it fully contains. |
 | `Field.code` | Writing `'PAGE'` or `'NUMPAGES'` keeps the cached result. Code writes refuse on protected fields, unsupported instructions, and while tracking. |
 | `Field.delete()` | Removes the field. Its proxy becomes invalid. |
+
+The collections list fields that start and end in one paragraph and hold no other field. A table of contents is a `TOC` field whose result spans its row paragraphs. The `TOC` field itself is not listed, but the fields in its rows are, so each row's `PAGEREF` field is listed. `TOA`, `INDEX`, and `BIBLIOGRAPHY` fields work the same way. A `w:hyperlink` element is a link, not a field, and is not listed. Office.js also lists the `TOC` field and fields that hold other fields, and it reports each `w:hyperlink` element as a `HYPERLINK` field.
 
 A field whose instruction spans paragraphs is not listed in `Body.fields` or `Range.fields`, so `Field.delete()` cannot reach it. To remove it, delete a range that covers the whole field, from the start of the field through the end of its result. The delete removes the field characters, the instruction with the paragraphs inside it, and the result, then joins the paragraphs on each side. Like any untracked range delete, it also removes pending tracked changes inside the field, and it leaves an inline content control in the result with empty content. A delete that covers only part of the field fails with `NotSupported`. With change tracking on, the delete also fails with `NotSupported`, because a tracked deletion of another author's field is not supported.
 
