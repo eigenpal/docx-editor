@@ -279,6 +279,22 @@ describe('moveTableRows with a revision', () => {
     );
   });
 
+  test('wraps the runs inside run containers, so a decision leaves no copy of their text', () => {
+    const cell =
+      '<w:tc><w:p><w:smartTag w:uri="u" w:element="e"><w:r><w:t>S</w:t></w:r></w:smartTag><w:dir w:val="rtl"><w:r><w:t>D</w:t></w:r></w:dir><w:hyperlink w:anchor="x"><w:r><w:t>L</w:t></w:r></w:hyperlink></w:p></w:tc>';
+    const part = load(table(simpleRows('A') + tr(cell + tc('B2'))));
+    const tracked = apply(part, moveRows(part, 1, 1, 0, { revision }));
+    expect(bodyOf(tracked)).toMatch(
+      /<w:smartTag [^>]*><w:moveTo w:id="\d+"><w:r><w:t>S<\/w:t><\/w:r><\/w:moveTo><\/w:smartTag><w:dir w:val="rtl"><w:moveTo w:id="\d+"><w:r><w:t>D<\/w:t><\/w:r><\/w:moveTo><\/w:dir>/
+    );
+    expect(revisionItemsOf(tracked).map((item) => [item.revisionKind, item.text])).toEqual([
+      ['moveTo', 'SDL\nB2'],
+      ['moveFrom', 'SDL\nB2'],
+    ]);
+    expect(rowTexts(apply(tracked, { op: 'acceptAllRevisions' }))).toEqual(['SDL|B2', 'A1|A2']);
+    expect(rowTexts(apply(tracked, { op: 'rejectAllRevisions' }))).toEqual(['A1|A2', 'SDL|B2']);
+  });
+
   test('two moves take two move names, and the review lists two changes per move', () => {
     const part = load(table(simpleRows('ABCD')));
     const once = apply(part, moveRows(part, 2, 1, 0, { revision }));

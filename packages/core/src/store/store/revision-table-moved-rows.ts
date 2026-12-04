@@ -119,7 +119,11 @@ function movedRows(root: OoxmlNode): readonly MovedRow[] {
       const before = rows.length;
       visit(child);
       if (child.kind === 'paragraph') {
-        const innermost = (end: string) => open.findLast((range) => range.end === end)?.name;
+        const innermost = (end: string): string | undefined => {
+          for (let at = open.length - 1; at >= 0; at -= 1)
+            if (open[at]!.end === end) return open[at]!.name;
+          return undefined;
+        };
         namesAtEnd.set(child.id, {
           moveFrom: innermost('moveFromRangeEnd'),
           moveTo: innermost('moveToRangeEnd'),
@@ -136,6 +140,13 @@ function movedRows(root: OoxmlNode): readonly MovedRow[] {
   rowCache.set(root, rows);
   return rows;
 }
+
+/** Run containers whose runs a move wraps in place (see `tree-op-tracked-row-move.ts`). */
+const holdsWrappers = (node: OoxmlNode): node is OoxmlElement =>
+  node.kind === 'hyperlink' ||
+  (node.kind !== 'textValue' &&
+    node.namespaceUri === WML_NAMESPACE_URI &&
+    (node.localName === 'smartTag' || node.localName === 'dir' || node.localName === 'bdo'));
 
 function movedRowOf(
   row: OoxmlElement,
@@ -188,11 +199,13 @@ function movedRowOf(
       // A paragraph outside any range of its half leaves the row with no single move.
       names.add(name ?? '');
       const wrapperKind = direction === 'moveFrom' ? 'revisionMoveFrom' : 'revisionMoveTo';
-      for (const inline of block.children) {
-        if (inline.localName === 'pPr') continue;
+      // A hyperlink, `w:smartTag`, `w:dir`, or `w:bdo` holds its own wrappers.
+      const collect = (inline: OoxmlNode): void => {
         if (inline.kind === wrapperKind) wrappers.push(inline.id);
+        else if (holdsWrappers(inline)) inline.children.forEach(collect);
         else rest.push(inline);
-      }
+      };
+      for (const inline of block.children) if (inline.localName !== 'pPr') collect(inline);
     }
     if (paragraphs === 0) return null;
   }

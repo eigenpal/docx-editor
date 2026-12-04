@@ -100,9 +100,15 @@ function markedProperties(paragraph: OoxmlElement, stamp: Stamp): OoxmlElement {
 }
 
 /**
- * Inline content with each run of consecutive `w:r` in one move wrapper. A hyperlink cannot sit
- * in a move wrapper (`CT_RunTrackChange` holds run content only), so its own runs are wrapped.
+ * Containers whose runs are wrapped where they stand: a hyperlink cannot sit in a move wrapper
+ * (`CT_RunTrackChange` holds `EG_ContentRunContent` only), and wrapping the inner runs of a
+ * `w:smartTag` (`CT_SmartTagRun`), `w:dir` (`CT_DirContentRun`), or `w:bdo` (`CT_BdoContentRun`)
+ * marks their text the same way. `copyable` refuses the other run containers.
  */
+const wrapsInside = (node: OoxmlNode): boolean =>
+  node.kind === 'hyperlink' || isWml(node, 'smartTag') || isWml(node, 'dir') || isWml(node, 'bdo');
+
+/** Inline content with each run of consecutive `w:r` in one move wrapper. */
 function wrappedContent(children: readonly OoxmlNode[], stamp: Stamp): OoxmlNode[] {
   const out: OoxmlNode[] = [];
   let runs: OoxmlNode[] = [];
@@ -126,8 +132,8 @@ function wrappedContent(children: readonly OoxmlNode[], stamp: Stamp): OoxmlNode
     }
     flush();
     out.push(
-      child.kind === 'hyperlink'
-        ? ({ ...child, children: wrappedContent(child.children, stamp) } as OoxmlElement)
+      wrapsInside(child)
+        ? ({ ...child, children: wrappedContent(childrenOf(child), stamp) } as OoxmlElement)
         : child
     );
   }
