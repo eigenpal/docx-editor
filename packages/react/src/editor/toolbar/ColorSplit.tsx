@@ -275,6 +275,7 @@ function FontColorBody(props: PopupBodyProps) {
           <input
             type="text"
             className="docx-toolbar__swatch-hex"
+            dir="ltr"
             value={draft}
             maxLength={6}
             spellCheck={false}

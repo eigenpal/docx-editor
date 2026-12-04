@@ -100,6 +100,9 @@ test('font size links its open list and color pickers return focus on Escape', a
     const dialog = root.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(dialog).not.toBeNull();
     expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
+    // A hex code is left-to-right text in every interface language (#2434).
+    if (slot === 'text.color')
+      expect(dialog.querySelector('.docx-toolbar__swatch-hex')?.getAttribute('dir')).toBe('ltr');
     const option = dialog.querySelector<HTMLButtonElement>('button')!;
     await update(() => {
       option.focus();

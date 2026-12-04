@@ -711,24 +711,29 @@ export function ColorPicker({
             <div style={S_DIVIDER} />
             <div style={S_SECTION_LABEL}>{t('colorPicker.customColor')}</div>
             <div style={S_CUSTOM_ROW}>
-              <span style={{ fontSize: '12px', color: 'var(--doc-text-muted)' }}>#</span>
-              <input
-                type="text"
-                style={S_HEX_INPUT}
-                value={customHex}
-                onChange={(e) =>
-                  setCustomHex(e.target.value.replace(/[^0-9A-Fa-f]/g, '').slice(0, 6))
-                }
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !isComposingKeyEvent(e.nativeEvent)) handleCustomApply();
-                }}
-                onMouseDown={(e) => {
-                  e.stopPropagation();
-                }}
-                placeholder="FF0000"
-                maxLength={6}
-                aria-label="Custom hex color"
-              />
+              {/* A hex code is left-to-right text: `#` stays left of the digits in a
+                  right-to-left interface (#2434). */}
+              <span dir="ltr" style={S_CUSTOM_ROW}>
+                <span style={{ fontSize: '12px', color: 'var(--doc-text-muted)' }}>#</span>
+                <input
+                  type="text"
+                  style={S_HEX_INPUT}
+                  value={customHex}
+                  onChange={(e) =>
+                    setCustomHex(e.target.value.replace(/[^0-9A-Fa-f]/g, '').slice(0, 6))
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !isComposingKeyEvent(e.nativeEvent))
+                      handleCustomApply();
+                  }}
+                  onMouseDown={(e) => {
+                    e.stopPropagation();
+                  }}
+                  placeholder="FF0000"
+                  maxLength={6}
+                  aria-label="Custom hex color"
+                />
+              </span>
               <button
                 type="button"
                 style={{

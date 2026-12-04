@@ -247,6 +247,7 @@ const FontColorBody = defineComponent({
               <input
                 type="text"
                 class="docx-toolbar__swatch-hex"
+                dir="ltr"
                 value={draft.value}
                 maxlength={6}
                 spellcheck={false}

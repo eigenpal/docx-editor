@@ -328,6 +328,9 @@ function ColorPickerHexInput({ className }: ColorPickerHexInputProps): ReactElem
         maxLength={7}
         spellCheck={false}
         placeholder="#RRGGBB"
+        // A hex code is left-to-right text, so `#` stays before the digits in a right-to-left
+        // interface. The locale strings put the code in a left-to-right isolate (U+2066-U+2069).
+        dir="ltr"
         aria-invalid={error}
         aria-describedby={error ? errorId : undefined}
         onChange={(event) => {

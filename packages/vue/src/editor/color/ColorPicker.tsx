@@ -336,6 +336,9 @@ const ColorPickerHexInput = defineComponent({
           maxlength={7}
           spellcheck={false}
           placeholder="#RRGGBB"
+          // A hex code is left-to-right text, so `#` stays before the digits in a right-to-left
+          // interface. The locale strings put the code in a left-to-right isolate (U+2066-U+2069).
+          dir="ltr"
           aria-invalid={error.value}
           aria-describedby={error.value ? errorId : undefined}
           onInput={(event: Event) => {
