@@ -173,6 +173,131 @@ The replacement behaves as follows:
 
 Use `replaceDocument` when your code owns the timing. Use the [Document refresh API](/docs/2.x/guides/document-refresh) for server jobs that return results while the user keeps editing. Refresh adds capture, sequencing, change highlights, and recovery, and its `mode: 'edit'` runs this command. In the editing API, `Body.insertFileFromBase64` with `Replace` does the same replacement, on a server too. For more information, see [Replace the whole document](/docs/2.x/editor-api/text-and-ranges#replace-the-whole-document).
 
+## Connect host undo and redo
+
+<a id="host-undo" />
+
+The editor keeps its own undo history, with one step for each edit. Connect your undo and redo controls to that history, not to a saved server version. A version restore can revert several unrelated edits at once, and a reload after each undo resets the view.
+
+- When the editor has focus, it handles Ctrl+Z (Command+Z on macOS) for undo, and Ctrl+Y or Ctrl+Shift+Z (Command+Shift+Z) for redo. Do not intercept these keys before the editor receives them.
+- Run `exec({ type: 'undo' })` and `exec({ type: 'redo' })` from your undo and redo buttons.
+- Read `canUndo` and `canRedo` from the snapshot to enable or disable the buttons.
+
+Render the buttons inside `DocxEditor.Root`, so they read the editor's state:
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+import { useDocxEditor, useEditorState } from '@docx-editor.dev/react';
+
+export function HistoryButtons() {
+  const editor = useDocxEditor();
+  const canUndo = useEditorState((s) => s.canUndo ?? false);
+  const canRedo = useEditorState((s) => s.canRedo ?? false);
+  return (
+    <>
+      <button
+        onMouseDown={(e) => e.preventDefault()}
+        disabled={!canUndo}
+        onClick={() => editor?.exec({ type: 'undo' })}
+      >
+        Undo
+      </button>
+      <button
+        onMouseDown={(e) => e.preventDefault()}
+        disabled={!canRedo}
+        onClick={() => editor?.exec({ type: 'redo' })}
+      >
+        Redo
+      </button>
+    </>
+  );
+}
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<script setup lang="ts">
+import { useDocxEditor, useEditorState } from '@docx-editor.dev/vue';
+
+const editor = useDocxEditor();
+const canUndo = useEditorState((s) => s.canUndo ?? false);
+const canRedo = useEditorState((s) => s.canRedo ?? false);
+</script>
+
+<template>
+  <button
+    type="button"
+    @mousedown.prevent
+    :disabled="!canUndo"
+    @click="editor?.exec({ type: 'undo' })"
+  >
+    Undo
+  </button>
+  <button
+    type="button"
+    @mousedown.prevent
+    :disabled="!canRedo"
+    @click="editor?.exec({ type: 'redo' })"
+  >
+    Redo
+  </button>
+</template>
+```
+
+</Framework>
+</FrameworkTabs>
+
+- The `mousedown` handler keeps the caret in the document.
+- `useEditorCommand('history.undo')` and `useEditorCommand('history.redo')` run the same commands, and also return `disabledReason`.
+- Outside the root, the ref has the same `exec()` and `snapshot()` methods.
+- `canUndo` reports undo availability, not unsaved changes.
+
+If your application has its own keyboard shortcut handler, listen in the bubble phase. The editor calls `preventDefault()` on the shortcuts that it handles:
+
+```ts
+import { historyShortcutOf } from '@docx-editor.dev/core/editor';
+
+window.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented) return; // The editor handled it.
+  const step = historyShortcutOf(event); // 'undo', 'redo', or null
+  if (!step || isTextField(event.target)) return; // isTextField is your own check.
+  ref.current?.exec({ type: step });
+  event.preventDefault();
+});
+```
+
+Skip text fields, so that the fields in your application keep their own undo.
+
+### Keep version restore separate
+
+Offer version history as its own **Restore version** action, never as undo. Run the restore with the `replaceDocument` command, so the restore itself is one undo step:
+
+```ts
+async function restoreVersion(versionId: string) {
+  const expected = editor.getDocumentHandle();
+  const docx = await fetchVersion(versionId); // Your version storage.
+  const outcome = editor.exec({ type: 'replaceDocument', docx, expected }).replaceDocument;
+  if (outcome && !outcome.ok) showRestoreError(outcome.code);
+}
+```
+
+- Undo after a restore returns to the document from before the restore. Earlier undo steps stay available.
+- With `expected`, an edit made while the version downloads refuses the restore with `staleDocument`, so the restore never overwrites that edit.
+- Suggesting mode and viewing mode refuse the restore with `editNotPermitted`. For the other codes, see [Replace the document as one undoable edit](#replace-the-document-as-one-undoable-edit).
+
+### Undo server results
+
+Each result that you apply with [document refresh](/docs/2.x/guides/document-refresh#undoable-update) and `mode: 'edit'` adds one undo step:
+
+- One undo returns to the document that `capture()` took. One redo applies the result again.
+- Each accepted cumulative result adds its own step, so undo after the second result returns to the first.
+- An undo while a job runs counts as an edit, so the job's next result refuses with `local-edits`.
+- A reload, `load()`, or a remount resets undo history. Apply server results with `mode: 'edit'` to keep it.
+
 ## Save a document
 
 <a id="what-a-save-includes" />

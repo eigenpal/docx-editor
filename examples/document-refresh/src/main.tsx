@@ -5,6 +5,7 @@ import {
   DocumentRefreshError,
   createDocumentRefresh,
   useDocxEditor,
+  useEditorState,
 } from '@docx-editor.dev/react';
 import { exampleText as t } from '../../shared/example-text';
 import '@docx-editor.dev/core/styles/editor.css';
@@ -28,6 +29,16 @@ function ReadyControls({ editor }: { editor: NonNullable<ReturnType<typeof useDo
   const [scrollToChange, setScrollToChange] = useState(false);
   const [undoable, setUndoable] = useState(true);
   const [message, setMessage] = useState(t('documentRefresh.idle'));
+  // Host undo and redo run the editor's history, never a version restore.
+  const canUndo = useEditorState((s) => s.canUndo ?? false);
+  const canRedo = useEditorState((s) => s.canRedo ?? false);
+  const historyStep = useRef(false);
+
+  function runHistory(type: 'undo' | 'redo') {
+    // An undone update returns to earlier sample content, so it does not lock the demo.
+    historyStep.current = true;
+    if (!editor.exec({ type }).ok) historyStep.current = false;
+  }
 
   useEffect(
     () => () => {
@@ -42,6 +53,10 @@ function ReadyControls({ editor }: { editor: NonNullable<ReturnType<typeof useDo
     () =>
       editor.on('change', (change) => {
         if (change.source) return;
+        if (historyStep.current) {
+          historyStep.current = false;
+          return;
+        }
         sampleEditedRef.current = true;
         setSampleEdited(true);
         if (!request.current) setMessage(t('documentRefresh.sampleEdited'));
@@ -151,6 +166,20 @@ function ReadyControls({ editor }: { editor: NonNullable<ReturnType<typeof useDo
       </button>{' '}
       <button disabled={busy} onClick={() => location.reload()}>
         {t('documentRefresh.reset')}
+      </button>{' '}
+      <button
+        disabled={busy || !canUndo}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => runHistory('undo')}
+      >
+        {t('documentRefresh.undo')}
+      </button>{' '}
+      <button
+        disabled={busy || !canRedo}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => runHistory('redo')}
+      >
+        {t('documentRefresh.redo')}
       </button>
       <p role="status">{message}</p>
       {state.result?.ok && state.result.failures.length > 0 && (
