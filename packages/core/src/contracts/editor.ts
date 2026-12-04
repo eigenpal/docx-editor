@@ -311,7 +311,7 @@ export interface Editor
   /** Create an explicit gesture handle; creates no undo entry. */
   beginHistoryGroup(): HistoryGroup;
   exec(command: EditorCommand, options?: EditorExecOptions): ExecResult;
-  /** Dry run: reports whether `exec` would apply. Never reports `changed`. */
+  /** Dry run of `exec`, never `changed`. While a pass is pending, reads the last laid-out pages. */
   can(command: EditorCommand, options?: EditorExecOptions): CanResult;
   /** Dry run of a byte command for {@link Editor.executeImageCommand}; `can` refuses them. */
   canExecuteImageCommand(

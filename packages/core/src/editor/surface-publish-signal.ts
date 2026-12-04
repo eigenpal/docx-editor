@@ -103,8 +103,9 @@ function keysOf(state: PaginatedSurfaceState, surface: PaginatedSurface): Publis
 }
 
 /**
- * What a publish moved: nothing, only layout reads (the page count or the open note's mark),
- * or other observable state. @internal
+ * What a publish moved: nothing, only layout reads (the page count, the open note's mark, or
+ * reads a host took from the last finished layout while a pass was pending), or other
+ * observable state. @internal
  */
 export type PublishMove = 'nothing' | 'layout' | 'state';
 
@@ -139,7 +140,10 @@ export function createPublishSignal(): PublishSignal {
         next.drawingIntent === last.drawingIntent &&
         next.formatPainter === last.formatPainter &&
         next.collaborationStatus === last.collaborationStatus;
-      const layout = next.pageCount !== last.pageCount || next.noteMark !== last.noteMark;
+      // A published read (the snapshot, `isActive`) answered from the layout this pass replaced.
+      const settled = surface.takeSettledPublishedRead?.() === true;
+      const layout =
+        settled || next.pageCount !== last.pageCount || next.noteMark !== last.noteMark;
       last = next;
       return !quiet ? 'state' : layout ? 'layout' : 'nothing';
     },
