@@ -181,6 +181,8 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
    * {@link deleteRangePlan}. The selection itself never moves, so nothing is published.
    */
   let rangeOverride: SemanticSelection | null = null;
+  /** Set while typing or paste plans its replacement of the selection. */
+  let replacingText = false;
   const planSelection = (): SemanticSelection => rangeOverride ?? deps.selection();
   const planCells = (): CellSelection | null => (rangeOverride ? null : deps.cellSelection());
 
@@ -512,7 +514,16 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
   }
 
   function typingSelectionPlan(): TypingSelectionPlan {
-    const plan: TypingSelectionPlan = promptTypingPlan();
+    // Typing and paste replace a `contentLocked` control whose whole content the selection
+    // holds (`locked-control-replacement.ts`); other insertions keep the lock's refusal.
+    const outer = replacingText;
+    replacingText = true;
+    let plan: TypingSelectionPlan;
+    try {
+      plan = promptTypingPlan();
+    } finally {
+      replacingText = outer;
+    }
     const { anchor, head } = deps.selection();
     const collapsed = anchor.paragraphId === head.paragraphId && anchor.offset === head.offset;
     const landed = collapsed && !planCells() && insertLanding(head) !== null;
@@ -628,7 +639,8 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
       deps.revisionView(),
       tracked,
       undefined,
-      removal
+      removal,
+      replacingText && !removal
     );
   }
 

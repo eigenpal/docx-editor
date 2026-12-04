@@ -307,8 +307,10 @@ describe('locked content refusals', () => {
       expect(editor.can({ type })).toEqual({ ok: true });
       expect(editor.exec({ type })).toEqual({ ok: true, changed: true });
     }
+    // Typing over it replaces the control with the typed text (#2402).
     const typedOver = mount({ body: INLINE, range: [6, 18] });
-    expect(typedOver.can({ type: 'insertText', text: 'x' })).toMatchObject({ code: 'locked' });
+    expect(typedOver.can({ type: 'insertText', text: 'x' })).toEqual({ ok: true });
+    expect(typedOver.exec({ type: 'insertText', text: 'x' })).toEqual({ ok: true, changed: true });
   });
 
   test('a removal that covers a whole sdtContentLocked control is refused', () => {
