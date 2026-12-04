@@ -42,6 +42,11 @@ import { sameNoteStory } from './surface-note-story.ts';
 import { noteScopeIndexOf } from './layout-paragraph-indexes.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { logicalLineSegments } from '../layout/line-segments.ts';
+import {
+  storyTableNeighbour,
+  type StoryTableNeighbour,
+  type TableNavigationSource,
+} from '../layout/table-vertical-navigation.ts';
 
 export const SCOPE_BODY: ViewScope = Object.freeze({ kind: 'body' as const });
 
@@ -484,6 +489,54 @@ export function setEditingModeChrome(container: HTMLElement, mode: SurfaceEditin
   container.classList.toggle('docx-paginated-surface--viewing', mode === 'view');
 }
 
+/**
+ * The blocks of the open header, footer, or note story, in its caret stops' coordinates: a
+ * note's stops are moved onto the page by its box (see {@link activeNoteCaretStops}).
+ */
+function activeStoryTableSources(
+  layout: SemanticLayout,
+  active: HeaderFooterScopeBinding | null,
+  noteScopeId: string | null | undefined
+): TableNavigationSource[] {
+  if (active) {
+    const page = layout.pages[active.pageIndex] ?? layout.pages[0];
+    const story = page && storyOnPage(page, active);
+    return story ? [{ blocks: story.fragments }] : [];
+  }
+  const sources: TableNavigationSource[] = [];
+  if (!noteScopeId) return sources;
+  for (const page of layout.pages) {
+    for (const area of [page.footnotes, page.endnotes]) {
+      for (const note of area?.notes ?? []) {
+        if (sameNoteStory(note.scopeId, noteScopeId)) {
+          sources.push({ blocks: note.fragments, dx: note.box.x });
+        }
+      }
+    }
+  }
+  return sources;
+}
+
+/**
+ * Up and Down through the tables of the open story (ECMA-376 Part 1 §17.4.78, `w:tr`): the
+ * story's stops list a row's cells one after another, like the body's reading order does.
+ */
+function activeStoryTableNeighbour(
+  layout: SemanticLayout,
+  stops: readonly CaretGeometry[],
+  active: HeaderFooterScopeBinding | null,
+  noteScopeId: string | null | undefined
+): StoryTableNeighbour {
+  const order: string[] = [];
+  const seen = new Set<string>();
+  for (const stop of stops) {
+    if (seen.has(stop.position.paragraphId)) continue;
+    seen.add(stop.position.paragraphId);
+    order.push(stop.position.paragraphId);
+  }
+  return storyTableNeighbour(activeStoryTableSources(layout, active, noteScopeId), order);
+}
+
 /** Move the caret within body stops or an open furniture/note story's stops. */
 export function navigateInActiveScope(
   layout: SemanticLayout,
@@ -506,9 +559,13 @@ export function navigateInActiveScope(
     : noteScopeId
       ? activeNoteCaretStops(layout, noteScopeId, measurer)
       : null;
+  const vertical = storyStops && (command === 'up' || command === 'down');
   const moved = moveCaret(layout, position, command, desiredX, {
     ...(measurer ? { measurer } : {}),
     ...(storyStops ? { stops: storyStops } : {}),
+    ...(vertical
+      ? { tableNeighbour: activeStoryTableNeighbour(layout, storyStops, active, noteScopeId) }
+      : {}),
     ...(lineId !== undefined ? { lineId } : {}),
   });
   if (!moved) return null;
