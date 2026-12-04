@@ -8,6 +8,8 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createDocxEditor } from '../docx-editor.ts';
+import { moveByTabInTable } from '../surface-table-tab.ts';
+import { boxStory } from './textbox-table-fixture.ts';
 import { selectedDrawingOverlayTargetOf } from '../drawing-overlay-target.ts';
 import { findDrawingOverlayFrameInLayout } from '../../layout/semantic-hit-test.ts';
 
@@ -799,3 +801,38 @@ test('a header box follows its header when body deletion removes its page', () =
     destroy();
   }
 });
+
+for (const [name, box] of [
+  ['DrawingML', drawingBox('XStory', 7, 457200).replace('cy="457200"', 'cy="1828800"')],
+  ['VML', vmlBox('XStory').replace('height:40pt', 'height:160pt')],
+] as const) {
+  test(`a table in a ${name} header box takes typing, Tab, and Up and Down in its header`, async () => {
+    const withTable = box.replace('<w:p><w:r><w:t>XStory</w:t></w:r></w:p>', boxStory());
+    const { editor, destroy } = open(docx({ header: withTable }));
+    try {
+      const surface = editor.surface!;
+      const id = (text: string) => editor.findMatches(text)[0]!.blockId;
+      const match = frameMatch(editor, 'XA1');
+      expect(match.scope?.kind === 'frame' && match.scope.owner?.kind).toBe('headerFooter');
+      expect(surface.setActiveScope(match.scope!)).toBe(true);
+      const at = (text: string, offset: number) =>
+        surface.setSelection({
+          anchor: { paragraphId: id(text), offset },
+          head: { paragraphId: id(text), offset },
+        });
+      at('XA1', 1);
+      surface.navigate('down');
+      expect(surface.state().selection.head.paragraphId).toBe(id('XA2'));
+      at('XA1', 3);
+      expect(moveByTabInTable(surface, 'next')).toBe(true);
+      expect(surface.selectedText()).toBe('XB1');
+      expect(editor.exec({ type: 'insertText', text: 'typed' }).ok).toBe(true);
+      expect(surface.activeScope().kind).toBe('frame');
+      const header = await partText(editor, 'word/header1.xml');
+      expect(header).toMatch(/<w:txbxContent>.*<w:tbl>.*XA1.*typed.*<\/w:tbl>.*<\/w:txbxContent>/s);
+      expect(await partText(editor, 'word/document.xml')).not.toContain('typed');
+    } finally {
+      destroy();
+    }
+  });
+}
