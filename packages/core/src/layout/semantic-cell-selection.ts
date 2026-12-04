@@ -304,6 +304,10 @@ export function cellSelectionBetween(
  * selection becomes the rectangle around the selected cells that are left, grown over merges
  * as {@link cellSelectionBetween} does. Null when no selected cell is left. The same object
  * when nothing about it changed.
+ *
+ * Engine glue for the editor surface, not for hosts.
+ *
+ * @internal
  */
 export function remapCellSelection(
   layout: SemanticLayout,
