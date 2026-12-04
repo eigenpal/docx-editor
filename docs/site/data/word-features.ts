@@ -828,7 +828,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'You can insert manual page breaks, which end their paragraph, and display their formatting marks. A larger break font cannot enlarge a standalone break whose paragraph mark stays on the same page. Manual page breaks inside table cells stay saved but do not start new pages.',
+      'Insert manual page breaks in a paragraph of their own, and display their formatting marks. In a table cell, the break splits the table before the current row. Existing page breaks inside table cells stay saved but do not start new pages.',
   },
   {
     id: 'layout.sections',

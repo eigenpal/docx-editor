@@ -1179,7 +1179,9 @@
     "sectionBreakBeforeTable": "此分节符后面没有段落，因此无法删除",
     "suggestingSectionBreakType": "关闭建议模式以更改此分节符。无法建议其类型。",
     "tableAtBottom": "表格已在最下方。表格后必须保留一个段落。",
-    "tableAtTop": "表格已在最上方"
+    "tableAtTop": "表格已在最上方",
+    "bodyOnlyPageBreak": "分页符只能插入文档正文中。",
+    "suggestingTablePageBreak": "请关闭建议模式以插入此分页符。它会拆分表格，而这无法作为建议。"
   },
   "equationPopup": {
     "apply": "应用",

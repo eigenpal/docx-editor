@@ -1179,7 +1179,9 @@
     "sectionBreakBeforeTable": "Po tym podziale sekcji nie ma akapitu, więc nie można go usunąć",
     "suggestingSectionBreakType": "Wyłącz tryb sugestii, aby zmienić ten podział sekcji. Jego typu nie można zasugerować.",
     "tableAtBottom": "Tabela jest już na samym dole. Po niej musi pozostać akapit.",
-    "tableAtTop": "Tabela jest już na samej górze"
+    "tableAtTop": "Tabela jest już na samej górze",
+    "bodyOnlyPageBreak": "Podziały stron umieszcza się w treści dokumentu.",
+    "suggestingTablePageBreak": "Wyłącz tryb sugestii, aby wstawić ten podział strony. Dzieli on tabelę, czego nie można zasugerować."
   },
   "equationPopup": {
     "apply": "Zastosuj",

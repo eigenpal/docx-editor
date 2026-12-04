@@ -1,4 +1,8 @@
-import { PAGE_BREAK_SCOPE_REFUSAL } from './surface-section-breaks.ts';
+import {
+  PAGE_BREAK_SCOPE_REFUSAL,
+  TRACKED_TABLE_PAGE_BREAK_REFUSAL,
+} from './surface-section-breaks.ts';
+import { pageBreakSplitsTable } from '../store/store/tree-op-page-break-table.ts';
 import { NO_SECTION_BREAK_REFUSAL } from './section-break-edits.ts';
 import { textboxInsertionRefusal } from './textbox-commands.ts';
 import { tocAtPosition } from './surface-toc-ranges.ts';
@@ -622,6 +626,16 @@ export function gateCommand(
           code: 'unsupported',
           reason: PAGE_BREAK_SCOPE_REFUSAL,
         },
+      };
+    }
+    const head = surface.state().selection.head;
+    if (
+      surface.editingMode() === 'suggest' &&
+      pageBreakSplitsTable(surface.session.part(), head.paragraphId)
+    ) {
+      return {
+        ok: false,
+        refusal: { ok: false, code: 'unsupported', reason: TRACKED_TABLE_PAGE_BREAK_REFUSAL },
       };
     }
   }

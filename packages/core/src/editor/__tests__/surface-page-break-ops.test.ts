@@ -1,5 +1,6 @@
-// The ops of an inserted page break: the split at the caret, then the break at the end of the
-// head paragraph (#2286). The fallback transaction drops only the mark write.
+// The ops of an inserted page break: one `insertPageBreak` with `ownParagraph`, which puts the
+// break in a paragraph of its own (#2403). The fallback transaction drops only the caret
+// formatting.
 
 import { describe, expect, test } from 'bun:test';
 import type { TreeDocOp } from '@docx-editor.dev/core/store';
@@ -7,38 +8,31 @@ import { pageBreakOps } from '../surface-page-break-ops.ts';
 
 const start = { paragraphId: 'p1', offset: 5 };
 const deletion: TreeDocOp[] = [{ op: 'deleteText', paragraphId: 'p1', start: 5, end: 9 }];
-const mark: TreeDocOp = { op: 'setParagraphMarkProperties', paragraphId: 'p1', properties: [] };
+const bold = [{ localName: 'b' }];
 
 describe('pageBreakOps', () => {
-  test('splits at the caret, then closes the head with the break', () => {
-    const { withFace, withoutFace } = pageBreakOps(deletion, start, undefined, {
-      markOps: [mark],
-      tailStyleId: 'Normal',
-    });
-    expect(withFace.map((op) => op.op)).toEqual([
-      'deleteText',
-      'setParagraphMarkProperties',
-      'splitParagraph',
-      'insertPageBreak',
+  test('deletes the selection, then breaks in a paragraph of its own with the caret formatting', () => {
+    const { withFace, withoutFace } = pageBreakOps(deletion, start, { markProperties: bold });
+    expect(withFace).toEqual([
+      ...deletion,
+      {
+        op: 'insertPageBreak',
+        paragraphId: 'p1',
+        offset: 5,
+        ownParagraph: true,
+        runProperties: bold,
+      },
     ]);
-    expect(withFace[2]).toEqual({
-      op: 'splitParagraph',
-      paragraphId: 'p1',
-      offset: 5,
-      tailStyleId: 'Normal',
-    });
-    expect(withoutFace.map((op) => op.op)).toEqual([
-      'deleteText',
-      'splitParagraph',
-      'insertPageBreak',
+    expect(withoutFace).toEqual([
+      ...deletion,
+      { op: 'insertPageBreak', paragraphId: 'p1', offset: 5, ownParagraph: true },
     ]);
   });
 
-  test('keeps the prompt bias on the break and clones the style without a face', () => {
-    const { withFace } = pageBreakOps([], start, 'left', undefined);
+  test('writes no run properties when the caret has no formatting', () => {
+    const { withFace } = pageBreakOps([], start, { markProperties: [] });
     expect(withFace).toEqual([
-      { op: 'splitParagraph', paragraphId: 'p1', offset: 5 },
-      { op: 'insertPageBreak', paragraphId: 'p1', offset: 5, bias: 'left' },
+      { op: 'insertPageBreak', paragraphId: 'p1', offset: 5, ownParagraph: true },
     ]);
   });
 });

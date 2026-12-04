@@ -148,7 +148,9 @@
     "sectionBreakBeforeTable": "Ningún párrafo sigue a este salto de sección, por lo que no se puede quitar",
     "suggestingSectionBreakType": "Desactiva el modo de sugerencias para cambiar este salto de sección. Su tipo no se puede sugerir.",
     "tableAtBottom": "La tabla ya está abajo del todo. Debe quedar un párrafo después de ella.",
-    "tableAtTop": "La tabla ya está arriba del todo"
+    "tableAtTop": "La tabla ya está arriba del todo",
+    "bodyOnlyPageBreak": "Los saltos de página van en el cuerpo del documento.",
+    "suggestingTablePageBreak": "Desactiva el modo de sugerencias para insertar este salto de página. Divide la tabla, y eso no se puede sugerir."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

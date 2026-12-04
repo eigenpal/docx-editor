@@ -1,49 +1,43 @@
 // The ops of an inserted page break (paginated-surface seam, structure lane).
 //
 // A page break (`w:br w:type="page"`, CT_Br, ECMA-376 Part 1 §17.3.3.1, ST_BrType §17.18.4)
-// also ends its paragraph (§17.3.1.22) in the same transaction. Kept in one paragraph, the
-// mark and the empty rest of the line stayed on the earlier page, so the caret and the next
-// typed or composed text stayed there too (#2286).
+// goes in a paragraph of its own (§17.3.1.22) between the text before the caret and the text
+// after it, in the same transaction (`insertPageBreak` with `ownParagraph`). The caret then
+// starts the text after the break, on the next page (#2286).
 //
-// The split comes FIRST, at the caret, so it is the same split Enter makes there and passes
-// the same gates. The break then closes the head paragraph. At the end of a paragraph the new
-// paragraph takes Enter's face: the caret run's formatting on its mark, and the style's
-// `w:next` follower (§17.7.4.10).
+// The break run and its paragraph mark take the caret formatting, so the break line has the
+// height of the text around it.
 
-import type { TreeDocOp } from '@docx-editor.dev/core/store';
+import type { OoxmlProperty, TreeDocOp } from '@docx-editor.dev/core/store';
 import type { SemanticPosition } from '@docx-editor.dev/core/layout';
 
-/** Enter's face for a split at the caret, as the composition root computes it. */
+/** The caret formatting for a break at the caret, as the composition root computes it. */
 export interface SplitFace {
-  readonly markOps: readonly TreeDocOp[];
-  readonly tailStyleId?: string | null;
+  readonly markProperties: readonly OoxmlProperty[];
 }
 
 /**
- * The page-break transaction with Enter's face, and the same transaction without the mark
- * write. A caller commits the first and falls back to the second when the store refuses it,
- * as Enter does: a refused format must not refuse the break.
+ * The page-break transaction with the caret formatting, and the same transaction without it.
+ * A caller commits the first and falls back to the second when the store refuses it, as Enter
+ * does: a refused format must not refuse the break.
  */
 export function pageBreakOps(
   deletion: readonly TreeDocOp[],
   start: SemanticPosition,
-  bias: 'left' | undefined,
   face: SplitFace | undefined
 ): { readonly withFace: TreeDocOp[]; readonly withoutFace: TreeDocOp[] } {
-  const split: TreeDocOp = {
-    op: 'splitParagraph',
-    paragraphId: start.paragraphId,
-    offset: start.offset,
-    ...(face?.tailStyleId !== undefined ? { tailStyleId: face.tailStyleId } : {}),
-  };
   const pageBreak: TreeDocOp = {
     op: 'insertPageBreak',
     paragraphId: start.paragraphId,
     offset: start.offset,
-    ...(bias ? { bias } : {}),
+    ownParagraph: true,
   };
+  const properties = face?.markProperties ?? [];
   return {
-    withFace: [...deletion, ...(face?.markOps ?? []), split, pageBreak],
-    withoutFace: [...deletion, split, pageBreak],
+    withFace: [
+      ...deletion,
+      properties.length > 0 ? { ...pageBreak, runProperties: properties } : pageBreak,
+    ],
+    withoutFace: [...deletion, pageBreak],
   };
 }
