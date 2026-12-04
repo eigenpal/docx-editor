@@ -57,8 +57,14 @@ import {
   batchTouchesTocRange,
   paragraphInBodyToc,
   tocProtectsParagraph,
-  tocParagraphRanges,
 } from './surface-toc-ranges.ts';
+import {
+  firstTocRowCaret,
+  markTocRowLink,
+  pastEmptyTocPlaceholder,
+  tocAtSelectionEnd,
+  tocRefusesCaret,
+} from './surface-toc-caret.ts';
 import { tocBoundaryForLayout } from './surface-toc-boundary.ts';
 import { insertBlockAnchor } from './insert-block-anchor.ts';
 import { insertTocOp, splitsTocSource } from './surface-toc-insert.ts';
@@ -211,7 +217,7 @@ import { afterNextPaint, landingGuard } from './surface-composition-commit.ts';
 import { createSurfaceHosting } from './surface-host-move.ts';
 import { reviewItemsAtSelection } from '../store/store/review-items.ts';
 import { mergedPredecessorsOf } from '../layout/line-segments.ts';
-import type { CaretGeometry, NavigationCommand } from '../layout/semantic-interaction.ts';
+import type { CaretGeometry } from '../layout/semantic-interaction.ts';
 import { paintSelectionOverlay, type OverlayRect } from '@docx-editor.dev/core/output';
 // By module path, like the roster walk below: dropping a retained paint is an engine
 // internal for the IME lane, not something the output barrel should offer consumers.
@@ -2115,12 +2121,7 @@ export function mountPaginatedSurface(
   function onTocPointerMove(event: PointerEvent): void {
     const toc = tocForGesture(event);
     setHoveredTocControlId(toc ? tocControlIdOf(toc) : null);
-    // A link in a row follows only on Ctrl/Cmd+click, so it shows the text cursor. Marked
-    // here, where the row is resolved from the model, because a row that shares its paragraph
-    // with text before the field is not a read-only paragraph to paint.
-    const link = toc ? (event.target as Element | null)?.closest?.('a.docx-hyperlink') : null;
-    if (link && !link.hasAttribute('data-docx-toc-link'))
-      link.setAttribute('data-docx-toc-link', '');
+    if (toc) markTocRowLink(event.target as Element | null);
   }
 
   /**
@@ -2501,21 +2502,9 @@ export function mountPaginatedSurface(
    * that starts outside the table, the selection names it: either end inside the rows.
    */
   function onTocContextMenu(event: MouseEvent): void {
-    const toc = tocForGesture(event) ?? tocAtSelectionEnd();
+    const toc = tocForGesture(event) ?? tocAtSelectionEnd(session.part(), selection);
     const reachable = toc && (canRefreshToc(toc.id) || !removal.removeTocRefusal(toc.id));
     setContextTocId(reachable ? toc.id : null);
-  }
-
-  /** The TOC that holds an end of the selection, by the same edge rule as the write lock. */
-  function tocAtSelectionEnd() {
-    const part = session.part();
-    for (const end of [selection.head, selection.anchor]) {
-      if (selectionTouchesTocRange(part, collapsedAt(end))) {
-        const toc = tocAtPosition(part, end);
-        if (toc) return toc;
-      }
-    }
-    return undefined;
   }
 
   /** The TOC the last right-click addressed. Cleared by any other right-click or click. */
@@ -4026,61 +4015,8 @@ export function mountPaginatedSurface(
     return selectionTouchesTocRange(session.part(), selection, removed);
   }
 
-  /** Motions toward the start of the story. */
-  const BACKWARD_MOTIONS: ReadonlySet<NavigationCommand> = new Set([
-    'left',
-    'wordLeft',
-    'lineStart',
-    'up',
-    'pageUp',
-    'documentStart',
-  ]);
-  /** Motions that jump to a place rather than step from the caret, so repeating them stays. */
-  const JUMP_MOTIONS: ReadonlySet<NavigationCommand> = new Set([
-    'documentStart',
-    'documentEnd',
-    'pageUp',
-    'pageDown',
-  ]);
-  const samePosition = (a: SemanticPosition, b: SemanticPosition): boolean =>
-    a.paragraphId === b.paragraphId && a.offset === b.offset;
-
-  /** Where a motion that landed on an empty TOC's placeholder settles, or null to stay. */
-  function pastEmptyTocPlaceholder<
-    M extends { readonly position: SemanticPosition; readonly desiredX: number | null },
-  >(landed: M, command: NavigationCommand): M | null {
-    const backward = BACKWARD_MOTIONS.has(command);
-    const settle: NavigationCommand = backward ? 'right' : 'left';
-    let motion: NavigationCommand = JUMP_MOTIONS.has(command) ? settle : command;
-    let moved = landed;
-    for (let step = 0; step < 6 && refusesCaret(moved.position); step += 1) {
-      const next = navigateInActiveScope(
-        editingLayout(),
-        moved.position,
-        motion,
-        moved.desiredX,
-        hfScope?.getActive() ?? null,
-        noteScopeId(),
-        measurer
-      ) as M | null;
-      if (next && !samePosition(next.position, moved.position)) {
-        moved = next;
-        continue;
-      }
-      if (motion === settle) break;
-      motion = settle;
-    }
-    return refusesCaret(moved.position) ? null : moved;
-  }
-
-  /** The paint-only placeholder paragraph of an empty TOC, which takes no caret. */
   function refusesCaret(position: SemanticPosition): boolean {
-    const part = session.part();
-    // Text before the field in the same paragraph is ordinary text, so only the field counts.
-    return (
-      emptyTocPlaceholderParagraphIds(part).has(position.paragraphId) &&
-      tocAtPosition(part, position) !== undefined
-    );
+    return tocRefusesCaret(session.part(), position);
   }
 
   function opTouchesToc(op: TreeDocOp): boolean {
@@ -4253,28 +4189,6 @@ export function mountPaginatedSurface(
     return refreshToc(created.id, 'pageNumbers');
   }
 
-  /**
-   * The first caret position inside a TOC's rows. The edge before a field that begins in its
-   * first row is outside it, so the caret goes one step in, where a write is refused.
-   */
-  function firstTocRowCaret(toc: DetectedToc): SemanticPosition | undefined {
-    const part = session.part();
-    const range = tocParagraphRanges(part).find(
-      (entry) => entry.toc.id === toc.id && toc.resultParagraphIds.includes(entry.paragraphId)
-    );
-    if (!range) return undefined;
-    for (const offset of [range.start, range.start + 1]) {
-      const at = { paragraphId: range.paragraphId, offset };
-      if (
-        offset <= range.end &&
-        !refusesCaret(at) &&
-        selectionTouchesTocRange(part, collapsedAt(at))
-      )
-        return at;
-    }
-    return undefined;
-  }
-
   function refreshToc(tocId?: string, mode: 'entire' | 'pageNumbers' = 'entire'): boolean {
     let toc = targetToc(tocId);
     if (!toc || !canRefreshToc(toc.id)) return false;
@@ -4323,7 +4237,7 @@ export function mountPaginatedSurface(
     // A refresh from the table's own menu leaves the caret at its first row, in view, where
     // the user pointed. The rows it replaced are gone, so the caret cannot stay in one.
     if (pointed) {
-      const at = firstTocRowCaret(toc);
+      const at = firstTocRowCaret(session.part(), toc);
       if (at) setSelection(collapsedAt(at));
     }
 
@@ -4887,7 +4801,18 @@ export function mountPaginatedSurface(
       // The paint-only placeholder of an empty TOC takes no caret: the motion steps past it.
       // A jump (Ctrl+Home, Page Up, ...) repeated would land on it again, and so would a step
       // at the edge of the story, so those settle on the nearest position past it instead.
-      if (refusesCaret(moved.position)) moved = pastEmptyTocPlaceholder(moved, command);
+      if (refusesCaret(moved.position))
+        moved = pastEmptyTocPlaceholder(moved, command, refusesCaret, (from, motion) =>
+          navigateInActiveScope(
+            layout,
+            from.position,
+            motion,
+            from.desiredX,
+            hfScope?.getActive() ?? null,
+            noteScopeId(),
+            measurer
+          )
+        );
       if (!moved) return;
       // Atomic navigation: a caret that landed INSIDE a locked inline control crosses it (or
       // takes its nearer edge) — for a Shift motion too, so the head selects the control whole
