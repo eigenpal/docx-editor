@@ -32,9 +32,9 @@ decision and not an accident:
   strips them.
 - Structural `w:ins` wrapping of rich paste in suggesting mode; rich paste
   degrades to the tracked plain lane there.
-- A rectangular cell-grid copy model. A cell-rectangle selection copies as
-  grid text and flattened HTML; Word copies it as a table and fills cells on
-  paste into a table. Follow-up work.
+- Cell fill on paste into a table. A main-story cell-rectangle selection
+  copies as a table of the selected cells; filling cells from it on paste is
+  follow-up work.
 - The drop lane (`insertFromDrop`) and paste-as-quotation stay plain text.
 - Embedded fonts and the font table (Word does not carry them on paste
   either). Math, ruby, and East Asian layout travel lossless in the fragment
@@ -189,8 +189,9 @@ fire-and-forget contract, `writeText` fallback where `ClipboardItem` is
 missing; both strings are built before the async call so Safari's gesture
 window holds. Oversized selections degrade in tiers: drop media from the
 fragment, then drop the fragment attribute entirely; the interop HTML ships
-whenever the range extracts at all. A cell-rectangle selection copies as grid text plus flattened HTML,
-no fragment. A copy bench lands next to the existing paste bench.
+whenever the range extracts at all. A main-story cell-rectangle selection copies as grid text plus a fragment
+that holds one table of the selected cells; in other stories it copies as grid
+text plus flattened HTML, no fragment. A copy bench lands next to the existing paste bench.
 
 Adapter interaction: the React and Vue Content components intercept paste
 when the transfer carries an image file. Real word-processor payloads carry

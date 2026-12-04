@@ -61,7 +61,7 @@ import {
   themeFontsOf,
   walkNodes,
 } from './clipboard-fragment-closure.ts';
-import { partialTableBlocks } from './clipboard-fragment-tables.ts';
+import { cellBlockTable, partialTableBlocks } from './clipboard-fragment-tables.ts';
 
 const CT_XMLNS = 'http://schemas.openxmlformats.org/package/2006/content-types';
 
@@ -88,6 +88,11 @@ export interface FragmentCoverage {
   readonly fullyCoveredBlockIds: readonly string[];
   /** True when the range reaches the last paragraph's far edge (its mark travels). */
   readonly lastMarkCovered: boolean;
+  /**
+   * A table cell rectangle: the fragment is one table of these cells (`w:tc` ids), with the
+   * table, row, and cell properties. The offsets and the other ids then describe its paragraphs.
+   */
+  readonly cellBlock?: { readonly tableId: string; readonly cellIds: readonly string[] };
 }
 
 export type FragmentExtractRejection =
@@ -536,7 +541,10 @@ export function extractFragmentPackage(
     fullBlocks: new Set(coverage.fullyCoveredBlockIds),
   };
   const rawBlocks: OoxmlNode[] = [];
-  collectBlocks(container.children, ctx, rawBlocks);
+  if (coverage.cellBlock) {
+    const block = cellBlockTable(container, coverage.cellBlock);
+    if (block) rawBlocks.push(block);
+  } else collectBlocks(container.children, ctx, rawBlocks);
   if (rawBlocks.length === 0) return { ok: false, reason: 'empty-range' };
   if (rawBlocks.length > MAX_FRAGMENT_BLOCKS) return { ok: false, reason: 'resource-limit' };
 

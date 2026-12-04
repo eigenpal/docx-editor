@@ -49,7 +49,11 @@ import {
   type SemanticPosition,
   type SemanticSelection,
 } from '@docx-editor.dev/core/layout';
-import { buildCopyFlavours, type CopyFlavours } from './clipboard-copy-payload.ts';
+import {
+  buildCopyFlavours,
+  cellBlockCoverage,
+  type CopyFlavours,
+} from './clipboard-copy-payload.ts';
 import { routePaste } from './clipboard-paste-router.ts';
 import { insertableText, plainTextFromHtml } from './clipboard-plain-text.ts';
 import {
@@ -414,11 +418,19 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     // Plain text spells each computed field with its painted result, not its one model unit.
     const fields = fieldResultSpeller(deps.layout(), baseText);
     if (rectangle) {
+      const text = plainCopyText(cellSelectionText(deps.layout(), rectangle, fields.spelledText));
+      // In the main story the cells travel as a table of their own, with the table, row, and
+      // cell properties, as a copied row does. Other stories copy grid text and a plain table.
+      const bodyPart = copyScope.kind === 'body' ? session.part() : null;
+      const coverage =
+        bodyPart && selected.length > 0
+          ? cellBlockCoverage(bodyPart.name, rectangle, selected)
+          : null;
       return buildCopyFlavours({
-        text: plainCopyText(cellSelectionText(deps.layout(), rectangle, fields.spelledText)),
-        cellRectangle: true,
-        coverage: null,
-        pkg: null,
+        text,
+        cellRectangle: coverage === null,
+        coverage,
+        pkg: coverage ? session.currentPackage() : null,
       });
     }
     const { from, to } = deps.orderedRange();

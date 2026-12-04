@@ -3,8 +3,9 @@
 // One builder feeds both clipboard lanes — the DOM `copy`/`cut` event and the command
 // lane — so they can never drift. Degrade is tiered when the payload outgrows its budget:
 // first the media leaves the fragment, then the fragment attribute drops entirely; the
-// interop HTML and plain text always ship. A cell-rectangle selection copies as grid text
-// plus a flattened HTML table, with no fragment (design D8).
+// interop HTML and plain text always ship. A main-story cell rectangle copies as grid text
+// plus a fragment of one table of its cells; elsewhere it copies as grid text plus a
+// flattened HTML table, with no fragment (design D8).
 
 import {
   extractFragmentPackage,
@@ -73,6 +74,27 @@ function gridHtmlOf(text: string): string {
     )
     .join('');
   return `<div><table>${rows}</table></div>`;
+}
+
+/**
+ * The fragment coverage of a cell rectangle: one table of the selected cells. Each paragraph of
+ * the cells travels whole, with its mark.
+ */
+export function cellBlockCoverage(
+  partName: string,
+  cells: { readonly tableId: string; readonly cellIds: readonly string[] },
+  paragraphIds: readonly string[]
+): FragmentCoverage {
+  return {
+    partName,
+    paragraphIds,
+    startOffset: 0,
+    endOffset: Infinity,
+    coveredParagraphIds: paragraphIds,
+    fullyCoveredBlockIds: [],
+    lastMarkCovered: true,
+    cellBlock: { tableId: cells.tableId, cellIds: cells.cellIds },
+  };
 }
 
 /** Assemble the clipboard flavours for the current selection. */
