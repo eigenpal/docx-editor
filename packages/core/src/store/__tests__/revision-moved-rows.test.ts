@@ -322,11 +322,11 @@ describe('the review queue lists a tracked row move as one card per half', () =>
 
 describe('a moved row that holds a nested table', () => {
   /** A nested table in the first cell; its paragraphs carry moved marks when `marked`. */
-  function nestedMove(half: Half, marked: boolean): string {
+  function nestedMove(half: Half, marked: boolean, inserted?: string): string {
     const rangeId = nextId++;
     const start = `<w:${half}RangeStart w:id="${rangeId}" w:author="${AUTHOR}" w:date="${DATE}" w:name="${NAME}"/>`;
     const inner = (text: string) =>
-      `<w:tc>${tcPr()}${marked ? movedPara(half, { text }, '') : para(text)}</w:tc>`;
+      `<w:tc>${tcPr()}${marked ? movedPara(half, { text, ...(text === 'N1' && inserted ? { inserted } : {}) }, '') : para(text)}</w:tc>`;
     const nestedTable = `<w:tbl>${tblPr}${grid}<w:tr>${inner('N1')}${inner('N2')}</w:tr></w:tbl>`;
     return (
       `<w:tr><w:tc>${tcPr()}${movedPara(half, { text: 'R2a' }, start)}${nestedTable}${movedPara(half, { text: '' }, '')}</w:tc>` +
@@ -379,4 +379,22 @@ describe('a moved row that holds a nested table', () => {
         rows: 3,
       });
     });
+
+  test('a tracked insertion in the nested table keeps the destination row when only the move is rejected', () => {
+    const build = () =>
+      load(
+        table(
+          nestedMove('moveTo', true, 'X') + plainRow('R1a', 'R1b') + nestedMove('moveFrom', true)
+        ) + para('A')
+      );
+    const part = build();
+    const index = revisionItemsOf(part).findIndex((item) => item.revisionKind === 'moveTo');
+    const after = decideOne(part, 'reject', index);
+    expect(serializeOoxmlPart(after)).toContain('>X<');
+    expect(revisionItemsOf(after).map((item) => item.text)).toEqual(['X']);
+    // Reject all decides the insertion too, so the destination row goes.
+    const all = serializeOoxmlPart(decideAll(build(), 'reject'));
+    expect(all).not.toContain('>X<');
+    expect(all.match(/N1/g)).toHaveLength(1);
+  });
 });

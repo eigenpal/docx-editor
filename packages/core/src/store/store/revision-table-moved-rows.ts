@@ -141,6 +141,9 @@ function movedRowOf(
   const nested = (node: OoxmlNode): boolean => {
     if (node.kind === 'textValue') return true;
     if (node.kind !== 'paragraph') return node.children.every(nested);
+    // Another tracked change keeps the row, as it does in the row's own paragraphs.
+    for (const inline of node.children)
+      if (inline.kind === 'revisionInsert' || inline.kind === 'revisionDelete') rest.push(inline);
     const mark = movedMarkOf(node);
     if (!mark) return true;
     if (direction !== null && mark.localName !== direction) return false;
