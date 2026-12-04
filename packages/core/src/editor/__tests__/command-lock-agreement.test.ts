@@ -228,11 +228,9 @@ describe('can and exec agree', () => {
 
 describe('data-bound content refusals', () => {
   // `dataBinding` (XML Mapping), ECMA-376 §17.5.2.6: the content mirrors a custom XML node.
-  const bound = {
-    ok: false,
-    code: 'locked',
-    reason: 'this content is bound to data and cannot change',
-  };
+  // The reason is the store's own sentence for a bound write (#2338), so `lastRejection`
+  // and `snapshot().writeLock` use the same words.
+  const bound = { ok: false, code: 'locked', reason: 'this content is bound to data' };
 
   test('text, paste, and run formatting are refused with the binding as the reason', () => {
     const commands = [

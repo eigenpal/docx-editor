@@ -1,5 +1,6 @@
 import { joinIntoTableRefusal } from './tree-op-join-into-table.ts';
 import { validatePasteTableRows } from './tree-op-paste-table-rows.ts';
+import { validOwnParagraphFields } from './tree-op-page-break-paragraph.ts';
 import { isInsertableText } from './tree-op-inline-elements.ts';
 import { validateSetLegacyDropdown } from './legacy-dropdown-fields.ts';
 import { validateBookmarkOp } from './tree-op-bookmarks.ts';
@@ -991,11 +992,4 @@ function mathEquationInputIsValid(op: Extract<TreeDocOp, { op: 'setMathEquation'
   const hasExpression = op.expression !== undefined;
   if (hasLinear === hasExpression) return false;
   return hasExpression || (typeof op.linear === 'string' && parseLinearMath(op.linear).ok);
-}
-
-/** `ownParagraph` is a boolean, and `runProperties` a list that only goes with it. */
-function validOwnParagraphFields(op: Extract<TreeDocOp, { op: 'insertPageBreak' }>): boolean {
-  if (op.ownParagraph !== undefined && typeof op.ownParagraph !== 'boolean') return false;
-  if (op.runProperties === undefined) return true;
-  return op.ownParagraph === true && Array.isArray(op.runProperties);
 }

@@ -263,9 +263,7 @@ describe('typing over a selection keeps the first replaced character’s face', 
       );
       select(surface, surface.session.paragraphIds(), 0, 4);
       surface.type(text);
-      expect(firstParagraph(bodyXml(surface))).toContain(
-        `<w:r>${props}<w:t>${text}</w:t></w:r>`
-      );
+      expect(firstParagraph(bodyXml(surface))).toContain(`<w:r>${props}<w:t>${text}</w:t></w:r>`);
       mounted?.surface.destroy();
       mounted?.container.remove();
       mounted = null;

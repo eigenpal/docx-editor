@@ -42,12 +42,9 @@ import {
   type SemanticPosition,
   type SemanticSelection,
 } from '@docx-editor.dev/core/layout';
-import {
-  cellSelectionGrid,
-  directParagraphsInCells,
-  type CellGridPlace,
-} from '../layout/semantic-cell-selection.ts';
-import { cellRectangleClearOps, firstCellOf } from './cell-rectangle-clear.ts';
+import { cellSelectionGrid, directParagraphsInCells } from '../layout/semantic-cell-selection.ts';
+import { cellRectangleClearOps, firstCellOf, type CellLanding } from './cell-rectangle-clear.ts';
+export type { CellLanding } from './cell-rectangle-clear.ts';
 import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { retractedLengthOf, retractedRangesOf } from '../store/store/tree-op-retraction.ts';
 import { trackedReplacementLanding } from './surface-tracked-ops.ts';
@@ -176,11 +173,6 @@ export type TypingSelectionPlan = RangeDeletionPlan & {
    */
   readonly cellLandings?: readonly CellLanding[];
 };
-
-/** One cell of a rectangle that a paste fills. */
-export interface CellLanding extends CellGridPlace {
-  readonly landing: SemanticPosition;
-}
 
 export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRangeEditOps {
   const { session } = deps;

@@ -655,6 +655,13 @@ export function deleteCopiesOfRemoved(
     for (const following of shown.incoming) {
       for (const identity of following.identities) if (identity) showing.push(identity);
     }
+    // Text that showed in another paragraph only because this one was live, as text whose
+    // anchor a participant deleted (`TextIdentities.behind`), goes out of view with it. A
+    // peer that moved that text into the other paragraph at the same time must not show it.
+    const kept = new Set(registry.inline.follow.followingIds(id, false));
+    for (const identity of registry.inline.follow.followingIds(id, true)) {
+      if (identity && !kept.has(identity)) showing.push(identity);
+    }
     if (showing.length > 0) shownBy.set(id, showing);
   }
   const held: { holder: LogicalId; text: Y.Text; items: ItemId[]; identities: string[] }[] = [];

@@ -5,6 +5,7 @@ import { describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { paragraphFragmentsOf } from '../../layout/index.ts';
 import { createDocxEditor } from '../docx-editor.ts';
+import { serializeOoxmlPart } from '../../store/package/ooxml-serialize.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -66,6 +67,12 @@ const EMPTY_TOC =
 async function documentXml(editor: ReturnType<typeof createDocxEditor>): Promise<string> {
   const bytes = new Uint8Array(await editor.save());
   return strFromU8(unzipSync(bytes)['word/document.xml']!);
+}
+
+/** The main document part the editor holds, read without a save's field refresh. */
+function heldDocumentXml(editor: ReturnType<typeof createDocxEditor>): string {
+  const pkg = editor.surface!.session.currentPackage();
+  return serializeOoxmlPart(pkg.parts.get(pkg.mainDocumentPart)!);
 }
 
 describe('TOC refresh editor lane', () => {
@@ -239,8 +246,9 @@ describe('TOC refresh editor lane', () => {
     expect(await documentXml(editor)).toContain('<w:t>2</w:t>');
 
     // The digits are a step of their own: undoing them leaves the break and the entry alone.
+    // Read the held document: a save refreshes the stale TOC page number again (#2483).
     expect(editor.exec({ type: 'undo' }).ok).toBe(true);
-    const xml = await documentXml(editor);
+    const xml = heldDocumentXml(editor);
     expect(xml).toContain('<w:t>1</w:t>');
     expect(xml).toContain('w:br');
     expect(xml).toContain('Introduction');

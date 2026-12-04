@@ -7,6 +7,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // first paragraph, joins the last paragraph's rest into it, and removes the paragraphs between.
 // An undo in a collaboration session puts the deleted text back where it was: the end of the
 // first paragraph, not after the copies of the joined text that the same undo removes.
+//
+// Backspace or Delete over a range from inside a paragraph keeps the edge paragraphs apart
+// (#2400). Typing over the range still deletes it and joins the paragraphs, so the joining
+// edits here type `Z` over the range, and `Z` marks the join point.
 
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -108,13 +112,13 @@ for (const order of [
       const { pair, alice, expectBoth } = await peers(p('Alpha') + p('Inside') + p('Omega'));
       later();
       select(alice, [0, 2], [2, 2]);
-      alice.surface!.deleteBackward();
-      expectBoth(['Alega']);
+      alice.surface!.type('Z');
+      expectBoth(['AlZega']);
       later();
       expect(alice.exec({ type: 'undo' }).ok).toBe(true);
       expectBoth(['Alpha', 'Inside', 'Omega']);
       expect(alice.exec({ type: 'redo' }).ok).toBe(true);
-      expectBoth(['Alega']);
+      expectBoth(['AlZega']);
       expect(alice.exec({ type: 'undo' }).ok).toBe(true);
       expectBoth(['Alpha', 'Inside', 'Omega']);
       // A replica that joins later and a saved copy read the same paragraphs.
@@ -157,8 +161,8 @@ for (const order of [
       const { alice, expectBoth } = await peers(p('Alpha') + table('Cell') + p('Omega'));
       later();
       select(alice, [0, 2], [2, 2]);
-      alice.surface!.deleteBackward();
-      expectBoth(['Alega']);
+      alice.surface!.type('Z');
+      expectBoth(['AlZega']);
       later();
       expect(alice.exec({ type: 'undo' }).ok).toBe(true);
       expectBoth(['Alpha', 'Cell', 'Omega']);
@@ -169,16 +173,16 @@ for (const order of [
       later();
       apart(() => {
         select(alice, [0, 2], [2, 2]);
-        alice.surface!.deleteBackward();
+        alice.surface!.type('Z');
         select(bob, [1, 3], [1, 3]);
         bob.surface!.type('X');
       });
-      expectBoth(['Alega']);
+      expectBoth(['AlZega']);
       later();
       expect(alice.exec({ type: 'undo' }).ok).toBe(true);
       expectBoth(['Alpha', 'InsXide', 'Omega']);
       expect(alice.exec({ type: 'redo' }).ok).toBe(true);
-      expectBoth(['Alega']);
+      expectBoth(['AlZega']);
     });
 
     // A peer edits the joined text, or types at the join point, while the deletion is undone.
@@ -188,29 +192,29 @@ for (const order of [
       [
         'types at the end of the joined text',
         (bob: Editor) => {
-          select(bob, [0, 5], [0, 5]);
+          select(bob, [0, 6], [0, 6]);
           bob.surface!.type('!');
         },
         ['Alpha', 'Inside', 'Omega!'],
-        ['Alega!'],
+        ['AlZega!'],
       ],
       [
         'types inside the joined text',
         (bob: Editor) => {
-          select(bob, [0, 3], [0, 3]);
+          select(bob, [0, 4], [0, 4]);
           bob.surface!.type('X');
         },
         ['Alpha', 'Inside', 'OmeXga'],
-        ['AleXga'],
+        ['AlZeXga'],
       ],
       [
         'deletes in the joined text',
         (bob: Editor) => {
-          select(bob, [0, 2], [0, 4]);
+          select(bob, [0, 3], [0, 5]);
           bob.surface!.deleteBackward();
         },
         ['Alpha', 'Inside', 'Oma'],
-        ['Ala'],
+        ['AlZa'],
       ],
       [
         'types at the join point',
@@ -219,7 +223,7 @@ for (const order of [
           bob.surface!.type('X');
         },
         ['AlXpha', 'Inside', 'Omega'],
-        ['AlXega'],
+        ['AlXZega'],
       ],
     ] as const) {
       test(`a peer ${name} while the deletion is undone`, async () => {
@@ -228,8 +232,8 @@ for (const order of [
         );
         later();
         select(alice, [0, 2], [2, 2]);
-        alice.surface!.deleteBackward();
-        expectBoth(['Alega']);
+        alice.surface!.type('Z');
+        expectBoth(['AlZega']);
         later();
         apart(() => {
           expect(alice.exec({ type: 'undo' }).ok).toBe(true);
@@ -244,7 +248,7 @@ for (const order of [
         expectBoth([...redone]);
         later();
         expect(bob.exec({ type: 'undo' }).ok).toBe(true);
-        expectBoth(['Alega']);
+        expectBoth(['AlZega']);
       });
     }
 
@@ -254,8 +258,8 @@ for (const order of [
       );
       later();
       select(alice, [0, 2], [2, 2]);
-      alice.surface!.deleteBackward();
-      expectBoth(['Alega', 'Last']);
+      alice.surface!.type('Z');
+      expectBoth(['AlZega', 'Last']);
       later();
       apart(() => {
         expect(alice.exec({ type: 'undo' }).ok).toBe(true);

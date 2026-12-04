@@ -222,8 +222,9 @@ test('a keyboard move into a content control converges while the other peer remo
   flush();
   pair.resume();
   converge();
-  // Deleting all of its content removes the control, and the table that entered it goes with
-  // it, as text typed into it would. Both peers keep the same document.
+  // Deleting all of its text keeps the control with an empty first and last paragraph (#2406),
+  // and a block that a peer adds to the control meanwhile stays (#2396): the table that entered
+  // it stays between the two paragraphs. Both peers keep the same document.
   expect(order(alice.editor)).toEqual(order(bob.editor));
-  expect(order(bob.editor)).toEqual(['one', '', 'two']);
+  expect(order(bob.editor)).toEqual(['one', '', '[T]', '', 'two']);
 });

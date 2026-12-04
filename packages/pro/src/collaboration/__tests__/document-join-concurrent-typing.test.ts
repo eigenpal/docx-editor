@@ -9,6 +9,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // holds copies of exactly the moved characters. A collaborator who types in the second
 // paragraph at the same time then sees the typing after the character it was typed after,
 // also at the end of the paragraph.
+//
+// Backspace or Delete over a range from inside a paragraph keeps the edge paragraphs apart
+// (#2400), so the deletions across paragraphs here type over the range: typing over a range
+// deletes it and joins the paragraphs, and the typed `Z` marks the join point.
 
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -40,35 +44,43 @@ function texts(pkg: OoxmlPackage): string[] {
 
 const reopened = (pkg: OoxmlPackage) => texts(loadPackage(writeOoxmlPackage(pkg)));
 
+type Select = (editor: Editor, a: [number, number], b: [number, number]) => void;
+
 /** Select from `from` to `to` (paragraph index, offset) and delete backward. */
 const deleteRange =
-  (from: [number, number], to: [number, number]) =>
-  (editor: Editor, select: (editor: Editor, a: [number, number], b: [number, number]) => void) => {
+  (from: [number, number], to: [number, number]) => (editor: Editor, select: Select) => {
     select(editor, from, to);
     editor.surface!.deleteBackward();
+  };
+
+/** Select from `from` to `to` and type `Z` over the range, which joins its paragraphs. */
+const typeOverRange =
+  (from: [number, number], to: [number, number]) => (editor: Editor, select: Select) => {
+    select(editor, from, to);
+    editor.surface!.type('Z');
   };
 
 const CASES = [
   {
     name: 'a deletion across two paragraphs, typing at the end of the second',
     body: p('Alpha') + p('Omega'),
-    edit: deleteRange([0, 2], [1, 2]),
+    edit: typeOverRange([0, 2], [1, 2]),
     typeAt: [1, 5] as [number, number],
-    joined: ['Alega!'],
+    joined: ['AlZega!'],
   },
   {
     name: 'a deletion across three paragraphs, typing at the end of the last',
     body: p('Alpha') + p('Inside') + p('Omega') + p('Last'),
-    edit: deleteRange([0, 2], [2, 2]),
+    edit: typeOverRange([0, 2], [2, 2]),
     typeAt: [2, 5] as [number, number],
-    joined: ['Alega!', 'Last'],
+    joined: ['AlZega!', 'Last'],
   },
   {
     name: 'a deletion across two paragraphs, typing inside the kept text',
     body: p('Alpha') + p('Omega'),
-    edit: deleteRange([0, 2], [1, 2]),
+    edit: typeOverRange([0, 2], [1, 2]),
     typeAt: [1, 3] as [number, number],
-    joined: ['Ale!ga'],
+    joined: ['AlZe!ga'],
   },
   {
     name: 'Backspace at the start of a paragraph, typing at its end',
@@ -80,9 +92,9 @@ const CASES = [
   {
     name: 'a deletion that keeps a repeated letter, typing at the end',
     body: p('banana') + p('ana'),
-    edit: deleteRange([0, 3], [1, 0]),
+    edit: typeOverRange([0, 3], [1, 0]),
     typeAt: [1, 3] as [number, number],
-    joined: ['banana!'],
+    joined: ['banZana!'],
   },
 ];
 
@@ -175,12 +187,12 @@ for (const order of [
       later();
       pair.pause();
       select(alice, [0, 2], [1, 2]);
-      alice.surface!.deleteBackward();
+      alice.surface!.type('Z');
       select(bob, [1, 2], [1, 5]);
       bob.surface!.deleteBackward();
       flush();
       pair.resume();
-      expectBoth(['Al']);
+      expectBoth(['AlZ']);
     });
   });
 }

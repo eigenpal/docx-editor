@@ -6,8 +6,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // Seeded join and undo cycles over paragraphs (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22). Bob
 // joins two paragraphs with Backspace or Delete, Alice types a character at the start, inside,
 // or at the end of the joined text, and Bob undoes the join, sometimes with a redo and a second
-// undo between. After one to three cycles, Bob deletes across three paragraphs, Alice types in
-// the joined paragraph, and Bob undoes that deletion too. In other seeds, Alice types and Bob
+// undo between. After one to three cycles, Bob types `Z` over a range across three paragraphs,
+// which deletes the range and joins its edge paragraphs (Backspace or Delete over a range from
+// inside a paragraph keeps them apart, #2400). Alice types in the joined paragraph, and Bob
+// undoes that step too. In other seeds, Alice types and Bob
 // undoes while the replicas are apart. A typed character always stays after the character it
 // was typed after, so each step has one expected text. Both replicas converge at each step, and
 // a late joiner and a saved copy read the same paragraphs. Set UNDO_REJOIN_CYCLE_FUZZ_CASES to
@@ -95,6 +97,12 @@ class Story {
   deleteRange(p0: number, o0: number, p1: number, o1: number): void {
     const joined = [...this.paragraphs[p0]!.slice(0, o0), ...this.paragraphs[p1]!.slice(o1)];
     this.paragraphs.splice(p0, p1 - p0 + 1, joined);
+  }
+
+  /** Type `char` over `[p0, o0]` to `[p1, o1]`: delete and join, then insert at the join. */
+  typeOver(p0: number, o0: number, p1: number, o1: number, char: string): void {
+    this.deleteRange(p0, o0, p1, o1);
+    this.paragraphs[p0]!.splice(o0, 0, this.char(char));
   }
 
   type(paragraph: number, offset: number, char: string): void {
@@ -249,17 +257,16 @@ for (const order of [
             expectBoth(`cycle ${cycle} redo and undo`);
           }
         }
-        // Bob deletes from inside the first paragraph to inside the last one.
+        // Bob types over a range from inside the first paragraph to inside the last one. Alice
+        // types before `Z` at the join point, or after it in the joined text.
         later();
         const before = story.snapshot();
         const from = 1 + next(story.paragraphs[0]!.length - 1);
         const to = 1 + next(story.paragraphs[2]!.length - 1);
         select(bob, 0, from, [2, to]);
-        const forward = next(2) === 0;
-        if (forward) bob.surface!.deleteForward();
-        else bob.surface!.deleteBackward();
-        story.deleteRange(0, from, 2, to);
-        expectBoth(`${forward ? 'Delete' : 'Backspace'} across [0,${from}]-[2,${to}]`);
+        bob.surface!.type('Z');
+        story.typeOver(0, from, 2, to, 'Z');
+        expectBoth(`type over [0,${from}]-[2,${to}]`);
         const place = PLACES[next(PLACES.length)]!;
         const offset = offsetFor(place, from, story.paragraphs[0]!.length);
         later();
@@ -273,7 +280,7 @@ for (const order of [
         );
         const deleted = story.texts();
         story.undo(before);
-        expectBoth(`undo delete across (typed ${place})`);
+        expectBoth(`undo type over (typed ${place})`);
         if (next(2) === 0) {
           later();
           expect(bob.exec({ type: 'redo' }).ok).toBe(true);
@@ -283,7 +290,7 @@ for (const order of [
           );
           later();
           expect(bob.exec({ type: 'undo' }).ok).toBe(true);
-          expectBoth('redo and undo delete across');
+          expectBoth('redo and undo type over');
         }
         // A replica that joins later and a saved copy read the same paragraphs.
         const carol = await harness.join(pair.bob, 'carol');

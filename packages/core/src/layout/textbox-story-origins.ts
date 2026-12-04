@@ -47,6 +47,16 @@ export function uprightTextboxStoriesOnPage(page: PageRecord): readonly PlacedTe
 /** Whether two pages draw the same text box story records, so reads over them agree. */
 export function sameTextboxStories(before: PageRecord, after: PageRecord): boolean {
   if (before === after) return true;
+  // The same body blocks and anchored drawings draw the same body text boxes, so only the
+  // furniture's can differ. This keeps a furniture update from reading every body line.
+  if (before.fragments === after.fragments && before.anchoredDrawings === after.anchoredDrawings) {
+    const a = furnitureTextboxDrawingsOnPage(before);
+    const b = furnitureTextboxDrawingsOnPage(after);
+    return (
+      a.length === b.length &&
+      a.every((record, index) => record.drawing.textboxStory === b[index]!.drawing.textboxStory)
+    );
+  }
   const a = uprightTextboxStoriesOnPage(before);
   const b = uprightTextboxStoriesOnPage(after);
   return a.length === b.length && a.every((entry, index) => entry.story === b[index]!.story);

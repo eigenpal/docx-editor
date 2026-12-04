@@ -137,7 +137,9 @@ test('a remote edit before the caret in its paragraph leaves a valid caret', asy
       range: { anchor: { paragraphId, offset: 0 }, head: { paragraphId, offset: 0 } },
     });
     expect(right.editor.exec({ type: 'insertText', text: 'Q' }).ok).toBe(true);
-    await Promise.resolve();
+    // The remote change's layout pass, which carries the caret and paints the line, runs in
+    // the scheduler's own task (#2393).
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     // The caret stays next to its character: the remote insertion before it moves it one
     // offset on, and it stays on a painted line and keeps editing.

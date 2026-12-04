@@ -3,11 +3,13 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// A peer deletes across paragraphs (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22), a collaborator
-// deletes characters in the joined text, and the peer undoes its deletion. Then the collaborator
-// undoes its own deletion: each character goes back where it was deleted, in the paragraph the
-// first undo restored, not at the join point. In both client orders, for a late joiner, and in a
-// saved copy.
+// A peer types `Z` over a range across paragraphs (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22),
+// which deletes the range and joins its edge paragraphs, a collaborator deletes characters in
+// the joined text, and the peer undoes its edit. Then the collaborator undoes its own deletion:
+// each character goes back where it was deleted, in the paragraph the first undo restored, not
+// at the join point. In both client orders, for a late joiner, and in a saved copy. Backspace or
+// Delete over a range from inside a paragraph keeps the edge paragraphs apart (#2400), so typing
+// over is the gesture that joins.
 
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -114,12 +116,12 @@ for (const order of [
       const { alice, bob, expectBoth, expectKept, select } = await peers();
       later();
       select(alice, [0, 2], [2, 2]);
-      alice.surface!.deleteBackward();
-      expectBoth(['Alega']);
+      alice.surface!.type('Z');
+      expectBoth(['AlZega']);
       later();
-      select(bob, [0, 5]);
+      select(bob, [0, 6]);
       bob.surface!.deleteBackward();
-      expectBoth(['Aleg']);
+      expectBoth(['AlZeg']);
       later();
       expect(alice.exec({ type: 'undo' }).ok).toBe(true);
       expectBoth(['Alpha', 'Inside', 'Omeg']);
@@ -133,12 +135,12 @@ for (const order of [
       const { alice, bob, expectBoth, expectKept, select } = await peers();
       later();
       select(alice, [0, 2], [2, 2]);
-      alice.surface!.deleteBackward();
-      expectBoth(['Alega']);
+      alice.surface!.type('Z');
+      expectBoth(['AlZega']);
       later();
-      select(bob, [0, 3]);
+      select(bob, [0, 4]);
       bob.surface!.deleteBackward();
-      expectBoth(['Alga']);
+      expectBoth(['AlZga']);
       later();
       expect(alice.exec({ type: 'undo' }).ok).toBe(true);
       expectBoth(['Alpha', 'Inside', 'Omga']);
@@ -152,10 +154,10 @@ for (const order of [
       const { alice, bob, expectBoth, expectKept, select } = await peers();
       later();
       select(alice, [0, 2], [2, 2]);
-      alice.surface!.deleteBackward();
-      expectBoth(['Alega']);
+      alice.surface!.type('Z');
+      expectBoth(['AlZega']);
       later();
-      select(bob, [0, 1], [0, 3]);
+      select(bob, [0, 1], [0, 4]);
       bob.surface!.deleteBackward();
       expectBoth(['Aga']);
       later();
@@ -170,13 +172,13 @@ for (const order of [
       const { alice, bob, expectBoth, select } = await peers();
       later();
       select(alice, [0, 2], [2, 2]);
-      alice.surface!.deleteBackward();
+      alice.surface!.type('Z');
       later();
-      select(bob, [0, 5]);
+      select(bob, [0, 6]);
       bob.surface!.deleteBackward();
       later();
       expect(bob.exec({ type: 'undo' }).ok).toBe(true);
-      expectBoth(['Alega']);
+      expectBoth(['AlZega']);
       later();
       expect(alice.exec({ type: 'undo' }).ok).toBe(true);
       expectBoth(['Alpha', 'Inside', 'Omega']);
@@ -186,9 +188,9 @@ for (const order of [
       const { alice, bob, expectBoth, select } = await peers();
       later();
       select(alice, [0, 2], [2, 2]);
-      alice.surface!.deleteBackward();
+      alice.surface!.type('Z');
       later();
-      select(bob, [0, 5]);
+      select(bob, [0, 6]);
       bob.surface!.deleteBackward();
       later();
       expect(alice.exec({ type: 'undo' }).ok).toBe(true);
@@ -203,9 +205,9 @@ for (const order of [
       const { alice, bob, expectBoth, expectKept, select } = await peers();
       later();
       select(alice, [0, 2], [2, 2]);
-      alice.surface!.deleteBackward();
+      alice.surface!.type('Z');
       later();
-      select(bob, [0, 5]);
+      select(bob, [0, 6]);
       bob.surface!.deleteBackward();
       later();
       expect(alice.exec({ type: 'undo' }).ok).toBe(true);
@@ -214,24 +216,24 @@ for (const order of [
       expectBoth(['Alpha', 'Inside', 'Omega']);
       later();
       expect(alice.exec({ type: 'redo' }).ok).toBe(true);
-      expectBoth(['Alega']);
-      await expectKept(['Alega']);
+      expectBoth(['AlZega']);
+      await expectKept(['AlZega']);
     });
 
     test('typing after the character it put back goes with that character', async () => {
       const { alice, bob, expectBoth, expectKept, select } = await peers();
       later();
       select(alice, [0, 2], [2, 2]);
-      alice.surface!.deleteBackward();
+      alice.surface!.type('Z');
       later();
-      select(bob, [0, 5]);
+      select(bob, [0, 6]);
       bob.surface!.deleteBackward();
       later();
       expect(bob.exec({ type: 'undo' }).ok).toBe(true);
       later();
-      select(bob, [0, 5]);
+      select(bob, [0, 6]);
       bob.surface!.type('!');
-      expectBoth(['Alega!']);
+      expectBoth(['AlZega!']);
       later();
       expect(alice.exec({ type: 'undo' }).ok).toBe(true);
       expectBoth(['Alpha', 'Inside', 'Omega!']);
@@ -242,11 +244,11 @@ for (const order of [
       const { pair, alice, bob, flush, expectBoth, expectKept, select } = await peers();
       later();
       select(alice, [0, 2], [2, 2]);
-      alice.surface!.deleteBackward();
+      alice.surface!.type('Z');
       later();
-      select(bob, [0, 5]);
+      select(bob, [0, 6]);
       bob.surface!.deleteBackward();
-      expectBoth(['Aleg']);
+      expectBoth(['AlZeg']);
       pair.pause();
       later();
       expect(alice.exec({ type: 'undo' }).ok).toBe(true);

@@ -2528,6 +2528,7 @@ export interface MoveCaretOptions {
     // (undocumented)
     readonly measurer?: TextMeasurer;
     readonly stops?: readonly CaretGeometry[];
+    readonly tableNeighbour?: StoryTableNeighbour;
 }
 
 // @public
@@ -4860,6 +4861,9 @@ export interface StoryProjectionDependencies {
     readonly tokenForParagraphForPart: (partName: string, paragraph: OoxmlNode) => string;
     readonly tokenForTableForPart: (partName: string, table: OoxmlNode) => string;
 }
+
+// @public
+export type StoryTableNeighbour = (paragraphId: string, targetX: number, direction: -1 | 1) => string | null;
 
 // @public
 export interface StoryTurn {

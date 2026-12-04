@@ -177,7 +177,7 @@ for (const order of [
 
     // A peer types over the end of a paragraph and the start of the next, which joins the
     // next one in, then undoes and redoes that, which writes the typed text again. A step of
-    // three Enters splits the joined paragraph, and the peer deletes across the split. The
+    // three Enters splits the joined paragraph, and the peer types over a range across the split. The
     // undo puts every character back after the text the peer's deletion joined, and keeps no
     // paragraph: the earlier copy of the typed text is deleted and shows nowhere.
     test('a peer types over a paragraph break, undoes and redoes it, then deletes across', async () => {
@@ -237,13 +237,15 @@ for (const order of [
       }
       expect(shown(alice)).toEqual(['abcdef', 'ghijklm', 'nopq', 'r', 'stu', 'vwxy', '!.']);
       later();
+      // Typing over the range joins its edge paragraphs; a deletion from inside a paragraph
+      // keeps them apart (#2400).
       select(bob, [2, 3], [4, 0]);
-      expect(bob.exec({ type: 'deleteText' }).ok).toBe(true);
+      expect(bob.exec({ type: 'insertText', text: 'Z' }).ok).toBe(true);
       flush();
       later();
       alice.exec({ type: 'undo' });
       flush();
-      const expected = ['abcdef', 'ghijklm', 'nopstuvwxy!.'];
+      const expected = ['abcdef', 'ghijklm', 'nopZstuvwxy!.'];
       expect(shown(alice)).toEqual(expected);
       expect(shown(bob)).toEqual(expected);
     });

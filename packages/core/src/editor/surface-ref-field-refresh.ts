@@ -17,6 +17,7 @@ import {
 } from '../layout/field-ref-refresh.ts';
 import type { EditorCollaborationSession } from '../collaboration/index.ts';
 import { runWithTransactionActor } from '../store/package/actor-scoped-ids.ts';
+import { runOutsideSharedUndo } from '../store/package/canonical-primitive-capture.ts';
 
 /**
  * The collaboration session a save refresh writes through. The rewrite is an ordinary
@@ -95,8 +96,9 @@ export function refreshSurfaceRefFieldResults(input: {
   for (const group of groups) {
     if (collaboration.gateOperations(group.ops, group.scope) !== null) return false;
   }
+  // Shared undo records nothing either (#2500): no participant's undo takes the refresh back.
   const actor = collaboration.identity.actorId;
   return runWithTransactionActor(actor, () =>
-    session.applyTreeOpsAtomic(groups, { recordsHistory: false })
+    runOutsideSharedUndo(() => session.applyTreeOpsAtomic(groups, { recordsHistory: false }))
   ).committed;
 }

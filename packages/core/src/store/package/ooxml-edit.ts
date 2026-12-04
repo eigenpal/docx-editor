@@ -600,11 +600,8 @@ function diffPatch(
  * `null` removes the node. Every sibling and every unrelated subtree is REUSED by
  * reference, so their identities and contents are untouched by construction.
  *
- * Each ancestor finds the replaced child by object identity and copies its child list
- * natively, and the index is patched along that spine only (`stealSpinePatchedIndex`).
- * Matching every sibling by id and diffing every rebuilt child list made one op cost the
- * width of the body, so a transaction of one property op per run (Bold over the whole
- * document, `w:rPr`, CT_RPr, ECMA-376 Part 1 §17.3.2.28) grew with runs times blocks.
+ * Each ancestor finds the replaced child by object identity, and only that spine of the
+ * index is patched (`stealSpinePatchedIndex`), so one op does not cost the width of the body.
  */
 function rebuild(part: OoxmlPart, nodeId: string, replacement: OoxmlNode | null): OoxmlPart | null {
   const path = pathToNode(part.root, nodeId);
@@ -618,11 +615,7 @@ function rebuild(part: OoxmlPart, nodeId: string, replacement: OoxmlNode | null)
   return rebuildSpine(part, path, replacement) ?? rebuildById(part, path, replacement);
 }
 
-/**
- * The spine rebuild: each ancestor holds the next path node exactly once, by identity.
- * Null when the tree does not show that shape (an index whose ids are not unique), so the
- * caller falls back to the id walk.
- */
+/** The spine rebuild, by identity. Null when ids are not unique: the id walk runs then. */
 function rebuildSpine(
   part: OoxmlPart,
   path: readonly OoxmlNode[],
@@ -689,11 +682,9 @@ function finish(part: OoxmlPart | null, options?: EditOptions): OoxmlEditResult 
 /**
  * Pre-edit membership for journal lowering, restricted to the subtrees the edit introduces.
  *
- * Lowering only ever asks `knownIds.has(...)` for ids inside the incoming subtrees, so
- * probing the cached pre-edit index for exactly those ids costs the size of the edit.
- * Copying every id in the part was O(part) per primitive — the "cost the document" shape
- * the journal work removed elsewhere — and the live index map cannot stand in for the
- * copy because `rebuild` steals and patches it to post-edit membership before capture runs.
+ * Lowering only asks `knownIds.has(...)` for ids inside the incoming subtrees, so probing
+ * the cached pre-edit index for those ids costs the size of the edit, not of the part. The
+ * live index cannot stand in: `rebuild` patches it to post-edit membership before capture.
  */
 function knownIdsIfCapturing(
   part: OoxmlPart,

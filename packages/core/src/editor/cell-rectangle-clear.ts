@@ -17,7 +17,14 @@ import {
   paragraphTextFromLayout,
   paragraphsInCells,
   type SemanticLayout,
+  type SemanticPosition,
 } from '@docx-editor.dev/core/layout';
+import type { CellGridPlace } from '../layout/semantic-cell-selection.ts';
+
+/** One cell of a rectangle that a paste fills. */
+export interface CellLanding extends CellGridPlace {
+  readonly landing: SemanticPosition;
+}
 
 /** The cell's own paragraph ids when every block it holds is a paragraph, else null. */
 function onlyParagraphChildren(part: OoxmlPart, cellId: string): string[] | null {
