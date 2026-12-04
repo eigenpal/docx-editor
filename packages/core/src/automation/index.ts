@@ -55,6 +55,8 @@ export type {
   AutomationPageOrientation,
   AutomationPageSetupRead,
   AutomationPageSetupWrite,
+  AutomationSectionStart,
+  AutomationSectionStartWrite,
 } from './sections.ts';
 
 // Which story a handle names: the body, a header or footer variant, or one note.

@@ -253,6 +253,7 @@ const SNAPSHOT_FIELDS = {
   canUndo: 'compared',
   canRedo: 'compared',
   pageSetup: 'compared',
+  sectionBreak: 'compared',
   reviewPaneOpen: 'compared',
   reviewPane: 'compared',
   showParagraphMarks: 'compared',

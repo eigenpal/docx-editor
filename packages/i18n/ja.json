@@ -141,7 +141,12 @@
     "replaceMoveDestination": "提案モードでは、変更履歴付きの移動の中で置き換えを提案できません。編集モードで置き換えてください。",
     "objectLinked": "リンクされたオブジェクトは外部の参照先を保持するため、置換できません。",
     "turnedShapeResize": "回転した図形はサイズを変更できません",
-    "dataBound": "このコンテンツはデータにバインドされています。"
+    "dataBound": "このコンテンツはデータにバインドされています。",
+    "bodyOnlySectionBreakEdit": "セクション区切りは文書の本文でのみ変更できます",
+    "lockedSectionBreakDelete": "このセクション区切りはロックまたはリンクされたコンテンツ内にあるため、削除できません",
+    "noSectionBreak": "選択範囲がセクション区切りの位置にありません",
+    "sectionBreakBeforeTable": "このセクション区切りの後に段落がないため、削除できません",
+    "suggestingSectionBreakType": "このセクション区切りを変更するには、提案モードをオフにしてください。種類は提案できません。"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -679,7 +684,10 @@
     "editCustomNode": "{label}を編集",
     "removeCustomNode": "{label}を削除",
     "insertPageBreak": "改ページの挿入",
-    "insertPageBreakShortcut": "Ctrl+Enter"
+    "insertPageBreakShortcut": "Ctrl+Enter",
+    "removeSectionBreak": "セクション区切りを削除",
+    "sectionBreakToContinuous": "現在の位置から開始するセクション区切りに変更",
+    "sectionBreakToNextPage": "次のページから開始するセクション区切りに変更"
   },
   "documentOutline": {
     "ariaLabel": "文書のアウトライン",

@@ -543,7 +543,10 @@
     "pasteWithoutFormattingShortcut": "Ctrl+Shift+V",
     "removeCustomNode": "Удалить {label}",
     "insertPageBreak": "Вставить разрыв страницы",
-    "insertPageBreakShortcut": "Ctrl+Enter"
+    "insertPageBreakShortcut": "Ctrl+Enter",
+    "removeSectionBreak": "Удалить разрыв раздела",
+    "sectionBreakToContinuous": "Изменить на непрерывный разрыв раздела",
+    "sectionBreakToNextPage": "Изменить на разрыв раздела со следующей страницы"
   },
   "documentOutline": {
     "ariaLabel": "Структура документа",
@@ -988,7 +991,12 @@
     "replaceMoveDestination": "Режим предложений не может предложить замену внутри отслеживаемого перемещения. Замените его в режиме редактирования.",
     "objectLinked": "Связанный объект сохраняет внешнюю цель, и его нельзя заменить.",
     "turnedShapeResize": "Нельзя изменить размер повёрнутой фигуры",
-    "dataBound": "Это содержимое привязано к данным."
+    "dataBound": "Это содержимое привязано к данным.",
+    "bodyOnlySectionBreakEdit": "Разрывы разделов можно изменять только в основном тексте документа",
+    "lockedSectionBreakDelete": "Этот разрыв раздела находится в заблокированном или связанном содержимом, поэтому его нельзя удалить",
+    "noSectionBreak": "Выделение не находится у разрыва раздела",
+    "sectionBreakBeforeTable": "После этого разрыва раздела нет абзаца, поэтому его нельзя удалить",
+    "suggestingSectionBreakType": "Отключите режим предложений, чтобы изменить этот разрыв раздела. Его тип нельзя предложить."
   },
   "editingMode": {
     "editing": "Редактирование",

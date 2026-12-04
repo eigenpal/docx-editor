@@ -1,4 +1,5 @@
 import { PAGE_BREAK_SCOPE_REFUSAL } from './surface-section-breaks.ts';
+import { NO_SECTION_BREAK_REFUSAL } from './section-break-edits.ts';
 import { textboxInsertionRefusal } from './textbox-commands.ts';
 import { tocAtPosition } from './surface-toc-ranges.ts';
 import { replacesSelection, surfaceCrossNoteRefusal } from './surface-note-story.ts';
@@ -532,6 +533,16 @@ export function gateCommand(
   if (command.type === 'removeToc') {
     const refusal = surface.removeTocRefusal(command.tocId);
     if (refusal) return { ok: false, refusal: { ok: false, ...refusal } };
+  }
+  if (command.type === 'removeSectionBreak' || command.type === 'setSectionBreakType') {
+    const reason =
+      command.type === 'removeSectionBreak'
+        ? surface.sectionBreakRemovalRefusal()
+        : surface.sectionBreakTypeRefusal(command.breakType);
+    if (reason) {
+      const code = reason === NO_SECTION_BREAK_REFUSAL ? 'notFound' : 'unsupported';
+      return { ok: false, refusal: { ok: false, code, reason } };
+    }
   }
   if (command.type === 'insertPageField') {
     const active = surface.activeScope?.() ?? { kind: 'body' as const };

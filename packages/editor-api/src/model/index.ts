@@ -105,6 +105,7 @@ export {
   InsertLocation,
   Alignment,
   PageOrientation,
+  SectionStart,
   ChangeTrackingMode,
   ChangeTrackingVersion,
   RangeLocation,

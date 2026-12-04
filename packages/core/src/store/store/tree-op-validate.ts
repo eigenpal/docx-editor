@@ -460,7 +460,15 @@ export function validateTreeOp(
     if (
       dims.every((value) => value === undefined) &&
       margins.every((value) => value === undefined) &&
-      op.orientation === undefined
+      op.orientation === undefined &&
+      op.breakType === undefined
+    ) {
+      return 'invalid-property-value';
+    }
+    if (
+      op.breakType !== undefined &&
+      op.breakType !== 'nextPage' &&
+      op.breakType !== 'continuous'
     ) {
       return 'invalid-property-value';
     }

@@ -1382,6 +1382,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       canUndo: state?.canUndo ?? false,
       canRedo: state?.canRedo ?? false,
       pageSetup: pageSetupWhileOpening(openScheduler, surface),
+      sectionBreak: surface?.sectionBreakAtSelection() ?? null,
       reviewPaneOpen,
       reviewPane: reviewPane.current(),
       ...views.snapshot(),

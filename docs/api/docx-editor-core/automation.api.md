@@ -1516,6 +1516,7 @@ export interface AutomationPageSetupRead {
     readonly pageWidth: number;
     // (undocumented)
     readonly rightMargin: number;
+    readonly sectionStart: AutomationSectionStart;
     // (undocumented)
     readonly topMargin: number;
 }
@@ -1538,6 +1539,7 @@ export interface AutomationPageSetupWrite {
     readonly pageWidth?: number;
     // (undocumented)
     readonly rightMargin?: number;
+    readonly sectionStart?: AutomationSectionStartWrite;
     // (undocumented)
     readonly topMargin?: number;
 }
@@ -1697,6 +1699,12 @@ export interface AutomationSearchOptions {
     readonly matchWildcards?: boolean;
     readonly projection?: AutomationTextProjection;
 }
+
+// @public
+export type AutomationSectionStart = 'nextPage' | 'continuous' | 'evenPage' | 'oddPage' | 'nextColumn';
+
+// @public
+export type AutomationSectionStartWrite = 'nextPage' | 'continuous';
 
 // @public
 export type AutomationSelectionMode = 'select' | 'start' | 'end';

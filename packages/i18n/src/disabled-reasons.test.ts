@@ -51,6 +51,11 @@ describe('every refusal the section-break lane publishes is translatable', () =>
     'a section break cannot be inserted inside a table cell',
     'a section break cannot change a section that a locked or linked content control holds',
     'a section break cannot be inserted in locked or linked content',
+    'the selection is not at a section break',
+    'a section break in locked or linked content cannot be removed',
+    'a section break with no paragraph after it cannot be removed',
+    'a section break type cannot be changed while suggesting; turn off suggesting to change it',
+    'section breaks can only be edited in the document body',
   ])('%s', (reason) => {
     const localized = localizeDisabledReason(reason, t);
     expect(localized).not.toBe(reason);

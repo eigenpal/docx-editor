@@ -2533,7 +2533,7 @@ export type EditorCommand = {
 }[keyof EditorCommands];
 
 // @public
-export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHeaderFooterCommands, EditorNoteCommands, EditorFormatPainterCommands, EditorTableMoveCommands, EditorBookmarkCommands, EditorChartCommands, EditorEmbeddedObjectCommands {
+export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHeaderFooterCommands, EditorNoteCommands, EditorFormatPainterCommands, EditorTableMoveCommands, EditorSectionCommands, EditorBookmarkCommands, EditorChartCommands, EditorEmbeddedObjectCommands {
     clearFormatting: Record<never, never>;
     commitTableColumnDividerResize: {
         leftWidthTwips: number;
@@ -2701,16 +2701,6 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
         attr: string;
         mark: string;
         value: unknown;
-    };
-    setPageSetup: {
-        marginBottom?: number;
-        marginLeft?: number;
-        marginRight?: number;
-        marginTop?: number;
-        orientation?: 'portrait' | 'landscape';
-        pageHeight?: number;
-        pageWidth?: number;
-        scope?: 'document' | 'section';
     };
     setParagraphDirection: {
         direction: 'ltr' | 'rtl';
@@ -3120,6 +3110,24 @@ export type EditorScope = {
 };
 
 // @public
+export interface EditorSectionCommands {
+    removeSectionBreak: Record<never, never>;
+    setPageSetup: {
+        marginBottom?: number;
+        marginLeft?: number;
+        marginRight?: number;
+        marginTop?: number;
+        orientation?: 'portrait' | 'landscape';
+        pageHeight?: number;
+        pageWidth?: number;
+        scope?: 'document' | 'section';
+    };
+    setSectionBreakType: {
+        breakType: 'nextPage' | 'continuous';
+    };
+}
+
+// @public
 export type EditorSelection = {
     anchor: TextPosition;
     head: TextPosition;
@@ -3183,6 +3191,7 @@ export interface EditorSnapshot {
     readonly revisionMarkup: ResolvedRevisionMarkup;
     // (undocumented)
     readonly scope: EditorScope;
+    readonly sectionBreak?: SectionBreakKind | null;
     // (undocumented)
     readonly selection: DocRange | null;
     readonly selectionCollapsed: boolean;
@@ -5044,6 +5053,9 @@ export interface Section {
     // (undocumented)
     readonly properties: SectionProperties;
 }
+
+// @public
+export type SectionBreakKind = 'nextPage' | 'continuous' | 'evenPage' | 'oddPage' | 'nextColumn';
 
 // @public
 export interface SectionProperties {
