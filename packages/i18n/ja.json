@@ -131,7 +131,7 @@
     "replaceMoveDestination": "提案モードでは、変更履歴付きの移動の中で置き換えを提案できません。編集モードで置き換えてください。",
     "objectLinked": "リンクされたオブジェクトは外部の参照先を保持するため、置換できません。",
     "turnedShapeResize": "回転した図形はサイズを変更できません",
-    "selectedCellsChanged": null
+    "selectedCellsChanged": "共同編集者が選択したセルを変更しました。もう一度選択してください。"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -569,10 +569,10 @@
       "submit": "分割"
     },
     "deleteCells": {
-      "deleteColumns": null,
-      "deleteRows": null,
-      "ok": null,
-      "title": null
+      "deleteColumns": "列全体を削除",
+      "deleteRows": "行全体を削除",
+      "ok": "OK",
+      "title": "セルの削除"
     }
   },
   "units": {

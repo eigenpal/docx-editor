@@ -438,10 +438,10 @@
       "submit": "拆分"
     },
     "deleteCells": {
-      "deleteColumns": null,
-      "deleteRows": null,
-      "ok": null,
-      "title": null
+      "deleteColumns": "删除整列",
+      "deleteRows": "删除整行",
+      "ok": "确定",
+      "title": "删除单元格"
     }
   },
   "units": {
@@ -1157,7 +1157,7 @@
     "replaceMoveDestination": "建议模式无法在修订跟踪移动内提议替换。请在编辑模式下替换。",
     "objectLinked": "链接对象保留其外部目标，无法替换。",
     "turnedShapeResize": "无法调整已旋转形状的大小",
-    "selectedCellsChanged": null
+    "selectedCellsChanged": "协作者更改了所选单元格。请重新选择。"
   },
   "equationPopup": {
     "apply": "应用",

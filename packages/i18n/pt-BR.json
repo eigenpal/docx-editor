@@ -438,10 +438,10 @@
       "submit": "Dividir"
     },
     "deleteCells": {
-      "deleteColumns": null,
-      "deleteRows": null,
-      "ok": null,
-      "title": null
+      "deleteColumns": "Excluir coluna inteira",
+      "deleteRows": "Excluir linha inteira",
+      "ok": "OK",
+      "title": "Excluir células"
     }
   },
   "units": {
@@ -1157,7 +1157,7 @@
     "replaceMoveDestination": "O modo de sugestão não pode propor uma substituição dentro de uma movimentação controlada. Substitua-o no modo de edição.",
     "objectLinked": "Um objeto vinculado mantém seu destino externo e não pode ser substituído.",
     "turnedShapeResize": "Não é possível redimensionar uma forma girada",
-    "selectedCellsChanged": null
+    "selectedCellsChanged": "Um colaborador alterou as células selecionadas. Selecione-as novamente."
   },
   "equationPopup": {
     "apply": "Aplicar",

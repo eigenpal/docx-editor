@@ -131,7 +131,7 @@
     "replaceMoveDestination": "لا يمكن لوضع الاقتراح اقتراح استبدال داخل نقل متعقَّب. استبدله في وضع التحرير.",
     "objectLinked": "يحتفظ الكائن المرتبط بهدفه الخارجي ولا يمكن استبداله.",
     "turnedShapeResize": "لا يمكن تغيير حجم شكل مُدار",
-    "selectedCellsChanged": null
+    "selectedCellsChanged": "غيّر أحد المتعاونين الخلايا المحددة. حدّدها مرة أخرى."
   },
   "toolbar": {
     "ariaLabel": "شريط أدوات التنسيق",
@@ -569,10 +569,10 @@
       "submit": "تقسيم"
     },
     "deleteCells": {
-      "deleteColumns": null,
-      "deleteRows": null,
-      "ok": null,
-      "title": null
+      "deleteColumns": "حذف العمود بالكامل",
+      "deleteRows": "حذف الصف بالكامل",
+      "ok": "موافق",
+      "title": "حذف الخلايا"
     }
   },
   "units": {

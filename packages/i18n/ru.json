@@ -443,10 +443,10 @@
       "submit": "Разделить"
     },
     "deleteCells": {
-      "deleteColumns": null,
-      "deleteRows": null,
-      "ok": null,
-      "title": null
+      "deleteColumns": "Удалить весь столбец",
+      "deleteRows": "Удалить всю строку",
+      "ok": "ОК",
+      "title": "Удалить ячейки"
     }
   },
   "units": {
@@ -975,7 +975,7 @@
     "replaceMoveDestination": "Режим предложений не может предложить замену внутри отслеживаемого перемещения. Замените его в режиме редактирования.",
     "objectLinked": "Связанный объект сохраняет внешнюю цель, и его нельзя заменить.",
     "turnedShapeResize": "Нельзя изменить размер повёрнутой фигуры",
-    "selectedCellsChanged": null
+    "selectedCellsChanged": "Соавтор изменил выделенные ячейки. Выделите их снова."
   },
   "editingMode": {
     "editing": "Редактирование",

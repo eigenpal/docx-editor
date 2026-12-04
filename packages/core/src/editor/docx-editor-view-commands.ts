@@ -7,6 +7,7 @@ import type {
 import { PRO_REVIEW_REASON, type CommandRefusal } from './opening-editing-mode.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { createEditorPopupChrome } from './text-form-field-chrome.ts';
+import { createDeleteCellsChrome } from './delete-cells-chrome.ts';
 import { bookmarkDialogResult } from './docx-editor-bookmarks.ts';
 import { editorError } from './docx-editor-support.ts';
 
@@ -56,6 +57,14 @@ export function createEditorViews(host: {
   /** View state changed: publish a new snapshot. */
   readonly changed: () => void;
   readonly emitError: (error: Error) => void;
+  /**
+   * The editor itself. Backspace over selected cells runs its commands through it, so locks,
+   * suggesting mode, and undo grouping apply as for the menu commands.
+   */
+  readonly facade: () => {
+    can(command: EditorCommand): CanResult;
+    exec(command: EditorCommand): ExecResult;
+  };
   /** `canEditorViewCommand` with the editor's own state. */
   readonly capability: (command: EditorCommand) => CanResult | null;
 }) {
@@ -76,6 +85,11 @@ export function createEditorViews(host: {
         )
       ),
   });
+  const deleteCells = createDeleteCellsChrome({
+    surface: host.surface,
+    can: (command) => host.facade().can(command),
+    exec: (command) => host.facade().exec(command),
+  });
   const paragraphMarks = createEditorParagraphMarks((visible) => {
     host.surface()?.setShowParagraphMarks(visible);
     host.changed();
@@ -86,6 +100,8 @@ export function createEditorViews(host: {
   });
   return {
     popupChrome,
+    /** The `set…Chrome` registrations of the facade. */
+    setters: { ...popupChrome.setters, setDeleteCellsChrome: deleteCells.setDeleteCellsChrome },
     /** Whether no chrome registration changed since the last call. */
     chromeSettled(): boolean {
       const settled = settledRevision === chromeRevision;
@@ -99,6 +115,7 @@ export function createEditorViews(host: {
       onToggleParagraphMarks: paragraphMarks.toggle,
       showBookmarks: bookmarkMarks.get(),
       ...popupChrome.surfaceOptions,
+      ...deleteCells.surfaceOptions,
     }),
     snapshot: () => ({
       showParagraphMarks: paragraphMarks.get(),

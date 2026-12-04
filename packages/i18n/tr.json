@@ -438,10 +438,10 @@
       "submit": "Böl"
     },
     "deleteCells": {
-      "deleteColumns": null,
-      "deleteRows": null,
-      "ok": null,
-      "title": null
+      "deleteColumns": "Sütunun tamamını sil",
+      "deleteRows": "Satırın tamamını sil",
+      "ok": "Tamam",
+      "title": "Hücreleri sil"
     }
   },
   "units": {
@@ -1157,7 +1157,7 @@
     "replaceMoveDestination": "Öneri modu, izlenen bir taşımanın içinde değiştirme öneremez. Düzenleme modunda değiştirin.",
     "objectLinked": "Bağlantılı bir nesne dış hedefini korur ve değiştirilemez.",
     "turnedShapeResize": "Döndürülmüş bir şeklin boyutu değiştirilemez",
-    "selectedCellsChanged": null
+    "selectedCellsChanged": "Bir ortak çalışan seçili hücreleri değiştirdi. Hücreleri yeniden seçin."
   },
   "equationPopup": {
     "apply": "Uygula",

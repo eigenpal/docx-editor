@@ -551,16 +551,7 @@ export {
 } from './split-cell-dialog-model.ts';
 export { TEXT_FORM_FORMATS } from '../store/store/text-form-field-options.ts';
 
-export type {
-  PopupChromeRegistrationOptions,
-  ContentControlWidgetSession,
-  ContentControlWidgetChromeHandlers,
-  InvalidTextFormFieldSession,
-  InvalidTextFormFieldChromeHandlers,
-  DeleteCellsOption,
-  DeleteCellsSession,
-  DeleteCellsChromeHandlers,
-} from './popup-sessions.ts';
+export * from './popup-session-exports.ts';
 export {
   calendarMonth,
   calendarMonthTitle,

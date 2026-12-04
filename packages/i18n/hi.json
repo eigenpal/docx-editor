@@ -438,10 +438,10 @@
       "submit": "विभाजित करें"
     },
     "deleteCells": {
-      "deleteColumns": null,
-      "deleteRows": null,
-      "ok": null,
-      "title": null
+      "deleteColumns": "पूरा स्तंभ हटाएं",
+      "deleteRows": "पूरी पंक्ति हटाएं",
+      "ok": "ठीक",
+      "title": "सेल हटाएं"
     }
   },
   "units": {
@@ -1157,7 +1157,7 @@
     "replaceMoveDestination": "सुझाव मोड ट्रैक किए गए स्थानांतरण के अंदर प्रतिस्थापन का प्रस्ताव नहीं कर सकता। इसे संपादन मोड में बदलें।",
     "objectLinked": "लिंक किया गया ऑब्जेक्ट अपना बाहरी लक्ष्य रखता है और उसे बदला नहीं जा सकता।",
     "turnedShapeResize": "घुमाई गई आकृति का आकार नहीं बदला जा सकता",
-    "selectedCellsChanged": null
+    "selectedCellsChanged": "किसी सहयोगी ने चयनित सेल बदल दिए। उन्हें फिर से चुनें।"
   },
   "equationPopup": {
     "apply": "लागू करें",

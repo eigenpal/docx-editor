@@ -31,7 +31,6 @@ import {
   reviewModelOption,
 } from './docx-editor-review-commands.ts';
 import { isGroupedReviewWrite } from './review-document-decisions.ts';
-import { createDeleteCellsChrome } from './delete-cells-chrome.ts';
 import { canEditorViewCommand, createEditorViews } from './docx-editor-view-commands.ts';
 import { bindPopupChromeRequests } from './text-form-field-chrome.ts';
 import { completePendingSuggesting } from './opening-editing-mode.ts';
@@ -428,18 +427,12 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   });
   /** The revision the last surface publish showed; see the idle anchor warm-up. */
   let lastPublishedRevision: number | undefined;
-  // Backspace over selected cells: run against the facade, so locks, suggesting mode, and
-  // undo grouping apply as for the menu commands.
-  const deleteCells = createDeleteCellsChrome({
-    surface: () => surface,
-    can: (command) => instance.can(command),
-    exec: (command) => instance.exec(command),
-  });
   const views = createEditorViews({
     surface: () => surface,
     destroyed: () => destroyed,
     changed: () => (bump(), emitSelectionChange()),
     emitError: (error) => emitError(error),
+    facade: () => instance,
     capability: (command) =>
       canEditorViewCommand(command, destroyed, reviewEnabled, editingModeRefusal),
   });
@@ -777,7 +770,6 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     const result = mountPaginatedSurface(container, bytes, {
       ...displaySurfaceOptions(),
       ...views.surfaceOptions(),
-      ...deleteCells.surfaceOptions,
       initialSelection,
       initialTextFormInput,
       editingMode:
@@ -1865,8 +1857,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       return surface;
     },
 
-    ...views.popupChrome.setters,
-    setDeleteCellsChrome: deleteCells.setDeleteCellsChrome,
+    ...views.setters,
 
     stateVersion: () => stateVersion,
 

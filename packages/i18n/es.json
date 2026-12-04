@@ -131,7 +131,7 @@
     "replaceMoveDestination": "El modo de sugerencias no puede proponer un reemplazo dentro de un movimiento con seguimiento. Reemplácelo en el modo de edición.",
     "objectLinked": "Un objeto vinculado conserva su destino externo y no se puede reemplazar.",
     "turnedShapeResize": "No se puede cambiar el tamaño de una forma girada",
-    "selectedCellsChanged": null
+    "selectedCellsChanged": "Un colaborador cambió las celdas seleccionadas. Vuelva a seleccionarlas."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
@@ -569,10 +569,10 @@
       "submit": "Dividir"
     },
     "deleteCells": {
-      "deleteColumns": null,
-      "deleteRows": null,
-      "ok": null,
-      "title": null
+      "deleteColumns": "Eliminar toda la columna",
+      "deleteRows": "Eliminar toda la fila",
+      "ok": "Aceptar",
+      "title": "Eliminar celdas"
     }
   },
   "units": {
