@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Each tree edit copied every child of each ancestor by id and re-diffed the rebuilt child lists to patch the node index.",
+  "after": "Each tree edit replaces the one changed child of each ancestor by identity and patches the node index along that spine only. A tree whose index shows duplicate ids keeps the previous path.",
+  "reason": "The edit produces the same tree, node ids, and operations. Only the local cost of building the new immutable tree and its lookup index changes, so peers receive and apply identical updates.",
+  "tests": [
+    "packages/core/src/store/__tests__/ooxml-edit-index.test.ts",
+    "packages/core/src/store/__tests__/ooxml-edit-spine-rebuild.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-whole-format-editors.test.ts"
+  ],
+  "changeset": "store-edit-spine-rebuild",
+  "migration": null
+}
