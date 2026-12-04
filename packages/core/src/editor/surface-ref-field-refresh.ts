@@ -3,6 +3,7 @@
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import {
   pageRefPageNumbersFromLayout,
+  pageRefPaintedLiveFromLayout,
   planRefFieldResultRefresh,
   type NumberingIndex,
   type RevisionDisplayMode,
@@ -11,13 +12,25 @@ import {
 } from '@docx-editor.dev/core/layout';
 import type { StoryScope, TreeDocOp } from '@docx-editor.dev/core/store';
 import { planNoteRefFieldResultRefreshes } from '../layout/field-ref-refresh.ts';
+import type { EditorCollaborationSession } from '../collaboration/index.ts';
+import { runWithTransactionActor } from '../store/package/actor-scoped-ids.ts';
+
+/**
+ * The collaboration session a save refresh writes through. The rewrite is an ordinary
+ * journaled commit, so every peer and every later joiner reads the refreshed results.
+ */
+export type RefFieldRefreshCollaboration = Pick<
+  EditorCollaborationSession,
+  'gateOperations' | 'identity'
+>;
 
 const BODY_STORY = { kind: 'body' } as const;
 
 export function refreshSurfaceRefFieldResults(input: {
   readonly session: TreeDocxSessionView;
   readonly editingMode: 'edit' | 'suggest' | 'view';
-  readonly collaborationActive: boolean;
+  /** The collaboration session, when the editor is in one. */
+  readonly collaboration: RefFieldRefreshCollaboration | undefined;
   readonly reviewerFilterActive: boolean;
   readonly layout: SemanticLayout;
   readonly canonicalUnfilteredLayout: () => SemanticLayout;
@@ -27,7 +40,6 @@ export function refreshSurfaceRefFieldResults(input: {
 }): boolean {
   const { session } = input;
   if (input.editingMode === 'view' || !session.editable) return true;
-  if (input.collaborationActive) return false;
 
   // The canonical layout is expensive and most documents contain no PAGEREF. Defer it until
   // the planner asks for its first target; ordinary REF-only saves never build it.
@@ -38,12 +50,21 @@ export function refreshSurfaceRefFieldResults(input: {
         return filteredPageRefNumberOf(targetParagraphId);
       }
     : pageRefPageNumbersFromLayout(input.layout);
+  // The verdict each PAGEREF painted, read off the same pages the number comes from.
+  let filteredPaintedLive: ((target: string, cached: string) => boolean | undefined) | undefined;
+  const pageRefPaintedLive = input.reviewerFilterActive
+    ? (target: string, cached: string): boolean | undefined => {
+        filteredPaintedLive ??= pageRefPaintedLiveFromLayout(input.canonicalUnfilteredLayout());
+        return filteredPaintedLive(target, cached);
+      }
+    : pageRefPaintedLiveFromLayout(input.layout);
   const refreshOptions = {
     package: session.currentPackage(),
     styleCascade: input.styleCascade,
     numberingIndex: input.numberingIndex,
     displayMode: input.displayMode,
     pageRefPageNumberOf,
+    pageRefPaintedLive,
   };
   const bodyOp = planRefFieldResultRefresh(session.part(), refreshOptions);
   const notePlans = planNoteRefFieldResultRefreshes(session.part(), refreshOptions);
@@ -53,5 +74,15 @@ export function refreshSurfaceRefFieldResults(input: {
   for (const plan of notePlans) {
     groups.push({ scope: { kind: 'notesPart', noteKind: plan.noteKind }, ops: [plan.op] });
   }
-  return session.applyTreeOpsAtomic(groups).committed;
+  const { collaboration } = input;
+  if (!collaboration) return session.applyTreeOpsAtomic(groups).committed;
+  // In a session the refresh replicates like any edit: the gate answers readiness for every
+  // group, and the actor binds the commit. A refused gate keeps the cached results and says so.
+  // PAGEREF (ECMA-376 Part 1, §17.16.5.45), REF (§17.16.5.51), and NOTEREF (§17.16.5.40)
+  // results then save the same in a session as outside one.
+  for (const group of groups) {
+    if (collaboration.gateOperations(group.ops, group.scope) !== null) return false;
+  }
+  const actor = collaboration.identity.actorId;
+  return runWithTransactionActor(actor, () => session.applyTreeOpsAtomic(groups)).committed;
 }

@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A save in a collaboration session skipped the field result refresh, so the saved file kept stale PAGEREF and REF results while the pages showed live values.",
+  "after": "A save in a session commits the refresh through the session gate with the participant's actor, as one refreshFieldResults transaction that replicates to every peer. A PAGEREF result takes the verdict the pages painted, so a remote edit that re-resolves the story cannot make the save disagree with the pages.",
+  "reason": "The refresh uses the existing refreshFieldResults operation, which already replicates; no shared-state shape or operation changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-field-result-save-refresh.test.ts",
+    "packages/core/src/editor/__tests__/ref-field-note-save-refresh.test.ts"
+  ],
+  "changeset": "collab-save-field-results",
+  "migration": null
+}
