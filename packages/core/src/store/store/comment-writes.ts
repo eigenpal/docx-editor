@@ -63,14 +63,16 @@ import type { TreeOpRejection } from './tree-op-types.ts';
 
 const COMMENTS_PART = '/word/comments.xml';
 const COMMENTS_EXTENDED_PART = '/word/commentsExtended.xml';
-export const COMMENTS_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml';
+export const COMMENTS_TYPE =
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml';
 export const COMMENTS_EXTENDED_TYPE =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml';
 const COMMENTS_EXTENDED_TYPES = [
   COMMENTS_EXTENDED_TYPE,
   'application/vnd.ms-word.commentsExtended+xml',
 ] as const;
-export const COMMENTS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments';
+export const COMMENTS_REL =
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments';
 export const COMMENTS_EXTENDED_REL =
   'http://schemas.microsoft.com/office/2011/relationships/commentsExtended';
 export const W15_NAMESPACE_URI = 'http://schemas.microsoft.com/office/word/2012/wordml';
