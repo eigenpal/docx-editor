@@ -36,7 +36,11 @@ interface MovedRow {
   readonly wrappers: readonly string[];
   /** The other inline children of the row's paragraphs, which a decision can keep. */
   readonly rest: readonly OoxmlNode[];
-  /** The move names open at the end of the row's paragraphs. */
+  /**
+   * The innermost open move range of the row's direction at the end of each paragraph. One name
+   * means the row belongs to that move. Ranges of two moves can overlap after concurrent
+   * reorders, so the innermost range of the row's own half names it.
+   */
   readonly names: ReadonlySet<string>;
 }
 
@@ -73,6 +77,12 @@ const holdsMovedMark = (sites: readonly RevisionSite[], direction?: Direction): 
         : site.node.localName === direction)
   );
 
+/** The innermost open move range of each half at the end of a paragraph. */
+interface InnermostNames {
+  readonly moveFrom: string | undefined;
+  readonly moveTo: string | undefined;
+}
+
 const rowCache = new WeakMap<OoxmlNode, readonly MovedRow[]>();
 
 /** Every row of `root` that one half of a tracked move took away or brought in. */
@@ -82,7 +92,7 @@ function movedRows(root: OoxmlNode): readonly MovedRow[] {
   const rows: MovedRow[] = [];
   // Move containers are siblings of what they cover, so the walk keeps the open names.
   const open: { name: string; id: string | undefined; end: string }[] = [];
-  const namesAtEnd = new Map<string, ReadonlySet<string>>();
+  const namesAtEnd = new Map<string, InnermostNames>();
   const visit = (node: OoxmlNode): void => {
     if (node.kind === 'textValue') return;
     for (const child of node.children) {
@@ -108,7 +118,17 @@ function movedRows(root: OoxmlNode): readonly MovedRow[] {
       }
       const before = rows.length;
       visit(child);
-      if (child.kind === 'paragraph') namesAtEnd.set(child.id, new Set(open.map((r) => r.name)));
+      if (child.kind === 'paragraph') {
+        const innermost = (end: string): string | undefined => {
+          for (let at = open.length - 1; at >= 0; at -= 1)
+            if (open[at]!.end === end) return open[at]!.name;
+          return undefined;
+        };
+        namesAtEnd.set(child.id, {
+          moveFrom: innermost('moveFromRangeEnd'),
+          moveTo: innermost('moveToRangeEnd'),
+        });
+      }
       if (child.kind === 'tableRow') {
         const moved = movedRowOf(child, namesAtEnd);
         // The rows of a table nested in a moved row move with it: only the outer row counts.
@@ -121,9 +141,16 @@ function movedRows(root: OoxmlNode): readonly MovedRow[] {
   return rows;
 }
 
+/** Run containers whose runs a move wraps in place (see `tree-op-tracked-row-move.ts`). */
+const holdsWrappers = (node: OoxmlNode): node is OoxmlElement =>
+  node.kind === 'hyperlink' ||
+  (node.kind !== 'textValue' &&
+    node.namespaceUri === WML_NAMESPACE_URI &&
+    (node.localName === 'smartTag' || node.localName === 'dir' || node.localName === 'bdo'));
+
 function movedRowOf(
   row: OoxmlElement,
-  namesAtEnd: ReadonlyMap<string, ReadonlySet<string>>
+  namesAtEnd: ReadonlyMap<string, InnermostNames>
 ): MovedRow | null {
   const cells = tableChildren(row, 'tableCell');
   if (cells.length === 0) return null;
@@ -168,13 +195,17 @@ function movedRowOf(
       direction = mark.localName as Direction;
       marks.push(mark.id);
       paragraphs += 1;
-      for (const name of namesAtEnd.get(block.id) ?? []) names.add(name);
+      const name = namesAtEnd.get(block.id)?.[direction];
+      // A paragraph outside any range of its half leaves the row with no single move.
+      names.add(name ?? '');
       const wrapperKind = direction === 'moveFrom' ? 'revisionMoveFrom' : 'revisionMoveTo';
-      for (const inline of block.children) {
-        if (inline.localName === 'pPr') continue;
+      // A hyperlink, `w:smartTag`, `w:dir`, or `w:bdo` holds its own wrappers.
+      const collect = (inline: OoxmlNode): void => {
         if (inline.kind === wrapperKind) wrappers.push(inline.id);
+        else if (holdsWrappers(inline)) inline.children.forEach(collect);
         else rest.push(inline);
-      }
+      };
+      for (const inline of block.children) if (inline.localName !== 'pPr') collect(inline);
     }
     if (paragraphs === 0) return null;
   }
@@ -193,7 +224,7 @@ export function movedRowGroups(root: OoxmlNode, sites: readonly RevisionSite[]):
   const siteIds = new Set(sites.map((site) => site.node.id));
   const byName = new Map<string, Set<string>>();
   for (const moved of rows) {
-    if (moved.names.size !== 1) continue;
+    if (moved.names.size !== 1 || moved.names.has('')) continue;
     const [name] = moved.names;
     const group = byName.get(name!) ?? new Set<string>();
     for (const id of [...moved.marks, ...moved.wrappers]) if (siteIds.has(id)) group.add(id);
@@ -233,7 +264,7 @@ export function movedRowHalves(root: OoxmlNode, sites: readonly RevisionSite[]):
     { name: string; direction: Direction; rows: OoxmlElement[]; siteIds: Set<string> }
   >();
   for (const moved of rows) {
-    if (moved.names.size !== 1) continue;
+    if (moved.names.size !== 1 || moved.names.has('')) continue;
     const [name] = moved.names;
     const key = `${moved.direction}\u0000${name!}`;
     const half = halves.get(key) ?? {

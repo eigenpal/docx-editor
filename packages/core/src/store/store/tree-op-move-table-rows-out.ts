@@ -41,7 +41,6 @@ import {
   liveTable,
   openRowBoundaries,
   tableHidesRows,
-  trackedRowCopies,
   trackingOf,
   type RowMoveTracking,
 } from './tree-op-move-table-rows.ts';
@@ -54,6 +53,12 @@ import {
   TEXT_DEPS,
 } from './tree-op-nodes.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
+import {
+  arrivedRangeEnd,
+  followingRangeEnd,
+  placeRangeEnd,
+  trackedRowMove,
+} from './tree-op-tracked-row-move.ts';
 import { readEditableTableTopology } from './tree-op-table-topology.ts';
 import { mapTopologyRejection } from './tree-op-tables.ts';
 import { wmlChildNamed } from './tree-op-table-shared.ts';
@@ -95,6 +100,8 @@ interface ResolvedRowsOut {
   /** The rows pass the last block of the story, so an empty paragraph must follow them. */
   readonly closeStory: boolean;
   readonly tracking: RowMoveTracking;
+  /** The arrived range end that follows the rows, when they are a pending move's destination. */
+  readonly arrivedEnd: OoxmlElement | null;
 }
 
 function gridWidth(table: OoxmlTableNode): number {
@@ -147,8 +154,13 @@ function resolveRowsOut(
   const open = openRowBoundaries(result.topology);
   if (!open[from] || !open[from + count]) return { rejection: 'table-has-merge' };
   const moved = rows.slice(from, from + count).map((entry) => entry.row);
-  const tracking = trackingOf(moved, op.revision);
-  if (tracking !== 'none' && tracking !== 'copy' && tracking !== 'own') {
+  let tracking = trackingOf(moved, op.revision);
+  const arrivedEnd =
+    tracking === 'unsupported-revision' && op.revision
+      ? arrivedRangeEnd(part, table, moved, op.revision.author)
+      : null;
+  if (arrivedEnd) tracking = 'arrived';
+  if (tracking !== 'none' && tracking !== 'copy' && tracking !== 'own' && tracking !== 'arrived') {
     return { rejection: tracking };
   }
 
@@ -173,6 +185,7 @@ function resolveRowsOut(
     separate: !join && beyond !== undefined && isWml(beyond, 'tbl'),
     closeStory: op.direction === 'down' && beyond === undefined,
     tracking,
+    arrivedEnd,
   };
 }
 
@@ -239,7 +252,7 @@ export function applyMoveTableRowsOut(
   const created: string[] = [];
   const tracked =
     tracking === 'copy'
-      ? trackedRowCopies(part, table, rows, op.revision!, { nextId, revisionIds })
+      ? trackedRowMove(part, table, rows, op.revision!, { nextId, revisionIds })
       : null;
   // The source table keeps nothing when every row leaves untracked.
   const emptied = resolved.whole && !tracked;
@@ -300,8 +313,14 @@ export function applyMoveTableRowsOut(
     });
   }
 
+  if (resolved.arrivedEnd) {
+    const lastRow = rows[rows.length - 1]!.id;
+    edits.push(...followingRangeEnd(resolved.arrivedEnd, () => destination, lastRow, options));
+  }
+
   if (tracked) {
-    edits.push(...rows.map((row) => tracked.markInserted(row.id, options)));
+    // The new table that takes the rows is not itself tracked; its rows record the move.
+    edits.push(...rows.map((row) => tracked.markArrived(row.id, options)));
     // The copies stay where the rows were: the top of the source table or its end.
     edits.push((current) => {
       const live = liveTable(current, table.id)!;
@@ -309,6 +328,10 @@ export function applyMoveTableRowsOut(
       const index = up ? (firstRow === -1 ? live.children.length : firstRow) : live.children.length;
       return insertChildren(current, table.id, index, tracked.copies, options);
     });
+    const lastMoved = rows[rows.length - 1]!.id;
+    const lastCopy = tracked.copies[tracked.copies.length - 1]!.id;
+    edits.push((current) => placeRangeEnd(current, destination, lastMoved, tracked.toEnd, options));
+    edits.push((current) => placeRangeEnd(current, table.id, lastCopy, tracked.fromEnd, options));
     created.push(...tracked.created);
   }
 
