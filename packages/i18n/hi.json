@@ -553,6 +553,10 @@
     },
     "moreOptions": "अधिक तालिका विकल्प",
     "selectTable": "संपूर्ण तालिका चुनें",
+    "select": "चुनें",
+    "selectCell": "सेल चुनें",
+    "selectColumn": "कॉलम चुनें",
+    "selectRow": "पंक्ति चुनें",
     "borderStyles": {
       "dashed": "डैश",
       "dotted": "बिंदीदार",

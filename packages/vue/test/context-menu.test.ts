@@ -331,7 +331,8 @@ describe('Insert page break row (Vue)', () => {
       row.click();
       await flush();
       expect(panel(mounted.container)).toBeNull();
-      expect(editor.surface!.session.paragraphIds().length).toBe(2);
+      // The break goes in a paragraph of its own, between the text before and after the caret.
+      expect(editor.surface!.session.paragraphIds().length).toBe(3);
       editor.exec({ type: 'undo' });
       await flush();
       expect(editor.surface!.session.paragraphIds().length).toBe(1);

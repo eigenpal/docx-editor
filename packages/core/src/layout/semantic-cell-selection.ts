@@ -379,6 +379,34 @@ export function refreshedCellSelection(
   return { ...selection, text: textRangeOf(layout, selection.tableId, selection.cellIds) };
 }
 
+/**
+ * The rows or the columns that a rectangle touches, across the whole table: every row from
+ * `rows.from` to `rows.to` (`'row'`), or every grid column from `columns.from` to
+ * `columns.to` (`'column'`). Merged cells widen the result as any rectangle does. Null when
+ * the table is not laid out.
+ */
+export function tableBandCellSelection(
+  layout: SemanticLayout,
+  tableId: string,
+  base: Pick<CellSelection, 'rows' | 'columns'>,
+  band: 'row' | 'column'
+): CellSelection | null {
+  const whole = wholeTableCellSelection(layout, tableId);
+  if (!whole) return null;
+  const rows = band === 'row' ? base.rows : whole.rows;
+  const columns = band === 'column' ? base.columns : whole.columns;
+  // Corners as addresses: the rectangle reads only the row ordinals and the grid columns.
+  const corner = (rowIndex: number, gridColumn: number): TableCellAddress => ({
+    tableId,
+    rowId: '',
+    cellId: '',
+    rowIndex,
+    gridColumn,
+    gridSpan: 1,
+  });
+  return cellSelectionBetween(layout, corner(rows.from, columns.from), corner(rows.to, columns.to));
+}
+
 /** Whether a rectangle holds every cell of its table. */
 export function coversWholeTable(layout: SemanticLayout, selection: CellSelection): boolean {
   const whole = wholeTableCellSelection(layout, selection.tableId);
