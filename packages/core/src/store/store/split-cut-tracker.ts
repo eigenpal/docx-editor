@@ -27,6 +27,10 @@
  *    checked against the op's result.
  * 4. Record. When the transaction publishes, each split paragraph is checked once more, and
  *    each that passes gives one record (`CanonicalSplitCut`). The record is exact or absent.
+ *    A transaction that joined paragraphs without a split replays its log here, once, and
+ *    each paragraph a join merged into gives a record with no cut and no new paragraphs: a
+ *    deletion across paragraphs moves the joined text, and only the tracker knows which old
+ *    characters it deleted and which it moved.
  *
  * A paragraph gets no record when:
  * - an earlier op of the transaction changed it before the tracker first saw it;
@@ -110,6 +114,8 @@ interface Tracked {
   joinedCuts: CanonicalJoinedCut[];
   /** The paragraphs the split created, in order: they hold the text it moved. */
   products: string[];
+  /** Whether a join merged another paragraph into it. */
+  joins: boolean;
   valid: boolean;
 }
 
@@ -154,12 +160,28 @@ class SplitCutTracker implements SplitCutSource {
   private eager = false;
 
   cuts(): readonly CanonicalSplitCut[] {
+    // A join with no split still needs its record: the joined text moved into the first
+    // paragraph, and its deleted text is known only here. Replayed once, at publish, so
+    // typing does no work.
+    if (!this.eager && this.log.some(({ op }) => op.op === 'joinParagraphs')) this.replay();
     const cuts: CanonicalSplitCut[] = [];
     for (const [id, entry] of this.tracked) {
-      if (!entry.valid || entry.cut === undefined) continue;
-      // The transaction's last check: the split paragraph holds what the tracker predicts.
+      if (!entry.valid || (entry.cut === undefined && !entry.joins)) continue;
+      // The transaction's last check: the paragraph holds what the tracker predicts.
       this.check(id, entry, this.current.get(entry.partName));
       if (!entry.valid) continue;
+      if (entry.cut === undefined) {
+        // Joined, not split: all of its old text, and the joined text it kept, stays here.
+        cuts.push({
+          paragraphId: id,
+          nodeId: null,
+          offset: 0,
+          joined: joinedStaying(entry, id),
+          products: [],
+          deleted: runsOf(entry.deleted),
+        });
+        continue;
+      }
       cuts.push({
         paragraphId: id,
         nodeId: entry.cut?.nodeId ?? null,
@@ -170,6 +192,15 @@ class SplitCutTracker implements SplitCutSource {
       });
     }
     return cuts;
+  }
+
+  /** Follow every paragraph the logged ops edited, from its old node, and check each once. */
+  private replay(fallback?: OoxmlPart): void {
+    this.eager = true;
+    for (const { partName, op, shown } of this.log) this.follow(partName, op, shown);
+    for (const [id, entry] of this.tracked) {
+      if (entry.valid) this.check(id, entry, this.current.get(entry.partName) ?? fallback);
+    }
   }
 
   forget(partNames: Iterable<string>): void {
@@ -206,16 +237,8 @@ class SplitCutTracker implements SplitCutSource {
     if (target === null) return;
     this.remember(partName, part, target);
     if (op.op === 'joinParagraphs') this.remember(partName, part, op.secondId);
-    if (!this.eager && !isTextOp(op)) {
-      // The first split: follow every paragraph the earlier ops edited, from its old node.
-      this.eager = true;
-      for (const { partName: name, op: logged, shown } of this.log) {
-        this.follow(name, logged, shown);
-      }
-      for (const [id, entry] of this.tracked) {
-        if (entry.valid) this.check(id, entry, this.current.get(entry.partName) ?? part);
-      }
-    }
+    // The first split: follow every paragraph the earlier ops edited, from its old node.
+    if (!this.eager && !isTextOp(op)) this.replay(part);
     if (this.eager) {
       this.entryOf(target);
       if (op.op === 'joinParagraphs') this.entryOf(op.secondId);
@@ -326,6 +349,7 @@ class SplitCutTracker implements SplitCutSource {
     first.units = first.units.concat(second.units);
     first.text += second.text;
     first.deleted = first.deleted.concat(second.deleted);
+    first.joins = true;
     // The second paragraph's text is the first's now: only the first's record counts.
     second.valid = false;
   }
@@ -380,6 +404,7 @@ const unknownEntry = (partName: string): Tracked => ({
   deleted: [],
   joinedCuts: [],
   products: [],
+  joins: false,
   valid: false,
 });
 
@@ -634,6 +659,16 @@ function split(entry: Tracked, id: string, at: number): void {
   }));
   entry.units = entry.units.slice(0, at);
   entry.text = entry.text.slice(0, at);
+}
+
+/**
+ * The paragraphs a join merged into `id` that still hold old text there, in order, for a
+ * paragraph no split cut: none of their old text moved on.
+ */
+function joinedStaying(entry: Tracked, id: string): CanonicalJoinedCut[] {
+  const joined = new Set<string>();
+  for (const unit of entry.units) if (unit && unit.paragraphId !== id) joined.add(unit.paragraphId);
+  return [...joined].map((paragraphId) => ({ paragraphId, nodeId: null, offset: 0 }));
 }
 
 /** Old units as runs of neighbors in one text element. */

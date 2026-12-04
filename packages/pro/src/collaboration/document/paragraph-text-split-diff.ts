@@ -291,7 +291,9 @@ function productsOf(
     if (index === undefined || writes[index]!.before.length > 0) return null;
     products.push(index);
   }
-  return products.length === 0 ? null : products;
+  // A join with no split moved nothing on: the record names no new paragraph and no cut.
+  const joinOnly = cut.nodeId === null && cut.joined.every((joined) => joined.nodeId === null);
+  return products.length === 0 && !joinOnly ? null : products;
 }
 
 const keysOf = (tokens: readonly Token[]): string[] => tokens.map((token) => token.key);

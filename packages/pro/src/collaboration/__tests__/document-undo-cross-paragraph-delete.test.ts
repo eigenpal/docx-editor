@@ -181,6 +181,73 @@ for (const order of [
       expectBoth(['Alega']);
     });
 
+    // A peer edits the joined text, or types at the join point, while the deletion is undone.
+    // The peer's edit stays with the characters it was made next to: Omega's text goes back to
+    // the restored last paragraph, and typing after "Al" stays in the first paragraph.
+    for (const [name, edit, expected, redone] of [
+      [
+        'types at the end of the joined text',
+        (bob: Editor) => {
+          select(bob, [0, 5], [0, 5]);
+          bob.surface!.type('!');
+        },
+        ['Alpha', 'Inside', 'Omega!'],
+        ['Alega!'],
+      ],
+      [
+        'types inside the joined text',
+        (bob: Editor) => {
+          select(bob, [0, 3], [0, 3]);
+          bob.surface!.type('X');
+        },
+        ['Alpha', 'Inside', 'OmeXga'],
+        ['AleXga'],
+      ],
+      [
+        'deletes in the joined text',
+        (bob: Editor) => {
+          select(bob, [0, 2], [0, 4]);
+          bob.surface!.deleteBackward();
+        },
+        ['Alpha', 'Inside', 'Oma'],
+        ['Ala'],
+      ],
+      [
+        'types at the join point',
+        (bob: Editor) => {
+          select(bob, [0, 2], [0, 2]);
+          bob.surface!.type('X');
+        },
+        ['AlXpha', 'Inside', 'Omega'],
+        ['AlXega'],
+      ],
+    ] as const) {
+      test(`a peer ${name} while the deletion is undone`, async () => {
+        const { pair, alice, bob, expectBoth, apart } = await peers(
+          p('Alpha') + p('Inside') + p('Omega')
+        );
+        later();
+        select(alice, [0, 2], [2, 2]);
+        alice.surface!.deleteBackward();
+        expectBoth(['Alega']);
+        later();
+        apart(() => {
+          expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+          edit(bob);
+        });
+        expectBoth([...expected]);
+        const carol = await harness.join(pair.bob, 'carol');
+        expect(texts(harness.packageOf(carol))).toEqual([...expected]);
+        expect(reopened(bob.surface!.session.currentPackage())).toEqual([...expected]);
+        later();
+        expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+        expectBoth([...redone]);
+        later();
+        expect(bob.exec({ type: 'undo' }).ok).toBe(true);
+        expectBoth(['Alega']);
+      });
+    }
+
     test('the undo and a peer edit made while disconnected converge on reconnect', async () => {
       const { pair, alice, bob, expectBoth, apart } = await peers(
         p('Alpha') + p('Inside') + p('Omega') + p('Last')
