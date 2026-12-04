@@ -104,6 +104,8 @@ export interface CollaborationDocumentPort {
    * Publish one remotely materialized canonical package as one revision.
    *
    * The package is frozen canonical state. This port exposes no mutable store or CRDT.
+   * An invalid package, such as one with a malformed part, a node id held twice, or a broken
+   * package invariant, is refused with `ok: false` and a reason, and the revision stays.
    */
   applyRemotePackage(pkg: OoxmlPackage, mutation: CollaborationMutation): CollaborationApplyResult;
   revision(): number;
