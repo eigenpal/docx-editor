@@ -18,6 +18,9 @@ import {
 } from '../store/store/table-constraints.ts';
 import { fontFamilyName } from '../store/package/font-family-name.ts';
 import { isChartType } from '../store/package/chart-edit/type.ts';
+import { authorableHyperlinkTarget } from '../store/package/hyperlink-part.ts';
+import { validateHyperlinkTarget } from '../store/store/tree-op-validate.ts';
+import { isValidXmlText } from '../store/package/sinks.ts';
 import { isDocAnchor, isDocAnchorRange } from './anchor-resolution.ts';
 import { tableCommandCanSupport } from './table-command-plan.ts';
 import { replaceMatchArgumentRefusal } from './docx-editor-replace-match.ts';
@@ -211,6 +214,12 @@ export function selectionsMatch(a: SurfaceSelection | null, b: SurfaceSelection 
   );
 }
 
+/** `insertHyperlink` refusals that `can` and `exec` share. */
+export const LINK_TARGET_REFUSAL =
+  'the link target is not a bookmark name or an absolute address with an allowed scheme';
+export const LINK_TEXT_REFUSAL = 'the link needs text to show';
+export const LINK_TEXT_CHARACTER_REFUSAL = 'the link text has a character a document cannot hold';
+
 /** The paragraph alignments the commands accept; `justify` is written as `both`. */
 const ALIGNMENTS: readonly unknown[] = ['left', 'center', 'right', 'justify'];
 
@@ -339,15 +348,29 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
         };
       }
       // The `href` vocabulary is the WEB's, because that is what the contract declares and
-      // what a host already has: `#name` is a bookmark in this document, anything else is
-      // an external target. The allowlist is applied where the relationship is written, so
-      // `can` reports only what it can check without touching the package.
+      // what a host already has: `#name` is a bookmark in this document (`w:anchor`), anything
+      // else is an external target (`r:id`) (`hyperlink`, ECMA-376 §17.16.22, `CT_Hyperlink`).
+      // Both target checks are the ones the write applies, and neither needs the document, so
+      // `can` refuses what `exec` would.
       if (typeof command.href !== 'string' || command.href.length === 0) {
         return {
           supported: false,
           code: 'invalidArgs',
           reason: 'insertHyperlink requires an href',
         };
+      }
+      const allowed = command.href.startsWith('#')
+        ? validateHyperlinkTarget({ anchor: command.href.slice(1) }) === null
+        : authorableHyperlinkTarget(command.href) !== null;
+      if (!allowed) {
+        return { supported: false, code: 'invalidArgs', reason: LINK_TARGET_REFUSAL };
+      }
+      if (command.text !== undefined && command.text.length === 0) {
+        return { supported: false, code: 'invalidArgs', reason: LINK_TEXT_REFUSAL };
+      }
+      // A control character cannot appear in a `w:t` (XML 1.0 `Char`): the store refuses it.
+      if (command.text !== undefined && !isValidXmlText(command.text)) {
+        return { supported: false, code: 'invalidArgs', reason: LINK_TEXT_CHARACTER_REFUSAL };
       }
       return { supported: true, mutating: true };
     }

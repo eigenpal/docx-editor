@@ -110,3 +110,44 @@ describe('chart type value', () => {
     });
   });
 });
+
+describe('insertHyperlink target and text', () => {
+  // `hyperlink` (Hyperlink), ECMA-376 §17.16.22, `CT_Hyperlink`: `#name` writes `w:anchor`,
+  // anything else an external relationship (issue #2357).
+  const TARGET =
+    'the link target is not a bookmark name or an absolute address with an allowed scheme';
+  const cases: Array<[Record<string, unknown>, string]> = [
+    [{ href: '#' }, TARGET],
+    [{ href: '#a\u0001' }, TARGET],
+    [{ href: ' ' }, TARGET],
+    [{ href: '/relative' }, TARGET],
+    [{ href: 'javascript:alert(1)' }, TARGET],
+    [{ href: 'https://example.com/\u0001' }, TARGET],
+    [{ href: 'https://example.com', text: '' }, 'the link needs text to show'],
+    [
+      { href: 'https://example.com', text: 'a\u0001' },
+      'the link text has a character a document cannot hold',
+    ],
+  ];
+  for (const [fields, reason] of cases) {
+    test(`refuses ${JSON.stringify(fields)} in can and exec, and writes nothing`, () => {
+      const editor = mount();
+      const before = xmlOf(editor);
+      const command = { type: 'insertHyperlink', ...fields } as unknown as EditorCommand;
+      const refusal = { ok: false, code: 'invalidArgs', reason };
+      expect(editor.can(command)).toEqual(refusal);
+      expect(editor.exec(command)).toEqual(refusal);
+      expect(xmlOf(editor)).toBe(before);
+    });
+  }
+
+  test('accepts a bookmark name and an allowed address', () => {
+    for (const href of ['#target', 'https://example.com', 'mailto:someone@example.com']) {
+      const editor = mount();
+      const command = { type: 'insertHyperlink', href } as EditorCommand;
+      expect(editor.can(command)).toEqual({ ok: true });
+      expect(editor.exec(command)).toEqual({ ok: true, changed: true });
+      expect(xmlOf(editor)).toContain('<w:hyperlink');
+    }
+  });
+});
