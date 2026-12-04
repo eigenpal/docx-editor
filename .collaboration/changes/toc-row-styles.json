@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Inserting or rebuilding a TOC named TOC1 to TOC9 on its rows without defining missing styles.",
+  "after": "The journaled apply adds the missing TOCn paragraph styles as document setup edits, committed outside shared undo as the hyperlink style already is.",
+  "reason": "Setup style edits and their duplicate repair already replicate between released participants; the styles part is never created in a session.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/insert-toc-at-caret-editors.test.ts",
+    "packages/core/src/editor/__tests__/toc-row-styles.test.ts"
+  ],
+  "changeset": "toc-row-styles",
+  "migration": null
+}
