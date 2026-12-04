@@ -1,5 +1,13 @@
-// The grip left of a table row: drag it to move the row, press it to select the row, and
-// press Up or Down while it has focus to move the row one step.
+// The row controls: one rounded bar flush against the table's edge, as tall as the hovered
+// row, that holds the row's grip, its "−", and its "+". A row is a `w:tr` (`CT_Row`, ECMA-376
+// Part 1, 17.4.78). Drag the grip to move the row, press it to select the row, and press Up or
+// Down while it has focus to move the row one step. The "−" deletes the row and the "+"
+// inserts a row below it, with the plans of the `deleteRow` and `insertRow` commands; one the
+// engine would refuse shows as unavailable, with the reason.
+//
+// The bar shows while the pointer is over its row, or while one of its buttons has focus. It
+// stays, transparent, on the caret's row, so the keyboard can still reach it. It sits left of
+// the table, or right of a visually right-to-left one (`w:bidiVisual`, 17.4.1).
 //
 // It lives on the table select handle's sheet, which outlives hover repaints of the table
 // furniture. A drag shows a line at the row boundary it would drop at; boundaries inside a
@@ -27,19 +35,18 @@ import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import { createDragAutoScroll } from './surface-drag-autoscroll.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import { partOfTableIn } from './surface-table-story.ts';
+import { markTableChromeControl } from './surface-table-chrome-refusal.ts';
+import type { TableInsertHit } from './surface-table-hover-plans.ts';
 import { tableChromeIconPaths } from './table-chrome.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
 import { planMoveRow, planRowDrop, rowMoveRun, type MovePlan } from './table-move-plan.ts';
 
 /** A press that travels less than this is a click: it selects the row. */
 const DRAG_THRESHOLD_PX = 6;
-/** CSS pixels, so the grip keeps its size and its gap to the table at every zoom. */
-const GRIP_WIDTH_PX = 12;
-const GRIP_HEIGHT_PX = 20;
-/** Left of the row-insert "+" control, which sits 14 points left of the table. */
-const GRIP_OFFSET_PX = 34;
-/** How far left of the table the pointer still counts as over a row. */
-const ROW_REACH_PX = 40;
+/** How far beside the table the pointer still counts as over a row: the bar and some air. */
+const ROW_REACH_PX = 80;
+/** CSS pixels: a row shorter than this gets a bar this tall, centered on the row. */
+const BAR_MIN_HEIGHT_PX = 26;
 const HOVER_HIDE_MS = 120;
 
 export interface TableRowHandleHost {
@@ -60,6 +67,10 @@ export interface TableRowHandleHost {
   setCellSelection(cells: CellSelection): void;
   session(): TreeDocxSessionView;
   applyTableCommandPlan(plan: TableCommandPlan): ExecResult;
+  /** The plan of the row's "+" (`insert`) or "−" (`delete`), read only. */
+  hoverPlan(hit: TableInsertHit, action: 'insert' | 'delete'): TableCommandPlan | null;
+  /** An engine refusal reason in the reader's language. */
+  explainRefusal(reason: string): string;
 }
 
 export interface TableRowHandle {
@@ -138,17 +149,22 @@ export function nearestRowDropSlot(
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-function gripIcon(document: Document): SVGSVGElement {
+function icon(document: Document, name: 'drag_indicator' | 'add' | 'remove'): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 -960 960 960');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
-  for (const data of tableChromeIconPaths('drag_indicator')) {
+  for (const data of tableChromeIconPaths(name)) {
     const path = document.createElementNS(SVG_NS, 'path');
     path.setAttribute('d', data);
     svg.append(path);
   }
   return svg;
+}
+
+/** Whether a row lays out visually right to left: its controls then sit on the right. */
+function visualRtl(occ: TableInteractionOccurrence): boolean {
+  return occ.row.cells.some((cell) => cell.logicalGridColumn !== undefined);
 }
 
 /** The row occurrence under a sheet point, innermost table first. */
@@ -157,14 +173,19 @@ function rowUnder(
   sheetX: number,
   sheetY: number,
   offsetX: number,
-  pageIndex: number
+  pageIndex: number,
+  scale: number
 ): TableInteractionOccurrence | null {
   let best: TableInteractionOccurrence | null = null;
   for (const occ of tableInteractionIndex(layout).occurrences) {
     if (occ.pageIndex !== pageIndex || !occ.editable || occ.row.isHeaderRepeat) continue;
     const x = sheetX - occ.pageContentBox.x - offsetX - occ.table.box.x;
     const y = sheetY - occ.pageContentBox.y;
-    if (x < -ROW_REACH_PX || x > occ.table.box.width) continue;
+    const reach = ROW_REACH_PX / scale;
+    const [from, to] = visualRtl(occ)
+      ? [0, occ.table.box.width + reach]
+      : [-reach, occ.table.box.width];
+    if (x < from || x > to) continue;
     if (y < occ.row.box.y || y > occ.row.box.y + occ.row.box.height) continue;
     if (!best || occ.nestingDepth > best.nestingDepth) best = occ;
   }
@@ -206,13 +227,22 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
     plan: MovePlan | null;
   } | null = null;
 
-  const grip = doc.createElement('button');
-  grip.type = 'button';
-  grip.className = 'docx-table-row-handle';
-  grip.append(gripIcon(doc));
-  grip.style.position = 'absolute';
-  grip.style.pointerEvents = 'auto';
+  const rowButton = (className: string, name: 'drag_indicator' | 'add' | 'remove') => {
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = className;
+    button.append(icon(doc, name));
+    return button;
+  };
+  const grip = rowButton('docx-table-row-handle', 'drag_indicator');
   grip.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown');
+  const removeRow = rowButton('docx-table-delete-row', 'remove');
+  const insertRow = rowButton('docx-table-insert-row', 'add');
+  const bar = doc.createElement('div');
+  bar.className = 'docx-table-row-controls';
+  bar.style.position = 'absolute';
+  bar.style.pointerEvents = 'auto';
+  bar.append(grip, removeRow, insertRow);
 
   const indicator = doc.createElement('div');
   indicator.className = 'docx-table-row-drop-indicator';
@@ -398,7 +428,7 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
   });
   grip.addEventListener('mousedown', guard);
   grip.addEventListener('click', guard);
-  grip.addEventListener('pointerenter', () => clearHideTimer());
+  bar.addEventListener('pointerenter', () => clearHideTimer());
   // The keyboard path: the grip is a button, and Up or Down moves its row one step.
   grip.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -422,6 +452,51 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
     grip.focus({ preventScroll: true });
   });
 
+  /** The shown row as the hit the hover plans take. */
+  function rowHit(target: Target): TableInsertHit | null {
+    const { layout } = host.read();
+    const found = rowFragment(layout, target);
+    if (!found) return null;
+    return {
+      kind: 'insertRow',
+      pageIndex: target.pageIndex,
+      sourceRevision: tableInteractionIndex(layout).sourceRevision,
+      tableId: target.tableId,
+      rowId: target.rowId,
+      isHeaderRepeat: false,
+      nestingDepth: found.occ.nestingDepth,
+    };
+  }
+
+  /**
+   * Show `button` as unavailable, with the reason, when the engine would refuse its plan. The
+   * plan is read only when the pointer or the focus reaches the button, not on each repaint.
+   * The name and the reason go to the stylesheet's tooltip, which opens away from the table.
+   */
+  function mark(button: HTMLButtonElement, action: 'insert' | 'delete', reached: boolean): void {
+    const hit = reached && shown ? rowHit(shown) : null;
+    markTableChromeControl(button, hit ? host.hoverPlan(hit, action) : null, host.explainRefusal);
+    button.dataset.tooltip = button.title;
+    button.removeAttribute('title');
+  }
+
+  for (const [button, action] of [
+    [insertRow, 'insert'],
+    [removeRow, 'delete'],
+  ] as const) {
+    button.addEventListener('pointerdown', guard);
+    button.addEventListener('mousedown', guard);
+    button.addEventListener('pointerenter', () => mark(button, action, true));
+    button.addEventListener('focus', () => mark(button, action, true));
+    // `click` also fires for Enter and Space, so the keyboard reaches the same edit.
+    button.addEventListener('click', (event) => {
+      guard(event);
+      const hit = shown && host.read().editingMode !== 'view' ? rowHit(shown) : null;
+      const plan = hit ? host.hoverPlan(hit, action) : null;
+      if (plan) host.applyTableCommandPlan(plan);
+    });
+  }
+
   function caretTarget(layout: SemanticLayout, selection: SemanticSelection): Target | null {
     const context = tableContextAt(layout, selection.head.paragraphId);
     const pageIndex = caretAt(layout, selection.head)?.pageIndex;
@@ -444,32 +519,59 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
   function update(): void {
     const { layout, selection, editingMode } = host.read();
     if (press?.slots) return;
-    const target = editingMode === 'view' ? null : (hovered ?? caretTarget(layout, selection));
+    // A focused button keeps its row: a pointer passing over another row does not move it.
+    const focused = bar.contains(doc.activeElement);
+    const kept = focused && shown && rowFragment(layout, shown) ? shown : null;
+    const target =
+      editingMode === 'view' ? null : (kept ?? hovered ?? caretTarget(layout, selection));
     const found = target ? rowFragment(layout, target) : null;
     if (!target || !found) {
       shown = null;
-      if (doc.activeElement !== grip) grip.remove();
+      // The focused row is gone, deleted here or by a collaborator: focus returns to the page.
+      if (focused) host.pagesLayer.focus({ preventScroll: true });
+      bar.remove();
       return;
     }
     shown = target;
-    const { occ } = found;
+    paint(found.occ, target, target === hovered);
+  }
+
+  /** Lay the bar out on `target`'s row. Only a hovered row's bar is seen without focus. */
+  function paint(occ: TableInteractionOccurrence, target: Target, fromHover: boolean): void {
     const scale = host.scale();
     const offsetX = host.pageOffsetX(target.pageIndex);
-    const label = host.label('table.dragRow');
-    grip.setAttribute('aria-label', label);
-    grip.title = label;
-    grip.dataset.tableId = target.tableId;
-    grip.dataset.rowId = target.rowId;
-    const rowMid = occ.pageContentBox.y + occ.row.box.y + occ.row.box.height / 2;
-    grip.style.left = `${(occ.pageContentBox.x + occ.table.box.x + offsetX) * scale - GRIP_OFFSET_PX}px`;
-    grip.style.top = `${rowMid * scale - GRIP_HEIGHT_PX / 2}px`;
-    grip.style.width = `${GRIP_WIDTH_PX}px`;
-    grip.style.height = `${GRIP_HEIGHT_PX}px`;
-    if (grip.parentNode !== layer) layer.append(grip);
+    bar.dataset.hover = String(fromHover);
+    bar.dataset.tableId = target.tableId;
+    bar.dataset.rowId = target.rowId;
+    for (const button of [grip, removeRow, insertRow]) {
+      button.dataset.tableId = target.tableId;
+      button.dataset.rowId = target.rowId;
+    }
+    grip.setAttribute('aria-label', host.label('table.dragRow'));
+    grip.dataset.tooltip = host.label('table.dragRow');
+    insertRow.setAttribute('aria-label', host.label('table.insertRowBelow'));
+    removeRow.setAttribute('aria-label', host.label('table.deleteRow'));
+    for (const [button, action] of [
+      [insertRow, 'insert'],
+      [removeRow, 'delete'],
+    ] as const) {
+      mark(button, action, doc.activeElement === button || button.matches(':hover'));
+    }
+    // Flush against the table's edge and as tall as the row: right of a right-to-left table.
+    const rtl = visualRtl(occ);
+    const tableLeft = (occ.pageContentBox.x + occ.table.box.x + offsetX) * scale;
+    const rowTop = (occ.pageContentBox.y + occ.row.box.y) * scale;
+    const rowHeight = occ.row.box.height * scale;
+    const height = Math.max(rowHeight, BAR_MIN_HEIGHT_PX);
+    bar.dataset.side = rtl ? 'right' : 'left';
+    bar.style.left = `${rtl ? tableLeft + occ.table.box.width * scale : tableLeft}px`;
+    bar.style.top = `${rowTop + (rowHeight - height) / 2}px`;
+    bar.style.height = `${height}px`;
+    if (bar.parentNode !== layer) layer.append(bar);
   }
 
   function onPointerMove(event: PointerEvent): void {
-    if (press || grip.contains(event.target as Node | null)) return;
+    if (press || bar.contains(event.target as Node | null)) return;
     const { layout, editingMode } = host.read();
     if (editingMode === 'view') return;
     const rect = host.pagesLayer.getBoundingClientRect();
@@ -478,7 +580,7 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
     const y = (event.clientY - rect.top) / scale;
     const pageIndex = pageAtY(layout, y);
     const occ =
-      pageIndex >= 0 ? rowUnder(layout, x, y, host.pageOffsetX(pageIndex), pageIndex) : null;
+      pageIndex >= 0 ? rowUnder(layout, x, y, host.pageOffsetX(pageIndex), pageIndex, scale) : null;
     if (occ) {
       clearHideTimer();
       if (hovered?.rowId === occ.row.id && hovered.pageIndex === occ.pageIndex) return;
@@ -503,7 +605,7 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
       clearHideTimer();
       finish();
       unlistenMove();
-      grip.remove();
+      bar.remove();
     },
   };
 }

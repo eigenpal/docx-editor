@@ -33,6 +33,7 @@ import { tableChromeIconPaths } from './table-chrome.ts';
 import { partOfTableIn } from './surface-table-story.ts';
 import { sameStoryPart } from './surface-scope.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
+import type { TableInsertHit } from './surface-table-hover-plans.ts';
 import { applyForKey, type ReportTableKeyRefusal } from './surface-table-tab.ts';
 
 const HOVER_HIDE_MS = 120;
@@ -59,6 +60,10 @@ export interface SurfaceTableSelectHandleHost {
   applyTableCommandPlan(plan: TableCommandPlan): ExecResult;
   /** Where a refused key step of the handle reports its reason. */
   readonly reportKeyRefusal?: ReportTableKeyRefusal;
+  /** The plan of a row's "+" (`insert`) or "−" (`delete`), read only. */
+  hoverPlan(hit: TableInsertHit, action: 'insert' | 'delete'): TableCommandPlan | null;
+  /** An engine refusal reason in the reader's language. */
+  explainRefusal(reason: string): string;
 }
 
 export interface SurfaceTableSelectHandle {
@@ -145,7 +150,7 @@ export function createSurfaceTableSelectHandle(
     partOf: (tableId) => partOfTableIn(host.session(), tableId),
     applyTableCommandPlan: (plan) => host.applyTableCommandPlan(plan),
   });
-  // The row grip shares this sheet: it also has to outlive the furniture's hover repaints.
+  // The row controls share this sheet: they also have to outlive the furniture's hover repaints.
   const rowHandle = createTableRowHandle({ ...host, frames: timers });
 
   const button = layer.ownerDocument.createElement('button');

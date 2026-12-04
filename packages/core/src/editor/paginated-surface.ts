@@ -6155,6 +6155,8 @@ export function mountPaginatedSurface(
     read: () => ({ layout: currentLayout, selection, editingMode, author }),
     setCellSelection: (cells) => setCellSelection(cells),
     applyTableCommandPlan: (plan) => tableInteraction.applyChromePlan(plan),
+    hoverPlan: (hit, action) => tableInteraction.hoverPlan(hit, action),
+    explainRefusal: (reason) => tableInteraction.explainRefusal(reason),
   });
 
   render();

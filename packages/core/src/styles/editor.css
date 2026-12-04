@@ -1716,32 +1716,151 @@ a.docx-hyperlink:focus-visible {
   fill: currentColor;
 }
 
+/* The table handle is a quiet icon, as the row grip is: a fill on hover, a ring on focus. */
+.docx-table-select-handle {
+  border-color: transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--doc-text-muted);
+}
+
+.docx-table-select-handle:hover,
+.docx-table-select-handle:focus-visible {
+  background: var(--doc-bg-hover);
+  color: var(--doc-text);
+}
+
+.docx-table-select-handle:focus-visible {
+  outline: 2px solid var(--doc-primary);
+  outline-offset: 1px;
+}
+
 .docx-table-drop-indicator {
   height: 2px;
   background-color: var(--doc-primary);
 }
 
-/* The grip left of a table row: drag to move the row, press to select it. */
-.docx-table-row-handle {
+/* The row controls: one rounded bar flush against the table's edge, as tall as the row, with
+ * the grip, the "−", and the "+" as quiet icon buttons. Seen while the pointer is over the row
+ * or a button has focus. */
+.docx-table-row-controls {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  box-sizing: border-box;
+  padding: 0 2px;
+  border: 1px solid var(--doc-border);
+  border-radius: 8px;
+  background: var(--doc-surface);
+  box-shadow: 0 1px 2px var(--doc-shadow-subtle);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.docx-table-row-controls[data-side='left'] {
+  transform: translateX(-100%);
+}
+
+.docx-table-row-controls[data-side='right'] {
+  flex-direction: row-reverse;
+}
+
+.docx-table-row-controls[data-hover='true'],
+.docx-table-row-controls:hover,
+.docx-table-row-controls:focus-within,
+.docx-table-row-controls:has([data-dragging='true']) {
+  opacity: 1;
+}
+
+.docx-table-row-controls > button {
+  position: relative;
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
+  width: 22px;
+  height: 22px;
   padding: 0;
-  border: 1px solid var(--doc-border-dark);
-  border-radius: 2px;
-  background: var(--doc-surface);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
   color: var(--doc-text-muted);
+  cursor: pointer;
+}
+
+.docx-table-row-controls > button:hover,
+.docx-table-row-controls > button:focus-visible {
+  background: var(--doc-bg-hover);
+  color: var(--doc-text);
+}
+
+.docx-table-row-controls > button:focus-visible {
+  outline: 2px solid var(--doc-primary);
+  outline-offset: -1px;
+}
+
+.docx-table-row-controls > button svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+.docx-table-row-controls > .docx-table-row-handle {
+  width: 16px;
   cursor: grab;
 }
 
-.docx-table-row-handle[data-dragging='true'] {
+.docx-table-row-controls > .docx-table-row-handle[data-dragging='true'] {
   cursor: grabbing;
 }
 
-.docx-table-row-handle svg {
-  width: 12px;
-  height: 12px;
-  fill: currentColor;
+.docx-table-row-controls > .docx-table-delete-row:hover,
+.docx-table-row-controls > .docx-table-delete-row:focus-visible {
+  color: var(--doc-destructive);
+}
+
+.docx-table-row-controls > button[aria-disabled='true'] {
+  color: var(--doc-text-muted);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* A button's name, and its reason when unavailable, after a short delay above the button and
+ * out over the margin: a native tooltip opens below the pointer and covers the next row. */
+.docx-table-row-controls > button::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  padding: 2px 6px;
+  border: 1px solid var(--doc-border);
+  border-radius: 4px;
+  background: var(--doc-popover-bg);
+  color: var(--doc-popover-fg);
+  box-shadow: 0 1px 3px var(--doc-shadow);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.docx-table-row-controls[data-side='left'] > button::after {
+  right: 0;
+}
+
+.docx-table-row-controls[data-side='right'] > button::after {
+  left: 0;
+}
+
+.docx-table-row-controls > button:hover::after,
+.docx-table-row-controls > button:focus-visible::after {
+  opacity: 1;
+  transition-delay: 0.5s;
+}
+
+.docx-table-row-controls > button[data-dragging='true']::after {
+  display: none;
 }
 
 .docx-table-row-drop-indicator {
