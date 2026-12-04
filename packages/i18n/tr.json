@@ -641,7 +641,10 @@
     "insertTitle": "Bağlantı ekle",
     "openLink": "Bağlantıyı aç",
     "refused": "Bu bağlantı uygulanamadı. Adresi denetleyip yeniden deneyin.",
-    "urlLabel": "URL"
+    "urlLabel": "URL",
+    "refusedAddress": "Bu adres kullanılamaz. Web, e-posta, telefon veya FTP adresi kullanın.",
+    "refusedBookmarkName": "Bu yer işareti adı kullanılamaz. # işaretinden sonra bir yer işareti adı yazın.",
+    "refusedMissing": "Bir adres veya yer işareti adı yazın."
   },
   "headerFooter": {
     "header": "Üstbilgi",

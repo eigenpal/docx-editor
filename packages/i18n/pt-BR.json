@@ -638,7 +638,10 @@
     "insertTitle": "Inserir link",
     "openLink": "Abrir link",
     "refused": "Não foi possível aplicar o link. Verifique o endereço e tente novamente.",
-    "urlLabel": "URL"
+    "urlLabel": "URL",
+    "refusedAddress": "Esse endereço não pode ser usado. Use um endereço da web, de email, de telefone ou FTP.",
+    "refusedBookmarkName": "Esse nome de indicador não pode ser usado. Digite um nome de indicador após o sinal #.",
+    "refusedMissing": "Digite um endereço ou um nome de indicador."
   },
   "headerFooter": {
     "header": "Cabeçalho",

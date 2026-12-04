@@ -966,7 +966,10 @@
     "editTitle": "Editar vínculo",
     "inertTarget": "Este vínculo apunta a un destino que el editor no abrirá",
     "bookmarkTarget": "Va a un lugar de este documento",
-    "refused": "No se pudo aplicar el vínculo. Revisa la dirección e inténtalo de nuevo."
+    "refused": "No se pudo aplicar el vínculo. Revisa la dirección e inténtalo de nuevo.",
+    "refusedAddress": "No se puede usar esa dirección. Use una dirección web, de correo electrónico, de teléfono o FTP.",
+    "refusedBookmarkName": "No se puede usar ese nombre de marcador. Escriba un nombre de marcador después del signo #.",
+    "refusedMissing": "Escriba una dirección o un nombre de marcador."
   },
   "equationPopup": {
     "title": "Editar ecuación",

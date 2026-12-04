@@ -122,6 +122,7 @@ import { HighlightResult } from '@docx-editor.dev/core/contracts/editor';
 import { HighlightSource } from '@docx-editor.dev/core/editor';
 import { HistoryGroupBindingOptions } from '@docx-editor.dev/core/editor';
 import { HTMLAttributes } from 'react';
+import { HyperlinkTargetProblem } from '@docx-editor.dev/core/editor';
 import { ImageDecodePort } from '@docx-editor.dev/core/editor';
 import { ImageWrapTarget } from '@docx-editor.dev/core/editor';
 import { IndentFormatting } from '@docx-editor.dev/core/contracts/editor';
@@ -2620,6 +2621,7 @@ export interface HyperlinkPopupState {
     readonly canEdit: boolean;
     readonly copied: boolean;
     readonly error: boolean;
+    readonly errorReason?: HyperlinkTargetProblem | null;
     readonly link: SurfaceHyperlink | null;
     // (undocumented)
     readonly mode: HyperlinkPopupMode;

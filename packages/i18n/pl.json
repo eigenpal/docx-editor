@@ -638,7 +638,10 @@
     "insertTitle": "Wstaw link",
     "openLink": "Otwórz link",
     "refused": "Nie można zastosować tego linku. Sprawdź adres i spróbuj ponownie.",
-    "urlLabel": "Adres URL"
+    "urlLabel": "Adres URL",
+    "refusedAddress": "Nie można użyć tego adresu. Użyj adresu internetowego, e-mail, telefonu lub FTP.",
+    "refusedBookmarkName": "Nie można użyć tej nazwy zakładki. Wpisz nazwę zakładki po znaku #.",
+    "refusedMissing": "Wpisz adres lub nazwę zakładki."
   },
   "headerFooter": {
     "header": "Nagłówek",
