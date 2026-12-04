@@ -202,6 +202,7 @@ function crossesNotes(op: TreeDocOp): boolean {
     case 'splitParagraphMany':
     case 'deleteText':
     case 'joinParagraphs':
+    case 'joinIntoTable':
     case 'deleteBlock':
     case 'deleteDrawing':
     case 'removeMathEquation':

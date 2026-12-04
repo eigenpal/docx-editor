@@ -389,6 +389,7 @@ import { fontTableSerifHangulFace } from '../store/package/font-table-alternates
 import { resolveNotesPart } from '../store/package/note-references.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { contentLockedOrBound, removalLocked, treeLockRefusal } from './content-control-locks.ts';
+import { forwardJoinAt } from './surface-table-join.ts';
 import { overlaySheet, sizeOverlaySheets } from './surface-overlay-sheet.ts';
 import type { SurfaceOverlayFrame, SurfaceOverlayPainter } from './surface-overlay-sheet.ts';
 
@@ -4874,15 +4875,13 @@ export function mountPaginatedSurface(
         );
         return;
       }
-      const forward = hiddenMarks.forwardJoinOps(position.paragraphId, next); // 'step': field codes
-      if (forward === 'step') return setSelection(collapsedAt({ paragraphId: next, offset: 0 }));
+      // The join itself, into a table that follows too (`surface-table-join.ts`).
+      const join = forwardJoinAt(session, hiddenMarks, position, next, trackedAuthorOrNone());
+      if (join === 'step') return setSelection(collapsedAt({ paragraphId: next, offset: 0 }));
+      if (join === 'stay') return; // Suggesting cannot join into a table; nothing else to do.
       commit(
-        () =>
-          applyOps(
-            forward ?? [{ op: 'joinParagraphs', firstId: position.paragraphId, secondId: next }],
-            selectionMark()
-          ),
-        () => collapsedAt(position),
+        () => applyOps(join.ops, selectionMark(), join.caret && caretMark(join.caret)),
+        () => collapsedAt(join.caret ?? position),
         { rearmPending: armed }
       );
     },

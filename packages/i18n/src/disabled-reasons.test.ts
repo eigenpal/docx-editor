@@ -54,6 +54,7 @@ describe('every refusal the section-break lane publishes is translatable', () =>
     'the selection is not at a section break',
     'a section break in locked or linked content cannot be removed',
     'a section break with no paragraph after it cannot be removed',
+    'a paragraph cannot be joined into a table while suggesting; turn off suggesting to join it',
     'a section break type cannot be changed while suggesting; turn off suggesting to change it',
     'section breaks can only be edited in the document body',
   ])('%s', (reason) => {

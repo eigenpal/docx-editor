@@ -767,6 +767,12 @@ function emptyLinePosition(element: Element): SemanticPosition | null {
  * currently rendered, once virtualization lands. `preferredPageIndex` picks among painted
  * copies of the same paragraph — a repeating `w:tblHeader` row — when the model cannot.
  */
+/** Whether a native selection endpoint is inside a painted line. */
+function endpointInLine(node: Node | null): boolean {
+  const element = node?.nodeType === Node.ELEMENT_NODE ? (node as Element) : node?.parentElement;
+  return element?.closest('.docx-line') != null;
+}
+
 export function applySelectionToDom(
   root: Element,
   selection: SemanticSelection,
@@ -786,10 +792,16 @@ export function applySelectionToDom(
   // Same model offsets on a DIFFERENT sheet are not correct — a repeating header paints
   // those offsets on every page, and leaving the native range on page 0 is the bug. An end
   // inside a field result maps to the atom's edge but shows less than the atom: not correct.
+  // An endpoint outside every painted line is a position between blocks, which the browser
+  // moves to the nearest text on its own later. It only maps to the model position by child
+  // index, so it is not correct: after an edit removed the paragraph it sat in, keeping it let
+  // the browser move the caret to the previous paragraph.
   if (
     current &&
     selectionsEqual(current, selection) &&
-    !domSelectionEndsInFieldAtom(root, domSelection)
+    !domSelectionEndsInFieldAtom(root, domSelection) &&
+    endpointInLine(domSelection.anchorNode) &&
+    endpointInLine(domSelection.focusNode)
   ) {
     const currentPage = pageIndexOfNode(domSelection.anchorNode, root);
     const focusElement =

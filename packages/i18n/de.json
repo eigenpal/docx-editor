@@ -1182,7 +1182,8 @@
     "tableAtTop": "Die Tabelle ist bereits ganz oben",
     "bodyOnlyPageBreak": "Seitenumbrüche gehören in den Dokumenttext.",
     "suggestingTablePageBreak": "Deaktivieren Sie den Vorschlagsmodus, um diesen Seitenumbruch einzufügen. Er teilt die Tabelle, und das kann nicht vorgeschlagen werden.",
-    "tableLockedControl": "In diesem Teil der Tabelle befindet sich ein gesperrtes Inhaltssteuerelement, daher kann er hier nicht geändert werden."
+    "tableLockedControl": "In diesem Teil der Tabelle befindet sich ein gesperrtes Inhaltssteuerelement, daher kann er hier nicht geändert werden.",
+    "suggestingTableJoin": "Deaktivieren Sie den Vorschlagsmodus, um diesen Absatz mit der Tabelle zu verbinden. Die Verbindung kann nicht vorgeschlagen werden."
   },
   "equationPopup": {
     "apply": "Übernehmen",

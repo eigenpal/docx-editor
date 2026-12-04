@@ -455,6 +455,8 @@ export type TreeDocOp =
       readonly revision?: RevisionAttributionInput;
     }
   | { readonly op: 'joinParagraphs'; readonly firstId: string; readonly secondId: string }
+  /** Delete the mark of a paragraph that a table follows: its content joins the first cell. */
+  | { readonly op: 'joinIntoTable'; readonly paragraphId: string }
   | {
       readonly op: 'setRunProperties';
       readonly paragraphId: string;

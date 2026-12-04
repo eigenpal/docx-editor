@@ -1,3 +1,4 @@
+import { joinIntoTableRefusal } from './tree-op-join-into-table.ts';
 import { isInsertableText } from './tree-op-inline-elements.ts';
 import { validateSetLegacyDropdown } from './legacy-dropdown-fields.ts';
 import { validateBookmarkOp } from './tree-op-bookmarks.ts';
@@ -555,6 +556,7 @@ export function validateTreeOp(
     return validateTableCellPropertyOp(part, op);
   }
 
+  if (op.op === 'joinIntoTable') return joinIntoTableRefusal(part, op.paragraphId);
   if (op.op === 'joinParagraphs') {
     const first = findNode(part, op.firstId);
     const second = findNode(part, op.secondId);
