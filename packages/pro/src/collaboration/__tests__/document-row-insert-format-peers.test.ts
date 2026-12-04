@@ -5,8 +5,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // A row inserted by one peer takes the face of its source cells' first characters in its new
 // paragraph marks (`w:pPr/w:rPr`, ECMA-376 Part 1 §17.3.1.29; `w:tr`, §17.4.78), and the other
-// peer receives the same row. Both peers converge while the other one types in the source row,
-// across undo and redo, when the source row's text is deleted, and after save and reopen.
+// peer receives the same row. A new cell holds only its mark until someone types in it, and
+// the typed text takes the mark's face (§17.3.2.28). Both peers converge while the other one
+// types in the source row, across undo and redo, when the source row's text is deleted, and
+// after save and reopen.
 import { afterEach, expect, test } from 'bun:test';
 import { createDocxEditor, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
 import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
@@ -94,6 +96,12 @@ for (const tracked of [false, true]) {
     bob.surface!.type('Ada');
     converge();
     expect(rows(alice)[1]).toMatch(TYPED);
+    // Each peer saves the typed cell with one run, and the untyped cell with its mark only.
+    for (const editor of [alice, bob]) {
+      const [typed, untyped] = rows(editor)[1]!.match(/<w:p\b.*?<\/w:p>/g)!;
+      expect(typed!.match(/<w:r>/g)).toHaveLength(1);
+      expect(untyped).not.toContain('<w:r>');
+    }
 
     // Undo and redo of the insertion converge.
     expect(bob.exec({ type: 'undo' }).ok).toBe(true);

@@ -40,6 +40,25 @@ test('text joining an empty run’s face leaves its hiding and pending format ch
   }
 });
 
+test('text in a paragraph that holds only its mark takes the mark’s face, without hiding', async () => {
+  const markOnly = '<w:p><w:pPr><w:rPr><w:b/><w:vanish/><w:sz w:val="30"/></w:rPr></w:pPr></w:p>';
+  const r = await DocxEditor.createServer(docx(markOnly), { author: 'Agent' });
+  try {
+    await r.run(async (c) => {
+      c.document.body.paragraphs.getFirst().insertText('Hello', 'Start');
+      await c.sync();
+    });
+    const xml = strFromU8(unzipSync(await r.save())['word/document.xml']!);
+    const at = xml.indexOf('>Hello<');
+    const run = xml.slice(xml.lastIndexOf('<w:r>', at), xml.indexOf('</w:r>', at));
+    expect(run).toContain('<w:b/>');
+    expect(run).toContain('<w:sz w:val="30"/>');
+    expect(run).not.toContain('vanish');
+  } finally {
+    r.dispose();
+  }
+});
+
 const cell = (inner: string) =>
   `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${inner}</w:tc>`;
 const table = (rows: string) =>
@@ -95,6 +114,25 @@ test('written values take the face of the source cell’s first character', asyn
     expect(runOf(added, 'Counsel')).toContain('<w:sz w:val="19"/>');
     // The new paragraph mark carries the same face, so the empty line matches too.
     expect(added).toContain('<w:pPr><w:rPr><w:b/><w:sz w:val="19"/></w:rPr></w:pPr>');
+  } finally {
+    r.dispose();
+  }
+});
+
+test('cells added without values hold only their paragraph mark', async () => {
+  const r = await DocxEditor.createServer(
+    docx(table(`<w:tr>${cell(runSized('Name'))}${cell(runSized('Role'))}</w:tr>`)),
+    { author: 'Agent' }
+  );
+  try {
+    await r.run(async (c) => {
+      (await rows(c)).table.addRows('End', 1);
+      await c.sync();
+    });
+    const xml = strFromU8(unzipSync(await r.save())['word/document.xml']!);
+    const added = xml.slice(xml.lastIndexOf('<w:tr'), xml.lastIndexOf('</w:tr>'));
+    expect(added).toContain('<w:pPr><w:rPr><w:sz w:val="19"/><w:szCs w:val="19"/></w:rPr></w:pPr>');
+    expect(added).not.toContain('<w:r>');
   } finally {
     r.dispose();
   }
