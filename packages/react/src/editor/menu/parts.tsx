@@ -122,6 +122,8 @@ export function MenuRow(props: MenuRowProps) {
   const value = props['data-value'];
   const shortcutText = usePlatformShortcut();
   const reasonId = useId();
+  const labelId = useId();
+  const shortcutId = useId();
   const tabIndex = useContext(MenuRowTabIndexContext);
   // `aria-disabled`, NOT the native attribute. A natively-disabled button leaves the tab
   // order and stops firing pointer events, so its `title` never renders and a screen
@@ -129,7 +131,10 @@ export function MenuRow(props: MenuRowProps) {
   // disabled, with the reason" design delivering nothing to the users who most need it.
   // The APG says a disabled menu item stays focusable for exactly this reason. The reason
   // itself rides `aria-describedby`, so it is ANNOUNCED rather than hover-only.
+  // Name the row by its label and shortcut only. A name from content also takes the
+  // disabled reason, which is already the description (`aria-describedby`).
   const describe = disabled && title ? reasonId : undefined;
+  const labelledBy = shortcut ? `${labelId} ${shortcutId}` : labelId;
   const role =
     active === undefined
       ? 'menuitem'
@@ -148,6 +153,7 @@ export function MenuRow(props: MenuRowProps) {
       {...(active ? { 'data-active': '' } : {})}
       {...(disabled ? { 'data-disabled': '', 'aria-disabled': true } : {})}
       {...(active !== undefined ? { 'aria-checked': active } : {})}
+      aria-labelledby={labelledBy}
       {...(describe ? { 'aria-describedby': describe } : {})}
       {...(title ? { title } : {})}
       onMouseDown={guardToolbarMousedown}
@@ -156,12 +162,16 @@ export function MenuRow(props: MenuRowProps) {
       <span className="docx-menubar__item-icon" aria-hidden="true">
         {icon}
       </span>
-      <span className="docx-menubar__item-label">{children}</span>
+      <span id={labelId} className="docx-menubar__item-label">
+        {children}
+      </span>
       {/* The chord is one accelerator in the engine (`event.metaKey || event.ctrlKey`), so a
           Mac reader presses ⌘ where a Windows reader presses Ctrl. The catalogue can only
           state one spelling; `platformShortcut` makes the printed one match the keyboard. */}
       {shortcut ? (
-        <span className="docx-menubar__item-shortcut">{shortcutText(shortcut)}</span>
+        <span id={shortcutId} className="docx-menubar__item-shortcut">
+          {shortcutText(shortcut)}
+        </span>
       ) : null}
       {describe ? (
         <span id={reasonId} className="docx-editor-sr-only">
