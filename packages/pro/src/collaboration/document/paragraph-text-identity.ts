@@ -323,7 +323,10 @@ export function textIdentities(text: Y.Text): TextIdentities {
     // follows a move as the typing did: by the anchor the typing named, or the characters it
     // went in after.
     const retyped = isRestored ? retypedOf(text, marks, item) : null;
-    const typed = placed && (!isCopy || retyped !== null);
+    // A copy that adoption wrote names the character it showed after (`adoptFollowingText`):
+    // it follows that character as typing does, when an undo takes the text before it out.
+    const adopted = isCopy && !retyped && marks.follow(item.id.client, item.id.clock) !== null;
+    const typed = placed && (!isCopy || retyped !== null || adopted);
     // The mark of the insert the copied typing came in, which names what its first character
     // was typed after.
     const insertFollow = retyped ? marks.follow(...retyped) : null;

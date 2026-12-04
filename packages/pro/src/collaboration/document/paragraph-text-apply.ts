@@ -529,9 +529,16 @@ function adoptFollowingText(
           paragraphId
         )
       );
+    // What each copy shows after: the character the piece showed after, then the last
+    // character copied before it. It follows that character when an undo takes the
+    // characters around the copy out of this paragraph.
+    let copiedAfter = following.before ? `^${following.after}` : following.after;
     for (const run of runs) {
       const first = run[0]!;
+      const last = run[run.length - 1]!;
+      const nextAfter = last.kind === 'char' && last.identity ? last.identity : copiedAfter;
       if (first.kind === 'embed') {
+        copiedAfter = nextAfter;
         // Deleted first: a moved embed in the same text must never stand twice.
         const from = source === text ? positionOfItem(text, first.item) : null;
         deleteItem(source, first.item);
@@ -549,10 +556,19 @@ function adoptFollowingText(
       }
       const value = run.map((piece) => (piece.kind === 'char' ? piece.value : '')).join('');
       const attributes = landing(insertAt, first.attributes);
-      if (first.identity) insertCopy(text, insertAt, value, attributes, first.identity);
-      else text.insert(insertAt, value, attributes);
+      if (first.identity) {
+        const copy = insertCopy(text, insertAt, value, attributes, first.identity);
+        if (copy)
+          textMarksOf(text.doc!).markFollow(
+            copy.id.client,
+            copy.id.clock,
+            value.length,
+            copiedAfter
+          );
+      } else text.insert(insertAt, value, attributes);
       run.forEach((piece, offset) => landed.set(piece.position, insertAt + offset));
       insertAt += value.length;
+      copiedAfter = nextAfter;
     }
     // This paragraph's text changed; a later piece can follow out of it too.
     reads.delete(paragraphId);
