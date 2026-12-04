@@ -35,6 +35,7 @@ export const TREE_DOC_OP_KINDS = [
   'splitParagraphMany',
   'joinParagraphs',
   'joinIntoTable',
+  'pasteTableRows',
   'setRunProperties',
   'setParagraphProperties',
   'setSectionProperties',

@@ -514,7 +514,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Both adapters let you insert, delete, and resize rows and columns. Some merged cells limit resizing and automated row insertion. Suggesting mode does not support moving or deleting a whole table.',
+      'Insert, delete, and resize rows and columns in both adapters, and paste a table over selected rows as new rows. Some merged cells limit resizing and automated row insertion. Suggesting mode does not support moving or deleting a whole table.',
   },
   {
     id: 'tables.borders-shading',

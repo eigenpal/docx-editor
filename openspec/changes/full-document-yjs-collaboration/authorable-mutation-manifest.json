@@ -7,8 +7,8 @@
   "baseGitCommitDate": "2026-08-24 14:45:47 +0200",
   "inventoryNote": "Kinds, reach, properties, chrome slots, and lifecycle sets are taken from the implementation after rebase onto origin/main. Main added replaceStoryBlocks, setMathEquation, removeMathEquation, and insertFragment (rich-clipboard-fidelity).",
   "counts": {
-    "treeDocOpKinds": 100,
-    "singlePartApply": 86,
+    "treeDocOpKinds": 101,
+    "singlePartApply": 87,
     "headerFooterLifecycle": 7,
     "noteLifecycle": 5,
     "treeDocOpUnsupported": 2,
@@ -76,6 +76,7 @@
       "splitParagraphMany",
       "joinParagraphs",
       "joinIntoTable",
+      "pasteTableRows",
       "setRunProperties",
       "setParagraphProperties",
       "setSectionProperties",
@@ -182,6 +183,7 @@
     "splitParagraphMany",
     "joinParagraphs",
     "joinIntoTable",
+    "pasteTableRows",
     "setRunProperties",
     "setParagraphProperties",
     "setSectionProperties",
@@ -603,6 +605,21 @@
       "commandExposure": ["surface-input"],
       "packageIntents": [],
       "openSpec": ["typed-ooxml-paragraph-editor"]
+    },
+    {
+      "kind": "pasteTableRows",
+      "commitPath": "applyTreeOp",
+      "storyScopes": ["body", "headerFooter", "notesPart"],
+      "storyParity": "same",
+      "commandExposure": ["paste"],
+      "packageIntents": [
+        "withPart",
+        "withNewPart",
+        "withRelationship",
+        "withBinaryPart",
+        "withContentTypeOverride"
+      ],
+      "openSpec": ["rich-clipboard-fidelity"]
     },
     {
       "kind": "setRunProperties",

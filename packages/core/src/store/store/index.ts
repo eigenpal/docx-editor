@@ -248,6 +248,7 @@ export type {
   ParagraphBorderEdgeWrite,
   SetParagraphBordersOp,
 } from './tree-op-paragraph-borders.ts';
+export type { PasteTableRowsOp } from './tree-op-paste-table-rows.ts';
 export type { SetTextFormFieldDefaultOp } from './text-form-fields.ts';
 
 export { type TextFormFieldOptions, type TextFormFieldType } from './text-form-field-options.ts';

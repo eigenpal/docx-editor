@@ -716,6 +716,40 @@ export function authorableCoverageFixtures(): JournalCoverageFixture[] {
         return result.ok ? { ok: true } : { ok: false, reason: result.reason };
       },
     },
+    {
+      kind: 'pasteTableRows',
+      // A pasted table with another grid and other borders lands above the second row: one grid,
+      // cell spans, row grid columns, and row exceptions for the old rows.
+      bytes: plainDoc(
+        '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>' +
+          '<w:p><w:r><w:t>Top</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc>' +
+          '<w:p><w:r><w:t>Low</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/><w:sectPr/>'
+      ),
+      apply: (store) => {
+        const fragment = zipDoc({
+          body:
+            '<w:tbl><w:tblPr><w:jc w:val="center"/></w:tblPr><w:tblGrid><w:gridCol w:w="1500"/>' +
+            '<w:gridCol w:w="1500"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>P1</w:t></w:r></w:p></w:tc>' +
+            '<w:tc><w:p><w:r><w:t>P2</w:t></w:r></w:p></w:tc></w:tr></w:tbl>',
+        });
+        const table = findKind(store.bodyStore().part, 'table');
+        const rows =
+          table.kind === 'textValue'
+            ? []
+            : table.children.filter((child) => child.kind === 'tableRow');
+        const result = store.applyFragmentPaste(
+          { kind: 'body' },
+          {
+            paragraphId: firstParagraphId(store),
+            offset: 0,
+            fragmentBytes: fragment,
+            lastMarkCovered: false,
+            tableRows: { tableId: table.id, rowId: rows[1]!.id },
+          }
+        );
+        return result.ok ? { ok: true } : { ok: false, reason: result.reason };
+      },
+    },
     story('insertDrawing', drawingDoc(INLINE_DRAWING), (store) => ({
       op: 'insertDrawing',
       paragraphId: paragraphIds(store)[1]!,

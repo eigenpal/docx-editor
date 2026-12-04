@@ -62,6 +62,7 @@ import type { OoxmlPart } from '@docx-editor.dev/core/store';
 import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import type { FragmentPasteEnd } from '../store/store/tree-package-fragment.ts';
 import { clampTextFormPaste } from './text-form-field-paste.ts';
+import { selectedRowsTarget, type SelectedRowsTarget } from './cell-selection-rows.ts';
 import {
   collapsedAt,
   fragmentCoverageOf,
@@ -471,7 +472,12 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     const suggestion = deps.editingMode() === 'suggest' ? deps.suggestion?.() : undefined;
     if (deps.editingMode() !== 'edit' && suggestion === undefined) return false;
     if (deps.storyScope().kind !== 'body') return false;
-    if (deps.cellSelection()) return false;
+    const cellSelection = deps.cellSelection();
+    if (cellSelection) {
+      deps.flushPendingInputAndLayout();
+      const rows = selectedRowsTarget(session.part(), cellSelection);
+      return rows ? pasteTableOverRows(bytes, rows, suggestion) : false;
+    }
     deps.flushPendingInputAndLayout();
     const plan: RangeDeletionPlan & { readonly outsidePromptId?: string } =
       deps.typingSelectionPlan?.() ?? deps.deleteSelectionPlan();
@@ -562,6 +568,62 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     return unsupported ? 'unsupported-content' : landed;
   }
 
+  /**
+   * A table pasted over whole selected rows: its rows go above the first selected row, in the
+   * same table (`pasteTableRows`), and the selected rows keep their content. The caret goes to
+   * the start of the first selected row. A fragment that is not a table refuses, and the paste
+   * goes on to the cell lanes.
+   */
+  function pasteTableOverRows(
+    bytes: Uint8Array,
+    rows: SelectedRowsTarget,
+    suggestion: ReturnType<NonNullable<SurfaceClipboardDeps['suggestion']>> | undefined
+  ): boolean {
+    let landed = false;
+    deps.commit(
+      () => {
+        const refusal = deps.collaborationGate([], { kind: 'body' });
+        if (refusal) {
+          return {
+            committed: false,
+            rejected: true,
+            opCount: 0,
+            reason: refusal,
+          } as TreeApplyResult;
+        }
+        const actorId = deps.actorId();
+        const historyGroup = deps.historyGroup();
+        const result = session.applyFragmentPaste(
+          { kind: 'body' },
+          {
+            paragraphId: rows.caretParagraphId,
+            offset: 0,
+            fragmentBytes: bytes,
+            lastMarkCovered: false,
+            tableRows: { tableId: rows.tableId, rowId: rows.rowId },
+            ...(actorId !== undefined ? { actorId } : {}),
+            ...(suggestion ? { revision: suggestion } : {}),
+            ...(historyGroup !== undefined ? { historyGroup } : {}),
+          }
+        );
+        landed = result.ok;
+        if (landed && suggestion) deps.trackedChangeLanded?.();
+        // A fragment that is not a table goes on to the next lane without a published refusal.
+        if (!result.ok && result.detail === 'fragment-not-a-table') {
+          return { committed: false, rejected: false, opCount: 0 } as unknown as TreeApplyResult;
+        }
+        return {
+          committed: result.ok,
+          rejected: !result.ok,
+          opCount: result.ok ? 1 : 0,
+          ...(result.ok ? {} : { reason: result.detail ?? result.reason }),
+        } as unknown as TreeApplyResult;
+      },
+      () => collapsedAt({ paragraphId: rows.caretParagraphId, offset: 0 })
+    );
+    return landed;
+  }
+
   /** The paste router entry — fidelity order with continuous degrade to plain. */
   function pasteRichNow(text: string, html: string | null): boolean {
     const forcePlain =
@@ -627,7 +689,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
           richStory &&
           (deps.editingMode() === 'edit' ||
             (deps.editingMode() === 'suggest' && deps.suggestion?.() !== undefined)) &&
-          !cells,
+          (!cells || wholeRowsSelected()),
         pasteFragment: (fragmentBytes, lastMarkCovered) =>
           pasteFragmentBytes(fragmentBytes, lastMarkCovered),
         insertPlainText,
@@ -653,6 +715,12 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     // rejection tells the host that the formatting and paragraphs were dropped.
     if (pasteKeptOnlyText && lane !== 'none') refuse(FIELD_CODE_PASTE_NOTICE);
     return lane !== 'none';
+  }
+
+  /** Whether the cell selection holds whole rows, so a pasted table can land above them. */
+  function wholeRowsSelected(): boolean {
+    const cellSelection = deps.cellSelection();
+    return cellSelection !== null && selectedRowsTarget(session.part(), cellSelection) !== null;
   }
 
   return {

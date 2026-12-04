@@ -62,6 +62,31 @@ export interface FragmentPasteInput {
    * @internal
    */
   readonly historyGroup?: HistoryGroup;
+  /**
+   * Paste a table over selected rows: the pasted table lands above row `rowId` of table
+   * `tableId` (`pasteTableRows`), and `paragraphId` / `offset` only name the caret. A fragment
+   * that is not one table refuses with `fragment-not-a-table`, so the caller can paste as text.
+   */
+  readonly tableRows?: { readonly tableId: string; readonly rowId: string };
+}
+
+/**
+ * The blocks a pasted table puts above selected rows: the table itself, or the content of its
+ * only cell, which pastes as paragraphs. Null when the fragment is not one table.
+ */
+function tableRowBlocks(blocks: readonly OoxmlNode[]): readonly OoxmlNode[] | null {
+  const table = blocks.length === 1 ? blocks[0]! : undefined;
+  if (!table || table.kind !== 'table') return null;
+  const rows = table.children.filter((child) => child.kind === 'tableRow');
+  // Rows inside a content control do not repeat as rows of another table.
+  if (table.children.some((child) => child.kind === 'contentControl')) return null;
+  const cells = rows.length === 1 ? rows[0]!.children.filter((c) => c.kind === 'tableCell') : [];
+  if (cells.length !== 1) return rows.length > 0 ? [table] : null;
+  const content = cells[0]!.children.filter(
+    (child) =>
+      child.kind === 'paragraph' || child.kind === 'table' || child.kind === 'contentControl'
+  );
+  return content.length > 0 ? content : null;
 }
 
 /**
@@ -205,6 +230,21 @@ export function applyFragmentPaste(
           }
           if (!packageApplied) return;
           blockCount = landed.blocks.length;
+          if (input.tableRows) {
+            const blocks = tableRowBlocks(landed.blocks);
+            if (!blocks) {
+              refusalDetail = 'fragment-not-a-table';
+              ctx.apply({
+                op: 'insertText',
+                paragraphId: '\0fragment-abort',
+                offset: 0,
+                text: 'x',
+              });
+              return;
+            }
+            ctx.apply({ op: 'pasteTableRows', ...input.tableRows, blocks });
+            return;
+          }
           if (
             !ctx.apply({
               op: 'insertFragment',

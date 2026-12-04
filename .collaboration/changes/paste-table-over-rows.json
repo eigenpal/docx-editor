@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A table pasted over whole selected table rows took the plain-text lane, and no rows were added.",
+  "after": "The editor emits a new local pasteTableRows operation inside the existing fragment paste transaction, after the existing resource merge. The store applies it as one existing child-list edit on the table's parent. When the two tables can share one grid, the pasted rows join the selected table above the first selected row, the table keeps its node id, its properties and grid are replaced by the pasted table's, and the old rows get rewritten grid columns, cell spans, and row exceptions, with fresh node ids for new property elements. Otherwise the selected table splits above the row into two tables, the rows below move with their node ids into a new table with fresh ids, and the pasted blocks go between. The journal records these changes with the existing putNode and spliceChildren effects.",
+  "reason": "Collaboration replays the canonical primitive journal, not the operation name, so released peers apply the same changes. The journal coverage gate has a replay fixture for the operation.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-paste-table-rows.test.ts",
+    "packages/core/src/editor/__tests__/paste-table-over-rows.test.ts",
+    "packages/core/src/store/__tests__/canonical-primitive-journal-coverage.test.ts"
+  ],
+  "changeset": "paste-table-over-rows",
+  "migration": null
+}
