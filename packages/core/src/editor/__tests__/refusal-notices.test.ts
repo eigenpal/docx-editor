@@ -89,6 +89,24 @@ describe('the refusal event', () => {
     expect(m.announced()).toBe('Gesperrt');
   });
 
+  test('typing that a lock refuses fires it once, after the typing lands', async () => {
+    const m = mount();
+    m.select(1, ...OVER_CONTROL);
+    const pages = m.container.querySelector<HTMLElement>('.docx-pages')!;
+    for (const data of ['a', 'b']) {
+      pages.dispatchEvent(
+        new InputEvent('beforeinput', {
+          inputType: 'insertText',
+          data,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+    }
+    await wait(20);
+    expect(m.refusals).toEqual([{ reason: 'this content is locked', source: 'input' }]);
+  });
+
   test('a key that the editor takes fires nothing', async () => {
     const m = mount();
     m.select(0, 2, 4);

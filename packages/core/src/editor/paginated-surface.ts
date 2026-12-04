@@ -1694,7 +1694,8 @@ export function mountPaginatedSurface(
     try {
       // `surface` is assigned below; a flush can only run once a caller holds it. The flush
       // binds the typing run's own group, never a grouped command's (`typing-history.ts`).
-      runWithHistoryGroup(surface, typingHistory.groupAt(selection), () => surface.type(text));
+      const land = () => void surface.type(text);
+      runWithHistoryGroup(surface, typingHistory.groupAt(selection), () => refusals.typed(land));
       typingHistory.landed(selection);
     } catch (error) {
       // A throwing commit must not eat the keystrokes: put them back (ahead of

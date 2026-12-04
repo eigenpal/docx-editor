@@ -1,5 +1,5 @@
 // What the reader learns when the editor refuses a key, typing, or a clipboard action in the
-// pages.
+// pages. Typing lands later than its key, so its flush reports through `typed`.
 //
 // A refusal goes to `snapshot().lastRejection` and to the host's diagnostics, but the page
 // does not change, so the key looks broken. This module runs each key, input, and clipboard
@@ -62,18 +62,26 @@ export function createRefusalFeedback(
       translated && translated !== MESSAGE_KEY ? translated : en.disabledReason.contentLocked
     );
   };
-  const around = (event: Event, dispatch: () => void): void => {
+  /** The refusal count at the last report, so a nested run and its caller report it once. */
+  let reported = -1;
+  const around = (event: Event | null, dispatch: () => void): void => {
     const before = refusals.refusalCount();
     const start = revision();
     dispatch();
     const reason = refusals.refusalSince(before);
-    if (reason === null || revision() !== start) return;
+    if (reason === null || revision() !== start || refusals.refusalCount() === reported) return;
+    reported = refusals.refusalCount();
     if (onInputRefusal) onInputRefusal(reason);
-    else announceLockedDeletion(reason, event);
+    else if (event) announceLockedDeletion(reason, event);
   };
   return {
     /** Run the handler of one key or input event, and report a refusal that it published. */
     around,
+    /**
+     * Land buffered typing, and report a refusal that it published. Typing lands after its
+     * key event, on a timer or at the next flush point.
+     */
+    typed: (land: () => void): void => around(null, land),
     /** The clipboard handlers, each run through {@link around}. */
     clipboard: (handlers: ClipboardHandlers): ClipboardHandlers => ({
       onCopy: (event) => around(event, () => handlers.onCopy(event)),
