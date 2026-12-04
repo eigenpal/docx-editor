@@ -12,6 +12,8 @@ import type {
   PopupChromeRegistrationOptions,
   ContentControlWidgetChromeHandlers,
   InvalidTextFormFieldChromeHandlers,
+  DeleteCellsChromeHandlers,
+  DeleteCellsSession,
 } from './popup-sessions.ts';
 import type { TextFormFieldChromeHandlers } from './text-form-field-session.ts';
 import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
@@ -430,6 +432,16 @@ export interface DocxEditorInstance extends Editor {
   /** Register typed content-control widget chrome. */
   setContentControlWidgetChrome(
     handlers: ContentControlWidgetChromeHandlers,
+    options?: PopupChromeRegistrationOptions
+  ): Unsubscribe;
+  /**
+   * Register the Delete cells dialog. Backspace over a block of selected cells that is neither
+   * whole rows nor whole columns sends a {@link DeleteCellsSession}; with no registration,
+   * Backspace clears the cells. Disposal cancels the registration's open sessions. Manual
+   * renderers take priority over fallback renderers.
+   */
+  setDeleteCellsChrome(
+    handlers: DeleteCellsChromeHandlers,
     options?: PopupChromeRegistrationOptions
   ): Unsubscribe;
   /** Register invalid protected-field acknowledgement chrome. */

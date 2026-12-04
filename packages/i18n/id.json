@@ -436,6 +436,12 @@
       "range": "Masukkan bilangan bulat dari 1 sampai {max}",
       "oneCell": "Bagi menjadi sedikitnya dua sel",
       "submit": "Bagi"
+    },
+    "deleteCells": {
+      "deleteColumns": null,
+      "deleteRows": null,
+      "ok": null,
+      "title": null
     }
   },
   "units": {
@@ -1150,7 +1156,8 @@
     "objectMoveSource": "Objek ini adalah sumber pemindahan terlacak dan tidak dapat diganti.",
     "replaceMoveDestination": "Mode saran tidak dapat mengusulkan penggantian di dalam pemindahan terlacak. Ganti di mode pengeditan.",
     "objectLinked": "Objek tertaut mempertahankan target eksternalnya dan tidak dapat diganti.",
-    "turnedShapeResize": "Bentuk yang diputar tidak dapat diubah ukurannya"
+    "turnedShapeResize": "Bentuk yang diputar tidak dapat diubah ukurannya",
+    "selectedCellsChanged": null
   },
   "equationPopup": {
     "apply": "Terapkan",

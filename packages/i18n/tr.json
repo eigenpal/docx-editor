@@ -436,6 +436,12 @@
       "range": "1 ile {max} arasında bir tam sayı girin",
       "oneCell": "En az iki hücreye bölün",
       "submit": "Böl"
+    },
+    "deleteCells": {
+      "deleteColumns": null,
+      "deleteRows": null,
+      "ok": null,
+      "title": null
     }
   },
   "units": {
@@ -1150,7 +1156,8 @@
     "objectMoveSource": "Bu nesne izlenen bir taşımanın kaynağıdır ve değiştirilemez.",
     "replaceMoveDestination": "Öneri modu, izlenen bir taşımanın içinde değiştirme öneremez. Düzenleme modunda değiştirin.",
     "objectLinked": "Bağlantılı bir nesne dış hedefini korur ve değiştirilemez.",
-    "turnedShapeResize": "Döndürülmüş bir şeklin boyutu değiştirilemez"
+    "turnedShapeResize": "Döndürülmüş bir şeklin boyutu değiştirilemez",
+    "selectedCellsChanged": null
   },
   "equationPopup": {
     "apply": "Uygula",

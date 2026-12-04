@@ -436,6 +436,12 @@
       "range": "Saisissez un nombre entier de 1 à {max}",
       "oneCell": "Fractionnez en au moins deux cellules",
       "submit": "Fractionner"
+    },
+    "deleteCells": {
+      "deleteColumns": null,
+      "deleteRows": null,
+      "ok": null,
+      "title": null
     }
   },
   "units": {
@@ -1150,7 +1156,8 @@
     "objectMoveSource": "Cet objet est la source d'un déplacement suivi et ne peut pas être remplacé.",
     "replaceMoveDestination": "Le mode suggestion ne peut pas proposer de remplacement dans un déplacement suivi. Remplacez-le en mode édition.",
     "objectLinked": "Un objet lié conserve sa cible externe et ne peut pas être remplacé.",
-    "turnedShapeResize": "Impossible de redimensionner une forme pivotée"
+    "turnedShapeResize": "Impossible de redimensionner une forme pivotée",
+    "selectedCellsChanged": null
   },
   "equationPopup": {
     "apply": "Appliquer",

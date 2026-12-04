@@ -436,6 +436,12 @@
       "range": "Digite um número inteiro de 1 a {max}",
       "oneCell": "Divida em pelo menos duas células",
       "submit": "Dividir"
+    },
+    "deleteCells": {
+      "deleteColumns": null,
+      "deleteRows": null,
+      "ok": null,
+      "title": null
     }
   },
   "units": {
@@ -1150,7 +1156,8 @@
     "objectMoveSource": "Este objeto é a origem de uma movimentação controlada e não pode ser substituído.",
     "replaceMoveDestination": "O modo de sugestão não pode propor uma substituição dentro de uma movimentação controlada. Substitua-o no modo de edição.",
     "objectLinked": "Um objeto vinculado mantém seu destino externo e não pode ser substituído.",
-    "turnedShapeResize": "Não é possível redimensionar uma forma girada"
+    "turnedShapeResize": "Não é possível redimensionar uma forma girada",
+    "selectedCellsChanged": null
   },
   "equationPopup": {
     "apply": "Aplicar",

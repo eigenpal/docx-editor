@@ -557,6 +557,9 @@ export type {
   ContentControlWidgetChromeHandlers,
   InvalidTextFormFieldSession,
   InvalidTextFormFieldChromeHandlers,
+  DeleteCellsOption,
+  DeleteCellsSession,
+  DeleteCellsChromeHandlers,
 } from './popup-sessions.ts';
 export {
   calendarMonth,

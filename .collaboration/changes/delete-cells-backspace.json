@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Backspace over a block of selected table cells cleared the cells.",
+  "after": "Backspace deletes whole selected rows or columns, or opens a Delete cells dialog that runs the existing deleteRow or deleteColumn command.",
+  "reason": "The dialog runs the existing row and column deletion commands, which every peer already applies; no new operation or shared state is added. OK is refused when a peer deleted the selected cells.",
+  "tests": [
+    "packages/core/src/editor/__tests__/delete-cells-backspace.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-delete-cells-dialog.test.ts"
+  ],
+  "changeset": "delete-cells-dialog",
+  "migration": null
+}

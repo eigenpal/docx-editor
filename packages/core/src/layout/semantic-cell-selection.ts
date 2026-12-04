@@ -340,6 +340,24 @@ export function wholeTableCellSelection(
   };
 }
 
+/**
+ * Whether a rectangle spans the full width of its table (whole rows) or its full height
+ * (whole columns). Backspace deletes whole rows or whole columns at once and asks about any
+ * other rectangle (`w:tr`, `CT_Row`, ECMA-376 Part 1 §17.4.78; `w:tc`, `CT_Tc`, §17.4.65).
+ */
+export function cellSelectionSpan(
+  layout: SemanticLayout,
+  selection: CellSelection
+): { readonly wholeRows: boolean; readonly wholeColumns: boolean } {
+  const whole = wholeTableCellSelection(layout, selection.tableId);
+  if (!whole) return { wholeRows: false, wholeColumns: false };
+  return {
+    wholeRows:
+      selection.columns.from <= whole.columns.from && selection.columns.to >= whole.columns.to,
+    wholeColumns: selection.rows.from <= whole.rows.from && selection.rows.to >= whole.rows.to,
+  };
+}
+
 /** Whether a rectangle holds every cell of its table. */
 export function coversWholeTable(layout: SemanticLayout, selection: CellSelection): boolean {
   const whole = wholeTableCellSelection(layout, selection.tableId);

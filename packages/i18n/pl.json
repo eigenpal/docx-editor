@@ -436,6 +436,12 @@
       "range": "Wpisz liczbę całkowitą od 1 do {max}",
       "oneCell": "Podziel na co najmniej dwie komórki",
       "submit": "Podziel"
+    },
+    "deleteCells": {
+      "deleteColumns": null,
+      "deleteRows": null,
+      "ok": null,
+      "title": null
     }
   },
   "units": {
@@ -1150,7 +1156,8 @@
     "objectMoveSource": "Ten obiekt jest źródłem śledzonego przeniesienia i nie można go zastąpić.",
     "replaceMoveDestination": "Tryb sugestii nie może zaproponować zastąpienia wewnątrz śledzonego przeniesienia. Zastąp go w trybie edycji.",
     "objectLinked": "Obiekt połączony zachowuje swój zewnętrzny cel i nie można go zastąpić.",
-    "turnedShapeResize": "Nie można zmienić rozmiaru obróconego kształtu"
+    "turnedShapeResize": "Nie można zmienić rozmiaru obróconego kształtu",
+    "selectedCellsChanged": null
   },
   "equationPopup": {
     "apply": "Zastosuj",

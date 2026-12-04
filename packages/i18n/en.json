@@ -8,6 +8,7 @@
     "dismiss": "Dismiss"
   },
   "disabledReason": {
+    "selectedCellsChanged": "A collaborator changed the selected cells. Select them again.",
     "noReviewChanges": "There are no changes to review.",
     "reviewHiddenChanges": "These changes would also resolve changes the filter hides. Clear the filter to review them first.",
     "reviewOtherChanges": "These changes would also resolve changes you did not select. Decide each change on its own.",
@@ -566,6 +567,12 @@
       "range": "Enter a whole number from 1 to {max}",
       "oneCell": "Split into at least two cells",
       "submit": "Split"
+    },
+    "deleteCells": {
+      "title": "Delete cells",
+      "deleteRows": "Delete entire row",
+      "deleteColumns": "Delete entire column",
+      "ok": "OK"
     }
   },
   "units": {

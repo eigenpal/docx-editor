@@ -234,6 +234,12 @@ export interface PaginatedSurfaceOptions {
     session: import('./popup-sessions.ts').InvalidTextFormFieldSession
   ) => boolean;
   /**
+   * Backspace over a block of selected cells. Answers whether the request was handled: the
+   * rows or columns were deleted, or the host's Delete cells dialog opened. When it answers
+   * false, or is absent, Backspace clears the cells.
+   */
+  readonly onBackspaceOverCells?: () => boolean;
+  /**
    * Localized accessible names for core-owned table insertion furniture.
    * Defaults to English from `@docx-editor.dev/i18n` when omitted.
    */

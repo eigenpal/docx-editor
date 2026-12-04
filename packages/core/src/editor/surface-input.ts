@@ -133,6 +133,11 @@ export function createKeyDownHandler(
      * the request; when none did, the key is left to the browser.
      */
     readonly onRequestGoTo?: () => boolean;
+    /**
+     * Backspace over a block of selected cells: delete whole rows or columns, or open the
+     * host's Delete cells dialog. Answers whether it took the key; else the cells are cleared.
+     */
+    readonly onBackspaceOverCells?: () => boolean;
     readonly onToggleParagraphMarks?: () => void;
     /** @internal */
     readonly onToggleFieldCodes?: () => void;
@@ -269,6 +274,16 @@ export function createKeyDownHandler(
       return;
     }
     if (event.key === 'Backspace') {
+      if (
+        !accel &&
+        !event.altKey &&
+        !readOnly &&
+        surface.state().cellSelection &&
+        hooks.onBackspaceOverCells?.()
+      ) {
+        event.preventDefault();
+        return;
+      }
       // Ctrl/Alt+Backspace deletes the word before the caret — Word, and every native
       // text field on both platforms.
       if (accel || event.altKey) surface.deleteWordBackward();

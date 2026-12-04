@@ -64,6 +64,9 @@ import { CSSProperties } from 'react';
 import { DEFAULT_FONT } from '@docx-editor.dev/core/editor';
 import { deferFonts } from '@docx-editor.dev/core/editor';
 import { defineFontResolver } from '@docx-editor.dev/core/editor';
+import { DeleteCellsChromeHandlers } from '@docx-editor.dev/core/editor';
+import { DeleteCellsOption } from '@docx-editor.dev/core/editor';
+import { DeleteCellsSession } from '@docx-editor.dev/core/editor';
 import { DocumentChange } from '@docx-editor.dev/core/contracts/editor';
 import { DocumentHandle } from '@docx-editor.dev/core/contracts/editor';
 import { DocumentOpenFailure } from '@docx-editor.dev/core/contracts/editor';
@@ -743,6 +746,12 @@ export { defineFontResolver }
 // @public
 export function definePopup<Props extends object>(component: ComponentType<Props>): (props: Props) => DocxEditorChildren;
 
+export { DeleteCellsChromeHandlers }
+
+export { DeleteCellsOption }
+
+export { DeleteCellsSession }
+
 // @public
 export interface DialogCustomizationProps {
     // (undocumented)
@@ -1112,6 +1121,19 @@ export interface DocxEditorContextMenuProps {
 }
 
 // @public
+export function DocxEditorDeleteCellsDialog(props: DocxEditorDeleteCellsDialogProps): react.JSX.Element;
+
+// @public
+export interface DocxEditorDeleteCellsDialogProps {
+    children?: DocxEditorChildren;
+    // (undocumented)
+    className?: string;
+    session: DeleteCellsSession;
+    // (undocumented)
+    style?: CSSProperties;
+}
+
+// @public
 export function DocxEditorDocumentOutline(props: DocxEditorDocumentOutlineProps): ReactElement | null;
 
 // @public
@@ -1383,6 +1405,7 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<DocxEdito
     readonly ContentControl: typeof DocxEditorContentControl;
     readonly ContentControlWidget: typeof DocxEditorContentControlWidget;
     readonly ContextMenu: typeof ContextMenu;
+    readonly DeleteCellsDialog: typeof DocxEditorDeleteCellsDialog;
     readonly DocumentOutline: typeof DocxEditorDocumentOutline;
     readonly Equation: typeof DocxEditorEquation;
     readonly ExportDialog: typeof DocxEditorExportDialog;
@@ -1707,6 +1730,7 @@ export interface DocxEditorPopups {
     contentControlWidget?: DocxEditorPopup<DocxEditorContentControlWidgetProps>;
     // (undocumented)
     contextMenu?: DocxEditorPopup<DocxEditorContextMenuProps>;
+    deleteCells?: DocxEditorPopup<DocxEditorDeleteCellsDialogProps>;
     // (undocumented)
     equation?: DocxEditorPopup<Record<string, never>>;
     export?: DocxEditorPopup<DocxEditorExportDialogProps>;

@@ -436,6 +436,12 @@
       "range": "请输入 1 到 {max} 之间的整数",
       "oneCell": "请至少拆分为两个单元格",
       "submit": "拆分"
+    },
+    "deleteCells": {
+      "deleteColumns": null,
+      "deleteRows": null,
+      "ok": null,
+      "title": null
     }
   },
   "units": {
@@ -1150,7 +1156,8 @@
     "objectMoveSource": "此对象是修订跟踪移动的源，无法替换。",
     "replaceMoveDestination": "建议模式无法在修订跟踪移动内提议替换。请在编辑模式下替换。",
     "objectLinked": "链接对象保留其外部目标，无法替换。",
-    "turnedShapeResize": "无法调整已旋转形状的大小"
+    "turnedShapeResize": "无法调整已旋转形状的大小",
+    "selectedCellsChanged": null
   },
   "equationPopup": {
     "apply": "应用",
