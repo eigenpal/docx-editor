@@ -54,21 +54,39 @@ interface Block {
 }
 
 /**
+ * The most removed entries `listedAgain` walks back. Each is an earlier undo or redo of the
+ * same paragraph, so a real chain is short; the limit keeps a crafted state cheap to read.
+ * Every replica reads the same IDs, so every replica applies the limit alike.
+ */
+const MAX_RELISTING_CHAIN = 8;
+
+/**
  * Whether `item` lists a paragraph again right before a removed entry, as an undo or redo
  * does: its right origin is removed, and the paragraph's record is older than that entry and
  * by the same author, so that entry listed it. A paragraph listed there anew, as a split made
  * later, has a record that came with its first entry. A collected entry keeps its ID and its
  * deleted flag, so every replica reads this alike. Unlike the concurrent sibling rule's test,
  * the paragraph need not be a split: an undo lists a joined paragraph of the document again.
+ *
+ * The removed entry can itself be an earlier relisting by another participant: a peer's undo
+ * lists a joined paragraph again, then a paste takes that entry out, and the undo of the paste
+ * lists the paragraph a third time, right before the peer's entry (Yjs `redoItem`). The peer's
+ * entry went in right before the entry it listed again, so the walk follows right origins
+ * through removed entries to the entry the record's author wrote.
  */
 function listedAgain(item: Y.Item, doc: Y.Doc, nodes: Y.Map<unknown>): boolean {
   const ids = item.content.getContent() as LogicalId[];
-  const removed = item.rightOrigin;
-  if (ids.length !== 1 || !removed || structAt(doc, removed)?.deleted !== true) return false;
+  if (ids.length !== 1) return false;
   const record = mapEntry(nodes, ids[0] as string);
-  return (
-    record !== undefined && record.id.client === removed.client && record.id.clock < removed.clock
-  );
+  if (record === undefined) return false;
+  let removed = item.rightOrigin;
+  for (let step = 0; removed && step < MAX_RELISTING_CHAIN; step += 1) {
+    const entry = structAt(doc, removed);
+    if (entry?.deleted !== true) return false;
+    if (record.id.client === removed.client && record.id.clock < removed.clock) return true;
+    removed = entry.rightOrigin;
+  }
+  return false;
 }
 
 /**
