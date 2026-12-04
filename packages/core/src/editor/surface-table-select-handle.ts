@@ -125,6 +125,8 @@ export function createSurfaceTableSelectHandle(
   let shownTableId: string | null = null;
   // Positioned tables move by their anchor properties, which the editor does not edit yet.
   let shownFloating = false;
+  // Sheet top-left corner of the shown table fragment: a drag carries this corner.
+  let shownCorner: { x: number; y: number } | null = null;
   const drag = createTableDrag({
     pagesLayer: host.pagesLayer,
     layer,
@@ -152,7 +154,13 @@ export function createSurfaceTableSelectHandle(
     const mode = host.read().editingMode;
     if (!shownTableId || shownFloating || mode === 'view') return;
     clearHideTimer();
-    drag.press(event, shownTableId, button, mode === 'suggest' ? 'refuse' : 'move');
+    drag.press(
+      event,
+      shownTableId,
+      button,
+      mode === 'suggest' ? 'refuse' : 'move',
+      shownCorner ?? undefined
+    );
   });
   button.addEventListener('mousedown', guard);
   button.addEventListener('click', (event) => {
@@ -204,6 +212,7 @@ export function createSurfaceTableSelectHandle(
         : outermostTableOnPage(layout, target.tableId, target.pageIndex);
     if (!target || !found) {
       shownTableId = null;
+      shownCorner = null;
       // A drag that lost its handle cannot end with a drop; end it where it stands.
       if (drag.dragging()) drag.cancel();
       button.remove();
@@ -218,6 +227,7 @@ export function createSurfaceTableSelectHandle(
     button.dataset.draggable = String(!shownFloating && editingMode === 'edit');
     button.setAttribute('aria-label', host.label('table.selectTable'));
     button.title = host.label('table.selectTable');
+    shownCorner = { x: origin.x + table.box.x + offsetX, y: origin.y + table.box.y };
     const inset = HANDLE_SIZE_PX + HANDLE_GAP_PX;
     button.style.left = `${(origin.x + table.box.x + offsetX) * scale - inset}px`;
     button.style.top = `${(origin.y + table.box.y) * scale - inset}px`;
