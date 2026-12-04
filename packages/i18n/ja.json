@@ -800,7 +800,9 @@
       "styleAriaLabel": "罫線の種類",
       "tooltip": "罫線"
     },
-    "moreOptions": "表のその他のオプション"
+    "moreOptions": "表のその他のオプション",
+    "deleteColumns": "列の削除",
+    "deleteRows": "行の削除"
   },
   "tableAdvanced": {
     "verticalAlignment": "垂直方向の配置",

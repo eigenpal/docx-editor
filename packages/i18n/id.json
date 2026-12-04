@@ -607,7 +607,9 @@
       "threePt": "3 pt",
       "twoPt": "2 pt"
     },
-    "clearCellFill": "Hapus isian sel"
+    "clearCellFill": "Hapus isian sel",
+    "deleteColumns": "Hapus Kolom",
+    "deleteRows": "Hapus Baris"
   },
   "tableAdvanced": {
     "verticalAlignment": "Perataan Vertikal",

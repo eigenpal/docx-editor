@@ -612,7 +612,9 @@
       "threePt": "3 pt",
       "twoPt": "2 pt"
     },
-    "clearCellFill": "Очистить заливку ячейки"
+    "clearCellFill": "Очистить заливку ячейки",
+    "deleteColumns": "Удалить столбцы",
+    "deleteRows": "Удалить строки"
   },
   "tableAdvanced": {
     "verticalAlignment": "Выравнивание по вертикали",

@@ -254,3 +254,54 @@ describe('table cell structure (Vue)', () => {
     }
   });
 });
+
+describe('table delete labels (Vue)', () => {
+  const GRID_2X2 = docx(
+    '<w:tbl><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="3600"/></w:tblGrid>' +
+      `<w:tr><w:tc>${p('A1')}</w:tc><w:tc>${p('B1')}</w:tc></w:tr>` +
+      `<w:tr><w:tc>${p('A2')}</w:tc><w:tc>${p('B2')}</w:tc></w:tr></w:tbl><w:p/>`
+  );
+
+  async function labels(container: HTMLElement): Promise<{ row: string; column: string }> {
+    await openMenu(container);
+    const text = (slot: string) =>
+      container.querySelector<HTMLElement>(`.docx-contextmenu [data-slot="${slot}"]`)!.textContent!;
+    return { row: text('table.deleteRow'), column: text('table.deleteColumn') };
+  }
+
+  test('a caret reads singular, and a selection of several rows and columns reads plural', async () => {
+    const mounted = mount(GRID_2X2);
+    try {
+      await flush();
+      await caretInFirstCell(mounted.editor());
+      expect(await labels(mounted.container)).toEqual({
+        row: 'table.deleteRow',
+        column: 'table.deleteColumn',
+      });
+      mounted.editor().exec({ type: 'selectTableRegion', region: 'table' });
+      await flush();
+      expect(await labels(mounted.container)).toEqual({
+        row: 'table.deleteRows',
+        column: 'table.deleteColumns',
+      });
+    } finally {
+      mounted.unmount();
+    }
+  });
+
+  test('each label counts its own axis', async () => {
+    const mounted = mount(TABLE);
+    try {
+      await flush();
+      await caretInFirstCell(mounted.editor());
+      mounted.editor().exec({ type: 'selectTableRegion', region: 'table' });
+      await flush();
+      expect(await labels(mounted.container)).toEqual({
+        row: 'table.deleteRow',
+        column: 'table.deleteColumns',
+      });
+    } finally {
+      mounted.unmount();
+    }
+  });
+});

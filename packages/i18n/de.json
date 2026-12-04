@@ -550,7 +550,9 @@
       "threePt": "3 pt",
       "twoPt": "2 pt"
     },
-    "clearCellFill": "Zellenfüllung entfernen"
+    "clearCellFill": "Zellenfüllung entfernen",
+    "deleteColumns": "Spalten löschen",
+    "deleteRows": "Zeilen löschen"
   },
   "tableAdvanced": {
     "verticalAlignment": "Vertikale Ausrichtung",

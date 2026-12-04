@@ -137,9 +137,7 @@ describe('Split cells dialog', () => {
       '.docx-contextmenu [data-slot="table.mergeCells"]'
     )!;
     expect(merge.getAttribute('aria-disabled')).toBe('true');
-    expect(merge.getAttribute('title')).toBe(
-      'Select two or more cells to merge them'
-    );
+    expect(merge.getAttribute('title')).toBe('Select two or more cells to merge them');
   });
 
   test('opens from the table context menu and splits into the typed columns', () => {
@@ -203,5 +201,44 @@ describe('Split cells dialog', () => {
     });
     expect(view.container.querySelector('[data-docx-dialog="splitCell"]')).toBeNull();
     expect(firstRowCells(editor())).toBe(2);
+  });
+});
+
+describe('table delete labels', () => {
+  const GRID_2X2 = docx(
+    '<w:tbl><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="3600"/></w:tblGrid>' +
+      `<w:tr><w:tc>${p('A1')}</w:tc><w:tc>${p('B1')}</w:tc></w:tr>` +
+      `<w:tr><w:tc>${p('A2')}</w:tc><w:tc>${p('B2')}</w:tc></w:tr></w:tbl><w:p/>`
+  );
+
+  function labels(view: ReturnType<typeof render>): { row: string; column: string } {
+    const surface = view.container.querySelector<HTMLElement>('.docx-paginated-surface')!;
+    act(() => {
+      fireEvent.contextMenu(surface, { clientX: 120, clientY: 140, button: 2 });
+    });
+    const text = (slot: string) =>
+      view.container.querySelector<HTMLElement>(`.docx-contextmenu [data-slot="${slot}"]`)!
+        .textContent!;
+    return { row: text('table.deleteRow'), column: text('table.deleteColumn') };
+  }
+
+  test('a caret reads singular, and a selection of several rows and columns reads plural', () => {
+    const { view, editor } = mount(GRID_2X2);
+    caretInFirstCell(editor());
+    expect(labels(view)).toEqual({ row: 'table.deleteRow', column: 'table.deleteColumn' });
+    act(() => {
+      editor().exec({ type: 'selectTableRegion', region: 'table' });
+    });
+    expect(labels(view)).toEqual({ row: 'table.deleteRows', column: 'table.deleteColumns' });
+  });
+
+  test('each label counts its own axis', () => {
+    const { view, editor } = mount(TABLE);
+    caretInFirstCell(editor());
+    act(() => {
+      editor().exec({ type: 'selectTableRegion', region: 'table' });
+    });
+    // One row, two columns.
+    expect(labels(view)).toEqual({ row: 'table.deleteRow', column: 'table.deleteColumns' });
   });
 });

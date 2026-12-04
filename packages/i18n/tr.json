@@ -553,7 +553,9 @@
       "threePt": "3 nk",
       "twoPt": "2 nk"
     },
-    "clearCellFill": "Hücre dolgusunu temizle"
+    "clearCellFill": "Hücre dolgusunu temizle",
+    "deleteColumns": "Sütunları sil",
+    "deleteRows": "Satırları sil"
   },
   "tableAdvanced": {
     "verticalAlignment": "Dikey hizalama",
