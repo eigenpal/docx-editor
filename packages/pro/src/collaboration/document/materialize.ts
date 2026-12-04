@@ -63,7 +63,7 @@ import { inlineChildren, reuseEqualNodes } from './paragraph-text-view.ts';
 import { dropRelsOfRemovedParts } from './removed-part-relationships.ts';
 import {
   addShownAncestors,
-  attributesMatch,
+  ownFieldsMatch,
   countPass,
   countRecordRead,
   expandAncestors,
@@ -587,7 +587,7 @@ export class PackageMaterializer {
       previous.kind !== 'textValue' &&
       previous.children.length === children.length &&
       previous.children.every((child, index) => child === children[index]) &&
-      attributesMatch(previous, record)
+      ownFieldsMatch(previous, record)
     ) {
       this.cache.markComplete(logicalId, complete);
       return previous;

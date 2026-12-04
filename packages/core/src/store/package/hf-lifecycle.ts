@@ -9,6 +9,7 @@
 // validated integers only; content-types bytes are parse-and-prove patched; relationship
 // targets are relative safe paths; maps are prototype-safe; scans are bounded.
 
+import { recordSetNamespaceBinding } from './canonical-primitive-capture.ts';
 import {
   carryIndexToRebuiltRoot,
   createNodeIdAllocator,
@@ -562,7 +563,8 @@ function cloneNodeIds(node: OoxmlNode, nextId: () => string): OoxmlNode {
  * A minted `w:headerReference` carries `r:id`, and a minimal document that never declared
  * the relationships namespace fails the invariant validator with `invalid-qname` — the
  * whole create refused over a missing binding. Same discipline as the `w14:paraId` root
- * binding: add it at the root, in the same mutation that needs it.
+ * binding: add it at the root, in the same mutation that needs it. The caller records the
+ * binding for collaboration once the reference lands (see `setSectionReference`).
  */
 function withRelationshipRootBinding(main: OoxmlPart): OoxmlPart | null {
   const bound = main.root.namespaceBindings.find((binding) => binding.prefix === 'r');
@@ -618,6 +620,10 @@ function setSectionReference(
     if (!inserted.ok) return null;
     nextMain = inserted.part;
   }
+  // The root was rebuilt outside the edit primitives, so capture saw no binding change.
+  // Record it, or each collaborator receives `r:id` (ST_RelationshipId, ECMA-376 Part 1
+  // §22.8.2.1) without `xmlns:r` and refuses the main part as `invalid-qname`.
+  if (main !== located) recordSetNamespaceBinding(main.root.id, 'r', R_NS);
   return withPart(pkg, nextMain);
 }
 
