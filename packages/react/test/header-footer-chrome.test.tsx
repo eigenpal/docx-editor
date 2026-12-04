@@ -350,8 +350,96 @@ describe('DocxEditor.HeaderFooterChrome', () => {
       fireEvent.click(view.getByText('Link to previous'));
     });
     expect(menu()).toBeNull();
+    await act(async () => {
+      fireEvent.click(view.getByTestId('docx-hf-link-confirm'));
+    });
     expect(editor().getHeaderFooterState()?.inherited).toBe(true);
     expect(editor().snapshot().scope?.kind).toBe('headerFooter');
+  });
+
+  test('Link to previous asks first; No and Escape keep the own header', async () => {
+    const { view, editor } = mountChrome(docxInheritedHeader());
+    await act(async () => {
+      editor().exec({ type: 'editHeaderFooter', position: 'header', sectionIndex: 1 });
+    });
+    await act(async () => {
+      editor().exec({ type: 'unlinkHeaderFooterFromPrevious' });
+    });
+    const dialog = () => document.querySelector('[data-docx-dialog="headerFooterLink"]');
+    const openConfirm = async () => {
+      fireEvent.click(view.getByText('Options'));
+      await act(async () => {
+        fireEvent.click(view.getByText('Link to previous'));
+      });
+    };
+    await openConfirm();
+    const shown = dialog()!;
+    expect(shown.getAttribute('role')).toBe('alertdialog');
+    expect(document.getElementById(shown.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Delete this header and use the header of the previous section?'
+    );
+    // Yes is the default button.
+    expect(document.activeElement).toBe(view.getByTestId('docx-hf-link-confirm'));
+    await act(async () => {
+      fireEvent.click(view.getByText('No'));
+    });
+    expect(dialog()).toBeNull();
+    expect(editor().getHeaderFooterState()?.inherited).toBe(false);
+
+    await openConfirm();
+    await act(async () => {
+      fireEvent.keyDown(dialog()!, { key: 'Escape' });
+    });
+    expect(dialog()).toBeNull();
+    expect(editor().getHeaderFooterState()?.inherited).toBe(false);
+    expect(editor().snapshot().scope?.kind).toBe('headerFooter');
+  });
+
+  test('a refused link keeps the dialog open with the translated reason', async () => {
+    const { view, editor } = mountChrome(docxInheritedHeader());
+    await act(async () => {
+      editor().exec({ type: 'editHeaderFooter', position: 'header', sectionIndex: 1 });
+    });
+    await act(async () => {
+      editor().exec({ type: 'unlinkHeaderFooterFromPrevious' });
+    });
+    fireEvent.click(view.getByText('Options'));
+    await act(async () => {
+      fireEvent.click(view.getByText('Link to previous'));
+    });
+    // The refusal a collaborator's pending update gives while the session waits.
+    const instance = editor();
+    const exec = instance.exec.bind(instance);
+    instance.exec = (command) =>
+      command.type === 'linkHeaderFooterToPrevious'
+        ? {
+            ok: false,
+            code: 'invalidArgs',
+            reason: 'header/footer lifecycle refused: collaboration-session-not-ready',
+          }
+        : exec(command);
+    await act(async () => {
+      fireEvent.click(view.getByTestId('docx-hf-link-confirm'));
+    });
+    const dialog = document.querySelector('[data-docx-dialog="headerFooterLink"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.querySelector('[role="alert"]')?.textContent).toBe(
+      'Waiting for the latest changes from collaborators. Try again in a moment.'
+    );
+    expect(editor().getHeaderFooterState()?.inherited).toBe(false);
+  });
+
+  test('the linkHeaderFooterToPrevious command links without asking', async () => {
+    const { editor } = mountChrome(docxInheritedHeader());
+    await act(async () => {
+      editor().exec({ type: 'editHeaderFooter', position: 'header', sectionIndex: 1 });
+    });
+    editor().exec({ type: 'unlinkHeaderFooterFromPrevious' });
+    await act(async () => {
+      expect(editor().exec({ type: 'linkHeaderFooterToPrevious' }).ok).toBe(true);
+    });
+    expect(document.querySelector('[data-docx-dialog="headerFooterLink"]')).toBeNull();
+    expect(editor().getHeaderFooterState()?.inherited).toBe(true);
   });
 
   test('a press on the pages closes the options menu, although the pages cancel it', async () => {

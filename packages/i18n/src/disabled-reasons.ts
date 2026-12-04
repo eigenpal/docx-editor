@@ -25,6 +25,10 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   // sentences must stay the same.
   'documents cannot be compared while a collaboration session is attached':
     'disabledReason.compareCollaboration',
+  // The room sent an update that depends on one still on its way; edits wait until it arrives.
+  'collaboration-session-not-ready': 'disabledReason.collaborationWaiting',
+  'header/footer lifecycle refused: collaboration-session-not-ready':
+    'disabledReason.collaborationWaiting',
   'this document permits editing only as tracked changes': 'disabledReason.trackedOnly',
   'no document is loaded': 'disabledReason.noDocument',
   'no document is open': 'disabledReason.noDocument',
