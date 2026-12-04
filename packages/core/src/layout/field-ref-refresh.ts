@@ -34,6 +34,8 @@ import { noteRefNumberingForPart } from './field-noteref.ts';
 import {
   buildPageRefTargetIndex,
   formatPageNumber,
+  paintedPageRefKey,
+  paintedPageRefVerdicts,
   pageRefCalibrationVerdict,
   type PageRefHostRecord,
 } from './field-page-furniture.ts';
@@ -87,6 +89,22 @@ export function pageRefPageNumbersFromLayout(
     if (hosts === undefined) hosts = buildPageRefTargetIndex(layout.pages)?.hosts ?? null;
     const host = hosts?.get(targetParagraphId);
     return host ? formatPageNumber(host.pageNumber, host.format) : null;
+  };
+}
+
+/**
+ * Whether the pages painted one PAGEREF field's computed number (true) or its cache (false),
+ * or undefined when no page painted it. When it answers, it replaces the calibration verdict,
+ * so the save carries exactly what the pages show.
+ */
+export type PageRefPaintedLive = (targetParagraphId: string, cached: string) => boolean | undefined;
+
+/** A {@link PageRefPaintedLive} source over one finalized layout; the walk runs on first demand. */
+export function pageRefPaintedLiveFromLayout(layout: SemanticLayout): PageRefPaintedLive {
+  let verdicts: ReadonlyMap<string, boolean> | undefined;
+  return (targetParagraphId, cached) => {
+    verdicts ??= paintedPageRefVerdicts(layout.pages);
+    return verdicts.get(paintedPageRefKey(targetParagraphId, cached));
   };
 }
 
@@ -147,7 +165,8 @@ function collectStaleResultUpdates(
   paragraphs: Iterable<OoxmlElement>,
   context: RefFieldContext,
   updates: { paragraphId: string; fieldNodeId: string; text: string }[],
-  pageRefPageNumberOf?: (targetParagraphId: string) => string | null
+  pageRefPageNumberOf?: (targetParagraphId: string) => string | null,
+  pageRefPaintedLive?: PageRefPaintedLive
 ): void {
   for (const paragraph of paragraphs) {
     if (updates.length >= MAX_FIELD_RESULT_UPDATES) return;
@@ -176,9 +195,11 @@ function collectStaleResultUpdates(
           if (
             computed !== null &&
             computed.length > 0 &&
-            // NaN revision: a save-time check can neither collide with nor revoke a layout
-            // pass's provisional latch (NaN never equals any revision).
-            pageRefCalibrationVerdict(pageRef.calibration, pageRef.cached, computed, Number.NaN)
+            // The pages' own verdict first; without one, the calibration rule. NaN revision:
+            // a save-time check can neither collide with nor revoke a layout pass's
+            // provisional latch (NaN never equals any revision).
+            (pageRefPaintedLive?.(pageRef.targetParagraphId, pageRef.cached) ??
+              pageRefCalibrationVerdict(pageRef.calibration, pageRef.cached, computed, Number.NaN))
           ) {
             value = computed;
           }
@@ -202,6 +223,19 @@ export function planRefFieldResultRefresh(
   part: OoxmlPart,
   options: RefFieldRefreshOptions
 ): RefreshFieldResultsOp | null {
+  return planRefFieldResultRefreshAsPainted(part, options, undefined);
+}
+
+/**
+ * {@link planRefFieldResultRefresh} with the PAGEREF verdicts the pages painted. The editor's
+ * save passes them, so a resolution that minted new calibration cells cannot disagree with
+ * the pages.
+ */
+export function planRefFieldResultRefreshAsPainted(
+  part: OoxmlPart,
+  options: RefFieldRefreshOptions,
+  pageRefPaintedLive: PageRefPaintedLive | undefined
+): RefreshFieldResultsOp | null {
   const { blocks, context } = resolveRefreshContext(part, options);
   if (context === null) return null;
   const updates: { paragraphId: string; fieldNodeId: string; text: string }[] = [];
@@ -212,7 +246,8 @@ export function planRefFieldResultRefresh(
     walkStoryParagraphs(numberingFlowBlocks(blocks)),
     context,
     updates,
-    options.pageRefPageNumberOf
+    options.pageRefPageNumberOf,
+    pageRefPaintedLive
   );
   if (updates.length === 0) return null;
   return { op: 'refreshFieldResults', updates };
