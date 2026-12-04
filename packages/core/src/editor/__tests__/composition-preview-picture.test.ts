@@ -344,3 +344,31 @@ test('a compressed tab keeps its advance until text is composed, then grows by t
   preview.restore();
   root.remove();
 });
+
+test('a scaled run with character spacing keeps its advance until text is composed', () => {
+  // `w:spacing` (17.3.2.35) is added after the `w:w` stretch, so the run's natural width is not
+  // its painted advance divided by the scale. The runs after it must not move at the start.
+  const { root, line } = painted(
+    `<w:r><w:rPr><w:w w:val="200"/><w:spacing w:val="40"/></w:rPr><w:t>ab</w:t></w:r>${PICTURE}`
+  );
+  const run = line.querySelector<HTMLElement>('.layout-run')!;
+  expect(run.style.transform).toBe('scaleX(2)');
+  expect(parseFloat(run.style.letterSpacing)).toBeGreaterThan(0);
+  const advance = parseFloat(run.style.width) + (parseFloat(run.style.marginRight) || 0);
+  const spacing = parseFloat(run.style.letterSpacing);
+  // Two glyphs of 6px each plus the spacing after each, before the stretch.
+  let content = 12 + 2 * spacing;
+  Object.defineProperty(run, 'offsetWidth', { get: () => content, configurable: true });
+  const preview = createCompositionPreview(root);
+  const text = run.firstChild as Text;
+  caretAfter(text, 2);
+  preview.track(); // compositionstart
+  expect(content + parseFloat(run.style.marginRight)).toBeCloseTo(advance, 6);
+  text.data = 'ab안';
+  content += 8;
+  caretAfter(text, 3);
+  preview.track();
+  expect(content + parseFloat(run.style.marginRight)).toBeCloseTo(advance + 16, 6);
+  preview.restore();
+  root.remove();
+});

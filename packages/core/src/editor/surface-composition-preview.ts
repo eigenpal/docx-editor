@@ -125,6 +125,11 @@ interface ScaledRun {
    * that draws its glyphs at an offset holds part of the advance in that margin.
    */
   readonly advance: number;
+  /**
+   * The run's content width when it held only the text layout painted, or null when it was
+   * first seen with composed text in it (a repaint in the middle of a composition).
+   */
+  readonly baseContent: number | null;
 }
 
 const SCALE_X = /^scaleX\(([0-9]+(?:\.[0-9]+)?)\)$/;
@@ -137,8 +142,9 @@ function horizontalScale(element: HTMLElement): number {
 }
 
 /**
- * The horizontal scale a run draws its glyphs with. On a shaped (bidirectional) line the
- * transform sits on an inner fill span, and the run box itself paints at scale 1.
+ * The horizontal scale a run draws its glyphs with. On a shaped (bidirectional) line, and on
+ * scaled whitespace at a line end, the transform sits on an inner fill span, and the run box
+ * itself paints at scale 1.
  */
 function glyphScale(element: HTMLElement): number {
   const fill = element.querySelector<HTMLElement>(':scope > [data-docx-clipped-fill]');
@@ -158,6 +164,14 @@ function scaledReach(run: HTMLElement, scale: number): { reach: number; content:
   // Without layout the computed width is not a length: fall back to the rounded offset.
   const content = Number.isFinite(computed) && computed > 0 ? computed : run.offsetWidth;
   return { reach: content * scale, content };
+}
+
+/** Whether a run holds exactly the characters layout painted in it (`data-start`, `data-end`). */
+function holdsPaintedTextOnly(run: HTMLElement): boolean {
+  const start = Number(run.dataset.start);
+  const end = Number(run.dataset.end);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return true;
+  return (run.textContent?.length ?? 0) === end - start;
 }
 
 /** The element a DOM point sits in. */
@@ -252,16 +266,33 @@ export function createCompositionPreview(pagesLayer: HTMLElement): CompositionPr
       // A clip release may already have moved the box width into `min-width`.
       const width = parseFloat(run.style.width) || parseFloat(run.style.minWidth);
       if (!(width > 0)) return;
-      entry = {
+      const saved = {
         width: run.style.width,
         minWidth: run.style.minWidth,
         marginRight: run.style.marginRight,
-        advance: width + (parseFloat(run.style.marginRight) || 0),
+      };
+      entry = {
+        ...saved,
+        advance: width + (parseFloat(saved.marginRight) || 0),
+        baseContent: holdsPaintedTextOnly(run) ? scaledReach(run, scale).content : null,
       };
       scaled.set(run, entry);
     }
     const { reach, content } = scaledReach(run, scale);
-    run.style.marginRight = `${Math.max(entry.advance, reach) - content}px`;
+    if (entry.baseContent === null) {
+      // Seen first with composed text: the stretched glyphs, less the stretch of the character
+      // spacing, which layout adds after the scale (`w:spacing`, 17.3.2.35).
+      const spacing = parseFloat(run.style.letterSpacing) || 0;
+      const characters = run.textContent?.length ?? 0;
+      const glyphReach = reach - characters * spacing * (scale - 1);
+      run.style.marginRight = `${Math.max(entry.advance, glyphReach) - content}px`;
+      return;
+    }
+    // The run keeps its painted advance and grows by the scaled width of what is composed.
+    // Its natural width can differ from that advance (character spacing that layout does not
+    // scale, a compressed punctuation mark), so it never enters the box on its own.
+    const grown = entry.advance + Math.max(0, (content - entry.baseContent) * scale);
+    run.style.marginRight = `${grown - content}px`;
   };
 
   /** Give a zero-size line the face of its nearest run, so bare composed text shows. */
@@ -277,7 +308,11 @@ export function createCompositionPreview(pagesLayer: HTMLElement): CompositionPr
     faces.set(line, saved);
   };
 
-  /** Move each picture on the line by as much as composed text moved its spacer. */
+  /**
+   * Move each picture on the line by as much as composed text moved its spacer. A picture seen
+   * for the first time only records its distance from the spacer: that call, made before the
+   * boxes change, is what the later calls measure the move against.
+   */
   const carryPictures = (line: HTMLElement): void => {
     for (const spacer of line.querySelectorAll<HTMLElement>(ADVANCE_SELECTOR)) {
       if (spacer.parentElement !== line) continue;
