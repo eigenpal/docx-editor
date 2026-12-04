@@ -120,7 +120,7 @@ When you right-click a paragraph that ends a section, the context menu adds two 
 The rows run the `removeSectionBreak` and `setSectionBreakType` commands, and `snapshot().sectionBreak` reports the kind of the break at the selection. Keys follow the same rules:
 
 - Delete in front of a section break removes it. The two paragraphs join, and the joined content takes the page setup, columns, page numbering, and headers and footers of the section after the break.
-- When a table follows the break, Delete joins the paragraph into the table's first cell. An empty paragraph goes with its break. Suggesting mode refuses this join with a reason.
+- When a table follows the break, Delete joins the paragraph into the table's first cell. An empty paragraph goes with its break. When a table with the same grid and table properties comes before the paragraph, the two tables become one table. In suggesting mode, Delete there changes nothing, or moves the caret into the first cell from an empty paragraph, and `removeSectionBreak` refuses with a reason.
 - Backspace after a section break keeps the break and deletes the character in front of it.
 - In suggesting mode, deleting a break proposes the deletion of its paragraph mark. Accepting the proposal removes the break. A change of kind cannot be suggested, so `setSectionBreakType` refuses in suggesting mode.
 

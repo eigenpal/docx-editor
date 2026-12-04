@@ -4923,7 +4923,7 @@ export function mountPaginatedSurface(
       // The join itself, into a table that follows too (`surface-table-join.ts`).
       const join = forwardJoinAt(session, hiddenMarks, position, next, trackedAuthorOrNone());
       if (join === 'step') return setSelection(collapsedAt({ paragraphId: next, offset: 0 }));
-      if ('refusal' in join) return void publishRefusal(join.refusal);
+      if (join === 'stay') return; // Suggesting cannot join into a table; nothing else to do.
       commit(
         () => applyOps(join.ops, selectionMark(), join.caret && caretMark(join.caret)),
         () => collapsedAt(join.caret ?? position),

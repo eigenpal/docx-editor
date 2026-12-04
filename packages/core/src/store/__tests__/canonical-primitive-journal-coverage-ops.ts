@@ -371,12 +371,15 @@ export function authorableCoverageFixtures(): JournalCoverageFixture[] {
     }),
     story(
       'joinIntoTable',
+      // Between two tables of the same grid, so the join also merges the tables.
       plainDoc(
-        '<w:p><w:pPr><w:sectPr/></w:pPr><w:r><w:t>Hello</w:t></w:r></w:p>' +
+        '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>' +
+          '<w:p><w:r><w:t>Top</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+          '<w:p><w:pPr><w:sectPr/></w:pPr><w:r><w:t>Hello</w:t></w:r></w:p>' +
           '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>' +
           '<w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/><w:sectPr/>'
       ),
-      (store) => ({ op: 'joinIntoTable', paragraphId: paragraphIds(store)[0]! })
+      (store) => ({ op: 'joinIntoTable', paragraphId: paragraphIds(store)[1]! })
     ),
     story('setRunProperties', plainDoc(), (store) => ({
       op: 'setRunProperties',

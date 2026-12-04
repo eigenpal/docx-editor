@@ -175,18 +175,9 @@ describe('Delete at the end of a paragraph before a table', () => {
     expect(texts(reopened)).toEqual(['S1a', 'PlainT1', 'T2', 'S2b']);
   });
 
-  test('suggesting mode refuses the join with its reason', () => {
+  test('suggesting mode leaves the document and the caret as they are, with no message', async () => {
     const editor = mount(p('S1a') + p('Plain') + table() + p('S2b'), 'suggesting');
     const before = body(editor);
-    deleteAtEnd(editor, 1);
-    expect(body(editor)).toBe(before);
-    expect(editor.surface!.state().lastRejection).toBe(
-      'a paragraph cannot be joined into a table while suggesting; turn off suggesting to join it'
-    );
-  });
-
-  test('the Delete key in suggesting mode says why the page did not change', async () => {
-    const editor = mount(p('S1a') + p('Plain') + table() + p('S2b'), 'suggesting');
     // The live region exists only in a container that is in the document.
     const container = containers.get(editor)!;
     document.body.append(container);
@@ -196,10 +187,26 @@ describe('Delete at the end of a paragraph before a table', () => {
       new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true })
     );
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(container.querySelector(`.${EDITOR_ANNOUNCER_CLASS}`)?.textContent).toBe(
-      "Turn off suggesting to join this paragraph to the table. The join can't be suggested."
-    );
+    expect(body(editor)).toBe(before);
+    expect(editor.surface!.state().lastRejection).toBeNull();
+    expect(editor.surface!.state().selection.head).toEqual({
+      paragraphId: ids(editor)[1]!,
+      offset: 5,
+    });
+    expect(container.querySelector(`.${EDITOR_ANNOUNCER_CLASS}`)?.textContent ?? '').toBe('');
     container.remove();
+  });
+
+  test('suggesting mode moves the caret from an empty paragraph into the first cell', () => {
+    const editor = mount(p('S1a') + '<w:p/>' + table() + p('S2b'), 'suggesting');
+    const before = body(editor);
+    deleteAtEnd(editor, 1);
+    expect(body(editor)).toBe(before);
+    expect(editor.surface!.state().lastRejection).toBeNull();
+    expect(editor.surface!.state().selection.head).toEqual({
+      paragraphId: ids(editor)[2]!,
+      offset: 0,
+    });
   });
 
   test('Backspace at the start of the first cell keeps a plain paragraph before the table', () => {
@@ -256,5 +263,112 @@ describe('Backspace at the start of the first cell after a section break', () =>
     expect(body(editor)).toContain('<w:delText>d</w:delText>');
     expect(sectionCount(editor)).toBe(2);
     expect(editor.surface!.state().lastRejection).toBeNull();
+  });
+});
+
+// A paragraph between two tables: Delete joins it into the second table, and the two tables
+// become one when they have the same grid (`tblGrid`, §17.4.48) and properties (`tblPr`, §17.4.59).
+describe('Delete at the end of a paragraph between two tables', () => {
+  const rows = (prefix: string) =>
+    `<w:tr>${cell(p(`${prefix}1`))}${cell(p(`${prefix}2`))}</w:tr>` +
+    `<w:tr>${cell(p(`${prefix}3`))}${cell(p(`${prefix}4`))}</w:tr>`;
+  const BORDERS =
+    '<w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tblBorders></w:tblPr>';
+  const tableOf = (prefix: string, props = BORDERS, gridXml = grid) =>
+    `<w:tbl>${props}${gridXml}${rows(prefix)}</w:tbl>`;
+  const tableCount = (editor: DocxEditorInstance) => body(editor).split('<w:tbl>').length - 1;
+
+  test('joins the paragraph into the second table and merges the two tables', () => {
+    const editor = mount(p('Before') + tableOf('A') + p('Mid') + tableOf('C') + p('After'));
+    deleteAtEnd(editor, 5);
+    expect(texts(editor)).toEqual([
+      'Before',
+      'A1',
+      'A2',
+      'A3',
+      'A4',
+      'MidC1',
+      'C2',
+      'C3',
+      'C4',
+      'After',
+    ]);
+    expect(tableCount(editor)).toBe(1);
+    expect(body(editor).split('<w:tr>').length - 1).toBe(4);
+    expect(body(editor).split('<w:tblPr>').length - 1).toBe(1);
+    expect(editor.surface!.state().selection.head).toEqual({
+      paragraphId: ids(editor)[5]!,
+      offset: 3,
+    });
+  });
+
+  test('an empty paragraph goes, and the caret lands in the first cell of the moved rows', () => {
+    const editor = mount(p('Before') + tableOf('A') + '<w:p/>' + tableOf('C') + p('After'));
+    deleteAtEnd(editor, 5);
+    expect(tableCount(editor)).toBe(1);
+    expect(texts(editor)).toEqual([
+      'Before',
+      'A1',
+      'A2',
+      'A3',
+      'A4',
+      'C1',
+      'C2',
+      'C3',
+      'C4',
+      'After',
+    ]);
+    expect(editor.surface!.state().selection.head).toEqual({
+      paragraphId: ids(editor)[5]!,
+      offset: 0,
+    });
+  });
+
+  test('undo restores two tables, redo merges them again, and the merge survives reopen', async () => {
+    const editor = mount(p('Before') + tableOf('A') + p('Mid') + tableOf('C') + p('After'));
+    const before = body(editor);
+    deleteAtEnd(editor, 5);
+    const after = body(editor);
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(body(editor)).toBe(before);
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(body(editor)).toBe(after);
+    const reopened = createDocxEditor({
+      container: document.createElement('div'),
+      document: new Uint8Array(await editor.save()),
+    });
+    expect(body(reopened).split('<w:tbl>').length - 1).toBe(1);
+    expect(texts(reopened)).toEqual(texts(editor));
+  });
+
+  test('tables with different grids stay apart', () => {
+    const wide = '<w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>';
+    const editor = mount(
+      p('Before') + tableOf('A') + p('Mid') + tableOf('C', BORDERS, wide) + p('After')
+    );
+    deleteAtEnd(editor, 5);
+    expect(texts(editor)).toContain('MidC1');
+    expect(tableCount(editor)).toBe(2);
+  });
+
+  test('tables with different properties stay apart', () => {
+    const editor = mount(p('Before') + tableOf('A') + p('Mid') + tableOf('C', '') + p('After'));
+    deleteAtEnd(editor, 5);
+    expect(texts(editor)).toContain('MidC1');
+    expect(tableCount(editor)).toBe(2);
+  });
+
+  test('suggesting mode leaves both tables and moves the caret from an empty paragraph', () => {
+    const editor = mount(
+      p('Before') + tableOf('A') + '<w:p/>' + tableOf('C') + p('After'),
+      'suggesting'
+    );
+    const before = body(editor);
+    deleteAtEnd(editor, 5);
+    expect(body(editor)).toBe(before);
+    expect(editor.surface!.state().selection.head).toEqual({
+      paragraphId: ids(editor)[6]!,
+      offset: 0,
+    });
   });
 });

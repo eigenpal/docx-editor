@@ -9,9 +9,16 @@
 //
 // A table whose first cell does not start with a paragraph (a nested table, a block content
 // control) has no paragraph to join into: the op refuses.
+//
+// When a table also comes right before the paragraph, the paragraph was all that kept the two
+// tables apart, so they become one table: the rows of the second table (`tr`, §17.4.78) follow
+// the rows of the first. This happens only when both tables have the same grid (`tblGrid`,
+// §17.4.48) and the same table properties (`tblPr`, §17.4.59). Otherwise the rows would need a
+// new grid and per-row property exceptions, so the tables stay apart.
 
 import { findNode, replaceChildren, type EditOptions } from '../package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import { ooxmlTreesEqual } from '../package/ooxml-serialize.ts';
 import {
   effectiveContentLockAt,
   fromEdit,
@@ -70,6 +77,31 @@ export function joinIntoTableRefusal(part: OoxmlPart, paragraphId: string): Tree
   return null;
 }
 
+/** The `tblPr` or `tblGrid` child of a table, or undefined. */
+function tableChild(table: OoxmlNode, localName: string): OoxmlNode | undefined {
+  if (table.kind === 'textValue') return undefined;
+  return table.children.find((child) => isElement(child, localName));
+}
+
+/** Whether `child` of a table is one of its own properties rather than a row. */
+const isTableProperty = (child: OoxmlNode): boolean =>
+  isElement(child, 'tblPr') || isElement(child, 'tblGrid');
+
+/** Whether two tables can become one table: the same grid and the same table properties. */
+function mergeableTables(first: OoxmlNode, second: OoxmlNode): boolean {
+  if (!isElement(first, 'tbl') || !isElement(second, 'tbl')) return false;
+  for (const name of ['tblPr', 'tblGrid']) {
+    const left = tableChild(first, name);
+    const right = tableChild(second, name);
+    if (left === undefined || right === undefined) {
+      if (left !== right) return false;
+    } else if (!ooxmlTreesEqual(left, right)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /** `node` with the descendant `id` replaced by `next`, rebuilding only the path to it. */
 function withReplaced(node: OoxmlNode, id: string, next: OoxmlNode): OoxmlNode {
   if (node.id === id) return next;
@@ -108,13 +140,33 @@ export function applyJoinIntoTable(
   // after it comes back with the joined cell paragraph, in the same rebuild. The moved content
   // keeps its ids and is never under two parents, so the journal records it as a move, as it
   // does for the runs of any join.
-  const siblings = parent.children.flatMap((child) =>
-    child.id === paragraphId ? [] : [withReplaced(child, target.id, joined)]
-  );
+  const index = parent.children.findIndex((child) => child.id === paragraphId);
+  const before = parent.children[index - 1];
+  const after = withReplaced(parent.children[index + 1]!, target.id, joined);
+  // The rows move under the first table in the same rebuild, so they keep their ids and are never
+  // under two parents; the second table's own properties go with it.
+  const merged =
+    before && before.kind !== 'textValue' && mergeableTables(before, after)
+      ? (Object.freeze({
+          ...before,
+          children: [
+            ...before.children,
+            ...(after.kind === 'textValue'
+              ? []
+              : after.children.filter((c) => !isTableProperty(c))),
+          ],
+        }) as OoxmlNode)
+      : null;
+  const siblings = parent.children.flatMap((child, at) => {
+    if (at === index) return [];
+    if (merged && at === index - 1) return [merged];
+    if (merged && at === index + 1) return [];
+    return at === index + 1 ? [after] : [child];
+  });
   return fromEdit(replaceChildren(part, parent.id, siblings, options), {
-    dirty: [parent.id, target.id],
+    dirty: merged ? [parent.id, before!.id, target.id] : [parent.id, target.id],
     created: [],
-    deleted: [paragraphId],
+    deleted: merged ? [paragraphId, after.id] : [paragraphId],
     dependencyKeys: TEXT_DEPS,
     impact: 'flow-structural',
   });
