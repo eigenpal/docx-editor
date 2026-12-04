@@ -440,6 +440,12 @@ const TREE_OP_REACH: {
   // tracked form also copies the rows, which takes nothing away from any control.
   moveTableRows: (op) => restructuring(op.tableId),
   moveTableColumns: (op) => restructuring(op.tableId),
+  // Rows that leave the table take content out of it, and land beside it in the same
+  // container, so the controls around the table answer for both places.
+  moveTableRowsOut: (op) => ({
+    kind: 'nodes',
+    targets: [{ nodeId: op.tableId, structural: true, removes: true }],
+  }),
   // The row goes and takes its cells' controls with it, so removal locks apply to them. A
   // tracked deletion retains the row, but the reach is the same question either way.
   deleteTableRow: (op) => ({ kind: 'nodes', targets: [{ nodeId: op.rowId, removes: true }] }),

@@ -126,6 +126,8 @@ The toolbar shows image controls when you select an image. It shows table border
 
 The move slots dispatch `moveRow` and `moveColumn`. A move keeps vertically merged rows and spanning cells whole, and you undo it in one step. Rows that share a vertically merged cell move only together: select all of them, or the move is refused with a reason. Alt+Shift+Up and Alt+Shift+Down move the caret row. On macOS, use Control+Shift+Up and Control+Shift+Down, because Option+Shift+Up and Option+Shift+Down extend the selection. The grip at the left of a row moves it when you drag it, and selects the row when you press it. With the grip focused, Up and Down move the row. With the whole table selected, the same keys move the table up or down past one paragraph or table. With the table select handle focused, Up and Down move the table too. The table enters a block-level content control and stops between its paragraphs, and it leaves the control at its edge. A locked control stops the table, and the editor says why. In suggesting mode, a row move is proposed as an inserted row and a deleted copy, and a column move is refused.
 
+At the first or last row, a move takes the rows out of the table. They pass the next paragraph or content control and form a new table with the same table properties and grid. When a table with the same number of grid columns is on the other side, the rows join that table. Rows that pass the last paragraph of the document, a header, a footer, or a cell get an empty paragraph after them, because a table cannot end that content. The move is refused when nothing is above or below the table to pass.
+
 | Slot | Packaged surface | Toolbar part | Purpose |
 | --- | --- | --- | --- |
 | `image.insert` | Insert menu, image context | `ImageInsert` | Insert an image |
@@ -142,8 +144,8 @@ The move slots dispatch `moveRow` and `moveColumn`. A move keeps vertically merg
 | `table.cellFill` | Table context | `TableCellFill` | Choose and apply cell fill |
 | `table.mergeCells` | Table context, context menu | `TableMergeCells` | Merge the selected cells into one |
 | `table.splitCell` | Table context, context menu | `TableSplitCell` | Open the Split cells dialog |
-| `table.moveRowUp` | Context menu | — | Move the selected rows up past the row or merged rows above |
-| `table.moveRowDown` | Context menu | — | Move the selected rows down past the row or merged rows below |
+| `table.moveRowUp` | Context menu | — | Move the selected rows up past the row or merged rows above, or out of the table at its first row |
+| `table.moveRowDown` | Context menu | — | Move the selected rows down past the row or merged rows below, or out of the table at its last row |
 | `table.moveColumnLeft` | Context menu | — | Move the selected columns one step left |
 | `table.moveColumnRight` | Context menu | — | Move the selected columns one step right |
 

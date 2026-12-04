@@ -227,6 +227,7 @@ export {
   type MoveTableColumnsOp,
   type MoveTableOp,
   type MoveTableRowsOp,
+  type MoveTableRowsOutOp,
 } from './table-placement-op-types.ts';
 export {
   enclosedBookmarkDeletions,

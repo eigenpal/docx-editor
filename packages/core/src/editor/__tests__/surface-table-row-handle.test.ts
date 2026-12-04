@@ -242,10 +242,14 @@ describe('Alt+Shift+Up and Alt+Shift+Down', () => {
     press('ArrowDown');
     press('ArrowDown');
     expect(rowOrder(surface)).toEqual(['A2', 'B2', 'D2', 'C2']);
-    const revision = surface.session.packageRevision();
-    // At the bottom the key is taken, and nothing moves.
+    // At the bottom the row leaves the table, past the paragraph after it, and stays last.
     press('ArrowDown');
-    expect(surface.session.packageRevision()).toBe(revision);
+    expect(rowOrder(surface)).toEqual(['A2', 'B2', 'D2', 'C2']);
+    const tables = tableInteractionIndex(surface.layout()).occurrences.map(
+      (occ) => occ.table.tableId
+    );
+    expect(new Set(tables).size).toBe(2);
+    const revision = surface.session.packageRevision();
     caretIn('before');
     press('ArrowDown');
     expect(surface.session.packageRevision()).toBe(revision);

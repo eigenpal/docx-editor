@@ -513,6 +513,16 @@ export function authorableCoverageFixtures(): JournalCoverageFixture[] {
         beforeRowId: ids.rowIds[0]!,
       };
     }),
+    // Past the last paragraph: a new table, a cross-parent row move, a closing paragraph.
+    story('moveTableRowsOut', zipDoc({ body: TABLE }), (store) => {
+      const ids = tableIds(store);
+      return {
+        op: 'moveTableRowsOut',
+        tableId: ids.tableId,
+        rowIds: [ids.rowIds[1]!],
+        direction: 'down',
+      };
+    }),
     story('moveTableColumns', zipDoc({ body: TABLE }), (store) => {
       const ids = tableIds(store);
       return {

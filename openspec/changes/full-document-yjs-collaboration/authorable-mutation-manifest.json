@@ -7,8 +7,8 @@
   "baseGitCommitDate": "2026-08-24 14:45:47 +0200",
   "inventoryNote": "Kinds, reach, properties, chrome slots, and lifecycle sets are taken from the implementation after rebase onto origin/main. Main added replaceStoryBlocks, setMathEquation, removeMathEquation, and insertFragment (rich-clipboard-fidelity).",
   "counts": {
-    "treeDocOpKinds": 102,
-    "singlePartApply": 88,
+    "treeDocOpKinds": 103,
+    "singlePartApply": 89,
     "headerFooterLifecycle": 7,
     "noteLifecycle": 5,
     "treeDocOpUnsupported": 2,
@@ -92,6 +92,7 @@
       "insertTable",
       "moveTable",
       "moveTableRows",
+      "moveTableRowsOut",
       "moveTableColumns",
       "insertParagraphBesideTable",
       "insertTableRow",
@@ -202,6 +203,7 @@
     "insertTable",
     "moveTable",
     "moveTableRows",
+    "moveTableRowsOut",
     "moveTableColumns",
     "insertParagraphBesideTable",
     "insertTableRow",
@@ -805,6 +807,15 @@
       "storyParity": "same",
       "commandExposure": ["moveRow", "surface-table"],
       "chromeSlots": ["table.moveRowUp", "table.moveRowDown"],
+      "packageIntents": [],
+      "openSpec": ["typed-ooxml-paragraph-editor"]
+    },
+    {
+      "kind": "moveTableRowsOut",
+      "commitPath": "applyTreeOp",
+      "storyScopes": ["body", "headerFooter", "notesPart"],
+      "storyParity": "same",
+      "commandExposure": ["moveRow"],
       "packageIntents": [],
       "openSpec": ["typed-ooxml-paragraph-editor"]
     },
