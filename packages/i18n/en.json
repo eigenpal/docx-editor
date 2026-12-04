@@ -89,6 +89,7 @@
     "trackedAuthor": "Suggesting mode needs an author name. Set an author to suggest changes.",
     "tocReadOnly": "The table of contents is generated and can't be edited.",
     "tocBlock": "This would land inside the table of contents. Add a paragraph after this line first.",
+    "staleCaret": "The caret is no longer in the document. Click where you want to type.",
     "pictureInsertPosition": "A picture can't go here. Move the caret away from the field or note reference.",
     "pictureInsertFieldResult": "A picture can't be inserted inside a field result. Place the caret outside the field.",
     "pictureInsertTableCell": "A picture can't be inserted inside text in a table cell. Move the caret to the start or end of the cell text.",

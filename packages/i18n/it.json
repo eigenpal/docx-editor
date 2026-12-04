@@ -152,7 +152,8 @@
     "bodyOnlyPageBreak": "Le interruzioni di pagina vanno nel corpo del documento.",
     "suggestingTablePageBreak": "Disattiva la modalità suggerimenti per inserire questa interruzione di pagina. Divide la tabella, e questo non può essere suggerito.",
     "tableLockedControl": "In questa parte della tabella è presente un controllo contenuto bloccato, quindi non può essere modificata qui.",
-    "suggestingTableJoin": "Disattiva la modalità suggerimenti per unire questo paragrafo alla tabella. L'unione non può essere suggerita."
+    "suggestingTableJoin": "Disattiva la modalità suggerimenti per unire questo paragrafo alla tabella. L'unione non può essere suggerita.",
+    "staleCaret": "Il cursore non è più nel documento. Fai clic dove vuoi scrivere."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

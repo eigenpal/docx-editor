@@ -110,6 +110,11 @@ export type {
  * runtime dispatch is already registry-backed.
  */
 export interface DocEdits {
+  /**
+   * Type `text` at the selection, as the keyboard does. When the caret names a paragraph the
+   * document no longer holds, the editor returns `notFound` and changes nothing; place the
+   * caret again.
+   */
   insertText: { target: DocTarget; text: string };
   /**
    * Replace the selection with `text`, as a paste does: newlines start paragraphs, and an

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "After a table, row, or column insert in a session, the caret kept the id the new cell had before shared state renamed it, so typed text was dropped with a success result.",
+  "after": "The caret follows the new cell to its shared id, and typing at a caret whose paragraph is gone is refused with a reason.",
+  "reason": "Only the local caret and the typing refusal change. The operations, journals, and shared state that the edit writes are unchanged, so older and newer clients exchange the same data.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-table-insert-caret.test.ts",
+    "packages/core/src/editor/__tests__/committed-caret.test.ts"
+  ],
+  "changeset": "collaborative-table-insert-caret",
+  "migration": null
+}

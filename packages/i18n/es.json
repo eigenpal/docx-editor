@@ -152,7 +152,8 @@
     "bodyOnlyPageBreak": "Los saltos de página van en el cuerpo del documento.",
     "suggestingTablePageBreak": "Desactiva el modo de sugerencias para insertar este salto de página. Divide la tabla, y eso no se puede sugerir.",
     "tableLockedControl": "Hay un control de contenido bloqueado en esta parte de la tabla, por lo que no se puede cambiar aquí.",
-    "suggestingTableJoin": "Desactive el modo de sugerencias para unir este párrafo a la tabla. La unión no se puede sugerir."
+    "suggestingTableJoin": "Desactive el modo de sugerencias para unir este párrafo a la tabla. La unión no se puede sugerir.",
+    "staleCaret": "El cursor ya no está en el documento. Haz clic donde quieras escribir."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
