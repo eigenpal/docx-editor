@@ -62,12 +62,6 @@ import { tocBoundaryForLayout } from './surface-toc-boundary.ts';
 import { insertBlockAnchor } from './insert-block-anchor.ts';
 import { insertTocOp, splitsTocSource } from './surface-toc-insert.ts';
 import { tocCommandRefusal } from './toc-command-refusal.ts';
-import {
-  caretDistanceFrom,
-  settleTocMotion,
-  tocEditableNear,
-  tocMotionEscape,
-} from './surface-toc-navigation.ts';
 import { resolveTocSources } from '../store/package/toc-sources.ts';
 import { createTocCommands, refreshedToc, refreshesWhole } from './surface-toc-commands.ts';
 import {
@@ -175,7 +169,6 @@ import {
   remapCellSelection,
   formatPageNumber,
   emptyTocPlaceholderParagraphIds,
-  paragraphFragmentsOf,
   reviewItemKey,
   reviewThreadRootOf,
   selectionRects,
@@ -2477,9 +2470,9 @@ export function mountPaginatedSurface(
    * The engine paints no menu of its own. A host's context menu is one primitive with one
    * set of rows, icons, shortcut column and keyboard model; a second panel painted here
    * would be a second place for all of that to drift, and it looked like one too. What the
-   * engine owns is the part a host cannot work out for itself: a TOC refuses the caret, so
-   * nothing in `selection` says which table of contents is under the pointer. That is what
-   * this publishes.
+   * engine owns is the part a host cannot work out for itself: a right-click inside a range
+   * keeps the range, so `selection` does not say which table of contents is under the
+   * pointer. That is what this publishes.
    */
   function onTocContextMenu(event: MouseEvent): void {
     const toc = tocForGesture(event);
@@ -4007,17 +4000,6 @@ export function mountPaginatedSurface(
     return new Set([toc.beginParagraphId, toc.endParagraphId, ...toc.resultParagraphIds]);
   }
 
-  /** Painted lines the TOC regions occupy, which bounds the caret's escape from one. */
-  function tocRegionLineCount(paragraphIds: ReadonlySet<string>): number {
-    let lines = 0;
-    for (const page of currentLayout.pages) {
-      for (const fragment of paragraphFragmentsOf(page)) {
-        if (paragraphIds.has(fragment.paragraphId)) lines += fragment.lines.length;
-      }
-    }
-    return lines;
-  }
-
   function pageNumbersFor(
     layout: SemanticLayout,
     paragraphIds: readonly string[]
@@ -4771,9 +4753,6 @@ export function mountPaginatedSurface(
         selectionSync.selectionLineId()
       );
       if (!moved) return;
-      const outside = tocMotionEscape(session.part(), moved.position, command);
-      // The escape lands elsewhere, so the motion's caret (and its page) no longer applies.
-      if (outside) moved = { ...moved, position: outside, caret: undefined };
       // Atomic navigation: a caret that landed INSIDE a locked inline control crosses it (or
       // takes its nearer edge) — for a Shift motion too, so the head selects the control whole
       // and Shift in the opposite direction shrinks it back to the anchor.
@@ -4781,26 +4760,6 @@ export function mountPaginatedSurface(
         const crossed = leaveAtomicControl(layout, selection.head, moved.position);
         if (crossed !== moved.position) moved = { ...moved, position: crossed, caret: undefined };
       }
-      // A plain motion and a Shift motion settle the head around a TOC by the same rule.
-      const settled = settleTocMotion(
-        session.part(),
-        selection.head,
-        moved,
-        command,
-        (from, step) =>
-          navigateInActiveScope(
-            editingLayout(),
-            from.position,
-            step,
-            from.desiredX,
-            hfScope?.getActive() ?? null,
-            noteScopeId(),
-            measurer
-          ),
-        tocRegionLineCount(tocParagraphIds()) + 4
-      );
-      if (!settled) return;
-      moved = settled;
       desiredX = moved.desiredX;
       // Note continuations share one EditorScope across pages: retarget the visual
       // occurrence before selection/caret paint so the DOM host follows geometry.
@@ -6127,14 +6086,6 @@ export function mountPaginatedSurface(
       onContentControlWidget: (controlId, kind) => openContentControlWidget(controlId, kind),
       ...(options.reviewModel ? { onChangeBarToggle: reviewView.toggleByChangeBar } : {}),
       isReadOnlyPosition: (position) => tocAtPosition(session.part(), position) !== undefined,
-      editableBeside: (position, click) =>
-        tocEditableNear(
-          session.part(),
-          position,
-          (from, step) =>
-            navigateInActiveScope(editingLayout(), from, step, null, null, null, measurer),
-          caretDistanceFrom(editingLayout(), click, measurer)
-        ),
     },
     {
       ...(options.pointer ? { mode: options.pointer } : {}),

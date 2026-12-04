@@ -158,8 +158,6 @@ export interface PointerHost {
   /** Generated navigation paragraphs refuse caret placement and text selection. */
   isReadOnlyParagraph?(paragraphId: string): boolean;
   isReadOnlyPosition?(position: SemanticPosition): boolean;
-  /** The editable position beside read-only text at `position`, nearest the `click` caret. */
-  editableBeside?(position: SemanticPosition, click: CaretGeometry): SemanticPosition | null;
   /**
    * Select a content control's full addressable content atomically.
    *
@@ -521,11 +519,6 @@ export function createPointerController(
     // An unresolvable move is a no-op, never a collapse: a pointer that has left the document
     // should leave the selection where it last was rather than throwing it away.
     if (!hit) return;
-    if (
-      host.isReadOnlyPosition?.(hit.position) ??
-      host.isReadOnlyParagraph?.(hit.position.paragraphId)
-    )
-      return;
     if (extendCells(active, hit)) return;
     active.caret = hit.caret;
     host.setSelection(
@@ -590,8 +583,9 @@ export function createPointerController(
   /**
    * A secondary press in body text outside the selection moves the caret to the press, so the
    * context menu acts on the text under the pointer and not on a selection the user cannot
-   * see. A press inside a range keeps it, so Cut and Copy act on it. A press on read-only text
-   * (TOC rows) moves the caret beside it. The press is never prevented, so the menu opens.
+   * see. A press inside a range keeps it, so Cut and Copy act on it. A press on a table of
+   * contents row moves the caret into the row: writes there are refused, but the menu then acts
+   * on that table. The press is never prevented, so the menu opens.
    */
   function placeCaretForSecondaryPress(event: PointerEvent): void {
     if (event.pointerType === 'touch') return;
@@ -618,15 +612,6 @@ export function createPointerController(
     const from = reversed ? current.head : current.anchor;
     const to = reversed ? current.anchor : current.head;
     if (!isBefore(layout, hit.position, from) && !isBefore(layout, to, hit.position)) return;
-    if (
-      host.isReadOnlyPosition?.(hit.position) ??
-      host.isReadOnlyParagraph?.(hit.position.paragraphId)
-    ) {
-      const beside = host.editableBeside?.(hit.position, hit.caret);
-      if (beside) host.focus();
-      if (beside) host.setSelection({ anchor: beside, head: beside });
-      return;
-    }
     host.focus();
     // A placeholder prompt is selected whole, as a primary press selects it.
     const placeholder = placeholderAtHit(layout, hit);
@@ -859,13 +844,6 @@ export function createPointerController(
 
     const hit = resolve(event.clientX, event.clientY);
     if (!hit) return;
-    if (
-      host.isReadOnlyPosition?.(hit.position) ??
-      host.isReadOnlyParagraph?.(hit.position.paragraphId)
-    ) {
-      event.preventDefault();
-      return;
-    }
 
     if (clicks() === 2 && host.onTextFormDoubleClick?.(event)) return;
 

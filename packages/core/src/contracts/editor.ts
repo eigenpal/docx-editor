@@ -1515,9 +1515,9 @@ export interface EditorSnapshot {
   /**
    * The table of contents the last right-click landed on, or null.
    *
-   * NOT caret context, unlike `table`: a generated TOC refuses the caret outright, so a
-   * right-click on it moves the caret beside it, and a host's context menu could otherwise
-   * never tell which table of contents it was opened over. Cleared by a right-click
+   * NOT caret context, unlike `table`: a right-click on a TOC row moves the caret into the row,
+   * but a right-click inside a range keeps the range, so the caret alone cannot tell a host's
+   * context menu which table of contents it was opened over. Cleared by a right-click
    * anywhere else.
    */
   readonly tocContext: { readonly id: string } | null;

@@ -94,7 +94,9 @@ describe('TOC refresh editor lane', () => {
     const row = [...container.querySelectorAll<HTMLElement>('a.docx-hyperlink')]
       .find((element) => element.textContent?.includes('Introduction'))
       ?.closest<HTMLElement>('.docx-paragraph-fragment');
-    expect(row?.getAttribute('contenteditable')).toBe('false');
+    // Read-only, but editable to the browser, so a keystroke there reaches the engine's refusal.
+    expect(row?.hasAttribute('data-docx-read-only')).toBe(true);
+    expect(row?.getAttribute('contenteditable')).toBeNull();
     expect(row?.getAttribute('aria-readonly')).toBeNull();
 
     // Convergence had no digit to move — the heading is on page 1 either way — and a pass that
@@ -158,7 +160,8 @@ describe('TOC refresh editor lane', () => {
       (element) => element.textContent?.includes('Old cached entry')
     );
     const rowFragment = row!.closest<HTMLElement>('.docx-paragraph-fragment')!;
-    expect(rowFragment.getAttribute('contenteditable')).toBe('false');
+    expect(rowFragment.hasAttribute('data-docx-read-only')).toBe(true);
+    expect(rowFragment.getAttribute('contenteditable')).toBeNull();
     expect(rowFragment.getAttribute('aria-readonly')).toBeNull();
     const rowParagraphId = rowFragment.dataset.paragraphId!;
     editor.surface!.setSelection({
@@ -518,7 +521,7 @@ describe('TOC refresh editor lane', () => {
     editor.destroy();
   });
 
-  test('the caret crosses a TOC in both directions instead of stalling at its edge', () => {
+  test('the caret steps through a TOC in both directions instead of stalling at its edge', () => {
     const container = document.createElement('div');
     document.body.append(container);
     const editor = createDocxEditor({ container });
@@ -528,31 +531,30 @@ describe('TOC refresh editor lane', () => {
     const ids = surface.session.paragraphIds();
     const above = ids[0]!;
     const below = ids[ids.length - 1]!;
-
-    // Forwards. A read-only region the caret can neither enter nor cross makes everything
-    // past it unreachable from the keyboard, which is what stepping by CHARACTER produced:
-    // the first step stayed inside the row it started in and the escape gave up there.
-    surface.setSelection({
-      anchor: { paragraphId: above, offset: 0 },
-      head: { paragraphId: above, offset: 0 },
-    });
-    // The rows are crossed; the editable closing line that holds the end mark is a stop.
     const closing = ids[ids.length - 2]!;
-    surface.navigate('down');
-    expect(surface.state().selection.head).toEqual({ paragraphId: closing, offset: 0 });
-    surface.navigate('down');
-    expect(surface.state().selection.head.paragraphId).toBe(below);
-    expect(surface.isInsideToc(surface.state().selection.head.paragraphId)).toBe(false);
-
-    // Backwards.
-    surface.setSelection({
-      anchor: { paragraphId: below, offset: 0 },
-      head: { paragraphId: below, offset: 0 },
-    });
-    surface.navigate('up');
-    expect(surface.state().selection.head).toEqual({ paragraphId: closing, offset: 0 });
-    surface.navigate('up');
-    expect(surface.state().selection.head.paragraphId).toBe(above);
+    const walk = (from: string, command: 'up' | 'down') => {
+      surface.setSelection({
+        anchor: { paragraphId: from, offset: 0 },
+        head: { paragraphId: from, offset: 0 },
+      });
+      const visited = [from];
+      for (let step = 0; step < ids.length + 2; step += 1) {
+        surface.navigate(command);
+        const head = surface.state().selection.head.paragraphId;
+        if (head === visited[visited.length - 1]) break;
+        visited.push(head);
+      }
+      return visited;
+    };
+    // Every row is a stop, and the motion reaches the far side. A region the caret can
+    // neither enter nor cross makes everything past it unreachable from the keyboard.
+    const down = walk(above, 'down');
+    expect(down).toContain(closing);
+    expect(down).toContain(below);
+    expect(down.some((id) => surface.isInsideToc(id))).toBe(true);
+    const up = walk(below, 'up');
+    expect(up).toContain(closing);
+    expect(up).toContain(above);
     editor.destroy();
   });
 

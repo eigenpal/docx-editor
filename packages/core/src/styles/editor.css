@@ -921,7 +921,6 @@ a.docx-hyperlink:focus-visible {
 }
 
 .docx-generated-region {
-  cursor: pointer;
   user-select: none;
 }
 

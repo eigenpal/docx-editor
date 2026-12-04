@@ -17,6 +17,21 @@ const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 
+function packageWith(body: string): Uint8Array {
+  return zipSync({
+    '[Content_Types].xml': strToU8(
+      `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
+    ),
+    '_rels/.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
+    ),
+    'word/document.xml': strToU8(
+      `<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`
+    ),
+  });
+}
+
 const SOURCE = zipSync({
   '[Content_Types].xml': strToU8(
     `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
@@ -35,12 +50,12 @@ afterEach(() => {
   for (const editor of editors.splice(0)) editor.destroy();
 });
 
-function mount(withReview = true): DocxEditorInstance {
+function mount(withReview = true, source: Uint8Array = SOURCE): DocxEditorInstance {
   const container = document.createElement('div');
   document.body.append(container);
   const editor = createDocxEditor({
     container,
-    document: SOURCE,
+    document: source,
     author: 'Grace Hopper',
     ...(withReview ? { modules: [stubReviewModule()] } : {}),
   });
@@ -176,5 +191,32 @@ describe('review.addComment at a collapsed caret', () => {
       enabled: false,
       disabledReason: 'a comment needs a selected range',
     });
+  });
+});
+
+describe('review.addComment on a table of contents row', () => {
+  // A TOC field (ECMA-376 Part 1, 17.16.5.68): one cached row, then a closing line.
+  const TOC_SOURCE = packageWith(
+    '<w:p><w:r><w:t>Before</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:fldChar w:fldCharType="begin"/><w:instrText>TOC \\o "1-1"</w:instrText>' +
+      '<w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Entry one</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
+  );
+
+  test('is disabled with the reason when the comment would land in the row', () => {
+    const editor = mount(true, TOC_SOURCE);
+    editor.setCommentDraftChrome({ onRequest: () => undefined });
+    const ids = editor.surface!.session.paragraphIds();
+    const row = { paragraphId: ids[1]!, offset: 2 };
+    editor.surface!.setSelection({ anchor: row, head: row });
+    const state = toolbarCommandState(editor, 'review.addComment');
+    expect(state.enabled).toBe(false);
+    expect(state.disabledReason).toMatch(/table of contents/);
+    // Text outside the table of contents still takes a comment.
+    editor.surface!.setSelection({
+      anchor: { paragraphId: ids[0]!, offset: 0 },
+      head: { paragraphId: ids[0]!, offset: 6 },
+    });
+    expect(toolbarCommandState(editor, 'review.addComment').enabled).toBe(true);
   });
 });

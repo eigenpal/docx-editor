@@ -260,11 +260,15 @@ test('arrows reach a closing line that ends the document', () => {
     `<w:p>${run('Before')}</w:p><w:p>${begin}${run('Entry')}</w:p><w:p>${end}</w:p>`
   );
   const [, , closing] = surface.session.paragraphIds();
-  for (const command of ['down', 'right', 'documentEnd'] as const) {
-    select(surface, 0, 6);
-    surface.navigate(command);
-    expect(surface.state().selection.head).toEqual({ paragraphId: closing!, offset: 0 });
-  }
+  select(surface, 0, 6);
+  surface.navigate('documentEnd');
+  expect(surface.state().selection.head).toEqual({ paragraphId: closing!, offset: 0 });
+  // Down steps through the row, then reaches the closing line.
+  select(surface, 0, 6);
+  surface.navigate('down');
+  surface.navigate('down');
+  expect(surface.state().selection.head).toEqual({ paragraphId: closing!, offset: 0 });
+  surface.navigate('up');
   surface.navigate('up');
   expect(surface.state().selection.head.paragraphId).toBe(surface.session.paragraphIds()[0]!);
 });
