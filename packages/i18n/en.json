@@ -151,6 +151,7 @@
     "lockedSectionBreakDelete": "This section break is in locked or linked content, so it can't be removed",
     "sectionBreakBeforeTable": "No paragraph follows this section break, so it can't be removed",
     "suggestingSectionBreakType": "Turn off suggesting to change this section break. Its type can't be suggested.",
+    "suggestingTableJoin": "Turn off suggesting to join this paragraph to the table. The join can't be suggested.",
     "bodyOnlySectionBreakEdit": "Section breaks can only be changed in the document body"
   },
   "toolbar": {

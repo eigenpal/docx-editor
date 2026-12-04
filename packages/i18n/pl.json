@@ -1182,7 +1182,8 @@
     "tableAtTop": "Tabela jest już na samej górze",
     "bodyOnlyPageBreak": "Podziały stron umieszcza się w treści dokumentu.",
     "suggestingTablePageBreak": "Wyłącz tryb sugestii, aby wstawić ten podział strony. Dzieli on tabelę, czego nie można zasugerować.",
-    "tableLockedControl": "W tej części tabeli znajduje się zablokowana kontrolka zawartości, więc nie można jej tu zmienić."
+    "tableLockedControl": "W tej części tabeli znajduje się zablokowana kontrolka zawartości, więc nie można jej tu zmienić.",
+    "suggestingTableJoin": "Wyłącz tryb sugestii, aby połączyć ten akapit z tabelą. Połączenia nie można zasugerować."
   },
   "equationPopup": {
     "apply": "Zastosuj",

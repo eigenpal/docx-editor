@@ -1182,7 +1182,8 @@
     "tableAtTop": "Tablo zaten en üstte",
     "bodyOnlyPageBreak": "Sayfa sonları belge gövdesine eklenir.",
     "suggestingTablePageBreak": "Bu sayfa sonunu eklemek için öneri modunu kapatın. Tabloyu böler ve bu önerilemez.",
-    "tableLockedControl": "Tablonun bu bölümünde kilitli bir içerik denetimi var, bu yüzden burada değiştirilemez."
+    "tableLockedControl": "Tablonun bu bölümünde kilitli bir içerik denetimi var, bu yüzden burada değiştirilemez.",
+    "suggestingTableJoin": "Bu paragrafı tabloyla birleştirmek için öneri modunu kapatın. Birleştirme önerilemez."
   },
   "equationPopup": {
     "apply": "Uygula",

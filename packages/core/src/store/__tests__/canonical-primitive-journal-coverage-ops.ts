@@ -369,6 +369,20 @@ export function authorableCoverageFixtures(): JournalCoverageFixture[] {
       const ids = paragraphIds(store);
       return { op: 'joinParagraphs', firstId: ids[0]!, secondId: ids[1]! };
     }),
+    story(
+      'joinIntoTable',
+      // A section-marked paragraph between two tables of different grids and properties: the
+      // break goes, and the merge builds one grid, cell spans, row grid columns, and row exceptions.
+      plainDoc(
+        '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>' +
+          '<w:p><w:r><w:t>Top</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+          '<w:p><w:pPr><w:sectPr/></w:pPr><w:r><w:t>Hello</w:t></w:r></w:p>' +
+          '<w:tbl><w:tblPr><w:jc w:val="center"/></w:tblPr><w:tblGrid><w:gridCol w:w="1500"/>' +
+          '<w:gridCol w:w="1500"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc>' +
+          '<w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/><w:sectPr/>'
+      ),
+      (store) => ({ op: 'joinIntoTable', paragraphId: paragraphIds(store)[1]! })
+    ),
     story('setRunProperties', plainDoc(), (store) => ({
       op: 'setRunProperties',
       paragraphId: firstParagraphId(store),

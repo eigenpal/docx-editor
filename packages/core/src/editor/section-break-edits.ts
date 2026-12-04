@@ -20,6 +20,7 @@ import {
   sectionBreakTypeOf,
   sectionChild,
 } from '../store/store/tree-op-section-address.ts';
+import { tableParagraphAfter } from '../store/store/tree-op-join-into-table.ts';
 import { paragraphPropertiesNodeOf } from '../store/store/tree-op-nodes.ts';
 import { heldByControl, LOCKED_SECTION_BREAK_REFUSAL } from './surface-section-breaks.ts';
 
@@ -53,11 +54,19 @@ export const LOCKED_SECTION_BREAK_DELETE_REFUSAL =
   'a section break in locked or linked content cannot be removed';
 
 /**
- * The break has no paragraph after it to join with. A table follows it, or the break ends the
- * story. Deleting the mark would join two paragraphs, and there is only one.
+ * The break has no paragraph after it to join with: the table after it starts with a nested
+ * table or a block content control, or the break ends the story. A table whose first cell starts
+ * with a paragraph takes the joined content (`tree-op-join-into-table.ts`).
  */
 export const SECTION_BREAK_BEFORE_TABLE_REFUSAL =
   'a section break with no paragraph after it cannot be removed';
+
+/**
+ * Delete at the end of a paragraph that a table follows joins the paragraph into the table's first
+ * cell. A suggested paragraph mark deletion cannot record that join, so suggesting refuses it.
+ */
+export const TABLE_JOIN_SUGGESTING_REFUSAL =
+  'a paragraph cannot be joined into a table while suggesting; turn off suggesting to join it';
 
 /**
  * Changing how a section starts writes `w:type` on a paragraph the selection does not hold. The
@@ -140,12 +149,18 @@ export function sectionBreakAfter(part: OoxmlPart, paragraphId: string): Section
  */
 export function sectionBreakRemovalRefusal(
   part: OoxmlPart,
-  target: SectionBreakTarget | null
+  target: SectionBreakTarget | null,
+  suggesting = false
 ): string | null {
   if (!target) return NO_SECTION_BREAK_REFUSAL;
   if (heldByControl(part, target.markParagraphId)) return LOCKED_SECTION_BREAK_DELETE_REFUSAL;
-  if (!target.nextIsSibling) return SECTION_BREAK_BEFORE_TABLE_REFUSAL;
-  return null;
+  if (target.nextIsSibling) return null;
+  // A table follows: Delete joins the paragraph into its first cell, when that cell starts with a
+  // paragraph.
+  if (tableParagraphAfter(part, target.markParagraphId)?.id !== target.nextParagraphId) {
+    return SECTION_BREAK_BEFORE_TABLE_REFUSAL;
+  }
+  return suggesting ? TABLE_JOIN_SUGGESTING_REFUSAL : null;
 }
 
 /** Why the break after `paragraphId` cannot change to `kind`, or null. */
@@ -248,7 +263,9 @@ export function createSectionBreakEditing(host: SectionBreakEditingHost): Surfac
     return cached.found;
   };
   const removalRefusal = (): string | null =>
-    host.inBody() ? sectionBreakRemovalRefusal(host.part(), target()) : SECTION_BREAK_SCOPE_REFUSAL;
+    host.inBody()
+      ? sectionBreakRemovalRefusal(host.part(), target(), host.suggesting())
+      : SECTION_BREAK_SCOPE_REFUSAL;
   const typeRefusal = (kind: 'nextPage' | 'continuous'): string | null => {
     if (!host.inBody()) return SECTION_BREAK_SCOPE_REFUSAL;
     const found = target();

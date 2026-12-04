@@ -568,6 +568,21 @@ test('a model position with CSS delimiters in its id is mapped without parsing t
   root.remove();
 });
 
+test('a native caret between blocks is replaced, even when it maps to the model caret', () => {
+  // A caret in an empty paragraph sits on its container. When an edit removes that paragraph,
+  // the container index addresses the next block, so the read-back matches the model caret,
+  // but the browser later moves such a caret to the nearest text, which can be the paragraph
+  // before. The write must put the caret in the line.
+  const root = paintedLine([{ text: 'next', paragraphId: 'p2', start: 0 }]);
+  document.body.append(root);
+  const caret = { paragraphId: 'p2', offset: 0 };
+  getSelection()!.setBaseAndExtent(root, 0, root, 0);
+  expect(semanticSelectionFromDom(root, getSelection())).toEqual({ anchor: caret, head: caret });
+  expect(applySelectionToDom(root, { anchor: caret, head: caret }, getSelection())).toBe(true);
+  expect(getSelection()!.anchorNode).toBe(root.querySelector('span')!.firstChild);
+  root.remove();
+});
+
 describe('selection equality', () => {
   const at = (offset: number) => ({ paragraphId: 'p1', offset });
 

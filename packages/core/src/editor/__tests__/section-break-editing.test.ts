@@ -212,15 +212,31 @@ describe('removeSectionBreak', () => {
     expect(body(editor)).toBe(before);
   });
 
-  test('refuses a break that a table follows, with its reason', () => {
+  test('removes a break that a table follows, joining its paragraph into the first cell', () => {
     const table =
       '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
     const editor = mount(
       p('S1a') + marked('S1end') + table + p('S2b') + `<w:sectPr>${LANDSCAPE}</w:sectPr>`
     );
     caret(editor, 1, 0);
-    const answer = editor.can({ type: 'removeSectionBreak' });
-    expect(answer).toMatchObject({ ok: false, code: 'unsupported' });
+    expect(editor.can({ type: 'removeSectionBreak' }).ok).toBe(true);
+    expect(editor.exec({ type: 'removeSectionBreak' }).ok).toBe(true);
+    expect(sectionCount(editor)).toBe(1);
+    expect(texts(editor)).toEqual(['S1a', 'S1endcell', 'S2b']);
+  });
+
+  test('refuses a break before a table whose first cell starts with a nested table', () => {
+    const inner =
+      '<w:tbl><w:tblGrid><w:gridCol w:w="1000"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>in</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
+    const table = `<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>${inner}<w:p/></w:tc></w:tr></w:tbl>`;
+    const editor = mount(
+      p('S1a') + marked('S1end') + table + p('S2b') + `<w:sectPr>${LANDSCAPE}</w:sectPr>`
+    );
+    caret(editor, 1, 0);
+    expect(editor.can({ type: 'removeSectionBreak' })).toMatchObject({
+      ok: false,
+      code: 'unsupported',
+    });
     expect(editor.exec({ type: 'removeSectionBreak' }).ok).toBe(false);
     expect(sectionCount(editor)).toBe(2);
   });

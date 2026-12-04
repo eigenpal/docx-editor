@@ -1182,7 +1182,8 @@
     "tableAtTop": "Tabel sudah berada di paling atas",
     "bodyOnlyPageBreak": "Hentian halaman ditempatkan di isi dokumen.",
     "suggestingTablePageBreak": "Matikan mode saran untuk menyisipkan hentian halaman ini. Hentian ini membagi tabel, dan itu tidak dapat disarankan.",
-    "tableLockedControl": "Ada kontrol konten terkunci di bagian tabel ini, jadi bagian ini tidak dapat diubah di sini."
+    "tableLockedControl": "Ada kontrol konten terkunci di bagian tabel ini, jadi bagian ini tidak dapat diubah di sini.",
+    "suggestingTableJoin": "Matikan mode saran untuk menggabungkan paragraf ini ke tabel. Penggabungan tidak dapat disarankan."
   },
   "equationPopup": {
     "apply": "Terapkan",
