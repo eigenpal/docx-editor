@@ -10,7 +10,7 @@ import {
 } from './revision-named-move-ranges.ts';
 import type { RevisionSite } from './tree-op-revisions.ts';
 
-/** Word preserves a named destination with no source, including its paragraph mark. */
+/** A named destination with no source stays, with its paragraph mark, as other DOCX applications keep it. */
 export function orphanMoveDestinationSites(
   root: OoxmlNode,
   sites: readonly RevisionSite[]
