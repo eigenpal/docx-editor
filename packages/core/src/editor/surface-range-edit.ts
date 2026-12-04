@@ -136,7 +136,8 @@ export interface SurfaceRangeEditOps {
   /**
    * The plan that removes the selection. `removal` says the gesture only deletes (Backspace,
    * Delete, Cut): a `contentLocked` control whose whole content it holds then goes whole, and
-   * it keeps the paragraph marks a block content control guards.
+   * it removes a paragraph mark only with its whole paragraph, so a range from inside a
+   * paragraph keeps the first and last paragraphs apart.
    */
   deleteSelectionPlan(trackedAuthor?: string, removal?: boolean): RangeDeletionPlan;
   /**

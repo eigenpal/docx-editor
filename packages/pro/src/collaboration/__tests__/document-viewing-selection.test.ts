@@ -139,12 +139,13 @@ test('the editing peer deletes the text a viewer has selected', async () => {
   });
   bob.editor.surface!.deleteSelection();
   converge();
-  expect(alice.editor.surface!.session.bodyText()).toBe('alpha');
+  // The range starts inside the first paragraph, so both paragraphs stay (#2400).
+  expect(alice.editor.surface!.session.bodyText()).toBe('alpha\n');
   // The viewer can still select what is left.
   key(alice.container, { key: 'a', ctrlKey: true });
-  expect(alice.editor.query({ type: 'selectedText' })).toBe('alpha');
+  expect(alice.editor.query({ type: 'selectedText' })).toBe('alpha\n');
   syncPresence(pair.alice, pair.bob);
   expect(pair.bob.room.session.remoteSelections()).toMatchObject([
-    { anchor: { offset: 0 }, head: { offset: 5 } },
+    { anchor: { offset: 0 }, head: { offset: 0 } },
   ]);
 });

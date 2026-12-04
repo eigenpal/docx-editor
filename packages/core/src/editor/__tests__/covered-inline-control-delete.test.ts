@@ -107,7 +107,8 @@ describe('a range that covers a whole unlocked inline control', () => {
     const m = mount(body());
     m.select([m.first, 'First.'.length], [m.last, 0]);
     m.surface.deleteBackward();
-    expect(m.surface.session.bodyText()).toBe('First.Last.');
+    // The range takes the whole middle paragraph; the edge paragraphs stay apart (#2400).
+    expect(m.surface.session.bodyText()).toBe('First.\nLast.');
     expect(m.xmlNow()).not.toContain('<w:sdt>');
   });
 
@@ -115,7 +116,8 @@ describe('a range that covers a whole unlocked inline control', () => {
     const m = mount(body());
     m.select([m.middle, START], [m.last, 2]);
     m.surface.deleteBackward();
-    expect(m.surface.session.bodyText()).toBe(`First.\nText before ${BLANK}st.`);
+    // A range from inside a paragraph keeps the edge paragraphs apart (#2400).
+    expect(m.surface.session.bodyText()).toBe(`First.\nText before ${BLANK}\nst.`);
     expect(m.xmlNow()).toContain('<w:showingPlcHdr/>');
   });
 

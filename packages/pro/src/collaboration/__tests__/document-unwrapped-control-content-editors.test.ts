@@ -5,8 +5,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Two mounted editors: one presses Enter inside a block content control (`sdt`, ECMA-376
 // Part 1 §17.5.2.29) and types, while the other selects all of the control's text and deletes
-// it, which removes the control. The new paragraph stays where the control was, on both
-// editors and in both client orders, through undo and redo on each side and save and reopen.
+// it, which keeps the control with its first and last paragraphs emptied. The new paragraph
+// stays between them, on both editors and in both client orders, through undo and redo on each
+// side and save and reopen.
 
 import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -83,7 +84,7 @@ async function editors2(ids: Readonly<Record<string, number>>) {
 }
 
 for (const { label, ids } of ORDERS) {
-  test(`a paragraph added in a control survives a range delete that removes it (${label})`, async () => {
+  test(`a paragraph added in a control survives a range delete of all its text (${label})`, async () => {
     const { pair, alice, bob, sync, converge } = await editors2(ids);
     pair.pause();
     const at = paragraphId(alice, 'S1');
@@ -98,10 +99,10 @@ for (const { label, ids } of ORDERS) {
       head: { paragraphId: paragraphId(bob, 'S2'), offset: 2 },
     });
     bob.surface!.deleteBackward();
-    expect(texts(bob)).toEqual(['one', '', 'two']);
+    expect(texts(bob)).toEqual(['one', '', '', 'two']);
     sync();
     pair.resume();
-    const kept = ['one', '', 'NEW', 'two'];
+    const kept = ['one', '', 'NEW', '', 'two'];
     converge(kept);
 
     expect(bob.exec({ type: 'undo' }).ok).toBe(true);
@@ -110,9 +111,9 @@ for (const { label, ids } of ORDERS) {
     converge(kept);
     // Alice's typing, then her Enter.
     expect(alice.exec({ type: 'undo' }).ok).toBe(true);
-    converge(['one', '', '', 'two']);
+    converge(['one', '', '', '', 'two']);
     expect(alice.exec({ type: 'undo' }).ok).toBe(true);
-    converge(['one', '', 'two']);
+    converge(['one', '', '', 'two']);
     expect(alice.exec({ type: 'redo' }).ok).toBe(true);
     expect(alice.exec({ type: 'redo' }).ok).toBe(true);
     converge(kept);

@@ -15,6 +15,11 @@ import {
   lockedBlockControlsHeldWhole,
   lockedBlocksUnwrappedFirst,
 } from './locked-block-control-removal.ts';
+import {
+  edgeParagraphRule,
+  paragraphsRemovableWhole,
+  type EdgeParagraphRule,
+} from './range-paragraph-removal.ts';
 import { mergedPredecessorsOf } from '../layout/line-segments.ts';
 import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { fieldResultSpeller } from '../layout/field-copy-text.ts';
@@ -495,6 +500,8 @@ const NO_REWRITES: ReadonlyMap<string, string> = new Map();
  *
  * A selection spanning paragraphs is trimmed at both ends and then JOINED back into one,
  * which is what makes selecting three paragraphs and typing behave like every other editor.
+ * A `removal` keeps the edge paragraphs apart instead, unless the range takes only the first
+ * paragraph's mark (`edgeParagraphRule`).
  * The order matters: trim first, remove blocks / unwrap controls, join last, so each join
  * sees the text that is meant to survive and the sibling sequence the removals leave behind.
  */
@@ -514,9 +521,9 @@ export function planRangeDeletion(
    * - A `contentLocked` control whose whole content the range holds then goes whole, also when
    *   the range stops at one of its boundaries: the control can be deleted only entirely
    *   (`ST_Lock`, ECMA-376 §17.18.49).
-   * - A range that starts at the start of a block control's first paragraph keeps that
-   *   paragraph's mark: the control's start guards it.
-   * A replacement keeps the lock refusal and joins the paragraphs, as it does everywhere.
+   * - A range across paragraphs removes a paragraph mark only with its whole paragraph
+   *   (`range-paragraph-removal.ts`).
+   * A replacement keeps the lock refusal and joins the first and last paragraphs.
    */
   removal = false
 ): RangeDeletionPlan {
@@ -684,8 +691,65 @@ export function planRangeDeletion(
     }
   }
   const survivorId = effectiveOrder[survivorIndex]!;
+
+  /** Host a paragraph lands under after planned unwraps (removable control shells dissolve). */
+  const eventualHost = (paragraphId: string): OoxmlElement | null => {
+    let host = parentNodeOf(part, paragraphId);
+    while (host && isContentControlContent(host)) {
+      const control = parentNodeOf(part, host.id);
+      if (!control || !removableControls.has(control.id)) break;
+      host = parentNodeOf(part, control.id);
+    }
+    return host;
+  };
+
+  // Which paragraph marks a deleting gesture keeps (`range-paragraph-removal.ts`): a range
+  // from inside the first paragraph keeps both edge paragraphs apart, and one from its start
+  // removes the paragraphs before the last whole, so the last keeps its own properties
+  // (`p`, ECMA-376 Part 1 §17.3.1.22). A start that a holding block control guards keeps the
+  // first paragraph, emptied: deleting all of a control's text leaves an empty first and last
+  // paragraph, ready to type into (`sdt`, §17.5.2.29). A replacement and a tracked deletion
+  // join, as before.
+  let rule: EdgeParagraphRule = 'join';
+  let dropped: readonly string[] = [];
+  if (removal && !tracked && survivorIndex === firstIndex) {
+    const guardedStart =
+      from.offset === 0 &&
+      holders.some(
+        (holder) => paragraphIdsUnder(holder).find((id) => knownIds.has(id)) === from.paragraphId
+      );
+    rule = edgeParagraphRule(
+      from.offset,
+      textOf(from.paragraphId).length,
+      lastIndex - firstIndex - 1,
+      guardedStart
+    );
+    if (rule === 'drop-covered') {
+      dropped = effectiveOrder
+        .slice(firstIndex, lastIndex)
+        .filter((id) => !tableOfParagraph.has(id));
+      const lastHost = eventualHost(to.paragraphId);
+      const nodes = dropped.map((id) => findNode(part, id));
+      const whole =
+        !tableOfParagraph.has(to.paragraphId) &&
+        lastHost !== null &&
+        dropped.every((id) => eventualHost(id) === lastHost) &&
+        nodes.every((node) => node?.kind === 'paragraph') &&
+        paragraphsRemovableWhole(nodes as OoxmlElement[]);
+      // A paragraph that cannot go whole keeps the join, which carries its marks.
+      if (!whole) {
+        rule = 'join';
+        dropped = [];
+      }
+    }
+  }
+  const droppedIds = new Set(dropped);
   const collapseTo: SemanticPosition =
-    survivorIndex === firstIndex ? from : { paragraphId: survivorId, offset: 0 };
+    rule === 'drop-covered'
+      ? { paragraphId: to.paragraphId, offset: 0 }
+      : survivorIndex === firstIndex
+        ? from
+        : { paragraphId: survivorId, offset: 0 };
 
   // A control unwrapped first goes before its text, which its lock guards while it exists.
   const ops: PlannedOp[] = [...unwrapFirst].map((controlId) => ({
@@ -696,7 +760,7 @@ export function planRangeDeletion(
   // removed table needs no trimming, and trimming it would be work the removal undoes.
   for (let index = firstIndex; index <= lastIndex; index += 1) {
     const id = effectiveOrder[index]!;
-    if (tableOfParagraph.has(id)) continue;
+    if (tableOfParagraph.has(id) || droppedIds.has(id)) continue;
     const start = index === firstIndex ? from.offset : 0;
     const painted = index === lastIndex ? to.offset : textOf(id).length;
     const end = start < textOf(id).length || start === 0 ? endOf(id, painted) : painted;
@@ -721,17 +785,6 @@ export function planRangeDeletion(
   // refuses (across a table this plan did not remove, or out of a cell) is not planned at
   // all: it would veto the whole atomic transaction, and the honest reading of that gesture
   // is one empty paragraph left beside each block boundary the range did not fully cover.
-
-  /** Host a paragraph lands under after planned unwraps (removable control shells dissolve). */
-  const eventualHost = (paragraphId: string): OoxmlElement | null => {
-    let host = parentNodeOf(part, paragraphId);
-    while (host && isContentControlContent(host)) {
-      const control = parentNodeOf(part, host.id);
-      if (!control || !removableControls.has(control.id)) break;
-      host = parentNodeOf(part, control.id);
-    }
-    return host;
-  };
 
   /**
    * Paragraph ids that become direct children of `host` after planned table deletes and
@@ -789,28 +842,32 @@ export function planRangeDeletion(
     return between.every((id) => removed.has(id)) ? between : null;
   };
 
-  // A deletion from the start of the first paragraph of a control that holds the whole range
-  // keeps that paragraph, emptied, and joins the rest among themselves: the control's start
-  // guards the first paragraph's mark. Deleting all of a control's text leaves the control
-  // with an empty first and last paragraph, ready to type into (`sdt`, §17.5.2.29).
-  let separateFirst =
-    removal &&
-    !tracked &&
-    survivorIndex === firstIndex &&
-    from.offset === 0 &&
-    holders.some(
-      (holder) => paragraphIdsUnder(holder).find((id) => knownIds.has(id)) === from.paragraphId
-    );
+  if (rule === 'drop-covered') {
+    // Hidden paragraphs between the removed ones and the last lie inside the range too.
+    const sequence = [...dropped, to.paragraphId];
+    const hidden = sequence
+      .slice(1)
+      .flatMap((id, index) => bridgeBetween(sequence[index]!, id) ?? [])
+      .filter((id) => {
+        const node = findNode(part, id);
+        return node?.kind === 'paragraph' && paragraphsRemovableWhole([node]);
+      });
+    // After the unwraps, so a paragraph that a removed control held is a plain sibling.
+    for (const id of [...dropped, ...hidden]) ops.push({ op: 'deleteBlock', blockId: id });
+    return { ops: ops as RangeDeletionPlan['ops'], collapseTo };
+  }
   let groupHead = survivorId;
   let previous = survivorId;
   for (let index = survivorIndex + 1; index <= lastIndex; index += 1) {
     const id = effectiveOrder[index]!;
     if (tableOfParagraph.has(id)) continue; // going with its table; nothing to join
-    if (separateFirst) {
-      separateFirst = false;
-      groupHead = id;
-      previous = id;
-      continue;
+    if (rule === 'keep-edges' && index === lastIndex) {
+      // The last paragraph keeps its mark: the first and last paragraphs stay apart. Hidden
+      // paragraphs before it lie inside the range, so their marks go into the group.
+      for (const joined of bridgeBetween(previous, id) ?? []) {
+        ops.push({ op: 'joinParagraphs', firstId: groupHead, secondId: joined });
+      }
+      break;
     }
     const bridge = bridgeBetween(previous, id);
     if (bridge) {

@@ -110,7 +110,7 @@ describe('an inline contentLocked control', () => {
     ['the whole control and text after', [1, 6], [1, 21], '|Source|Beforeter'],
     ['text on both sides', [1, 3], [1, 21], '|Source|Befter'],
     ['the whole paragraph', [1, 0], [1, 24], '|Source|'],
-    ['text from the paragraph before', [0, 3], [1, 18], '|Sou after'],
+    ['text from the paragraph before', [0, 3], [1, 18], '|Sou| after'],
   ];
   for (const [name, from, to, expected] of cases) {
     test(`a deletion of ${name} removes it`, async () => {
@@ -148,7 +148,7 @@ describe('a block-level contentLocked control', () => {
   const cases: Array<[string, [number, number], [number, number], string]> = [
     ['all of its text', [1, 0], [1, 12], '|Source|Tail text'],
     ['text before and all of it', [0, 3], [1, 12], '|Sou|Tail text'],
-    ['text on both sides', [0, 3], [2, 4], '|Sou text'],
+    ['text on both sides', [0, 3], [2, 4], '|Sou| text'],
   ];
   for (const [name, from, to, expected] of cases) {
     test(`a deletion of ${name} removes it`, async () => {
@@ -220,9 +220,9 @@ describe('a block-level contentLocked control', () => {
     expect(await shape(shared)).toBe('|Kept|B1|Tail');
   });
 
-  test('a control inside an unlocked control it fills goes, and a plain paragraph stays', async () => {
-    // Both controls go and an empty paragraph stays, in a cell and in the body; removing the locked
-    // control whole left the outer control with no paragraph.
+  test('a control inside an unlocked control it fills goes, and the unlocked control stays', async () => {
+    // The locked control goes whole. The unlocked control keeps its first and last paragraphs,
+    // emptied, as deleting all the text of any block control does, in a cell and in the body.
     const nested = (content: string) =>
       `<w:sdt><w:sdtPr/><w:sdtContent><w:sdt>${lock('contentLocked')}<w:sdtContent>` +
       `${content}</w:sdtContent></w:sdt></w:sdtContent></w:sdt>`;
@@ -233,22 +233,22 @@ describe('a block-level contentLocked control', () => {
       const alone = mount(cell(nested(p('Inside'))), [0, 0], [0, 6]);
       expect(alone.can({ type })).toEqual({ ok: true });
       expect(alone.exec({ type })).toEqual({ ok: true, changed: true });
-      expect(await shape(alone)).toBe('||B1|Tail');
+      expect(await shape(alone)).toBe('[|]|B1|Tail');
       expect(alone.exec({ type: 'insertText', text: 'New' })).toEqual({ ok: true, changed: true });
-      expect(await shape(alone)).toBe('|New|B1|Tail');
+      expect(await shape(alone)).toBe('[|New]|B1|Tail');
       expect(alone.exec({ type: 'undo' }).ok).toBe(true);
       expect(alone.exec({ type: 'undo' }).ok).toBe(true);
       expect(await shape(alone)).toBe('[[|Inside]]|B1|Tail');
     }
     const two = mount(cell(nested(p('One') + p('Two'))), [0, 0], [1, 3]);
     expect(two.exec({ type: 'deleteText' })).toEqual({ ok: true, changed: true });
-    expect(await shape(two)).toBe('||B1|Tail');
+    expect(await shape(two)).toBe('[||]|B1|Tail');
     const kept = mount(cell(nested(p('Inside')) + p('Kept')), [0, 0], [0, 6]);
     expect(kept.exec({ type: 'deleteText' })).toEqual({ ok: true, changed: true });
-    expect(await shape(kept)).toBe('||Kept|B1|Tail');
+    expect(await shape(kept)).toBe('[|]|Kept|B1|Tail');
     const body = mount(p('Lead') + nested(p('Inside')) + p('Tail'), [1, 0], [1, 6]);
     expect(body.exec({ type: 'deleteText' })).toEqual({ ok: true, changed: true });
-    expect(await shape(body)).toBe('|Lead||Tail');
+    expect(await shape(body)).toBe('|Lead[|]|Tail');
   });
 
   test('a suggestion over the control is refused with the lock as the reason', async () => {

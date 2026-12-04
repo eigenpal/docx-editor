@@ -307,12 +307,14 @@ describe('planRangeDeletion with typed content controls', () => {
       true
     );
     expect(byOp(plan, 'removeContentControl')).toEqual([]);
+    // The guarded first paragraph keeps its mark, the emptied middle joins into it, and the
+    // last paragraph keeps its own mark (#2400).
     expect(byOp(plan, 'joinParagraphs')).toEqual([
-      { op: 'joinParagraphs', firstId: middle.id, secondId: last.id },
+      { op: 'joinParagraphs', firstId: first.id, secondId: middle.id },
     ]);
   });
 
-  test('a deletion from the middle of the first paragraph of a control still joins', () => {
+  test('a deletion from the middle of the first paragraph of a control keeps both paragraphs', () => {
     const first = paragraph('one');
     const second = paragraph('two');
     const sdt = control([first, second]);
@@ -331,9 +333,8 @@ describe('planRangeDeletion with typed content controls', () => {
       undefined,
       true
     );
-    expect(byOp(plan, 'joinParagraphs')).toEqual([
-      { op: 'joinParagraphs', firstId: first.id, secondId: second.id },
-    ]);
+    // A range from inside a paragraph removes no paragraph mark (#2400).
+    expect(byOp(plan, 'joinParagraphs')).toEqual([]);
   });
 
   test('nested fully covered controls are each unwrapped', () => {
