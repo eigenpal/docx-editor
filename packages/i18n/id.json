@@ -1151,7 +1151,7 @@
     "replaceMoveDestination": "Mode saran tidak dapat mengusulkan penggantian di dalam pemindahan terlacak. Ganti di mode pengeditan.",
     "objectLinked": "Objek tertaut mempertahankan target eksternalnya dan tidak dapat diganti.",
     "turnedShapeResize": "Bentuk yang diputar tidak dapat diubah ukurannya",
-    "tableLockedControl": null
+    "tableLockedControl": "Ada kontrol konten terkunci di bagian tabel ini, jadi bagian ini tidak dapat diubah di sini."
   },
   "equationPopup": {
     "apply": "Terapkan",

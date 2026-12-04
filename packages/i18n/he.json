@@ -1152,7 +1152,7 @@
     "replaceMoveDestination": "מצב הצעות לא יכול להציע החלפה בתוך העברה במעקב. החלף אותו במצב עריכה.",
     "objectLinked": "אובייקט מקושר שומר על היעד החיצוני שלו ולא ניתן להחליפו.",
     "turnedShapeResize": "לא ניתן לשנות גודל של צורה מסובבת",
-    "tableLockedControl": null
+    "tableLockedControl": "בחלק זה של הטבלה יש פקד תוכן נעול, ולכן לא ניתן לשנות אותו כאן."
   },
   "equationPopup": {
     "apply": "החלה",

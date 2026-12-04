@@ -131,7 +131,7 @@
     "replaceMoveDestination": "La modalità suggerimento non può proporre una sostituzione all'interno di uno spostamento rilevato. Sostituiscilo in modalità modifica.",
     "objectLinked": "Un oggetto collegato mantiene la sua destinazione esterna e non può essere sostituito.",
     "turnedShapeResize": "Non è possibile ridimensionare una forma ruotata",
-    "tableLockedControl": null
+    "tableLockedControl": "In questa parte della tabella è presente un controllo contenuto bloccato, quindi non può essere modificata qui."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

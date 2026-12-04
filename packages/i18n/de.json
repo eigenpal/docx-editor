@@ -1151,7 +1151,7 @@
     "replaceMoveDestination": "Der Vorschlagsmodus kann keinen Ersatz innerhalb einer nachverfolgten Verschiebung vorschlagen. Ersetzen Sie es im Bearbeitungsmodus.",
     "objectLinked": "Ein verknüpftes Objekt behält sein externes Ziel und kann nicht ersetzt werden.",
     "turnedShapeResize": "Eine gedrehte Form kann nicht in der Größe geändert werden",
-    "tableLockedControl": null
+    "tableLockedControl": "In diesem Teil der Tabelle befindet sich ein gesperrtes Inhaltssteuerelement, daher kann er hier nicht geändert werden."
   },
   "equationPopup": {
     "apply": "Übernehmen",

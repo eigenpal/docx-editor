@@ -1151,7 +1151,7 @@
     "replaceMoveDestination": "Öneri modu, izlenen bir taşımanın içinde değiştirme öneremez. Düzenleme modunda değiştirin.",
     "objectLinked": "Bağlantılı bir nesne dış hedefini korur ve değiştirilemez.",
     "turnedShapeResize": "Döndürülmüş bir şeklin boyutu değiştirilemez",
-    "tableLockedControl": null
+    "tableLockedControl": "Tablonun bu bölümünde kilitli bir içerik denetimi var, bu yüzden burada değiştirilemez."
   },
   "equationPopup": {
     "apply": "Uygula",

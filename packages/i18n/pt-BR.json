@@ -1151,7 +1151,7 @@
     "replaceMoveDestination": "O modo de sugestão não pode propor uma substituição dentro de uma movimentação controlada. Substitua-o no modo de edição.",
     "objectLinked": "Um objeto vinculado mantém seu destino externo e não pode ser substituído.",
     "turnedShapeResize": "Não é possível redimensionar uma forma girada",
-    "tableLockedControl": null
+    "tableLockedControl": "Há um controle de conteúdo bloqueado nesta parte da tabela, portanto ela não pode ser alterada aqui."
   },
   "equationPopup": {
     "apply": "Aplicar",

@@ -1151,7 +1151,7 @@
     "replaceMoveDestination": "建议模式无法在修订跟踪移动内提议替换。请在编辑模式下替换。",
     "objectLinked": "链接对象保留其外部目标，无法替换。",
     "turnedShapeResize": "无法调整已旋转形状的大小",
-    "tableLockedControl": null
+    "tableLockedControl": "表格的这一部分包含已锁定的内容控件，因此无法在此处更改。"
   },
   "equationPopup": {
     "apply": "应用",

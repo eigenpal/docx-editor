@@ -1151,7 +1151,7 @@
     "replaceMoveDestination": "Le mode suggestion ne peut pas proposer de remplacement dans un déplacement suivi. Remplacez-le en mode édition.",
     "objectLinked": "Un objet lié conserve sa cible externe et ne peut pas être remplacé.",
     "turnedShapeResize": "Impossible de redimensionner une forme pivotée",
-    "tableLockedControl": null
+    "tableLockedControl": "Un contrôle de contenu verrouillé se trouve dans cette partie du tableau, elle ne peut donc pas être modifiée ici."
   },
   "equationPopup": {
     "apply": "Appliquer",
