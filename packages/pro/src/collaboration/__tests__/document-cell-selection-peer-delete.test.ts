@@ -59,7 +59,7 @@ async function pair() {
       packageFingerprint(alice.surface!.session.currentPackage())
     );
   }
-  return { alice, bob, converged };
+  return { alice, bob, converged, pause: peers.pause, resume: peers.resume };
 }
 
 interface Placed {
@@ -151,5 +151,17 @@ describe('a cell selection after a peer deletes cells', () => {
     converged();
     expect(selectedTexts(alice)).toEqual(['a2', 'b2', 'a3', 'b3']);
     expect(alice.surface!.state().cellSelection?.rows).toEqual({ from: 0, to: 1 });
+  });
+
+  test('is remapped when a row deleted while offline arrives on reconnect', async () => {
+    const { alice, bob, converged, pause, resume } = await pair();
+    pause();
+    selectCells(alice, 'a1', 'b2');
+    putCaretIn(bob, 'a2');
+    expect(bob.exec({ type: 'deleteRow' }).ok).toBe(true);
+    resume();
+    converged();
+    expect(selectedTexts(alice)).toEqual(['a1', 'b1']);
+    expect(alice.surface!.state().cellSelection?.rows).toEqual({ from: 0, to: 0 });
   });
 });

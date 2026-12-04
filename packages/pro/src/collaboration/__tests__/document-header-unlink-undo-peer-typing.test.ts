@@ -73,7 +73,7 @@ async function pair() {
     expect(packageFingerprint(right)).toBe(packageFingerprint(left));
     expect(saveReopenDigest(right)).toEqual(saveReopenDigest(left));
   }
-  return { alice, bob, converged, synced };
+  return { alice, bob, converged, synced, pause: peers.pause, resume: peers.resume };
 }
 
 const headerTexts = (editor: Editor, text: string) =>
@@ -187,5 +187,27 @@ describe("a peer's undo of Unlink", () => {
     expect(headerTexts(bob, 'Shared').map((match) => match.scope)).toEqual([
       { kind: 'headerFooter', rId: 'rHeader' },
     ]);
+  });
+
+  test('an undo made offline, before the peer typing arrives, converges on reconnect', async () => {
+    const { alice, bob, converged, pause, resume } = await pair();
+    openSecondHeader(bob);
+    later();
+    expect(bob.exec({ type: 'unlinkHeaderFooterFromPrevious' }).ok).toBe(true);
+    converged();
+    alice.exec({ type: 'exitHeaderFooter' });
+    openSecondHeader(alice);
+    pause();
+    later();
+    expect(alice.exec({ type: 'insertText', text: 'Typed' }).ok).toBe(true);
+    // Bob has not seen Alice's typing, so his undo removes the copy, as a deletion of a
+    // paragraph that a peer types in removes that typing too.
+    later();
+    expect(bob.exec({ type: 'undo' }).ok).toBe(true);
+    resume();
+    converged();
+    // Section 2 shows the shared header again on both editors.
+    expect(headerTexts(alice, 'Typed')).toHaveLength(0);
+    expect(headerTexts(bob, 'Shared').length).toBeGreaterThan(0);
   });
 });
