@@ -19,7 +19,7 @@ import {
   edgeParagraphRule,
   paragraphsRemovableWhole,
   type EdgeParagraphRule,
-} from './range-paragraph-removal.ts';
+} from '../store/store/range-paragraph-removal.ts';
 import {
   lockedControlsReplacedWhole,
   partWithControlsUnwrapped,

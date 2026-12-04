@@ -92,14 +92,15 @@ describe('deleting exactly a control content', () => {
   test('a range from the previous paragraph to the end of the content keeps it with its prompt', () => {
     const host = open(docx(`<w:p>${run('zz')}</w:p>${line()}`));
     expect(deleteSpan(host, 1, 4, 0, 1).ok).toBe(true);
-    expect(bodyText(host)).toBe(`z${BLANK}ef`);
+    // A range from inside a paragraph keeps the edge paragraphs apart (#2410).
+    expect(bodyText(host)).toBe(`z\r${BLANK}ef`);
     expect(savedMainXml(host)).toContain('<w:showingPlcHdr/>');
   });
 
   test('a range across paragraph marks past both boundaries removes the control', () => {
     const host = open(docx(`<w:p>${run('zz')}</w:p>${line()}`));
     expect(deleteSpan(host, 1, 5, 0, 1).ok).toBe(true);
-    expect(bodyText(host)).toBe('zf');
+    expect(bodyText(host)).toBe('z\rf');
     expect(savedMainXml(host)).not.toContain('<w:sdt>');
   });
 
