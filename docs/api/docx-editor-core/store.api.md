@@ -5706,6 +5706,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly revision?: RevisionAttributionInput;
     readonly start: number;
     readonly targetRunIds?: readonly string[];
+    readonly withoutDirection?: boolean;
 } | {
     readonly op: 'setParagraphProperties';
     readonly paragraphId: string;

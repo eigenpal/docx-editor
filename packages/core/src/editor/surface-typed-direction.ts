@@ -1,5 +1,7 @@
 // The run direction of typed text: letters typed in a right-to-left script start a `w:rtl`
-// run. Other text keeps the direction of the run it joins.
+// run, and letters typed in a left-to-right script leave a right-to-left run's `w:rtl`
+// (ECMA-376 Part 1 §17.3.2.30) and `w:cs` (§17.3.2.7) behind. Text without letters keeps the
+// direction of the run it joins.
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import { runDirectionFormattingContext } from '../layout/complex-script-formatting.ts';
 import type { RevisionAuthorFilter, RevisionDisplayMode } from '../layout/revision-projection.ts';
@@ -25,8 +27,9 @@ export function typedTextDirection(text: string): 'rtl' | 'ltr' | null {
 
 /**
  * The format writes for typed text: `formatOps` (the armed caret format, possibly none) with
- * `w:rtl` added when right-to-left letters join a run that is not right-to-left. Latin letters
- * typed into a right-to-left run keep that run's direction.
+ * `w:rtl` added when right-to-left letters join a run that is not right-to-left. Left-to-right
+ * letters that join a right-to-left run take its other properties, without its direct `w:rtl`
+ * and `w:cs`, so Latin text does not take the complex script font, size, and direction.
  *
  * A keyboard in a right-to-left language marks what it types as right-to-left text
  * (`w:rtl`). The browser does not report the keyboard, so the first letter of the typed text
@@ -54,7 +57,8 @@ export function createTypedDirectionOps(
   ): TreeDocOp[] => {
     const { paragraphId, offset: caretOffset } = target;
     const landingStart = landing - text.length;
-    if (typedTextDirection(text) !== 'rtl') return [...formatOps];
+    const direction = typedTextDirection(text);
+    if (direction === null) return [...formatOps];
     const mode = displayMode();
     const filter = authorFilter();
     const part = partOfNodeId(session, paragraphId) ?? session.part();
@@ -66,11 +70,12 @@ export function createTypedDirectionOps(
       mode,
       filter
     );
-    if (rtl) return [...formatOps];
-    const withRtl = (properties: readonly OoxmlProperty[]): OoxmlProperty[] => [
-      ...properties.filter((property) => property.localName !== 'rtl'),
-      { localName: 'rtl' },
-    ];
+    if ((direction === 'rtl') === rtl) return [...formatOps];
+    const directed = (properties: readonly OoxmlProperty[]): OoxmlProperty[] =>
+      direction === 'rtl'
+        ? [...properties.filter((property) => property.localName !== 'rtl'), { localName: 'rtl' }]
+        : [...properties];
+    const extra = direction === 'ltr' ? { withoutDirection: true } : {};
     const armed = formatOps.findIndex(
       (op) =>
         op.op === 'setRunProperties' &&
@@ -81,7 +86,7 @@ export function createTypedDirectionOps(
     if (armed >= 0) {
       return formatOps.map((op, index) =>
         index === armed && op.op === 'setRunProperties'
-          ? { ...op, properties: withRtl(op.properties) }
+          ? { ...op, properties: directed(op.properties), ...extra }
           : op
       );
     }
@@ -92,7 +97,8 @@ export function createTypedDirectionOps(
         paragraphId,
         start: landingStart,
         end: landingStart + text.length,
-        properties: withRtl(authoredRunPropertiesAt(part, paragraphId, caretOffset, mode, filter)),
+        properties: directed(authoredRunPropertiesAt(part, paragraphId, caretOffset, mode, filter)),
+        ...extra,
       },
     ];
   };
