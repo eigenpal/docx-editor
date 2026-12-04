@@ -176,7 +176,6 @@ import {
   resolveNumberingLevel,
   positionPastDeletion,
   withNumberingStyleLinks,
-  cellSelectionForRange,
   type CellSelection,
   type ContentControlBoundaryRecord,
   type LayoutScope,
@@ -189,6 +188,7 @@ import {
 } from '@docx-editor.dev/core/layout';
 import { attachListResolveChangeEvidence } from '../layout/list-resolve.ts';
 import { rangesOnPages } from '../layout/selection-rects.ts';
+import { cellSelectionForRange } from '../layout/semantic-cell-selection.ts';
 import { paragraphStartPages, pastLeadingBreaks } from '../layout/paragraph-start-page.ts';
 import { keyedRangeRectsWithTextboxes } from './textbox-presence-layout.ts';
 import { refreshSurfaceRefFieldResults } from './surface-ref-field-refresh.ts';
