@@ -9,8 +9,8 @@
 // Three kinds of refusal stay out, so the reader hears each reason once:
 // - a refusal while a write lock is set. The write-lock notice and its announcement
 //   (`write-lock-announcer.ts`) already say why edits stop at the selection.
-// - a refusal that says there was nothing to do, such as `nothing to undo`. Other DOCX
-//   applications ignore such a key, and so does the editor.
+// - a refusal that says there was nothing to do, such as `nothing to undo`. The editor
+//   ignores such a key.
 // - a picture or chart clipboard refusal, which the packaged chrome shows in a dialog
 //   (`clipboard-refusal-display.ts`).
 //
