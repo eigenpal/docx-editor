@@ -100,6 +100,11 @@ describe('dropdownOpensAbove', () => {
   test('stays below when the room above is smaller still', () => {
     expect(dropdownOpensAbove({ top: 300, bottom: 322 }, 700, view)).toBe(false);
   });
+  test('stays below when the menu fits on neither side, so its first row stays in view', () => {
+    // A short editor area: 417 px of view, a 442 px menu, more room above than below.
+    const short = { top: 143, bottom: 560 };
+    expect(dropdownOpensAbove({ top: 408, bottom: 430 }, 442, short)).toBe(false);
+  });
 });
 
 describe('placeDropdownMenu', () => {

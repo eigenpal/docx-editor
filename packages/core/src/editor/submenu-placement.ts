@@ -41,8 +41,10 @@ export function placeSubmenu(
 
 /**
  * Whether a drop-down menu opens above its button instead of below it: when the menu does not
- * fit between the button and the bottom of the view, and the view has more room above the
- * button than below it. `view` is the visible part of the scroll container, in client pixels.
+ * fit between the button and the bottom of the view, and it fits between the top of the view and
+ * the button. A menu that fits on neither side stays below, so its first row stays next to the
+ * button and in view when it takes focus. `view` is the visible part of the scroll container, in
+ * client pixels.
  *
  * @internal
  */
@@ -53,7 +55,7 @@ export function dropdownOpensAbove(
 ): boolean {
   const below = view.bottom - button.bottom - SUBMENU_EDGE_INSET;
   const above = button.top - view.top - SUBMENU_EDGE_INSET;
-  return menuHeight > below && above > below;
+  return menuHeight > below && menuHeight <= above;
 }
 
 /**
