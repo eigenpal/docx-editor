@@ -22,6 +22,7 @@ import {
 } from './tree-op-fragment.ts';
 import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { paragraphLength } from './tree-op-segments.ts';
+import { isParagraphPropertiesNode } from './tree-op-nodes.ts';
 import { findNode } from '../package/ooxml-edit.ts';
 import { storyParagraphs, storyRootsOf } from '../package/story-blocks.ts';
 import type { PackageTransactResult, StoryScope, TreePackageStore } from './tree-package-store.ts';
@@ -74,6 +75,12 @@ export interface FragmentPasteInput {
    * @internal
    */
   readonly cells?: readonly FragmentCellTarget[];
+  /**
+   * Paste a table over selected rows: the pasted table lands above row `rowId` of table
+   * `tableId` (`pasteTableRows`), and `paragraphId` / `offset` only name the caret. A fragment
+   * that is not one table refuses with `fragment-not-a-table`, so the caller can paste as text.
+   */
+  readonly tableRows?: { readonly tableId: string; readonly rowId: string };
 }
 
 /** One selected cell that a rich paste fills. @internal */
@@ -86,6 +93,46 @@ export interface FragmentCellTarget {
   readonly row: number;
   /** The cell's grid column in the rectangle, counted from 0. A table fragment reads it. */
   readonly column?: number;
+}
+
+/** A run that holds nothing but properties and line breaks (`br`, §17.3.3.1). */
+const isBlankRun = (node: OoxmlNode): boolean =>
+  node.kind === 'run' &&
+  node.children.every((part) => part.kind === 'runProperties' || part.kind === 'hardBreak');
+
+/**
+ * A paragraph that holds nothing but properties and blank runs, also inside the insertion
+ * (`ins`, §17.13.5.18) that suggesting mode wraps them in.
+ */
+function isBlankParagraph(block: OoxmlNode): boolean {
+  if (block.kind !== 'paragraph') return false;
+  return block.children.every(
+    (child) =>
+      isParagraphPropertiesNode(child) ||
+      isBlankRun(child) ||
+      (child.localName === 'ins' && child.children.every(isBlankRun))
+  );
+}
+
+/**
+ * The blocks a pasted table puts above selected rows: the table itself, or the content of its
+ * only cell, which pastes as paragraphs. Null when the fragment is not one table.
+ */
+function tableRowBlocks(blocks: readonly OoxmlNode[]): readonly OoxmlNode[] | null {
+  // A blank paragraph around the table is the line break a browser copy adds after it.
+  const content = blocks.filter((block) => !isBlankParagraph(block));
+  const table = content.length === 1 ? content[0]! : undefined;
+  if (!table || table.kind !== 'table') return null;
+  const rows = table.children.filter((child) => child.kind === 'tableRow');
+  // Rows inside a content control do not repeat as rows of another table.
+  if (table.children.some((child) => child.kind === 'contentControl')) return null;
+  const cells = rows.length === 1 ? rows[0]!.children.filter((c) => c.kind === 'tableCell') : [];
+  if (cells.length !== 1) return rows.length > 0 ? [table] : null;
+  const inner = cells[0]!.children.filter(
+    (child) =>
+      child.kind === 'paragraph' || child.kind === 'table' || child.kind === 'contentControl'
+  );
+  return inner.length > 0 ? inner : null;
 }
 
 /**
@@ -238,6 +285,21 @@ export function applyFragmentPaste(
           }
           if (!packageApplied) return;
           blockCount = landed.blocks.length;
+          if (input.tableRows) {
+            const blocks = tableRowBlocks(landed.blocks);
+            if (!blocks) {
+              refusalDetail = 'fragment-not-a-table';
+              ctx.apply({
+                op: 'insertText',
+                paragraphId: '\0fragment-abort',
+                offset: 0,
+                text: 'x',
+              });
+              return;
+            }
+            ctx.apply({ op: 'pasteTableRows', ...input.tableRows, blocks });
+            return;
+          }
           if (expanded && input.cells) {
             // The copies landed in target order: each cell takes its own run of blocks.
             // Without its last mark, the last paragraph joins the cell paragraph as runs, and

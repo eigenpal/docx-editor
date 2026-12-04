@@ -63,6 +63,7 @@ import type { OoxmlPart } from '@docx-editor.dev/core/store';
 import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import type { FragmentPasteEnd } from '../store/store/tree-package-fragment.ts';
 import { clampTextFormPaste } from './text-form-field-paste.ts';
+import { selectedRowsTarget, type SelectedRowsTarget } from './cell-selection-rows.ts';
 import {
   cellRectanglePasteOps,
   fragmentCellShape,
@@ -507,6 +508,17 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     const suggestion = deps.editingMode() === 'suggest' ? deps.suggestion?.() : undefined;
     if (deps.editingMode() !== 'edit' && suggestion === undefined) return false;
     if (deps.storyScope().kind !== 'body') return false;
+    // A table pasted over whole selected rows lands above them (`pasteTableOverRows`).
+    // Paragraphs fill the cells instead, in the cell lane below, as over any rectangle.
+    const selectedCells = deps.cellSelection();
+    if (selectedCells && fragmentCellShape(bytes) !== 'paragraphs') {
+      deps.flushPendingInputAndLayout();
+      const rows = selectedRowsTarget(session.part(), selectedCells);
+      const overRows = rows ? pasteTableOverRows(bytes, rows, suggestion) : 'not-a-table';
+      if (overRows !== 'not-a-table') return overRows === 'landed';
+      // The attempt committed nothing, but a commit clears the rectangle: put it back.
+      if (rows) deps.setCellSelection?.(selectedCells);
+    }
     deps.flushPendingInputAndLayout();
     // Over a cell rectangle every selected cell is cleared and takes its row's paragraph as
     // runs (`FragmentPasteInput.cells`), as plain text fills the cells line by line. A table
@@ -621,6 +633,73 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
       if (drawingNodeId) deps.selectPastedDrawing?.(drawingNodeId, end.paragraphId);
     }
     return unsupported ? 'unsupported-content' : landed;
+  }
+
+  /**
+   * A table pasted over whole selected rows: its rows go above the first selected row, in the
+   * same table (`pasteTableRows`), and the selected rows keep their content. The caret goes to
+   * the start of the first selected row. A fragment that is not a table refuses, and the paste
+   * goes on to the cell lanes.
+   */
+  function pasteTableOverRows(
+    bytes: Uint8Array,
+    rows: SelectedRowsTarget,
+    suggestion: ReturnType<NonNullable<SurfaceClipboardDeps['suggestion']>> | undefined
+  ): 'landed' | 'refused' | 'not-a-table' {
+    let landed = false;
+    let notTable = false;
+    deps.commit(
+      () => {
+        // The readiness gate the other lanes ask, with the op the paste lands: an update held
+        // back for this table makes the paste wait instead of failing after the commit.
+        const gated: TreeDocOp = {
+          op: 'pasteTableRows',
+          tableId: rows.tableId,
+          rowId: rows.rowId,
+          blocks: [],
+        };
+        const refusal = deps.collaborationGate([gated], { kind: 'body' });
+        if (refusal) {
+          return {
+            committed: false,
+            rejected: true,
+            opCount: 0,
+            reason: refusal,
+          } as TreeApplyResult;
+        }
+        const actorId = deps.actorId();
+        const historyGroup = deps.historyGroup();
+        const result = session.applyFragmentPaste(
+          { kind: 'body' },
+          {
+            paragraphId: rows.caretParagraphId,
+            offset: 0,
+            fragmentBytes: bytes,
+            lastMarkCovered: false,
+            tableRows: { tableId: rows.tableId, rowId: rows.rowId },
+            ...(actorId !== undefined ? { actorId } : {}),
+            ...(suggestion ? { revision: suggestion } : {}),
+            ...(historyGroup !== undefined ? { historyGroup } : {}),
+          }
+        );
+        landed = result.ok;
+        if (landed && suggestion) deps.trackedChangeLanded?.();
+        // A fragment that is not a table goes on to the next lane without a published refusal.
+        if (!result.ok && result.detail === 'fragment-not-a-table') {
+          notTable = true;
+          return { committed: false, rejected: false, opCount: 0 } as unknown as TreeApplyResult;
+        }
+        return {
+          committed: result.ok,
+          rejected: !result.ok,
+          opCount: result.ok ? 1 : 0,
+          ...(result.ok ? {} : { reason: result.detail ?? result.reason }),
+        } as unknown as TreeApplyResult;
+      },
+      () => collapsedAt({ paragraphId: rows.caretParagraphId, offset: 0 })
+    );
+    if (landed) return 'landed';
+    return notTable ? 'not-a-table' : 'refused';
   }
 
   /** The paste router entry — fidelity order with continuous degrade to plain. */

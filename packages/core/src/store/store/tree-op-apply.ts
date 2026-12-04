@@ -1,5 +1,6 @@
 import { insertsBeforePrompt } from './tree-op-prompt-bias.ts';
 import { applyJoinIntoTable } from './tree-op-join-into-table.ts';
+import { applyPasteTableRows } from './tree-op-paste-table-rows.ts';
 import {
   fieldEdgeSide,
   isolateFieldEdge,
@@ -379,6 +380,7 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
   if (op.op === 'insertEquation') return applyInsertEquation(part, op, options);
   if (op.op === 'joinParagraphs') return applyJoin(part, op.firstId, op.secondId, options);
   if (op.op === 'joinIntoTable') return applyJoinIntoTable(part, op.paragraphId, options);
+  if (op.op === 'pasteTableRows') return applyPasteTableRows(part, op, options);
   if ((op.op === 'setHyperlinkTarget' || op.op === 'removeHyperlink') && op.range) {
     return applyPartialHyperlink(part, op, options);
   }

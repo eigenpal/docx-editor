@@ -48,9 +48,9 @@ export const MAX_FRAGMENT_INSERT_BLOCKS = 50_000;
 export const MAX_FRAGMENT_DEPTH = 64;
 export const MAX_FRAGMENT_NODES = 500_000;
 
-const INSERTABLE_BLOCK_KINDS = new Set(['paragraph', 'table', 'contentControl']);
+export const INSERTABLE_BLOCK_KINDS = new Set(['paragraph', 'table', 'contentControl']);
 
-function fragmentShape(
+export function fragmentShape(
   node: OoxmlNode,
   depth: number,
   budget: { nodes: number }

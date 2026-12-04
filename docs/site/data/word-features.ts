@@ -514,7 +514,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Both adapters let you insert, delete, move, and resize rows and columns, and move edge rows out of a table. Backspace over selected cells deletes their rows or columns but cannot shift the remaining cells. Some merged cells limit resizing, row moves, and row insertion; suggesting mode cannot move columns or move or delete tables.',
+      'Both adapters insert, delete, move, and resize rows and columns, and paste a table over selected rows as new rows. Moving edge rows takes them out of the table; Backspace over selected cells deletes rows or columns but cannot shift cells. Some merged cells limit resizing, row moves, and row insertion; suggesting mode cannot move columns or move or delete tables.',
   },
   {
     id: 'tables.borders-shading',
