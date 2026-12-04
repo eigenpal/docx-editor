@@ -221,8 +221,7 @@ describe('a block-level contentLocked control', () => {
   });
 
   test('a control inside an unlocked control it fills goes, and a plain paragraph stays', async () => {
-    // Other DOCX applications remove both controls and keep an empty paragraph, in a cell and
-    // in the body; removing the locked control whole left the outer control with no paragraph.
+    // Both controls go and an empty paragraph stays, in a cell and in the body; removing the locked control whole left the outer control with no paragraph.
     const nested = (content: string) =>
       `<w:sdt><w:sdtPr/><w:sdtContent><w:sdt>${lock('contentLocked')}<w:sdtContent>` +
       `${content}</w:sdtContent></w:sdt></w:sdtContent></w:sdt>`;
