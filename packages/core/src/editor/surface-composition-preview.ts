@@ -170,7 +170,8 @@ function scaledReach(run: HTMLElement, scale: number): { reach: number; content:
 function holdsPaintedTextOnly(run: HTMLElement): boolean {
   const start = Number(run.dataset.start);
   const end = Number(run.dataset.end);
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return true;
+  // Without the range the run cannot tell composed text from painted text.
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return false;
   return (run.textContent?.length ?? 0) === end - start;
 }
 
