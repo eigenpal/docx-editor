@@ -1,7 +1,6 @@
 // A page break typed in a table cell (`insertPageBreak` with `ownParagraph`).
 //
-// A page break in a table cell does not break the page in other DOCX applications: the
-// command splits the table instead. The rows before the caret row stay in the table, and the
+// The command does not put a page break in a table cell. It splits the table instead. The rows before the caret row stay in the table, and the
 // caret row and the rows after it move to a new table (`w:tbl`, CT_Tbl, ECMA-376 Part 1
 // §17.4.37) with a copy of the table properties (`w:tblPr`, §17.4.59) and grid (`w:tblGrid`,
 // §17.4.48). The break paragraph goes between the two tables. In the first row nothing

@@ -1,8 +1,8 @@
 // A page break in a paragraph of its own (`insertPageBreak` with `ownParagraph`).
 //
 // `w:br w:type="page"` (CT_Br, ECMA-376 Part 1 §17.3.3.1, ST_BrType §17.18.4) restarts the
-// content that follows it on the next page. Other DOCX applications put an inserted page
-// break in a new paragraph (`w:p`, §17.3.1.22) between the text before the caret and the text
+// content that follows it on the next page. The editor puts an inserted page break in a
+// new paragraph (`w:p`, §17.3.1.22) between the text before the caret and the text
 // after it:
 //
 // - The head keeps the text before the caret and its paragraph properties (`w:pPr`,
