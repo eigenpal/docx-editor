@@ -334,6 +334,13 @@ test.each(fixtures)(
       document: writeOoxmlPackage(a.surface!.session.currentPackage()),
     });
     editors.push(cold);
+    // A fresh load decodes its pictures, and an editor that already resolved a picture shows
+    // that result at once. Compare after both settle, so the check is of geometry, not timing.
+    const pending = (e: MountedEditor) =>
+      JSON.stringify(geometry(e)).includes('"resource":"pending"');
+    for (let turn = 0; turn < 50 && (pending(cold) || pending(a)); turn++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
     expect(geometry(cold)).toEqual(geometry(a));
   }
 );

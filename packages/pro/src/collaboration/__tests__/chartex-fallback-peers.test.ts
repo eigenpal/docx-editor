@@ -25,6 +25,7 @@ import {
   readOoxmlPackage,
   canonicalOoxmlFingerprint,
   installDrawingRenderers,
+  type ImageDecodePort,
 } from '@docx-editor.dev/core/store';
 import { drawingRenderers } from '../../../../core/src/store/package/drawing-renderers.ts';
 import {
@@ -59,6 +60,15 @@ function fixture(): Uint8Array {
 }
 const FIXTURE = fixture();
 
+/**
+ * A decode port that succeeds, as a browser decodes the fallback PNG. Without it the test DOM
+ * cannot decode, so a settled fallback picture fails and shows the chart placeholder, and the
+ * fallback assertions would depend on whether a read lands before or after the decode settles.
+ */
+const imageDecodePort: ImageDecodePort = {
+  decode: async () => ({ pixelWidth: 1, pixelHeight: 1, dpiX: 96, dpiY: 96 }),
+};
+
 async function peer(name: string, withModule: boolean, host?: { ydoc: Y.Doc }) {
   as(withModule);
   const ydoc = new Y.Doc(),
@@ -77,6 +87,7 @@ async function peer(name: string, withModule: boolean, host?: { ydoc: Y.Doc }) {
     container,
     document: room.document,
     modules: [collaborationModule({ session: room.session })],
+    imageDecodePort,
   });
   editor.surface!.layout();
   return {

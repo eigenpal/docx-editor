@@ -26,6 +26,7 @@ import {
 } from '../store/package/drawing-projection.ts';
 import {
   createOwnedImageResourceLookup,
+  peekImageResource,
   type ImageDecodePort,
   type ImageResourceLookup,
   type ImageResourceState,
@@ -461,6 +462,18 @@ function createPartDrawingContextSlot(options: {
       resourceEpoch += 1;
       resourceEpochByKey.set(key, resourceEpoch);
       return linkedState;
+    }
+
+    // Bytes this editor decoded before (the same document loaded again) paint at once instead
+    // of showing the pending placeholder for the length of a decode. The key is the content of
+    // the part the `a:blip` (CT_Blip, §20.1.8.13) embeds, never its name or relationship id.
+    const known = peekImageResource(lookup, projection);
+    if (known) {
+      resourceByKey.set(key, known);
+      if (known.kind === 'ready') rememberReadyHandle(known.validatedHandle);
+      resourceEpoch += 1;
+      resourceEpochByKey.set(key, resourceEpoch);
+      return known;
     }
 
     const pending = Object.freeze({
