@@ -555,14 +555,15 @@ describe('typing over a cell rectangle, in suggesting mode', () => {
       selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
       typeEach(surface, 'XY');
       expect(surface.state().lastRejection).toBeNull();
-      // Every covered cell keeps its struck text; only the first one hosts the replacement.
+      // Only the first cell is struck and hosts the replacement; the other cells are unchanged.
       expect(paragraphTexts(surface)).toEqual(['AaXY', 'Bb', 'Cc', 'Dd', 'after']);
       const xml = serializeOoxmlPart(surface.session.part());
       expect(xml).toMatch(
         /<w:delText[^>]*>Aa<\/w:delText><\/w:r><\/w:del><w:ins[^>]*><w:r><w:t[^>]*>XY<\/w:t>/
       );
-      for (const struck of ['Bb', 'Cc', 'Dd']) {
-        expect(xml).toMatch(new RegExp(`<w:delText[^>]*>${struck}</w:delText>`));
+      for (const kept of ['Bb', 'Cc', 'Dd']) {
+        expect(xml).not.toMatch(new RegExp(`<w:delText[^>]*>${kept}</w:delText>`));
+        expect(xml).toMatch(new RegExp(`<w:t>${kept}</w:t>`));
       }
       // The caret follows the typing — that is what made the SECOND character land after
       // the first instead of relocating back in front of it.

@@ -91,7 +91,9 @@ export interface SurfaceClipboardDeps {
   textFormFieldId?(): string | null;
   /** The control that owns text inserted at the caret, as `type()` names it. */
   insertOwner?(): string | undefined;
-  typingSelectionPlan?(): RangeDeletionPlan & { readonly outsidePromptId?: string };
+  typingSelectionPlan?(options?: {
+    readonly everyCell?: boolean;
+  }): RangeDeletionPlan & { readonly outsidePromptId?: string };
   retainPromptBoundary?(controlId?: string): void;
   richPasteAllowed?(): boolean;
   paragraphIds?(): readonly string[];
@@ -278,7 +280,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     // paragraph at every newline offset in a single pass — one rebuild of the body's child
     // sequence, however many paragraphs the clipboard carried.
     const plan: RangeDeletionPlan & { readonly outsidePromptId?: string } =
-      deps.typingSelectionPlan?.() ?? deps.deleteSelectionPlan();
+      deps.typingSelectionPlan?.({ everyCell: true }) ?? deps.deleteSelectionPlan();
     // WHERE THE REPLACEMENT GOES, the same question `type()` answers: in suggesting mode a
     // deletion keeps the characters it strikes, so the replacement belongs AFTER them.
     // Pasting at the range start put the new text in front of the struck words and left
