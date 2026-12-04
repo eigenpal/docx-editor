@@ -6,6 +6,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // Typing and Delete over a cell rectangle (ECMA-376 Part 1, 17.4.65 tc) between an editor and a
 // peer: typing replaces the first cell only, Delete clears every cell to one paragraph, and
 // both converge with concurrent peer typing, undo, redo, and an offline edit on reconnect.
+// Plain paste fills every selected cell with its part of the text grid, and rich paste fills
+// each row of cells with one pasted paragraph. A pasted table fills each cell from its source cell.
 
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -121,6 +123,8 @@ async function editorWithPeer() {
   const observer = () => harness.join({ ydoc } as unknown as Peer, 'observer');
   const selectTopTwoRows = () =>
     selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
+  const selectFirstColumn = () =>
+    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 0 });
 
   cleanups.push(() => {
     editor.destroy();
@@ -138,6 +142,7 @@ async function editorWithPeer() {
     settle,
     observer,
     selectTopTwoRows,
+    selectFirstColumn,
     offline() {
       online = false;
     },
@@ -224,6 +229,118 @@ describe('Delete over a cell rectangle with a peer', () => {
     ctx.reconnect();
     await ctx.settle();
     expect(ctx.peerCells()[2]).toEqual(['A3', 'B3']);
+    ctx.harness.expectConverged(ctx.peer, await ctx.observer());
+  });
+});
+
+describe('plain paste over a cell rectangle with a peer', () => {
+  test('the peer sees the grid in every selected cell, and undo and redo follow', async () => {
+    const ctx = await editorWithPeer();
+    ctx.selectTopTwoRows();
+    ctx.surface.insertPlainText('a\tb\nc\td');
+    await ctx.settle();
+    expect(ctx.peerCells()).toEqual([
+      ['a', 'b'],
+      ['c', 'd'],
+      ['A3', 'B3'],
+    ]);
+    ctx.surface.undo();
+    await ctx.settle();
+    expect(ctx.peerCells()[0]).toEqual(['A1+A1b', 'B1+B1b']);
+    ctx.surface.redo();
+    await ctx.settle();
+    expect(ctx.peerCells()[1]).toEqual(['c', 'd']);
+    ctx.harness.expectConverged(ctx.peer, await ctx.observer());
+  });
+
+  test('an offline paste converges with peer typing in a pasted cell and outside', async () => {
+    const ctx = await editorWithPeer();
+    const pasted = ctx.peerParagraph('B2');
+    const outside = ctx.peerParagraph('A3');
+    ctx.offline();
+    ctx.selectTopTwoRows();
+    ctx.surface.insertPlainText('PS');
+    ctx.harness.apply(ctx.peer, [
+      { op: 'insertText', paragraphId: pasted, offset: 2, text: '-p' },
+      { op: 'insertText', paragraphId: outside, offset: 2, text: '-q' },
+    ]);
+    ctx.reconnect();
+    await ctx.settle();
+    expect(ctx.peerCells()[2]).toEqual(['A3-q', 'B3']);
+    expect(ctx.peerCells()[0]).toEqual(['PS', 'PS']);
+    ctx.harness.expectConverged(ctx.peer, await ctx.observer());
+  });
+});
+
+describe('rich paste over a cell rectangle with a peer', () => {
+  test('the peer sees each paragraph in its row of cells, and undo and redo follow', async () => {
+    const ctx = await editorWithPeer();
+    ctx.selectTopTwoRows();
+    expect(ctx.surface.pasteRich('R1\nR2', '<p><b>R1</b></p><p><i>R2</i></p>')).toBe(true);
+    await ctx.settle();
+    expect(ctx.peerCells()).toEqual([
+      ['R1', 'R1'],
+      ['R2', 'R2'],
+      ['A3', 'B3'],
+    ]);
+    ctx.surface.undo();
+    await ctx.settle();
+    expect(ctx.peerCells()[0]).toEqual(['A1+A1b', 'B1+B1b']);
+    ctx.surface.redo();
+    await ctx.settle();
+    expect(ctx.peerCells()[1]).toEqual(['R2', 'R2']);
+    ctx.harness.expectConverged(ctx.peer, await ctx.observer());
+  });
+
+  test('an offline rich paste converges with peer typing in a pasted cell', async () => {
+    const ctx = await editorWithPeer();
+    const pasted = ctx.peerParagraph('B2');
+    ctx.offline();
+    ctx.selectTopTwoRows();
+    ctx.surface.pasteRich('RB', '<p><b>RB</b></p>');
+    ctx.harness.apply(ctx.peer, [{ op: 'insertText', paragraphId: pasted, offset: 2, text: '-p' }]);
+    ctx.reconnect();
+    await ctx.settle();
+    expect(ctx.peerCells()[0]).toEqual(['RB', 'RB']);
+    ctx.harness.expectConverged(ctx.peer, await ctx.observer());
+  });
+});
+
+describe('table paste over a cell rectangle with a peer', () => {
+  const TABLE_HTML =
+    '<table><tr><td><b>S1</b></td><td><i>S2</i></td></tr>' +
+    '<tr><td><p>P1</p><p>P2</p></td><td>S4</td></tr></table>';
+
+  test('the peer sees each source cell in its target cell, and undo and redo follow', async () => {
+    const ctx = await editorWithPeer();
+    ctx.selectFirstColumn();
+    expect(ctx.surface.pasteRich('S1\tS2\nP1 P2\tS4', TABLE_HTML)).toBe(true);
+    await ctx.settle();
+    // A partial rectangle (the first column of two rows): whole rows take another rule.
+    expect(ctx.peerCells()).toEqual([
+      ['S1', 'B1+B1b'],
+      ['P1+P2', 'B2'],
+      ['A3', 'B3'],
+    ]);
+    ctx.surface.undo();
+    await ctx.settle();
+    expect(ctx.peerCells()[0]).toEqual(['A1+A1b', 'B1+B1b']);
+    ctx.surface.redo();
+    await ctx.settle();
+    expect(ctx.peerCells()[1]).toEqual(['P1+P2', 'B2']);
+    ctx.harness.expectConverged(ctx.peer, await ctx.observer());
+  });
+
+  test('an offline table paste converges with peer typing in a pasted cell', async () => {
+    const ctx = await editorWithPeer();
+    const pasted = ctx.peerParagraph('A2');
+    ctx.offline();
+    ctx.selectFirstColumn();
+    ctx.surface.pasteRich('S1\tS2\nP1 P2\tS4', TABLE_HTML);
+    ctx.harness.apply(ctx.peer, [{ op: 'insertText', paragraphId: pasted, offset: 2, text: '-p' }]);
+    ctx.reconnect();
+    await ctx.settle();
+    expect(ctx.peerCells()[0]).toEqual(['S1', 'B1+B1b']);
     ctx.harness.expectConverged(ctx.peer, await ctx.observer());
   });
 });

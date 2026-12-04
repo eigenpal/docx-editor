@@ -28,6 +28,7 @@ import type { PackageTransactResult, StoryScope, TreePackageStore } from './tree
 import type { TreeDocOp } from './tree-op-types.ts';
 import type { RevisionAttributionInput } from './tree-op-validate.ts';
 import { trackedFragment } from './clipboard-fragment-tracked.ts';
+import { expandedForCells } from './fragment-cell-source.ts';
 import type { HistoryGroup } from './history-group.ts';
 
 /** Decoded fragment payloads above this cap are refused before any package work. */
@@ -62,6 +63,29 @@ export interface FragmentPasteInput {
    * @internal
    */
   readonly historyGroup?: HistoryGroup;
+  /**
+   * A paste over a cell rectangle (`w:tc`, CT_Tc, ECMA-376 Part 1 §17.4.65): each target is a
+   * selected cell, where its text goes once `priorOps` clear it, and its row in the rectangle.
+   * Paragraph `row` of the fragment, repeating when the rectangle has more rows, goes into the
+   * cell as runs at that place; the cell keeps its own paragraph properties. A table with a
+   * plain grid fills cell by cell instead: the cell takes the content of source cell (`row`,
+   * `column`), repeating (`fragment-cell-source.ts`). `paragraphId` and `offset` then name
+   * the caret only. Any other fragment refuses (`fragment-cells:blocks`).
+   * @internal
+   */
+  readonly cells?: readonly FragmentCellTarget[];
+}
+
+/** One selected cell that a rich paste fills. @internal */
+export interface FragmentCellTarget {
+  /** The cell paragraph that takes the pasted runs. */
+  readonly paragraphId: string;
+  /** The UTF-16 offset in that paragraph, after the clearing ops apply. */
+  readonly offset: number;
+  /** The cell's row in the rectangle, counted from 0. */
+  readonly row: number;
+  /** The cell's grid column in the rectangle, counted from 0. A table fragment reads it. */
+  readonly column?: number;
 }
 
 /**
@@ -144,7 +168,16 @@ export function applyFragmentPaste(
   if (!read.ok) {
     return { ok: false, reason: 'invalidArgs', detail: `fragment-read:${read.reason}` };
   }
-  const blocks = withoutStoryEndParagraph(read.package);
+  const unpacked = withoutStoryEndParagraph(read.package);
+  // Over cells, one copy per target cell BEFORE the merge, so the merge renumbers each copy.
+  const expanded = input.cells ? expandedForCells(unpacked, input.cells, MAX_FRAGMENT_NODES) : null;
+  if (expanded === 'over-budget') {
+    return { ok: false, reason: 'invalidArgs', detail: 'fragment-over-budget' };
+  }
+  if (input.cells && !expanded) {
+    return { ok: false, reason: 'invalidArgs', detail: 'fragment-cells:blocks' };
+  }
+  const blocks = expanded ? expanded.pkg : unpacked;
   const proposed = input.revision ? trackedFragment(blocks, input.revision) : blocks;
   if (!proposed) return { ok: false, reason: 'invalidArgs', detail: 'fragment-untrackable' };
   const fragment: OoxmlPackage = proposed;
@@ -205,6 +238,36 @@ export function applyFragmentPaste(
           }
           if (!packageApplied) return;
           blockCount = landed.blocks.length;
+          if (expanded && input.cells) {
+            // The copies landed in target order: each cell takes its own run of blocks.
+            // Without its last mark, the last paragraph joins the cell paragraph as runs, and
+            // the cell keeps that paragraph's properties.
+            const planned = expanded.counts.reduce((sum, count) => sum + count, 0);
+            if (landed.blocks.length !== planned) {
+              refusalDetail = 'fragment-cells:blocks';
+              ctx.apply({
+                op: 'insertText',
+                paragraphId: '\0fragment-abort',
+                offset: 0,
+                text: 'x',
+              });
+              return;
+            }
+            let next = 0;
+            for (const [index, cell] of input.cells.entries()) {
+              const count = expanded.counts[index] ?? 0;
+              const applied = ctx.apply({
+                op: 'insertFragment',
+                paragraphId: cell.paragraphId,
+                offset: cell.offset,
+                blocks: landed.blocks.slice(next, next + count),
+                lastMarkCovered: false,
+              });
+              next += count;
+              if (!applied) return;
+            }
+            return;
+          }
           if (
             !ctx.apply({
               op: 'insertFragment',

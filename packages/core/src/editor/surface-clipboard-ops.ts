@@ -58,10 +58,17 @@ import {
 } from '../layout/optional-hyphen-copy-text.ts';
 import { fieldResultSpeller, REMOVED_COPY_UNIT, copiedText } from '../layout/field-copy-text.ts';
 import { paragraphMarkDeleted } from '../layout/revision-visibility.ts';
+import { refreshedCellSelection } from '../layout/semantic-cell-selection.ts';
 import type { OoxmlPart } from '@docx-editor.dev/core/store';
 import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import type { FragmentPasteEnd } from '../store/store/tree-package-fragment.ts';
 import { clampTextFormPaste } from './text-form-field-paste.ts';
+import {
+  cellRectanglePasteOps,
+  fragmentCellShape,
+  pastedTextGrid,
+} from './cell-rectangle-paste.ts';
+import type { CellLanding } from './surface-range-edit.ts';
 import {
   collapsedAt,
   fragmentCoverageOf,
@@ -91,9 +98,10 @@ export interface SurfaceClipboardDeps {
   textFormFieldId?(): string | null;
   /** The control that owns text inserted at the caret, as `type()` names it. */
   insertOwner?(): string | undefined;
-  typingSelectionPlan?(options?: {
-    readonly everyCell?: boolean;
-  }): RangeDeletionPlan & { readonly outsidePromptId?: string };
+  typingSelectionPlan?(options?: { readonly everyCell?: boolean }): RangeDeletionPlan & {
+    readonly outsidePromptId?: string;
+    readonly cellLandings?: readonly CellLanding[];
+  };
   retainPromptBoundary?(controlId?: string): void;
   richPasteAllowed?(): boolean;
   paragraphIds?(): readonly string[];
@@ -165,6 +173,8 @@ export interface SurfaceClipboardDeps {
     readonly ownerPartName: string;
     readonly groupMemberSelected?: boolean;
   } | null;
+  /** Install a cell rectangle as the selection. */
+  setCellSelection?(next: CellSelection): void;
   /** Select a pasted drawing and bring it into view. */
   selectPastedDrawing?(drawingNodeId: string, paragraphId: string): void;
   /** Where a paste payload goes while a drawing is selected (`pasteTargetOf`); html null for plain. */
@@ -260,6 +270,10 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     // feed, and either one left in run text is a control character the store refuses —
     // which vetoes the whole transaction and makes the paste do nothing at all.
     const normalized = insertableText(text);
+    if (deps.cellSelection()) {
+      pasteIntoCells(normalized);
+      return;
+    }
     const range = deps.orderedRange();
     const lines = clampTextFormPaste(
       session,
@@ -359,6 +373,23 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
         const landing = minted[minted.length - 1];
         return landing ? collapsedAt({ paragraphId: landing, offset: lastLine.length }) : null;
       }
+    );
+  }
+
+  /**
+   * Plain text over a cell rectangle: every selected cell is cleared and takes its part of the
+   * text grid (`cell-rectangle-paste.ts`). One commit, so one undo step restores every cell.
+   */
+  function pasteIntoCells(normalized: string): void {
+    if (normalized.length === 0) return;
+    const plan = deps.typingSelectionPlan?.({ everyCell: true });
+    if (!plan?.cellLandings) return;
+    const filled = cellRectanglePasteOps(pastedTextGrid(normalized), plan.cellLandings);
+    const ops: TreeDocOp[] = [...plan.ops, ...filled.ops];
+    if (ops.length === 0) return;
+    deps.commit(
+      () => deps.withoutPendingOnRejection(ops, ops, deps.selectionMark(), undefined),
+      () => (filled.caret ? collapsedAt(filled.caret) : null)
     );
   }
 
@@ -476,15 +507,29 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     const suggestion = deps.editingMode() === 'suggest' ? deps.suggestion?.() : undefined;
     if (deps.editingMode() !== 'edit' && suggestion === undefined) return false;
     if (deps.storyScope().kind !== 'body') return false;
-    if (deps.cellSelection()) return false;
     deps.flushPendingInputAndLayout();
-    const plan: RangeDeletionPlan & { readonly outsidePromptId?: string } =
-      deps.typingSelectionPlan?.() ?? deps.deleteSelectionPlan();
+    // Over a cell rectangle every selected cell is cleared and takes its row's paragraph as
+    // runs (`FragmentPasteInput.cells`), as plain text fills the cells line by line. A table
+    // with a plain grid fills cell by cell, with each source cell's formatting.
+    const rectangle = deps.cellSelection();
+    const shape = rectangle ? fragmentCellShape(bytes) : null;
+    // Another block over cells pastes as text, through the next lane.
+    if (rectangle && !shape) return false;
+    const plan: RangeDeletionPlan & {
+      readonly outsidePromptId?: string;
+      readonly cellLandings?: readonly CellLanding[];
+    } = rectangle
+      ? (deps.typingSelectionPlan?.({ everyCell: true }) ?? deps.deleteSelectionPlan())
+      : (deps.typingSelectionPlan?.() ?? deps.deleteSelectionPlan());
+    const cells = rectangle
+      ? plan.cellLandings?.map((cell) => ({ ...cell.landing, row: cell.row, column: cell.column }))
+      : undefined;
+    if (rectangle && (cells === undefined || cells.length === 0)) return false;
     // Suggesting: the selection is struck, not removed, and the paste is one proposal.
     const priorOps = suggestion
       ? (deps.trackedOps?.(plan.ops, suggestion.date) ?? plan.ops)
       : plan.ops;
-    const target = plan.replaceAt ?? plan.collapseTo;
+    const target = cells?.[0] ?? plan.replaceAt ?? plan.collapseTo;
     let landed = false;
     let unsupported = false;
     let end: FragmentPasteEnd | undefined;
@@ -519,6 +564,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
             ...(actorId !== undefined ? { actorId } : {}),
             ...(suggestion ? { revision: suggestion } : {}),
             ...(historyGroup !== undefined ? { historyGroup } : {}),
+            ...(cells ? { cells } : {}),
           }
         );
         landed = result.ok;
@@ -549,14 +595,24 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
             break;
           }
         }
+        // Over cells the caret goes to the start of the first cell's text, as plain text does.
+        if (cells) return collapsedAt({ paragraphId: target.paragraphId, offset: target.offset });
         // The caret lands at the END of the pasted content, as the plain lane does.
         // The landing paragraph is created inside the transaction, so the store reports it.
         return collapsedAt(end ?? target);
       }
     );
+    // A table pasted over cells leaves the rectangle selected, so it can be formatted, copied,
+    // or pasted over again at once.
+    if (landed && rectangle && shape === 'table') {
+      deps.flushPendingInputAndLayout();
+      const refreshed = refreshedCellSelection(deps.layout(), rectangle);
+      if (refreshed) deps.setCellSelection?.(refreshed);
+    }
     // A paste that landed exactly one floating drawing selects it, so the copy is ready to move.
     if (
       landed &&
+      !cells &&
       end &&
       end.paragraphId === target.paragraphId &&
       end.offset === target.offset + 1
@@ -606,7 +662,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     // A text box takes the plain lane: an HTML-only payload brings its visible text there.
     const typed =
       placed && !forcePlain && html && text.trim() === '' ? plainTextFromHtml(html) || text : text;
-    const landed = routeRichPaste(typed, html, forcePlain, cells);
+    const landed = routeRichPaste(typed, html, forcePlain);
     // A paste into a text box that lands nothing leaves the box, so the next key does not
     // replace the text the paste selected, and reports that it landed nothing: the store's
     // refusal, such as a locked content control, stays the published reason.
@@ -617,12 +673,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     return landed;
   }
 
-  function routeRichPaste(
-    text: string,
-    html: string | null,
-    forcePlain: boolean,
-    cells: boolean
-  ): boolean {
+  function routeRichPaste(text: string, html: string | null, forcePlain: boolean): boolean {
     // Read again: a paste into a text box takes the text box's plain lane.
     const richStory = (deps.richPasteAllowed?.() ?? true) && deps.storyScope().kind === 'body';
     pasteKeptOnlyText = false;
@@ -631,8 +682,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
         richLaneOpen:
           richStory &&
           (deps.editingMode() === 'edit' ||
-            (deps.editingMode() === 'suggest' && deps.suggestion?.() !== undefined)) &&
-          !cells,
+            (deps.editingMode() === 'suggest' && deps.suggestion?.() !== undefined)),
         pasteFragment: (fragmentBytes, lastMarkCovered) =>
           pasteFragmentBytes(fragmentBytes, lastMarkCovered),
         insertPlainText,

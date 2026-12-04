@@ -717,15 +717,16 @@ describe('typing over a cell rectangle, in suggesting mode', () => {
     });
   });
 
-  test('a paste over the rectangle lands in the same place as typing', () => {
+  test('a paste over the rectangle lands after the strike in every cell', () => {
     withSurface(TABLE_2X2 + plainParagraph('after'), (surface) => {
       selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
       surface.insertPlainText('Zz');
       expect(surface.state().lastRejection).toBeNull();
-      expect(paragraphTexts(surface)).toEqual(['AaZz', 'Bb', 'Cc', 'Dd', 'after']);
+      expect(paragraphTexts(surface)).toEqual(['AaZz', 'BbZz', 'CcZz', 'DdZz', 'after']);
+      // The caret goes to the start of the pasted text in the first cell.
       expect(surface.state().selection.head).toEqual({
         paragraphId: surface.session.paragraphIds()[0]!,
-        offset: 'AaZz'.length,
+        offset: 'Aa'.length,
       });
     });
   });
