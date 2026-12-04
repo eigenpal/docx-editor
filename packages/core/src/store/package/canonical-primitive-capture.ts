@@ -21,6 +21,7 @@ import {
 import { partNameKey } from './opc-names.ts';
 import type { RelationshipRecord } from './relationships.ts';
 import type { HistoryGroup } from '../store/history-group.ts';
+import type { OoxmlNode } from './ooxml-tree.ts';
 
 export {
   flushPendingCanonicalJournals,
@@ -38,6 +39,14 @@ interface CaptureFrame {
   suppressDepth: number;
   /** What the transaction knows of its paragraph splits (`split-cut-tracker.ts`), if any. */
   splitCuts: SplitCutSource | null;
+  /** Nodes an earlier edit of this transaction removed, by id (`reassigned-node-ids.ts`). */
+  retired: Map<string, RetiredNode> | null;
+}
+
+/** A node an edit of the running transaction removed, and the id of the node that held it. */
+export interface RetiredNode {
+  readonly node: OoxmlNode;
+  readonly parentId: string;
 }
 
 /** The splits one transaction recorded, read when its journal publishes. @internal */
@@ -123,6 +132,27 @@ export function textSpliceHint(logicalId: string): number | undefined {
   return spliceHints?.get(logicalId);
 }
 
+/**
+ * Note that an edit removed `node` and its subtree from `parentId`, so a later edit of the same
+ * observed transaction still sees its ids as taken. Records nothing while capture is off.
+ */
+export function retireRemovedNode(node: OoxmlNode, parentId: string): void {
+  if (!isCanonicalPrimitiveCaptureActive()) return;
+  const frame = topFrame()!;
+  const retired = (frame.retired ??= new Map());
+  const visit = (at: OoxmlNode, holder: string): void => {
+    if (!retired.has(at.id)) retired.set(at.id, { node: at, parentId: holder });
+    if (at.kind === 'textValue') return;
+    for (const child of at.children) visit(child, at.id);
+  };
+  visit(node, parentId);
+}
+
+/** The node an earlier edit of the running observed transaction removed under this id. */
+export function retiredNode(id: string): RetiredNode | undefined {
+  return topFrame()?.retired?.get(id);
+}
+
 /** True only while the top frame is observed and that frame is not suppressed. */
 export function isCanonicalPrimitiveCaptureActive(): boolean {
   const frame = topFrame();
@@ -161,7 +191,15 @@ function pushFrame(observed: boolean, historyGroup: HistoryGroup | undefined): v
   if (observed) allocationCount += 1;
   const outsideUndo = outsideUndoArmed;
   outsideUndoArmed = false;
-  frames.push({ observed, effects, historyGroup, outsideUndo, suppressDepth: 0, splitCuts: null });
+  frames.push({
+    observed,
+    effects,
+    historyGroup,
+    outsideUndo,
+    suppressDepth: 0,
+    splitCuts: null,
+    retired: null,
+  });
 }
 
 function popFrame(): CaptureFrame | undefined {
