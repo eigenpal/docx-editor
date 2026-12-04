@@ -11,8 +11,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
 import type { EditorCommand } from '@docx-editor.dev/core/contracts/editor';
-import { zipSync, strToU8 } from 'fflate';
-import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
+import type { DocxEditorInstance } from '../docx-editor.ts';
 import { paragraphTextOf } from '../../store/store/tree-ops.ts';
 import {
   planTableCommand,
@@ -46,32 +45,14 @@ import { diffSemanticDigests, semanticDigest } from '../../store/package/ooxml-d
 import { wmlChildNamed } from '../../store/store/tree-op-table-shared.ts';
 import { MAX_TABLE_COLUMNS } from '../../store/store/table-constraints.ts';
 import { MERGE_NEEDS_SELECTION } from '../table-cell-structure-plan.ts';
-
-const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
-const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
-const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
-
-function docx(body: string): Uint8Array {
-  return zipSync({
-    '[Content_Types].xml': strToU8(
-      `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
-        `<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`
-    ),
-    '_rels/.rels': strToU8(
-      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
-    ),
-    'word/document.xml': strToU8(
-      `<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`
-    ),
-  });
-}
-
-const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
-const TABLE_2X2 =
-  '<w:tbl><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="3600"/></w:tblGrid>' +
-  `<w:tr><w:tc>${p('A1')}</w:tc><w:tc>${p('B1')}</w:tc></w:tr>` +
-  `<w:tr><w:tc>${p('A2')}</w:tc><w:tc>${p('B2')}</w:tc></w:tr></w:tbl>`;
+import {
+  caret,
+  mount,
+  p,
+  paragraphByText,
+  TABLE_2X2,
+  tableFragment,
+} from './table-command-plan-fixtures.ts';
 
 const CUSTOM_ACCENT2 = 'ED7D31';
 
@@ -142,43 +123,6 @@ function ecmaTintHexIndependent(baseHex: string, themeRetained: number): string 
       .toUpperCase()
       .padStart(2, '0');
   return `${byte(t * 255 + (1 - t) * r)}${byte(t * 255 + (1 - t) * g)}${byte(t * 255 + (1 - t) * b)}`;
-}
-
-function mount(body: string): DocxEditorInstance {
-  const container = document.createElement('div');
-  document.body.append(container);
-  const editor = createDocxEditor({ container, document: docx(body) });
-  if (!editor.surface) throw new Error('surface failed to mount');
-  return editor;
-}
-
-function paragraphByText(
-  text: string,
-  surface: NonNullable<DocxEditorInstance['surface']>
-): string {
-  for (const id of surface.session.paragraphIds()) {
-    if (paragraphTextOf(surface.session.part(), id) === text) return id;
-  }
-  throw new Error(`paragraph ${text} not found`);
-}
-
-function caret(
-  surface: NonNullable<DocxEditorInstance['surface']>,
-  paragraphId: string,
-  offset = 1
-): void {
-  surface.setSelection({
-    anchor: { paragraphId, offset },
-    head: { paragraphId, offset },
-  });
-}
-
-function tableFragment(surface: NonNullable<DocxEditorInstance['surface']>) {
-  for (const page of surface.layout().pages) {
-    const block = page.fragments.find((b) => b.kind === 'table');
-    if (block?.kind === 'table') return block;
-  }
-  throw new Error('no table in layout');
 }
 
 function assertCanExecParity(
@@ -261,6 +205,8 @@ describe('table command planner and editor parity', () => {
       columns: 2,
       rowIndex: 0,
       columnIndex: 1,
+      selectedRows: 1,
+      selectedColumns: 1,
     });
 
     // Back out: the gate answers null again for the same snapshot surface.
@@ -286,6 +232,8 @@ describe('table command planner and editor parity', () => {
       columns: 2,
       rowIndex: 1,
       columnIndex: 0,
+      selectedRows: 1,
+      selectedColumns: 1,
     });
     expect(editor.snapshot().table).toEqual(editor.query({ type: 'tableContext' }));
   });
@@ -450,6 +398,8 @@ describe('table command planner and editor parity', () => {
       columns: 2,
       rowIndex: 0,
       columnIndex: 0,
+      selectedRows: 2,
+      selectedColumns: 2,
     });
     expect(editor.snapshot().table).toEqual(editor.query({ type: 'tableContext' }));
   });
@@ -1221,89 +1171,5 @@ describe('transaction and selection preservation', () => {
       paragraphTextOf(partRedo, vacatedRedo.children.find((c) => c.kind === 'paragraph')!.id)
     ).toBe('');
     expect(surface.state().selection.head).toEqual(afterDelete);
-  });
-});
-
-describe('tables on the paginated surface', () => {
-  test('undo restores a removed row', () => {
-    const editor = mount(TABLE_2X2);
-    const surface = editor.surface!;
-    const a2 = paragraphByText('A2', surface);
-    caret(surface, a2);
-    expect(paragraphTextOf(surface.session.part(), a2)).toBe('A2');
-    editor.exec({ type: 'deleteRow' });
-    expect(
-      surface.session
-        .paragraphIds()
-        .every((id) => paragraphTextOf(surface.session.part(), id) !== 'A2')
-    ).toBe(true);
-    editor.exec({ type: 'undo' });
-    expect(paragraphTextOf(surface.session.part(), a2)).toBe('A2');
-  });
-});
-
-describe('visually RTL table edit targets', () => {
-  const rtl = TABLE_2X2.replace('<w:tbl>', '<w:tbl><w:tblPr><w:bidiVisual/></w:tblPr>');
-  test('divider resize writes widths to the physical neighbors in canonical order', () => {
-    const editor = mount(rtl);
-    const surface = editor.surface!;
-    const table = tableFragment(surface);
-    const [first, second] = table.rows[0]!.cells;
-    const target = tableColumnDividerResizeTargetOf(
-      surface.layout(),
-      surface.layout().revision,
-      table.tableId,
-      table.rows[0]!.id,
-      false,
-      second!.gridColumnId!,
-      first!.gridColumnId!
-    )!;
-    const command = {
-      type: 'commitTableColumnDividerResize' as const,
-      target,
-      leftWidthTwips: 4000,
-      rightWidthTwips: 2000,
-    };
-    expect(editor.can(command).ok).toBe(true);
-    expect(editor.exec(command).ok).toBe(true);
-    const cells = tableFragment(surface).rows[0]!.cells;
-    expect(cells[0]!.box.width).toBe(100);
-    expect(cells[1]!.box.width).toBe(200);
-    editor.destroy();
-  });
-  test('insert right and delete column use the selected logical cell', () => {
-    const editor = mount(rtl);
-    const surface = editor.surface!;
-    caret(surface, paragraphByText('A1', surface));
-    expect(editor.exec({ type: 'insertColumn', where: 'right' }).ok).toBe(true);
-    let table = tableFragment(surface);
-    const original = table.rows[0]!.cells.find((c) =>
-      c.blocks.some(
-        (b) => b.kind === 'paragraph' && b.lines.some((l) => l.spans.some((s) => s.text === 'A1'))
-      )
-    )!;
-    expect(table.rows[0]!.cells[0]!.box.x).toBeGreaterThan(original.box.x);
-    caret(surface, paragraphByText('A1', surface));
-    expect(editor.exec({ type: 'deleteColumn' }).ok).toBe(true);
-    table = tableFragment(surface);
-    expect(table.rows[0]!.cells).toHaveLength(2);
-    expect(table.rows[0]!.cells.some((c) => c.id === original.id)).toBe(false);
-    editor.destroy();
-  });
-  test('border commands set and clear the requested visual side', () => {
-    const editor = mount(rtl);
-    const surface = editor.surface!;
-    caret(surface, paragraphByText('A1', surface));
-    expect(
-      editor.exec({
-        type: 'setTableBorders',
-        scope: 'right',
-        spec: { style: 'single', size: 8, color: { kind: 'hex', value: 'AA0000' } },
-      }).ok
-    ).toBe(true);
-    expect(tableFragment(surface).rows[0]!.cells[0]!.borders?.right?.color).toBe('AA0000');
-    expect(editor.exec({ type: 'setTableBorders', scope: 'none', target: 'right' }).ok).toBe(true);
-    expect(tableFragment(surface).rows[0]!.cells[0]!.borders?.right).toBeUndefined();
-    editor.destroy();
   });
 });

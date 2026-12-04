@@ -553,7 +553,9 @@
       "threePt": "3 pt",
       "twoPt": "2 pt"
     },
-    "clearCellFill": "कक्ष भरण साफ़ करें"
+    "clearCellFill": "कक्ष भरण साफ़ करें",
+    "deleteColumns": "स्तंभ हटाएं",
+    "deleteRows": "पंक्तियाँ हटाएं"
   },
   "tableAdvanced": {
     "verticalAlignment": "लंबवत संरेखण",

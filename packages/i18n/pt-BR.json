@@ -550,7 +550,9 @@
       "threePt": "3 pt",
       "twoPt": "2 pt"
     },
-    "clearCellFill": "Limpar preenchimento da célula"
+    "clearCellFill": "Limpar preenchimento da célula",
+    "deleteColumns": "Excluir colunas",
+    "deleteRows": "Excluir linhas"
   },
   "tableAdvanced": {
     "verticalAlignment": "Alinhamento vertical",

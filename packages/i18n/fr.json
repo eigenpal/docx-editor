@@ -553,7 +553,9 @@
       "threePt": "3 pt",
       "twoPt": "2 pt"
     },
-    "clearCellFill": "Effacer le remplissage de la cellule"
+    "clearCellFill": "Effacer le remplissage de la cellule",
+    "deleteColumns": "Supprimer les colonnes",
+    "deleteRows": "Supprimer les lignes"
   },
   "tableAdvanced": {
     "verticalAlignment": "Alignement vertical",
