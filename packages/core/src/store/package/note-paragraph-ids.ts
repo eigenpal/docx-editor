@@ -13,6 +13,8 @@ import { bindMissingPrefixes } from './edit-namespace-scope.ts';
 import { W14_NAMESPACE_URI, WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
 import {
+  chooseW14Prefix,
+  conflictingW14Prefixes,
   isValidParaId,
   mintedParagraphIdentityAttributes,
   mintParaId,
@@ -21,8 +23,6 @@ import {
   w14PrefixInScopeAt,
 } from './para-id.ts';
 import { namespaceBindingsAt } from './wml-namespace.ts';
-
-const DEFAULT_PREFIX = 'w14';
 
 function isIdentityAttribute(attribute: { namespaceUri: string; localName: string }): boolean {
   return (
@@ -38,30 +38,38 @@ function isIdentityAttribute(attribute: { namespaceUri: string; localName: strin
  * A paragraph keeps a valid id that `host` does not use yet, as a converted note keeps the
  * ids it had. Any other paragraph gets a deterministic id, seeded by `seed` and the
  * transaction's actor, so two participants who add a note at the same time do not mint the
- * same value. When the host root declares no w14 prefix, the note declares one itself.
+ * same value. When no prefix names w14 at every depth of the note, the note declares one.
  */
 export function withNoteParagraphIds(note: OoxmlNode, host: OoxmlPart, seed: string): OoxmlNode {
   if (note.kind === 'textValue') return note;
-  const prefix = w14PrefixInScopeAt(host, host.root) ?? DEFAULT_PREFIX;
+  const prefix = mintingPrefix(note, host);
   const used = new Set(usedParaIds(host.root));
   const scopedSeed = actorScopedSeed(seed);
   let counter = 0;
 
-  const visit = (node: OoxmlNode, shadowed: boolean): OoxmlNode => {
+  const visit = (node: OoxmlNode): OoxmlNode => {
     if (node.kind === 'textValue') return node;
-    // A copied subtree can rebind the prefix to another namespace. Inside it the prefix no
-    // longer names w14, so a paragraph there keeps its attributes as they are.
-    const hidden =
-      shadowed ||
-      node.namespaceBindings.some(
-        (binding) => binding.prefix === prefix && binding.namespaceUri !== W14_NAMESPACE_URI
-      );
     let attributes = node.attributes;
-    if (!hidden && node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'p') {
+    if (node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'p') {
+      const paraId = node.attributes.find(
+        (attribute) =>
+          attribute.namespaceUri === W14_NAMESPACE_URI && attribute.localName === 'paraId'
+      );
       const value = paraIdOf(node);
       const kept = value !== null && isValidParaId(value) ? value.toUpperCase() : null;
       if (kept !== null && !used.has(kept)) {
         used.add(kept);
+        // Producers write both ids; a kept `paraId` without its `textId` gets one.
+        const hasTextId = node.attributes.some(
+          (attribute) =>
+            attribute.namespaceUri === W14_NAMESPACE_URI && attribute.localName === 'textId'
+        );
+        if (!hasTextId && paraId) {
+          attributes = [
+            ...node.attributes,
+            mintedParagraphIdentityAttributes(paraId.prefix ?? prefix, kept)[1]!,
+          ];
+        }
       } else {
         const minted = mintParaId(`${scopedSeed}:${counter}`, used);
         counter += 1;
@@ -72,11 +80,28 @@ export function withNoteParagraphIds(note: OoxmlNode, host: OoxmlPart, seed: str
         ];
       }
     }
-    const children = node.children.map((child) => visit(child, hidden));
+    const children = node.children.map(visit);
     const changed = children.some((child, index) => child !== node.children[index]);
     if (attributes === node.attributes && !changed) return node;
     return { ...node, attributes, children } as OoxmlElement;
   };
 
-  return bindMissingPrefixes(visit(note, false), namespaceBindingsAt(host, host.root));
+  return bindMissingPrefixes(visit(note), namespaceBindingsAt(host, host.root));
+}
+
+/**
+ * The prefix the minted ids use: the w14 prefix of the host root when nothing rebinds it,
+ * else the first alias that neither the host root nor any element of the note binds to
+ * another namespace. A copied note can rebind `w14` to a foreign namespace on an inner
+ * element; an alias outside that set names w14 at every depth, so every paragraph gets ids.
+ */
+function mintingPrefix(note: OoxmlElement, host: OoxmlPart): string {
+  const conflicting = new Set(conflictingW14Prefixes(note));
+  for (const binding of host.root.namespaceBindings) {
+    if (binding.namespaceUri !== W14_NAMESPACE_URI) conflicting.add(binding.prefix);
+  }
+  const hostPrefix = w14PrefixInScopeAt(host, host.root);
+  return hostPrefix !== null && !conflicting.has(hostPrefix)
+    ? hostPrefix
+    : chooseW14Prefix(conflicting);
 }

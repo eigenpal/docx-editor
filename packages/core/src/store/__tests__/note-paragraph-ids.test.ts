@@ -11,6 +11,7 @@ import {
   readOoxmlPackage,
   writeOoxmlPackage,
   type NoteLifecycleOp,
+  type OoxmlNode,
   type OoxmlPackage,
 } from '../package/index.ts';
 
@@ -81,6 +82,43 @@ function paragraphIds(xml: string): string[] {
   });
 }
 
+/** Whether each `w:p` of the reopened part carries both ids in the w14 namespace, whatever the prefix. */
+function identifiedParagraphs(pkg: OoxmlPackage, partName: string): boolean[] {
+  const reread = readOoxmlPackage(writeOoxmlPackage(pkg));
+  if (!reread.ok) throw new Error(reread.reason);
+  const result: boolean[] = [];
+  const visit = (node: OoxmlNode): void => {
+    if (node.kind === 'textValue') return;
+    if (node.namespaceUri === W && node.localName === 'p') {
+      const names = node.attributes
+        .filter((attribute) => attribute.namespaceUri === W14)
+        .map((attribute) => attribute.localName);
+      result.push(names.includes('paraId') && names.includes('textId'));
+    }
+    for (const child of node.children) visit(child);
+  };
+  visit(reread.package.parts.get(partName)!.root);
+  return result;
+}
+
+/** The `w14:paraId` values of the reopened part, whatever their prefix. */
+function paragraphIdValues(pkg: OoxmlPackage, partName: string): string[] {
+  const reread = readOoxmlPackage(writeOoxmlPackage(pkg));
+  if (!reread.ok) throw new Error(reread.reason);
+  const values: string[] = [];
+  const visit = (node: OoxmlNode): void => {
+    if (node.kind === 'textValue') return;
+    for (const attribute of node.attributes) {
+      if (attribute.namespaceUri === W14 && attribute.localName === 'paraId') {
+        values.push(attribute.value);
+      }
+    }
+    for (const child of node.children) visit(child);
+  };
+  visit(reread.package.parts.get(partName)!.root);
+  return values;
+}
+
 const SEPARATORS =
   '<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>' +
   '<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>';
@@ -146,5 +184,43 @@ describe('paragraph ids of what a note lifecycle op adds', () => {
     expect(ids).toHaveLength(3);
     expect(ids).not.toContain('');
     expect(new Set(ids).size).toBe(3);
+  });
+
+  test('a note mints under an alias where the document rebinds w14 to another namespace', () => {
+    // The root of an existing part binds `w14` to a foreign namespace.
+    const notes =
+      `<w:footnotes xmlns:w="${W}" xmlns:w14="urn:other">${SEPARATORS}` +
+      '<w:footnote w:id="1"><w:p><w:r><w:footnoteRef/></w:r></w:p></w:footnote>' +
+      '</w:footnotes>';
+    const inserted = insert(load(notes));
+    expect(identifiedParagraphs(inserted, '/word/footnotes.xml')).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
+
+    expect(new Set(paragraphIdValues(inserted, '/word/footnotes.xml')).size).toBe(1);
+
+    // A converted note rebinds `w14` to a foreign namespace on an inner element.
+    const nested =
+      `<w:footnotes xmlns:w="${W}">${SEPARATORS}` +
+      `<w:footnote w:id="1"><w:p><w:r><w:footnoteRef/></w:r></w:p>` +
+      `<w:sdt xmlns:w14="urn:other"><w:sdtContent><w:p><w:r><w:t>x</w:t></w:r></w:p></w:sdtContent></w:sdt>` +
+      '</w:footnote></w:footnotes>';
+    const moved = apply(load(nested), { op: 'convertNote', fromKind: 'footnote', noteId: 1 });
+    expect(identifiedParagraphs(moved, '/word/endnotes.xml')).toEqual([true, true, true, true]);
+    expect(new Set(paragraphIdValues(moved, '/word/endnotes.xml')).size).toBe(4);
+  });
+
+  test('a kept paragraph id gets the text id that it lacks', () => {
+    const notes =
+      `<w:footnotes xmlns:w="${W}" xmlns:w14="${W14}">${SEPARATORS}` +
+      '<w:footnote w:id="1"><w:p w14:paraId="1A2B3C4D"><w:r><w:footnoteRef/></w:r></w:p></w:footnote>' +
+      '</w:footnotes>';
+    const moved = apply(load(notes), { op: 'convertNote', fromKind: 'footnote', noteId: 1 });
+    expect(saved(moved, 'word/endnotes.xml')).toContain(
+      'w14:paraId="1A2B3C4D" w14:textId="1A2B3C4D"'
+    );
   });
 });
