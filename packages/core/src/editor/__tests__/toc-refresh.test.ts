@@ -642,6 +642,35 @@ describe('a caret in a TOC row', () => {
     editor.destroy();
   });
 
+  test('the edge before a field that starts its row is outside, as the write rule says', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const editor = createDocxEditor({ container });
+    // The field begins in the first row's own paragraph, so offset 0 is before the field.
+    editor.load(
+      docx(
+        TOC_CONTENT.replace(
+          '</w:r></w:p><w:p><w:r><w:t>Old cached entry</w:t></w:r></w:p>',
+          '</w:r><w:r><w:t>Old cached entry</w:t></w:r></w:p>'
+        ) + HEADING
+      )
+    );
+    const surface = editor.surface!;
+    const chrome = () => container.querySelector<HTMLElement>('[data-docx-toc]')!;
+    const first = surface.session.paragraphIds()[0]!;
+    surface.setSelection({
+      anchor: { paragraphId: first, offset: 4 },
+      head: { paragraphId: first, offset: 4 },
+    });
+    expect(chrome().hasAttribute('data-active')).toBe(true);
+    surface.setSelection({
+      anchor: { paragraphId: first, offset: 0 },
+      head: { paragraphId: first, offset: 0 },
+    });
+    expect(chrome().hasAttribute('data-active')).toBe(false);
+    editor.destroy();
+  });
+
   test('a menu opened from the keyboard targets the TOC at the caret', () => {
     const { container, editor, row, place } = mountToc();
     place(row.dataset.paragraphId!, 2);

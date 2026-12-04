@@ -764,9 +764,10 @@ a.docx-hyperlink {
 }
 
 /* A link in a table of contents row follows on Ctrl/Cmd+click only; a plain click places the
- * caret, so the row shows the text cursor. */
+ * caret, so the row shows the text cursor. `!important` wins over the pointer cursor the
+ * painter sets inline on every live link. */
 .docx-paragraph-fragment[data-docx-read-only] a.docx-hyperlink {
-  cursor: text;
+  cursor: text !important;
 }
 
 a.docx-hyperlink:not([href]) {

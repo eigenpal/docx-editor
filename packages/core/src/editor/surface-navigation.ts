@@ -71,6 +71,11 @@ export interface NavigationDeps {
    */
   readonly enterStoryFor?: (paragraphId: string) => boolean;
   readonly isCollapsedSelection: () => boolean;
+  /**
+   * Whether a painted link sits in a generated table of contents row, read from the document
+   * model. Such a link follows on Ctrl/Cmd+Click only. Absent: no link is in a row.
+   */
+  readonly isTocLink?: (anchor: Element) => boolean;
   /** Reconcile virtualization immediately after a programmatic jump. */
   readonly onScrolled?: () => void;
   /**
@@ -235,7 +240,7 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
   } | null = null;
 
   /** Whether a link sits in a generated table of contents row, which follows on Ctrl+click only. */
-  const inTocRow = (element: Element): boolean => !!element.closest('[data-docx-read-only]');
+  const inTocRow = (element: Element): boolean => deps.isTocLink?.(element) ?? false;
 
   function linkTargetFrom(element: HTMLElement | null): {
     readonly linkId: string;

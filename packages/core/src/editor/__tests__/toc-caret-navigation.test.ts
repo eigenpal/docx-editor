@@ -134,3 +134,42 @@ test('arrows step past the placeholder of a TOC without cached rows', () => {
   expect(from(0, 3, 'down').head.paragraphId).toBe(at(3, 0).paragraphId);
   expect(from(3, 3, 'up').head.paragraphId).toBe(at(0, 0).paragraphId);
 });
+
+test('Ctrl+Home, Ctrl+End, Page Up, and Page Down settle past an empty TOC at either end', () => {
+  const empty = `<w:p>${begin}</w:p><w:p>${end}</w:p>`;
+  const first = mount(`${empty}<w:p>${run('After text')}</w:p>`);
+  // 0 the placeholder, 1 the hidden closing line, 2 After text.
+  for (const command of ['documentStart', 'pageUp'] as const) {
+    expect(first.from(2, 5, command).head).toEqual(first.at(2, 0));
+    expect(first.from(2, 5, command, true)).toEqual({
+      anchor: first.at(2, 5),
+      head: first.at(2, 0),
+    });
+  }
+  const last = mount(`<w:p>${run('Before')}</w:p>${empty}`);
+  for (const command of ['documentEnd', 'pageDown'] as const) {
+    expect(last.from(0, 2, command).head).toEqual(last.at(0, 6));
+  }
+});
+
+test('a plain click on a row link places the caret only, also when text precedes the field', () => {
+  const link = '<w:hyperlink w:anchor="_Toc1"><w:r><w:t>Introduction</w:t></w:r></w:hyperlink>';
+  const heading =
+    '<w:p><w:bookmarkStart w:id="1" w:name="_Toc1"/>' +
+    `${run('Introduction')}<w:bookmarkEnd w:id="1"/></w:p>`;
+  for (const first of [
+    `<w:p>${begin}${link}</w:p>`,
+    `<w:p>${run('Contents ')}${begin}${link}</w:p>`,
+  ]) {
+    const { editor, surface } = mount(`${first}<w:p>${end}</w:p>${heading}`);
+    const anchor = editor.surface!.hostElement().querySelector<HTMLElement>('a.docx-hyperlink')!;
+    const before = surface.state().selection;
+    anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(surface.state().selection).toEqual(before);
+    // Ctrl+click follows it to the bookmark on the heading.
+    anchor.dispatchEvent(
+      new MouseEvent('click', { ctrlKey: true, bubbles: true, cancelable: true })
+    );
+    expect(surface.state().selection.head.paragraphId).toBe(surface.session.paragraphIds()[2]);
+  }
+});

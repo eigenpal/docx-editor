@@ -210,7 +210,7 @@ import { afterNextPaint, landingGuard } from './surface-composition-commit.ts';
 import { createSurfaceHosting } from './surface-host-move.ts';
 import { reviewItemsAtSelection } from '../store/store/review-items.ts';
 import { mergedPredecessorsOf } from '../layout/line-segments.ts';
-import type { CaretGeometry } from '../layout/semantic-interaction.ts';
+import type { CaretGeometry, NavigationCommand } from '../layout/semantic-interaction.ts';
 import { paintSelectionOverlay, type OverlayRect } from '@docx-editor.dev/core/output';
 // By module path, like the roster walk below: dropping a retained paint is an engine
 // internal for the IME lane, not something the output barrel should offer consumers.
@@ -1446,6 +1446,11 @@ export function mountPaginatedSurface(
     beginJump: () => beginReveal(),
     enterStoryFor: (paragraphId) => enterStoryHolding(paragraphId),
     isCollapsedSelection: () => selectionsEqual(selection, collapsedAt(selection.head)),
+    isTocLink: (anchor) => {
+      const run = anchor.querySelector<HTMLElement>('[data-start]');
+      const paragraphId = anchor.closest<HTMLElement>('[data-paragraph-id]')?.dataset.paragraphId;
+      return tocForElement(session.part(), paragraphId, run ?? anchor) !== undefined;
+    },
     onScrolled: () => rematerialize(),
     ...(options.onHyperlinkPopover ? { onPopover: options.onHyperlinkPopover } : {}),
   });
@@ -2070,22 +2075,29 @@ export function mountPaginatedSurface(
    * therefore stable across a hover change, and the attributes move instead.
    */
   function applyTocHoverChrome(): void {
-    // The caret's TOC shows its boundary and label too, so a reader who arrows into the rows
-    // sees the read-only region they are in. Set here, not painted, for the same reason.
-    const caretToc = tocAtPosition(session.part(), selection.head);
+    // The caret's TOC shows its boundary too, so a reader who arrows into the rows sees the
+    // read-only region they are in. Only where a write at the caret is refused: the edge
+    // before the field begin takes text before the field, so it is outside, as the
+    // write-lock notice says. Set here, not painted, for the same reason as hover.
+    const head = collapsedAt(selection.head);
+    const caretToc = selectionTouchesTocRange(session.part(), head)
+      ? tocAtPosition(session.part(), selection.head)
+      : undefined;
     const caretTocId = caretToc ? tocControlIdOf(caretToc) : null;
+    // Written only when a value changes: this runs on every overlay render, typing included.
+    const toggle = (element: HTMLElement, name: string, on: boolean) => {
+      if (element.hasAttribute(name) !== on) element.toggleAttribute(name, on);
+    };
     for (const chrome of pagesLayer.querySelectorAll<HTMLElement>(
       '.docx-content-control-chrome[data-docx-toc]'
     )) {
       const id = chrome.getAttribute('data-docx-content-control');
-      if (id === caretTocId) chrome.dataset.active = '';
-      else delete chrome.dataset.active;
-      if (id === hoveredTocControlId) chrome.dataset.hover = '';
-      else delete chrome.dataset.hover;
+      toggle(chrome, 'data-active', id === caretTocId);
+      toggle(chrome, 'data-hover', id === hoveredTocControlId);
       // Show-all keeps every boundary visible on its own account; only the hover- and
       // caret-owned visibility goes back off here.
-      if (id === hoveredTocControlId || id === caretTocId) chrome.dataset.boundaryVisible = '';
-      else if (!showAllContentControls) delete chrome.dataset.boundaryVisible;
+      const visible = id === hoveredTocControlId || id === caretTocId;
+      if (visible || !showAllContentControls) toggle(chrome, 'data-boundary-visible', visible);
     }
   }
 
@@ -3997,6 +4009,53 @@ export function mountPaginatedSurface(
     return selectionTouchesTocRange(session.part(), selection, removed);
   }
 
+  /** Motions toward the start of the story. */
+  const BACKWARD_MOTIONS: ReadonlySet<NavigationCommand> = new Set([
+    'left',
+    'wordLeft',
+    'lineStart',
+    'up',
+    'pageUp',
+    'documentStart',
+  ]);
+  /** Motions that jump to a place rather than step from the caret, so repeating them stays. */
+  const JUMP_MOTIONS: ReadonlySet<NavigationCommand> = new Set([
+    'documentStart',
+    'documentEnd',
+    'pageUp',
+    'pageDown',
+  ]);
+  const samePosition = (a: SemanticPosition, b: SemanticPosition): boolean =>
+    a.paragraphId === b.paragraphId && a.offset === b.offset;
+
+  /** Where a motion that landed on an empty TOC's placeholder settles, or null to stay. */
+  function pastEmptyTocPlaceholder<
+    M extends { readonly position: SemanticPosition; readonly desiredX: number | null },
+  >(landed: M, command: NavigationCommand): M | null {
+    const backward = BACKWARD_MOTIONS.has(command);
+    const settle: NavigationCommand = backward ? 'right' : 'left';
+    let motion: NavigationCommand = JUMP_MOTIONS.has(command) ? settle : command;
+    let moved = landed;
+    for (let step = 0; step < 6 && refusesCaret(moved.position); step += 1) {
+      const next = navigateInActiveScope(
+        editingLayout(),
+        moved.position,
+        motion,
+        moved.desiredX,
+        hfScope?.getActive() ?? null,
+        noteScopeId(),
+        measurer
+      ) as M | null;
+      if (next && !samePosition(next.position, moved.position)) {
+        moved = next;
+        continue;
+      }
+      if (motion === settle) break;
+      motion = settle;
+    }
+    return refusesCaret(moved.position) ? null : moved;
+  }
+
   /** The paint-only placeholder paragraph of an empty TOC, which takes no caret. */
   function refusesCaret(position: SemanticPosition): boolean {
     const part = session.part();
@@ -4780,18 +4839,10 @@ export function mountPaginatedSurface(
       );
       if (!moved) return;
       // The paint-only placeholder of an empty TOC takes no caret: the motion steps past it.
-      for (let step = 0; step < 4 && moved && refusesCaret(moved.position); step += 1) {
-        moved = navigateInActiveScope(
-          editingLayout(),
-          moved.position,
-          command,
-          moved.desiredX,
-          hfScope?.getActive() ?? null,
-          noteScopeId(),
-          measurer
-        );
-      }
-      if (!moved || refusesCaret(moved.position)) return;
+      // A jump (Ctrl+Home, Page Up, ...) repeated would land on it again, and so would a step
+      // at the edge of the story, so those settle on the nearest position past it instead.
+      if (refusesCaret(moved.position)) moved = pastEmptyTocPlaceholder(moved, command);
+      if (!moved) return;
       // Atomic navigation: a caret that landed INSIDE a locked inline control crosses it (or
       // takes its nearer edge) — for a Shift motion too, so the head selects the control whole
       // and Shift in the opposite direction shrinks it back to the anchor.
