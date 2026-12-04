@@ -159,7 +159,12 @@ export function moveVerticalCaret<T extends VerticalCaretStop>(
   desiredX: number | null,
   order: readonly string[],
   paragraphIndex: number,
-  stopsForParagraph: (paragraphId: string) => IndexedCaretStops<T>
+  stopsForParagraph: (paragraphId: string) => IndexedCaretStops<T>,
+  /**
+   * The paragraph the caret enters when it leaves this one, when reading order is not the
+   * answer: a table cell's neighbour in reading order is the next cell in its row.
+   */
+  neighbourOf?: (paragraphId: string, targetX: number) => string | null
 ): { position: VerticalCaretStop['position']; desiredX: number } | null {
   const current = stopsForParagraph(position.paragraphId);
   const stopIndex = current.index.get(position.paragraphId)?.get(position.offset);
@@ -173,6 +178,15 @@ export function moveVerticalCaret<T extends VerticalCaretStop>(
   if (localLine) {
     const target = nearestOnLine(current.stops, localLine, targetX);
     return target ? { position: target.position, desiredX: targetX } : null;
+  }
+
+  const preferred = neighbourOf?.(position.paragraphId, targetX);
+  if (preferred) {
+    const neighbour = stopsForParagraph(preferred);
+    const lines = lineIdsOf(neighbour.stops);
+    const targetLine = direction === -1 ? lines[lines.length - 1] : lines[0];
+    const target = targetLine && nearestOnLine(neighbour.stops, targetLine, targetX);
+    if (target) return { position: target.position, desiredX: targetX };
   }
 
   for (
