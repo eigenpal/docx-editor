@@ -79,7 +79,7 @@ await runtime.run(async (context) => {
 | `Table.delete()` | Deletes the table, including merged tables. |
 
 - Deleting every row or column removes the table.
-- New cells copy the source cell's paragraph formatting, and new values take its paragraph mark's formatting.
+- New cells copy the source cell's paragraph formatting. New values take the run formatting of the source cell's first character, or the source paragraph mark's formatting when the cell is empty.
 - Row insertion into a table with merged cells requires a table grid.
 - Merged source rows, row offsets, hidden source cells, cells outside the grid, and boundaries across vertical merges refuse with `InvalidArgument`.
 - Do not combine structural changes with values or formatting. Sync before you use new cells or indexes.
