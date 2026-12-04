@@ -60,6 +60,7 @@
     "bench:collaboration:matrix": "bun run --filter docx-editor-benchmark-collaboration-server scenarios:matrix",
     "bench:edit": "bun scripts/bench/edit-bench.ts",
     "bench:edit:browser": "playwright test --config e2e/edit-browser-bench.config.ts",
+    "bench:format:browser": "playwright test --config e2e/whole-document-format-bench.config.ts",
     "bench:huge": "bun scripts/bench/settle-bench.ts",
     "bench:huge:browser": "bun scripts/bench/typing-url-audit.mjs",
     "bench:scope-waste": "bun scripts/bench/scope-waste-bench.ts",

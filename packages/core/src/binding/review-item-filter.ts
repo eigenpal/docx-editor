@@ -12,6 +12,7 @@ import type { ReviewItem } from '../store/store/review-items.ts';
 import {
   paragraphsTouchedBy,
   stylesAndNumberingKey,
+  unlistedSiteIdsOf,
   unlistedSitesOf,
 } from '../store/store/review-unlisted-sites.ts';
 
@@ -182,7 +183,7 @@ export function reviewItemFiltering(
         paragraphs: removed.paragraphs,
         spanning: removed.spanning,
         touched: paragraphsTouchedBy(list),
-        kept: unlistedSitesOf(kept).sites,
+        kept: unlistedSiteIdsOf(kept),
       });
       return kept;
     },

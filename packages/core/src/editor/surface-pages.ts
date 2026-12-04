@@ -159,14 +159,15 @@ export function viewportPage(
 export function visiblePageSet(
   container: HTMLElement,
   layout: SemanticLayout,
-  selection: SemanticSelection,
+  /** Null for the viewport alone, without the pages the selection's ends pin. */
+  selection: SemanticSelection | null,
   scale: number
 ): ReadonlySet<number> | undefined {
   const scroller = surfaceScroller(container);
   if (!scroller || scroller.clientHeight === 0) return undefined;
   const viewport = viewportInLayout(container, scroller, scale);
   const pinned: number[] = [];
-  for (const position of [selection.anchor, selection.head]) {
+  for (const position of selection ? [selection.anchor, selection.head] : []) {
     const caret = caretAt(layout, position);
     if (caret) pinned.push(caret.pageIndex);
   }
