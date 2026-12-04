@@ -525,6 +525,31 @@ for (const order of Object.keys(ORDERS) as Order[]) {
       r.close();
     }
   });
+
+  test(`${order}: accepting the moved-away half on the other peer removes it with another author's row insertion`, async () => {
+    const r = await room(order, ROW_INSERTED);
+    try {
+      const [alice, bob] = r.peers;
+      r.concurrently(
+        () => suggestMove(alice.editor, R2A, 'up'),
+        () => typeAt(bob.editor, R3A, 'w')
+      );
+      expect(await converged(r)).toEqual(['R2a,R2b', 'R1a,R1b', 'R2a,R2b', 'wR3a,R3b']);
+      const movedAway = queue(bob.editor).find(
+        (entry) => entry.item.kind === 'revision' && entry.item.revisionKind === 'moveFrom'
+      )!;
+      expect(bob.editor.acceptReviewItem(movedAway.key).ok).toBe(true);
+      r.sync();
+      expect(await converged(r)).toEqual(['R2a,R2b', 'R1a,R1b', 'wR3a,R3b']);
+      expect(await mainXml(alice.editor)).not.toMatch(/moveFrom|moveTo|Carol/);
+      expect(bob.editor.exec({ type: 'undo' }).ok).toBe(true);
+      r.sync();
+      expect(await converged(r)).toEqual(['R2a,R2b', 'R1a,R1b', 'R2a,R2b', 'wR3a,R3b']);
+      expect(kinds(alice.editor)).toEqual(['moveTo', 'structural', 'moveFrom']);
+    } finally {
+      r.close();
+    }
+  });
 }
 
 test("the mover's own insertion moves as inserted and deleted rows; a deletion moves as text", async () => {

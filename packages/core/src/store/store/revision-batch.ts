@@ -26,7 +26,7 @@ import { preservedRevisionProperty } from './revision-property-records.ts';
 import { recordedProperties } from './tree-op-tracked-properties.ts';
 import { isInertMarker } from './revision-marker-content.ts';
 import { orphanDestinationGroups } from './revision-moved-marks.ts';
-import { movedRowGroups, orphanedArrivals } from './revision-table-moved-rows.ts';
+import { emptiedMovedRows, movedRowGroups, orphanedArrivals } from './revision-table-moved-rows.ts';
 import { findNode, parentNodeOf } from '../package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { revisionItemsOf } from './review-reads.ts';
@@ -379,6 +379,17 @@ function planRevisionBatchOnce(
       }
     }
   }
+  // Accepting a row move removes its moved-away rows whole, with another author's row
+  // insertion (`w:trPr/w:ins`, 17.13.5.17) and the changes inside them.
+  if (action === 'accept')
+    for (const [rowId, marks] of emptiedMovedRows(
+      part,
+      sites.filter((site) => selectedSites.has(site.node.id)),
+      action
+    )) {
+      const owner = indices.get(marks[0]!);
+      if (owner !== undefined) removeRoot(rowId, owner);
+    }
   for (const [cellId, markers] of tableRevisionNeighbours(part, selectedTableSites, action)) {
     const cell = findNode(part, cellId);
     const markerIndex = indices.get(markers[0]!);

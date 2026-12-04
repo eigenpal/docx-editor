@@ -241,6 +241,14 @@ describe('a row another author inserted (w:trPr/w:ins) moves in the moved form',
     expect(rowTexts(all(moved(insertedRow), 'accept'))).toEqual(['B1|B2', 'A1|A2', 'C1|C2']);
   });
 
+  test('accepting either half removes the source copy with its row insertion', () => {
+    for (const kind of ['moveTo', 'moveFrom']) {
+      const accepted = decide(moved(insertedRow), 'accept', kind);
+      expect(rowTexts(accepted)).toEqual(['B1|B2', 'A1|A2', 'C1|C2']);
+      noTrackedMarkup(accepted);
+    }
+  });
+
   test("rejecting the row insertion removes the source; the destination reads as the mover's insertion", () => {
     const part = decide(moved(insertedRow), 'reject', 'structural', 'Bob');
     expect(rowTexts(part)).toEqual(['B1|B2', 'A1|A2', 'C1|C2']);
