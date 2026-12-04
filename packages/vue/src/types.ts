@@ -32,6 +32,7 @@ import type { DocxEditorNavigationProps } from './editor/navigation';
 import type { DocxEditorOpenFailureProps } from './editor/DocxEditorOpenFailure';
 import type { DocxEditorFontNoticeProps } from './editor/DocxEditorFontNotice';
 import type { DocxEditorWriteLockNoticeProps } from './editor/DocxEditorWriteLockNotice';
+import type { DocxEditorRefusalNoticeProps } from './editor/DocxEditorRefusalNotice';
 
 export { EditorFontError } from '@docx-editor.dev/core/contracts/editor';
 export type {
@@ -91,6 +92,14 @@ export interface DocxEditorProps {
    * `chrome`; without it, compose `DocxEditorWriteLockNotice` yourself.
    */
   writeLockNotice?: boolean | DocxEditorWriteLockNoticeProps;
+  /**
+   * The notice that says why the editor refused the reader's last action, on by default with
+   * the packaged chrome. It shows for a few seconds after a refused key, typing, paste, or
+   * command, and never while the write-lock notice shows. `false` removes it. An object is
+   * `DocxEditorRefusalNoticeProps`, passed straight through. Requires `chrome`; without it,
+   * compose `DocxEditorRefusalNotice` yourself.
+   */
+  refusalNotice?: boolean | DocxEditorRefusalNoticeProps;
   rulers?: boolean;
   document?: DocumentSource;
   /** Live host mode. */

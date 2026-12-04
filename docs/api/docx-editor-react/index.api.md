@@ -94,6 +94,7 @@ import { EditorFontErrorCode } from '@docx-editor.dev/core/contracts/editor';
 import { EditorModule } from '@docx-editor.dev/core/editor';
 import { EditorPaneId } from '@docx-editor.dev/core/editor';
 import { EditorQuery } from '@docx-editor.dev/core/contracts/editor';
+import { EditorRefusalEvent } from '@docx-editor.dev/core/contracts/editor';
 import { EditorScope } from '@docx-editor.dev/core/contracts/editor';
 import { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
 import { EditorWriteLock } from '@docx-editor.dev/core/contracts/editor';
@@ -1527,6 +1528,7 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<DocxEdito
     // (undocumented)
     readonly ParagraphDialog: typeof DocxEditorParagraphDialog;
     readonly PrintDialog: typeof DocxEditorPrintDialog;
+    readonly RefusalNotice: typeof DocxEditorRefusalNotice;
     // (undocumented)
     readonly RevisionMarkup: typeof DocxEditorRevisionMarkup;
     // (undocumented)
@@ -1909,6 +1911,7 @@ export interface DocxEditorProps {
     onTitleChange?: (title: string) => void;
     openFailure?: boolean | DocxEditorOpenFailureProps;
     popups?: DocxEditorPopups;
+    refusalNotice?: boolean | DocxEditorRefusalNoticeProps;
     readonly renderFontNotice?: (context: DocxEditorFontNoticeContext) => DocxEditorChildren;
     readonly renderOpenFailureActions?: (context: DocxEditorOpenFailureContext) => DocxEditorChildren;
     readonly renderTitleBarLeft?: () => DocxEditorChildren;
@@ -1940,6 +1943,24 @@ export interface DocxEditorRef {
 
 // @public (undocumented)
 export type DocxEditorRefCallback<T> = (node: T | null) => void;
+
+// @public
+export function DocxEditorRefusalNotice(input: DocxEditorRefusalNoticeProps): react.JSX.Element | null;
+
+// @public
+export interface DocxEditorRefusalNoticeContext {
+    readonly dismiss: () => void;
+    readonly message: string;
+    readonly refusal: EditorRefusalEvent;
+}
+
+// @public
+export interface DocxEditorRefusalNoticeProps {
+    children?: (context: DocxEditorRefusalNoticeContext) => DocxEditorChildren;
+    className?: string;
+    style?: CSSProperties;
+    t?: TFunction;
+}
 
 // @public
 export function DocxEditorRevisionMarkup(props: DocxEditorRevisionMarkupProps): null;

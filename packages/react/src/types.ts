@@ -39,6 +39,7 @@ import type {
   DocxEditorFontNoticeProps,
 } from './editor/DocxEditorFontNotice';
 import type { DocxEditorWriteLockNoticeProps } from './editor/DocxEditorWriteLockNotice';
+import type { DocxEditorRefusalNoticeProps } from './editor/DocxEditorRefusalNotice';
 import type {
   DocxEditorOpenFailureContext,
   DocxEditorOpenFailureProps,
@@ -287,6 +288,18 @@ export interface DocxEditorProps {
    * `DocxEditorWriteLockNoticeProps`, passed straight through.
    */
   writeLockNotice?: boolean | DocxEditorWriteLockNoticeProps;
+  /**
+   * The notice that says why the editor refused the reader's last action, on by default with
+   * the packaged chrome. It shows for a few seconds after a refused key, typing, paste, or
+   * command, such as an undo that another participant's edit blocks. It never shows while
+   * the write-lock notice shows. Requires `chrome`; without it, compose
+   * `DocxEditor.RefusalNotice` yourself.
+   *
+   * `false` removes it, for a host that shows refusals itself from
+   * `useEditorEvent('refusal', handler)`. An object is `DocxEditorRefusalNoticeProps`, passed
+   * straight through.
+   */
+  refusalNotice?: boolean | DocxEditorRefusalNoticeProps;
   /**
    * Horizontal and vertical rulers, on by default with the packaged chrome.
    *

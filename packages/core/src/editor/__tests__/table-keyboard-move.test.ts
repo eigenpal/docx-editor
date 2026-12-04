@@ -219,17 +219,18 @@ describe('the row-move chord with the whole table selected', () => {
     selectWholeTable(surface);
     key(pages, 'ArrowUp', chord);
     expect(order(surface)).toEqual(['one', '[T]', 'two', 'three']);
-    // Undo leaves a text range from the first cell to the last, not a cell selection.
+    // Undo leaves a text range from the first cell to the last.
     surface.undo();
     expect(order(surface)).toEqual(['one', 'two', '[T]', 'three']);
     const ids = surface.session.paragraphIds();
     const idOf = (text: string) =>
       ids.find((id) => paragraphTextFromLayout(surface.layout(), id) === text)!;
+    // A range from one cell into another selects whole cells, as a drag does.
     surface.setSelection({
       anchor: { paragraphId: idOf('a'), offset: 0 },
       head: { paragraphId: idOf('b'), offset: 1 },
     });
-    expect(surface.state().cellSelection).toBeNull();
+    expect(surface.state().cellSelection?.cellIds).toHaveLength(2);
     key(pages, 'ArrowUp', chord);
     expect(order(surface)).toEqual(['one', '[T]', 'two', 'three']);
     // A range inside one row still moves that row.

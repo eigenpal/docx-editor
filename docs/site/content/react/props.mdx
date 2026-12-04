@@ -92,6 +92,7 @@ Wrap resolvers such as `packagedFonts()` in `useFonts` to keep one identity. For
 | `fontNotice` | `boolean \| DocxEditorFontNoticeProps` | Toggles or configures the bar that lists substituted font families. See [the font notice](/docs/2.x/guides/fonts#customize-the-font-notice). |
 | `renderFontNotice` | `(context) => ReactNode` | Replaces that bar with your own component. |
 | `writeLockNotice` | `boolean \| DocxEditorWriteLockNoticeProps` | Toggles or configures the notice that says why edits are refused at the selection. See [Editing status](/docs/2.x/guides/editing-status). |
+| `refusalNotice` | `boolean \| DocxEditorRefusalNoticeProps` | Toggles or configures the notice that says why the last action was refused. See [Editing status](/docs/2.x/guides/editing-status#refused-actions). |
 | `children` | `DocxEditorChildren` | Extra chrome inside the viewport after the pages, such as `DocxEditor.UnsupportedElement` components. |
 | `t` | `(key, params?) => string` | Resolves live chrome and drawing labels. |
 | `i18n` | `Translations` | Live chrome and drawing labels for this editor. See [i18n](/docs/2.x/i18n). |

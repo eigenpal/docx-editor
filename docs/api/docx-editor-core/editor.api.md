@@ -4155,6 +4155,7 @@ export interface PaginatedSurfaceOptions {
     readonly onEquationPopover?: (activation: EquationActivation) => void;
     readonly onHostMoved?: (document: Document) => void;
     readonly onHyperlinkPopover?: (activation: HyperlinkActivation) => void;
+    readonly onInputRefusal?: (reason: string) => void;
     readonly onRejection?: (reason: string) => void;
     readonly onRequestBookmark?: () => boolean;
     // (undocumented)

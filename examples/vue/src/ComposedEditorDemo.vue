@@ -70,6 +70,7 @@
               <DocxEditorPageNumber />
               <!-- Why edits are refused at the caret, pinned over the bottom of the workspace. -->
               <DocxEditorWriteLockNotice />
+              <DocxEditorRefusalNotice />
               <!-- The library's loading overlay, pinned over the workspace (`.demo-main` is the
              positioned ancestor). Zero conditions wired here: the engine reports both the
              first open and a later one, so picking a large document through Open DOCX
@@ -123,6 +124,7 @@ import {
   DocxEditorEquation,
   DocxEditorPageNumber,
   DocxEditorWriteLockNotice,
+  DocxEditorRefusalNotice,
   DocxEditorLoading,
   LocaleProvider,
   useDocxSource,

@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A refused key, paste, or command changed nothing, and the reason stayed in snapshot().lastRejection.",
+  "after": "Each refused action of the local reader fires the refusal event, the editor announces it, and the packaged chrome shows it.",
+  "reason": "The notice is local feedback of one participant. It adds no shared node, operation shape, or package serialization, and it reads only refusals that a local key, paste, or exec call published; a remote change fires nothing.",
+  "tests": [
+    "packages/core/src/editor/__tests__/refusal-notices.test.ts",
+    "packages/react/test/refusal-notice.test.tsx",
+    "packages/vue/test/refusal-notice.test.ts"
+  ],
+  "changeset": "refusal-notice",
+  "migration": null
+}

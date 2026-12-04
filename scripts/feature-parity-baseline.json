@@ -297,6 +297,22 @@
       "emitsAddedInReact": [],
       "emitsAddedInVue": []
     },
+    "editor/DocxEditorRefusalNotice": {
+      "propsAddedInReact": [],
+      "propsAddedInVue": [
+        "children",
+        "children",
+        "default",
+        "default",
+        "inheritAttrs",
+        "name",
+        "props",
+        "slots",
+        "type"
+      ],
+      "emitsAddedInReact": [],
+      "emitsAddedInVue": []
+    },
     "editor/DocxEditorRevisionMarkup": {
       "propsAddedInReact": [],
       "propsAddedInVue": [
@@ -704,6 +720,7 @@
         "modules",
         "navigation",
         "openFailure",
+        "refusalNotice",
         "reviewDisplayMode",
         "revisionMarkup",
         "rulers",

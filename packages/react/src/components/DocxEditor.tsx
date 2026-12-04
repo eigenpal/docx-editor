@@ -47,6 +47,7 @@ import { DocxEditorParagraphDialog } from '../editor/DocxEditorParagraphDialog';
 import { DocxEditorPageNumber, PageNumberTranslationContext } from '../editor/DocxEditorPageNumber';
 import { DocxEditorFontNotice, warnFontNoticeRender } from '../editor/DocxEditorFontNotice';
 import { DocxEditorWriteLockNotice } from '../editor/DocxEditorWriteLockNotice';
+import { DocxEditorRefusalNotice } from '../editor/DocxEditorRefusalNotice';
 import { DocxEditorOpenFailure, warnOpenFailureActions } from '../editor/DocxEditorOpenFailure';
 import { DocxEditorHeaderFooterChrome } from '../editor/DocxEditorHeaderFooter';
 import { DocxEditorHyperLink } from '../editor/DocxEditorHyperLink';
@@ -298,6 +299,7 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
       openFailure = true,
       fontNotice = true,
       writeLockNotice = true,
+      refusalNotice = true,
       rulers = true,
     } = props;
     if (!chrome && loadingIndicator !== undefined) warnLoadingIndicatorWithoutChrome();
@@ -452,6 +454,14 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
             <DocxEditorWriteLockNotice
               t={translate}
               {...(typeof writeLockNotice === 'object' ? writeLockNotice : {})}
+            />
+          )}
+          {/* Why the editor refused the reader's last key, paste, or command, in the same
+            place. `refusalNotice={false}` removes it. */}
+          {refusalNotice === false ? null : (
+            <DocxEditorRefusalNotice
+              t={translate}
+              {...(typeof refusalNotice === 'object' ? refusalNotice : {})}
             />
           )}
           {/* The packaged loading screen, pinned over the workspace (this row is the
@@ -650,6 +660,8 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<
   readonly FontNotice: typeof DocxEditorFontNotice;
   /** Why the editor refuses edits at the selection, from `snapshot().writeLock`. */
   readonly WriteLockNotice: typeof DocxEditorWriteLockNotice;
+  /** Why the editor refused the reader's last action, from the `refusal` event. */
+  readonly RefusalNotice: typeof DocxEditorRefusalNotice;
   /**
    * The dialog that explains a file the editor refused to open. Mounted by default;
    * `openFailure={false}` removes it.
@@ -738,6 +750,7 @@ export const DocxEditor: DocxEditorNamespace = Object.assign(DocxEditorImpl, {
   PageNumber: DocxEditorPageNumber,
   FontNotice: DocxEditorFontNotice,
   WriteLockNotice: DocxEditorWriteLockNotice,
+  RefusalNotice: DocxEditorRefusalNotice,
   OpenFailure: DocxEditorOpenFailure,
   HeaderFooterChrome: DocxEditorHeaderFooterChrome,
   NotesChrome: DocxEditorNotesChrome,
