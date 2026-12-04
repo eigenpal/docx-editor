@@ -10,8 +10,8 @@ import type { ReactNode } from 'react';
 // THE ENGINE DECIDES WHERE A RIGHT-CLICK LEAVES THE CARET, not this component. A right-click
 // inside the selection keeps it, so Cut and Copy act on what the user selected. One in body
 // text outside it moves the caret to the click, so the rows act on the text under the
-// pointer. A position that refuses the caret, such as a generated table of contents, keeps
-// the selection the user already had. The menu always acts on the resulting selection.
+// pointer. A position that refuses the caret, such as a generated table of contents, moves
+// the caret beside it. The menu always acts on the resulting selection.
 //
 // The panel is `position: fixed`. Client coordinates go straight in with no ancestor
 // scroll, transform or offset-parent math, and scrolling closes the panel anyway — so the

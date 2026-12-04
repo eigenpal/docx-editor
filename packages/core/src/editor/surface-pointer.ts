@@ -158,6 +158,8 @@ export interface PointerHost {
   /** Generated navigation paragraphs refuse caret placement and text selection. */
   isReadOnlyParagraph?(paragraphId: string): boolean;
   isReadOnlyPosition?(position: SemanticPosition): boolean;
+  /** The editable position beside read-only text at `position`, or null when there is none. */
+  editableBeside?(position: SemanticPosition): SemanticPosition | null;
   /**
    * Select a content control's full addressable content atomically.
    *
@@ -588,8 +590,8 @@ export function createPointerController(
   /**
    * A secondary press in body text outside the selection moves the caret to the press, so the
    * context menu acts on the text under the pointer and not on a selection the user cannot
-   * see. A press inside a range keeps that range, so Cut and Copy still act on it. This never
-   * prevents the press, so the context menu still opens.
+   * see. A press inside a range keeps it, so Cut and Copy act on it. A press on read-only text
+   * (TOC rows) moves the caret beside it. The press is never prevented, so the menu opens.
    */
   function placeCaretForSecondaryPress(event: PointerEvent): void {
     if (event.pointerType === 'touch') return;
@@ -611,17 +613,20 @@ export function createPointerController(
     }
     const hit = resolveBody(event.clientX, event.clientY);
     if (!hit) return;
-    if (
-      host.isReadOnlyPosition?.(hit.position) ??
-      host.isReadOnlyParagraph?.(hit.position.paragraphId)
-    ) {
-      return;
-    }
     const current = host.selection();
     const reversed = isBefore(layout, current.head, current.anchor);
     const from = reversed ? current.head : current.anchor;
     const to = reversed ? current.anchor : current.head;
     if (!isBefore(layout, hit.position, from) && !isBefore(layout, to, hit.position)) return;
+    if (
+      host.isReadOnlyPosition?.(hit.position) ??
+      host.isReadOnlyParagraph?.(hit.position.paragraphId)
+    ) {
+      const beside = host.editableBeside?.(hit.position);
+      if (beside) host.focus();
+      if (beside) host.setSelection({ anchor: beside, head: beside });
+      return;
+    }
     host.focus();
     // A placeholder prompt is selected whole, as a primary press selects it.
     const placeholder = placeholderAtHit(layout, hit);

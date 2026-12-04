@@ -62,7 +62,7 @@ import { tocBoundaryForLayout } from './surface-toc-boundary.ts';
 import { insertBlockAnchor } from './insert-block-anchor.ts';
 import { insertTocOp, splitsTocSource } from './surface-toc-insert.ts';
 import { tocCommandRefusal } from './toc-command-refusal.ts';
-import { settleTocMotion, tocMotionEscape } from './surface-toc-navigation.ts';
+import { settleTocMotion, tocEditableNear, tocMotionEscape } from './surface-toc-navigation.ts';
 import { resolveTocSources } from '../store/package/toc-sources.ts';
 import { createTocCommands, refreshedToc, refreshesWhole } from './surface-toc-commands.ts';
 import {
@@ -6122,6 +6122,10 @@ export function mountPaginatedSurface(
       onContentControlWidget: (controlId, kind) => openContentControlWidget(controlId, kind),
       ...(options.reviewModel ? { onChangeBarToggle: reviewView.toggleByChangeBar } : {}),
       isReadOnlyPosition: (position) => tocAtPosition(session.part(), position) !== undefined,
+      editableBeside: (position) =>
+        tocEditableNear(session.part(), position, (from, step) =>
+          navigateInActiveScope(editingLayout(), from, step, null, null, null, measurer)
+        ),
     },
     {
       ...(options.pointer ? { mode: options.pointer } : {}),

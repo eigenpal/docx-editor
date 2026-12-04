@@ -139,6 +139,21 @@ function lineEdge(
   return null;
 }
 
+/**
+ * Where a right-click on generated TOC text places the caret: the nearest editable position
+ * before the TOC, or after it when nothing editable comes before. Null outside a TOC, or
+ * when the document holds nothing editable on either side.
+ */
+export function tocEditableNear<M extends CaretMove>(
+  part: OoxmlPart,
+  position: SemanticPosition,
+  step: (from: SemanticPosition, command: NavigationCommand) => M | null
+): SemanticPosition | null {
+  const toc = tocAtPosition(part, position);
+  if (!toc) return null;
+  return editableBeside(part, toc, 'before', step) ?? editableBeside(part, toc, 'after', step);
+}
+
 /** The nearest editable position before or after a TOC, crossing adjacent TOCs. */
 function editableBeside<M extends CaretMove>(
   part: OoxmlPart,

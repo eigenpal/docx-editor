@@ -1,12 +1,21 @@
 // Secondary presses over the painted pages: a right-click, and a Control-click on Apple
 // platforms. Inside the selection the press keeps it, so Cut and Copy act on it; outside,
 // the caret moves to the press, so the context menu acts on the text under the pointer.
+// Generated TOC rows (TOC field, ECMA-376 Part 1 §17.16.5.68) take no caret, so a press on
+// one moves the caret to the nearest editable position beside the TOC.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
 import { mount, offsets, paragraph, press, release } from './surface-pointer-harness.ts';
+
+const run = (text: string) => `<w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>${text}</w:t></w:r>`;
+const BEGIN =
+  '<w:r><w:fldChar w:fldCharType="begin"/><w:instrText>TOC \\o "1-1" \\h</w:instrText><w:fldChar w:fldCharType="separate"/></w:r>';
+const END = '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+// Two cached rows and a closing line that holds only the end mark. Lines are 14pt apart.
+const TOC = `<w:p>${BEGIN}${run('Entry one')}</w:p><w:p>${run('Entry two')}</w:p><w:p>${END}</w:p>`;
 
 describe('a secondary press', () => {
   test('a right-click inside a range keeps the range and its native behaviour', () => {
@@ -97,5 +106,67 @@ describe('a secondary press', () => {
     expect(event.defaultPrevented).toBe(false);
     expect(offsets(mounted.surface)).toEqual([0, 0]);
     mounted.surface.destroy();
+  });
+
+  describe('on a table of contents row', () => {
+    const caretAt = (mounted: ReturnType<typeof mount>, index: number, offset: number) => {
+      const position = { paragraphId: mounted.surface.session.paragraphIds()[index]!, offset };
+      mounted.surface.setSelection({ anchor: position, head: position });
+    };
+    const head = (mounted: ReturnType<typeof mount>) => {
+      const { anchor, head: at } = mounted.surface.state().selection;
+      const ids = mounted.surface.session.paragraphIds();
+      return [
+        ids.indexOf(anchor.paragraphId),
+        anchor.offset,
+        ids.indexOf(at.paragraphId),
+        at.offset,
+      ];
+    };
+
+    test('moves a caret out of view to the end of the text before the TOC', () => {
+      const mounted = mount(paragraph('Before') + TOC + paragraph('After text'));
+      caretAt(mounted, 4, 3);
+      for (const y of [20, 34]) {
+        caretAt(mounted, 4, 3);
+        const event = press(mounted, 20, y, { button: 2 });
+        expect(event.defaultPrevented).toBe(false);
+        expect(head(mounted)).toEqual([0, 6, 0, 6]);
+      }
+      mounted.surface.destroy();
+    });
+
+    test('keeps the clicked TOC as the menu target after the caret moves beside it', () => {
+      const mounted = mount(paragraph('Before') + TOC + paragraph('After text'));
+      caretAt(mounted, 4, 3);
+      press(mounted, 20, 20, { button: 2 });
+      const row = [...mounted.container.querySelectorAll<HTMLElement>('[data-paragraph-id]')].find(
+        (element) => element.textContent?.includes('Entry one')
+      )!;
+      row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      expect(mounted.surface.state().contextTocId).not.toBeNull();
+      expect(head(mounted)).toEqual([0, 6, 0, 6]);
+      mounted.surface.destroy();
+    });
+
+    test('moves the caret to the closing line when the TOC starts the document', () => {
+      const mounted = mount(TOC + paragraph('After text'));
+      caretAt(mounted, 3, 4);
+      press(mounted, 20, 6, { button: 2 });
+      expect(head(mounted)).toEqual([2, 0, 2, 0]);
+      mounted.surface.destroy();
+    });
+
+    test('keeps a range that covers the TOC', () => {
+      const mounted = mount(paragraph('Before') + TOC + paragraph('After text'));
+      const ids = mounted.surface.session.paragraphIds();
+      mounted.surface.setSelection({
+        anchor: { paragraphId: ids[0]!, offset: 0 },
+        head: { paragraphId: ids[4]!, offset: 10 },
+      });
+      press(mounted, 20, 20, { button: 2 });
+      expect(head(mounted)).toEqual([0, 0, 4, 10]);
+      mounted.surface.destroy();
+    });
   });
 });

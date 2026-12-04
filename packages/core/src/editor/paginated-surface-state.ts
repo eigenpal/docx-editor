@@ -161,7 +161,7 @@ export interface PaginatedSurfaceState {
   /**
    * The TOC the last right-click landed on, or null.
    *
-   * A TOC refuses the caret entirely, so a right-click on one leaves the caret where it was
+   * A TOC refuses the caret entirely, so a right-click on one moves the caret beside it
    * and `selection` can never say which table of contents the user is pointing at.
    * This is how a host's context menu learns it. Surface chrome, not document state.
    */
