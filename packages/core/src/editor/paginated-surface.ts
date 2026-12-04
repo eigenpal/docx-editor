@@ -4894,7 +4894,7 @@ export function mountPaginatedSurface(
     ),
     ...format,
 
-    setSelection: (next) => {
+    setSelection: (next, options) => {
       clearPromptBoundary();
       // An explicit host write that MOVES the caret is an intentional selection — a test or
       // an automation host addressing a drawing's anchor means the drawing. A same-position
@@ -4903,7 +4903,8 @@ export function mountPaginatedSurface(
       // (the carried initialDrawingSelectionIntent already preserves a real one).
       if (!selectionsEqual(next, selection)) setDrawingIntent({ kind: 'programmatic' }, false);
       remoteCaret.discard();
-      setSelection(next);
+      if (options?.preventScroll) withoutCaretFollow(() => setSelection(next, false, 'none'));
+      else setSelection(next);
     },
 
     selectDrawing(drawingNodeId, hostParagraphId) {

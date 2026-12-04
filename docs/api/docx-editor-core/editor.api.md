@@ -4073,7 +4073,9 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
         readonly pageHeightTwips?: number;
         readonly pageWidthTwips?: number;
     }): boolean;
-    setSelection(next: SemanticSelection): void;
+    setSelection(next: SemanticSelection, options?: {
+        readonly preventScroll?: boolean;
+    }): void;
     setShowParagraphMarks(show: boolean): void;
     setTableInteractionLabel(resolver: (key: TableInteractionLabelKey) => string): void;
     setTocLabels(labels: NonNullable<PaginatedSurfaceOptions['tocLabels']>): void;

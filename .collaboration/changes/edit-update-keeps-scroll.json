@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "After an edit-mode document update, the editor installed the mapped caret with a caret follow, so a focused editor scrolled back to the caret.",
+  "after": "The mapped caret is installed without a caret follow, so the reader keeps the scroll position. The next keystroke still brings the caret into view.",
+  "reason": "Only the local viewport and the local caret follow change. Shared nodes, operations, the package update, and serialization remain unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/replace-document-scroll.test.ts",
+    "packages/pro/src/collaboration/__tests__/replace-document-peers.test.ts"
+  ],
+  "changeset": "edit-update-keeps-scroll",
+  "migration": null
+}
