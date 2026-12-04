@@ -180,6 +180,82 @@ describe('DocxEditorHeaderFooterChrome', () => {
     }
   });
 
+  test('the open options menu takes focus; arrows move, Tab closes and types nothing', async () => {
+    const mounted = mountChrome(docxWithHeader());
+    try {
+      await flush();
+      const editor = mounted.editor() as DocxEditorInstance;
+      editor.exec({ type: 'editHeaderFooter', position: 'header' });
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await flush();
+      const header = () => mounted.container.querySelector('[data-docx-hf]')?.textContent;
+      const original = header();
+      const key = (name: string) =>
+        (document.activeElement as HTMLElement).dispatchEvent(
+          new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })
+        );
+      const focused = () => (document.activeElement as HTMLElement).textContent;
+      (
+        [...mounted.container.querySelectorAll('button')].find((item) =>
+          item.textContent?.includes('Options')
+        ) as HTMLButtonElement
+      ).click();
+      await flush();
+      expect(focused()).toBe('Insert current page number');
+      key('ArrowDown');
+      expect(focused()).toBe('Insert total page count');
+      key('ArrowUp');
+      key('ArrowUp');
+      expect(focused()).toBe('Close');
+      key('Home');
+      expect(focused()).toBe('Insert current page number');
+      key('Tab');
+      await flush();
+      expect(mounted.container.querySelector('.docx-hf-chrome__options-menu')).toBeNull();
+      expect(document.activeElement).toBe(mounted.container.querySelector('.docx-pages'));
+      expect(editor.snapshot().scope?.kind).toBe('headerFooter');
+      expect(header()).toBe(original);
+    } finally {
+      mounted.unmount();
+    }
+  });
+
+  test('ArrowUp on the trigger opens at the last row; Enter toggles a checkbox row', async () => {
+    const mounted = mountChrome(docxWithHeader());
+    try {
+      await flush();
+      const editor = mounted.editor() as DocxEditorInstance;
+      editor.exec({ type: 'editHeaderFooter', position: 'header' });
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await flush();
+      const trigger = [...mounted.container.querySelectorAll('button')].find((item) =>
+        item.textContent?.includes('Options')
+      ) as HTMLButtonElement;
+      trigger.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true })
+      );
+      await flush();
+      expect((document.activeElement as HTMLElement).textContent).toBe('Close');
+      const row = mounted.container.querySelector(
+        'input[role="menuitemcheckbox"]'
+      ) as HTMLInputElement;
+      row.focus();
+      const sent: unknown[] = [];
+      const exec = editor.exec.bind(editor);
+      editor.exec = ((command: Parameters<typeof exec>[0]) => {
+        sent.push(command);
+        return exec(command);
+      }) as typeof editor.exec;
+      row.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      );
+      await flush();
+      expect(sent).toEqual([{ type: 'setHeaderFooterOptions', titlePage: true }]);
+    } finally {
+      mounted.unmount();
+    }
+  });
+
   test('Escape in a distance field closes the menu and returns to the header', async () => {
     const mounted = mountChrome(docxWithHeader());
     try {
