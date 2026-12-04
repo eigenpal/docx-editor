@@ -4,8 +4,8 @@
 // content (`EG_ContentRowContent`) with `minOccurs="0"`, so a table with no `w:tr` (`CT_Row`,
 // 17.4.78) is valid, but it shows nothing and holds nothing to edit. Two collaborators who
 // delete the last rows of a table at the same time leave such a shell in the shared state,
-// because neither of them deleted the table. The save leaves the shell out. The document state keeps the shell: removing it
-// there would be a write that nobody made.
+// because neither of them deleted the table. The save leaves the shell out. The document state
+// keeps the shell: removing it there would be a write that nobody made.
 
 import type { OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
 import { withPart, type OoxmlPackage } from './ooxml-package.ts';
