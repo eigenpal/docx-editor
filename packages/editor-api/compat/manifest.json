@@ -633,6 +633,10 @@
   ],
   "divergences": [
     {
+      "uid": "Word.Body#fields / Word.Range#fields",
+      "note": "Lists, in document order, the fields that start and end in one paragraph and hold no other field. A field that holds another field, or whose field codes or result span paragraphs, is not listed, and neither are the fields inside it. The exception is a TOC, TOA, INDEX, or BIBLIOGRAPHY field whose result spans paragraphs: it is not listed, but the fields in its result are. So each TOC row's PAGEREF field is listed, also in the row that shares its paragraph with the TOC start. Office.js lists nested and spanning fields too, and also reports each w:hyperlink element as a HYPERLINK field."
+    },
+    {
       "uid": "Word.Range#contentControls / Word.Paragraph#contentControls",
       "note": "Lists every control the range or paragraph overlaps, at any nesting depth, including a control that holds the whole range and a block control that holds the paragraph, so a word range reports the locked control it sits in. Body.contentControls and ContentControl.contentControls keep listing only their direct controls."
     },
