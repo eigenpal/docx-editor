@@ -9,6 +9,8 @@ import { strToU8, zipSync } from 'fflate';
 import type { EditorRefusalEvent } from '../../contracts/editor.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import { EDITOR_ANNOUNCER_CLASS } from '../editor-announcer.ts';
+import { startEditorNotices } from '../editor-refusal-notices.ts';
+import type { PaginatedSurface } from '../paginated-surface-contract.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -162,5 +164,36 @@ describe('the refusal event', () => {
     m.select(0, 1);
     m.press('z');
     expect(m.refusals).toEqual([]);
+  });
+});
+
+describe('startEditorNotices', () => {
+  test('a surface refusal that reaches both paths is reported once', () => {
+    const events: EditorRefusalEvent[] = [];
+    let count = 0;
+    const surface = {
+      refusalCount: () => count,
+      refusalSince: (since: number) => (since !== count ? 'this content is locked' : null),
+      hostElement: () => null,
+    } as unknown as PaginatedSurface;
+    const notices = startEditorNotices(
+      { translate: () => undefined },
+      { onStateTick: () => () => {}, emitRefusal: (event) => events.push(event) },
+      () => ({ container: null, surface: null, hostMode: undefined, editingMode: 'editing' }),
+      { automating: () => false }
+    );
+    const editor = {
+      // Buffered typing lands inside the command and the surface refuses it.
+      exec: () => {
+        count += 1;
+        notices.report('this content is locked');
+        return { ok: true as const, changed: false };
+      },
+      getDocumentHandle: () => ({ revision: 1 }),
+    };
+    notices.watch(editor as never, () => surface);
+    editor.exec();
+    notices.stop();
+    expect(events).toHaveLength(1);
   });
 });

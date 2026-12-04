@@ -80,6 +80,13 @@ export function startEditorNotices(
   const lockOf = createWriteLockRead();
   let announced: { readonly text: string; readonly at: number } | null = null;
   let execDepth = 0;
+  /**
+   * The surface refusal count at the last report. A surface refusal can reach both paths, such
+   * as typing that lands inside an `exec()` call, and the reader hears it once.
+   */
+  let reportedCount = -1;
+  /** The mounted surface: the one `watch` reads, or the write-lock inputs' surface before. */
+  let surfaceOf = (): PaginatedSurface | null => inputs().surface;
 
   const translated = (reason: string): string => {
     const hostT = translate();
@@ -90,7 +97,12 @@ export function startEditorNotices(
     return localizeDisabledReason(reason, t) ?? reason;
   };
 
-  const report = (reason: string, source: EditorRefusalEvent['source']): void => {
+  /** `count` is the surface refusal count when the refusal came from the surface. */
+  const report = (reason: string, source: EditorRefusalEvent['source'], count?: number): void => {
+    if (count !== undefined) {
+      if (count === reportedCount) return;
+      reportedCount = count;
+    }
     if (SILENT_REFUSALS.has(reason) || shownClipboardRefusal(reason)) return;
     if (lockOf(inputs())) return;
     const text = translated(reason);
@@ -104,13 +116,14 @@ export function startEditorNotices(
 
   return {
     /** Report the refusal of a key, typing, or clipboard event in the pages. */
-    report: (reason: string): void => report(reason, 'input'),
+    report: (reason: string): void => report(reason, 'input', surfaceOf()?.refusalCount()),
     /**
      * Report each refused `exec()` call of `editor` outside an editing API batch: a result
      * that is not `ok`, or a command that changed nothing while the surface published a
      * refusal (`undo` reports success and publishes its refusal on the surface).
      */
     watch(editor: WatchedEditor, surface: () => PaginatedSurface | null): void {
+      surfaceOf = surface;
       const execNow = editor.exec;
       editor.exec = function exec(this: unknown, ...args: Parameters<WatchedEditor['exec']>) {
         if (execDepth > 0 || batches.automating()) return execNow.apply(this, args);
@@ -131,7 +144,8 @@ export function startEditorNotices(
           : editor.getDocumentHandle().revision === revision
             ? (mounted?.refusalSince(before) ?? null)
             : null;
-        if (refused) report(refused, 'command');
+        const count = mounted?.refusalCount();
+        if (refused) report(refused, 'command', count !== before ? count : undefined);
         return result;
       } as WatchedEditor['exec'];
     },
