@@ -347,8 +347,10 @@ describe('replying', () => {
     expect(parent.ok).toBe(true);
     if (!parent.ok) return;
 
-    // No thread part until a thread exists.
-    expect(store.package.parts.get('/word/commentsExtended.xml')).toBeUndefined();
+    // A top-level comment has its own record, without a parent.
+    const afterParent = store.package.parts.get('/word/commentsExtended.xml');
+    expect(afterParent).toBeDefined();
+    expect([...threadStateOfPart(afterParent!).values()]).toEqual([{ done: false }]);
 
     const reply = addComment(store, {
       anchor: { paragraphId: target.id, start: 0, end: 6 },
@@ -402,7 +404,7 @@ describe('replying', () => {
     expect(store.historyDepth).toBe(depthBefore + 1);
   });
 
-  test('one undo removes the reply, its thread record and the part it created', () => {
+  test('undo removes each comment with its thread record, and the part with the first', () => {
     const store = open();
     const target = paragraphWithText(store.part, 20);
     const parent = addComment(store, {
@@ -420,11 +422,17 @@ describe('replying', () => {
     });
     expect(store.package.parts.get('/word/commentsExtended.xml')).toBeDefined();
 
+    // Undoing the reply leaves the parent's own record.
     store.undo();
-    expect(store.package.parts.get('/word/commentsExtended.xml')).toBeUndefined();
+    const extended = store.package.parts.get('/word/commentsExtended.xml');
+    expect([...threadStateOfPart(extended!).values()]).toEqual([{ done: false }]);
     expect(
       commentsOfPart(store.package.parts.get('/word/comments.xml')!).map((entry) => entry.id)
     ).not.toContain('5');
+
+    // Undoing the parent removes the part it created.
+    store.undo();
+    expect(store.package.parts.get('/word/commentsExtended.xml')).toBeUndefined();
   });
 
   test('a reply to a parent with no paraId mints one for the parent rather than guessing', () => {
@@ -456,6 +464,11 @@ describe('replying', () => {
     const state = threadStateOfPart(extended!);
     expect(state.get(parentParaId!)).toEqual({ done: false });
     expect([...state.values()].some((entry) => entry.parentParaId === parentParaId)).toBe(true);
+
+    // One undo removes the thread part, the parent's record, and the parent's minted id.
+    store.undo();
+    expect(store.package.parts.get('/word/commentsExtended.xml')).toBeUndefined();
+    expect(paraIdOfCommentInPart(store.package.parts.get('/word/comments.xml')!, '0')).toBeFalsy();
   });
 
   test('a reply to a comment the part does not hold is refused', () => {

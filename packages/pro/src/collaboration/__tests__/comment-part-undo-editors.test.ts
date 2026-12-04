@@ -200,8 +200,8 @@ test('undo of the resolve that created the thread part keeps a later reply of a 
   }
   const cold = await reopened(alice);
   expect(threads(cold.editor)).toEqual(expected);
-  // The reply and its parent keep their records; only the resolve was taken back.
-  expect(cold.threadRecords).toBe(2);
+  // Every comment keeps its record; only the resolve was taken back.
+  expect(cold.threadRecords).toBe(3);
 
   expect(alice.exec({ type: 'redo' }).ok).toBe(true);
   converge();
@@ -229,6 +229,34 @@ test('concurrent first comments in a room both survive, and each undo takes only
   expect(bob.exec({ type: 'undo' }).ok).toBe(true);
   converge();
   for (const editor of [alice, bob]) expect(threads(editor)).toEqual([['From Alice', null, 0]]);
+});
+
+test('undo of the comment that created the thread part keeps a later comment of a peer', async () => {
+  const { alice, bob, converge } = await pairOfEditors(LEGACY_COMMENT);
+  selectBravo(alice);
+  expect(alice.addComment('From Alice').ok).toBe(true);
+  converge();
+  selectBravo(bob);
+  expect(bob.addComment('From Bob').ok).toBe(true);
+  converge();
+
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  const expected: [string, string | null, number][] = [
+    ['Loaded', null, 0],
+    ['From Bob', null, 0],
+  ];
+  for (const editor of [alice, bob]) expect(threads(editor)).toEqual(expected);
+  const cold = await reopened(bob);
+  expect(threads(cold.editor)).toEqual(expected);
+  // Bob's record stays in the thread part; the loaded comment never had one.
+  expect(cold.threadRecords).toBe(1);
+
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  for (const editor of [alice, bob]) {
+    expect(threads(editor).map(([text]) => text)).toEqual(['Loaded', 'From Alice', 'From Bob']);
+  }
 });
 
 test('undo of the reply that created the thread part keeps a later resolve of a peer', async () => {

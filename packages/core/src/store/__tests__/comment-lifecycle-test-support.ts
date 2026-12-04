@@ -103,7 +103,7 @@ export function loadCommentFixture(spec: {
   readonly comments: string;
   readonly extended?: string;
   /** Where a present commentsExtended part is related from. Default is the story. */
-  readonly extendedFrom?: 'story' | 'comments';
+  readonly extendedFrom?: 'story' | 'comments' | 'nowhere';
   /** Override content type. Producers often write the transitional `vnd.ms-word` spelling. */
   readonly extendedContentType?: string;
   readonly header?: string;
@@ -140,7 +140,7 @@ export function loadCommentFixture(spec: {
           `<Relationship Id="rId6" Type="${EXTENDED_REL}" Target="commentsExtended.xml"/>` +
           `</Relationships>`
       );
-    } else {
+    } else if (spec.extendedFrom !== 'nowhere') {
       rels.push(`<Relationship Id="rId6" Type="${EXTENDED_REL}" Target="commentsExtended.xml"/>`);
     }
   }

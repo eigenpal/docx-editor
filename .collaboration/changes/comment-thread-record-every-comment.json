@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A new top-level comment wrote no w15:commentEx record, so readers inferred a reply from a coincident range.",
+  "after": "Every new comment writes a w15:commentEx record. In a session, a missing thread part commits first, outside shared undo, so an undo of the comment removes only its record. A part at the conventional name that no relationship reaches stays unread, and the record goes to a new part beside it.",
+  "reason": "The write uses the existing journaled package edits that replies already use; older peers read the extra record as thread state.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/comment-same-range-editors.test.ts",
+    "packages/pro/src/collaboration/__tests__/comment-part-undo-editors.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-comments.test.ts",
+    "packages/core/src/store/__tests__/comment-package-write.test.ts",
+    "packages/core/src/store/__tests__/comment-thread-record-writes.test.ts"
+  ],
+  "changeset": "comment-thread-record",
+  "migration": null
+}

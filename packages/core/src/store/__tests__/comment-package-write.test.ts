@@ -29,26 +29,47 @@ const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 
-function documentBytes(): Uint8Array {
+const COMMENTS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments';
+const COMMENTS_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml';
+
+/** A one-paragraph document, optionally with one comment and no `commentsExtended.xml`. */
+function documentBytes(withComment = false): Uint8Array {
+  const body = withComment
+    ? '<w:p><w:commentRangeStart w:id="0"/><w:r><w:t>Hello</w:t></w:r><w:commentRangeEnd w:id="0"/>' +
+      '<w:r><w:commentReference w:id="0"/></w:r></w:p>'
+    : '<w:p><w:r><w:t>Hello</w:t></w:r></w:p>';
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}">` +
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
         '<Default Extension="xml" ContentType="application/xml"/>' +
         '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        (withComment
+          ? `<Override PartName="/word/comments.xml" ContentType="${COMMENTS_TYPE}"/>`
+          : '') +
         '</Types>'
     ),
     '_rels/.rels': strToU8(
       `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
     ),
     'word/document.xml': strToU8(
-      `<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:t>Hello</w:t></w:r></w:p><w:sectPr/></w:body></w:document>`
+      `<w:document xmlns:w="${W}"><w:body>${body}<w:sectPr/></w:body></w:document>`
     ),
+    ...(withComment
+      ? {
+          'word/_rels/document.xml.rels': strToU8(
+            `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${COMMENTS_REL}" Target="comments.xml"/></Relationships>`
+          ),
+          'word/comments.xml': strToU8(
+            `<w:comments xmlns:w="${W}"><w:comment w:id="0" w:author="Ada"><w:p><w:r><w:t>a remark</w:t></w:r></w:p></w:comment></w:comments>`
+          ),
+        }
+      : {}),
   });
 }
 
-function openStore(): TreePackageStore {
-  const loaded = readOoxmlPackage(documentBytes());
+function openStore(withComment = false): TreePackageStore {
+  const loaded = readOoxmlPackage(documentBytes(withComment));
   if (!loaded.ok) throw new Error(loaded.reason);
   const main = loaded.package.parts.get(loaded.package.mainDocumentPart);
   if (!main) throw new Error('missing main part');
@@ -174,7 +195,7 @@ describe('addPackageComment journals the comments part, not only the story marke
 });
 
 describe('setPackageCommentResolved journals commentsExtended.xml', () => {
-  test('creating commentsExtended.xml records putXmlPart, putRelationship and putContentTypeOverride', () => {
+  test('adding a comment creates commentsExtended.xml with putXmlPart, putRelationship and putContentTypeOverride', () => {
     const store = openStore();
     const journals: CanonicalPrimitiveJournal[] = [];
     observeCanonicalPrimitiveJournal(store, (journal) => journals.push(journal));
@@ -184,10 +205,35 @@ describe('setPackageCommentResolved journals commentsExtended.xml', () => {
       text: 'a remark',
     });
     expect(added.ok).toBe(true);
-    if (!added.ok) return;
     flushPendingCanonicalJournals(store);
-    journals.length = 0;
-    const resolved = setPackageCommentResolved(store, added.commentId, true);
+    // Both parts commit in the setup journal, outside shared undo, before the comment.
+    expect(journals).toHaveLength(2);
+    const setup = journals[0]!;
+    expect(isJournalOutsideUndo(setup)).toBe(true);
+    const kinds = setup.effects.map((effect) => effect.kind);
+    expect(kinds).toContain('putXmlPart');
+    expect(kinds).toContain('putRelationship');
+    expect(kinds).toContain('putContentTypeOverride');
+    expect(
+      setup.effects.some(
+        (effect) => effect.kind === 'putXmlPart' && effect.name === '/word/commentsExtended.xml'
+      )
+    ).toBe(true);
+    expect(
+      setup.effects.some(
+        (effect) =>
+          effect.kind === 'putContentTypeOverride' &&
+          effect.partName === '/word/commentsextended.xml'
+      )
+    ).toBe(true);
+  });
+
+  test('resolving a loaded comment without a record creates commentsExtended.xml', () => {
+    const store = openStore(true);
+    expect(store.currentPackage().parts.has('/word/commentsExtended.xml')).toBe(false);
+    const journals: CanonicalPrimitiveJournal[] = [];
+    observeCanonicalPrimitiveJournal(store, (journal) => journals.push(journal));
+    const resolved = setPackageCommentResolved(store, '0', true);
     expect(resolved.ok).toBe(true);
     flushPendingCanonicalJournals(store);
     // The thread part commits first, outside shared undo; the resolve follows it.
