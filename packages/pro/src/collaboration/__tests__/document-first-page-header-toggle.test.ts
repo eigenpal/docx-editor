@@ -9,6 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // it follows. Undo and redo move both editors back and forth, and their typing converges.
 import { afterEach, describe, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import * as Y from 'yjs';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
@@ -65,7 +66,7 @@ async function pair() {
     expect(packageFingerprint(right)).toBe(packageFingerprint(left));
     expect(saveReopenDigest(right)).toEqual(saveReopenDigest(left));
   }
-  return { alice, bob, converged };
+  return { alice, bob, converged, peers };
 }
 
 const openHeader = (editor: Editor) =>
@@ -112,5 +113,33 @@ describe('Different first page from a peer', () => {
     converged();
     expect(bob.getHeaderFooterState()?.rId).toBe('rHeader');
     expect(alice.getHeaderFooterState()?.rId).toBe('rHeader');
+  });
+
+  test('the other editor follows when the option and the new part arrive in separate updates', async () => {
+    const { alice, bob, peers } = await pair();
+    openHeader(alice);
+    openHeader(bob);
+    // Bob's commit sends the option and the new part as two updates. Alice lays out after each.
+    const held: Uint8Array[] = [];
+    const hold = (update: Uint8Array, origin: unknown) => {
+      if (origin !== 'relay') held.push(update);
+    };
+    peers.bob.ydoc.on('update', hold);
+    peers.pause();
+    expect(bob.exec({ type: 'setHeaderFooterOptions', titlePage: true }).ok).toBe(true);
+    peers.bob.room.session.flushPendingJournals();
+    peers.bob.ydoc.off('update', hold);
+    expect(held.length).toBeGreaterThan(1);
+    for (const update of held) {
+      Y.applyUpdate(peers.alice.ydoc, update, 'relay');
+      peers.alice.room.session.flushPendingJournals();
+      alice.surface!.layout();
+    }
+    expect(alice.getHeaderFooterState()?.variant).toBe('first');
+    expect(alice.getHeaderFooterState()?.rId).toBe(bob.getHeaderFooterState()?.rId);
+    // Alice's caret is in the new first-page header that her page 1 shows.
+    const caret = alice.getSelectionRange();
+    expect(caret?.scope).toEqual({ kind: 'headerFooter', rId: bob.getHeaderFooterState()!.rId! });
+    peers.resume();
   });
 });

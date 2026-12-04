@@ -244,6 +244,24 @@ describe('furniture options while a header or footer is open', () => {
   });
 });
 
+describe('a story that no page shows', () => {
+  test('an even header opened on a one-page document stays open when another option changes', async () => {
+    const { editor, done } = mount(build());
+    expect(editor.exec({ type: 'editHeaderFooter', position: 'header', variant: 'even' }).ok).toBe(
+      true
+    );
+    const even = editor.getHeaderFooterState()?.rId;
+    expect(editor.getHeaderFooterState()?.variant).toBe('even');
+
+    expect(editor.exec({ type: 'setHeaderFooterOptions', titlePage: true }).ok).toBe(true);
+    expect(editor.getHeaderFooterState()?.rId).toBe(even);
+    expect(editor.getHeaderFooterState()?.variant).toBe('even');
+    // No first-page header is created for a page the open story does not head.
+    expect((await resolution(editor))[0]!.headers.has('first')).toBe(false);
+    done();
+  });
+});
+
 describe('furnitureVariantShownOnPage', () => {
   test('the first page of a title-page section shows the first-page type, even on an even number', () => {
     const page = { titlePage: true, evenAndOddHeaders: true, firstOfSection: true, pageNumber: 2 };

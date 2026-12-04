@@ -223,9 +223,25 @@ export function createHeaderFooterScopeController(deps: {
    * story was opened in.
    */
   let flagsSeen: string | null = null;
-  const flagsOf = (sectionIndex: number): string | null => {
-    const section = deps.session.headerFooterResolutionBySection()[sectionIndex];
+  // Whether the reader's page showed the open story when the flags were last recorded. A story
+  // opened where no page shows it (an even header on a one-page document) is not followed away.
+  let shownWhenSeen = false;
+  // A flag change waits here until the page shows a story to move to: a collaborator's change
+  // can arrive as the flag first and the new part in a later update.
+  let followPending = false;
+  const sourceSectionOf = (pageIndex: number): number => {
+    const { sectionIndex } = deps.sectionAtPage(pageIndex);
+    return sectionProjection().sourceIndexes[sectionIndex] ?? sectionIndex;
+  };
+  const flagsOf = (sourceIndex: number): string | null => {
+    const section = deps.session.headerFooterResolutionBySection()[sourceIndex];
     return section ? `${section.titlePage}|${section.evenAndOddHeaders}` : null;
+  };
+  const recordFlags = (pageIndex: number): void => {
+    flagsSeen = flagsOf(sourceSectionOf(pageIndex));
+    const page = deps.layout().pages[pageIndex];
+    shownWhenSeen = !!activeHf && !!page && !!storyOnPage(page, activeHf);
+    followPending = false;
   };
 
   /**
@@ -237,22 +253,30 @@ export function createHeaderFooterScopeController(deps: {
   const followReaderPage = (): void => {
     if (!activeHf) return;
     const pageIndex = readerPage ?? activeHf.pageIndex;
-    const { sectionIndex } = deps.sectionAtPage(pageIndex);
-    const flags = flagsOf(sectionIndex);
-    const changed = flags !== flagsSeen;
-    flagsSeen = flags;
-    if (!changed) return;
     const page = deps.layout().pages[pageIndex];
-    if (!page || storyOnPage(page, activeHf)) return;
+    const flags = flagsOf(sourceSectionOf(pageIndex));
+    if (flags !== flagsSeen) {
+      flagsSeen = flags;
+      if (shownWhenSeen) followPending = true;
+    }
+    if (!page) return;
+    if (storyOnPage(page, activeHf)) {
+      shownWhenSeen = true;
+      followPending = false;
+      return;
+    }
+    if (!followPending) return;
     const shown = activeHf.kind === 'header' ? page.header : page.footer;
     if (!shown?.rId || deps.session.partFor({ kind: 'headerFooter', rId: shown.rId }) === null) {
       return;
     }
+    followPending = false;
+    shownWhenSeen = true;
     activeHf = {
       ...activeHf,
       scope: { kind: 'headerFooter', rId: shown.rId },
       pageIndex,
-      sectionIndex,
+      sectionIndex: deps.sectionAtPage(pageIndex).sectionIndex,
       variant: shown.variant,
       partName: shown.partName,
     };
@@ -428,7 +452,6 @@ export function createHeaderFooterScopeController(deps: {
             : undefined);
 
     readerPage = pageIndex;
-    flagsSeen = flagsOf(deps.sectionAtPage(pageIndex).sectionIndex);
     activeHf = {
       scope: { kind: 'headerFooter', rId: args.rId },
       pageIndex,
@@ -438,6 +461,7 @@ export function createHeaderFooterScopeController(deps: {
       partName: story.partName,
       savedBodySelection,
     };
+    recordFlags(pageIndex);
 
     const ids = deps.session.paragraphIdsIn(storyScopeOf(activeHf));
     const first = ids[0];
@@ -498,12 +522,20 @@ export function createHeaderFooterScopeController(deps: {
       if (op.titlePage === undefined && op.evenAndOddHeaders === undefined) return null;
       const pageIndex = readerPage ?? activeHf.pageIndex;
       const { sectionIndex, sectionStart } = deps.sectionAtPage(pageIndex);
-      if (op.sectionIndex !== undefined && op.sectionIndex !== sectionIndex) return null;
-      const section = deps.session.headerFooterResolutionBySection()[sectionIndex];
+      const sourceIndex = sourceSectionOf(pageIndex);
+      const section = deps.session.headerFooterResolutionBySection()[sourceIndex];
       if (!section) return null;
       const layout = deps.layout();
+      // Only a story the page shows now is followed: one opened where no page shows it stays.
+      const page = layout.pages[pageIndex];
+      if (!page || !storyOnPage(page, activeHf)) return null;
       const variant = furnitureVariantShownOnPage({
-        titlePage: op.titlePage ?? section.titlePage,
+        // `w:titlePg` belongs to one section; `w:evenAndOddHeaders` to the whole document.
+        titlePage:
+          op.titlePage !== undefined &&
+          (op.sectionIndex === undefined || op.sectionIndex === sectionIndex)
+            ? op.titlePage
+            : section.titlePage,
         evenAndOddHeaders: op.evenAndOddHeaders ?? section.evenAndOddHeaders,
         firstOfSection: pageIndex === sectionStart,
         pageNumber: layout.pages[pageIndex]?.pageFieldSource?.pageNumber ?? pageIndex + 1,
@@ -513,7 +545,7 @@ export function createHeaderFooterScopeController(deps: {
       // is (§17.10.5). Only a type with no story at all gets an empty part.
       const slots = activeHf.kind === 'header' ? section.headers : section.footers;
       if (slots.get(variant)) return null;
-      return { op: 'createHeaderFooter', sectionIndex, kind: activeHf.kind, variant };
+      return { op: 'createHeaderFooter', sectionIndex: sourceIndex, kind: activeHf.kind, variant };
     },
     headerFooterState() {
       if (!activeHf) return null;
