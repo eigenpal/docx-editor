@@ -1142,6 +1142,7 @@
     "noBookmarkDialog": "Nie można tutaj dodawać zakładek",
     "cellsCannotShift": "Nie można przesunąć tych komórek, ponieważ przeszkadza scalona komórka lub nierówny wiersz.",
     "suggestingCellShift": "W trybie sugestii nie można przesuwać komórek. Wyłącz tryb sugestii, aby je przesunąć, lub usuń całe wiersze lub kolumny.",
+    "sharedUndoRefused": "Inny uczestnik edytował tę zawartość, więc nie można jej cofnąć.",
     "groupMemberMove": "Kształtu w grupie nie można osobno przenieść, zmienić jego rozmiaru ani usunąć. Naciśnij Esc, aby zaznaczyć grupę.",
     "groupMemberProperties": "Kształt w grupie przejmuje zawijanie, tekst alternatywny i właściwości od grupy. Naciśnij Esc, aby zaznaczyć grupę.",
     "drawingClipboardParts": "Ten rysunek jest połączony z danymi, których nie można skopiować, takimi jak diagram lub obiekt osadzony.",

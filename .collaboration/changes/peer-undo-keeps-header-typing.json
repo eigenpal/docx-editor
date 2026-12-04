@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An undo of Unlink from previous, or of opening a new header or footer, removed the part even when another participant had typed in it, so that typing was lost on every replica. A local cell selection kept deleted cell ids and old row ordinals after a peer's row or column deletion.",
+  "after": "The undoing replica refuses an undo whose step created a header or footer part that holds live content from another client; the step leaves its history and the editor reports the reason. A local cell selection is remapped to the selected cells that are left on each layout, or ends.",
+  "reason": "The undo guard only decides locally not to write a removal; no shared field, operation shape, or serialization changes, and released replicas read the result as before. The cell selection remap is local view state.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-header-unlink-undo-peer-typing.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-cell-selection-peer-delete.test.ts"
+  ],
+  "changeset": "peer-undo-keeps-header-typing",
+  "migration": null
+}

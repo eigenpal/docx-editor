@@ -167,6 +167,7 @@ import {
   createLayoutSession,
   createParagraphLayoutCache,
   cellSelectionRects,
+  remapCellSelection,
   formatPageNumber,
   emptyTocPlaceholderParagraphIds,
   paragraphFragmentsOf,
@@ -285,6 +286,7 @@ import {
   carriedSelectionOf,
   createRemoteCaret,
   historySelectionOf,
+  stepRoom,
   mapSelectionAcrossText,
 } from './surface-remote-caret.ts';
 import { createNextStyleWrites } from './surface-next-style.ts';
@@ -718,26 +720,19 @@ export function mountPaginatedSurface(
   );
   function moveDocumentHistory(direction: 'undo' | 'redo'): void {
     let mark: ReturnType<TreeDocxSession['undo']> = null;
-    // The remote caret takes the commit a collaboration step makes for history, not a peer's.
-    if (collaborationSession) remoteCaret.expectHistory(true);
-    let result: ReturnType<DocumentSelectionHistory['step']>;
     const member = drawingIntent.kind === 'pointer' ? drawingIntent : null;
-    try {
-      result = documentSelectionHistory.step(direction, () => {
-        if (collaborationSession) return collaborationSession[direction]();
-        const revision = session.packageRevision();
-        mark = session[direction]();
-        return session.packageRevision() !== revision;
-      });
-    } finally {
-      if (collaborationSession) remoteCaret.expectHistory(false);
-    }
+    const result = documentSelectionHistory.step(direction, () => {
+      if (collaborationSession)
+        return stepRoom(collaborationSession, direction, publishRefusal, remoteCaret);
+      const revision = session.packageRevision();
+      mark = session[direction]();
+      return session.packageRevision() !== revision;
+    });
     if (!result.changed) return;
     reportEdit();
     // A shared undo restores the selection its step was made from, carried across the text
     // peers changed since.
-    const carried =
-      direction === 'undo' ? historySelectionOf(collaborationSession, collaborationPort) : null;
+    const carried = historySelectionOf(direction, collaborationSession, collaborationPort);
     restoreSelection(carried ?? result.selection ?? mark);
     retainPromptBoundary(result.outsidePromptId);
     // A chart or picture edit steps back with the object still selected, so the next undo,
@@ -1835,7 +1830,10 @@ export function mountPaginatedSurface(
     reviewAuthors.releaseLayout();
     currentLayout = layout;
     stablePositions.noteLayout(layout, !deferredLayout.pending() && openingBlockLimit === null);
-    const carried = remoteCaret.map(selection);
+    // A peer's edit can delete selected cells: the rectangle keeps the cells left, or ends.
+    cellSelection = remapCellSelection(layout, cellSelection);
+    const mapped = remoteCaret.map(selection);
+    const carried = cellSelection?.text ?? mapped;
     // Peers see this caret move too, or they keep painting it at the old offset. It is a model
     // move: until the next paint, the browser still shows the old caret, which must not win.
     if (carried !== selection) {

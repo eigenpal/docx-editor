@@ -1142,6 +1142,7 @@
     "noBookmarkDialog": "Buraya yer işareti eklenemez",
     "cellsCannotShift": "Birleştirilmiş bir hücre veya düzensiz bir satır engel olduğu için bu hücreler kaydırılamaz.",
     "suggestingCellShift": "Öneri modu hücreleri kaydıramaz. Kaydırmak için öneri modundan çıkın veya satırların ya da sütunların tamamını silin.",
+    "sharedUndoRefused": "Başka bir katılımcı bu içeriği düzenlediği için geri alınamaz.",
     "groupMemberMove": "Grup içindeki bir şekil tek başına taşınamaz, yeniden boyutlandırılamaz veya silinemez. Grubu seçmek için Esc tuşuna basın.",
     "groupMemberProperties": "Grup içindeki bir şekil kaydırma, alternatif metin ve özelliklerini gruptan alır. Grubu seçmek için Esc tuşuna basın.",
     "drawingClipboardParts": "Bu çizim, diyagram veya katıştırılmış nesne gibi kopyalanamayan verilere bağlı.",

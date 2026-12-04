@@ -333,15 +333,45 @@ export function createRemoteCaret(deps: RemoteCaretDeps): RemoteCaret {
 }
 
 /**
- * The selection an undo or redo step was made from, in this editor's paragraph ids, or null
- * when the session recorded none or a paragraph it names is gone.
+ * The selection an undo step was made from, in this editor's paragraph ids, or null for a
+ * redo, when the session recorded none, or when a paragraph it names is gone.
  */
 export function historySelectionOf(
+  direction: 'undo' | 'redo',
   session: { historySelection?(): CollaborationLocalSelection | null } | null | undefined,
   port: StableParagraphs | null
 ): SemanticSelection | null {
+  if (direction !== 'undo') return null;
   const recorded = session?.historySelection?.() ?? null;
   return recorded && port ? inEditorIds(recorded, port) : null;
+}
+
+/** The refusal of a shared undo that would remove what another participant wrote. */
+export const SHARED_HISTORY_REFUSAL =
+  'another participant edited this content, so it cannot be undone';
+
+/**
+ * Step the room's shared history. A session refuses an undo that would remove others' edits,
+ * such as an Unlink whose header copy another participant typed in: the step leaves its
+ * history, and `refused` receives the reason, so the editor can say why nothing changed.
+ */
+export function stepRoom(
+  session: Pick<EditorCollaborationSession, 'canUndo' | 'undo' | 'redo'>,
+  direction: 'undo' | 'redo',
+  refused: (reason: string) => unknown,
+  caret: Pick<RemoteCaret, 'expectHistory'>
+): boolean {
+  const could = direction === 'undo' && session.canUndo();
+  // The remote caret takes the commit this step makes for history, not a peer's.
+  caret.expectHistory(true);
+  let changed: boolean;
+  try {
+    changed = session[direction]();
+  } finally {
+    caret.expectHistory(false);
+  }
+  if (!changed && could) refused(SHARED_HISTORY_REFUSAL);
+  return changed;
 }
 
 /**

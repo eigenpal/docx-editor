@@ -3427,6 +3427,9 @@ export interface RegisteredFieldLink {
     readonly tooltip?: string;
 }
 
+// @internal
+export function remapCellSelection(layout: SemanticLayout, selection: CellSelection | null): CellSelection | null;
+
 // @public
 export function resetGraphemeBoundary(): void;
 
