@@ -26,6 +26,37 @@ Call `createDocumentRefresh(editor)` after the editor mounts. Repeated calls for
 
 The flow is `capture()`, then your server job, then `applyUpdate()`, then `finish()`.
 
+```mermaid
+sequenceDiagram
+  participant App as Your application
+  participant Refresh as Refresh controller
+  participant Server as Your server
+  App->>Refresh: capture()
+  Refresh-->>App: submission with bytes
+  App->>Server: submission.bytes
+  Server-->>App: complete DOCX
+  App->>Refresh: applyUpdate() with mode 'edit'
+  Refresh-->>App: success or refusal code
+  App->>Refresh: finish(submission)
+```
+
+## Choose edit or reload
+
+<a id="choose-a-mode" />
+
+Use `mode: 'edit'` for every result that the user keeps working on, such as suggested edits, template inserts, and structure changes from your server. Use a reload when an edit refuses with `edit-unsupported` outside a collaboration session:
+
+| Effect | `mode: 'edit'` | Reload (default) |
+| --- | --- | --- |
+| Undo history | Kept. The result adds one undo step. | Reset. |
+| Caret and selection | Kept in paragraphs that survive. | Reset. |
+| Scroll position | Kept. | Kept as a pixel offset. |
+| Editor instance and subscriptions | Kept. | Kept. |
+| Collaboration session | Shared as an ordinary edit. | Refused with `collaboration`. |
+| Viewing mode or enforced protection | Refused with `edit-not-permitted`. | Allowed outside a collaboration session. |
+
+To show a result, never call `load()` or remount the editor. Both reset undo history, and `load()` invalidates pending submissions. Use `load()` only to open a different document.
+
 ## Apply an updated DOCX
 
 <a id="accept-an-updated-file" />
@@ -320,6 +351,62 @@ When `refresh.snapshot().recoveryAvailable` is `true`, offer two controls:
 - `refresh.recoveryBytes()` returns the document from before the failed replacement, for download.
 
 Recovery bytes are not an undo archive for accepted files.
+
+## Integrate server actions
+
+<a id="integrate-server-actions" />
+
+This section collects the practices that keep a server action fast and the view stable. A server action is any button or agent step that sends the document to your server and shows the returned file.
+
+### Keep the view in place
+
+- Apply results with `mode: 'edit'`. The scroll position, the caret, and undo history stay.
+- Do not scroll to a fixed anchor after an update. To reveal a change, call `navigateToChange(id, { block: 'centerIfNeeded' })`. It does not scroll when the change is already visible.
+- Run one job at a time per editor. A new `capture()` supersedes the previous submission, and its results refuse with `superseded`.
+- While a job runs, the user can keep reading. An edit makes the result refuse with `local-edits`, so the user's edit always wins.
+
+### Show what changed
+
+Choose one source of change locations:
+
+- **Tracked revisions.** Your server writes its changes as tracked insertions and deletions (`w:ins` and `w:del`), and you omit `changes`. A registered review module supplies the locations, and users can accept or reject each change. The review module requires the EigenPal Pro License.
+- **Change metadata.** Your server returns `changes` with stable IDs, paragraph IDs, UTF-16 offsets, and the exact text. See [Provide change locations](#provide-reliable-change-locations).
+
+Then call `highlightChanges()`. Without either source, the result reports `changeInformation: 'unavailable'`. The document still updates, but nothing is highlighted.
+
+### Send cumulative results
+
+To show progress for a long job, send several results for one submission with increasing `sequence` values. Each result must be the complete file with every change so far, not only the latest change. With `mode: 'edit'`, each accepted result adds one undo step. See [Receive cumulative results](#receive-cumulative-results).
+
+### Save in the background
+
+`save()` does not replace the open document. The saved bytes already match what the user sees, so never load them back into the editor.
+
+- Save after an update too. An update fires `change` with `source: 'refresh'`, and autosave must store that content.
+- Do not start a new server job from a `change` event with a `source`. Otherwise each update starts the next job.
+- For a debounced autosave pattern, see [Autosave safely](/docs/2.x/guides/loading-and-saving#autosave-safely).
+
+### Run structure edits as editor commands
+
+An editor command applies at once, adds one undo step, and needs no server round trip. Run simple structure edits as commands, for example `insertRow`, `deleteRow`, `insertColumn`, `deleteColumn`, and `deleteTable`:
+
+```ts
+editor.exec({ type: 'insertRow', where: 'below' });
+```
+
+Without a `target`, table commands act on the table at the caret. For agent-driven edits, use the [editing API](/docs/2.x/editor-api/tables), which edits the open document in place. When no command covers a structure change, run it on your server and apply the result with `mode: 'edit'`.
+
+### Integration checklist
+
+- Every server action calls `capture()`, then `applyUpdate()` with `mode: 'edit'`, then `finish()`.
+- No server action calls `load()` or remounts the editor to show its result.
+- `edit-unsupported` falls back to a reload outside a collaboration session.
+- `local-edits` starts a new capture and job; it never overwrites the user's edit.
+- `busy` waits for the running replacement or preview to finish.
+- `edit-not-permitted` tells the user that viewing mode or protection blocks the update.
+- The server writes tracked revisions or returns `changes`, so updates can be highlighted.
+- Autosave runs after updates. Server jobs never start from `change` events with a `source`.
+- Simple structure edits run as editor commands.
 
 ## Limits
 

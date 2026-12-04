@@ -226,6 +226,8 @@ async function persist() {
 - Use server-side revision checks to reject stale writes.
 - Show save failures so users can retry.
 - Upload the `ArrayBuffer` as is; it is already compressed.
+- Keep the open document after a save. The saved bytes match what the user sees, so loading them back only resets selection and undo history.
+- Save after a [document refresh](/docs/2.x/guides/document-refresh) too. Its `change` event has `source: 'refresh'`. Start server jobs only from events without a `source`, so an update does not start the next job.
 
 ## Limits
 

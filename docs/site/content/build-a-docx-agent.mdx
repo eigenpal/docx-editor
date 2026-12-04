@@ -45,6 +45,39 @@ For setup, see [Drive an open browser editor](/docs/2.x/editor-api/runtime#drive
 
 For refresh, call `capture()` before processing, then pass the result to `refresh.applyUpdate()`. With `mode: 'edit'`, the result arrives as one undoable edit. Refresh does not create tracked changes. See the [interactive effects preview](/docs/2.x/guides/document-refresh#try-the-effects).
 
+## Apply server results without a reload
+
+When your server returns a whole DOCX, apply it in place:
+
+```ts
+import { createDocumentRefresh } from '@docx-editor.dev/react';
+
+const refresh = createDocumentRefresh(editor);
+
+async function runServerAction(send: (bytes: ArrayBuffer) => Promise<ArrayBuffer>) {
+  const submission = await refresh.capture();
+  try {
+    const bytes = await send(submission.bytes);
+    let result = await refresh.applyUpdate({ submission, sequence: 1, bytes, mode: 'edit' });
+    if (!result.ok && result.code === 'edit-unsupported') {
+      // Outside a collaboration session, reload the same result instead.
+      result = await refresh.applyUpdate({ submission, sequence: 1, bytes });
+    }
+    if (!result.ok) return result.code; // For example 'local-edits': the user edited meanwhile.
+    refresh.highlightChanges();
+    return 'applied';
+  } finally {
+    refresh.finish(submission);
+  }
+}
+```
+
+- The editor keeps its scroll position, caret, and undo history, and the result adds one undo step.
+- To highlight the changes, have the server write tracked revisions, or return `changes` metadata.
+- Run simple structure edits, such as row inserts and deletes, as editor commands instead of server actions.
+
+For refusal codes, highlights, and a checklist, see [Integrate server actions](/docs/2.x/guides/document-refresh#integrate-server-actions).
+
 ## Publish progress safely
 
 - A completed `context.sync()` confirms a local commit, not remote acknowledgment or persistence.
