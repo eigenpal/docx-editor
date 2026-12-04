@@ -22,8 +22,8 @@ export function copiesIn(identities: TextIdentities): Set<Identity> {
 
 /**
  * The identities whose showing decides where a source's following text goes: its own
- * characters, which follow only while no copy of them shows, and the characters it was
- * typed after or copied after.
+ * characters, which follow only while no copy of them shows, the characters it was typed
+ * after or copied after, and the characters before an anchor a participant deleted.
  */
 export function dependencyRuns(identities: TextIdentities): IdentityRun[] {
   const runs = identityRuns(identities).map((run) => ({ ...run, kind: 'original' as const }));
@@ -39,6 +39,7 @@ export function dependencyRuns(identities: TextIdentities): IdentityRun[] {
   };
   for (const anchors of identities.anchors)
     for (const anchor of anchors ?? []) add(anchor.identity);
+  for (const anchors of identities.behind) for (const anchor of anchors ?? []) add(anchor.identity);
   for (const copied of identities.copiedAfter) for (const identity of copied ?? []) add(identity);
   return runs;
 }

@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Typed text with a follow mark followed only the character the mark names. When a participant deleted that character, no copy of it showed anywhere, so an undo of the join that moved it left the typing at the join point in the first paragraph.",
+  "after": "Text read rule: when the follow mark's character shows nowhere and no other rule places the typing, the typing follows the nearest character before that character, along the Yjs origins of its items, that shows in another paragraph. A copy of such a character in the typing's own paragraph keeps the typing there.",
+  "reason": "The read rule writes nothing and gives no stored field a new meaning. It reads follow marks, Yjs item origins, copy marks, and deleted flags, which every replica holds alike, so every replica of this release shows one result. A released participant in the same room reads the same data with its earlier rule and shows the typing at the join point after such an undo. Its edits project against its own view and write valid shared updates, which this release reads with the new rule.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-undo-typing-after-deleted.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-after-rejoin.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-rejoin-cycle-fuzz.test.ts"
+  ],
+  "changeset": "collab-typing-after-deleted-joined",
+  "migration": null
+}
