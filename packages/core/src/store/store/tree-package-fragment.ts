@@ -242,6 +242,17 @@ export function applyFragmentPaste(
             // The copies landed in target order: each cell takes its own run of blocks.
             // Without its last mark, the last paragraph joins the cell paragraph as runs, and
             // the cell keeps that paragraph's properties.
+            const planned = expanded.counts.reduce((sum, count) => sum + count, 0);
+            if (landed.blocks.length !== planned) {
+              refusalDetail = 'fragment-cells:blocks';
+              ctx.apply({
+                op: 'insertText',
+                paragraphId: '\0fragment-abort',
+                offset: 0,
+                text: 'x',
+              });
+              return;
+            }
             let next = 0;
             for (const [index, cell] of input.cells.entries()) {
               const count = expanded.counts[index] ?? 0;
