@@ -785,7 +785,7 @@ describe('a paste the store refuses, and a copied chart', () => {
     const locked = floating(
       'Locked',
       boxShape(
-        '<wps:txbx><w:txbxContent><w:p><w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr>' +
+        '<wps:txbx><w:txbxContent><w:p><w:sdt><w:sdtPr><w:lock w:val="sdtContentLocked"/></w:sdtPr>' +
           '<w:sdtContent><w:r><w:t>Locked words</w:t></w:r></w:sdtContent></w:sdt></w:p>' +
           '</w:txbxContent></wps:txbx>'
       )

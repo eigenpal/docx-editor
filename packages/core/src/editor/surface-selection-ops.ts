@@ -20,6 +20,10 @@ import {
   paragraphsRemovableWhole,
   type EdgeParagraphRule,
 } from './range-paragraph-removal.ts';
+import {
+  lockedControlsReplacedWhole,
+  partWithControlsUnwrapped,
+} from './locked-control-replacement.ts';
 import { mergedPredecessorsOf } from '../layout/line-segments.ts';
 import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { fieldResultSpeller } from '../layout/field-copy-text.ts';
@@ -525,10 +529,35 @@ export function planRangeDeletion(
    *   (`range-paragraph-removal.ts`).
    * A replacement keeps the lock refusal and joins the first and last paragraphs.
    */
-  removal = false
+  removal = false,
+  /**
+   * The gesture types or pastes over the range. A `contentLocked` control whose whole content
+   * the range holds is then unwrapped first, and its text replaced in its place.
+   */
+  replacement = false
 ): RangeDeletionPlan {
   const textOf = (paragraphId: string): string =>
     rewritten.get(paragraphId) ?? paragraphTextFromLayout(layout, paragraphId);
+  // A replacement unwraps each `contentLocked` control whose whole content it holds, then
+  // replaces the range as plain text (`locked-control-replacement.ts`).
+  if (replacement && !removal && !tracked) {
+    const held = lockedControlsReplacedWhole(
+      part,
+      from,
+      to,
+      order ?? documentOrder(layout),
+      textOf
+    );
+    const plain = held.length > 0 ? partWithControlsUnwrapped(part, held) : null;
+    if (plain) {
+      const rest = planRangeDeletion(layout, plain, from, to, order, view, false, rewritten);
+      const unwraps: PlannedOp[] = held.map((controlId) => ({
+        op: 'removeContentControl',
+        controlId,
+      }));
+      return { ...rest, ops: [...unwraps, ...rest.ops] as RangeDeletionPlan['ops'] };
+    }
+  }
   // A covered control goes as a node, or loses its content in a deletion of its own, and only
   // the text around it goes as text (`covered-control-delete.ts`). A tracked deletion is
   // planned as text: the store strikes a control whole when the deletion reaches past both of
