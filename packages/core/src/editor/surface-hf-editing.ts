@@ -167,11 +167,15 @@ export function createHeaderFooterScopeController(deps: {
     const slots = activeHf.kind === 'header' ? section?.headers : section?.footers;
     const slot = slots?.get(activeHf.variant);
     if (!slot || slot.rId === activeHf.scope.rId) return;
-    if (deps.session.partFor({ kind: 'headerFooter', rId: slot.rId }) === null) return;
+    // Read from the live package: a read through the story store would retain a story slot.
+    const parts = deps.session.currentPackage().parts;
+    const part = parts.get(slot.partName);
+    if (!part) return;
+    // The old part is still open for editing when it is still in the package.
     const oldIds =
-      deps.session.partFor(activeHf.scope) === null
-        ? []
-        : deps.session.paragraphIdsIn(storyScopeOf(activeHf));
+      activeHf.partName !== undefined && parts.has(activeHf.partName)
+        ? deps.session.paragraphIdsIn(storyScopeOf(activeHf))
+        : [];
     activeHf = {
       ...activeHf,
       scope: { kind: 'headerFooter', rId: slot.rId },
@@ -182,11 +186,10 @@ export function createHeaderFooterScopeController(deps: {
     if (ids.includes(anchor.paragraphId) && ids.includes(head.paragraphId)) return;
     // The same place in the new part when the old part is still there (a copy has the same
     // paragraphs), else the start of the new part.
-    const part = deps.session.partFor(storyScopeOf(activeHf));
     const carry = (point: SemanticPosition): SemanticPosition | null => {
       const index = oldIds.indexOf(point.paragraphId);
       const id = index === -1 ? undefined : ids[index];
-      if (!id || !part) return null;
+      if (!id) return null;
       const length = (paragraphTextOf(part, id) ?? '').length;
       return { paragraphId: id, offset: Math.min(point.offset, length) };
     };
