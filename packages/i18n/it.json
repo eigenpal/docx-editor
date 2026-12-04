@@ -150,7 +150,8 @@
     "tableAtBottom": "La tabella è già in fondo. Dopo di essa deve restare un paragrafo.",
     "tableAtTop": "La tabella è già in cima",
     "bodyOnlyPageBreak": "Le interruzioni di pagina vanno nel corpo del documento.",
-    "suggestingTablePageBreak": "Disattiva la modalità suggerimenti per inserire questa interruzione di pagina. Divide la tabella, e questo non può essere suggerito."
+    "suggestingTablePageBreak": "Disattiva la modalità suggerimenti per inserire questa interruzione di pagina. Divide la tabella, e questo non può essere suggerito.",
+    "tableLockedControl": "In questa parte della tabella è presente un controllo contenuto bloccato, quindi non può essere modificata qui."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

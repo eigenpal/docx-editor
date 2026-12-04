@@ -1181,7 +1181,8 @@
     "tableAtBottom": "表格已在最下方。表格后必须保留一个段落。",
     "tableAtTop": "表格已在最上方",
     "bodyOnlyPageBreak": "分页符只能插入文档正文中。",
-    "suggestingTablePageBreak": "请关闭建议模式以插入此分页符。它会拆分表格，而这无法作为建议。"
+    "suggestingTablePageBreak": "请关闭建议模式以插入此分页符。它会拆分表格，而这无法作为建议。",
+    "tableLockedControl": "表格的这一部分包含已锁定的内容控件，因此无法在此处更改。"
   },
   "equationPopup": {
     "apply": "应用",

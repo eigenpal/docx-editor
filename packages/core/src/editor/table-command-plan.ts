@@ -22,7 +22,6 @@ import { wmlAttributeValue, wmlChildNamed } from '../store/store/tree-op-table-s
 import {
   asSuggested,
   cellStructureOp,
-  cellStructureRejection,
   outerColumnOfSelection,
   outerRowOfSelection,
 } from './table-cell-structure-plan.ts';
@@ -47,7 +46,6 @@ import type {
   TableBorderSpecInput,
   TreeDocColorValue,
   TreeDocOp,
-  TreeOpRejection,
 } from '../store/store/tree-op-types.ts';
 import { TABLE_BORDER_STYLES } from '../store/table-border-style.ts';
 import { planSelectTableRegion } from './table-select-plan.ts';
@@ -57,6 +55,9 @@ import {
   validateColumnOccurrenceTarget,
   validateRowOccurrenceTarget,
 } from './table-command-shape.ts';
+import { mapStoreRejection, refusal } from './table-command-refusal.ts';
+
+export { TABLE_LOCKED_REASON } from './table-command-refusal.ts';
 
 function isVisualRtlTable(layout: SemanticLayout, tableId: string): boolean {
   return tableInteractionIndex(layout).occurrences.some(
@@ -155,39 +156,6 @@ const TABLE_COMMANDS = new Set([
 
 export function isTableEditorCommand(command: EditorCommand): boolean {
   return TABLE_COMMANDS.has(command.type);
-}
-
-function refusal(code: 'unsupported' | 'invalidArgs' | 'locked', reason: string): TableCommandPlan {
-  return { ok: false, code, reason };
-}
-
-function mapStoreRejection(reason: TreeOpRejection, detail?: string): TableCommandPlan {
-  const cellStructure = cellStructureRejection(reason);
-  if (cellStructure) return refusal(cellStructure.code, cellStructure.reason);
-  switch (reason) {
-    case 'unknown-table':
-    case 'unknown-row':
-    case 'unknown-grid-column':
-      return refusal('invalidArgs', 'the table target is no longer valid');
-    case 'table-has-merge':
-      return refusal(
-        'unsupported',
-        'this table uses a legacy horizontal merge the editor cannot change'
-      );
-    case 'row-hides-cell':
-    case 'tree-invariant':
-      return refusal('unsupported', 'this table has a cell the editor cannot place in the grid');
-    case 'block-required':
-      return refusal('unsupported', 'the table must keep at least one row or column');
-    case 'resource-limit':
-      return refusal('unsupported', 'the table has reached the supported size limit');
-    case 'invalidArgs':
-    case 'invalid-property-value':
-    case 'unsupported-property':
-      return refusal('invalidArgs', detail ?? 'the table command arguments are invalid');
-    default:
-      return refusal('unsupported', detail ?? `the table operation was refused (${reason})`);
-  }
 }
 
 function validateTableCommandShape(command: EditorCommand): TableCommandPlan | null {

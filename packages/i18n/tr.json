@@ -1181,7 +1181,8 @@
     "tableAtBottom": "Tablo zaten en altta. Ondan sonra bir paragraf kalmalıdır.",
     "tableAtTop": "Tablo zaten en üstte",
     "bodyOnlyPageBreak": "Sayfa sonları belge gövdesine eklenir.",
-    "suggestingTablePageBreak": "Bu sayfa sonunu eklemek için öneri modunu kapatın. Tabloyu böler ve bu önerilemez."
+    "suggestingTablePageBreak": "Bu sayfa sonunu eklemek için öneri modunu kapatın. Tabloyu böler ve bu önerilemez.",
+    "tableLockedControl": "Tablonun bu bölümünde kilitli bir içerik denetimi var, bu yüzden burada değiştirilemez."
   },
   "equationPopup": {
     "apply": "Uygula",
