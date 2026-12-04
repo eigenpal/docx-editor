@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An undo or redo that put back a moved copy marked it as moved again, and a moved copy outranked a copy an undo wrote. When a peer undid its deletion of a character a join had moved, after the join's author undid the join, the copy put back at the join point showed and the character in its restored paragraph hid. Yjs links the deleted copy to the one written again only on the replica that undid, so the undo of the join left that copy live.",
+  "after": "Text read rule: a moved copy an undo or redo put back (it carries both a move mark and a restore mark) and a copy an undo wrote show in the later holder in document order, as two copies an undo wrote do, when no copy a move wrote itself holds the character. A copy a move wrote still outranks both. Where following text goes reads the same holder.",
+  "reason": "The read rule writes nothing and gives no stored field a new meaning. It reads marks, deleted flags, listings, and document order, which every replica holds alike, so every replica of this release shows one result in either order of the two undos, and also when they arrive together. A released participant in the same room reads the same data with its earlier rule and shows the character at the join point after such an undo. Its edits project against its own view and write valid shared updates, which this release reads with the new rule.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-undo-own-delete-joined.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-split-collaboration.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-groups.test.ts"
+  ],
+  "changeset": "collab-undo-own-delete-joined",
+  "migration": null
+}
