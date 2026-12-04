@@ -3,9 +3,10 @@
 //
 // Anonymous probes behind this file: text typed into an empty paragraph whose mark names a
 // 24pt bold character style comes out 24pt bold, and the saved run carries the same
-// `w:rStyle`. A range insert does the same. Empty runs in the paragraph do not count, neither
-// their direct properties nor their own `w:rStyle`. Typing beside existing text joins that
-// text's run, whatever the mark names.
+// `w:rStyle`. A range insert does the same. In a paragraph that holds only its mark, a range
+// insert also takes the mark's direct properties (`w:pPr/w:rPr`, ECMA-376 Part 1 §17.3.1.29).
+// Empty runs in the paragraph do not count, neither their direct properties nor their own
+// `w:rStyle`. Typing beside existing text joins that text's run, whatever the mark names.
 //
 // `w:rStyle` stays outside the accepted run vocabulary: the insertion copies the mark's own
 // reference, and a property write naming `w:rStyle` is still refused.
@@ -67,17 +68,24 @@ describe('an empty paragraph gives its first run the mark character style', () =
     ]);
   });
 
-  test('only the style is copied; direct mark properties are the caret format', () => {
+  test('a paragraph that holds only its mark gives the style and the direct properties', () => {
     const mark = '<w:pPr><w:rPr><w:rStyle w:val="Big"/><w:sz w:val="32"/></w:rPr></w:pPr>';
     expect(paragraphsXml(typed(load(`<w:p>${mark}</w:p>`)))).toEqual([
-      `<w:p>${mark}<w:r><w:rPr><w:rStyle w:val="Big"/></w:rPr><w:t>typed</w:t></w:r></w:p>`,
+      `<w:p>${mark}<w:r><w:rPr><w:rStyle w:val="Big"/><w:sz w:val="32"/></w:rPr><w:t>typed</w:t></w:r></w:p>`,
     ]);
   });
 
-  test('a mark with no style, or no mark, leaves the run bare as before', () => {
+  test('a hidden or revised mark does not hide or revise the text', () => {
+    const mark =
+      '<w:pPr><w:rPr><w:ins w:id="1" w:author="Old" w:date="2026-01-01T00:00:00Z"/><w:b/><w:vanish/></w:rPr></w:pPr>';
+    const [paragraph] = paragraphsXml(typed(load(`<w:p>${mark}</w:p>`)));
+    expect(paragraph).toContain('<w:r><w:rPr><w:b/></w:rPr><w:t>typed</w:t></w:r>');
+  });
+
+  test('a mark with direct properties only gives them; no mark leaves the run bare', () => {
     const direct = '<w:pPr><w:rPr><w:sz w:val="48"/></w:rPr></w:pPr>';
     expect(paragraphsXml(typed(load(`<w:p>${direct}</w:p>`)))).toEqual([
-      `<w:p>${direct}<w:r><w:t>typed</w:t></w:r></w:p>`,
+      `<w:p>${direct}<w:r><w:rPr><w:sz w:val="48"/></w:rPr><w:t>typed</w:t></w:r></w:p>`,
     ]);
     expect(paragraphsXml(typed(load('<w:p/>')))).toEqual([
       '<w:p><w:r><w:t>typed</w:t></w:r></w:p>',

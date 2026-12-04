@@ -112,17 +112,15 @@ const paragraphsOf = (row: string) =>
   );
 
 describe('a new row takes the face of the source cell’s first character', () => {
-  test('below the first row: first run, run over mark, paragraph properties kept', () => {
+  test('below the first row: first run over mark, paragraph properties kept, mark only', () => {
     const editor = mount(PROBE);
     caret(editor, 0, 1);
     expect(editor.exec({ type: 'insertRow', where: 'below' }).ok).toBe(true);
+    // A cell nobody typed in holds only its paragraph mark: no empty run.
     const [a, b] = paragraphsOf(rowsOf(bodyXml(editor))[1]!);
-    expect(a).toBe(
-      '<w:p><w:pPr><w:rPr><w:b/><w:sz w:val="32"/></w:rPr></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr></w:r></w:p>'
-    );
+    expect(a).toBe('<w:p><w:pPr><w:rPr><w:b/><w:sz w:val="32"/></w:rPr></w:pPr></w:p>');
     expect(b).toBe(
-      '<w:p><w:pPr><w:jc w:val="center"/><w:rPr><w:rFonts w:ascii="Garamond" w:hAnsi="Garamond"/><w:sz w:val="20"/></w:rPr></w:pPr>' +
-        '<w:r><w:rPr><w:rFonts w:ascii="Garamond" w:hAnsi="Garamond"/><w:sz w:val="20"/></w:rPr></w:r></w:p>'
+      '<w:p><w:pPr><w:jc w:val="center"/><w:rPr><w:rFonts w:ascii="Garamond" w:hAnsi="Garamond"/><w:sz w:val="20"/></w:rPr></w:pPr></w:p>'
     );
   });
 
@@ -165,9 +163,28 @@ describe('a new row takes the face of the source cell’s first character', () =
     caret(editor, 1, 2);
     expect(moveByTabInTable(editor.surface!, 'next')).toBe(true);
     editor.surface!.type('New');
-    expect(rowsOf(bodyXml(editor))[1]).toContain(
-      '<w:r><w:rPr><w:rFonts w:ascii="Garamond" w:hAnsi="Garamond"/><w:sz w:val="20"/></w:rPr><w:t>New</w:t></w:r>'
+    const [a, b] = paragraphsOf(rowsOf(bodyXml(editor))[1]!);
+    expect(a).toBe(
+      '<w:p><w:pPr><w:rPr><w:rFonts w:ascii="Garamond" w:hAnsi="Garamond"/><w:sz w:val="20"/></w:rPr></w:pPr>' +
+        '<w:r><w:rPr><w:rFonts w:ascii="Garamond" w:hAnsi="Garamond"/><w:sz w:val="20"/></w:rPr><w:t>New</w:t></w:r></w:p>'
     );
+    // The cell nobody typed in keeps only its mark.
+    expect(b).toBe(
+      '<w:p><w:pPr><w:rPr><w:rFonts w:ascii="Garamond" w:hAnsi="Garamond"/><w:sz w:val="20"/></w:rPr></w:pPr></w:p>'
+    );
+  });
+
+  test('a face turned off at the caret wins over the mark in a new cell', () => {
+    const editor = mount(PROBE);
+    caret(editor, 0, 1);
+    expect(editor.exec({ type: 'insertRow', where: 'below' }).ok).toBe(true);
+    caret(editor, 2, 0);
+    expect(editor.exec({ type: 'toggleMark', mark: 'bold' }).ok).toBe(true);
+    editor.surface!.type('Plain');
+    const typed = paragraphsOf(rowsOf(bodyXml(editor))[1]!)[0]!;
+    expect(typed).toContain('<w:t>Plain</w:t>');
+    expect(typed.slice(typed.indexOf('<w:r>'))).not.toContain('<w:b/>');
+    expect(typed).toContain('<w:sz w:val="32"/></w:rPr><w:t>Plain');
   });
 
   test('a new column takes the face of the cell beside it', () => {
@@ -187,6 +204,21 @@ describe('a new row takes the face of the source cell’s first character', () =
     const row = rowsOf(bodyXml(editor))[1]!;
     expect(row).toContain('<w:ins ');
     expect(row).toContain('<w:rPr><w:b/><w:sz w:val="32"/></w:rPr>');
+  });
+
+  test('in suggesting mode typed text takes the face, and no empty run stays beside it', () => {
+    const editor = mount(PROBE);
+    editor.surface!.setEditingMode('suggest');
+    caret(editor, 0, 1);
+    expect(editor.exec({ type: 'insertRow', where: 'below' }).ok).toBe(true);
+    caret(editor, 2, 0);
+    editor.surface!.type('New');
+    const [a, b] = paragraphsOf(rowsOf(bodyXml(editor))[1]!);
+    expect(a).toMatch(
+      /<w:ins [^>]*><w:r><w:rPr><w:b\/><w:sz w:val="32"\/><\/w:rPr><w:t>New<\/w:t><\/w:r><\/w:ins>/
+    );
+    expect(a!.match(/<w:r>/g)).toHaveLength(1);
+    expect(b).not.toContain('<w:r>');
   });
 
   test('undo removes the row in one step', () => {

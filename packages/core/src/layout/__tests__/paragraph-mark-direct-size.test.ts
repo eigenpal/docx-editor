@@ -538,14 +538,14 @@ describe('retained layout, editing and save', () => {
     const options = { measurer, styleCascade: styles(), session: createLayoutSession() };
     expect(heights(layoutSemanticDocument(store.part, 1, options))).toEqual([line(24)]);
     const target = (store.part.root.children[0] as OoxmlElement).children[0] as OoxmlElement;
-    // The bare store op writes a plain run; the editor carries the mark's direct properties
-    // to typed text through its caret format. Either way the line is the run's, not the mark's.
+    // Text written into a paragraph that holds only its mark takes the mark's direct
+    // properties (`w:pPr/w:rPr`, ECMA-376 Part 1 §17.3.1.29), so the run keeps the mark's size.
     const typed = store.transact((tx) =>
       tx.apply({ op: 'insertText', paragraphId: target.id, offset: 0, text: 'typed' })
     );
     expect(typed.ok).toBe(true);
     const afterTyping = heights(layoutSemanticDocument(store.part, 2, options));
-    expect(afterTyping).toEqual([line(12)]);
+    expect(afterTyping).toEqual([line(24)]);
     const saved = serializeOoxmlPart(store.part);
     const reopened = layoutSemanticDocument(part(saved), 1, { measurer, styleCascade: styles() });
     expect(heights(reopened)).toEqual(afterTyping);
