@@ -1,6 +1,6 @@
 // Review cards of a tracked table row move.
 //
-// A row move in the form other DOCX applications write records each paragraph mark of the moved
+// A row move in the moved-paragraph form records each paragraph mark of the moved
 // rows as moved (`w:pPr/w:rPr/w:moveFrom` and `w:moveTo`, `CT_TrackChange`, 17.13.5.21 and
 // 17.13.5.26) and wraps the run content (`CT_RunTrackChange`, 17.13.5.22 and 17.13.5.25) in one
 // named move container (`CT_MoveBookmark`, 17.13.5.24 and 17.13.5.28). Without this step the

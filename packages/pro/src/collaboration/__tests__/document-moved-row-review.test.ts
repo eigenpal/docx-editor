@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// A tracked table row move in the form other DOCX applications write (moved paragraph marks,
+// A tracked table row move in the moved-paragraph form (moved paragraph marks,
 // `CT_TrackChange`, 17.13.5.21 and 17.13.5.26, and move containers, 17.13.5.24 and 17.13.5.28),
 // decided in a collaboration room. Accepting removes the source row and rejecting removes the
 // destination row, or the destination table at a table edge. Both replicas converge through

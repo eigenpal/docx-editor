@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/editor-api/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// A tracked table row move in the form other DOCX applications write: moved paragraph marks
+// A tracked table row move in the moved-paragraph form: moved paragraph marks
 // (`w:pPr/w:rPr/w:moveFrom|w:moveTo`, `CT_TrackChange`, 17.13.5.21 and 17.13.5.26) and moved run
 // content (`CT_RunTrackChange`, 17.13.5.22 and 17.13.5.25) in one named container
 // (`CT_MoveBookmark`, 17.13.5.24 and 17.13.5.28). The collection lists the move as two

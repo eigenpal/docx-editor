@@ -190,7 +190,7 @@ describe('moving table rows out of their table between peers', () => {
     resume();
     harness.expectConverged(alice, bob);
     // Both peers keep the new table, now without rows: a concurrent deletion of every row of
-    // a table leaves the same shell. Other DOCX applications drop a rowless table on open.
+    // a table leaves the same shell.
     expect(blocks(alice)).toEqual(['T[]', 'P:before', 'T[B1|B2,C1|C2]', 'P:after']);
   });
 
