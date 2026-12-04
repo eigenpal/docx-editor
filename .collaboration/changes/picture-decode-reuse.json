@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Each load decoded every picture again and showed a placeholder until the decode finished.",
+  "after": "An editor reuses decoded pictures and their object URLs for the same picture bytes, so a picture that was decoded or resolved before shows at once.",
+  "reason": "Decoded pictures, object URLs, and resource states are local to one editor. Shared document data and operations do not change, so released peers see the same content.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-layout-continuation.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-textbox-pictures.test.ts",
+    "packages/core/src/editor/__tests__/picture-reload.test.ts",
+    "packages/core/src/store/__tests__/image-decode-reuse.test.ts"
+  ],
+  "changeset": "picture-reuse-across-loads",
+  "migration": null
+}

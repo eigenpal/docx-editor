@@ -11,6 +11,7 @@ import type {
 } from './paginated-surface-contract.ts';
 import type { RevisionAuthorVisibility } from './revision-author-visibility.ts';
 import type { PendingTextFormInput } from './surface-text-form-fields.ts';
+import type { EditorPictureCache } from './editor-picture-cache.ts';
 
 /** The public mount options plus the engine-internal ones. @internal */
 export type PaginatedSurfaceRuntimeOptions = PaginatedSurfaceOptions & {
@@ -32,4 +33,6 @@ export type PaginatedSurfaceRuntimeOptions = PaginatedSurfaceOptions & {
   readonly openedSession?: OpenTreeSessionResult;
   /** Lay the body out in slices after mount; see `surface-progressive-open.ts`. */
   readonly progressiveOpen?: boolean;
+  /** The editor's pictures across loads; see `editor-picture-cache.ts`. */
+  readonly pictureCache?: EditorPictureCache;
 };

@@ -945,6 +945,7 @@ export function mountPaginatedSurface(
   let onDrawingResourcesChanged: (() => void) | null = null;
   const decodePort =
     options.imageDecodePort ??
+    runtimeOptions.pictureCache?.decodePort(mountDocument) ??
     tryCreateBrowserImageDecodePort(mountDocument) ??
     createHeadlessImageDecodePort();
   const drawingBundle = createInlineDrawingLayoutBundle({
@@ -974,10 +975,13 @@ export function mountPaginatedSurface(
     return { paragraphId: selection.head.paragraphId, offset: selection.head.offset };
   };
   const shadeFormFields = createFormFieldShading(session);
-  const paintImageUrlPort = createBrowserPaintImageUrlPort({
-    mintValidatedBytes: (handle, expectedContentId) =>
-      drawingBundle.mintValidatedBytes(handle, expectedContentId),
-  });
+  const paintImageUrlPort = createBrowserPaintImageUrlPort(
+    {
+      mintValidatedBytes: (handle, expectedContentId) =>
+        drawingBundle.mintValidatedBytes(handle, expectedContentId),
+    },
+    runtimeOptions.pictureCache?.urls
+  );
   // Layout, furniture, and formatting writes share the view's current projection (#497).
   let showFieldCodes = false;
   const reviewView = createReviewViewState(
