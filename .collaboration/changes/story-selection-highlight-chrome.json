@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Select All highlighted header, footer, and note text between body lines, and did not highlight table of contents rows.",
+  "after": "Only the open story (body, header or footer, footnotes, or endnotes) shows the selection highlight, and table of contents rows in a range show as selected.",
+  "reason": "The change is local paint only: a data attribute on the pages layer and stylesheet rules. It adds no operation, no shared field, and no awareness field.",
+  "tests": [
+    "packages/core/src/styles/__tests__/story-selection-highlight.test.ts",
+    "packages/core/src/editor/__tests__/story-parity-scope-transitions.test.ts"
+  ],
+  "changeset": "select-all-story-highlight",
+  "migration": null
+}

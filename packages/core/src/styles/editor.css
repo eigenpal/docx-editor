@@ -920,9 +920,10 @@ a.docx-hyperlink:focus-visible {
   cursor: text;
 }
 
+/* A generated table of contents takes no caret (the pointer refuses presses in it), but a
+   range across it selects it, so the browser highlight covers its rows like any text. */
 .docx-generated-region {
   cursor: pointer;
-  user-select: none;
 }
 
 /*
@@ -3573,6 +3574,115 @@ a.docx-hyperlink:focus-visible {
   user-select: text;
   -webkit-user-select: text;
 }
+/* Only the open story shows the browser highlight. The selection is one DOM range in
+   document order, so a range in one story crosses the others painted between its lines: a
+   body range crosses the header, footer, and note bands, and a note range crosses the body
+   of the next page. The attribute comes from `setStoryEditingChrome`.
+   `user-select: none` stops the highlight on bands that are not editable and on pictures.
+   Editable text still paints its highlight under `none` (an editable element computes
+   `user-select` as `contain`), so its `::selection` is transparent too. */
+.docx-pages[data-docx-active-story='body']
+  :is(
+    .docx-hf,
+    .docx-hf *,
+    .docx-notes,
+    .docx-notes *,
+    .docx-page > .docx-hf-behind-layer,
+    .docx-page > .docx-hf-behind-layer *,
+    .docx-page > [data-docx-hf-front],
+    .docx-page > [data-docx-hf-front] *
+  ),
+.docx-pages[data-docx-active-story='header-footer']
+  :is(
+    .docx-page-content,
+    .docx-page-content *,
+    .docx-notes,
+    .docx-notes *,
+    .docx-hf:not([data-docx-hf-active]),
+    .docx-hf:not([data-docx-hf-active]) *,
+    .docx-page > .docx-drawing-layer:not([data-docx-hf-front]),
+    .docx-page > .docx-drawing-layer:not([data-docx-hf-front]) *
+  ),
+.docx-pages[data-docx-active-story='footnotes']
+  :is(
+    .docx-page-content,
+    .docx-page-content *,
+    .docx-hf,
+    .docx-hf *,
+    .docx-page > .docx-hf-behind-layer,
+    .docx-page > .docx-hf-behind-layer *,
+    .docx-page > .docx-drawing-layer,
+    .docx-page > .docx-drawing-layer *,
+    .docx-notes:not([data-docx-notes='footnotes']),
+    .docx-notes:not([data-docx-notes='footnotes']) *
+  ),
+.docx-pages[data-docx-active-story='endnotes']
+  :is(
+    .docx-page-content,
+    .docx-page-content *,
+    .docx-hf,
+    .docx-hf *,
+    .docx-page > .docx-hf-behind-layer,
+    .docx-page > .docx-hf-behind-layer *,
+    .docx-page > .docx-drawing-layer,
+    .docx-page > .docx-drawing-layer *,
+    .docx-notes:not([data-docx-notes='endnotes']),
+    .docx-notes:not([data-docx-notes='endnotes']) *
+  ) {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.docx-pages[data-docx-active-story='body']
+  :is(
+    .docx-hf,
+    .docx-hf *,
+    .docx-notes,
+    .docx-notes *,
+    .docx-page > .docx-hf-behind-layer,
+    .docx-page > .docx-hf-behind-layer *,
+    .docx-page > [data-docx-hf-front],
+    .docx-page > [data-docx-hf-front] *
+  )::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  :is(
+    .docx-page-content,
+    .docx-page-content *,
+    .docx-notes,
+    .docx-notes *,
+    .docx-hf:not([data-docx-hf-active]),
+    .docx-hf:not([data-docx-hf-active]) *,
+    .docx-page > .docx-drawing-layer:not([data-docx-hf-front]),
+    .docx-page > .docx-drawing-layer:not([data-docx-hf-front]) *
+  )::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  :is(
+    .docx-page-content,
+    .docx-page-content *,
+    .docx-hf,
+    .docx-hf *,
+    .docx-page > .docx-hf-behind-layer,
+    .docx-page > .docx-hf-behind-layer *,
+    .docx-page > .docx-drawing-layer,
+    .docx-page > .docx-drawing-layer *,
+    .docx-notes:not([data-docx-notes='footnotes']),
+    .docx-notes:not([data-docx-notes='footnotes']) *
+  )::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  :is(
+    .docx-page-content,
+    .docx-page-content *,
+    .docx-hf,
+    .docx-hf *,
+    .docx-page > .docx-hf-behind-layer,
+    .docx-page > .docx-hf-behind-layer *,
+    .docx-page > .docx-drawing-layer,
+    .docx-page > .docx-drawing-layer *,
+    .docx-notes:not([data-docx-notes='endnotes']),
+    .docx-notes:not([data-docx-notes='endnotes']) *
+  )::selection {
+  background-color: transparent !important;
+}
+
 /* The caret and the TEXT highlight are the BROWSER's, so they follow real glyph shapes and
    per-line metrics instead of the uniform band a hand-drawn rectangle produces. */
 :is(.docx-paginated-surface, .docx-preview-surface) .docx-pages {
