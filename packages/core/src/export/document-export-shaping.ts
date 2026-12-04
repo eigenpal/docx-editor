@@ -48,7 +48,7 @@ import { parseSymbolInstruction } from '../layout/field-symbol.ts';
 import { isInsideOpenFieldInstruction } from '../layout/field-instruction-scope.ts';
 import { collectNoteReferences, resolveNotesPart } from '../store/package/note-references.ts';
 import { noteIdOf, noteTypeOf, type NoteKind } from '../store/package/note-nodes.ts';
-import { hasLegacyFormFieldData } from '../store/package/field-nodes.ts';
+import { hasLegacyFormFieldData, openListFieldMarkerTest } from '../store/package/field-nodes.ts';
 import type { OoxmlElement } from '../store/package/ooxml-tree.ts';
 import {
   MAX_INLINE_CONTAINER_DEPTH,
@@ -693,6 +693,8 @@ function collectParagraphSynthesizedFieldGlyphIds(
   context: 'body' | 'furniture' | 'note' | 'detached'
 ): void {
   const state = createFieldParseState();
+  // An open TOC's markers are skipped: a field in its first entry is outermost, as in layout.
+  const isOpenListFieldMarker = openListFieldMarkerTest(paragraph);
   let beginRunId: string | null = null;
   let separateRunId: string | null = null;
   let instruction = '';
@@ -727,6 +729,7 @@ function collectParagraphSynthesizedFieldGlyphIds(
     // A textbox is a distinct story with its own paragraph field state. It is discovered by
     // the root walk and processed separately; never let its markers nest into the host paragraph.
     if (node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'p') continue;
+    if (isOpenListFieldMarker(node)) continue;
     const runId =
       node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'r' ? node.id : inheritedRunId;
     if (node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'fldSimple') {

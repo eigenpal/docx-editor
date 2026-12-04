@@ -13,6 +13,7 @@ import { buildStyleCascadeTable } from './style-cascade.ts';
 import { resolveStoryListItems } from './list-resolve.ts';
 import { hostedTextboxContents, textboxStoryListItems } from './textbox-story-layout.ts';
 import { parseSymbolInstruction } from './field-symbol.ts';
+import { openListFieldMarkerTest } from '../store/package/field-nodes.ts';
 import {
   createFieldParseState,
   effectiveFieldInstruction,
@@ -54,6 +55,8 @@ export function symbolFieldFontFamilies(roots: readonly OoxmlElement[]): readonl
 export function complexSymbolFieldFonts(paragraph: OoxmlElement): readonly string[] {
   const families: string[] = [];
   const state = createFieldParseState();
+  // An open TOC's markers are skipped: a SYMBOL field in its first entry is outermost here.
+  const isOpenListFieldMarker = openListFieldMarkerTest(paragraph);
   const stack: Array<{ node: OoxmlElement; containerDepth: number }> = [];
   for (let index = paragraph.children.length - 1; index >= 0; index -= 1) {
     const child = paragraph.children[index]!;
@@ -63,6 +66,7 @@ export function complexSymbolFieldFonts(paragraph: OoxmlElement): readonly strin
     const { node, containerDepth } = stack.pop()!;
     if (containerDepth >= MAX_INLINE_CONTAINER_DEPTH) continue;
     if (node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'p') continue;
+    if (isOpenListFieldMarker(node)) continue;
     if (node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'fldChar') {
       const kind = attributeValue(node, 'fldCharType');
       if (kind === 'begin') onFldCharBegin(state);
