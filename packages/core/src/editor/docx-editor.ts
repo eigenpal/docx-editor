@@ -158,6 +158,7 @@ import {
   pageSetupOf,
   pageSetupWhileOpening,
   gateCommand,
+  recordedRefusal,
   runFormattingOf,
   selectionFormattingHalfPoints,
   selectionRangeOf,
@@ -2063,7 +2064,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         return { ok: false, code: 'locked', reason: 'the document is open for viewing' };
       }
       const gated = gateCommand(command, surface, hostConfig.modeForGate(), options);
-      if (!gated.ok) return gated.refusal;
+      if (!gated.ok) return recordedRefusal(gated, surface);
       const mounted = surface!;
       // Package revision covers body, furniture stories, and lifecycle ops; body-only
       // revision would report HF / create-header edits as `changed: false`.

@@ -10,6 +10,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { strFromU8, unzipSync } from 'fflate';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument, type Peer } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
@@ -143,32 +144,51 @@ test('a concurrent equal refresh from another peer merges into one result', asyn
     },
   ]);
   const saved = new Uint8Array(await alice.save());
+  // Bob's earlier edits leave their layout pass to the scheduler's own task (#2393). A browser
+  // runs that task before Bob's concurrent refresh arrives; run it here too, so the field
+  // keeps the calibration it opened with.
+  alice.surface!.layout();
   peers.resume();
   converge();
   expect(savedResults(saved)).toEqual(['2', 'Tarsget']);
-  expect(savedResults(new Uint8Array(await alice.save()))).toEqual(['2', 'Tarsget']);
+  // Both refreshes wrote '2', so the merged cache holds it twice. The pages paint the computed
+  // number, and the next save writes it once.
   expect(paintedPageRefs(alice)).toEqual(['2']);
+  const again = strFromU8(unzipSync(new Uint8Array(await alice.save()))['word/document.xml']!);
+  expect(results(again)).toEqual(['2', 'Tarsget']);
+  expect(again).not.toContain('<w:t>2</w:t><w:t>2</w:t>');
+  expect(again.match(/<w:t>2<\/w:t>/g)).toHaveLength(1);
 });
 
-test('undo after a save takes back the refresh on every peer, and redo restores it', async () => {
+test('undo after a save reverses the last edit and keeps the refresh on every peer', async () => {
   const { peers, alice, converge } = await room();
   moveAndRenameTarget(peers.bob);
   converge();
+  // Alice's last edit before the save: a word at the start of the REF paragraph.
+  const nameParagraph = alice.surface!.session.paragraphIds()[1]!;
+  alice.surface!.setSelection({
+    anchor: { paragraphId: nameParagraph, offset: 0 },
+    head: { paragraphId: nameParagraph, offset: 0 },
+  });
+  alice.surface!.type('My ');
   const fresh = new Uint8Array(await alice.save());
   expect(savedResults(fresh)).toEqual(['2', 'Tarsget']);
   converge();
-  const refreshed = packageFingerprint(harness.packageOf(peers.bob));
+  const bobResults = () =>
+    results(serializeOoxmlPart(harness.packageOf(peers.bob).parts.get('/word/document.xml')!));
+  expect(bobResults()).toEqual(['2', 'Tarsget']);
 
+  // The refresh is no undo step (#2500): the undo takes back the typing, on every peer, and
+  // the refreshed results stay.
   expect(alice.exec({ type: 'undo' }).ok).toBe(true);
   converge();
-  // The undo takes back the refresh only; Bob's edits stay.
-  expect(packageFingerprint(harness.packageOf(peers.bob))).not.toBe(refreshed);
-  expect(alice.surface!.session.bodyText()).toContain('Tarsget');
-  expect(alice.surface!.layout().pages).toHaveLength(2);
+  expect(alice.surface!.session.bodyText()).not.toContain('My ');
+  expect(bobResults()).toEqual(['2', 'Tarsget']);
 
   expect(alice.exec({ type: 'redo' }).ok).toBe(true);
   converge();
-  expect(packageFingerprint(harness.packageOf(peers.bob))).toBe(refreshed);
+  expect(alice.surface!.session.bodyText()).toContain('My Name');
+  expect(bobResults()).toEqual(['2', 'Tarsget']);
 });
 
 test('a save during remote typing in the field paragraph converges', async () => {

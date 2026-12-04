@@ -966,6 +966,12 @@ export type {
 export type ScaleMutableSurface = PaginatedSurface & {
   setScale(nextScale: number): boolean;
   /**
+   * Record a refusal that a facade gate made before the write reached this surface, so
+   * `state().lastRejection` and the host's diagnostics see it as they see a refused write.
+   * Returns false.
+   */
+  publishRefusal(reason: string): false;
+  /**
    * Why the mode rules would refuse these automation ops now, or null: the check
    * `applyAutomationOps` makes, without writing. A preview fork asks it so it refuses what a
    * commit would.

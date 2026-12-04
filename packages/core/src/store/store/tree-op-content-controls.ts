@@ -17,6 +17,7 @@ import {
 import {
   checkboxContent,
   checkboxStateHexes,
+  decodeCheckboxGlyph,
   isInlineControl,
   type CheckboxSymbol,
 } from './content-control-checkbox.ts';
@@ -1374,7 +1375,8 @@ export function planValue(
       const state = value.checked
         ? properties.checkbox.checkedState
         : properties.checkbox.uncheckedState;
-      const glyph = glyphFor(state?.value, value.checked);
+      // The state's glyph, or the default box when the state declares none.
+      const glyph = decodeCheckboxGlyph(state?.value ?? (value.checked ? '2612' : '2610'));
       if (glyph === null) return 'invalidArgs';
       return {
         text: glyph,
@@ -1401,18 +1403,6 @@ export function planValue(
     default:
       return 'invalidArgs';
   }
-}
-
-/** The glyph a checkbox state declares, as a character. The defaults when it declares none. */
-function glyphFor(hex: string | undefined, checked: boolean): string | null {
-  const raw = hex ?? (checked ? '2612' : '2610');
-  if (!/^[0-9A-Fa-f]{1,6}$/.test(raw)) return null;
-  const code = Number.parseInt(raw, 16);
-  // A file-supplied code point is bounded before it reaches `fromCodePoint`, which throws on
-  // anything past the Unicode range and would turn a malformed control into a crash.
-  if (!Number.isInteger(code) || code < 0 || code > 0x10ffff) return null;
-  if (code >= 0xd800 && code <= 0xdfff) return null;
-  return String.fromCodePoint(code);
 }
 
 // ---------------------------------------------------------------------------

@@ -181,12 +181,15 @@ describe('removing a section break', () => {
   test('a range deletion across both breaks removes the parts of both sections', async () => {
     const editor = mount();
     const ids = editor.surface!.session.paragraphIds();
+    // From the start of the first paragraph: both paragraphs before the last go with their
+    // marks and breaks (#2400). A range from inside the first paragraph keeps a mark between
+    // the edge paragraphs, so it does not delete both breaks.
     editor.surface!.setSelection({
-      anchor: { paragraphId: ids[0]!, offset: 1 },
+      anchor: { paragraphId: ids[0]!, offset: 0 },
       head: { paragraphId: ids[2]!, offset: 1 },
     });
     editor.surface!.deleteBackward();
-    expect(editor.surface!.session.bodyText()).toBe('Ohree');
+    expect(editor.surface!.session.bodyText()).toBe('hree');
     // The last section keeps the shared header and its own footer.
     expect(await furniture(editor)).toEqual(['footer2.xml', 'header1.xml', 'header9.xml']);
   });

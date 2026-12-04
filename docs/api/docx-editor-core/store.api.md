@@ -3204,13 +3204,10 @@ export interface MoveTableRowsOp {
 
 // @public (undocumented)
 export interface MoveTableRowsOutOp {
-    // (undocumented)
     readonly direction: 'up' | 'down';
     readonly op: 'moveTableRowsOut';
-    // (undocumented)
     readonly revision?: RevisionAttributionInput;
     readonly rowIds: readonly string[];
-    // (undocumented)
     readonly tableId: string;
 }
 

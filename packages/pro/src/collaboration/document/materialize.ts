@@ -46,7 +46,7 @@ import {
   planCustomXmlStores,
 } from './materialize-custom-xml.ts';
 import { partMemberSpecFor, shownMemberChildren } from './materialize-part-members.ts';
-import { adoptLooseMembers } from './materialize-orphans.ts';
+import { adoptLooseMembers, reportOrphans } from './materialize-orphans.ts';
 import { rescuedPartEntries, typeUntypedParts } from './materialize-rescued-parts.ts';
 import { PackageProjectionCache } from './materialize-package-cache.ts';
 import { MaterializeSplitProjection } from './materialize-split-projection.ts';
@@ -60,7 +60,6 @@ import { splitMarkMoves, splitSiblingChanges } from './split-mark-moves.ts';
 import { AdoptionTracker } from './materialize-adoption.ts';
 import { UnwrappedContent } from './materialize-unwrapped-content.ts';
 import { inlineChildren, reuseEqualNodes } from './paragraph-text-view.ts';
-import { reportOrphans } from './materialize-orphans.ts';
 import { dropRelsOfRemovedParts } from './removed-part-relationships.ts';
 import {
   addShownAncestors,
@@ -224,12 +223,10 @@ export class PackageMaterializer {
     this.pendingDirty.clear();
     this.pendingMembership = false;
     this.pendingPackage = false;
-    // A write whose Yjs events are still queued is invisible to every derived index and to
-    // the dirty set: shared state already holds the edit, while `parentOf` and the adoption
-    // index still describe the tree without it. That happens on the one path that matters
-    // most — a queued local keystroke flushed the moment a remote update arrives. Reusing a
-    // cached subtree there would publish the document as it was BEFORE the author's own
-    // character, so the pass rebuilds the indexes and reads everything from shared state.
+    // A write whose Yjs events are still queued is invisible to the derived indexes and to the
+    // dirty set. A queued local keystroke that flushes as a remote update arrives is one. A
+    // cached subtree there would publish the document without the author's own character, so
+    // the pass rebuilds the indexes and reads everything from shared state.
     const unobserved = this.registry.hasUnobservedWrites();
     if (unobserved) this.registry.rebuildDerivedIndexes();
     // An unobserved write can be a package write whose `packageChanged` flag has not been

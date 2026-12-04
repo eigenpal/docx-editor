@@ -192,10 +192,13 @@ describe('paragraphsChange', () => {
     const { editor, events } = mount(docx(p('first') + p('second')));
     const first = idOf(editor, 'first');
     const second = idOf(editor, 'second');
-    const anchor = { paragraphId: first, offset: 3 };
+    // From the end of the first paragraph: the range takes its mark, so the paragraphs join.
+    // A range from inside it keeps the edge paragraphs apart (#2400).
+    const anchor = { paragraphId: first, offset: 5 };
     const head = { paragraphId: second, offset: 2 };
     expect(editor.exec({ type: 'setSelection', range: { anchor, head } }).ok).toBe(true);
     expect(editor.exec({ type: 'deleteText' }).ok).toBe(true);
+    expect(editor.surface!.session.bodyText()).toBe('firstcond');
     expect(events.at(-1)).toMatchObject({ changed: [first], deleted: [second], added: [] });
   });
 

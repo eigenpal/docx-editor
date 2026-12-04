@@ -277,6 +277,12 @@ export interface HyperlinkOpsDeps {
   readonly collaborative?: boolean;
   /** The current layout projection, for resolving a field link at the caret. */
   readonly layout: () => SemanticLayout;
+  /**
+   * The layout of the current revision: an outside change's pending pass runs first, except
+   * inside a published read. A link panel asks whether a peer struck its words in the task
+   * after that peer's change, before the pass that shows the strike has run.
+   */
+  readonly currentLayout?: () => SemanticLayout;
   /** Resolve a field-link id minted by the field-link registry back to its record. */
   readonly fieldLinkById: (linkId: string) => SurfaceHyperlink | null;
   /**
@@ -457,7 +463,8 @@ export function createHyperlinkOps(deps: HyperlinkOpsDeps): HyperlinkOps {
     if (anchor.paragraphId !== head.paragraphId || anchor.offset === head.offset) return false;
     const start = Math.min(anchor.offset, head.offset);
     const end = Math.max(anchor.offset, head.offset);
-    return paragraphDeletedRanges(deps.layout(), head.paragraphId).some(
+    const layout = deps.currentLayout?.() ?? deps.layout();
+    return paragraphDeletedRanges(layout, head.paragraphId).some(
       (range) => range.start <= start && end <= range.end
     );
   };

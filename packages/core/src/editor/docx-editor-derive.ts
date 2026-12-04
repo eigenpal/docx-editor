@@ -50,7 +50,15 @@ import { clipboardSelectedDrawing, drawingCopyRefusal } from './surface-drawing-
 /** Whether a command may run, and the engine's own refusal when it may not. */
 export type CommandGate =
   | { ok: true; tablePlan?: import('./table-command-plan.ts').TableCommandPlan }
-  | { ok: false; refusal: Exclude<ExecResult, { ok: true }> };
+  | {
+      ok: false;
+      refusal: Exclude<ExecResult, { ok: true }>;
+      /**
+       * A content lock or a data binding refused the write. `exec` records the reason as
+       * `lastRejection`, as the store does when it refuses the same write.
+       */
+      recordsRejection?: true;
+    };
 import { tableContextAt } from '@docx-editor.dev/core/layout';
 import { tableAnchorAt } from '../layout/semantic-cell-selection.ts';
 import { splitCellLimits } from '../store/store/tree-op-table-split.ts';
@@ -65,7 +73,7 @@ import { suggestingAuthorOf } from './table-cell-structure-plan.ts';
 import { findNode, paragraphTextOf, parentNodeOf } from '@docx-editor.dev/core/store';
 import { allParagraphs } from '../binding/tree-binding.ts';
 import { paragraphStyleId } from '../binding/document-outline.ts';
-import type { PaginatedSurface } from './paginated-surface-contract.ts';
+import type { PaginatedSurface, ScaleMutableSurface } from './paginated-surface-contract.ts';
 import { bookmarkCommandRefusal } from './docx-editor-bookmarks.ts';
 
 /**
@@ -307,6 +315,21 @@ export function tableCommandState(
     : { can: { ok: false, code: plan.code, reason: plan.reason }, plan };
 }
 
+/**
+ * The refusal `exec` returns for a refused gate. A lock refused the write before the store saw
+ * it, so the reason is recorded as the store would record it: `snapshot().lastRejection` then
+ * explains the refused write.
+ */
+export function recordedRefusal(
+  gated: Extract<CommandGate, { ok: false }>,
+  surface: PaginatedSurface | null
+): Exclude<ExecResult, { ok: true }> {
+  if (gated.recordsRejection) {
+    (surface as ScaleMutableSurface | null)?.publishRefusal(gated.refusal.reason);
+  }
+  return gated.refusal;
+}
+
 export function gateCommand(
   command: EditorCommand,
   surface: PaginatedSurface | null,
@@ -371,9 +394,9 @@ export function gateCommand(
   const chartProtection = chartCommandContentRefusal(surface, command);
   if (chartProtection) return { ok: false, refusal: chartProtection };
   const locked = contentLockFormatRefusal(command, surface, contentLockPolicyFor(surface));
-  if (locked) return { ok: false, refusal: locked };
+  if (locked) return { ok: false, refusal: locked, recordsRejection: true };
   const contentLocked = support.mutating ? contentLockEditRefusal(command, surface) : null;
-  if (contentLocked) return { ok: false, refusal: contentLocked };
+  if (contentLocked) return { ok: false, refusal: contentLocked, recordsRejection: true };
   const paragraphLocked = paragraphFormatLockRefusal(
     command,
     surface,

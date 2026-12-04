@@ -29,6 +29,15 @@ import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { fieldResultSpeller } from '../layout/field-copy-text.ts';
 import { cellSelectionText, type CellSelection } from '../layout/semantic-cell-selection.ts';
 import {
+  controlsHoldingRange,
+  coveredParagraphIdsIn,
+  fullyCoveredBlocksIn,
+  isContentControlContent,
+  paragraphIdsUnder,
+  removableContentControlsIn,
+  removableTablesIn,
+} from './range-deletion-coverage.ts';
+import {
   findNode,
   paragraphOffsetIndex,
   paragraphTextOf,
@@ -266,190 +275,6 @@ type RemoveContentControlOp = {
   readonly keepContent?: boolean;
 };
 type PlannedOp = TreeOp | RemoveContentControlOp;
-
-/** Every paragraph id inside a subtree, in document order. */
-function paragraphIdsUnder(node: OoxmlNode): string[] {
-  const ids: string[] = [];
-  const walk = (current: OoxmlNode): void => {
-    if (current.kind === 'textValue') return;
-    if (current.kind === 'paragraph') ids.push(current.id);
-    for (const child of current.children) walk(child);
-  };
-  walk(node);
-  return ids;
-}
-
-/** Kind string — narrow unions grow; planning must accept typed SDTs as they land. */
-function kindOf(node: OoxmlNode): string {
-  return node.kind;
-}
-
-function isContentControl(node: OoxmlNode): boolean {
-  return node.kind !== 'textValue' && kindOf(node) === 'contentControl';
-}
-
-function isContentControlContent(node: OoxmlNode): boolean {
-  return node.kind !== 'textValue' && kindOf(node) === 'contentControlContent';
-}
-
-/**
- * The OUTERMOST tables whose every paragraph is inside `covered`, mapped to the paragraphs
- * they take with them.
- *
- * Outermost because removing a table removes what is nested in it; naming the inner one too
- * would be a second removal of a node that is already gone. A table with no paragraph at all
- * is left alone — there is nothing the range could have covered to justify removing it.
- */
-function removableTablesIn(
-  part: OoxmlPart,
-  covered: ReadonlySet<string>,
-  knownIds: ReadonlySet<string>
-): Map<string, readonly string[]> {
-  const removable = new Map<string, readonly string[]>();
-  const walk = (node: OoxmlNode): void => {
-    if (node.kind === 'textValue') return;
-    if (node.kind === 'table') {
-      const paragraphs = paragraphIdsUnder(node);
-      // Judged on the paragraphs the reader can select, as `fullyCoveredBlocksIn` is: the
-      // layout leaves out the paragraph of a cell that a vertical merge continues
-      // (`w:vMerge`, ECMA-376 Part 1, 17.4.84), so the range never covers it.
-      const known = paragraphs.filter((id) => knownIds.has(id));
-      if (known.length > 0 && known.every((id) => covered.has(id))) {
-        removable.set(node.id, paragraphs);
-        return;
-      }
-    }
-    for (const child of node.children) walk(child);
-  };
-  walk(part.root);
-  return removable;
-}
-
-/**
- * Fully covered block content controls that this plan can unwrap.
- *
- * `removeContentControl` keeps the content and drops the wrapper, so a select-all delete does
- * not leave empty SDT shells that then act as join boundaries. Controls nested inside a
- * removable table are skipped — `deleteBlock` on the table already takes them. Nested
- * controls inside a removable control ARE collected: unwrap keeps nested wrappers, so each
- * fully covered shell must be named or it survives as an empty container.
- *
- * Lock state is NOT read here. The store refuses `removeContentControl` on a locked control
- * atomically; duplicating that authority in the planner would drift the moment either side
- * moved. A control the range does not fully cover is simply never planned for removal and
- * remains a join boundary. A control in `kept` (one that holds both ends of the range) is never
- * planned either: the range edits its content and leaves the control in place.
- */
-function removableContentControlsIn(
-  part: OoxmlPart,
-  covered: ReadonlySet<string>,
-  removableTables: ReadonlyMap<string, readonly string[]>,
-  knownIds: ReadonlySet<string>,
-  kept: ReadonlySet<string>
-): Set<string> {
-  const removable = new Set<string>();
-  const walk = (node: OoxmlNode, underRemovableTable: boolean): void => {
-    if (node.kind === 'textValue') return;
-    // A removable table, or a locked control that goes whole: what is inside goes with it.
-    if (removableTables.has(node.id)) {
-      for (const child of node.children) walk(child, true);
-      return;
-    }
-    if (isContentControl(node)) {
-      // Judged on the selectable paragraphs, as `removableTablesIn` judges a table.
-      const known = paragraphIdsUnder(node).filter((id) => knownIds.has(id));
-      const whole = known.length > 0 && known.every((id) => covered.has(id));
-      if (!underRemovableTable && whole && !kept.has(node.id)) {
-        removable.add(node.id);
-      }
-      for (const child of node.children) walk(child, underRemovableTable);
-      return;
-    }
-    for (const child of node.children) walk(child, underRemovableTable);
-  };
-  walk(part.root, false);
-  return removable;
-}
-
-/**
- * The block content controls (`sdt`, ECMA-376 Part 1 §17.5.2.29, `CT_SdtBlock`) that hold both
- * ends of a range: every control that is an ancestor of both paragraphs. A range that starts
- * and ends inside a control edits its content (`sdtContent`, §17.5.2.34,
- * `CT_SdtContentBlock`) and keeps the control, also when it holds all of that content.
- */
-function controlsHoldingRange(part: OoxmlPart, fromId: string, toId: string): OoxmlElement[] {
-  const ancestors = (paragraphId: string): OoxmlElement[] => {
-    const out: OoxmlElement[] = [];
-    for (let node = parentNodeOf(part, paragraphId); node; node = parentNodeOf(part, node.id)) {
-      if (isContentControl(node)) out.push(node);
-    }
-    return out;
-  };
-  const toAncestors = new Set(ancestors(toId).map((node) => node.id));
-  return ancestors(fromId).filter((node) => toAncestors.has(node.id));
-}
-
-/**
- * The mark-to-mark coverage decision, shared by the deletion planner and the clipboard
- * fragment extractor so "fully covered" means exactly one thing (rich-clipboard-fidelity
- * task 1.1). Edge paragraphs qualify only when the range reaches their far edge.
- */
-function coveredParagraphIdsIn(
-  textOf: (paragraphId: string) => string,
-  order: readonly string[],
-  firstIndex: number,
-  lastIndex: number,
-  from: SemanticPosition,
-  to: SemanticPosition
-): Set<string> {
-  const covered = new Set<string>();
-  for (let index = firstIndex; index <= lastIndex; index += 1) {
-    const id = order[index]!;
-    const wholeParagraph =
-      index === firstIndex
-        ? from.offset === 0 && (index !== lastIndex || to.offset === textOf(id).length)
-        : index === lastIndex
-          ? to.offset === textOf(id).length
-          : true;
-    if (wholeParagraph) covered.add(id);
-  }
-  return covered;
-}
-
-/**
- * Outermost tables and block SDTs whose every LAYOUT-KNOWN paragraph the range covers
- * mark-to-mark.
- *
- * Judged against the layout's paragraph universe (`knownIds`), not the raw part tree: the
- * layout legitimately omits paragraphs the reader cannot select — a TOC's hidden field
- * machinery, the empty paragraph inside a `w:vMerge` continuation cell. Requiring THOSE
- * in `covered` made a select-all read the TOC SDT and every vertically merged table as
- * "partially covered", so the SDT unwrapped and the table flattened to paragraphs. A
- * layout-invisible paragraph rides along with its block's subtree instead.
- */
-function fullyCoveredBlocksIn(
-  part: OoxmlPart,
-  covered: ReadonlySet<string>,
-  knownIds: ReadonlySet<string>
-): string[] {
-  const out: string[] = [];
-  const walk = (node: OoxmlNode): void => {
-    if (node.kind === 'textValue') return;
-    if (node.kind === 'table' || isContentControl(node)) {
-      const paragraphs = paragraphIdsUnder(node);
-      const known = paragraphs.filter((id) => knownIds.has(id));
-      // At least one selectable paragraph, and all of them covered. A block whose every
-      // paragraph is layout-invisible has nothing the gesture could have covered.
-      if (known.length > 0 && known.every((id) => covered.has(id))) {
-        out.push(node.id);
-        return;
-      }
-    }
-    for (const child of node.children) walk(child);
-  };
-  walk(part.root);
-  return out;
-}
 
 /**
  * The coverage description a clipboard copy hands the store-lane extractor.

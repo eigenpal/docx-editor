@@ -7,6 +7,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // last paragraph into the first. A peer types after the joined text and then deletes the joined
 // character that the typing came after. An undo of the join takes the joined text back to its
 // own paragraph, and the peer's typing goes with it, to where the deleted character stood.
+//
+// Backspace or Delete over a range from inside a paragraph keeps the edge paragraphs apart
+// (#2400). Typing over the range still deletes it and joins the paragraphs, so the join here
+// types `Z` over the range, and `Z` marks the join point.
 
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -107,37 +111,37 @@ for (const order of [
       [
         'types after a joined character, then deletes it',
         (bob: Editor) => {
-          select(bob, [0, 5], [0, 5]);
+          select(bob, [0, 6], [0, 6]);
           bob.surface!.type('!');
           later();
-          select(bob, [0, 5], [0, 5]);
+          select(bob, [0, 6], [0, 6]);
           bob.surface!.deleteBackward();
         },
-        ['Aleg!'],
+        ['AlZeg!'],
         ['Alpha', 'Inside', 'Omeg!'],
       ],
       [
         'types inside the joined text, then deletes the character before it',
         (bob: Editor) => {
-          select(bob, [0, 3], [0, 3]);
+          select(bob, [0, 4], [0, 4]);
           bob.surface!.type('!');
           later();
-          select(bob, [0, 2], [0, 3]);
+          select(bob, [0, 3], [0, 4]);
           bob.surface!.deleteBackward();
         },
-        ['Al!ga'],
+        ['AlZ!ga'],
         ['Alpha', 'Inside', 'Om!ga'],
       ],
       [
         'types after the joined text, then deletes its last two characters',
         (bob: Editor) => {
-          select(bob, [0, 5], [0, 5]);
+          select(bob, [0, 6], [0, 6]);
           bob.surface!.type('!?');
           later();
-          select(bob, [0, 3], [0, 5]);
+          select(bob, [0, 4], [0, 6]);
           bob.surface!.deleteBackward();
         },
-        ['Ale!?'],
+        ['AlZe!?'],
         ['Alpha', 'Inside', 'Ome!?'],
       ],
     ] as const) {
@@ -145,8 +149,8 @@ for (const order of [
         const { alice, bob, expectBoth } = await peers(p('Alpha') + p('Inside') + p('Omega'));
         later();
         select(alice, [0, 2], [2, 2]);
-        alice.surface!.deleteBackward();
-        expectBoth(['Alega']);
+        alice.surface!.type('Z');
+        expectBoth(['AlZega']);
         later();
         edits(bob);
         expectBoth([...mid]);
@@ -164,14 +168,14 @@ for (const order of [
       const { alice, bob, expectBoth, apart } = await peers(p('Alpha') + p('Inside') + p('Omega'));
       later();
       select(alice, [0, 2], [2, 2]);
-      alice.surface!.deleteBackward();
-      expectBoth(['Alega']);
+      alice.surface!.type('Z');
+      expectBoth(['AlZega']);
       later();
       apart(() => {
-        select(bob, [0, 5], [0, 5]);
+        select(bob, [0, 6], [0, 6]);
         bob.surface!.type('!');
         later();
-        select(bob, [0, 5], [0, 5]);
+        select(bob, [0, 6], [0, 6]);
         bob.surface!.deleteBackward();
         later();
         expect(alice.exec({ type: 'undo' }).ok).toBe(true);

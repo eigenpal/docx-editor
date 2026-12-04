@@ -109,8 +109,13 @@ describe('dragging a table by its handle', () => {
     const drop = (body: string, text: string) => {
       const mounted = mount(body);
       const target = topOf(mounted.surface, mounted.paragraphWith(text));
-      pointer(mounted.handle(), 'pointerdown', 300);
-      pointer(mounted.handle(), 'pointermove', 310);
+      // The drop follows the table's top-left corner, not the pointer (#2314): press at the
+      // corner's height, so the pointer aims where the corner goes.
+      const page = mounted.surface.layout().pages[0]!;
+      const corner =
+        page.contentBox.y + page.fragments.find((fragment) => fragment.kind === 'table')!.box.y;
+      pointer(mounted.handle(), 'pointerdown', corner);
+      pointer(mounted.handle(), 'pointermove', corner + 10);
       pointer(mounted.handle(), 'pointermove', target + 2);
       pointer(mounted.handle(), 'pointerup', target + 2);
       return mounted.surface;

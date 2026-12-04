@@ -1361,6 +1361,10 @@ export function mountPaginatedSurface(
     // A HYPERLINK field is not a tree node, so its link resolves from the layout projection
     // plus the field-link registry rather than the typed tree walk.
     layout: editingLayout,
+    currentLayout: () => {
+      if (publishedReads === 0) flushLayout();
+      return editingLayout();
+    },
     fieldLinkById: (linkId) => fieldLinks.linkById(linkId),
     // Asked BEFORE the relationship is minted. The gated session refuses the ops in viewing mode
     // either way, but the mint is a package write that the refusal does not roll back — Ctrl+K in a
@@ -3345,6 +3349,9 @@ export function mountPaginatedSurface(
     // which a browser echoes after every keystroke) is not a move and must not
     // break the batch. A move also ends the typing run, even one that comes back later.
     if (moved) flushTypeBuffer();
+    // A move is placed on the current revision: an outside change's pending pass runs first.
+    // A remote commit noted on an older layout has no screen text to carry the caret by.
+    if (moved && publishedReads === 0) flushLayout();
     const fieldSelection = textFormInteraction?.beforeSelect(next);
     if (fieldSelection === null) return;
     if (moved) clearPromptBoundary();
@@ -4364,6 +4371,7 @@ export function mountPaginatedSurface(
     // and actor binding every other lane goes through.
     applyGatedTreeOps: (ops, before, after, scope) =>
       applyJournaledOps(ops, before, after, scope ?? storyScope()),
+    publishRefusal,
     storyScope,
     imageDecodePort: () => decodePort,
     textMeasurer: () => measurer,
@@ -4383,7 +4391,8 @@ export function mountPaginatedSurface(
       layout: () => surface.layout(),
     }),
     readPublished(read) {
-      flushTypeBuffer();
+      // No flush here: a read that needs the layout lands buffered typing through `layout()`,
+      // and a read that does not (a caret's section-break gate) must not write.
       if (scheduler.pending() !== null) publishedReadWhilePending = true;
       publishedReads += 1;
       try {
