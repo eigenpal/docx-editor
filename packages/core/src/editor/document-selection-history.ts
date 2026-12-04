@@ -1,3 +1,4 @@
+import type { CellSelection } from '../layout/semantic-cell-selection.ts';
 import type { SemanticSelection } from '../layout/semantic-interaction.ts';
 import { findNode, paraIdOf } from '../store/index.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
@@ -14,6 +15,11 @@ interface SavedSelection {
   readonly head: SavedPosition;
   /** The selected picture or chart, so a step back selects it again rather than a caret. */
   readonly drawing: string | null;
+  /**
+   * The selected cell rectangle, so a step back selects the same cells rather than the text
+   * range that stands in for them. Undo of a cell clear selects the cleared cells again.
+   */
+  readonly cells: CellSelection | null;
   readonly outsidePromptId: string | undefined;
 }
 interface Entry {
@@ -33,7 +39,8 @@ export class DocumentSelectionHistory {
     private readonly part: () => OoxmlPart,
     private readonly revision: () => number,
     private readonly drawing: () => string | null = () => null,
-    private readonly outsidePrompt: () => string | undefined = () => undefined
+    private readonly outsidePrompt: () => string | undefined = () => undefined,
+    private readonly cells: () => CellSelection | null = () => null
   ) {
     this.position = owner ? undoHistoryPosition(owner) : undefined;
   }
@@ -54,6 +61,7 @@ export class DocumentSelectionHistory {
       anchor: position(selection.anchor),
       head: position(selection.head),
       drawing: this.drawing(),
+      cells: this.cells(),
       outsidePromptId: this.outsidePrompt(),
     };
   }
@@ -107,6 +115,7 @@ export class DocumentSelectionHistory {
       changed,
       selection: saved ? this.resolve(saved) : null,
       drawing: saved?.drawing ?? null,
+      cells: saved?.cells ?? null,
       outsidePromptId: saved?.outsidePromptId,
     };
   }

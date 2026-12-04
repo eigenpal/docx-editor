@@ -321,7 +321,8 @@ export function cellSelectionForRange(
 
 /**
  * The same cell selection in a newer layout, after an edit that this editor did not make,
- * such as a collaborator's row or column deletion.
+ * such as a collaborator's row or column deletion, or after an undo or redo step that was
+ * made from it.
  *
  * Cells (`w:tc`, CT_Tc, ECMA-376 Part 1 §17.4.65) keep their ids across such an edit, but
  * their row ordinals and the selection's text range move, and deleted cells are gone. The
