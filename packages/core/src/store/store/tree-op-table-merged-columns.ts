@@ -128,8 +128,9 @@ export function validateMergedColumnOp(part: OoxmlPart, op: ColumnOp): TreeOpRej
   return planned.ok ? null : planned.reason;
 }
 
+/** The first paragraph of a cell in document order: its first block can be a control (§17.4.65). */
 function firstParagraphIdOf(cell: OoxmlTableCellNode): string | undefined {
-  return cell.children.find((child) => child.kind === 'paragraph')?.id;
+  return paragraphIdsWithin(cell)[0];
 }
 
 function covering(cells: readonly PlacedCell[], column: number): PlacedCell | undefined {
