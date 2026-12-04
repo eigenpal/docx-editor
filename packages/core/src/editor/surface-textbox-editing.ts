@@ -2,7 +2,8 @@ import type { SurfaceCaretInput } from './surface-caret.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { ViewScope } from '../contracts/editor.ts';
-import { translateParagraphFragment } from '../layout/paragraph-frame.ts';
+import { translateBlocks } from '../layout/translate-blocks.ts';
+import { paragraphFragmentsOfBlocks } from '../layout/semantic-record-queries.ts';
 import type { SemanticLayout, SemanticSelection } from '../layout/index.ts';
 import { storyParagraphs } from '../store/package/story-blocks.ts';
 import { textboxStoriesInPart } from '../store/package/textbox-stories.ts';
@@ -239,8 +240,9 @@ export function createTextboxEditing(deps: {
     const drawing = placed?.drawing;
     if (!part || !story || !placed || !drawing || !textboxTakesCaret(part, story.root.id, drawing))
       return false;
-    const first = drawing.textboxStory.fragments[0];
-    if (!first || first.kind !== 'paragraph') return false;
+    // The first line of the story, which can be in a cell of a table that opens it.
+    const first = paragraphFragmentsOfBlocks(drawing.textboxStory.fragments)[0];
+    if (!first) return false;
     if (active?.id === scope.id && activePage === (owner ? placed.pageIndex : undefined))
       return true;
     exit();
@@ -358,19 +360,14 @@ export function createTextboxEditing(deps: {
       const placed = placement(base);
       const story = placed?.drawing.textboxStory;
       // Only the page being edited carries the story, so a header box shared by many pages
-      // lays its paragraphs out once.
+      // lays its blocks out once. Tables come along with their cells, so the cell index, Tab,
+      // and the table-aware vertical motion find a table in a box as they do in the body.
       const fragments =
         placed && story
-          ? story.fragments.flatMap((fragment) =>
-              fragment.kind === 'paragraph'
-                ? [
-                    translateParagraphFragment(
-                      fragment,
-                      placed.origin.x + story.contentOffset.x,
-                      placed.origin.y + story.contentOffset.y
-                    ),
-                  ]
-                : []
+          ? translateBlocks(
+              story.fragments,
+              placed.origin.x + story.contentOffset.x,
+              placed.origin.y + story.contentOffset.y
             )
           : [];
       const layout: SemanticLayout = {

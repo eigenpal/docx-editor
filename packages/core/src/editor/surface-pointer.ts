@@ -596,9 +596,17 @@ export function createPointerController(
     if (event.button !== 2 && !isContextClick(event)) return;
     if (host.activeHeaderFooter?.() || host.activeNote?.()) return;
     const target = event.target as Element | null;
-    if (target?.closest?.(SECONDARY_PRESS_KEEPS_SELECTION)) return;
+    // The text box being edited is the story the press lands in, so it moves the caret there
+    // as body text does: a row command from the menu then acts on the cell under the pointer.
+    const inEditedBox = !!target?.closest?.(
+      '.docx-drawing-textbox[data-docx-textbox-active="true"]'
+    );
+    if (!inEditedBox && target?.closest?.(SECONDARY_PRESS_KEEPS_SELECTION)) return;
     const layout = host.layout();
-    if (!isBodyContentPoint(layout, sheetPoint(event.clientX, event.clientY), host.pageOffsetX)) {
+    if (
+      !inEditedBox &&
+      !isBodyContentPoint(layout, sheetPoint(event.clientX, event.clientY), host.pageOffsetX)
+    ) {
       return;
     }
     const hit = resolveBody(event.clientX, event.clientY);

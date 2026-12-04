@@ -15,6 +15,7 @@
 import { paragraphTextFromLayout, type SemanticSelection } from './semantic-interaction.ts';
 import { tableCaretContext } from './table-caret-context.ts';
 import { fragmentParagraphs } from './line-segments.ts';
+import { uprightTextboxStoriesOnPage } from './textbox-story-origins.ts';
 import type { TableCellAddress } from './semantic-hit-test.ts';
 import {
   paragraphFragmentsOf,
@@ -168,6 +169,11 @@ function tableIndex(layout: SemanticLayout): Map<string, TableIndex> {
           note.box.y - page.contentBox.y
         );
       }
+    }
+    // A text box story (`w:txbxContent`, CT_TxbxContent, ECMA-376 Part 1, 20.4.2.38) takes
+    // tables too. Its blocks measure from the story's content origin inside the box.
+    for (const { story, x, y } of uprightTextboxStoriesOnPage(page)) {
+      visit(story.fragments, page.index, x, y);
     }
   }
 
@@ -462,6 +468,9 @@ function paragraphFragmentsEverywhereOn(page: PageRecord): ParagraphFragmentReco
   for (const area of [page.footnotes, page.endnotes]) {
     if (!area) continue;
     for (const note of area.notes) found.push(...paragraphFragmentsOfBlocks(note.fragments));
+  }
+  for (const { story } of uprightTextboxStoriesOnPage(page)) {
+    found.push(...paragraphFragmentsOfBlocks(story.fragments));
   }
   return found;
 }
