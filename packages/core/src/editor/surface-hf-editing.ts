@@ -11,7 +11,7 @@ import type {
   SemanticPosition,
   SemanticSelection,
 } from '@docx-editor.dev/core/layout';
-import type { TreeDocOp } from '@docx-editor.dev/core/store';
+import { paragraphTextOf, type TreeDocOp } from '@docx-editor.dev/core/store';
 import type { ViewScope } from '../contracts/editor.ts';
 import {
   enumerateDocumentSections,
@@ -130,7 +130,84 @@ export function createHeaderFooterScopeController(deps: {
     return following === -1 ? Math.max(0, sourceIndexes.length - 1) : following;
   };
 
+  // The page the reader works on. It differs from `activeHf.pageIndex` only after a lifecycle
+  // edit moves the open part off that page (Unlink, Link to previous): the band then follows
+  // the old part until the caller rebinds it, and the rebind returns to this page.
+  let readerPage: number | null = null;
+
+  /**
+   * Undo or redo of Unlink, Link to previous, or a create can change the part that the open
+   * section uses, or remove the part that the band edits. The band then rebinds to the part
+   * that its section now uses for the same kind and type (CT_HdrFtrRef, ECMA-376 Part 1
+   * §17.10.5), so the reader stays in the header or footer of the same section and page.
+   *
+   * It runs on each paint, so it reads the section projection only when the references,
+   * the body part, or the bound slot changed since the last check.
+   */
+  let rebindChecked: readonly unknown[] = [];
+  const rebindToSectionSlot = (): void => {
+    if (!activeHf || activeHf.sectionIndex === undefined) return;
+    const resolution = deps.session.headerFooterResolutionBySection();
+    const key = [
+      resolution,
+      deps.session.part(),
+      deps.revisionDisplayMode(),
+      deps.revisionAuthorFilter(),
+      activeHf.scope.rId,
+      activeHf.sectionIndex,
+      activeHf.kind,
+      activeHf.variant,
+    ];
+    if (key.length === rebindChecked.length && key.every((v, i) => v === rebindChecked[i])) {
+      return;
+    }
+    rebindChecked = key;
+    const source =
+      sectionProjection().sourceIndexes[activeHf.sectionIndex] ?? activeHf.sectionIndex;
+    const section = resolution[source];
+    const slots = activeHf.kind === 'header' ? section?.headers : section?.footers;
+    const slot = slots?.get(activeHf.variant);
+    if (!slot || slot.rId === activeHf.scope.rId) return;
+    // Read from the live package: a read through the story store would retain a story slot.
+    const parts = deps.session.currentPackage().parts;
+    const part = parts.get(slot.partName);
+    if (!part) return;
+    // The old part is still open for editing when it is still in the package.
+    const oldIds =
+      activeHf.partName !== undefined && parts.has(activeHf.partName)
+        ? deps.session.paragraphIdsIn(storyScopeOf(activeHf))
+        : [];
+    activeHf = {
+      ...activeHf,
+      scope: { kind: 'headerFooter', rId: slot.rId },
+      partName: slot.partName,
+    };
+    const ids = deps.session.paragraphIdsIn(storyScopeOf(activeHf));
+    const { anchor, head } = deps.selection();
+    if (ids.includes(anchor.paragraphId) && ids.includes(head.paragraphId)) return;
+    // The same place in the new part when the old part is still there (a copy has the same
+    // paragraphs), else the start of the new part.
+    const carry = (point: SemanticPosition): SemanticPosition | null => {
+      const index = oldIds.indexOf(point.paragraphId);
+      const id = index === -1 ? undefined : ids[index];
+      if (!id) return null;
+      const length = (paragraphTextOf(part, id) ?? '').length;
+      return { paragraphId: id, offset: Math.min(point.offset, length) };
+    };
+    const first = ids[0];
+    if (!first) return;
+    const start = { paragraphId: first, offset: 0 };
+    const nextAnchor = carry(anchor);
+    const nextHead = carry(head);
+    deps.setScopeSelection(
+      nextAnchor && nextHead
+        ? { anchor: nextAnchor, head: nextHead }
+        : { anchor: start, head: start }
+    );
+  };
+
   const reconcileOccurrence = (): void => {
+    rebindToSectionSlot();
     if (!activeHf) return;
     // The open part is gone: a collaborator removed it with its reference (ECMA-376 Part 1
     // §17.10.5 `w:headerReference`, §17.10.2 `w:footerReference`, `CT_HdrFtrRef`), or an undo
@@ -151,8 +228,11 @@ export function createHeaderFooterScopeController(deps: {
       deps.noteModelMoved();
       return;
     }
-    const next = resolvePreferredFurniturePage(deps.layout(), activeHf, deps.materializedPages?.());
+    const layout = deps.layout();
+    const next = resolvePreferredFurniturePage(layout, activeHf, deps.materializedPages?.());
     if (next === activeHf.pageIndex) return;
+    const page = layout.pages[activeHf.pageIndex];
+    if (page && storyOnPage(page, activeHf)) readerPage = next;
     // The SECTION moves with the page. `resolvePreferredFurniturePage` scans every page
     // hosting this story and takes the first materialized one, and for a header shared across
     // sections that page can be in a different section from the one bound at entry. Carrying
@@ -164,6 +244,41 @@ export function createHeaderFooterScopeController(deps: {
       pageIndex: next,
       sectionIndex: deps.sectionAtPage(next).sectionIndex,
     };
+  };
+
+  /**
+   * The page that a newly bound story opens on, when the caller names no page.
+   *
+   * Link to Previous, Unlink, and opening an inherited slot rebind the band to an rId that
+   * other sections also paint (`w:headerReference` / `w:footerReference`, CT_HdrFtrRef,
+   * ECMA-376 Part 1 §17.10.5 and §17.10.2). The first page that paints that rId is often
+   * page 1, so taking it moved the view away from the section that the reader edits. The
+   * view stays where it is: the page already open keeps the band when it paints the rId,
+   * else the first page of the named section that paints it.
+   */
+  const pageNearReader = (
+    layout: SemanticLayout,
+    rId: string,
+    kind: 'header' | 'footer',
+    prior: ActiveHeaderFooterScope | null,
+    sectionIndex: number | undefined
+  ): number | null => {
+    const paints = (pageIndex: number): boolean => {
+      const page = layout.pages[pageIndex];
+      return !!page && page[kind]?.rId === rId;
+    };
+    const inSection = (pageIndex: number): boolean =>
+      sectionIndex === undefined || deps.sectionAtPage(pageIndex).sectionIndex === sectionIndex;
+    if (prior) {
+      for (const candidate of [readerPage, prior.pageIndex]) {
+        if (candidate !== null && paints(candidate) && inSection(candidate)) return candidate;
+      }
+    }
+    if (sectionIndex === undefined) return null;
+    for (const page of layout.pages) {
+      if (paints(page.index) && inSection(page.index)) return page.index;
+    }
+    return null;
   };
 
   const enterHeaderFooter = (args: {
@@ -194,10 +309,15 @@ export function createHeaderFooterScopeController(deps: {
     const fromPackage = found ? null : resolveFurnitureByRId(deps.session, args.rId);
     if (!found && !fromPackage) return false;
 
-    const pageIndex =
-      args.pageIndex ?? (alreadyOpen && prior ? prior.pageIndex : (found?.pageIndex ?? 0));
     const kind =
       args.kind ?? (alreadyOpen && prior ? prior.kind : (found?.kind ?? fromPackage!.kind));
+    const pageIndex =
+      args.pageIndex ??
+      (alreadyOpen && prior
+        ? prior.pageIndex
+        : (pageNearReader(layout, args.rId, kind, prior, args.sectionIndex) ??
+          found?.pageIndex ??
+          0));
     const variant =
       args.variant ??
       (alreadyOpen && prior ? prior.variant : (found?.story.variant ?? fromPackage!.variant));
@@ -250,6 +370,7 @@ export function createHeaderFooterScopeController(deps: {
             ? projectedIndexForSource(fromPackage.sectionIndex)
             : undefined);
 
+    readerPage = pageIndex;
     activeHf = {
       scope: { kind: 'headerFooter', rId: args.rId },
       pageIndex,

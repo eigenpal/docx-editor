@@ -5,8 +5,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // A collaborator removes the header part that another participant is editing: the
 // `w:headerReference` (ECMA-376 Part 1 §17.10.5, `CT_HdrFtrRef`) goes, and with it the part.
-// The editing participant leaves the removed story and returns to the body, so the next
-// keystroke lands in the document instead of being dropped without a refusal.
+// The editing participant leaves the removed story for the header its section now uses, or
+// for the body when there is none, so the next keystroke lands in the document instead of
+// being dropped without a refusal.
 import { afterEach, describe, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
@@ -93,7 +94,9 @@ const bodyText = (editor: Editor) =>
     .map((match) => match.blockId);
 
 describe('a collaborator removes the open header', () => {
-  test('the editing participant returns to the body and the next keystroke lands', async () => {
+  test('the editing participant follows the section to the header it inherits, and the next keystroke lands', async () => {
+    // The second section then uses the first section's header, so the band rebinds to it, as it
+    // does for Link to previous. A removed part with no header to inherit returns to the body.
     const { alice, bob, sync } = await pair();
     openSecondHeader(bob);
     expect(bob.surface!.activeScope()).toEqual({ kind: 'headerFooter', rId: 'rId8' });
@@ -103,7 +106,7 @@ describe('a collaborator removes the open header', () => {
     );
     sync();
 
-    expect(bob.surface!.activeScope()).toEqual({ kind: 'body' });
+    expect(bob.surface!.activeScope()).toEqual({ kind: 'headerFooter', rId: 'rId7' });
     const typed = bob.exec({ type: 'insertText', text: 'Z' });
     expect(typed).toMatchObject({ ok: true, changed: true });
     sync();
@@ -121,7 +124,7 @@ describe('a collaborator removes the open header', () => {
       true
     );
     sync();
-    expect(bob.surface!.activeScope()).toEqual({ kind: 'body' });
+    expect(bob.surface!.activeScope()).toEqual({ kind: 'headerFooter', rId: 'rId7' });
 
     expect(alice.exec({ type: 'undo' }).ok).toBe(true);
     sync();

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Link to previous, Unlink, and opening an inherited header or footer bound the band to the first page that painted the part; Unlink put the caret at the story start; undo of Unlink left a stale scope.",
+  "after": "The band stays on the page and section being edited, keeps the caret in a copied part, and rebinds to the part that its section uses after undo, redo, or a peer's lifecycle edit.",
+  "reason": "Only the local view binding and the local selection change; store operations and shared state are unchanged. A peer's Unlink rebinds the other editor's open band to the section's new part.",
+  "tests": [
+    "packages/core/src/editor/__tests__/header-footer-lifecycle-commands.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-header-link-rebind.test.ts"
+  ],
+  "changeset": "hf-band-stays-on-section-view",
+  "migration": null
+}
