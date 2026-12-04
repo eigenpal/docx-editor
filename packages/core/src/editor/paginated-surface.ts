@@ -5648,6 +5648,7 @@ export function mountPaginatedSurface(
       selectionMark,
       collapsedAt,
       isHeaderFooterOpen: () => hfScope?.getActive() !== null,
+      furnitureOptionsFollowUp: (op) => hfScope?.furnitureOptionsFollowUp(op) ?? null,
       lastRejection: () => lastRejection,
     }),
     ...createImageOps({
