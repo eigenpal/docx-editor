@@ -273,3 +273,110 @@ describe('content the decision keeps keeps its row', () => {
     expect(shape(decideAll(part, 'reject'))).toEqual(['T[,|R2a,R2b]', 'P:A']);
   });
 });
+
+describe('the review queue lists a tracked row move as one card per half', () => {
+  const cards = (part: OoxmlPart) =>
+    revisionItemsOf(part).map((item) => [item.revisionKind, item.text]);
+  test('one row, several rows, a merged group, and a move out of the table', () => {
+    expect(cards(inside())).toEqual([
+      ['moveTo', 'R2a\nR2b'],
+      ['moveFrom', 'R2a\nR2b'],
+    ]);
+    expect(cards(several())).toEqual([
+      ['moveTo', 'R2a\nR2b\nR3a\nR3b'],
+      ['moveFrom', 'R2a\nR2b\nR3a\nR3b'],
+    ]);
+    expect(cards(merged())).toEqual([
+      ['moveTo', 'G1a\nG1b\n\nG2b'],
+      ['moveFrom', 'G1a\nG1b\n\nG2b'],
+    ]);
+    expect(cards(edge())).toEqual([
+      ['moveTo', 'R1a\nR1b'],
+      ['moveFrom', 'R1a\nR1b'],
+    ]);
+  });
+
+  test('each card covers every paragraph of its rows', () => {
+    const [to, from] = revisionItemsOf(several());
+    expect(to!.ranges).toHaveLength(4);
+    expect(from!.ranges).toHaveLength(4);
+    expect(new Set(to!.ranges.map((range) => range.start.paragraphId)).size).toBe(4);
+  });
+
+  test('another tracked change inside a moved row keeps its own card', () => {
+    const part = load(
+      table(
+        movedRows('moveTo', [[{ text: 'R2a', inserted: 'X' }, { text: 'R2b' }]]) +
+          plainRow('R1a', 'R1b') +
+          movedRows('moveFrom', [cells('R2a', 'R2b')])
+      ) + para('A')
+    );
+    // The review surface sorts cards by position; the derivation order is not asserted.
+    expect(cards(part).sort()).toEqual([
+      ['insert', 'X'],
+      ['moveFrom', 'R2a\nR2b'],
+      ['moveTo', 'R2a\nR2b'],
+    ]);
+  });
+});
+
+describe('a moved row that holds a nested table', () => {
+  /** A nested table in the first cell; its paragraphs carry moved marks when `marked`. */
+  function nestedMove(half: Half, marked: boolean): string {
+    const rangeId = nextId++;
+    const start = `<w:${half}RangeStart w:id="${rangeId}" w:author="${AUTHOR}" w:date="${DATE}" w:name="${NAME}"/>`;
+    const inner = (text: string) =>
+      `<w:tc>${tcPr()}${marked ? movedPara(half, { text }, '') : para(text)}</w:tc>`;
+    const nestedTable = `<w:tbl>${tblPr}${grid}<w:tr>${inner('N1')}${inner('N2')}</w:tr></w:tbl>`;
+    return (
+      `<w:tr><w:tc>${tcPr()}${movedPara(half, { text: 'R2a' }, start)}${nestedTable}${movedPara(half, { text: '' }, '')}</w:tc>` +
+      `<w:tc>${tcPr()}${movedPara(half, { text: 'R2b' }, '')}</w:tc></w:tr><w:${half}RangeEnd w:id="${rangeId}"/>`
+    );
+  }
+  const build = (marked: boolean) =>
+    load(
+      table(
+        nestedMove('moveTo', marked) + plainRow('R1a', 'R1b') + nestedMove('moveFrom', marked)
+      ) + para('A')
+    );
+  /** The order of the outer rows by their first text, and how often the nested text occurs. */
+  const outcome = (part: OoxmlPart) => {
+    const xml = serializeOoxmlPart(part);
+    expect(xml).not.toMatch(/moveFrom|moveTo/);
+    return {
+      first: xml.indexOf('R2a') < xml.indexOf('R1a') ? 'R2' : 'R1',
+      nested: xml.match(/N1/g)?.length ?? 0,
+      rows: xml.match(/<w:tr>/g)?.length ?? 0,
+    };
+  };
+
+  for (const marked of [true, false])
+    test(`nested paragraphs ${marked ? 'with' : 'without'} moved marks: two cards, and every decision removes one whole row`, () => {
+      const items = revisionItemsOf(build(marked));
+      expect(items.map((item) => item.revisionKind)).toEqual(['moveTo', 'moveFrom']);
+      expect(items[0]!.text).toBe('R2a\nN1\nN2\n\nR2b');
+      for (let index = 0; index < items.length; index++) {
+        // Two outer rows and one nested row stay.
+        expect(outcome(decideOne(build(marked), 'accept', index))).toEqual({
+          first: 'R2',
+          nested: 1,
+          rows: 3,
+        });
+        expect(outcome(decideOne(build(marked), 'reject', index))).toEqual({
+          first: 'R1',
+          nested: 1,
+          rows: 3,
+        });
+      }
+      expect(outcome(decideAll(build(marked), 'accept'))).toEqual({
+        first: 'R2',
+        nested: 1,
+        rows: 3,
+      });
+      expect(outcome(decideAll(build(marked), 'reject'))).toEqual({
+        first: 'R1',
+        nested: 1,
+        rows: 3,
+      });
+    });
+});

@@ -87,7 +87,7 @@ for (const [action, expected] of [
     const { editor, done } = mount(docx(body));
     try {
       const cards = editor.getReviewItems({ placement: false });
-      expect(cards).toHaveLength(8);
+      expect(cards).toHaveLength(2);
       // The last card is a paragraph mark of the other half: it still decides the whole move.
       const key = cards.at(-1)!.key;
       const decided =
@@ -97,7 +97,7 @@ for (const [action, expected] of [
       expect(await savedRows(() => editor.save())).toEqual(expected);
 
       expect(editor.exec({ type: 'undo' }).ok).toBe(true);
-      expect(editor.getReviewItems({ placement: false })).toHaveLength(8);
+      expect(editor.getReviewItems({ placement: false })).toHaveLength(2);
       expect(editor.exec({ type: 'redo' }).ok).toBe(true);
       expect(editor.getReviewItems({ placement: false })).toEqual([]);
 

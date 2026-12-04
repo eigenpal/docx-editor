@@ -184,7 +184,7 @@ for (const order of Object.keys(ORDERS) as Order[]) {
     const r = await room(order, INSIDE);
     try {
       const [alice, bob] = r.peers;
-      expect(queue(alice.editor).length).toBe(8);
+      expect(queue(alice.editor).length).toBe(2);
       r.concurrently(
         () => expect(alice.editor.acceptReviewItem(firstKey(alice.editor)).ok).toBe(true),
         () => typeAt(bob.editor, INSIDE_R3A, 'x')
@@ -228,7 +228,7 @@ for (const order of Object.keys(ORDERS) as Order[]) {
       expect(await converged(r)).toEqual(ACCEPTED);
       expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
       r.sync();
-      expect(queue(bob.editor).length).toBe(8);
+      expect(queue(bob.editor).length).toBe(2);
       expect(alice.editor.exec({ type: 'redo' }).ok).toBe(true);
       r.sync();
       expect(await converged(r)).toEqual(ACCEPTED);
@@ -261,3 +261,57 @@ for (const order of Object.keys(ORDERS) as Order[]) {
     }
   });
 }
+
+// R2 moved above R1; the first cell of R2 holds a nested table whose text is untracked.
+const nestedMovedRow = (half: 'moveFrom' | 'moveTo') => {
+  const range = nextId++;
+  const start = `<w:${half}RangeStart w:id="${range}" w:author="Ada" w:date="2026-03-01T10:00:00Z" w:name="move2"/>`;
+  const moved = (text: string, marker = '') =>
+    `<w:p><w:pPr><w:rPr><w:${half} ${stamp()}/></w:rPr></w:pPr>${marker}${text ? `<w:${half} ${stamp()}>${run(text)}</w:${half}>` : ''}</w:p>`;
+  const nested = `<w:tbl><w:tblPr><w:tblW w:w="2000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr>${tc(`<w:p>${run('N1')}</w:p>`)}</w:tr></w:tbl>`;
+  return `<w:tr>${tc(moved('R2a', start) + nested + moved(''))}${tc(moved('R2b'))}</w:tr><w:${half}RangeEnd w:id="${range}"/>`;
+};
+const NESTED =
+  `<w:p>${run('Before')}</w:p>` +
+  table(nestedMovedRow('moveTo') + plainRow('R1a', 'R1b') + nestedMovedRow('moveFrom')) +
+  `<w:p>${run('After')}</w:p>`;
+// Paragraph indexes in NESTED: Before, R2a, N1, (empty), R2b (destination), R1a, R1b, R2a, N1,
+// (empty), R2b (source), After.
+const NESTED_SOURCE_N1 = 8;
+const NESTED_DESTINATION_N1 = 2;
+
+for (const order of Object.keys(ORDERS) as Order[])
+  for (const action of ['accept', 'reject'] as const)
+    test(`${order}: ${action} on a moved row with a nested table while the other types in it`, async () => {
+      const r = await room(order, NESTED);
+      try {
+        const [alice, bob] = r.peers;
+        expect(queue(alice.editor).length).toBe(2);
+        expect(queue(bob.editor).length).toBe(2);
+        r.concurrently(
+          () => {
+            const key = queue(alice.editor).at(-1)!.key;
+            const decided =
+              action === 'accept'
+                ? alice.editor.acceptReviewItem(key)
+                : alice.editor.rejectReviewItem(key);
+            expect(decided.ok).toBe(true);
+          },
+          () =>
+            typeAt(bob.editor, action === 'accept' ? NESTED_SOURCE_N1 : NESTED_DESTINATION_N1, 'x')
+        );
+        await converged(r);
+        const xml = await savedXml(alice.editor);
+        expect(xml).not.toMatch(/moveFrom|moveTo/);
+        // The removed row takes its nested table and the concurrent typing with it.
+        expect(xml.match(/N1/g)).toHaveLength(1);
+        expect(xml).not.toContain('xN1');
+        expect(queue(bob.editor)).toEqual([]);
+        expect((await reopened(bob.editor))[1]).toBe(0);
+        expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
+        r.sync();
+        expect(queue(bob.editor).length).toBe(2);
+      } finally {
+        r.close();
+      }
+    });
