@@ -27,7 +27,7 @@ import { resolveContentType } from '../package/content-types.ts';
 import { relsPartNameFor, withContentTypeOverrides } from '../package/package-edit.ts';
 import { createNodeIdAllocator } from '../package/ooxml-edit.ts';
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
-import { ooxmlTreesEqual } from '../package/ooxml-serialize.ts';
+import { canonicalTreeDifference, ooxmlTreesEqual } from '../package/ooxml-serialize.ts';
 import type { OoxmlPart } from '../package/ooxml-tree.ts';
 import { partNameKey } from '../package/opc-names.ts';
 import { alignPartUpdate } from '../package/package-update-align.ts';
@@ -57,15 +57,32 @@ let updateSeq = 0;
 
 const isRelsPart = (name: string): boolean => name.toLowerCase().endsWith(RELS_SUFFIX);
 
-/** `next`'s XML parts, with the ids of `current`'s parts where they describe the same nodes. */
+/**
+ * Whether two parts say the same thing as XML. Attribute order and namespace declarations
+ * that no name uses carry no meaning in XML, and a saved file normalizes both, so a part read
+ * from it must not count as a change of its source. Examples: the attributes of a
+ * `Relationship` (ECMA-376 Part 2 §6.5.3.4), and the declarations on `w:document`
+ * (`CT_Document`, Part 1 §17.2.3).
+ */
+function sameXmlPart(previous: OoxmlPart, next: OoxmlPart): boolean {
+  if (previous.contentType !== next.contentType) return false;
+  const difference = canonicalTreeDifference(previous, next);
+  return difference.undecided ? ooxmlTreesEqual(previous, next) : difference.equal;
+}
+
+/**
+ * `next`'s XML parts, with the ids of `current`'s parts where they describe the same nodes.
+ * A part that says the same thing as the open part is the open part.
+ */
 export function alignPackageUpdate(current: OoxmlPackage, next: OoxmlPackage): OoxmlPackage {
   const parts = new Map<string, OoxmlPart>();
   let changed = false;
   for (const [name, part] of next.parts) {
     const previous = current.parts.get(name);
-    const aligned = previous
+    let aligned = previous
       ? alignPartUpdate(previous, part, createNodeIdAllocator(previous))
       : part;
+    if (previous && aligned !== previous && sameXmlPart(previous, aligned)) aligned = previous;
     if (aligned !== part) changed = true;
     parts.set(name, aligned);
   }
