@@ -331,6 +331,29 @@ describe('DocxEditor.HeaderFooterChrome', () => {
     expect(inherited.view.getByText('Unlink from previous')).toBeTruthy();
   });
 
+  test('unlink and link close the options menu and keep the header open', async () => {
+    const { view, editor } = mountChrome(docxInheritedHeader());
+    await act(async () => {
+      editor().exec({ type: 'editHeaderFooter', position: 'header', sectionIndex: 1 });
+    });
+    const menu = () => view.container.querySelector('.docx-hf-chrome__options-menu');
+    fireEvent.click(view.getByText('Options'));
+    await act(async () => {
+      fireEvent.click(view.getByText('Unlink from previous'));
+    });
+    expect(menu()).toBeNull();
+    expect(editor().getHeaderFooterState()?.inherited).toBe(false);
+    expect(document.activeElement).toBe(view.container.querySelector('.docx-pages'));
+
+    fireEvent.click(view.getByText('Options'));
+    await act(async () => {
+      fireEvent.click(view.getByText('Link to previous'));
+    });
+    expect(menu()).toBeNull();
+    expect(editor().getHeaderFooterState()?.inherited).toBe(true);
+    expect(editor().snapshot().scope?.kind).toBe('headerFooter');
+  });
+
   test('a press on the pages closes the options menu, although the pages cancel it', async () => {
     const { view, editor } = mountChrome(docxWithHeader());
     await act(async () => {
