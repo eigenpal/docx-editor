@@ -313,6 +313,7 @@ import { focusPagesLayerInPlace, focusSurfaceInPlace } from './surface-focus.ts'
 import { createSurfaceFormat } from './surface-format.ts';
 import { createSurfaceFormatPainter } from './surface-format-painter.ts';
 import { authoredRunPropertiesAt, type SurfaceProperty } from './surface-formatting.ts';
+import { createPendingFormatOps } from './surface-pending-format-ops.ts';
 import { mergedRunWrite } from '../store/store/direct-properties.ts';
 import { bindDirectionChord, createDirectionChordHandler } from './surface-direction-chord.ts';
 import { createPointerController, type PointerController } from './surface-pointer.ts';
@@ -817,77 +818,19 @@ export function mountPaginatedSurface(
     return applyOps([...withoutFormat], mark, redoMark, storyScope(), true, packageEdits);
   }
 
-  function consumePendingFormatOps(
-    paragraphId: string,
-    offset: number,
-    length: number,
-    /** The range the insert REPLACES, when the caller's insert stands in for one. */
-    replacing?: { readonly start: number; readonly end: number }
-  ): TreeDocOp[] {
-    const replacementFormat = textboxEditing?.replacementFormatOps(paragraphId, offset, length);
-    if (replacementFormat?.length) return replacementFormat;
-    // A saved empty paragraph carries its typing face on the mark. It has no run
-    // for the insertion operation to extend, so copy that face onto the first text.
-    const armed =
-      armedAtCaret() ??
-      (textOf(selection.head.paragraphId).length === 0
-        ? {
-            base: [],
-            properties: authoredRunPropertiesAt(
-              partOfNodeId(session, selection.head.paragraphId) ?? session.part(),
-              selection.head.paragraphId,
-              selection.head.offset,
-              revisionDisplayMode(),
-              revisionFilter()
-            ),
-          }
-        : null);
-    if (!armed || length === 0 || (armed.properties.length === 0 && armed.base.length === 0))
-      return [];
-    // The insert this format rides RELOCATES past a deletion the caret rests in — the rule
-    // `rangeDeletionPlan` applies through `positionPastDeletion`. The armed anchor must
-    // follow the same relocation, or the two positions disagree by construction and the
-    // armed ops silently vanish: bold armed inside a `w:del`, then a character typed there,
-    // landed correctly and unbold. Identity everywhere else, so the exact-position check
-    // still guards a consumer that aims somewhere the caret never was.
-    //
-    // A REPLACEMENT relocates further: `replacementOffset` also subtracts this author's own
-    // retracted insertion, so an anchor sitting anywhere in the replaced range must map
-    // through the SAME rule the caller's landing came from. The IME readback composes over
-    // the caret's own pending text — the anchor sat at the range end, the landing did not,
-    // and the armed format silently dropped on every composed replacement.
-    const anchor = pendingFormats?.position ?? selection.head;
-    const at =
-      replacing &&
-      anchor.paragraphId === paragraphId &&
-      anchor.offset >= replacing.start &&
-      anchor.offset <= replacing.end
-        ? {
-            paragraphId,
-            offset: replacementOffset(
-              { paragraphId, offset: replacing.start },
-              { paragraphId, offset: replacing.end }
-            ),
-          }
-        : hiddenMarks.insertPoint(anchor);
-    if (at.paragraphId !== paragraphId || at.offset !== offset) return [];
-    return [
-      {
-        op: 'setRunProperties',
-        paragraphId,
-        start: offset,
-        end: offset + length,
-        // Merged per attribute for the multi-setting properties, exactly as the selection
-        // path does: a font armed at a caret and then typed must keep the run's other font
-        // slots, or the two halves of one feature disagree.
-        properties: mergedRunWrite(
-          armed.base,
-          armed.properties,
-          complexScriptAtCaret(paragraphId, offset)
-        ),
-      },
-    ];
-  }
+  const consumePendingFormatOps = createPendingFormatOps({
+    armedAtCaret: () => armedAtCaret(),
+    armedPosition: () => pendingFormats?.position,
+    selection: () => selection,
+    orderedRange: () => orderedRange(),
+    textOf: (paragraphId) => textOf(paragraphId),
+    partOf: (paragraphId) => partOfNodeId(session, paragraphId) ?? session.part(),
+    view: () => revisionView(),
+    tracked: (ops) => trackedOps(ops),
+    replacementOffset: (from, to) => replacementOffset(from, to),
+    insertPoint: (position) => hiddenMarks.insertPoint(position),
+    complexScriptAtCaret: (paragraphId, offset) => complexScriptAtCaret(paragraphId, offset),
+  });
 
   /** Filled once selection sync exists; enter/exit need its noteModelMoved/mirror helpers. */
   let hfScope: ReturnType<typeof createHeaderFooterScopeController> | null = null;
@@ -3544,8 +3487,8 @@ export function mountPaginatedSurface(
         writeSelection();
       }),
     textOf: (paragraphId) => textOf(paragraphId),
-    pendingFormatOps: (paragraphId, offset, length, replacing) =>
-      consumePendingFormatOps(paragraphId, offset, length, replacing),
+    pendingFormatOps: (paragraphId, offset, length, replacing, planned) =>
+      consumePendingFormatOps(paragraphId, offset, length, replacing, planned),
     selectionMark: () => selectionMark(),
     now,
     recordSelectionMs: (ms) => {
@@ -4535,10 +4478,6 @@ export function mountPaginatedSurface(
       // fold them into one `Replaced "x" with "y"` card. The plan's `replaceAt` owns that
       // rule for every replacing lane, including where the range spans paragraph marks.
       const target = plan.replaceAt ?? plan.collapseTo;
-      // Consume the stored caret format (armed only at a collapsed caret, so it cannot
-      // coexist with the delete ops below): the typed range gets the caret run's own
-      // properties plus the armed ones, in the SAME transaction — one undo step.
-      const pendingOps = consumePendingFormatOps(target.paragraphId, target.offset, text.length);
       // The caret's own control OWNS the insert: at a control's trailing edge the store's
       // default lands beside it (right for a link), but typing stays inside a control.
       const inside =
@@ -4552,6 +4491,17 @@ export function mountPaginatedSurface(
           ? { ...insertion, bias: 'left' }
           : insertion,
       ];
+      // Consume the stored caret format (armed only at a collapsed caret, so it cannot
+      // coexist with the delete ops below): the typed range gets the caret run's own
+      // properties plus the armed ones, in the SAME transaction — one undo step. Over a
+      // selection it takes the first replaced character's run properties instead.
+      const pendingOps = consumePendingFormatOps(
+        target.paragraphId,
+        target.offset,
+        text.length,
+        undefined,
+        plan.ops.length > 0 ? insertOps : undefined
+      );
       // Typing at a prompt's edge replaces the prompt, so the text lands where the prompt
       // began; a caret counted from the pressed offset sat past the paragraph's new end.
       const landing = typedLanding(target.paragraphId, target.offset, text.length);
