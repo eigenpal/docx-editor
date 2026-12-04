@@ -388,6 +388,87 @@ describe('DocxEditor.HeaderFooterChrome', () => {
     expect(document.activeElement).toBe(view.container.querySelector('.docx-pages'));
   });
 
+  test('the open options menu takes keyboard focus, and the arrows move between its rows', async () => {
+    const { view, editor } = mountChrome(docxWithHeader());
+    await act(async () => {
+      editor().exec({ type: 'editHeaderFooter', position: 'header' });
+    });
+    await act(async () => {
+      fireEvent.click(view.getByText('Options'));
+    });
+    const menu = view.container.querySelector<HTMLElement>('.docx-hf-chrome__options-menu')!;
+    expect(menu.getAttribute('aria-label')).toBe('Options');
+    const focused = () => document.activeElement as HTMLElement;
+    expect(focused().textContent).toBe('Insert current page number');
+    fireEvent.keyDown(focused(), { key: 'ArrowDown' });
+    expect(focused().textContent).toBe('Insert total page count');
+    fireEvent.keyDown(focused(), { key: 'End' });
+    expect(focused().textContent).toBe('Close');
+    fireEvent.keyDown(focused(), { key: 'ArrowDown' });
+    expect(focused().textContent).toBe('Insert current page number');
+    fireEvent.keyDown(focused(), { key: 'ArrowUp' });
+    expect(focused().textContent).toBe('Close');
+    // The checkbox rows and the distance fields are rows too.
+    const rows = [...menu.querySelectorAll('[role="menuitemcheckbox"], [data-docx-menu-field]')];
+    expect(rows).toHaveLength(4);
+  });
+
+  test('Tab in the options menu closes it and types nothing into the header', async () => {
+    const { view, editor } = mountChrome(docxWithHeader());
+    await act(async () => {
+      editor().exec({ type: 'editHeaderFooter', position: 'header' });
+    });
+    const text = () => view.container.querySelector('[data-docx-hf]')?.textContent;
+    const original = text();
+    await act(async () => {
+      fireEvent.click(view.getByText('Options'));
+    });
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
+    });
+    expect(view.container.querySelector('.docx-hf-chrome__options-menu')).toBeNull();
+    expect(document.activeElement).toBe(view.container.querySelector('.docx-pages'));
+    expect(editor().snapshot().scope?.kind).toBe('headerFooter');
+    expect(text()).toBe(original);
+  });
+
+  test('ArrowDown and ArrowUp on the trigger open the menu at its first and last rows', async () => {
+    const { view, editor } = mountChrome(docxWithHeader());
+    await act(async () => {
+      editor().exec({ type: 'editHeaderFooter', position: 'header' });
+    });
+    const trigger = view.getByText('Options');
+    await act(async () => {
+      fireEvent.keyDown(trigger, { key: 'ArrowUp' });
+    });
+    expect((document.activeElement as HTMLElement).textContent).toBe('Close');
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    });
+    expect(view.container.querySelector('.docx-hf-chrome__options-menu')).toBeNull();
+    await act(async () => {
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    });
+    expect((document.activeElement as HTMLElement).textContent).toBe('Insert current page number');
+  });
+
+  test('Enter on a checkbox row toggles it', async () => {
+    const { view, editor } = mountChrome(docxWithHeader());
+    await act(async () => {
+      editor().exec({ type: 'editHeaderFooter', position: 'header' });
+    });
+    await act(async () => {
+      fireEvent.click(view.getByText('Options'));
+    });
+    const row = view.container.querySelector<HTMLInputElement>('input[role="menuitemcheckbox"]')!;
+    row.focus();
+    const before = editor().getHeaderFooterState()?.titlePage === true;
+    await act(async () => {
+      fireEvent.keyDown(row, { key: 'Enter' });
+    });
+    expect(editor().getHeaderFooterState()?.titlePage === true).toBe(!before);
+  });
+
   test('close dispatches exitHeaderFooter', async () => {
     const { view, editor } = mountChrome(docxWithHeader());
     await act(async () => {

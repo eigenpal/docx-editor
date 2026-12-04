@@ -6,7 +6,7 @@
 // core-owned.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, MouseEvent, ReactElement } from 'react';
+import type { CSSProperties, KeyboardEvent, MouseEvent, ReactElement } from 'react';
 import type { EditorCommand } from '@docx-editor.dev/core/contracts/editor';
 import { useTranslation } from '../i18n';
 import type { TranslationKey } from '../i18n';
@@ -19,6 +19,7 @@ import { useHeaderFooterState } from './useHeaderFooterState';
 import { useScopedChromeAnchor } from './useScopedChromeAnchor';
 import { usePopupEscape } from './toolbar/usePopupEscape';
 import {
+  focusMenuItemForKey,
   isComposingKeyEvent,
   listenForOutsidePress,
   MEASUREMENT_UNIT_LABELS,
@@ -67,6 +68,9 @@ function OptionsMenu(props: {
   const editor = useDocxEditor();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  // The row that takes focus when the menu opens: the first, or the last after ArrowUp.
+  const focusOnOpen = useRef<'Home' | 'End'>('Home');
 
   // Display only: the distances stay in twips, and only the fields convert.
   const { unit } = useMeasurementUnit();
@@ -104,6 +108,38 @@ function OptionsMenu(props: {
     editor?.focus();
   };
 
+  // The menu button pattern (WAI-ARIA): the open menu takes focus on its first row, or on its
+  // last after ArrowUp, so keys never reach the header or footer text behind it.
+  const openMenu = (edge: 'Home' | 'End'): void => {
+    focusOnOpen.current = edge;
+    setOpen(true);
+  };
+  useEffect(() => {
+    if (open) focusMenuItemForKey(panelRef.current, focusOnOpen.current);
+  }, [open]);
+  const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    openMenu(event.key === 'ArrowUp' ? 'End' : 'Home');
+  };
+  // ArrowDown, ArrowUp, Home, and End move between the rows. A distance field keeps them for
+  // its number and its text. Tab closes the menu and returns to the header or footer, so it
+  // never types a tab there. Enter toggles a checkbox row, as Space does.
+  const onPanelKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (isComposingKeyEvent(event.nativeEvent) || event.altKey || event.ctrlKey || event.metaKey)
+      return;
+    const target = event.target as HTMLElement;
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      finishInDocument();
+    } else if (event.key === 'Enter' && target.matches('input[role="menuitemcheckbox"]')) {
+      event.preventDefault();
+      target.click();
+    } else if (!target.matches('[data-docx-menu-field]')) {
+      if (focusMenuItemForKey(panelRef.current, event.key)) event.preventDefault();
+    }
+  };
+
   // Escape closes only the menu. The header or footer stays open, with the caret where it
   // was, as for every other chrome popup. A second Escape leaves the header or footer.
   usePopupEscape(open, menuRef, (fromInside) => {
@@ -124,13 +160,21 @@ function OptionsMenu(props: {
         className="docx-context-bar__options-trigger"
         aria-expanded={open}
         aria-haspopup="menu"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => (open ? setOpen(false) : openMenu('Home'))}
+        onKeyDown={onTriggerKeyDown}
         onMouseDown={onMouseDown}
       >
         {t('headerFooter.options')}
       </button>
       {open ? (
-        <div className="docx-hf-chrome__options-menu" role="menu" onMouseDown={onMouseDown}>
+        <div
+          ref={panelRef}
+          className="docx-hf-chrome__options-menu"
+          role="menu"
+          aria-label={t('headerFooter.options')}
+          onMouseDown={onMouseDown}
+          onKeyDown={onPanelKeyDown}
+        >
           {PAGE_FIELDS.map((item) => {
             const command: EditorCommand = { type: 'insertPageField', field: item.field };
             const gate = editor?.can(command);
@@ -144,7 +188,7 @@ function OptionsMenu(props: {
                 title={gate && !gate.ok ? gate.reason : undefined}
                 onClick={() => {
                   editor?.exec(command);
-                  setOpen(false);
+                  finishInDocument();
                 }}
                 onMouseDown={onMouseDown}
               >
@@ -156,6 +200,7 @@ function OptionsMenu(props: {
           <label className="docx-hf-chrome__menu-row">
             <input
               type="checkbox"
+              role="menuitemcheckbox"
               checked={state.titlePage === true}
               disabled={!titlePageGate.enabled}
               title={titlePageGate.reason ?? undefined}
@@ -166,6 +211,7 @@ function OptionsMenu(props: {
           <label className="docx-hf-chrome__menu-row">
             <input
               type="checkbox"
+              role="menuitemcheckbox"
               checked={state.evenAndOddHeaders === true}
               disabled={!evenOddGate.enabled}
               title={evenOddGate.reason ?? undefined}
@@ -339,6 +385,7 @@ function DistanceField(props: {
       min={0}
       step={0.01}
       aria-label={label}
+      data-docx-menu-field=""
       twips={typed ?? stored ?? null}
       onLengthChange={(twips) => {
         // A distance is never negative, as in the other length fields.

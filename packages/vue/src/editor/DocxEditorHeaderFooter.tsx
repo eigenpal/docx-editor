@@ -1,5 +1,6 @@
 import { computed, defineComponent, h, ref, watch, type CSSProperties, type PropType } from 'vue';
 import {
+  focusMenuItemForKey,
   isComposingKeyEvent,
   isHTMLElementNode,
   listenForOutsidePress,
@@ -88,6 +89,7 @@ const DistanceField = defineComponent({
         min={0}
         step={0.01}
         aria-label={props.label}
+        data-docx-menu-field=""
         twips={typed.value ?? props.stored ?? null}
         onLengthChange={(twips: number) => {
           // A distance is never negative, as in the other length fields.
@@ -121,6 +123,9 @@ const OptionsMenu = defineComponent({
     const editorRef = useDocxEditor();
     const open = ref(false);
     const menuRef = ref<HTMLDivElement | null>(null);
+    const panelRef = ref<HTMLDivElement | null>(null);
+    // The row that takes focus when the menu opens: the first, or the last after ArrowUp.
+    let focusOnOpen: 'Home' | 'End' = 'Home';
     // Display only: the distances stay in twips, and only the fields convert.
     const { unit } = useMeasurementUnit();
 
@@ -158,6 +163,41 @@ const OptionsMenu = defineComponent({
       editorRef.value?.focus();
     };
 
+    // The menu button pattern (WAI-ARIA): the open menu takes focus on its first row, or on
+    // its last after ArrowUp, so keys never reach the header or footer text behind it.
+    const openMenu = (edge: 'Home' | 'End'): void => {
+      focusOnOpen = edge;
+      open.value = true;
+    };
+    watch(
+      open,
+      (isOpen) => {
+        if (isOpen) focusMenuItemForKey(panelRef.value, focusOnOpen);
+      },
+      { flush: 'post' }
+    );
+    const onTriggerKeydown = (event: KeyboardEvent): void => {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      openMenu(event.key === 'ArrowUp' ? 'End' : 'Home');
+    };
+    // ArrowDown, ArrowUp, Home, and End move between the rows. A distance field keeps them for
+    // its number and its text. Tab closes the menu and returns to the header or footer, so it
+    // never types a tab there. Enter toggles a checkbox row, as Space does.
+    const onPanelKeydown = (event: KeyboardEvent): void => {
+      if (isComposingKeyEvent(event) || event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target as HTMLElement;
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        finishInDocument();
+      } else if (event.key === 'Enter' && target.matches('input[role="menuitemcheckbox"]')) {
+        event.preventDefault();
+        target.click();
+      } else if (!target.matches('[data-docx-menu-field]')) {
+        if (focusMenuItemForKey(panelRef.value, event.key)) event.preventDefault();
+      }
+    };
+
     // Escape closes only the menu. The header or footer stays open, with the caret where it
     // was, as for every other chrome popup. A second Escape leaves the header or footer.
     usePopupEscape(
@@ -183,17 +223,22 @@ const OptionsMenu = defineComponent({
           aria-expanded={open.value}
           aria-haspopup="menu"
           onClick={() => {
-            open.value = !open.value;
+            if (open.value) open.value = false;
+            else openMenu('Home');
           }}
+          onKeydown={onTriggerKeydown}
           onMousedown={props.onChromeMousedown}
         >
           {t('headerFooter.options')}
         </button>
         {open.value ? (
           <div
+            ref={panelRef}
             class="docx-hf-chrome__options-menu"
             role="menu"
+            aria-label={t('headerFooter.options')}
             onMousedown={props.onChromeMousedown}
+            onKeydown={onPanelKeydown}
           >
             {PAGE_FIELDS.map((item) => {
               const command: EditorCommand = { type: 'insertPageField', field: item.field };
@@ -208,7 +253,7 @@ const OptionsMenu = defineComponent({
                   title={gate && !gate.ok ? gate.reason : undefined}
                   onClick={() => {
                     editorRef.value?.exec(command);
-                    open.value = false;
+                    finishInDocument();
                   }}
                   onMousedown={props.onChromeMousedown}
                 >
@@ -220,6 +265,7 @@ const OptionsMenu = defineComponent({
             <label class="docx-hf-chrome__menu-row">
               <input
                 type="checkbox"
+                role="menuitemcheckbox"
                 checked={props.state.titlePage === true}
                 disabled={!titlePageGate.value.enabled}
                 title={titlePageGate.value.reason ?? undefined}
@@ -230,6 +276,7 @@ const OptionsMenu = defineComponent({
             <label class="docx-hf-chrome__menu-row">
               <input
                 type="checkbox"
+                role="menuitemcheckbox"
                 checked={props.state.evenAndOddHeaders === true}
                 disabled={!evenOddGate.value.enabled}
                 title={evenOddGate.value.reason ?? undefined}
