@@ -1,7 +1,7 @@
-// A transaction that splits a paragraph (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22) records, beside
-// its journal, the first character of the paragraph's old text the split moved, the paragraphs
-// a join of the same transaction merged in, and the old text it deleted. A collaboration
-// writer cannot read that from the journal's tree effects. The record is exact or absent: an
+// A transaction that splits or joins a paragraph (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22)
+// records, beside its journal, the first character of the paragraph's old text a split moved,
+// the paragraphs a join of the same transaction merged in, and the old text it deleted. A
+// collaboration writer cannot read that from the journal's tree effects. The record is exact or absent: an
 // edit of the paragraph the tracker cannot follow leaves no record, never a guess.
 
 import { describe, expect, test } from 'bun:test';
@@ -163,6 +163,51 @@ describe('split cuts', () => {
         joined: [{ paragraphId: ids[1], nodeId: world, offset: 2 }],
       }),
     ]);
+  });
+
+  test('a deletion across paragraphs without a split records the join', () => {
+    // "llo" and "Wo" deleted, then the paragraphs joined: "He" and "rld" stay in the first.
+    const { ids, hello, world, cuts } = cutsOf(([first, second]) => [
+      { op: 'deleteText', paragraphId: first!, start: 2, end: 5 },
+      { op: 'deleteText', paragraphId: second!, start: 0, end: 2 },
+      { op: 'joinParagraphs', firstId: first!, secondId: second! },
+    ]);
+    expect(cuts).toEqual([
+      {
+        paragraphId: ids[0],
+        nodeId: null,
+        offset: 0,
+        joined: [{ paragraphId: ids[1], nodeId: null, offset: 0 }],
+        products: [],
+        deleted: [
+          { paragraphId: ids[0], nodeId: hello, offset: 2, length: 3 },
+          { paragraphId: ids[1], nodeId: world, offset: 0, length: 2 },
+        ],
+      },
+    ]);
+  });
+
+  test('a join whose second paragraph lost all its text names no joined paragraph', () => {
+    const { ids, world, cuts } = cutsOf(([first, second]) => [
+      { op: 'deleteText', paragraphId: second!, start: 0, end: 5 },
+      { op: 'joinParagraphs', firstId: first!, secondId: second! },
+    ]);
+    expect(cuts).toEqual([
+      expect.objectContaining({
+        paragraphId: ids[0],
+        joined: [],
+        products: [],
+        deleted: [{ paragraphId: ids[1], nodeId: world, offset: 0, length: 5 }],
+      }),
+    ]);
+  });
+
+  test('typing and deleting in one paragraph record nothing', () => {
+    const { cuts } = cutsOf(([id]) => [
+      { op: 'insertText', paragraphId: id!, offset: 2, text: 'X' },
+      { op: 'deleteText', paragraphId: id!, start: 0, end: 1 },
+    ]);
+    expect(cuts).toEqual([]);
   });
 
   test('an insert past the tracked length leaves no record and does not throw', () => {
