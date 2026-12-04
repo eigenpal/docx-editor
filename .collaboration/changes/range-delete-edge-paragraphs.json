@@ -1,0 +1,17 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Backspace, Delete, and Cut over a range across paragraphs trimmed every paragraph and then emitted joinParagraphs from the first paragraph through the last.",
+  "after": "A range from inside the first paragraph emits joinParagraphs only for the paragraphs between the edges and keeps the last paragraph. A range from the start of the first paragraph emits deleteBlock for each plain paragraph before the last and no joinParagraphs. A range from the end of the first paragraph into the next one, a replacement, and a tracked deletion join as before.",
+  "reason": "The plan uses existing operations (deleteText, joinParagraphs, deleteBlock on a paragraph) with their released fields and meaning, so released peers apply the same changes. Paragraphs with section marks, comment ranges, note references, fields, or controls keep the join plan.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-range-delete-edge-paragraphs.test.ts",
+    "packages/core/src/editor/__tests__/range-delete-edge-paragraphs.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-list-heading-numbering.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-list-backspace.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-list-mixed-selection.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-viewing-selection.test.ts"
+  ],
+  "changeset": "range-delete-edge-paragraphs",
+  "migration": null
+}

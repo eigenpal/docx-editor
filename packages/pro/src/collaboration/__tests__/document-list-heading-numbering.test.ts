@@ -192,8 +192,8 @@ test('a join converges while the peer deletes the joined paragraph', async () =>
   bob.surface!.deleteSelection();
   resume();
   const settled = converged();
-  // Intro is gone and Gap's text joined the heading: First, Second, and Scope remain.
-  expect(settled).toEqual(['01', null, null, '01.1']);
+  // Intro is gone. The range takes Intro whole, so the heading and Gap stay apart (#2400).
+  expect(settled).toEqual(['01', null, null, null, '01.1']);
   // The joined paragraph is gone, so undoing the join leaves the document as it settled.
   alice.surface!.undo();
   expect(converged()).toEqual(settled);

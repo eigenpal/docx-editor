@@ -142,7 +142,7 @@ test('a block-level control goes whole and converges with a peer edit after it',
   pair.resume();
   converge();
   expect(controls(bob)).toBe(0);
-  expect(bob.surface!.session.bodyText()).toBe('Alega\nLast!');
+  expect(bob.surface!.session.bodyText()).toBe('Al\nega\nLast!');
 
   // Undo brings the control back for both peers. The text of the rejoined paragraphs is
   // not asserted: an undo of any range deletion across paragraphs in a session has its own
@@ -235,19 +235,19 @@ const NESTED_CELL =
   `</w:sdtContent></w:sdt></w:sdtContent></w:sdt></w:tc><w:tc>${p('B1')}</w:tc></w:tr></w:tbl>` +
   p('Tail');
 
-test('a locked control in an unlocked control that fills a cell goes with it, and peers converge', async () => {
+test('a locked control in an unlocked control that fills a cell goes, the unlocked control stays, and peers converge', async () => {
   const { pair, alice, bob, flush, converge } = await peers(NESTED_CELL);
   pair.pause();
   select(alice, [0, 0], [0, 6]);
   alice.surface!.deleteBackward();
   expect(alice.surface!.state().lastRejection ?? null).toBeNull();
-  expect(controls(alice)).toBe(0);
+  expect(controls(alice)).toBe(1);
   select(bob, [1, 2], [1, 2]);
   bob.surface!.type('!');
   flush();
   pair.resume();
   converge();
-  expect(controls(bob)).toBe(0);
+  expect(controls(bob)).toBe(1);
   expect(bob.surface!.session.bodyText()).toBe('\nB1!\nTail');
   alice.surface!.type('New');
   converge();
@@ -259,7 +259,7 @@ test('a locked control in an unlocked control that fills a cell goes with it, an
   expect(bob.surface!.session.bodyText()).toBe('Inside\nB1!\nTail');
   expect(alice.exec({ type: 'redo' }).ok).toBe(true);
   converge();
-  expect(controls(bob)).toBe(0);
+  expect(controls(bob)).toBe(1);
   const reopened = mount({ document: new Uint8Array(await bob.save()) });
   expect(saveReopenDigest(reopened.surface!.session.currentPackage())).toEqual(
     saveReopenDigest(bob.surface!.session.currentPackage())

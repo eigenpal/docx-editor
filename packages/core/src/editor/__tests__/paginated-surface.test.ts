@@ -332,7 +332,7 @@ describe('the keymap covers what an editor is expected to do', () => {
     expect(surface.session.paragraphIds().length).toBe(1);
   });
 
-  test('deleting a selection that spans paragraphs joins what is left', () => {
+  test('deleting a selection from inside a paragraph keeps the edge paragraphs apart', () => {
     const { surface } = mount(`${paragraph('one two')}${paragraph('three four')}`);
     const [first, second] = surface.session.paragraphIds();
     surface.setSelection({
@@ -340,8 +340,9 @@ describe('the keymap covers what an editor is expected to do', () => {
       head: { paragraphId: second!, offset: 6 },
     });
     expect(surface.deleteSelection()).toBe(true);
-    expect(surface.session.bodyText()).toBe('one four');
-    expect(surface.session.paragraphIds().length).toBe(1);
+    // A paragraph mark goes only with its whole paragraph (#2400). Typing over the range joins.
+    expect(surface.session.bodyText()).toBe('one \nfour');
+    expect(surface.session.paragraphIds().length).toBe(2);
   });
 
   test('word-wise motion walks words rather than characters', () => {

@@ -156,11 +156,12 @@ for (const lock of [undefined, 'sdtLocked'] as const) {
 }
 
 describe('around the rule', () => {
-  test('a deletion from the middle of the first paragraph still joins', () => {
+  test('a deletion from the middle of the first paragraph keeps both paragraphs', () => {
+    // A paragraph mark goes only with its whole paragraph (#2400).
     const surface = mount(body());
     select(surface, 1, 1, 2, 1);
     surface.deleteForward();
-    expect(shape(surface)).toBe('P(one)SDT[P(S2)]P(two)');
+    expect(shape(surface)).toBe('P(one)SDT[P(S)P(2)]P(two)');
   });
 
   test('a range that covers the control and text outside it still removes the control', () => {
@@ -168,7 +169,8 @@ describe('around the rule', () => {
     select(surface, 0, 1, 3, 1);
     surface.deleteForward();
     expect(controls(surface)).toBe(0);
-    expect(surface.session.bodyText()).toBe('owo');
+    // The edge paragraphs keep their marks (#2400).
+    expect(surface.session.bodyText()).toBe('o\nwo');
   });
 
   test('an sdtLocked control that a range covers is still refused', () => {
