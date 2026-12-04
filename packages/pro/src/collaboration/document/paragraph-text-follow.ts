@@ -782,13 +782,20 @@ export class TextFollow {
         anchor || !live || continues
           ? undefined
           : this.chainAnchors(source, identities.anchors[position]);
-      if (anchor || chain) {
+      // Last, text whose anchor a participant deleted follows the characters that anchor was
+      // typed after, when one of them shows elsewhere (`TextIdentities.behind`).
+      const behind: Placement | undefined =
+        anchor || chain || !live || continues
+          ? undefined
+          : this.leadingAnchor(source, live, identities.behind[position]);
+      const placement: Placement | undefined = anchor ?? behind;
+      if (placement || chain) {
         open = {
           source,
-          after: anchor ? anchor.identity : chain![0]!,
-          before: anchor ? anchor.before : false,
-          ...(anchor?.target ? { target: anchor.target } : {}),
-          ...(anchor?.atStart ? { atStart: true as const } : {}),
+          after: placement ? placement.identity : chain![0]!,
+          before: placement ? placement.before : false,
+          ...(placement?.target ? { target: placement.target } : {}),
+          ...(placement?.atStart ? { atStart: true as const } : {}),
           ...(chain ? { chain } : {}),
           positions: [position],
           identities: [id],
