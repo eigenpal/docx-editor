@@ -118,3 +118,76 @@ test('a caret in a TOC row is shared, and writes there stay refused for both par
     harness.cleanup();
   }
 });
+
+test('the TOC removed by one participant while the other has a caret in a row', async () => {
+  const harness = createPeerHarness('toc-row-caret-remove');
+  const views: { editor: DocxEditorInstance; container: HTMLElement }[] = [];
+  const mount = (peer: Peer) => {
+    peer.detach();
+    const container = document.createElement('div');
+    document.body.append(container);
+    const editor = createDocxEditor({
+      container,
+      document: peer.room.document,
+      modules: [collaborationModule({ session: peer.room.session })],
+    });
+    const view = { editor, container };
+    views.push(view);
+    return view;
+  };
+  try {
+    const pair = await harness.pair(zipDocument(BODY));
+    const left = mount(pair.alice);
+    const right = mount(pair.bob);
+    await until(() => views.every((view) => !!view.editor.surface));
+    const row = harness.paragraphIdAt(pair.bob, 2);
+    const flush = () => {
+      pair.alice.room.session.flushPendingJournals();
+      pair.bob.room.session.flushPendingJournals();
+    };
+    expect(
+      right.editor.exec({
+        type: 'setSelection',
+        range: { anchor: { paragraphId: row, offset: 3 }, head: { paragraphId: row, offset: 3 } },
+      }).ok
+    ).toBe(true);
+
+    // While the relay is paused, Alice removes the TOC and Bob moves through its rows.
+    pair.pause();
+    expect(left.editor.exec({ type: 'removeToc' }).ok).toBe(true);
+    right.editor.surface!.navigate('down');
+    flush();
+    pair.resume();
+    flush();
+    await until(() =>
+      views.every((view) => !view.editor.surface!.session.bodyText().includes('Entry one'))
+    );
+
+    // Bob's caret lands on a paragraph that still exists, and his typing converges.
+    const bob = right.editor.surface!;
+    await until(() => bob.session.paragraphIds().includes(bob.state().selection.head.paragraphId));
+    expect(right.editor.exec({ type: 'insertText', text: 'Z' }).ok).toBe(true);
+    flush();
+    await until(() => views.every((view) => view.editor.surface!.session.bodyText().includes('Z')));
+
+    // Undo of the removal brings the rows back on both sides.
+    expect(left.editor.exec({ type: 'undo' }).ok).toBe(true);
+    flush();
+    await until(() =>
+      views.every((view) => view.editor.surface!.session.bodyText().includes('Entry one'))
+    );
+    const saved = await Promise.all(
+      views.map(async (view) => {
+        const parts = unzipSync(new Uint8Array(await view.editor.save()));
+        return strFromU8(parts['word/document.xml']!);
+      })
+    );
+    expect(saved[0]).toBe(saved[1]);
+  } finally {
+    for (const view of views) {
+      view.editor.destroy();
+      view.container.remove();
+    }
+    harness.cleanup();
+  }
+});

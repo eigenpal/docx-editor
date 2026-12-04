@@ -9,10 +9,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { isValidElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { TranslationKey } from '@docx-editor.dev/i18n';
-import { useEditorCommand } from '@docx-editor.dev/react';
 import {
   Slot,
   useDocxEditor,
+  useEditorCommand,
   useEditorEvent,
   useEditorState,
   useTranslation,

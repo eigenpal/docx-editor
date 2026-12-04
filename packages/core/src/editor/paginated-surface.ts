@@ -57,6 +57,7 @@ import {
   batchTouchesTocRange,
   paragraphInBodyToc,
   tocProtectsParagraph,
+  tocParagraphRanges,
 } from './surface-toc-ranges.ts';
 import { tocBoundaryForLayout } from './surface-toc-boundary.ts';
 import { insertBlockAnchor } from './insert-block-anchor.ts';
@@ -2114,6 +2115,12 @@ export function mountPaginatedSurface(
   function onTocPointerMove(event: PointerEvent): void {
     const toc = tocForGesture(event);
     setHoveredTocControlId(toc ? tocControlIdOf(toc) : null);
+    // A link in a row follows only on Ctrl/Cmd+click, so it shows the text cursor. Marked
+    // here, where the row is resolved from the model, because a row that shares its paragraph
+    // with text before the field is not a read-only paragraph to paint.
+    const link = toc ? (event.target as Element | null)?.closest?.('a.docx-hyperlink') : null;
+    if (link && !link.hasAttribute('data-docx-toc-link'))
+      link.setAttribute('data-docx-toc-link', '');
   }
 
   /**
@@ -2489,16 +2496,26 @@ export function mountPaginatedSurface(
    * would be a second place for all of that to drift, and it looked like one too. What the
    * engine owns is the part a host cannot work out for itself: a right-click inside a range
    * keeps the range, so `selection` does not say which table of contents is under the
-   * pointer. That is what this publishes. A menu opened from the keyboard (Shift+F10 or the
-   * Menu key) reports no pointer position, so the caret names the table of contents.
+   * pointer. That is what this publishes. When no row is under the event, as for a menu
+   * opened from the keyboard (Shift+F10 or the Menu key) or a right-click inside a range
+   * that starts outside the table, the selection names it: either end inside the rows.
    */
   function onTocContextMenu(event: MouseEvent): void {
-    const keyboard = event.button === -1 || (event.clientX === 0 && event.clientY === 0);
-    const toc =
-      tocForGesture(event) ??
-      (keyboard ? tocAtPosition(session.part(), selection.head) : undefined);
+    const toc = tocForGesture(event) ?? tocAtSelectionEnd();
     const reachable = toc && (canRefreshToc(toc.id) || !removal.removeTocRefusal(toc.id));
     setContextTocId(reachable ? toc.id : null);
+  }
+
+  /** The TOC that holds an end of the selection, by the same edge rule as the write lock. */
+  function tocAtSelectionEnd() {
+    const part = session.part();
+    for (const end of [selection.head, selection.anchor]) {
+      if (selectionTouchesTocRange(part, collapsedAt(end))) {
+        const toc = tocAtPosition(part, end);
+        if (toc) return toc;
+      }
+    }
+    return undefined;
   }
 
   /** The TOC the last right-click addressed. Cleared by any other right-click or click. */
@@ -4236,6 +4253,28 @@ export function mountPaginatedSurface(
     return refreshToc(created.id, 'pageNumbers');
   }
 
+  /**
+   * The first caret position inside a TOC's rows. The edge before a field that begins in its
+   * first row is outside it, so the caret goes one step in, where a write is refused.
+   */
+  function firstTocRowCaret(toc: DetectedToc): SemanticPosition | undefined {
+    const part = session.part();
+    const range = tocParagraphRanges(part).find(
+      (entry) => entry.toc.id === toc.id && toc.resultParagraphIds.includes(entry.paragraphId)
+    );
+    if (!range) return undefined;
+    for (const offset of [range.start, range.start + 1]) {
+      const at = { paragraphId: range.paragraphId, offset };
+      if (
+        offset <= range.end &&
+        !refusesCaret(at) &&
+        selectionTouchesTocRange(part, collapsedAt(at))
+      )
+        return at;
+    }
+    return undefined;
+  }
+
   function refreshToc(tocId?: string, mode: 'entire' | 'pageNumbers' = 'entire'): boolean {
     let toc = targetToc(tocId);
     if (!toc || !canRefreshToc(toc.id)) return false;
@@ -4245,6 +4284,7 @@ export function mountPaginatedSurface(
     const sources = resolveTocSources(session.part(), outline, toc.instruction);
     if (!sources) return false;
     const outlineBlockIds = sources.map((entry) => entry.blockId);
+    const pointed = contextTocId === toc.id;
     const before = pointAtToc(toc);
 
     if (refreshesWhole(toc, mode)) {
@@ -4279,6 +4319,12 @@ export function mountPaginatedSurface(
       layout = surface.layout();
       toc = refreshedToc(detectBodyTocs(session.part()), toc);
       if (!toc) return true;
+    }
+    // A refresh from the table's own menu leaves the caret at its first row, in view, where
+    // the user pointed. The rows it replaced are gone, so the caret cannot stay in one.
+    if (pointed) {
+      const at = firstTocRowCaret(toc);
+      if (at) setSelection(collapsedAt(at));
     }
 
     let previousSignature = '';

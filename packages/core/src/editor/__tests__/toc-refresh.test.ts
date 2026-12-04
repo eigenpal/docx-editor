@@ -187,6 +187,14 @@ describe('TOC refresh editor lane', () => {
       ok: true,
       changed: true,
     });
+    // A refresh from the table's own menu leaves the caret in its first row.
+    const caretRow = editor.surface!.state().selection.head.paragraphId;
+    expect(
+      container
+        .querySelector(`.docx-paragraph-fragment[data-paragraph-id="${caretRow}"]`)
+        ?.hasAttribute('data-docx-read-only')
+    ).toBe(true);
+    expect(editor.snapshot().writeLock?.code).toBe('tableOfContents');
     let xml = await documentXml(editor);
     expect(xml).toContain('Introduction');
     expect(xml).toContain('TOC1');
@@ -668,15 +676,38 @@ describe('a caret in a TOC row', () => {
       head: { paragraphId: first, offset: 0 },
     });
     expect(chrome().hasAttribute('data-active')).toBe(false);
+    // The keyboard menu there offers no TOC actions either.
+    container
+      .querySelector('.docx-pages')!
+      .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(editor.snapshot().tocContext).toBeNull();
     editor.destroy();
   });
 
   test('a menu opened from the keyboard targets the TOC at the caret', () => {
     const { container, editor, row, place } = mountToc();
     place(row.dataset.paragraphId!, 2);
-    // Shift+F10 and the Menu key report no pointer position.
+    // Shift+F10 and the Menu key fire on the focused pages layer, at no point or at the caret.
+    for (const at of [{}, { clientX: 140, clientY: 60 }]) {
+      container
+        .querySelector('.docx-pages')!
+        .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, ...at }));
+      expect(editor.snapshot().tocContext).not.toBeNull();
+      // A click clears it for the next menu.
+      row.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    }
+    editor.destroy();
+  });
+
+  test('a right-click in a range that ends in a row targets the TOC', () => {
+    const { container, editor, surface, row } = mountToc();
+    const heading = surface.session.paragraphIds().at(-1)!;
+    surface.setSelection({
+      anchor: { paragraphId: heading, offset: 4 },
+      head: { paragraphId: row.dataset.paragraphId!, offset: 2 },
+    });
     container
-      .querySelector('.docx-pages')!
+      .querySelector(`.docx-paragraph-fragment[data-paragraph-id="${heading}"]`)!
       .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     expect(editor.snapshot().tocContext).not.toBeNull();
     editor.destroy();

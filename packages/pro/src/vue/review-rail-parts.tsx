@@ -28,6 +28,7 @@ import {
 import {
   Slot,
   useDocxEditor,
+  useEditorCommand,
   useEditorEvent,
   useEditorState,
   useTranslation,
@@ -69,7 +70,6 @@ import {
   reviewBadge,
 } from './review-icons.tsx';
 import type { TranslationKey } from '@docx-editor.dev/i18n';
-import { useEditorCommand } from '@docx-editor.dev/vue';
 import { revisionItemLabel, revisionLabelKey } from './review-labels.ts';
 import { authorAccent, authorCardStyle, authorSlot } from './review-author-styles.ts';
 import {

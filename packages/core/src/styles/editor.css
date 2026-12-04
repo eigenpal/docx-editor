@@ -765,8 +765,10 @@ a.docx-hyperlink {
 
 /* A link in a table of contents row follows on Ctrl/Cmd+click only; a plain click places the
  * caret, so the row shows the text cursor. `!important` wins over the pointer cursor the
- * painter sets inline on every live link. */
-.docx-paragraph-fragment[data-docx-read-only] a.docx-hyperlink {
+ * painter sets inline on every live link. The surface marks a row link it resolves under the
+ * pointer, for a row that shares its paragraph with text before the field. */
+.docx-paragraph-fragment[data-docx-read-only] a.docx-hyperlink,
+a.docx-hyperlink[data-docx-toc-link] {
   cursor: text !important;
 }
 
@@ -1067,6 +1069,17 @@ a.docx-hyperlink:focus-visible {
 .docx-content-control-chrome[data-docx-toc]:not([data-hover]):not([data-boundary-visible])
   .docx-content-control-boundary {
   opacity: 0;
+}
+
+/* Hover over a TOC shows where the generated, read-only region is with the light boundary,
+ * as for a read-only control. The strong state is for the caret inside it. The fill is
+ * translucent: this chrome sits over the rows, and an opaque fill hid their text. */
+.docx-content-control-chrome[data-docx-toc][data-hover]:not([data-active])
+  .docx-content-control-boundary,
+.docx-content-control-chrome[data-docx-toc]:hover:not([data-active])
+  .docx-content-control-boundary {
+  border-color: color-mix(in srgb, var(--doc-primary) 24%, var(--doc-page-bg-rendered));
+  background: color-mix(in srgb, var(--doc-primary) 3%, transparent);
 }
 
 /* The label tab, shown only while a control is ACTIVE or OPEN — never on plain hover.

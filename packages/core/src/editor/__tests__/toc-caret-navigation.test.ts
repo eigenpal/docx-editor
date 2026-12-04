@@ -163,6 +163,15 @@ test('a plain click on a row link places the caret only, also when text precedes
   ]) {
     const { editor, surface } = mount(`${first}<w:p>${end}</w:p>${heading}`);
     const anchor = editor.surface!.hostElement().querySelector<HTMLElement>('a.docx-hyperlink')!;
+    // The pointer over the link marks it, so it shows the text cursor of a row. A pointer
+    // event reads its target in the live tree, so the editor is mounted for it.
+    let root: HTMLElement = anchor;
+    while (root.parentElement) root = root.parentElement;
+    document.body.append(root);
+    anchor
+      .querySelector('[data-start]')!
+      .dispatchEvent(new MouseEvent('pointermove', { bubbles: true }));
+    expect(anchor.hasAttribute('data-docx-toc-link')).toBe(true);
     const before = surface.state().selection;
     anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     expect(surface.state().selection).toEqual(before);
@@ -171,5 +180,6 @@ test('a plain click on a row link places the caret only, also when text precedes
       new MouseEvent('click', { ctrlKey: true, bubbles: true, cancelable: true })
     );
     expect(surface.state().selection.head.paragraphId).toBe(surface.session.paragraphIds()[2]);
+    root.remove();
   }
 });
