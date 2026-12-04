@@ -1962,6 +1962,10 @@ export interface FragmentCellTarget {
 
 // @public
 export interface FragmentCoverage {
+    readonly cellBlock?: {
+        readonly cellIds: readonly string[];
+        readonly tableId: string;
+    };
     readonly coveredParagraphIds: readonly string[];
     readonly endOffset: number;
     readonly fullyCoveredBlockIds: readonly string[];
