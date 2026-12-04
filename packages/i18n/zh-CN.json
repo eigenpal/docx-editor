@@ -1142,6 +1142,7 @@
     "noBookmarkDialog": "无法在此处添加书签",
     "cellsCannotShift": "这些单元格无法移动,因为有合并单元格或不规则的行。",
     "suggestingCellShift": "建议模式无法移动单元格。请退出建议模式后再移动,或删除整行或整列。",
+    "sharedUndoRefused": "另一位参与者编辑了此内容,因此无法撤消。",
     "groupMemberMove": "组中的形状不能单独移动、调整大小或删除。按 Esc 选择该组。",
     "groupMemberProperties": "组中的形状使用组的环绕方式、替代文字和属性。按 Esc 选择该组。",
     "drawingClipboardParts": "此绘图链接到无法复制的数据，例如图示或嵌入对象。",

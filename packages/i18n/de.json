@@ -1142,6 +1142,7 @@
     "noBookmarkDialog": "Textmarken können hier nicht hinzugefügt werden",
     "cellsCannotShift": "Diese Zellen können nicht verschoben werden, weil eine verbundene Zelle oder eine ungleiche Zeile im Weg ist.",
     "suggestingCellShift": "Im Vorschlagsmodus können Zellen nicht verschoben werden. Beenden Sie den Vorschlagsmodus, oder löschen Sie ganze Zeilen oder Spalten.",
+    "sharedUndoRefused": "Ein anderer Teilnehmer hat diesen Inhalt bearbeitet, daher kann er nicht rückgängig gemacht werden.",
     "groupMemberMove": "Eine Form in einer Gruppe lässt sich nicht einzeln verschieben, skalieren oder löschen. Drücken Sie Esc, um die Gruppe auszuwählen.",
     "groupMemberProperties": "Eine Form in einer Gruppe übernimmt Umbruch, Alternativtext und Eigenschaften von der Gruppe. Drücken Sie Esc, um die Gruppe auszuwählen.",
     "drawingClipboardParts": "Diese Zeichnung ist mit Daten verknüpft, die nicht kopiert werden können, etwa einem Diagramm oder einem eingebetteten Objekt.",

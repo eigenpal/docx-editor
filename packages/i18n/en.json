@@ -157,7 +157,8 @@
     "suggestingTableJoin": "Turn off suggesting to join this paragraph to the table. The join can't be suggested.",
     "bodyOnlySectionBreakEdit": "Section breaks can only be changed in the document body",
     "cellsCannotShift": "These cells cannot shift, because a merged cell or an uneven row is in the way.",
-    "suggestingCellShift": "Suggesting cannot shift cells. Stop suggesting to shift them, or delete whole rows or columns."
+    "suggestingCellShift": "Suggesting cannot shift cells. Stop suggesting to shift them, or delete whole rows or columns.",
+    "sharedUndoRefused": "Another participant edited this content, so it cannot be undone."
   },
   "toolbar": {
     "ariaLabel": "Formatting toolbar",

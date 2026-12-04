@@ -1142,6 +1142,7 @@
     "noBookmarkDialog": "Não é possível adicionar indicadores aqui",
     "cellsCannotShift": "Não é possível deslocar estas células porque uma célula mesclada ou uma linha irregular impede.",
     "suggestingCellShift": "O modo de sugestão não pode deslocar células. Saia dele para deslocá-las ou exclua linhas ou colunas inteiras.",
+    "sharedUndoRefused": "Outro participante editou este conteúdo, por isso não é possível desfazê-lo.",
     "groupMemberMove": "Uma forma dentro de um grupo não se move, não muda de tamanho nem é excluída sozinha. Pressione Esc para selecionar o grupo.",
     "groupMemberProperties": "Uma forma dentro de um grupo usa a quebra, o texto alternativo e as propriedades do grupo. Pressione Esc para selecionar o grupo.",
     "drawingClipboardParts": "Este desenho está vinculado a dados que não podem ser copiados, como um diagrama ou um objeto inserido.",

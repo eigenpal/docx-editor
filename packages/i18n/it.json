@@ -94,6 +94,7 @@
     "noBookmarkDialog": "I segnalibri non si possono aggiungere qui",
     "cellsCannotShift": "Queste celle non possono essere spostate perché una cella unita o una riga irregolare lo impedisce.",
     "suggestingCellShift": "La modalità suggerimento non può spostare le celle. Disattivala per spostarle, oppure elimina righe o colonne intere.",
+    "sharedUndoRefused": "Un altro partecipante ha modificato questo contenuto, quindi non può essere annullato.",
     "drawingClipboardParts": "Questo disegno è collegato a dati che non possono essere copiati, come un diagramma o un oggetto incorporato.",
     "linkedTextBoxClipboard": "Una casella di testo collegata non può essere copiata.",
     "drawingClipboardStory": "I disegni possono essere copiati, tagliati o incollati solo nel corpo del documento, non in un'intestazione, un piè di pagina, una nota o una casella di testo.",
