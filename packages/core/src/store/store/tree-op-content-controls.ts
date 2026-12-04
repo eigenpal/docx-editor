@@ -54,6 +54,10 @@ import {
 import { W14_NAMESPACE_URI, WML_NAMESPACE_URI } from '../package/ooxml-shared.ts';
 import { isValidXmlText } from '../package/sinks.ts';
 import { holdsStoryBlock, removalEndsStoryWithTable } from '../package/ooxml-story-end-repair.ts';
+import {
+  emptyRequiredParagraph,
+  removalLeavesContainerWithoutParagraph,
+} from './tree-op-required-paragraph.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import {
   TEXT_DEPS,
@@ -1714,7 +1718,17 @@ export function removeControlNode(
   ) {
     return { ok: false, reason: 'story-end-paragraph' };
   }
-  const children = owner.children.flatMap((child) => (child.id === control.id ? kept : [child]));
+  // A cell, a header, or a note emptied by the removal keeps an empty paragraph in its place
+  // (CT_Tc, §17.4.65): every caller, an automation delete included, gets valid markup.
+  const filler =
+    !kept.some(holdsStoryBlock) &&
+    removalLeavesContainerWithoutParagraph(control.id, (id) => parentNodeOf(part, id))
+      ? emptyRequiredParagraph(part, owner, createNodeIdAllocator(part), `${control.id}:end-p`)
+      : null;
+  const replacement = filler ? [filler] : kept;
+  const children = owner.children.flatMap((child) =>
+    child.id === control.id ? replacement : [child]
+  );
   // A control proposed as a tracked insertion goes with its `w:ins` when nothing else is in it:
   // an empty wrapper would stay behind as a review item with nothing to accept or reject.
   const outer =
@@ -1730,9 +1744,10 @@ export function removeControlNode(
       contentControlEffect(outer.id, 'flow-structural')
     );
   }
+  const effect = contentControlEffect(owner.id, 'flow-structural');
   return fromEdit(
     replaceChildren(part, owner.id, children, options),
-    contentControlEffect(owner.id, 'flow-structural')
+    filler ? { ...effect, created: [filler.id] } : effect
   );
 }
 

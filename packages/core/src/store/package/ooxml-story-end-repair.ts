@@ -111,6 +111,19 @@ export function storyEndsWithTable(
   return blockEndsWithTable(children[lastBlockIndex(children, 0, removed)], 0, removed);
 }
 
+/**
+ * What the story blocks `children` end with once the nodes `removed` are gone, through block
+ * wrappers: no block at all, a table, or a paragraph (or another block that is not a table).
+ */
+export function storyBlocksEnd(
+  children: readonly OoxmlNode[],
+  removed: Removed
+): 'none' | 'table' | 'paragraph' {
+  const index = lastBlockIndex(children, 0, removed);
+  if (index < 0) return 'none';
+  return blockEndsWithTable(children[index], 0, removed) ? 'table' : 'paragraph';
+}
+
 /** Whether the element `name` is a story that must end with a paragraph. */
 export function storyEndsWithParagraph(name: {
   readonly namespaceUri: string;
