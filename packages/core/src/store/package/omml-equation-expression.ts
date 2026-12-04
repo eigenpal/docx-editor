@@ -294,9 +294,8 @@ export interface EquationMatrixColumnGroup {
  * Rules 0, 1, and 2 give single, one-and-a-half, and double spacing, and ignore `value`. Rule
  * 3 gives exactly `value` twentieths of a point. Rule 4 gives `value` half lines between rows,
  * or `value` half ems between columns. For rows, the subclause text of Part 1, 22.1.2.92 says
- * that rule 3 counts points, but measured output of other DOCX applications counts twentieths
- * of a point, as `m:cGp` does; this layout counts twentieths of a point. Rows never come closer
- * than their typographic extents, whatever the rule.
+ * that rule 3 counts points, but this layout counts twentieths of a point, as `m:cGp` does. Rows
+ * never come closer than their typographic extents, whatever the rule.
  */
 export interface EquationMatrixSpacing {
   /** `m:rSpRule` or `m:cGpRule`: the rule, from 0 to 4. */

@@ -805,7 +805,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images#resize-and-move-a-drawingml-diagram',
     notes:
-      'DrawingML diagrams display from their saved drawing and can be resized, moved, wrapped, and deleted. A resize scales the saved shapes; other DOCX applications lay the diagram out again. Diagram content is read-only, and diagrams without a saved drawing require the drawing module.',
+      'DrawingML diagrams display from their saved drawing and can be resized, moved, wrapped, and deleted. A resize scales the saved shapes; the diagram is not laid out again from its data. Diagram content is read-only, and diagrams without a saved drawing require the drawing module.',
   },
   {
     id: 'images.ink',

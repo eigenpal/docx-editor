@@ -1,7 +1,6 @@
 // Drawing ops whose resize of a DrawingML diagram also rescales the diagram's saved drawing
-// part, as ONE package undo unit. Other DOCX applications lay the diagram out again for the
-// new `wp:extent`; the saved drawing must follow, or this engine and applications that read
-// it would paint the old layout in the new frame (`package/diagram-frame.ts`).
+// part, as ONE package undo unit. The saved drawing must follow the new `wp:extent`, or the
+// engine would paint the old layout in the new frame (`package/diagram-frame.ts`).
 
 import type { OoxmlPart } from '../package/ooxml-tree.ts';
 import type { StoryScope, TreePackageStore } from './tree-package-store.ts';

@@ -64,7 +64,7 @@ Inline charts and DrawingML diagrams move the same way. A chart with an alternat
 
 Select a DrawingML diagram to resize it, drag it, change its wrapping, set alternative text, or delete it. Its content stays read-only, so crop, replace, rotate, and borders are unavailable.
 
-A resize writes the new frame size and scales the saved diagram drawing to match. Shapes scale on each axis. Text follows the smaller axis and rounds to whole points. Other DOCX applications lay the diagram out again for the new frame, so their result can differ slightly. Each resize is one undo step and reaches collaboration peers.
+A resize writes the new frame size and scales the saved diagram drawing to match. Shapes scale on each axis. Text follows the smaller axis and rounds to whole points. The editor does not lay the diagram out again from its data. Each resize is one undo step and reaches collaboration peers.
 
 ### Handle custom drop data
 
@@ -498,7 +498,7 @@ To copy a picture, shape, line, text box, or group, select it and press Ctrl+C (
 - If an inline drawing is selected when you paste, the copy replaces it. If a floating drawing is selected, the copy goes in before its anchor, in the same paragraph, and the selected drawing stays.
 - Each copy gets its own drawing ID and legacy shape ID. Copies made by several collaborators stay distinct.
 - Undo reverts a paste or a cut. In a collaboration session, undo also reverts your edits made in the same few seconds. In suggesting mode, the paste and the cut become tracked changes.
-- Other applications receive the text of a text box, or the picture.
+- The clipboard HTML and plain text hold the text of a text box, or the picture.
 - The context menu **Paste** reads the clipboard, and the browser can refuse that read. Then **Paste** uses the editor's last copy or cut, if the window kept focus since that copy and no other copy ran in the page. Otherwise **Paste** shows the browser's reason. Keyboard paste always reads the clipboard. For more information, see [Your own Paste control](#your-own-paste-control).
 
 The editor refuses to copy a drawing in a header, footer, or note. It also refuses a shape that is selected inside a group, a text box linked to another, a drawing that names a part other than an image, and a picture too large for the clipboard. A copied drawing pastes only at a caret in the body text. Each refusal reports a translated reason. A selected chart copies through its own clipboard. For more information, see [Charts](/docs/2.x/guides/charts).

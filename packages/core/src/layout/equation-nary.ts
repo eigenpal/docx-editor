@@ -86,7 +86,7 @@ const GROWN_HEIGHTS: ReadonlyMap<string, GrownHeights> = new Map([
 /**
  * The parts that draw, with the content of a hidden limit moved. `m:subHide` (22.1.2.113) and
  * `m:supHide` (22.1.2.115) say that a limit does not appear, so an empty hidden limit takes no
- * space. The subclauses leave content in a hidden limit open. Other DOCX applications draw it
+ * space. The subclauses leave content in a hidden limit open. This layout draws it
  * at the next place that shows, in source order: the upper limit, then the body.
  */
 export function shownNaryParts(expression: NaryExpression): {

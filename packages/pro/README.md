@@ -113,7 +113,7 @@ Items come from the document tree. Anchors come from layout records. These sourc
 
 ## Custom nodes
 
-Define inline nodes such as citations, mentions, and merge fields. Each node uses a content control with its identity and attributes in `w:tag`. Other DOCX editors display the node's text and preserve the control.
+Define inline nodes such as citations, mentions, and merge fields. Each node uses a content control with its identity and attributes in `w:tag`. Without the node definition, the control still shows the node's text, and a save keeps the control.
 
 ```ts
 import { defineCustomNode, customNodesModule } from '@docx-editor.dev/pro';

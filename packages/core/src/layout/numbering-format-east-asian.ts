@@ -2,7 +2,7 @@
 // ECMA-376 Part 1, 17.18.59).
 //
 // Callers pass a value already clamped by `clampListValue` (0…999 999), so every string here
-// is short. The glyph sets are the standard's, except where DOCX applications render other
+// is short. The glyph sets are the standard's, except where this module renders other
 // glyphs. The comments below name each exception: the `〇` gap in `chineseCountingThousand`,
 // `萬` in `chineseLegalSimplified`, `戍` for zodiac 11, and the 14-letter cycle in `ganada`.
 
@@ -26,7 +26,7 @@ interface PlaceValueNumerals {
   readonly bareMyriad: boolean;
 }
 
-// The standard lists `零` (U+96F6) for zero; DOCX applications render `〇` (U+3007) for zero and
+// The standard lists `零` (U+96F6) for zero; this module renders `〇` (U+3007) for zero and
 // each gap (`一百〇一`). The Taiwanese format keeps `零`.
 const CHINESE_COUNTING_THOUSAND: PlaceValueNumerals = {
   digits: '〇一二三四五六七八九',
@@ -235,7 +235,7 @@ export function formatEastAsianNumFmt(numFmt: string, value: number): string | n
     case 'ideographDigital':
       return digitByDigit(value, '〇一二三四五六七八九');
     case 'japaneseDigitalTenThousand':
-      // DOCX applications write nothing from 10 000 up.
+      // Values from 10 000 up render as nothing.
       return value < 10000 ? digitByDigit(value, '〇一二三四五六七八九') : '';
     case 'ideographZodiacTraditional':
       return sexagenary(value);
@@ -250,7 +250,7 @@ export function formatEastAsianNumFmt(numFmt: string, value: number): string | n
     case 'ideographTraditional':
       return fromSet(value, '甲乙丙丁戊己庚辛壬癸');
     case 'ideographZodiac':
-      // 11 is `戍` (U+620D). The standard lists `戌` (U+620C); DOCX applications render `戍`.
+      // 11 is `戍` (U+620D). The standard lists `戌` (U+620C); this module renders `戍`.
       return fromSet(value, '子丑寅卯辰巳午未申酉戍亥');
     case 'ideographEnclosedCircle':
       return fromSet(value, '㈠㈡㈢㈣㈤㈥㈦㈧㈨㈩');
@@ -271,7 +271,7 @@ export function formatEastAsianNumFmt(numFmt: string, value: number): string | n
     case 'decimalEnclosedCircle':
       return fromSet(value, ENCLOSED_CIRCLE);
     case 'decimalEnclosedCircleChinese':
-      // The standard calls it identical to `decimalEnclosedCircle`. DOCX applications circle
+      // The standard calls it identical to `decimalEnclosedCircle`. This module circles
       // only 1–10.
       return fromSet(value, ENCLOSED_CIRCLE.slice(0, 10));
     case 'decimalEnclosedFullstop':

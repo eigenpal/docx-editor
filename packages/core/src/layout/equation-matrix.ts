@@ -58,8 +58,8 @@ function rowPitch(spacing: EquationMatrixSpacing, em: number): number {
     case 2:
       return 2 * line;
     case 3:
-      // The text of Part 1, 22.1.2.92 says rule 3 counts points. Measured output of other DOCX
-      // applications counts twentieths of a point, as `m:cGp` does, so this layout does too.
+      // The text of Part 1, 22.1.2.92 says rule 3 counts points. This layout counts
+      // twentieths of a point, as `m:cGp` does.
       return boundedPt(spacing.value / 20);
     case 4:
       return boundedPt((spacing.value / 2) * line);

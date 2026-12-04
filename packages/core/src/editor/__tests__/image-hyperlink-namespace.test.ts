@@ -18,7 +18,7 @@ afterEach(() => {
   for (const clean of cleaners.splice(0)) clean();
 });
 
-/** A picture whose `a:` prefix is bound only on `a:graphic`, as DOCX applications write it. */
+/** A picture whose `a:` prefix is bound only on `a:graphic`. */
 function pictureDocx(): Uint8Array {
   const graphic =
     `<a:graphic xmlns:a="${A}"><a:graphicData uri="${PIC}"><pic:pic xmlns:pic="${PIC}">` +

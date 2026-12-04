@@ -147,7 +147,7 @@ test.each([
 
 test('projects a bracketed fraction that carries complex-script properties', () => {
   // Complex-script bold on each control, and a complex-script size that differs from the size
-  // on each run, as DOCX applications write them. The text has no complex-script character.
+  // on each run. The text has no complex-script character.
   const fonts =
     '<w:rFonts w:ascii="Cambria Math" w:eastAsia="Public East" w:hAnsi="Cambria Math" w:cs="Public Complex"/>';
   const control = `<m:ctrlPr><w:rPr>${fonts}<w:bCs/><w:i/><w:sz w:val="22"/></w:rPr></m:ctrlPr>`;

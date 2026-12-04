@@ -117,7 +117,7 @@ const built = customNodeXml(Citation, { sourceId: 'smith-2024' }, '(Smith 2024)'
 if (built.ok) template.replace('{{citation}}', built.xml);
 ```
 
-For a node with a payload, `built.store` returns two `customXml` parts, two relationships, and one content-type override. Add all five, or a DOCX application can report the file as damaged.
+For a node with a payload, `built.store` returns two `customXml` parts, two relationships, and one content-type override. Add all five, or the package is incomplete and the file can fail to open.
 
 `encodeCustomNodeTag` and `decodeCustomNodeTag` read and write tags directly, up to `MAX_TAG_LENGTH`. Definitions that share a `payloadNamespace` share one store.
 
@@ -128,7 +128,7 @@ For a node with a payload, `built.store` returns two `customXml` parts, two rela
 - **Untrusted attributes:** `attrs` and `text` in `fromDocx` come from the file. Sanitize them before you build URLs or DOM.
 - **Clipboard:** Cut and copy carry the chip's text only. Paste inserts plain text.
 - **Payload cleanup:** On open, the editor collects payloads whose control is gone. This sweep cannot be undone.
-- **Interoperability:** Other DOCX applications keep the tag, binding, and payload, and show bound controls as read-only.
+- **Interoperability:** The saved file holds each node as a standard content control with its tag, binding, and payload.
 
 ## See also
 
