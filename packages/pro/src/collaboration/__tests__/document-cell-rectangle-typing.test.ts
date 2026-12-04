@@ -6,7 +6,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // Typing and Delete over a cell rectangle (ECMA-376 Part 1, 17.4.65 tc) between an editor and a
 // peer: typing replaces the first cell only, Delete clears every cell to one paragraph, and
 // both converge with concurrent peer typing, undo, redo, and an offline edit on reconnect.
-// Plain paste fills every selected cell with its part of the text grid.
+// Plain paste fills every selected cell with its part of the text grid, and rich paste fills
+// each row of cells with one pasted paragraph.
 
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -264,6 +265,40 @@ describe('plain paste over a cell rectangle with a peer', () => {
     await ctx.settle();
     expect(ctx.peerCells()[2]).toEqual(['A3-q', 'B3']);
     expect(ctx.peerCells()[0]).toEqual(['PS', 'PS']);
+    ctx.harness.expectConverged(ctx.peer, await ctx.observer());
+  });
+});
+
+describe('rich paste over a cell rectangle with a peer', () => {
+  test('the peer sees each paragraph in its row of cells, and undo and redo follow', async () => {
+    const ctx = await editorWithPeer();
+    ctx.selectTopTwoRows();
+    expect(ctx.surface.pasteRich('R1\nR2', '<p><b>R1</b></p><p><i>R2</i></p>')).toBe(true);
+    await ctx.settle();
+    expect(ctx.peerCells()).toEqual([
+      ['R1', 'R1'],
+      ['R2', 'R2'],
+      ['A3', 'B3'],
+    ]);
+    ctx.surface.undo();
+    await ctx.settle();
+    expect(ctx.peerCells()[0]).toEqual(['A1+A1b', 'B1+B1b']);
+    ctx.surface.redo();
+    await ctx.settle();
+    expect(ctx.peerCells()[1]).toEqual(['R2', 'R2']);
+    ctx.harness.expectConverged(ctx.peer, await ctx.observer());
+  });
+
+  test('an offline rich paste converges with peer typing in a pasted cell', async () => {
+    const ctx = await editorWithPeer();
+    const pasted = ctx.peerParagraph('B2');
+    ctx.offline();
+    ctx.selectTopTwoRows();
+    ctx.surface.pasteRich('RB', '<p><b>RB</b></p>');
+    ctx.harness.apply(ctx.peer, [{ op: 'insertText', paragraphId: pasted, offset: 2, text: '-p' }]);
+    ctx.reconnect();
+    await ctx.settle();
+    expect(ctx.peerCells()[0]).toEqual(['RB', 'RB']);
     ctx.harness.expectConverged(ctx.peer, await ctx.observer());
   });
 });

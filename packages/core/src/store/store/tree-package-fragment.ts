@@ -62,6 +62,26 @@ export interface FragmentPasteInput {
    * @internal
    */
   readonly historyGroup?: HistoryGroup;
+  /**
+   * A paste over a cell rectangle (`w:tc`, CT_Tc, ECMA-376 Part 1 §17.4.65): each target is a
+   * selected cell, where its text goes once `priorOps` clear it, and its row in the rectangle.
+   * Paragraph `row` of the fragment, repeating when the rectangle has more rows, goes into the
+   * cell as runs at that place; the cell keeps its own paragraph properties. `paragraphId` and
+   * `offset` then name the caret only. A fragment that holds anything other than paragraphs
+   * refuses (`fragment-cells:blocks`).
+   * @internal
+   */
+  readonly cells?: readonly FragmentCellTarget[];
+}
+
+/** One selected cell that a rich paste fills. @internal */
+export interface FragmentCellTarget {
+  /** The cell paragraph that takes the pasted runs. */
+  readonly paragraphId: string;
+  /** The UTF-16 offset in that paragraph, after the clearing ops apply. */
+  readonly offset: number;
+  /** The cell's row in the rectangle, counted from 0. */
+  readonly row: number;
 }
 
 /**
@@ -205,6 +225,33 @@ export function applyFragmentPaste(
           }
           if (!packageApplied) return;
           blockCount = landed.blocks.length;
+          if (input.cells) {
+            const rows = landed.blocks;
+            if (rows.length === 0 || rows.some((block) => block.kind !== 'paragraph')) {
+              refusalDetail = 'fragment-cells:blocks';
+              ctx.apply({
+                op: 'insertText',
+                paragraphId: '\0fragment-abort',
+                offset: 0,
+                text: 'x',
+              });
+              return;
+            }
+            // `insertFragment` clones each block with fresh ids, so one paragraph can fill
+            // several cells. One paragraph without its mark joins the host paragraph as runs.
+            for (const cell of input.cells) {
+              const block = rows[cell.row % rows.length]!;
+              const applied = ctx.apply({
+                op: 'insertFragment',
+                paragraphId: cell.paragraphId,
+                offset: cell.offset,
+                blocks: [block],
+                lastMarkCovered: false,
+              });
+              if (!applied) return;
+            }
+            return;
+          }
           if (
             !ctx.apply({
               op: 'insertFragment',

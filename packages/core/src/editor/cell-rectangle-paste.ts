@@ -7,10 +7,35 @@
 // one row fills every selected row. Grid rows and columns past the rectangle are dropped, and
 // cells outside the selection do not change. Each selected cell loses its content first, so it
 // holds only the pasted text.
+//
+// Rich text follows the same rule with paragraphs as rows: paragraph `row` of the pasted
+// content, with its run formatting, fills each cell of that rectangle row
+// (`FragmentPasteInput.cells`). Content that holds a table or another block pastes as text.
 
 import type { SemanticPosition } from '@docx-editor.dev/core/layout';
 import type { TreeDocOp } from '@docx-editor.dev/core/store';
 import type { CellLanding } from './surface-range-edit.ts';
+import { readOoxmlPackage } from '../store/package/ooxml-package.ts';
+import { withoutStoryEndParagraph } from '../store/package/ooxml-story-end-repair.ts';
+
+/**
+ * Whether a clipboard fragment holds only paragraphs (`w:p`, §17.3.1.22), so each one can fill
+ * a row of cells. A table, a block content control, or an unreadable fragment does not.
+ */
+export function fragmentHoldsOnlyParagraphs(bytes: Uint8Array): boolean {
+  const read = readOoxmlPackage(bytes);
+  if (!read.ok) return false;
+  const pkg = withoutStoryEndParagraph(read.package);
+  const root = pkg.parts.get(pkg.mainDocumentPart)?.root;
+  const body = root?.kind === 'document' ? root.children.find((c) => c.kind === 'body') : undefined;
+  if (!body || body.kind !== 'body') return false;
+  let paragraphs = 0;
+  for (const child of body.children) {
+    if (child.kind === 'paragraph') paragraphs += 1;
+    else if (child.kind !== 'generic' || child.localName !== 'sectPr') return false;
+  }
+  return paragraphs > 0;
+}
 
 /** The rows and columns of pasted plain text. One final line break ends the last row. */
 export function pastedTextGrid(text: string): string[][] {

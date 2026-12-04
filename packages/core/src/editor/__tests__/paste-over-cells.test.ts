@@ -140,16 +140,6 @@ describe('plain paste over a cell rectangle', () => {
     ]);
   });
 
-  test('rich text over the rectangle pastes its text the same way', () => {
-    const surface = mount();
-    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
-    expect(surface.pasteRich('RB plain', '<p><b>RB</b> plain</p>')).toBe(true);
-    expect(cells(surface)).toEqual([
-      [['RB plain'], ['RB plain']],
-      [['RB plain'], ['RB plain']],
-    ]);
-  });
-
   test('an empty paste changes nothing', () => {
     const surface = mount();
     pasteOverAll(surface, '');
@@ -190,5 +180,83 @@ describe('plain paste over a right-to-left table', () => {
     expect(
       surface.session.paragraphIds().map((id) => paragraphTextOf(surface.session.part(), id))
     ).toEqual(['Before', 'a', 'b', 'c', 'd', '']);
+  });
+});
+
+// Rich text follows the grid rule with paragraphs as rows, and each cell keeps the run
+// formatting (`rPr`, §17.3.2.28) of the pasted runs.
+describe('rich paste over a cell rectangle', () => {
+  /** The `w:tc` elements of the first table, in document order. */
+  const cellXml = (surface: PaginatedSurface) => {
+    const xml = serializeOoxmlPart(surface.session.part());
+    const table = xml.slice(xml.indexOf('<w:tbl>'), xml.indexOf('</w:tbl>'));
+    return [...table.matchAll(/<w:tc>([\s\S]*?)<\/w:tc>/g)].map((match) => match[1]!);
+  };
+
+  test('one paragraph fills every cell and keeps its run formatting', () => {
+    const surface = mount();
+    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
+    expect(surface.pasteRich('RB plain', '<p><b>RB</b> plain</p>')).toBe(true);
+    expect(cells(surface)).toEqual([
+      [['RB plain'], ['RB plain']],
+      [['RB plain'], ['RB plain']],
+    ]);
+    for (const xml of cellXml(surface)) {
+      expect(xml).toMatch(/<w:b\/>[\s\S]*<w:t>RB<\/w:t>/);
+      expect(xml.split('<w:p>').length + xml.split('<w:p ').length - 2).toBe(1);
+    }
+    expect(surface.state().lastRejection).toBeNull();
+  });
+
+  test('paragraphs fill the rows, and one undo step restores every cell', () => {
+    const surface = mount();
+    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
+    expect(surface.pasteRich('P1\nP2', '<p><b>P1</b></p><p><i>P2</i></p>')).toBe(true);
+    expect(cells(surface)).toEqual([
+      [['P1'], ['P1']],
+      [['P2'], ['P2']],
+    ]);
+    const xml = cellXml(surface);
+    expect(xml[0]).toContain('<w:b/>');
+    expect(xml[3]).toContain('<w:i/>');
+    surface.undo();
+    expect(cells(surface)).toEqual(ORIGINAL);
+  });
+
+  test('the caret goes to the start of the first cell', () => {
+    const surface = mount();
+    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
+    surface.pasteRich('RB', '<p><b>RB</b></p>');
+    surface.type('MK');
+    expect(cells(surface)[0]).toEqual([['MKRB'], ['RB']]);
+  });
+
+  test('suggesting mode strikes each cell and proposes the formatted text after the strike', () => {
+    const surface = mount({ author: 'Reviewer' });
+    surface.setEditingMode('suggest');
+    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
+    expect(surface.pasteRich('RB', '<p><b>RB</b></p>')).toBe(true);
+    expect(cells(surface)).toEqual([
+      [['A1', 'A1bRB'], ['B1RB']],
+      [['A2RB'], ['B2', 'B2bRB']],
+    ]);
+    const xml = serializeOoxmlPart(surface.session.part());
+    expect(xml).toContain('<w:delText>A1</w:delText>');
+    expect(xml.match(/<w:ins /g)?.length).toBeGreaterThanOrEqual(4);
+    surface.undo();
+    expect(cells(surface)).toEqual(ORIGINAL);
+  });
+
+  test('a pasted table keeps the plain grid rule for now', () => {
+    const surface = mount();
+    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
+    surface.pasteRich(
+      'ga\tgb\ngc\tgd',
+      '<table><tr><td>ga</td><td>gb</td></tr><tr><td>gc</td><td>gd</td></tr></table>'
+    );
+    expect(cells(surface)).toEqual([
+      [['ga'], ['gb']],
+      [['gc'], ['gd']],
+    ]);
   });
 });
