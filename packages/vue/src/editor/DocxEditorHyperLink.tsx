@@ -13,7 +13,9 @@ import {
   isComposingKeyEvent,
   hostDocumentOf,
   listenForOutsidePress,
+  type HyperlinkTargetProblem,
 } from '@docx-editor.dev/core/editor';
+import type { TranslationKey } from '@docx-editor.dev/i18n';
 import type { DocxEditorChildren } from '../docx-editor-children';
 import { flattenChildren } from '../lib/flattenChildren';
 import { useStableDocxId } from '../lib/stable-id';
@@ -392,6 +394,20 @@ const HyperLinkApply = defineComponent({
 });
 (HyperLinkApply as unknown as { docxHyperLinkPart: string }).docxHyperLinkPart = 'Apply';
 
+/** The sentence `HyperLink.Error` shows for each refusal reason. */
+function refusalMessageKey(reason: HyperlinkTargetProblem | null | undefined): TranslationKey {
+  switch (reason) {
+    case 'missing':
+      return 'hyperlinkPopup.refusedMissing';
+    case 'bookmarkName':
+      return 'hyperlinkPopup.refusedBookmarkName';
+    case 'address':
+      return 'hyperlinkPopup.refusedAddress';
+    default:
+      return 'hyperlinkPopup.refused';
+  }
+}
+
 const HyperLinkError = defineComponent({
   name: 'HyperLinkError',
   props: {
@@ -410,7 +426,7 @@ const HyperLinkError = defineComponent({
           data-testid="hyperlink-popup-error"
           role="alert"
         >
-          {t('hyperlinkPopup.refused')}
+          {t(refusalMessageKey(state.errorReason))}
         </div>
       );
     };

@@ -638,7 +638,10 @@
     "insertTitle": "Link einfügen",
     "openLink": "Link öffnen",
     "refused": "Der Link konnte nicht übernommen werden. Überprüfen Sie die Adresse, und versuchen Sie es erneut.",
-    "urlLabel": "URL"
+    "urlLabel": "URL",
+    "refusedAddress": "Diese Adresse kann nicht verwendet werden. Verwenden Sie eine Web-, E-Mail-, Telefon- oder FTP-Adresse.",
+    "refusedBookmarkName": "Dieser Textmarkenname kann nicht verwendet werden. Geben Sie nach dem Zeichen # einen Textmarkennamen ein.",
+    "refusedMissing": "Geben Sie eine Adresse oder einen Textmarkennamen ein."
   },
   "headerFooter": {
     "header": "Kopfzeile",

@@ -483,6 +483,7 @@ export {
   type ImageResourceLimits,
 } from '../store/runtime/limits.ts';
 export type { HyperlinkOps, SurfaceHyperlink } from './surface-hyperlinks.ts';
+export { hyperlinkTargetProblem, type HyperlinkTargetProblem } from './hyperlink-target-problem.ts';
 export type { SurfaceInsertImageInput, SurfaceInsertImagePoint } from './surface-image-ops.ts';
 export {
   equationAtPosition,
@@ -699,12 +700,10 @@ export {
   isChromePrintShortcut,
   initialChromePrintSettings,
   CHROME_PRINT_DISPLAY_MODES,
-} from './chrome-print.ts';
-export type {
-  ChromePrintErrorCode,
-  ChromePrintJob,
-  ChromePrintOptions,
-  ResolvedChromePrintSettings,
+  type ChromePrintErrorCode,
+  type ChromePrintJob,
+  type ChromePrintOptions,
+  type ResolvedChromePrintSettings,
 } from './chrome-print.ts';
 export {
   DEFAULT_REVIEW_PANE,

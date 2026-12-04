@@ -22,12 +22,17 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { SurfaceHyperlink } from '@docx-editor.dev/core/editor';
+import type { HyperlinkTargetProblem, SurfaceHyperlink } from '@docx-editor.dev/core/editor';
 import { useDocxEditor } from './context';
 import { useEditorState } from './useEditorState';
 import { useNavigationViewportElement } from './navigation/navigation-layout';
 import type { Editor, EditorSnapshot, SelectionPin } from '@docx-editor.dev/core/contracts/editor';
-import { hostDocumentOf, isElementNode, writeTextToClipboard } from '@docx-editor.dev/core/editor';
+import {
+  hostDocumentOf,
+  hyperlinkTargetProblem,
+  isElementNode,
+  writeTextToClipboard,
+} from '@docx-editor.dev/core/editor';
 
 /** Where the popover sits, in viewport coordinates. */
 export interface HyperlinkPopupAnchor {
@@ -59,6 +64,11 @@ export interface HyperlinkPopupState {
   readonly copied: boolean;
   /** True when the last Apply was refused, so the panel can say so instead of sitting there. */
   readonly error: boolean;
+  /**
+   * Why the last Apply was refused, when the target itself is the cause; null or absent otherwise.
+   * `HyperLink.Error` shows a translated sentence for each value.
+   */
+  readonly errorReason?: HyperlinkTargetProblem | null;
   /** Whether the document can be edited right now; read-only trims the actions. */
   readonly canEdit: boolean;
 }
@@ -119,6 +129,7 @@ const CLOSED: HyperlinkPopupState = Object.freeze({
   url: '',
   copied: false,
   error: false,
+  errorReason: null,
   canEdit: true,
 });
 
@@ -285,6 +296,7 @@ export function useHyperlinkPopupInstance(active = true): UseHyperlinkPopupResul
         url: link ? (link.kind === 'internal' ? `#${link.anchor ?? ''}` : link.authored) : '',
         copied: false,
         error: false,
+        errorReason: null,
         canEdit: editor ? editor.can({ type: 'insertText', text: '' }).ok : false,
       });
     },
@@ -327,6 +339,7 @@ export function useHyperlinkPopupInstance(active = true): UseHyperlinkPopupResul
         url: link.kind === 'internal' ? `#${link.anchor ?? ''}` : link.authored,
         copied: false,
         error: false,
+        errorReason: null,
         canEdit: editor ? editor.can({ type: 'insertText', text: '' }).ok : false,
       });
       return;
@@ -351,6 +364,7 @@ export function useHyperlinkPopupInstance(active = true): UseHyperlinkPopupResul
       url: '',
       copied: false,
       error: false,
+      errorReason: null,
       canEdit: editor ? editor.can({ type: 'insertText', text: '' }).ok : false,
     });
   }, [editor, open, releaseSelectionPin]);
@@ -433,15 +447,21 @@ export function useHyperlinkPopupInstance(active = true): UseHyperlinkPopupResul
   }, []);
 
   const beginEdit = useCallback(() => {
-    setState((previous) => ({ ...previous, mode: 'editing', copied: false, error: false }));
+    setState((previous) => ({
+      ...previous,
+      mode: 'editing',
+      copied: false,
+      error: false,
+      errorReason: null,
+    }));
   }, []);
 
   const setText = useCallback((text: string) => {
-    setState((previous) => ({ ...previous, text, copied: false, error: false }));
+    setState((previous) => ({ ...previous, text, copied: false, error: false, errorReason: null }));
   }, []);
 
   const setUrl = useCallback((url: string) => {
-    setState((previous) => ({ ...previous, url, copied: false, error: false }));
+    setState((previous) => ({ ...previous, url, copied: false, error: false, errorReason: null }));
   }, []);
 
   const commitEdit = useCallback(() => {
@@ -456,7 +476,7 @@ export function useHyperlinkPopupInstance(active = true): UseHyperlinkPopupResul
     }
     const url = current.url.trim();
     if (url.length === 0) {
-      setState((previous) => ({ ...previous, error: true }));
+      setState((previous) => ({ ...previous, error: true, errorReason: 'missing' }));
       return false;
     }
     // `#name` is a bookmark in this document; anything else goes through the package's URL
@@ -468,8 +488,10 @@ export function useHyperlinkPopupInstance(active = true): UseHyperlinkPopupResul
     });
     if (!applied) {
       // The engine refused: a scheme it will not write, a selection spanning paragraphs, or
-      // nothing to link. Stay open so the value can be corrected, and SAY so.
-      setState((previous) => ({ ...previous, error: true }));
+      // nothing to link. Stay open so the value can be corrected, and SAY so: name the target
+      // problem when the target is the cause.
+      const errorReason = hyperlinkTargetProblem(url);
+      setState((previous) => ({ ...previous, error: true, errorReason }));
       return false;
     }
     // Through `close`, not a bare `setState`: applying must also drop the retained
