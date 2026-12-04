@@ -1,7 +1,15 @@
-// Bounded, inert detection of cross-paragraph TOC complex fields.
+// Bounded, inert detection of TOC fields: cross-paragraph complex fields (`w:fldChar`,
+// §17.16.18, with `w:instrText`, §17.16.23) and simple fields (`w:fldSimple`, §17.16.19)
+// whose instruction is `TOC` (§17.16.5.68).
 
 import { isContentControl, isContentControlContent } from './content-control-walk.ts';
-import { fldCharType, instrTextValue, isInstrTextNode } from './field-nodes.ts';
+import {
+  fldCharType,
+  fldSimpleInstr,
+  instrTextValue,
+  isFldSimpleNode,
+  isInstrTextNode,
+} from './field-nodes.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
 import { MAX_INLINE_CONTAINER_DEPTH, nextInlineContainerDepth } from './ooxml-shared.ts';
 import {
@@ -48,6 +56,16 @@ function bodyOf(part: OoxmlPart): OoxmlElement | null {
   return null;
 }
 
+/**
+ * The instruction of a `w:fldSimple` TOC field (`CT_SimpleField`, §17.16.19), or null.
+ * The `w:instr` attribute is read bounded and parsed, never evaluated.
+ */
+function simpleTocInstruction(node: OoxmlNode): TocInstruction | null {
+  if (!isFldSimpleNode(node)) return null;
+  const raw = fldSimpleInstr(node);
+  return raw === undefined ? null : parseTocInstruction(raw);
+}
+
 const fieldTokensByParagraph = new WeakMap<OoxmlElement, readonly OoxmlNode[]>();
 const fieldBoundaries = new WeakMap<OoxmlElement, boolean>();
 
@@ -76,7 +94,8 @@ function fieldTokens(paragraph: OoxmlElement): readonly OoxmlNode[] {
       fldCharType(node) !== null ||
       isInstrTextNode(node) ||
       node.kind === 'text' ||
-      node.kind === 'tab'
+      node.kind === 'tab' ||
+      simpleTocInstruction(node) !== null
     ) {
       tokens.push(node);
       return;
@@ -99,7 +118,20 @@ const fieldRanges = new WeakMap<DetectedToc, TocFieldRange>();
 export function tocFieldRange(toc: DetectedToc): TocFieldRange | undefined {
   return fieldRanges.get(toc);
 }
-type DetectedTocCandidate = Omit<DetectedToc, 'id'> & { readonly range: TocFieldRange };
+const simpleFieldIds = new WeakMap<DetectedToc, string>();
+/**
+ * The `w:fldSimple` node id of a TOC written as a simple field, or undefined for a complex
+ * field. A simple field holds its whole result inside one paragraph, so it has no
+ * {@link tocFieldRange}. Store ops rewrite it as the equivalent complex field before they
+ * change its result.
+ *
+ * @internal
+ */
+export function tocSimpleFieldId(toc: DetectedToc): string | undefined {
+  return simpleFieldIds.get(toc);
+}
+type DetectedTocCandidate = Omit<DetectedToc, 'id'> &
+  ({ readonly range: TocFieldRange } | { readonly simpleFieldId: string });
 type ContainerTocResult = DetectedToc | DetectedTocCandidate;
 
 const EMPTY_TOCS: readonly DetectedToc[] = Object.freeze([]);
@@ -129,6 +161,32 @@ function detectTocsInContainer(
 
   const processParagraph = (paragraph: OoxmlElement): void => {
     for (const token of fieldTokens(paragraph)) {
+      const simple = simpleTocInstruction(token);
+      if (simple) {
+        // A simple field inside another field's result is part of that result, as text is.
+        if (stack.length === 0 && overflowDepth === 0) {
+          completed.push({
+            simpleFieldId: token.id,
+            beginNodeId: token.id,
+            beginParagraphId: paragraph.id,
+            endParagraphId: paragraph.id,
+            resultParagraphIds:
+              token.kind !== 'textValue' && token.children.some((child) => child.kind === 'run')
+                ? [paragraph.id]
+                : [],
+            containerId: container.id,
+            ...(contentControlId ? { contentControlId } : {}),
+            instruction: simple,
+          });
+          continue;
+        }
+        for (const open of stack) {
+          if (open?.separated && open.resultParagraphIds.at(-1) !== paragraph.id) {
+            open.resultParagraphIds.push(paragraph.id);
+          }
+        }
+        continue;
+      }
       // Cached text can share either boundary paragraph. Record it before the
       // end marker pops the field, without treating text after the field as a row.
       if (token.kind === 'text' || token.kind === 'tab') {
@@ -250,7 +308,11 @@ function detectTocsInContainer(
   }
   const result = completed.map((toc): DetectedToc => {
     if ('id' in toc) return toc;
-    const { range, ...candidate } = toc;
+    const { range, simpleFieldId, ...candidate } = {
+      range: undefined,
+      simpleFieldId: undefined,
+      ...toc,
+    };
     const detected: DetectedToc = {
       ...candidate,
       id:
@@ -258,7 +320,8 @@ function detectTocsInContainer(
           ? toc.contentControlId
           : toc.beginNodeId,
     };
-    fieldRanges.set(detected, range);
+    if (range) fieldRanges.set(detected, range);
+    if (simpleFieldId) simpleFieldIds.set(detected, simpleFieldId);
     return detected;
   });
   const immutable = result.length > 0 ? Object.freeze(result) : EMPTY_TOCS;

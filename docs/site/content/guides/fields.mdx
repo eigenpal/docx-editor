@@ -199,6 +199,24 @@ The caret position selects where the TOC goes:
 
 The split, the TOC, and its entries are one undo step and synchronize in collaboration sessions. In suggesting mode, the TOC is not a tracked change, so it never splits a paragraph. Where the rules above split the paragraph, the TOC goes before it. Headers, footers, notes, table cells, and content controls refuse the command.
 
+## Refresh a table of contents
+
+Run the `refreshToc` command to rebuild a table of contents (TOC) from the document's headings and entry fields:
+
+```ts
+editor.exec({ type: 'refreshToc', mode: 'entire' });
+editor.exec({ type: 'refreshToc', mode: 'pageNumbers' });
+```
+
+The context menu on a TOC offers the same two rows. The editor detects a TOC field in either form:
+
+- A complex field: `w:fldChar` and `w:instrText` with a `TOC` instruction, which can span paragraphs or sit in a content control.
+- A simple field: a `w:fldSimple` element whose `w:instr` attribute is a `TOC` instruction.
+
+A simple field holds its result inside one paragraph. A refresh rewrites it as the equivalent complex field, so the result can hold one paragraph per entry. A page-number refresh of a simple field rebuilds the whole result, because it has no entry rows yet.
+
+A TOC made only of static text and links has no field, so the editor cannot refresh it. If you generate DOCX files, write the TOC as a field, for example `TOC \o "1-3" \h \z \u`.
+
 ## Remove a table of contents
 
 Run the `removeToc` command to remove a generated table of contents (TOC):

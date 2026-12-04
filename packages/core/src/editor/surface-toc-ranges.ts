@@ -51,10 +51,10 @@ export function tocParagraphRanges(part: OoxmlPart): readonly TocParagraphRange[
         startsHere,
         endsHere,
         start: startsHere ? (offsets.spanOf(toc.beginNodeId)?.start ?? 0) : 0,
-        end:
-          endsHere && field
-            ? (offsets.spanOf(field.endNodeId)?.end ?? offsets.length)
-            : offsets.length,
+        // A simple field (`w:fldSimple`) is one node: its own span ends the region.
+        end: endsHere
+          ? (offsets.spanOf(field?.endNodeId ?? toc.beginNodeId)?.end ?? offsets.length)
+          : offsets.length,
       });
     }
   }
