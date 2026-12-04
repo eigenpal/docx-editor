@@ -1649,9 +1649,7 @@ a.docx-hyperlink:focus-visible {
   pointer-events: none;
 }
 
-.docx-table-insert-row,
 .docx-table-insert-column,
-.docx-table-delete-row,
 .docx-table-delete-column,
 .docx-table-select-handle {
   pointer-events: auto;
@@ -1667,22 +1665,18 @@ a.docx-hyperlink:focus-visible {
   cursor: pointer;
 }
 
-.docx-table-delete-row,
 .docx-table-delete-column {
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
-.docx-table-delete-row svg,
 .docx-table-delete-column svg {
   width: 12px;
   height: 12px;
   fill: currentColor;
 }
 
-.docx-table-delete-row:hover,
-.docx-table-delete-row:focus-visible,
 .docx-table-delete-column:hover,
 .docx-table-delete-column:focus-visible {
   color: var(--doc-destructive);
@@ -1690,9 +1684,7 @@ a.docx-hyperlink:focus-visible {
 }
 
 /* A hover control the engine would refuse: its tooltip and description give the reason. */
-.docx-table-insert-row[aria-disabled='true'],
 .docx-table-insert-column[aria-disabled='true'],
-.docx-table-delete-row[aria-disabled='true'],
 .docx-table-delete-column[aria-disabled='true'] {
   color: var(--doc-text-muted);
   border-color: var(--doc-border);
@@ -1754,6 +1746,8 @@ a.docx-hyperlink:focus-visible {
   background: var(--doc-surface);
   box-shadow: 0 1px 2px var(--doc-shadow-subtle);
   opacity: 0;
+  /* A bar that is not seen does not take the pointer: a tap there reaches the page. */
+  pointer-events: none;
   transition: opacity 0.12s ease;
 }
 
@@ -1770,6 +1764,7 @@ a.docx-hyperlink:focus-visible {
 .docx-table-row-controls:focus-within,
 .docx-table-row-controls:has([data-dragging='true']) {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .docx-table-row-controls > button {
@@ -1819,10 +1814,14 @@ a.docx-hyperlink:focus-visible {
   color: var(--doc-destructive);
 }
 
+/* Unavailable: the icon fades, and the tooltip, which gives the reason, stays legible. */
 .docx-table-row-controls > button[aria-disabled='true'] {
   color: var(--doc-text-muted);
-  opacity: 0.5;
   cursor: not-allowed;
+}
+
+.docx-table-row-controls > button[aria-disabled='true'] svg {
+  opacity: 0.5;
 }
 
 /* A button's name, and its reason when unavailable, after a short delay above the button and
@@ -1839,7 +1838,10 @@ a.docx-hyperlink:focus-visible {
   box-shadow: 0 1px 3px var(--doc-shadow);
   font-size: 12px;
   line-height: 16px;
-  white-space: nowrap;
+  /* A long reason wraps instead of running off the page. */
+  width: max-content;
+  max-width: 240px;
+  white-space: normal;
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.1s ease;

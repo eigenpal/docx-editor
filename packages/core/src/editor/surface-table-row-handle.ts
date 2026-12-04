@@ -43,7 +43,7 @@ import { planMoveRow, planRowDrop, rowMoveRun, type MovePlan } from './table-mov
 
 /** A press that travels less than this is a click: it selects the row. */
 const DRAG_THRESHOLD_PX = 6;
-/** How far beside the table the pointer still counts as over a row: the bar and some air. */
+/** How far beside the table the pointer still counts as over the hovered row: the bar and air. */
 const ROW_REACH_PX = 80;
 /** CSS pixels: a row shorter than this gets a bar this tall, centered on the row. */
 const BAR_MIN_HEIGHT_PX = 26;
@@ -162,26 +162,37 @@ function icon(document: Document, name: 'drag_indicator' | 'add' | 'remove'): SV
   return svg;
 }
 
-/** Whether a row lays out visually right to left: its controls then sit on the right. */
+/**
+ * Whether a row lays out visually right to left: its controls then sit on the right. The test
+ * `isVisualRtlTable` makes, for one row, so the hover scan stays linear.
+ */
 function visualRtl(occ: TableInteractionOccurrence): boolean {
   return occ.row.cells.some((cell) => cell.logicalGridColumn !== undefined);
 }
 
-/** The row occurrence under a sheet point, innermost table first. */
+/**
+ * The row occurrence under a sheet point, innermost table first. The pointer has to enter the
+ * row itself; beside the table it counts only for the row already hovered, so it can reach the
+ * bar. The bar then never shows over the text beside a nested or a floating table.
+ */
 function rowUnder(
   layout: SemanticLayout,
   sheetX: number,
   sheetY: number,
   offsetX: number,
   pageIndex: number,
-  scale: number
+  scale: number,
+  hovered: Target | null
 ): TableInteractionOccurrence | null {
   let best: TableInteractionOccurrence | null = null;
   for (const occ of tableInteractionIndex(layout).occurrences) {
     if (occ.pageIndex !== pageIndex || !occ.editable || occ.row.isHeaderRepeat) continue;
     const x = sheetX - occ.pageContentBox.x - offsetX - occ.table.box.x;
     const y = sheetY - occ.pageContentBox.y;
-    const reach = ROW_REACH_PX / scale;
+    const reach =
+      hovered?.rowId === occ.row.id && hovered.tableId === occ.table.tableId
+        ? ROW_REACH_PX / scale
+        : 0;
     const [from, to] = visualRtl(occ)
       ? [0, occ.table.box.width + reach]
       : [-reach, occ.table.box.width];
@@ -190,6 +201,18 @@ function rowUnder(
     if (!best || occ.nestingDepth > best.nestingDepth) best = occ;
   }
   return best;
+}
+
+/** `target`'s row where it is painted now: on its page, or on the page a move took it to. */
+function rowNow(layout: SemanticLayout, target: Target): Target | null {
+  let other: Target | null = null;
+  for (const occ of tableInteractionIndex(layout).occurrences) {
+    if (occ.table.tableId !== target.tableId || occ.row.id !== target.rowId) continue;
+    if (occ.row.isHeaderRepeat) continue;
+    if (occ.pageIndex === target.pageIndex) return target;
+    other ??= { ...target, pageIndex: occ.pageIndex };
+  }
+  return other;
 }
 
 function rowFragment(
@@ -240,9 +263,13 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
   const insertRow = rowButton('docx-table-insert-row', 'add');
   const bar = doc.createElement('div');
   bar.className = 'docx-table-row-controls';
+  // The stylesheet lets the bar take the pointer only while it is seen.
   bar.style.position = 'absolute';
-  bar.style.pointerEvents = 'auto';
   bar.append(grip, removeRow, insertRow);
+  // A press on the bar's padding must not take the focus or the caret from the page.
+  for (const type of ['pointerdown', 'mousedown', 'click'] as const) {
+    bar.addEventListener(type, (event) => event.preventDefault());
+  }
 
   const indicator = doc.createElement('div');
   indicator.className = 'docx-table-row-drop-indicator';
@@ -519,16 +546,19 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
   function update(): void {
     const { layout, selection, editingMode } = host.read();
     if (press?.slots) return;
-    // A focused button keeps its row: a pointer passing over another row does not move it.
-    const focused = bar.contains(doc.activeElement);
-    const kept = focused && shown && rowFragment(layout, shown) ? shown : null;
+    // A focused button keeps its row, also when a move takes the row to another page: a
+    // pointer passing over another row does not move it.
+    const focused = bar.contains(bar.ownerDocument.activeElement);
+    const kept = focused && shown ? rowNow(layout, shown) : null;
+    // The focused row is gone, deleted here or by a collaborator: focus returns to the page,
+    // so the focused button never turns silently into a button for another row.
+    if (focused && (!kept || editingMode === 'view'))
+      host.pagesLayer.focus({ preventScroll: true });
     const target =
       editingMode === 'view' ? null : (kept ?? hovered ?? caretTarget(layout, selection));
     const found = target ? rowFragment(layout, target) : null;
     if (!target || !found) {
       shown = null;
-      // The focused row is gone, deleted here or by a collaborator: focus returns to the page.
-      if (focused) host.pagesLayer.focus({ preventScroll: true });
       bar.remove();
       return;
     }
@@ -555,7 +585,7 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
       [insertRow, 'insert'],
       [removeRow, 'delete'],
     ] as const) {
-      mark(button, action, doc.activeElement === button || button.matches(':hover'));
+      mark(button, action, bar.ownerDocument.activeElement === button || button.matches(':hover'));
     }
     // Flush against the table's edge and as tall as the row: right of a right-to-left table.
     const rtl = visualRtl(occ);
@@ -580,7 +610,9 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
     const y = (event.clientY - rect.top) / scale;
     const pageIndex = pageAtY(layout, y);
     const occ =
-      pageIndex >= 0 ? rowUnder(layout, x, y, host.pageOffsetX(pageIndex), pageIndex, scale) : null;
+      pageIndex >= 0
+        ? rowUnder(layout, x, y, host.pageOffsetX(pageIndex), pageIndex, scale, hovered)
+        : null;
     if (occ) {
       clearHideTimer();
       if (hovered?.rowId === occ.row.id && hovered.pageIndex === occ.pageIndex) return;

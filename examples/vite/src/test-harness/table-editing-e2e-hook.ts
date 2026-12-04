@@ -444,7 +444,8 @@ export function createDocxEditorE2EHook(getEditor: () => Editor | null): DocxEdi
           offsetX,
           pageIndex
         );
-        if (hit?.kind !== 'insertRow' || hit.tableId !== tableId) return null;
+        // The row "+" is in the row controls, which show for a pointer inside the row.
+        if (!hit || hit.tableId !== tableId) return null;
         return clientPoint(editor, layout, pages, pageIndex, contentX, contentY);
       }
       const column = options.column ?? 0;

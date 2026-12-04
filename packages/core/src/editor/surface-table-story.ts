@@ -54,7 +54,8 @@ export function offeredHit(
   hit: TableInteractionHit | null,
   openParagraphId: string
 ): TableInteractionHit | null {
-  if (!hit || hit.kind === 'tableBody') return null;
+  // A row's "+" lives in the row controls beside its grip, not in the furniture.
+  if (!hit || hit.kind === 'tableBody' || hit.kind === 'insertRow') return null;
   return sameStoryPart(session, hit.tableId, openParagraphId) ? hit : null;
 }
 

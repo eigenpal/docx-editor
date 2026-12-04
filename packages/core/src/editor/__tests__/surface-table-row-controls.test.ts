@@ -216,6 +216,45 @@ describe('the row controls', () => {
     expect(document.activeElement).toBe(mounted.pages);
   });
 
+  test('a keyboard delete of the caret row returns the focus to the page', () => {
+    const mounted = mount(TABLE);
+    const a1 = paragraphIdOf(mounted.rowOf('A1'));
+    mounted.surface.setSelection({
+      anchor: { paragraphId: a1, offset: 0 },
+      head: { paragraphId: a1, offset: 0 },
+    });
+    // No pointer: the caret's row keeps a transparent bar, which the keyboard reaches.
+    expect(mounted.bar()!.dataset.hover).toBe('false');
+    mounted.remove().focus();
+    mounted.remove().click();
+    expect(mounted.texts()).toEqual(['before', 'B1', 'B2', 'C1', 'C2', 'after']);
+    // The "−" does not turn into the next row's "−" under the focus.
+    expect(document.activeElement).toBe(mounted.pages);
+  });
+
+  test('the "+" moves the caret into the new row', () => {
+    const mounted = mount(TABLE);
+    mounted.hoverRow('A1');
+    mounted.insert().click();
+    const head = mounted.surface.state().selection.head.paragraphId;
+    const text = paragraphTextOf(mounted.surface.session.part(), head);
+    expect(text).toBe('');
+    expect(mounted.texts().indexOf('B1')).toBeGreaterThan(3);
+  });
+
+  test('beside the table, the pointer keeps the hovered row but does not pick a new one', () => {
+    const mounted = mount(TABLE);
+    const occ = mounted.rowOf('B1');
+    const left = occ.pageContentBox.x + occ.table.box.x;
+    const midY = occ.pageContentBox.y + occ.row.box.y + occ.row.box.height / 2;
+    mounted.move(left - 30, midY);
+    expect(mounted.bar()?.dataset.hover ?? 'false').toBe('false');
+    mounted.hoverRow('B1');
+    mounted.move(left - 30, midY);
+    expect(mounted.bar()!.dataset.hover).toBe('true');
+    expect(mounted.bar()!.dataset.rowId).toBe(occ.row.id);
+  });
+
   test('viewing mode removes the bar, and a click on a stale button does nothing', () => {
     const mounted = mount(TABLE);
     mounted.hoverRow('A1');

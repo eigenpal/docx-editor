@@ -344,6 +344,16 @@ describe('surface table interaction furniture', () => {
     expect(mounted.furniture.querySelector('.docx-table-insert-column')).not.toBeNull();
   });
 
+  test('the first column "+" shows at the top-left corner, where the row band meets it', () => {
+    const mounted = mount(TABLE);
+    const table = tableOnPage(mounted.surface.layout());
+    mounted.pages.dispatchEvent(
+      pointerAtPageContent(mounted.surface, mounted.pages, 0, table.box.x + 2, table.box.y - 4)
+    );
+    const control = mounted.furniture.querySelector<HTMLButtonElement>('.docx-table-insert-column');
+    expect(control?.dataset.gridColumnId).toBe(table.rows[0]!.cells[0]!.gridColumnId);
+  });
+
   test('retargeting column insert updates button identity synchronously', () => {
     const mounted = mount(TABLE);
     const layout = mounted.surface.layout();

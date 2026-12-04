@@ -405,7 +405,8 @@ describe('table interaction geometry', () => {
     const result = layout(part, 3);
     const table = tablesOf(result)[0]!;
     const index = tableInteractionIndex(result);
-    const row0Y = table.rows[0]!.box.y + table.rows[0]!.box.height / 2;
+    // The second row: in the first row's top band, a column "+" outranks a row "+".
+    const row0Y = table.rows[1]!.box.y + table.rows[1]!.box.height / 2;
     const hitRow0 = findTableInteractionAt(
       index,
       pageContentToSheet(0, 4, row0Y, result).x,
