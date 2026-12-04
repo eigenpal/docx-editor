@@ -39,7 +39,8 @@ import {
   placeAfterFollowing,
   type WaitingPiece,
 } from './paragraph-text-follow-chain.ts';
-import { copiesIn, dependencyRuns } from './paragraph-text-follow-reads.ts';
+import { copiesIn, dependencyRuns, distinctIncoming } from './paragraph-text-follow-reads.ts';
+import { holdsOnlyReput, splitReputCopies } from './paragraph-text-reput.ts';
 
 const EMPTY: ReadonlySet<LogicalId> = new Set();
 
@@ -271,7 +272,8 @@ export class TextFollow {
         clients[end] === clients[start] &&
         clocks[end] === clocks[end - 1]! + 1 &&
         identities.moved[end] === identities.moved[start] &&
-        identities.restored[end] === identities.restored[start]
+        identities.restored[end] === identities.restored[start] &&
+        identities.reput[end] === identities.reput[start]
       ) {
         end += 1;
       }
@@ -288,15 +290,28 @@ export class TextFollow {
           const from = clocks[start]!;
           // Which holder comes later decides only for a copy.
           const self = isCopy ? paragraphId : null;
-          const move = this.coverage('move', moves, client, from, end - start, self);
-          const restore = this.coverage('restore', restores, client, from, end - start, self);
+          // With no copy a move wrote itself, a moved copy an undo put back and an undo's copy
+          // show in the later holder, as two undos' copies do (`paragraph-text-reput.ts`).
+          const reput = identities.reput[start] === true;
+          const split =
+            moves.length > 0 && (identities.restored[start] || (reput && restores.length > 0))
+              ? splitReputCopies(moves, (other) => this.readIdentities(other))
+              : null;
+          const length = end - start;
+          const move = this.coverage('move', moves, client, from, length, self);
+          const restore = this.coverage('restore', restores, client, from, length, self);
+          const own = split ? this.coverage('move', split.moved, client, from, length, null) : move;
+          const putBack = split?.reput.length
+            ? this.coverage('restore', split.reput, client, from, length, self)
+            : null;
           for (let position = start; position < end; position += 1) {
             const at = position - start;
+            const yields = reput && own.any[at] === 0 && restore.later[at]! > 0;
             const held = {
-              move: move.any[at]! > 0,
-              laterMove: move.later[at]! > 0,
+              move: own.any[at]! > 0,
+              laterMove: move.later[at]! > 0 || yields,
               restore: restore.any[at]! > 0,
-              laterRestore: restore.later[at]! > 0,
+              laterRestore: restore.later[at]! > 0 || (putBack?.later[at] ?? 0) > 0,
             };
             if (this.hides(identities, position, held, seen, duplicates)) hidden.add(position);
           }
@@ -325,49 +340,12 @@ export class TextFollow {
       if (deleted) hidden.add(position);
     });
     const beside = besideDuplicates(paragraphId, identities, hidden, duplicates);
-    const incoming = this.distinctIncoming(paragraphId, identities, hidden);
+    const incoming = distinctIncoming(this.incomingOf.get(paragraphId) ?? [], identities, hidden);
     return {
       identities,
       hidden,
       incoming: beside.length > 0 ? [...incoming, ...beside] : incoming,
     };
-  }
-
-  /**
-   * The following text a paragraph shows, without characters it already shows. Copies of one
-   * character in two deleted paragraphs, or a copy and its original, can follow to one place;
-   * the paragraph's own text comes first, then the pieces in their one order on every replica.
-   */
-  private distinctIncoming(
-    paragraphId: LogicalId,
-    identities: TextIdentities,
-    hidden: ReadonlySet<number>
-  ): readonly FollowingText[] {
-    const incoming = this.incomingOf.get(paragraphId) ?? [];
-    if (incoming.length === 0) return incoming;
-    const seen = new Set<Identity>();
-    identities.ids.forEach((id, position) => {
-      if (id !== null && !hidden.has(position)) seen.add(id);
-    });
-    const distinct: FollowingText[] = [];
-    for (const following of incoming) {
-      const kept = following.positions.flatMap((_, at) => {
-        const id = following.identities[at] ?? null;
-        if (id !== null && seen.has(id)) return [];
-        if (id !== null) seen.add(id);
-        return [at];
-      });
-      if (kept.length === following.positions.length) distinct.push(following);
-      else if (kept.length > 0) {
-        distinct.push({
-          ...following,
-          positions: kept.map((at) => following.positions[at]!),
-          identities: kept.map((at) => following.identities[at] ?? null),
-          items: kept.map((at) => following.items[at]!),
-        });
-      }
-    }
-    return distinct;
   }
 
   /**
@@ -477,9 +455,19 @@ export class TextFollow {
     const { client, clock } = parsed;
     // Typing asks this of every character it was typed after; most clients have no copies.
     if (!this.index.hasCopies(client)) return null;
+    const moved = this.index.holdersOf('move', client, clock);
+    const restored = this.index.holdersOf('restore', client, clock);
+    // As `shown` reads it: with no copy a move wrote itself, a moved copy an undo put back
+    // and an undo's copy show in the later holder (`paragraph-text-reput.ts`).
+    if (moved.length > 0 && restored.length > 0) {
+      const reput = moved.filter((holder) => holdsOnlyReput(this.readIdentities(holder), identity));
+      if (reput.length === moved.length) {
+        const last = this.holders.lastOf(reput, identity, true)!;
+        return this.holders.lastOf([last, ...restored], identity, false);
+      }
+    }
     return (
-      this.holders.lastOf(this.index.holdersOf('move', client, clock), identity, true) ??
-      this.holders.lastOf(this.index.holdersOf('restore', client, clock), identity, false)
+      this.holders.lastOf(moved, identity, true) ?? this.holders.lastOf(restored, identity, false)
     );
   }
 
@@ -525,6 +513,12 @@ export class TextFollow {
     this.holders.forget(paragraphId);
     this.recent.delete(paragraphId);
     this.typedStale.add(paragraphId);
+  }
+
+  /** The identities of another paragraph's text, or null when it has none. */
+  private readIdentities(paragraphId: LogicalId): TextIdentities | null {
+    const text = this.textOf(paragraphId);
+    return text ? this.identitiesOf(paragraphId, text) : null;
   }
 
   private identitiesOf(paragraphId: LogicalId, text: Y.Text): TextIdentities {

@@ -49,6 +49,11 @@ export interface TextIdentities {
   /** Whether the character at each position is a copy an undo or redo put back. */
   readonly restored: readonly boolean[];
   /**
+   * Whether the character at each position is a moved copy an undo or redo put back. It counts
+   * as moved (`moved`), and against an undo's copy by document order (`paragraph-text-reput.ts`).
+   */
+  readonly reput: readonly boolean[];
+  /**
    * Whether a participant deleted the character at each position (`paragraph-text-deletions`):
    * a copy of it a peer made at the same time shows nowhere.
    */
@@ -289,6 +294,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
   const origins: (string | null)[] = [];
   const moved: boolean[] = [];
   const restored: boolean[] = [];
+  const reput: boolean[] = [];
   const deleted: boolean[] = [];
   const deletions = text.doc ? textDeletionsOf(text.doc) : null;
   const anchors: (readonly FollowAnchor[] | null)[] = [];
@@ -381,8 +387,13 @@ export function textIdentities(text: Y.Text): TextIdentities {
         clients.push(-1);
         clocks.push(-1);
       }
-      moved.push(movedAt(item.id.clock + offset));
-      restored.push(restoredAt(item.id.clock + offset));
+      // Each mark is read once per clock: a redo of a long paste reads every character.
+      const isMoved = movedAt(item.id.clock + offset);
+      const isPutBack =
+        isText && marks.origin('restore', item.id.client, item.id.clock + offset) !== null;
+      moved.push(isMoved);
+      restored.push(!isMoved && isPutBack);
+      reput.push(isMoved && isPutBack);
       deleted.push(
         isText &&
           deletions !== null &&
@@ -402,6 +413,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
     origins,
     moved,
     restored,
+    reput,
     deleted,
     anchors,
     hasAnchors,

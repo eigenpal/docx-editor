@@ -7,6 +7,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { parseClientClock } from './identity.ts';
 import { identityRuns, type IdentityRun } from './paragraph-identity-index.ts';
 import { isCopyAt, type Identity, type TextIdentities } from './paragraph-text-identity.ts';
+import type { FollowingText } from './paragraph-text-follow.ts';
 
 /** The identities of the copies one text holds: moved, or put back by an undo. */
 export function copiesIn(identities: TextIdentities): Set<Identity> {
@@ -40,4 +41,40 @@ export function dependencyRuns(identities: TextIdentities): IdentityRun[] {
     for (const anchor of anchors ?? []) add(anchor.identity);
   for (const copied of identities.copiedAfter) for (const identity of copied ?? []) add(identity);
   return runs;
+}
+
+/**
+ * The following text a paragraph shows, without characters it already shows. Copies of one
+ * character in two deleted paragraphs, or a copy and its original, can follow to one place;
+ * the paragraph's own text comes first, then the pieces in their one order on every replica.
+ */
+export function distinctIncoming(
+  incoming: readonly FollowingText[],
+  identities: TextIdentities,
+  hidden: ReadonlySet<number>
+): readonly FollowingText[] {
+  if (incoming.length === 0) return incoming;
+  const seen = new Set<Identity>();
+  identities.ids.forEach((id, position) => {
+    if (id !== null && !hidden.has(position)) seen.add(id);
+  });
+  const distinct: FollowingText[] = [];
+  for (const following of incoming) {
+    const kept = following.positions.flatMap((_, at) => {
+      const id = following.identities[at] ?? null;
+      if (id !== null && seen.has(id)) return [];
+      if (id !== null) seen.add(id);
+      return [at];
+    });
+    if (kept.length === following.positions.length) distinct.push(following);
+    else if (kept.length > 0) {
+      distinct.push({
+        ...following,
+        positions: kept.map((at) => following.positions[at]!),
+        identities: kept.map((at) => following.identities[at] ?? null),
+        items: kept.map((at) => following.items[at]!),
+      });
+    }
+  }
+  return distinct;
 }
