@@ -763,6 +763,12 @@ a.docx-hyperlink {
   text-decoration: none;
 }
 
+/* A link in a table of contents row follows on Ctrl/Cmd+click only; a plain click places the
+ * caret, so the row shows the text cursor. */
+.docx-paragraph-fragment[data-docx-read-only] a.docx-hyperlink {
+  cursor: text;
+}
+
 a.docx-hyperlink:not([href]) {
   /* A refused scheme, a dangling relationship, or read-only page furniture: it still reads
    * as a link because the document says it is one, and it does nothing. */
@@ -1052,9 +1058,10 @@ a.docx-hyperlink:focus-visible {
 }
 
 /*
- * Populated TOC: nothing at rest — no border, no background — and never sticky from the
- * caret or a click. The surface sets `data-hover` on the painted chrome while the pointer
- * is over the region and takes it off again on the way out.
+ * Populated TOC: nothing at rest — no border, no background. The surface sets `data-hover`
+ * on the painted chrome while the pointer is over the region, and `data-active` (which also
+ * sets `data-boundary-visible`) while the caret is in it, so the reader sees where the
+ * read-only region is.
  */
 .docx-content-control-chrome[data-docx-toc]:not([data-hover]):not([data-boundary-visible])
   .docx-content-control-boundary {

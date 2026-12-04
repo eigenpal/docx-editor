@@ -123,3 +123,14 @@ test('typing over a selection that covers the whole TOC replaces it', () => {
   expect(editor.exec({ type: 'insertText', text: 'X' })).toMatchObject({ ok: true });
   expect(surface.session.bodyText()).toBe('BeforeX');
 });
+
+test('arrows step past the placeholder of a TOC without cached rows', () => {
+  const empty = `<w:p>${begin}</w:p><w:p>${end}</w:p>`;
+  const { at, from } = mount(`<w:p>${run('Before')}</w:p>${empty}<w:p>${run('After')}</w:p>`);
+  // 0 Before, 1 begin and separator only (the placeholder), 2 the hidden closing line, 3 After.
+  // The placeholder is paint only, so the caret never stops in it.
+  expect(from(0, 6, 'right').head).toEqual(at(3, 0));
+  expect(from(3, 0, 'left').head).toEqual(at(0, 6));
+  expect(from(0, 3, 'down').head.paragraphId).toBe(at(3, 0).paragraphId);
+  expect(from(3, 3, 'up').head.paragraphId).toBe(at(0, 0).paragraphId);
+});

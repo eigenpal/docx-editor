@@ -9,6 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { isValidElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { TranslationKey } from '@docx-editor.dev/i18n';
+import { useEditorCommand } from '@docx-editor.dev/react';
 import {
   Slot,
   useDocxEditor,
@@ -307,12 +308,15 @@ export function ReviewAddComment({
 }: ReviewPartProps & { top?: number | null; drafting?: boolean }) {
   const { beginDraft, readOnly } = useRail();
   const t = useReviewLabel();
+  // The same answer the toolbar and menu control give, so the button is absent where a
+  // comment is refused, such as in a table of contents row.
+  const { isEnabled } = useEditorCommand('review.addComment');
   // Offered for ANY range, including one inside an existing comment: overlapping comments
   // are ordinary in OOXML, and a reader picking out three words of a
   // commented sentence usually has something new to say about exactly those words. This used
   // to hide whenever a card was open, which was really a fix for the button landing on top of
   // that card — solved instead by moving it onto the page edge, where nothing else sits.
-  if (hidden || drafting || top === null || readOnly) return null;
+  if (hidden || drafting || top === null || readOnly || !isEnabled) return null;
   const shared = {
     type: 'button' as const,
     className: `docx-review__add${className ? ` ${className}` : ''}`,

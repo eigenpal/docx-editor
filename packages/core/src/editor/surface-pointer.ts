@@ -155,9 +155,13 @@ export interface PointerHost {
    * rather than acted on here, because the pointer lane owns geometry and nothing else.
    */
   onSelectionSettled?(): void;
-  /** Generated navigation paragraphs refuse caret placement and text selection. */
-  isReadOnlyParagraph?(paragraphId: string): boolean;
+  /** Generated text, such as table of contents rows, that takes no drop and no point target. */
   isReadOnlyPosition?(position: SemanticPosition): boolean;
+  /**
+   * Positions that take no caret: the paint-only placeholder of an empty table of contents.
+   * A press there leaves the selection as it was, and a drag does not extend into it.
+   */
+  refusesCaret?(position: SemanticPosition): boolean;
   /**
    * Select a content control's full addressable content atomically.
    *
@@ -518,7 +522,7 @@ export function createPointerController(
     const hit = resolve(clientX, clientY);
     // An unresolvable move is a no-op, never a collapse: a pointer that has left the document
     // should leave the selection where it last was rather than throwing it away.
-    if (!hit) return;
+    if (!hit || host.refusesCaret?.(hit.position)) return;
     if (extendCells(active, hit)) return;
     active.caret = hit.caret;
     host.setSelection(
@@ -612,6 +616,7 @@ export function createPointerController(
     const from = reversed ? current.head : current.anchor;
     const to = reversed ? current.anchor : current.head;
     if (!isBefore(layout, hit.position, from) && !isBefore(layout, to, hit.position)) return;
+    if (host.refusesCaret?.(hit.position)) return;
     host.focus();
     // A placeholder prompt is selected whole, as a primary press selects it.
     const placeholder = placeholderAtHit(layout, hit);
@@ -844,6 +849,10 @@ export function createPointerController(
 
     const hit = resolve(event.clientX, event.clientY);
     if (!hit) return;
+    if (host.refusesCaret?.(hit.position)) {
+      event.preventDefault();
+      return;
+    }
 
     if (clicks() === 2 && host.onTextFormDoubleClick?.(event)) return;
 

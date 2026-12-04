@@ -69,6 +69,7 @@ import {
   reviewBadge,
 } from './review-icons.tsx';
 import type { TranslationKey } from '@docx-editor.dev/i18n';
+import { useEditorCommand } from '@docx-editor.dev/vue';
 import { revisionItemLabel, revisionLabelKey } from './review-labels.ts';
 import { authorAccent, authorCardStyle, authorSlot } from './review-author-styles.ts';
 import {
@@ -323,9 +324,13 @@ export const ReviewAddComment = markPart(
     setup(props, { slots }) {
       const rail = useRail();
       const t = useReviewLabel();
+      // The same answer the toolbar and menu control give, so the button is absent where a
+      // comment is refused, such as in a table of contents row.
+      const command = useEditorCommand('review.addComment');
       return () => {
         const { beginDraft, composeTop, readOnly } = rail.value;
         if (props.hidden || props.drafting || composeTop === null || readOnly) return null;
+        if (!command.isEnabled.value) return null;
         const shared = {
           type: 'button' as const,
           class: `docx-review__add${props.className ? ` ${props.className}` : ''}`,

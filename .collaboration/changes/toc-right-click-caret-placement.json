@@ -7,7 +7,8 @@
   "tests": [
     "packages/core/src/editor/__tests__/surface-pointer-secondary-press.test.ts",
     "packages/core/src/editor/__tests__/collaboration-toc-writes.test.ts",
-    "packages/core/src/editor/__tests__/toc-caret-navigation.test.ts"
+    "packages/core/src/editor/__tests__/toc-caret-navigation.test.ts",
+    "packages/pro/src/collaboration/__tests__/toc-row-caret-peers.test.ts"
   ],
   "changeset": "toc-right-click-caret",
   "migration": null

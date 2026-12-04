@@ -175,9 +175,12 @@ describe('a secondary press', () => {
       caretAt(mounted, 122, 3);
       press(mounted, 300, pages[2]!.contentBox.y - pages[0]!.contentBox.y + 6, { button: 2 });
       const [, , index] = head(mounted);
-      const placed = mounted.surface.publishedLayout().pages[2]!;
       const ids = mounted.surface.session.paragraphIds();
-      const onPage = JSON.stringify(placed).includes(ids[index!]!);
+      const onPage = mounted.surface
+        .publishedLayout()
+        .pages[2]!.fragments.some(
+          (fragment) => fragment.kind === 'paragraph' && fragment.paragraphId === ids[index!]
+        );
       expect(index).toBeGreaterThan(0);
       expect(index).toBeLessThan(121);
       expect(onPage).toBe(true);

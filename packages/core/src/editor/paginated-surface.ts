@@ -2070,18 +2070,22 @@ export function mountPaginatedSurface(
    * therefore stable across a hover change, and the attributes move instead.
    */
   function applyTocHoverChrome(): void {
+    // The caret's TOC shows its boundary and label too, so a reader who arrows into the rows
+    // sees the read-only region they are in. Set here, not painted, for the same reason.
+    const caretToc = tocAtPosition(session.part(), selection.head);
+    const caretTocId = caretToc ? tocControlIdOf(caretToc) : null;
     for (const chrome of pagesLayer.querySelectorAll<HTMLElement>(
       '.docx-content-control-chrome[data-docx-toc]'
     )) {
-      if (chrome.getAttribute('data-docx-content-control') === hoveredTocControlId) {
-        chrome.dataset.hover = '';
-        chrome.dataset.boundaryVisible = '';
-        continue;
-      }
-      delete chrome.dataset.hover;
-      // Show-all keeps every boundary visible on its own account; only the hover-owned
-      // visibility goes back off here.
-      if (!showAllContentControls) delete chrome.dataset.boundaryVisible;
+      const id = chrome.getAttribute('data-docx-content-control');
+      if (id === caretTocId) chrome.dataset.active = '';
+      else delete chrome.dataset.active;
+      if (id === hoveredTocControlId) chrome.dataset.hover = '';
+      else delete chrome.dataset.hover;
+      // Show-all keeps every boundary visible on its own account; only the hover- and
+      // caret-owned visibility goes back off here.
+      if (id === hoveredTocControlId || id === caretTocId) chrome.dataset.boundaryVisible = '';
+      else if (!showAllContentControls) delete chrome.dataset.boundaryVisible;
     }
   }
 
@@ -2155,7 +2159,8 @@ export function mountPaginatedSurface(
       if (toc.contentControlId && tocControlIdOf(toc) !== toc.contentControlId)
         suppressedIds.add(toc.contentControlId);
     }
-    // TOC regions never project caret-active chrome — hoverIds own their visibility.
+    // TOC regions never project caret-active chrome through the paint: a caret move into a
+    // TOC would repaint its rows mid-gesture. `applyTocHoverChrome` sets that state instead.
     const activeIds = active && !tocControlIds.has(active.id) ? new Set([active.id]) : undefined;
     const hoverIds = hoveredTocControlId ? new Set([hoveredTocControlId]) : undefined;
     const checkedIds = new Set(
@@ -2472,10 +2477,14 @@ export function mountPaginatedSurface(
    * would be a second place for all of that to drift, and it looked like one too. What the
    * engine owns is the part a host cannot work out for itself: a right-click inside a range
    * keeps the range, so `selection` does not say which table of contents is under the
-   * pointer. That is what this publishes.
+   * pointer. That is what this publishes. A menu opened from the keyboard (Shift+F10 or the
+   * Menu key) reports no pointer position, so the caret names the table of contents.
    */
   function onTocContextMenu(event: MouseEvent): void {
-    const toc = tocForGesture(event);
+    const keyboard = event.button === -1 || (event.clientX === 0 && event.clientY === 0);
+    const toc =
+      tocForGesture(event) ??
+      (keyboard ? tocAtPosition(session.part(), selection.head) : undefined);
     const reachable = toc && (canRefreshToc(toc.id) || !removal.removeTocRefusal(toc.id));
     setContextTocId(reachable ? toc.id : null);
   }
@@ -2489,9 +2498,15 @@ export function mountPaginatedSurface(
     options.onChange?.(currentState());
   }
 
+  /**
+   * A Ctrl+click (Cmd+click on Apple platforms) on a TOC row goes to its heading. A plain
+   * click only places the caret in the row, as on other text; links in the row follow the
+   * same rule in the link lane.
+   */
   function onTocRowClick(event: MouseEvent): void {
     if (event.button === 0) setContextTocId(null);
     if (event.button !== 0 || (event.target as Element | null)?.closest('a.docx-hyperlink')) return;
+    if (!(event.metaKey || event.ctrlKey)) return;
     // A range ends a drag (see the link lane).
     if (!selectionsEqual(selection, collapsedAt(selection.head))) return;
     const paragraphId = gestureParagraphId(event);
@@ -3887,6 +3902,7 @@ export function mountPaginatedSurface(
 
   /** Draw selected cells, retained text, or paragraph marks native selection cannot show. */
   function renderOverlay(): void {
+    applyTocHoverChrome();
     textFormInteraction?.update();
     tableSelectHandle?.update();
     const rects = cellSelection
@@ -3979,6 +3995,16 @@ export function mountPaginatedSurface(
 
   function selectionTouchesToc(removed?: ReadonlySet<string>): boolean {
     return selectionTouchesTocRange(session.part(), selection, removed);
+  }
+
+  /** The paint-only placeholder paragraph of an empty TOC, which takes no caret. */
+  function refusesCaret(position: SemanticPosition): boolean {
+    const part = session.part();
+    // Text before the field in the same paragraph is ordinary text, so only the field counts.
+    return (
+      emptyTocPlaceholderParagraphIds(part).has(position.paragraphId) &&
+      tocAtPosition(part, position) !== undefined
+    );
   }
 
   function opTouchesToc(op: TreeDocOp): boolean {
@@ -4753,6 +4779,19 @@ export function mountPaginatedSurface(
         selectionSync.selectionLineId()
       );
       if (!moved) return;
+      // The paint-only placeholder of an empty TOC takes no caret: the motion steps past it.
+      for (let step = 0; step < 4 && moved && refusesCaret(moved.position); step += 1) {
+        moved = navigateInActiveScope(
+          editingLayout(),
+          moved.position,
+          command,
+          moved.desiredX,
+          hfScope?.getActive() ?? null,
+          noteScopeId(),
+          measurer
+        );
+      }
+      if (!moved || refusesCaret(moved.position)) return;
       // Atomic navigation: a caret that landed INSIDE a locked inline control crosses it (or
       // takes its nearer edge) — for a Shift motion too, so the head selects the control whole
       // and Shift in the opposite direction shrinks it back to the anchor.
@@ -6086,6 +6125,7 @@ export function mountPaginatedSurface(
       onContentControlWidget: (controlId, kind) => openContentControlWidget(controlId, kind),
       ...(options.reviewModel ? { onChangeBarToggle: reviewView.toggleByChangeBar } : {}),
       isReadOnlyPosition: (position) => tocAtPosition(session.part(), position) !== undefined,
+      refusesCaret,
     },
     {
       ...(options.pointer ? { mode: options.pointer } : {}),
