@@ -1,6 +1,7 @@
 // moveTableRowsOut: rows at a table's edge leave it past one paragraph or block content
 // control, as a new table with the source's properties, or join the table beyond; every id is
-// kept; the tracked form is a row insertion plus a deleted copy left in the source table.
+// kept; the tracked form is the moved-paragraph form: moveTo rows in an untracked new table and
+// a moveFrom copy left in the source table.
 
 import { describe, expect, test } from 'bun:test';
 import {
@@ -11,6 +12,7 @@ import {
   type OoxmlPart,
 } from '../package/ooxml-tree.ts';
 import { applyTreeOp, validateTreeOp, type TreeDocOp } from '../store/tree-ops.ts';
+import { revisionItemsOf } from '../store/review-reads.ts';
 
 const W = WML_NAMESPACE_URI;
 const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
@@ -291,29 +293,56 @@ describe('moveTableRowsOut', () => {
     expect(validateTreeOp(wrapped, out(wrapped, 'up'))).toBe('no-block-beside-table');
   });
 
-  test('tracked: the rows move as an insertion and a deleted copy stays in the source', () => {
+  test('tracked: the rows arrive in an untracked table as moveTo, and a moveFrom copy stays in the source', () => {
     const part = load(p('B1') + table('RS') + p('A1'));
     const row = rowsOf(tables(part)[0]!)[0]!;
     const result = applyTreeOp(part, out(part, 'up', 1, 0, { revision }));
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(blocks(result.part)).toEqual(['T[R1|R2]', 'P:B1', 'T[R1|R2,S1|S2]', 'P:A1']);
+    // The arrived range closes after the new table: its row is the table's last row.
+    expect(blocks(result.part)).toEqual([
+      'T[R1|R2]',
+      'moveToRangeEnd:',
+      'P:B1',
+      'T[R1|R2,S1|S2]',
+      'P:A1',
+    ]);
     expect(rowsOf(tables(result.part)[0]!)[0]!.id).toBe(row.id);
     const xml = serializeOoxmlPart(result.part);
+    // No row or table structure is tracked; each paragraph records the move.
+    expect(xml).not.toMatch(/<w:trPr>|w:ins|w:del|cellIns|cellDel/);
     const rowXml = xml.match(/<w:tr>.*?<\/w:tr>/g)!;
-    expect(rowXml[0]).toMatch(/<w:trPr><w:ins [^>]*w:author="Ann"/);
-    expect(rowXml[1]).toMatch(/<w:trPr><w:del [^>]*w:author="Ann"/);
-    expect(rowXml[2]).not.toMatch(/w:ins|w:del/);
+    expect(rowXml[0]!.match(/<w:moveTo w:author="Ann"[^>]*\/>/g)).toHaveLength(2);
+    expect(rowXml[0]).toMatch(/<w:moveToRangeStart [^>]*w:name="(move\d+)"/);
+    expect(rowXml[1]!.match(/<w:moveFrom w:author="Ann"[^>]*\/>/g)).toHaveLength(2);
+    expect(/<w:moveToRangeStart [^>]*w:name="([^"]+)"/.exec(xml)![1]).toBe(
+      /<w:moveFromRangeStart [^>]*w:name="([^"]+)"/.exec(xml)![1]
+    );
+    expect(rowXml[2]).not.toMatch(/moveFrom|moveTo/);
+    expect(revisionItemsOf(result.part).map((item) => item.revisionKind)).toEqual([
+      'moveTo',
+      'moveFrom',
+    ]);
     const accepted = apply(result.part, { op: 'acceptAllRevisions' });
     expect(blocks(accepted)).toEqual(['T[R1|R2]', 'P:B1', 'T[S1|S2]', 'P:A1']);
     const rejected = apply(result.part, { op: 'rejectAllRevisions' });
     expect(blocks(rejected)).toEqual(['P:B1', 'T[R1|R2,S1|S2]', 'P:A1']);
+    for (const decided of [accepted, rejected])
+      expect(serializeOoxmlPart(decided)).not.toMatch(/moveFrom|moveTo|w:ins|w:del/);
   });
 
   test('tracked: a paragraph the move adds is a proposed paragraph', () => {
     const part = load(p('B1') + table('RS') + p('A1'));
     const tracked = apply(part, out(part, 'down', 1, 0, { revision }));
-    expect(blocks(tracked)).toEqual(['P:B1', 'T[R1|R2,S1|S2]', 'P:A1', 'T[S1|S2]', 'P:']);
+    expect(blocks(tracked)).toEqual([
+      'P:B1',
+      'T[R1|R2,S1|S2]',
+      'moveFromRangeEnd:',
+      'P:A1',
+      'T[S1|S2]',
+      'moveToRangeEnd:',
+      'P:',
+    ]);
     expect(serializeOoxmlPart(tracked)).toMatch(
       /<w:p><w:pPr><w:rPr><w:ins [^>]*w:author="Ann"[^>]*\/><\/w:rPr><\/w:pPr><\/w:p><w:sectPr/
     );

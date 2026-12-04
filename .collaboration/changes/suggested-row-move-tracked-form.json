@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "In suggesting mode a row move marked the moved rows as a tracked row insertion and left a copy with fresh ids as a tracked row deletion. Moving a row of a pending move was refused.",
+  "after": "In suggesting mode a row move marks the moved rows with moveTo paragraph marks and wrappers, leaves a copy with fresh ids marked moveFrom, and opens one named range per half. Moving the arrived rows again moves them with their range end. Overlapping move ranges resolve to the innermost range of each half.",
+  "reason": "The move still journals as moveNode effects; the marks, wrappers, range markers, and copies journal as ordinary replace and insert effects of existing node kinds that released participants apply. No shared field, operation encoding, schema, or package serialization changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-suggested-row-move.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-move-table-rows.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-move-table-rows-out.test.ts",
+    "packages/core/src/store/__tests__/tree-op-move-table-rows.test.ts",
+    "packages/core/src/store/__tests__/canonical-primitive-journal-coverage.test.ts"
+  ],
+  "changeset": "suggested-row-move-form",
+  "migration": null
+}

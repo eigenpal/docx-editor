@@ -398,3 +398,48 @@ describe('a moved row that holds a nested table', () => {
     expect(all.match(/N1/g)).toHaveLength(1);
   });
 });
+
+describe('two row moves whose destination ranges overlap', () => {
+  // Concurrent reorders can leave the first move's range end after the second move's rows.
+  const range = (half: Half, name: string) => {
+    const id = nextId++;
+    return {
+      start: `<w:${half}RangeStart w:id="${id}" w:author="${AUTHOR}" w:date="${DATE}" w:name="${name}"/>`,
+      end: `<w:${half}RangeEnd w:id="${id}"/>`,
+    };
+  };
+  const row = (half: Half, start: string, a: string, b: string) =>
+    `<w:tr><w:tc>${tcPr()}${movedPara(half, { text: a }, start)}</w:tc><w:tc>${tcPr()}${movedPara(half, { text: b }, '')}</w:tc></w:tr>`;
+  const build = () => {
+    const to1 = range('moveTo', 'm1');
+    const to2 = range('moveTo', 'm2');
+    const from1 = range('moveFrom', 'm1');
+    const from2 = range('moveFrom', 'm2');
+    return load(
+      table(
+        row('moveFrom', from1.start, 'A1', 'A2') +
+          from1.end +
+          plainRow('B1', 'B2') +
+          row('moveTo', to1.start, 'A1', 'A2') +
+          row('moveTo', to2.start, 'C1', 'C2') +
+          to2.end +
+          to1.end +
+          row('moveFrom', from2.start, 'C1', 'C2') +
+          from2.end
+      ) + para('Z')
+    );
+  };
+
+  test('each row belongs to the innermost range of its own half', () => {
+    const items = revisionItemsOf(build());
+    expect(items.map((item) => [item.revisionKind, item.text])).toEqual([
+      ['moveFrom', 'A1\nA2'],
+      ['moveTo', 'A1\nA2'],
+      ['moveTo', 'C1\nC2'],
+      ['moveFrom', 'C1\nC2'],
+    ]);
+    // Rejecting the second move removes only its destination row.
+    expect(shape(decideOne(build(), 'reject', 2))).toEqual(['T[A1,A2|B1,B2|A1,A2|C1,C2]', 'P:Z']);
+    expect(shape(decideAll(build(), 'accept'))).toEqual(['T[B1,B2|A1,A2|C1,C2]', 'P:Z']);
+  });
+});

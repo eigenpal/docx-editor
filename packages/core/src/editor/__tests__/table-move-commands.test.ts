@@ -11,6 +11,7 @@ import type { PaginatedSurface } from '../paginated-surface.ts';
 import { selectCellRectangle } from './paginated-surface-fixtures.ts';
 import { paragraphTextOf } from '@docx-editor.dev/core/store';
 import { serializeOoxmlPart } from '../../store/package/ooxml-tree.ts';
+import { revisionItemsOf } from '../../store/store/review-reads.ts';
 import {
   MOVE_COLUMN_AT_LEFT,
   MOVE_ROW_AT_TOP,
@@ -182,7 +183,7 @@ describe('moveRow', () => {
     expect(xml.indexOf('<w:vMerge/>')).toBeLessThan(xml.indexOf('before'));
   });
 
-  test('suggesting proposes the edge move as rows inserted and a deleted copy', () => {
+  test('suggesting proposes the edge move in the moved form, in an untracked new table', () => {
     using editor = mount(p('before') + TABLE);
     const surface = editor.surface!;
     surface.setEditingMode('suggest');
@@ -190,8 +191,10 @@ describe('moveRow', () => {
     expect(editor.exec({ type: 'moveRow', direction: 'up' }).ok).toBe(true);
     const xml = serializeOoxmlPart(surface.session.part());
     expect(xml.match(/<w:tbl>/g)).toHaveLength(2);
-    expect(xml).toMatch(/<w:trPr><w:ins [^>]*w:author="Grace Hopper"/);
-    expect(xml).toMatch(/<w:trPr><w:del [^>]*w:author="Grace Hopper"/);
+    expect(xml).not.toMatch(/<w:trPr>|w:ins |w:del /);
+    expect(xml.match(/<w:moveTo w:author="Grace Hopper"[^>]*\/>/g)).toHaveLength(2);
+    expect(xml.match(/<w:moveFrom w:author="Grace Hopper"[^>]*\/>/g)).toHaveLength(2);
+    expect(revisionItemsOf(surface.session.part())).toHaveLength(2);
   });
 
   test('moves every row a cell rectangle covers and keeps the rectangle', () => {
@@ -212,12 +215,13 @@ describe('moveRow', () => {
       surface.session
         .paragraphIds()
         .find((candidate) => paragraphTextOf(surface.session.part(), candidate) === text)!;
-    // A range from B1 to C2 crosses two rows, with no cell selection over it.
+    // A range from B1 to C2 crosses two rows. The surface reads it as the cell rectangle of
+    // those rows, and the move takes both.
     surface.setSelection({
       anchor: { paragraphId: idOf('B1'), offset: 0 },
       head: { paragraphId: idOf('C2'), offset: 2 },
     });
-    expect(surface.state().cellSelection).toBeNull();
+    expect(surface.state().cellSelection?.rows).toEqual({ from: 1, to: 2 });
     expect(editor.exec({ type: 'moveRow', direction: 'up' }).ok).toBe(true);
     expect(texts(surface).slice(0, 8)).toEqual(['B1', 'B2', 'C1', 'C2', 'A1', 'A2', 'D1', 'D2']);
 
@@ -287,7 +291,7 @@ describe('moveRow', () => {
     expect(texts(surface).slice(0, 8)).toEqual(['B1', 'B2', '', 'C2', 'A1', 'A2', 'D1', 'D2']);
   });
 
-  test('suggesting proposes the move: the rows as an insertion, a copy as a deletion', () => {
+  test('suggesting proposes the move in the moved form, and moving the arrived row again moves the proposal', () => {
     using editor = mount(TABLE);
     const surface = editor.surface!;
     surface.setEditingMode('suggest');
@@ -306,12 +310,17 @@ describe('moveRow', () => {
       'D2',
     ]);
     const xml = serializeOoxmlPart(surface.session.part());
-    expect(xml).toMatch(/<w:trPr><w:ins [^>]*w:author="Grace Hopper"/);
-    expect(xml).toMatch(/<w:trPr><w:del [^>]*w:author="Grace Hopper"/);
-    // Moving the proposed row again moves the proposal; the deleted copy stays put.
+    expect(xml).not.toMatch(/<w:trPr>|w:ins |w:del /);
+    expect(xml.match(/<w:moveTo w:author="Grace Hopper"[^>]*\/>/g)).toHaveLength(2);
+    expect(xml.match(/<w:moveFrom w:author="Grace Hopper"[^>]*\/>/g)).toHaveLength(2);
+    // Moving the arrived row again moves the proposal: the source copy stays, and the arrived
+    // range closes right after the row again.
     expect(editor.exec({ type: 'moveRow', direction: 'up' }).ok).toBe(true);
     expect(texts(surface).slice(0, 4)).toEqual(['C1', 'C2', 'A1', 'A2']);
-    expect(serializeOoxmlPart(surface.session.part()).match(/<w:trPr><w:del /g)).toHaveLength(1);
+    const again = serializeOoxmlPart(surface.session.part());
+    expect(again.match(/<w:moveFrom w:author="Grace Hopper"[^>]*\/>/g)).toHaveLength(2);
+    expect(again).toMatch(/C2<\/w:t><\/w:r><\/w:moveTo><\/w:p><\/w:tc><\/w:tr><w:moveToRangeEnd /);
+    expect(revisionItemsOf(surface.session.part())).toHaveLength(2);
     expect(editor.exec({ type: 'undo' }).ok).toBe(true);
     expect(editor.exec({ type: 'undo' }).ok).toBe(true);
     expect(texts(surface).slice(0, 8)).toEqual(['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'D1', 'D2']);
