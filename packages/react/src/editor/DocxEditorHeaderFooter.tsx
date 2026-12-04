@@ -17,6 +17,7 @@ import { MeasurementInput } from './MeasurementInput';
 import { useMeasurementUnit } from './measurement-unit-context';
 import { useHeaderFooterState } from './useHeaderFooterState';
 import { useScopedChromeAnchor } from './useScopedChromeAnchor';
+import { usePopupEscape } from './toolbar/usePopupEscape';
 import {
   isComposingKeyEvent,
   listenForOutsidePress,
@@ -102,6 +103,13 @@ function OptionsMenu(props: {
     setOpen(false);
     editor?.focus();
   };
+
+  // Escape closes only the menu. The header or footer stays open, with the caret where it
+  // was, as for every other chrome popup. A second Escape leaves the header or footer.
+  usePopupEscape(open, menuRef, (fromInside) => {
+    setOpen(false);
+    if (fromInside) editor?.focus();
+  });
 
   const titlePageGate = useCommandGate(titlePageCmd);
   const evenOddGate = useCommandGate(evenOddCmd);

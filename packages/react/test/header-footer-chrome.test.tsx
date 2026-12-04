@@ -351,6 +351,43 @@ describe('DocxEditor.HeaderFooterChrome', () => {
     expect(menu()).toBeNull();
   });
 
+  test('Escape closes only the options menu; the next Escape leaves the header', async () => {
+    const { view, editor } = mountChrome(docxWithHeader());
+    await act(async () => {
+      editor().exec({ type: 'editHeaderFooter', position: 'header' });
+    });
+    const pages = view.container.querySelector<HTMLElement>('.docx-pages')!;
+    const menu = () => view.container.querySelector('.docx-hf-chrome__options-menu');
+    fireEvent.click(view.getByText('Options'));
+    expect(menu()).not.toBeNull();
+    // The trigger keeps the caret in the pages, so Escape starts there.
+    await act(async () => {
+      fireEvent.keyDown(pages, { key: 'Escape' });
+    });
+    expect(menu()).toBeNull();
+    expect(editor().snapshot().scope?.kind).toBe('headerFooter');
+    await act(async () => {
+      fireEvent.keyDown(pages, { key: 'Escape' });
+    });
+    expect(editor().getHeaderFooterState()).toBeNull();
+  });
+
+  test('Escape in a distance field closes the menu and returns to the header', async () => {
+    const { view, editor } = mountChrome(docxWithHeader());
+    await act(async () => {
+      editor().exec({ type: 'editHeaderFooter', position: 'header' });
+    });
+    fireEvent.click(view.getByText('Options'));
+    const field = view.getByLabelText('Header distance from edge') as HTMLInputElement;
+    field.focus();
+    await act(async () => {
+      fireEvent.keyDown(field, { key: 'Escape' });
+    });
+    expect(view.container.querySelector('.docx-hf-chrome__options-menu')).toBeNull();
+    expect(editor().snapshot().scope?.kind).toBe('headerFooter');
+    expect(document.activeElement).toBe(view.container.querySelector('.docx-pages'));
+  });
+
   test('close dispatches exitHeaderFooter', async () => {
     const { view, editor } = mountChrome(docxWithHeader());
     await act(async () => {

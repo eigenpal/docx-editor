@@ -111,6 +111,69 @@ describe('DocxEditorHeaderFooterChrome', () => {
     }
   });
 
+  test('Escape closes only the options menu; the next Escape leaves the header', async () => {
+    const mounted = mountChrome(docxWithHeader());
+    try {
+      await flush();
+      const editor = mounted.editor() as DocxEditorInstance;
+      editor.exec({ type: 'editHeaderFooter', position: 'header' });
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await flush();
+      const pages = mounted.container.querySelector('.docx-pages') as HTMLElement;
+      const menu = () => mounted.container.querySelector('.docx-hf-chrome__options-menu');
+      const escape = () =>
+        pages.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+        );
+      (
+        [...mounted.container.querySelectorAll('button')].find((item) =>
+          item.textContent?.includes('Options')
+        ) as HTMLButtonElement
+      ).click();
+      await flush();
+      expect(menu()).not.toBeNull();
+      escape();
+      await flush();
+      expect(menu()).toBeNull();
+      expect(editor.snapshot().scope?.kind).toBe('headerFooter');
+      escape();
+      await flush();
+      expect(editor.getHeaderFooterState()).toBeNull();
+    } finally {
+      mounted.unmount();
+    }
+  });
+
+  test('Escape in a distance field closes the menu and returns to the header', async () => {
+    const mounted = mountChrome(docxWithHeader());
+    try {
+      await flush();
+      const editor = mounted.editor() as DocxEditorInstance;
+      editor.exec({ type: 'editHeaderFooter', position: 'header' });
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await flush();
+      (
+        [...mounted.container.querySelectorAll('button')].find((item) =>
+          item.textContent?.includes('Options')
+        ) as HTMLButtonElement
+      ).click();
+      await flush();
+      const field = mounted.container.querySelector(
+        'input[aria-label="Header distance from edge"]'
+      ) as HTMLInputElement;
+      field.focus();
+      field.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      );
+      await flush();
+      expect(mounted.container.querySelector('.docx-hf-chrome__options-menu')).toBeNull();
+      expect(editor.snapshot().scope?.kind).toBe('headerFooter');
+      expect(document.activeElement).toBe(mounted.container.querySelector('.docx-pages'));
+    } finally {
+      mounted.unmount();
+    }
+  });
+
   test('a press on the pages closes the options menu, although the pages cancel it', async () => {
     const mounted = mountChrome(docxWithHeader());
     try {
