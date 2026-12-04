@@ -249,17 +249,22 @@ describe('typing over a selection keeps the first replaced character’s face', 
     );
   });
 
-  test('a right-to-left run keeps its direction, typed in its script or in Latin', () => {
-    // `w:rtl` (§17.3.2.30) marks the replaced text as right-to-left; the replacement keeps it.
+  test('a right-to-left run keeps its face, and its direction for text in its script', () => {
+    // `w:rtl` (§17.3.2.30) marks the replaced text as right-to-left. A replacement in its script
+    // keeps it; Latin letters drop it and keep the run's other formatting.
     const rtl = '<w:rPr><w:b/><w:sz w:val="32"/><w:rtl/></w:rPr>';
-    for (const text of ['\u05e9\u05dc\u05d5\u05dd', 'Latin']) {
+    const latin = '<w:rPr><w:b/><w:sz w:val="32"/></w:rPr>';
+    for (const [text, props] of [
+      ['\u05e9\u05dc\u05d5\u05dd', rtl],
+      ['Latin', latin],
+    ] as const) {
       const { surface } = mount(
         docx({ body: `<w:p><w:pPr><w:bidi/></w:pPr>${run(rtl, '\u05e2\u05d5\u05dc\u05dd')}</w:p>` })
       );
       select(surface, surface.session.paragraphIds(), 0, 4);
       surface.type(text);
       expect(firstParagraph(bodyXml(surface))).toContain(
-        `<w:r><w:rPr><w:b/><w:sz w:val="32"/><w:rtl/></w:rPr><w:t>${text}</w:t></w:r>`
+        `<w:r>${props}<w:t>${text}</w:t></w:r>`
       );
       mounted?.surface.destroy();
       mounted?.container.remove();
