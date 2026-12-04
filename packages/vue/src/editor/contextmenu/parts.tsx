@@ -362,30 +362,52 @@ export const ContextMenuSelectRow = defineTableCommandRow(
   { labelKey: 'table.selectRow', paths: tableChromeIconPaths('table_rows') }
 );
 
+/** The rows of the Select submenu, in order. @internal */
+export const SELECT_SUBMENU_ROWS: readonly string[] = [
+  'table.selectCell',
+  'table.selectColumn',
+  'table.selectRow',
+  'table.selectTable',
+];
+
+const SELECT_SUBMENU_DEFAULTS: Readonly<Record<string, () => VNode>> = {
+  'table.selectCell': () => h(ContextMenuSelectCell),
+  'table.selectColumn': () => h(ContextMenuSelectColumn),
+  'table.selectRow': () => h(ContextMenuSelectRow),
+  'table.selectTable': () => h(ContextMenuSelectTable),
+};
+
+const isHiddenVNode = (node: VNode): boolean =>
+  node.props?.hidden === true || node.props?.hidden === '';
+
 /**
  * The Select submenu of a table: cell, column, row, and the whole table. Each row is the
- * packaged row of the same name, so a host can use them on their own too. @public
+ * packaged row of the same name, so a host can use them on their own too. A host child for
+ * one of these rows hides or replaces it inside the submenu; with all four hidden, the
+ * submenu is hidden. @public
  */
 export const ContextMenuSelectSubmenu = Object.assign(
   defineComponent({
     name: 'ContextMenuSelectSubmenu',
     props: {
       hidden: { type: Boolean, default: undefined },
+      /** Host overrides of the submenu's rows, by row id; the packaged menu passes them. */
+      overrides: {
+        type: Object as PropType<ReadonlyMap<string, VNode>>,
+        default: undefined,
+      },
     },
     setup(props) {
       const tableVisible = useTableContextMenuVisible();
       return () => {
         if (props.hidden || !tableVisible.value) return null;
+        const items = SELECT_SUBMENU_ROWS.map(
+          (id) => props.overrides?.get(id) ?? SELECT_SUBMENU_DEFAULTS[id]!()
+        );
+        if (items.every(isHiddenVNode)) return null;
         return (
           <MenuSubmenu labelKey="table.select" paths={tableChromeIconPaths('select_all')}>
-            {{
-              default: () => [
-                <ContextMenuSelectCell />,
-                <ContextMenuSelectColumn />,
-                <ContextMenuSelectRow />,
-                <ContextMenuSelectTable />,
-              ],
-            }}
+            {{ default: () => items }}
           </MenuSubmenu>
         );
       };

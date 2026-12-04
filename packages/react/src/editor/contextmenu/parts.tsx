@@ -14,7 +14,8 @@ import type { DocxEditorChildren } from '../../docx-editor-children';
 // takes either form — the slot arm asks `toolbarCommandState`, the command arm asks
 // `Editor.can`/`isActive` directly, and both end at the same authority.
 
-import { useMemo, useCallback } from 'react';
+import { createContext, Fragment, useCallback, useContext, useMemo } from 'react';
+import type { ReactElement } from 'react';
 import type { EditorCommand } from '@docx-editor.dev/core/contracts/editor';
 import {
   clipboardCommandRefusal,
@@ -390,19 +391,50 @@ export const ContextMenuSelectRow = defineTableCommandRow(
   { labelKey: 'table.selectRow', paths: tableChromeIconPaths('table_rows') }
 );
 
+/** The rows of the Select submenu, in order. @internal */
+export const SELECT_SUBMENU_ROWS: readonly string[] = [
+  'table.selectCell',
+  'table.selectColumn',
+  'table.selectRow',
+  'table.selectTable',
+];
+
+/**
+ * Host overrides of the Select submenu's rows, by row id. The packaged menu routes a child
+ * such as `<ContextMenu.SelectTable hidden />` here, so it hides or replaces the row inside
+ * the submenu, as it did when the row stood at the top level. @internal
+ */
+export const SelectSubmenuOverrides = createContext<ReadonlyMap<string, ReactElement>>(new Map());
+
+const SELECT_SUBMENU_DEFAULTS: Readonly<Record<string, () => ReactElement>> = {
+  'table.selectCell': () => <ContextMenuSelectCell />,
+  'table.selectColumn': () => <ContextMenuSelectColumn />,
+  'table.selectRow': () => <ContextMenuSelectRow />,
+  'table.selectTable': () => <ContextMenuSelectTable />,
+};
+
 /**
  * The Select submenu of a table: cell, column, row, and the whole table. Each row is the
- * packaged row of the same name, so a host can use them on their own too. @public
+ * packaged row of the same name, so a host can use them on their own too. A host child for
+ * one of these rows hides or replaces it inside the submenu; with all four hidden, the
+ * submenu is hidden. @public
  */
 export function ContextMenuSelectSubmenu({ hidden }: ContextMenuCommandProps) {
   const tableVisible = useTableContextMenuVisible();
+  const overrides = useContext(SelectSubmenuOverrides);
   if (hidden || !tableVisible) return null;
+  const items = SELECT_SUBMENU_ROWS.map((id) => {
+    const override = overrides.get(id);
+    return override
+      ? { key: id, element: override }
+      : { key: id, element: SELECT_SUBMENU_DEFAULTS[id]!() };
+  });
+  if (items.every(({ element }) => (element.props as { hidden?: unknown }).hidden)) return null;
   return (
     <MenuSubmenu labelKey="table.select" paths={tableChromeIconPaths('select_all')}>
-      <ContextMenuSelectCell />
-      <ContextMenuSelectColumn />
-      <ContextMenuSelectRow />
-      <ContextMenuSelectTable />
+      {items.map(({ key, element }) => (
+        <Fragment key={key}>{element}</Fragment>
+      ))}
     </MenuSubmenu>
   );
 }

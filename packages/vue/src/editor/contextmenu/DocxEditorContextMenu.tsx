@@ -80,6 +80,7 @@ import {
   ContextMenuSelectColumn,
   ContextMenuSelectRow,
   ContextMenuSelectSubmenu,
+  SELECT_SUBMENU_ROWS,
   ContextMenuInsertRowAbove,
   ContextMenuInsertRowBelow,
   ContextMenuItem,
@@ -598,7 +599,17 @@ export const DocxEditorContextMenu = defineComponent({
       const children = flattenChildren(slots.default?.() ?? []);
       const startRows = children.filter(startPlacedChild);
       if (props.preset !== false) warnPackagedRowsIn(startRows, rowOfChild);
-      const restChildren = children.filter((child) => !startPlacedChild(child));
+      // A host child for a row of the Select submenu applies inside the submenu.
+      const selectOverrides = new Map<string, VNode>();
+      const restChildren = children.filter((child) => {
+        if (startPlacedChild(child)) return false;
+        const id = props.preset === false ? null : contextMenuRowId(rowOfChild(child));
+        if (id && SELECT_SUBMENU_ROWS.includes(id)) {
+          selectOverrides.set(id, child as VNode);
+          return false;
+        }
+        return true;
+      });
 
       const rows =
         props.preset === false
@@ -613,7 +624,13 @@ export const DocxEditorContextMenu = defineComponent({
                   keyOfEntry: (entry) => entry.id,
                   keyOfChild: (child) => contextMenuRowId(rowOfChild(child)),
                   renderEntry: (entry) =>
-                    entry.kind === 'separator' ? <MenuSeparator /> : entry.render(),
+                    entry.kind === 'separator' ? (
+                      <MenuSeparator />
+                    ) : entry.id === ContextMenuSelectSubmenu.docxRow ? (
+                      <ContextMenuSelectSubmenu overrides={selectOverrides} />
+                    ) : (
+                      entry.render()
+                    ),
                   onUnmatched: (id, vnode) => {
                     // An unmatched override is the host's own row, unless it is hidden.
                     const hidden = vnode.props?.hidden;

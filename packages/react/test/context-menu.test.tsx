@@ -744,6 +744,49 @@ describe('table context rows (Task 10)', () => {
     });
   }
 
+  function caretInFirstCell(editor: () => DocxEditorInstance) {
+    act(() => {
+      const paragraphId = editor().surface!.session.paragraphIds()[0]!;
+      editor().surface!.setSelection({
+        anchor: { paragraphId, offset: 1 },
+        head: { paragraphId, offset: 1 },
+      });
+    });
+  }
+
+  test('a hidden Select table override hides that row inside the submenu', () => {
+    const { view, editor } = mountDocument(
+      TABLE_2X2,
+      <ContextMenu t={t}>
+        <ContextMenu.SelectTable hidden />
+      </ContextMenu>
+    );
+    caretInFirstCell(editor);
+    rightClick(view);
+    expect(rows(view).filter((row) => row.dataset.slot === 'table.selectTable')).toHaveLength(0);
+    const submenu = openSelectSubmenu(view);
+    expect(
+      [...submenu.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((r) => r.dataset.slot)
+    ).toEqual(['table.selectCell', 'table.selectColumn', 'table.selectRow']);
+  });
+
+  test('hiding all four Select rows hides the submenu', () => {
+    const { view, editor } = mountDocument(
+      TABLE_2X2,
+      <ContextMenu t={t}>
+        <ContextMenu.SelectCell hidden />
+        <ContextMenu.SelectColumn hidden />
+        <ContextMenu.SelectRow hidden />
+        <ContextMenu.SelectTable hidden />
+      </ContextMenu>
+    );
+    caretInFirstCell(editor);
+    rightClick(view);
+    const all = rows(view);
+    const at = all.findIndex((row) => row.dataset.slot === 'table.insertRowAbove');
+    expect(all[at - 1]!.getAttribute('aria-haspopup')).toBeNull();
+  });
+
   test('destructive table rows carry the destructive treatment before cell alignment', () => {
     const { view, editor } = mountDocument(TABLE_2X2);
     act(() => {

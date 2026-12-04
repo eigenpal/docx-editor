@@ -3089,8 +3089,15 @@ export const ContextMenuSelectSubmenu: {
             default: undefined;
             type: BooleanConstructor;
         };
+        overrides: {
+            default: undefined;
+            type: PropType<ReadonlyMap<string, VNode>>;
+        };
     }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
         hidden: boolean;
+        overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
+            [key: string]: any;
+        }>>;
     }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
         B: {};
         C: {};
@@ -3103,8 +3110,15 @@ export const ContextMenuSelectSubmenu: {
             default: undefined;
             type: BooleanConstructor;
         };
+        overrides: {
+            default: undefined;
+            type: PropType<ReadonlyMap<string, VNode>>;
+        };
     }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         hidden: boolean;
+        overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
+            [key: string]: any;
+        }>>;
     }>;
     __isFragment?: never;
     __isTeleport?: never;
@@ -3114,8 +3128,15 @@ export const ContextMenuSelectSubmenu: {
         default: undefined;
         type: BooleanConstructor;
     };
+    overrides: {
+        default: undefined;
+        type: PropType<ReadonlyMap<string, VNode>>;
+    };
 }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     hidden: boolean;
+    overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
+        [key: string]: any;
+    }>>;
 }, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: 'table.select';
 };
