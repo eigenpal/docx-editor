@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Composing into a horizontally scaled run left its painted box fixed, so a following picture covered the composed text.",
+  "after": "The composition preview grows the scaled run's painted box until compositionend, then puts it back.",
+  "reason": "The change is paint-only inside the local composition preview. The document tree, operations, and shared state are unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/composition-preview-picture.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-picture-composition.test.ts"
+  ],
+  "changeset": "ime-scaled-run-picture",
+  "migration": null
+}

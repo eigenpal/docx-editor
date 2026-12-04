@@ -97,6 +97,48 @@ test('a picture moves with its spacer while text is composed before it, and back
   root.remove();
 });
 
+test('a second line reads its picture origins before its own clip release', () => {
+  const part = load(
+    `<w:document ${NAMESPACES}><w:body><w:p>${TEXT}${PICTURE}</w:p>` +
+      `<w:p><w:r><w:rPr><w:w w:val="50"/></w:rPr><w:tab/></w:r>${PICTURE}</w:p></w:body></w:document>`
+  );
+  const layout = layoutSemanticDocument(part, 1, {
+    measurer: createFixedMeasurer(6, 14),
+    inlineDrawingLayout: layoutContext(part),
+  });
+  const root = document.createElement('div');
+  document.body.append(root);
+  paintSemanticLayout(root, layout, { scale: 1 });
+  const [first, second] = [...root.querySelectorAll<HTMLElement>('.docx-line')];
+  const tab = second!.querySelector<HTMLElement>('.layout-run')!;
+  const spacer = second!.querySelector<HTMLElement>('.docx-inline-drawing-advance')!;
+  const drawing = second!.querySelector<HTMLElement>(':scope > [data-drawing-node-id]')!;
+  Object.defineProperty(tab, 'offsetWidth', {
+    get: () => parseFloat(tab.style.minWidth || tab.style.width),
+    configurable: true,
+  });
+  // happy-dom has no layout. Released, the compressed tab box is wider than its advance and
+  // pushes the spacer; composed text moves it 8px from where it was painted.
+  let composed = false;
+  Object.defineProperty(spacer, 'offsetLeft', {
+    get: () => (composed ? 20 : tab.style.overflow === 'visible' ? 18 : 12),
+    configurable: true,
+  });
+  const preview = createCompositionPreview(root);
+  const firstText = first!.querySelector<HTMLElement>('.layout-run')!.firstChild as Text;
+  caretAfter(firstText, 2);
+  preview.track(); // a composition on the first line records its origins
+  const text = tab.firstChild as Text;
+  caretAfter(text, text.length);
+  preview.track(); // then the caret moves to the second line
+  composed = true;
+  preview.track();
+  expect(drawing.style.translate).toBe('8px 0');
+  preview.restore();
+  expect(drawing.style.translate).toBe('');
+  root.remove();
+});
+
 test('a repaint before the first write keeps the spacer origin of the picture', () => {
   const { root, line } = painted(`${TEXT}${PICTURE}`);
   const run = line.querySelector<HTMLElement>('.layout-run')!;
@@ -160,6 +202,145 @@ test('bare text takes the face of a run, never of text painted inside a drawing'
   const preview = createCompositionPreview(root);
   preview.track();
   expect(line.style.fontSize).toBe(run.style.fontSize);
+  preview.restore();
+  root.remove();
+});
+
+test('a horizontally scaled run grows by the scaled width of composed text, and back after', () => {
+  // `w:w` (CT_TextScale, ECMA-376 Part 1 17.3.2.43) at 150 percent.
+  const { root, line } = painted(
+    `<w:r><w:rPr><w:w w:val="150"/></w:rPr><w:t>ab</w:t></w:r>${PICTURE}`
+  );
+  const run = line.querySelector<HTMLElement>('.layout-run')!;
+  expect(run.style.transform).toBe('scaleX(1.5)');
+  const original = { width: run.style.width, marginRight: run.style.marginRight };
+  const advance = parseFloat(run.style.width);
+  // happy-dom has no layout: the content width is what the text would make it.
+  let content = advance / 1.5;
+  Object.defineProperty(run, 'offsetWidth', { get: () => content, configurable: true });
+  const preview = createCompositionPreview(root);
+  const text = run.firstChild as Text;
+  caretAfter(text, 2);
+  preview.track(); // compositionstart: the box keeps its painted advance
+  expect(content + parseFloat(run.style.marginRight)).toBeCloseTo(advance, 6);
+  text.data = 'ab안';
+  content += 8;
+  caretAfter(text, 3);
+  preview.track();
+  // The box takes 8px of content stretched to 12px.
+  expect(run.style.width).toBe('auto');
+  expect(content + parseFloat(run.style.marginRight)).toBeCloseTo(advance + 12, 6);
+  preview.restore();
+  expect(run.style.width).toBe(original.width);
+  expect(run.style.marginRight).toBe(original.marginRight);
+  root.remove();
+});
+
+test('an unscaled run keeps its box while text is composed into it', () => {
+  const { root, line } = painted(`${TEXT}${PICTURE}`);
+  const run = line.querySelector<HTMLElement>('.layout-run')!;
+  const before = run.getAttribute('style');
+  const preview = createCompositionPreview(root);
+  caretAfter(run.firstChild!, 2);
+  preview.track();
+  expect(run.getAttribute('style')).toBe(before);
+  preview.restore();
+  root.remove();
+});
+
+test('a scaled run repainted in the middle of a composition still clears the composed text', () => {
+  const { root, line } = painted(
+    `<w:r><w:rPr><w:w w:val="150"/></w:rPr><w:t>ab</w:t></w:r>${PICTURE}`
+  );
+  const run = line.querySelector<HTMLElement>('.layout-run')!;
+  const advance = parseFloat(run.style.width);
+  // What a repaint paints: the run as layout gives it, before any preview style.
+  const repainted = run.cloneNode(true) as HTMLElement;
+  const preview = createCompositionPreview(root);
+  caretAfter(run.firstChild!, 2);
+  preview.track(); // compositionstart, on the run as first painted
+  // A collaborator's edit repaints the run; the input method then writes into the new one,
+  // which is first seen with the composed text already in it.
+  run.replaceWith(repainted);
+  const text = repainted.firstChild as Text;
+  text.data = 'ab안';
+  const content = advance / 1.5 + 8;
+  Object.defineProperty(repainted, 'offsetWidth', { get: () => content, configurable: true });
+  caretAfter(text, 3);
+  preview.track();
+  expect(content + parseFloat(repainted.style.marginRight)).toBeCloseTo(advance + 12, 6);
+  preview.restore();
+  expect(repainted.style.marginRight).toBe('');
+  root.remove();
+});
+
+test('a scaled tab releases its clip with its unscaled width, and grows with composed text', () => {
+  const { root, line } = painted(`<w:r><w:rPr><w:w w:val="150"/></w:rPr><w:tab/></w:r>${PICTURE}`);
+  const tab = line.querySelector<HTMLElement>('.layout-run')!;
+  if (tab.style.transform !== 'scaleX(1.5)' || tab.style.width === '') {
+    root.remove();
+    throw new Error(`unexpected tab paint: ${tab.getAttribute('style')}`);
+  }
+  const original = tab.getAttribute('style');
+  const advance = parseFloat(tab.style.width);
+  let content = advance / 1.5;
+  Object.defineProperty(tab, 'offsetWidth', { get: () => content, configurable: true });
+  const preview = createCompositionPreview(root);
+  const text = tab.firstChild as Text;
+  caretAfter(text, text.length);
+  preview.track();
+  // The tab's own box is its unscaled width; the transform draws it at the painted advance.
+  expect(parseFloat(tab.style.tabSize)).toBeCloseTo(advance / 1.5, 6);
+  text.data += '안';
+  content += 8;
+  caretAfter(text, text.length);
+  preview.track();
+  expect(content + parseFloat(tab.style.marginRight)).toBeCloseTo(advance + 12, 6);
+  preview.restore();
+  expect(tab.getAttribute('style')).toBe(original);
+  root.remove();
+});
+
+test('a scaled tab on a shaped line takes the scale of its inner fill for its tab size', () => {
+  // On a right-to-left line the run's transform moves to an inner fill span, so the run box
+  // itself paints at scale 1.
+  const { root, line } = painted(
+    '<w:pPr><w:bidi/></w:pPr><w:r><w:rPr><w:rtl/><w:w w:val="150"/></w:rPr>' +
+      '<w:t>אב</w:t><w:tab/><w:t>גד</w:t></w:r>'
+  );
+  const tab = [...line.querySelectorAll<HTMLElement>('.layout-run')].find(
+    (run) => run.textContent === '\t'
+  )!;
+  const fill = tab.querySelector<HTMLElement>(':scope > [data-docx-clipped-fill]')!;
+  expect(fill.style.transform).toBe('scaleX(1.5)');
+  const original = tab.getAttribute('style');
+  const preview = createCompositionPreview(root);
+  const text = fill.firstChild as Text;
+  caretAfter(text, text.length);
+  preview.track();
+  expect(parseFloat(tab.style.tabSize)).toBeCloseTo(parseFloat(tab.style.width) / 1.5, 6);
+  preview.restore();
+  expect(tab.getAttribute('style')).toBe(original);
+  root.remove();
+});
+
+test('a compressed tab keeps its advance until text is composed, then grows by the scaled text', () => {
+  const { root, line } = painted(`<w:r><w:rPr><w:w w:val="50"/></w:rPr><w:tab/></w:r>${PICTURE}`);
+  const tab = line.querySelector<HTMLElement>('.layout-run')!;
+  const advance = parseFloat(tab.style.width);
+  // Released, the tab's own box is its unscaled width: twice its advance at 50 percent.
+  let content = advance / 0.5;
+  Object.defineProperty(tab, 'offsetWidth', { get: () => content, configurable: true });
+  const preview = createCompositionPreview(root);
+  const text = tab.firstChild as Text;
+  caretAfter(text, text.length);
+  preview.track();
+  expect(content + parseFloat(tab.style.marginRight)).toBeCloseTo(advance, 6);
+  text.data += '안';
+  content += 8;
+  caretAfter(text, text.length);
+  preview.track();
+  expect(content + parseFloat(tab.style.marginRight)).toBeCloseTo(advance + 4, 6);
   preview.restore();
   root.remove();
 });

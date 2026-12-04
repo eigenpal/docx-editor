@@ -31,6 +31,13 @@
 //     composed before the picture pushes the spacer along, and the picture used to stay where
 //     it was and cover the composed text. Each picture moves by as much as its own spacer.
 //
+// A horizontally scaled run (`w:w`, ECMA-376 Part 1 17.3.2.43, `CT_TextScale`) paints its
+// scaled advance as a fixed `width` and stretches its glyphs into it with a transform. Text
+// composed into it overflows that box, so the spacer of a picture after it stays put and the
+// picture covers the composed text. While the composition lasts, the run's box grows by the
+// scaled advance of what is composed, so the spacer, and the picture with it, moves as far as
+// the stretched glyphs reach.
+//
 // On a line that paint places run by run (a line with right-to-left text), each run keeps a
 // fixed box, and `surface-composition-bidi.ts` moves the paint beside it instead.
 //
@@ -93,7 +100,8 @@ function release(element: HTMLElement, keepWidth: boolean): SavedClip {
     // A tab keeps exactly its reserved advance, so the composed text starts where the next
     // character will be painted. In a box of its own a tab advances to the first stop, which
     // `tab-size` places.
-    style.tabSize = saved.width;
+    // A scaled tab draws its advance stretched, so its own box takes the unscaled width.
+    style.tabSize = `${parseFloat(saved.width) / glyphScale(element)}px`;
   }
   return saved;
 }
@@ -105,6 +113,51 @@ function put(element: HTMLElement, saved: SavedClip): void {
   style.width = saved.width;
   style.minWidth = saved.minWidth;
   style.tabSize = saved.tabSize;
+}
+
+/** A scaled run's box as painted, put back at `compositionend`. */
+interface ScaledRun {
+  readonly width: string;
+  readonly minWidth: string;
+  readonly marginRight: string;
+  /**
+   * The advance layout gave the run, in CSS pixels: its box width plus its right margin. A run
+   * that draws its glyphs at an offset holds part of the advance in that margin.
+   */
+  readonly advance: number;
+}
+
+const SCALE_X = /^scaleX\(([0-9]+(?:\.[0-9]+)?)\)$/;
+
+/** The horizontal scale a run paints with (`w:w`), or 1 when it paints without one. */
+function horizontalScale(element: HTMLElement): number {
+  const match = SCALE_X.exec(element.style.transform.trim());
+  const value = match ? Number(match[1]) : 1;
+  return Number.isFinite(value) && value > 0 ? value : 1;
+}
+
+/**
+ * The horizontal scale a run draws its glyphs with. On a shaped (bidirectional) line the
+ * transform sits on an inner fill span, and the run box itself paints at scale 1.
+ */
+function glyphScale(element: HTMLElement): number {
+  const fill = element.querySelector<HTMLElement>(':scope > [data-docx-clipped-fill]');
+  return horizontalScale(fill ?? element);
+}
+
+/**
+ * A scaled run's content width before its transform, and how far its glyphs reach after it,
+ * both in the run's own CSS pixels. The computed width is fractional, so the runs after it do
+ * not move before anything is composed, and no ancestor transform (a rotated table cell or
+ * text box, a zoomed host) enters it.
+ */
+function scaledReach(run: HTMLElement, scale: number): { reach: number; content: number } {
+  run.style.width = 'auto';
+  run.style.minWidth = '';
+  const computed = parseFloat(run.ownerDocument.defaultView?.getComputedStyle(run).width ?? '');
+  // Without layout the computed width is not a length: fall back to the rounded offset.
+  const content = Number.isFinite(computed) && computed > 0 ? computed : run.offsetWidth;
+  return { reach: content * scale, content };
 }
 
 /** The element a DOM point sits in. */
@@ -179,8 +232,37 @@ export function createCompositionPreview(pagesLayer: HTMLElement): CompositionPr
   // repaint before the first write keeps the origin. A repaint moves the spacer and the
   // picture together, so the distance between them stays a valid origin.
   const advanceOrigins = new Map<string, number>();
+  // The lines whose picture origins are recorded. Each line records once, as first painted.
+  const originLines = new Set<string>();
   // Each moved picture paint, with the `translate` it had before.
   const carried = new Map<HTMLElement, string>();
+  // Each scaled run whose box follows the composed text.
+  const scaled = new Map<HTMLElement, ScaledRun>();
+
+  /**
+   * Grow a scaled run's box to where its stretched glyphs reach, and never below the advance it
+   * was painted with, so the runs and spacers after it clear the composed text. The box reads
+   * only the run as it is now, so a run repainted in the middle of a composition grows the same.
+   */
+  const fitScaledRun = (run: HTMLElement): void => {
+    const scale = horizontalScale(run);
+    if (scale === 1) return;
+    let entry = scaled.get(run);
+    if (!entry) {
+      // A clip release may already have moved the box width into `min-width`.
+      const width = parseFloat(run.style.width) || parseFloat(run.style.minWidth);
+      if (!(width > 0)) return;
+      entry = {
+        width: run.style.width,
+        minWidth: run.style.minWidth,
+        marginRight: run.style.marginRight,
+        advance: width + (parseFloat(run.style.marginRight) || 0),
+      };
+      scaled.set(run, entry);
+    }
+    const { reach, content } = scaledReach(run, scale);
+    run.style.marginRight = `${Math.max(entry.advance, reach) - content}px`;
+  };
 
   /** Give a zero-size line the face of its nearest run, so bare composed text shows. */
   const showBareText = (line: HTMLElement, text: Node): void => {
@@ -227,8 +309,14 @@ export function createCompositionPreview(pagesLayer: HTMLElement): CompositionPr
       const run = anchor.closest<HTMLElement>('[data-start]');
       const placed = run !== null && pagesLayer.contains(run) && isPlacedRun(run);
       const line = anchor.closest<HTMLElement>('[data-line-id]');
-      // A placed run keeps its box, so no spacer moves: the bidi preview moves the pictures.
-      if (line && !placed && !placedBare) carryPictures(line);
+      // Pictures record their origin from the line as painted, before a clip release or a fit
+      // can move a spacer (a compressed tab's released box is wider than its advance), and
+      // then follow the boxes as fitted below.
+      const lineKey = line?.dataset.lineId;
+      if (line && lineKey !== undefined && !placed && !placedBare && !originLines.has(lineKey)) {
+        originLines.add(lineKey);
+        carryPictures(line);
+      }
       // From the text up to its run, and no further: the line, the paragraph and the page
       // clip on purpose (a table cell keeps its content inside its borders).
       for (
@@ -243,10 +331,21 @@ export function createCompositionPreview(pagesLayer: HTMLElement): CompositionPr
         }
         if (html.dataset?.start !== undefined || html.dataset?.lineId !== undefined) break;
       }
+      // After the clip release, which can move a scaled tab's box width into `min-width`.
+      if (run && !placed && pagesLayer.contains(run)) fitScaledRun(run);
+      // A placed run keeps its box, so no spacer moves: the bidi preview moves the pictures.
+      if (line && !placed && !placedBare) carryPictures(line);
       if (placed) bidi.track(run);
       else if (placedBare) bidi.trackBareText(focus as Text, bareLine);
     },
     restore(): void {
+      // A scaled run saved its box after any clip release, so it is put back first.
+      for (const [run, saved] of scaled) {
+        run.style.width = saved.width;
+        run.style.minWidth = saved.minWidth;
+        run.style.marginRight = saved.marginRight;
+      }
+      scaled.clear();
       for (const [element, saved] of released) put(element, saved);
       released.clear();
       bidi.restore();
@@ -257,6 +356,7 @@ export function createCompositionPreview(pagesLayer: HTMLElement): CompositionPr
       for (const [paint, translate] of carried) paint.style.translate = translate;
       carried.clear();
       advanceOrigins.clear();
+      originLines.clear();
     },
   };
 }

@@ -173,6 +173,34 @@ test.describe('composition beside an inline picture', () => {
     expect(committed.x + committed.width).toBeLessThanOrEqual((await pictureBox(page)).x + 0.5);
   });
 
+  test('before a picture after a horizontally scaled run, the preedit is not covered', async ({
+    page,
+  }, testInfo) => {
+    // `w:w` (CT_TextScale, ECMA-376 Part 1 17.3.2.43) stretches the run before the picture.
+    await openDocument(
+      page,
+      testInfo.config.metadata.reactPort ?? 5273,
+      `<w:p><w:r><w:rPr><w:w w:val="150"/></w:rPr><w:t>가나</w:t></w:r>${INLINE_PICTURE_RUN}</w:p>`
+    );
+    const picture = await pictureBox(page);
+    await page.mouse.click(picture.x - 1, picture.y + picture.height - 2);
+    const client = await page.context().newCDPSession(page);
+    await compose(client, ['ㅇ', '아', '안']);
+    const moved = await pictureBox(page);
+    expect(moved.x).toBeGreaterThan(picture.x);
+    expect(overlaps(await composingTextBox(page), moved)).toBe(false);
+    // The next syllable composes after the first commits; it is not covered either.
+    await client.send('Input.insertText', { text: '안' });
+    await compose(client, ['ㄴ', '녀']);
+    const during = await pictureBox(page);
+    expect(overlaps(await composingTextBox(page), during)).toBe(false);
+    await client.send('Input.insertText', { text: '녕' });
+    await expect.poll(() => paragraphText(page)).toBe('가나안녕');
+    // Hangul syllables share one advance, so the commit leaves the picture where the preview
+    // carried it.
+    await expect.poll(async () => Math.abs((await pictureBox(page)).x - during.x)).toBeLessThan(2);
+  });
+
   test('at the start of a picture-only line, the preedit is beside the picture', async ({
     page,
   }, testInfo) => {

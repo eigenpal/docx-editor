@@ -122,3 +122,60 @@ test('composition after an inline picture converges and survives undo and reopen
     saveReopenDigest(bob.editor.surface!.session.currentPackage())
   );
 });
+
+/** Compose `text` at the end of the first painted run, the way an input method writes into it. */
+function composeIntoFirstRun(peer: ReturnType<typeof mount>, text: string, offset: number) {
+  caret(peer.editor, offset);
+  const pages = peer.container.querySelector<HTMLElement>('.docx-pages')!;
+  pages.focus();
+  const run = peer.container.querySelector<HTMLElement>('.layout-line .layout-run')!;
+  const node = run.firstChild as Text;
+  document.getSelection()!.setBaseAndExtent(node, node.length, node, node.length);
+  pages.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+  node.data += text;
+  document.getSelection()!.setBaseAndExtent(node, node.length, node, node.length);
+  pages.dispatchEvent(
+    new InputEvent('input', { bubbles: true, inputType: 'insertCompositionText' })
+  );
+  pages.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: text }));
+  peer.editor.surface!.flushPendingInput();
+}
+
+test('composition in a scaled run before a picture converges and survives undo and reopen', async () => {
+  // `w:w` (CT_TextScale, ECMA-376 Part 1 17.3.2.43) stretches the run before the picture.
+  const peers = await harness.pair(
+    zipDocument(`<w:p><w:r><w:rPr><w:w w:val="150"/></w:rPr><w:t>가나</w:t></w:r>${PICTURE}</w:p>`)
+  );
+  const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
+    peer.detach();
+    return mount({
+      document: peer.room.document,
+      modules: [collaborationModule({ session: peer.room.session })],
+    });
+  }) as [ReturnType<typeof mount>, ReturnType<typeof mount>];
+  const converge = () => {
+    peers.alice.room.session.flushPendingJournals();
+    peers.bob.room.session.flushPendingJournals();
+    expect(packageFingerprint(alice.editor.surface!.session.currentPackage())).toBe(
+      packageFingerprint(bob.editor.surface!.session.currentPackage())
+    );
+  };
+  const text = (peer: ReturnType<typeof mount>) => peer.editor.surface!.session.bodyText();
+  const picture = text(alice).slice(2);
+
+  peers.pause();
+  composeIntoFirstRun(alice, '안', 2);
+  caret(bob.editor, 3);
+  expect(bob.editor.exec({ type: 'insertText', text: 'x' }).ok).toBe(true);
+  peers.resume();
+  converge();
+  expect(text(bob)).toBe(`가나안${picture}x`);
+
+  expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(text(bob)).toBe(`가나${picture}x`);
+  expect(alice.editor.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  const reopened = mount({ document: new Uint8Array(await bob.editor.save()) });
+  expect(reopened.editor.surface!.session.bodyText()).toBe(`가나안${picture}x`);
+});
