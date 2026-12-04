@@ -1,4 +1,4 @@
-// NOTEREF fields (§17.16.5.48): the number of the footnote/endnote whose reference mark sits
+// NOTEREF fields (§17.16.5.40): the number of the footnote/endnote whose reference mark sits
 // inside the bookmarked range. The display number derives through the SAME numbering path the
 // painter uses — `deriveNoteDisplayMarksResolved` over per-section resolved note properties —
 // so the field and the note area cannot disagree on what a note is called. The parser arm
