@@ -399,6 +399,74 @@ describe('a moved row that holds a nested table', () => {
   });
 });
 
+describe('a moved row that holds a block content control', () => {
+  // A block `w:sdt` (`CT_SdtBlock`, 17.5.2.29) stays in its moved cell, and its paragraphs take
+  // the move marks. `w:customXmlMoveFromRangeStart` / `w:customXmlMoveToRangeStart`
+  // (`CT_TrackChange`, 17.13.5.9 and 17.13.5.11) and their ends sit around the control's tags.
+  /** The first cell holds the control; `markers` adds the custom XML move markers. */
+  function controlMove(half: Half, markers: boolean, before = false): string {
+    const rangeId = nextId++;
+    const custom = half === 'moveFrom' ? 'customXmlMoveFrom' : 'customXmlMoveTo';
+    const open = (id: number) =>
+      markers ? `<w:${custom}RangeStart w:id="${id}" w:author="${AUTHOR}" w:date="${DATE}"/>` : '';
+    const close = (id: number) => (markers ? `<w:${custom}RangeEnd w:id="${id}"/>` : '');
+    const start = `<w:${half}RangeStart w:id="${rangeId}" w:author="${AUTHOR}" w:date="${DATE}" w:name="${NAME}"/>`;
+    const [a, b] = [nextId++, nextId++];
+    // The move container opens right before the control.
+    const control =
+      `${open(a)}${before ? '' : start}<w:sdt><w:sdtPr><w:alias w:val="Box"/><w:id w:val="${4000 + a}"/></w:sdtPr>` +
+      `<w:sdtContent>${close(a)}${movedPara(half, { text: 'C' }, '')}${open(b)}</w:sdtContent></w:sdt>${close(b)}`;
+    const first = before ? `${movedPara(half, { text: 'R2a' }, start)}${control}` : control;
+    return (
+      `<w:tr><w:tc>${tcPr()}${first}</w:tc>` +
+      `<w:tc>${tcPr()}${movedPara(half, { text: 'R2b' }, '')}</w:tc></w:tr><w:${half}RangeEnd w:id="${rangeId}"/>`
+    );
+  }
+  const build = (markers: boolean, before: boolean) =>
+    load(
+      table(
+        controlMove('moveTo', markers, before) +
+          plainRow('R1a', 'R1b') +
+          controlMove('moveFrom', markers, before)
+      ) + para('A')
+    );
+  const outcome = (part: OoxmlPart) => {
+    const xml = serializeOoxmlPart(part);
+    expect(xml).not.toMatch(/moveFrom|moveTo|MoveFrom|MoveTo/);
+    return {
+      first: xml.indexOf('>C<') < xml.indexOf('R1a') ? 'R2' : 'R1',
+      controls: xml.match(/<w:sdt>/g)?.length ?? 0,
+      rows: xml.match(/<w:tr>/g)?.length ?? 0,
+    };
+  };
+
+  for (const markers of [true, false])
+    for (const before of [false, true])
+      test(`${markers ? 'with' : 'without'} custom XML move markers${before ? ', after a paragraph' : ''}: two cards, and every decision removes one whole row`, () => {
+        const items = revisionItemsOf(build(markers, before));
+        expect(items.map((item) => item.revisionKind)).toEqual(['moveTo', 'moveFrom']);
+        const kept = { controls: 1, rows: 2 };
+        for (let index = 0; index < items.length; index++) {
+          expect(outcome(decideOne(build(markers, before), 'accept', index))).toEqual({
+            first: 'R2',
+            ...kept,
+          });
+          expect(outcome(decideOne(build(markers, before), 'reject', index))).toEqual({
+            first: 'R1',
+            ...kept,
+          });
+        }
+        expect(outcome(decideAll(build(markers, before), 'accept'))).toEqual({
+          first: 'R2',
+          ...kept,
+        });
+        expect(outcome(decideAll(build(markers, before), 'reject'))).toEqual({
+          first: 'R1',
+          ...kept,
+        });
+      });
+});
+
 describe('two row moves whose destination ranges overlap', () => {
   // Concurrent reorders can leave the first move's range end after the second move's rows.
   const range = (half: Half, name: string) => {

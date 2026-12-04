@@ -5,7 +5,8 @@
 // batch accept or reject, so a caller selects the same changes it sees in the review pane.
 //
 //   - A move keeps its range markers in step. `w:moveFromRangeStart` and `w:moveToRangeStart`
-//     record an author too, and they change when every wrapper of their named range does.
+//     record an author too, and so do the custom XML move starts inside the range around a
+//     moved content control. They change when every wrapper of their named range does.
 //   - `w:tblGridChange` is `CT_Markup`: it has no author to change, so it keeps its markup.
 //     A decision made only of such records is reported as unsupported.
 //   - A revision is identified by `(id, author, date)` per element name. When the new author
@@ -85,8 +86,20 @@ function element(part: OoxmlPart, id: string): OoxmlElement | null {
   return node && node.kind !== 'textValue' && node.namespaceUri === WML_NAMESPACE_URI ? node : null;
 }
 
+/**
+ * A move's range start, or the start of a custom XML move pair inside it
+ * (`w:customXmlMoveFromRangeStart`, `w:customXmlMoveToRangeStart`, `CT_TrackChange`, 17.13.5.9
+ * and 17.13.5.11). Each records an author, and their ends (`CT_Markup`) record none.
+ */
 function isMoveRangeStart(node: OoxmlNode): boolean {
-  return node.kind === 'moveFromRangeStart' || node.kind === 'moveToRangeStart';
+  return (
+    node.kind === 'moveFromRangeStart' ||
+    node.kind === 'moveToRangeStart' ||
+    (node.kind !== 'textValue' &&
+      node.namespaceUri === WML_NAMESPACE_URI &&
+      (node.localName === 'customXmlMoveFromRangeStart' ||
+        node.localName === 'customXmlMoveToRangeStart'))
+  );
 }
 
 /** Whether an attribution input is one this op can write. */

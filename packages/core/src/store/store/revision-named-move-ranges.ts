@@ -36,6 +36,8 @@ export function namedMoveRanges(root: OoxmlNode): Map<string, MoveRange> {
   // which named range is open as it walks each container in document order. A range end is
   // matched to its start by `@w:id`, which is the other join key in this family.
   const open: { name: string; id: string | undefined }[] = [];
+  // Custom XML move markers, start and end paired by `@w:id`, with the move that holds either.
+  const custom = new Map<string, { nodes: OoxmlElement[]; name?: string }>();
   const visit = (node: OoxmlNode): void => {
     if (node.kind === 'textValue') return;
     for (const child of node.children) {
@@ -46,6 +48,17 @@ export function namedMoveRanges(root: OoxmlNode): Map<string, MoveRange> {
           open.push({ name, id: wmlAttribute(child, 'id') });
           bucketFor(name).markers.push(child);
         }
+        continue;
+      }
+      if (
+        child.namespaceUri === WML_NAMESPACE_URI &&
+        CUSTOM_XML_MOVE_MARKERS.has(child.localName)
+      ) {
+        const id = `${child.localName.includes('From') ? 'from' : 'to'}:${wmlAttribute(child, 'id')}`;
+        const pair = custom.get(id) ?? { nodes: [] };
+        pair.nodes.push(child);
+        pair.name ??= open[open.length - 1]?.name;
+        custom.set(id, pair);
         continue;
       }
       if (child.kind === 'moveFromRangeEnd' || child.kind === 'moveToRangeEnd') {
@@ -72,8 +85,23 @@ export function namedMoveRanges(root: OoxmlNode): Map<string, MoveRange> {
     }
   };
   visit(root);
+  for (const { nodes, name } of custom.values())
+    if (name !== undefined) bucketFor(name).markers.push(...nodes);
   return byName;
 }
+
+/**
+ * `w:customXmlMoveFromRangeStart` to `w:customXmlMoveToRangeEnd` (17.13.5.8 to 17.13.5.11): the
+ * moved tags of custom XML or a content control, which sit inside a move container. They are
+ * spent with the move that holds them. A file can hold the start just before the container
+ * opens, so a pair belongs to the move that holds either of its markers.
+ */
+const CUSTOM_XML_MOVE_MARKERS: ReadonlySet<string> = new Set([
+  'customXmlMoveFromRangeStart',
+  'customXmlMoveFromRangeEnd',
+  'customXmlMoveToRangeStart',
+  'customXmlMoveToRangeEnd',
+]);
 
 /** Where a moved paragraph mark stands: the ranges open there, and its paragraph's moves. */
 export interface MovedMarkPlace {

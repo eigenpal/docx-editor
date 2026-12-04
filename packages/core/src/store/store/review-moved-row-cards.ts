@@ -58,11 +58,20 @@ export function groupMovedRowCards(
   const siteIds = new Set(sites.map((site) => site.node.id));
   const consumed = new Set<ReviewRevisionItem>();
   const replacements = new Map<ReviewRevisionItem, ReviewRevisionItem>();
+  const lockedCards: { card: ReviewRevisionItem; paragraph: string }[] = [];
   for (const half of halves) {
     const members = items.filter((item) => {
       const ids = revisionSiteNodeIdsOf(item);
       return ids.length > 0 && ids.every((id) => half.siteIds.has(id));
     });
+    if (half.locked) {
+      const card = members.length === 1 ? lockedHalfCard(part, members[0]!, half) : null;
+      if (card) {
+        consumed.add(members[0]!);
+        lockedCards.push(card);
+      }
+      continue;
+    }
     if (members.length < 2) continue;
     const primary = members[0]!;
     const paragraphs: OoxmlElement[] = [];
@@ -104,6 +113,73 @@ export function groupMovedRowCards(
     replacements.set(primary, grouped);
     for (const item of members) if (item !== primary) consumed.add(item);
   }
-  if (replacements.size === 0) return items;
-  return items.filter((item) => !consumed.has(item)).map((item) => replacements.get(item) ?? item);
+  if (replacements.size === 0 && lockedCards.length === 0) return items;
+  const grouped = items
+    .filter((item) => !consumed.has(item))
+    .map((item) => replacements.get(item) ?? item);
+  return lockedCards.length ? inDocumentOrder(part, grouped, lockedCards) : grouped;
+}
+
+/**
+ * The card of one half of a locked-form row move (`lockedRowMoves`): its range start is its one
+ * site, and it reads the text of its rows, deleted text included, over their paragraphs.
+ */
+function lockedHalfCard(
+  part: OoxmlPart,
+  member: ReviewRevisionItem,
+  half: { readonly direction: 'moveFrom' | 'moveTo'; readonly rows: readonly OoxmlElement[] }
+): { card: ReviewRevisionItem; paragraph: string } | null {
+  const paragraphs: OoxmlElement[] = [];
+  for (const row of half.rows) rowParagraphs(row, paragraphs);
+  const first = paragraphs[0];
+  const last = paragraphs[paragraphs.length - 1];
+  if (!first || !last) return null;
+  const { markDirection: _mark, ...rest } = member;
+  const card = registerRevisionSiteNodeIds(
+    {
+      ...rest,
+      revisionKind: half.direction,
+      text: paragraphs.map(textUnder).join('\n'),
+      ranges: [
+        {
+          partName: part.name,
+          start: { paragraphId: first.id, offset: 0 },
+          end: { paragraphId: last.id, offset: textUnder(last).length },
+        },
+      ],
+    },
+    revisionSiteNodeIdsOf(member)
+  );
+  return { card, paragraph: first.id };
+}
+
+/** `items` with each locked-form half card before the first card at or after its rows. */
+function inDocumentOrder(
+  part: OoxmlPart,
+  items: readonly ReviewRevisionItem[],
+  cards: readonly { card: ReviewRevisionItem; paragraph: string }[]
+): ReviewRevisionItem[] {
+  const order = new Map<string, number>();
+  const visit = (node: OoxmlNode): void => {
+    if (node.kind === 'textValue') return;
+    if (node.kind === 'paragraph') order.set(node.id, order.size);
+    node.children.forEach(visit);
+  };
+  visit(part.root);
+  const at = (paragraph: string | undefined) =>
+    paragraph === undefined ? undefined : order.get(paragraph);
+  const out = [...items];
+  for (const { card, paragraph } of [...cards].sort(
+    (a, b) => (at(a.paragraph) ?? 0) - (at(b.paragraph) ?? 0)
+  )) {
+    const position = at(paragraph) ?? Number.MAX_SAFE_INTEGER;
+    const index = out.findIndex((item) => {
+      if (item.revisionKind === 'moveTo' || item.revisionKind === 'moveFrom')
+        if (cards.some((entry) => entry.card === item)) return false;
+      const start = at(item.ranges[0]?.start.paragraphId);
+      return start !== undefined && start >= position;
+    });
+    out.splice(index === -1 ? out.length : index, 0, card);
+  }
+  return out;
 }

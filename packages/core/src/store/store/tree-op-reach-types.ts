@@ -88,6 +88,12 @@ export interface TreeOpTarget {
   readonly writes?: boolean;
   /** The node's children are restructured, so a control inside it is affected. */
   readonly structural?: boolean;
+  /**
+   * With `structural`: the node's children only move, so a control inside it keeps its content
+   * and its own lock does not refuse. A table row move is one: a moved row's locked control is
+   * moved, never edited. The controls enclosing the node still answer, and bindings still apply.
+   */
+  readonly relocates?: boolean;
   /** The node and everything under it goes away, so removal locks apply. */
   readonly removes?: boolean;
   /**
