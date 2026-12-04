@@ -108,8 +108,17 @@ jobs:
           set -euo pipefail
 
           # --paginate emits one JSON array per page; -s 'add' flattens them.
+          #
+          # Drop alerts on the collaboration release fixtures. Each
+          # .collaboration/releases/<version>/package-lock.json records what a
+          # published release installed, so CI can test compatibility with it.
+          # scripts/collaboration hashes these files and refuses any edit, so a
+          # fixture alert has no fix and must not reach the channel. Alerts on
+          # bun.lock and examples/ still report as usual.
           gh api "/repos/$REPO/dependabot/alerts?state=open&per_page=100" \
-            --paginate | jq -s 'add // []' > alerts.json
+            --paginate | jq -s 'add // []
+              | map(select((.dependency?.manifest_path? // "" | tostring)
+                           | startswith(".collaboration/releases/") | not))' > alerts.json
 
           # Nothing below prints an alert. This repository is public, so its
           # Actions logs are readable by anyone, while the alert list itself is

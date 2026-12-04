@@ -113,6 +113,28 @@ test('weekly digest bounds blocks and escapes advisory text', () => {
   }
 });
 
+test('digests leave out alerts on the immutable collaboration release fixtures', () => {
+  const fixture = (severity: string, version: string) => ({
+    ...alert(severity, `fixture-${version}`),
+    dependency: {
+      package: { name: `fixture-${version}` },
+      manifest_path: `.collaboration/releases/${version}/package-lock.json`,
+    },
+  });
+  const weekly = buildPayload('weekly', [
+    fixture('medium', '2.18.0'),
+    fixture('critical', '2.37.0'),
+    alert('medium', 'shipped-package'),
+  ]);
+  expect(weekly.payload.text).toContain('1 open alert(s)');
+  expect(JSON.stringify(weekly.payload)).toContain('shipped-package');
+  expect(JSON.stringify(weekly.payload)).not.toContain('fixture-');
+
+  const daily = buildPayload('daily', [fixture('critical', '2.37.0')]);
+  expect(daily.output).toContain('should_post=false');
+  expect(daily.payload).toBeNull();
+});
+
 test('weekly digest tolerates missing and malformed advisory fields', () => {
   const { payload } = buildPayload('weekly', [
     null,
