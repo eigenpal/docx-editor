@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An undo of a deletion across paragraphs showed the deleted end of the first paragraph after the restored last paragraph. The undo writes that text again behind the copies of the joined text, which the same undo deletes, and the text read those deleted copies as what it was typed after.",
+  "after": "Text read rule: a character an undo or redo put back into the paragraph where it was first typed, with no stored mark of what it was typed after, follows what its original was typed after, not the characters Yjs placed it behind.",
+  "reason": "The change is a read rule only. It writes nothing and gives no stored field a new meaning, so the shared data stays compatible. The rule reads item IDs, origins, deleted flags, and marks, which every replica holds alike, so every replica of this release shows one result. A released participant in the same room reads the same data with its earlier rule and shows the earlier, wrong placement after such an undo. Its edits project against its own view and write valid shared updates, which this release reads with the new rule.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-undo-cross-paragraph-delete.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-relisted-split-order.test.ts"
+  ],
+  "changeset": "collab-undo-cross-paragraph-delete",
+  "migration": null
+}

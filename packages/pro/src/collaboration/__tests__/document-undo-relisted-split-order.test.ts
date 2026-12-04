@@ -443,7 +443,8 @@ for (const order of [
 
     // The undo lists a paragraph of the document again right after the peer's split
     // paragraph. That paragraph was not split off the peer's paragraph, so the rule moves
-    // nothing, and the order is the same as before this rule.
+    // nothing, and the order is the same as before this rule. The undo of the paste over
+    // "cdefg", "Z." puts "cdefg" back at the end of the first paragraph (#2371).
     test('an undo lists a paragraph again after the peer split a pasted paragraph', async () => {
       const pair = await harness.pair(
         zipDocument(`${paragraph('abcdefg')}${paragraph('Z.')}<w:sectPr/>`)
@@ -506,7 +507,7 @@ for (const order of [
       later();
       alice.exec({ type: 'undo' });
       flush();
-      const expected = ['abc', '', 'y', 'Z.defg', 'h'];
+      const expected = ['abcdefg', '', 'y', 'Z.', 'h'];
       expect(texts(alice.surface!.session.currentPackage())).toEqual(expected);
       expect(texts(bob.surface!.session.currentPackage())).toEqual(expected);
       const carol = await harness.join(pair.bob, 'carol');
