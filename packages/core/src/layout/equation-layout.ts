@@ -220,7 +220,7 @@ interface EquationLayoutCache {
   >;
   readonly styles: Map<number, ResolvedRunStyle>;
   readonly metrics: Map<number, ReturnType<TextMeasurer['lineMetrics']>>;
-  /** The faces of control characters, by their `m:ctrlPr` color. */
+  /** The faces of control characters, by their `m:ctrlPr` color and highlight. */
   readonly controlFaces: Map<string, FaceCache>;
 }
 
@@ -244,20 +244,23 @@ function childCache(cache: EquationLayoutCache): EquationLayoutCache {
 }
 
 /**
- * The face of a structure's control characters: `style` in the `m:ctrlPr` color
- * (22.1.2.23), or `style` itself without one.
+ * The face of a structure's control characters: `style` in the `m:ctrlPr` color and highlight
+ * (22.1.2.23), or `style` itself without them. `none` takes the highlight away.
  */
 function controlFace(
-  expression: { readonly controlColor?: string },
+  expression: { readonly controlColor?: string; readonly controlHighlight?: string },
   style: ResolvedRunStyle,
   cache: EquationLayoutCache
 ): FaceCache {
-  const color = expression.controlColor;
-  if (color === undefined || color === style.color) return { style, cache };
-  let face = cache.controlFaces.get(color);
+  const color = expression.controlColor ?? style.color;
+  const named = expression.controlHighlight;
+  const highlight = named === undefined ? style.highlight : named === 'none' ? null : named;
+  if (color === style.color && highlight === style.highlight) return { style, cache };
+  const key = `${color ?? ''}|${highlight ?? ''}`;
+  let face = cache.controlFaces.get(key);
   if (!face) {
-    face = { style: Object.freeze({ ...style, color }), cache: childCache(cache) };
-    cache.controlFaces.set(color, face);
+    face = { style: Object.freeze({ ...style, color, highlight }), cache: childCache(cache) };
+    cache.controlFaces.set(key, face);
   }
   return face;
 }

@@ -32,6 +32,13 @@ export interface EquationControlSource {
    * control names no color or `auto`, so the control characters take the text color.
    */
   readonly controlColor?: string;
+  /**
+   * Highlight of the structure's control characters, from the `w:highlight` (ISO/IEC 29500-1
+   * 17.3.2.15) of the run properties in its `m:ctrlPr` (22.1.2.23): an `ST_HighlightColor`
+   * name, or `none`. Layout fills the control characters with it. Not set when the control
+   * names no highlight, so the control characters keep the highlight of the text around.
+   */
+  readonly controlHighlight?: string;
 }
 
 /**

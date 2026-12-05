@@ -3,6 +3,7 @@ import type { OoxmlElement } from '@docx-editor.dev/core/store';
 
 import { markUnsupportedElement } from './unsupported-elements.ts';
 import { equationHostPaintBox } from '../layout/equation-paint-box.ts';
+import { uniformEquationFill } from './semantic-paint-equation-fill.ts';
 import type {
   EquationGeometry,
   EquationSpanRecord,
@@ -579,13 +580,24 @@ function equationHitArea(
  * A background on the host (a highlight, shading, or a revision wash) fills the line extent,
  * as it does for the text beside the equation, not the larger painted box.
  */
-function moveBackgroundToHitArea(host: HTMLElement): void {
-  const background = host.style.backgroundColor;
-  if (!background) return;
+function moveBackgroundToHitArea(host: HTMLElement, geometry?: EquationGeometry): void {
   const hit = host.querySelector<HTMLElement>(':scope > .docx-equation-hit');
   if (!hit) return;
-  hit.style.backgroundColor = background;
-  host.style.backgroundColor = '';
+  const background = host.style.backgroundColor;
+  if (background) {
+    hit.style.backgroundColor = background;
+    host.style.backgroundColor = '';
+    // A revision wash replaces a run fill, so dark mode must not keep it as a highlight.
+    if (host.dataset.highlight === undefined) delete hit.dataset.highlight;
+    else hit.dataset.highlight = host.dataset.highlight;
+    return;
+  }
+  // Math runs that all share one fill fill the extent too, gaps between their glyphs included.
+  const fill = geometry ? uniformEquationFill(geometry) : null;
+  if (!fill) return;
+  hit.style.backgroundColor = fill.color;
+  // Marked as body text is, so dark mode keeps the authored highlight color.
+  if (fill.highlight !== undefined) hit.dataset.highlight = fill.highlight;
 }
 
 /** Mount one paint-ready equation into its already styled atomic span. */
@@ -628,7 +640,7 @@ export function mountEquationGeometry(
   host.style.pointerEvents = 'none';
   host.style.userSelect = 'none';
   host.append(equationHitArea(document, paint, geometry.box, scale));
-  moveBackgroundToHitArea(host);
+  moveBackgroundToHitArea(host, geometry);
   // An inline-block without in-flow lines exposes its bottom margin edge as its CSS baseline,
   // and the margins put that edge at the bottom of `geometry.box`. Move the box down by its
   // published descent so the equation's internal baseline meets the surrounding text.
@@ -685,7 +697,7 @@ export function applyEquationRevision(
   ctx: PaintContext
 ): void {
   applyRevisionPresentation(host, span, ctx);
-  moveBackgroundToHitArea(host);
+  moveBackgroundToHitArea(host, span.equation?.geometry);
   const kind = host.dataset.revisionKind;
   if (kind !== 'delete' && kind !== 'moveFrom' && kind !== 'insert' && kind !== 'moveTo') return;
   const box = span.equation?.geometry.box;

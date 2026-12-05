@@ -6,6 +6,7 @@
 import { XML_NAMESPACE_URI } from './ooxml-shared.ts';
 import {
   equationControlColor,
+  equationControlHighlight,
   equationControlFontSizePt,
   equationRunFormat,
   equationMathChild as namedChild,
@@ -260,12 +261,14 @@ function controlSource(
   const control = property ? namedChild(property, 'ctrlPr') : null;
   const controlFontSizePt = control ? equationControlFontSizePt(control) : undefined;
   const controlColor = control ? equationControlColor(control) : undefined;
+  const controlHighlight = control ? equationControlHighlight(control) : undefined;
   return {
     ...(!state.defaultControls && equationStructureHasControlProperties(node, propertyName)
       ? { controlProperties: true as const }
       : {}),
     ...(controlFontSizePt === undefined ? {} : { controlFontSizePt }),
     ...(controlColor === undefined ? {} : { controlColor }),
+    ...(controlHighlight === undefined ? {} : { controlHighlight }),
   };
 }
 

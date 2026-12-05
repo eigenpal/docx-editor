@@ -1625,6 +1625,7 @@ export interface EquationBoxStrikes {
 export interface EquationControlSource {
     readonly controlColor?: string;
     readonly controlFontSizePt?: number;
+    readonly controlHighlight?: string;
     readonly controlProperties?: true;
 }
 

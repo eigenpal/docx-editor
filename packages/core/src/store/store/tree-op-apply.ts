@@ -1,3 +1,4 @@
+import { mathFormatTarget } from './math-run-format.ts';
 import { insertsBeforePrompt } from './tree-op-prompt-bias.ts';
 import { applyTableStructureOp, isTableStructureOp } from './tree-op-apply-tables.ts';
 import {
@@ -3368,10 +3369,15 @@ function applySetRunProperties(
     options?.revisionIds?.() ?? (ownId ??= nextRevisionId(current)());
   for (const runId of runIds) {
     const run = findNode(current, runId);
-    if (!run || run.kind !== 'run') continue;
-    const existing = runPropertiesNodeOf(run);
-    const content = run.children.filter((child) => !isRunPropertiesNode(child));
-    const prior = existing?.children ?? [];
+    // A math run or structure is a target only when named, and never for a tracked write.
+    const math =
+      run && run.kind !== 'run' && targetRunIds && !revision ? mathFormatTarget(run, nextId) : null;
+    if (!run || run.kind === 'textValue' || (run.kind !== 'run' && !math)) continue;
+    const existing = math ? math.existing : runPropertiesNodeOf(run);
+    const content = (run.children as readonly OoxmlNode[]).filter(
+      (child) => !isRunPropertiesNode(child)
+    );
+    const prior = existing && existing.kind !== 'textValue' ? existing.children : [];
     let children: readonly OoxmlNode[] = mergedPropertyChildren(
       prior,
       properties,
@@ -3397,7 +3403,12 @@ function applySetRunProperties(
     }
     if (children.length === 0) {
       if (!existing) continue;
-      const cleared = replaceChildren(current, run.id, content, options);
+      const cleared = replaceChildren(
+        current,
+        run.id,
+        math ? math.children(null) : content,
+        options
+      );
       if (!cleared.ok) return fromEdit(cleared, effect);
       current = cleared.part;
       continue;
@@ -3417,11 +3428,14 @@ function applySetRunProperties(
           attributes: [],
           children,
         } as unknown as OoxmlNode);
-    // `w:rPr` must lead the run's children.
-    const updated = replaceChildren(current, run.id, [rPr, ...content], options);
+    // `w:rPr` must lead the run's children; a math run keeps its `m:rPr` first.
+    const ordered = math ? math.children(rPr) : [rPr, ...content];
+    const updated = replaceChildren(current, run.id, ordered, options);
     if (!updated.ok) return fromEdit(updated, effect);
     current = updated.part;
   }
+  // Nothing written (a tracked write over math alone): a no-op, so no undo step either.
+  if (current === part) return ok(part, { ...effect, dirty: [] });
   // Every write above replaced a `w:rPr` and kept the rest of each run by identity.
   const rebuilt = findNode(current, paragraph.id);
   if (rebuilt?.kind === 'paragraph' && rebuilt !== target) {
