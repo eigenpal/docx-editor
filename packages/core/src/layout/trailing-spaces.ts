@@ -48,3 +48,20 @@ export function withoutTrailingZeroWidthSpaces(text: string): string {
   while (end > 0 && text.charCodeAt(end - 1) === 0x200b) end -= 1;
   return end === text.length ? text : text.slice(0, end);
 }
+
+/**
+ * True when a span's trailing U+0020 is an inter-word slot that can stretch.
+ *
+ * Paint reapplies justification as CSS `word-spacing` on those same spaces. Inserting layout
+ * slack at every style-span boundary (tabs, run splits mid-phrase) put gaps where paint has
+ * none and shifted every later span — caret mid-word drifted by a multiple of the step while
+ * the highlight (DOM) stayed on the glyphs.
+ */
+export function endsWithJustificationSlot(text: string, noBreakSpacesStretch: boolean): boolean {
+  // A zero-width space after the space takes no room; the space is still the slot.
+  const visible = withoutTrailingZeroWidthSpaces(text);
+  // Under `noBreakSpacesStretch` a no-break space (U+00A0) in run text (`w:t`, CT_Text,
+  // ECMA-376 Part 1 §17.3.3.31) that ends a span is a slot too, on a justified line (`w:jc`,
+  // CT_Jc, §17.3.1.13; ST_Jc `both`, §17.18.44). A U+00A0 inside a span keeps its advance.
+  return visible.endsWith(' ') || (noBreakSpacesStretch && visible.endsWith('\u00a0'));
+}

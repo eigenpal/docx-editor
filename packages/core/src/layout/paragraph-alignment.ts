@@ -18,6 +18,7 @@ import {
   withoutLineEndWhitespace,
   withoutTrailingSpaces,
   withoutTrailingZeroWidthSpaces,
+  endsWithJustificationSlot,
 } from './trailing-spaces.ts';
 import { closingRunBorderPad } from './run-border-advance.ts';
 import { hangTrailingFixedWidthSpaces, isFixedWidthSpaceRun } from './fixed-width-spaces.ts';
@@ -92,19 +93,6 @@ export function jcValueForAlignment(
 }
 
 /**
- * True when this span's trailing U+0020 is an inter-word slot that can stretch.
- *
- * Paint reapplies justification as CSS `word-spacing` on those same spaces. Inserting layout
- * slack at every style-span boundary (tabs, run splits mid-phrase) put gaps where paint has
- * none and shifted every later span — caret mid-word drifted by a multiple of the step while
- * the highlight (DOM) stayed on the glyphs.
- */
-function endsWithExpandableSpace(text: string): boolean {
-  // A zero-width space after the space takes no room; the space is still the slot.
-  return withoutTrailingZeroWidthSpaces(text).endsWith(' ');
-}
-
-/**
  * A table cell ignores its page breaks, so a line that wrapped right after one aligns as the
  * same line without it: otherwise the break span would end the content, and the space before
  * it would count as text. The breaks then follow the aligned text. Null when the line does
@@ -151,7 +139,8 @@ function alignLogicalSpans(
   floor?: SpaceShrinkFloor,
   keepsBalancedSpaces = false,
   closedByBreak = endsInBreak(spans),
-  spacesAreContent = false
+  spacesAreContent = false,
+  noBreakSpacesStretch = false
 ): readonly StyleSpanRecord[] {
   if (spans.length === 0) return spans;
   // An unbounded line (a measuring pass) has no far edge to align or justify against.
@@ -182,7 +171,9 @@ function alignLogicalSpans(
         hangingPunctuationAdvance,
         floor,
         keepsBalancedSpaces,
-        closedByBreak
+        closedByBreak,
+        false,
+        noBreakSpacesStretch
       )
     );
   }
@@ -204,7 +195,9 @@ function alignLogicalSpans(
         hangingPunctuationAdvance,
         floor,
         keepsBalancedSpaces,
-        endsInBreak(content)
+        endsInBreak(content),
+        false,
+        noBreakSpacesStretch
       )
     );
     if (aligned) return aligned;
@@ -423,7 +416,8 @@ function alignLogicalSpans(
               distributed !== undefined,
               spans[tabIndex]!.box.x + spans[tabIndex]!.box.width,
               paragraphRtl,
-              eastAsianSpacing
+              eastAsianSpacing,
+              noBreakSpacesStretch
             )
           : null;
       if (stretched) return [...spans.slice(0, from), ...stretched];
@@ -446,7 +440,8 @@ function alignLogicalSpans(
       centers,
       indentLeft,
       paragraphRtl,
-      eastAsianSpacing
+      eastAsianSpacing,
+      noBreakSpacesStretch
     );
     if (stretched) return stretched;
     // Nothing to stretch, such as one word before a manual line break: a distributed line
@@ -517,7 +512,8 @@ function stretchJustifiedLine(
   spreads: boolean,
   origin: number,
   paragraphRtl = false,
-  eastAsianSpacing = true
+  eastAsianSpacing = true,
+  noBreakSpacesStretch = false
 ): readonly StyleSpanRecord[] | null {
   // Spaces before the first character of a justified line's stretched text keep their
   // advance, whichever rule below stretches the rest. A space after an inline object is not
@@ -544,7 +540,8 @@ function stretchJustifiedLine(
       spreads,
       origin,
       paragraphRtl,
-      eastAsianSpacing
+      eastAsianSpacing,
+      noBreakSpacesStretch
     );
     return rest ? [...spans.slice(0, lead), ...rest] : null;
   }
@@ -581,7 +578,8 @@ function stretchJustifiedLine(
   for (let index = slotStart; index < slotEnd; index += 1) {
     // A space inside a fitted group is not a slot: the group keeps its stated width.
     if (insideFitTextGroup(spans[index - 1]!, spans[index]!)) continue;
-    if (endsWithExpandableSpace(spans[index - 1]!.text)) gapBefore.push(index);
+    if (endsWithJustificationSlot(spans[index - 1]!.text, noBreakSpacesStretch))
+      gapBefore.push(index);
   }
   if (gapBefore.length === 0) return null;
   const step = slack / gapBefore.length;
@@ -692,7 +690,9 @@ export function alignSpans(
   pendingLine?: PendingLine,
   keepsBalancedSpaces = false,
   // The bidi-passage call passes the value of its whole line.
-  spacesAreContent = lineSpacesAreContent(pendingLine, alignment, isLastLine, distributed)
+  spacesAreContent = lineSpacesAreContent(pendingLine, alignment, isLastLine, distributed),
+  // The `noBreakSpacesStretch` compatibility rule: a span-final U+00A0 is a justification slot.
+  noBreakSpacesStretch = false
 ): readonly StyleSpanRecord[] {
   const hangingPunctuationAdvance = pendingLine ? lineHangingPunctuationAdvance(pendingLine) : 0;
   // A right-to-left last line aligns to the right, unless the flow kept its last word by
@@ -732,7 +732,8 @@ export function alignSpans(
         pendingLine?.compressesSpaces,
         keepsBalancedSpaces,
         undefined,
-        spacesAreContent
+        spacesAreContent,
+        noBreakSpacesStretch
       )
     );
     if (aligned) return reorderBidiSpans(aligned, false, pageBreaksIgnored);
@@ -757,7 +758,8 @@ export function alignSpans(
         undefined,
         undefined,
         undefined,
-        spacesAreContent
+        spacesAreContent,
+        noBreakSpacesStretch
       )
     );
     if (aligned) return aligned;
@@ -785,7 +787,8 @@ export function alignSpans(
       keepsBalancedSpaces,
       // Bidi alignment passes the content without the break that closes the line.
       endsInBreak(split, pageBreaksIgnored),
-      spacesAreContent
+      spacesAreContent,
+      noBreakSpacesStretch
     );
   const trailing = spacesAreContent
     ? undefined
@@ -824,6 +827,7 @@ export function alignBodyLineSpans(
   compatibility:
     | (NonNullable<Parameters<typeof setsLikeLastLine>[3]> & {
         readonly distributedSpacing?: DistributedSpacing;
+        readonly noBreakSpacesStretch?: true;
         readonly typography?: {
           readonly eastAsianSpacing?: false;
           readonly balancedSpaceShrink?: true;
@@ -847,7 +851,9 @@ export function alignBodyLineSpans(
     paragraphDistributedSpacing(props, compatibility),
     compatibility?.typography?.eastAsianSpacing !== false,
     line as PendingLine,
-    compatibility?.typography?.balancedSpaceShrink === true
+    compatibility?.typography?.balancedSpaceShrink === true,
+    undefined,
+    compatibility?.noBreakSpacesStretch === true
   );
 }
 

@@ -13,6 +13,7 @@ export interface CascadeCompatibility {
   readonly fixedParagraphSpacing?: true;
   readonly unstretchedManualBreakLines?: true;
   readonly pageBreakLinesStretch?: true;
+  readonly noBreakSpacesStretch?: true;
   readonly pageBreakMarkOnNextPage?: true;
   readonly textBesideBrokenFloatingTable?: true;
 }
@@ -26,6 +27,7 @@ const CASCADE_RULES = [
   'fixedParagraphSpacing',
   'unstretchedManualBreakLines',
   'pageBreakLinesStretch',
+  'noBreakSpacesStretch',
   'pageBreakMarkOnNextPage',
   'textBesideBrokenFloatingTable',
 ] as const satisfies readonly (keyof CascadeCompatibility)[];
