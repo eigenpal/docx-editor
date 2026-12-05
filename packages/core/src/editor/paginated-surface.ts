@@ -59,7 +59,6 @@ import {
   tocProtectsParagraph,
 } from './surface-toc-ranges.ts';
 import {
-  firstTocRowCaret,
   liveMenuTocId,
   markTocRowLink,
   menuUndoMark,
@@ -71,8 +70,8 @@ import { tocBoundaryForLayout } from './surface-toc-boundary.ts';
 import { insertBlockAnchor } from './insert-block-anchor.ts';
 import { insertTocOp, splitsTocSource } from './surface-toc-insert.ts';
 import { tocCommandRefusal } from './toc-command-refusal.ts';
-import { resolveTocSources } from '../store/package/toc-sources.ts';
-import { createTocCommands, refreshedToc, refreshesWhole } from './surface-toc-commands.ts';
+import { createTocCommands } from './surface-toc-commands.ts';
+import { createTocRefresh, pageNumbersFor, tocRegionOf } from './surface-toc-refresh.ts';
 import {
   commandProtectionRefusal,
   createControlWriteRefusal,
@@ -150,14 +149,12 @@ import { attributeTrackedOps, isDocumentEdit, isTrackedEdit } from './surface-tr
 import { isMissingAuthorRefusal } from './docx-editor-author.ts';
 import { openTreeSession, type TreeDocxSession } from '@docx-editor.dev/core/binding';
 import {
-  TOC_MAX_PAGE_PASSES,
   detectBodyTocs,
   findNode,
   isContentControl,
   parentNodeOf,
   ORIGIN_IDS,
   paragraphTextOf,
-  planTocEntries,
   resolveTocRowHeadings,
   validateTreeOp,
   type DetectedToc,
@@ -176,7 +173,6 @@ import {
   createParagraphLayoutCache,
   cellSelectionRects,
   remapCellSelection,
-  formatPageNumber,
   emptyTocPlaceholderParagraphIds,
   reviewItemKey,
   reviewThreadRootOf,
@@ -202,7 +198,7 @@ import {
 import { attachListResolveChangeEvidence } from '../layout/list-resolve.ts';
 import { rangesOnPages } from '../layout/selection-rects.ts';
 import { cellSelectionForRange } from '../layout/semantic-cell-selection.ts';
-import { paragraphStartPages, pastLeadingBreaks } from '../layout/paragraph-start-page.ts';
+import { pastLeadingBreaks } from '../layout/paragraph-start-page.ts';
 import { keyedRangeRectsWithTextboxes } from './textbox-presence-layout.ts';
 import { refreshSurfaceRefFieldResults } from './surface-ref-field-refresh.ts';
 import { type RevisionAuthorFilter } from '../layout/revision-projection.ts';
@@ -4034,24 +4030,6 @@ export function mountPaginatedSurface(
     );
   }
 
-  /** Every paragraph one TOC owns. Re-read per pass: a replace mints new result ids. */
-  function tocRegionOf(toc: DetectedToc): ReadonlySet<string> {
-    return new Set([toc.beginParagraphId, toc.endParagraphId, ...toc.resultParagraphIds]);
-  }
-
-  function pageNumbersFor(
-    layout: SemanticLayout,
-    paragraphIds: readonly string[]
-  ): ReadonlyMap<string, string> {
-    // A heading that opens with a page break starts on the page its text is painted on.
-    const result = new Map<string, string>();
-    for (const [id, page] of paragraphStartPages(layout.pages, new Set(paragraphIds))) {
-      const source = page.pageFieldSource;
-      result.set(id, formatPageNumber(source?.pageNumber ?? page.index + 1, source?.format));
-    }
-    return result;
-  }
-
   const { canRefreshToc, pointAtToc, removal } = createTocCommands({
     session,
     editingMode: () => editingMode,
@@ -4062,6 +4040,24 @@ export function mountPaginatedSurface(
     select: (at) => setSelection(collapsedAt(at)),
     pointedTocId: () => liveMenuTocId(session.part(), selection, contextTocId, contextSelection),
     refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
+  });
+
+  const { refreshToc } = createTocRefresh({
+    session,
+    layout: () => surface.layout(),
+    completeOpen: () => completeProgressiveOpen(surface),
+    target: targetToc,
+    canRefresh: canRefreshToc,
+    pointed: (toc) =>
+      liveMenuTocId(session.part(), selection, contextTocId, contextSelection) === toc.id,
+    undoMark: (toc, pointed) =>
+      (pointed && menuUndoMark(session.part(), selection, toc)) || pointAtToc(toc),
+    apply: (ops, before) => applyJournaledOps(ops, before, undefined, BODY_STORY),
+    refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
+    select: (at) => setSelection(collapsedAt(at)),
+    actorId: () => collaborationSession?.identity.actorId,
+    history: commitHistoryGroup,
+    owner: () => surface,
   });
 
   /**
@@ -4188,110 +4184,6 @@ export function mountPaginatedSurface(
     // A refused replan keeps its reason in `lastRejection`, and the command reports it.
     if (!created || replan) return replanned;
     return refreshToc(created.id, 'pageNumbers');
-  }
-
-  // One undo step: the new rows and every page-number pass after them. A long table moves the
-  // headings it lists, so the numbers settle over several writes. Inside a grouped command
-  // (insertToc), the refresh joins that command's step.
-  function refreshToc(tocId?: string, mode: 'entire' | 'pageNumbers' = 'entire'): boolean {
-    const run = () => refreshTocNow(tocId, mode);
-    return commitHistoryGroup.value
-      ? run()
-      : commitHistoryGroup.around(surface, run, (done) => done);
-  }
-
-  function refreshTocNow(tocId?: string, mode: 'entire' | 'pageNumbers' = 'entire'): boolean {
-    let toc = targetToc(tocId);
-    if (!toc || !canRefreshToc(toc.id)) return false;
-    completeProgressiveOpen(surface); // Page numbers read the whole pagination.
-    let layout = surface.layout();
-    const outline = session.documentOutline();
-    const sources = resolveTocSources(session.part(), outline, toc.instruction);
-    if (!sources) return false;
-    const outlineBlockIds = sources.map((entry) => entry.blockId);
-    const pointed =
-      liveMenuTocId(session.part(), selection, contextTocId, contextSelection) === toc.id;
-    const before = (pointed && menuUndoMark(session.part(), selection, toc)) || pointAtToc(toc);
-    if (refreshesWhole(toc, mode)) {
-      const plan = planTocEntries(
-        session.part(),
-        outline,
-        toc.instruction,
-        pageNumbersFor(layout, outlineBlockIds),
-        tocRegionOf(toc),
-        collaborationSession?.identity.actorId
-      );
-      const replaced = applyJournaledOps(
-        [
-          {
-            op: 'replaceTocResult',
-            tocId: toc.id,
-            entries: plan.entries,
-            bookmarksToCreate: plan.bookmarksToCreate,
-          },
-        ],
-        before,
-        undefined,
-        BODY_STORY
-      );
-      if (!replaced.committed) {
-        lastRejection = refuse(
-          replaced.reason ?? 'the table of contents could not be refreshed',
-          replaced.reason ?? 'table-of-contents-refused'
-        );
-        return false;
-      }
-      layout = surface.layout();
-      toc = refreshedToc(detectBodyTocs(session.part()), toc);
-      if (!toc) return true;
-    }
-    // From the table's own menu the caret goes to the first row, in view; undo returns it.
-    if (pointed) {
-      const at = firstTocRowCaret(session.part(), toc);
-      if (at) setSelection(collapsedAt(at));
-    }
-
-    let previousSignature = '';
-    for (let pass = 0; pass < TOC_MAX_PAGE_PASSES; pass += 1) {
-      const numbers = pageNumbersFor(layout, outlineBlockIds);
-      // Each row is rewritten from the heading IT names, read from the row's own anchor or
-      // title. Pairing rows with plan entries by POSITION looks equivalent right after a full
-      // replace and is wrong everywhere else: one heading added or removed since the cache was
-      // written shifts every page number by one, silently, which is the exact state that
-      // "update page numbers only" exists to repair.
-      const headings = resolveTocRowHeadings(session.part(), toc, outline, tocRegionOf(toc));
-      const updates = toc.resultParagraphIds.flatMap((paragraphId, index) => {
-        const headingId = headings[index];
-        const pageNumberText = headingId ? numbers.get(headingId) : undefined;
-        return pageNumberText === undefined ? [] : [{ paragraphId, pageNumberText }];
-      });
-      if (updates.length === 0) break;
-      const signature = updates
-        .map((update) => `${update.paragraphId}\u0000${update.pageNumberText}`)
-        .join('\u0001');
-      if (signature === previousSignature) break;
-      previousSignature = signature;
-      const rewritten = applyJournaledOps(
-        [{ op: 'rewriteTocPageNumbers', tocId: toc.id, updates }],
-        before,
-        undefined,
-        BODY_STORY
-      );
-      if (!rewritten.committed) {
-        if (rewritten.rejected) {
-          lastRejection = refuse(
-            rewritten.reason ?? 'the table of contents page numbers were refused',
-            rewritten.reason ?? 'table-of-contents-refused'
-          );
-          return false;
-        }
-        break;
-      }
-      layout = surface.layout();
-      toc = targetToc(toc.id) ?? toc;
-    }
-
-    return true;
   }
 
   /**
