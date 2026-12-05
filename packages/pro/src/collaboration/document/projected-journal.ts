@@ -21,9 +21,10 @@ import {
   sharedChildShell,
   singletonLayout,
   threadEntryKey,
+  threadEntryResolved,
   type ChildShell,
 } from './singleton-children.ts';
-import { W15_NAMESPACE_URI } from './materialize-part-members.ts';
+import { isW15Attribute, threadEntryCopiesOf } from './thread-entry-copies.ts';
 import { PACKAGE_NODES_KEY, NODE_TEXT_FIELD, makeTextRecord, type SharedRecord } from './schema.ts';
 import { splitWinnerOrder } from './split-dedup.ts';
 import { splitSiblingOrder, type SiblingRanks } from './split-sibling-order.ts';
@@ -400,6 +401,8 @@ export function projectJournalToShared(
   const descriptors = new Map<LogicalId, SharedNodeDescriptor>();
   // The paraId of each thread entry this journal creates, as the materializer will read it.
   const entryKeys = new Map<LogicalId, string>();
+  // The thread entries this journal creates resolved, which the rule prefers over a copy.
+  const resolvedEntries = new Set<LogicalId>();
   const kindOf = (id: LogicalId): string | null => descriptors.get(id)?.kind ?? registry.kindOf(id);
   const shellOf = (id: LogicalId): ChildShell | null => {
     const descriptor = descriptors.get(id);
@@ -412,6 +415,7 @@ export function projectJournalToShared(
       namespaceUri: descriptor.qname.namespaceUri,
       localName: descriptor.qname.localName,
       ...(key === undefined ? {} : { key }),
+      ...(resolvedEntries.has(id) ? { resolved: true } : {}),
     };
   };
   // Indexes of the children a replica shows under `parentId`, in the order it shows them.
@@ -846,16 +850,18 @@ export function projectJournalToShared(
       projectEffect(visible, effect);
       if (effect.kind === 'putNode')
         descriptors.set(effect.descriptor.logicalId, effect.descriptor);
-      if (
-        effect.kind === 'setAttribute' &&
-        effect.qname.namespaceUri === W15_NAMESPACE_URI &&
-        effect.qname.localName === 'paraId'
-      ) {
+      if (effect.kind === 'setAttribute' && isW15Attribute(effect.qname, 'paraId')) {
         const shell = shellOf(effect.logicalId);
         if (shell && descriptors.has(effect.logicalId) && isThreadEntry(shell)) {
           if (effect.value === null) entryKeys.delete(effect.logicalId);
           else entryKeys.set(effect.logicalId, threadEntryKey(effect.value));
         }
+      }
+      const writesDone = effect.kind === 'setAttribute' && isW15Attribute(effect.qname, 'done');
+      if (writesDone && descriptors.has(effect.logicalId)) {
+        if (effect.value !== null && threadEntryResolved(effect.value)) {
+          resolvedEntries.add(effect.logicalId);
+        } else resolvedEntries.delete(effect.logicalId);
       }
       if (effect.kind === 'spliceText') {
         const range = text.range(effect.logicalId);
@@ -963,6 +969,10 @@ export function projectJournalToShared(
             [effect.logicalId]
           ),
         });
+      } else if (writesDone && !descriptors.has(effect.logicalId)) {
+        const copies = threadEntryCopiesOf(registry, raw, tree, effect.logicalId);
+        emit(effect);
+        for (const copy of copies) emit({ ...effect, logicalId: copy });
       } else {
         emit(effect);
       }

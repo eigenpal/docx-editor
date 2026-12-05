@@ -50,6 +50,8 @@ export interface ChildShell {
   readonly empty?: boolean;
   /** What a part holds one entry for, such as a thread entry's `w15:paraId`. */
   readonly key?: string;
+  /** A thread entry that marks its comment resolved (`w15:done`). */
+  readonly resolved?: boolean;
 }
 
 /**
@@ -74,6 +76,11 @@ export function isThreadEntry(shell: {
 /** The paraId a thread entry is kept for, read the way the thread index compares it. */
 export function threadEntryKey(paraId: string): string {
   return paraId.toUpperCase();
+}
+
+/** Whether a thread entry's `w15:done` value resolves its comment, as the thread index reads it. */
+export function threadEntryResolved(done: string): boolean {
+  return done === '1' || done === 'true' || done === 'on';
 }
 
 /** Known child kinds that one parent kind holds at most once. */
@@ -403,7 +410,8 @@ export function singletonLayout<Id extends string>(
       hidden.add(index);
       continue;
     }
-    // A hidden copy always follows its group's winner, so the first live child is shown.
+    // A hidden copy follows its group's winner, except in a preferred-copy group (a position
+    // value, a resolved thread entry), which has no leading kind to move.
     if (firstShown < 0) firstShown = index;
     const key = groupKey(kind, shell);
     if (key === null) continue;
@@ -418,9 +426,13 @@ export function singletonLayout<Id extends string>(
     if (members.every((index) => replicaOfLogicalId(children[index]!) === null)) continue;
     // A position's value is its text: two peers' undos can restore an element whose value
     // one of them took away, so a copy that still holds one wins over an empty one.
+    // A comment gets two thread entries when one peer resolves it while another adds its
+    // first reply. Each entry is created whole, so the resolved one keeps both intents.
     const preferred = CONTENT_GROUPS.has(key)
       ? (members.find((index) => shells[index]?.empty !== true) ?? members[0]!)
-      : members[0]!;
+      : key.startsWith('thread:')
+        ? (members.find((index) => shells[index]?.resolved === true) ?? members[0]!)
+        : members[0]!;
     const losers = members.filter((index) => index !== preferred);
     for (const index of losers) hidden.add(index);
     companions.set(preferred, losers);
@@ -481,9 +493,17 @@ export function sharedChildShell(registry: DocumentRegistry, id: LogicalId): Chi
     attributeMapKey(id, namespaceIdOf(W15_NAMESPACE_URI), 'paraId')
   );
   // A peer can store any value here; the attribute index skips one that is not a string.
-  return typeof paraId === 'string'
-    ? { ...child, key: threadEntryKey(unpackAttributeValue(paraId).value) }
-    : child;
+  if (typeof paraId !== 'string') return child;
+  const done = registry.schema.attributes.get(
+    attributeMapKey(id, namespaceIdOf(W15_NAMESPACE_URI), 'done')
+  );
+  const resolved =
+    typeof done === 'string' && threadEntryResolved(unpackAttributeValue(done).value);
+  return {
+    ...child,
+    key: threadEntryKey(unpackAttributeValue(paraId).value),
+    ...(resolved ? { resolved: true } : {}),
+  };
 }
 
 /** `childIds` split into the ids a replica shows, in order, and the ids a conflict hides. */
