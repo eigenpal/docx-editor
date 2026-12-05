@@ -28,14 +28,14 @@ function attribute(
 }
 
 /** Every in-range `w:comment/@w:id` in the part, as canonical decimal strings. */
-function liveCommentIds(part: OoxmlPart): Set<string> {
+export function liveCommentIds(part: OoxmlPart): Set<string> {
   const used = new Set<string>();
   const visit = (node: OoxmlNode): void => {
     if (node.kind === 'textValue') return;
     if (node.kind === 'comment') {
       const raw = attribute(node, WML_NAMESPACE_URI, 'id');
-      // `ST_DecimalNumber` is unbounded in the schema and signed 32-bit in Word, so a value
-      // outside that range is ignored for seeding rather than used and overflowed.
+      // `ST_DecimalNumber` is unbounded in the schema, and consumers read comment ids as signed
+      // 32-bit, so a value outside that range is ignored for seeding rather than used.
       if (raw !== undefined && /^\d{1,10}$/.test(raw)) {
         const value = Number(raw);
         if (Number.isSafeInteger(value) && value <= MAX_DECIMAL_ID) used.add(String(value));
@@ -68,8 +68,8 @@ let boundRetiredIds: Set<string> | undefined;
 /**
  * Bind the comment ids that one package store has seen or minted, for the duration of `run`.
  *
- * `addPackageComment` binds its store's set around the write, the way `runWithTransactionActor`
- * binds the actor, so `nextCommentId` keeps its signature.
+ * `addPackageComment` binds its store's set (see `comment-id-history.ts`) around the write, the
+ * way `runWithTransactionActor` binds the actor, so `nextCommentId` keeps its signature.
  */
 export function runWithRetiredCommentIds<T>(retired: Set<string>, run: () => T): T {
   const previous = boundRetiredIds;
@@ -82,11 +82,11 @@ export function runWithRetiredCommentIds<T>(retired: Set<string>, run: () => T):
 }
 
 /**
- * Highest `w:comment/@w:id` in the part, so the next is seeded from the document.
+ * The next `w:comment/@w:id` for a new comment in the part.
  *
- * No actor keeps Word's dense "one past highest" sequence. An attached collaboration
- * actor takes the next unused id in its stripe, so two peers cannot mint the same
- * `@w:id` and then cross-link their anchors after sync.
+ * No actor keeps the dense "one past highest" sequence of a solo document. An attached
+ * collaboration actor takes an id in its stripe, so two peers cannot mint the same `@w:id` and
+ * then cross-link their anchors after sync.
  *
  * ECMA-376 Part 1, 17.13.4.2 (`comment`, `CT_Comment`) makes `@w:id` a unique identifier for
  * the annotation (`ST_DecimalNumber`, Part 1, 17.18.10). Under collaboration, the current part
@@ -94,10 +94,14 @@ export function runWithRetiredCommentIds<T>(retired: Set<string>, run: () => T):
  * and a peer that is offline keeps it until it syncs. A new comment that took such an id joined
  * two comments under one id, and its `w14:paraId` (seeded from the id) keyed two
  * `w15:commentEx` entries with different parents. `w14:paraId` and `w15:commentEx` are
- * extensions with no ECMA-376 subclause. So with an actor and a bound set from
- * {@link runWithRetiredCommentIds}, the mint goes above every id of the actor's stripe that the
- * store has seen, and the set records the live ids and the new id. Without an actor the set is
- * not read, so a solo document keeps its dense sequence.
+ * extensions with no ECMA-376 subclause.
+ *
+ * So with an actor and a set bound by {@link runWithRetiredCommentIds}, the mint goes above
+ * every id of the actor's stripe in the part or in the set, and adds the new id to the set. The
+ * set holds the ids that one package store has seen since it opened. An id that was deleted
+ * before the store opened is not in it: a participant that reopens the room with the same
+ * actor can take that id again, and another participant's undo can then bring back a second
+ * comment with it. Without an actor the set is not read.
  */
 export function nextCommentId(part: OoxmlPart | undefined, actorId?: string): string {
   const actor = resolveAllocationActor(actorId);

@@ -96,6 +96,7 @@ import {
   type FragmentPasteResult,
 } from './tree-package-fragment.ts';
 import type { ImageDecodePort, SupportedImageMime } from '../package/image-resources.ts';
+import { trackCommentIds } from './comment-id-history.ts';
 import {
   packageTransactionPublished,
   runObservedStoreTransaction,
@@ -255,6 +256,7 @@ export class TreePackageStore {
       },
     });
     // Body is always open; HF stores are opened lazily and count against the cap.
+    trackCommentIds(this); // Ids a new comment must not take: `comment-id-history.ts`.
   }
 
   get packageRevision(): number {

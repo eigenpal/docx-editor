@@ -118,7 +118,7 @@ async function host(name: string): Promise<Peer> {
   return attach(name, ydoc, awareness, room);
 }
 
-async function join(from: Peer, name: string): Promise<Peer> {
+async function join(from: Peer, name: string, actorId = name): Promise<Peer> {
   const ydoc = new Y.Doc();
   const awareness = new Awareness(ydoc);
   Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(from.ydoc), 'join');
@@ -126,7 +126,7 @@ async function join(from: Peer, name: string): Promise<Peer> {
     ydoc,
     awareness,
     documentId: DOCUMENT_ID,
-    identity: { actorId: name, name },
+    identity: { actorId, name },
     bootstrap: { kind: 'join', timeoutMs: 5_000 },
   });
   return attach(name, ydoc, awareness, room);
@@ -357,6 +357,29 @@ describe('comment ids are not reused under collaboration', () => {
       expect(commentIds(peer)).toContain(bobReply);
       const keys = paraIds(peer);
       expect(entries(peer).parents.get(keys.get(newReply)!)).toBe(keys.get(rootB));
+    }
+    await expectHealthyRoom(peers);
+  });
+
+  test('a second session of the same actor does not take an id that was live when it opened', async () => {
+    const alice = await host('alice');
+    const first = comment(alice, 'first');
+    const firstParaId = paraIds(alice).get(first)!;
+    const bob = await join(alice, 'bob');
+    // Alice opens the room again, with the same actor, while her comment is still live.
+    const again = await join(alice, 'alice-again', 'alice');
+    const peers = [alice, bob, again];
+    mesh(peers);
+    remove(bob, first);
+    const second = comment(again, 'second');
+    expect(second).not.toBe(first);
+    expect(paraIds(again).get(second)).not.toBe(firstParaId);
+    // Bob undoes his delete: both comments live under their own ids and paraIds.
+    expect(bob.room.session.undo()).toBe(true);
+    flush(peers);
+    for (const peer of peers) {
+      expect(commentIds(peer).sort()).toEqual([first, second].sort());
+      expectUniqueIdentities(peer);
     }
     await expectHealthyRoom(peers);
   });

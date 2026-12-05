@@ -9,7 +9,7 @@
 import { describe, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import { readOoxmlPackage, writeOoxmlPackage } from '../package/ooxml-package.ts';
-import { ACTOR_ID_STRIPE, actorStripe } from '../package/actor-scoped-ids.ts';
+import { ACTOR_ID_STRIPE, MAX_DECIMAL_ID, actorStripe } from '../package/actor-scoped-ids.ts';
 import { addPackageComment, deletePackageComments } from '../store/comment-package-write.ts';
 import { nextCommentId, runWithRetiredCommentIds } from '../store/comment-id-mint.ts';
 import { TreePackageStore } from '../store/tree-package-store.ts';
@@ -130,6 +130,14 @@ describe('nextCommentId with retired ids', () => {
     expect(id).toBe(String(stripe));
   });
 
+  test('past the stripe ceiling, takes the lowest stripe id that is neither live nor retired', () => {
+    const top = stripe + Math.floor((MAX_DECIMAL_ID - stripe) / ACTOR_ID_STRIPE) * ACTOR_ID_STRIPE;
+    const retired = new Set([String(top), String(stripe + ACTOR_ID_STRIPE)]);
+    const id = runWithRetiredCommentIds(retired, () => nextCommentId(part([stripe]), ACTOR));
+    expect(id).toBe(String(stripe + 2 * ACTOR_ID_STRIPE));
+    expect(retired.has(id)).toBe(true);
+  });
+
   test('without retired ids or without an actor, keeps the previous sequence', () => {
     expect(nextCommentId(part([stripe + ACTOR_ID_STRIPE]), ACTOR)).toBe(String(stripe));
     expect(runWithRetiredCommentIds(new Set(['9']), () => nextCommentId(part([0, 4])))).toBe('5');
@@ -168,6 +176,27 @@ describe('addPackageComment does not reuse the ids of a deleted comment', () => 
     const identities = commentIdentities(store);
     expect(identities.map(([id]) => id).sort()).toEqual([first, second].sort());
     expect(new Set(identities.map(([, paraId]) => paraId)).size).toBe(2);
+  });
+
+  test('a loaded id of the stripe that is deleted before the first add is not taken again', () => {
+    const loadedId = String(actorStripe(ACTOR));
+    const store = openStore(`<w:comment w:id="${loadedId}" w:author="Ada"><w:p/></w:comment>`);
+    expect(deletePackageComments(store, [{ commentId: loadedId }])).toBe(true);
+    expect(commentIdentities(store)).toEqual([]);
+    const added = add(store, 'after the delete', ACTOR);
+    expect(added).toBe(String(actorStripe(ACTOR) + ACTOR_ID_STRIPE));
+    expect(store.undo()).not.toBeNull();
+    expect(store.undo()).not.toBeNull();
+    expect(commentIdentities(store).map(([id]) => id)).toEqual([loadedId]);
+  });
+
+  test('an id that only undo showed is not taken again after a redo deletes it', () => {
+    const store = openStore();
+    const first = add(store, 'first', ACTOR);
+    expect(deletePackageComments(store, [{ commentId: first }])).toBe(true);
+    expect(store.undo()).not.toBeNull();
+    expect(store.redo()).not.toBeNull();
+    expect(add(store, 'second', ACTOR)).not.toBe(first);
   });
 
   test('a solo document keeps the dense sequence and its loaded ids', () => {
