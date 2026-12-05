@@ -42,6 +42,8 @@ import {
   type DocumentCollaborationHandle,
 } from '../document-session.ts';
 import { readCollaborationDocument } from '../document-read.ts';
+import { W15_NAMESPACE_URI } from '../document/materialize-part-members.ts';
+import { PACKAGE_ATTRIBUTES_KEY, namespaceIdOf, parseAttributeMapKey } from '../document/schema.ts';
 import { findText, nodeText, packageFingerprint, saveReopenDigest } from './document-support.ts';
 
 const DOCUMENT_ID = 'comment-replication-room';
@@ -487,6 +489,243 @@ describe('replying to a comment replicates the reply record and thread part', ()
     expectCommentOnPeer(bob, replyId, 'alice reply');
     expect(packageOf(bob).parts.has(COMMENTS_EXTENDED_PART)).toBe(true);
     expectConverged(alice, bob);
+  });
+});
+
+/** Every `w15:paraId` in the thread part, repeats included. */
+function threadEntryParaIds(peer: Peer): string[] {
+  const pkg = packageOf(peer);
+  const part = pkg.parts.get(commentsExtendedPartNameOf(pkg, pkg.mainDocumentPart));
+  const ids: string[] = [];
+  if (!part) return ids;
+  walk(part.root, (node) => {
+    if (node.kind === 'textValue' || node.localName !== 'commentEx') return;
+    const paraId = node.attributes.find((attribute) => attribute.localName === 'paraId');
+    if (paraId) ids.push(paraId.value.toUpperCase());
+  });
+  return ids;
+}
+
+function expectOneEntryEach(...peers: Peer[]): void {
+  for (const peer of peers) {
+    const ids = threadEntryParaIds(peer);
+    expect(new Set(ids).size).toBe(ids.length);
+  }
+}
+
+describe('first replies written at once', () => {
+  test('two peers replying first to one comment leave it one thread entry', async () => {
+    const { alice, bob } = await pair(EMPTY);
+    const parentId = addCommentOn(alice, 0, 'alice remark', 'Alice');
+    const wire = wires.get(bob);
+    if (!wire) throw new Error('peer has no relay');
+    wire.pause();
+    replyOn(alice, parentId, 0, 'alice reply');
+    replyOn(bob, parentId, 0, 'bob reply');
+    wire.resume();
+    alice.port.flushPendingJournals();
+    bob.port.flushPendingJournals();
+    expectOneEntryEach(alice, bob);
+    expect(threadEntryParaIds(alice)).toHaveLength(3);
+    expect(setPackageCommentResolved(bob.store, parentId, true).ok).toBe(true);
+    bob.port.flushPendingJournals();
+    expect(doneStates(alice).every((done) => done)).toBe(true);
+    expectConverged(alice, bob);
+  });
+
+  test('first replies at once into an existing thread part leave one entry', async () => {
+    const { alice, bob } = await pair(EMPTY);
+    const earlier = addCommentOn(alice, 0, 'earlier remark', 'Alice');
+    replyOn(alice, earlier, 0, 'earlier reply');
+    const parentId = addCommentOn(alice, 1, 'alice remark', 'Alice');
+    expect(threadEntryParaIds(bob)).toHaveLength(2);
+    const wire = wires.get(bob);
+    if (!wire) throw new Error('peer has no relay');
+    wire.pause();
+    replyOn(alice, parentId, 1, 'alice reply');
+    replyOn(bob, parentId, 1, 'bob reply');
+    wire.resume();
+    alice.port.flushPendingJournals();
+    bob.port.flushPendingJournals();
+    expectOneEntryEach(alice, bob);
+    expect(threadEntryParaIds(alice)).toHaveLength(5);
+    expect(setPackageCommentResolved(bob.store, parentId, true).ok).toBe(true);
+    bob.port.flushPendingJournals();
+    expect(setPackageCommentResolved(alice.store, earlier, true).ok).toBe(true);
+    alice.port.flushPendingJournals();
+    expectConverged(alice, bob);
+  });
+
+  for (const existingPart of [false, true]) {
+    test(`deleting the comment afterwards leaves none of its entries${existingPart ? ' in an existing thread part' : ''}`, async () => {
+      const { alice, bob } = await pair(EMPTY);
+      if (existingPart) {
+        const earlier = addCommentOn(alice, 1, 'earlier remark', 'Alice');
+        replyOn(alice, earlier, 1, 'earlier reply');
+      }
+      const parentId = addCommentOn(alice, 0, 'alice remark', 'Alice');
+      const entriesBefore = threadEntryParaIds(bob).length;
+      const wire = wires.get(bob);
+      if (!wire) throw new Error('peer has no relay');
+      wire.pause();
+      replyOn(alice, parentId, 0, 'alice reply');
+      replyOn(bob, parentId, 0, 'bob reply');
+      wire.resume();
+      alice.port.flushPendingJournals();
+      bob.port.flushPendingJournals();
+      expect(deletePackageComments(bob.store, [{ commentId: parentId }])).toBe(true);
+      bob.port.flushPendingJournals();
+      for (const peer of [alice, bob]) {
+        expect(commentTextOf(packageOf(peer), parentId)).toBe(null);
+        expect(threadEntryParaIds(peer)).toHaveLength(entriesBefore);
+      }
+      expectConverged(alice, bob);
+    });
+  }
+
+  test('a thread entry paraId that a peer stored as a number does not stop the room', async () => {
+    const { alice, bob } = await pair(EMPTY);
+    const parentId = addCommentOn(alice, 0, 'alice remark', 'Alice');
+    replyOn(alice, parentId, 0, 'alice reply');
+    const attributes = alice.ydoc.getMap<unknown>(PACKAGE_ATTRIBUTES_KEY);
+    const w15 = namespaceIdOf(W15_NAMESPACE_URI);
+    const keys = [...attributes.keys()].filter((key) => {
+      const parsed = parseAttributeMapKey(key);
+      return parsed?.namespaceId === w15 && parsed.localName === 'paraId';
+    });
+    expect(keys.length).toBeGreaterThan(0);
+    alice.ydoc.transact(() => {
+      for (const key of keys) attributes.set(key, 17);
+    }, 'peer');
+    replyOn(bob, parentId, 0, 'bob reply');
+    alice.port.flushPendingJournals();
+    bob.port.flushPendingJournals();
+    expect(alice.room.session.status()).toBe('ready');
+    expect(bob.room.session.status()).toBe('ready');
+  });
+
+  test('a resolve and a first reply at once leave the comment one thread entry', async () => {
+    const { alice, bob } = await pair(EMPTY);
+    const parentId = addCommentOn(alice, 0, 'alice remark', 'Alice');
+    const wire = wires.get(bob);
+    if (!wire) throw new Error('peer has no relay');
+    wire.pause();
+    expect(setPackageCommentResolved(alice.store, parentId, true).ok).toBe(true);
+    alice.port.flushPendingJournals();
+    replyOn(bob, parentId, 0, 'bob reply');
+    wire.resume();
+    alice.port.flushPendingJournals();
+    bob.port.flushPendingJournals();
+    expectOneEntryEach(alice, bob);
+    expect(setPackageCommentResolved(bob.store, parentId, false).ok).toBe(true);
+    bob.port.flushPendingJournals();
+    expect(doneStates(alice).some((done) => done)).toBe(false);
+    expectConverged(alice, bob);
+  });
+});
+
+/** End the peer's current undo step, so its next edit undoes on its own. */
+function stopCapturing(peer: Peer): void {
+  (peer.room.session as unknown as { undoManager: Y.UndoManager }).undoManager.stopCapturing();
+}
+
+/** Whether each peer shows the top-level comment as resolved. */
+function topLevelDone(peer: Peer): boolean[] {
+  const pkg = packageOf(peer);
+  const part = pkg.parts.get(commentsExtendedPartNameOf(pkg, pkg.mainDocumentPart));
+  if (!part) return [];
+  return [...threadStateOfPart(part).values()]
+    .filter((state) => state.parentParaId === undefined)
+    .map((state) => state.done);
+}
+
+describe('concurrent resolves keep their intent', () => {
+  for (const resolverIsAlice of [true, false]) {
+    test(`a resolve and a first reply at once keep the comment resolved (${resolverIsAlice ? 'host' : 'guest'} resolves)`, async () => {
+      const { alice, bob } = await pair(EMPTY);
+      const parentId = addCommentOn(alice, 0, 'alice remark', 'Alice');
+      const resolver = resolverIsAlice ? alice : bob;
+      const replier = resolverIsAlice ? bob : alice;
+      const wire = wires.get(bob);
+      if (!wire) throw new Error('peer has no relay');
+      wire.pause();
+      expect(setPackageCommentResolved(resolver.store, parentId, true).ok).toBe(true);
+      resolver.port.flushPendingJournals();
+      replyOn(replier, parentId, 0, 'reply');
+      wire.resume();
+      alice.port.flushPendingJournals();
+      bob.port.flushPendingJournals();
+      expectOneEntryEach(alice, bob);
+      for (const peer of [alice, bob]) expect(topLevelDone(peer)).toEqual([true]);
+      expect(setPackageCommentResolved(replier.store, parentId, false).ok).toBe(true);
+      replier.port.flushPendingJournals();
+      for (const peer of [alice, bob]) expect(topLevelDone(peer)).toEqual([false]);
+      expectConverged(alice, bob);
+    });
+  }
+
+  test('a reopen after two resolves at once reopens the comment', async () => {
+    const { alice, bob } = await pair(EMPTY);
+    const parentId = addCommentOn(alice, 0, 'alice remark', 'Alice');
+    const wire = wires.get(bob);
+    if (!wire) throw new Error('peer has no relay');
+    wire.pause();
+    stopCapturing(alice);
+    expect(setPackageCommentResolved(alice.store, parentId, true).ok).toBe(true);
+    alice.port.flushPendingJournals();
+    expect(setPackageCommentResolved(bob.store, parentId, true).ok).toBe(true);
+    bob.port.flushPendingJournals();
+    wire.resume();
+    alice.port.flushPendingJournals();
+    bob.port.flushPendingJournals();
+    expectOneEntryEach(alice, bob);
+    for (const peer of [alice, bob]) expect(topLevelDone(peer)).toEqual([true]);
+    stopCapturing(bob);
+    expect(setPackageCommentResolved(bob.store, parentId, false).ok).toBe(true);
+    bob.port.flushPendingJournals();
+    for (const peer of [alice, bob]) expect(topLevelDone(peer)).toEqual([false]);
+    // Undo and redo of the reopen bring the resolve back and take it away again.
+    expect(bob.room.session.undo()).toBe(true);
+    bob.port.flushPendingJournals();
+    alice.port.flushPendingJournals();
+    for (const peer of [alice, bob]) expect(topLevelDone(peer)).toEqual([true]);
+    expect(bob.room.session.redo()).toBe(true);
+    bob.port.flushPendingJournals();
+    alice.port.flushPendingJournals();
+    for (const peer of [alice, bob]) expect(topLevelDone(peer)).toEqual([false]);
+    expectOneEntryEach(alice, bob);
+    expectConverged(alice, bob);
+    const carol = await joinPeer(alice, 'carol');
+    expectOneEntryEach(carol);
+    expectConverged(alice, carol);
+  });
+
+  test('concurrent first replies survive undo, redo, and a new participant', async () => {
+    const { alice, bob } = await pair(EMPTY);
+    const parentId = addCommentOn(alice, 0, 'alice remark', 'Alice');
+    const wire = wires.get(bob);
+    if (!wire) throw new Error('peer has no relay');
+    wire.pause();
+    replyOn(alice, parentId, 0, 'alice reply');
+    replyOn(bob, parentId, 0, 'bob reply');
+    wire.resume();
+    alice.port.flushPendingJournals();
+    bob.port.flushPendingJournals();
+    expect(bob.room.session.undo()).toBe(true);
+    bob.port.flushPendingJournals();
+    alice.port.flushPendingJournals();
+    expectOneEntryEach(alice, bob);
+    expect(setPackageCommentResolved(alice.store, parentId, true).ok).toBe(true);
+    alice.port.flushPendingJournals();
+    for (const peer of [alice, bob]) expect(topLevelDone(peer)).toEqual([true]);
+    expect(bob.room.session.redo()).toBe(true);
+    bob.port.flushPendingJournals();
+    alice.port.flushPendingJournals();
+    expectOneEntryEach(alice, bob);
+    expectConverged(alice, bob);
+    const carol = await joinPeer(alice, 'carol');
+    expectOneEntryEach(carol);
+    expectConverged(alice, carol);
   });
 });
 

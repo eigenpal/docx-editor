@@ -29,8 +29,17 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { WML_NAMESPACE_URI } from '@docx-editor.dev/core/store';
 import { rejectDangerousKey } from './limits.ts';
 import { replicaOfLogicalId, type LogicalId } from './identity.ts';
-import { childArrayOf, isNodeMap, namespaceUriOf, readNodeShell } from './schema.ts';
+import {
+  attributeMapKey,
+  childArrayOf,
+  isNodeMap,
+  namespaceIdOf,
+  namespaceUriOf,
+  readNodeShell,
+  unpackAttributeValue,
+} from './schema.ts';
 import type { DocumentRegistry } from './registry.ts';
+import { W15_NAMESPACE_URI } from './materialize-part-members.ts';
 
 /** What the rule needs to know about one child. Null for a child that does not exist. */
 export interface ChildShell {
@@ -39,6 +48,39 @@ export interface ChildShell {
   readonly localName: string;
   /** An element with no children. Absent means it has some, or that nobody asked. */
   readonly empty?: boolean;
+  /** What a part holds one entry for, such as a thread entry's `w15:paraId`. */
+  readonly key?: string;
+  /** A thread entry that marks its comment resolved (`w15:done`). */
+  readonly resolved?: boolean;
+}
+
+/**
+ * A comment's thread entry (`w15:commentEx`), which a part holds once per `w15:paraId`.
+ *
+ * A comment gets its entry from its first reply or its first resolve. Two peers replying at
+ * once each write one for the same paraId, and the thread index then reads the part as
+ * malformed: every resolve, reopen and delete in it is refused, on every replica.
+ */
+export function isThreadEntry(shell: {
+  readonly kind: string;
+  readonly namespaceUri: string;
+  readonly localName: string;
+}): boolean {
+  return (
+    shell.kind === 'generic' &&
+    shell.namespaceUri === W15_NAMESPACE_URI &&
+    shell.localName === 'commentEx'
+  );
+}
+
+/** The paraId a thread entry is kept for, read the way the thread index compares it. */
+export function threadEntryKey(paraId: string): string {
+  return paraId.toUpperCase();
+}
+
+/** Whether a thread entry's `w15:done` value resolves its comment, as the thread index reads it. */
+export function threadEntryResolved(done: string): boolean {
+  return done === '1' || done === 'true' || done === 'on';
 }
 
 /** Known child kinds that one parent kind holds at most once. */
@@ -187,6 +229,7 @@ export function singletonParentKind(
     return 'shapeProperties';
   if (localName === 'ln' && namespaceUri === DRAWINGML_NAMESPACE_URI) return 'lineProperties';
   if (localName === 'bodyPr' && namespaceUri === WPS_NAMESPACE_URI) return 'bodyProperties';
+  if (localName === 'commentsEx' && namespaceUri === W15_NAMESPACE_URI) return 'commentThreads';
   return kind;
 }
 
@@ -277,8 +320,14 @@ const UNIQUE_PROPERTY_PARENTS = new Set([
   'tableProperties',
 ]);
 
+/** Parents that hold one child per key: a thread part, one entry per comment. */
+const KEYED_PARENTS = new Set(['commentThreads']);
+
 function groupKey(parentKind: string, child: ChildShell): string | null {
   if (SINGLETON_KINDS.get(parentKind)?.includes(child.kind)) return `kind:${child.kind}`;
+  if (KEYED_PARENTS.has(parentKind)) {
+    return child.key !== undefined && isThreadEntry(child) ? `thread:${child.key}` : null;
+  }
   const choice = CHOICE_GROUPS.get(parentKind)?.(child);
   if (choice) return choice;
   const unique = UNIQUE_DRAWINGML.get(parentKind);
@@ -303,7 +352,8 @@ export function hasSingletonRules(parent: SingletonParent): boolean {
       CHOICE_GROUPS.has(parentKind) ||
       NOT_ALLOWED.has(parentKind) ||
       UNIQUE_DRAWINGML.has(parentKind) ||
-      UNIQUE_PROPERTY_PARENTS.has(parentKind))
+      UNIQUE_PROPERTY_PARENTS.has(parentKind) ||
+      KEYED_PARENTS.has(parentKind))
   );
 }
 
@@ -360,7 +410,8 @@ export function singletonLayout<Id extends string>(
       hidden.add(index);
       continue;
     }
-    // A hidden copy always follows its group's winner, so the first live child is shown.
+    // A hidden copy follows its group's winner, except in a preferred-copy group (a position
+    // value, a resolved thread entry), which has no leading kind to move.
     if (firstShown < 0) firstShown = index;
     const key = groupKey(kind, shell);
     if (key === null) continue;
@@ -375,9 +426,13 @@ export function singletonLayout<Id extends string>(
     if (members.every((index) => replicaOfLogicalId(children[index]!) === null)) continue;
     // A position's value is its text: two peers' undos can restore an element whose value
     // one of them took away, so a copy that still holds one wins over an empty one.
+    // A comment gets two thread entries when one peer resolves it while another adds its
+    // first reply. Each entry is created whole, so the resolved one keeps both intents.
     const preferred = CONTENT_GROUPS.has(key)
       ? (members.find((index) => shells[index]?.empty !== true) ?? members[0]!)
-      : members[0]!;
+      : key.startsWith('thread:')
+        ? (members.find((index) => shells[index]?.resolved === true) ?? members[0]!)
+        : members[0]!;
     const losers = members.filter((index) => index !== preferred);
     for (const index of losers) hidden.add(index);
     companions.set(preferred, losers);
@@ -427,11 +482,27 @@ export function sharedChildShell(registry: DocumentRegistry, id: LogicalId): Chi
   const record = registry.schema.nodes.get(id);
   if (!isNodeMap(record)) return null;
   const shell = readNodeShell(record);
-  return {
+  const child: ChildShell = {
     kind: shell.kind,
     namespaceUri: namespaceUriOf(registry.schema.namespaces, shell.namespaceId),
     localName: shell.localName,
     ...(childArrayOf(record)?.length === 0 ? { empty: true } : {}),
+  };
+  if (!isThreadEntry(child)) return child;
+  const paraId = registry.schema.attributes.get(
+    attributeMapKey(id, namespaceIdOf(W15_NAMESPACE_URI), 'paraId')
+  );
+  // A peer can store any value here; the attribute index skips one that is not a string.
+  if (typeof paraId !== 'string') return child;
+  const done = registry.schema.attributes.get(
+    attributeMapKey(id, namespaceIdOf(W15_NAMESPACE_URI), 'done')
+  );
+  const resolved =
+    typeof done === 'string' && threadEntryResolved(unpackAttributeValue(done).value);
+  return {
+    ...child,
+    key: threadEntryKey(unpackAttributeValue(paraId).value),
+    ...(resolved ? { resolved: true } : {}),
   };
 }
 
