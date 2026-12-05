@@ -460,17 +460,6 @@ function withMultiSettingsKept(
   return additions.map((property) => mergedMultiSettingProperty(authored, property));
 }
 
-/**
- * A range run-property change, split into ONE edit per run it covers, each merged over that
- * run's own `w:rPr`.
- *
- * Neither half of that is optional. The base MUST be the run's own properties (see this file's
- * header). And the split MUST be per run: the op REPLACES the properties it names across its
- * whole range, so one op carrying one run's bag over a mixed selection homogenised it — bolding
- * `hello ` + `Georgia` rewrote the second run's `w:rFonts` with the first's. Runs are addressed by
- * offset rather than by id because these edits apply in sequence and the applier splits runs at
- * the range edges; offsets are unmoved by a property write, ids are not.
- */
 const mathEdits = new WeakSet<RunPropertyEdit>();
 
 /**
@@ -482,6 +471,17 @@ export function isMathRunPropertyEdit(edit: RunPropertyEdit): boolean {
   return mathEdits.has(edit);
 }
 
+/**
+ * A range run-property change, split into ONE edit per run it covers, each merged over that
+ * run's own `w:rPr`.
+ *
+ * Neither half of that is optional. The base MUST be the run's own properties (see this file's
+ * header). And the split MUST be per run: the op REPLACES the properties it names across its
+ * whole range, so one op carrying one run's bag over a mixed selection homogenised it — bolding
+ * `hello ` + `Georgia` rewrote the second run's `w:rFonts` with the first's. Runs are addressed by
+ * offset rather than by id because these edits apply in sequence and the applier splits runs at
+ * the range edges; offsets are unmoved by a property write, ids are not.
+ */
 export function runPropertyEdits(
   part: OoxmlPart,
   paragraphId: string,
