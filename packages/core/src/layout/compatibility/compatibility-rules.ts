@@ -234,6 +234,10 @@ export const MODE_RULES = {
     'A justified line that ends in a page or column break stretches to the measure, unless it is the last line of its paragraph',
     'ECMA-376 Part 1 §17.3.3.1 br'
   ),
+  noBreakSpacesStretch: legacy(
+    'On a justified line a no-break space (U+00A0) that ends a span stretches as a space does. Modern modes keep its advance',
+    'ECMA-376 Part 1 §17.3.1.13 jc'
+  ),
   repeatBoundaryUsesHeaderRule: legacy(
     "A complete body row directly below a repeated header row reserves the wider of its own top border and the header row's bottom border; modern modes keep the band of the row it follows in the table",
     'ECMA-376 Part 1 §17.4.49 tblHeader'
