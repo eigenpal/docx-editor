@@ -173,7 +173,13 @@ export function mathFormatTarget(node: OoxmlNode, nextId: () => string): MathFor
     property && property.kind !== 'textValue'
       ? property.children.find((child) => isMathChild(child, 'ctrlPr'))
       : undefined;
-  if (control && control.kind !== 'textValue' && !control.children.every(isRunProperties))
+  // Whitespace between elements carries nothing; a tracked change in `m:ctrlPr` is left alone.
+  const blank = (child: OoxmlNode) => child.kind === 'textValue' && child.value.trim() === '';
+  if (
+    control &&
+    control.kind !== 'textValue' &&
+    !control.children.every((child) => isRunProperties(child) || blank(child))
+  )
     return null;
   return {
     existing:
@@ -187,9 +193,11 @@ export function mathFormatTarget(node: OoxmlNode, nextId: () => string): MathFor
         : mathElement('ctrlPr', [rPr!], nextId());
       if (!property || property.kind === 'textValue')
         return [mathElement(name, [nextControl], nextId()), ...node.children];
+      // Taking the run properties away also takes away the `m:ctrlPr` they leave empty.
+      const rest = property.children.filter((child) => child !== control);
       const nextProperty = {
         ...property,
-        children: [...property.children.filter((child) => child !== control), nextControl],
+        children: rPr ? [...rest, nextControl] : rest,
       } as OoxmlNode;
       return node.children.map((child) => (child === property ? nextProperty : child));
     },

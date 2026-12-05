@@ -38,6 +38,10 @@ const EQUATION =
   '<m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>' +
   '</m:oMath>';
 
+/** A fraction a/b with default formatting, which compact text can edit. */
+const PLAIN =
+  '<m:oMath><m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f></m:oMath>';
+
 const editors: { editor: DocxEditorInstance; container: HTMLElement }[] = [];
 afterEach(() => {
   for (const { editor, container } of editors.splice(0)) {
@@ -97,19 +101,53 @@ test('a highlight over a line reaches the math runs of its equation', async () =
   ]);
 });
 
-test('no highlight clears the math runs too, and other run properties stay', async () => {
+test("no highlight removes the math runs' own highlight and keeps their other properties", async () => {
   const fonts = '<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/></w:rPr>';
   const editor = open(
-    `<w:p>${text('Ratio ')}<m:oMath><m:r>${fonts}<m:t>x</m:t></m:r></m:oMath></w:p>`
+    `<w:p>${text('Ratio ')}<m:oMath><m:r>${fonts}<m:t>x</m:t></m:r><m:r><m:t>y</m:t></m:r></m:oMath></w:p>`
   );
   selectWholeParagraph(editor);
   highlight(editor, 'yellow');
   expect(highlight(editor, 'none')).toMatchObject({ ok: true });
+  // `none` would count as formatting: the math runs lose the property instead.
+  expect(await savedMathRuns(editor)).toEqual(['w:rPr m:t', 'm:t']);
   const xml = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
-  // The math run takes the same explicit `none` as the text runs beside it.
-  expect(xml).not.toContain('w:val="yellow"');
-  expect(await savedMathRuns(editor)).toEqual(['w:rPr highlight=none m:t']);
-  expect(xml).toContain('<w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/>');
+  expect(xml).toContain(
+    '<m:r><w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/></w:rPr><m:t>x</m:t></m:r>'
+  );
+});
+
+/** The equation at the start of the first paragraph's equation, as the popover reads it. */
+function equationAt(editor: DocxEditorInstance, offset: number) {
+  const paragraphId = editor.surface!.session.paragraphIds()[0]!;
+  editor.surface!.setSelection({
+    anchor: { paragraphId, offset },
+    head: { paragraphId, offset },
+  });
+  return editor.surface!.equations.equationAtCaret()!;
+}
+
+test('no highlight over a plain equation leaves it as it is, and compact editing stays on', async () => {
+  const editor = open(`<w:p>${text('Ratio ')}${PLAIN}${text(' end')}</w:p>`);
+  const before = await savedEquation(editor);
+  expect(equationAt(editor, 6).linear).not.toBe('');
+  selectWholeParagraph(editor);
+  highlight(editor, 'none');
+  expect(await savedEquation(editor)).toBe(before);
+  expect(equationAt(editor, 6).linear).not.toBe('');
+});
+
+test('a highlighted equation turns compact editing off until the highlight is removed', () => {
+  const editor = open(`<w:p>${text('Ratio ')}${PLAIN}</w:p>`);
+  const linear = equationAt(editor, 6).linear;
+  expect(linear).not.toBe('');
+  selectWholeParagraph(editor);
+  highlight(editor, 'yellow');
+  // A formatted equation refuses compact replacement rather than drop its formatting.
+  expect(equationAt(editor, 6).linear).toBe('');
+  selectWholeParagraph(editor);
+  highlight(editor, 'none');
+  expect(equationAt(editor, 6).linear).toBe(linear);
 });
 
 test('a selection that covers part of an equation leaves it alone', async () => {
@@ -225,9 +263,12 @@ test('each structure takes the highlight in its control properties, last in its 
   const equation = await savedEquation(editor);
   expect(equation).toContain(`<m:d><m:dPr>${control}</m:dPr><m:e>`);
   expect(equation).toContain(`<m:naryPr><m:chr m:val="∑"/>${control}</m:naryPr>`);
-  // No highlight clears the control properties as it clears the runs.
+  // No highlight takes the control properties away again, and keeps the other properties.
   highlight(editor, 'none');
-  expect(await savedEquation(editor)).not.toContain('w:val="yellow"');
+  const cleared = await savedEquation(editor);
+  expect(cleared).not.toContain('w:highlight');
+  expect(cleared).not.toContain('m:ctrlPr');
+  expect(cleared).toContain('<m:naryPr><m:chr m:val="∑"/></m:naryPr>');
   // Undo takes back both writes.
   editor.exec({ type: 'undo' });
   editor.exec({ type: 'undo' });

@@ -587,6 +587,9 @@ function moveBackgroundToHitArea(host: HTMLElement, geometry?: EquationGeometry)
   if (background) {
     hit.style.backgroundColor = background;
     host.style.backgroundColor = '';
+    // A revision wash replaces a run fill, so dark mode must not keep it as a highlight.
+    if (host.dataset.highlight === undefined) delete hit.dataset.highlight;
+    else hit.dataset.highlight = host.dataset.highlight;
     return;
   }
   // Math runs that all share one fill fill the extent too, gaps between their glyphs included.

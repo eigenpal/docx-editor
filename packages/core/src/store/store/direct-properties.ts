@@ -552,10 +552,21 @@ export function runPropertyEditsWithContext(
         (property: OoxmlProperty) => MATH_RUN_FORMAT_PROPERTIES.has(property.localName)
       );
       if (carried.length === 0) continue;
+      // No highlight removes the node's own highlight and writes nothing new: `none` would
+      // count as formatting and turn compact editing of the equation off.
+      const off = carried.filter((property) => property.attributes?.val === 'none');
+      const kept = authored.filter(
+        (property) => !off.some((o) => o.localName === property.localName)
+      );
+      if (off.length > 0 && kept.length === authored.length && off.length === carried.length)
+        continue;
       edits.push({
         start: equation.start,
         end: equation.end,
-        properties: mergedProperties(authored, carried),
+        properties: mergedProperties(
+          kept,
+          carried.filter((property) => !off.includes(property))
+        ),
         targetRunIds: [node.id],
       });
     }
