@@ -16,8 +16,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  *
  * A reply that a peer adds while another deletes its parent offline keeps its entry, with a
  * `w15:paraIdParent` that names the deleted comment. That link stays in view: the thread index
- * reads the reply as a comment of its own, a new comment does not take that paraId, and the
- * cleanup after an undo or redo (`undo-comment-replies.ts`) finds a reply whose parent is gone.
+ * reads the reply as a comment of its own, and a new comment does not take that paraId.
  */
 
 import {
