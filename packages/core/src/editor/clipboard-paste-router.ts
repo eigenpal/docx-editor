@@ -15,8 +15,15 @@ import { projectExternalHtml } from './clipboard-html-read.ts';
 export interface PasteRouteTarget {
   /** True when a fragment landing is even possible: body story, editing or suggesting. */
   readonly richLaneOpen: boolean;
-  /** False permits fallback; unsupported-content refuses the complete paste. */
-  pasteFragment(bytes: Uint8Array, lastMarkCovered: boolean): boolean | 'unsupported-content';
+  /**
+   * False permits fallback; unsupported-content refuses the complete paste; refused stops the
+   * routing after the target published its reason. `wholeRows` marks a copy of whole table rows.
+   */
+  pasteFragment(
+    bytes: Uint8Array,
+    lastMarkCovered: boolean,
+    wholeRows?: boolean
+  ): boolean | 'unsupported-content' | 'refused';
   insertPlainText(text: string): void;
 }
 
@@ -48,8 +55,14 @@ export function routePaste(target: PasteRouteTarget, input: PasteRouteInput): Pa
     return plain();
   }
   if (embedded) {
-    const result = target.pasteFragment(embedded.bytes, embedded.lastMarkCovered);
+    const result = target.pasteFragment(
+      embedded.bytes,
+      embedded.lastMarkCovered,
+      embedded.wholeRows
+    );
     if (result === 'unsupported-content') return 'unsupported-content';
+    // Copied rows that the table refused do not land as a nested table instead.
+    if (result === 'refused') return 'none';
     if (result) return 'fragment';
   }
 
@@ -58,6 +71,7 @@ export function routePaste(target: PasteRouteTarget, input: PasteRouteInput): Pa
   if (projected.ok) {
     const result = target.pasteFragment(projected.fragmentBytes, projected.lastMarkCovered);
     if (result === 'unsupported-content') return 'unsupported-content';
+    if (result === 'refused') return 'none';
     if (result) return 'external-html';
   }
 

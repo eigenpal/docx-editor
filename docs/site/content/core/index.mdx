@@ -245,6 +245,8 @@ A grouped paste joins the group in the body, a table cell, a header, a footer, a
 
 When the selection holds every cell of one or more table rows, such as after `selectTableRegion` with `region: 'table'` or a drag across whole rows, a pasted table adds its rows above the first selected row. The two tables share one grid, and the pasted table's properties apply. A table with a different table style splits the selected table, and the pasted table goes between the two parts.
 
+Rows copied from a whole-row selection also paste at a caret in a table cell: they go above the caret's row, keep their own row and cell properties, and the caret stays in place. A table from another application pastes into the cell. A cut of whole rows removes them, the same as `deleteRow`. In a header, footer, or note, a cut clears the cells and keeps the rows.
+
 Read `result.history?.kind`:
 
 | Event | `history.kind` |

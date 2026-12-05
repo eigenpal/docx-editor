@@ -26,6 +26,11 @@ export interface CopyFlavourInput {
   /** The coverage description for a body-story range selection, or null. */
   readonly coverage: FragmentCoverage | null;
   readonly pkg: OoxmlPackage | null;
+  /**
+   * True when the cell rectangle holds whole table rows. The HTML wrapper then marks the
+   * fragment, so a paste at a caret in a cell inserts the rows (`clipboard-fragment-codec.ts`).
+   */
+  readonly wholeRows?: boolean;
   /** Test hook: overrides {@link MAX_COPY_FRAGMENT_BYTES}. */
   readonly maxFragmentBytes?: number;
   /**
@@ -135,7 +140,13 @@ export function buildCopyFlavours(input: CopyFlavourInput): CopyFlavours {
   }
   const html = wrapInteropHtml(
     input.interopHtml ? input.interopHtml(inner) : inner,
-    fragmentBytes ? { bytes: fragmentBytes, lastMarkCovered: full.lastMarkCovered } : null
+    fragmentBytes
+      ? {
+          bytes: fragmentBytes,
+          lastMarkCovered: full.lastMarkCovered,
+          ...(input.wholeRows ? { wholeRows: true } : {}),
+        }
+      : null
   );
   return { text: input.text, html };
 }

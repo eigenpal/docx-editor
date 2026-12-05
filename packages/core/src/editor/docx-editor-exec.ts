@@ -61,6 +61,7 @@ import {
 import { lineSpacingAttributes, spacingSideAttributes } from './paragraph-format-write.ts';
 import { execShapeFormatCommand, isShapeFormatCommand } from './shape-format-commands.ts';
 import { NO_SECTION_BREAK_REFUSAL } from './section-break-edits.ts';
+import { selectionCutsRows } from './surface-cut-rows.ts';
 
 /**
  * Run one admitted command against the surface.
@@ -638,6 +639,13 @@ export function execEditorCommand(
             code: 'unsupported',
             reason: removed.detail ?? removed.reason ?? 'the drawing was not deleted',
           };
+        writeClipboardRich(flavours.text, flavours.html, clipboardWindow(options?.editor));
+      } else if (selectionCutsRows(mounted)) {
+        // Whole rows go as Delete row removes them; a refused cut is not a copy.
+        if (!mounted.deleteSelection({ cut: true })) {
+          const reason = mounted.state().lastRejection ?? 'the rows were not cut';
+          return { ok: false, code: 'unsupported', reason };
+        }
         writeClipboardRich(flavours.text, flavours.html, clipboardWindow(options?.editor));
       } else {
         writeClipboardRich(flavours.text, flavours.html, clipboardWindow(options?.editor));
