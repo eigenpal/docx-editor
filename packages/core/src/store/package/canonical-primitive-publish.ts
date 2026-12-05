@@ -27,6 +27,7 @@ interface PendingJournal {
   readonly effects: CanonicalPrimitiveEffect[];
   readonly historyGroup: HistoryGroup | undefined;
   readonly outsideUndo: boolean;
+  readonly newComment: boolean;
 }
 
 type JournalListener = (journal: CanonicalPrimitiveJournal) => void;
@@ -124,7 +125,12 @@ function publishStore(store: object): void {
       for (const item of taken) {
         notifyStore(
           store,
-          freezeCanonicalPrimitiveJournal(item.effects, item.historyGroup, item.outsideUndo)
+          freezeCanonicalPrimitiveJournal(
+            item.effects,
+            item.historyGroup,
+            item.outsideUndo,
+            item.newComment
+          )
         );
       }
     }
@@ -144,8 +150,9 @@ export function publishCanonicalPrimitiveJournal(
   store: object,
   effects: CanonicalPrimitiveEffect[],
   historyGroup?: HistoryGroup,
-  outsideUndo = false
+  outsideUndo = false,
+  newComment = false
 ): void {
-  pending.push({ store, effects, historyGroup, outsideUndo });
+  pending.push({ store, effects, historyGroup, outsideUndo, newComment });
   publishStore(store);
 }

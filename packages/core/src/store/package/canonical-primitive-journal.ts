@@ -207,16 +207,35 @@ export function isJournalOutsideUndo(journal: CanonicalPrimitiveJournal): boolea
   return journalsOutsideUndo.has(journal);
 }
 
+/** Journals of a transaction that added one comment or reply and nothing else. By identity. */
+const journalsOfNewComment = new WeakSet<CanonicalPrimitiveJournal>();
+
+/**
+ * Whether the transaction behind `journal` added one comment or one reply (`w:comment`,
+ * `CT_Comment`, ECMA-376 Part 1, 17.13.4.2) and made no other edit. The journal holds what the
+ * comment needs: its markers, the comment parts when the document has none, and the thread
+ * entries of a reply and its parent. A collaboration session gives such a journal an undo step
+ * of its own, and keeps the comment when its author undoes the step after another participant
+ * replied to it. A journal that adds a comment among other edits, as a whole-document update
+ * does, is not one. The answer is kept by identity, so a journal that a host copies reads as an
+ * ordinary one. @public
+ */
+export function isNewCommentJournal(journal: CanonicalPrimitiveJournal): boolean {
+  return journalsOfNewComment.has(journal);
+}
+
 /** Freeze a captured effect list into one journal object. */
 export function freezeCanonicalPrimitiveJournal(
   effects: readonly CanonicalPrimitiveEffect[],
   historyGroup?: HistoryGroup,
-  outsideUndo = false
+  outsideUndo = false,
+  newComment = false
 ): CanonicalPrimitiveJournal {
   const journal: CanonicalPrimitiveJournal = Object.freeze({
     effects: Object.freeze(effects.map(freezeCanonicalPrimitiveEffect)),
   });
   if (historyGroup !== undefined) journalHistoryGroups.set(journal, historyGroup);
   if (outsideUndo) journalsOutsideUndo.add(journal);
+  if (newComment) journalsOfNewComment.add(journal);
   return journal;
 }

@@ -211,6 +211,9 @@ export function historyGroupOfJournal(journal: CanonicalPrimitiveJournal): Histo
 export function isJournalOutsideUndo(journal: CanonicalPrimitiveJournal): boolean;
 
 // @public
+export function isNewCommentJournal(journal: CanonicalPrimitiveJournal): boolean;
+
+// @public
 export function mapOffsetAcrossText(offset: number, before: string, after: string): number;
 
 // @internal
