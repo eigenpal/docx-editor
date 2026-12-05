@@ -31,6 +31,7 @@ import {
   expectNoOrphans,
   expectSavedAndJoined,
   flush,
+  join,
   markerIds,
   packageOf,
   paragraphId,
@@ -225,6 +226,31 @@ describe('an undo of a comment step beside other history', () => {
     expect(seen.length).toBeGreaterThanOrEqual(3);
     expect(seen).not.toContain(true);
     stop();
+  });
+
+  test('a deleted thread from before a reload does not block the undo of a new comment', async () => {
+    const peers = await room();
+    const [alice, bob] = peers as [Peer, Peer, Peer];
+    const parent = comment(alice, 0, 'remark');
+    comment(bob, 1, 'reply', parent);
+    flush(peers);
+    remove(alice, parent);
+    flush(peers);
+    // Alice opens the room again. Her new store did not see the deleted comment, so her next
+    // comment takes its id, and with the id its paraId, which the deleted reply's entry names.
+    const again = await join(alice, 'alice');
+    const everyone = [...peers, again];
+    const fresh = comment(again, 0, 'new remark');
+    flush(everyone);
+    expect(fresh).toBe(parent);
+    expect(again.room.session.undo()).toBe(true);
+    flush(everyone);
+    for (const peer of everyone) {
+      expect(commentIds(packageOf(peer))).toEqual([]);
+      expectNoOrphans(peer);
+    }
+    expect(again.room.session.canRedo()).toBe(true);
+    expectConverged(everyone);
   });
 
   test('a document update that types and adds a comment undoes as a whole', async () => {

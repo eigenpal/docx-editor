@@ -141,7 +141,7 @@ export class HistoryGroupCapture {
       if (this.merged && this.merged !== this.added) {
         unmarkCommentStep(this.merged, this.pinned !== undefined);
       }
-      if (comment && this.added) markCommentStep(this.added);
+      if (comment && this.added) markCommentStep(this.added, this.undoManager.doc);
       if (comment) this.undoManager.stopCapturing();
     }
   }

@@ -80,6 +80,9 @@ function lastParaKeyOf(comment: OoxmlNode): string | null {
   return null;
 }
 
+/** The clock of each client, by client ID, when a comment step was captured. */
+export type StepClocks = Readonly<Record<string, number>>;
+
 /** The comments of a step, as its undo finds them. */
 export interface CommentStep {
   /** The comments of the step that are not tombstoned. */
@@ -133,12 +136,16 @@ export function commentStepOf(
  * of its own is no reply.
  *
  * A reply that a participant deleted counts too: shared state then holds a tombstoned thread
- * entry that names the comment, and an undo of that delete brings the reply back.
+ * entry that names the comment, and an undo of that delete brings the reply back. Only an entry
+ * that a client wrote after the step was captured (`since`) counts. An older entry belongs to a
+ * deleted comment that held the same paraId: a session that opens after such a delete can mint
+ * that comment's `w:id` again, and the paraId comes from the id.
  */
 export function hasReplyOfOthers(
   registry: DocumentRegistry,
   pkg: OoxmlPackage,
-  created: ReadonlySet<string>
+  created: ReadonlySet<string>,
+  since: StepClocks = {}
 ): boolean {
   /** Each comment's paraId key, with whether it is one of the step's comments. */
   const comments = new Map<string, boolean>();
@@ -181,7 +188,9 @@ export function hasReplyOfOthers(
     const parsed = parseAttributeMapKey(key);
     if (!parsed || parsed.localName !== 'paraIdParent' || parsed.namespaceId !== w15) continue;
     if (!own.has(threadEntryKey(unpackAttributeValue(value).value))) continue;
-    if (registry.isTombstoned(parsed.logicalId)) return true;
+    if (!registry.isTombstoned(parsed.logicalId)) continue;
+    const written = holderItem(registry.schema.nodes.get(parsed.logicalId))?.id;
+    if (written && written.clock >= (since[written.client] ?? 0)) return true;
   }
   return false;
 }
