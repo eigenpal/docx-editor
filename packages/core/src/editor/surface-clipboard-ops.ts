@@ -528,12 +528,20 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     if (deps.editingMode() !== 'edit' && suggestion === undefined) return false;
     if (deps.storyScope().kind !== 'body') return false;
     // Copied whole rows at a caret in a table cell go above the caret's row, and the caret
+    // stays. Text selected in that row counts as the caret: the rows go above, and the text
     // stays. A refusal stops the paste: the rows do not land as a nested table instead.
     if (wholeRows && !deps.cellSelection()) {
       deps.flushPendingInputAndLayout();
       const { from, to } = deps.orderedRange();
-      const collapsed = from.paragraphId === to.paragraphId && from.offset === to.offset;
-      const rows = collapsed ? caretRowsTarget(session.part(), from.paragraphId) : null;
+      const start = caretRowsTarget(session.part(), from.paragraphId);
+      const end =
+        to.paragraphId === from.paragraphId
+          ? start
+          : caretRowsTarget(session.part(), to.paragraphId);
+      const sameRow =
+        typeof start === 'object' && typeof end === 'object' && start?.rowId === end?.rowId;
+      const inControl = start === 'rows-in-control' && end === 'rows-in-control';
+      const rows = sameRow || inControl ? start : null;
       if (rows === 'rows-in-control') {
         refuse(ROWS_IN_CONTROL_REASON);
         return 'refused';

@@ -171,6 +171,27 @@ describe('copied rows pasted at a caret in a cell (#2539)', () => {
     ]);
   });
 
+  test('text selected in a cell counts as the caret: the rows go above, and the text stays', async () => {
+    const { surface, saved } = mount();
+    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 2 });
+    const copied = surface.copyFlavours();
+    const id = surface.session
+      .paragraphIds()
+      .find((paragraphId) => paragraphTextFromLayout(surface.layout(), paragraphId) === 'd2')!;
+    surface.setSelection({
+      anchor: { paragraphId: id, offset: 0 },
+      head: { paragraphId: id, offset: 2 },
+    });
+    expect(surface.pasteRich(copied.text, copied.html)).toBe(true);
+    const xml = await saved();
+    expect(outline(xml)).toEqual([
+      'before',
+      'T[a1|a2|a3 / b1|b2|b3 / c1|c2|c3 / b1|b2|b3 / d1|d2|d3]',
+      'after',
+    ]);
+    expect(xml.match(/<w:tbl>/g)).toHaveLength(1);
+  });
+
   test('a caret in a vertically merged row takes the rows above the whole merge', async () => {
     const merged =
       `<w:p/><w:tbl><w:tblPr/>${GRID}${row('a', FILLS[0])}` +
