@@ -382,23 +382,6 @@ export function tocRefusesParagraphFormatting(
   return whole ? paragraphIds.some(touches) : paragraphIds.every(touches);
 }
 
-export function tocEscapePosition(
-  part: OoxmlPart,
-  position: SemanticPosition,
-  backwards: boolean
-): SemanticPosition | null {
-  const toc = tocAtPosition(part, position);
-  if (!toc) return null;
-  const range = tocParagraphRanges(part).find(
-    (r) =>
-      r.toc.id === toc.id &&
-      (backwards ? r.startsHere && r.start > 0 : r.endsHere && r.end < r.length)
-  );
-  return range
-    ? { paragraphId: range.paragraphId, offset: backwards ? range.start : range.end }
-    : null;
-}
-
 export function tocControlId(toc: DetectedToc, part: OoxmlPart): string {
   const partial = tocParagraphRanges(part).some(
     (range) => range.toc.id === toc.id && (range.start > 0 || range.end < range.length)

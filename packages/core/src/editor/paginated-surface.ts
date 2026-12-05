@@ -58,11 +58,19 @@ import {
   paragraphInBodyToc,
   tocProtectsParagraph,
 } from './surface-toc-ranges.ts';
+import {
+  firstTocRowCaret,
+  liveMenuTocId,
+  markTocRowLink,
+  menuUndoMark,
+  pastEmptyTocPlaceholder,
+  tocAtSelectionEnd,
+  tocRefusesCaret,
+} from './surface-toc-caret.ts';
 import { tocBoundaryForLayout } from './surface-toc-boundary.ts';
 import { insertBlockAnchor } from './insert-block-anchor.ts';
 import { insertTocOp, splitsTocSource } from './surface-toc-insert.ts';
 import { tocCommandRefusal } from './toc-command-refusal.ts';
-import { settleTocMotion, tocMotionEscape } from './surface-toc-navigation.ts';
 import { resolveTocSources } from '../store/package/toc-sources.ts';
 import { createTocCommands, refreshedToc, refreshesWhole } from './surface-toc-commands.ts';
 import {
@@ -170,7 +178,6 @@ import {
   remapCellSelection,
   formatPageNumber,
   emptyTocPlaceholderParagraphIds,
-  paragraphFragmentsOf,
   reviewItemKey,
   reviewThreadRootOf,
   selectionRects,
@@ -1448,6 +1455,11 @@ export function mountPaginatedSurface(
     beginJump: () => beginReveal(),
     enterStoryFor: (paragraphId) => enterStoryHolding(paragraphId),
     isCollapsedSelection: () => selectionsEqual(selection, collapsedAt(selection.head)),
+    isTocLink: (anchor) => {
+      const run = anchor.querySelector<HTMLElement>('[data-start]');
+      const paragraphId = anchor.closest<HTMLElement>('[data-paragraph-id]')?.dataset.paragraphId;
+      return tocForElement(session.part(), paragraphId, run ?? anchor) !== undefined;
+    },
     onScrolled: () => rematerialize(),
     ...(options.onHyperlinkPopover ? { onPopover: options.onHyperlinkPopover } : {}),
   });
@@ -2072,18 +2084,29 @@ export function mountPaginatedSurface(
    * therefore stable across a hover change, and the attributes move instead.
    */
   function applyTocHoverChrome(): void {
+    // The caret's TOC shows its boundary too, so a reader who arrows into the rows sees the
+    // read-only region they are in. Only where a write at the caret is refused: the edge
+    // before the field begin takes text before the field, so it is outside, as the
+    // write-lock notice says. Set here, not painted, for the same reason as hover.
+    const head = collapsedAt(selection.head);
+    const caretToc = selectionTouchesTocRange(session.part(), head)
+      ? tocAtPosition(session.part(), selection.head)
+      : undefined;
+    const caretTocId = caretToc ? tocControlIdOf(caretToc) : null;
+    // Written only when a value changes: this runs on every overlay render, typing included.
+    const toggle = (element: HTMLElement, name: string, on: boolean) => {
+      if (element.hasAttribute(name) !== on) element.toggleAttribute(name, on);
+    };
     for (const chrome of pagesLayer.querySelectorAll<HTMLElement>(
       '.docx-content-control-chrome[data-docx-toc]'
     )) {
-      if (chrome.getAttribute('data-docx-content-control') === hoveredTocControlId) {
-        chrome.dataset.hover = '';
-        chrome.dataset.boundaryVisible = '';
-        continue;
-      }
-      delete chrome.dataset.hover;
-      // Show-all keeps every boundary visible on its own account; only the hover-owned
-      // visibility goes back off here.
-      if (!showAllContentControls) delete chrome.dataset.boundaryVisible;
+      const id = chrome.getAttribute('data-docx-content-control');
+      toggle(chrome, 'data-active', id === caretTocId);
+      toggle(chrome, 'data-hover', id === hoveredTocControlId);
+      // Show-all keeps every boundary visible on its own account; only the hover- and
+      // caret-owned visibility goes back off here.
+      const visible = id === hoveredTocControlId || id === caretTocId;
+      if (visible || !showAllContentControls) toggle(chrome, 'data-boundary-visible', visible);
     }
   }
 
@@ -2100,6 +2123,7 @@ export function mountPaginatedSurface(
   function onTocPointerMove(event: PointerEvent): void {
     const toc = tocForGesture(event);
     setHoveredTocControlId(toc ? tocControlIdOf(toc) : null);
+    if (toc) markTocRowLink(event.target as Element | null);
   }
 
   /**
@@ -2157,7 +2181,8 @@ export function mountPaginatedSurface(
       if (toc.contentControlId && tocControlIdOf(toc) !== toc.contentControlId)
         suppressedIds.add(toc.contentControlId);
     }
-    // TOC regions never project caret-active chrome — hoverIds own their visibility.
+    // TOC regions never project caret-active chrome through the paint: a caret move into a
+    // TOC would repaint its rows mid-gesture. `applyTocHoverChrome` sets that state instead.
     const activeIds = active && !tocControlIds.has(active.id) ? new Set([active.id]) : undefined;
     const hoverIds = hoveredTocControlId ? new Set([hoveredTocControlId]) : undefined;
     const checkedIds = new Set(
@@ -2472,28 +2497,35 @@ export function mountPaginatedSurface(
    * The engine paints no menu of its own. A host's context menu is one primitive with one
    * set of rows, icons, shortcut column and keyboard model; a second panel painted here
    * would be a second place for all of that to drift, and it looked like one too. What the
-   * engine owns is the part a host cannot work out for itself: a TOC refuses the caret, so
-   * nothing in `selection` says which table of contents is under the pointer. That is what
-   * this publishes.
+   * engine owns is the part a host cannot work out for itself: a right-click inside a range
+   * keeps the range, so `selection` does not say which table of contents is under the
+   * pointer. That is what this publishes. With no row under the event (a keyboard menu, or a
+   * right-click in a range that starts outside), an end of the selection in the rows names it.
    */
   function onTocContextMenu(event: MouseEvent): void {
-    const toc = tocForGesture(event);
+    const toc = tocForGesture(event) ?? tocAtSelectionEnd(session.part(), selection);
     const reachable = toc && (canRefreshToc(toc.id) || !removal.removeTocRefusal(toc.id));
     setContextTocId(reachable ? toc.id : null);
   }
 
-  /** The TOC the last right-click addressed. Cleared by any other right-click or click. */
-  let contextTocId: string | null = null;
-
+  /** The TOC the last right-click addressed, and the selection then. Cleared by a click. */
+  let [contextTocId, contextSelection]: [string | null, SemanticSelection] = [null, selection];
   function setContextTocId(next: string | null): void {
+    contextSelection = selection;
     if (contextTocId === next) return;
     contextTocId = next;
     options.onChange?.(currentState());
   }
 
+  /**
+   * A Ctrl+click (Cmd+click on Apple platforms) on a TOC row goes to its heading. A plain
+   * click only places the caret in the row, as on other text; links in the row follow the
+   * same rule in the link lane.
+   */
   function onTocRowClick(event: MouseEvent): void {
     if (event.button === 0) setContextTocId(null);
     if (event.button !== 0 || (event.target as Element | null)?.closest('a.docx-hyperlink')) return;
+    if (!(event.metaKey || event.ctrlKey)) return;
     // A range ends a drag (see the link lane).
     if (!selectionsEqual(selection, collapsedAt(selection.head))) return;
     const paragraphId = gestureParagraphId(event);
@@ -3889,6 +3921,7 @@ export function mountPaginatedSurface(
 
   /** Draw selected cells, retained text, or paragraph marks native selection cannot show. */
   function renderOverlay(): void {
+    applyTocHoverChrome();
     textFormInteraction?.update();
     tableSelectHandle?.update();
     const rects = cellSelection
@@ -3983,6 +4016,10 @@ export function mountPaginatedSurface(
     return selectionTouchesTocRange(session.part(), selection, removed);
   }
 
+  function refusesCaret(position: SemanticPosition): boolean {
+    return tocRefusesCaret(session.part(), position);
+  }
+
   function opTouchesToc(op: TreeDocOp): boolean {
     return opTouchesTocRange(session.part(), op);
   }
@@ -4000,17 +4037,6 @@ export function mountPaginatedSurface(
   /** Every paragraph one TOC owns. Re-read per pass: a replace mints new result ids. */
   function tocRegionOf(toc: DetectedToc): ReadonlySet<string> {
     return new Set([toc.beginParagraphId, toc.endParagraphId, ...toc.resultParagraphIds]);
-  }
-
-  /** Painted lines the TOC regions occupy, which bounds the caret's escape from one. */
-  function tocRegionLineCount(paragraphIds: ReadonlySet<string>): number {
-    let lines = 0;
-    for (const page of currentLayout.pages) {
-      for (const fragment of paragraphFragmentsOf(page)) {
-        if (paragraphIds.has(fragment.paragraphId)) lines += fragment.lines.length;
-      }
-    }
-    return lines;
   }
 
   function pageNumbersFor(
@@ -4034,7 +4060,7 @@ export function mountPaginatedSurface(
     apply: (ops, before) => applyJournaledOps(ops, before, undefined, BODY_STORY),
     removed: () => setContextTocId(null),
     select: (at) => setSelection(collapsedAt(at)),
-    pointedTocId: () => contextTocId,
+    pointedTocId: () => liveMenuTocId(session.part(), selection, contextTocId, contextSelection),
     refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
   });
 
@@ -4173,8 +4199,9 @@ export function mountPaginatedSurface(
     const sources = resolveTocSources(session.part(), outline, toc.instruction);
     if (!sources) return false;
     const outlineBlockIds = sources.map((entry) => entry.blockId);
-    const before = pointAtToc(toc);
-
+    const pointed =
+      liveMenuTocId(session.part(), selection, contextTocId, contextSelection) === toc.id;
+    const before = (pointed && menuUndoMark(session.part(), selection, toc)) || pointAtToc(toc);
     if (refreshesWhole(toc, mode)) {
       const plan = planTocEntries(
         session.part(),
@@ -4207,6 +4234,11 @@ export function mountPaginatedSurface(
       layout = surface.layout();
       toc = refreshedToc(detectBodyTocs(session.part()), toc);
       if (!toc) return true;
+    }
+    // From the table's own menu the caret goes to the first row, in view; undo returns it.
+    if (pointed) {
+      const at = firstTocRowCaret(session.part(), toc);
+      if (at) setSelection(collapsedAt(at));
     }
 
     let previousSignature = '';
@@ -4766,9 +4798,22 @@ export function mountPaginatedSurface(
         selectionSync.selectionLineId()
       );
       if (!moved) return;
-      const outside = tocMotionEscape(session.part(), moved.position, command);
-      // The escape lands elsewhere, so the motion's caret (and its page) no longer applies.
-      if (outside) moved = { ...moved, position: outside, caret: undefined };
+      // The paint-only placeholder of an empty TOC takes no caret: the motion steps past it.
+      // A jump (Ctrl+Home, Page Up, ...) repeated would land on it again, and so would a step
+      // at the edge of the story, so those settle on the nearest position past it instead.
+      if (refusesCaret(moved.position))
+        moved = pastEmptyTocPlaceholder(moved, command, refusesCaret, (from, motion) =>
+          navigateInActiveScope(
+            layout,
+            from.position,
+            motion,
+            from.desiredX,
+            hfScope?.getActive() ?? null,
+            noteScopeId(),
+            measurer
+          )
+        );
+      if (!moved) return;
       // Atomic navigation: a caret that landed INSIDE a locked inline control crosses it (or
       // takes its nearer edge) — for a Shift motion too, so the head selects the control whole
       // and Shift in the opposite direction shrinks it back to the anchor.
@@ -4776,26 +4821,6 @@ export function mountPaginatedSurface(
         const crossed = leaveAtomicControl(layout, selection.head, moved.position);
         if (crossed !== moved.position) moved = { ...moved, position: crossed, caret: undefined };
       }
-      // A plain motion and a Shift motion settle the head around a TOC by the same rule.
-      const settled = settleTocMotion(
-        session.part(),
-        selection.head,
-        moved,
-        command,
-        (from, step) =>
-          navigateInActiveScope(
-            editingLayout(),
-            from.position,
-            step,
-            from.desiredX,
-            hfScope?.getActive() ?? null,
-            noteScopeId(),
-            measurer
-          ),
-        tocRegionLineCount(tocParagraphIds()) + 4
-      );
-      if (!settled) return;
-      moved = settled;
       desiredX = moved.desiredX;
       // Note continuations share one EditorScope across pages: retarget the visual
       // occurrence before selection/caret paint so the DOM host follows geometry.
@@ -6122,6 +6147,7 @@ export function mountPaginatedSurface(
       onContentControlWidget: (controlId, kind) => openContentControlWidget(controlId, kind),
       ...(options.reviewModel ? { onChangeBarToggle: reviewView.toggleByChangeBar } : {}),
       isReadOnlyPosition: (position) => tocAtPosition(session.part(), position) !== undefined,
+      refusesCaret,
     },
     {
       ...(options.pointer ? { mode: options.pointer } : {}),

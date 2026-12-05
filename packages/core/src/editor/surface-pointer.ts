@@ -155,9 +155,13 @@ export interface PointerHost {
    * rather than acted on here, because the pointer lane owns geometry and nothing else.
    */
   onSelectionSettled?(): void;
-  /** Generated navigation paragraphs refuse caret placement and text selection. */
-  isReadOnlyParagraph?(paragraphId: string): boolean;
+  /** Generated text, such as table of contents rows, that takes no drop and no point target. */
   isReadOnlyPosition?(position: SemanticPosition): boolean;
+  /**
+   * Positions that take no caret: the paint-only placeholder of an empty table of contents.
+   * A press there leaves the selection as it was, and a drag does not extend into it.
+   */
+  refusesCaret?(position: SemanticPosition): boolean;
   /**
    * Select a content control's full addressable content atomically.
    *
@@ -518,12 +522,7 @@ export function createPointerController(
     const hit = resolve(clientX, clientY);
     // An unresolvable move is a no-op, never a collapse: a pointer that has left the document
     // should leave the selection where it last was rather than throwing it away.
-    if (!hit) return;
-    if (
-      host.isReadOnlyPosition?.(hit.position) ??
-      host.isReadOnlyParagraph?.(hit.position.paragraphId)
-    )
-      return;
+    if (!hit || host.refusesCaret?.(hit.position)) return;
     if (extendCells(active, hit)) return;
     active.caret = hit.caret;
     host.setSelection(
@@ -588,8 +587,9 @@ export function createPointerController(
   /**
    * A secondary press in body text outside the selection moves the caret to the press, so the
    * context menu acts on the text under the pointer and not on a selection the user cannot
-   * see. A press inside a range keeps that range, so Cut and Copy still act on it. This never
-   * prevents the press, so the context menu still opens.
+   * see. A press inside a range keeps it, so Cut and Copy act on it. A press on a table of
+   * contents row moves the caret into the row: writes there are refused, but the menu then acts
+   * on that table. The press is never prevented, so the menu opens.
    */
   function placeCaretForSecondaryPress(event: PointerEvent): void {
     if (event.pointerType === 'touch') return;
@@ -611,17 +611,12 @@ export function createPointerController(
     }
     const hit = resolveBody(event.clientX, event.clientY);
     if (!hit) return;
-    if (
-      host.isReadOnlyPosition?.(hit.position) ??
-      host.isReadOnlyParagraph?.(hit.position.paragraphId)
-    ) {
-      return;
-    }
     const current = host.selection();
     const reversed = isBefore(layout, current.head, current.anchor);
     const from = reversed ? current.head : current.anchor;
     const to = reversed ? current.anchor : current.head;
     if (!isBefore(layout, hit.position, from) && !isBefore(layout, to, hit.position)) return;
+    if (host.refusesCaret?.(hit.position)) return;
     host.focus();
     // A placeholder prompt is selected whole, as a primary press selects it.
     const placeholder = placeholderAtHit(layout, hit);
@@ -854,10 +849,7 @@ export function createPointerController(
 
     const hit = resolve(event.clientX, event.clientY);
     if (!hit) return;
-    if (
-      host.isReadOnlyPosition?.(hit.position) ??
-      host.isReadOnlyParagraph?.(hit.position.paragraphId)
-    ) {
+    if (host.refusesCaret?.(hit.position)) {
       event.preventDefault();
       return;
     }

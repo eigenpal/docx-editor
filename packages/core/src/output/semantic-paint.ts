@@ -1278,14 +1278,18 @@ function paintFragment(
   if (!ctx.unbound) element.dataset.paragraphId = fragment.paragraphId;
   element.dataset.fragmentIndex = String(fragment.fragmentIndex);
   if (!ctx.unbound) applyParagraphFormatAnchor(element, fragment);
+  // Generated TOC rows take the caret, so they stay editable to the browser: a keystroke there
+  // fires `beforeinput`, and the engine refuses the write with its reason instead of the
+  // browser dropping the key.
   if (ctx.readOnlyParagraphIds?.has(fragment.paragraphId)) {
     element.classList.add('docx-generated-region');
     element.dataset.docxReadOnly = '';
-    element.setAttribute('contenteditable', 'false');
   }
   if (ctx.emptyTocPlaceholderIds?.has(fragment.paragraphId)) {
+    // The placeholder's text is paint only, not document text, so no caret goes into it.
     element.classList.add('docx-toc-empty-placeholder');
     element.dataset.docxTocEmpty = '';
+    element.setAttribute('contenteditable', 'false');
   }
   // Fragment box remains the flow/hit region (includes before/after spacing). Paragraph
   // shading paints from the published line-area box — never the outer fragment background.

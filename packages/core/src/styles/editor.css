@@ -763,6 +763,15 @@ a.docx-hyperlink {
   text-decoration: none;
 }
 
+/* A link in a table of contents row follows on Ctrl/Cmd+click only; a plain click places the
+ * caret, so the row shows the text cursor. `!important` wins over the pointer cursor the
+ * painter sets inline on every live link. The surface marks a row link it resolves under the
+ * pointer, for a row that shares its paragraph with text before the field. */
+.docx-paragraph-fragment[data-docx-read-only] a.docx-hyperlink,
+a.docx-hyperlink[data-docx-toc-link] {
+  cursor: text !important;
+}
+
 a.docx-hyperlink:not([href]) {
   /* A refused scheme, a dangling relationship, or read-only page furniture: it still reads
    * as a link because the document says it is one, and it does nothing. */
@@ -920,11 +929,6 @@ a.docx-hyperlink:focus-visible {
   cursor: text;
 }
 
-.docx-generated-region {
-  cursor: pointer;
-  user-select: none;
-}
-
 /*
  * Empty TOC furniture — the ONE box an empty region gets; paint-only, never model text.
  *
@@ -1057,13 +1061,26 @@ a.docx-hyperlink:focus-visible {
 }
 
 /*
- * Populated TOC: nothing at rest — no border, no background — and never sticky from the
- * caret or a click. The surface sets `data-hover` on the painted chrome while the pointer
- * is over the region and takes it off again on the way out.
+ * Populated TOC: nothing at rest — no border, no background. The surface sets `data-hover`
+ * on the painted chrome while the pointer is over the region, and `data-active` (which also
+ * sets `data-boundary-visible`) while the caret is in it, so the reader sees where the
+ * read-only region is.
  */
 .docx-content-control-chrome[data-docx-toc]:not([data-hover]):not([data-boundary-visible])
   .docx-content-control-boundary {
   opacity: 0;
+}
+
+/* Hover over a TOC shows where the generated, read-only region is with the light boundary,
+ * as for a read-only control. The strong state is for the caret inside it. The fill is
+ * translucent: this chrome sits over the rows, and an opaque fill hid their text, also in
+ * the viewing mode, where the read-only hover rule sets one. */
+.docx-content-control-chrome[data-docx-toc][data-hover]:not([data-active])
+  .docx-content-control-boundary,
+.docx-content-control-chrome[data-docx-toc]:hover:not([data-active]) .docx-content-control-boundary,
+.docx-content-control-chrome[data-docx-toc][data-read-only]:hover .docx-content-control-boundary {
+  border-color: color-mix(in srgb, var(--doc-primary) 24%, var(--doc-page-bg-rendered));
+  background: color-mix(in srgb, var(--doc-primary) 3%, transparent);
 }
 
 /* The label tab, shown only while a control is ACTIVE or OPEN — never on plain hover.

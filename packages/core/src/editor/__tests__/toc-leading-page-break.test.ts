@@ -97,7 +97,7 @@ function clickEntry(editor: Editor, title: string): void {
   const link = [...containers.get(editor)!.querySelectorAll<HTMLElement>('a.docx-hyperlink')].find(
     (anchor) => anchor.textContent?.includes(title)
   )!;
-  const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+  const click = new MouseEvent('click', { ctrlKey: true, bubbles: true, cancelable: true });
   link.dispatchEvent(click);
   expect(click.defaultPrevented).toBe(true);
 }

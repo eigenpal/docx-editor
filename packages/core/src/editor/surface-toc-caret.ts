@@ -1,0 +1,146 @@
+// Where the caret may stand in and around a generated table of contents (TOC field; ECMA-376
+// Part 1, 17.16.5.68). Rows take the caret but refuse writes; the paint-only placeholder of an
+// empty TOC takes no caret at all.
+import {
+  emptyTocPlaceholderParagraphIds,
+  type SemanticPosition,
+  type SemanticSelection,
+} from '@docx-editor.dev/core/layout';
+import type { DetectedToc, OoxmlPart, SelectionMark } from '@docx-editor.dev/core/store';
+import type { NavigationCommand } from '../layout/semantic-interaction.ts';
+import { collapsedAt } from './surface-selection-ops.ts';
+import {
+  selectionTouchesTocRange,
+  tocAtPosition,
+  tocParagraphRanges,
+} from './surface-toc-ranges.ts';
+
+/** The paint-only placeholder paragraph of an empty TOC, which takes no caret. */
+export function tocRefusesCaret(part: OoxmlPart, position: SemanticPosition): boolean {
+  // Text before the field in the same paragraph is ordinary text, so only the field counts.
+  return (
+    emptyTocPlaceholderParagraphIds(part).has(position.paragraphId) &&
+    tocAtPosition(part, position) !== undefined
+  );
+}
+
+/** The TOC that holds an end of the selection, by the same edge rule as the write lock. */
+export function tocAtSelectionEnd(
+  part: OoxmlPart,
+  selection: SemanticSelection
+): DetectedToc | undefined {
+  for (const end of [selection.head, selection.anchor]) {
+    if (selectionTouchesTocRange(part, collapsedAt(end))) {
+      const toc = tocAtPosition(part, end);
+      if (toc) return toc;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The first caret position inside a TOC's rows. The edge before a field that begins in its
+ * first row is outside it, so the caret goes one step in, where a write is refused.
+ */
+export function firstTocRowCaret(part: OoxmlPart, toc: DetectedToc): SemanticPosition | undefined {
+  const range = tocParagraphRanges(part).find(
+    (entry) => entry.toc.id === toc.id && toc.resultParagraphIds.includes(entry.paragraphId)
+  );
+  if (!range) return undefined;
+  for (const offset of [range.start, range.start + 1]) {
+    const at = { paragraphId: range.paragraphId, offset };
+    if (
+      offset <= range.end &&
+      !tocRefusesCaret(part, at) &&
+      selectionTouchesTocRange(part, collapsedAt(at))
+    )
+      return at;
+  }
+  return undefined;
+}
+
+/** Motions toward the start of the story. */
+const BACKWARD_MOTIONS: ReadonlySet<NavigationCommand> = new Set([
+  'left',
+  'wordLeft',
+  'lineStart',
+  'up',
+  'pageUp',
+  'documentStart',
+]);
+/** Motions that jump to a place rather than step from the caret, so repeating them stays. */
+const JUMP_MOTIONS: ReadonlySet<NavigationCommand> = new Set([
+  'documentStart',
+  'documentEnd',
+  'pageUp',
+  'pageDown',
+]);
+const samePosition = (a: SemanticPosition, b: SemanticPosition): boolean =>
+  a.paragraphId === b.paragraphId && a.offset === b.offset;
+
+/**
+ * Where a motion that landed on an empty TOC's placeholder settles, or null to stay. It keeps
+ * moving the same way, and a jump or a motion that cannot go on steps back the other way.
+ */
+export function pastEmptyTocPlaceholder<
+  M extends { readonly position: SemanticPosition; readonly desiredX: number | null },
+>(
+  landed: M,
+  command: NavigationCommand,
+  refuses: (position: SemanticPosition) => boolean,
+  step: (from: M, motion: NavigationCommand) => M | null
+): M | null {
+  const settle: NavigationCommand = BACKWARD_MOTIONS.has(command) ? 'right' : 'left';
+  let motion: NavigationCommand = JUMP_MOTIONS.has(command) ? settle : command;
+  let moved = landed;
+  for (let count = 0; count < 6 && refuses(moved.position); count += 1) {
+    const next = step(moved, motion);
+    if (next && !samePosition(next.position, moved.position)) {
+      moved = next;
+      continue;
+    }
+    if (motion === settle) break;
+    motion = settle;
+  }
+  return refuses(moved.position) ? null : moved;
+}
+
+/**
+ * Mark the link under the pointer in a TOC row, so it shows the text cursor: it follows only
+ * on Ctrl/Cmd+click. The caller resolves the row from the model, because a row that shares its
+ * paragraph with text before the field is not a read-only paragraph to paint.
+ */
+export function markTocRowLink(target: Element | null): void {
+  const link = target?.closest?.('a.docx-hyperlink');
+  if (link && !link.hasAttribute('data-docx-toc-link')) link.setAttribute('data-docx-toc-link', '');
+}
+
+/**
+ * The TOC a context menu addressed, while the selection is the one the menu opened on or an
+ * end of it is still in that TOC. A target left from a menu closed before the caret moved
+ * away addresses nothing, so a later refresh from the toolbar does not move the caret.
+ */
+export function liveMenuTocId(
+  part: OoxmlPart,
+  selection: SemanticSelection,
+  menuTocId: string | null,
+  menuSelection: SemanticSelection
+): string | null {
+  if (menuTocId === null) return null;
+  const same =
+    samePosition(selection.anchor, menuSelection.anchor) &&
+    samePosition(selection.head, menuSelection.head);
+  return same || tocAtSelectionEnd(part, selection)?.id === menuTocId ? menuTocId : null;
+}
+
+/** The undo mark of a refresh from the menu: the caret, when it is in that TOC's rows. */
+export function menuUndoMark(
+  part: OoxmlPart,
+  selection: SemanticSelection,
+  toc: DetectedToc
+): SelectionMark | undefined {
+  const { paragraphId, offset } = selection.head;
+  return tocAtSelectionEnd(part, collapsedAt(selection.head))?.id === toc.id
+    ? { paragraphId, start: offset, end: offset }
+    : undefined;
+}

@@ -77,13 +77,7 @@ export function surfacePointAt(
       return null;
     hit = hitTestPage(layout, index, { x: sheet.x - origin.x, y: sheet.y - origin.y }, options);
   }
-  if (
-    !hit ||
-    hit.pageIndex !== index ||
-    host.isReadOnlyPosition?.(hit.position) ||
-    host.isReadOnlyParagraph?.(hit.position.paragraphId)
-  )
-    return null;
+  if (!hit || hit.pageIndex !== index || host.isReadOnlyPosition?.(hit.position)) return null;
   return { hit, x: origin.x + hit.caret.x, y: origin.y + hit.caret.y };
 }
 

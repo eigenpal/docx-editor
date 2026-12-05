@@ -81,7 +81,7 @@ describe('table of contents as a simple field', () => {
 
     const row = fragmentWith(container, 'Contents placeholder');
     expect(row).toBeDefined();
-    expect(row!.getAttribute('contenteditable')).toBe('false');
+    expect(row!.hasAttribute('data-docx-read-only')).toBe(true);
     // Inside the field's result: the field starts the paragraph, so offset 0 is before it.
     const paragraphId = row!.dataset.paragraphId!;
     editor.surface!.setSelection({
@@ -118,7 +118,7 @@ describe('table of contents as a simple field', () => {
     expect(body.indexOf('>Before<')).toBeLessThan(body.indexOf('w:fldCharType="begin"'));
 
     // The refreshed TOC is still a TOC: read-only and refreshable again.
-    expect(fragmentWith(container, 'Details')?.getAttribute('contenteditable')).toBe('false');
+    expect(fragmentWith(container, 'Details')?.hasAttribute('data-docx-read-only')).toBe(true);
     expect(editor.exec({ type: 'refreshToc', mode: 'entire' }).ok).toBe(true);
     expect(editor.exec({ type: 'refreshToc', mode: 'pageNumbers' }).ok).toBe(true);
 

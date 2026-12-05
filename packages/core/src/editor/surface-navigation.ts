@@ -14,6 +14,9 @@
 //                     an inert link (refused scheme, dangling relationship) has no target;
 //                     a furniture link in a header is read-only in this slice.
 //
+// A link in a generated table of contents row follows on Ctrl/Cmd+Click only. A plain click
+// places the caret in the row, as on other text, so the reader can move through the rows.
+//
 // `window.open` is called from ONE place in the whole engine — `openExternal` below — and
 // only ever with the sanitized projection, never with an authored target.
 
@@ -68,6 +71,11 @@ export interface NavigationDeps {
    */
   readonly enterStoryFor?: (paragraphId: string) => boolean;
   readonly isCollapsedSelection: () => boolean;
+  /**
+   * Whether a painted link sits in a generated table of contents row, read from the document
+   * model. Such a link follows on Ctrl/Cmd+Click only. Absent: no link is in a row.
+   */
+  readonly isTocLink?: (anchor: Element) => boolean;
   /** Reconcile virtualization immediately after a programmatic jump. */
   readonly onScrolled?: () => void;
   /**
@@ -228,7 +236,11 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
     readonly linkId: string;
     readonly rect: HyperlinkActivation['rect'];
     readonly drawing: boolean;
+    readonly inToc: boolean;
   } | null = null;
+
+  /** Whether a link sits in a generated table of contents row, which follows on Ctrl+click only. */
+  const inTocRow = (element: Element): boolean => deps.isTocLink?.(element) ?? false;
 
   function linkTargetFrom(element: HTMLElement | null): {
     readonly linkId: string;
@@ -261,6 +273,7 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
     pressed = {
       linkId: resolved.linkId,
       drawing: resolved.drawing,
+      inToc: inTocRow(rectHost),
       rect: { left: rect.left, top: rect.top, bottom: rect.bottom, right: rect.right },
     };
   };
@@ -274,7 +287,7 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
       pressed = null;
       if (!remembered) return;
       event.preventDefault();
-      classify(remembered.linkId, remembered.rect, event, remembered.drawing);
+      classify(remembered.linkId, remembered.rect, event, remembered.drawing, remembered.inToc);
       return;
     }
     pressed = null;
@@ -287,7 +300,8 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
       live.linkId,
       { left: rect.left, top: rect.top, bottom: rect.bottom, right: rect.right },
       event,
-      live.drawing
+      live.drawing,
+      inTocRow(rectHost)
     );
   };
 
@@ -296,7 +310,8 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
     linkId: string,
     rect: HyperlinkActivation['rect'],
     event: MouseEvent,
-    drawing: boolean
+    drawing: boolean,
+    inToc = false
   ): void {
     const link = drawing ? (deps.drawingLinkById?.(linkId) ?? null) : deps.linkById(linkId);
     if (!link) return;
@@ -308,6 +323,8 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
       else if (link.anchor) goToBookmark(link.anchor);
       return;
     }
+    // A plain click in a table of contents row places the caret there, as on other text.
+    if (inToc) return;
     // A click that ended a DRAG is a selection, not an activation. Popping a panel over the
     // text someone just selected is the most annoying possible response to that gesture.
     if (!deps.isCollapsedSelection()) return;

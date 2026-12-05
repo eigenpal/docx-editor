@@ -1072,7 +1072,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert a table of contents at the caret, and refresh complex or simple TOC fields from headings and entry fields. Generated entries are read-only links, and refresh keeps your edits after the end mark. Unsupported source switches prevent refresh, and suggesting mode prevents removal.',
+      'Insert a table of contents at the caret, and refresh complex or simple TOC fields from headings and entry fields. Generated entries take the caret but stay read-only links, and refresh keeps your edits after the end mark. Unsupported source switches prevent refresh, and suggesting mode prevents removal.',
   },
   {
     id: 'fields.cross-references',
