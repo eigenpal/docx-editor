@@ -4190,7 +4190,17 @@ export function mountPaginatedSurface(
     return refreshToc(created.id, 'pageNumbers');
   }
 
+  // One undo step: the new rows and every page-number pass after them. A long table moves the
+  // headings it lists, so the numbers settle over several writes. Inside a grouped command
+  // (insertToc), the refresh joins that command's step.
   function refreshToc(tocId?: string, mode: 'entire' | 'pageNumbers' = 'entire'): boolean {
+    const run = () => refreshTocNow(tocId, mode);
+    return commitHistoryGroup.value
+      ? run()
+      : commitHistoryGroup.around(surface, run, (done) => done);
+  }
+
+  function refreshTocNow(tocId?: string, mode: 'entire' | 'pageNumbers' = 'entire'): boolean {
     let toc = targetToc(tocId);
     if (!toc || !canRefreshToc(toc.id)) return false;
     completeProgressiveOpen(surface); // Page numbers read the whole pagination.
