@@ -4185,6 +4185,10 @@ export interface PaginatedSurfaceOptions {
     readonly tocLabels?: {
         readonly title: string;
     };
+    readonly tocRefresh?: {
+        readonly refusal: (tocId: string) => string | null;
+        readonly run: (tocId: string) => void;
+    };
     readonly translate?: (key: string, params?: Record<string, string | number>) => string;
     // (undocumented)
     readonly unsupportedElementRules?: readonly UnsupportedElementRule[];

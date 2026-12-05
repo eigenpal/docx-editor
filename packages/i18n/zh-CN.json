@@ -809,8 +809,8 @@
     "refresh": "更新整个目录",
     "refreshPageNumbers": "仅更新页码",
     "remove": "删除目录",
-    "tabLabel": null,
-    "tabRefresh": null
+    "tabLabel": "目录",
+    "tabRefresh": "更新"
   },
   "reviewers": {
     "label": "审阅者",

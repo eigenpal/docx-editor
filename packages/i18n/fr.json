@@ -809,8 +809,8 @@
     "refresh": "Mettre à jour toute la table",
     "refreshPageNumbers": "Mettre à jour uniquement les numéros de page",
     "remove": "Supprimer la table des matières",
-    "tabLabel": null,
-    "tabRefresh": null
+    "tabLabel": "Table des matières",
+    "tabRefresh": "Mettre à jour"
   },
   "reviewers": {
     "label": "Réviseurs",

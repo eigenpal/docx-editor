@@ -810,8 +810,8 @@
     "refresh": "עדכון הטבלה כולה",
     "refreshPageNumbers": "עדכון מספרי עמודים בלבד",
     "remove": "הסרת תוכן העניינים",
-    "tabLabel": null,
-    "tabRefresh": null
+    "tabLabel": "תוכן העניינים",
+    "tabRefresh": "עדכון"
   },
   "reviewers": {
     "label": "סוקרים",

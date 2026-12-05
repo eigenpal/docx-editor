@@ -222,8 +222,8 @@
     "refresh": "Actualizar tabla de contenido",
     "refreshPageNumbers": "Actualizar números de página",
     "remove": "Quitar tabla de contenido",
-    "tabLabel": null,
-    "tabRefresh": null
+    "tabLabel": "Tabla de contenido",
+    "tabRefresh": "Actualizar"
   },
   "formattingBar": {
     "label": "Controles de formato",
