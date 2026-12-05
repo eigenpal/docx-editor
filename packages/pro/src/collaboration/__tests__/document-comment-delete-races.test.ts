@@ -98,9 +98,20 @@ afterEach(() => {
 });
 
 /** Fixed client ids, so the merge order of concurrent inserts is the same on each run. */
-const CLIENT_IDS: Record<string, number> = { alice: 1001, bob: 2002, carol: 3003, dave: 4004 };
+const CLIENT_IDS: Record<string, number> = {
+  alice: 1001,
+  bob: 2002,
+  carol: 3003,
+  dave: 4004,
+  alice2: 5005,
+};
 
-async function openPeer(name: string, host?: Peer, document = DOCUMENT): Promise<Peer> {
+async function openPeer(
+  name: string,
+  host?: Peer,
+  document = DOCUMENT,
+  actorId = name
+): Promise<Peer> {
   const ydoc = new Y.Doc();
   ydoc.clientID = CLIENT_IDS[name]!;
   const awareness = new Awareness(ydoc);
@@ -109,7 +120,7 @@ async function openPeer(name: string, host?: Peer, document = DOCUMENT): Promise
     ydoc,
     awareness,
     documentId: DOCUMENT_ID,
-    identity: { actorId: name, name },
+    identity: { actorId, name },
     bootstrap: host ? { kind: 'join', timeoutMs: 5_000 } : { kind: 'create', document },
   });
   const loaded = readOoxmlPackage(room.document);
@@ -432,20 +443,29 @@ describe('a hidden thread entry and a new comment', () => {
     carolWire.resume();
     flush(alice, carol);
     expect(threadEntryParaIds(packageOf(alice))).toEqual([]);
-    // Alice mints the next comment id from the comments she holds, so the new comment takes
-    // the deleted comment's id and paraId, which the hidden entry still names.
-    const fresh = comment(alice, 'new remark');
-    flush(alice, carol);
+    // A new session of the same actor did not see the deleted comment. It mints the deleted
+    // comment's id and paraId again, which the hidden entry still names.
+    const reopened = await openPeer('alice2', alice, DOCUMENT, 'alice');
+    wire(alice, reopened);
+    const fresh = comment(reopened, 'new remark');
+    flush(alice, carol, reopened);
     expect(commentParaIds(packageOf(alice)).get(fresh)).toBe(targetParaId);
-    const dave = await expectAllConverged(alice, carol);
-    for (const peer of [alice, carol, dave]) {
+    // Alice's session saw the deleted comment, so its next comment takes a new id and paraId.
+    const own = comment(alice, 'own remark');
+    flush(alice, carol, reopened);
+    expect(commentParaIds(packageOf(alice)).get(own)).not.toBe(targetParaId);
+    expect(own).not.toBe(fresh);
+    const dave = await expectAllConverged(alice, carol, reopened);
+    for (const peer of [alice, carol, reopened, dave]) {
       expect(threadStates(packageOf(peer)).get(targetParaId)?.done ?? false).toBe(false);
       expectDeletedWithoutOrphans(packageOf(peer), 'none');
     }
     expect(setPackageCommentResolved(carol.store, fresh, true).ok).toBe(true);
     flush(alice, carol);
     expect(threadStates(packageOf(alice)).get(targetParaId)?.done).toBe(true);
-    expect(threadEntryParaIds(packageOf(alice))).toEqual([targetParaId]);
+    // Alice's own comment shares the anchor, so it reads as a reply in the same thread.
+    expect(threadEntryParaIds(packageOf(alice))).toContain(targetParaId);
+    expectDeletedWithoutOrphans(packageOf(alice), 'none');
   });
 });
 
