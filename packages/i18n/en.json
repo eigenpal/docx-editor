@@ -221,7 +221,9 @@
   "toc": {
     "refresh": "Refresh table of contents",
     "refreshPageNumbers": "Refresh page numbers",
-    "remove": "Remove table of contents"
+    "remove": "Remove table of contents",
+    "tabLabel": "Table of contents",
+    "tabRefresh": "Refresh"
   },
   "formattingBar": {
     "label": "Formatting controls",

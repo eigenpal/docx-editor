@@ -809,7 +809,9 @@
   "toc": {
     "refresh": "עדכון הטבלה כולה",
     "refreshPageNumbers": "עדכון מספרי עמודים בלבד",
-    "remove": "הסרת תוכן העניינים"
+    "remove": "הסרת תוכן העניינים",
+    "tabLabel": null,
+    "tabRefresh": null
   },
   "reviewers": {
     "label": "סוקרים",

@@ -808,7 +808,9 @@
   "toc": {
     "refresh": "Perbarui seluruh tabel",
     "refreshPageNumbers": "Perbarui nomor halaman saja",
-    "remove": "Hapus daftar isi"
+    "remove": "Hapus daftar isi",
+    "tabLabel": null,
+    "tabRefresh": null
   },
   "reviewers": {
     "label": "Peninjau",

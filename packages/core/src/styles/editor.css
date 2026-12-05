@@ -1115,6 +1115,49 @@ a.docx-hyperlink:focus-visible {
   display: block;
 }
 
+/* The table of contents label tab: the region's name and a Refresh button, in the label tab
+   style, while the caret is in the table. The words come from the interface language through
+   `--docx-toc-tab-*` on the pages layer; the English text is the fallback. */
+.docx-content-control-chrome[data-active] .docx-toc-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: none;
+  overflow: visible;
+}
+
+.docx-toc-tab__name::before {
+  content: var(--docx-toc-tab-name, 'Table of contents');
+}
+
+.docx-toc-tab__refresh {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  padding-inline-start: 6px;
+  border: 0;
+  border-inline-start: 1px solid color-mix(in srgb, var(--doc-on-primary) 45%, transparent);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.docx-toc-tab__refresh::before {
+  content: var(--docx-toc-tab-refresh, 'Refresh');
+}
+
+.docx-toc-tab__refresh:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+/* Refused as the context menu row is refused; the reason is the button's tooltip. */
+.docx-toc-tab__refresh:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .docx-content-control-widget {
   box-sizing: border-box;
   border-radius: 4px;

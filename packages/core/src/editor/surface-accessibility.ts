@@ -1,12 +1,17 @@
 import { en } from '@docx-editor.dev/i18n';
 import type { PaginatedSurfaceOptions } from './paginated-surface-options.ts';
 
-/** The header and footer hover hints, as CSS custom properties the stylesheet reads. */
+/**
+ * Painted chrome words, as CSS custom properties the stylesheet reads: the header and footer
+ * hover hints, and the name and Refresh button of the table of contents label tab.
+ */
 const HINTS = [
   ['--docx-hf-add-header', 'headerFooter.addHeaderHint'],
   ['--docx-hf-add-footer', 'headerFooter.addFooterHint'],
   ['--docx-hf-edit-header', 'headerFooter.editHeaderHint'],
   ['--docx-hf-edit-footer', 'headerFooter.editFooterHint'],
+  ['--docx-toc-tab-name', 'toc.tabLabel'],
+  ['--docx-toc-tab-refresh', 'toc.tabRefresh'],
 ] as const;
 
 /** A CSS string literal for `text`: quotes and backslashes escaped, line breaks as spaces. */

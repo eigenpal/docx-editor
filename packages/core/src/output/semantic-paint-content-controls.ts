@@ -92,6 +92,57 @@ export function paintContentControlChrome(
   }
 }
 
+/**
+ * The label tab of a table of contents (the TOC field, ECMA-376 Part 1, 17.16.5.68, often in a
+ * `w:docPartObj` content control, 17.5.2.13): its name and a Refresh button, above the top left
+ * of the region. It uses the content-control label tab, so the stylesheet shows it only while
+ * the caret is in the table (`data-active`).
+ *
+ * The words come from the interface language through `--docx-toc-tab-*` properties on the
+ * pages layer, as for the header and footer hints, so a language change needs no repaint. The
+ * button is a widget (`data-docx-cc-widget="tocRefresh"`): the pointer lane keeps the caret and
+ * hands the press to the surface, which runs the `refreshToc` command, so the button and the
+ * context menu row share one gate and one refusal. A document nobody may write gets no button.
+ */
+function paintTocTab(
+  document: Document,
+  page: PageRecord,
+  box: { readonly x: number; readonly y: number },
+  controlId: string,
+  scale: number,
+  readOnly: boolean
+): HTMLElement {
+  const tab = document.createElement('div');
+  tab.className = 'docx-content-control-label docx-toc-tab';
+  tab.dataset.docxMarker = '';
+  tab.setAttribute('contenteditable', 'false');
+  // Pointer chrome, as the label tab: the context menu and `refreshToc` are the keyboard and
+  // assistive-technology path, and the region keeps its name on the chrome group.
+  tab.setAttribute('aria-hidden', 'true');
+  const name = document.createElement('span');
+  name.className = 'docx-toc-tab__name';
+  name.dataset.docxMarker = '';
+  tab.append(name);
+  if (!readOnly) {
+    const refresh = document.createElement('button');
+    refresh.type = 'button';
+    refresh.className = 'docx-toc-tab__refresh';
+    refresh.dataset.docxMarker = '';
+    refresh.dataset.docxCcWidget = 'tocRefresh';
+    refresh.dataset.docxCcId = controlId;
+    refresh.setAttribute('contenteditable', 'false');
+    refresh.setAttribute('tabindex', '-1');
+    tab.append(refresh);
+  }
+  const contentLeft = page.contentBox.x - page.box.x;
+  const contentTop = page.contentBox.y - page.box.y;
+  tab.style.position = 'absolute';
+  tab.style.left = `${(contentLeft + box.x) * scale}px`;
+  // A fixed screen height, as for the label tab: the tab is chrome and does not zoom.
+  tab.style.top = `${Math.max(0, (contentTop + box.y) * scale - CONTROL_LABEL_HEIGHT)}px`;
+  return tab;
+}
+
 /** Where a control's widget lands, in sheet pixels. */
 export interface ContentControlWidgetBox {
   readonly left: number;
@@ -211,7 +262,9 @@ function paintContentControlBoundary(
   }
 
   const first = control.fragments.find((fragment) => fragment.pageIndex === page.index);
-  if (first && control.alias) {
+  if (first && isToc) {
+    layer.append(paintTocTab(document, page, first.box, control.id, scale, readOnly));
+  } else if (first && control.alias) {
     const label = document.createElement('div');
     label.className = 'docx-content-control-label';
     label.dataset.docxMarker = '';

@@ -221,7 +221,9 @@
   "toc": {
     "refresh": "تحديث جدول المحتويات",
     "refreshPageNumbers": "تحديث أرقام الصفحات",
-    "remove": "إزالة جدول المحتويات"
+    "remove": "إزالة جدول المحتويات",
+    "tabLabel": null,
+    "tabRefresh": null
   },
   "formattingBar": {
     "label": "عناصر تحكم التنسيق",

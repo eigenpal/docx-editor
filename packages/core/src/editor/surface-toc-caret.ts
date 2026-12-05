@@ -6,12 +6,18 @@ import {
   type SemanticPosition,
   type SemanticSelection,
 } from '@docx-editor.dev/core/layout';
-import type { DetectedToc, OoxmlPart, SelectionMark } from '@docx-editor.dev/core/store';
+import {
+  detectBodyTocs,
+  type DetectedToc,
+  type OoxmlPart,
+  type SelectionMark,
+} from '@docx-editor.dev/core/store';
 import type { NavigationCommand } from '../layout/semantic-interaction.ts';
 import { collapsedAt } from './surface-selection-ops.ts';
 import {
   selectionTouchesTocRange,
   tocAtPosition,
+  tocControlId,
   tocParagraphRanges,
 } from './surface-toc-ranges.ts';
 
@@ -143,4 +149,26 @@ export function menuUndoMark(
   return tocAtSelectionEnd(part, collapsedAt(selection.head))?.id === toc.id
     ? { paragraphId, start: offset, end: offset }
     : undefined;
+}
+
+/** The TOC whose label tab chrome carries the id `controlId`. */
+export function tocOfTabControl(part: OoxmlPart, controlId: string): DetectedToc | undefined {
+  return detectBodyTocs(part).find((candidate) => tocControlId(candidate, part) === controlId);
+}
+
+/**
+ * Gives the Refresh button of the caret's TOC label tab the state the context menu row has:
+ * disabled, with the reason as its tooltip, when the refresh command is refused.
+ */
+export function markTocTabRefresh(chrome: HTMLElement, refusal: string | null): void {
+  const button = chrome.querySelector<HTMLButtonElement>('.docx-toc-tab__refresh');
+  if (!button || (button.dataset.disabledReason ?? null) === refusal) return;
+  button.disabled = refusal !== null;
+  if (refusal === null) {
+    delete button.dataset.disabledReason;
+    button.removeAttribute('title');
+  } else {
+    button.dataset.disabledReason = refusal;
+    button.title = refusal;
+  }
 }

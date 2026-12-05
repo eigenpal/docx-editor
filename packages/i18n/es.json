@@ -221,7 +221,9 @@
   "toc": {
     "refresh": "Actualizar tabla de contenido",
     "refreshPageNumbers": "Actualizar números de página",
-    "remove": "Quitar tabla de contenido"
+    "remove": "Quitar tabla de contenido",
+    "tabLabel": null,
+    "tabRefresh": null
   },
   "formattingBar": {
     "label": "Controles de formato",
