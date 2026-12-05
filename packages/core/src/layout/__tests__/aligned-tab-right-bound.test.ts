@@ -355,12 +355,14 @@ describe('the bound of the aligned text', () => {
     }
   });
 
-  test('a positional tab behind the pen centers the text without its end spaces at the next stop', () => {
-    // The left positional tab at 0pt is behind the pen, so it reaches the 200pt center stop and
-    // takes the plain advance. The stop centers the 30pt word; its three spaces follow it.
+  test('a positional tab behind the pen takes its text to its position on the next line', () => {
+    // The left positional tab at 0pt is behind the pen (`ptab`, CT_PTab, ECMA-376 Part 1
+    // §17.3.3.23). It does not reach the 200pt center stop: the text after it opens the next
+    // line, at 0pt, and the tab there takes no advance.
     const ptab = '<w:r><w:ptab w:relativeTo="margin" w:alignment="left" w:leader="none"/></w:r>';
     const lines = layout(run('a') + ptab + run('wwwww   '), stops(['center', 200]));
-    expect(aligned(lines[0]!)).toMatchObject({ tab: 179, left: 185, right: 215 });
+    expect(texts(lines)).toEqual(['a', '\twwwww   ']);
+    expect(aligned(lines[1]!)).toMatchObject({ tab: 0, left: 0, right: 30 });
   });
 
   test('a positional tab keeps the further bound of an earlier tab on the line', () => {

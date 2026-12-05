@@ -24,6 +24,7 @@ import {
   tabAllowsWordChop,
   tabCarriesItsWord,
   tabContextFor,
+  positionalTabBehindPen,
   tabLineClose,
   tabOpensLineEdge,
   tabPlacement,
@@ -1175,6 +1176,14 @@ export function breakParagraph(
           plain: plainTab,
           lineFull: line.width >= lineAvailable(),
           contentFollows: placeableSuffixes[pieceIndex]![boundary] === 1,
+          behindPen: positionalTabBehindPen(
+            piece.positionalTab,
+            penBefore,
+            indentLeft,
+            rightEdge,
+            flow,
+            paragraphRtl
+          ),
           unbounded: segmentRight === Number.POSITIVE_INFINITY,
           opensPast: tabOpensLineEdge(flow, rightEdge, activeExclusionZones().length > 0),
           originX: contentOriginX,
