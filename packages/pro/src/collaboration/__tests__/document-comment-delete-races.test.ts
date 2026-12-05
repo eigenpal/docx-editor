@@ -34,6 +34,14 @@ import {
   type DocumentCollaborationHandle,
 } from '../document-session.ts';
 import { packageFingerprint, saveReopenDigest, walk } from './document-support.ts';
+import { DocumentRegistry } from '../document/registry.ts';
+import { JournalProjection } from '../document/journal-projection.ts';
+import {
+  isThreadPartRoot,
+  releaseOrphanEntries,
+  sharedCommentParaIds,
+} from '../document/thread-entry-liveness.ts';
+import type { SharedEffect } from '../document/shared-effect.ts';
 
 const DOCUMENT_ID = 'comment-delete-race-room';
 const BODY: StoryScope = { kind: 'body' };
@@ -539,5 +547,61 @@ describe('thread entries the rule leaves alone', () => {
     expect(setPackageCommentResolved(carol.store, kept, false).ok).toBe(true);
     flush(alice, bob, carol);
     expect(threadStates(packageOf(bob)).get(keptParaId)?.done).toBe(false);
+  });
+});
+
+describe('a release after a pass that is not known to be current', () => {
+  test('keeps the entries of comments that a concurrent comments part create adopts', async () => {
+    const alice = await openPeer('alice');
+    const bob = await openPeer('bob', alice);
+    const bobWire = wire(alice, bob);
+    const carol = await openPeer('carol', alice);
+    const carolWire = wire(alice, carol);
+    bobWire.pause();
+    carolWire.pause();
+    // Each comment creates the comments part offline; one part adopts the other's comment.
+    const ids = [comment(bob, 'bob remark'), comment(carol, 'carol remark')];
+    bobWire.resume();
+    carolWire.resume();
+    flush(alice, bob, carol);
+    // Alice resolves both, so one thread part holds an entry for each, written by a peer.
+    for (const id of ids) expect(setPackageCommentResolved(alice.store, id, true).ok).toBe(true);
+    flush(alice, bob, carol);
+    await expectAllConverged(alice, bob, carol);
+    const paraIds = [...commentParaIds(packageOf(alice)).values()];
+    expect(paraIds.length).toBe(2);
+    expect(threadEntryParaIds(packageOf(alice)).sort()).toEqual([...paraIds].sort());
+    // A view of shared state as a session reads it, with a stale set of comments: a pass
+    // that showed none of them, so every entry looks like an orphan without the fallback.
+    const registry = new DocumentRegistry(alice.ydoc);
+    try {
+      const roots = registry
+        .partEntries()
+        .map((entry) => entry.rootLogicalId)
+        .filter((rootId) => isThreadPartRoot(registry, rootId));
+      const emitted: SharedEffect[] = [];
+      const incoming = paraIds.map(
+        (value) =>
+          ({
+            kind: 'setAttribute',
+            logicalId: 'paragraph',
+            qname: { namespaceUri: W14, localName: 'paraId', prefix: 'w14' },
+            value,
+          }) as unknown as SharedEffect
+      );
+      const raw = new JournalProjection(registry);
+      // The fallback reads the adopted comment too, as the materializer shows it.
+      expect([...sharedCommentParaIds(registry, raw)].sort()).toEqual([...paraIds].sort());
+      releaseOrphanEntries(
+        registry,
+        raw,
+        incoming,
+        { keys: new Set(), roots: new Set(roots), orphans: null },
+        (effect) => emitted.push(effect)
+      );
+      expect(emitted).toEqual([]);
+    } finally {
+      registry.destroy();
+    }
   });
 });

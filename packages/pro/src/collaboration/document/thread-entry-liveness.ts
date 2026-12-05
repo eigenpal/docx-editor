@@ -40,9 +40,6 @@ import {
   type ShownThreadEntries,
 } from './singleton-children.ts';
 
-/** A comments part nests a comment in wrappers this deep at most, as the walk reads it. */
-const MAX_COMMENT_DEPTH = 64;
-
 /** No core entry point exports the `w14` namespace, so the paraId writes name it here. */
 const W14_NAMESPACE_URI = 'http://schemas.microsoft.com/office/word/2010/wordml';
 
@@ -272,39 +269,32 @@ export function releasedKeys(
 }
 
 /**
- * The paraIds of the comments that shared state holds now, read as `commentsOfPart` reads a
- * comments part (ECMA-376 §17.13.4.6, `CT_Comments`): the `w14:paraId` of the last paragraph
- * directly in each `w:comment` (§17.13.4.2, `CT_Comment`), through any wrapper.
+ * The paraIds that the comments in shared state can hold now: the `w14:paraId` of each
+ * paragraph in each live `w:comment` record (ECMA-376 §17.13.4.2, `CT_Comment`), wherever the
+ * record is listed or adopted. The set is larger than the comments a pass shows, as it reads
+ * every paragraph and every record, in a part a concurrent create left without a parent too.
+ * A larger set only stops a deletion, so it never removes the entry of a live comment.
+ *
+ * It reads every record once, with no recursion, so it costs the size of shared state. Only a
+ * journal after a pass that is not known to be current reads it.
  */
 export function sharedCommentParaIds(
   registry: DocumentRegistry,
   raw: JournalProjection
 ): ReadonlySet<string> {
   const live = new Set<string>();
-  const paraIdOf = (id: LogicalId): unknown =>
-    registry.schema.attributes.get(attributeMapKey(id, namespaceIdOf(W14_NAMESPACE_URI), 'paraId'));
-  const visit = (id: LogicalId, depth: number): void => {
+  const w14 = namespaceIdOf(W14_NAMESPACE_URI);
+  for (const id of registry.allLogicalIds()) {
+    if (registry.kindOf(id) !== 'comment' || registry.isTombstoned(id)) continue;
     const node = raw.node(id);
-    const shell = sharedChildShell(registry, id);
-    if (!node || node.isText || !shell || depth > MAX_COMMENT_DEPTH) return;
-    if (shell.kind !== 'comment') {
-      for (const child of node.children) visit(child, depth + 1);
-      return;
+    const children = node && !node.isText ? node.children : [];
+    for (const child of [...children, ...registry.adoptedChildren(id)]) {
+      if (registry.kindOf(child) !== 'paragraph') continue;
+      const paraId = registry.schema.attributes.get(attributeMapKey(child, w14, 'paraId'));
+      if (typeof paraId !== 'string') continue;
+      const value = unpackAttributeValue(paraId).value;
+      if (isValidParaId(value)) live.add(threadEntryKey(value));
     }
-    let last: LogicalId | undefined;
-    for (const child of node.children) {
-      const kind = sharedChildShell(registry, child)?.kind;
-      if (kind === 'paragraph') last = child;
-    }
-    const paraId = last === undefined ? undefined : paraIdOf(last);
-    if (typeof paraId !== 'string') return;
-    const value = unpackAttributeValue(paraId).value;
-    if (isValidParaId(value)) live.add(threadEntryKey(value));
-  };
-  for (const entry of registry.partEntries()) {
-    const shell = sharedChildShell(registry, entry.rootLogicalId);
-    if (shell?.namespaceUri !== WML_NAMESPACE_URI || shell.localName !== 'comments') continue;
-    visit(entry.rootLogicalId, 0);
   }
   return live;
 }

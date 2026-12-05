@@ -132,7 +132,7 @@ describe('the orphan thread entry rule', () => {
     expect(mixed?.live).toEqual(new Set(['DDDDDDDD']));
   });
 
-  test('the fallback reads the comments that shared state holds, wrappers included', async () => {
+  test('the fallback reads every comment record that shared state holds', async () => {
     const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
     const MAIN = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
     const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -173,8 +173,9 @@ describe('the orphan thread entry rule', () => {
     );
     try {
       const live = sharedCommentParaIds(replica.registry, new JournalProjection(replica.registry));
-      // The last paragraph of each comment names it, upper-cased as an entry key is.
-      expect(live).toEqual(new Set(['1111AAAA', '22222222']));
+      // Every paragraph of each comment, wrapped or not, upper-cased as an entry key is. A
+      // larger set than the comments' own paraIds only stops a deletion.
+      expect(live).toEqual(new Set(['0A0A0A0A', '1111AAAA', '22222222']));
       const stale = settledView().read(true);
       const now = () => live;
       expect(releasedKeys(stale, [paraIdWrite('22222222')], now)).toBeNull();
