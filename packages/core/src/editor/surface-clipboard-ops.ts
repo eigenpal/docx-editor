@@ -69,6 +69,7 @@ import type { FragmentPasteEnd } from '../store/store/tree-package-fragment.ts';
 import { clampTextFormPaste } from './text-form-field-paste.ts';
 import {
   caretRowsTarget,
+  ROWS_IN_CONTROL_REASON,
   selectedRowsTarget,
   type SelectedRowsTarget,
 } from './cell-selection-rows.ts';
@@ -533,6 +534,10 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
       const { from, to } = deps.orderedRange();
       const collapsed = from.paragraphId === to.paragraphId && from.offset === to.offset;
       const rows = collapsed ? caretRowsTarget(session.part(), from.paragraphId) : null;
+      if (rows === 'rows-in-control') {
+        refuse(ROWS_IN_CONTROL_REASON);
+        return 'refused';
+      }
       const atCaret = rows ? pasteTableOverRows(bytes, rows, suggestion, from) : 'not-a-table';
       if (atCaret !== 'not-a-table') return atCaret === 'landed' ? true : 'refused';
     }

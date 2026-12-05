@@ -205,6 +205,22 @@ describe('copied rows pasted at a caret in a cell (#2539)', () => {
     expect(surface.state().lastRejection).toBeTruthy();
   });
 
+  test('a table whose rows sit in a content control refuses the rows with a reason', async () => {
+    const wrapped = TABLE.replace(
+      /(<w:tr>.*?<\/w:tr>)(<w:tr>.*?<\/w:tr>)/s,
+      '$1<w:sdt><w:sdtPr/><w:sdtContent>$2</w:sdtContent></w:sdt>'
+    );
+    const source = mount();
+    selectCellRectangle(source.surface, { row: 0, column: 0 }, { row: 0, column: 2 });
+    const copied = source.surface.copyFlavours();
+    const { surface, saved, caretIn } = mount(`<w:p/>${wrapped}<w:p/>`);
+    caretIn('c2');
+    expect(surface.pasteRich(copied.text, copied.html)).toBe(false);
+    const xml = await saved();
+    expect(xml.match(/<w:tbl>/g)).toHaveLength(1);
+    expect(surface.state().lastRejection).toContain('inside a content control');
+  });
+
   test('pasted rows keep their fills after save and reopen', async () => {
     const first = mount();
     selectCellRectangle(first.surface, { row: 2, column: 0 }, { row: 2, column: 2 });

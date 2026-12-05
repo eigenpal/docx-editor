@@ -71,16 +71,24 @@ export function selectedRowsTarget(
   return { tableId: table.id, rowId: first.id, caretParagraphId };
 }
 
+/** Why copied rows cannot go into the table at the caret: its rows sit in a content control. */
+export const ROWS_IN_CONTROL_REASON =
+  'rows cannot be pasted into a table whose rows are inside a content control';
+
 /**
  * The rows target of a caret in a table cell: copied whole rows (`tr`, `CT_Row`, Part 1, 17.4.78)
  * go above the caret's row, in the same table (`tbl`, `CT_Tbl`, 17.4.37), and keep their own
  * cell properties (`tcPr`, `CT_TcPr`, 17.4.69), such as the cell fill (`shd`, `CT_Shd`, 17.4.32).
- * When a vertical merge (`vMerge`, 17.4.84) runs
- * into the caret's row from above, the rows go above the first row of that merge, so the merge
- * stays whole. The caret stays where it is. Null outside a table cell, in a text box inside a
- * cell, and in a row that a content control wraps.
+ * When a vertical merge (`vMerge`, 17.4.84) runs into the caret's row from above, the rows go
+ * above the first row of that merge, so the merge stays whole. The caret stays where it is.
+ * Null outside a table cell and in a text box inside a cell. A table whose rows a content
+ * control (`sdt`, 17.5.2) wraps has no plain row order: that answers `rows-in-control`, and the
+ * paste refuses instead of nesting a table.
  */
-export function caretRowsTarget(part: OoxmlPart, paragraphId: string): SelectedRowsTarget | null {
+export function caretRowsTarget(
+  part: OoxmlPart,
+  paragraphId: string
+): SelectedRowsTarget | 'rows-in-control' | null {
   const path = pathTo(part.root, paragraphId);
   if (!path) return null;
   // The nearest cell: a nested table's cell before the cell that holds that table.
@@ -94,10 +102,11 @@ export function caretRowsTarget(part: OoxmlPart, paragraphId: string): SelectedR
     // A paragraph of a text box sits inside a run of a cell paragraph.
     if (node.kind === 'run' || node.kind === 'paragraph') return null;
   }
+  if (cellAt < 2) return null;
   const row = path[cellAt - 1];
   const table = path[cellAt - 2];
-  if (cellAt < 2 || row?.kind !== 'tableRow' || table?.kind !== 'table') return null;
-  if (table.children.some((child) => child.kind === 'contentControl')) return null;
+  if (row?.kind !== 'tableRow' || table?.kind !== 'table') return 'rows-in-control';
+  if (table.children.some((child) => child.kind === 'contentControl')) return 'rows-in-control';
   const rows = table.children.filter((child) => child.kind === 'tableRow');
   let rowAt = rows.findIndex((candidate) => candidate.id === row.id);
   while (rowAt > 0 && rowContinuesMerge(rows[rowAt]!)) rowAt -= 1;
