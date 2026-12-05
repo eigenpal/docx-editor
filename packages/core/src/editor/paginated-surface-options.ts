@@ -131,6 +131,15 @@ export interface PaginatedSurfaceOptions {
   /** Show paragraph-end furniture without changing document content. */
   readonly showParagraphMarks?: boolean;
   readonly onToggleParagraphMarks?: () => void;
+  /**
+   * The Refresh button of a table of contents label tab, through the editor's command path:
+   * `refusal` gives the reason `can()` refuses the refresh (or null), and `run` executes it.
+   * Without it, the surface refreshes directly and paints the button enabled.
+   */
+  readonly tocRefresh?: {
+    readonly refusal: (tocId: string) => string | null;
+    readonly run: (tocId: string) => void;
+  };
   /** Show bracket marks at bookmarks. Paint-level; the document does not change. */
   readonly showBookmarks?: boolean;
   /**

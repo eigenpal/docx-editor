@@ -8,6 +8,7 @@ import { createReviewDialogs } from './review-dialogs.ts';
 import { withCompareOutcome } from './compare-documents-state.ts';
 import * as replacing from './replace-document-command.ts';
 import { queryEditorDocument, watermarkOf } from './docx-editor-query.ts';
+import { createTocTabRefresh } from './docx-editor-toc-tab.ts';
 import { writeBlockRefusal } from './refresh-write-guard.ts';
 import { createWriteLockRead, editableNow } from './write-lock.ts';
 import { startEditorNotices } from './editor-refusal-notices.ts';
@@ -443,6 +444,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       canEditorViewCommand(command, destroyed, reviewEnabled, editingModeRefusal),
   });
   let destroyed = false;
+  const tocTab = createTocTabRefresh((reason) => notices.report(reason));
 
   /** The measurer built per LOAD from `config.fonts` plus the document's embedded faces. */
   let shapedMeasurer: TextMeasurer | undefined;
@@ -787,6 +789,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       revisionDisplayMode: reviewEnabled ? reviewDisplayMode : 'proposed',
       ...diagnostics.surfaceHooks(suggesting, () => surface),
       onInputRefusal: (reason) => notices.report(reason),
+      tocRefresh: tocTab.options,
       ...preparedOpen.takePreparedOpen(bytes),
       ...(modules.collaboration ? { collaborationModel: modules.collaboration } : {}),
       onHostMoved: followHost,
@@ -2503,7 +2506,6 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       () => refreshHost,
       () => openScheduler.flush()
     ),
-
     ...zoomFacadeMembers(zoomLane, () => surface),
     ...highlights.members,
     ...selectionRead.members,
@@ -2579,6 +2581,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   // Host calls read and write saved field results in this editor's mode.
   readPublishedMembers(editor, () => surface);
   const instance = fieldScope.methods(events.holdReads(editor, HELD_EDITOR_READS));
+  tocTab.bind(instance);
   registerEditorHost(instance, () => container);
   registerEditorAutomation(instance, historyGroups, modules.review?.compareDocuments);
   bindPopupChromeRequests(instance, views.popupChrome);

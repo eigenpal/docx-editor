@@ -63,8 +63,10 @@ import {
   liveMenuTocId,
   markTocRowLink,
   menuUndoMark,
+  markTocTabRefresh,
   pastEmptyTocPlaceholder,
   tocAtSelectionEnd,
+  tocOfTabControl,
   tocRefusesCaret,
 } from './surface-toc-caret.ts';
 import { tocBoundaryForLayout } from './surface-toc-boundary.ts';
@@ -217,7 +219,11 @@ import { createSurfaceHosting } from './surface-host-move.ts';
 import { reviewItemsAtSelection } from '../store/store/review-items.ts';
 import { mergedPredecessorsOf } from '../layout/line-segments.ts';
 import type { CaretGeometry } from '../layout/semantic-interaction.ts';
-import { paintSelectionOverlay, type OverlayRect } from '@docx-editor.dev/core/output';
+import {
+  paintSelectionOverlay,
+  type OverlayRect,
+  type PaintOptions,
+} from '@docx-editor.dev/core/output';
 // By module path, like the roster walk below: dropping a retained paint is an engine
 // internal for the IME lane, not something the output barrel should offer consumers.
 import {
@@ -2077,14 +2083,12 @@ export function mountPaginatedSurface(
    * Chrome sends `mousedown` and then `contextmenu` for one right-click. Repainting on the
    * pointermove that enters a TOC replaced the node the gesture started on, and the
    * `contextmenu` that followed fired on a detached element, so it never bubbled to this
-   * layer and the first right-click on a TOC did nothing at all. Painted DOM identity is
-   * therefore stable across a hover change, and the attributes move instead.
+   * layer and the first right-click on a TOC did nothing. So hover moves attributes only.
    */
   function applyTocHoverChrome(): void {
-    // The caret's TOC shows its boundary too, so a reader who arrows into the rows sees the
-    // read-only region they are in. Only where a write at the caret is refused: the edge
-    // before the field begin takes text before the field, so it is outside, as the
-    // write-lock notice says. Set here, not painted, for the same reason as hover.
+    // The caret's TOC shows its boundary and label tab, only where a write at the caret is
+    // refused: the edge before the field begin is outside, as the write-lock notice says.
+    // Set here, not painted, for the same reason as hover.
     const head = collapsedAt(selection.head);
     const caretToc = selectionTouchesTocRange(session.part(), head)
       ? tocAtPosition(session.part(), selection.head)
@@ -2094,11 +2098,13 @@ export function mountPaginatedSurface(
     const toggle = (element: HTMLElement, name: string, on: boolean) => {
       if (element.hasAttribute(name) !== on) element.toggleAttribute(name, on);
     };
+    const refusal = caretToc ? (options.tocRefresh?.refusal(caretToc.id) ?? null) : null;
     for (const chrome of pagesLayer.querySelectorAll<HTMLElement>(
       '.docx-content-control-chrome[data-docx-toc]'
     )) {
       const id = chrome.getAttribute('data-docx-content-control');
       toggle(chrome, 'data-active', id === caretTocId);
+      if (caretToc && id === caretTocId) markTocTabRefresh(chrome, refusal);
       toggle(chrome, 'data-hover', id === hoveredTocControlId);
       // Show-all keeps every boundary visible on its own account; only the hover- and
       // caret-owned visibility goes back off here.
@@ -2146,18 +2152,7 @@ export function mountPaginatedSurface(
     setHoveredTocControlId(null);
   }
 
-  function contentControlChromeOptions():
-    | {
-        readonly showAll?: boolean;
-        readonly activeIds?: ReadonlySet<string>;
-        readonly hoverIds?: ReadonlySet<string>;
-        readonly checkedIds?: ReadonlySet<string>;
-        readonly additionalBoundaries?: readonly ContentControlBoundaryRecord[];
-        readonly tocControlIds?: ReadonlySet<string>;
-        readonly suppressedIds?: ReadonlySet<string>;
-        readonly readOnly?: boolean;
-      }
-    | undefined {
+  function contentControlChromeOptions(): PaintOptions['contentControlChrome'] {
     const active = contentControlAtCaret();
     const emptyTocBeginIds = emptyTocPlaceholderParagraphIds(session.part());
     const tocs = detectBodyTocs(session.part());
@@ -2557,6 +2552,10 @@ export function mountPaginatedSurface(
   };
 
   function openContentControlWidget(controlId: string, kind: string): void {
+    if (kind === 'tocRefresh') {
+      const tocId = tocOfTabControl(session.part(), controlId)?.id ?? controlId;
+      return options.tocRefresh ? options.tocRefresh.run(tocId) : void refreshToc(tocId);
+    }
     const reason = contentControlsOps.disabledReason(controlId, 'edit');
     if (reason) {
       lastRejection = refuse(reason);
@@ -4050,9 +4049,9 @@ export function mountPaginatedSurface(
     target: targetToc,
     canRefresh: canRefreshToc,
     pointed: (toc) =>
-      liveMenuTocId(session.part(), selection, contextTocId, contextSelection) === toc.id,
-    undoMark: (toc, pointed) =>
-      (pointed && menuUndoMark(session.part(), selection, toc)) || pointAtToc(toc),
+      liveMenuTocId(session.part(), selection, contextTocId, contextSelection) === toc.id ||
+      menuUndoMark(session.part(), selection, toc) !== undefined,
+    undoMark: (toc) => menuUndoMark(session.part(), selection, toc) ?? pointAtToc(toc),
     apply: (ops, before) => applyJournaledOps(ops, before, undefined, BODY_STORY),
     refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
     select: (at) => setSelection(collapsedAt(at)),

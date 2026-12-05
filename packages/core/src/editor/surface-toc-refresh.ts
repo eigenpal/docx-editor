@@ -52,10 +52,10 @@ export interface TocRefreshDeps {
   readonly completeOpen: () => void;
   readonly target: (tocId?: string) => DetectedToc | null | undefined;
   readonly canRefresh: (tocId: string) => boolean;
-  /** Whether the table's own menu points at `toc`: then the caret goes to its first row. */
+  /** Whether the table's menu points at `toc`, or the caret is in its rows. */
   readonly pointed: (toc: DetectedToc) => boolean;
-  /** Where undo puts the caret back. */
-  readonly undoMark: (toc: DetectedToc, pointed: boolean) => SelectionMark | undefined;
+  /** Where undo puts the caret back: the caret in the rows, or the table itself. */
+  readonly undoMark: (toc: DetectedToc) => SelectionMark | undefined;
   readonly apply: (ops: readonly TreeDocOp[], before: SelectionMark | undefined) => TreeApplyResult;
   readonly refuse: (reason: string, raw: string) => void;
   readonly select: (at: SemanticPosition) => void;
@@ -82,9 +82,11 @@ export function createTocRefresh(deps: TocRefreshDeps) {
     const sources = resolveTocSources(session.part(), outline, toc.instruction);
     if (!sources) return false;
     const outlineBlockIds = sources.map((entry) => entry.blockId);
-    const pointed = deps.pointed(toc);
-    const before = deps.undoMark(toc, pointed);
-    if (refreshesWhole(toc, mode)) {
+    const whole = refreshesWhole(toc, mode);
+    // A page-number pass keeps the rows, so a caret in them stays where it is.
+    const pointed = whole && deps.pointed(toc);
+    const before = deps.undoMark(toc);
+    if (whole) {
       const plan = planTocEntries(
         session.part(),
         outline,
@@ -115,7 +117,8 @@ export function createTocRefresh(deps: TocRefreshDeps) {
       toc = refreshedToc(detectBodyTocs(session.part()), toc);
       if (!toc) return true;
     }
-    // From the table's own menu the caret goes to the first row, in view; undo returns it.
+    // New rows, from the table's menu or under the caret: the caret goes to the first row, in
+    // view, and undo returns it.
     if (pointed) {
       const at = firstTocRowCaret(session.part(), toc);
       if (at) deps.select(at);

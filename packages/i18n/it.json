@@ -221,7 +221,9 @@
   "toc": {
     "refresh": "Aggiorna sommario",
     "refreshPageNumbers": "Aggiorna numeri di pagina",
-    "remove": "Rimuovi sommario"
+    "remove": "Rimuovi sommario",
+    "tabLabel": null,
+    "tabRefresh": null
   },
   "formattingBar": {
     "label": "Controlli di formattazione",

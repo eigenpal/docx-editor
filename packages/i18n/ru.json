@@ -68,7 +68,9 @@
   "toc": {
     "refresh": "Обновить оглавление",
     "refreshPageNumbers": "Обновить номера страниц",
-    "remove": "Удалить оглавление"
+    "remove": "Удалить оглавление",
+    "tabLabel": null,
+    "tabRefresh": null
   },
   "formattingBar": {
     "groups": {
