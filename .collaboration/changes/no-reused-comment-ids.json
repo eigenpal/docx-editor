@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A participant minted a new comment's w:id as the first unused value in its actor stripe of the current comments part, and seeded the w14:paraId from that id. After a delete, the new comment took the id and paraId of the deleted comment. When undo, redo, or an offline participant brought the deleted comment back, two comments shared one id, and two w15:commentEx entries shared one paraId with different parents.",
+  "after": "With a collaboration actor, the package store remembers every comment id it saw or minted, and mints the next id in its stripe above all of them. A comment that can come back keeps its own id and paraId. Solo documents keep the dense sequence, and loaded ids do not change.",
+  "reason": "Only the choice of a new id changes. The id is an ordinary ST_DecimalNumber value in the stripe that the writer already used, and the paraId is minted by the same rule from it. Released participants read and serialize the resulting comments, markers, and thread entries with no change, and they mint their own ids as before. No stored field, operation shape, identity representation, or repair rule changes.",
+  "tests": [
+    "packages/core/src/store/__tests__/comment-id-reuse.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-comment-id-reuse.test.ts"
+  ],
+  "changeset": "no-reused-comment-ids",
+  "migration": null
+}

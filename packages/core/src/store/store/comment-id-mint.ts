@@ -3,6 +3,8 @@
 // in the writes module.
 
 import {
+  ACTOR_ID_STRIPE,
+  actorStripe,
   MAX_DECIMAL_ID,
   nextStripedDecimalId,
   resolveAllocationActor,
@@ -25,19 +27,8 @@ function attribute(
   return undefined;
 }
 
-/**
- * Highest `w:comment/@w:id` in the part, so the next is seeded from the document.
- *
- * No actor keeps Word's dense "one past highest" sequence. An attached collaboration
- * actor takes the next unused id in its stripe, so two peers cannot mint the same
- * `@w:id` and then cross-link their anchors after sync.
- */
-export function nextCommentId(part: OoxmlPart | undefined, actorId?: string): string {
-  if (!part) {
-    const actor = resolveAllocationActor(actorId);
-    return actor ? nextStripedDecimalId(new Set(), actor, MAX_DECIMAL_ID) : '0';
-  }
-  let highest = -1;
+/** Every in-range `w:comment/@w:id` in the part, as canonical decimal strings. */
+function liveCommentIds(part: OoxmlPart): Set<string> {
   const used = new Set<string>();
   const visit = (node: OoxmlNode): void => {
     if (node.kind === 'textValue') return;
@@ -47,16 +38,83 @@ export function nextCommentId(part: OoxmlPart | undefined, actorId?: string): st
       // outside that range is ignored for seeding rather than used and overflowed.
       if (raw !== undefined && /^\d{1,10}$/.test(raw)) {
         const value = Number(raw);
-        if (Number.isSafeInteger(value) && value <= MAX_DECIMAL_ID) {
-          used.add(String(value));
-          if (value > highest) highest = value;
-        }
+        if (Number.isSafeInteger(value) && value <= MAX_DECIMAL_ID) used.add(String(value));
       }
     }
     for (const child of node.children) visit(child);
   };
   visit(part.root);
+  return used;
+}
+
+/**
+ * The next id in the actor's stripe ABOVE every id of that stripe in `known`, or null past the
+ * ceiling. A gap below the highest id can be an id that a deleted comment held, and that comment
+ * can come back through undo, or it can still be live on a peer that has not synced the delete.
+ */
+function nextStripedIdAbove(known: ReadonlySet<string>, actorId: string): string | null {
+  const stripe = actorStripe(actorId);
+  let candidate = stripe;
+  for (const id of known) {
+    const value = Number(id);
+    if (value % ACTOR_ID_STRIPE === stripe && value >= candidate)
+      candidate = value + ACTOR_ID_STRIPE;
+  }
+  return candidate <= MAX_DECIMAL_ID ? String(candidate) : null;
+}
+
+let boundRetiredIds: Set<string> | undefined;
+
+/**
+ * Bind the comment ids that one package store has seen or minted, for the duration of `run`.
+ *
+ * `addPackageComment` binds its store's set around the write, the way `runWithTransactionActor`
+ * binds the actor, so `nextCommentId` keeps its signature.
+ */
+export function runWithRetiredCommentIds<T>(retired: Set<string>, run: () => T): T {
+  const previous = boundRetiredIds;
+  boundRetiredIds = retired;
+  try {
+    return run();
+  } finally {
+    boundRetiredIds = previous;
+  }
+}
+
+/**
+ * Highest `w:comment/@w:id` in the part, so the next is seeded from the document.
+ *
+ * No actor keeps Word's dense "one past highest" sequence. An attached collaboration
+ * actor takes the next unused id in its stripe, so two peers cannot mint the same
+ * `@w:id` and then cross-link their anchors after sync.
+ *
+ * ECMA-376 Part 1, 17.13.4.2 (`comment`, `CT_Comment`) makes `@w:id` a unique identifier for
+ * the annotation (`ST_DecimalNumber`, Part 1, 17.18.10). Under collaboration, the current part
+ * does not show every id that is still in use: a deleted comment comes back on undo or redo,
+ * and a peer that is offline keeps it until it syncs. A new comment that took such an id joined
+ * two comments under one id, and its `w14:paraId` (seeded from the id) keyed two
+ * `w15:commentEx` entries with different parents. `w14:paraId` and `w15:commentEx` are
+ * extensions with no ECMA-376 subclause. So with an actor and a bound set from
+ * {@link runWithRetiredCommentIds}, the mint goes above every id of the actor's stripe that the
+ * store has seen, and the set records the live ids and the new id. Without an actor the set is
+ * not read, so a solo document keeps its dense sequence.
+ */
+export function nextCommentId(part: OoxmlPart | undefined, actorId?: string): string {
   const actor = resolveAllocationActor(actorId);
+  const used = part ? liveCommentIds(part) : new Set<string>();
+  const retired = boundRetiredIds;
+  if (actor && retired) {
+    for (const id of used) retired.add(id);
+    const known = new Set([...used, ...retired]);
+    // Past the stripe ceiling, a gap that no one is known to hold is the best that is left.
+    const id =
+      nextStripedIdAbove(known, actor) ?? nextStripedDecimalId(known, actor, MAX_DECIMAL_ID);
+    retired.add(id);
+    return id;
+  }
   if (actor) return nextStripedDecimalId(used, actor, MAX_DECIMAL_ID);
+  if (!part) return '0';
+  let highest = -1;
+  for (const id of used) highest = Math.max(highest, Number(id));
   return String(highest + 1);
 }

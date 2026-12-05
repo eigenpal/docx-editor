@@ -26,11 +26,31 @@ import {
   type SetCommentTextResult,
 } from './comment-writes.ts';
 import type { StoryScope, TreePackageStore } from './tree-package-store.ts';
+import { runWithRetiredCommentIds } from './comment-id-mint.ts';
 import { settingsPartOf } from '../package/note-properties.ts';
 import { lifecycleProtectionRefusal } from './forms-protection.ts';
 import type { HistoryGroup } from './history-group.ts';
 
 const BODY: StoryScope = { kind: 'body' };
+
+/**
+ * Comment ids each package store has seen or minted, for the lifetime of that store.
+ *
+ * Under collaboration, a deleted comment can come back through undo on any peer, and a peer
+ * that is offline keeps it until it syncs. The current package does not show those ids, so
+ * `nextCommentId` reads this set to keep a new comment off them. Keyed weakly, so a closed
+ * document releases its set.
+ */
+const retiredCommentIdsByStore = new WeakMap<TreePackageStore, Set<string>>();
+
+function retiredCommentIds(packageStore: TreePackageStore): Set<string> {
+  let ids = retiredCommentIdsByStore.get(packageStore);
+  if (!ids) {
+    ids = new Set();
+    retiredCommentIdsByStore.set(packageStore, ids);
+  }
+  return ids;
+}
 
 /**
  * Add a comment on one story and publish the new package shell.
@@ -52,7 +72,9 @@ export function addPackageComment(
   return runObservedStoreTransaction(
     packageStore,
     () => {
-      const result = addComment(store, request);
+      const result = runWithRetiredCommentIds(retiredCommentIds(packageStore), () =>
+        addComment(store, request)
+      );
       if (!result.ok) return result;
       store.restoreHistoryStacks(checkpoint);
       packageStore.replacePackageShell(store.package);
