@@ -26,6 +26,8 @@ import {
   type SetCommentTextResult,
 } from './comment-writes.ts';
 import type { StoryScope, TreePackageStore } from './tree-package-store.ts';
+import { runWithRetiredCommentIds } from './comment-id-mint.ts';
+import { recordMintedCommentId, seenCommentIds } from './comment-id-history.ts';
 import { settingsPartOf } from '../package/note-properties.ts';
 import { lifecycleProtectionRefusal } from './forms-protection.ts';
 import type { HistoryGroup } from './history-group.ts';
@@ -34,6 +36,11 @@ const BODY: StoryScope = { kind: 'body' };
 
 /**
  * Add a comment on one story and publish the new package shell.
+ *
+ * With a collaboration actor, the new comment id is above every id in the actor's stripe that
+ * this package store has seen, so undo or an offline peer cannot bring back a comment with the
+ * same id. The store does not see ids that were deleted before it opened, or a comment that was
+ * added and deleted in one update.
  *
  * The story store still performs the write. The package coordinator records the undo unit
  * and, when observed, the primitive journal.
@@ -52,8 +59,11 @@ export function addPackageComment(
   return runObservedStoreTransaction(
     packageStore,
     () => {
-      const result = addComment(store, request);
+      const result = runWithRetiredCommentIds(seenCommentIds(packageStore), () =>
+        addComment(store, request)
+      );
       if (!result.ok) return result;
+      recordMintedCommentId(packageStore, result.commentId);
       store.restoreHistoryStacks(checkpoint);
       packageStore.replacePackageShell(store.package);
       packageStore.adoptGroupedPackageUnit(beforePackage, historyGroup);
