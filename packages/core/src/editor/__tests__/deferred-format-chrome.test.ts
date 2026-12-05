@@ -143,7 +143,8 @@ describe('a whole-document format with a background pass', () => {
       heard.length = 0;
       editor.exec({ type: 'undo' });
       await settled(container);
-      expect(heard.at(-1)?.active).toBe(editor.isActive(BOLD));
+      expect(editor.isActive(BOLD)).toBe(false);
+      expect(heard.at(-1)).toEqual({ bold: false, active: false });
       heard.length = 0;
       editor.exec({ type: 'redo' });
       await settled(container);

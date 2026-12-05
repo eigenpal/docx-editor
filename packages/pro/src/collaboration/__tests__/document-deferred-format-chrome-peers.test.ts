@@ -48,9 +48,18 @@ function body(): string {
   );
 }
 
-async function settled(container: HTMLElement): Promise<void> {
+/** Whether the editor's pages still show an older revision, scheduled or in the background. */
+function pending(editor: Editor, container: HTMLElement): boolean {
+  const surface = editor.surface!;
+  return (
+    container.hasAttribute('data-docx-layout-pending') ||
+    surface.publishedLayout().revision !== surface.session.packageRevision()
+  );
+}
+
+async function settled(editor: Editor, container: HTMLElement): Promise<void> {
   const until = Date.now() + 10_000;
-  while (Date.now() < until && container.hasAttribute('data-docx-layout-pending')) {
+  while (Date.now() < until && pending(editor, container)) {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
   // Remote passes run in their own task, and the layout notice is a microtask after it.
@@ -77,7 +86,7 @@ test('a peer hears the bold state a remote whole-document format leaves', async 
     peers.bob.room.session.flushPendingJournals();
   };
   const settle = async () => {
-    for (const container of containers) await settled(container);
+    for (const [index, editor] of editors.entries()) await settled(editor, containers[index]!);
   };
   const converged = async () => {
     sync();
@@ -115,19 +124,20 @@ test('a peer hears the bold state a remote whole-document format leaves', async 
     await converged();
     expect(heard.at(-1)).toBe(true);
 
-    // Concurrent: Bob types at the start while Alice clears bold over the whole document.
+    // Concurrent: Bob types and selects everything while Alice clears bold over her copy, which
+    // lacks Bob's text. After sync only Bob's typed text stays bold, so the selection is mixed.
     const first = bob.surface!.session.paragraphIds()[0]!;
     bob.surface!.setSelection({
       anchor: { paragraphId: first, offset: 0 },
       head: { paragraphId: first, offset: 0 },
     });
     bob.surface!.insertPlainText('Typed ');
-    expect(alice.exec(BOLD).ok).toBe(true);
-    await converged();
     expect(bob.exec({ type: 'selectAll' }).ok).toBe(true);
-    await settle();
-    expect(bob.isActive(BOLD)).toBe(alice.isActive(BOLD));
-    expect(heard.at(-1)).toBe(bob.isActive(BOLD));
+    expect(alice.exec(BOLD).ok).toBe(true);
+    heard.length = 0;
+    await converged();
+    expect(bob.isActive(BOLD)).toBe(false);
+    expect(heard.at(-1)).toBe(false);
   } finally {
     for (const off of offs) off();
   }
