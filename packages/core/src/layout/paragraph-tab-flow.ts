@@ -33,7 +33,7 @@ const PAST_INDENT_TOLERANCE_PT = 0.01;
 
 /** What `tabClosesLine` depends on besides the stops, the pen, and the right edge. */
 export interface TabCloseOptions {
-  /** A positional tab whose position the pen has passed (`positionalTabBehindPen`). */
+  /** A positional tab whose position the pen has passed (`tabBehindPen`). */
   readonly behindPen?: boolean;
   /** The cell scope for replaying a tab past the cell edge (`cellTabReplayScope`). */
   readonly scope?: CellAnchorScope | undefined;
@@ -236,7 +236,7 @@ export function tabDestinationForFlow(
           (positional.positionPt > currentX || (!rtl && positional.alignment === 'left'))
         ? // A left positional tab at or behind the pen takes no advance: at the pen it has
           // reached its position, and one behind a pen with content before it opened the next
-          // line first (`positionalTabBehindPen`).
+          // line first (`tabBehindPen`).
           positional
         : // Any other positional tab at or behind the pen advances to the next ordinary stop.
           // That stop places its text with the plain advance, without a bound.
@@ -331,8 +331,8 @@ export function tabPenPastIndent(
  * position on the next line, so it closes a line that holds content. A tab at its position
  * takes no advance and stays on its line.
  */
-export function positionalTabBehindPen(
-  positionalTab: PositionalTab | undefined,
+export function tabBehindPen(
+  { positionalTab }: { readonly positionalTab?: PositionalTab },
   penX: number,
   indentLeft: number,
   rightEdge: number,
@@ -404,7 +404,7 @@ export function tabContextFor(input: {
   // A `w:ptab` states its own destination and leader, so it does NOT consult the
   // paragraph's tab stops — a table-of-contents line authored with one has none.
   // A positional tab whose destination is behind the pen opens the next line first
-  // (`positionalTabBehindPen`). There, and at its position, a left one takes no advance.
+  // (`tabBehindPen`). There, and at its position, a left one takes no advance.
   const positional = input.positionalTab
     ? positionalTabDestination(input.positionalTab, input.indentLeft, input.rightEdge, marginExtent)
     : null;
