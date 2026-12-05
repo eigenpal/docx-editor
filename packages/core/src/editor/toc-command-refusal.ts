@@ -139,7 +139,8 @@ const TOC_POLICIES: Readonly<Record<EditorCommand['type'], TocPolicy>> = {
   removeHeaderFooter: NONE,
   removeHyperlink: MARK,
   removeRepeatingSectionItem: NONE,
-  removeTabMark: PARAGRAPH_FORMAT,
+  // Writes through `setParagraphFormat`, which commits the selection as one unit.
+  removeTabMark: { kind: 'paragraphFormat', whole: true },
   removeToc: NONE,
   // Its own lane answers: the mark it deletes is checked by the write's TOC guard.
   removeSectionBreak: NONE,

@@ -292,9 +292,8 @@ export function batchTouchesTocRange(
  * that also holds a heading takes them freely.
  */
 export function tocProtectsParagraph(part: OoxmlPart, paragraphId: string): boolean {
-  return tocParagraphRanges(part).some(
-    (r) => r.paragraphId === paragraphId && paragraphWriteTouches(r)
-  );
+  // Looked up per paragraph: a toolbar read over Select All asks this of every paragraph.
+  return (tocRangesByParagraph(part).get(paragraphId) ?? []).some(paragraphWriteTouches);
 }
 /** Whether a paragraph is a closing line: it starts with a TOC's end mark. */
 export function tocIsClosingLine(part: OoxmlPart, paragraphId: string): boolean {
