@@ -269,6 +269,12 @@ export type TreeDocOp =
       readonly offset: number;
       readonly commentId: string;
       readonly marker: 'start' | 'end' | 'reference';
+      /**
+       * The comments of the thread this marker joins: a reply's parent and its earlier replies.
+       * At an offset that other comments share, the marker goes beside theirs, so each thread's
+       * markup stays contiguous and no other comment reads as part of it.
+       */
+      readonly threadCommentIds?: readonly string[];
     }
   | {
       /**

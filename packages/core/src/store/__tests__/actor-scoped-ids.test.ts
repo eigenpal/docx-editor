@@ -478,7 +478,8 @@ describe('byte-identical solo regression', () => {
     });
     if (!comment.ok) throw new Error(comment.reason);
     expect(comment.commentId).toBe('0');
-    expect(freePackageRelationshipId(store.package)).toBe('rId2');
+    // The comment adds two relationships: comments.xml and commentsExtended.xml.
+    expect(freePackageRelationshipId(store.package)).toBe('rId3');
   });
 });
 

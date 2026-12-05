@@ -151,7 +151,7 @@ export function commentsPartNameForStory(pkg: OoxmlPackage, storyPartName: strin
   const related = relatedTypedPart(pkg, storyPartName, COMMENTS_REL, COMMENTS_TYPE);
   if (related !== null) return related;
   // A document has ONE comments part, and it resolves only through the main document's
-  // relationship (ECMA-376 §11.3.3). A header, a footer or a notes part normally declares no
+  // relationship (ECMA-376 Part 1, 11.3.2). A header, a footer or a notes part normally declares no
   // relationships at all, so without this a story fell through to the conventional name and
   // any package that named its comments part something else lost every furniture comment.
   const viaMain = relatedTypedPart(pkg, pkg.mainDocumentPart, COMMENTS_REL, COMMENTS_TYPE);

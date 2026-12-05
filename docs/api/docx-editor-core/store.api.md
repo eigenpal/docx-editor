@@ -5652,6 +5652,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly offset: number;
     readonly op: 'insertCommentMarker';
     readonly paragraphId: string;
+    readonly threadCommentIds?: readonly string[];
 } | {
     readonly localName?: string;
     readonly op: 'acceptRevision';

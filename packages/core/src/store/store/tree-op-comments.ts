@@ -22,7 +22,7 @@ import { isInlineRunContainer, MAX_INLINE_CONTAINER_DEPTH } from '../package/oox
 // disagreed — `content-control-nodes.ts` matches only a TYPED control, while the authority
 // also measures a demoted generic `w:sdt` — would refuse offsets the authority hands out.
 import { contentControlContentOf, isContentControlNode } from './tree-op-nodes.ts';
-import { paragraphOffsetIndex } from './tree-op-segments.ts';
+import { isParagraph, paragraphLength, paragraphOffsetIndex } from './tree-op-segments.ts';
 import { DEPENDENCY_KEY_IDS } from '../registry/frozen-ids.ts';
 import { splitRunsAt } from './tree-op-apply.ts';
 import type { TreeOpResult } from './tree-op-validate.ts';
@@ -216,28 +216,54 @@ function isCoincidentCommentMarkup(node: OoxmlNode): boolean {
 function coincidentInsertIndex(
   container: OoxmlElement,
   index: number,
-  marker: CommentMarkerKind
+  marker: CommentMarkerKind,
+  thread: ReadonlySet<string>
 ): number {
+  const children = container.children;
   let insertIndex = index;
   if (marker === 'start' || marker === 'end') {
     // Starts nest inside existing starts; ends stay after those starts (empty ranges)
     // but before any end/ref already at the offset.
-    while (
-      insertIndex < container.children.length &&
-      container.children[insertIndex]!.kind === 'commentRangeStart'
-    ) {
+    let afterThread = -1;
+    while (insertIndex < children.length && children[insertIndex]!.kind === 'commentRangeStart') {
+      if (thread.has(markerCommentId(children[insertIndex]!) ?? '')) afterThread = insertIndex + 1;
       insertIndex += 1;
+    }
+    if (marker === 'start') return afterThread === -1 ? insertIndex : afterThread;
+    // An end goes just inside the outermost end of its thread, mirroring the starts. Files
+    // often write each end with its reference right after it, so references are passed over.
+    for (let at = insertIndex; at < children.length; at += 1) {
+      const child = children[at]!;
+      if (isCommentReferenceRun(child)) continue;
+      if (child.kind !== 'commentRangeEnd') break;
+      if (thread.has(markerCommentId(child) ?? '')) return at;
     }
     return insertIndex;
   }
   // References trail the whole end/ref cluster so parent refs precede reply refs.
-  while (
-    insertIndex < container.children.length &&
-    isCoincidentCommentMarkup(container.children[insertIndex]!)
-  ) {
+  let afterThread = -1;
+  while (insertIndex < children.length && isCoincidentCommentMarkup(children[insertIndex]!)) {
+    const child = children[insertIndex]!;
+    if (isCommentReferenceRun(child) && thread.has(referenceCommentId(child) ?? '')) {
+      afterThread = insertIndex + 1;
+    }
     insertIndex += 1;
   }
-  return insertIndex;
+  return afterThread === -1 ? insertIndex : afterThread;
+}
+
+/** The `w:id` a range marker or a `w:commentReference` carries. */
+function markerCommentId(node: OoxmlNode): string | undefined {
+  if (node.kind === 'textValue') return undefined;
+  return node.attributes.find(
+    (attribute) => attribute.namespaceUri === WML_NAMESPACE_URI && attribute.localName === 'id'
+  )?.value;
+}
+
+function referenceCommentId(run: OoxmlNode): string | undefined {
+  if (run.kind === 'textValue') return undefined;
+  const reference = run.children.find((child) => child.kind === 'commentReference');
+  return reference ? markerCommentId(reference) : undefined;
 }
 
 /**
@@ -281,6 +307,29 @@ export interface InsertCommentMarkerOp {
   readonly offset: number;
   readonly commentId: string;
   readonly marker: CommentMarkerKind;
+  /** See `TreeDocOp` `insertCommentMarker`: the thread whose markup this marker joins. */
+  readonly threadCommentIds?: readonly string[];
+}
+
+/** Why an `insertCommentMarker` op cannot apply to `part`, or null when it can. */
+export function validateInsertCommentMarker(
+  part: OoxmlPart,
+  op: InsertCommentMarkerOp
+): TreeOpRejection | null {
+  const paragraph = findNode(part, op.paragraphId);
+  if (!paragraph) return 'unknown-paragraph';
+  if (!isParagraph(paragraph)) return 'not-a-paragraph';
+  if (!Number.isInteger(op.offset) || op.offset < 0 || op.offset > paragraphLength(paragraph)) {
+    return 'offset-out-of-range';
+  }
+  const isCommentId = (id: unknown) => typeof id === 'string' && /^\d+$/.test(id);
+  if (!isCommentId(op.commentId)) return 'invalid-property-value';
+  // A public op: a value of any shape can arrive here.
+  const thread: unknown = op.threadCommentIds;
+  if (thread !== undefined && (!Array.isArray(thread) || !thread.every(isCommentId))) {
+    return 'invalid-property-value';
+  }
+  return null;
 }
 
 /**
@@ -291,7 +340,9 @@ export interface InsertCommentMarkerOp {
  * paragraph — and every anchor addressed by one — is unmoved.
  *
  * Coincident markers (a reply on its parent's range, or a second remark on the same span) are
- * ordered for consumers: starts outer→inner, ends inner→outer, references outer→inner.
+ * ordered for consumers: starts outer→inner, ends inner→outer, references outer→inner. A reply's
+ * markers go beside its thread's: consumers take every comment between a parent's markers and
+ * its reply's as part of that thread, whatever `w15:paraIdParent` says.
  */
 export function applyInsertCommentMarker(
   part: OoxmlPart,
@@ -306,7 +357,12 @@ export function applyInsertCommentMarker(
   let insertIndex = at.index;
   const container = findNode(split.part, at.containerId);
   if (container && container.kind !== 'textValue') {
-    insertIndex = coincidentInsertIndex(container, at.index, op.marker);
+    insertIndex = coincidentInsertIndex(
+      container,
+      at.index,
+      op.marker,
+      new Set(op.threadCommentIds ?? [])
+    );
   }
 
   const nodeId = `${part.name}#comment-${op.marker}-${op.commentId}-${op.offset}`;

@@ -99,6 +99,7 @@ import {
 import { rangePartiallyOverlapsDrawingAtom } from '../package/drawing-projection.ts';
 import { isDrawingTreeDocOp, validateDrawingOp } from './tree-op-drawings.ts';
 import { validateInsertFragment } from './tree-op-fragment.ts';
+import { validateInsertCommentMarker } from './tree-op-comments.ts';
 import {
   isParagraph,
   paragraphLength,
@@ -622,18 +623,7 @@ export function validateTreeOp(
     return null;
   }
 
-  if (op.op === 'insertCommentMarker') {
-    const paragraph = findNode(part, op.paragraphId);
-    if (!paragraph) return 'unknown-paragraph';
-    if (!isParagraph(paragraph)) return 'not-a-paragraph';
-    if (!Number.isInteger(op.offset) || op.offset < 0 || op.offset > paragraphLength(paragraph)) {
-      return 'offset-out-of-range';
-    }
-    if (typeof op.commentId !== 'string' || !/^\d+$/.test(op.commentId)) {
-      return 'invalid-property-value';
-    }
-    return null;
-  }
+  if (op.op === 'insertCommentMarker') return validateInsertCommentMarker(part, op);
 
   if (
     op.op === 'acceptRevision' ||

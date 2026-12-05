@@ -37,8 +37,10 @@ import {
   COMMENTS_TYPE,
   W15_NAMESPACE_URI,
   commentsPartNameFor,
-  emptyPart,
   extendedPartNameFor,
+} from './comment-part-names.ts';
+import {
+  emptyPart,
   withMainDocumentRelationship,
   type AddCommentRequest,
 } from './comment-writes.ts';
@@ -145,7 +147,8 @@ function commitOutsideSharedUndo(
 
 /**
  * The parts that adding `request` on `storyPartName` needs, or null when the write refuses
- * anyway. The input checks of `addComment` run here first, so a refused input creates no part. A reply needs the thread part only when its parent exists.
+ * anyway. The input checks of `addComment` run here first, so a refused input creates no
+ * part. A reply needs only the thread part, and only when its parent exists.
  */
 export function addCommentPartNeeds(
   pkg: OoxmlPackage,
@@ -158,7 +161,8 @@ export function addCommentPartNeeds(
   // later still removes the parts again (`discardSharedCommentParts`).
   if (!anchorParagraphsExist(pkg, storyPartName, request)) return null;
   const parentId = request.replyToCommentId;
-  if (parentId === undefined) return { comments: true };
+  // Every new comment writes a thread record (`comment-writes.ts`), so both parts.
+  if (parentId === undefined) return { comments: true, extended: true };
   const part = pkg.parts.get(commentsPartNameFor(pkg, storyPartName));
   if (!part || !commentsOfPart(part).some((comment) => comment.id === parentId)) return null;
   return { extended: true };
