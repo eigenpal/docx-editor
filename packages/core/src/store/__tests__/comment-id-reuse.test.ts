@@ -9,7 +9,12 @@
 import { describe, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import { readOoxmlPackage, writeOoxmlPackage } from '../package/ooxml-package.ts';
-import { ACTOR_ID_STRIPE, MAX_DECIMAL_ID, actorStripe } from '../package/actor-scoped-ids.ts';
+import {
+  ACTOR_ID_STRIPE,
+  MAX_DECIMAL_ID,
+  actorStripe,
+  runWithTransactionActor,
+} from '../package/actor-scoped-ids.ts';
 import { addPackageComment, deletePackageComments } from '../store/comment-package-write.ts';
 import { nextCommentId, runWithRetiredCommentIds } from '../store/comment-id-mint.ts';
 import { TreePackageStore } from '../store/tree-package-store.ts';
@@ -114,13 +119,11 @@ describe('nextCommentId with retired ids', () => {
     return loaded.package.parts.get('/word/comments.xml');
   };
 
-  test('mints above a retired id of the stripe, and records the live ids and the new id', () => {
+  test('mints above a retired id of the stripe, and does not change the set', () => {
     const retired = new Set([String(stripe + 2 * ACTOR_ID_STRIPE)]);
     const id = runWithRetiredCommentIds(retired, () => nextCommentId(part([stripe, 7]), ACTOR));
     expect(id).toBe(String(stripe + 3 * ACTOR_ID_STRIPE));
-    expect([...retired].sort()).toEqual(
-      [String(stripe), '7', String(stripe + 2 * ACTOR_ID_STRIPE), id].sort()
-    );
+    expect([...retired]).toEqual([String(stripe + 2 * ACTOR_ID_STRIPE)]);
   });
 
   test('ignores retired ids of other stripes', () => {
@@ -135,7 +138,6 @@ describe('nextCommentId with retired ids', () => {
     const retired = new Set([String(top), String(stripe + ACTOR_ID_STRIPE)]);
     const id = runWithRetiredCommentIds(retired, () => nextCommentId(part([stripe]), ACTOR));
     expect(id).toBe(String(stripe + 2 * ACTOR_ID_STRIPE));
-    expect(retired.has(id)).toBe(true);
   });
 
   test('without retired ids or without an actor, keeps the previous sequence', () => {
@@ -190,13 +192,25 @@ describe('addPackageComment does not reuse the ids of a deleted comment', () => 
     expect(commentIdentities(store).map(([id]) => id)).toEqual([loadedId]);
   });
 
-  test('an id that only undo showed is not taken again after a redo deletes it', () => {
+  test('the actor of the open transaction counts, as on the server host', () => {
+    const loadedId = String(actorStripe(ACTOR));
+    const store = openStore(`<w:comment w:id="${loadedId}" w:author="Ada"><w:p/></w:comment>`);
+    expect(deletePackageComments(store, [{ commentId: loadedId }])).toBe(true);
+    const added = runWithTransactionActor(ACTOR, () => add(store, 'server'));
+    expect(added).toBe(String(actorStripe(ACTOR) + ACTOR_ID_STRIPE));
+  });
+
+  test('a refused add does not hold the id it would have taken', () => {
     const store = openStore();
-    const first = add(store, 'first', ACTOR);
-    expect(deletePackageComments(store, [{ commentId: first }])).toBe(true);
-    expect(store.undo()).not.toBeNull();
-    expect(store.redo()).not.toBeNull();
-    expect(add(store, 'second', ACTOR)).not.toBe(first);
+    const refused = addPackageComment(store, {
+      anchor: { paragraphId: firstParagraphId(store.bodyStore().part), start: 0, end: 5 },
+      author: 'Ada',
+      text: 'reply to nothing',
+      replyToCommentId: '999',
+      actorId: ACTOR,
+    });
+    expect(refused.ok).toBe(false);
+    expect(add(store, 'first', ACTOR)).toBe(String(actorStripe(ACTOR)));
   });
 
   test('a solo document keeps the dense sequence and its loaded ids', () => {

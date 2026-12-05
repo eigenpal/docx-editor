@@ -384,6 +384,31 @@ describe('comment ids are not reused under collaboration', () => {
     await expectHealthyRoom(peers);
   });
 
+  test('a session of the same actor does not take an id it saw added and deleted by the other', async () => {
+    const alice = await host('alice');
+    const bob = await join(alice, 'bob');
+    // Alice's second session opens before the comment exists, so only a received change shows it.
+    const again = await join(alice, 'alice-again', 'alice');
+    const peers = [alice, bob, again];
+    mesh(peers);
+    const first = comment(alice, 'first');
+    flush(peers);
+    expect(commentIds(again)).toEqual([first]);
+    remove(alice, first);
+    flush(peers);
+    expect(commentIds(again)).toEqual([]);
+    const second = comment(again, 'second');
+    expect(second).not.toBe(first);
+    // Alice undoes her delete: both comments live under their own ids and paraIds.
+    expect(alice.room.session.undo()).toBe(true);
+    flush(peers);
+    for (const peer of peers) {
+      expect(commentIds(peer).sort()).toEqual([first, second].sort());
+      expectUniqueIdentities(peer);
+    }
+    await expectHealthyRoom(peers);
+  });
+
   test('two peers that add comments at once, after deletes, mint distinct ids and paraIds', async () => {
     const alice = await host('alice');
     const bob = await join(alice, 'bob');

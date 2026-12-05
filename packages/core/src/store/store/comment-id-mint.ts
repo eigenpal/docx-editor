@@ -40,6 +40,8 @@ export function liveCommentIds(part: OoxmlPart): Set<string> {
         const value = Number(raw);
         if (Number.isSafeInteger(value) && value <= MAX_DECIMAL_ID) used.add(String(value));
       }
+      // A comment holds paragraphs, not other comments.
+      return;
     }
     for (const child of node.children) visit(child);
   };
@@ -66,10 +68,11 @@ function nextStripedIdAbove(known: ReadonlySet<string>, actorId: string): string
 let boundRetiredIds: Set<string> | undefined;
 
 /**
- * Bind the comment ids that one package store has seen or minted, for the duration of `run`.
+ * Bind the comment ids that one package store has seen, for the duration of `run`.
  *
  * `addPackageComment` binds its store's set (see `comment-id-history.ts`) around the write, the
- * way `runWithTransactionActor` binds the actor, so `nextCommentId` keeps its signature.
+ * way `runWithTransactionActor` binds the actor, so `nextCommentId` keeps its signature. The
+ * mint reads the set and does not change it.
  */
 export function runWithRetiredCommentIds<T>(retired: Set<string>, run: () => T): T {
   const previous = boundRetiredIds;
@@ -84,37 +87,26 @@ export function runWithRetiredCommentIds<T>(retired: Set<string>, run: () => T):
 /**
  * The next `w:comment/@w:id` for a new comment in the part.
  *
- * No actor keeps the dense "one past highest" sequence of a solo document. An attached
- * collaboration actor takes an id in its stripe, so two peers cannot mint the same `@w:id` and
- * then cross-link their anchors after sync.
+ * With no collaboration actor, the id is one past the highest id in the part, the dense
+ * sequence of a solo document. With an actor, the id is in the actor's stripe and above every
+ * stripe id in the part, so two peers cannot mint the same `@w:id` and cross-link their anchors
+ * after sync.
  *
  * ECMA-376 Part 1, 17.13.4.2 (`comment`, `CT_Comment`) makes `@w:id` a unique identifier for
- * the annotation (`ST_DecimalNumber`, Part 1, 17.18.10). Under collaboration, the current part
- * does not show every id that is still in use: a deleted comment comes back on undo or redo,
- * and a peer that is offline keeps it until it syncs. A new comment that took such an id joined
- * two comments under one id, and its `w14:paraId` (seeded from the id) keyed two
- * `w15:commentEx` entries with different parents. `w14:paraId` and `w15:commentEx` are
- * extensions with no ECMA-376 subclause.
- *
- * So with an actor and a set bound by {@link runWithRetiredCommentIds}, the mint goes above
- * every id of the actor's stripe in the part or in the set, and adds the new id to the set. The
- * set holds the ids that one package store has seen since it opened. An id that was deleted
- * before the store opened is not in it: a participant that reopens the room with the same
- * actor can take that id again, and another participant's undo can then bring back a second
- * comment with it. Without an actor the set is not read.
+ * the annotation (`ST_DecimalNumber`, Part 1, 17.18.10). Under collaboration, a deleted comment
+ * can come back through undo, or stay live on a peer that is offline, so the part does not show
+ * every id in use. `addPackageComment` therefore also keeps the new id above the ids that its
+ * package store saw earlier. A direct call of this function, or of `addComment`, reads the part
+ * only and does not use that history.
  */
 export function nextCommentId(part: OoxmlPart | undefined, actorId?: string): string {
   const actor = resolveAllocationActor(actorId);
   const used = part ? liveCommentIds(part) : new Set<string>();
   const retired = boundRetiredIds;
   if (actor && retired) {
-    for (const id of used) retired.add(id);
     const known = new Set([...used, ...retired]);
     // Past the stripe ceiling, a gap that no one is known to hold is the best that is left.
-    const id =
-      nextStripedIdAbove(known, actor) ?? nextStripedDecimalId(known, actor, MAX_DECIMAL_ID);
-    retired.add(id);
-    return id;
+    return nextStripedIdAbove(known, actor) ?? nextStripedDecimalId(known, actor, MAX_DECIMAL_ID);
   }
   if (actor) return nextStripedDecimalId(used, actor, MAX_DECIMAL_ID);
   if (!part) return '0';

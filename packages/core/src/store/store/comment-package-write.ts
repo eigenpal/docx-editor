@@ -27,7 +27,7 @@ import {
 } from './comment-writes.ts';
 import type { StoryScope, TreePackageStore } from './tree-package-store.ts';
 import { runWithRetiredCommentIds } from './comment-id-mint.ts';
-import { seenCommentIds } from './comment-id-history.ts';
+import { recordMintedCommentId, seenCommentIds } from './comment-id-history.ts';
 import { settingsPartOf } from '../package/note-properties.ts';
 import { lifecycleProtectionRefusal } from './forms-protection.ts';
 import type { HistoryGroup } from './history-group.ts';
@@ -58,6 +58,7 @@ export function addPackageComment(
         addComment(store, request)
       );
       if (!result.ok) return result;
+      recordMintedCommentId(packageStore, result.commentId);
       store.restoreHistoryStacks(checkpoint);
       packageStore.replacePackageShell(store.package);
       packageStore.adoptGroupedPackageUnit(beforePackage, historyGroup);
