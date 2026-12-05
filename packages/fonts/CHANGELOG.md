@@ -1,5 +1,9 @@
 # @docx-editor.dev/fonts
 
+## 2.44.0
+
+No changes in this release.
+
 ## 2.43.0
 
 No changes in this release.
