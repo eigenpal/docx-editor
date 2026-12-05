@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An undo of a comment's creation removed the comment's listing in the comments part, its markers, and the content below the comment's record: the child listing of each record that the step created, and the characters of the comment's paragraphs, which the undo also recorded as deleted. A participant who was not connected could delete the comment and undo that delete, which lists the comment again. After both edits merged, every replica showed the comment with markers and with no content, and a resolve of its thread was refused.",
+  "after": "An undo of a step that created a comment keeps the items that the step wrote in the records below the comment: each child listing and each character of the comment's paragraphs. It records none of those characters as deleted. It still removes the listing of the comment in the comments part, the markers in the story, and the thread entry. A comment that another participant lists again at the same time shows with its content on every replica. A redo of the step lists the comment again and writes no content.",
+  "reason": "The change withholds deletes and deletion records that an undo wrote before. It adds no field, operation, identity, or repair rule. A released replica reads an unlisted comment record that still holds content as it reads one after a redo, and shows it only when a part lists it. A released replica that undoes a comment still removes the content as before, and a new replica then shows the same state that a released one shows.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-comment-undo-relisted.test.ts"
+  ],
+  "changeset": "undo-keeps-relisted-comment-text",
+  "migration": null
+}
