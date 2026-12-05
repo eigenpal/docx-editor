@@ -357,6 +357,50 @@ export function hasSingletonRules(parent: SingletonParent): boolean {
   );
 }
 
+/**
+ * The `w14:paraId` of every comment a replica shows, upper-cased (`LiveCommentParaIds`), or
+ * null where no materialized tree is known.
+ */
+export type LiveThreadKeys = ReadonlySet<string> | null;
+
+/** What the thread parts of the last complete pass show, as the journal projection reads it. */
+export interface ShownThreadEntries {
+  /** The comment paraIds whose thread entries the thread parts show. */
+  readonly keys: ReadonlySet<string>;
+  /** The thread part roots (`w15:commentsEx`). The rule applies to their children only. */
+  readonly roots: ReadonlySet<LogicalId>;
+  /**
+   * The keys of the entries that the thread parts hide as orphans. Null when shared state may
+   * hold an orphan that no complete pass hid yet, so a reader scans shared state instead.
+   */
+  readonly orphans: ReadonlySet<string> | null;
+}
+
+/**
+ * Whether a thread entry belongs to no comment, so no replica shows it.
+ *
+ * A comment (ECMA-376 §17.13.4.2, `CT_Comment`) gets its entry from its first resolve or its
+ * first reply. A peer that deletes the comment while offline removes only the entries it saw.
+ * An entry that another peer wrote at the same time stays in shared state with no comment.
+ * `w15:commentEx` is an extension that ECMA-376 does not define, so no subclause covers it.
+ * The rule decides from shared state alone, so every replica hides the same entries, in
+ * every merge order. The delete wins over a concurrent resolve, and undo of the delete shows
+ * the entry again. An entry the source file held stays as loaded.
+ */
+export function orphanThreadEntry(
+  id: string,
+  shell: ChildShell | null,
+  live: ReadonlySet<string>
+): boolean {
+  return (
+    shell !== null &&
+    shell.key !== undefined &&
+    isThreadEntry(shell) &&
+    !live.has(shell.key) &&
+    replicaOfLogicalId(id) !== null
+  );
+}
+
 /** What a replica shows of one child list, when a conflict changes it. */
 export interface SingletonLayout {
   /** Indexes of `children` a replica shows, in the order it shows them. */
@@ -381,10 +425,12 @@ export interface SingletonLayout {
 export function singletonLayout<Id extends string>(
   parent: SingletonParent,
   children: readonly Id[],
-  shellOf: (id: Id) => ChildShell | null
+  shellOf: (id: Id) => ChildShell | null,
+  liveThreadKeys: LiveThreadKeys = null
 ): SingletonLayout | null {
   const kind = parentKindOf(parent);
   if (kind === null || !hasSingletonRules(kind)) return null;
+  const keyed = KEYED_PARENTS.has(kind) ? liveThreadKeys : null;
   const groups = new Map<string, number[]>();
   const seen = new Set<string>();
   const shells: (ChildShell | null)[] = [];
@@ -407,6 +453,10 @@ export function singletonLayout<Id extends string>(
     shells[index] = shell;
     if (!shell) continue;
     if (notAllowed?.has(shell.kind) && (!genericParent || replicaOfLogicalId(id) !== null)) {
+      hidden.add(index);
+      continue;
+    }
+    if (keyed && orphanThreadEntry(id, shell, keyed)) {
       hidden.add(index);
       continue;
     }
@@ -471,9 +521,10 @@ export function singletonLayout<Id extends string>(
 function visibleChildOrder<Id extends string>(
   parentKind: SingletonParent,
   children: readonly Id[],
-  shellOf: (id: Id) => ChildShell | null
+  shellOf: (id: Id) => ChildShell | null,
+  liveThreadKeys: LiveThreadKeys
 ): readonly number[] | null {
-  return singletonLayout(parentKind, children, shellOf)?.order ?? null;
+  return singletonLayout(parentKind, children, shellOf, liveThreadKeys)?.order ?? null;
 }
 
 /** One live child's shell from shared state, or null for a tombstone or an absent record. */
@@ -510,9 +561,10 @@ export function sharedChildShell(registry: DocumentRegistry, id: LogicalId): Chi
 export function partitionChildIds<Id extends string>(
   parentKind: SingletonParent,
   childIds: readonly Id[],
-  shellOf: (id: Id) => ChildShell | null
+  shellOf: (id: Id) => ChildShell | null,
+  liveThreadKeys: LiveThreadKeys = null
 ): { readonly shown: readonly Id[]; readonly hidden: readonly Id[] } {
-  const order = visibleChildOrder(parentKind, childIds, shellOf);
+  const order = visibleChildOrder(parentKind, childIds, shellOf, liveThreadKeys);
   if (!order) return { shown: childIds, hidden: [] };
   const shown = order.map((index) => childIds[index]!);
   // A repeated id stays shown once; only a losing copy is hidden.
@@ -538,13 +590,14 @@ export const MERGED_KINDS: ReadonlySet<string> = new Set([
 export function partitionWithMerges<Id extends string>(
   parentKind: SingletonParent,
   childIds: readonly Id[],
-  shellOf: (id: Id) => ChildShell | null
+  shellOf: (id: Id) => ChildShell | null,
+  liveThreadKeys: LiveThreadKeys = null
 ): {
   readonly shown: readonly Id[];
   readonly hidden: readonly Id[];
   readonly merges: ReadonlyMap<Id, readonly Id[]> | null;
 } {
-  const layout = singletonLayout(parentKind, childIds, shellOf);
+  const layout = singletonLayout(parentKind, childIds, shellOf, liveThreadKeys);
   if (!layout) return { shown: childIds, hidden: [], merges: null };
   const shown = layout.order.map((index) => childIds[index]!);
   const kept = new Set(shown);

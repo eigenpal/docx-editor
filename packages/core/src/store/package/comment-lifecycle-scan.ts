@@ -10,7 +10,7 @@ import { resolveInternalTarget } from './opc-names.ts';
 import { relationshipsOf, resolveContentTypeOf } from './package-edit.ts';
 import type { OoxmlPackage } from './ooxml-package.ts';
 import { W14_NAMESPACE_URI } from './ooxml-shared.ts';
-import { isValidParaId } from './para-id.ts';
+import { isValidParaId, threadEntryParaIds } from './para-id.ts';
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from './ooxml-tree.ts';
 import { isLegacyVmlAtom } from './legacy-vml-projection.ts';
 
@@ -569,6 +569,8 @@ export function collectUsedParaIds(
       return false;
     });
     if (!finished) return { used, truncated: true };
+    // A thread entry can name a paraId that no paragraph holds; a mint must not take it.
+    for (const value of threadEntryParaIds(part.root)) used.add(value);
   }
   return { used, truncated: budget.truncated };
 }

@@ -38,7 +38,13 @@ import {
   type OoxmlPart,
 } from '../package/ooxml-tree.ts';
 import { W14_NAMESPACE_URI } from '../package/ooxml-shared.ts';
-import { isValidParaId, mintParaId, usedParaIds, w14RootPrefix } from '../package/para-id.ts';
+import {
+  isValidParaId,
+  mintParaId,
+  threadEntryParaIds,
+  usedParaIds,
+  w14RootPrefix,
+} from '../package/para-id.ts';
 import {
   collectUsedParaIds,
   commentsPartNameForStory,
@@ -235,11 +241,12 @@ function extendedPartNameFor(pkg: OoxmlPackage, storyPartName: string): string {
   );
 }
 
-/** Every `w14:paraId` already used anywhere in the package, so a mint cannot collide. */
+/** Every paraId already used or named anywhere in the package, so a mint cannot collide. */
 function paraIdsInPackage(pkg: OoxmlPackage): Set<string> {
   const used = new Set<string>();
   for (const part of pkg.parts.values()) {
     for (const value of usedParaIds(part.root)) used.add(value);
+    for (const value of threadEntryParaIds(part.root)) used.add(value);
   }
   return used;
 }

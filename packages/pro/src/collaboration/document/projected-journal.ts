@@ -18,13 +18,16 @@ import { captureInsertionBoundary } from './split-text-boundaries.ts';
 import {
   MERGED_KINDS,
   isThreadEntry,
+  orphanThreadEntry,
   sharedChildShell,
   singletonLayout,
   threadEntryKey,
   threadEntryResolved,
   type ChildShell,
+  type ShownThreadEntries,
 } from './singleton-children.ts';
 import { isW15Attribute, threadEntryCopiesOf } from './thread-entry-copies.ts';
+import { journalLiveKeys, releaseOrphanEntries } from './thread-entry-liveness.ts';
 import { PACKAGE_NODES_KEY, NODE_TEXT_FIELD, makeTextRecord, type SharedRecord } from './schema.ts';
 import { splitWinnerOrder } from './split-dedup.ts';
 import { splitSiblingOrder, type SiblingRanks } from './split-sibling-order.ts';
@@ -327,6 +330,8 @@ export interface ShownTree {
   shownParentOf(id: LogicalId): LogicalId | null;
   /** The members a part root adopted and hides as repeats of ones it shows. */
   hiddenPartChildren?(rootId: LogicalId): readonly LogicalId[];
+  /** The thread entries the tree shows, by thread part root (`ShownThreadEntries`). */
+  shownThreadEntries?(): ShownThreadEntries | null;
 }
 
 const NOTHING_SHOWN: ShownTree = { shownPartChildren: () => null, shownParentOf: () => null };
@@ -401,6 +406,8 @@ export function projectJournalToShared(
   const descriptors = new Map<LogicalId, SharedNodeDescriptor>();
   // The paraId of each thread entry this journal creates, as the materializer will read it.
   const entryKeys = new Map<LogicalId, string>();
+  // The tree hides a peer's thread entry whose comment is gone. One this journal creates shows.
+  const liveKeys = journalLiveKeys(() => tree.shownThreadEntries?.() ?? null, entryKeys);
   // The thread entries this journal creates resolved, which the rule prefers over a copy.
   const resolvedEntries = new Set<LogicalId>();
   const kindOf = (id: LogicalId): string | null => descriptors.get(id)?.kind ?? registry.kindOf(id);
@@ -500,7 +507,8 @@ export function projectJournalToShared(
     const layout = singletonLayout(
       parentKind === 'generic' ? (shellOf(parentId) ?? parentKind) : parentKind,
       base.map((index) => children[index]!),
-      shellOf
+      shellOf,
+      liveKeys(parentId)
     );
     if (!layout) return { positions: base, companions: new Map(), repeats };
     const companions = new Map<number, readonly number[]>();
@@ -626,10 +634,13 @@ export function projectJournalToShared(
     // again and deleting the member they repeat deletes them with it.
     const repeats = tree.hiddenPartChildren?.(parentId) ?? [];
     const listed = parent.children;
+    // A thread entry the tree hides for a deleted comment stays where it is listed.
+    const keys = liveKeys(parentId);
+    const plain = keys ? listed.filter((id) => !orphanThreadEntry(id, shellOf(id), keys)) : listed;
     if (
       repeats.length === 0 &&
-      shown.length === listed.length &&
-      shown.every((id, at) => listed[at] === id)
+      shown.length === plain.length &&
+      shown.every((id, at) => plain[at] === id)
     ) {
       return;
     }
@@ -978,6 +989,8 @@ export function projectJournalToShared(
       }
       if (refusal) return refusal;
     }
+    releaseOrphanEntries(registry, raw, incoming, tree.shownThreadEntries?.() ?? null, emit);
+    if (refusal) return refusal;
     return { ok: true, journal: { effects }, plan: routed.plan, listed };
   } finally {
     text.destroy();
