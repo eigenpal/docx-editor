@@ -1,0 +1,13 @@
+{
+  "impact": "migration-required",
+  "fields": ["repairVersion"],
+  "before": "When one participant deleted a comment offline while another resolved it or added its first reply, the resolve or the reply wrote a thread entry (w15:commentEx) for the comment's paraId that the deleting participant never saw. After the reconnect, the comment was gone on every replica, but that entry stayed in the commentsExtended part with no comment. No comment operation could remove it, so it stayed in every saved file.",
+  "after": "A commentsExtended part does not show a thread entry that a participant wrote when no comment in a comments part shows its paraId. The materializer reads the comments that it shows, after a comments part adopts the members of a part that lost a concurrent create, and then lays out the thread parts. The journal projection reads the same set of comments from the materializer, so a local edit addresses the entries that the editor shows. A new comment does not take a paraId that a visible thread entry names, and a journal that gives a paragraph the paraId of a hidden entry deletes that entry, so a new comment never takes over the state of a deleted one. An undo of the delete shows the entry again. Entries that the source file already held stay as loaded.",
+  "reason": "The rule changes which thread entries a replica shows for the same shared state, so it is repair semantics. A replica with repairVersion 5 shows the entry of a deleted comment, and a replica with this rule hides it, so the two read different comment metadata. The pending format on this branch already increases repairVersion to 6 (format docx-collaboration:1.6.6.1), so this change joins that increment, and the two versions refuse to share a room before any update applies. The rule reads the existing w14:paraId and w15:paraId attributes. The only write is an ordinary child deletion of a hidden entry, so no stored field or identity changes, and sharedSchemaVersion does not change.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-comment-delete-races.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-comments.test.ts"
+  ],
+  "changeset": "deleted-comment-thread-entries",
+  "migration": "upgrade-rooms-to-format-1661"
+}

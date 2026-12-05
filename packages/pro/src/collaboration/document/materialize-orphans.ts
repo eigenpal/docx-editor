@@ -26,7 +26,7 @@ import {
   type ElementRecord,
   type RepairIssueCode,
 } from './schema.ts';
-import { partitionChildIds, sharedChildShell } from './singleton-children.ts';
+import { partitionChildIds, sharedChildShell, type LiveThreadKeys } from './singleton-children.ts';
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 
 type Push = (code: RepairIssueCode, logicalId?: LogicalId) => void;
@@ -182,14 +182,16 @@ export function adoptLooseMembers(
  * and take out the repeats the singleton rule hides. Returns the ids it took out.
  *
  * Each peer that made the part wrote its own members, so two can stand for one comment's
- * thread: the rule that hides a repeat in one child list hides it here too.
+ * thread: the rule that hides a repeat in one child list hides it here too, as it hides an
+ * entry whose comment is gone.
  */
 export function orderPartMembers(
   registry: DocumentRegistry,
   spec: PartMemberSpec,
   root: OoxmlElement,
   members: OoxmlElement[],
-  adopted: number
+  adopted: number,
+  liveThreadKeys: LiveThreadKeys
 ): readonly LogicalId[] {
   const bySortKey = (left: OoxmlElement, right: OoxmlElement): number =>
     spec.sortKey(left).localeCompare(spec.sortKey(right));
@@ -201,8 +203,11 @@ export function orderPartMembers(
   } else {
     members.sort(bySortKey);
   }
-  const { hidden } = partitionChildIds(root, members.map(idOf), (id) =>
-    sharedChildShell(registry, id)
+  const { hidden } = partitionChildIds(
+    root,
+    members.map(idOf),
+    (id) => sharedChildShell(registry, id),
+    liveThreadKeys
   );
   if (hidden.length === 0) return hidden;
   const losers = new Set(hidden);

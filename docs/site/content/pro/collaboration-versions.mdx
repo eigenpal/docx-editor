@@ -320,6 +320,8 @@ Format `docx-collaboration:1.6.6.1` makes rooms 5% to 18% smaller, depending on 
 
 When participants add the first reply to a comment at the same time, format `docx-collaboration:1.6.6.1` keeps one thread entry for that comment. When one participant resolves the comment while another adds its first reply, the comment stays resolved. Format `docx-collaboration:1.5.5.1` participants show two entries and then refuse to resolve, reopen or delete any comment in the document.
 
+When one participant deletes a comment while another resolves it or adds its first reply, format `docx-collaboration:1.6.6.1` leaves no thread entry for the deleted comment. Format `docx-collaboration:1.5.5.1` participants keep that entry in the document and in every saved file.
+
 The shared schema version increases to 6, because the format stores records under other names. Format `docx-collaboration:1.5.5.1` participants and format `docx-collaboration:1.6.6.1` participants refuse each other's rooms.
 
 Export each saved room with your current release. Check the paragraph order in the export before you reseed the room. Change the browser storage key, and upgrade clients, servers, export workers, and agents together.

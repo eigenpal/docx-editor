@@ -127,6 +127,29 @@ export function usedParaIds(root: OoxmlElement): ReadonlySet<string> {
   return used;
 }
 
+const W15_NAMESPACE_URI = 'http://schemas.microsoft.com/office/word/2012/wordml';
+
+/**
+ * The paraIds that the thread entries (`w15:commentEx`) of a `w15:commentsEx` root name, as
+ * `w15:paraId` or `w15:paraIdParent`, uppercased. `w15:commentEx` is an extension that
+ * ECMA-376 does not define. An entry can name a paraId that no paragraph holds: a reply to a
+ * comment that a collaborator removed, or an entry that a collaboration room hides. A comment
+ * minted with that paraId would take over the entry, or join a thread it does not belong to.
+ */
+export function threadEntryParaIds(root: OoxmlElement): ReadonlySet<string> {
+  const used = new Set<string>();
+  if (root.namespaceUri !== W15_NAMESPACE_URI || root.localName !== 'commentsEx') return used;
+  for (const entry of root.children) {
+    if (entry.kind === 'textValue' || entry.localName !== 'commentEx') continue;
+    for (const attribute of entry.attributes) {
+      if (attribute.namespaceUri !== W15_NAMESPACE_URI) continue;
+      if (attribute.localName !== 'paraId' && attribute.localName !== 'paraIdParent') continue;
+      if (isValidParaId(attribute.value)) used.add(attribute.value.toUpperCase());
+    }
+  }
+  return used;
+}
+
 /**
  * The non-empty prefix the part ROOT binds to the w14 namespace, or null.
  *
