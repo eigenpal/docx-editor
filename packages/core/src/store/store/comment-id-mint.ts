@@ -88,16 +88,16 @@ export function runWithRetiredCommentIds<T>(retired: Set<string>, run: () => T):
  * The next `w:comment/@w:id` for a new comment in the part.
  *
  * With no collaboration actor, the id is one past the highest id in the part, the dense
- * sequence of a solo document. With an actor, the id is in the actor's stripe and above every
- * stripe id in the part, so two peers cannot mint the same `@w:id` and cross-link their anchors
- * after sync.
+ * sequence of a solo document. With an actor, the id is the first id in the actor's stripe that
+ * no comment in the part uses, so two peers cannot mint the same `@w:id` and cross-link their
+ * anchors after sync.
  *
  * ECMA-376 Part 1, 17.13.4.2 (`comment`, `CT_Comment`) makes `@w:id` a unique identifier for
  * the annotation (`ST_DecimalNumber`, Part 1, 17.18.10). Under collaboration, a deleted comment
  * can come back through undo, or stay live on a peer that is offline, so the part does not show
- * every id in use. `addPackageComment` therefore also keeps the new id above the ids that its
- * package store saw earlier. A direct call of this function, or of `addComment`, reads the part
- * only and does not use that history.
+ * every id in use. So when `addPackageComment` mints the id with an actor, the id is in the
+ * actor's stripe and above every stripe id that its package store has seen. A direct call of
+ * this function, or of `addComment`, reads the part only and does not use that history.
  */
 export function nextCommentId(part: OoxmlPart | undefined, actorId?: string): string {
   const actor = resolveAllocationActor(actorId);

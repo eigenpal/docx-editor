@@ -49,7 +49,7 @@
   },
   "Word.Range#insertComment": {
     "status": "partial",
-    "notes": "Writes require an explicit author. Browser writes also require the Pro review module and an editable document. A range in a text box refuses with InvalidArgument, because a comment there is not kept when the file opens. A range whose text moved since it was read refuses with StaleDocument."
+    "notes": "Writes require an explicit author. Browser writes also require the Pro review module and an editable document. A range in a text box refuses with InvalidArgument, because a comment there is not kept when the file opens. A range whose text moved since it was read refuses with StaleDocument. In a collaboration session, a new comment does not take the id of a comment that the host saw before it was deleted. A new server host starts without that record. If two jobs use the same actorId, a comment id that was deleted between the jobs can be minted again. Use a different actorId for each job, or keep one host open."
   },
   "Word.Section#getHeader": {
     "status": "partial",

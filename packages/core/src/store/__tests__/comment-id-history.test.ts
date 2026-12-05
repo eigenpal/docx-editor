@@ -10,6 +10,8 @@ import { readOoxmlPackage, type OoxmlPackage } from '../package/ooxml-package.ts
 import { ACTOR_ID_STRIPE, MAX_DECIMAL_ID, actorStripe } from '../package/actor-scoped-ids.ts';
 import { addPackageComment, deletePackageComments } from '../store/comment-package-write.ts';
 import { TreePackageStore, type StoryScope } from '../store/tree-package-store.ts';
+import { replaceWholePackage } from '../store/tree-package-replace.ts';
+import { applyPackageUpdate } from '../store/tree-package-update.ts';
 import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -153,6 +155,20 @@ describe('the comment id history of a package store', () => {
     expect(swapped.parts.size).toBe(store.currentPackage().parts.size);
     publishRemote(store, swapped);
     publishRemote(store, packageOf({ comments: [] }));
+    expect(add(store)).toBe(String(STRIPE + ACTOR_ID_STRIPE));
+  });
+
+  test('records a comment that a whole-package replacement brings and a later update deletes', () => {
+    const store = openStore({ comments: [] });
+    expect(replaceWholePackage(store, packageOf({ comments: [STRIPE] })).ok).toBe(true);
+    expect(applyPackageUpdate(store, packageOf({ comments: [] })).ok).toBe(true);
+    expect(add(store)).toBe(String(STRIPE + ACTOR_ID_STRIPE));
+  });
+
+  test('records a comment that a package update brings and a later delete removes', () => {
+    const store = openStore({ comments: [] });
+    expect(applyPackageUpdate(store, packageOf({ comments: [STRIPE] })).ok).toBe(true);
+    expect(deletePackageComments(store, [{ commentId: String(STRIPE) }])).toBe(true);
     expect(add(store)).toBe(String(STRIPE + ACTOR_ID_STRIPE));
   });
 
