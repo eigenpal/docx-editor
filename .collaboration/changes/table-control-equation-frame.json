@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A block-level content control around a table drew its frame from the table box only, so an equation in a cell that painted past the table was cut by the frame. A paragraph whose content clips to its box still grew the frame for its equations.",
+  "after": "The frame of a block-level control around a table holds the painted extent of equations in its cells, and a fragment that clips to its box adds no painted extent. Shared document state and operations are unchanged.",
+  "reason": "The change is confined to layout of content-control chrome. Replicas compute the same layout from the same tree, and saved documents keep the same XML.",
+  "tests": ["packages/core/src/layout/__tests__/equation-paint-box.test.ts"],
+  "changeset": "table-control-equation-frame",
+  "migration": null
+}

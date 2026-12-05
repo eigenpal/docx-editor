@@ -55,6 +55,7 @@ import { equationPaintField } from './equation-paint-box.ts';
 import {
   fragmentsForBlockControl,
   paragraphPaintField,
+  tablePaintField,
   type PlacedBlockBox,
 } from './content-control-block-fragments.ts';
 
@@ -485,7 +486,13 @@ function pageContribution(
     }
     if (index.neededBlockIds.has(fragment.tableId)) {
       work && (work.geometryEntries += 1);
-      blocks.push({ pageIndex, blockId: fragment.tableId, box: shift(fragment.box) });
+      const box = shift(fragment.box);
+      blocks.push({
+        pageIndex,
+        blockId: fragment.tableId,
+        box,
+        ...tablePaintField(fragment, box, offsetX, offsetY),
+      });
     }
     // Nothing inside is needed: count its lines as the walk below would, one clamp per line.
     const lines = linesOfUnneededTable(fragment, index.neededBlockIds, index.neededParagraphIds);
