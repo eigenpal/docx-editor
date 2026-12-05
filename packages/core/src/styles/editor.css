@@ -2429,6 +2429,16 @@ a.docx-hyperlink:focus-visible {
   text-decoration-color: var(--doc-revision-format);
 }
 
+/* An equation host spans its painted box, which can be taller than the line. The wash fills
+   the hit area instead, which spans the line extent like the text beside the equation. */
+.docx-equation.docx-revision-format {
+  background-color: transparent;
+}
+
+.docx-equation.docx-revision-format > .docx-equation-hit {
+  background-color: var(--doc-revision-format-wash);
+}
+
 /* A paragraph whose own properties carry a tracked change tints under the pointer and while
    its card is open. An inset shadow rather than a background: it paints over the
    paragraph's own shading without replacing it, and under the text. */

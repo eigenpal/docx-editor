@@ -2,6 +2,7 @@ import type { OoxmlElement } from '@docx-editor.dev/core/store';
 // Paint equation geometry without parsing OMML or measuring DOM.
 
 import { markUnsupportedElement } from './unsupported-elements.ts';
+import { equationHostPaintBox } from '../layout/equation-paint-box.ts';
 import type {
   EquationGeometry,
   EquationSpanRecord,
@@ -551,6 +552,42 @@ function paintNode(
   }
 }
 
+/**
+ * The part of an equation that takes presses and carries its highlight or shading: the extent
+ * the equation claims on its line, inside the host's larger painted box.
+ */
+function equationHitArea(
+  document: Document,
+  paint: { readonly x: number; readonly y: number },
+  box: { readonly width: number; readonly height: number },
+  scale: number
+): HTMLElement {
+  const hit = document.createElement('span');
+  hit.className = 'docx-equation-hit';
+  hit.setAttribute('aria-hidden', 'true');
+  hit.style.position = 'absolute';
+  hit.style.display = 'block';
+  hit.style.left = `${-paint.x * scale}px`;
+  hit.style.top = `${-paint.y * scale}px`;
+  hit.style.width = `${box.width * scale}px`;
+  hit.style.height = `${box.height * scale}px`;
+  hit.style.pointerEvents = 'auto';
+  return hit;
+}
+
+/**
+ * A background on the host (a highlight, shading, or a revision wash) fills the line extent,
+ * as it does for the text beside the equation, not the larger painted box.
+ */
+function moveBackgroundToHitArea(host: HTMLElement): void {
+  const background = host.style.backgroundColor;
+  if (!background) return;
+  const hit = host.querySelector<HTMLElement>(':scope > .docx-equation-hit');
+  if (!hit) return;
+  hit.style.backgroundColor = background;
+  host.style.backgroundColor = '';
+}
+
 /** Mount one paint-ready equation into its already styled atomic span. */
 export function mountEquationGeometry(
   document: Document,
@@ -570,14 +607,30 @@ export function mountEquationGeometry(
   host.setAttribute('contenteditable', 'false');
   host.setAttribute('role', 'math');
   if (equation.fallbackText) host.setAttribute('aria-label', equation.fallbackText);
+  const paint = equationHostPaintBox(equation);
   host.style.position = 'relative';
   host.style.display = 'inline-block';
-  host.style.width = `${geometry.box.width * scale}px`;
-  host.style.height = `${geometry.box.height * scale}px`;
+  // The border box holds every painted part, so a frame drawn from the element (a selection,
+  // a host's active-equation outline, a popover anchor) does not cut a glyph. Negative margins
+  // give the line only the extent the equation claims (`geometry.box`), so the flow is the
+  // same as for an element of exactly that size.
+  host.style.width = `${paint.width * scale}px`;
+  host.style.height = `${paint.height * scale}px`;
+  const overhangRight = paint.x + paint.width - geometry.box.width;
+  const overhangBottom = paint.y + paint.height - geometry.box.height;
+  if (paint.x !== 0) host.style.marginLeft = `${paint.x * scale}px`;
+  if (paint.y !== 0) host.style.marginTop = `${paint.y * scale}px`;
+  if (overhangRight !== 0) host.style.marginRight = `${-overhangRight * scale}px`;
+  if (overhangBottom !== 0) host.style.marginBottom = `${-overhangBottom * scale}px`;
   host.style.lineHeight = '0';
-  host.style.pointerEvents = 'auto';
+  // The line extent alone takes presses, so the painted overhang never claims a press meant
+  // for the text beside the equation or on the line above it.
+  host.style.pointerEvents = 'none';
   host.style.userSelect = 'none';
-  // An inline-block exposes its bottom edge as its CSS baseline. Move the box down by its
+  host.append(equationHitArea(document, paint, geometry.box, scale));
+  moveBackgroundToHitArea(host);
+  // An inline-block without in-flow lines exposes its bottom margin edge as its CSS baseline,
+  // and the margins put that edge at the bottom of `geometry.box`. Move the box down by its
   // published descent so the equation's internal baseline meets the surrounding text.
   host.style.verticalAlign = `${-(geometry.box.height - geometry.baseline) * scale}px`;
   const fragment = document.createDocumentFragment();
@@ -587,8 +640,8 @@ export function mountEquationGeometry(
     geometry,
     { ...equation, unsupportedSource: source ?? null, ...(ownerPartName ? { ownerPartName } : {}) },
     scale,
-    0,
-    0,
+    -paint.x,
+    -paint.y,
     [],
     '0',
     applyFace
@@ -632,6 +685,7 @@ export function applyEquationRevision(
   ctx: PaintContext
 ): void {
   applyRevisionPresentation(host, span, ctx);
+  moveBackgroundToHitArea(host);
   const kind = host.dataset.revisionKind;
   if (kind !== 'delete' && kind !== 'moveFrom' && kind !== 'insert' && kind !== 'moveTo') return;
   const box = span.equation?.geometry.box;
@@ -660,6 +714,8 @@ export function applyEquationRevision(
     return;
   }
   const thickness = 0.75;
+  // Children sit in the painted box, which can start above and left of `box`.
+  const paint = span.equation ? equationHostPaintBox(span.equation) : { x: 0, y: 0 };
   const ys = doubled
     ? [box.height - 3 * thickness, box.height - thickness]
     : [box.height - thickness];
@@ -668,7 +724,7 @@ export function applyEquationRevision(
       rule(
         document,
         'docx-equation-revision-underline',
-        { x: 0, y, width: box.width, height: thickness },
+        { x: -paint.x, y: y - paint.y, width: box.width, height: thickness },
         ctx.scale
       )
     );

@@ -15,7 +15,8 @@ export interface EquationInk {
   readonly fromFontBox?: true;
 }
 
-function children(node: EquationGeometry): readonly EquationGeometry[] {
+/** The child parts of `node`, each positioned in its parent's box. @internal */
+export function equationChildren(node: EquationGeometry): readonly EquationGeometry[] {
   switch (node.kind) {
     case 'text':
     case 'fallback':
@@ -44,7 +45,8 @@ function children(node: EquationGeometry): readonly EquationGeometry[] {
   }
 }
 
-function rules(node: EquationGeometry): readonly LayoutBox[] {
+/** The filled strokes that `node` draws itself, in its own box. @internal */
+export function equationRules(node: EquationGeometry): readonly LayoutBox[] {
   if (node.kind === 'borderBox') return node.rules;
   return node.kind === 'fraction' || node.kind === 'radical' || node.kind === 'bar'
     ? [node.bar]
@@ -54,7 +56,7 @@ function rules(node: EquationGeometry): readonly LayoutBox[] {
 // Ink of one grapheme in one face, per measurer. Equations repeat a small set of letters,
 // digits, and operators, so most reads hit. The bound keeps hostile documents finite.
 const MAX_GRAPHEME_INK_ENTRIES = 8192;
-const graphemeInkByMeasurer = new WeakMap<TextMeasurer, Map<string, EquationInk | null>>();
+const graphemeInkByMeasurer = new WeakMap<TextMeasurer, Map<string, GraphemeInk | null>>();
 // Ink is relative to a node's baseline, so a shifted copy shares its source's entry.
 const nodeInk = new WeakMap<EquationGeometry, EquationInk>();
 
@@ -73,11 +75,18 @@ function faceKey(style: ResolvedRunStyle): string {
   ].join('|');
 }
 
-function graphemeInk(
+/** The ink of one grapheme: its vertical extents, and its horizontal ones from its origin. */
+export interface GraphemeInk extends EquationInk {
+  readonly left: number;
+  readonly right: number;
+}
+
+/** The ink of one grapheme in one face, read once per measurer. @internal */
+export function graphemeInk(
   grapheme: string,
   style: ResolvedRunStyle,
   measurer: TextMeasurer
-): EquationInk | null {
+): GraphemeInk | null {
   let cache = graphemeInkByMeasurer.get(measurer);
   if (!cache) {
     cache = new Map();
@@ -87,7 +96,9 @@ function graphemeInk(
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
   const ink = measurer.textOutline?.(grapheme, style)?.ink;
-  const result = ink ? Object.freeze({ ascent: -ink.top, descent: ink.bottom }) : null;
+  const result = ink
+    ? Object.freeze({ ascent: -ink.top, descent: ink.bottom, left: ink.left, right: ink.right })
+    : null;
   if (cache.size >= MAX_GRAPHEME_INK_ENTRIES) cache.clear();
   cache.set(key, result);
   return result;
@@ -122,6 +133,7 @@ function textInk(
     ascent = Math.max(ascent, ink.ascent);
     descent = Math.max(descent, ink.descent);
   }
+  // Only the vertical extents describe the whole run.
   return Number.isFinite(ascent) && Number.isFinite(descent) ? { ascent, descent } : null;
 }
 
@@ -169,14 +181,14 @@ function measureInk(node: EquationGeometry, measurer: TextMeasurer): EquationInk
   let top = Number.POSITIVE_INFINITY;
   let bottom = Number.NEGATIVE_INFINITY;
   let fromFontBox = false;
-  for (const child of children(node)) {
+  for (const child of equationChildren(node)) {
     const ink = equationInk(child, measurer);
     fromFontBox ||= ink.fromFontBox === true;
     const baseline = child.box.y + child.baseline;
     top = Math.min(top, baseline - ink.ascent);
     bottom = Math.max(bottom, baseline + ink.descent);
   }
-  for (const stroke of rules(node)) {
+  for (const stroke of equationRules(node)) {
     if (stroke.height <= 0) continue;
     top = Math.min(top, stroke.y);
     bottom = Math.max(bottom, stroke.y + stroke.height);
@@ -209,7 +221,7 @@ export function equationLowercaseTop(node: EquationGeometry): number {
         ? [node.radicand]
         : node.kind === 'nary'
           ? [node.operator, node.body, node.upperLimit]
-          : children(node);
+          : equationChildren(node);
   return parts.reduce(
     (top: number, child) =>
       child

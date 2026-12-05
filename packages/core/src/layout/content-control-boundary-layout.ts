@@ -51,6 +51,12 @@ import {
 
 import { modelRangeOf, sameModelRange } from './content-control-model-range.ts';
 import { depthBelowGlyphs } from './run-text-effect-extent.ts';
+import { equationPaintField } from './equation-paint-box.ts';
+import {
+  fragmentsForBlockControl,
+  paragraphPaintField,
+  type PlacedBlockBox,
+} from './content-control-block-fragments.ts';
 
 export { contentControlContextToken };
 
@@ -300,14 +306,10 @@ function collectControlLists(part: OoxmlPart): readonly (readonly CollectedContr
 
 const topLevelBlockControls = new FieldResultsModeMemo<OoxmlNode, readonly CollectedControl[]>();
 
-interface PlacedBlockBox {
-  readonly pageIndex: number;
-  readonly blockId: string;
-  readonly box: LayoutBox;
-}
-
 interface PlacedSpanBox {
   readonly pageIndex: number;
+  /** The painted extent, when the span paints past its band (an equation). */
+  readonly paintBox?: LayoutBox;
   readonly paragraphId: string;
   readonly start: number;
   readonly end: number;
@@ -419,10 +421,12 @@ function pageContribution(
     if (fragment.kind === 'paragraph') {
       if (index.neededBlockIds.has(fragment.paragraphId)) {
         work && (work.geometryEntries += 1);
+        const box = shift(paragraphContentBounds(fragment));
         blocks.push({
           pageIndex,
           blockId: fragment.paragraphId,
-          box: shift(paragraphContentBounds(fragment)),
+          box,
+          ...paragraphPaintField(fragment, box, offsetX, offsetY),
         });
       }
       const needSpans = index.neededParagraphIds.has(fragment.paragraphId);
@@ -444,18 +448,20 @@ function pageContribution(
         const lineSpans: PlacedSpanBox[] = [];
         for (const span of line.spans) {
           work && (work.geometryEntries += 1);
+          const band: LayoutBox = {
+            x: span.box.x + offsetX,
+            y: span.box.y + line.leading + offsetY,
+            width: span.box.width,
+            height: textHeight,
+          };
           lineSpans.push({
             pageIndex,
             paragraphId: span.range.paragraphId,
             start: span.range.start,
             end: span.range.end,
             line: lineKey,
-            box: {
-              x: span.box.x + offsetX,
-              y: span.box.y + line.leading + offsetY,
-              width: span.box.width,
-              height: textHeight,
-            },
+            box: band,
+            ...equationPaintField(band, span.equation, span.box.y + line.baseline + offsetY),
           });
         }
         // An inline drawing occupies one model unit and no span, and it can be a control's
@@ -540,32 +546,6 @@ function placedGeometryOf(
   return { blocksById, spansByParagraph, repeatedParagraphs };
 }
 
-function fragmentsForBlockControl(
-  blockIds: readonly string[],
-  geometry: PlacedGeometryIndex,
-  work?: ContentControlBoundaryWork
-): ContentControlGeometryFragment[] {
-  const byPage = new Map<number, LayoutBox[]>();
-  const seen = new Set<string>();
-  for (const blockId of blockIds) {
-    if (seen.has(blockId)) continue;
-    seen.add(blockId);
-    work && (work.blockLookups += 1);
-    for (const entry of geometry.blocksById.get(blockId) ?? []) {
-      work && (work.blockCandidates += 1);
-      const list = byPage.get(entry.pageIndex);
-      if (list) list.push(entry.box);
-      else byPage.set(entry.pageIndex, [entry.box]);
-    }
-  }
-  return [...byPage.entries()]
-    .sort(([a], [b]) => a - b)
-    .flatMap(([pageIndex, boxes]) => {
-      const box = unionLayoutBoxes(boxes);
-      return box ? [{ pageIndex, box }] : [];
-    });
-}
-
 function fragmentsForInlineControl(
   paragraphId: string,
   range: { readonly start: number; readonly end: number },
@@ -576,7 +556,11 @@ function fragmentsForInlineControl(
   const placed = geometry.spansByParagraph.get(paragraphId) ?? [];
   // Grouped per LINE, not per page: a wrapped control publishes one fragment per line it
   // touches, so chrome never paints a union rectangle over the words beside it.
-  const byLine = new Map<number, { pageIndex: number; boxes: LayoutBox[] }>();
+  // `paints` holds each span's drawn box, which differs from its band only for an equation.
+  const byLine = new Map<
+    number,
+    { pageIndex: number; boxes: LayoutBox[]; paints: LayoutBox[]; painted: boolean }
+  >();
   // Paragraph spans are emitted in source-range order. Binary search skips all spans ending
   // before this control, so sibling controls do not repeatedly scan the paragraph prefix.
   //
@@ -605,9 +589,16 @@ function fragmentsForInlineControl(
       if (repeated) continue;
       break;
     }
-    const group = byLine.get(span.line);
-    if (group) group.boxes.push(span.box);
-    else byLine.set(span.line, { pageIndex: span.pageIndex, boxes: [span.box] });
+    const group = byLine.get(span.line) ?? {
+      pageIndex: span.pageIndex,
+      boxes: [],
+      paints: [],
+      painted: false,
+    };
+    byLine.set(span.line, group);
+    group.boxes.push(span.box);
+    group.paints.push(span.paintBox ?? span.box);
+    group.painted ||= span.paintBox !== undefined;
   }
   // Empty range (empty control): fall back to a zero-width box at the caret when a span
   // touches the insertion point, otherwise leave fragments empty.
@@ -654,7 +645,8 @@ function fragmentsForInlineControl(
     .sort(([a], [b]) => a - b)
     .flatMap(([, group]) => {
       const box = unionLayoutBoxes(group.boxes);
-      return box ? [{ pageIndex: group.pageIndex, box }] : [];
+      const paintBox = group.painted ? unionLayoutBoxes(group.paints) : null;
+      return box ? [{ pageIndex: group.pageIndex, box, ...(paintBox ? { paintBox } : {}) }] : [];
     });
 }
 
@@ -698,32 +690,10 @@ function boundaryRecordOf(
   const fragments =
     collected.level === 'inline' && collected.paragraphId && collected.range
       ? fragmentsForInlineControl(collected.paragraphId, collected.range, geometry, work)
-      : fragmentsForBlockControl(collected.blockIds, geometry, work);
+      : fragmentsForBlockControl(collected.blockIds, geometry.blocksById, work);
   // One source for the chrome fields: a field added to the record has one place to be
   // forgotten, not two, and the no-geometry path can never drift from this one.
   return { ...recordWithoutGeometry(collected), fragments };
-}
-
-function sameGeometryFragments(
-  left: readonly ContentControlGeometryFragment[],
-  right: readonly ContentControlGeometryFragment[]
-): boolean {
-  if (left.length !== right.length) return false;
-  for (let index = 0; index < left.length; index += 1) {
-    const a = left[index]!;
-    const b = right[index]!;
-    if (a === b) continue;
-    if (a.pageIndex !== b.pageIndex) return false;
-    if (
-      a.box.x !== b.box.x ||
-      a.box.y !== b.box.y ||
-      a.box.width !== b.box.width ||
-      a.box.height !== b.box.height
-    ) {
-      return false;
-    }
-  }
-  return true;
 }
 
 function sameBoundaryRecord(
@@ -788,7 +758,11 @@ const wrappedPages = new WeakMap<
  * an identity-reused page. When no page wrapper needs rewriting, the prior `pages` array is
  * kept by reference so a no-change resume still satisfies `layout.pages` identity.
  */
-import { boundaryParts, collectedControlIndexOverParts } from './content-control-boundary-parts.ts';
+import {
+  boundaryParts,
+  collectedControlIndexOverParts,
+  sameGeometryFragments,
+} from './content-control-boundary-parts.ts';
 
 export function attachContentControlBoundaries(
   layout: SemanticLayout,

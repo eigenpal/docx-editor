@@ -124,6 +124,7 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
   equation: {
     sourceNodeId: 'layout-only',
     geometry: 'explicitly-omitted',
+    paintBox: 'layout-only',
     fallbackText: 'represented',
     truncated: 'explicitly-omitted',
   } satisfies Record<keyof EquationSpanRecord, MarkdownFieldPolicy>,

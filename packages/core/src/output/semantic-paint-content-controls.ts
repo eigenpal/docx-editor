@@ -200,10 +200,12 @@ function paintContentControlBoundary(
     box.setAttribute('contenteditable', 'false');
     box.setAttribute('aria-hidden', 'true');
     box.style.position = 'absolute';
-    box.style.left = `${(contentLeft + fragment.box.x) * scale}px`;
-    box.style.top = `${(contentTop + fragment.box.y) * scale}px`;
-    box.style.width = `${Math.max(fragment.box.width, 1) * scale}px`;
-    box.style.height = `${Math.max(fragment.box.height, 1) * scale}px`;
+    // The drawn box can be larger than the hit-test box: an equation paints past its band.
+    const drawn = fragment.paintBox ?? fragment.box;
+    box.style.left = `${(contentLeft + drawn.x) * scale}px`;
+    box.style.top = `${(contentTop + drawn.y) * scale}px`;
+    box.style.width = `${Math.max(drawn.width, 1) * scale}px`;
+    box.style.height = `${Math.max(drawn.height, 1) * scale}px`;
     box.style.pointerEvents = 'none';
     layer.append(box);
   }
@@ -217,12 +219,13 @@ function paintContentControlBoundary(
     label.setAttribute('aria-hidden', 'true');
     label.textContent = control.alias;
     label.style.position = 'absolute';
-    label.style.left = `${(contentLeft + first.box.x) * scale}px`;
+    const labelled = first.paintBox ?? first.box;
+    label.style.left = `${(contentLeft + labelled.x) * scale}px`;
     // The box position scales; the OFFSET does not, and that is deliberate. The label is
     // chrome, not content: its font is a fixed 10px/14px, so the tab is `CONTROL_LABEL_HEIGHT`
     // screen pixels tall at every zoom. Subtracting a scaled height would open a gap between
     // the tab and the box it labels, widening as the reader zooms in.
-    label.style.top = `${Math.max(0, (contentTop + first.box.y) * scale - CONTROL_LABEL_HEIGHT)}px`;
+    label.style.top = `${Math.max(0, (contentTop + labelled.y) * scale - CONTROL_LABEL_HEIGHT)}px`;
     label.style.pointerEvents = 'none';
     layer.append(label);
   }
@@ -261,7 +264,10 @@ function paintContentControlBoundary(
       widget.dataset.disabledReason = readOnly ? 'readOnly' : control.bound ? 'bound' : 'locked';
       widget.setAttribute('aria-disabled', 'true');
     }
-    const box = contentControlWidgetBox(page, first.box, control.controlType, scale);
+    // A value button goes beside the frame as drawn, so a glyph past the band does not reach
+    // under it. A checkbox button covers its glyph, a press target, so it keeps the band.
+    const anchor = control.controlType === 'checkbox' ? first.box : (first.paintBox ?? first.box);
+    const box = contentControlWidgetBox(page, anchor, control.controlType, scale);
     widget.style.position = 'absolute';
     widget.style.left = `${box.left}px`;
     widget.style.top = `${box.top}px`;

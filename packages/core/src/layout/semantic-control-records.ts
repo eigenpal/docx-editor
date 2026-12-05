@@ -41,7 +41,13 @@ export type ContentControlLevel = 'block' | 'inline' | 'row' | 'cell';
  */
 export interface ContentControlGeometryFragment {
   readonly pageIndex: number;
+  /** The box that hit tests and caret probes read: the text band of the content. */
   readonly box: LayoutBox;
+  /**
+   * The box to draw the boundary from, when the content paints past {@link box}: an equation's
+   * parts and italic overhang reach past its line extent. Absent when it equals `box`.
+   */
+  readonly paintBox?: LayoutBox;
 }
 
 /**

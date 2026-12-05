@@ -1134,7 +1134,10 @@ function paintLine(
       logicalAdvance += span.box.width;
     }
     const margin = pendingGap !== 0 && !previousSpanAbsorbedGap ? pendingGap : slackAfterPicture;
-    if (Math.abs(margin) > 0.001) painted.style.marginLeft = `${margin * scale}px`;
+    // Added to a margin the span paints with itself: an equation host starts left of its
+    // advance by its painted overhang.
+    if (Math.abs(margin) > 0.001)
+      painted.style.marginLeft = `${margin * scale + (parseFloat(painted.style.marginLeft) || 0)}px`;
     // A justify gap is drawn INSIDE the span before it wherever that span can stretch its
     // trailing space: the browser highlights a space's advance but never a margin, so a
     // margin gap broke the selection band into one block per word on justified lines.
