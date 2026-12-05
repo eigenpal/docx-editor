@@ -124,6 +124,36 @@ export function tocAtPosition(
       contains(r, position.offset)
   )?.toc;
 }
+/**
+ * Whether `[start, end)` of a paragraph lies in the generated text of a table of contents,
+ * where format writes are dropped (`opTouchesTocRange`). Text before the field begins or after
+ * it ends in the same paragraph is ordinary.
+ */
+export function tocHoldsSpan(
+  part: OoxmlPart,
+  span: { readonly paragraphId: string; readonly start: number; readonly end: number }
+): boolean {
+  if (span.end <= span.start) return false;
+  return (tocRangesByParagraph(part).get(span.paragraphId) ?? []).some(
+    (r) => span.start >= r.start && span.end <= r.end
+  );
+}
+const byParagraph = new WeakMap<OoxmlPart, ReadonlyMap<string, readonly TocParagraphRange[]>>();
+/** The TOC ranges of each paragraph, so a read over many spans looks each one up once. */
+function tocRangesByParagraph(part: OoxmlPart): ReadonlyMap<string, readonly TocParagraphRange[]> {
+  let map = byParagraph.get(part);
+  if (!map) {
+    const grouped = new Map<string, TocParagraphRange[]>();
+    for (const r of tocParagraphRanges(part)) {
+      const list = grouped.get(r.paragraphId);
+      if (list) list.push(r);
+      else grouped.set(r.paragraphId, [r]);
+    }
+    map = grouped;
+    byParagraph.set(part, map);
+  }
+  return map;
+}
 export function selectionTouchesTocRange(
   part: OoxmlPart,
   selection: SemanticSelection,
