@@ -1399,7 +1399,8 @@ export function breakParagraph(
         (opensWord || (openDecision === 'continues' && wordStartSpan > 0)) &&
         // Text after a right, center or decimal tab is placed against its stop, not justified.
         segmentRight === 0 &&
-        line.drawings.length === 0 &&
+        // Rules with a floor keep natural spaces on a line with an inline object.
+        (line.drawings.length === 0 || flow.spaceShrink.floor === undefined) &&
         !(flow.spaceShrink.everyAlignment && (line.compressesSpaces || joinedEnd)) &&
         (placeableSuffixes[pieceIndex]![boundary] === 1 || endsParagraph(pieceIndex, boundary)) &&
         spaceShrinkFit(
@@ -1421,6 +1422,10 @@ export function breakParagraph(
             followingWidth: followingWidth ?? 0,
             passageStart: probeX(lineOrigin() + line.width),
             hangingMarkAdvance: shrinkMark,
+            objects:
+              line.drawings.length > 0
+                ? new Set(line.drawings.map((drawing) => drawing.start))
+                : undefined,
           },
           flow.spaceShrink
         );
