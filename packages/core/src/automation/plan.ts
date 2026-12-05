@@ -1042,7 +1042,10 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
           paragraphId: share.paragraphId,
           start: edit.start,
           end: edit.end,
-          properties: fontVerticalProperties(edit.properties, request),
+          // Superscript and subscript never reach an equation's runs.
+          properties: edit.math
+            ? edit.properties
+            : fontVerticalProperties(edit.properties, request),
           ...(edit.targetRunIds ? { targetRunIds: edit.targetRunIds } : {}),
         });
       }

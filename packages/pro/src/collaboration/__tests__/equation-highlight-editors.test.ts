@@ -125,3 +125,23 @@ test('a highlight and a concurrent delete of the equation converge', async () =>
   expect(await documentXml(bob)).not.toContain('<m:oMath');
   expect(await documentXml(bob)).not.toContain('w:val="yellow"');
 });
+
+test('no highlight against a concurrent highlight, then undo, keeps one w:rPr per math run', async () => {
+  // `CT_R` (22.1.2.87) and each `CT_*Pr` hold at most one `w:rPr` and one `m:ctrlPr`.
+  const { alice, bob, converge } = await pairOfEditors();
+  select(alice, 0, 11);
+  highlight(alice, 'yellow');
+  converge();
+  select(alice, 0, 11);
+  select(bob, 0, 11);
+  expect(highlight(alice, 'none').ok).toBe(true);
+  expect(highlight(bob, 'red').ok).toBe(true);
+  converge();
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  const xml = await documentXml(bob);
+  for (const [, run] of xml.matchAll(/<m:r>(.*?)<\/m:r>/g))
+    expect(run!.match(/<w:rPr[ />]/g)?.length ?? 0).toBeLessThanOrEqual(1);
+  for (const [, property] of xml.matchAll(/<m:fPr>(.*?)<\/m:fPr>/g))
+    expect(property!.match(/<m:ctrlPr[ />]/g)?.length ?? 0).toBeLessThanOrEqual(1);
+});

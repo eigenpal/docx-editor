@@ -262,6 +262,11 @@ export interface RunPropertyEdit {
    * several result runs share one atom offset so each keeps its own merged bag.
    */
   readonly targetRunIds?: readonly string[];
+  /**
+   * Set on an edit of a math run or structure inside an equation (`math-run-format.ts`). A
+   * caller that adds properties to each edit leaves these alone: only a highlight goes there.
+   */
+  readonly math?: true;
 }
 
 /**
@@ -568,6 +573,7 @@ export function runPropertyEditsWithContext(
           carried.filter((property) => !off.includes(property))
         ),
         targetRunIds: [node.id],
+        math: true,
       });
     }
   }

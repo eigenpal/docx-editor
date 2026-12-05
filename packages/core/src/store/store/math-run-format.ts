@@ -131,6 +131,10 @@ const isMathChild = (child: OoxmlNode, localName: string): boolean =>
   child.namespaceUri === OFFICE_MATH_NAMESPACE_URI &&
   child.localName === localName;
 
+function emptied(node: OoxmlNode): OoxmlNode {
+  return { ...node, children: [] } as OoxmlNode;
+}
+
 function mathElement(localName: string, children: readonly OoxmlNode[], id: string): OoxmlNode {
   return {
     id,
@@ -161,9 +165,15 @@ export function mathFormatTarget(node: OoxmlNode, nextId: () => string): MathFor
     // `w:rPr` goes after `m:rPr` and before the run's content.
     const rest = node.children.filter((child) => !isRunProperties(child));
     const at = rest.findIndex((child) => isMathChild(child, 'rPr')) + 1;
+    const existing = node.children.find(isRunProperties) ?? null;
     return {
-      existing: node.children.find(isRunProperties) ?? null,
-      children: (rPr) => (rPr ? [...rest.slice(0, at), rPr, ...rest.slice(at)] : rest),
+      existing,
+      children: (rPr) => {
+        // Null keeps the container, emptied: a participant's concurrent write to it then
+        // merges into the one node, and an undo cannot bring back a second `w:rPr`.
+        const next = rPr ?? (existing ? emptied(existing) : null);
+        return next ? [...rest.slice(0, at), next, ...rest.slice(at)] : rest;
+      },
     };
   }
   if (!isMathStructure(node)) return null;
@@ -188,16 +198,20 @@ export function mathFormatTarget(node: OoxmlNode, nextId: () => string): MathFor
         : null,
     children: (rPr) => {
       if (!rPr && !control) return node.children;
+      // Null keeps `m:ctrlPr` and its emptied `w:rPr`, as for a math run.
+      const existing =
+        control && control.kind !== 'textValue'
+          ? control.children.find(isRunProperties)
+          : undefined;
+      const next = rPr ?? (existing ? emptied(existing) : null);
       const nextControl = control
-        ? ({ ...control, children: rPr ? [rPr] : [] } as OoxmlNode)
+        ? ({ ...control, children: next ? [next] : [] } as OoxmlNode)
         : mathElement('ctrlPr', [rPr!], nextId());
       if (!property || property.kind === 'textValue')
         return [mathElement(name, [nextControl], nextId()), ...node.children];
-      // Taking the run properties away also takes away the `m:ctrlPr` they leave empty.
-      const rest = property.children.filter((child) => child !== control);
       const nextProperty = {
         ...property,
-        children: rPr ? [...rest, nextControl] : rest,
+        children: [...property.children.filter((child) => child !== control), nextControl],
       } as OoxmlNode;
       return node.children.map((child) => (child === property ? nextProperty : child));
     },

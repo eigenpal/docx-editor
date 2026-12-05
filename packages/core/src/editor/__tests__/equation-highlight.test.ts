@@ -109,8 +109,9 @@ test("no highlight removes the math runs' own highlight and keeps their other pr
   selectWholeParagraph(editor);
   highlight(editor, 'yellow');
   expect(highlight(editor, 'none')).toMatchObject({ ok: true });
-  // `none` would count as formatting: the math runs lose the property instead.
-  expect(await savedMathRuns(editor)).toEqual(['w:rPr m:t', 'm:t']);
+  // `none` would count as formatting: the math runs lose the property instead. The emptied
+  // `w:rPr` stays, so a concurrent write merges into it.
+  expect(await savedMathRuns(editor)).toEqual(['w:rPr m:t', 'w:rPr m:t']);
   const xml = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
   expect(xml).toContain(
     '<m:r><w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/></w:rPr><m:t>x</m:t></m:r>'
@@ -267,8 +268,7 @@ test('each structure takes the highlight in its control properties, last in its 
   highlight(editor, 'none');
   const cleared = await savedEquation(editor);
   expect(cleared).not.toContain('w:highlight');
-  expect(cleared).not.toContain('m:ctrlPr');
-  expect(cleared).toContain('<m:naryPr><m:chr m:val="∑"/></m:naryPr>');
+  expect(cleared).toContain('<m:naryPr><m:chr m:val="∑"/><m:ctrlPr><w:rPr/></m:ctrlPr></m:naryPr>');
   // Undo takes back both writes.
   editor.exec({ type: 'undo' });
   editor.exec({ type: 'undo' });
