@@ -1805,6 +1805,14 @@ export function mountPaginatedSurface(
     selectionsEqual,
   });
 
+  /**
+   * Whether some pages do not show the current revision yet: a scheduled pass, a background
+   * pass for the pages after the screen, or an opening that has not reached the end.
+   */
+  function layoutPending(): boolean {
+    return scheduler.pending() !== null || deferredLayout.pending() || openingBlockLimit !== null;
+  }
+
   const scheduler = createLayoutScheduler({
     // The DOCUMENT's geometry, exactly as the first paint uses. Omitting it meant the first
     // paint honoured A4 and the first committed edit silently repaginated onto Letter — every
@@ -4323,8 +4331,7 @@ export function mountPaginatedSurface(
       return currentLayout;
     },
     paragraphPlaced: createParagraphPlacement({
-      layoutPending: () =>
-        scheduler.pending() !== null || deferredLayout.pending() || openingBlockLimit !== null,
+      layoutPending,
       layoutPart: () => unsupportedProjection.part(session.part()),
       view: () => ({ ...revisionView(), styles: styleCascade(), numberingIndex: numberingIndex() }),
       inLayoutScope: fieldScope.run,
@@ -4333,7 +4340,9 @@ export function mountPaginatedSurface(
     readPublished(read) {
       // No flush here: a read that needs the layout lands buffered typing through `layout()`,
       // and a read that does not (a caret's section-break gate) must not write.
-      if (scheduler.pending() !== null) publishedReadWhilePending = true;
+      // A background pass counts as pending too: pages after the screen still show the previous
+      // layout, so a read over them (Select All, then Bold) describes the text before the edit.
+      if (layoutPending()) publishedReadWhilePending = true;
       publishedReads += 1;
       try {
         return read();
@@ -4342,7 +4351,7 @@ export function mountPaginatedSurface(
       }
     },
     takeSettledPublishedRead() {
-      const settled = publishedReadWhilePending && scheduler.pending() === null;
+      const settled = publishedReadWhilePending && !layoutPending();
       if (settled) publishedReadWhilePending = false;
       return settled;
     },

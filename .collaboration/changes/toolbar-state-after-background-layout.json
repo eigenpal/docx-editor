@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A host read the snapshot and isActive from pages that a background layout pass had not finished, and heard nothing when that pass published.",
+  "after": "The editor emits selectionChange when a background pass that a host read during publishes. Operations and shared state are unchanged.",
+  "reason": "The change only adds a local notification when layout completes. It writes no operations and changes no shared document state.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-deferred-format-chrome-peers.test.ts",
+    "packages/core/src/editor/__tests__/deferred-format-chrome.test.ts"
+  ],
+  "changeset": "toolbar-state-after-background-layout",
+  "migration": null
+}
