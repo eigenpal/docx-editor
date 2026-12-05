@@ -1074,7 +1074,8 @@ describe('table context rows (Task 10)', () => {
         row.textContent?.includes('Introduction')
       )
     ).toBe(true);
-    expect(editor().query({ type: 'isInsideToc', pos: 0 })).toBe(false);
+    // The refresh leaves the caret in the first row of the table it refreshed.
+    expect(editor().query({ type: 'isInsideToc', pos: 0 })).toBe(true);
   });
 });
 
