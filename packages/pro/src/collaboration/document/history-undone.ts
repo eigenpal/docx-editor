@@ -18,7 +18,7 @@ import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { markRestoredText, RESTORE_ORIGIN } from './paragraph-text-restore.ts';
 import { relistSplitEntries } from './split-points.ts';
-import { createdComments, undoKeepsSharedParts } from './undo-replied-comment.ts';
+import { commentStepOf, undoKeepsSharedParts } from './undo-replied-comment.ts';
 import { isElementRecord, isNodeMap, NODE_UNDONE_FIELD } from './schema.ts';
 import { textDeletionsOf, type DeletedRun } from './paragraph-text-deletions.ts';
 import { removeStrandedCopies, undoneTexts, type UndoneText } from './undo-stranded-copies.ts';
@@ -165,19 +165,20 @@ export function stepHistory(
   direction: 'undo' | 'redo',
   afterStep: () => void,
   /**
-   * Whether a reply that the step did not create names a comment it created. Asked only for an
-   * undo of a step that created a comment (`undo-replied-comment.ts`).
+   * Whether a reply that is not one of `comments` names one of them as its parent. Asked only
+   * for an undo of a step that holds comments and nothing else (`undo-replied-comment.ts`).
    */
-  repliedTo: (created: ReadonlySet<string>) => boolean = () => false
+  repliedTo: (comments: ReadonlySet<string>) => boolean = () => false
 ): void {
   const stack = direction === 'undo' ? history.undoStack : history.redoStack;
   const opposite = direction === 'undo' ? history.redoStack : history.undoStack;
   const popped = stack[stack.length - 1];
   const created = direction === 'undo' ? createdBy(registry, popped) : new Set<string>();
-  const comments = direction === 'undo' ? createdComments(registry, created) : 'none';
-  if (comments === 'deleted' || (comments === 'live' && repliedTo(created))) {
+  const comments =
+    direction === 'undo' ? commentStepOf(registry, popped as YjsStep | undefined, created) : null;
+  if (comments?.commentsOnly && (comments.deletedByOthers || repliedTo(comments.comments))) {
     // Another participant replied to a comment of this step, or deleted it: the step goes and
-    // changes nothing.
+    // changes nothing. A step that holds other edits too undoes as a whole.
     stack.pop();
     history.stopCapturing();
     return;
@@ -237,7 +238,7 @@ export function stepHistory(
             ),
             eitherKeeps(
               undoKeepsCarried(registry, popped),
-              undoKeepsSharedParts(registry, popped as YjsStep | undefined, created)
+              undoKeepsSharedParts(registry, popped as YjsStep | undefined)
             )
           )
         );
@@ -308,12 +309,16 @@ export function stepHistory(
     pushed ??= pushCopiesOnly(opposite);
     markGroupStep(pushed);
   }
-  markUndoneRecords(
-    registry,
-    direction,
-    direction === 'redo' ? popped : pushed,
-    registry.takeUnlisted()
-  );
+  // A record that the step created and also unlisted, as a group that adds a comment and deletes
+  // it does, is in no listing for the undo to remove. The undo withdraws its tombstone, so it
+  // gets the mark too, or its part would adopt it.
+  const unlistedBefore = [...created].filter(
+    (id) => registry.listingParents(id as LogicalId).length === 0
+  ) as LogicalId[];
+  markUndoneRecords(registry, direction, direction === 'redo' ? popped : pushed, [
+    ...registry.takeUnlisted(),
+    ...unlistedBefore,
+  ]);
   // The next edit is a step of its own. Yjs merges an edit made within its capture window into
   // the step on top, and a step this module pushed would take an edit it then never reverses.
   history.stopCapturing();

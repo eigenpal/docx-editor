@@ -17,7 +17,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
-import { strToU8, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import {
   addPackageComment,
   commentsExtendedPartNameOf,
@@ -398,6 +398,15 @@ function remove(peer: Peer, ...ids: string[]): void {
   stopCapturing(peer);
 }
 
+/** Type `text` at the start of a body paragraph. */
+function type(peer: Peer, paragraph: number, text: string): void {
+  const result = peer.store.transact(BODY, (context) => {
+    context.apply({ op: 'insertText', paragraphId: paragraphId(peer, paragraph), offset: 0, text });
+  });
+  if (!result.ok) throw new Error(result.detail ?? result.reason);
+  peer.port.flushPendingJournals();
+}
+
 function sorted(ids: readonly string[]): string[] {
   return [...ids].sort();
 }
@@ -559,6 +568,134 @@ describe('an undo of a comment that other participants replied to', () => {
   });
 });
 
+describe('an undo of a comment step that the drop rule must read correctly', () => {
+  test('after an undo and a redo of the comment, a reply still keeps it', async () => {
+    const peers = await room();
+    const [alice, bob, carol] = peers as [Peer, Peer, Peer];
+    const parent = comment(alice, 0, 'remark');
+    flush(peers);
+    expect(alice.room.session.undo()).toBe(true);
+    flush(peers);
+    expect(alice.room.session.redo()).toBe(true);
+    flush(peers);
+    const reply = comment(bob, 1, 'reply', parent);
+    flush(peers);
+    expect(alice.room.session.undo()).toBe(true);
+    flush(peers);
+    for (const peer of peers) {
+      expect(sorted(commentIds(packageOf(peer)))).toEqual(sorted([parent, reply]));
+      expectNoOrphans(peer);
+    }
+    expect(alice.room.session.canRedo()).toBe(false);
+    expectConverged(peers);
+    const dave = await expectSavedAndJoined(peers);
+    expectEditable([alice, carol, dave]);
+  });
+
+  test('a comment in the middle of a paragraph is a step with nothing but the comment', async () => {
+    const peers = await room();
+    const [alice, bob] = peers as [Peer, Peer, Peer];
+    const result = addPackageComment(
+      alice.store,
+      {
+        anchor: { paragraphId: paragraphId(alice, 0), start: 1, end: 3 },
+        author: 'alice',
+        text: 'remark',
+        actorId: 'alice',
+      },
+      BODY
+    );
+    if (!result.ok) throw new Error(String(result.reason));
+    alice.port.flushPendingJournals();
+    const reply = comment(bob, 1, 'reply', result.commentId);
+    flush(peers);
+    expect(alice.room.session.undo()).toBe(true);
+    flush(peers);
+    for (const peer of peers) {
+      expect(sorted(commentIds(packageOf(peer)))).toEqual(sorted([result.commentId, reply]));
+      expectNoOrphans(peer);
+    }
+    expectConverged(peers);
+  });
+
+  test('an undo group with a comment and typing undoes as a whole, and the reply stays a comment', async () => {
+    const peers = await room();
+    const [alice, bob, carol] = peers as [Peer, Peer, Peer];
+    const other = comment(carol, 2, 'other remark');
+    flush(peers);
+    const before = packageFingerprint(packageOf(alice));
+    const group = alice.room.session.beginUndoGroup();
+    type(alice, 2, 'ZZZ');
+    const parent = comment(alice, 0, 'remark');
+    type(alice, 2, 'YYY');
+    group.end();
+    flush(peers);
+    const reply = comment(bob, 1, 'reply', parent);
+    flush(peers);
+    expect(alice.room.session.undo()).toBe(true);
+    flush(peers);
+    // The typing and the comment go. The reply stays, as a comment of its own.
+    for (const peer of peers) {
+      expect(sorted(commentIds(packageOf(peer)))).toEqual(sorted([other, reply]));
+      expect(sorted(markerIds(packageOf(peer)))).toEqual(sorted([other, reply]));
+    }
+    expectConverged(peers);
+    expect(alice.room.session.redo()).toBe(true);
+    flush(peers);
+    for (const peer of peers) {
+      expect(sorted(commentIds(packageOf(peer)))).toEqual(sorted([other, parent, reply]));
+      expectNoOrphans(peer);
+    }
+    expectConverged(peers);
+    expect(packageFingerprint(packageOf(alice))).not.toBe(before);
+    const dave = await expectSavedAndJoined(peers);
+    expectEditable([alice, carol, dave]);
+  });
+
+  test('a group that adds a comment and deletes it again undoes its typing', async () => {
+    const peers = await room();
+    const [alice] = peers as [Peer, Peer, Peer];
+    const before = packageFingerprint(packageOf(alice));
+    const group = alice.room.session.beginUndoGroup();
+    type(alice, 2, 'ZZZ');
+    const own = comment(alice, 0, 'remark');
+    expect(deletePackageComments(alice.store, [{ commentId: own }])).toBe(true);
+    alice.port.flushPendingJournals();
+    group.end();
+    flush(peers);
+    const typed = packageFingerprint(packageOf(alice));
+    expect(typed).not.toBe(before);
+    expect(alice.room.session.undo()).toBe(true);
+    flush(peers);
+    for (const peer of peers) expect(commentIds(packageOf(peer))).toEqual([]);
+    expect(packageFingerprint(packageOf(alice))).not.toBe(typed);
+    expect(alice.room.session.canRedo()).toBe(true);
+    expectConverged(peers);
+  });
+
+  test("an undo of a comment that another participant deleted changes nothing, and that participant's undo restores it whole", async () => {
+    const peers = await room();
+    const [alice, bob, carol] = peers as [Peer, Peer, Peer];
+    const other = comment(carol, 2, 'other remark');
+    const parent = comment(alice, 0, 'remark');
+    flush(peers);
+    const whole = packageFingerprint(packageOf(alice));
+    remove(bob, parent);
+    flush(peers);
+    expect(alice.room.session.undo()).toBe(true);
+    flush(peers);
+    expect(bob.room.session.undo()).toBe(true);
+    flush(peers);
+    for (const peer of peers) {
+      expect(sorted(commentIds(packageOf(peer)))).toEqual(sorted([other, parent]));
+      expectNoOrphans(peer);
+      expect(packageFingerprint(packageOf(peer))).toBe(whole);
+    }
+    const dave = await expectSavedAndJoined(peers);
+    expectEditable([alice, carol, dave]);
+  });
+});
+
 describe('an undo of the step that created a comment part', () => {
   test("keeps the part for another participant's comment, and a redo restores both", async () => {
     const peers = await room();
@@ -621,7 +758,7 @@ describe('an undo of the step that created a comment part', () => {
     expectEditable([alice, carol, dave]);
   });
 
-  test('removes the part when the step wrote all of its members', async () => {
+  test('keeps an empty comment part in the room, and a saved file holds no comment part', async () => {
     const peers = await room();
     const [alice, , carol] = peers as [Peer, Peer, Peer];
     comment(alice, 0, 'remark');
@@ -629,10 +766,18 @@ describe('an undo of the step that created a comment part', () => {
     expect(alice.room.session.undo()).toBe(true);
     flush(peers);
     for (const peer of peers) {
-      expect(packageOf(peer).parts.has(COMMENTS_PART)).toBe(false);
+      expect(commentIds(packageOf(peer))).toEqual([]);
       expectNoOrphans(peer);
     }
     expectConverged(peers);
+    const saved = readOoxmlPackage(writeOoxmlPackage(packageOf(alice)));
+    if (!saved.ok) throw new Error(saved.reason);
+    expect(saved.package.parts.has(COMMENTS_PART)).toBe(false);
+    // The file names the comment part in no relationship and in no content type.
+    const files = unzipSync(writeOoxmlPackage(packageOf(alice)));
+    for (const name of ['word/_rels/document.xml.rels', '[Content_Types].xml']) {
+      expect(strFromU8(files[name] ?? new Uint8Array())).not.toContain('comments');
+    }
     expect(alice.room.session.redo()).toBe(true);
     flush(peers);
     for (const peer of peers) expect(commentIds(packageOf(peer))).toHaveLength(1);
@@ -642,69 +787,72 @@ describe('an undo of the step that created a comment part', () => {
 });
 
 describe('a reply whose parent is not in the document', () => {
-  test('a reply written at the same time as the undo shows as a comment until the redo', async () => {
-    const peers = await room();
-    const [alice, bob, carol] = peers as [Peer, Peer, Peer];
-    const other = comment(carol, 2, 'other remark');
-    const parent = comment(alice, 0, 'remark');
-    flush(peers);
-    hold();
-    expect(alice.room.session.undo()).toBe(true);
-    const reply = comment(bob, 1, 'reply', parent);
-    flush(peers);
-    release();
-    flush(peers);
-    for (const peer of peers) {
-      expect(sorted(commentIds(packageOf(peer)))).toEqual(sorted([other, reply]));
-      expect(sorted(markerIds(packageOf(peer)))).toEqual(sorted([other, reply]));
-    }
-    expectConverged(peers);
-    // Every comment action works on the reply while its parent is away.
-    for (const done of [true, false]) {
-      expect(setPackageCommentResolved(carol.store, reply, done).ok).toBe(true);
+  for (const first of [true, false]) {
+    const which = first ? 'the first comment of the document' : 'a comment';
+    test(`a reply written at the same time as the undo of ${which} shows as a comment until the redo`, async () => {
+      const peers = await room();
+      const [alice, bob, carol] = peers as [Peer, Peer, Peer];
+      const others = first ? [] : [comment(carol, 2, 'other remark')];
+      const parent = comment(alice, 0, 'remark');
       flush(peers);
-    }
-    expect(alice.room.session.redo()).toBe(true);
-    flush(peers);
-    for (const peer of peers) {
-      expect(sorted(commentIds(packageOf(peer)))).toEqual(sorted([other, parent, reply]));
-      expectNoOrphans(peer);
-    }
-    expectConverged(peers);
-    const dave = await expectSavedAndJoined(peers);
-    expectEditable([alice, carol, dave]);
-  });
+      hold();
+      expect(alice.room.session.undo()).toBe(true);
+      const reply = comment(bob, 1, 'reply', parent);
+      flush(peers);
+      release();
+      flush(peers);
+      for (const peer of peers) {
+        expect(sorted(commentIds(packageOf(peer)))).toEqual(sorted([...others, reply]));
+        expect(sorted(markerIds(packageOf(peer)))).toEqual(sorted([...others, reply]));
+      }
+      expectConverged(peers);
+      // Every comment action works on the reply while its parent is away.
+      for (const done of [true, false]) {
+        expect(setPackageCommentResolved(carol.store, reply, done).ok).toBe(true);
+        flush(peers);
+      }
+      expect(alice.room.session.redo()).toBe(true);
+      flush(peers);
+      for (const peer of peers) {
+        expect(sorted(commentIds(packageOf(peer)))).toEqual(sorted([...others, parent, reply]));
+        expectNoOrphans(peer);
+      }
+      expectConverged(peers);
+      const dave = await expectSavedAndJoined(peers);
+      expectEditable([alice, carol, dave]);
+    });
 
-  test('a redo of a reply after an undo of its comment brings the reply back as a comment', async () => {
-    const peers = await room();
-    const [alice, bob, carol] = peers as [Peer, Peer, Peer];
-    const other = comment(carol, 2, 'other remark');
-    const parent = comment(alice, 0, 'remark');
-    const reply = comment(bob, 1, 'reply', parent);
-    flush(peers);
-    expect(bob.room.session.undo()).toBe(true);
-    flush(peers);
-    expect(alice.room.session.undo()).toBe(true);
-    flush(peers);
-    for (const peer of peers) expect(commentIds(packageOf(peer))).toEqual([other]);
-    expect(bob.room.session.redo()).toBe(true);
-    flush(peers);
-    for (const peer of peers) {
-      expect(sorted(commentIds(packageOf(peer)))).toEqual(sorted([other, reply]));
-      expect(sorted(markerIds(packageOf(peer)))).toEqual(sorted([other, reply]));
-    }
-    expectConverged(peers);
-    const erin = await expectSavedAndJoined(peers, false);
-    const everyone = [...peers, erin];
-    expect(alice.room.session.redo()).toBe(true);
-    flush(everyone);
-    for (const peer of everyone) {
-      expect(sorted(commentIds(packageOf(peer)))).toEqual(sorted([other, parent, reply]));
-      expectNoOrphans(peer);
-    }
-    expectConverged(everyone);
-    expectEditable([alice, carol, erin]);
-  });
+    test(`a redo of a reply after an undo of ${which} brings the reply back as a comment`, async () => {
+      const peers = await room();
+      const [alice, bob, carol] = peers as [Peer, Peer, Peer];
+      const others = first ? [] : [comment(carol, 2, 'other remark')];
+      const parent = comment(alice, 0, 'remark');
+      const reply = comment(bob, 1, 'reply', parent);
+      flush(peers);
+      expect(bob.room.session.undo()).toBe(true);
+      flush(peers);
+      expect(alice.room.session.undo()).toBe(true);
+      flush(peers);
+      for (const peer of peers) expect(commentIds(packageOf(peer))).toEqual(others);
+      expect(bob.room.session.redo()).toBe(true);
+      flush(peers);
+      for (const peer of peers) {
+        expect(sorted(commentIds(packageOf(peer)))).toEqual(sorted([...others, reply]));
+        expect(sorted(markerIds(packageOf(peer)))).toEqual(sorted([...others, reply]));
+      }
+      expectConverged(peers);
+      const erin = await expectSavedAndJoined(peers, false);
+      const everyone = [...peers, erin];
+      expect(alice.room.session.redo()).toBe(true);
+      flush(everyone);
+      for (const peer of everyone) {
+        expect(sorted(commentIds(packageOf(peer)))).toEqual(sorted([...others, parent, reply]));
+        expectNoOrphans(peer);
+      }
+      expectConverged(everyone);
+      expectEditable([alice, carol, erin]);
+    });
+  }
 
   for (const earlier of [false, true]) {
     const where = earlier ? ' with another thread in the parts' : '';

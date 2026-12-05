@@ -12,21 +12,25 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * - A reply. Its thread entry (`w15:commentEx`, an extension with no ECMA-376 subclause) names
  *   the comment (`w:comment`, `CT_Comment`, ECMA-376 Part 1, 17.13.4.2) as its parent. Without
  *   the comment, the reply names a parent that the document does not hold. So an undo of a step
- *   that created a comment with a reply the step did not write changes nothing: the step leaves
+ *   with a comment that a reply from outside the step names changes nothing: the step leaves
  *   the undo stack, and the thread stays. The author can still delete the thread, and that
  *   delete removes the replies and can be undone. The same holds for a comment of the step that
  *   another participant deleted: an undo of that delete brings the comment back, and an undo of
- *   the creation meanwhile would leave it with no text and no markers.
- * - A member of a part that the step created. The first comment creates the comments part
- *   (`w:comments`, `CT_Comments`, 17.13.4.6) and its relationship, and the first reply creates
- *   the part for thread entries. An undo of that step would remove the part, and the comments
- *   or entries that other participants wrote into it would show in no part. So the undo keeps
- *   such a part, with its content type and its relationship, and removes only the step's own
- *   members.
+ *   the creation meanwhile would leave it with no text and no markers. Only a step that holds
+ *   nothing but comments is dropped. A new comment is a step of its own
+ *   (`history-group-capture.ts`), so only a history group can hold a comment with other edits,
+ *   and such a group undoes as a whole.
+ * - A part that the step created. The first comment creates the comments part (`w:comments`,
+ *   `CT_Comments`, 17.13.4.6) and its relationship, and the first reply creates the part for
+ *   thread entries. An undo of that step would remove the part. The comments or entries that
+ *   other participants wrote into it, or write into it at the same time, would show in no
+ *   part. So the undo keeps the part, with its content type and its relationship, and removes
+ *   only the step's own members.
  *
  * Both rules read what this replica holds when it steps, and neither writes anything of its own
- * to shared state. A reply that another participant writes at the same time, before that
- * participant receives the undo, still arrives with no parent, and shows as a separate comment.
+ * to shared state. No rule removes a reply. A reply whose parent is not in the document, after
+ * an undo at the same time, an undo of a group, or a redo of the reply, shows as a separate
+ * comment, and joins its thread again when the parent comes back.
  */
 import * as Y from 'yjs';
 import {
@@ -38,13 +42,19 @@ import {
 import { idOf, type LogicalId } from './identity.ts';
 import { W15_NAMESPACE_URI } from './materialize-part-members.ts';
 import type { DocumentRegistry } from './registry.ts';
-import { isElementRecord, nodeRecordUndone } from './schema.ts';
+import { INLINE_FIELD } from './paragraph-text.ts';
+import {
+  isElementRecord,
+  NODE_CHILDREN_FIELD,
+  NODE_DELETED_FIELD,
+  nodeRecordUndone,
+} from './schema.ts';
 import { threadEntryKey } from './singleton-children.ts';
-import { deleteSetRuns, holderItem, structAt } from './yjs-items.ts';
+import { deleteSetRuns, fieldOf, firstItem, holderItem, mapEntry, structAt } from './yjs-items.ts';
 
 const W14_NAMESPACE_URI = 'http://schemas.microsoft.com/office/word/2010/wordml';
 
-type Step = { readonly insertions?: unknown } | undefined;
+type Step = { readonly insertions?: unknown; readonly deletions?: unknown } | undefined;
 
 function attributeOf(node: OoxmlNode, namespaceUri: string, localName: string): string | null {
   if (node.kind === 'textValue') return null;
@@ -66,40 +76,131 @@ function lastParaKeyOf(comment: OoxmlNode): string | null {
   return null;
 }
 
-/**
- * What an undo of a step finds of the comments that the step created: `none` when it created no
- * comment, `deleted` when a comment it created is tombstoned, and `live` otherwise.
- *
- * An author undoes a delete of their own before the creation below it. So a tombstone on a
- * comment of the step on top of the stack comes from another participant's delete, and an undo
- * of that delete brings the comment back. An undo of the creation would meanwhile remove the
- * comment's text and markers, and the comment would come back empty. So the caller drops the
- * step, as it does for a comment with a reply.
- */
-export function createdComments(
+/** The comments of a step, as its undo finds them. */
+export interface CommentStep {
+  /** The live comments that the step created or listed. */
+  readonly comments: ReadonlySet<string>;
+  /** A comment of the step is tombstoned, and the step did not write the tombstone. */
+  readonly deletedByOthers: boolean;
+  /**
+   * The step holds nothing but comments: every character it wrote is comment text, every
+   * inline element it wrote is a comment marker, and it removed no text.
+   */
+  readonly commentsOnly: boolean;
+}
+
+const MARKER_KINDS = new Set(['commentRangeStart', 'commentRangeEnd', 'commentReference']);
+/** A comment's paragraph is its child, and a run property container nests a few levels. */
+const MAX_DEPTH = 6;
+
+function kindOf(registry: DocumentRegistry, id: string): string | null {
+  const record = registry.record(id as LogicalId);
+  return record && isElementRecord(record) ? record.kind : null;
+}
+
+/** The paragraph that holds the shared text of `item`, or null. */
+function paragraphOf(registry: DocumentRegistry, item: Y.Item): string | null {
+  const text = item.parent;
+  if (!(text instanceof Y.Text) || fieldOf(text) !== INLINE_FIELD) return null;
+  const record = holderItem(text)?.parent;
+  const holder = record instanceof Y.Map ? holderItem(record) : null;
+  return holder && (holder.parent as unknown) === registry.schema.nodes ? holder.parentSub : null;
+}
+
+function insideOneOf(
   registry: DocumentRegistry,
-  created: ReadonlySet<string>
-): 'none' | 'live' | 'deleted' {
-  let found: 'none' | 'live' = 'none';
-  for (const id of created) {
-    const record = registry.record(id as LogicalId);
-    if (!record || !isElementRecord(record) || record.kind !== 'comment') continue;
-    if (registry.isTombstoned(id as LogicalId)) return 'deleted';
-    found = 'live';
+  id: string,
+  comments: ReadonlySet<string>
+): boolean {
+  let at: string | undefined = id;
+  for (let depth = 0; at !== undefined && depth < MAX_DEPTH; depth += 1) {
+    if (comments.has(at)) return true;
+    at = registry.listingParents(at as LogicalId)[0];
   }
-  return found;
+  return false;
 }
 
 /**
- * Whether `pkg` shows a comment that the step created and that a reply the step did not create
- * names as its parent.
+ * The comments of `step`, or null when it created and listed none.
  *
- * `created` holds the logical IDs of the records that the step created. A reply counts when a
- * thread entry names the comment's paraId as `w15:paraIdParent` and a comment that the step did
- * not create holds the entry's own paraId. An entry with no comment of its own is no reply.
+ * A step holds a comment when it created the comment's record, or when it wrote the entry that
+ * lists the comment, as the step that a redo pushes does: a redo lists the kept record again and
+ * creates none.
+ *
+ * An author undoes a delete of their own before the creation below it. So a tombstone that the
+ * step did not write, on a comment of the step on top of the stack, comes from another
+ * participant's delete, and an undo of that delete brings the comment back. An undo of the
+ * creation would meanwhile remove the comment's text and markers, and the comment would come
+ * back empty.
+ */
+export function commentStepOf(
+  registry: DocumentRegistry,
+  step: Step,
+  created: ReadonlySet<string>
+): CommentStep | null {
+  const insertions = step?.insertions as Parameters<typeof Y.isDeleted>[0] | undefined;
+  const found = new Set<string>();
+  for (const id of created) if (kindOf(registry, id) === 'comment') found.add(id);
+  const written: Y.Item[] = [];
+  for (const item of insertedBy(registry.doc, step)) {
+    if (item.deleted) continue;
+    written.push(item);
+    const parent = item.parent;
+    if (!(parent instanceof Y.Array) || fieldOf(parent) !== NODE_CHILDREN_FIELD) continue;
+    for (const id of item.content.getContent()) {
+      if (typeof id === 'string' && kindOf(registry, id) === 'comment') found.add(id);
+    }
+  }
+  if (found.size === 0) return null;
+  const comments = new Set<string>();
+  let deletedByOthers = false;
+  for (const id of found) {
+    if (!registry.isTombstoned(id as LogicalId)) {
+      comments.add(id);
+      continue;
+    }
+    const record = registry.schema.nodes.get(id);
+    const tombstone = record ? mapEntry(record, NODE_DELETED_FIELD) : undefined;
+    const own = tombstone !== undefined && insertions !== undefined;
+    if (!(own && Y.isDeleted(insertions, tombstone.id))) deletedByOthers = true;
+  }
+  let commentsOnly = true;
+  for (const item of written) {
+    const paragraph = paragraphOf(registry, item);
+    if (paragraph === null) continue;
+    if (item.content instanceof Y.ContentString) {
+      if (!insideOneOf(registry, paragraph, found)) commentsOnly = false;
+    } else if (item.content instanceof Y.ContentEmbed) {
+      const embed = item.content.getContent()[0] as { n?: unknown } | undefined;
+      const kind = typeof embed?.n === 'string' ? kindOf(registry, embed.n) : null;
+      if (kind === null || !MARKER_KINDS.has(kind)) commentsOnly = false;
+    }
+  }
+  // Text or an inline element that the step removed, and did not write itself, is another edit.
+  for (const run of deleteSetRuns((step as { deletions?: unknown } | undefined)?.deletions)) {
+    for (let clock = run.clock; commentsOnly && clock < run.clock + run.length;) {
+      const item = structAt(registry.doc, { client: run.client, clock });
+      if (!item) break;
+      clock = item.id.clock + item.length;
+      if (insertions && Y.isDeleted(insertions, item.id)) continue;
+      const text =
+        item.content instanceof Y.ContentString || item.content instanceof Y.ContentEmbed;
+      if (text && paragraphOf(registry, item) !== null) commentsOnly = false;
+    }
+  }
+  return { comments, deletedByOthers, commentsOnly };
+}
+
+/**
+ * Whether `pkg` shows a comment of the step that a reply from outside the step names as its
+ * parent.
+ *
+ * `created` holds the logical IDs of the step's comments. A reply counts when a thread entry
+ * names the comment's paraId as `w15:paraIdParent` and a comment that is not one of the step's
+ * holds the entry's own paraId. An entry with no comment of its own is no reply.
  */
 export function hasReplyOfOthers(pkg: OoxmlPackage, created: ReadonlySet<string>): boolean {
-  /** Each comment's paraId key, with whether the step created the comment. */
+  /** Each comment's paraId key, with whether it is one of the step's comments. */
   const comments = new Map<string, boolean>();
   /** Each thread entry that names a parent: the entry's paraId key and its parent's. */
   const answers: { readonly paraKey: string; readonly parentKey: string }[] = [];
@@ -152,23 +253,43 @@ function relsPartNameOf(ownerPart: string): string {
 }
 
 /**
- * The items of `step` that its undo keeps because a part the step created holds members of
- * other participants, or null for none.
+ * The items of `step` that its undo keeps because other participants need a part that the step
+ * created, or null for none.
  *
- * A part counts when the step wrote its entry in the part directory and its root lists a live
- * child that the step did not create. The undo then keeps the part's directory entry, its
- * content type override, each relationship of the step that targets it, the relationships part
- * of that relationship's owner, and the namespace declarations of the step. The root's record
- * stays in any case (`undo-delete-filter.ts`). The step's own members still leave the part.
+ * A part counts when the step wrote its entry in the part directory and one of these is true:
+ *
+ * - Its root lists a live child in an entry that the step did not write.
+ * - It is the comments part or the part for thread entries. A participant who has not received
+ *   the undo can write a reply into it at the same time, and a later redo of a reply lists the
+ *   reply in it again. Without the part, that reply would show in no part. A comment part with
+ *   no members is not written to a saved file.
+ *
+ * The undo then keeps the part's directory entry, its content type override, each relationship
+ * of the step that targets it, the relationships part of that relationship's owner, and the
+ * namespace declarations of the step. The root's record stays in any case
+ * (`undo-delete-filter.ts`). The step's own members still leave the part.
  */
 export function undoKeepsSharedParts(
   registry: DocumentRegistry,
-  step: Step,
-  created: ReadonlySet<string>
+  step: Step
 ): ((item: Y.Item) => boolean) | null {
   const schema = registry.schema;
   const parts = schema.parts as unknown;
   const relationships = schema.relationships as unknown;
+  const insertions = step?.insertions as Parameters<typeof Y.isDeleted>[0] | undefined;
+  /** Whether `root` lists a live child in an entry that the step did not write. */
+  const holdsOthers = (rootId: string): boolean => {
+    const children = schema.nodes.get(rootId)?.get(NODE_CHILDREN_FIELD);
+    if (!(children instanceof Y.Array)) return false;
+    for (let item = firstItem(children); item; item = item.right) {
+      if (item.deleted || (insertions && Y.isDeleted(insertions, item.id))) continue;
+      for (const id of item.content.getContent()) {
+        if (typeof id !== 'string' || registry.isTombstoned(id as LogicalId)) continue;
+        if (!nodeRecordUndone(schema.nodes.get(id))) return true;
+      }
+    }
+    return false;
+  };
   const kept = new Set<string>();
   const stepRelationships = new Set<string>();
   const stepParts = new Set<string>();
@@ -180,11 +301,8 @@ export function undoKeepsSharedParts(
     const rootId = schema.parts.get(item.parentSub)?.get('rootId');
     const root = typeof rootId === 'string' ? registry.record(rootId as LogicalId) : null;
     if (!root || !isElementRecord(root)) continue;
-    const holdsOthers = root.childIds.some(
-      (id) =>
-        !created.has(id) && !registry.isTombstoned(id) && !nodeRecordUndone(schema.nodes.get(id))
-    );
-    if (holdsOthers) kept.add(item.parentSub);
+    const commentPart = root.kind === 'comments' || root.localName === 'commentsEx';
+    if (commentPart || holdsOthers(rootId as string)) kept.add(item.parentSub);
   }
   if (kept.size === 0) return null;
   const keptRelationships = new Set<string>();
