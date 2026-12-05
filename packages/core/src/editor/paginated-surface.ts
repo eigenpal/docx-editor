@@ -365,7 +365,7 @@ import {
   pointerHeaderFooterState,
   scopedDocumentOrder,
   setEditingModeChrome,
-  setHeaderFooterEditingChrome,
+  setStoryEditingChrome,
   storyScopeOf,
   partOfNodeId,
   storyScopeOfNodeId,
@@ -2880,7 +2880,7 @@ export function mountPaginatedSurface(
     // Paint just rebuilt every span, so the caret's field lost its mark with the old DOM.
     textboxEditing?.syncDom();
     syncActiveFieldShading(pagesLayer, collapsedCaretPosition(), { domReplaced: true });
-    setHeaderFooterEditingChrome(container, pagesLayer, activeHf != null);
+    setStoryEditingChrome(container, pagesLayer, activeHf != null, noteScopeId());
     // Viewing mode hides write affordances the painter cannot know about — today the
     // blank header/footer "double-click to add" band.
     setEditingModeChrome(container, editingMode);

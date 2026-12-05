@@ -466,14 +466,36 @@ export function pointerHeaderFooterState(active: ActiveHeaderFooterScope | null)
   };
 }
 
-/** Screen-only chrome classes while a furniture scope is open (print CSS resets opacity). */
-export function setHeaderFooterEditingChrome(
+/** The open story: the body (with its text boxes), a header or footer, or one note kind. */
+export type ActiveStoryKind = 'body' | 'header-footer' | 'footnotes' | 'endnotes';
+
+/**
+ * Screen-only chrome for the open story (print CSS resets opacity).
+ *
+ * `data-docx-active-story` lets the stylesheet stop the browser's selection highlight in
+ * every other story. The selection is one DOM range in document order, so Select All in the
+ * body otherwise crosses the header and footer bands (`hdr`, `ftr`: CT_HdrFtr; ECMA-376
+ * Part 1, 17.10.4 and 17.10.3) and the note areas (`footnote`, `endnote`: CT_FtnEdn; Part 1,
+ * 17.11.10 and 17.11.2) painted between the body's lines, and shows them as selected. All
+ * notes of one kind are one story, so the other kind's area is outside it.
+ */
+export function setStoryEditingChrome(
   container: HTMLElement,
   pagesLayer: HTMLElement,
-  editing: boolean
+  headerFooterOpen: boolean,
+  noteScopeId: string | null
 ): void {
-  container.classList.toggle('docx-paginated-surface--hf-editing', editing);
-  pagesLayer.classList.toggle('docx-pages--hf-editing', editing);
+  container.classList.toggle('docx-paginated-surface--hf-editing', headerFooterOpen);
+  pagesLayer.classList.toggle('docx-pages--hf-editing', headerFooterOpen);
+  const noteKind = noteScopeId ? parseNoteScopeId(noteScopeId)?.noteKind : null;
+  const story: ActiveStoryKind = headerFooterOpen
+    ? 'header-footer'
+    : noteKind === 'endnote'
+      ? 'endnotes'
+      : noteKind
+        ? 'footnotes'
+        : 'body';
+  if (pagesLayer.dataset.docxActiveStory !== story) pagesLayer.dataset.docxActiveStory = story;
 }
 
 /**

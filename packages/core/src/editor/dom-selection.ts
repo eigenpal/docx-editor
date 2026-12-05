@@ -784,8 +784,20 @@ export function applySelectionToDom(
     options?.preferredPageIndex ?? pageIndexOfNode(domSelection.anchorNode, root);
   const collapsed = selectionsEqual(selection, { anchor: selection.head, head: selection.head });
   const preferredLineId = collapsed ? options?.preferredLineId : undefined;
-  const anchor = domPointFromPosition(root, selection.anchor, preferredPageIndex, preferredLineId);
-  const head = domPointFromPosition(root, selection.head, preferredPageIndex, preferredLineId);
+  let anchor = domPointFromPosition(root, selection.anchor, preferredPageIndex, preferredLineId);
+  let head = domPointFromPosition(root, selection.head, preferredPageIndex, preferredLineId);
+  if (!collapsed && (!anchor || !head)) {
+    // A RANGE end with no painted place, such as offset 0 before an anchored drawing
+    // (`wp:anchor`, ECMA-376 Part 1, 20.4.2.3), which paints outside the line: highlight from
+    // the nearest painted position inside the range. The model range is unchanged, and the
+    // echo of this write is ignored, so the drawing stays selected. A collapsed caret keeps
+    // the refusal above.
+    const forward = anchorLeads(root, selection, preferredPageIndex);
+    anchor ??= insidePoint(root, selection.anchor, forward, preferredPageIndex);
+    head ??= insidePoint(root, selection.head, !forward, preferredPageIndex);
+    // A range that holds nothing painted, such as the drawing alone, has no highlight to show.
+    if (anchor && head && rangeIsEmpty(anchor, head, forward)) return false;
+  }
   if (!anchor || !head) return false;
   const current = semanticSelectionFromDom(root, domSelection);
   // Already correct: re-setting it would collapse an in-progress drag and fight the user.
@@ -825,6 +837,67 @@ export function applySelectionToDom(
     // A detached or replaced node between paint and sync: the next paint re-syncs.
     return false;
   }
+}
+
+/** Whether snapped range ends meet or cross, so the DOM range would be empty. */
+function rangeIsEmpty(anchor: DomPoint, head: DomPoint, forward: boolean): boolean {
+  const range = anchor.node.ownerDocument!.createRange();
+  const [start, end] = forward ? [anchor, head] : [head, anchor];
+  range.setStart(start.node, start.offset);
+  return range.comparePoint(end.node, end.offset) <= 0;
+}
+
+/** Whether the anchor of a range comes before its head in painted order. */
+function anchorLeads(
+  root: Element,
+  selection: SemanticSelection,
+  preferredPageIndex: number | undefined
+): boolean {
+  const { anchor, head } = selection;
+  if (anchor.paragraphId === head.paragraphId) return anchor.offset <= head.offset;
+  const first = (paragraphId: string) => {
+    for (const searchRoot of spanSearchRoots(root, preferredPageIndex)) {
+      const element = paragraphElements(searchRoot, paragraphId, '').item(0);
+      if (element) return element;
+    }
+    return null;
+  };
+  const a = first(anchor.paragraphId);
+  const h = first(head.paragraphId);
+  if (!a || !h) return true;
+  return (a.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_PRECEDING) === 0;
+}
+
+/**
+ * The DOM point of the nearest painted offset in a position's paragraph, after it when
+ * `forward`, else before it. Null when the paragraph paints nothing on that side.
+ */
+function insidePoint(
+  root: Element,
+  position: SemanticPosition,
+  forward: boolean,
+  preferredPageIndex: number | undefined
+): { node: Node; offset: number } | null {
+  let best: number | undefined;
+  for (const searchRoot of spanSearchRoots(root, preferredPageIndex)) {
+    const { spans, spacers } = paragraphSpansAndSpacers(searchRoot, position.paragraphId);
+    const offsets: number[] = [];
+    for (const span of spans) {
+      const identity = identityOf(span);
+      if (identity?.paragraphId === position.paragraphId)
+        offsets.push(forward ? identity.start : identity.end);
+    }
+    for (const spacer of spacers) {
+      const at = drawingSpacerIdentity(spacer)?.offset;
+      if (at !== undefined) offsets.push(forward ? at : at + 1);
+    }
+    for (const offset of offsets) {
+      if (forward ? offset <= position.offset : offset >= position.offset) continue;
+      if (best === undefined || (forward ? offset < best : offset > best)) best = offset;
+    }
+  }
+  if (best === undefined) return null;
+  return domPointFromPosition(root, { ...position, offset: best }, preferredPageIndex);
 }
 
 /** Whether two selections address the same range, so a no-op event can be ignored. */

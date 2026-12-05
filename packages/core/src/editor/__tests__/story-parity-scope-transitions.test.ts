@@ -9,7 +9,13 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
-import { FOOTNOTE_SCOPE_ID, HEADER_R_ID, FOOTER_R_ID, PROBE } from './story-parity-fixture.ts';
+import {
+  ENDNOTE_SCOPE_ID,
+  FOOTNOTE_SCOPE_ID,
+  HEADER_R_ID,
+  FOOTER_R_ID,
+  PROBE,
+} from './story-parity-fixture.ts';
 import { openStory, PART_OF_STORY, partOfNodeId, savedParts } from './story-parity-harness.ts';
 
 /** Type into whatever story is open and report which part actually changed. */
@@ -34,6 +40,28 @@ describe('a caret and its scope agree across a story change', () => {
       // went to a store that has never heard of the note's paragraphs and vanished.
       expect(open.surface.activeScope()).toEqual({ kind: 'note', id: FOOTNOTE_SCOPE_ID });
       expect(await typeAndSeeWhereItLands(open, 'NOTE')).toEqual([PART_OF_STORY.footnote]);
+    } finally {
+      open.destroy();
+    }
+  });
+
+  test('the pages name the open story, so only that story shows the selection highlight', () => {
+    const open = openStory('body');
+    try {
+      const pages = open.surface.hostElement().querySelector<HTMLElement>('.docx-pages')!;
+      const story = () => pages.dataset.docxActiveStory;
+      expect(story()).toBe('body');
+      expect(open.surface.enterHeaderFooter({ rId: HEADER_R_ID })).toBe(true);
+      expect(story()).toBe('header-footer');
+      open.surface.exitHeaderFooter();
+      expect(story()).toBe('body');
+      expect(open.surface.enterNote(FOOTNOTE_SCOPE_ID)).toBe(true);
+      expect(story()).toBe('footnotes');
+      // All notes of one kind are one story, so the other kind is another story.
+      expect(open.surface.enterNote(ENDNOTE_SCOPE_ID)).toBe(true);
+      expect(story()).toBe('endnotes');
+      open.surface.exitNote();
+      expect(story()).toBe('body');
     } finally {
       open.destroy();
     }
