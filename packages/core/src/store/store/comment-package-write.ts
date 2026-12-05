@@ -37,6 +37,11 @@ const BODY: StoryScope = { kind: 'body' };
 /**
  * Add a comment on one story and publish the new package shell.
  *
+ * With a collaboration actor, the new comment id is above every id in the actor's stripe that
+ * this package store has seen, so undo or an offline peer cannot bring back a comment with the
+ * same id. The store does not see ids that were deleted before it opened, or a comment that was
+ * added and deleted in one update.
+ *
  * The story store still performs the write. The package coordinator records the undo unit
  * and, when observed, the primitive journal.
  */

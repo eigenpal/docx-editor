@@ -118,7 +118,7 @@ For leaving and rejoining a room, see [Connect with `useWebrtcCollaboration`](/d
 | `room` field | Value |
 | --- | --- |
 | `roomId` | The same ID for every participant |
-| `identity` | `{ actorId, name }`; use a distinct `actorId` for each active editor, including tabs of the same user |
+| `identity` | `{ actorId, name }`; use a distinct `actorId` for each active editor, including tabs of the same user. A new comment does not reuse the id of a deleted comment that the editor saw. After a reopen with the same `actorId`, an id deleted before the reopen can come back. |
 | `bootstrap` | `{ kind: 'create-or-join', document: bytes }` with the initial DOCX bytes |
 | `signaling` | Required; it has no default |
 

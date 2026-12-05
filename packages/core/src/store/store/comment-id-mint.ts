@@ -96,7 +96,8 @@ export function runWithRetiredCommentIds<T>(retired: Set<string>, run: () => T):
  * the annotation (`ST_DecimalNumber`, Part 1, 17.18.10). Under collaboration, a deleted comment
  * can come back through undo, or stay live on a peer that is offline, so the part does not show
  * every id in use. So when `addPackageComment` mints the id with an actor, the id is in the
- * actor's stripe and above every stripe id that its package store has seen. A direct call of
+ * actor's stripe and above every stripe id that its package store has seen. When no such id is
+ * left below the stripe ceiling, it takes a stripe id that no seen comment held. A direct call of
  * this function, or of `addComment`, reads the part only and does not use that history.
  */
 export function nextCommentId(part: OoxmlPart | undefined, actorId?: string): string {
