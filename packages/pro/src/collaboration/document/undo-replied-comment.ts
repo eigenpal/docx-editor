@@ -1,0 +1,227 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+/**
+ * What an undo keeps of a comment step when other participants built on it.
+ *
+ * An undo removes only what its author wrote. Two things that other participants add depend on
+ * a comment step, and the undo would leave them with nothing to stand on:
+ *
+ * - A reply. Its thread entry (`w15:commentEx`, an extension with no ECMA-376 subclause) names
+ *   the comment (`w:comment`, `CT_Comment`, ECMA-376 Part 1, 17.13.4.2) as its parent. Without
+ *   the comment, the reply names a parent that the document does not hold. So an undo of a step
+ *   that created a comment with a reply the step did not write changes nothing: the step leaves
+ *   the undo stack, and the thread stays. The author can still delete the thread, and that
+ *   delete removes the replies and can be undone. The same holds for a comment of the step that
+ *   another participant deleted: an undo of that delete brings the comment back, and an undo of
+ *   the creation meanwhile would leave it with no text and no markers.
+ * - A member of a part that the step created. The first comment creates the comments part
+ *   (`w:comments`, `CT_Comments`, 17.13.4.6) and its relationship, and the first reply creates
+ *   the part for thread entries. An undo of that step would remove the part, and the comments
+ *   or entries that other participants wrote into it would show in no part. So the undo keeps
+ *   such a part, with its content type and its relationship, and removes only the step's own
+ *   members.
+ *
+ * Both rules read what this replica holds when it steps, and neither writes anything of its own
+ * to shared state. A reply that another participant writes at the same time, before that
+ * participant receives the undo, still arrives with no parent, and shows as a separate comment.
+ */
+import * as Y from 'yjs';
+import {
+  resolveInternalTarget,
+  WML_NAMESPACE_URI,
+  type OoxmlNode,
+  type OoxmlPackage,
+} from '@docx-editor.dev/core/store';
+import { idOf, type LogicalId } from './identity.ts';
+import { W15_NAMESPACE_URI } from './materialize-part-members.ts';
+import type { DocumentRegistry } from './registry.ts';
+import { isElementRecord, nodeRecordUndone } from './schema.ts';
+import { threadEntryKey } from './singleton-children.ts';
+import { deleteSetRuns, holderItem, structAt } from './yjs-items.ts';
+
+const W14_NAMESPACE_URI = 'http://schemas.microsoft.com/office/word/2010/wordml';
+
+type Step = { readonly insertions?: unknown } | undefined;
+
+function attributeOf(node: OoxmlNode, namespaceUri: string, localName: string): string | null {
+  if (node.kind === 'textValue') return null;
+  const found = node.attributes.find(
+    (entry) => entry.namespaceUri === namespaceUri && entry.localName === localName
+  );
+  return found?.value ?? null;
+}
+
+/** The key of the `w14:paraId` of a comment's last paragraph, which its thread entry holds. */
+function lastParaKeyOf(comment: OoxmlNode): string | null {
+  if (comment.kind === 'textValue') return null;
+  for (let index = comment.children.length - 1; index >= 0; index -= 1) {
+    const child = comment.children[index]!;
+    if (child.kind !== 'paragraph') continue;
+    const paraId = attributeOf(child, W14_NAMESPACE_URI, 'paraId');
+    return paraId === null ? null : threadEntryKey(paraId);
+  }
+  return null;
+}
+
+/**
+ * What an undo of a step finds of the comments that the step created: `none` when it created no
+ * comment, `deleted` when a comment it created is tombstoned, and `live` otherwise.
+ *
+ * An author undoes a delete of their own before the creation below it. So a tombstone on a
+ * comment of the step on top of the stack comes from another participant's delete, and an undo
+ * of that delete brings the comment back. An undo of the creation would meanwhile remove the
+ * comment's text and markers, and the comment would come back empty. So the caller drops the
+ * step, as it does for a comment with a reply.
+ */
+export function createdComments(
+  registry: DocumentRegistry,
+  created: ReadonlySet<string>
+): 'none' | 'live' | 'deleted' {
+  let found: 'none' | 'live' = 'none';
+  for (const id of created) {
+    const record = registry.record(id as LogicalId);
+    if (!record || !isElementRecord(record) || record.kind !== 'comment') continue;
+    if (registry.isTombstoned(id as LogicalId)) return 'deleted';
+    found = 'live';
+  }
+  return found;
+}
+
+/**
+ * Whether `pkg` shows a comment that the step created and that a reply the step did not create
+ * names as its parent.
+ *
+ * `created` holds the logical IDs of the records that the step created. A reply counts when a
+ * thread entry names the comment's paraId as `w15:paraIdParent` and a comment that the step did
+ * not create holds the entry's own paraId. An entry with no comment of its own is no reply.
+ */
+export function hasReplyOfOthers(pkg: OoxmlPackage, created: ReadonlySet<string>): boolean {
+  /** Each comment's paraId key, with whether the step created the comment. */
+  const comments = new Map<string, boolean>();
+  /** Each thread entry that names a parent: the entry's paraId key and its parent's. */
+  const answers: { readonly paraKey: string; readonly parentKey: string }[] = [];
+  const visit = (node: OoxmlNode): void => {
+    if (node.kind === 'textValue') return;
+    if (node.kind === 'comment') {
+      const key = lastParaKeyOf(node);
+      if (key !== null) comments.set(key, created.has(idOf(node)));
+      return;
+    }
+    if (node.namespaceUri === W15_NAMESPACE_URI && node.localName === 'commentEx') {
+      const paraId = attributeOf(node, W15_NAMESPACE_URI, 'paraId');
+      const parent = attributeOf(node, W15_NAMESPACE_URI, 'paraIdParent');
+      if (paraId !== null && parent !== null) {
+        answers.push({ paraKey: threadEntryKey(paraId), parentKey: threadEntryKey(parent) });
+      }
+      return;
+    }
+    // Comments and thread entries are children of their part's root.
+    if (node.kind === 'paragraph' || node.kind === 'table') return;
+    for (const child of node.children) visit(child);
+  };
+  for (const part of pkg.parts.values()) {
+    const root = part.root;
+    const isComments = root.namespaceUri === WML_NAMESPACE_URI && root.localName === 'comments';
+    const isThreads = root.namespaceUri === W15_NAMESPACE_URI && root.localName === 'commentsEx';
+    if (isComments || isThreads) visit(root);
+  }
+  return answers.some(
+    ({ paraKey, parentKey }) => comments.get(parentKey) === true && comments.get(paraKey) === false
+  );
+}
+
+/** The items that `step` inserted. */
+function* insertedBy(doc: Y.Doc, step: Step): Generator<Y.Item> {
+  for (const run of deleteSetRuns(step?.insertions)) {
+    for (let clock = run.clock; clock < run.clock + run.length;) {
+      const item = structAt(doc, { client: run.client, clock });
+      if (!item) break;
+      clock = item.id.clock + item.length;
+      yield item;
+    }
+  }
+}
+
+/** The name of the relationships part of `ownerPart`. */
+function relsPartNameOf(ownerPart: string): string {
+  const cut = ownerPart.lastIndexOf('/');
+  return `${ownerPart.slice(0, cut)}/_rels/${ownerPart.slice(cut + 1)}.rels`;
+}
+
+/**
+ * The items of `step` that its undo keeps because a part the step created holds members of
+ * other participants, or null for none.
+ *
+ * A part counts when the step wrote its entry in the part directory and its root lists a live
+ * child that the step did not create. The undo then keeps the part's directory entry, its
+ * content type override, each relationship of the step that targets it, the relationships part
+ * of that relationship's owner, and the namespace declarations of the step. The root's record
+ * stays in any case (`undo-delete-filter.ts`). The step's own members still leave the part.
+ */
+export function undoKeepsSharedParts(
+  registry: DocumentRegistry,
+  step: Step,
+  created: ReadonlySet<string>
+): ((item: Y.Item) => boolean) | null {
+  const schema = registry.schema;
+  const parts = schema.parts as unknown;
+  const relationships = schema.relationships as unknown;
+  const kept = new Set<string>();
+  const stepRelationships = new Set<string>();
+  const stepParts = new Set<string>();
+  for (const item of insertedBy(registry.doc, step)) {
+    if (item.deleted || item.parentSub === null) continue;
+    if ((item.parent as unknown) === relationships) stepRelationships.add(item.parentSub);
+    if ((item.parent as unknown) !== parts) continue;
+    stepParts.add(item.parentSub);
+    const rootId = schema.parts.get(item.parentSub)?.get('rootId');
+    const root = typeof rootId === 'string' ? registry.record(rootId as LogicalId) : null;
+    if (!root || !isElementRecord(root)) continue;
+    const holdsOthers = root.childIds.some(
+      (id) =>
+        !created.has(id) && !registry.isTombstoned(id) && !nodeRecordUndone(schema.nodes.get(id))
+    );
+    if (holdsOthers) kept.add(item.parentSub);
+  }
+  if (kept.size === 0) return null;
+  const keptRelationships = new Set<string>();
+  for (const key of stepRelationships) {
+    const entry = schema.relationships.get(key);
+    if (!(entry instanceof Y.Map)) continue;
+    for (const record of entry.values()) {
+      if (!(record instanceof Y.Map) || record.get('targetMode') === 'External') continue;
+      const owner = record.get('ownerPart');
+      const raw = record.get('rawTarget');
+      if (typeof owner !== 'string' || typeof raw !== 'string') continue;
+      const target = resolveInternalTarget(owner, raw);
+      if (!target.ok || !kept.has(target.partName)) continue;
+      keptRelationships.add(key);
+      // The relationship shows in its owner's relationships part, which the step can have created.
+      if (stepParts.has(relsPartNameOf(owner))) kept.add(relsPartNameOf(owner));
+    }
+  }
+  const keptOverrides = new Set([...kept].map((name) => name.toLowerCase()));
+  /** The key under `map` of the entry that holds `item`, at any depth, or null. */
+  const entryKeyUnder = (item: Y.Item, map: unknown): string | null => {
+    let at: Y.Item | null = item;
+    while (at) {
+      if ((at.parent as unknown) === map) return at.parentSub;
+      at = holderItem(at.parent);
+    }
+    return null;
+  };
+  return (item) => {
+    const parent = item.parent as unknown;
+    if (parent === (schema.overrides as unknown)) {
+      return item.parentSub !== null && keptOverrides.has(item.parentSub.toLowerCase());
+    }
+    if (parent === (schema.namespaces as unknown)) return true;
+    const part = entryKeyUnder(item, parts);
+    if (part !== null) return kept.has(part);
+    const relationship = entryKeyUnder(item, relationships);
+    return relationship !== null && keptRelationships.has(relationship);
+  };
+}

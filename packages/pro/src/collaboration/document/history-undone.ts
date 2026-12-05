@@ -18,6 +18,7 @@ import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { markRestoredText, RESTORE_ORIGIN } from './paragraph-text-restore.ts';
 import { relistSplitEntries } from './split-points.ts';
+import { createdComments, undoKeepsSharedParts } from './undo-replied-comment.ts';
 import { isElementRecord, isNodeMap, NODE_UNDONE_FIELD } from './schema.ts';
 import { textDeletionsOf, type DeletedRun } from './paragraph-text-deletions.ts';
 import { removeStrandedCopies, undoneTexts, type UndoneText } from './undo-stranded-copies.ts';
@@ -162,11 +163,25 @@ export function stepHistory(
   registry: DocumentRegistry,
   history: HistoryStack,
   direction: 'undo' | 'redo',
-  afterStep: () => void
+  afterStep: () => void,
+  /**
+   * Whether a reply that the step did not create names a comment it created. Asked only for an
+   * undo of a step that created a comment (`undo-replied-comment.ts`).
+   */
+  repliedTo: (created: ReadonlySet<string>) => boolean = () => false
 ): void {
   const stack = direction === 'undo' ? history.undoStack : history.redoStack;
   const opposite = direction === 'undo' ? history.redoStack : history.undoStack;
   const popped = stack[stack.length - 1];
+  const created = direction === 'undo' ? createdBy(registry, popped) : new Set<string>();
+  const comments = direction === 'undo' ? createdComments(registry, created) : 'none';
+  if (comments === 'deleted' || (comments === 'live' && repliedTo(created))) {
+    // Another participant replied to a comment of this step, or deleted it: the step goes and
+    // changes nothing.
+    stack.pop();
+    history.stopCapturing();
+    return;
+  }
   const runs =
     direction === 'undo'
       ? copiesOf(registry, popped)
@@ -207,7 +222,7 @@ export function stepHistory(
         );
         whileUndoingCreations(
           registry.schema,
-          createdBy(registry, popped),
+          created,
           () =>
             whileSteppingReplaced(
               registry.doc,
@@ -220,7 +235,10 @@ export function stepHistory(
               undoKeeps(registry.doc, registry.schema.nodes, popped),
               undoKeepsProperties(registry.doc, registry.schema.nodes, popped)
             ),
-            undoKeepsCarried(registry, popped)
+            eitherKeeps(
+              undoKeepsCarried(registry, popped),
+              undoKeepsSharedParts(registry, popped as YjsStep | undefined, created)
+            )
           )
         );
       } else

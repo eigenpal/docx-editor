@@ -110,9 +110,20 @@ export class HistoryGroupCapture {
    * else as a frame of its history group.
    */
   captureJournal<T>(journal: CanonicalPrimitiveJournal, origin: unknown, publish: () => T): T {
-    return isJournalOutsideUndo(journal)
-      ? publishOutsideUndo(this.undoManager, origin, publish)
-      : this.capture(historyGroupOfJournal(journal), publish);
+    if (isJournalOutsideUndo(journal)) return publishOutsideUndo(this.undoManager, origin, publish);
+    // A new comment is a step of its own, whatever the clock says: an undo drops the whole step
+    // when another participant replied to the comment (`undo-replied-comment.ts`), and typing
+    // that the clock merged into the step would then have no undo. A history group still
+    // merges its frames, because `capture` opens the window again for them.
+    const comment = journal.effects.some(
+      (effect) => effect.kind === 'putNode' && effect.descriptor.kind === 'comment'
+    );
+    if (comment) this.undoManager.stopCapturing();
+    try {
+      return this.capture(historyGroupOfJournal(journal), publish);
+    } finally {
+      if (comment) this.undoManager.stopCapturing();
+    }
   }
 
   /** Forget the open gesture: undo, redo and a refused journal are boundaries. */
