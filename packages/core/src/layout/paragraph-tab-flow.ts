@@ -33,6 +33,8 @@ const PAST_INDENT_TOLERANCE_PT = 0.01;
 
 /** What `tabClosesLine` depends on besides the stops, the pen, and the right edge. */
 export interface TabCloseOptions {
+  /** A positional tab whose position the pen has passed (`tabBehindPen`). */
+  readonly behindPen?: boolean;
   /** The cell scope for replaying a tab past the cell edge (`cellTabReplayScope`). */
   readonly scope?: CellAnchorScope | undefined;
   /**
@@ -230,10 +232,14 @@ export function tabDestinationForFlow(
           : pastMargin
             ? nextTabDestination(tabs, stopX, Number.POSITIVE_INFINITY)
             : authored
-      : Number.isFinite(positional.positionPt) && positional.positionPt > currentX
-        ? positional
-        : // A positional tab at or behind the pen advances to the next ordinary stop. That
-          // stop places its text with the plain advance, without a bound.
+      : Number.isFinite(positional.positionPt) &&
+          (positional.positionPt > currentX || (!rtl && positional.alignment === 'left'))
+        ? // A left positional tab at or behind the pen takes no advance: at the pen it has
+          // reached its position, and one behind a pen with content before it opened the next
+          // line first (`tabBehindPen`).
+          positional
+        : // Any other positional tab at or behind the pen advances to the next ordinary stop.
+          // That stop places its text with the plain advance, without a bound.
           {
             ...nextTabDestination(tabs, currentX, rightEdge),
             ...(positional.leader ? { leader: positional.leader } : {}),
@@ -320,6 +326,25 @@ export function tabPenPastIndent(
 }
 
 /**
+ * Whether a positional tab (`ptab`, `CT_PTab`, ECMA-376 Part 1 §17.3.3.23) on a left-to-right
+ * line cannot reach its position because the pen is past it. The tab then advances to that
+ * position on the next line, so it closes a line that holds content. A tab at its position
+ * takes no advance and stays on its line.
+ */
+export function tabBehindPen(
+  { positionalTab }: { readonly positionalTab?: PositionalTab },
+  penX: number,
+  indentLeft: number,
+  rightEdge: number,
+  flow: ParagraphFlowOptions | undefined,
+  rtl: boolean
+): boolean {
+  if (!positionalTab || rtl) return false;
+  const stated = positionalTabDestination(positionalTab, indentLeft, rightEdge, flow?.marginExtent);
+  return Number.isFinite(stated.positionPt) && stated.positionPt < penX - TAB_PEN_TOLERANCE_PT;
+}
+
+/**
  * Whether a tab at `penX` closes its line before it is placed (`tabClosesLine`), and whether
  * it then takes the placement of `tabPenPastIndent` on the next line.
  *
@@ -334,7 +359,7 @@ export function tabLineClose(
   options: TabCloseOptions & { readonly originX: number; readonly segmentRight: number }
 ): { readonly reopens: boolean; readonly pastIndent: boolean } {
   const { originX, segmentRight, ...close } = options;
-  const reopens = tabClosesLine(tabs, penX, rightEdge, close);
+  const reopens = close.behindPen === true || tabClosesLine(tabs, penX, rightEdge, close);
   const byStopAlone =
     reopens &&
     close.opensPast !== undefined &&
@@ -378,10 +403,8 @@ export function tabContextFor(input: {
   );
   // A `w:ptab` states its own destination and leader, so it does NOT consult the
   // paragraph's tab stops — a table-of-contents line authored with one has none.
-  // A positional tab whose destination is at or behind the caret cannot advance —
-  // a left-aligned one almost never can, and it is also the fallback for a malformed
-  // `w:alignment`. Falling back to the ordinary stop rule keeps the glyphs apart
-  // instead of reproducing the very run-together text this element exists to prevent.
+  // A positional tab whose destination is behind the pen opens the next line first
+  // (`tabBehindPen`). There, and at its position, a left one takes no advance.
   const positional = input.positionalTab
     ? positionalTabDestination(input.positionalTab, input.indentLeft, input.rightEdge, marginExtent)
     : null;

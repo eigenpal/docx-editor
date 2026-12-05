@@ -331,16 +331,40 @@ describe('a w:ptab owns no model offsets', () => {
     expect(last.box.x + last.box.width).toBeGreaterThan(fragment.box.x + fragment.box.width);
   });
 
-  test('a left-aligned ptab still advances rather than running the glyphs together', () => {
-    // Its destination is at or behind the caret, and it is also the fallback for a
-    // malformed `w:alignment` — the run-together text this element exists to prevent.
+  test('a left-aligned ptab behind the caret moves its text to the next line', () => {
+    // Its position is behind the caret, so it advances to that position on the next available
+    // line (§17.3.3.23). The text after it starts there, and the tab takes no advance.
     const fragment = paragraphs(
       lay(
         '<w:p><w:r><w:t>a</w:t><w:ptab w:alignment="left" w:relativeTo="indent"/><w:t>b</w:t></w:r></w:p>'
       )
     )[0]!;
-    const tab = fragment.lines[0]!.spans.find((span) => span.text === '\t')!;
-    expect(tab.box.width).toBeGreaterThan(0);
+    expect(fragment.lines).toHaveLength(2);
+    const tab = fragment.lines[1]!.spans.find((span) => span.text === '\t')!;
+    expect(tab.box.width).toBe(0);
+  });
+
+  test('a left-aligned ptab at the caret takes no advance', () => {
+    // After a manual break the caret is at the indent, which is the tab position itself.
+    const fragment = paragraphs(
+      lay(
+        '<w:p><w:r><w:t>a</w:t><w:br/><w:ptab w:alignment="left" w:relativeTo="margin"/><w:t>b</w:t></w:r></w:p>'
+      )
+    )[0]!;
+    const line = fragment.lines[1]!;
+    expect(line.spans.find((span) => span.text === '\t')!.box.width).toBe(0);
+    expect(line.spans.find((span) => span.text === 'b')!.box.x).toBe(line.spans[0]!.box.x);
+  });
+
+  test('a ptab ahead of the caret still advances to its position', () => {
+    const fragment = paragraphs(
+      lay(
+        '<w:p><w:pPr><w:ind w:left="1440" w:hanging="1440"/></w:pPr><w:r><w:t>a</w:t>' +
+          '<w:ptab w:alignment="left" w:relativeTo="indent"/><w:t>b</w:t></w:r></w:p>'
+      )
+    )[0]!;
+    expect(fragment.lines).toHaveLength(1);
+    expect(fragment.lines[0]!.spans.find((span) => span.text === 'b')!.box.x).toBe(72);
   });
 });
 
