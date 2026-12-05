@@ -48,7 +48,7 @@ import {
   sharedChildShell,
   type LiveThreadKeys,
 } from './singleton-children.ts';
-import { isThreadPartRoot, LiveCommentParaIds, sameKeys } from './thread-entry-liveness.ts';
+import { isThreadPartRoot, ThreadEntryView } from './thread-entry-liveness.ts';
 import { spineChildren } from './materialize-spine.ts';
 import { NodeCache } from './materialize-node-cache.ts';
 import { dedupeIssues, ListingContests } from './materialize-contests.ts';
@@ -120,9 +120,8 @@ export class PackageMaterializer {
   private readonly builtMerges = new Map<LogicalId, string>();
   /** Adopted part members each part root hides as repeats of members it shows. */
   private readonly hiddenMembers = new Map<LogicalId, readonly LogicalId[]>();
-  /** The comment paraIds whose thread entries show (`layOutThreads`). */
-  private threadLiveKeys: LiveThreadKeys = null;
-  private readonly liveComments = new LiveCommentParaIds();
+  /** The comments whose thread entries show. */
+  private readonly threads = new ThreadEntryView();
   private readonly contests: ListingContests;
   private readonly splitProjection = new MaterializeSplitProjection();
   /**
@@ -347,7 +346,11 @@ export class PackageMaterializer {
       everyId ?? new Set([...this.droppedChildren, ...this.looseCandidates, ...marked]);
     const loose = new Set<LogicalId>();
     for (const phase of [all.filter((entry) => !threads.includes(entry)), threads]) {
-      if (phase === threads && threads.length > 0) this.layOutThreads(built, threads);
+      // A changed set of comments lays out each thread part root again, though no entry in it
+      // changed: a deleted comment hides its entries, and an undone delete shows them again.
+      if (phase === threads && threads.length > 0 && this.threads.begin(built)) {
+        this.lastDirty = new Set([...this.lastDirty, ...threads.map((e) => e.rootLogicalId)]);
+      }
       const phaseParts = new Map<string, OoxmlPart>();
       for (const entry of phase) {
         const path = new Set<LogicalId>();
@@ -370,8 +373,15 @@ export class PackageMaterializer {
         this.partCache.set(entry.name, part);
       }
       this.adoptOrphanPartMembers(phaseParts, placed, incremental, candidatesNow(), loose);
+      if (phase === threads) {
+        this.threads.project(phaseParts, (part) => {
+          this.cache.remember(idOf(part.root), part.root);
+          this.partCache.set(part.name, part);
+        });
+      }
       for (const [name, part] of phaseParts) built.set(name, part);
     }
+    this.threads.commit();
     for (const entry of all) parts.set(entry.name, built.get(entry.name)!);
     projectRelsParts(
       parts,
@@ -519,7 +529,7 @@ export class PackageMaterializer {
       record,
       childIds,
       (id) => (this.splitProjection.losers.has(id) ? null : sharedChildShell(this.registry, id)),
-      this.threadLiveKeys
+      this.threads.layout
     );
     for (const id of order.hidden) placed.add(id);
     for (const id of childIds) this.mergeSources.delete(id);
@@ -754,22 +764,7 @@ export class PackageMaterializer {
 
   /** The comment paraIds the last pass laid out thread entries for (`LiveThreadKeys`). */
   liveThreadKeys(): LiveThreadKeys {
-    return this.threadLiveKeys;
-  }
-
-  /**
-   * Read the comments that the built parts show. When the set changed, each thread part root
-   * lays out its entries again, though no entry in it changed: a deleted comment hides the
-   * entries a concurrent peer wrote for it, and an undone delete shows them again.
-   */
-  private layOutThreads(
-    parts: ReadonlyMap<string, OoxmlPart>,
-    threads: readonly { readonly rootLogicalId: LogicalId }[]
-  ): void {
-    const live = this.liveComments.of(parts.values());
-    if (sameKeys(this.threadLiveKeys, live)) return;
-    this.threadLiveKeys = live;
-    this.lastDirty = new Set([...this.lastDirty, ...threads.map((entry) => entry.rootLogicalId)]);
+    return this.threads.shown;
   }
 
   /**
@@ -838,7 +833,7 @@ export class PackageMaterializer {
         part.root,
         members,
         adopted,
-        this.threadLiveKeys
+        this.threads.layout
       );
       if (repeats.length > 0) this.hiddenMembers.set(idOf(part.root), repeats);
       const kept: OoxmlNode[] = [];

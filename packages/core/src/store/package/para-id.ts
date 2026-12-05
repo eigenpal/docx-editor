@@ -18,7 +18,12 @@
 // must be reproducible. Randomness buys nothing here — uniqueness is what Word
 // requires, and the collision bump provides it.
 
-import { MC_NAMESPACE_URI, W14_NAMESPACE_URI, WML_NAMESPACE_URI } from './ooxml-shared.ts';
+import {
+  MC_NAMESPACE_URI,
+  W14_NAMESPACE_URI,
+  W15_NAMESPACE_URI,
+  WML_NAMESPACE_URI,
+} from './ooxml-shared.ts';
 import { carryIndexToRebuiltRoot, parentNodeOf } from './ooxml-edit.ts';
 import type { OoxmlAttribute, OoxmlElement, OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
 import { validateOoxmlPart } from './ooxml-validate.ts';
@@ -126,8 +131,6 @@ export function usedParaIds(root: OoxmlElement): ReadonlySet<string> {
   usedParaIdCache.set(root, used);
   return used;
 }
-
-const W15_NAMESPACE_URI = 'http://schemas.microsoft.com/office/word/2012/wordml';
 
 /**
  * The paraIds that the thread entries (`w15:commentEx`) of a `w15:commentsEx` root name, as

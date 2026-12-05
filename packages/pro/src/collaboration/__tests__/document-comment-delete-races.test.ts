@@ -21,6 +21,7 @@ import {
   normalizeParagraphIdentity,
   readOoxmlPackage,
   setPackageCommentResolved,
+  threadStateOfPart,
   writeOoxmlPackage,
   TreePackageStore,
   type OoxmlNode,
@@ -91,7 +92,7 @@ afterEach(() => {
 /** Fixed client ids, so the merge order of concurrent inserts is the same on each run. */
 const CLIENT_IDS: Record<string, number> = { alice: 1001, bob: 2002, carol: 3003, dave: 4004 };
 
-async function openPeer(name: string, host?: Peer): Promise<Peer> {
+async function openPeer(name: string, host?: Peer, document = DOCUMENT): Promise<Peer> {
   const ydoc = new Y.Doc();
   ydoc.clientID = CLIENT_IDS[name]!;
   const awareness = new Awareness(ydoc);
@@ -101,7 +102,7 @@ async function openPeer(name: string, host?: Peer): Promise<Peer> {
     awareness,
     documentId: DOCUMENT_ID,
     identity: { actorId: name, name },
-    bootstrap: host ? { kind: 'join', timeoutMs: 5_000 } : { kind: 'create', document: DOCUMENT },
+    bootstrap: host ? { kind: 'join', timeoutMs: 5_000 } : { kind: 'create', document },
   });
   const loaded = readOoxmlPackage(room.document);
   if (!loaded.ok) throw new Error(loaded.reason);
@@ -216,7 +217,26 @@ function threadEntryParaIds(pkg: OoxmlPackage): string[] {
   return ids;
 }
 
-/** The comment is gone and every thread entry names a comment the package still holds. */
+/** Each thread entry's state, by its upper-cased `w15:paraId`. */
+function threadStates(pkg: OoxmlPackage): Map<string, { parentParaId?: string; done: boolean }> {
+  const part = pkg.parts.get(commentsExtendedPartNameOf(pkg, pkg.mainDocumentPart));
+  const states = new Map<string, { parentParaId?: string; done: boolean }>();
+  if (!part) return states;
+  for (const [paraId, state] of threadStateOfPart(part)) {
+    states.set(paraId.toUpperCase(), {
+      done: state.done,
+      ...(state.parentParaId === undefined
+        ? {}
+        : { parentParaId: state.parentParaId.toUpperCase() }),
+    });
+  }
+  return states;
+}
+
+/**
+ * The comment is gone, every thread entry names a comment the package still holds, and no
+ * entry names a parent (`w15:paraIdParent`) that no comment holds.
+ */
 function expectDeletedWithoutOrphans(pkg: OoxmlPackage, deletedId: string): void {
   const comments = commentParaIds(pkg);
   expect(comments.has(deletedId)).toBe(false);
@@ -224,6 +244,28 @@ function expectDeletedWithoutOrphans(pkg: OoxmlPackage, deletedId: string): void
   const entries = threadEntryParaIds(pkg);
   expect(entries.filter((paraId) => !live.has(paraId))).toEqual([]);
   expect(new Set(entries).size).toBe(entries.length);
+  const parents = [...threadStates(pkg).values()].flatMap((state) =>
+    state.parentParaId === undefined ? [] : [state.parentParaId]
+  );
+  expect(parents.filter((paraId) => !live.has(paraId))).toEqual([]);
+}
+
+/** End the peer's current undo step, so its next edit undoes on its own. */
+function stopCapturing(peer: Peer): void {
+  (peer.room.session as unknown as { undoManager: Y.UndoManager }).undoManager.stopCapturing();
+}
+
+/** Every peer holds the same document, and so does a peer that joins now. */
+async function expectAllConverged(host: Peer, ...peers: Peer[]): Promise<Peer> {
+  const fingerprint = packageFingerprint(packageOf(host));
+  for (const peer of peers) {
+    expect(peer.room.session.status()).toBe('ready');
+    expect(packageFingerprint(packageOf(peer))).toBe(fingerprint);
+  }
+  const late = await openPeer('dave', host);
+  wire(host, late);
+  expect(packageFingerprint(packageOf(late))).toBe(fingerprint);
+  return late;
 }
 
 type Race = 'resolve' | 'first reply' | 'second reply';
@@ -307,4 +349,180 @@ describe('a comment deleted offline while another participant changes its thread
       await deleteRace(race, ['carol', 'bob']);
     });
   }
+});
+
+describe('an undo of the delete', () => {
+  for (const race of ['resolve', 'first reply'] as const) {
+    test(`shows the thread entry of a concurrent ${race} again`, async () => {
+      const alice = await openPeer('alice');
+      const bob = await openPeer('bob', alice);
+      const bobWire = wire(alice, bob);
+      const carol = await openPeer('carol', alice);
+      const carolWire = wire(alice, carol);
+      const target = comment(alice, 'remark');
+      const targetParaId = commentParaIds(packageOf(alice)).get(target)!;
+      flush(alice, bob, carol);
+      bobWire.pause();
+      carolWire.pause();
+      stopCapturing(bob);
+      expect(deletePackageComments(bob.store, [{ commentId: target }])).toBe(true);
+      flush(bob);
+      let replyParaId: string | null = null;
+      if (race === 'resolve') {
+        expect(setPackageCommentResolved(carol.store, target, true).ok).toBe(true);
+        flush(carol);
+      } else {
+        const reply = comment(carol, 'reply from carol', target);
+        replyParaId = commentParaIds(packageOf(carol)).get(reply)!;
+      }
+      bobWire.resume();
+      carolWire.resume();
+      flush(alice, bob, carol);
+      for (const peer of [alice, bob, carol]) expectDeletedWithoutOrphans(packageOf(peer), target);
+      stopCapturing(bob);
+      expect(bob.room.session.undo()).toBe(true);
+      flush(alice, bob, carol);
+      const dave = await expectAllConverged(alice, bob, carol);
+      for (const peer of [alice, bob, carol, dave]) {
+        const pkg = packageOf(peer);
+        expect(commentParaIds(pkg).get(target)).toBe(targetParaId);
+        const states = threadStates(pkg);
+        if (replyParaId === null) expect(states.get(targetParaId)?.done).toBe(true);
+        else expect(states.get(replyParaId)?.parentParaId).toBe(targetParaId);
+      }
+    });
+  }
+});
+
+describe('a hidden thread entry and a new comment', () => {
+  test('a new comment that takes the paraId of a hidden entry does not show its resolve', async () => {
+    const alice = await openPeer('alice');
+    const carol = await openPeer('carol', alice);
+    const carolWire = wire(alice, carol);
+    const target = comment(alice, 'remark');
+    const targetParaId = commentParaIds(packageOf(alice)).get(target)!;
+    carolWire.pause();
+    expect(setPackageCommentResolved(carol.store, target, true).ok).toBe(true);
+    flush(carol);
+    expect(deletePackageComments(alice.store, [{ commentId: target }])).toBe(true);
+    flush(alice);
+    carolWire.resume();
+    flush(alice, carol);
+    expect(threadEntryParaIds(packageOf(alice))).toEqual([]);
+    // Alice mints the next comment id from the comments she holds, so the new comment takes
+    // the deleted comment's id and paraId, which the hidden entry still names.
+    const fresh = comment(alice, 'new remark');
+    flush(alice, carol);
+    expect(commentParaIds(packageOf(alice)).get(fresh)).toBe(targetParaId);
+    const dave = await expectAllConverged(alice, carol);
+    for (const peer of [alice, carol, dave]) {
+      expect(threadStates(packageOf(peer)).get(targetParaId)?.done ?? false).toBe(false);
+      expectDeletedWithoutOrphans(packageOf(peer), 'none');
+    }
+    expect(setPackageCommentResolved(carol.store, fresh, true).ok).toBe(true);
+    flush(alice, carol);
+    expect(threadStates(packageOf(alice)).get(targetParaId)?.done).toBe(true);
+    expect(threadEntryParaIds(packageOf(alice))).toEqual([targetParaId]);
+  });
+});
+
+const W15 = 'http://schemas.microsoft.com/office/word/2012/wordml';
+const MAIN_TYPE =
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
+const COMMENTS_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml';
+const EXTENDED_TYPE =
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml';
+const COMMENTS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments';
+const EXTENDED_REL = 'http://schemas.microsoft.com/office/2011/relationships/commentsExtended';
+
+/** One comment (`11111111`) and a thread part that also holds an entry for no comment. */
+const FILE_WITH_ORPHAN_ENTRY = zipSync({
+  '[Content_Types].xml': strToU8(
+    `<Types xmlns="${CT}">` +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      `<Override PartName="/word/document.xml" ContentType="${MAIN_TYPE}"/>` +
+      `<Override PartName="/word/comments.xml" ContentType="${COMMENTS_TYPE}"/>` +
+      `<Override PartName="/word/commentsExtended.xml" ContentType="${EXTENDED_TYPE}"/>` +
+      '</Types>'
+  ),
+  '_rels/.rels': strToU8(
+    `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
+  ),
+  'word/_rels/document.xml.rels': strToU8(
+    `<Relationships xmlns="${REL}">` +
+      `<Relationship Id="rId1" Type="${COMMENTS_REL}" Target="comments.xml"/>` +
+      `<Relationship Id="rId2" Type="${EXTENDED_REL}" Target="commentsExtended.xml"/>` +
+      '</Relationships>'
+  ),
+  'word/document.xml': strToU8(
+    `<w:document xmlns:w="${W}"><w:body><w:p>` +
+      '<w:commentRangeStart w:id="1"/><w:r><w:t>Alpha</w:t></w:r><w:commentRangeEnd w:id="1"/>' +
+      '<w:r><w:commentReference w:id="1"/></w:r></w:p>' +
+      '<w:p><w:r><w:t>Bravo</w:t></w:r></w:p><w:sectPr/></w:body></w:document>'
+  ),
+  'word/comments.xml': strToU8(
+    `<w:comments xmlns:w="${W}" xmlns:w14="${W14}">` +
+      '<w:comment w:id="1" w:author="Reviewer">' +
+      '<w:p w14:paraId="11111111"><w:r><w:t>remark</w:t></w:r></w:p></w:comment></w:comments>'
+  ),
+  'word/commentsExtended.xml': strToU8(
+    `<w15:commentsEx xmlns:w15="${W15}">` +
+      '<w15:commentEx w15:paraId="11111111" w15:done="0"/>' +
+      '<w15:commentEx w15:paraId="22222222" w15:done="1"/>' +
+      '</w15:commentsEx>'
+  ),
+});
+
+describe('thread entries the rule leaves alone', () => {
+  test('an entry for no comment that the source file holds stays as loaded', async () => {
+    const alice = await openPeer('alice', undefined, FILE_WITH_ORPHAN_ENTRY);
+    const bob = await openPeer('bob', alice);
+    wire(alice, bob);
+    expect(threadEntryParaIds(packageOf(bob))).toEqual(['11111111', '22222222']);
+    expect(setPackageCommentResolved(bob.store, '1', true).ok).toBe(true);
+    flush(alice, bob);
+    await expectAllConverged(alice, bob);
+    for (const peer of [alice, bob]) {
+      const states = threadStates(packageOf(peer));
+      expect(states.get('11111111')?.done).toBe(true);
+      expect(states.get('22222222')?.done).toBe(true);
+    }
+    const reopened = readOoxmlPackage(writeOoxmlPackage(packageOf(alice)));
+    if (!reopened.ok) throw new Error(reopened.reason);
+    expect(threadEntryParaIds(reopened.package)).toEqual(['11111111', '22222222']);
+  });
+
+  test('two peers that create the thread part at once keep the entry of the comment left', async () => {
+    const alice = await openPeer('alice');
+    const bob = await openPeer('bob', alice);
+    const bobWire = wire(alice, bob);
+    const carol = await openPeer('carol', alice);
+    const carolWire = wire(alice, carol);
+    const kept = comment(alice, 'kept remark');
+    const deleted = comment(alice, 'deleted remark');
+    const keptParaId = commentParaIds(packageOf(alice)).get(kept)!;
+    flush(alice, bob, carol);
+    bobWire.pause();
+    carolWire.pause();
+    // Each resolve creates the commentsExtended part, because the document has none yet.
+    expect(setPackageCommentResolved(bob.store, kept, true).ok).toBe(true);
+    flush(bob);
+    expect(deletePackageComments(bob.store, [{ commentId: deleted }])).toBe(true);
+    flush(bob);
+    expect(setPackageCommentResolved(carol.store, deleted, true).ok).toBe(true);
+    flush(carol);
+    carolWire.resume();
+    bobWire.resume();
+    flush(alice, bob, carol);
+    const dave = await expectAllConverged(alice, bob, carol);
+    for (const peer of [alice, bob, carol, dave]) {
+      expectDeletedWithoutOrphans(packageOf(peer), deleted);
+      expect(threadEntryParaIds(packageOf(peer))).toEqual([keptParaId]);
+      expect(threadStates(packageOf(peer)).get(keptParaId)?.done).toBe(true);
+    }
+    expect(setPackageCommentResolved(carol.store, kept, false).ok).toBe(true);
+    flush(alice, bob, carol);
+    expect(threadStates(packageOf(bob)).get(keptParaId)?.done).toBe(false);
+  });
 });

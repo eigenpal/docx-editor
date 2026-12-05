@@ -184,6 +184,24 @@ describe('setCommentResolved walks the whole bounded thread', () => {
     expectDone(store.package, NESTED_PARA, true);
   });
 
+  test('a comment is not inferred to answer its own reply on the same anchor', () => {
+    // Comment 1 answers comment 2 explicitly. Comment 2 has no thread entry and shares the
+    // anchor, so inference alone would make it answer comment 1: a cycle.
+    const store = storeOf(
+      loadCommentFixture({
+        body:
+          `<w:p><w:commentRangeStart w:id="1"/><w:commentRangeStart w:id="2"/>` +
+          `<w:r><w:t>same</w:t></w:r><w:commentRangeEnd w:id="2"/>` +
+          `<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r>` +
+          `<w:r><w:commentReference w:id="2"/></w:r></w:p>`,
+        comments: commentsXml(comment('1', '11111111', 'reply') + comment('2', '22222222', 'root')),
+        extended: extended('<w15:commentEx w15:paraId="11111111" w15:paraIdParent="22222222"/>'),
+      })
+    );
+    expect(setCommentResolved(store, '2', true)).toMatchObject({ ok: true, changed: true });
+    expectDone(store.package, ['11111111', '22222222'], true);
+  });
+
   test('one comments.xml record marked in body, header, or notes still resolves', () => {
     for (const pkg of [loadDuplicateBodyHeader(), loadDuplicateNotes()]) {
       const store = storeOf(pkg);

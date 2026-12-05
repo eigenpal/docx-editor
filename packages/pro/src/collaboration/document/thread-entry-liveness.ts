@@ -16,16 +16,21 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 
 import {
+  commentsOfPart,
+  isValidParaId,
   WML_NAMESPACE_URI,
   type OoxmlElement,
   type OoxmlNode,
   type OoxmlPart,
 } from '@docx-editor.dev/core/store';
-import type { LogicalId } from './identity.ts';
+import { idOf, replicaOfLogicalId, type LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import type { JournalProjection } from './journal-projection.ts';
 import type { SharedEffect } from './shared-effect.ts';
+import { W15_NAMESPACE_URI } from './materialize-part-members.ts';
+import { attributeMapKey, namespaceIdOf, unpackAttributeValue } from './schema.ts';
 import {
+  isThreadEntry,
   orphanThreadEntry,
   sharedChildShell,
   singletonParentKind,
@@ -33,52 +38,108 @@ import {
   type LiveThreadKeys,
 } from './singleton-children.ts';
 
+/** No core entry point exports the `w14` namespace, so the paraId writes name it here. */
 const W14_NAMESPACE_URI = 'http://schemas.microsoft.com/office/word/2010/wordml';
-
-/** The `w14:paraId` of a comment's last paragraph, as the thread index keys it, or null. */
-function commentParaId(comment: OoxmlNode): string | null {
-  if (comment.kind !== 'comment') return null;
-  for (let index = comment.children.length - 1; index >= 0; index -= 1) {
-    const child = comment.children[index]!;
-    if (child.kind !== 'paragraph') continue;
-    const paraId = child.attributes.find(
-      (entry) => entry.namespaceUri === W14_NAMESPACE_URI && entry.localName === 'paraId'
-    );
-    return paraId === undefined ? null : threadEntryKey(paraId.value);
-  }
-  return null;
-}
 
 /**
  * The paraIds of the comments in every comments part (ECMA-376 §17.13.4.6, `CT_Comments`) of
- * one materialized package. Each `w:comment` (§17.13.4.2, `CT_Comment`) is a direct child of
- * the part root. `w14:paraId` is an extension that ECMA-376 does not define.
+ * one materialized package, read as the core comment index reads each `w:comment` (§17.13.4.2,
+ * `CT_Comment`), wrappers included. `w14:paraId` is an extension that ECMA-376 does not define.
  */
 export class LiveCommentParaIds {
-  private roots: readonly OoxmlElement[] = [];
+  private parts: readonly OoxmlPart[] = [];
   private keys: ReadonlySet<string> = new Set();
 
   /** The set for these parts. The same set again while no comments part root changed. */
   of(parts: Iterable<OoxmlPart>): ReadonlySet<string> {
-    const roots: OoxmlElement[] = [];
+    const comments: OoxmlPart[] = [];
     for (const part of parts) {
       const root = part.root;
-      if (root.namespaceUri === WML_NAMESPACE_URI && root.localName === 'comments')
-        roots.push(root);
-    }
-    if (roots.length === this.roots.length && roots.every((root, at) => root === this.roots[at])) {
-      return this.keys;
-    }
-    const keys = new Set<string>();
-    for (const root of roots) {
-      for (const child of root.children) {
-        const key = commentParaId(child);
-        if (key !== null) keys.add(key);
+      if (root.namespaceUri === WML_NAMESPACE_URI && root.localName === 'comments') {
+        comments.push(part);
       }
     }
-    this.roots = roots;
+    const same =
+      comments.length === this.parts.length &&
+      comments.every((part, at) => part.root === this.parts[at]!.root);
+    if (same) return this.keys;
+    const keys = new Set<string>();
+    for (const part of comments) {
+      for (const record of commentsOfPart(part)) {
+        if (record.paraId !== undefined && isValidParaId(record.paraId)) {
+          keys.add(threadEntryKey(record.paraId));
+        }
+      }
+    }
+    this.parts = comments;
     this.keys = keys;
     return keys;
+  }
+}
+
+/**
+ * How the thread parts show their entries, for the comments that the comments parts show.
+ *
+ * A pass reads the comments (`begin`) before it lays out the thread parts with `layout`, and
+ * `commit`s that set only when the pass completes. A pass that fails then leaves the last
+ * complete set, and the next pass lays out the thread parts again.
+ */
+export class ThreadEntryView {
+  private readonly comments = new LiveCommentParaIds();
+  private readonly stripped = new WeakMap<OoxmlElement, OoxmlElement>();
+  /** The comment paraIds of the last complete pass, which the journal projection reads. */
+  shown: LiveThreadKeys = null;
+  /** The comment paraIds this pass lays out the thread parts with. */
+  layout: LiveThreadKeys = null;
+
+  /** Read the comments the built parts show. True when the thread parts must lay out again. */
+  begin(parts: ReadonlyMap<string, OoxmlPart>): boolean {
+    const live = this.comments.of(parts.values());
+    this.layout = live;
+    return !sameKeys(this.shown, live);
+  }
+
+  commit(): void {
+    this.shown = this.layout;
+  }
+
+  /**
+   * Show each thread part without a `w15:paraIdParent` that names no shown comment, on an entry
+   * that a participant wrote. A reply that a participant adds while another deletes its parent
+   * offline keeps a parent that is gone. The reply then reads as a comment of its own, in the
+   * editor and in the saved file. An undo of the delete shows the parent again. `onPart` gets
+   * each part whose root changed.
+   */
+  project(parts: Map<string, OoxmlPart>, onPart: (part: OoxmlPart) => void): void {
+    const live = this.layout;
+    if (live === null) return;
+    for (const [name, part] of parts) {
+      let children: OoxmlNode[] | null = null;
+      part.root.children.forEach((child, at) => {
+        const next = child.kind === 'textValue' ? child : this.withoutGoneParent(child, live);
+        if (next !== child) (children ??= part.root.children.slice())[at] = next;
+      });
+      if (children === null) continue;
+      const root = Object.freeze({ ...part.root, children: Object.freeze(children) });
+      const next = Object.freeze({ ...part, root }) as OoxmlPart;
+      parts.set(name, next);
+      onPart(next);
+    }
+  }
+
+  private withoutGoneParent(entry: OoxmlElement, live: ReadonlySet<string>): OoxmlElement {
+    if (!isThreadEntry(entry) || replicaOfLogicalId(idOf(entry)) === null) return entry;
+    const at = entry.attributes.findIndex(
+      (attribute) =>
+        attribute.namespaceUri === W15_NAMESPACE_URI && attribute.localName === 'paraIdParent'
+    );
+    if (at < 0 || live.has(threadEntryKey(entry.attributes[at]!.value))) return entry;
+    const known = this.stripped.get(entry);
+    if (known) return known;
+    const attributes = Object.freeze(entry.attributes.filter((_, index) => index !== at));
+    const next = Object.freeze({ ...entry, attributes }) as OoxmlElement;
+    this.stripped.set(entry, next);
+    return next;
   }
 }
 
@@ -112,6 +173,9 @@ export function journalLiveKeys(
  * A new comment can take the paraId of a deleted one, because the editor no longer shows the
  * entry that keeps it in use. The hidden entry would then show again for the new comment,
  * with the deleted comment's state. The journal that gives out the paraId deletes it first.
+ * It also takes the `w15:paraIdParent` that names that paraId off a reply whose parent is
+ * gone. It cannot delete an entry that it has not received: an entry another participant writes
+ * offline for the deleted comment still shows for a new comment with the same paraId.
  */
 export function releaseOrphanEntries(
   registry: DocumentRegistry,
@@ -129,15 +193,22 @@ export function releaseOrphanEntries(
       keys.add(threadEntryKey(effect.value));
     }
   }
-  if (keys.size === 0) return;
+  // Only a key that no comment shows can name a hidden entry.
+  if (![...keys].some((key) => !live.has(key))) return;
   for (const entry of registry.partEntries()) {
     const root = raw.node(entry.rootLogicalId);
     if (!root || root.isText || !isThreadPartRoot(registry, entry.rootLogicalId)) continue;
     const children = [...root.children];
     for (let at = children.length - 1; at >= 0; at -= 1) {
-      const shell = sharedChildShell(registry, children[at]!);
-      if (!shell?.key || !keys.has(shell.key)) continue;
-      if (!orphanThreadEntry(children[at]!, shell, live)) continue;
+      const id = children[at]!;
+      const shell = sharedChildShell(registry, id);
+      if (!shell?.key) continue;
+      const parent = goneParentOf(registry, id, live);
+      // A reply whose parent is gone would join the thread of the new comment.
+      if (parent !== null && keys.has(parent) && isThreadEntry(shell)) {
+        emit({ kind: 'setAttribute', logicalId: id, qname: PARENT, value: null });
+      }
+      if (!keys.has(shell.key) || !orphanThreadEntry(id, shell, live)) continue;
       emit({
         kind: 'spliceChildren',
         parentLogicalId: entry.rootLogicalId,
@@ -147,6 +218,19 @@ export function releaseOrphanEntries(
       });
     }
   }
+}
+
+const PARENT = { namespaceUri: W15_NAMESPACE_URI, localName: 'paraIdParent' } as const;
+
+/** The `w15:paraIdParent` key of a peer's entry in shared state when no comment shows it. */
+function goneParentOf(registry: DocumentRegistry, id: LogicalId, live: ReadonlySet<string>) {
+  if (replicaOfLogicalId(id) === null) return null;
+  const stored = registry.schema.attributes.get(
+    attributeMapKey(id, namespaceIdOf(W15_NAMESPACE_URI), 'paraIdParent')
+  );
+  if (typeof stored !== 'string') return null;
+  const key = threadEntryKey(unpackAttributeValue(stored).value);
+  return live.has(key) ? null : key;
 }
 
 /** Whether a part root in shared state is a thread part (`w15:commentsEx`). */

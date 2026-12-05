@@ -272,7 +272,11 @@ export function threadChildrenOf(
         }
         const paraId = paraIdOf(records.get(id)!.node);
         if (paraId !== null && extendedParaIds.has(paraId)) continue;
-        link(firstOnSpan.get(key)!, id);
+        // An inferred link never overrides the explicit ones: a comment is not inferred to
+        // answer one of its own replies, as a cycle would refuse every comment in the story.
+        const inferred = firstOnSpan.get(key)!;
+        if (answers(inferred, id, parentCommentIdByChildId, records.size)) continue;
+        link(inferred, id);
       }
     }
   }
@@ -290,6 +294,21 @@ export function threadChildrenOf(
     extendedPartName: meta.extended,
     malformed: false,
   };
+}
+
+/** Whether `childId` answers `ancestorId`, through at most `limit` explicit parent links. */
+function answers(
+  childId: string,
+  ancestorId: string,
+  parentOf: ReadonlyMap<string, string>,
+  limit: number
+): boolean {
+  let current: string | undefined = childId;
+  for (let step = 0; current !== undefined && step <= limit; step += 1) {
+    if (current === ancestorId) return true;
+    current = parentOf.get(current);
+  }
+  return false;
 }
 
 function parentGraphCycles(
