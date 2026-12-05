@@ -1,5 +1,13 @@
 # @docx-editor.dev/editor-api
 
+## 2.44.0
+
+### Patch Changes
+
+- 526df98: `Range.delete()` and `Range.clear()` across paragraphs keep the first and last paragraphs apart, each with its own formatting, when the range starts inside a paragraph. A range from the start of a paragraph removes the covered paragraphs, so the last paragraph keeps its formatting. Fixes #2410
+- be49a92: New table rows and columns take the run formatting of the first character in each source cell, so text typed or written into them matches the row or column they come from. An empty source cell gives its own paragraph mark formatting, and a first character in a link, field, or note reference gives none. Fixes #2312
+- Updated dependencies: @docx-editor.dev/core@2.44.0
+
 ## 2.43.0
 
 ### Patch Changes
