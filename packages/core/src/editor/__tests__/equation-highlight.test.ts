@@ -301,3 +301,18 @@ test('a highlight with change tracking on leaves the equation as it is', async (
   expect(await savedMathRuns(editor)).toEqual(['m:rPr m:t', 'm:t', 'm:t']);
   expect(await savedEquation(editor)).not.toContain('m:ctrlPr');
 });
+
+test('a highlight over an equation alone with change tracking on changes nothing', async () => {
+  const editor = open(`<w:p>${text('Ratio ')}${PLAIN}${text(' end')}</w:p>`);
+  expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' }).ok).toBe(true);
+  const paragraphId = editor.surface!.session.paragraphIds()[0]!;
+  editor.surface!.setSelection({
+    anchor: { paragraphId, offset: 6 },
+    head: { paragraphId, offset: 7 },
+  });
+  const before = await savedEquation(editor);
+  expect(highlight(editor, 'yellow')).toMatchObject({ changed: false });
+  expect(await savedEquation(editor)).toBe(before);
+  // No empty step lands on the undo stack.
+  expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: false, reason: 'nothing to undo' });
+});

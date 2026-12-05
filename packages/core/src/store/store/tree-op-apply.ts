@@ -3434,6 +3434,8 @@ function applySetRunProperties(
     if (!updated.ok) return fromEdit(updated, effect);
     current = updated.part;
   }
+  // Nothing written (a tracked write over math alone): a no-op, so no undo step either.
+  if (current === part) return ok(part, { ...effect, dirty: [] });
   // Every write above replaced a `w:rPr` and kept the rest of each run by identity.
   const rebuilt = findNode(current, paragraph.id);
   if (rebuilt?.kind === 'paragraph' && rebuilt !== target) {

@@ -89,7 +89,11 @@ import { hyperlinkStyleFor, linkCharacterStyleIds } from '../store/package/hyper
 //
 import type { OoxmlProperty, TreeDocOp } from '../store/store/tree-ops.ts';
 import { isSearchableQuery } from '../store/store/text-match.ts';
-import { directParagraphProperties, mergedProperties } from '../store/store/direct-properties.ts';
+import {
+  directParagraphProperties,
+  isMathRunPropertyEdit,
+  mergedProperties,
+} from '../store/store/direct-properties.ts';
 import {
   fontProperties,
   fontVerticalProperties,
@@ -1043,7 +1047,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
           start: edit.start,
           end: edit.end,
           // Superscript and subscript never reach an equation's runs.
-          properties: edit.math
+          properties: isMathRunPropertyEdit(edit)
             ? edit.properties
             : fontVerticalProperties(edit.properties, request),
           ...(edit.targetRunIds ? { targetRunIds: edit.targetRunIds } : {}),

@@ -262,11 +262,6 @@ export interface RunPropertyEdit {
    * several result runs share one atom offset so each keeps its own merged bag.
    */
   readonly targetRunIds?: readonly string[];
-  /**
-   * Set on an edit of a math run or structure inside an equation (`math-run-format.ts`). A
-   * caller that adds properties to each edit leaves these alone: only a highlight goes there.
-   */
-  readonly math?: true;
 }
 
 /**
@@ -476,6 +471,17 @@ function withMultiSettingsKept(
  * offset rather than by id because these edits apply in sequence and the applier splits runs at
  * the range edges; offsets are unmoved by a property write, ids are not.
  */
+const mathEdits = new WeakSet<RunPropertyEdit>();
+
+/**
+ * True for an edit of a math run or structure inside an equation (`math-run-format.ts`). A
+ * caller that adds properties to each edit leaves these alone: only a highlight goes there.
+ * @internal
+ */
+export function isMathRunPropertyEdit(edit: RunPropertyEdit): boolean {
+  return mathEdits.has(edit);
+}
+
 export function runPropertyEdits(
   part: OoxmlPart,
   paragraphId: string,
@@ -573,8 +579,8 @@ export function runPropertyEditsWithContext(
           carried.filter((property) => !off.includes(property))
         ),
         targetRunIds: [node.id],
-        math: true,
       });
+      mathEdits.add(edits[edits.length - 1]!);
     }
   }
   return edits;
