@@ -1912,6 +1912,17 @@ a.docx-hyperlink:focus-visible {
   padding: 6px;
 }
 
+/* The border color and cell fill popups are also colour popups (`.docx-toolbar__swatch-popup`,
+ * which anchors at the inline start). With both insets the popup took the width of its trigger,
+ * so the grid overflowed it. They anchor at the inline end, as the other table panels do, so they
+ * stay inside the viewport at its end edge, and they take the width of the grid. */
+.docx-table-chrome__panel.docx-toolbar__swatch-popup {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+}
+
 .docx-table-chrome__target-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

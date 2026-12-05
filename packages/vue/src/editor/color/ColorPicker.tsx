@@ -99,7 +99,10 @@ export interface ColorPickerSwatchProps {
 export interface ColorPickerContentProps {
   /** Whether the default content shows the hex field. Default true. */
   hexInput?: boolean;
-  /** Renders the grid in place, inside a popup the host already owns. */
+  /**
+   * Renders the grid in place, inside a popup the host already owns. The host popup then closes
+   * itself on a pointerdown outside it; the grid does not.
+   */
   inline?: boolean;
   /**
    * Renders the grid in this element, through `Teleport`, for a host popover library that
@@ -412,10 +415,13 @@ const ColorPickerContent = defineComponent({
     const dark = useChromeDark();
     const panel = ref<HTMLDivElement | null>(null);
     expose({ element: panel });
+    // A popover closes on a pointerdown outside it. An inline grid leaves that to the popup that
+    // holds it: that popup also holds other controls (Clear cell fill) and its own trigger, and
+    // a pointerdown on them must not close it before their click runs.
     watch(
       context.open,
       (isOpen, _, onCleanup) => {
-        if (!isOpen) return;
+        if (!isOpen || props.inline) return;
         const doc = hostDocumentOf(panel.value ?? context.triggerRef.value);
         const away = (event: PointerEvent): void => {
           const target = event.target;
