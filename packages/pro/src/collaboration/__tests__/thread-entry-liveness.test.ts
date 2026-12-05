@@ -10,9 +10,13 @@ import { asLogicalId, mintLogicalId } from '../document/identity.ts';
 import {
   journalLiveKeys,
   releasedKeys,
+  sharedCommentParaIds,
   ThreadEntryView,
 } from '../document/thread-entry-liveness.ts';
 import type { SharedEffect } from '../document/shared-effect.ts';
+import { JournalProjection } from '../document/journal-projection.ts';
+import { strToU8, zipSync } from 'fflate';
+import { destroyReplica, loadPackage, seedReplica } from './document-support.ts';
 import { singletonLayout, type ChildShell } from '../document/singleton-children.ts';
 
 const W15 = 'http://schemas.microsoft.com/office/word/2012/wordml';
@@ -80,11 +84,19 @@ describe('the orphan thread entry rule', () => {
     expect(liveKeys(NESTED)).toBeNull();
   });
 
+  const NONE = (): ReadonlySet<string> => new Set();
+  const keysOf = (released: ReturnType<typeof releasedKeys>) => released?.keys ?? new Set();
+
   test('a settled pass skips the scan for a paraId that names no hidden orphan', () => {
     const shown = settledView().read(false);
     expect(shown?.orphans).toEqual(new Set(['AAAAAAAA']));
-    expect(releasedKeys(shown, [paraIdWrite('BBBBBBBB')])).toEqual(new Set());
-    expect(releasedKeys(shown, [paraIdWrite('aaaaaaaa')])).toEqual(new Set(['AAAAAAAA']));
+    const unread = (): ReadonlySet<string> => {
+      throw new Error('a settled pass does not read shared state');
+    };
+    expect(releasedKeys(shown, [paraIdWrite('BBBBBBBB')], unread)).toBeNull();
+    expect(keysOf(releasedKeys(shown, [paraIdWrite('aaaaaaaa')], unread))).toEqual(
+      new Set(['AAAAAAAA'])
+    );
   });
 
   test('a pass that does not commit, or a change after it, falls back to the scan', () => {
@@ -92,15 +104,82 @@ describe('the orphan thread entry rule', () => {
     // Shared state changed after the last pass: an orphan may sit there unhidden.
     const changed = view.read(true);
     expect(changed?.orphans).toBeNull();
-    expect(releasedKeys(changed, [paraIdWrite('BBBBBBBB')])).toEqual(new Set(['BBBBBBBB']));
+    expect(keysOf(releasedKeys(changed, [paraIdWrite('BBBBBBBB')], NONE))).toEqual(
+      new Set(['BBBBBBBB'])
+    );
     // A pass that starts and fails leaves the orphan keys unknown, as the last pass shows.
     view.start();
     view.begin(new Map(), [THREAD_ROOT]);
     const failed = view.read(false);
     expect(failed?.orphans).toBeNull();
     expect(failed?.keys).toBe(changed!.keys);
-    expect(releasedKeys(failed, [paraIdWrite('BBBBBBBB')])).toEqual(new Set(['BBBBBBBB']));
+    expect(keysOf(releasedKeys(failed, [paraIdWrite('BBBBBBBB')], NONE))).toEqual(
+      new Set(['BBBBBBBB'])
+    );
     view.commit();
     expect(view.read(false)?.orphans).toEqual(new Set(['AAAAAAAA']));
+  });
+
+  test('the fallback keeps the entry of a comment that arrived after the last pass', () => {
+    // The last pass showed no comment `DDDDDDDD`; shared state holds it now, with its entry.
+    const stale = settledView().read(true);
+    expect(stale?.keys.has('DDDDDDDD')).toBe(false);
+    const now = (): ReadonlySet<string> => new Set(['DDDDDDDD']);
+    expect(releasedKeys(stale, [paraIdWrite('DDDDDDDD')], now)).toBeNull();
+    const mixed = releasedKeys(stale, [paraIdWrite('DDDDDDDD'), paraIdWrite('BBBBBBBB')], now);
+    expect(mixed?.keys).toEqual(new Set(['BBBBBBBB']));
+    // The scan decides each entry with the comments of shared state, not the stale set.
+    expect(mixed?.live).toEqual(new Set(['DDDDDDDD']));
+  });
+
+  test('the fallback reads the comments that shared state holds, wrappers included', async () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+    const MAIN = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
+    const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+    const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    const remark = (id: string, paraIds: readonly string[]): string =>
+      `<w:comment w:id="${id}" w:author="Reviewer">` +
+      paraIds
+        .map((paraId) => `<w:p w14:paraId="${paraId}"><w:r><w:t>x</w:t></w:r></w:p>`)
+        .join('') +
+      '</w:comment>';
+    const replica = await seedReplica(
+      loadPackage(
+        zipSync({
+          '[Content_Types].xml': strToU8(
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+              `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+              `<Override PartName="/word/document.xml" ContentType="${MAIN}.document.main+xml"/>` +
+              `<Override PartName="/word/comments.xml" ContentType="${MAIN}.comments+xml"/>` +
+              '</Types>'
+          ),
+          '_rels/.rels': strToU8(
+            `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}/officeDocument" Target="word/document.xml"/></Relationships>`
+          ),
+          'word/_rels/document.xml.rels': strToU8(
+            `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}/comments" Target="comments.xml"/></Relationships>`
+          ),
+          'word/document.xml': strToU8(
+            `<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:t>Alpha</w:t></w:r></w:p></w:body></w:document>`
+          ),
+          'word/comments.xml': strToU8(
+            `<w:comments xmlns:w="${W}" xmlns:w14="${W14}">` +
+              remark('1', ['0A0A0A0A', '1111aaaa']) +
+              `<w:customXml w:element="wrap">${remark('2', ['22222222'])}</w:customXml>` +
+              '</w:comments>'
+          ),
+        })
+      )
+    );
+    try {
+      const live = sharedCommentParaIds(replica.registry, new JournalProjection(replica.registry));
+      // The last paragraph of each comment names it, upper-cased as an entry key is.
+      expect(live).toEqual(new Set(['1111AAAA', '22222222']));
+      const stale = settledView().read(true);
+      const now = () => live;
+      expect(releasedKeys(stale, [paraIdWrite('22222222')], now)).toBeNull();
+    } finally {
+      destroyReplica(replica);
+    }
   });
 });

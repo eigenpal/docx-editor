@@ -29,6 +29,7 @@ import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import type { JournalProjection } from './journal-projection.ts';
 import type { SharedEffect } from './shared-effect.ts';
+import { attributeMapKey, namespaceIdOf, unpackAttributeValue } from './schema.ts';
 import {
   orphanThreadEntry,
   sharedChildShell,
@@ -38,6 +39,9 @@ import {
   type LiveThreadKeys,
   type ShownThreadEntries,
 } from './singleton-children.ts';
+
+/** A comments part nests a comment in wrappers this deep at most, as the walk reads it. */
+const MAX_COMMENT_DEPTH = 64;
 
 /** No core entry point exports the `w14` namespace, so the paraId writes name it here. */
 const W14_NAMESPACE_URI = 'http://schemas.microsoft.com/office/word/2010/wordml';
@@ -193,8 +197,10 @@ export function journalLiveKeys(
  * A new comment can take the paraId of a deleted one, because the editor no longer shows the
  * entry that keeps it in use. The hidden entry would then show again for the new comment,
  * with the deleted comment's state. The journal that gives out the paraId deletes it first.
- * It cannot delete an entry that it has not received, or one that arrived after the last
- * pass: such an entry still shows for a new comment with the same paraId.
+ * It cannot delete an entry that it has not received: such an entry still shows for a new
+ * comment with the same paraId. When the last pass is not known to be current, the journal
+ * reads the comments that shared state holds now, so it never deletes the entry of a comment
+ * that arrived after that pass.
  */
 export function releaseOrphanEntries(
   registry: DocumentRegistry,
@@ -203,8 +209,9 @@ export function releaseOrphanEntries(
   shown: ShownThreadEntries | null,
   emit: (effect: SharedEffect) => void
 ): void {
-  const keys = releasedKeys(shown, incoming);
-  if (keys.size === 0 || shown === null) return;
+  const released = releasedKeys(shown, incoming, () => sharedCommentParaIds(registry, raw));
+  if (released === null || shown === null) return;
+  const { keys, live } = released;
   // Without known orphan keys, the thread parts in shared state, as an orphan can sit in a
   // part that no complete pass built.
   const roots =
@@ -222,7 +229,7 @@ export function releaseOrphanEntries(
       const id = children[at]!;
       const shell = sharedChildShell(registry, id);
       if (!shell?.key) continue;
-      if (!keys.has(shell.key) || !orphanThreadEntry(id, shell, shown.keys)) continue;
+      if (!keys.has(shell.key) || !orphanThreadEntry(id, shell, live)) continue;
       emit({
         kind: 'spliceChildren',
         parentLogicalId: rootId,
@@ -235,16 +242,21 @@ export function releaseOrphanEntries(
 }
 
 /**
- * The paraIds that `incoming` gives paragraphs and that can name a hidden orphan entry: the
- * known orphan keys of a settled pass, else every key that no shown comment holds. A new
- * paragraph's paraId names no orphan, so a settled pass skips the scan for it.
+ * The paraIds that `incoming` gives paragraphs and that can name a hidden orphan entry, with
+ * the comment paraIds that decide it, or null when none can.
+ *
+ * A settled pass knows its orphan keys, and its shown comments are current. A new paragraph's
+ * paraId names no orphan, so it skips the scan. Otherwise the shown comments can be stale, so
+ * `liveNow` reads the comments that shared state holds now, and only a key that no comment
+ * holds there can name an orphan.
  */
 export function releasedKeys(
   shown: ShownThreadEntries | null,
-  incoming: readonly SharedEffect[]
-): ReadonlySet<string> {
+  incoming: readonly SharedEffect[],
+  liveNow: () => ReadonlySet<string>
+): { readonly keys: ReadonlySet<string>; readonly live: ReadonlySet<string> } | null {
+  if (shown === null || shown.orphans?.size === 0) return null;
   const keys = new Set<string>();
-  if (shown === null || shown.orphans?.size === 0) return keys;
   for (const effect of incoming) {
     if (effect.kind !== 'setAttribute' || effect.value === null) continue;
     const { namespaceUri, localName } = effect.qname;
@@ -252,7 +264,49 @@ export function releasedKeys(
     const key = threadEntryKey(effect.value);
     if (shown.orphans ? shown.orphans.has(key) : !shown.keys.has(key)) keys.add(key);
   }
-  return keys;
+  if (keys.size === 0) return null;
+  if (shown.orphans !== null) return { keys, live: shown.keys };
+  const live = liveNow();
+  for (const key of [...keys]) if (live.has(key)) keys.delete(key);
+  return keys.size === 0 ? null : { keys, live };
+}
+
+/**
+ * The paraIds of the comments that shared state holds now, read as `commentsOfPart` reads a
+ * comments part (ECMA-376 §17.13.4.6, `CT_Comments`): the `w14:paraId` of the last paragraph
+ * directly in each `w:comment` (§17.13.4.2, `CT_Comment`), through any wrapper.
+ */
+export function sharedCommentParaIds(
+  registry: DocumentRegistry,
+  raw: JournalProjection
+): ReadonlySet<string> {
+  const live = new Set<string>();
+  const paraIdOf = (id: LogicalId): unknown =>
+    registry.schema.attributes.get(attributeMapKey(id, namespaceIdOf(W14_NAMESPACE_URI), 'paraId'));
+  const visit = (id: LogicalId, depth: number): void => {
+    const node = raw.node(id);
+    const shell = sharedChildShell(registry, id);
+    if (!node || node.isText || !shell || depth > MAX_COMMENT_DEPTH) return;
+    if (shell.kind !== 'comment') {
+      for (const child of node.children) visit(child, depth + 1);
+      return;
+    }
+    let last: LogicalId | undefined;
+    for (const child of node.children) {
+      const kind = sharedChildShell(registry, child)?.kind;
+      if (kind === 'paragraph') last = child;
+    }
+    const paraId = last === undefined ? undefined : paraIdOf(last);
+    if (typeof paraId !== 'string') return;
+    const value = unpackAttributeValue(paraId).value;
+    if (isValidParaId(value)) live.add(threadEntryKey(value));
+  };
+  for (const entry of registry.partEntries()) {
+    const shell = sharedChildShell(registry, entry.rootLogicalId);
+    if (shell?.namespaceUri !== WML_NAMESPACE_URI || shell.localName !== 'comments') continue;
+    visit(entry.rootLogicalId, 0);
+  }
+  return live;
 }
 
 /** Whether a part root in shared state is a thread part (`w15:commentsEx`). */

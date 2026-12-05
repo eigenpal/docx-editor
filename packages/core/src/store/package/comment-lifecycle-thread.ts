@@ -272,9 +272,11 @@ export function threadChildrenOf(
         }
         const paraId = paraIdOf(records.get(id)!.node);
         if (paraId !== null && extendedParaIds.has(paraId)) continue;
-        // An inferred link never overrides the explicit ones: a comment is not inferred to
-        // answer one of its own replies, as a cycle would refuse every comment in the story.
-        // The review reader drops the same links (`commentItemsOf`).
+        // An inferred link never overrides the explicit ones: a comment that names its parent
+        // keeps it, and a comment is not inferred to answer one of its own replies, as a cycle
+        // would refuse every comment in the story. The review reader drops the same links
+        // (`commentItemsOf`).
+        if (parentCommentIdByChildId.has(id)) continue;
         const inferred = firstOnSpan.get(key)!;
         if (answersComment(inferred, id, parentCommentIdByChildId)) continue;
         link(inferred, id);

@@ -229,6 +229,54 @@ describe('setCommentResolved walks the whole bounded thread', () => {
     expectDone(store.package, ['11111111', '22222222'], true);
   });
 
+  test('a comment that names its parent is not inferred to answer another on its anchor', () => {
+    // Comment 3 names comment 1 as its parent (`w16cid:parentId`) and shares its anchor with
+    // comment 2. No thread entry exists, so only inference could link 3 to 2.
+    const marked = (id: string, word: string): string =>
+      `<w:commentRangeStart w:id="${id}"/><w:r><w:t>${word}</w:t></w:r>` +
+      `<w:commentRangeEnd w:id="${id}"/><w:r><w:commentReference w:id="${id}"/></w:r>`;
+    const store = storeOf(
+      loadCommentFixture({
+        body:
+          `<w:p>${marked('1', 'first')}</w:p>` +
+          `<w:p><w:commentRangeStart w:id="2"/><w:commentRangeStart w:id="3"/>` +
+          `<w:r><w:t>same</w:t></w:r><w:commentRangeEnd w:id="3"/>` +
+          `<w:commentRangeEnd w:id="2"/><w:r><w:commentReference w:id="2"/></w:r>` +
+          `<w:r><w:commentReference w:id="3"/></w:r></w:p>`,
+        comments: commentsXml(
+          comment('1', '11111111', 'root') +
+            comment('2', '22222222', 'other') +
+            comment('3', '33333333', 'reply', '1')
+        ),
+      })
+    );
+    const pkg = store.package;
+    const shown = new Map<string, string | null>();
+    for (const item of collectReviewItems({
+      storyPart: pkg.parts.get(pkg.mainDocumentPart)!,
+      commentsPart: pkg.parts.get('/word/comments.xml'),
+    })) {
+      if (item.kind === 'comment') shown.set(item.id, item.parentId ?? null);
+    }
+    const index = threadChildrenOf(
+      pkg,
+      { storyPartName: pkg.mainDocumentPart },
+      createCommentScanBudget(),
+      true
+    );
+    expect(index.malformed).toBe(false);
+    expect([...shown]).toEqual([
+      ['1', null],
+      ['2', null],
+      ['3', '1'],
+    ]);
+    for (const [id, parent] of shown) {
+      expect(index.parentCommentIdByChildId.get(id) ?? null).toBe(parent);
+    }
+    expect(setCommentResolved(store, '1', true)).toMatchObject({ ok: true, changed: true });
+    expect(setCommentResolved(store, '2', true)).toMatchObject({ ok: true, changed: true });
+  });
+
   test('one comments.xml record marked in body, header, or notes still resolves', () => {
     for (const pkg of [loadDuplicateBodyHeader(), loadDuplicateNotes()]) {
       const store = storeOf(pkg);
