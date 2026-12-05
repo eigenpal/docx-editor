@@ -4904,6 +4904,7 @@ export interface StyleCascadeTable {
     readonly doNotHyphenateCaps?: true;
     readonly fixedParagraphSpacing?: true;
     readonly ignoreIndentAsNumberingTabStop?: true;
+    readonly noBreakSpacesStretch?: true;
     readonly noColumnBalance?: true;
     readonly pageBreakLinesStretch?: true;
     // @internal
