@@ -55,6 +55,7 @@ import { equationPaintField } from './equation-paint-box.ts';
 import {
   fragmentsForBlockControl,
   paragraphPaintField,
+  tablePaintField,
   type PlacedBlockBox,
 } from './content-control-block-fragments.ts';
 
@@ -461,7 +462,12 @@ function pageContribution(
             end: span.range.end,
             line: lineKey,
             box: band,
-            ...equationPaintField(band, span.equation, span.box.y + line.baseline + offsetY),
+            // A fragment that clips to its box shows no ink past it (`clipToBox`).
+            ...equationPaintField(
+              band,
+              fragment.clipToBox ? undefined : span.equation,
+              span.box.y + line.baseline + offsetY
+            ),
           });
         }
         // An inline drawing occupies one model unit and no span, and it can be a control's
@@ -485,7 +491,13 @@ function pageContribution(
     }
     if (index.neededBlockIds.has(fragment.tableId)) {
       work && (work.geometryEntries += 1);
-      blocks.push({ pageIndex, blockId: fragment.tableId, box: shift(fragment.box) });
+      const box = shift(fragment.box);
+      blocks.push({
+        pageIndex,
+        blockId: fragment.tableId,
+        box,
+        ...tablePaintField(fragment, box, offsetX, offsetY),
+      });
     }
     // Nothing inside is needed: count its lines as the walk below would, one clamp per line.
     const lines = linesOfUnneededTable(fragment, index.neededBlockIds, index.neededParagraphIds);

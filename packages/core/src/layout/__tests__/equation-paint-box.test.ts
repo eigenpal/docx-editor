@@ -227,3 +227,72 @@ test('a block content control without an equation draws its content bounds', () 
   const control = layout.contentControls!.find((candidate) => candidate.tag === 'block')!;
   expect(control.fragments[0]!.paintBox).toBeUndefined();
 });
+
+/** A table of one cell with no cell margins, holding `content`, inside a block control. */
+function tableControlLayout(content: string, rowProperties = '') {
+  const zero = '<w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/>';
+  const read = readOoxmlPart(
+    `<w:document xmlns:w="${WML_NAMESPACE_URI}" xmlns:m="${OFFICE_MATH_NAMESPACE_URI}"><w:body>` +
+      '<w:sdt><w:sdtPr><w:tag w:val="table"/></w:sdtPr><w:sdtContent>' +
+      `<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/><w:tblCellMar>${zero}</w:tblCellMar></w:tblPr>` +
+      '<w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' +
+      `<w:tr>${rowProperties}<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${content}</w:tc></w:tr></w:tbl>` +
+      '</w:sdtContent></w:sdt><w:p/></w:body></w:document>',
+    { name: '/word/document.xml', contentType: 'app/xml' }
+  );
+  if (!read.ok) throw new Error(read.reason);
+  const layout = layoutSemanticDocument(read.part, 1, { measurer: inked });
+  const control = layout.contentControls!.find((candidate) => candidate.tag === 'table')!;
+  return { layout, control };
+}
+
+test('a block content control around a table outlines the painted extent of a cell equation', () => {
+  // `w:sdt` around a table (`CT_SdtBlock`, 17.5.2.29): an equation in a cell (`w:tc`, `CT_Tc`, 17.4.65) paints past
+  // the table's box, here the italic "f" left of the cell edge and the fraction above the row.
+  const { layout, control } = tableControlLayout(
+    `<w:p><m:oMath>${run('f')}${FRACTION}</m:oMath></w:p>`
+  );
+  const line = linesOf(layout)[0]!;
+  const span = line.spans.find((candidate) => candidate.equation)!;
+  const paint = equationHostPaintBox(span.equation!);
+  const top = span.box.y + line.baseline - span.equation!.geometry.baseline + paint.y;
+  const painted = { x: span.box.x + paint.x, y: top, width: paint.width, height: paint.height };
+  expect(control.fragments).toHaveLength(1);
+  const fragment = control.fragments[0]!;
+  expect(holds(fragment.box, painted)).toBe(false);
+  expect(fragment.paintBox).toBeDefined();
+  expect(holds(fragment.paintBox!, painted)).toBe(true);
+  expect(holds(fragment.paintBox!, fragment.box)).toBe(true);
+});
+
+test('a block content control around a table without an equation draws the table box', () => {
+  const { control } = tableControlLayout('<w:p><w:r><w:t>Text</w:t></w:r></w:p>');
+  expect(control.fragments[0]!.paintBox).toBeUndefined();
+});
+
+test('a block content control around a table keeps the table box for a clipped cell equation', () => {
+  // An exact row height (`w:trHeight`, `CT_Height`, `w:hRule="exact"`, 17.4.80) clips the cell's content,
+  // so the equation shows nothing past the row and the frame stays on the table.
+  const { layout, control } = tableControlLayout(
+    `<w:p><m:oMath>${run('f')}${FRACTION}</m:oMath></w:p>`,
+    '<w:trPr><w:trHeight w:val="240" w:hRule="exact"/></w:trPr>'
+  );
+  const table = layout.pages[0]!.fragments.find((candidate) => candidate.kind === 'table');
+  if (table?.kind !== 'table') throw new Error('missing table');
+  const cellParagraph = table.rows[0]!.cells[0]!.blocks[0]!;
+  // The cell's paragraph clips, and its equation paints past the clip.
+  expect(cellParagraph.kind === 'paragraph' && cellParagraph.clipToBox).toBe(true);
+  expect(control.fragments[0]!.paintBox).toBeUndefined();
+});
+
+test('an inline content control around a clipped cell equation keeps its text band', () => {
+  // `w:sdt` inside a paragraph (`CT_SdtRun`, 17.5.2.31) in a cell of an exact-height row.
+  const { layout } = tableControlLayout(
+    '<w:p><w:sdt><w:sdtPr><w:tag w:val="inline"/></w:sdtPr><w:sdtContent>' +
+      `<m:oMath>${run('f')}${FRACTION}</m:oMath></w:sdtContent></w:sdt></w:p>`,
+    '<w:trPr><w:trHeight w:val="240" w:hRule="exact"/></w:trPr>'
+  );
+  const control = layout.contentControls!.find((candidate) => candidate.tag === 'inline')!;
+  expect(control.fragments.length).toBeGreaterThan(0);
+  for (const fragment of control.fragments) expect(fragment.paintBox).toBeUndefined();
+});
