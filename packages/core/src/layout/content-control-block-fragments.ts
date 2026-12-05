@@ -4,7 +4,7 @@
 //
 // An equation (`m:oMath`, 22.1.2.77) paints past its line extent: tall parts and italic ink
 // reach above the line and past the text column, or past the edge of a table cell
-// (`w:tc`, 17.4.65). The frame is drawn around that painted extent (`paintBox`), and hit
+// (`w:tc`, `CT_Tc`, 17.4.65). The frame is drawn around that painted extent (`paintBox`), and hit
 // tests keep the content bounds (`box`).
 import { equationHostPaintBox } from './equation-paint-box.ts';
 import {

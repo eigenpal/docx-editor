@@ -462,7 +462,12 @@ function pageContribution(
             end: span.range.end,
             line: lineKey,
             box: band,
-            ...equationPaintField(band, span.equation, span.box.y + line.baseline + offsetY),
+            // A fragment that clips to its box shows no ink past it (`clipToBox`).
+            ...equationPaintField(
+              band,
+              fragment.clipToBox ? undefined : span.equation,
+              span.box.y + line.baseline + offsetY
+            ),
           });
         }
         // An inline drawing occupies one model unit and no span, and it can be a control's

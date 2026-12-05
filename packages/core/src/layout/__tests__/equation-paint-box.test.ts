@@ -247,7 +247,7 @@ function tableControlLayout(content: string, rowProperties = '') {
 }
 
 test('a block content control around a table outlines the painted extent of a cell equation', () => {
-  // `w:sdt` around a table (17.5.2.29): an equation in a cell (`w:tc`, 17.4.65) paints past
+  // `w:sdt` around a table (`CT_SdtBlock`, 17.5.2.29): an equation in a cell (`w:tc`, `CT_Tc`, 17.4.65) paints past
   // the table's box, here the italic "f" left of the cell edge and the fraction above the row.
   const { layout, control } = tableControlLayout(
     `<w:p><m:oMath>${run('f')}${FRACTION}</m:oMath></w:p>`
@@ -271,13 +271,28 @@ test('a block content control around a table without an equation draws the table
 });
 
 test('a block content control around a table keeps the table box for a clipped cell equation', () => {
-  // An exact row height (`w:trHeight` `w:hRule="exact"`, 17.4.80) clips the cell's content,
+  // An exact row height (`w:trHeight`, `CT_Height`, `w:hRule="exact"`, 17.4.80) clips the cell's content,
   // so the equation shows nothing past the row and the frame stays on the table.
   const { layout, control } = tableControlLayout(
     `<w:p><m:oMath>${run('f')}${FRACTION}</m:oMath></w:p>`,
     '<w:trPr><w:trHeight w:val="240" w:hRule="exact"/></w:trPr>'
   );
-  const fragment = layout.pages[0]!.fragments.find((candidate) => candidate.kind === 'table');
-  expect(fragment).toBeDefined();
+  const table = layout.pages[0]!.fragments.find((candidate) => candidate.kind === 'table');
+  if (table?.kind !== 'table') throw new Error('missing table');
+  const cellParagraph = table.rows[0]!.cells[0]!.blocks[0]!;
+  // The cell's paragraph clips, and its equation paints past the clip.
+  expect(cellParagraph.kind === 'paragraph' && cellParagraph.clipToBox).toBe(true);
   expect(control.fragments[0]!.paintBox).toBeUndefined();
+});
+
+test('an inline content control around a clipped cell equation keeps its text band', () => {
+  // `w:sdt` inside a paragraph (`CT_SdtRun`, 17.5.2.31) in a cell of an exact-height row.
+  const { layout } = tableControlLayout(
+    '<w:p><w:sdt><w:sdtPr><w:tag w:val="inline"/></w:sdtPr><w:sdtContent>' +
+      `<m:oMath>${run('f')}${FRACTION}</m:oMath></w:sdtContent></w:sdt></w:p>`,
+    '<w:trPr><w:trHeight w:val="240" w:hRule="exact"/></w:trPr>'
+  );
+  const control = layout.contentControls!.find((candidate) => candidate.tag === 'inline')!;
+  expect(control.fragments.length).toBeGreaterThan(0);
+  for (const fragment of control.fragments) expect(fragment.paintBox).toBeUndefined();
 });
