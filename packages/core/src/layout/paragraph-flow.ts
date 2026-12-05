@@ -49,6 +49,7 @@ import {
   opensWithHangingSpace,
   lineEndAt,
   compressLineSpaces,
+  inlineObjectStarts,
 } from './paragraph-space-shrink.ts';
 import { piecesOfParagraphForDisplay } from './field-projection-walk.ts';
 import { bidiSourceBoundaries } from './bidi-piece-coalescing.ts';
@@ -1422,10 +1423,7 @@ export function breakParagraph(
             followingWidth: followingWidth ?? 0,
             passageStart: probeX(lineOrigin() + line.width),
             hangingMarkAdvance: shrinkMark,
-            objects:
-              line.drawings.length > 0
-                ? new Set(line.drawings.map((drawing) => drawing.start))
-                : undefined,
+            objects: inlineObjectStarts(line.drawings),
           },
           flow.spaceShrink
         );

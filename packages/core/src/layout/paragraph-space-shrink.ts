@@ -587,3 +587,10 @@ function balancedSlots(
   }
   return slots;
 }
+
+/** The model offsets of a line's inline objects, for `edgeSpaces`; undefined without any. */
+export function inlineObjectStarts(
+  drawings: readonly { readonly start: number }[]
+): ReadonlySet<number> | undefined {
+  return drawings.length > 0 ? new Set(drawings.map((drawing) => drawing.start)) : undefined;
+}
