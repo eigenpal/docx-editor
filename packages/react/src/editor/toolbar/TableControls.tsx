@@ -26,6 +26,7 @@ import {
   type TableChromeSlotId,
 } from '@docx-editor.dev/core/editor';
 import { useToolbarLabel } from './toolbar-context';
+import { useDocxEditor } from '../context';
 import { chromeControlForSlot, chromeIcon, guardToolbarMousedown } from './ToolbarButton';
 import type { ToolbarSlotPartComponent } from './parts';
 import { ToolbarSeparator } from './parts';
@@ -702,6 +703,7 @@ function buildColorSplitCompound(
   }) {
     const { open, setOpen, enabled, apply, draft, triggerRef, lastHex, setLastHex } =
       useTableSlotContext(Ctx);
+    const editor = useDocxEditor();
     const label = useToolbarLabel();
     const dialogRef = useRef<HTMLDivElement | null>(null);
     useTableDialogKeyboard(open && enabled, setOpen, dialogRef, triggerRef);
@@ -728,7 +730,7 @@ function buildColorSplitCompound(
             onClick={() => {
               setOpen(false);
               apply(null);
-              restoreToolbarDocumentFocus(triggerRef.current);
+              restoreToolbarDocumentFocus(triggerRef.current, editor);
             }}
           >
             <span
@@ -743,7 +745,7 @@ function buildColorSplitCompound(
             setOpen(false);
             setLastHex?.(hex);
             apply({ kind: 'hex', value: hex });
-            restoreToolbarDocumentFocus(triggerRef.current);
+            restoreToolbarDocumentFocus(triggerRef.current, editor);
           }}
           onClose={() => {
             setOpen(false);
@@ -765,6 +767,7 @@ function buildColorSplitCompound(
     children,
   }: TableChromeItemProps & { css?: string; labelKey?: string }) {
     const { apply, setOpen, setLastHex, triggerRef } = useTableSlotContext(Ctx);
+    const editor = useDocxEditor();
     const label = useToolbarLabel();
     const swatchCss = css ?? `#${value.toLowerCase()}`;
     const swatchLabel = labelKey ? label(labelKey) : value;
@@ -780,7 +783,7 @@ function buildColorSplitCompound(
         setOpen(false);
         setLastHex?.(value);
         apply({ kind: 'hex', value });
-        restoreToolbarDocumentFocus(triggerRef.current);
+        restoreToolbarDocumentFocus(triggerRef.current, editor);
       },
     };
     if (asChild) return <Slot {...shared}>{children}</Slot>;

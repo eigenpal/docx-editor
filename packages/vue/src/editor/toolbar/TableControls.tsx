@@ -22,6 +22,7 @@ import {
   type TableBorderTargetValue,
   type TableChromeSlotId,
 } from '@docx-editor.dev/core/editor';
+import { useDocxEditor } from '../context';
 import { useToolbarLabel } from './toolbar-context';
 import { chromeControlForSlot, chromeIcon, guardToolbarMousedown } from './ToolbarButton';
 import type { ToolbarSlotPartComponent } from './parts';
@@ -696,6 +697,7 @@ function buildColorSplitCompound(
     props: { className: String, asChild: Boolean, clearFill: { type: Boolean, required: true } },
     setup(props, { slots }) {
       const ctx = inject(CtxKey)!;
+      const editorRef = useDocxEditor();
       const label = useToolbarLabel();
       const dialogRef = ref<HTMLDivElement | null>(null);
       useTableDialogKeyboard(() => ctx.open && ctx.enabled, ctx.setOpen, dialogRef, ctx.triggerRef);
@@ -723,7 +725,7 @@ function buildColorSplitCompound(
                 onClick={() => {
                   ctx.setOpen(false);
                   ctx.apply(null);
-                  restoreToolbarDocumentFocus(ctx.triggerRef.value);
+                  restoreToolbarDocumentFocus(ctx.triggerRef.value, editorRef.value);
                 }}
               >
                 <span
@@ -738,7 +740,7 @@ function buildColorSplitCompound(
                 ctx.setOpen(false);
                 ctx.setLastHex?.(hex);
                 ctx.apply({ kind: 'hex', value: hex });
-                restoreToolbarDocumentFocus(ctx.triggerRef.value);
+                restoreToolbarDocumentFocus(ctx.triggerRef.value, editorRef.value);
               }}
               onClose={() => {
                 ctx.setOpen(false);

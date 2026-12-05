@@ -100,6 +100,23 @@ describe('the cell fill popup', () => {
     expect(savedCellProperties(await editor.save(), 'A1')).toContain('w:fill="FFFF00"');
   });
 
+  test('a pick gives the focus back through the editor, so the caret stays in the cell', async () => {
+    const { view, editor } = await mount();
+    const before = editor.surface!.state().selection;
+    let focused = 0;
+    const focus = editor.focus.bind(editor);
+    editor.focus = () => {
+      focused += 1;
+      return focus();
+    };
+    const root = view.container.querySelector('[data-slot="table.cellFill"]')!;
+    await pointerClick((await openPopup(root)).querySelector('[data-pick="#FFFF00"]')!, step);
+    await pointerClick((await openPopup(root)).querySelector('.docx-toolbar__swatch-clear')!, step);
+    // A bare focus on the pages layer lets the browser move the selection to the document start.
+    expect(focused).toBe(2);
+    expect(editor.surface!.state().selection).toEqual(before);
+  });
+
   test('a pointerdown on the hex field keeps the popup open', async () => {
     const { view } = await mount();
     const root = view.container.querySelector('[data-slot="table.cellFill"]')!;

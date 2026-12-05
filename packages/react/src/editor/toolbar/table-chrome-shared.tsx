@@ -13,8 +13,14 @@ import { useTranslation } from '../../i18n';
 import { focusBy, focusEdge } from '../menu/menu-keyboard';
 import { guardToolbarMousedown } from './ToolbarButton';
 
-/** Return focus to the painted pages layer after a table colour dialog applies. */
-export function restoreToolbarDocumentFocus(from: HTMLElement | null): void {
+/** Return focus, and the caret, to the document after a table colour dialog applies. */
+export function restoreToolbarDocumentFocus(
+  from: HTMLElement | null,
+  editor?: { focus(): { readonly ok: boolean } } | null
+): void {
+  // The editor puts back the caret it held. A bare focus on the pages layer lets the browser
+  // put the selection at the start of the document, and the next key lands there.
+  if (editor?.focus().ok) return;
   // NOT a bare `closest('.docx-editor')`: the toolbar's own root self-emits that class.
   const root = editorInstanceScope(from) ?? from?.ownerDocument?.body;
   root?.querySelector<HTMLElement>('.docx-pages')?.focus();
