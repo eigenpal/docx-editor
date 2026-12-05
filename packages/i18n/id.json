@@ -809,8 +809,8 @@
     "refresh": "Perbarui seluruh tabel",
     "refreshPageNumbers": "Perbarui nomor halaman saja",
     "remove": "Hapus daftar isi",
-    "tabLabel": null,
-    "tabRefresh": null
+    "tabLabel": "Daftar isi",
+    "tabRefresh": "Perbarui"
   },
   "reviewers": {
     "label": "Peninjau",

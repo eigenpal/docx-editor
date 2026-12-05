@@ -222,8 +222,8 @@
     "refresh": "Aggiorna sommario",
     "refreshPageNumbers": "Aggiorna numeri di pagina",
     "remove": "Rimuovi sommario",
-    "tabLabel": null,
-    "tabRefresh": null
+    "tabLabel": "Sommario",
+    "tabRefresh": "Aggiorna"
   },
   "formattingBar": {
     "label": "Controlli di formattazione",

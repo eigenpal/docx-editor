@@ -222,8 +222,8 @@
     "refresh": "تحديث جدول المحتويات",
     "refreshPageNumbers": "تحديث أرقام الصفحات",
     "remove": "إزالة جدول المحتويات",
-    "tabLabel": null,
-    "tabRefresh": null
+    "tabLabel": "جدول المحتويات",
+    "tabRefresh": "تحديث"
   },
   "formattingBar": {
     "label": "عناصر تحكم التنسيق",

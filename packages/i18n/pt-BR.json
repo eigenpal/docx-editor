@@ -809,8 +809,8 @@
     "refresh": "Atualizar tabela inteira",
     "refreshPageNumbers": "Atualizar apenas números de página",
     "remove": "Remover sumário",
-    "tabLabel": null,
-    "tabRefresh": null
+    "tabLabel": "Sumário",
+    "tabRefresh": "Atualizar"
   },
   "reviewers": {
     "label": "Revisores",

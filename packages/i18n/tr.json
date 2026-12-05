@@ -809,8 +809,8 @@
     "refresh": "Tüm tabloyu güncelle",
     "refreshPageNumbers": "Yalnızca sayfa numaralarını güncelle",
     "remove": "İçindekiler tablosunu kaldır",
-    "tabLabel": null,
-    "tabRefresh": null
+    "tabLabel": "İçindekiler",
+    "tabRefresh": "Güncelle"
   },
   "reviewers": {
     "label": "Gözden geçirenler",

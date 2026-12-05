@@ -809,8 +809,8 @@
     "refresh": "Aktualizuj cały spis",
     "refreshPageNumbers": "Aktualizuj tylko numery stron",
     "remove": "Usuń spis treści",
-    "tabLabel": null,
-    "tabRefresh": null
+    "tabLabel": "Spis treści",
+    "tabRefresh": "Aktualizuj"
   },
   "reviewers": {
     "label": "Recenzenci",

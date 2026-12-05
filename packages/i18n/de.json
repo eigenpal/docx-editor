@@ -809,8 +809,8 @@
     "refresh": "Gesamtes Verzeichnis aktualisieren",
     "refreshPageNumbers": "Nur Seitenzahlen aktualisieren",
     "remove": "Inhaltsverzeichnis entfernen",
-    "tabLabel": null,
-    "tabRefresh": null
+    "tabLabel": "Inhaltsverzeichnis",
+    "tabRefresh": "Aktualisieren"
   },
   "reviewers": {
     "label": "Prüfer",
