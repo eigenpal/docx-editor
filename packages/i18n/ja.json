@@ -222,8 +222,8 @@
     "refresh": "目次の更新",
     "refreshPageNumbers": "ページ番号の更新",
     "remove": "目次の削除",
-    "tabLabel": null,
-    "tabRefresh": null
+    "tabLabel": "目次",
+    "tabRefresh": "更新"
   },
   "formattingBar": {
     "label": "書式設定",

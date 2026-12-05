@@ -809,8 +809,8 @@
     "refresh": "पूरी तालिका अपडेट करें",
     "refreshPageNumbers": "केवल पृष्ठ संख्याएँ अपडेट करें",
     "remove": "विषय-सूची हटाएँ",
-    "tabLabel": null,
-    "tabRefresh": null
+    "tabLabel": "विषय-सूची",
+    "tabRefresh": "अपडेट करें"
   },
   "reviewers": {
     "label": "समीक्षक",
