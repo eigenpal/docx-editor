@@ -7,13 +7,36 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 
 import { describe, expect, test } from 'bun:test';
 import { asLogicalId, mintLogicalId } from '../document/identity.ts';
-import { journalLiveKeys, ThreadEntryView } from '../document/thread-entry-liveness.ts';
+import {
+  journalLiveKeys,
+  releasedKeys,
+  ThreadEntryView,
+} from '../document/thread-entry-liveness.ts';
+import type { SharedEffect } from '../document/shared-effect.ts';
 import { singletonLayout, type ChildShell } from '../document/singleton-children.ts';
 
 const W15 = 'http://schemas.microsoft.com/office/word/2012/wordml';
 const THREAD_ROOT = asLogicalId('thread-root');
 const NESTED = asLogicalId('nested-comments-ex');
 const PEER_ENTRY = mintLogicalId('0123456789abcdef0123456789abcdef', 1);
+const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
+const paraIdWrite = (value: string): SharedEffect =>
+  ({
+    kind: 'setAttribute',
+    logicalId: asLogicalId('paragraph'),
+    qname: { namespaceUri: W14, localName: 'paraId', prefix: 'w14' },
+    value,
+  }) as SharedEffect;
+
+/** A view whose last pass hid the orphan entry `AAAAAAAA` and committed. */
+function settledView(): ThreadEntryView {
+  const view = new ThreadEntryView();
+  view.start();
+  view.begin(new Map(), [THREAD_ROOT]);
+  view.noteHidden(THREAD_ROOT, [PEER_ENTRY], () => entryShell('AAAAAAAA'), false);
+  view.commit();
+  return view;
+}
 
 const entryShell = (key: string): ChildShell => ({
   kind: 'generic',
@@ -55,5 +78,29 @@ describe('the orphan thread entry rule', () => {
     const liveKeys = journalLiveKeys(() => view.shown, created);
     expect(liveKeys(THREAD_ROOT)).toEqual(new Set(['CCCCCCCC']));
     expect(liveKeys(NESTED)).toBeNull();
+  });
+
+  test('a settled pass skips the scan for a paraId that names no hidden orphan', () => {
+    const shown = settledView().read(false);
+    expect(shown?.orphans).toEqual(new Set(['AAAAAAAA']));
+    expect(releasedKeys(shown, [paraIdWrite('BBBBBBBB')])).toEqual(new Set());
+    expect(releasedKeys(shown, [paraIdWrite('aaaaaaaa')])).toEqual(new Set(['AAAAAAAA']));
+  });
+
+  test('a pass that does not commit, or a change after it, falls back to the scan', () => {
+    const view = settledView();
+    // Shared state changed after the last pass: an orphan may sit there unhidden.
+    const changed = view.read(true);
+    expect(changed?.orphans).toBeNull();
+    expect(releasedKeys(changed, [paraIdWrite('BBBBBBBB')])).toEqual(new Set(['BBBBBBBB']));
+    // A pass that starts and fails leaves the orphan keys unknown, as the last pass shows.
+    view.start();
+    view.begin(new Map(), [THREAD_ROOT]);
+    const failed = view.read(false);
+    expect(failed?.orphans).toBeNull();
+    expect(failed?.keys).toBe(changed!.keys);
+    expect(releasedKeys(failed, [paraIdWrite('BBBBBBBB')])).toEqual(new Set(['BBBBBBBB']));
+    view.commit();
+    expect(view.read(false)?.orphans).toEqual(new Set(['AAAAAAAA']));
   });
 });

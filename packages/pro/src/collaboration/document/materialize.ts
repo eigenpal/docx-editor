@@ -311,6 +311,7 @@ export class PackageMaterializer {
     incremental: boolean
   ): MaterializeResult {
     this.issues.length = 0;
+    this.threads.start();
     this.lastDirty = dirty;
     this.contests.reset();
     // A full pass builds the tree from shared state alone, so it is the only one that can
@@ -376,7 +377,6 @@ export class PackageMaterializer {
       this.adoptOrphanPartMembers(phaseParts, placed, incremental, candidatesNow(), loose);
       for (const [name, part] of phaseParts) built.set(name, part);
     }
-    this.threads.commit();
     for (const entry of all) parts.set(entry.name, built.get(entry.name)!);
     projectRelsParts(
       parts,
@@ -409,6 +409,7 @@ export class PackageMaterializer {
     }
     const assembled = this.assemblePackage(parts);
     if (!assembled.ok) return assembled;
+    this.threads.commit();
     if (
       this.pkg &&
       !packageChanged &&
@@ -757,7 +758,8 @@ export class PackageMaterializer {
 
   /** The thread entries the last complete pass showed (`ShownThreadEntries`). */
   shownThreadEntries(): ShownThreadEntries | null {
-    return this.threads.shown;
+    const pending = this.pendingDirty.size > 0 || this.pendingPackage || this.pendingMembership;
+    return this.threads.read(pending || this.registry.hasUnobservedWrites());
   }
 
   /**

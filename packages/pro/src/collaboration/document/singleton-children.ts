@@ -369,8 +369,11 @@ export interface ShownThreadEntries {
   readonly keys: ReadonlySet<string>;
   /** The thread part roots (`w15:commentsEx`). The rule applies to their children only. */
   readonly roots: ReadonlySet<LogicalId>;
-  /** The keys of the entries that the thread parts hide as orphans. */
-  readonly orphans: ReadonlySet<string>;
+  /**
+   * The keys of the entries that the thread parts hide as orphans. Null when shared state may
+   * hold an orphan that no complete pass hid yet, so a reader scans shared state instead.
+   */
+  readonly orphans: ReadonlySet<string> | null;
 }
 
 /**

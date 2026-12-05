@@ -96,6 +96,14 @@ export class ThreadEntryView {
   private readonly hidden = new Map<LogicalId, ReadonlySet<string>>();
   /** The thread entries of the last complete pass, which the journal projection reads. */
   shown: ShownThreadEntries | null = null;
+  /** Whether the last pass committed. A pass that fails can leave an orphan unnoted. */
+  private settled = false;
+  private unsettled: ShownThreadEntries | null = null;
+
+  /** A pass starts. Until it commits, `read` gives no orphan keys. */
+  start(): void {
+    this.settled = false;
+  }
 
   /** Read the comments the built parts show. True when the thread parts must lay out again. */
   begin(parts: ReadonlyMap<string, OoxmlPart>, roots: readonly LogicalId[]): boolean {
@@ -136,6 +144,21 @@ export class ThreadEntryView {
     const orphans = new Set<string>();
     for (const keys of this.hidden.values()) for (const key of keys) orphans.add(key);
     this.shown = { keys: this.keys, roots: this.roots, orphans };
+    this.settled = true;
+  }
+
+  /**
+   * The shown entries for a journal projection. The orphan keys are known only when the last
+   * pass committed and shared state has not changed since (`pending` is false). Otherwise the
+   * reader scans shared state, which also holds the entries no pass has hidden yet.
+   */
+  read(pending: boolean): ShownThreadEntries | null {
+    const shown = this.shown;
+    if (shown === null || (this.settled && !pending)) return shown;
+    if (this.unsettled?.keys !== shown.keys || this.unsettled.roots !== shown.roots) {
+      this.unsettled = { ...shown, orphans: null };
+    }
+    return this.unsettled;
   }
 }
 
@@ -181,18 +204,18 @@ export function releaseOrphanEntries(
   shown: ShownThreadEntries | null,
   emit: (effect: SharedEffect) => void
 ): void {
-  if (shown === null || shown.orphans.size === 0) return;
-  const keys = new Set<string>();
-  for (const effect of incoming) {
-    if (effect.kind !== 'setAttribute' || effect.value === null) continue;
-    const { namespaceUri, localName } = effect.qname;
-    if (namespaceUri !== W14_NAMESPACE_URI || localName !== 'paraId') continue;
-    // Only a key that names a hidden entry needs a delete. A new paragraph's paraId does not.
-    const key = threadEntryKey(effect.value);
-    if (shown.orphans.has(key)) keys.add(key);
-  }
-  if (keys.size === 0) return;
-  for (const rootId of shown.roots) {
+  const keys = releasedKeys(shown, incoming);
+  if (keys.size === 0 || shown === null) return;
+  // Without known orphan keys, the thread parts in shared state, as an orphan can sit in a
+  // part that no complete pass built.
+  const roots =
+    shown.orphans !== null
+      ? shown.roots
+      : registry
+          .partEntries()
+          .map((entry) => entry.rootLogicalId)
+          .filter((rootId) => isThreadPartRoot(registry, rootId));
+  for (const rootId of roots) {
     const root = raw.node(rootId);
     if (!root || root.isText) continue;
     const children = [...root.children];
@@ -210,6 +233,27 @@ export function releaseOrphanEntries(
       });
     }
   }
+}
+
+/**
+ * The paraIds that `incoming` gives paragraphs and that can name a hidden orphan entry: the
+ * known orphan keys of a settled pass, else every key that no shown comment holds. A new
+ * paragraph's paraId names no orphan, so a settled pass skips the scan for it.
+ */
+export function releasedKeys(
+  shown: ShownThreadEntries | null,
+  incoming: readonly SharedEffect[]
+): ReadonlySet<string> {
+  const keys = new Set<string>();
+  if (shown === null || shown.orphans?.size === 0) return keys;
+  for (const effect of incoming) {
+    if (effect.kind !== 'setAttribute' || effect.value === null) continue;
+    const { namespaceUri, localName } = effect.qname;
+    if (namespaceUri !== W14_NAMESPACE_URI || localName !== 'paraId') continue;
+    const key = threadEntryKey(effect.value);
+    if (shown.orphans ? shown.orphans.has(key) : !shown.keys.has(key)) keys.add(key);
+  }
+  return keys;
 }
 
 /** Whether a part root in shared state is a thread part (`w15:commentsEx`). */

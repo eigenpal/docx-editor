@@ -539,8 +539,12 @@ export function commentItemsOf(
       walk = parentOf.get(walk);
     }
   }
+  // Replies in `comments.xml` order, whichever rule linked them, so an inferred reply keeps
+  // its place before a later stated one.
   const repliesOf = new Map<string, string[]>();
-  for (const [child, parent] of parentOf) {
+  for (const { id: child } of comments) {
+    const parent = parentOf.get(child);
+    if (parent === undefined) continue;
     const bucket = repliesOf.get(parent);
     if (bucket) bucket.push(child);
     else repliesOf.set(parent, [child]);
