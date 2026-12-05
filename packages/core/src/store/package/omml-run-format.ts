@@ -553,6 +553,17 @@ export function equationControlColor(control: OoxmlElement): string | undefined 
 }
 
 /**
+ * The highlight of one supported `m:ctrlPr` (22.1.2.23): the `w:val` of the `w:highlight`
+ * (17.3.2.15) of its `w:rPr`, an `ST_HighlightColor` name or `none`. Undefined when the
+ * control names no valid highlight.
+ */
+export function equationControlHighlight(control: OoxmlElement): string | undefined {
+  const property = controlProperty(controlProperties(control), 'highlight');
+  const highlight = property ? onlyWordVal(property) : undefined;
+  return highlight !== undefined && HIGHLIGHT_COLORS.has(highlight) ? highlight : undefined;
+}
+
+/**
  * True when an `m:ctrlPr` holds only source the equation lane can preserve: default control
  * properties, one `w:rPr` within the math run allowlist, or one tracked `w:ins`/`w:del` around
  * such a `w:rPr`. Complex-script-only formatting is allowed unless `characters`, the

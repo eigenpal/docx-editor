@@ -16,6 +16,7 @@ import { paragraphIsRtl } from './rtl-paragraph.ts';
 import { clipParagraphBox } from './paragraph-frame-clip.ts';
 import { paragraphFragmentsOf, paragraphFragmentsOfBlocks } from './semantic-records.ts';
 import type {
+  StyleSpanRecord,
   BlockFragmentRecord,
   PageRecord,
   SemanticLayout,
@@ -274,11 +275,14 @@ function rangeRects(
             terminal?.lineId === line.id &&
             terminal.end === segment.end &&
             segmentIndex === segments.length - 1;
-          if ((!includeText || !overlap) && !markSelected) continue;
+          // Native selection paints no equation: its host takes no caret and no text
+          // selection, so a selected equation gets a band here, as a paragraph mark does.
+          const atoms = !includeText && overlap ? selectedEquationBands(segment, overlap) : [];
+          if ((!includeText || !overlap) && !markSelected && atoms.length === 0) continue;
           const bands =
             includeText && overlap
               ? rangeBandsWithinLine(line, overlap.start, overlap.end, measurer, segment)
-              : [];
+              : atoms;
           if (markSelected) {
             const width = paragraphMarkWidth(
               Math.max(0, line.box.height - line.leading - depthBelowGlyphs(line))
@@ -312,6 +316,20 @@ function rangeRects(
     }
   }
   return rects;
+}
+
+/** The bands of the equations (`m:oMath`) a selection covers whole on one line segment. */
+function selectedEquationBands(
+  segment: { readonly spans: readonly StyleSpanRecord[] },
+  overlap: { readonly start: number; readonly end: number }
+): { x: number; width: number }[] {
+  const bands: { x: number; width: number }[] = [];
+  for (const span of segment.spans) {
+    if (!span.equation) continue;
+    if (span.range.start < overlap.start || span.range.end > overlap.end) continue;
+    bands.push({ x: span.box.x, width: span.box.width });
+  }
+  return bands;
 }
 
 /** A model range to highlight, and the key the caller knows it by. */

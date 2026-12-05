@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A highlight over a selection that held an equation skipped the equation, and the selection drew no band over it.",
+  "after": "The highlight writes w:highlight into the w:rPr of each math run (m:r) and into the m:ctrlPr of each math structure of a wholly selected equation, creating the structure's property element when it is absent. Layout fills control characters from the m:ctrlPr highlight, and the selection draws a band over the equation.",
+  "reason": "The writes are ordinary child nodes inside the equation, through the existing run-property operation. Released participants already store and save these nodes losslessly and draw math run highlights; a released participant draws control characters without the m:ctrlPr highlight, which changes paint only.",
+  "tests": [
+    "packages/core/src/editor/__tests__/equation-highlight.test.ts",
+    "packages/pro/src/collaboration/__tests__/equation-highlight-editors.test.ts"
+  ],
+  "changeset": "equation-selection-highlight",
+  "migration": null
+}

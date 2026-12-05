@@ -28,6 +28,11 @@ import {
   type FormattingRevisionAuthorFilter,
 } from './formattable-runs.ts';
 import { paragraphOffsetIndex, segmentsOf } from './tree-op-segments.ts';
+import {
+  MATH_RUN_FORMAT_PROPERTIES,
+  equationsCoveredBy,
+  mathFormatTarget,
+} from './math-run-format.ts';
 import { formattingRunBesideRestrictedControl } from './tree-op-restricted-edge.ts';
 import { noteReferenceEndingAt, noteTypingSourceRun } from './note-typing-boundary.ts';
 import {
@@ -532,6 +537,28 @@ export function runPropertyEditsWithContext(
       properties: mergedProperties(authored, withMultiSettingsKept(authored, resolved, complex)),
       ...(formatOwned.has(covered.run.id) ? { targetRunIds: [covered.run.id] } : {}),
     });
+  }
+  // An equation is one atom with no `w:r`: its math runs and structures take the formats they
+  // carry (`math-run-format.ts`), one targeted edit per node.
+  for (const equation of equationsCoveredBy(paragraph, start, end)) {
+    for (const node of equation.targets) {
+      const container = mathFormatTarget(node, () => '')?.existing ?? undefined;
+      const authored = authoredProperties(container, AUTHORABLE_RUN_PROPERTIES);
+      const resolved =
+        typeof incoming === 'function'
+          ? incoming({ part, paragraph, container, mark: false, authored })
+          : incoming;
+      const carried = (Array.isArray(resolved) ? resolved : [resolved]).filter(
+        (property: OoxmlProperty) => MATH_RUN_FORMAT_PROPERTIES.has(property.localName)
+      );
+      if (carried.length === 0) continue;
+      edits.push({
+        start: equation.start,
+        end: equation.end,
+        properties: mergedProperties(authored, carried),
+        targetRunIds: [node.id],
+      });
+    }
   }
   return edits;
 }
