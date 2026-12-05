@@ -5,6 +5,7 @@ import { describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { paragraphFragmentsOf } from '../../layout/index.ts';
 import { createDocxEditor } from '../docx-editor.ts';
+import { reviewModule } from '../../../../pro/src/review/review-module.ts';
 import { serializeOoxmlPart } from '../../store/package/ooxml-serialize.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -268,6 +269,52 @@ describe('TOC refresh editor lane', () => {
     expect(xml).toContain('w:br');
     expect(xml).toContain('Introduction');
     editor.destroy();
+  });
+
+  test('a refresh that moves the headings it lists is one undo step', () => {
+    // Seventy rows push every heading two pages down, so the page numbers need more than one
+    // pass. The rows and all passes are one step: one undo brings back the cached result.
+    const headings = Array.from(
+      { length: 70 },
+      (_, at) =>
+        HEADING.replace('Introduction', `Chapter ${at + 1}`) +
+        '<w:p><w:r><w:t>Text</w:t></w:r></w:p>'
+    ).join('');
+    const container = document.createElement('div');
+    document.body.append(container);
+    const editor = createDocxEditor({ container });
+    editor.load(docx(BODY.replace(HEADING, headings)));
+    expect(heldDocumentXml(editor)).toContain('Old cached entry');
+    expect(editor.exec({ type: 'refreshToc' })).toEqual({ ok: true, changed: true });
+    expect(heldDocumentXml(editor)).not.toContain('Old cached entry');
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(heldDocumentXml(editor)).toContain('Old cached entry');
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(heldDocumentXml(editor)).toContain('Chapter 70');
+    editor.destroy();
+    container.remove();
+  });
+
+  test('suggesting refuses a refresh with a reason, instead of writing it untracked', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const editor = createDocxEditor({ container, author: 'Reviewer', modules: [reviewModule()] });
+    editor.load(docx(BODY));
+    expect(editor.setEditingMode('suggesting').ok).toBe(true);
+    for (const mode of ['entire', 'pageNumbers'] as const) {
+      const refusal = {
+        ok: false,
+        code: 'unsupported',
+        reason: 'suggesting cannot refresh a table of contents; stop suggesting to refresh it',
+      };
+      expect(editor.can({ type: 'refreshToc', mode })).toEqual(refusal);
+      expect(editor.exec({ type: 'refreshToc', mode })).toEqual(refusal);
+    }
+    expect(heldDocumentXml(editor)).toContain('Old cached entry');
+    expect(editor.setEditingMode('editing').ok).toBe(true);
+    expect(editor.exec({ type: 'refreshToc' })).toEqual({ ok: true, changed: true });
+    editor.destroy();
+    container.remove();
   });
 
   test('a right-click publishes the TOC it landed on, and only that one', () => {

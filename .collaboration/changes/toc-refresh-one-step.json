@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A table of contents refresh wrote its rows and each page-number pass as separate local undo steps, and suggesting mode wrote the refresh untracked.",
+  "after": "A refresh and its page-number passes share one local history group, and the command gate refuses refreshToc in suggesting mode.",
+  "reason": "Only the local history grouping and a local command refusal change. Shared nodes, operations, review items, and package serialization remain unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/toc-refresh.test.ts",
+    "packages/pro/src/collaboration/__tests__/toc-refresh-undo-peers.test.ts"
+  ],
+  "changeset": "toc-refresh-one-step",
+  "migration": null
+}

@@ -62,7 +62,11 @@ export type CommandGate =
 import { tableContextAt } from '@docx-editor.dev/core/layout';
 import { tableAnchorAt } from '../layout/semantic-cell-selection.ts';
 import { splitCellLimits } from '../store/store/tree-op-table-split.ts';
-import { ownProposedTableIn, suggestingStructureRefusal } from './surface-suggesting-structure.ts';
+import {
+  ownProposedTableIn,
+  SUGGESTING_TOC_REFRESH_REFUSAL,
+  suggestingStructureRefusal,
+} from './surface-suggesting-structure.ts';
 import {
   isTableEditorCommand,
   planTableCommand,
@@ -547,6 +551,12 @@ export function gateCommand(
       ok: false,
       refusal: { ok: false, code: 'unsupported', reason: 'field options are unavailable' },
     };
+  if (command.type === 'refreshToc' && surface.editingMode() === 'suggest') {
+    return {
+      ok: false,
+      refusal: { ok: false, code: 'unsupported', reason: SUGGESTING_TOC_REFRESH_REFUSAL },
+    };
+  }
   if (command.type === 'refreshToc' && !surface.canRefreshToc(command.tocId)) {
     return {
       ok: false,

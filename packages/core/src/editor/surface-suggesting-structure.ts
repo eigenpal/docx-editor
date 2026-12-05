@@ -15,6 +15,13 @@ export const SUGGESTING_TABLE_MOVE_REFUSAL =
 export const SUGGESTING_FORM_FIELD_VALUE_REFUSAL =
   'suggesting cannot change a form field checkbox or dropdown; stop suggesting to change it';
 
+/**
+ * A refresh rewrites the result of a TOC field (ECMA-376 Part 1, 17.16.5.68). The new rows have
+ * no tracked form here, so suggesting refuses the refresh instead of writing it untracked.
+ */
+export const SUGGESTING_TOC_REFRESH_REFUSAL =
+  'suggesting cannot refresh a table of contents; stop suggesting to refresh it';
+
 export const SUGGESTING_TABLE_DELETE_REFUSAL =
   'suggesting cannot delete a whole table; stop suggesting to delete it, or delete its rows one at a time';
 
