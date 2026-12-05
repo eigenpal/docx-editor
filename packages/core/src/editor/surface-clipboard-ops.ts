@@ -67,7 +67,11 @@ import type { OoxmlPart } from '@docx-editor.dev/core/store';
 import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import type { FragmentPasteEnd } from '../store/store/tree-package-fragment.ts';
 import { clampTextFormPaste } from './text-form-field-paste.ts';
-import { selectedRowsTarget, type SelectedRowsTarget } from './cell-selection-rows.ts';
+import {
+  caretRowsTarget,
+  selectedRowsTarget,
+  type SelectedRowsTarget,
+} from './cell-selection-rows.ts';
 import {
   cellRectanglePasteOps,
   fragmentCellShape,
@@ -468,6 +472,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
         cellRectangle: coverage === null,
         coverage,
         pkg: coverage ? session.currentPackage() : null,
+        wholeRows: bodyPart !== null && selectedRowsTarget(bodyPart, rectangle) !== null,
       });
     }
     const { from, to } = deps.orderedRange();
@@ -515,11 +520,22 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
    */
   function pasteFragmentBytes(
     bytes: Uint8Array,
-    lastMarkCovered: boolean
-  ): boolean | 'unsupported-content' {
+    lastMarkCovered: boolean,
+    wholeRows = false
+  ): boolean | 'unsupported-content' | 'refused' {
     const suggestion = deps.editingMode() === 'suggest' ? deps.suggestion?.() : undefined;
     if (deps.editingMode() !== 'edit' && suggestion === undefined) return false;
     if (deps.storyScope().kind !== 'body') return false;
+    // Copied whole rows at a caret in a table cell go above the caret's row, and the caret
+    // stays. A refusal stops the paste: the rows do not land as a nested table instead.
+    if (wholeRows && !deps.cellSelection()) {
+      deps.flushPendingInputAndLayout();
+      const { from, to } = deps.orderedRange();
+      const collapsed = from.paragraphId === to.paragraphId && from.offset === to.offset;
+      const rows = collapsed ? caretRowsTarget(session.part(), from.paragraphId) : null;
+      const atCaret = rows ? pasteTableOverRows(bytes, rows, suggestion, from) : 'not-a-table';
+      if (atCaret !== 'not-a-table') return atCaret === 'landed' ? true : 'refused';
+    }
     // A table pasted over whole selected rows lands above them (`pasteTableOverRows`).
     // Paragraphs fill the cells instead, in the cell lane below, as over any rectangle.
     const selectedCells = deps.cellSelection();
@@ -650,13 +666,14 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
   /**
    * A table pasted over whole selected rows: its rows go above the first selected row, in the
    * same table (`pasteTableRows`), and the selected rows keep their content. The caret goes to
-   * the start of the first selected row. A fragment that is not a table refuses, and the paste
-   * goes on to the cell lanes.
+   * `caret`, or else to the start of the first selected row. A fragment that is not a table
+   * refuses, and the paste goes on to the cell lanes.
    */
   function pasteTableOverRows(
     bytes: Uint8Array,
     rows: SelectedRowsTarget,
-    suggestion: ReturnType<NonNullable<SurfaceClipboardDeps['suggestion']>> | undefined
+    suggestion: ReturnType<NonNullable<SurfaceClipboardDeps['suggestion']>> | undefined,
+    caret: SemanticPosition = { paragraphId: rows.caretParagraphId, offset: 0 }
   ): 'landed' | 'refused' | 'not-a-table' {
     let landed = false;
     let notTable = false;
@@ -684,8 +701,8 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
         const result = session.applyFragmentPaste(
           { kind: 'body' },
           {
-            paragraphId: rows.caretParagraphId,
-            offset: 0,
+            paragraphId: caret.paragraphId,
+            offset: caret.offset,
             fragmentBytes: bytes,
             lastMarkCovered: false,
             tableRows: { tableId: rows.tableId, rowId: rows.rowId },
@@ -708,7 +725,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
           ...(result.ok ? {} : { reason: result.detail ?? result.reason }),
         } as unknown as TreeApplyResult;
       },
-      () => collapsedAt({ paragraphId: rows.caretParagraphId, offset: 0 })
+      () => collapsedAt(caret)
     );
     if (landed) return 'landed';
     return notTable ? 'not-a-table' : 'refused';
@@ -774,8 +791,8 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
           richStory &&
           (deps.editingMode() === 'edit' ||
             (deps.editingMode() === 'suggest' && deps.suggestion?.() !== undefined)),
-        pasteFragment: (fragmentBytes, lastMarkCovered) =>
-          pasteFragmentBytes(fragmentBytes, lastMarkCovered),
+        pasteFragment: (fragmentBytes, lastMarkCovered, wholeRows) =>
+          pasteFragmentBytes(fragmentBytes, lastMarkCovered, wholeRows),
         insertPlainText,
       },
       { html, text, forcePlain }

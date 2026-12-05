@@ -514,7 +514,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Both adapters insert, delete, move, and resize rows and columns, and delete cells with a shift left or up. A table pasted over selected rows adds rows, and moving edge rows takes them out of the table. Merged cells limit resizing, shifting, and row moves; suggesting mode cannot shift cells, move columns, or move or delete tables.',
+      'Both adapters insert, delete, move, and resize rows and columns, and delete cells with a shift left or up. Pasted rows go above selected rows or the caret row, cutting rows removes them, and moving edge rows takes them out. Merged cells limit resizing, shifting, and row moves; suggesting mode cannot shift cells, move columns, or move or delete tables.',
   },
   {
     id: 'tables.borders-shading',

@@ -1,5 +1,6 @@
 import { pointerStoryTransitions } from './surface-pointer-stories.ts';
 import { crossesTableCellBoundary } from './table-cell-boundary.ts';
+import { cutRowsPlan } from './surface-cut-rows.ts';
 import { invalidatePointTargets } from './editor-point-target.ts';
 import { bindSurfaceDragControllers } from './surface-drag-controllers.ts';
 import {
@@ -5370,6 +5371,12 @@ export function mountPaginatedSurface(
     armForcePlainPaste,
 
     deleteSelection(options) {
+      // A cut of whole rows removes them, as Delete row does (`surface-cut-rows.ts`).
+      const rowsCut = options?.cut ? cutRowsPlan(surface) : null;
+      if (rowsCut) {
+        if (!rowsCut.ok) return publishRefusal(rowsCut.reason);
+        return surface.applyTableCommandPlan(rowsCut).ok;
+      }
       // A range that covers a content-locked control removes it, for every deleting lane.
       const ranged = !selectionsEqual(selection, collapsedAt(selection.head));
       if (ranged && deleteAtomicControl('backward')) return true;

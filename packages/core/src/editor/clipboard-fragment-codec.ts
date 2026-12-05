@@ -16,6 +16,11 @@ const MAX_ATTRIBUTE_SCAN_CHARS = 64 * 1024 * 1024;
 
 const FRAGMENT_ATTRIBUTE = 'data-docx-fragment';
 const END_ATTRIBUTE = 'data-docx-fragment-end';
+/**
+ * Marks a fragment that holds whole table rows (`tr`, `CT_Row`, ECMA-376 Part 1, 17.4.78): a copy of a
+ * row selection. A paste at a caret in a table cell then inserts the rows above the caret's row.
+ */
+const ROWS_ATTRIBUTE = 'data-docx-fragment-rows';
 
 // One encoder for the whole clipboard lane — the chunked implementation in
 // clipboard-html-base64.ts.
@@ -24,12 +29,17 @@ const encodeBase64 = clipboardBase64Of;
 /** The clipboard-facing wrapper: interop HTML plus the embedded fragment. */
 export function wrapInteropHtml(
   innerHtml: string,
-  fragment: { readonly bytes: Uint8Array; readonly lastMarkCovered: boolean } | null
+  fragment: {
+    readonly bytes: Uint8Array;
+    readonly lastMarkCovered: boolean;
+    readonly wholeRows?: boolean;
+  } | null
 ): string {
   const end = fragment?.lastMarkCovered ? 'covered' : 'open';
+  const rows = fragment?.wholeRows ? ` ${ROWS_ATTRIBUTE}="whole"` : '';
   const div = fragment
     ? `<div ${FRAGMENT_ATTRIBUTE}="${encodeBase64(fragment.bytes)}" ` +
-      `${END_ATTRIBUTE}="${end}">${innerHtml}</div>`
+      `${END_ATTRIBUTE}="${end}"${rows}>${innerHtml}</div>`
     : `<div>${innerHtml}</div>`;
   // Receivers read equation OMML only when the document root declares the `m` prefix.
   return hasEquationHtml(innerHtml)
@@ -40,6 +50,8 @@ export function wrapInteropHtml(
 export interface DecodedFragmentPayload {
   readonly bytes: Uint8Array;
   readonly lastMarkCovered: boolean;
+  /** True when the fragment holds whole table rows, copied from a row selection. */
+  readonly wholeRows: boolean;
 }
 
 /** One attribute's value from raw HTML, found by bounded string scan. */
@@ -67,5 +79,9 @@ export function fragmentFromHtml(
   const bytes = clipboardDecodeBase64(encoded, maxDecodedBytes);
   if (bytes === null || bytes.byteLength === 0) return null;
   const end = attributeValueIn(html, END_ATTRIBUTE);
-  return { bytes, lastMarkCovered: end === 'covered' };
+  return {
+    bytes,
+    lastMarkCovered: end === 'covered',
+    wholeRows: attributeValueIn(html, ROWS_ATTRIBUTE) === 'whole',
+  };
 }

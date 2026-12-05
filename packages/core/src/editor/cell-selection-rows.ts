@@ -3,6 +3,9 @@
 // A pasted table lands as rows above the first selected row only when the selection holds
 // every cell of its rows (`tr`, ECMA-376 Part 1 §17.4.78; `tc`, §17.4.65): the selection that
 // Select row and Select table make. A smaller rectangle keeps the cell paste lanes.
+//
+// Copied whole rows pasted at a caret in a cell go above the caret's row (`caretRowsTarget`).
+// A cut of whole rows removes them, as Delete row does (`surface-cut-rows.ts`).
 
 import type { CellSelection } from '@docx-editor.dev/core/layout';
 import type { OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
@@ -66,4 +69,52 @@ export function selectedRowsTarget(
   const caretParagraphId = first && firstParagraph(first);
   if (!first || !caretParagraphId) return null;
   return { tableId: table.id, rowId: first.id, caretParagraphId };
+}
+
+/**
+ * The rows target of a caret in a table cell: copied whole rows (`tr`, `CT_Row`, Part 1, 17.4.78)
+ * go above the caret's row, in the same table (`tbl`, `CT_Tbl`, 17.4.37), and keep their own
+ * cell properties (`tcPr`, `CT_TcPr`, 17.4.69), such as the cell fill (`shd`, `CT_Shd`, 17.4.32).
+ * When a vertical merge (`vMerge`, 17.4.84) runs
+ * into the caret's row from above, the rows go above the first row of that merge, so the merge
+ * stays whole. The caret stays where it is. Null outside a table cell, in a text box inside a
+ * cell, and in a row that a content control wraps.
+ */
+export function caretRowsTarget(part: OoxmlPart, paragraphId: string): SelectedRowsTarget | null {
+  const path = pathTo(part.root, paragraphId);
+  if (!path) return null;
+  // The nearest cell: a nested table's cell before the cell that holds that table.
+  let cellAt = -1;
+  for (let at = path.length - 2; at >= 0; at -= 1) {
+    const node = path[at]!;
+    if (node.kind === 'tableCell') {
+      cellAt = at;
+      break;
+    }
+    // A paragraph of a text box sits inside a run of a cell paragraph.
+    if (node.kind === 'run' || node.kind === 'paragraph') return null;
+  }
+  const row = path[cellAt - 1];
+  const table = path[cellAt - 2];
+  if (cellAt < 2 || row?.kind !== 'tableRow' || table?.kind !== 'table') return null;
+  if (table.children.some((child) => child.kind === 'contentControl')) return null;
+  const rows = table.children.filter((child) => child.kind === 'tableRow');
+  let rowAt = rows.findIndex((candidate) => candidate.id === row.id);
+  while (rowAt > 0 && rowContinuesMerge(rows[rowAt]!)) rowAt -= 1;
+  return { tableId: table.id, rowId: rows[rowAt]!.id, caretParagraphId: paragraphId };
+}
+
+const rowContinuesMerge = (row: OoxmlNode): boolean =>
+  row.kind !== 'textValue' &&
+  row.children.some((cell) => cell.kind === 'tableCell' && continuesMerge(cell));
+
+/** The nodes from `root` down to the node `id`, both included, or null. */
+function pathTo(root: OoxmlNode, id: string): OoxmlNode[] | null {
+  if (root.id === id) return [root];
+  if (root.kind === 'textValue') return null;
+  for (const child of root.children) {
+    const below = pathTo(child, id);
+    if (below) return [root, ...below];
+  }
+  return null;
 }

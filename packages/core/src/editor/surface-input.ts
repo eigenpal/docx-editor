@@ -23,6 +23,7 @@ import type { ImeDeletionPlan } from './surface-ime-deletion.ts';
 import { historyShortcutOf } from './history-shortcut.ts';
 import { caretKeyCommand } from './caret-key-command.ts';
 import { surfaceCrossNoteRefusal } from './surface-note-story.ts';
+import { selectionCutsRows } from './surface-cut-rows.ts';
 import {
   moveByTabInTable,
   isRowMoveChord,
@@ -525,6 +526,11 @@ export function createClipboardHandlers(surface: PaginatedSurface): {
     // The clipboard is written only when the delete lands, so a refused cut is not a copy.
     if (flavours.drawingNodeId) {
       if (surface.deleteImage(flavours.drawingNodeId).ok) write(event, flavours);
+      return;
+    }
+    // A cut of whole rows removes them, and is a copy only when they go.
+    if (selectionCutsRows(surface)) {
+      if (surface.deleteSelection({ cut: true })) write(event, flavours);
       return;
     }
     write(event, flavours);

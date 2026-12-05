@@ -1,7 +1,8 @@
 // A text range from inside one table cell into another cell selects the rectangle of cells
-// between them, as a drag does (`w:tc`, `CT_Tc`, ECMA-376 Part 1 §17.4.65). Delete and Cut clear
-// those cells and keep the rows. Before, the range deleted characters across the cells it
-// crossed, so most of the selected cells kept their text.
+// between them, as a drag does (`w:tc`, `CT_Tc`, ECMA-376 Part 1 §17.4.65). Delete clears
+// those cells and keeps the rows. Cut does the same, unless the cells are whole rows: then the
+// cut removes the rows, as Delete row does. Before, the range deleted characters across the
+// cells it crossed, so most of the selected cells kept their text.
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
@@ -69,16 +70,11 @@ describe('a text range across table cells', () => {
     ]);
   });
 
-  test('a range into another column takes every column between, and Cut clears them', async () => {
+  test('a range into another column takes every column between, and Cut removes those whole rows', async () => {
     const { editor, select, cells } = mount(p('Before') + TABLE + p('After'));
     select('R3C2 text', 2, 'R1C1 text', 3);
     expect(editor.exec({ type: 'cut' }).ok).toBe(true);
-    expect(await cells()).toEqual([
-      ['', ''],
-      ['', ''],
-      ['', ''],
-      ['R4C1 text', 'R4C2 text'],
-    ]);
+    expect(await cells()).toEqual([['R4C1 text', 'R4C2 text']]);
     expect(editor.exec({ type: 'undo' }).ok).toBe(true);
     expect((await cells())[0]).toEqual(['R1C1 text', 'R1C2 text']);
   });

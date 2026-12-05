@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Copied whole rows pasted at a caret in a cell landed as a nested table through insertFragment. A cut of whole rows cleared the cell text with text deletion operations and kept the rows.",
+  "after": "The copy of whole rows marks its clipboard HTML. A paste of marked rows at a caret in a cell emits the existing pasteTableRows operation above the caret row, inside the existing fragment paste transaction. A cut of whole rows in the main story emits the existing deleteRow plan: deleteTableRow operations, or deleteBlock for a whole table. No new operation, journal effect, or field.",
+  "reason": "Both lanes emit existing operations, and collaboration replays their canonical primitive journal, so released peers apply the same changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-table-row-cut-paste.test.ts",
+    "packages/core/src/editor/__tests__/table-row-cut-paste.test.ts"
+  ],
+  "changeset": "table-row-cut-paste",
+  "migration": null
+}
