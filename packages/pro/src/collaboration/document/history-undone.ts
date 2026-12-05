@@ -241,7 +241,8 @@ export function stepHistory(
   }
   // The content of a comment that the step created stays in its records
   // (`undoKeepsCommentContent`), so the undo records none of its characters as deleted.
-  const commentContent = direction === 'undo' ? undoKeepsCommentContent(registry, created) : null;
+  const commentContent =
+    direction === 'undo' ? undoKeepsCommentContent(registry, created, commentStep) : null;
   const runs =
     direction === 'undo'
       ? copiesOf(registry, popped, commentContent)

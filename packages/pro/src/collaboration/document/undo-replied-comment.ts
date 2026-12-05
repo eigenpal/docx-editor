@@ -322,11 +322,15 @@ export function undoKeepsSharedParts(
  * each record below the comment keeps its child listing and its text. Every replica then shows
  * the comment either whole or not at all.
  *
- * `created` holds the logical IDs of the records that the step created.
+ * `created` holds the logical IDs of the records that the step created. `alone` says that the
+ * step holds one new comment and nothing else. A paragraph of the step that no record lists now
+ * is then content of the comment too: another participant's edit of the comment text puts a new
+ * paragraph in place of the first one, and an undo of that edit lists the first one again.
  */
 export function undoKeepsCommentContent(
   registry: DocumentRegistry,
-  created: ReadonlySet<string>
+  created: ReadonlySet<string>,
+  alone = false
 ): ((item: Y.Item) => boolean) | null {
   const kept = new Set<string>();
   const visit = (id: string): void => {
@@ -341,6 +345,14 @@ export function undoKeepsCommentContent(
     if (record && isElementRecord(record) && record.kind === 'comment') visit(id);
   }
   if (kept.size === 0) return null;
+  if (alone) {
+    for (const id of created) {
+      const record = registry.record(id as LogicalId);
+      // Only a paragraph: the root of a part that the step created is in no listing either.
+      if (!record || !isElementRecord(record) || record.kind !== 'paragraph') continue;
+      if (!kept.has(id) && registry.listingParents(id as LogicalId).length === 0) visit(id);
+    }
+  }
   const nodes = registry.schema.nodes as unknown;
   return (item) => {
     for (let at: Y.Item | null = item; at; at = holderItem(at.parent)) {

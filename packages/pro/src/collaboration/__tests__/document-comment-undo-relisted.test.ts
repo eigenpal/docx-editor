@@ -11,6 +11,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // markers, and a thread that accepts a resolve.
 
 import { describe, expect, test } from 'bun:test';
+import { setPackageCommentText } from '@docx-editor.dev/core/store';
 import {
   comment,
   commentIds,
@@ -27,6 +28,7 @@ import {
   room,
   sorted,
   walk,
+  stopCapturing,
   type Peer,
 } from './document-comment-undo-support.ts';
 
@@ -96,6 +98,30 @@ describe('an undo of a new comment while another participant lists it again', ()
       });
     }
   }
+
+  test("after another participant's edit of the text, an undo of that edit shows the first text", async () => {
+    const peers = await room();
+    const [alice, bob, carol] = peers as [Peer, Peer, Peer];
+    const target = comment(bob, 1, 'answer');
+    flush(peers);
+    stopCapturing(carol);
+    expect(setPackageCommentText(carol.store, target, 'changed').ok).toBe(true);
+    flush(peers);
+    stopCapturing(carol);
+    hold();
+    expect(bob.room.session.undo()).toBe(true);
+    remove(alice, target);
+    expect(alice.room.session.undo()).toBe(true);
+    flush(peers);
+    release();
+    flush(peers);
+    expectWhole(peers, { [target]: 'changed' });
+    expect(carol.room.session.undo()).toBe(true);
+    flush(peers);
+    expectWhole(peers, { [target]: 'answer' });
+    await expectSavedAndJoined(peers);
+    expectEditable(peers);
+  });
 
   test('an undo and a redo with no other participant bring the comment text back', async () => {
     const peers = await room();
