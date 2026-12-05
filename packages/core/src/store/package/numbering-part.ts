@@ -481,6 +481,22 @@ function sameLevelsAbstract(
   });
 }
 
+/**
+ * The `w:abstractNumId` of the definition a list button authors for `kind` (see
+ * {@link ensureListDefinition} without a geometry), or null when the numbering part holds none.
+ *
+ * A list button continues an earlier list only when that list is one it made itself, so the
+ * toggle asks which definition that is without creating it.
+ */
+export function stockListAbstractId(root: OoxmlElement | null, kind: ListKind): string | null {
+  if (!root) return null;
+  const abstractNums = childrenNamed(root, 'abstractNum').filter((abstract) =>
+    /^\d{1,9}$/.test(attribute(abstract, 'abstractNumId') ?? '')
+  );
+  const found = sameLevelsAbstract(abstractNums, kind, undefined);
+  return found ? (attribute(found, 'abstractNumId') ?? null) : null;
+}
+
 export interface EnsuredListDefinition {
   readonly pkg: OoxmlPackage;
   /** The `w:numId` a paragraph's `w:numPr` should name. */

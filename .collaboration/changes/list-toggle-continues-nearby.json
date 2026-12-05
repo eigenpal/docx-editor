@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A list toggle named a fresh w:num instance unless the paragraph directly above was an item of the same kind.",
+  "after": "A list toggle can name the w:numId of the item directly below or of an earlier item on the toggle's own definition, in the same setListNumbering operation it already emits.",
+  "reason": "The toggle emits the same operation kinds; only the numId value it chooses changes, and that numId already exists in the replicated numbering part, so every peer applies it as before.",
+  "tests": [
+    "packages/core/src/editor/__tests__/list-toggle-continues-nearby.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-list-toggle-continues-nearby.test.ts"
+  ],
+  "changeset": "list-toggle-continues-nearby",
+  "migration": null
+}

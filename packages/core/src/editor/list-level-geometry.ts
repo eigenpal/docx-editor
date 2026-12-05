@@ -5,6 +5,7 @@
 
 import type {
   ListDefinitionGeometry,
+  ListKind,
   ListLevelGeometry,
   OoxmlElement,
 } from '@docx-editor.dev/core/store';
@@ -14,6 +15,7 @@ import { numberingParagraphProperties } from '../layout/numbering-paragraph-prop
 import { cascadeParagraphFormatting, type StyleCascadeTable } from '../layout/style-cascade.ts';
 import { styleChain } from '../layout/style-chain.ts';
 import { readNumPr } from '../layout/list-paragraph-prelude.ts';
+import { stockListAbstractId } from '../store/package/numbering-part.ts';
 
 const LEVEL_COUNT = 9;
 
@@ -134,11 +136,16 @@ export function styleNumberingOf(
 }
 
 /**
- * The surface structure lane's two list reads, over the numbering index layout resolves
- * against. `index` is read per call, so a definition minted since is seen.
+ * The surface structure lane's list reads, over the numbering index layout resolves against
+ * and the numbering part `numberingRoot` gives. Both are read per call, so a definition minted
+ * since is seen.
  */
-export function listDefinitionReads(index: () => NumberingIndex) {
+export function listDefinitionReads(
+  index: () => NumberingIndex,
+  numberingRoot: () => OoxmlElement | null
+) {
   return {
+    stockListAbstractOf: (kind: ListKind) => stockListAbstractId(numberingRoot(), kind),
     listGeometryOf: (numId: string) => listDefinitionGeometry(index(), numId),
     listLevelKindOf: (numId: string, level: number) => listLevelKind(index(), numId, level),
     listLevelStyleOf: (numId: string, level: number) =>

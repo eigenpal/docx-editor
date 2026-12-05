@@ -29,7 +29,8 @@ import { withSplitSelection } from './surface-commit-state.ts';
 import type { ArmedFormat } from './caret-format-state.ts';
 import { pageBreakOps, type SplitFace } from './surface-page-break-ops.ts';
 import { pageBreakSplitsTable } from '../store/store/tree-op-page-break-table.ts';
-import { type ListSwitchDeps, type ListSwitchReads } from './surface-list-switch.ts';
+import { listSwitchReadsOf } from './surface-list-switch.ts';
+import type { ListSwitchDeps, ListSwitchReads } from './surface-list-switch.ts';
 import { indentSidesOf, isOutlineStyle, styleNumberedIndentSides } from './list-level-geometry.ts';
 import { listToggleOps } from './surface-list-toggle.ts';
 import { sectionAnchorParagraphFor, sectionIndexForCaret } from './section-scope.ts';
@@ -417,10 +418,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
   }
 
   const listSwitch: ListSwitchDeps = {
-    listGeometryOf: deps.listGeometryOf,
-    listLevelKindOf: deps.listLevelKindOf,
-    listLevelStyleOf: deps.listLevelStyleOf,
-    listAbstractOf: deps.listAbstractOf,
+    ...listSwitchReadsOf(deps),
     order: orderOf,
     markerOf,
     ensureListDefinition: (kind, geometry) => session.ensureListDefinition(kind, geometry),

@@ -1357,7 +1357,10 @@ export function mountPaginatedSurface(
         numId,
         level
       ) !== null,
-    ...listDefinitionReads(() => withNumberingStyleLinks(numberingIndex(), styleCascade())),
+    ...listDefinitionReads(
+      () => withNumberingStyleLinks(numberingIndex(), styleCascade()),
+      () => session.numberingRoot()
+    ),
     styleCascade,
     defaultTabStopPt,
   });

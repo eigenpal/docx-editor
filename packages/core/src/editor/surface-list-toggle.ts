@@ -3,7 +3,7 @@
 // Turning a list off drops each paragraph's numbering. Turning one on picks the list
 // (`switchedListNumIds`), then writes either the List Paragraph style and `w:numPr`, or, for a
 // level linked to a paragraph style, that style alone (`linkedStyleOps`). A paragraph that
-// joins the list above takes the level `joinedLevel` gives it. A paragraph that goes on a
+// continues a nearby list (`nearbyListMarker`) takes the level `joinedLevel` gives it. A paragraph that goes on a
 // plain list keeps where its first line starts (`leadingIndentOnList`).
 
 import type { ParagraphIndent, StyleCascadeTable } from '@docx-editor.dev/core/layout';
@@ -11,9 +11,9 @@ import type { TreeDocOp } from '@docx-editor.dev/core/store';
 import { styleNumberingOf } from './list-level-geometry.ts';
 import { joinedLevel, linksStyles } from './surface-list-join.ts';
 import {
-  adjacentListMarker,
   linkedStyleOps,
   mixedListSelection,
+  nearbyListMarker,
   switchedListNumIds,
   type ListKind,
   type ListSwitchDeps,
@@ -82,8 +82,8 @@ export function listToggleOps(
   if (touched.every((paragraphId) => deps.kindOf(paragraphId) === kind)) {
     return touched.map((paragraphId) => deps.leaveOp(paragraphId));
   }
-  // The paragraphs that are no list item yet and go on the list just above the selection.
-  const above = adjacentListMarker(deps.listSwitch, touched, kind);
+  // The list item whose list the paragraphs that are no list item yet continue.
+  const above = nearbyListMarker(deps.listSwitch, touched, kind);
   const reads = { ...deps, listLevelStyleOf: deps.listSwitch.listLevelStyleOf };
   const levels = new Map<string, number>();
   const joinLevel = (paragraphId: string): number => {
