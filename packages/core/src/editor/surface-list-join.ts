@@ -20,7 +20,11 @@ export interface ListJoinReads {
   defaultTabStopPt(): number;
 }
 
-function linksStyles(reads: ListJoinReads, numId: string): boolean {
+/** Whether any level of `numId` links a paragraph style through `w:pStyle`. */
+export function linksStyles(
+  reads: Pick<ListJoinReads, 'listLevelStyleOf'>,
+  numId: string
+): boolean {
   for (let level = 0; level <= MAX_LIST_LEVEL; level += 1) {
     if (reads.listLevelStyleOf(numId, level) !== null) return true;
   }

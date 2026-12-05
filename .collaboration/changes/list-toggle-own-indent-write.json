@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A list toggle kept the paragraph's own w:ind, so the list level indent had no effect on that item.",
+  "after": "A list toggle rewrites the leading side and first-line offset of the paragraph's own w:ind in the same setParagraphProperties operation it already emits.",
+  "reason": "The toggle emits the same operation kinds over the same paragraphs; only the w:ind content of the existing setParagraphProperties changes, which every peer applies as before.",
+  "tests": [
+    "packages/core/src/editor/__tests__/list-toggle-own-indent.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-list-toggle-own-indent.test.ts"
+  ],
+  "changeset": "list-toggle-own-indent",
+  "migration": null
+}

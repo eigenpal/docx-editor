@@ -73,10 +73,11 @@ export function indentSidesOf(
         property.localName === 'ind' &&
         names.some((name) => property.attributes?.[name] !== undefined)
     );
+  // A character-unit attribute states its side too: it overrides the twips one (§17.3.1.12).
   return {
-    left: states('left', 'start'),
-    right: states('right', 'end'),
-    offset: states('hanging', 'firstLine'),
+    left: states('left', 'start', 'leftChars', 'startChars'),
+    right: states('right', 'end', 'rightChars', 'endChars'),
+    offset: states('hanging', 'firstLine', 'hangingChars', 'firstLineChars'),
   };
 }
 

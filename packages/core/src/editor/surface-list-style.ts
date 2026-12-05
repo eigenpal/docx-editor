@@ -42,6 +42,26 @@ export type IndentDrop = false | 'all' | 'level';
 
 type DirectProperty = ReturnType<typeof directParagraphProperties>[number];
 
+/**
+ * What a list write does to the leading side and first-line offset of a paragraph's own
+ * `w:ind`: undefined keeps them, null removes them so the list level indent applies, and a
+ * number puts the leading side at that many twips and removes the offset, so the level's
+ * hanging indent applies.
+ */
+export type LeadingIndent = number | null | undefined;
+
+/** `property` with its leading side set as `leading` says, or null when nothing is left. */
+function withLeadingIndent(
+  property: DirectProperty,
+  leading: number | null
+): DirectProperty | null {
+  const own = property.attributes ?? {};
+  const kept = Object.entries(own).filter(([name]) => !LEVEL_INDENT_ATTRIBUTES.has(name));
+  // A paragraph that names its leading side `w:start` keeps that name.
+  if (leading !== null) kept.push([own.start !== undefined ? 'start' : 'left', String(leading)]);
+  return kept.length > 0 ? { ...property, attributes: Object.fromEntries(kept) } : null;
+}
+
 /** `property` after `drop`, or null when nothing of it is left. */
 function droppedIndent(property: DirectProperty, drop: IndentDrop): DirectProperty | null {
   if (!drop || !isIndent(property)) return property;
@@ -87,10 +107,13 @@ export interface ListStyleWrites {
    * the authorable set it is handed and `setListNumbering` is surgical on `w:numPr` — the
    * other order would drop the numbering the same transaction had just written.
    *
-   * A paragraph for which `dropsIndent` holds also loses its own `w:ind`, as a paragraph that
-   * joins the list above does, whether or not its style changes.
+   * `leadingIndent` rewrites the leading side and first-line offset of a paragraph's own
+   * `w:ind` ({@link LeadingIndent}), whether or not its style changes. Its trailing side stays.
    */
-  applyOps(touched: readonly string[], dropsIndent?: (paragraphId: string) => boolean): TreeDocOp[];
+  applyOps(
+    touched: readonly string[],
+    leadingIndent?: (paragraphId: string) => LeadingIndent
+  ): TreeDocOp[];
   /**
    * The write that takes a paragraph OUT of List Paragraph, or null when it is not in it.
    *
@@ -138,19 +161,29 @@ export function createListStyleWrites(deps: ListStyleDeps): ListStyleWrites {
   }
 
   return {
-    applyOps(touched, dropsIndent) {
+    applyOps(touched, leadingIndent) {
       const styleId = listParagraphStyleId(session.documentStyles());
       const defaultStyleId = defaultParagraphStyleId();
       const part = deps.storyPart();
       const ops: TreeDocOp[] = [];
       for (const paragraphId of touched) {
         const own = directParagraphProperties(part, paragraphId);
-        const dropping = dropsIndent?.(paragraphId) === true && own.some(isIndent);
-        const properties = dropping ? own.filter((property) => !isIndent(property)) : own;
+        const leading = own.some(isIndent) ? leadingIndent?.(paragraphId) : undefined;
+        const rewritten =
+          leading === undefined
+            ? own
+            : own.flatMap((property) => {
+                if (!isIndent(property)) return [property];
+                const kept = withLeadingIndent(property, leading);
+                return kept ? [kept] : [];
+              });
+        // A rewrite that leaves the indent as it was is no write, so it records no change.
+        const reindents = JSON.stringify(rewritten) !== JSON.stringify(own);
+        const properties = reindents ? rewritten : own;
         const authored = authoredStyleId(own);
         const restyles =
           styleId !== null && (authored === undefined || authored === defaultStyleId);
-        if (!restyles && !dropping) continue;
+        if (!restyles && !reindents) continue;
         ops.push({
           op: 'setParagraphProperties',
           paragraphId,
