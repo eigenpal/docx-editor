@@ -13,24 +13,24 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * concurrent create, and lays out the thread parts with that set. The journal projection reads
  * the same set back from the materializer (`ShownTree.liveThreadKeys`), so a local edit maps to
  * the entries the editor shows.
+ *
+ * A reply that a peer adds while another deletes its parent offline keeps its entry, with a
+ * `w15:paraIdParent` that names the deleted comment. That link stays in view: the thread index
+ * reads the reply as a comment of its own, a new comment does not take that paraId, and the
+ * cleanup after an undo or redo (`undo-comment-replies.ts`) finds a reply whose parent is gone.
  */
 
 import {
   commentsOfPart,
   isValidParaId,
   WML_NAMESPACE_URI,
-  type OoxmlElement,
-  type OoxmlNode,
   type OoxmlPart,
 } from '@docx-editor.dev/core/store';
-import { idOf, replicaOfLogicalId, type LogicalId } from './identity.ts';
+import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import type { JournalProjection } from './journal-projection.ts';
 import type { SharedEffect } from './shared-effect.ts';
-import { W15_NAMESPACE_URI } from './materialize-part-members.ts';
-import { attributeMapKey, namespaceIdOf, unpackAttributeValue } from './schema.ts';
 import {
-  isThreadEntry,
   orphanThreadEntry,
   sharedChildShell,
   singletonParentKind,
@@ -86,7 +86,6 @@ export class LiveCommentParaIds {
  */
 export class ThreadEntryView {
   private readonly comments = new LiveCommentParaIds();
-  private readonly stripped = new WeakMap<OoxmlElement, OoxmlElement>();
   /** The comment paraIds of the last complete pass, which the journal projection reads. */
   shown: LiveThreadKeys = null;
   /** The comment paraIds this pass lays out the thread parts with. */
@@ -101,45 +100,6 @@ export class ThreadEntryView {
 
   commit(): void {
     this.shown = this.layout;
-  }
-
-  /**
-   * Show each thread part without a `w15:paraIdParent` that names no shown comment, on an entry
-   * that a participant wrote. A reply that a participant adds while another deletes its parent
-   * offline keeps a parent that is gone. The reply then reads as a comment of its own, in the
-   * editor and in the saved file. An undo of the delete shows the parent again. `onPart` gets
-   * each part whose root changed.
-   */
-  project(parts: Map<string, OoxmlPart>, onPart: (part: OoxmlPart) => void): void {
-    const live = this.layout;
-    if (live === null) return;
-    for (const [name, part] of parts) {
-      let children: OoxmlNode[] | null = null;
-      part.root.children.forEach((child, at) => {
-        const next = child.kind === 'textValue' ? child : this.withoutGoneParent(child, live);
-        if (next !== child) (children ??= part.root.children.slice())[at] = next;
-      });
-      if (children === null) continue;
-      const root = Object.freeze({ ...part.root, children: Object.freeze(children) });
-      const next = Object.freeze({ ...part, root }) as OoxmlPart;
-      parts.set(name, next);
-      onPart(next);
-    }
-  }
-
-  private withoutGoneParent(entry: OoxmlElement, live: ReadonlySet<string>): OoxmlElement {
-    if (!isThreadEntry(entry) || replicaOfLogicalId(idOf(entry)) === null) return entry;
-    const at = entry.attributes.findIndex(
-      (attribute) =>
-        attribute.namespaceUri === W15_NAMESPACE_URI && attribute.localName === 'paraIdParent'
-    );
-    if (at < 0 || live.has(threadEntryKey(entry.attributes[at]!.value))) return entry;
-    const known = this.stripped.get(entry);
-    if (known) return known;
-    const attributes = Object.freeze(entry.attributes.filter((_, index) => index !== at));
-    const next = Object.freeze({ ...entry, attributes }) as OoxmlElement;
-    this.stripped.set(entry, next);
-    return next;
   }
 }
 
@@ -173,8 +133,7 @@ export function journalLiveKeys(
  * A new comment can take the paraId of a deleted one, because the editor no longer shows the
  * entry that keeps it in use. The hidden entry would then show again for the new comment,
  * with the deleted comment's state. The journal that gives out the paraId deletes it first.
- * It also takes the `w15:paraIdParent` that names that paraId off a reply whose parent is
- * gone. It cannot delete an entry that it has not received: an entry another participant writes
+ * It cannot delete an entry that it has not received: an entry another participant writes
  * offline for the deleted comment still shows for a new comment with the same paraId.
  */
 export function releaseOrphanEntries(
@@ -203,11 +162,6 @@ export function releaseOrphanEntries(
       const id = children[at]!;
       const shell = sharedChildShell(registry, id);
       if (!shell?.key) continue;
-      const parent = goneParentOf(registry, id, live);
-      // A reply whose parent is gone would join the thread of the new comment.
-      if (parent !== null && keys.has(parent) && isThreadEntry(shell)) {
-        emit({ kind: 'setAttribute', logicalId: id, qname: PARENT, value: null });
-      }
       if (!keys.has(shell.key) || !orphanThreadEntry(id, shell, live)) continue;
       emit({
         kind: 'spliceChildren',
@@ -218,19 +172,6 @@ export function releaseOrphanEntries(
       });
     }
   }
-}
-
-const PARENT = { namespaceUri: W15_NAMESPACE_URI, localName: 'paraIdParent' } as const;
-
-/** The `w15:paraIdParent` key of a peer's entry in shared state when no comment shows it. */
-function goneParentOf(registry: DocumentRegistry, id: LogicalId, live: ReadonlySet<string>) {
-  if (replicaOfLogicalId(id) === null) return null;
-  const stored = registry.schema.attributes.get(
-    attributeMapKey(id, namespaceIdOf(W15_NAMESPACE_URI), 'paraIdParent')
-  );
-  if (typeof stored !== 'string') return null;
-  const key = threadEntryKey(unpackAttributeValue(stored).value);
-  return live.has(key) ? null : key;
 }
 
 /** Whether a part root in shared state is a thread part (`w15:commentsEx`). */

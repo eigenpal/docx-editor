@@ -234,10 +234,14 @@ function threadStates(pkg: OoxmlPackage): Map<string, { parentParaId?: string; d
 }
 
 /**
- * The comment is gone, every thread entry names a comment the package still holds, and no
- * entry names a parent (`w15:paraIdParent`) that no comment holds.
+ * The comment is gone and every thread entry names a comment the package still holds. A
+ * concurrent reply keeps its entry, whose `w15:paraIdParent` can name only `deletedParaId`.
  */
-function expectDeletedWithoutOrphans(pkg: OoxmlPackage, deletedId: string): void {
+function expectDeletedWithoutOrphans(
+  pkg: OoxmlPackage,
+  deletedId: string,
+  deletedParaId?: string
+): void {
   const comments = commentParaIds(pkg);
   expect(comments.has(deletedId)).toBe(false);
   const live = new Set(comments.values());
@@ -247,7 +251,9 @@ function expectDeletedWithoutOrphans(pkg: OoxmlPackage, deletedId: string): void
   const parents = [...threadStates(pkg).values()].flatMap((state) =>
     state.parentParaId === undefined ? [] : [state.parentParaId]
   );
-  expect(parents.filter((paraId) => !live.has(paraId))).toEqual([]);
+  for (const parent of parents.filter((paraId) => !live.has(paraId))) {
+    expect(parent).toBe(deletedParaId!);
+  }
 }
 
 /** End the peer's current undo step, so its next edit undoes on its own. */
@@ -282,6 +288,7 @@ async function deleteRace(race: Race, order: readonly ('bob' | 'carol')[]): Prom
   const carol = await openPeer('carol', alice);
   const carolWire = wire(alice, carol);
   const target = comment(alice, 'remark');
+  const targetParaId = commentParaIds(packageOf(alice)).get(target)!;
   if (race === 'second reply') comment(alice, 'first reply', target);
   flush(alice, bob, carol);
   bobWire.pause();
@@ -291,9 +298,9 @@ async function deleteRace(race: Race, order: readonly ('bob' | 'carol')[]): Prom
   if (race === 'resolve') {
     expect(setPackageCommentResolved(carol.store, target, true).ok).toBe(true);
     flush(carol);
-  } else {
-    comment(carol, `${race} from carol`, target);
   }
+  const reply = race === 'resolve' ? null : comment(carol, `${race} from carol`, target);
+  const replyParaId = reply === null ? null : commentParaIds(packageOf(carol)).get(reply)!;
   for (const name of order) {
     (name === 'bob' ? bobWire : carolWire).resume();
     flush(alice, bob, carol);
@@ -301,7 +308,13 @@ async function deleteRace(race: Race, order: readonly ('bob' | 'carol')[]): Prom
   const peers = [alice, bob, carol];
   for (const peer of peers) {
     expect(peer.room.session.status()).toBe('ready');
-    expectDeletedWithoutOrphans(packageOf(peer), target);
+    expectDeletedWithoutOrphans(packageOf(peer), target, targetParaId);
+    // The concurrent reply stays as a comment of its own, and its entry still names the
+    // deleted comment as its parent.
+    if (reply !== null) {
+      expect(commentParaIds(packageOf(peer)).get(reply)).toBe(replyParaId!);
+      expect(threadStates(packageOf(peer)).get(replyParaId!)?.parentParaId).toBe(targetParaId);
+    }
   }
   const fingerprint = packageFingerprint(packageOf(alice));
   for (const peer of [bob, carol]) {
@@ -311,7 +324,7 @@ async function deleteRace(race: Race, order: readonly ('bob' | 'carol')[]): Prom
   // The saved file holds no thread entry for the deleted comment either.
   const reopened = readOoxmlPackage(writeOoxmlPackage(packageOf(alice)));
   if (!reopened.ok) throw new Error(reopened.reason);
-  expectDeletedWithoutOrphans(reopened.package, target);
+  expectDeletedWithoutOrphans(reopened.package, target, targetParaId);
   // A participant who joins after the merge reads the same document.
   const dave = await openPeer('dave', alice);
   wire(alice, dave);
@@ -378,7 +391,9 @@ describe('an undo of the delete', () => {
       bobWire.resume();
       carolWire.resume();
       flush(alice, bob, carol);
-      for (const peer of [alice, bob, carol]) expectDeletedWithoutOrphans(packageOf(peer), target);
+      for (const peer of [alice, bob, carol]) {
+        expectDeletedWithoutOrphans(packageOf(peer), target, targetParaId);
+      }
       stopCapturing(bob);
       expect(bob.room.session.undo()).toBe(true);
       flush(alice, bob, carol);

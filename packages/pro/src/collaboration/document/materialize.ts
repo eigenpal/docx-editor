@@ -373,12 +373,6 @@ export class PackageMaterializer {
         this.partCache.set(entry.name, part);
       }
       this.adoptOrphanPartMembers(phaseParts, placed, incremental, candidatesNow(), loose);
-      if (phase === threads) {
-        this.threads.project(phaseParts, (part) => {
-          this.cache.remember(idOf(part.root), part.root);
-          this.partCache.set(part.name, part);
-        });
-      }
       for (const [name, part] of phaseParts) built.set(name, part);
     }
     this.threads.commit();
