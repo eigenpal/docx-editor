@@ -37,6 +37,8 @@ export interface SpacingFrameInsets {
   readonly borders: Pick<TableBorderBox, 'left' | 'right'>;
   /** A row's own `w:tblPrEx` side borders, already added to its insets. */
   readonly rowBorders?: Pick<TableBorderBox, 'left' | 'right'>;
+  /** The first cell's own left rule band, which takes the place of both side rules here. */
+  readonly cellSideBandPt?: number;
 }
 
 /**
@@ -54,7 +56,7 @@ export function spacingFrameParts(
   const leftPt = frame.leftPt - rowLeftPt;
   const rightPt = frame.rightPt - rowRightPt;
   const rightBandPt = outerBandPt(frame.borders.right);
-  const leadPt = leftPt - outerBandPt(frame.borders.left) / 2;
-  const trailPt = rightPt + rightBandPt / 2;
+  const leadPt = leftPt - (frame.cellSideBandPt ?? outerBandPt(frame.borders.left)) / 2;
+  const trailPt = rightPt + (frame.cellSideBandPt ?? rightBandPt) / 2;
   return { leadPt, trailPt, outsidePt: leftPt + rightPt - leadPt - trailPt, rightBandPt };
 }

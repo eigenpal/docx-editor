@@ -20,8 +20,8 @@
 // - A row's `w:tblPrEx` side borders draw beside that row only, centred on the table's
 //   edges, from `s` above its cells to `s` below; its outer cells move in by their width.
 //
-// The insets use the table-level inside borders. A cell whose own `w:tcBorders` differ from
-// them takes its own box at the same place.
+// The insets use the table-level inside borders. When the first cell of a row states its own
+// borders (`w:tcBorders`), those place the row instead (`ownBorderInsets`).
 
 import {
   cssStyleForEdge,
@@ -72,20 +72,61 @@ export function withSpacingFrame(
   const end = rows.length - 1;
   return rows.map((row, index) => {
     const exception = rowException(row, borders);
-    const key = `${index === 0 ? 'f' : ''}${index === end ? 'l' : ''}`;
+    const own = ownBorderInsets(row, borders, inset);
+    const key = `${index === 0 ? 'f' : ''}${index === end ? 'l' : ''}${own ? JSON.stringify(own) : ''}`;
     let spacingFrame = exception ? undefined : shared.get(key);
     if (!spacingFrame) {
+      const rowBase = own ? { ...base, ...own } : base;
       spacingFrame = {
-        ...base,
+        ...rowBase,
         ...(index === 0 ? { first: true as const } : {}),
         ...(index === end ? { last: true as const } : {}),
-        ...(exception ? withRowBorders(base, exception) : {}),
+        ...(exception ? withRowBorders(rowBase, exception) : {}),
       };
       if (!exception) shared.set(key, spacingFrame);
     }
     // The copy keeps the row's memoized facts: none of them reads the frame.
     return shareRowFacts(row, { ...row, spacingFrame });
   });
+}
+
+/** Frame insets from a cell's own borders; `cellSideBandPt` feeds `spacingFrameParts`. */
+type OwnBorderInsets = Partial<
+  Pick<TableSpacingFrame, 'leftPt' | 'rightPt' | 'topPt' | 'bottomPt'>
+> & {
+  readonly cellSideBandPt?: number;
+};
+
+/**
+ * The frame insets a row takes from the borders of its first cell's own `w:tcBorders`
+ * (CT_TcBorders, ECMA-376 Part 1 §17.4.66) in a table with cell spacing (`w:tblCellSpacing`,
+ * CT_TblWidth, §17.4.45), or undefined when that cell states none of them. Measured rules,
+ * with spacing `s`, the table's outer rules `T` and `B`, and the cell's own left rule `c`:
+ * - An own left rule moves the outer cells by it instead of by the table's rules: the first
+ *   cell sits `2s + c / 2` in from the table's left edge, and the last cell `2s - c / 2` in
+ *   from its right edge. An own right rule alone moves nothing.
+ * - An own top rule puts the first row `2s + T` below the table's top; an own bottom rule
+ *   puts the last row `2s + B` above its bottom.
+ */
+function ownBorderInsets(
+  row: SemanticTableRow,
+  table: TableBorderBox,
+  inset: (extra: number) => number
+): OwnBorderInsets | undefined {
+  const own = row.cells[0]?.borders;
+  if (!own) return undefined;
+  const result: {
+    -readonly [K in 'leftPt' | 'rightPt' | 'topPt' | 'bottomPt' | 'cellSideBandPt']?: number;
+  } = {};
+  if (own.left.state === 'edge') {
+    const band = outerBandPt(own.left);
+    result.leftPt = inset(band / 2);
+    result.rightPt = inset(-band / 2);
+    result.cellSideBandPt = band;
+  }
+  if (own.top.state === 'edge') result.topPt = inset(outerBandPt(table.top));
+  if (own.bottom.state === 'edge') result.bottomPt = inset(outerBandPt(table.bottom));
+  return Object.keys(result).length > 0 ? result : undefined;
 }
 
 /**
