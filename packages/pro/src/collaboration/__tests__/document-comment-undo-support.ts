@@ -230,14 +230,19 @@ export function stopCapturing(peer: Peer): void {
   (peer.room.session as unknown as { undoManager: Y.UndoManager }).undoManager.stopCapturing();
 }
 
-export function paragraphId(peer: Peer, index: number): string {
+/** The id of the body paragraph at `index` in `store`. */
+export function paragraphIdIn(store: TreePackageStore, index: number): string {
   const ids: string[] = [];
-  walk(peer.store.bodyStore().part.root, (node) => {
+  walk(store.bodyStore().part.root, (node) => {
     if (node.kind === 'paragraph') ids.push(node.id);
   });
   const id = ids[index];
   if (!id) throw new Error(`no paragraph at ${index}`);
   return id;
+}
+
+export function paragraphId(peer: Peer, index: number): string {
+  return paragraphIdIn(peer.store, index);
 }
 
 export function comment(peer: Peer, paragraph: number, text: string, replyTo?: string): string {

@@ -17,10 +17,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  *   delete removes the replies and can be undone. The same holds for a comment of the step that
  *   another participant deleted: an undo of that delete brings the comment back, and an undo of
  *   the creation meanwhile would leave it with no text and no markers. Only a step that holds
- *   one journal, the one that created the comment, is dropped. A new comment is a step of its
- *   own, and the capture marks that step (`history-group-capture.ts`). A history group can
- *   merge other edits into the step, which removes the mark, and such a group undoes as a
- *   whole.
+ *   one journal, which added one comment and nothing else (`isNewCommentJournal`), is dropped.
+ *   Such a journal is a step of its own, and the capture marks that step
+ *   (`history-group-capture.ts`). A history group can merge other edits into the step, which
+ *   removes the mark, and a document update that adds a comment gets none. Such steps undo as
+ *   a whole.
  * - A part that the step created. The first comment creates the comments part (`w:comments`,
  *   `CT_Comments`, 17.13.4.6) and its relationship, and the first reply creates the part for
  *   thread entries. An undo of that step would remove the part. The comments or entries that
@@ -30,8 +31,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  *
  * Both rules read what this replica holds when it steps, and neither writes anything of its own
  * to shared state. No rule removes a reply. A reply whose parent is not in the document, after
- * an undo at the same time, an undo of a group, or a redo of the reply, shows as a separate
- * comment, and joins its thread again when the parent comes back.
+ * an undo at the same time, an undo of a step with other edits, or a redo of the reply, shows
+ * as a separate comment, and joins its thread again when the parent comes back.
  */
 import * as Y from 'yjs';
 import {
@@ -45,9 +46,12 @@ import { W15_NAMESPACE_URI } from './materialize-part-members.ts';
 import type { DocumentRegistry } from './registry.ts';
 import {
   isElementRecord,
+  namespaceIdOf,
   NODE_CHILDREN_FIELD,
   NODE_DELETED_FIELD,
   nodeRecordUndone,
+  parseAttributeMapKey,
+  unpackAttributeValue,
 } from './schema.ts';
 import { threadEntryKey } from './singleton-children.ts';
 import { deleteSetRuns, firstItem, holderItem, mapEntry, structAt } from './yjs-items.ts';
@@ -121,14 +125,21 @@ export function commentStepOf(
 }
 
 /**
- * Whether `pkg` shows a comment of the step that a reply from outside the step names as its
- * parent.
+ * Whether a reply from outside the step names a comment of the step as its parent.
  *
- * `created` holds the logical IDs of the step's comments. A reply counts when a thread entry
- * names the comment's paraId as `w15:paraIdParent` and a comment that is not one of the step's
- * holds the entry's own paraId. An entry with no comment of its own is no reply.
+ * `created` holds the logical IDs of the step's comments, and `pkg` is what the replica shows.
+ * A reply counts when a thread entry names the comment's paraId as `w15:paraIdParent` and a
+ * comment that is not one of the step's holds the entry's own paraId. An entry with no comment
+ * of its own is no reply.
+ *
+ * A reply that a participant deleted counts too: shared state then holds a tombstoned thread
+ * entry that names the comment, and an undo of that delete brings the reply back.
  */
-export function hasReplyOfOthers(pkg: OoxmlPackage, created: ReadonlySet<string>): boolean {
+export function hasReplyOfOthers(
+  registry: DocumentRegistry,
+  pkg: OoxmlPackage,
+  created: ReadonlySet<string>
+): boolean {
   /** Each comment's paraId key, with whether it is one of the step's comments. */
   const comments = new Map<string, boolean>();
   /** Each thread entry that names a parent: the entry's paraId key and its parent's. */
@@ -158,9 +169,21 @@ export function hasReplyOfOthers(pkg: OoxmlPackage, created: ReadonlySet<string>
     const isThreads = root.namespaceUri === W15_NAMESPACE_URI && root.localName === 'commentsEx';
     if (isComments || isThreads) visit(root);
   }
-  return answers.some(
+  const live = answers.some(
     ({ paraKey, parentKey }) => comments.get(parentKey) === true && comments.get(paraKey) === false
   );
+  if (live) return true;
+  const own = new Set([...comments].filter(([, ofStep]) => ofStep).map(([key]) => key));
+  if (own.size === 0) return false;
+  const w15 = namespaceIdOf(W15_NAMESPACE_URI);
+  for (const [key, value] of registry.schema.attributes) {
+    if (typeof value !== 'string') continue;
+    const parsed = parseAttributeMapKey(key);
+    if (!parsed || parsed.localName !== 'paraIdParent' || parsed.namespaceId !== w15) continue;
+    if (!own.has(threadEntryKey(unpackAttributeValue(value).value))) continue;
+    if (registry.isTombstoned(parsed.logicalId)) return true;
+  }
+  return false;
 }
 
 /** The items that `step` inserted. */
@@ -190,9 +213,8 @@ function relsPartNameOf(ownerPart: string): string {
  * - Its root lists a live child in an entry that the step did not write.
  * - It is the comments part or the part for thread entries. A participant who has not received
  *   the undo can write a reply into it at the same time, and a later redo of a reply lists the
- *   reply in it again. Without the part, that reply would show in no part. A saved file holds
- *   no comments part with no members. It can hold a part for thread entries with no entries,
- *   which is valid.
+ *   reply in it again. Without the part, that reply would show in no part. A comment part
+ *   with no members is valid, and a save can leave it out.
  *
  * The undo then keeps the part's directory entry, its content type override, each relationship
  * of the step that targets it, the relationships part of that relationship's owner, and the

@@ -71,7 +71,8 @@ export function addPackageComment(
       return result;
     },
     (result) => packageTransactionPublished(result),
-    historyGroup
+    historyGroup,
+    true
   );
 }
 

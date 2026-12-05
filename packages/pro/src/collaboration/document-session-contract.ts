@@ -118,11 +118,12 @@ export interface DocumentCollaborationSession extends EditorCollaborationSession
    *   again to revert the group.
    * - A new comment is a step of its own, unless a group holds it. An undo of that step
    *   changes nothing and returns true when another participant replied to the comment or
-   *   deleted it, and the step leaves the history. To remove the thread, delete it. An undo of
-   *   an ungrouped step above it never reverts it, as for a group's step.
-   * - A group that holds a comment and other edits undoes as a whole. A reply of another
-   *   participant to its comment then shows as a separate comment, and joins the thread again
-   *   on a redo.
+   *   deleted it, also when that participant deleted the reply again. The step leaves the
+   *   history. To remove the thread, delete it. An undo of an ungrouped step above it never
+   *   reverts it, as for a group's step.
+   * - A step that holds a comment and other edits undoes as a whole: a group, or one
+   *   document update. A reply of another participant to its comment then shows as a
+   *   separate comment, and joins the thread again on a redo.
    * - Destroying the session, or attaching an editor to it, closes an open group.
    *
    * @throws CollaborationUndoGroupError with `undo-group-already-open` when this session

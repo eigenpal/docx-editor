@@ -141,9 +141,16 @@ export function markCommentStep(item: { readonly meta: Map<unknown, unknown> }):
   markGroupStep(item);
 }
 
-/** Another journal joined `item`: it no longer holds a comment and nothing else. */
-export function unmarkCommentStep(item: { readonly meta: Map<unknown, unknown> }): void {
-  item.meta.delete(COMMENT_STEP);
+/**
+ * Another journal joined `item`: it no longer holds a comment and nothing else. The step also
+ * stops being stepped alone, unless a host undo group holds it (`inGroup`).
+ */
+export function unmarkCommentStep(
+  item: { readonly meta: Map<unknown, unknown> },
+  inGroup: boolean
+): void {
+  if (!item.meta.delete(COMMENT_STEP)) return;
+  if (!inGroup) item.meta.delete(GROUP_STEP);
 }
 
 interface HistoryStack {

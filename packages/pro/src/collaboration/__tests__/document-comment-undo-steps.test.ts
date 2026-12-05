@@ -10,11 +10,17 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // rule holds after a redo, and an emptied step above a comment step does not pass on into it.
 
 import { describe, expect, test } from 'bun:test';
+import { applyPackageUpdate } from '../../../../core/src/store/store/tree-package-update.ts';
 import {
   addPackageComment,
   deletePackageComments,
+  normalizeParagraphIdentity,
+  readOoxmlPackage,
   setPackageCommentResolved,
+  TreePackageStore,
+  writeOoxmlPackage,
 } from '@docx-editor.dev/core/store';
+import { isNewCommentJournal } from '@docx-editor.dev/core/collaboration/replication';
 import { packageFingerprint } from './document-support.ts';
 import {
   BODY,
@@ -28,6 +34,7 @@ import {
   markerIds,
   packageOf,
   paragraphId,
+  paragraphIdIn,
   remove,
   room,
   sorted,
@@ -198,6 +205,86 @@ describe('an undo of a comment step beside other history', () => {
     }
     expectConverged(peers);
     expect(packageFingerprint(packageOf(alice))).not.toBe(before);
+  });
+
+  test('only the journal of a new comment reads as one', async () => {
+    const peers = await room();
+    const [alice] = peers as [Peer, Peer, Peer];
+    const seen: boolean[] = [];
+    const stop = alice.port.observePrimitiveJournal((journal) => {
+      seen.push(isNewCommentJournal(journal));
+    });
+    const parent = comment(alice, 0, 'remark');
+    comment(alice, 1, 'reply', parent);
+    expect(seen).toEqual([true, true]);
+    seen.length = 0;
+    type(alice, 2, 'x');
+    expect(setPackageCommentResolved(alice.store, parent, true).ok).toBe(true);
+    alice.port.flushPendingJournals();
+    remove(alice, parent);
+    expect(seen.length).toBeGreaterThanOrEqual(3);
+    expect(seen).not.toContain(true);
+    stop();
+  });
+
+  test('a document update that types and adds a comment undoes as a whole', async () => {
+    const peers = await room();
+    const [alice, bob, carol] = peers as [Peer, Peer, Peer];
+    const other = comment(carol, 2, 'other remark');
+    flush(peers);
+    const before = packageFingerprint(packageOf(alice));
+    // The update comes from a copy of the document that got text and a comment.
+    const copy = readOoxmlPackage(writeOoxmlPackage(packageOf(alice)));
+    if (!copy.ok) throw new Error(copy.reason);
+    const main = copy.package.parts.get(copy.package.mainDocumentPart)!;
+    const scratch = new TreePackageStore(copy.package, normalizeParagraphIdentity(main));
+    const typed = scratch.transact(BODY, (context) => {
+      context.apply({
+        op: 'insertText',
+        paragraphId: paragraphIdIn(scratch, 0),
+        offset: 0,
+        text: 'UPDATED ',
+      });
+    });
+    if (!typed.ok) throw new Error(typed.detail ?? typed.reason);
+    const added = addPackageComment(
+      scratch,
+      {
+        anchor: { paragraphId: paragraphIdIn(scratch, 1), start: 0, end: 3 },
+        author: 'alice',
+        text: 'from the update',
+        actorId: 'alice',
+      },
+      BODY
+    );
+    if (!added.ok) throw new Error(String(added.reason));
+    stopCapturing(alice);
+    const update = applyPackageUpdate(alice.store, scratch.currentPackage());
+    if (!update.ok) throw new Error(update.reason);
+    alice.port.flushPendingJournals();
+    stopCapturing(alice);
+    flush(peers);
+    const updated = packageFingerprint(packageOf(alice));
+    expect(updated).not.toBe(before);
+    const fromUpdate = commentIds(packageOf(alice)).filter((id) => id !== other);
+    expect(fromUpdate).toHaveLength(1);
+    const reply = comment(bob, 0, 'reply', fromUpdate[0]!);
+    flush(peers);
+    // The update is one step with text and a comment, so its undo reverts all of it.
+    expect(alice.room.session.undo()).toBe(true);
+    flush(peers);
+    for (const peer of peers) {
+      expect(sorted(commentIds(packageOf(peer)))).toEqual(sorted([other, reply]));
+    }
+    expect(alice.room.session.canRedo()).toBe(true);
+    expectConverged(peers);
+    expect(alice.room.session.redo()).toBe(true);
+    flush(peers);
+    for (const peer of peers) {
+      expect(sorted(commentIds(packageOf(peer)))).toEqual(sorted([other, ...fromUpdate, reply]));
+      expectNoOrphans(peer);
+    }
+    expectConverged(peers);
   });
 
   test('after an undo and a redo of the comment, a delete by another participant still keeps it whole', async () => {

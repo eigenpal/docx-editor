@@ -21,6 +21,7 @@ import type * as Y from 'yjs';
 import {
   historyGroupOfJournal,
   isJournalOutsideUndo,
+  isNewCommentJournal,
   registerUndoHistoryPosition,
   reportHistoryGroup,
   type CanonicalPrimitiveJournal,
@@ -123,21 +124,24 @@ export class HistoryGroupCapture {
    */
   captureJournal<T>(journal: CanonicalPrimitiveJournal, origin: unknown, publish: () => T): T {
     if (isJournalOutsideUndo(journal)) return publishOutsideUndo(this.undoManager, origin, publish);
-    // A new comment is a step of its own, whatever the clock says, and the step carries a mark:
+    // A journal that adds one comment and nothing else is a step of its own, whatever the clock
+    // says, and the step carries a mark:
     // its undo changes nothing when another participant replied to the comment
     // (`undo-replied-comment.ts`). A history group still merges its frames, because `capture`
     // opens the window again for them, and a step that another journal joins loses the mark.
-    const comment = journal.effects.some(
-      (effect) => effect.kind === 'putNode' && effect.descriptor.kind === 'comment'
-    );
+    const comment = isNewCommentJournal(journal);
     if (comment) this.undoManager.stopCapturing();
     this.added = undefined;
     this.merged = undefined;
     try {
       return this.capture(historyGroupOfJournal(journal), publish);
     } finally {
-      if (this.merged) unmarkCommentStep(this.merged);
-      if (comment && this.added && this.added !== this.merged) markCommentStep(this.added);
+      // A second transaction of this journal can join the step that it started. Only a journal
+      // that joins an earlier step makes that step a mixed one.
+      if (this.merged && this.merged !== this.added) {
+        unmarkCommentStep(this.merged, this.pinned !== undefined);
+      }
+      if (comment && this.added) markCommentStep(this.added);
       if (comment) this.undoManager.stopCapturing();
     }
   }

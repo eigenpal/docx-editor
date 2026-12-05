@@ -143,6 +143,31 @@ describe('an undo of a comment that other participants replied to', () => {
     expectEditable([alice, carol, dave]);
   });
 
+  test('a reply that another participant deleted keeps the comment, and an undo of the delete restores the thread', async () => {
+    const peers = await room();
+    const [alice, bob, carol] = peers as [Peer, Peer, Peer];
+    const parent = comment(alice, 0, 'remark');
+    const reply = comment(bob, 1, 'reply', parent);
+    flush(peers);
+    remove(carol, reply);
+    flush(peers);
+    for (const peer of peers) expect(commentIds(packageOf(peer))).toEqual([parent]);
+    // Carol can undo her delete, so the reply still counts.
+    expect(alice.room.session.undo()).toBe(true);
+    flush(peers);
+    for (const peer of peers) expect(commentIds(packageOf(peer))).toEqual([parent]);
+    expect(carol.room.session.undo()).toBe(true);
+    flush(peers);
+    for (const peer of peers) {
+      expect(sorted(commentIds(packageOf(peer)))).toEqual(sorted([parent, reply]));
+      expect(threadEntries(packageOf(peer)).filter((entry) => entry.parent)).toHaveLength(1);
+      expectNoOrphans(peer);
+    }
+    expectConverged(peers);
+    const dave = await expectSavedAndJoined(peers);
+    expectEditable([alice, carol, dave]);
+  });
+
   test("the author's own replies undo in order, and then the comment", async () => {
     const peers = await room();
     const [alice, , carol] = peers as [Peer, Peer, Peer];

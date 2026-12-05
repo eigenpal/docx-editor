@@ -434,7 +434,7 @@ class DocumentSession implements DocumentCollaborationSession {
       () => repairRestored(this.registry, this.ydoc, from),
       (comments) => {
         const shown = this.materializer.current();
-        return shown.ok && hasReplyOfOthers(shown.package, comments);
+        return shown.ok && hasReplyOfOthers(this.registry, shown.package, comments);
       }
     );
     return true;
