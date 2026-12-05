@@ -16,6 +16,7 @@ import { knownFamilyReverseGap } from './authored-average-widths.ts';
 import { opensWithWidenedSpaces } from './balanced-line-start.ts';
 import { isBalancedSpace } from './balanced-space-widths.ts';
 import { balancedStretchRatio } from './balanced-space-stretch.ts';
+import { PICTURE_CHAR } from './line-picture-alignment.ts';
 
 // No-break spaces join their neighbours into one word. They have width, never break the
 // line, and never hang, so the word-shape tests read them as word characters.
@@ -33,6 +34,33 @@ const BARE_WORD = new RegExp(`^${WORD_CHARACTER}+$`, 'u');
  */
 const withoutSpaceSlot = (text: string): string =>
   withoutTrailingZeroWidthSpaces(text).slice(0, -1);
+
+const SPACES_ONLY = /^ +​*$/u;
+
+/**
+ * Which spans of a justified line (`w:jc`, CT_Jc, ECMA-376 Part 1 §17.3.1.13) keep the
+ * advance of their closing space when a rule without a floor shrinks the line's spaces: the
+ * spaces before the line's first character, and a space directly before or after an inline
+ * object (`w:drawing`, CT_Drawing, §17.3.3.9), which takes one model unit at each offset in
+ * `objects`. These spaces still stretch when the line stretches. Null when every space lends.
+ */
+function edgeSpaces(
+  spans: readonly StyleSpanRecord[],
+  objects: ReadonlySet<number> | undefined
+): ((index: number) => boolean) | null {
+  let leadingEnd = 0;
+  while (leadingEnd < spans.length && SPACES_ONLY.test(spans[leadingEnd]!.text)) leadingEnd += 1;
+  if (leadingEnd === 0 && !objects?.size) return null;
+  return (index) => {
+    if (index < leadingEnd) return true;
+    if (!objects?.size) return false;
+    const span = spans[index]!;
+    return (
+      objects.has(span.range.end) ||
+      (SPACES_ONLY.test(span.text) && objects.has(span.range.start - 1))
+    );
+  };
+}
 
 /**
  * Whether a candidate ends at the break after a hyphen inside a word ("well-" of
@@ -227,6 +255,8 @@ export interface ShrinkWord {
   readonly passageStart?: number;
   /** The advance of a final half-width mark that may hang, or 0. */
   readonly hangingMarkAdvance?: number;
+  /** The model offsets of the line's inline objects, each one unit long. */
+  readonly objects?: ReadonlySet<number>;
 }
 
 /**
@@ -307,10 +337,16 @@ export function spaceShrinkFit(
   const beforeEnd = Math.max(first, Math.min(wordStart, spans.length));
   const capacities: number[] = [];
   let budget = 0;
+  // A space that keeps its advance lends nothing, but the cost test below still spreads the
+  // shrink over it, and the shorter line still stretches it.
+  const keeps = rule.floor === undefined ? edgeSpaces(spans, word.objects) : null;
+  let kept = 0;
   for (let index = first; index < spans.length; index += 1) {
     const space = capacity(spans[index]!, measurer, rule.limit, rule.floor);
     capacities.push(space);
-    budget += lendingCapacity(spans[index]!, space, keepsBalancedSpaces);
+    const lends = lendingCapacity(spans[index]!, space, keepsBalancedSpaces);
+    if (keeps?.(index)) kept += lends;
+    else budget += lends;
   }
   if (rule.everyAlignment)
     for (const space of clippedSpacesBefore(spans, beforeEnd, first, measurer)) {
@@ -323,7 +359,7 @@ export function spaceShrinkFit(
   if (!markInside && (!rule.hangsMarks || mark <= 0 || needed - mark > budget + 0.001))
     return false;
   if (rule.cost <= 0) return markInside ? 'inside' : 'hangs';
-  const spaceWidth = budget / rule.limit;
+  const spaceWidth = (budget + kept) / rule.limit;
   // Every space after the last word hangs there: a run of spaces as well as the word's own.
   let terminalSpace = 0;
   let terminalSpans = 0;
@@ -451,9 +487,15 @@ export function shrinkJustifiedSpans(
   keepsBalancedSpaces = false
 ): readonly StyleSpanRecord[] {
   const first = firstShrinkSlot(spans);
+  // Pictures stand in the line as spans of their own here; line fitting read the same offsets.
+  let objects: Set<number> | undefined;
+  if (floor === undefined)
+    for (const span of spans)
+      if (span.text === PICTURE_CHAR) (objects ??= new Set()).add(span.range.start);
+  const keeps = floor === undefined ? edgeSpaces(spans, objects) : null;
   // Admission kept `needed` within the paragraph's rule; equal shares never pass a quarter.
   const capacities = spans.map((span, index) =>
-    index >= first && index < slotEnd
+    index >= first && index < slotEnd && !keeps?.(index)
       ? lendingCapacity(span, capacity(span, measurer, 0.25, floor), keepsBalancedSpaces)
       : 0
   );
@@ -544,4 +586,11 @@ function balancedSlots(
     });
   }
   return slots;
+}
+
+/** The model offsets of a line's inline objects, for `edgeSpaces`; undefined without any. */
+export function inlineObjectStarts(
+  drawings: readonly { readonly start: number }[]
+): ReadonlySet<number> | undefined {
+  return drawings.length > 0 ? new Set(drawings.map((drawing) => drawing.start)) : undefined;
 }
