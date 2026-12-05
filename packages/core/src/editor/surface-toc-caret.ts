@@ -6,7 +6,7 @@ import {
   type SemanticPosition,
   type SemanticSelection,
 } from '@docx-editor.dev/core/layout';
-import type { DetectedToc, OoxmlPart } from '@docx-editor.dev/core/store';
+import type { DetectedToc, OoxmlPart, SelectionMark } from '@docx-editor.dev/core/store';
 import type { NavigationCommand } from '../layout/semantic-interaction.ts';
 import { collapsedAt } from './surface-selection-ops.ts';
 import {
@@ -113,4 +113,34 @@ export function pastEmptyTocPlaceholder<
 export function markTocRowLink(target: Element | null): void {
   const link = target?.closest?.('a.docx-hyperlink');
   if (link && !link.hasAttribute('data-docx-toc-link')) link.setAttribute('data-docx-toc-link', '');
+}
+
+/**
+ * The TOC a context menu addressed, while the selection is the one the menu opened on or an
+ * end of it is still in that TOC. A target left from a menu closed before the caret moved
+ * away addresses nothing, so a later refresh from the toolbar does not move the caret.
+ */
+export function liveMenuTocId(
+  part: OoxmlPart,
+  selection: SemanticSelection,
+  menuTocId: string | null,
+  menuSelection: SemanticSelection
+): string | null {
+  if (menuTocId === null) return null;
+  const same =
+    samePosition(selection.anchor, menuSelection.anchor) &&
+    samePosition(selection.head, menuSelection.head);
+  return same || tocAtSelectionEnd(part, selection)?.id === menuTocId ? menuTocId : null;
+}
+
+/** The undo mark of a refresh from the menu: the caret, when it is in that TOC's rows. */
+export function menuUndoMark(
+  part: OoxmlPart,
+  selection: SemanticSelection,
+  toc: DetectedToc
+): SelectionMark | undefined {
+  const { paragraphId, offset } = selection.head;
+  return tocAtSelectionEnd(part, collapsedAt(selection.head))?.id === toc.id
+    ? { paragraphId, start: offset, end: offset }
+    : undefined;
 }

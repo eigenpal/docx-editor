@@ -60,7 +60,9 @@ import {
 } from './surface-toc-ranges.ts';
 import {
   firstTocRowCaret,
+  liveMenuTocId,
   markTocRowLink,
+  menuUndoMark,
   pastEmptyTocPlaceholder,
   tocAtSelectionEnd,
   tocRefusesCaret,
@@ -2497,9 +2499,8 @@ export function mountPaginatedSurface(
    * would be a second place for all of that to drift, and it looked like one too. What the
    * engine owns is the part a host cannot work out for itself: a right-click inside a range
    * keeps the range, so `selection` does not say which table of contents is under the
-   * pointer. That is what this publishes. When no row is under the event, as for a menu
-   * opened from the keyboard (Shift+F10 or the Menu key) or a right-click inside a range
-   * that starts outside the table, the selection names it: either end inside the rows.
+   * pointer. That is what this publishes. With no row under the event (a keyboard menu, or a
+   * right-click in a range that starts outside), an end of the selection in the rows names it.
    */
   function onTocContextMenu(event: MouseEvent): void {
     const toc = tocForGesture(event) ?? tocAtSelectionEnd(session.part(), selection);
@@ -2507,10 +2508,10 @@ export function mountPaginatedSurface(
     setContextTocId(reachable ? toc.id : null);
   }
 
-  /** The TOC the last right-click addressed. Cleared by any other right-click or click. */
-  let contextTocId: string | null = null;
-
+  /** The TOC the last right-click addressed, and the selection then. Cleared by a click. */
+  let [contextTocId, contextSelection]: [string | null, SemanticSelection] = [null, selection];
   function setContextTocId(next: string | null): void {
+    contextSelection = selection;
     if (contextTocId === next) return;
     contextTocId = next;
     options.onChange?.(currentState());
@@ -4059,7 +4060,7 @@ export function mountPaginatedSurface(
     apply: (ops, before) => applyJournaledOps(ops, before, undefined, BODY_STORY),
     removed: () => setContextTocId(null),
     select: (at) => setSelection(collapsedAt(at)),
-    pointedTocId: () => contextTocId,
+    pointedTocId: () => liveMenuTocId(session.part(), selection, contextTocId, contextSelection),
     refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
   });
 
@@ -4198,9 +4199,9 @@ export function mountPaginatedSurface(
     const sources = resolveTocSources(session.part(), outline, toc.instruction);
     if (!sources) return false;
     const outlineBlockIds = sources.map((entry) => entry.blockId);
-    const pointed = contextTocId === toc.id;
-    const before = pointAtToc(toc);
-
+    const pointed =
+      liveMenuTocId(session.part(), selection, contextTocId, contextSelection) === toc.id;
+    const before = (pointed && menuUndoMark(session.part(), selection, toc)) || pointAtToc(toc);
     if (refreshesWhole(toc, mode)) {
       const plan = planTocEntries(
         session.part(),
@@ -4234,8 +4235,7 @@ export function mountPaginatedSurface(
       toc = refreshedToc(detectBodyTocs(session.part()), toc);
       if (!toc) return true;
     }
-    // A refresh from the table's own menu leaves the caret at its first row, in view, where
-    // the user pointed. The rows it replaced are gone, so the caret cannot stay in one.
+    // From the table's own menu the caret goes to the first row, in view; undo returns it.
     if (pointed) {
       const at = firstTocRowCaret(session.part(), toc);
       if (at) setSelection(collapsedAt(at));

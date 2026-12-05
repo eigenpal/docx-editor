@@ -1073,11 +1073,12 @@ a.docx-hyperlink:focus-visible {
 
 /* Hover over a TOC shows where the generated, read-only region is with the light boundary,
  * as for a read-only control. The strong state is for the caret inside it. The fill is
- * translucent: this chrome sits over the rows, and an opaque fill hid their text. */
+ * translucent: this chrome sits over the rows, and an opaque fill hid their text, also in
+ * the viewing mode, where the read-only hover rule sets one. */
 .docx-content-control-chrome[data-docx-toc][data-hover]:not([data-active])
   .docx-content-control-boundary,
-.docx-content-control-chrome[data-docx-toc]:hover:not([data-active])
-  .docx-content-control-boundary {
+.docx-content-control-chrome[data-docx-toc]:hover:not([data-active]) .docx-content-control-boundary,
+.docx-content-control-chrome[data-docx-toc][data-read-only]:hover .docx-content-control-boundary {
   border-color: color-mix(in srgb, var(--doc-primary) 24%, var(--doc-page-bg-rendered));
   background: color-mix(in srgb, var(--doc-primary) 3%, transparent);
 }

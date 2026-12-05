@@ -699,6 +699,24 @@ describe('a caret in a TOC row', () => {
     editor.destroy();
   });
 
+  test('undo of a menu refresh returns the caret to its row; a stale menu target moves nothing', () => {
+    const { editor, surface, row, place } = mountToc();
+    place(row.dataset.paragraphId!, 2);
+    const before = surface.state().selection;
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(editor.exec({ type: 'refreshToc', mode: 'entire' }).ok).toBe(true);
+    expect(editor.snapshot().writeLock?.code).toBe('tableOfContents');
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(surface.state().selection).toEqual(before);
+    // The menu closed and the caret moved to the heading: a toolbar refresh leaves it there.
+    const heading = surface.session.paragraphIds().at(-1)!;
+    place(heading, 3);
+    const resting = surface.state().selection;
+    expect(editor.exec({ type: 'refreshToc', mode: 'entire' }).ok).toBe(true);
+    expect(surface.state().selection.head.paragraphId).toBe(resting.head.paragraphId);
+    editor.destroy();
+  });
+
   test('a right-click in a range that ends in a row targets the TOC', () => {
     const { container, editor, surface, row } = mountToc();
     const heading = surface.session.paragraphIds().at(-1)!;
