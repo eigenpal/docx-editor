@@ -18,6 +18,7 @@ import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { markRestoredText, RESTORE_ORIGIN } from './paragraph-text-restore.ts';
 import { relistSplitEntries } from './split-points.ts';
+import { commentStepOf, undoKeepsSharedParts, type StepClocks } from './undo-replied-comment.ts';
 import { isElementRecord, isNodeMap, NODE_UNDONE_FIELD } from './schema.ts';
 import { textDeletionsOf, type DeletedRun } from './paragraph-text-deletions.ts';
 import { removeStrandedCopies, undoneTexts, type UndoneText } from './undo-stranded-copies.ts';
@@ -124,6 +125,43 @@ export function markGroupStep(item: { readonly meta: Map<unknown, unknown> }): v
   item.meta.set(GROUP_STEP, true);
 }
 
+/** Set on a step that holds one journal, which created a comment (`undo-replied-comment.ts`). */
+const COMMENT_STEP = 'docx-comment-step';
+/** The comments, thread entries, and notes that a step created, kept through undo and redo. */
+const STEP_MEMBERS = 'docx-step-members';
+
+/** The clock of each client when a comment step was captured, kept through undo and redo. */
+const STEP_SINCE = 'docx-comment-step-since';
+
+/**
+ * Mark `item` as a step that holds a new comment and nothing else.
+ *
+ * It is stepped alone, as the step of a group is: an undo of an emptied step above it does not
+ * pass on into it, so the checks for a comment with a reply always run on its own undo. `doc`
+ * gives the clocks at this moment: a record that a client wrote before them is older than the
+ * comment, so it is no reply to it.
+ */
+export function markCommentStep(item: { readonly meta: Map<unknown, unknown> }, doc: Y.Doc): void {
+  item.meta.set(COMMENT_STEP, true);
+  const since: Record<string, number> = {};
+  for (const client of doc.store.clients.keys()) since[client] = Y.getState(doc.store, client);
+  item.meta.set(STEP_SINCE, since);
+  markGroupStep(item);
+}
+
+/**
+ * Another journal joined `item`: it no longer holds a comment and nothing else. The step also
+ * stops being stepped alone, unless a host undo group holds it (`inGroup`).
+ */
+export function unmarkCommentStep(
+  item: { readonly meta: Map<unknown, unknown> },
+  inGroup: boolean
+): void {
+  if (!item.meta.delete(COMMENT_STEP)) return;
+  item.meta.delete(STEP_SINCE);
+  if (!inGroup) item.meta.delete(GROUP_STEP);
+}
+
 interface HistoryStack {
   readonly undoStack: StackItemShape[];
   readonly redoStack: StackItemShape[];
@@ -162,11 +200,40 @@ export function stepHistory(
   registry: DocumentRegistry,
   history: HistoryStack,
   direction: 'undo' | 'redo',
-  afterStep: () => void
+  afterStep: () => void,
+  /**
+   * Whether a reply that is not one of `comments` names one of them as its parent. Asked only
+   * for an undo of a step that holds a new comment and nothing else
+   * (`undo-replied-comment.ts`). `since` holds each client's clock when the step was captured.
+   */
+  repliedTo: (comments: ReadonlySet<string>, since: StepClocks) => boolean = () => false
 ): void {
   const stack = direction === 'undo' ? history.undoStack : history.redoStack;
   const opposite = direction === 'undo' ? history.redoStack : history.undoStack;
   const popped = stack[stack.length - 1];
+  const created = direction === 'undo' ? createdBy(registry, popped) : new Set<string>();
+  // A redo lists a kept record again and creates none, so the step it pushes takes the list of
+  // the comments, thread entries, and notes of the step it restores.
+  const members = new Set<LogicalId>((popped?.meta.get(STEP_MEMBERS) as LogicalId[]) ?? []);
+  for (const id of created) {
+    const record = registry.record(id as LogicalId);
+    if (record && isElementRecord(record) && LISTED_MEMBERS.has(record.localName)) {
+      members.add(id as LogicalId);
+    }
+  }
+  const commentStep = popped?.meta.get(COMMENT_STEP) === true;
+  const comments =
+    direction === 'undo' && commentStep
+      ? commentStepOf(registry, popped as YjsStep | undefined, members)
+      : null;
+  const since = (popped?.meta.get(STEP_SINCE) as StepClocks | undefined) ?? {};
+  if (comments && (comments.deletedByOthers || repliedTo(comments.comments, since))) {
+    // Another participant replied to the comment of this step, or deleted it: the step goes and
+    // changes nothing.
+    stack.pop();
+    history.stopCapturing();
+    return;
+  }
   const runs =
     direction === 'undo'
       ? copiesOf(registry, popped)
@@ -207,7 +274,7 @@ export function stepHistory(
         );
         whileUndoingCreations(
           registry.schema,
-          createdBy(registry, popped),
+          created,
           () =>
             whileSteppingReplaced(
               registry.doc,
@@ -220,7 +287,10 @@ export function stepHistory(
               undoKeeps(registry.doc, registry.schema.nodes, popped),
               undoKeepsProperties(registry.doc, registry.schema.nodes, popped)
             ),
-            undoKeepsCarried(registry, popped)
+            eitherKeeps(
+              undoKeepsCarried(registry, popped),
+              undoKeepsSharedParts(registry, popped as YjsStep | undefined)
+            )
           )
         );
       } else
@@ -290,12 +360,22 @@ export function stepHistory(
     pushed ??= pushCopiesOnly(opposite);
     markGroupStep(pushed);
   }
-  markUndoneRecords(
-    registry,
-    direction,
-    direction === 'redo' ? popped : pushed,
-    registry.takeUnlisted()
-  );
+  // A record that the step created and also unlisted, as a group that adds a comment and deletes
+  // it does, is in no listing for the undo to remove. The undo withdraws its tombstone, so it
+  // gets the mark too, or its part would adopt it.
+  const unlistedMembers =
+    direction === 'undo'
+      ? [...members].filter((id) => registry.listingParents(id).length === 0)
+      : [];
+  if (pushed && members.size > 0) pushed.meta.set(STEP_MEMBERS, [...members]);
+  if (pushed && commentStep) {
+    pushed.meta.set(COMMENT_STEP, true);
+    pushed.meta.set(STEP_SINCE, since);
+  }
+  markUndoneRecords(registry, direction, direction === 'redo' ? popped : pushed, [
+    ...registry.takeUnlisted(),
+    ...unlistedMembers,
+  ]);
   // The next edit is a step of its own. Yjs merges an edit made within its capture window into
   // the step on top, and a step this module pushed would take an edit it then never reverses.
   history.stopCapturing();

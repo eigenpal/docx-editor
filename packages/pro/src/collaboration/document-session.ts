@@ -19,6 +19,7 @@ import { editWaits } from './document/journal.ts';
 import { awaitingUpdates } from './document/yjs-items.ts';
 import { viewRenamesPlan } from './document/paragraph-text-drift.ts';
 import { repairRestored, stepHistory } from './document/history-undone.ts';
+import { hasReplyOfOthers } from './document/undo-replied-comment.ts';
 import { HistoryGroupCapture } from './document/history-group-capture.ts';
 import * as Y from 'yjs';
 import type { Awareness } from 'y-protocols/awareness';
@@ -426,8 +427,15 @@ class DocumentSession implements DocumentCollaborationSession {
     this.historySelections.startPop();
     const from = Y.getState(this.ydoc.store, this.ydoc.clientID);
     this.registry.takeUnlisted();
-    stepHistory(this.registry, this.undoManager, direction, () =>
-      repairRestored(this.registry, this.ydoc, from)
+    stepHistory(
+      this.registry,
+      this.undoManager,
+      direction,
+      () => repairRestored(this.registry, this.ydoc, from),
+      (comments, since) => {
+        const shown = this.materializer.current();
+        return shown.ok && hasReplyOfOthers(this.registry, shown.package, comments, since);
+      }
     );
     return true;
   }

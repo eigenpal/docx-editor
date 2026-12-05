@@ -21,11 +21,12 @@ import type * as Y from 'yjs';
 import {
   historyGroupOfJournal,
   isJournalOutsideUndo,
+  isNewCommentJournal,
   registerUndoHistoryPosition,
   reportHistoryGroup,
   type CanonicalPrimitiveJournal,
 } from '@docx-editor.dev/core/collaboration/replication';
-import { markGroupStep } from './history-undone.ts';
+import { markCommentStep, markGroupStep, unmarkCommentStep } from './history-undone.ts';
 import { publishOutsideUndo } from '../document-outside-undo.ts';
 
 type StackItem = Y.UndoManager['undoStack'][number];
@@ -46,6 +47,9 @@ export class HistoryGroupCapture {
   private captured = false;
   /** The host undo group every local journal joins while it is open. */
   private pinned: HistoryGroup | undefined;
+  /** The undo item that the journal now being published started, and the one it joined. */
+  private added: StackItem | undefined;
+  private merged: StackItem | undefined;
 
   constructor(
     private readonly undoManager: Y.UndoManager,
@@ -60,6 +64,15 @@ export class HistoryGroupCapture {
     };
     undoManager.on('stack-item-added', noteItem);
     undoManager.on('stack-item-updated', noteItem);
+    undoManager.on('stack-item-added', (event: { stackItem: StackItem; type: 'undo' | 'redo' }) => {
+      if (event.type === 'undo') this.added = event.stackItem;
+    });
+    undoManager.on(
+      'stack-item-updated',
+      (event: { stackItem: StackItem; type: 'undo' | 'redo' }) => {
+        if (event.type === 'undo') this.merged = event.stackItem;
+      }
+    );
     if (owner) bindHistoryPosition(owner, undoManager, () => this.reset());
   }
 
@@ -110,9 +123,27 @@ export class HistoryGroupCapture {
    * else as a frame of its history group.
    */
   captureJournal<T>(journal: CanonicalPrimitiveJournal, origin: unknown, publish: () => T): T {
-    return isJournalOutsideUndo(journal)
-      ? publishOutsideUndo(this.undoManager, origin, publish)
-      : this.capture(historyGroupOfJournal(journal), publish);
+    if (isJournalOutsideUndo(journal)) return publishOutsideUndo(this.undoManager, origin, publish);
+    // A journal that adds one comment and nothing else is a step of its own, whatever the clock
+    // says, and the step carries a mark:
+    // its undo changes nothing when another participant replied to the comment
+    // (`undo-replied-comment.ts`). A history group still merges its frames, because `capture`
+    // opens the window again for them, and a step that another journal joins loses the mark.
+    const comment = isNewCommentJournal(journal);
+    if (comment) this.undoManager.stopCapturing();
+    this.added = undefined;
+    this.merged = undefined;
+    try {
+      return this.capture(historyGroupOfJournal(journal), publish);
+    } finally {
+      // A second transaction of this journal can join the step that it started. Only a journal
+      // that joins an earlier step makes that step a mixed one.
+      if (this.merged && this.merged !== this.added) {
+        unmarkCommentStep(this.merged, this.pinned !== undefined);
+      }
+      if (comment && this.added) markCommentStep(this.added, this.undoManager.doc);
+      if (comment) this.undoManager.stopCapturing();
+    }
   }
 
   /** Forget the open gesture: undo, redo and a refused journal are boundaries. */

@@ -158,7 +158,9 @@ export function runObservedStoreTransaction<T>(
   store: object,
   run: () => T,
   committed: (result: NoInfer<T>) => boolean,
-  historyGroup?: HistoryGroup
+  historyGroup?: HistoryGroup,
+  /** The transaction adds one comment and nothing else (`isNewCommentJournal`). */
+  newComment = false
 ): T {
   const observed = storeObserverCount(store) > 0;
   pushFrame(observed, historyGroup);
@@ -166,7 +168,13 @@ export function runObservedStoreTransaction<T>(
     const result = run();
     const frame = popFrame();
     if (observed && frame?.effects && committed(result)) {
-      publishCanonicalPrimitiveJournal(store, frame.effects, frame.historyGroup, frame.outsideUndo);
+      publishCanonicalPrimitiveJournal(
+        store,
+        frame.effects,
+        frame.historyGroup,
+        frame.outsideUndo,
+        newComment
+      );
     }
     return result;
   } catch (error) {
