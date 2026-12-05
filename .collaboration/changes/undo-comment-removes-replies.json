@@ -1,0 +1,10 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An undo of a comment's creation removed only what its author wrote. Replies that other participants added, their markers in the story, and their thread entries (w15:commentEx) stayed behind. When the undo also removed the comments part, the reply markers named comments that the package did not hold. Every replica then saved replies or thread entries with no parent.",
+  "after": "After its own undo or redo, the stepping replica removes the replies of each comment that the step took away, with their markers and their thread entries, as a thread deletion does. It publishes that removal as an ordinary journal outside shared undo. It then tombstones the comment records and thread entries that the step left in no part and that nothing in the package names, so that a later comment part does not adopt them. A redo brings back the comment without the removed replies.",
+  "reason": "The removal is a set of ordinary child, text, and tombstone writes that the existing journal projection and registry write, and released replicas read them as they read a thread deletion. The writes stay outside shared undo, so no history step changes. The repair rules, shared schema, operation encoding, and identities do not change. A released replica that undoes a comment still leaves the replies behind, which is its own writer defect and does not change how either version reads shared state.",
+  "tests": ["packages/pro/src/collaboration/__tests__/document-comment-undo-replies.test.ts"],
+  "changeset": "undo-comment-removes-replies",
+  "migration": null
+}

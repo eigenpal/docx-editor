@@ -19,6 +19,7 @@ import { editWaits } from './document/journal.ts';
 import { awaitingUpdates } from './document/yjs-items.ts';
 import { viewRenamesPlan } from './document/paragraph-text-drift.ts';
 import { repairRestored, stepHistory } from './document/history-undone.ts';
+import { packageBeforeStep, removeRepliesOfStep } from './document/undo-comment-replies.ts';
 import { HistoryGroupCapture } from './document/history-group-capture.ts';
 import * as Y from 'yjs';
 import type { Awareness } from 'y-protocols/awareness';
@@ -426,9 +427,12 @@ class DocumentSession implements DocumentCollaborationSession {
     this.historySelections.startPop();
     const from = Y.getState(this.ydoc.store, this.ydoc.clientID);
     this.registry.takeUnlisted();
+    // A step that takes a comment away leaves the replies other participants added to it.
+    const before = packageBeforeStep(this.port, this.materializer);
     stepHistory(this.registry, this.undoManager, direction, () =>
       repairRestored(this.registry, this.ydoc, from)
     );
+    if (before) removeRepliesOfStep(this.registry, this.materializer, this.port, before);
     return true;
   }
 

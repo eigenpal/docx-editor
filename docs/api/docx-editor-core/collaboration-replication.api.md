@@ -158,6 +158,7 @@ export interface CollaborationDocumentPort {
     // (undocumented)
     paragraphs(): readonly CollaborationParagraph[];
     paragraphTextOf?(nodeId: string): string | null;
+    removeCommentReplies?(before: OoxmlPackage): boolean;
     // (undocumented)
     revision(): number;
     // (undocumented)

@@ -14,8 +14,11 @@ import { commentPackageContext } from './comment-package-edit.ts';
 import {
   packageTransactionPublished,
   runObservedStoreTransaction,
+  runOutsideSharedUndo,
 } from '../package/canonical-primitive-capture.ts';
 import { deleteCommentBatch } from '../package/comment-batch-delete.ts';
+import { removeRepliesOfRemovedComments } from '../package/comment-lifecycle.ts';
+import type { OoxmlPackage } from '../package/ooxml-package.ts';
 import {
   addComment,
   setCommentResolved,
@@ -219,5 +222,52 @@ export function deletePackageComments(
     },
     (ok) => ok,
     historyGroup
+  );
+}
+
+/**
+ * Remove the replies, markers and thread entries of the comments that the package lost since
+ * `before` (`removeRepliesOfRemovedComments`), outside shared undo.
+ *
+ * A collaboration session calls this after its own undo or redo step. The step removes only
+ * what its author wrote, so a reply another participant added to a comment the step took away
+ * stays behind. This write is a consequence of that step, not an edit of its own: its journal is
+ * marked outside shared undo, and no local undo unit records it.
+ *
+ * Returns whether it removed anything.
+ */
+export function removePackageCommentReplies(
+  packageStore: TreePackageStore,
+  before: OoxmlPackage
+): boolean {
+  const store = packageStore.bodyStore();
+  const owner = { storyPartName: store.part.name };
+  const current = packageStore.currentPackage();
+  if (current === before) return false;
+  const pruned = removeRepliesOfRemovedComments(before, current, owner);
+  if (pruned === null || pruned === current) return false;
+  const checkpoint = store.checkpoint();
+  store.graftPackage(() => packageStore.currentPackage());
+  return runOutsideSharedUndo(() =>
+    runObservedStoreTransaction(
+      packageStore,
+      () => {
+        let removed = false;
+        const result = store.transact((transaction) => {
+          commentPackageContext(transaction).applyPackage((pkg) => {
+            const next = removeRepliesOfRemovedComments(before, pkg, owner);
+            if (next === null) return pkg;
+            removed = next !== pkg;
+            return next;
+          });
+        });
+        if (!result.ok || !removed) return false;
+        store.restoreHistoryStacks(checkpoint);
+        packageStore.installPackageSnapshot(store.package);
+        packageStore.publishStoryWrite(result.change);
+        return true;
+      },
+      (ok) => ok
+    )
   );
 }

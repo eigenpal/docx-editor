@@ -388,6 +388,74 @@ export function deleteCommentThreadWithBudget(
 }
 
 /**
+ * Remove the replies of each comment that an edit took away, with their markers and their thread
+ * entries, the way {@link deleteCommentThread} removes a whole thread.
+ *
+ * `before` is the package before the edit and `after` the package it made. A comment
+ * (`w:comment`, `CT_Comment`, ECMA-376 Part 1, 17.13.4.2) that `before` holds and `after` does
+ * not lost its thread. Its replies, which `before` links to it, have nothing left to answer. Their
+ * `w:commentRangeStart` and `w:commentRangeEnd` (`CT_MarkupRange`, 17.13.4.4 and 17.13.4.3) and
+ * `w:commentReference` (`CT_Markup`, 17.13.4.5) in `owner`'s story go, then their records. The
+ * thread entries of every comment in the thread go too: `w15:commentEx` and `w16cid:commentId`
+ * are extensions with no ECMA-376 subclause, keyed by the `w14:paraId` of the comment's last
+ * paragraph, so an entry for a comment the package no longer holds names nothing.
+ *
+ * An undo of a comment's creation removes only what its author wrote. A reply another
+ * participant added stays, so a collaboration session calls this after the undo. Returns
+ * `after` unchanged when the edit removed no comment, and null when a removal was refused.
+ */
+export function removeRepliesOfRemovedComments(
+  before: OoxmlPackage,
+  after: OoxmlPackage,
+  owner?: CommentDeletionOwner
+): OoxmlPackage | null {
+  const budget = commentDeletionBudget(before);
+  const resolved = owner ?? defaultOwner(after);
+  const recordsBefore = recordsForOwner(before, resolved, budget);
+  const recordsAfter = recordsForOwner(after, resolved, budget);
+  if (budget.truncated) return null;
+  const removed = [...recordsBefore.keys()].filter((id) => !recordsAfter.has(id));
+  if (removed.length === 0) return after;
+  const built = threadChildrenOf(before, resolved, budget, false);
+  const thread = new Set<string>();
+  for (const id of removed)
+    for (const member of expandThread(id, built.childrenOf, budget)) {
+      thread.add(member);
+    }
+  if (budget.truncated) return null;
+  const stripped = stripMarkers(after, thread, resolved, budget);
+  if (stripped === null || stripped.truncated) return null;
+  let next = stripped.pkg;
+  // A record stays when another story still names its id, as a thread deletion keeps it.
+  const remaining = idsStillMarked(
+    next,
+    thread,
+    commentsPartNameForStory(next, resolved.storyPartName),
+    budget
+  );
+  if (remaining.truncated) return null;
+  const paraIds = new Set<string>();
+  const byPart = new Map<string, string[]>();
+  for (const id of thread) {
+    if (remaining.marked.has(id)) continue;
+    const paraId = paraIdOf(recordsBefore.get(id)!.node);
+    if (paraId !== null) paraIds.add(paraId);
+    const record = recordsAfter.get(id);
+    if (!record) continue;
+    const bucket = byPart.get(record.partName);
+    if (bucket) bucket.push(record.node.id);
+    else byPart.set(record.partName, [record.node.id]);
+  }
+  for (const [partName, nodeIds] of byPart) {
+    const pruned = removeFromPart(next, partName, nodeIds);
+    if (pruned === null) return null;
+    next = pruned;
+  }
+  const cleaned = removeKeyedParaIdEntries(next, paraIds, resolved, budget);
+  return budget.truncated ? null : cleaned;
+}
+
+/**
  * Delete one reply while preserving its parent, siblings and descendants.
  *
  * Descendants are reparented to the deleted reply's parent before its record is removed. Office's

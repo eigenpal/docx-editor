@@ -106,6 +106,14 @@ export interface CollaborationDocumentPort {
    * The package is frozen canonical state. This port exposes no mutable store or CRDT.
    */
   applyRemotePackage(pkg: OoxmlPackage, mutation: CollaborationMutation): CollaborationApplyResult;
+  /**
+   * After this replica's own undo or redo: remove the replies of each comment that the package
+   * lost since `before`, with their markers and thread entries, as a thread deletion removes
+   * them. The step removes only what its author wrote, so a reply that another participant
+   * added would stay behind with no parent. The removal publishes a journal outside shared
+   * undo. Returns whether it removed anything. Optional: a port without it keeps such replies.
+   */
+  removeCommentReplies?(before: OoxmlPackage): boolean;
   revision(): number;
   subscribe(listener: (change: TreeModelChange) => void): () => void;
   /**

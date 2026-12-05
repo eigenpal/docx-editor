@@ -18,6 +18,7 @@ import {
   paragraphSnapshot,
 } from './paragraph-addresses.ts';
 import type { TreeDocOp } from '../store/store/tree-ops.ts';
+import { removePackageCommentReplies } from '../store/store/comment-package-write.ts';
 import { TreePackageStore, type StoryScope } from '../store/store/tree-package-store.ts';
 import type {
   CollaborationApplyResult,
@@ -348,6 +349,7 @@ export function createCollaborationDocumentPort(
         ? { ok: true as const, changed: result.change !== null }
         : { ok: false as const, reason: result.detail ?? result.reason };
     },
+    removeCommentReplies: (before: OoxmlPackage) => removePackageCommentReplies(store, before),
     revision: () => store.packageRevision,
     subscribe: (listener: (change: TreeModelChange) => void) => store.subscribe(listener),
     observePrimitiveJournal: (listener: (journal: CanonicalPrimitiveJournal) => void) =>
