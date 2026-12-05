@@ -125,6 +125,27 @@ export function markGroupStep(item: { readonly meta: Map<unknown, unknown> }): v
   item.meta.set(GROUP_STEP, true);
 }
 
+/** Set on a step that holds one journal, which created a comment (`undo-replied-comment.ts`). */
+const COMMENT_STEP = 'docx-comment-step';
+/** The comments, thread entries, and notes that a step created, kept through undo and redo. */
+const STEP_MEMBERS = 'docx-step-members';
+
+/**
+ * Mark `item` as a step that holds a new comment and nothing else.
+ *
+ * It is stepped alone, as the step of a group is: an undo of an emptied step above it does not
+ * pass on into it, so the checks for a comment with a reply always run on its own undo.
+ */
+export function markCommentStep(item: { readonly meta: Map<unknown, unknown> }): void {
+  item.meta.set(COMMENT_STEP, true);
+  markGroupStep(item);
+}
+
+/** Another journal joined `item`: it no longer holds a comment and nothing else. */
+export function unmarkCommentStep(item: { readonly meta: Map<unknown, unknown> }): void {
+  item.meta.delete(COMMENT_STEP);
+}
+
 interface HistoryStack {
   readonly undoStack: StackItemShape[];
   readonly redoStack: StackItemShape[];
@@ -166,7 +187,8 @@ export function stepHistory(
   afterStep: () => void,
   /**
    * Whether a reply that is not one of `comments` names one of them as its parent. Asked only
-   * for an undo of a step that holds comments and nothing else (`undo-replied-comment.ts`).
+   * for an undo of a step that holds a new comment and nothing else
+   * (`undo-replied-comment.ts`).
    */
   repliedTo: (comments: ReadonlySet<string>) => boolean = () => false
 ): void {
@@ -174,11 +196,23 @@ export function stepHistory(
   const opposite = direction === 'undo' ? history.redoStack : history.undoStack;
   const popped = stack[stack.length - 1];
   const created = direction === 'undo' ? createdBy(registry, popped) : new Set<string>();
+  // A redo lists a kept record again and creates none, so the step it pushes takes the list of
+  // the comments, thread entries, and notes of the step it restores.
+  const members = new Set<LogicalId>((popped?.meta.get(STEP_MEMBERS) as LogicalId[]) ?? []);
+  for (const id of created) {
+    const record = registry.record(id as LogicalId);
+    if (record && isElementRecord(record) && LISTED_MEMBERS.has(record.localName)) {
+      members.add(id as LogicalId);
+    }
+  }
+  const commentStep = popped?.meta.get(COMMENT_STEP) === true;
   const comments =
-    direction === 'undo' ? commentStepOf(registry, popped as YjsStep | undefined, created) : null;
-  if (comments?.commentsOnly && (comments.deletedByOthers || repliedTo(comments.comments))) {
-    // Another participant replied to a comment of this step, or deleted it: the step goes and
-    // changes nothing. A step that holds other edits too undoes as a whole.
+    direction === 'undo' && commentStep
+      ? commentStepOf(registry, popped as YjsStep | undefined, members)
+      : null;
+  if (comments && (comments.deletedByOthers || repliedTo(comments.comments))) {
+    // Another participant replied to the comment of this step, or deleted it: the step goes and
+    // changes nothing.
     stack.pop();
     history.stopCapturing();
     return;
@@ -312,9 +346,12 @@ export function stepHistory(
   // A record that the step created and also unlisted, as a group that adds a comment and deletes
   // it does, is in no listing for the undo to remove. The undo withdraws its tombstone, so it
   // gets the mark too, or its part would adopt it.
-  const unlistedBefore = [...created].filter(
-    (id) => registry.listingParents(id as LogicalId).length === 0
-  ) as LogicalId[];
+  const unlistedBefore =
+    direction === 'undo'
+      ? [...members].filter((id) => registry.listingParents(id).length === 0)
+      : [];
+  if (pushed && members.size > 0) pushed.meta.set(STEP_MEMBERS, [...members]);
+  if (pushed && commentStep) pushed.meta.set(COMMENT_STEP, true);
   markUndoneRecords(registry, direction, direction === 'redo' ? popped : pushed, [
     ...registry.takeUnlisted(),
     ...unlistedBefore,

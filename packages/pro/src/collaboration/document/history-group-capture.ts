@@ -25,7 +25,7 @@ import {
   reportHistoryGroup,
   type CanonicalPrimitiveJournal,
 } from '@docx-editor.dev/core/collaboration/replication';
-import { markGroupStep } from './history-undone.ts';
+import { markCommentStep, markGroupStep, unmarkCommentStep } from './history-undone.ts';
 import { publishOutsideUndo } from '../document-outside-undo.ts';
 
 type StackItem = Y.UndoManager['undoStack'][number];
@@ -46,6 +46,9 @@ export class HistoryGroupCapture {
   private captured = false;
   /** The host undo group every local journal joins while it is open. */
   private pinned: HistoryGroup | undefined;
+  /** The undo item that the journal now being published started, and the one it joined. */
+  private added: StackItem | undefined;
+  private merged: StackItem | undefined;
 
   constructor(
     private readonly undoManager: Y.UndoManager,
@@ -60,6 +63,15 @@ export class HistoryGroupCapture {
     };
     undoManager.on('stack-item-added', noteItem);
     undoManager.on('stack-item-updated', noteItem);
+    undoManager.on('stack-item-added', (event: { stackItem: StackItem; type: 'undo' | 'redo' }) => {
+      if (event.type === 'undo') this.added = event.stackItem;
+    });
+    undoManager.on(
+      'stack-item-updated',
+      (event: { stackItem: StackItem; type: 'undo' | 'redo' }) => {
+        if (event.type === 'undo') this.merged = event.stackItem;
+      }
+    );
     if (owner) bindHistoryPosition(owner, undoManager, () => this.reset());
   }
 
@@ -111,17 +123,21 @@ export class HistoryGroupCapture {
    */
   captureJournal<T>(journal: CanonicalPrimitiveJournal, origin: unknown, publish: () => T): T {
     if (isJournalOutsideUndo(journal)) return publishOutsideUndo(this.undoManager, origin, publish);
-    // A new comment is a step of its own, whatever the clock says: an undo drops the whole step
-    // when another participant replied to the comment (`undo-replied-comment.ts`), and typing
-    // that the clock merged into the step would then have no undo. A history group still
-    // merges its frames, because `capture` opens the window again for them.
+    // A new comment is a step of its own, whatever the clock says, and the step carries a mark:
+    // its undo changes nothing when another participant replied to the comment
+    // (`undo-replied-comment.ts`). A history group still merges its frames, because `capture`
+    // opens the window again for them, and a step that another journal joins loses the mark.
     const comment = journal.effects.some(
       (effect) => effect.kind === 'putNode' && effect.descriptor.kind === 'comment'
     );
     if (comment) this.undoManager.stopCapturing();
+    this.added = undefined;
+    this.merged = undefined;
     try {
       return this.capture(historyGroupOfJournal(journal), publish);
     } finally {
+      if (this.merged) unmarkCommentStep(this.merged);
+      if (comment && this.added && this.added !== this.merged) markCommentStep(this.added);
       if (comment) this.undoManager.stopCapturing();
     }
   }
