@@ -68,6 +68,13 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
   let applyingSelection = false;
   let lastMirroredSelection: SemanticSelection | null = null;
   /**
+   * What the browser reports for the last write when it differs from the model: a range end
+   * with no painted place (offset 0 before an anchored drawing) lands on the nearest painted
+   * offset inside the range. Its `selectionchange` arrives on a later task, after
+   * `applyingSelection` clears, and adopting it dropped the drawing from the selection.
+   */
+  let mirroredEcho: SemanticSelection | null = null;
+  /**
    * The sheet the last mapped gesture sat on.
    *
    * A `w:tblHeader` row paints the same paragraph id on every page it repeats. The model
@@ -462,6 +469,8 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
     // fresh gesture, and the stale caret won the next echo. The model is still the newer of
     // the two here, which is exactly what `modelMoved` says.
     lastMirroredSelection = wrote ? next : null;
+    const echo = wrote ? semanticSelectionFromDom(pagesLayer, native) : null;
+    mirroredEcho = echo && !selectionsEqual(echo, next) ? echo : null;
     if (!wrote) modelMoved = true;
     deps.recordSelectionMs(deps.now() - began);
     // Cleared on a LATER task, because `selectionchange` is queued rather than dispatched
@@ -642,6 +651,11 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
       }
       // The browser's own caret just past unpainted composed text (`ComposedLane.echo`).
       if (!userSelectionGesture && composed.echo(hostDocument().getSelection())) return;
+      // The late echo of a write the browser could only show narrower: the model keeps its own.
+      if (!userSelectionGesture && mirroredEcho) {
+        const reported = semanticSelectionFromDom(pagesLayer, hostDocument().getSelection());
+        if (reported !== null && selectionsEqual(reported, mirroredEcho)) return;
+      }
       adoptDomSelection();
     },
 

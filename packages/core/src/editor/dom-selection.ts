@@ -795,6 +795,8 @@ export function applySelectionToDom(
     const forward = anchorLeads(root, selection, preferredPageIndex);
     anchor ??= insidePoint(root, selection.anchor, forward, preferredPageIndex);
     head ??= insidePoint(root, selection.head, !forward, preferredPageIndex);
+    // A range that holds nothing painted, such as the drawing alone, has no highlight to show.
+    if (anchor && head && rangeIsEmpty(anchor, head, forward)) return false;
   }
   if (!anchor || !head) return false;
   const current = semanticSelectionFromDom(root, domSelection);
@@ -835,6 +837,14 @@ export function applySelectionToDom(
     // A detached or replaced node between paint and sync: the next paint re-syncs.
     return false;
   }
+}
+
+/** Whether snapped range ends meet or cross, so the DOM range would be empty. */
+function rangeIsEmpty(anchor: DomPoint, head: DomPoint, forward: boolean): boolean {
+  const range = anchor.node.ownerDocument!.createRange();
+  const [start, end] = forward ? [anchor, head] : [head, anchor];
+  range.setStart(start.node, start.offset);
+  return range.comparePoint(end.node, end.offset) <= 0;
 }
 
 /** Whether the anchor of a range comes before its head in painted order. */

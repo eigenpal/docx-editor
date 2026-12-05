@@ -687,6 +687,15 @@ describe('a range end with no painted place', () => {
     expect(getSelection()!.anchorNode!.textContent).toBe('License');
   });
 
+  test('a range over the drawing alone shows no highlight', () => {
+    const root = story();
+    const range = {
+      anchor: { paragraphId: 'p1', offset: 0 },
+      head: { paragraphId: 'p1', offset: 1 },
+    };
+    expect(applySelectionToDom(root, range, getSelection())).toBe(false);
+  });
+
   test('a collapsed caret there is still refused', () => {
     const root = story();
     const caret = { paragraphId: 'p1', offset: 0 };

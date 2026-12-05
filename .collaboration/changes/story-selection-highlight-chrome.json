@@ -7,7 +7,8 @@
   "tests": [
     "packages/core/src/styles/__tests__/story-selection-highlight.test.ts",
     "packages/core/src/editor/__tests__/story-parity-scope-transitions.test.ts",
-    "packages/core/src/editor/__tests__/dom-selection.test.ts"
+    "packages/core/src/editor/__tests__/dom-selection.test.ts",
+    "packages/core/src/editor/__tests__/anchored-drawing-range-echo.test.ts"
   ],
   "changeset": "select-all-story-highlight",
   "migration": null
