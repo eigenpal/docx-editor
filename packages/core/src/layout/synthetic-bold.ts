@@ -39,15 +39,19 @@ export function sfntFaceIsBold(bytes: Uint8Array, faceIndex: number): boolean {
 
 const boldFaces = new WeakMap<ResolvedFont, boolean>();
 
-/** Whether a bold run is drawn with a face that has no bold style. */
-export function isSyntheticBold(style: ResolvedRunStyle, font: ResolvedFont): boolean {
-  if (style.bold !== true) return false;
+/** {@link sfntFaceIsBold} for a resolved face, read once per face. */
+function faceIsBold(font: ResolvedFont): boolean {
   let bold = boldFaces.get(font);
   if (bold === undefined) {
     bold = sfntFaceIsBold(trustedFontBytes(font), font.faceIndex);
     boldFaces.set(font, bold);
   }
-  return !bold;
+  return bold;
+}
+
+/** Whether a bold run is drawn with a face that has no bold style. */
+export function isSyntheticBold(style: ResolvedRunStyle, font: ResolvedFont): boolean {
+  return style.bold === true && !faceIsBold(font);
 }
 
 /**
@@ -63,18 +67,27 @@ function inked(glyph: ShapedRun['glyphs'][number]): boolean {
   return glyph.advanceX > 0 && glyph.outline.path.length > 0;
 }
 
+/**
+ * The glyphs of a run that synthesized bold widens: the inked glyphs, except those that a face
+ * with a bold style of its own draws, such as a fallback face. That face draws the bold
+ * itself, as export paints it.
+ */
+function widenedGlyphs(run: ShapedRun): ShapedRun['glyphs'][number][] {
+  const boldSpans = run.fontSpans.filter((span) => faceIsBold(span.font));
+  if (boldSpans.length === 0) return run.glyphs.filter(inked);
+  const boldGlyph = new Uint8Array(run.glyphs.length);
+  for (const span of boldSpans) boldGlyph.fill(1, span.glyphStart, span.glyphEnd);
+  return run.glyphs.filter((glyph, index) => boldGlyph[index] === 0 && inked(glyph));
+}
+
 /** How many glyphs of a run synthesized bold widens. */
 export function syntheticBoldGlyphCount(run: ShapedRun): number {
-  let count = 0;
-  for (const glyph of run.glyphs) if (inked(glyph)) count++;
-  return count;
+  return widenedGlyphs(run).length;
 }
 
 /** The UTF-16 offsets where the clusters of the glyphs that synthesized bold widens start. */
 export function syntheticBoldGlyphStarts(run: ShapedRun): number[] {
-  const starts: number[] = [];
-  for (const glyph of run.glyphs) if (inked(glyph)) starts.push(glyph.cluster);
-  return starts;
+  return widenedGlyphs(run).map((glyph) => glyph.cluster);
 }
 
 /**

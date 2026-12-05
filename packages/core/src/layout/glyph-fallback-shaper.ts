@@ -79,15 +79,48 @@ export function withGlyphFallbacks(
 ): LayoutShapingOptions {
   if (requests.length === 0 && !options.onUncovered && !options.withoutFaces) return shaping;
   if (requests.length > 16) throw new RangeError('At most 16 glyph fallback faces are supported');
-  const fonts = requests
-    .map((request) => {
-      try {
-        return shaping.fonts.resolve(request);
-      } catch {
-        return undefined; // a request the snapshot refuses names no face
-      }
-    })
-    .filter((font): font is ResolvedFont => !!font && !(font instanceof FontResolutionError));
+  const resolve = (request: FontRequest): ResolvedFont | undefined => {
+    try {
+      const font = shaping.fonts.resolve(request);
+      return font instanceof FontResolutionError ? undefined : font;
+    } catch {
+      return undefined; // a request the snapshot refuses names no face
+    }
+  };
+  const resolved = requests.map(resolve);
+  const fonts = resolved.filter((font): font is ResolvedFont => !!font);
+  // A bold or italic run (`w:b`, `w:bCs`, `w:i`, `w:iCs`, ECMA-376 Part 1 §17.3.2.1, §17.3.2.2,
+  // §17.3.2.16, §17.3.2.17) draws its fallback glyphs in the fallback family's face of that
+  // weight and style, where the host holds one that draws them; otherwise in the regular face,
+  // which follows it in the list. The run's face states the weight and style it was asked for,
+  // also when another face answered it. Each weight and style resolves once per shaper, and
+  // only for runs that fall back.
+  const styledFonts = new Map<string, readonly ResolvedFont[]>();
+  const fontsFor = (input: ShapeInput): readonly ResolvedFont[] => {
+    const own = input.environment.font;
+    const { weight, style } = own.substitution?.requested ?? own.request;
+    if (weight === 400 && style === 'normal') return fonts;
+    const key = `${weight}|${style}`;
+    let styled = styledFonts.get(key);
+    if (!styled) {
+      // Substitution can answer two requests with one face; the order holds each face once.
+      const seen = new Set<string>();
+      const once = (face: ResolvedFont | undefined): ResolvedFont[] => {
+        if (!face) return [];
+        const id = `${face.hash}:${face.faceIndex}`;
+        if (seen.has(id)) return [];
+        seen.add(id);
+        return [face];
+      };
+      styled = requests.flatMap((request, index) => {
+        const regular = resolved[index];
+        if (!regular) return [];
+        return [...once(resolve({ ...request, weight, style })), ...once(regular)];
+      });
+      styledFonts.set(key, styled);
+    }
+    return styled;
+  };
   const smallCaps: typeof synthesizeSmallCaps =
     options.synthesizeSmallCaps === false ? (_shaper, _input, run) => run : synthesizeSmallCaps;
   const compatible: TextShaper = {
@@ -180,7 +213,13 @@ export function withGlyphFallbacks(
       (/^(Arab|Syrc|Nkoo|Mong)$/.test(input.environment.script) &&
         movedClustersAreNonJoining(input.text, primary, emoji))
     ) {
-      const mixed = shapeClusterGlyphFallback(compatible, input, primary, fonts, smallCaps);
+      const mixed = shapeClusterGlyphFallback(
+        compatible,
+        input,
+        primary,
+        fontsFor(input),
+        smallCaps
+      );
       if (mixed) return mixed;
     }
     // A covered run never moves whole to a fallback face for its emoji.
@@ -190,7 +229,7 @@ export function withGlyphFallbacks(
     // that declares the run's script goes first: covering Arabic letters is not shaping
     // them, and a math face that only maps them draws every letter isolated.
     for (const font of orderFacesForScript(
-      orderFallbackFacesForCluster(fonts, input.text),
+      orderFallbackFacesForCluster(fontsFor(input), input.text),
       input.environment.script
     )) {
       if (
