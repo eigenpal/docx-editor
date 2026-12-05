@@ -46,7 +46,7 @@ import {
   hasSingletonRules,
   partitionWithMerges,
   sharedChildShell,
-  type LiveThreadKeys,
+  type ShownThreadEntries,
 } from './singleton-children.ts';
 import { isThreadPartRoot, ThreadEntryView } from './thread-entry-liveness.ts';
 import { spineChildren } from './materialize-spine.ts';
@@ -348,8 +348,9 @@ export class PackageMaterializer {
     for (const phase of [all.filter((entry) => !threads.includes(entry)), threads]) {
       // A changed set of comments lays out each thread part root again, though no entry in it
       // changed: a deleted comment hides its entries, and an undone delete shows them again.
-      if (phase === threads && threads.length > 0 && this.threads.begin(built)) {
-        this.lastDirty = new Set([...this.lastDirty, ...threads.map((e) => e.rootLogicalId)]);
+      const roots = phase === threads ? threads.map((entry) => entry.rootLogicalId) : [];
+      if (phase === threads && this.threads.begin(built, roots) && roots.length > 0) {
+        this.lastDirty = new Set([...this.lastDirty, ...roots]);
       }
       const phaseParts = new Map<string, OoxmlPart>();
       for (const entry of phase) {
@@ -519,12 +520,10 @@ export class PackageMaterializer {
     if (siblings) childIds = siblings.map((index) => childIds[index]!);
     const children: OoxmlNode[] = [];
     // Concurrent peers can each write a child OOXML allows once; show one, in one order.
-    const order = partitionWithMerges(
-      record,
-      childIds,
-      (id) => (this.splitProjection.losers.has(id) ? null : sharedChildShell(this.registry, id)),
-      this.threads.layout
-    );
+    const shellOf = (id: LogicalId) =>
+      this.splitProjection.losers.has(id) ? null : sharedChildShell(this.registry, id);
+    const order = partitionWithMerges(record, childIds, shellOf, this.threads.layoutFor(logicalId));
+    this.threads.noteHidden(logicalId, order.hidden, shellOf, false);
     for (const id of order.hidden) placed.add(id);
     for (const id of childIds) this.mergeSources.delete(id);
     for (const [winner, copies] of order.merges ?? []) {
@@ -756,8 +755,8 @@ export class PackageMaterializer {
     return this.hiddenMembers.get(rootId) ?? [];
   }
 
-  /** The comment paraIds the last pass laid out thread entries for (`LiveThreadKeys`). */
-  liveThreadKeys(): LiveThreadKeys {
+  /** The thread entries the last complete pass showed (`ShownThreadEntries`). */
+  shownThreadEntries(): ShownThreadEntries | null {
     return this.threads.shown;
   }
 
@@ -827,7 +826,13 @@ export class PackageMaterializer {
         part.root,
         members,
         adopted,
-        this.threads.layout
+        this.threads.layoutFor(idOf(part.root))
+      );
+      this.threads.noteHidden(
+        idOf(part.root),
+        repeats,
+        (id) => sharedChildShell(this.registry, id),
+        true
       );
       if (repeats.length > 0) this.hiddenMembers.set(idOf(part.root), repeats);
       const kept: OoxmlNode[] = [];

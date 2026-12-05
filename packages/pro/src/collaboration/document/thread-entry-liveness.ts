@@ -10,9 +10,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * that deletes a comment offline removes only the entries it saw, so an entry another peer
  * wrote at the same time can outlive its comment (`orphanThreadEntry`). The materializer reads
  * the comments it shows here, after it adopts the members of a comments part that lost a
- * concurrent create, and lays out the thread parts with that set. The journal projection reads
- * the same set back from the materializer (`ShownTree.liveThreadKeys`), so a local edit maps to
- * the entries the editor shows.
+ * concurrent create, and lays out the thread part roots with that set. The journal projection
+ * reads the same set back from the materializer (`ShownTree.shownThreadEntries`), so a local
+ * edit maps to the entries the editor shows.
  *
  * A reply that a peer adds while another deletes its parent offline keeps its entry, with a
  * `w15:paraIdParent` that names the deleted comment. That link stays in view: the thread index
@@ -35,7 +35,9 @@ import {
   sharedChildShell,
   singletonParentKind,
   threadEntryKey,
+  type ChildShell,
   type LiveThreadKeys,
+  type ShownThreadEntries,
 } from './singleton-children.ts';
 
 /** No core entry point exports the `w14` namespace, so the paraId writes name it here. */
@@ -80,47 +82,83 @@ export class LiveCommentParaIds {
 /**
  * How the thread parts show their entries, for the comments that the comments parts show.
  *
- * A pass reads the comments (`begin`) before it lays out the thread parts with `layout`, and
- * `commit`s that set only when the pass completes. A pass that fails then leaves the last
- * complete set, and the next pass lays out the thread parts again.
+ * A pass reads the comments (`begin`) before it lays out the thread part roots with
+ * `layoutFor`, and `commit`s that set only when the pass completes. A pass that fails then
+ * leaves the last complete set, and the next pass lays out the thread parts again. Only a
+ * thread part root takes the rule: a `w15:commentsEx` element nested in another part is
+ * content, and every replica shows it as it is.
  */
 export class ThreadEntryView {
   private readonly comments = new LiveCommentParaIds();
-  /** The comment paraIds of the last complete pass, which the journal projection reads. */
-  shown: LiveThreadKeys = null;
-  /** The comment paraIds this pass lays out the thread parts with. */
-  layout: LiveThreadKeys = null;
+  private keys: LiveThreadKeys = null;
+  private roots: ReadonlySet<LogicalId> = new Set();
+  /** The keys of the orphan entries that each thread part root hides. */
+  private readonly hidden = new Map<LogicalId, ReadonlySet<string>>();
+  /** The thread entries of the last complete pass, which the journal projection reads. */
+  shown: ShownThreadEntries | null = null;
 
   /** Read the comments the built parts show. True when the thread parts must lay out again. */
-  begin(parts: ReadonlyMap<string, OoxmlPart>): boolean {
+  begin(parts: ReadonlyMap<string, OoxmlPart>, roots: readonly LogicalId[]): boolean {
     const live = this.comments.of(parts.values());
-    this.layout = live;
-    return !sameKeys(this.shown, live);
+    this.keys = live;
+    this.roots = new Set(roots);
+    for (const id of [...this.hidden.keys()]) if (!this.roots.has(id)) this.hidden.delete(id);
+    return !sameKeys(this.shown?.keys ?? null, live);
+  }
+
+  /** The keys this pass lays out the children of `parentId` with, or null for any other parent. */
+  layoutFor(parentId: LogicalId): LiveThreadKeys {
+    return this.roots.has(parentId) ? this.keys : null;
+  }
+
+  /**
+   * Note the orphan entries among the children that a thread part root hides. A rebuild of the
+   * root replaces what it noted before; the members it adopts after that `add` to it.
+   */
+  noteHidden(
+    rootId: LogicalId,
+    hiddenIds: readonly LogicalId[],
+    shellOf: (id: LogicalId) => ChildShell | null,
+    add: boolean
+  ): void {
+    const keys = this.layoutFor(rootId);
+    if (!keys) return;
+    const orphans = new Set(add ? (this.hidden.get(rootId) ?? []) : []);
+    for (const id of hiddenIds) {
+      const shell = shellOf(id);
+      if (shell?.key && orphanThreadEntry(id, shell, keys)) orphans.add(shell.key);
+    }
+    this.hidden.set(rootId, orphans);
   }
 
   commit(): void {
-    this.shown = this.layout;
+    if (this.keys === null) return;
+    const orphans = new Set<string>();
+    for (const keys of this.hidden.values()) for (const key of keys) orphans.add(key);
+    this.shown = { keys: this.keys, roots: this.roots, orphans };
   }
 }
 
 /**
- * The keys a journal projection hides no thread entry for: the ones the tree shows, and the
- * paraIds of the entries that the journal creates, which show once it applies.
+ * The keys a journal projection hides no thread entry for, under one parent: the ones the
+ * tree shows, and the paraIds of the entries that the journal creates, which show once it
+ * applies. Null for a parent that is not a thread part root.
  */
 export function journalLiveKeys(
-  shown: () => LiveThreadKeys,
+  shown: () => ShownThreadEntries | null,
   created: ReadonlyMap<LogicalId, string>
-): () => LiveThreadKeys {
-  let base: LiveThreadKeys = null;
+): (parentId: LogicalId) => LiveThreadKeys {
+  let base: ReadonlySet<string> | null = null;
   let size = -1;
   let keys: LiveThreadKeys = null;
-  return () => {
+  return (parentId) => {
     const now = shown();
-    if (now === null || created.size === 0) return now;
-    if (now !== base || created.size !== size) {
-      base = now;
+    if (now === null || !now.roots.has(parentId)) return null;
+    if (created.size === 0) return now.keys;
+    if (now.keys !== base || created.size !== size) {
+      base = now.keys;
       size = created.size;
-      keys = new Set([...now, ...created.values()]);
+      keys = new Set([...now.keys, ...created.values()]);
     }
     return keys;
   };
@@ -133,39 +171,39 @@ export function journalLiveKeys(
  * A new comment can take the paraId of a deleted one, because the editor no longer shows the
  * entry that keeps it in use. The hidden entry would then show again for the new comment,
  * with the deleted comment's state. The journal that gives out the paraId deletes it first.
- * It cannot delete an entry that it has not received: an entry another participant writes
- * offline for the deleted comment still shows for a new comment with the same paraId.
+ * It cannot delete an entry that it has not received, or one that arrived after the last
+ * pass: such an entry still shows for a new comment with the same paraId.
  */
 export function releaseOrphanEntries(
   registry: DocumentRegistry,
   raw: JournalProjection,
   incoming: readonly SharedEffect[],
-  live: LiveThreadKeys,
+  shown: ShownThreadEntries | null,
   emit: (effect: SharedEffect) => void
 ): void {
-  if (live === null) return;
+  if (shown === null || shown.orphans.size === 0) return;
   const keys = new Set<string>();
   for (const effect of incoming) {
     if (effect.kind !== 'setAttribute' || effect.value === null) continue;
     const { namespaceUri, localName } = effect.qname;
-    if (namespaceUri === W14_NAMESPACE_URI && localName === 'paraId') {
-      keys.add(threadEntryKey(effect.value));
-    }
+    if (namespaceUri !== W14_NAMESPACE_URI || localName !== 'paraId') continue;
+    // Only a key that names a hidden entry needs a delete. A new paragraph's paraId does not.
+    const key = threadEntryKey(effect.value);
+    if (shown.orphans.has(key)) keys.add(key);
   }
-  // Only a key that no comment shows can name a hidden entry.
-  if (![...keys].some((key) => !live.has(key))) return;
-  for (const entry of registry.partEntries()) {
-    const root = raw.node(entry.rootLogicalId);
-    if (!root || root.isText || !isThreadPartRoot(registry, entry.rootLogicalId)) continue;
+  if (keys.size === 0) return;
+  for (const rootId of shown.roots) {
+    const root = raw.node(rootId);
+    if (!root || root.isText) continue;
     const children = [...root.children];
     for (let at = children.length - 1; at >= 0; at -= 1) {
       const id = children[at]!;
       const shell = sharedChildShell(registry, id);
       if (!shell?.key) continue;
-      if (!keys.has(shell.key) || !orphanThreadEntry(id, shell, live)) continue;
+      if (!keys.has(shell.key) || !orphanThreadEntry(id, shell, shown.keys)) continue;
       emit({
         kind: 'spliceChildren',
-        parentLogicalId: entry.rootLogicalId,
+        parentLogicalId: rootId,
         start: at,
         deleteCount: 1,
         childLogicalIds: [],

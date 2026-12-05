@@ -363,6 +363,16 @@ export function hasSingletonRules(parent: SingletonParent): boolean {
  */
 export type LiveThreadKeys = ReadonlySet<string> | null;
 
+/** What the thread parts of the last complete pass show, as the journal projection reads it. */
+export interface ShownThreadEntries {
+  /** The comment paraIds whose thread entries the thread parts show. */
+  readonly keys: ReadonlySet<string>;
+  /** The thread part roots (`w15:commentsEx`). The rule applies to their children only. */
+  readonly roots: ReadonlySet<LogicalId>;
+  /** The keys of the entries that the thread parts hide as orphans. */
+  readonly orphans: ReadonlySet<string>;
+}
+
 /**
  * Whether a thread entry belongs to no comment, so no replica shows it.
  *

@@ -274,8 +274,9 @@ export function threadChildrenOf(
         if (paraId !== null && extendedParaIds.has(paraId)) continue;
         // An inferred link never overrides the explicit ones: a comment is not inferred to
         // answer one of its own replies, as a cycle would refuse every comment in the story.
+        // The review reader drops the same links (`commentItemsOf`).
         const inferred = firstOnSpan.get(key)!;
-        if (answers(inferred, id, parentCommentIdByChildId, records.size)) continue;
+        if (answersComment(inferred, id, parentCommentIdByChildId)) continue;
         link(inferred, id);
       }
     }
@@ -296,15 +297,14 @@ export function threadChildrenOf(
   };
 }
 
-/** Whether `childId` answers `ancestorId`, through at most `limit` explicit parent links. */
-function answers(
+/** Whether `childId` answers `ancestorId` through the links of `parentOf`. */
+export function answersComment(
   childId: string,
   ancestorId: string,
-  parentOf: ReadonlyMap<string, string>,
-  limit: number
+  parentOf: ReadonlyMap<string, string>
 ): boolean {
   let current: string | undefined = childId;
-  for (let step = 0; current !== undefined && step <= limit; step += 1) {
+  for (let step = 0; current !== undefined && step <= parentOf.size; step += 1) {
     if (current === ancestorId) return true;
     current = parentOf.get(current);
   }

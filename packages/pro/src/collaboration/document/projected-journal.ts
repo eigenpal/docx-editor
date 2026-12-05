@@ -24,7 +24,7 @@ import {
   threadEntryKey,
   threadEntryResolved,
   type ChildShell,
-  type LiveThreadKeys,
+  type ShownThreadEntries,
 } from './singleton-children.ts';
 import { isW15Attribute, threadEntryCopiesOf } from './thread-entry-copies.ts';
 import { journalLiveKeys, releaseOrphanEntries } from './thread-entry-liveness.ts';
@@ -330,8 +330,8 @@ export interface ShownTree {
   shownParentOf(id: LogicalId): LogicalId | null;
   /** The members a part root adopted and hides as repeats of ones it shows. */
   hiddenPartChildren?(rootId: LogicalId): readonly LogicalId[];
-  /** The comment paraIds whose thread entries the tree shows (`LiveThreadKeys`). */
-  liveThreadKeys?(): LiveThreadKeys;
+  /** The thread entries the tree shows, by thread part root (`ShownThreadEntries`). */
+  shownThreadEntries?(): ShownThreadEntries | null;
 }
 
 const NOTHING_SHOWN: ShownTree = { shownPartChildren: () => null, shownParentOf: () => null };
@@ -407,7 +407,7 @@ export function projectJournalToShared(
   // The paraId of each thread entry this journal creates, as the materializer will read it.
   const entryKeys = new Map<LogicalId, string>();
   // The tree hides a peer's thread entry whose comment is gone. One this journal creates shows.
-  const liveKeys = journalLiveKeys(() => tree.liveThreadKeys?.() ?? null, entryKeys);
+  const liveKeys = journalLiveKeys(() => tree.shownThreadEntries?.() ?? null, entryKeys);
   // The thread entries this journal creates resolved, which the rule prefers over a copy.
   const resolvedEntries = new Set<LogicalId>();
   const kindOf = (id: LogicalId): string | null => descriptors.get(id)?.kind ?? registry.kindOf(id);
@@ -508,7 +508,7 @@ export function projectJournalToShared(
       parentKind === 'generic' ? (shellOf(parentId) ?? parentKind) : parentKind,
       base.map((index) => children[index]!),
       shellOf,
-      liveKeys()
+      liveKeys(parentId)
     );
     if (!layout) return { positions: base, companions: new Map(), repeats };
     const companions = new Map<number, readonly number[]>();
@@ -635,7 +635,7 @@ export function projectJournalToShared(
     const repeats = tree.hiddenPartChildren?.(parentId) ?? [];
     const listed = parent.children;
     // A thread entry the tree hides for a deleted comment stays where it is listed.
-    const keys = liveKeys();
+    const keys = liveKeys(parentId);
     const plain = keys ? listed.filter((id) => !orphanThreadEntry(id, shellOf(id), keys)) : listed;
     if (
       repeats.length === 0 &&
@@ -989,7 +989,7 @@ export function projectJournalToShared(
       }
       if (refusal) return refusal;
     }
-    releaseOrphanEntries(registry, raw, incoming, tree.liveThreadKeys?.() ?? null, emit);
+    releaseOrphanEntries(registry, raw, incoming, tree.shownThreadEntries?.() ?? null, emit);
     if (refusal) return refusal;
     return { ok: true, journal: { effects }, plan: routed.plan, listed };
   } finally {

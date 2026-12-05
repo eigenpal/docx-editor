@@ -3,7 +3,9 @@
 import { describe, expect, test } from 'bun:test';
 import {
   TreeDocumentStore,
+  addComment,
   collectReviewItems,
+  commentsOfPart,
   commentsExtendedPartNameOf,
   readOoxmlPackage,
   relationshipsOf,
@@ -22,6 +24,7 @@ import {
   createCommentScanBudget,
   MAX_COMMENT_SCAN_PARTS,
 } from '../package/comment-lifecycle-scan.ts';
+import { threadChildrenOf } from '../package/comment-lifecycle-thread.ts';
 import {
   W,
   W14,
@@ -198,6 +201,30 @@ describe('setCommentResolved walks the whole bounded thread', () => {
         extended: extended('<w15:commentEx w15:paraId="11111111" w15:paraIdParent="22222222"/>'),
       })
     );
+    // The rail shows the thread the resolve walks: comment 2 is the root, comment 1 its reply.
+    const pkg = store.package;
+    const shown = new Map<string, string | null>();
+    for (const item of collectReviewItems({
+      storyPart: pkg.parts.get(pkg.mainDocumentPart)!,
+      commentsPart: pkg.parts.get('/word/comments.xml'),
+      commentsExtendedPart: pkg.parts.get(commentsExtendedPartNameOf(pkg, pkg.mainDocumentPart)),
+    })) {
+      if (item.kind === 'comment') shown.set(item.id, item.parentId ?? null);
+    }
+    const index = threadChildrenOf(
+      pkg,
+      { storyPartName: pkg.mainDocumentPart },
+      createCommentScanBudget(),
+      true
+    );
+    expect(index.malformed).toBe(false);
+    expect([...shown]).toEqual([
+      ['1', '2'],
+      ['2', null],
+    ]);
+    for (const [id, parent] of shown) {
+      expect(index.parentCommentIdByChildId.get(id) ?? null).toBe(parent);
+    }
     expect(setCommentResolved(store, '2', true)).toMatchObject({ ok: true, changed: true });
     expectDone(store.package, ['11111111', '22222222'], true);
   });
@@ -652,5 +679,60 @@ describe('setCommentResolved walks the whole bounded thread', () => {
         })
       )
     );
+  });
+});
+
+describe('a mint does not take a paraId that a thread entry names', () => {
+  const body = `<w:p><w:r><w:t>Alpha</w:t></w:r></w:p>`;
+  const fixture = (comments: string, entries: string): TreeDocumentStore =>
+    storeOf(
+      loadCommentFixture({ body, comments: commentsXml(comments), extended: extended(entries) })
+    );
+  /** The `w14:paraId` of each comment's last paragraph, by `w:id`. */
+  const paraIds = (pkg: OoxmlPackage): Map<string, string> => {
+    const out = new Map<string, string>();
+    for (const record of commentsOfPart(pkg.parts.get('/word/comments.xml')!)) {
+      if (record.paraId) out.set(record.id, record.paraId.toUpperCase());
+    }
+    return out;
+  };
+  const add = (store: TreeDocumentStore): string => {
+    const paragraph = store.part.root.children
+      .find((child) => child.kind === 'body')
+      ?.children.find((child) => child.kind === 'paragraph');
+    const added = addComment(store, {
+      anchor: { paragraphId: paragraph!.id, start: 0, end: 5 },
+      author: 'Ada',
+      text: 'new',
+    });
+    if (!added.ok) throw new Error(added.reason);
+    return paraIds(store.package).get(added.commentId)!;
+  };
+  const kept = comment('1', '11111111', 'kept');
+
+  for (const named of ['paraIdParent', 'paraId'] as const) {
+    test(`a new comment does not take a paraId that an entry names as w15:${named}`, () => {
+      // The paraId a new comment takes when no entry names it.
+      const free = add(fixture(kept, '<w15:commentEx w15:paraId="11111111"/>'));
+      const entry =
+        named === 'paraIdParent'
+          ? `<w15:commentEx w15:paraId="11111111" w15:paraIdParent="${free}"/>`
+          : `<w15:commentEx w15:paraId="11111111"/><w15:commentEx w15:paraId="${free}"/>`;
+      expect(add(fixture(kept, entry))).not.toBe(free);
+    });
+  }
+
+  test('a resolve does not stamp a paraId that an entry names', () => {
+    // Comment 2 has no paraId, so the resolve stamps one on its last paragraph.
+    const bare = `<w:comment w:id="2" w:author="Ada"><w:p><w:r><w:t>bare</w:t></w:r></w:p></w:comment>`;
+    const plain = fixture(kept + bare, '<w15:commentEx w15:paraId="11111111"/>');
+    expect(setCommentResolved(plain, '2', true).ok).toBe(true);
+    const free = paraIds(plain.package).get('2')!;
+    const named = fixture(
+      kept + bare,
+      `<w15:commentEx w15:paraId="11111111" w15:paraIdParent="${free}"/>`
+    );
+    expect(setCommentResolved(named, '2', true).ok).toBe(true);
+    expect(paraIds(named.package).get('2')).not.toBe(free);
   });
 });

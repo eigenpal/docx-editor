@@ -1,3 +1,4 @@
+import { answersComment } from '../package/comment-lifecycle-thread.ts';
 import { unboundTableHistories } from './revision-table-unbound-history.ts';
 import { ordinaryMoveRanges, ordinaryMoveInsertionSites } from './revision-move-ranges.ts';
 import { mergeAdjacentSameKindEdits } from './review-inline-groups.ts';
@@ -503,19 +504,26 @@ export function commentItemsOf(
   }
 
   const parentOf = new Map<string, string>();
+  const inferredParent = new Map<string, string>();
   for (const comment of comments) {
     const state = comment.paraId ? threadState.get(comment.paraId.toUpperCase()) : undefined;
     const stated = state?.parentParaId ? byParaId.get(state.parentParaId) : undefined;
     // A parent id pointing at a comment the file never defined is dropped, not carried: it
     // would produce a reply nested under a card that will never be rendered.
     const named = comment.parentCommentId ? byId.get(comment.parentCommentId) : undefined;
+    const parent = stated ?? named;
+    if (parent && parent.id !== comment.id) parentOf.set(comment.id, parent.id);
     // A `w15:commentEx` record for this comment settles the question either way: a record with
     // no `@paraIdParent` says top-level, and coincidence must not argue with it. Files exist
     // that carry a record per comment purely to hold `@w15:done` on a flat list.
-    const shared = state === undefined ? coincidentParent.get(comment.id) : undefined;
-    const inferred = shared ? byId.get(shared) : undefined;
-    const parent = stated ?? named ?? inferred;
-    if (parent && parent.id !== comment.id) parentOf.set(comment.id, parent.id);
+    const shared = state === undefined && !parent ? coincidentParent.get(comment.id) : undefined;
+    if (shared !== undefined && byId.has(shared)) inferredParent.set(comment.id, shared);
+  }
+  // Coincidence never overrides a stated link: an inferred parent that already answers the
+  // comment would close a loop, so it is dropped, as the thread index drops it
+  // (`threadChildrenOf`), and the thread a resolve walks is the thread the rail shows.
+  for (const [child, parent] of inferredParent) {
+    if (!answersComment(parent, child, parentOf)) parentOf.set(child, parent);
   }
   // A file can still describe a cycle (A replies to B, B replies to A). Breaking it here keeps
   // the rail's "top-level cards only" filter from hiding every card in the loop.
