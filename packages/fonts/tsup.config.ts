@@ -7,6 +7,7 @@ export default defineConfig(
     entry: {
       index: 'src/index.ts',
       google: 'src/google-fonts.ts',
+      'server/index': 'src/server/index.ts',
       'server/node': 'src/server/node.ts',
       // The `docx-editor-fonts` executable (`bin` in package.json). It has no declarations.
       cli: 'src/cli.ts',
@@ -16,11 +17,13 @@ export default defineConfig(
         entry: {
           index: 'src/index.ts',
           google: 'src/google-fonts.ts',
+          'server/index': 'src/server/index.ts',
           'server/node': 'src/server/node.ts',
         },
       },
     ],
-    // `server/node` and the executable use Node built-ins; the browser entries never import them.
+    // `server/node` and the executable use Node built-ins. The browser entries and the
+    // Web-standard `server` entry never import them; `check:consumer` asserts it.
     external: [/^node:/],
     removeNodeProtocol: false,
     platform: 'browser',

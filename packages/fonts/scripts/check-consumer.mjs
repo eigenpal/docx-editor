@@ -1,6 +1,7 @@
 // Exercise the packed fonts package outside workspace aliases. Build the package first.
 //
-// - `/server/node` imports in Node (ESM and CommonJS) and in Bun, and its types resolve.
+// - `/server` and `/server/node` import in Node (ESM and CommonJS) and in Bun, and their types
+//   resolve. `/server` answers a request.
 // - The `docx-editor-fonts` executable runs.
 // - The browser entries (`.` and `/google`) import no Node built-in and no server module, so
 //   the server entries add nothing to a browser bundle.
@@ -18,9 +19,9 @@ const consumer = path.join(temporary, 'consumer');
 const packs = path.join(temporary, 'packs');
 
 /** Entries that must run on any Web-standard runtime: no `node:` import in their graph. */
-const WEB_STANDARD_ENTRIES = ['./google', '.'];
+const WEB_STANDARD_ENTRIES = ['./google', '.', './server'];
 /** Entries that the browser entries must never reach. */
-const SERVER_ENTRIES = ['./server/node'];
+const SERVER_ENTRIES = ['./server', './server/node'];
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
@@ -69,7 +70,7 @@ try {
     readFileSync(path.join(root, 'packages/fonts/package.json'), 'utf8')
   );
   assert.ok(ownManifest.files.includes('THIRD_PARTY_NOTICES.md'), 'files omits the notice');
-  for (const file of ['dist/cli.js', 'dist/server/node.d.ts']) {
+  for (const file of ['dist/cli.js', 'dist/server/index.d.ts', 'dist/server/node.d.ts']) {
     assert.ok(
       packed.files.some((entry) => entry.path === file),
       `Packed fonts package omits ${file}`
@@ -134,6 +135,25 @@ const report = await mirrorFonts({ directory: 'empty', families: ['Carlito'], ch
 assert.equal(report.ok, false);
 assert.equal(report.missing.length, 4);
 assert.equal(typeof googleFonts({ source: '/fonts' }), 'function');
+// The handler serves a stored file, verified against its key, with no upstream.
+const { createFontHandler } = await import('@docx-editor.dev/fonts/server');
+const regular = googleFontFiles({ families: ['Carlito'] }).find(
+  (entry) => entry.weight === 400 && entry.style === 'normal'
+);
+const asset = new Uint8Array(
+  await (await import('node:fs/promises')).readFile(
+    'node_modules/@docx-editor.dev/fonts/assets/Carlito-Regular.ttf'
+  )
+);
+const handler = createFontHandler({
+  upstream: false,
+  store: { get: async (key) => (key === regular.key ? asset : undefined), put: async () => {} },
+});
+const served = await handler(new Request('https://app.example/fonts/' + regular.key));
+assert.equal(served.status, 200);
+assert.equal(served.headers.get('content-type'), 'font/ttf');
+assert.equal((await served.arrayBuffer()).byteLength, regular.byteLength);
+assert.equal((await handler(new Request('https://app.example/fonts/..%2fx'))).status, 404);
 console.log('esm ok');
 `
   );
@@ -142,6 +162,8 @@ console.log('esm ok');
     `const assert = require('node:assert/strict');
 const { mirrorFonts, directoryFontStore } = require('@docx-editor.dev/fonts/server/node');
 const { googleFontFiles } = require('@docx-editor.dev/fonts/google');
+const { createFontHandler } = require('@docx-editor.dev/fonts/server');
+assert.equal(typeof createFontHandler(), 'function');
 assert.equal(typeof mirrorFonts, 'function');
 assert.equal(typeof directoryFontStore, 'function');
 assert.equal(googleFontFiles({ families: ['Carlito'] }).length, 4);
@@ -157,6 +179,10 @@ console.log('cjs ok');
   writeFileSync(
     path.join(consumer, 'types.mts'),
     `import { mirrorFonts, type FontStore, type MirrorReport } from '@docx-editor.dev/fonts/server/node';
+import { createFontHandler, type FontHandlerEvent, type FontHandlerOptions } from '@docx-editor.dev/fonts/server';
+const handlerOptions: FontHandlerOptions = { upstream: false, onEvent: (event: FontHandlerEvent) => void event.code };
+const handle: (request: Request) => Promise<Response> = createFontHandler(handlerOptions);
+void handle;
 import { googleFonts, googleFontFiles, type GoogleFontFile, type GoogleFontsSource } from '@docx-editor.dev/fonts/google';
 const source: GoogleFontsSource = { baseUrl: '/fonts', url: (file: GoogleFontFile) => file.key };
 googleFonts({ source, onFailure: ({ code, status }) => void [code, status] });
@@ -182,6 +208,19 @@ void [store, report, googleFontFiles()];
     })
   );
   run('node', [path.join(root, 'node_modules/typescript7/bin/tsc'), '-p', 'tsconfig.json']);
+
+  // `/server` bundles for an edge runtime: the browser target, with no Node built-in.
+  writeFileSync(
+    path.join(consumer, 'edge.mjs'),
+    `import { createFontHandler } from '@docx-editor.dev/fonts/server';
+export default { fetch: createFontHandler() };
+`
+  );
+  run('bun', ['build', 'edge.mjs', '--target', 'browser', '--outfile', 'edge-out.js']);
+  assert.ok(
+    !/node:/.test(readFileSync(path.join(consumer, 'edge-out.js'), 'utf8')),
+    'the edge bundle of /server names a Node built-in'
+  );
 
   // The executable.
   const bin = path.join(consumer, 'node_modules/.bin/docx-editor-fonts');

@@ -15,6 +15,11 @@
       "import": "./dist/google.js",
       "require": "./dist/google.cjs"
     },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "import": "./dist/server/index.js",
+      "require": "./dist/server/index.cjs"
+    },
     "./server/node": {
       "types": "./dist/server/node.d.ts",
       "import": "./dist/server/node.js",

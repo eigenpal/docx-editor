@@ -494,6 +494,93 @@ if (!report.ok) throw new Error(`Font mirror is incomplete: ${report.failed.leng
 
 Serve the files with `Cache-Control: public, max-age=31536000, immutable`. A file never changes under its key.
 
+#### Option B: Serve fonts with a request handler
+
+`createFontHandler()` from `@docx-editor.dev/fonts/server` returns a function from a `Request` to a `Response`. It runs on Node.js, Bun, Deno, and edge runtimes, and it imports no Node.js module. Mount it at any path that ends with the file key, and pass that path as the source.
+
+On the first request for a file, the handler downloads the file once from its pinned upstream URL, verifies it, and stores it. Later requests come from the store. The default store keeps up to 64 MB in memory. To keep files on disk, pass `store: directoryFontStore('/var/cache/fonts')` from `@docx-editor.dev/fonts/server/node`. To serve a directory that the mirror command filled, with no download at run time, also pass `upstream: false`.
+
+The handler does no authentication or rate limiting. Check the session first, as in these examples.
+
+Next.js, in `app/api/fonts/[key]/route.ts`:
+
+```ts
+import { createFontHandler } from '@docx-editor.dev/fonts/server';
+import { auth } from '@/auth';
+
+const fonts = createFontHandler();
+
+async function handle(request: Request): Promise<Response> {
+  if (!(await auth())) return new Response(null, { status: 401 });
+  return fonts(request);
+}
+
+export const GET = handle;
+export const HEAD = handle;
+```
+
+Express or `node:http`, with an adapter from the Node.js request to a `Request`:
+
+```ts
+import express from 'express';
+import { createFontHandler } from '@docx-editor.dev/fonts/server';
+import { directoryFontStore } from '@docx-editor.dev/fonts/server/node';
+
+const fonts = createFontHandler({ store: directoryFontStore('/var/cache/fonts') });
+const app = express();
+
+app.get('/fonts/:key', requireSession, async (req, res) => {
+  const headers = new Headers();
+  const ifNoneMatch = req.get('if-none-match');
+  if (ifNoneMatch) headers.set('if-none-match', ifNoneMatch);
+  const response = await fonts(new Request(`http://localhost${req.originalUrl}`, { headers }));
+  res.status(response.status).set(Object.fromEntries(response.headers));
+  res.end(Buffer.from(await response.arrayBuffer()));
+});
+```
+
+Bun:
+
+```ts
+import { createFontHandler } from '@docx-editor.dev/fonts/server';
+
+const fonts = createFontHandler({ cjk: true });
+
+Bun.serve({
+  routes: {
+    '/fonts/:key': (request) =>
+      hasSession(request) ? fonts(request) : new Response(null, { status: 401 }),
+  },
+});
+```
+
+| Option         | Description                                                                   |
+| -------------- | ----------------------------------------------------------------------------- |
+| `store`        | Where verified files live. Defaults to 64 MB in memory.                       |
+| `upstream`     | `'pinned'` (default) downloads a missing file. `false` serves the store only. |
+| `allow`        | Serves only these families, by serving name.                                  |
+| `cjk`          | Serves the Chinese, Japanese, and Korean faces too.                           |
+| `cacheControl` | Replaces the default `public, max-age=31536000, immutable`.                   |
+| `timeoutMs`    | Limits one upstream download. Defaults to 15000.                              |
+| `onEvent`      | Receives `{ code, key, status }` for each outcome, for logs and metrics.      |
+
+The handler answers as follows:
+
+- `GET` and `HEAD` only. Other methods get 405.
+- Any path whose last segment is not a key that the handler serves gets 404. The query string is ignored.
+- A served file has `Content-Type: font/ttf` or `font/otf`, an `ETag`, `X-Content-Type-Options: nosniff`, and `Cross-Origin-Resource-Policy: same-origin`. A matching `If-None-Match` gets 304.
+- A failed download gets 502. The handler waits 30 seconds before it tries that file again.
+- One download runs per file, and at most four run at once. A download that redirects or is larger than the file fails.
+- The event codes are `served`, `fetched`, `notInCatalog`, `upstreamFailed`, `hashMismatch`, and `storeFailed`. An event holds no URL, header, or client address.
+
+#### Integrity
+
+Three checks protect each file. The server checks the SHA-256 digest before it stores or serves a file, and deletes a stored file that does not match. The browser checks the size and digest before it caches the bytes. The engine checks the digest again when it admits the face. The key is the digest, so a shared cache can never serve other content under a key.
+
+#### What your server learns
+
+Your server receives a request for each font file that a document needs, so it learns which families a user's documents use. Do not log file keys together with user identities unless you need to.
+
 #### Upgrade the package
 
 A newer package can add or replace catalog files. An older mirror then answers 404 for a new key, and the face fails with `loadFailed`. Run the mirror command again after each upgrade, and add the check to CI:

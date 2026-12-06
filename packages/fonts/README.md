@@ -235,6 +235,17 @@ npx docx-editor-fonts mirror public/fonts
 
 The command checks each file's digest, writes atomically, and skips valid files. Add `--families Carlito,Caladea` to mirror fewer families, `--cjk` to include the Chinese, Japanese, and Korean faces, and `--check` in CI to find a mirror that is older than the package. `mirrorFonts()` and `directoryFontStore()` from `@docx-editor.dev/fonts/server/node` do the same from code.
 
+To serve the files from a route of your own app instead, use `createFontHandler()` from `@docx-editor.dev/fonts/server`. It is a Web-standard request handler for Node.js, Bun, Deno, and edge runtimes. It downloads each file once from its pinned upstream URL, verifies it, and stores it. Put your own authentication in front of it:
+
+```ts
+import { createFontHandler } from '@docx-editor.dev/fonts/server';
+
+const fonts = createFontHandler();
+// Next.js app/api/fonts/[key]/route.ts
+export const GET = fonts;
+export const HEAD = fonts;
+```
+
 ## Maintain the catalog
 
 The generated catalog pins each face to an immutable `google/fonts` commit and a `sha256:` hash. Family names are lookup keys, never URL fragments. The catalog requires regular, bold, italic, and bold-italic static faces that pass validation. When upstream provides only variable fonts, the catalog can pin an earlier commit with static files. The shaper does not support variable font axes.
