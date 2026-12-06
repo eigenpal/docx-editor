@@ -12,6 +12,7 @@
 // only receive values this module has bounded. Chain walks are cycle-safe and capped —
 // a `basedOn` loop is file content too.
 
+import { readHalfPointMeasure } from '../units.ts';
 import type { OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
 import { themeFontFamilyOf, type DocumentThemeFonts } from './theme-font-scheme.ts';
 import { fontFamilyName, paintedFontFamilyName } from './font-family-name.ts';
@@ -156,7 +157,8 @@ function rPrDefaults(
   const rFonts = childElement(rPr, 'rFonts');
   const sz = childElement(rPr, 'sz');
   const rawSize = sz ? attributeValue(sz, 'val') : undefined;
-  const size = rawSize !== undefined && /^\d{1,4}$/.test(rawSize) ? Number(rawSize) : null;
+  // `ST_HpsMeasure` (ECMA-376 Part 1, 17.18.42): an integer or a universal measure (`11pt`).
+  const size = readHalfPointMeasure(rawSize);
   return {
     fontFamily: rFonts ? familyFromRFonts(rFonts, themeFonts) : null,
     hasLatinFontReference: hasLatinReference(rFonts),

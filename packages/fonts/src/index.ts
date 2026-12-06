@@ -73,8 +73,12 @@ import {
 } from './family-plans.ts';
 import type { DefaultFontFamily, FamilyPlan } from './family-plans.ts';
 import { packagedAssetRootOverride, resolvePackagedAssetRoot } from './asset-root.ts';
-import { FONT_ASSET_MANIFEST, FONT_ASSET_URLS } from './manifest.generated.ts';
-import { canIdle, fetchFontFile, idle } from './byte-cache.ts';
+import {
+  FONT_ASSET_MANIFEST,
+  FONT_ASSET_URLS,
+  type FontAssetManifestEntry,
+} from './manifest.generated.ts';
+import { canIdle, fetchFontFile, fontFileFailure, idle, type FontFile } from './byte-cache.ts';
 import { OWN_NAME_FAMILIES, ownNameFacesFor } from './own-name-faces.ts';
 
 export { GLYPH_FALLBACK_FACE_FAMILIES } from './own-name-faces.ts';
@@ -144,6 +148,13 @@ export interface DefaultFontLoadFailure {
   readonly file: string;
   readonly diagnostic: string;
   /**
+   * `loadFailed` when no bytes arrived, `hashMismatch` when the bytes are not the file (a
+   * wrong size or SHA-256 digest). Absent for a face missing from the packaged manifest.
+   */
+  readonly code?: 'loadFailed' | 'hashMismatch';
+  /** The HTTP status of a response that was not successful. */
+  readonly status?: number;
+  /**
    * The face that did not load, under the family name of the packaged file (`Carlito`, not
    * `Calibri`). The editor reads it: no other weight or style of the family stands in for a
    * face that failed to load. Absent when the package has no file for the face.
@@ -199,6 +210,14 @@ const manifestByFile = new Map(FONT_ASSET_MANIFEST.map((entry) => [entry.file, e
  * to cope with both; see {@link FONT_ASSET_ROOT}.
  */
 const relocatedAssetRoot = packagedAssetRootOverride();
+/** The fetch record of one packaged asset: its URL, size, and digest. */
+const packagedFile = (file: string, manifest: FontAssetManifestEntry): FontFile => ({
+  url: assetUrl(file),
+  byteLength: manifest.byteLength,
+  hash: manifest.hash,
+  source: 'packaged',
+});
+
 const assetUrl = (file: string): URL | string =>
   relocatedAssetRoot === undefined ? FONT_ASSET_URLS[file]! : new URL(file, relocatedAssetRoot);
 
@@ -347,13 +366,7 @@ async function loadPackagedFaces(
       return;
     }
     try {
-      const bytes = await fetchFontFile(
-        { url: assetUrl(file), byteLength: manifest.byteLength, source: 'packaged' },
-        fetcher,
-        signal,
-        false,
-        low
-      );
+      const bytes = await fetchFontFile(packagedFile(file, manifest), fetcher, signal, false, low);
       sources.push({
         request,
         id: sourceIdForFile(file),
@@ -373,6 +386,7 @@ async function loadPackagedFaces(
         family,
         file,
         diagnostic: error instanceof Error ? error.message : String(error),
+        ...fontFileFailure(error),
         request,
       });
     }
@@ -753,7 +767,7 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
         }
         try {
           const bytes = await fetchFontFile(
-            { url: assetUrl(file), byteLength: manifest.byteLength, source: 'packaged' },
+            packagedFile(file, manifest),
             options.fetcher ?? fetch,
             request.signal
           );
@@ -770,6 +784,7 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
             family: face.family,
             file,
             diagnostic: error instanceof Error ? error.message : String(error),
+            ...fontFileFailure(error),
             request: face,
           });
         }

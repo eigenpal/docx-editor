@@ -5,7 +5,14 @@ import {
   withoutReportedFailures,
 } from '../layout/font-deferred.ts';
 import { fontRequestKey } from '../layout/font-resource.ts';
-import type { FontConfigurationFragment } from './font-composition.ts';
+import type { FontConfiguration } from '../contracts/editor.ts';
+import type {
+  FontConfigurationBase,
+  FontConfigurationFragment,
+  FontResolutionRequest,
+  FontResolver,
+} from './font-composition.ts';
+import { composeFontOrigins, defineFontResolver } from './font-resolver.ts';
 
 /**
  * How long late faces may hold `resolving` and the substitution notice. A stalled download
@@ -24,6 +31,26 @@ export function lateFontOrigins(
   installed: FontConfigurationFragment | undefined
 ): readonly FontConfigurationFragment[] {
   return installed ? [full, withoutReportedFailures(installed)] : [full];
+}
+
+/**
+ * The answer to one font request: `late` faces over the `installed` ones, a fixed
+ * configuration as it is, or the resolver's answer after the faces it gave before.
+ */
+export async function answerFontRequest(
+  configured: FontConfiguration | FontConfigurationFragment | FontResolver | undefined,
+  installed: FontConfigurationBase | undefined,
+  late: FontConfigurationFragment | undefined,
+  request: FontResolutionRequest,
+  onOriginFailure: (failure: { cause: unknown }) => void
+) {
+  if (late) {
+    return composeFontOrigins(lateFontOrigins(late, installed), request, { onOriginFailure });
+  }
+  if (typeof configured !== 'function') return configured;
+  if (!installed) return configured(request);
+  const origins = [installed, defineFontResolver((next) => configured(next))];
+  return composeFontOrigins(origins, request, { onOriginFailure });
 }
 
 /**

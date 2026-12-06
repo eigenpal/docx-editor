@@ -123,11 +123,15 @@ export function pruneUnreachableHyperlinkShell(
     if (retainedOwnerParts.has(entry.ownerPart)) continue;
     dropOwners.add(entry.ownerPart);
   }
-  // Orphan `.rels` left from a prior park with no remaining external index row.
+  // Orphan `.rels` left from a prior park with no remaining external index row. A part the
+  // reader kept as bytes because it could not be read (`unreadParts`) is still in the package
+  // and saves back unchanged, so its Part Relationships part (`Relationships`, ECMA-376
+  // Part 2, 6.5.2.3) is not an orphan: a custom XML data part keeps the link to its properties.
+  const unread = new Set((pkg.unreadParts ?? []).map((part) => part.partName));
   for (const name of pkg.parts.keys()) {
     const owner = ownerPartForRelsName(name);
     if (!owner || owner === pkg.mainDocumentPart) continue;
-    if (pkg.parts.has(owner)) continue;
+    if (pkg.parts.has(owner) || unread.has(owner)) continue;
     if (retainedOwnerParts.has(owner)) continue;
     if (pkg.externalTargets.some((entry) => entry.ownerPart === owner)) continue;
     dropOwners.add(owner);

@@ -4,6 +4,7 @@ import type {
   ReviewDisplayMode,
   FieldResultsMode,
   ContentLockPolicy,
+  OoxmlPackageLimits,
   LockedControlNavigation,
 } from '@docx-editor.dev/core/editor';
 import { DialogHost } from './dialog-host';
@@ -132,6 +133,10 @@ export const DocxEditorRoot = defineComponent({
       type: Object as PropType<DocxEditorRootProps['fontShaping']>,
       default: undefined,
     },
+    localFonts: {
+      type: String as PropType<DocxEditorRootProps['localFonts']>,
+      default: undefined,
+    },
     author: { type: String, default: undefined },
     locale: { type: String, default: undefined },
     measurementUnit: { type: String as PropType<MeasurementUnit>, default: undefined },
@@ -148,6 +153,7 @@ export const DocxEditorRoot = defineComponent({
       validator: (value: unknown) => value === undefined || isDateValue(value),
     },
     contentLockPolicy: { type: Object as PropType<ContentLockPolicy>, default: undefined },
+    limits: { type: Object as PropType<OoxmlPackageLimits>, default: undefined },
     lockedControlNavigation: {
       type: String as PropType<LockedControlNavigation>,
       default: undefined,

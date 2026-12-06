@@ -688,9 +688,11 @@ export function* layoutMultiSectionDocumentSteps(
             : {}),
           ...(sectionSession ? { session: sectionSession } : {}),
         }),
-        continues ? null : [...pages],
+        [...pages],
+        continues,
         sheetY,
-        progressStart,
+        // A continued section's local page 0 is the host sheet, numbered as the merge below.
+        continues ? (section.properties.pageNumbering?.start ?? nextDisplayed - 1) : progressStart,
         section.properties.pageNumbering?.fmt,
         revision
       ));
@@ -753,8 +755,8 @@ export function* layoutMultiSectionDocumentSteps(
     if (continues) {
       // The section's first page is not a sheet: it is the tail of the one before it. Its
       // fragments join that sheet and the shell is dropped; anything that overflowed onto
-      // a second page stacks normally from there. Identity reuse is skipped — the host
-      // sheet is rebuilt this pass, so no prior page record describes it.
+      // a second page stacks normally from there. The span reuse below does not apply: the
+      // host sheet is merged again each pass. The memos keep the records identical instead.
       const hostIndex = pages.length - 1;
       const host = pages[hostIndex]!;
       const merged = withContinuedSectionContent(host, laid.pages[0]!);
@@ -767,20 +769,30 @@ export function* layoutMultiSectionDocumentSteps(
       // that section alone produced, and a later pass republishes it verbatim through the
       // identity-reuse path — so writing the merged page back there would re-append this
       // section's fragments to a sheet that already carries them, once per pass, forever.
-      const built: PageRecord[] = [];
-      for (const page of laid.pages.slice(1)) {
-        const next = remapPage(page, pages.length + built.length, sheetY);
-        built.push(next);
-        sheetY = next.box.y + next.box.height + SHEET_GUTTER_PT;
-      }
       // Local page 0 lived on the host. Its running number is the restart, or the running
       // number of the host sheet, which is one before the next new sheet's. The host's stamp
       // is not used: an earlier restarted continuous section can have moved the running
       // number past it. Overflow pages count on from the host's running number.
       // SECTIONPAGES counts the host contribution plus overflow sheets.
       const hostNumber = numbering?.start ?? nextDisplayed - 1;
-      const sectionPageCount = built.length + 1;
-      remapped = withPageFieldSources(built, hostNumber + 1, sectionPageCount, format);
+      const sectionPageCount = laid.pages.length;
+      // The overflow sheets publish through the same memo as any other section, and the merge
+      // above is memoized per (host, local page 0). So a pass that moved nothing here hands
+      // back the previous records, and the finalized-identity restore below keeps them.
+      const built: PageRecord[] = [];
+      for (const page of laid.pages.slice(1)) {
+        const next = publishSectionPage(
+          page,
+          pages.length + built.length,
+          sheetY,
+          hostNumber + 1 + built.length,
+          sectionPageCount,
+          format
+        );
+        built.push(next);
+        sheetY = next.box.y + next.box.height + SHEET_GUTTER_PT;
+      }
+      remapped = built;
       for (const page of remapped) {
         pages.push(page);
         remappedAll.push(page);

@@ -33,6 +33,17 @@ export type PaginatedSurfaceRuntimeOptions = PaginatedSurfaceOptions & {
   readonly openedSession?: OpenTreeSessionResult;
   /** Lay the body out in slices after mount; see `surface-progressive-open.ts`. */
   readonly progressiveOpen?: boolean;
+  /**
+   * The editor's font-family scan of a sliced opening; see `opening-font-scan.ts`. Each slice
+   * calls `ahead` with the first block it leaves out (null for none) before it lays out the
+   * blocks before it, waits on `waiting` when `ahead` asks it to, and calls `done` once the
+   * opening ends.
+   */
+  readonly openingFonts?: {
+    ahead(next: unknown, timeUp: () => boolean, force: boolean): boolean;
+    waiting(): Promise<void> | null;
+    done(): void;
+  };
   /** The editor's pictures across loads; see `editor-picture-cache.ts`. */
   readonly pictureCache?: EditorPictureCache;
 };

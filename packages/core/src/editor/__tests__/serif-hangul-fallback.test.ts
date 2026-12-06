@@ -123,8 +123,10 @@ test('the canvas measures a serif Korean face with the stack that paint uses', (
   })!;
   measurer.measure('리프팅', hangulStyle('Hanbit Myeongjo'));
   measurer.measure('뺨', hangulStyle('Hanbit Gothic'));
-  expect(fonts[0]).toEndWith(`"docx-embedded-1", "Hanbit Myeongjo", ${SERIF_HANGUL_STACK}`);
-  expect(fonts[1]).toEndWith(`"Hanbit Gothic", ${DEFAULT_CANVAS_FONT_STACK}`);
+  // The measurer also measures one sample per face at 64 px, to find a face that loads later.
+  const measured = fonts.filter((font) => !font.includes(' 64px '));
+  expect(measured[0]).toEndWith(`"docx-embedded-1", "Hanbit Myeongjo", ${SERIF_HANGUL_STACK}`);
+  expect(measured[1]).toEndWith(`"Hanbit Gothic", ${DEFAULT_CANVAS_FONT_STACK}`);
 });
 
 test('the fallback measurer behind shaping reads the font table of the document', () => {
@@ -132,7 +134,7 @@ test('the fallback measurer behind shaping reads the font table of the document'
   HTMLCanvasElement.prototype.getContext = (() =>
     recordingContext(fonts)) as unknown as typeof originalGetContext;
   const pkg = packageOf(SERIF);
-  const { measurer } = browserFallbackMeasurer(document.createElement('div'), 1, {
+  const { measurer } = browserFallbackMeasurer(document.createElement('div'), {
     currentPackage: () => pkg,
   });
   measurer.measure('팅', hangulStyle('Hanbit Myeongjo'));

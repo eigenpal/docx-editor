@@ -25,6 +25,7 @@ import {
 } from '../layout/font-resource.ts';
 import { isOwnFamilyHostFace } from '../layout/served-font-families.ts';
 import { sfntFaceIsBold } from '../layout/synthetic-bold.ts';
+import { readFontVariationAxes, variableFaceIsBold } from '../layout/font-variation-axes.ts';
 import { materializeCollectionFace } from './font-collection-face.ts';
 
 /** The slice of `FontFace` this module needs; injectable for tests. */
@@ -97,9 +98,16 @@ const PLACEHOLDER_RANGE = 'U+10FFFF';
  * threshold of 600. Bold text still selects it before the regular face, and the browser then
  * synthesizes the bold. At 700, the face matched bold text exactly, so the browser drew it at
  * its own regular weight. `bytes` holds the face first, as the browser gets it.
+ *
+ * A face with a `wght` axis is bold when its instance at `weight` is bold. The browser sets
+ * that axis from the registered weight, as shaping does (`font-variation-axes.ts`), so the
+ * face keeps `weight` unless the axis stops below bold.
  */
 function weightDescriptor(weight: number, bytes: Uint8Array): string {
-  return weight >= 600 && !sfntFaceIsBold(bytes, 0) ? '599' : String(weight);
+  if (weight < 600) return String(weight);
+  const bold =
+    variableFaceIsBold(readFontVariationAxes(bytes, 0), weight) ?? sfntFaceIsBold(bytes, 0);
+  return bold ? String(weight) : '599';
 }
 
 /**

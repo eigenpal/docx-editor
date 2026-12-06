@@ -3,6 +3,7 @@
 // on by default in compatibility mode 15 and later) turns them off.
 import {
   WML_NAMESPACE_URI,
+  readHalfPointMeasure,
   type OoxmlElement,
   type OoxmlProperty,
 } from '@docx-editor.dev/core/store';
@@ -77,12 +78,14 @@ export function legacyTableDefaultProperties(
   for (const property of properties) values.set(property.localName, property.attributes?.val);
   const ignored = new Set<string>();
   for (const name of ['sz', 'szCs']) {
-    const value = Number(values.get(name));
+    // `ST_HpsMeasure` (ECMA-376 Part 1, 17.18.42): an integer or a universal measure (`11pt`).
+    const value = readHalfPointMeasure(values.get(name));
     if (
       (value === 22 || value === 24) &&
       (statesTypography ||
         tableRun.some(
-          (property) => property.localName === name && Number(property.attributes?.val) > 0
+          (property) =>
+            property.localName === name && (readHalfPointMeasure(property.attributes?.val) ?? 0) > 0
         ))
     )
       ignored.add(name);

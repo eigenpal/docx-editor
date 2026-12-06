@@ -30,17 +30,31 @@ afterEach(() => {
   harness.cleanup();
 });
 
+const PAGE =
+  '<w:pgSz w:w="12240" w:h="4000"/>' +
+  '<w:pgMar w:top="720" w:bottom="720" w:left="1440" w:right="1440"/>';
+
 function body(): string {
   const parts: string[] = [];
   for (let index = 0; index < 160; index += 1) {
     parts.push(`<w:p><w:r><w:t>Paragraph ${index}</w:t></w:r></w:p>`);
   }
   // Short pages exercise the real background path without thousands of tree nodes.
-  return (
-    parts.join('') +
-    '<w:sectPr><w:pgSz w:w="12240" w:h="4000"/>' +
-    '<w:pgMar w:top="720" w:bottom="720" w:left="1440" w:right="1440"/></w:sectPr>'
-  );
+  return `${parts.join('')}<w:sectPr>${PAGE}</w:sectPr>`;
+}
+
+/**
+ * The same body with a continuous section break after the third paragraph, so the long
+ * section starts on the first sheet (ECMA-376 Part 1 §17.6.22 `w:type`, ST_SectionMark
+ * §17.18.77 `continuous`).
+ */
+function continuousBody(): string {
+  const parts: string[] = [];
+  for (let index = 0; index < 160; index += 1) {
+    const properties = index === 2 ? `<w:pPr><w:sectPr>${PAGE}</w:sectPr></w:pPr>` : '';
+    parts.push(`<w:p>${properties}<w:r><w:t>Paragraph ${index}</w:t></w:r></w:p>`);
+  }
+  return `${parts.join('')}<w:sectPr><w:type w:val="continuous"/>${PAGE}</w:sectPr>`;
 }
 
 function linesOf(editor: Editor): string {
@@ -95,8 +109,8 @@ async function settled(editor: Editor, cold: string): Promise<string> {
   return linesOf(editor);
 }
 
-test('a remote edit during a background pass still converges on a cold layout', async () => {
-  const peers = await harness.pair(zipDocument(body()));
+async function remoteEditDuringBackgroundPass(documentBody: string): Promise<void> {
+  const peers = await harness.pair(zipDocument(documentBody));
   const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
     peer.detach();
     const editor = createDocxEditor({
@@ -169,4 +183,12 @@ test('a remote edit during a background pass still converges on a cold layout', 
   await converged();
   alice.surface!.redo();
   await converged();
+}
+
+test('a remote edit during a background pass still converges on a cold layout', async () => {
+  await remoteEditDuringBackgroundPass(body());
+}, 60_000);
+
+test('a remote edit during a background pass over a continuous section converges', async () => {
+  await remoteEditDuringBackgroundPass(continuousBody());
 }, 60_000);

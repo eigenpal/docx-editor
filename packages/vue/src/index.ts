@@ -53,6 +53,8 @@ export {
 } from './editor/measurement-unit-context';
 export { MeasurementInput, type MeasurementInputProps } from './editor/MeasurementInput';
 export type { MeasurementUnit } from '@docx-editor.dev/core/editor';
+// The `localFonts` prop and the editor's local font access methods use these.
+export type { LocalFontAccess, LocalFontsMode } from '@docx-editor.dev/core/editor';
 export { LOADING_SNAPSHOT } from '@docx-editor.dev/core/editor';
 
 export { useEditorCommand, type EditorCommandState } from './editor/useEditorCommand';

@@ -21,7 +21,12 @@ import {
   type GroupSpace,
 } from './drawing-group-members.ts';
 import { isElement } from './drawing-projection-walk.ts';
-import { findDirectChild, parseCropPercent, parseEmu } from './drawing-shape-readers.ts';
+import {
+  findDirectChild,
+  parseCropPercent,
+  parseDrawingPercentage,
+  parseEmu,
+} from './drawing-shape-readers.ts';
 import { schemaAttributeValue, WPS_NAMESPACE_URI } from './ooxml-drawing-rules.ts';
 import {
   DRAWINGML_MAIN_NAMESPACE_URI,
@@ -251,13 +256,15 @@ const FILL_CHOICES = new Set([
 ]);
 
 /**
- * A signed percentage in 1/1000 of a percent as a fraction (ST_Percentage): 0 when the
- * attribute is absent, and null when its spelling is outside the schema.
+ * A signed percentage (ST_Percentage) as a fraction: 0 when the attribute is absent, and null
+ * when its spelling is outside the schema. Strict documents spell it as a percentage literal
+ * (ECMA-376 Part 1, 20.1.10.40).
  */
 function signedFraction(node: OoxmlElement | null, name: string): number | null {
   const raw = node ? schemaAttributeValue(node.attributes, name) : undefined;
   if (raw === undefined) return 0;
-  return /^[+-]?\d{1,9}$/.test(raw) ? Number(raw) / 100_000 : null;
+  const value = parseDrawingPercentage(raw);
+  return value === null || Math.abs(value) > 999_999_999 ? null : value / 100_000;
 }
 
 /**
