@@ -102,17 +102,22 @@ The `reason` groups codes by what a person can do:
 
 ## Set package limits
 
-The editor reads each document with finite budgets for archive entries and size, XML parts, relationships, and XML bytes and elements. A document over a budget fails to open with a `too-large` code. By default, a package can hold up to 10,000 XML parts and 50,000 relationships, so a document with many sections, each with its own headers and footers, opens.
+The editor reads each document with finite budgets for archive entries and size, XML parts, relationships, and XML bytes and elements. A document over a budget does not open. Its `openFailure` has the reason `too-large` and a code that names the budget, such as `open.part-limit` or `open.zip-entry-limit`. By default, a package can hold up to 10,000 archive entries, 10,000 XML parts, and 50,000 relationships, so a document with many sections, each with its own headers and footers, opens.
 
-To raise a budget for trusted files, or to lower the budgets for untrusted uploads, pass `limits` to `createDocxEditor`, or the `limits` prop to the React or Vue editor:
+To raise a budget for trusted files, or to lower the budgets for untrusted uploads, pass `limits` to `createDocxEditor`, or the `limits` prop to the React or Vue editor. Every XML part is one archive entry, so raise `zip.maxEntries` with `maxXmlParts`:
 
 ```tsx
-<DocxEditor document={bytes} limits={{ maxXmlParts: 20_000, maxRelationships: 100_000 }} />
+<DocxEditor
+  document={bytes}
+  limits={{ maxXmlParts: 20_000, maxRelationships: 100_000, zip: { maxEntries: 20_000 } }}
+/>
 ```
 
-- `limits` takes an `OoxmlPackageLimits` object, the same shape as the `limits` option of the server host. A `zip` object needs `maxEntries` and `maxTotalBytes`, and an `xml` object needs `maxBytes`.
-- Counts and byte sizes must be positive integers, and `zip.maxRatio` must be a positive finite number. Any other value throws a `TypeError` that names the field, such as `Invalid limits: maxXmlParts`.
-- The editor reads `limits` once, when you create it. The budgets apply to `load()`, to a document passed at creation, and to `replaceDocument`. To change them, create a new editor.
+- `limits` takes an `OoxmlPackageLimits` object, the same shape as the `limits` option of `createServer`. Every field is optional, inside `zip` and `xml` too. A field that you do not set keeps its default.
+- Counts and byte sizes must be integers of zero or more, and `zip.maxRatio` a finite number of zero or more. Zero refuses every document. `createDocxEditor` throws a `TypeError` for any other value and names the field, such as `Invalid limits: maxXmlParts`. `createServer` refuses the same values with `InvalidArgument`.
+- The budgets apply to the document passed at creation, to `load()`, to `replaceDocument`, to a document refresh, and to the result of a document compare. A `replaceDocument` or refresh refusal over a budget has the code `invalidDocument` or `invalid-document`, with the same `openFailure` that a load reports.
+- Pasted content has fixed budgets of its own. The standalone `compareDocuments` and `prepareForExport` functions, and collaboration rooms, use their own budgets too. A collaboration room holds at most 512 parts. See [Numeric limits](/docs/2.x/pro/collaboration#numeric-limits).
+- The editor reads `limits` when it creates an instance. To change the budgets, create a new editor.
 - The engine ceilings on XML bytes and elements still apply when you set a higher value.
 
 The packaged messages are translated under the `openFailure` keys in `@docx-editor.dev/i18n`. To change one in every editor, override its key. For more information, see [@docx-editor.dev/i18n](/docs/2.x/i18n).

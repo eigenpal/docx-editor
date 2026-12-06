@@ -374,8 +374,9 @@ export interface DocxEditorProps {
    * Budgets for the bounded read of each document: archive entries and size, XML parts,
    * relationships, and XML bytes and elements. Omitted, the engine defaults apply. Raise one
    * for a trusted document that a default refuses, or lower them for untrusted input. An
-   * invalid value throws a `TypeError` that names the field. Read once, when the editor is
-   * created: a later change in value is ignored, with a development warning.
+   * invalid value throws a `TypeError` that names the field. Read when the editor instance is
+   * created. A new `document` value creates a new instance, which reads the current `limits`.
+   * A change in value alone is ignored, with a development warning.
    */
   limits?: OoxmlPackageLimits;
   /**

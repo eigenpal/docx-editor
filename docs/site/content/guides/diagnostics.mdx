@@ -151,12 +151,12 @@ Limits marked **configurable** accept a higher value for a trusted file through 
 | <a id="open-xml-part-size-limit" />`open.xml-part-size-limit` | One XML part exceeds the per-part size limit. | Configurable: `limits.xml.maxBytes`. |
 | <a id="open-xml-depth-limit" />`open.xml-depth-limit` | An XML part nests too deep, often through nested tables. | Fixed limit. Flatten the nesting. |
 | <a id="open-xml-element-limit" />`open.xml-element-limit` | An XML part has too many elements. | Configurable: `limits.xml.maxElements`. |
-| <a id="open-invalid-limits" />`open.invalid-limits` | The `createServer` limits are not valid numbers. | Check the `limits` option. |
+| <a id="open-invalid-limits" />`open.invalid-limits` | The `createServer` limits are not valid. Counts and sizes must be integers of zero or more. | Check the `limits` option. |
 | <a id="open-content-types-invalid" />`open.content-types-invalid` | No valid `[Content_Types].xml` part. | Save the file again as `.docx`. |
 | <a id="open-missing-main-document" />`open.missing-main-document` | No main document part, such as a renamed `.xlsx` or `.pptx`. | Use a `.docx` file. |
 | <a id="open-relationships-invalid" />`open.relationships-invalid` | A relationship is invalid or duplicated. | Open and save the file in a desktop editor to repair it. |
 | <a id="open-relationship-limit" />`open.relationship-limit` | Too many relationships. | Configurable: `limits.maxRelationships`. |
-| <a id="open-part-limit" />`open.part-limit` | Too many XML parts. | Configurable: `limits.maxXmlParts`. |
+| <a id="open-part-limit" />`open.part-limit` | Too many XML parts. | Configurable: `limits.maxXmlParts`. Above 10,000 parts, also raise `limits.zip.maxEntries`. |
 | <a id="open-failed" />`open.failed` | No specific code applies. | Report it with the engine version. |
 
 ### Save

@@ -1,6 +1,7 @@
 // Development warning for a `limits` prop that changes after the editor exists.
 //
-// The editor reads `limits` once, when it is created. The comparison is by value, not identity,
+// The editor reads `limits` when an instance is created: at mount, and for a new `document`
+// value. The comparison is by value, not identity,
 // so an inline object literal re-created on every render does not warn. A changed value is
 // ignored, and this says so once, never in a production build.
 
@@ -33,6 +34,6 @@ export function warnLimitsChanged(
   printed = true;
   console.warn(
     '[docx-editor] limits changed after the editor was created, so the change is ignored. ' +
-      'The editor reads limits once; create a new editor to change it.'
+      'The editor reads limits when it creates an instance, for example for a new document.'
   );
 }
