@@ -161,7 +161,8 @@ import {
   applySetSectionMark,
   applySetSectionProperties,
 } from './tree-op-section.ts';
-import { withoutOwnSectionMark } from './tree-op-section-mark.ts';
+import { withSectionMarkCarried } from './tree-op-section-mark.ts';
+import { withRemovedSectionReferences } from './tree-op-section-join-furniture.ts';
 import { applySetParagraphBorders } from './tree-op-paragraph-borders.ts';
 import { pageFieldContentBuilders, pageFieldModelLength } from './tree-op-fields.ts';
 import { applyInsertComplexField } from './tree-op-field-insert.ts';
@@ -258,7 +259,10 @@ export function applyTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOption
   }
   const run = () =>
     withBookmarkEditRules(part, op, options, () => applyValidatedTreeOp(part, op, options));
-  return op.op === 'insertText' ? withInsertionHints(part, op.paragraphId, op.offset, run) : run();
+  const result =
+    op.op === 'insertText' ? withInsertionHints(part, op.paragraphId, op.offset, run) : run();
+  // A removed section break can hand its headers and footers on (tree-op-section-join-furniture).
+  return withRemovedSectionReferences(part, op, result, options);
 }
 
 function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOptions): TreeOpResult {
@@ -3185,46 +3189,7 @@ function withSectionMarkOf(
     secondMarkRevisions.length > 0 || survivorHasMarkRevision
       ? withMarkRevisionsOf(first, secondMarkRevisions, nextId)
       : first;
-  const sectPr = namedChild(paragraphPropertiesNodeOf(second), 'sectPr');
-  if (!sectPr) return withoutOwnSectionMark(withMark);
-  // The section properties MOVE, keeping their node ids, like the runs the join moves: a peer
-  // that edits them at the same time (a note properties write, a page setup) then edits the
-  // node the survivor holds, and the edit is not lost to a copy.
-  const carried = sectPr;
-  const pPr = paragraphPropertiesNodeOf(withMark);
-  if (!pPr) {
-    const minted = {
-      id: nextId(),
-      kind: 'paragraphProperties',
-      namespaceUri: WML_NAMESPACE_URI,
-      localName: 'pPr',
-      prefix: 'w',
-      namespaceBindings: [],
-      attributes: [],
-      children: [carried],
-    } as unknown as OoxmlNode;
-    // `w:pPr` must be the paragraph's FIRST child per the schema.
-    return { ...withMark, children: [minted, ...withMark.children] } as OoxmlNode & {
-      readonly children: readonly OoxmlNode[];
-    };
-  }
-  // The survivor's own mark, if it had one, goes with the paragraph mark being deleted.
-  // `w:sectPr` sits near the END of CT_PPr's sequence, before only `w:pPrChange`.
-  const others = pPr.children.filter(
-    (child) => child.kind === 'textValue' || child.localName !== 'sectPr'
-  );
-  const change = others.findIndex(
-    (child) => child.kind !== 'textValue' && child.localName === 'pPrChange'
-  );
-  const at = change === -1 ? others.length : change;
-  const rebuilt = {
-    ...pPr,
-    children: [...others.slice(0, at), carried, ...others.slice(at)],
-  } as OoxmlNode;
-  return {
-    ...withMark,
-    children: withMark.children.map((child) => (child.id === pPr.id ? rebuilt : child)),
-  } as OoxmlNode & { readonly children: readonly OoxmlNode[] };
+  return withSectionMarkCarried(withMark, second, nextId);
 }
 
 /**

@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Removing a section break deleted the w:sectPr of the section it ended. When the following section had no w:headerReference or w:footerReference of its own, it had inherited them from that w:sectPr, so the joined content lost every header and footer, and the parts were removed.",
+  "after": "When the following section has no header or footer reference of its own, the removed section's references move to it in the same op, keeping their node ids. A following section with any reference of its own keeps exactly its own references.",
+  "reason": "Peers exchange canonical node changes, not operations. The moved references reach released peers as ordinary node moves that they already apply. Because the nodes keep their ids, two participants who remove the same break at once converge on one set of references. Shared state keeps the same meaning in both versions.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/section-break-inherited-furniture-peers.test.ts",
+    "packages/core/src/editor/__tests__/section-break-inherited-furniture.test.ts"
+  ],
+  "changeset": "section-join-inherited-furniture",
+  "migration": null
+}
