@@ -15,7 +15,19 @@ export type TableInteractionLabelKey =
   | 'table.deleteRow'
   | 'table.deleteColumn'
   | 'table.selectTable'
-  | 'table.dragRow';
+  | 'table.dragRow'
+  | 'table.dragColumn'
+  | 'table.dragTable'
+  | 'table.rowOptions'
+  | 'table.columnOptions'
+  | 'table.insertRowAbove'
+  | 'table.insertColumnLeft'
+  | 'table.moveRowUp'
+  | 'table.moveRowDown'
+  | 'table.moveColumnLeft'
+  | 'table.moveColumnRight'
+  | 'table.selectRow'
+  | 'table.selectColumn';
 
 /** Where the caret sits inside a table: its shape and current cell. */
 export interface TableContext {

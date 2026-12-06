@@ -417,12 +417,6 @@
       }
     },
     {
-      "files": ["packages/core/src/editor/__tests__/surface-table-interaction.test.ts"],
-      "rules": {
-        "max-lines": ["error", { "max": 1350, "skipBlankLines": false, "skipComments": false }]
-      }
-    },
-    {
       "files": [
         "packages/core/src/store/__tests__/content-control-ops.test.ts",
         "packages/core/src/store/__tests__/drawing-package-edit.test.ts"

@@ -190,6 +190,7 @@ test.each([
     'rowMoveSuggesting',
   ],
   ['a row cannot be dropped inside merged cells', 'rowDropInMerge'],
+  ['a column cannot be dropped inside merged cells', 'columnDropInMerge'],
   [
     'these rows share merged cells with rows outside the selection; select all the merged rows to move them',
     'rowsSplitMerge',
