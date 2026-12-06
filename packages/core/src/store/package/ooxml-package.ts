@@ -23,6 +23,7 @@ import { textboxFallbackExportPackageSteps } from './textbox-fallback-export.ts'
 import { shapeFormatExportPackage } from './shape-format-export.ts';
 import { readOoxmlPartSteps } from './ooxml-part-steps.ts';
 import { transitionalRelationshipType } from './strict-identifiers.ts';
+import { resolvePackageLimits } from './package-limits.ts';
 import {
   readZip,
   writeZipSteps,
@@ -153,20 +154,42 @@ export function decodeXmlBytes(bytes: Uint8Array, limits?: XmlLimits): XmlBytesR
   }
 }
 
-/** Caps applied while loading a package: zip, XML, part count and relationship count. */
+/**
+ * Caps applied while loading a package: zip, XML, part count and relationship count.
+ *
+ * Every field is optional, inside `zip` and `xml` too: an unset field keeps its engine default.
+ * Counts and byte sizes are non-negative integers, and `zip.maxRatio` a non-negative finite
+ * number. Zero refuses every package. The reader refuses other values with `invalid-limits`.
+ */
 export interface OoxmlPackageLimits {
-  readonly zip?: ZipLimits;
-  readonly xml?: XmlLimits;
+  /** Archive caps. An unset field keeps its `DEFAULT_ZIP_LIMITS` value. */
+  readonly zip?: Partial<ZipLimits>;
+  /** Per-part XML caps. An unset field keeps the engine budget. */
+  readonly xml?: Partial<XmlLimits>;
   /** Cap on parts converted into canonical trees (N/N+1 gate, not a soft target). */
   readonly maxXmlParts?: number;
   /** Cap on relationship records across every rels part. */
   readonly maxRelationships?: number;
 }
 
-/** The limits in force when a host configures none. Conservative and finite. */
+/**
+ * The limits in force when a host configures none. Conservative and finite.
+ *
+ * Each section may own up to three Header parts and three Footer parts (ECMA-376 Part 1,
+ * 11.3.9 and 11.3.6; `headerReference` / `footerReference`, `CT_HdrFtrRef`, Part 1, 17.10.5
+ * and 17.10.2), so the XML part count of a legitimate document grows with its sections.
+ * Every XML part is one archive entry, so `maxXmlParts` matches the default `zip.maxEntries`;
+ * total size stays bounded by `zip.maxTotalBytes` and the per-part XML budget, not by this
+ * count. Each relationship is one `Relationship` element (ECMA-376 Part 2, 6.5.3.4), and a
+ * part usually has one inbound relationship plus its own, such as hyperlinks, so
+ * `maxRelationships` allows five per part.
+ */
 export const DEFAULT_OOXML_PACKAGE_LIMITS: Required<
   Pick<OoxmlPackageLimits, 'maxXmlParts' | 'maxRelationships'>
-> = Object.freeze({ maxXmlParts: 512, maxRelationships: 10_000 });
+> = Object.freeze({
+  maxXmlParts: DEFAULT_ZIP_LIMITS.maxEntries,
+  maxRelationships: 5 * DEFAULT_ZIP_LIMITS.maxEntries,
+});
 
 /**
  * An external relationship target. Retained verbatim as authored evidence, with the
@@ -530,7 +553,9 @@ export function* readOoxmlPackageSteps(
   limits: OoxmlPackageLimits = {}
 ): Generator<void, OoxmlPackageResult> {
   packageReadCount += 1;
-  const zip = readZip(bytes, limits.zip ?? DEFAULT_ZIP_LIMITS);
+  const budgets = resolvePackageLimits(limits);
+  if (!budgets) return { ok: false, reason: 'invalid-limits' };
+  const zip = readZip(bytes, budgets.zip);
   yield;
   if (!zip.ok)
     return {
@@ -542,9 +567,9 @@ export function* readOoxmlPackageSteps(
 
   const contentTypeBytes = entryByFoldedName(zip.entries, CONTENT_TYPES_PART);
   if (!contentTypeBytes) return { ok: false, reason: 'no-content-types' };
-  const decodedContentTypes = decodeXmlBytes(contentTypeBytes, limits.xml);
+  const decodedContentTypes = decodeXmlBytes(contentTypeBytes, budgets.xml);
   if (!decodedContentTypes.ok) return { ok: false, reason: decodedContentTypes.reason };
-  const parsedContentTypes = readXml(decodedContentTypes.xml, limits.xml);
+  const parsedContentTypes = readXml(decodedContentTypes.xml, budgets.xml);
   if (!parsedContentTypes.ok) {
     // Preserve the existing malformed-content-types refusal, but retain resource failures.
     const reason = parsedContentTypes.reason;
@@ -560,7 +585,8 @@ export function* readOoxmlPackageSteps(
   if (!contentTypeRead) return { ok: false, reason: 'bad-content-types' };
   const contentTypes = contentTypeRead.index;
 
-  const maxRelationships = limits.maxRelationships ?? DEFAULT_OOXML_PACKAGE_LIMITS.maxRelationships;
+  const maxRelationships =
+    budgets.maxRelationships ?? DEFAULT_OOXML_PACKAGE_LIMITS.maxRelationships;
   const records: RelationshipRecord[] = [];
   const externalTargets: OoxmlExternalTarget[] = [];
   let order = 0;
@@ -574,9 +600,9 @@ export function* readOoxmlPackageSteps(
   const relsTargets = new Map<string, RawRelationshipTarget[]>();
   for (const [partName, data] of zip.entries) {
     if (relsOwnerOf(partName) === null) continue;
-    const decoded = decodeXmlBytes(data, limits.xml);
+    const decoded = decodeXmlBytes(data, budgets.xml);
     if (!decoded.ok) return { ok: false, reason: decoded.reason, detail: partName };
-    const parsed = readXml(decoded.xml, limits.xml);
+    const parsed = readXml(decoded.xml, budgets.xml);
     if (!parsed.ok) return { ok: false, reason: parsed.reason, detail: partName };
     const targets: RawRelationshipTarget[] = [];
     relsTargets.set(partName, targets);
@@ -682,7 +708,7 @@ export function* readOoxmlPackageSteps(
     };
   }
 
-  const maxXmlParts = limits.maxXmlParts ?? DEFAULT_OOXML_PACKAGE_LIMITS.maxXmlParts;
+  const maxXmlParts = budgets.maxXmlParts ?? DEFAULT_OOXML_PACKAGE_LIMITS.maxXmlParts;
   const parts = new Map<string, OoxmlPart>();
   const optional = optionalPartKeys(records);
   const unreadParts: OoxmlUnreadPart[] = [];
@@ -711,7 +737,7 @@ export function* readOoxmlPackageSteps(
         detail: `${partName}: ${normalized.reason}`,
       };
     }
-    const decoded = decodeXmlBytes(data, limits.xml);
+    const decoded = decodeXmlBytes(data, budgets.xml);
     if (!decoded.ok) {
       if (keepsBytes(normalized.partName, decoded.reason)) continue;
       return { ok: false, reason: decoded.reason, detail: partName };
@@ -719,7 +745,7 @@ export function* readOoxmlPackageSteps(
     const read = yield* readOoxmlPartSteps(
       decoded.xml,
       { name: normalized.partName, contentType },
-      limits.xml
+      budgets.xml
     );
     if (!read.ok) {
       if (keepsBytes(normalized.partName, read.reason)) continue;

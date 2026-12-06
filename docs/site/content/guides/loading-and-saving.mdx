@@ -166,7 +166,7 @@ The replacement behaves as follows:
 | --- | --- | --- |
 | `staleDocument` | `reason` is `edited` or `otherDocument`: the open document is not the one `expected` describes. | Read the document again and redo your work. |
 | `invalidRequest` | The arguments are wrong, or the command was given a history group. | Fix the call. A replacement is always its own undo step. |
-| `invalidDocument` | The bytes are not a valid DOCX file. | Report the failure. |
+| `invalidDocument` | The bytes are not a valid DOCX file, or the file crosses a package limit. `openFailure` has the code that a load reports, such as `open.part-limit`. | Report the failure. For a package limit, see [Set package limits](/docs/2.x/guides/open-failures#set-package-limits). |
 | `unavailable` | No document is mounted, the editor was destroyed, or `reason: 'collaborationUnavailable'`. | Retry when a document is mounted and the session is connected. |
 | `busy` | A document refresh or a preview blocks edits. | Wait for it to finish. |
 | `editNotPermitted` | `reason` is `viewing`, `suggesting`, or `protected`. A retry does not help. | Change the editing mode, or call `load()` outside a collaboration session. |

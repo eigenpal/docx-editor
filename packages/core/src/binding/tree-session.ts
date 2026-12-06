@@ -161,7 +161,7 @@ export function openTreeSession(
   bytes: Uint8Array,
   options: OpenTreeSessionOptions = {}
 ): OpenTreeSessionResult {
-  return openTreeSessionFromPackage(readOoxmlPackage(bytes), options);
+  return openTreeSessionFromPackage(readOoxmlPackage(bytes, options.limits), options);
 }
 
 /**

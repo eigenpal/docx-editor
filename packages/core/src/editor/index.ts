@@ -306,6 +306,10 @@ export type { BookmarkMarkOptionsSource } from './bookmark-chrome.ts';
 export type { FieldResultsMode } from '../store/package/field-result-mode.ts';
 // `DocxEditorConfig.contentLockPolicy` takes it.
 export type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
+// `DocxEditorConfig.limits` takes it, with the archive and XML budgets inside it.
+export type { OoxmlPackageLimits } from '../store/package/ooxml-package.ts';
+export type { ZipLimits } from '../store/package/zip.ts';
+export type { XmlLimits } from '../store/package/xml-reader.ts';
 // `DocxEditorConfig.lockedControlNavigation` takes it.
 export type { LockedControlNavigation } from './paginated-surface-options.ts';
 // Automation over an editor that is already open. The protocol itself lives in the neutral
@@ -749,6 +753,9 @@ export type {
   ReplaceDocumentRefusal,
   ReplaceDocumentRefusalReason,
   ReplaceDocumentRequest,
+  DocumentOpenFailure,
+  DocumentOpenFailureReason,
+  DocumentOpenDiagnosticCode,
 } from '../contracts/replace-document.ts';
 export {
   COMPARE_DOCUMENTS_PHASE_ATTRIBUTE,

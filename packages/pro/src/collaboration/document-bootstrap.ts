@@ -30,6 +30,7 @@ import {
   type OoxmlPackage,
 } from '@docx-editor.dev/core/store';
 import { seedPackage, type DocumentRegistry } from './document/index.ts';
+import { DEFAULT_DOCUMENT_LIMITS } from './document/limits.ts';
 import type { SharedBlobStore } from './shared-blob-store.ts';
 import { CollaborationSchemaError } from './errors.ts';
 import { PACKAGE_META_KEY, packageVersionFailure } from './document/schema.ts';
@@ -71,7 +72,9 @@ const MAX_ELECTION_STATES = 256;
  * Normalized canonical package for the creator's baseline bytes.
  *
  * `maxBytes` bounds both the file and its expanded package, at most `MAX_BASELINE_BYTES`. A
- * file over the bound is refused with `baseline-too-large` before any part is parsed.
+ * file over the bound is refused with `baseline-too-large` before any part is parsed. A file
+ * with more XML parts or relationships than shared state holds is refused while it is read, with
+ * `too-many-parts` or `too-many-relationships`.
  *
  * A file opens with its data-bound controls showing their store's current value. `keepBound`
  * re-seeds bytes read back out of a room as they are: compaction and migration carry the
@@ -89,12 +92,22 @@ export function openBaselinePackage(
   if (bytes.byteLength > limit) {
     throw new CollaborationSchemaError('baseline-too-large');
   }
+  // The room's shared-state part and relationship limits bound the read too: a seed over them
+  // fails here, before any part is refreshed or normalized, with the code `seedPackage` reports.
   const loaded = readOoxmlPackage(bytes, {
     zip: { maxEntries: 10_000, maxTotalBytes: limit, maxRatio: 200 },
+    maxXmlParts: DEFAULT_DOCUMENT_LIMITS.maxParts,
+    maxRelationships: DEFAULT_DOCUMENT_LIMITS.maxRelationships,
   });
   if (!loaded.ok) {
     throw new CollaborationSchemaError(
-      loaded.limit === 'zip.maxTotalBytes' ? 'baseline-too-large' : 'invalid-baseline'
+      loaded.limit === 'zip.maxTotalBytes'
+        ? 'baseline-too-large'
+        : loaded.reason === 'too-many-xml-parts'
+          ? 'too-many-parts'
+          : loaded.reason === 'too-many-relationships'
+            ? 'too-many-relationships'
+            : 'invalid-baseline'
     );
   }
   const main = loaded.package.parts.get(loaded.package.mainDocumentPart);

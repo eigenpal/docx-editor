@@ -148,6 +148,7 @@ import { NavigationCommand } from '@docx-editor.dev/core/editor';
 import { ObjectSlotReadValueMap } from '@docx-editor.dev/core/editor';
 import { ObjectSlotValueMap } from '@docx-editor.dev/core/editor';
 import { ObjectToggleSlotId } from '@docx-editor.dev/core/editor';
+import { OoxmlPackageLimits } from '@docx-editor.dev/core/editor';
 import { PageSetup } from '@docx-editor.dev/core/contracts/editor';
 import { PaginatedSurfaceState } from '@docx-editor.dev/core/editor';
 import { PANE_SECTIONS } from '@docx-editor.dev/core/editor';
@@ -1894,6 +1895,7 @@ export interface DocxEditorProps {
     hyperlinkPopup?: boolean;
     i18n?: Translations;
     imageDecodePort?: ImageDecodePort;
+    limits?: OoxmlPackageLimits;
     readonly loadingIndicator?: DocxEditorChildren;
     locale?: string;
     lockedControlNavigation?: LockedControlNavigation;
@@ -2036,6 +2038,7 @@ export interface DocxEditorRootProps {
     fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
     fontShaping?: FontShapingOptions;
     imageDecodePort?: ImageDecodePort;
+    limits?: OoxmlPackageLimits;
     locale?: string;
     lockedControlNavigation?: LockedControlNavigation;
     measurementUnit?: MeasurementUnit;

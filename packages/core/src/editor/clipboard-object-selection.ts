@@ -1,4 +1,4 @@
-import { readOoxmlPackage } from '../store/package/ooxml-package.ts';
+import { readFragmentPackage } from '../store/package/fragment-package-read.ts';
 import {
   containsClipboardChart,
   containsClipboardObject,
@@ -70,7 +70,7 @@ export function fragmentContainsClipboardObject(bytes: Uint8Array): boolean {
 
 /** Why a fragment cannot paste: it holds a chart, another embedded object, or neither. */
 export function fragmentRefusalOf(bytes: Uint8Array): 'chart' | 'object' | null {
-  const read = readOoxmlPackage(bytes);
+  const read = readFragmentPackage(bytes);
   if (!read.ok) return null;
   const roots = [...read.package.parts.values()].map((part) => part.root);
   if (containsClipboardChart(roots)) return 'chart';
