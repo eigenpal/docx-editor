@@ -618,7 +618,8 @@
     },
     "clearCellFill": "Hücre dolgusunu temizle",
     "deleteColumns": "Sütunları sil",
-    "deleteRows": "Satırları sil"
+    "deleteRows": "Satırları sil",
+    "repeatHeaderRow": null
   },
   "tableAdvanced": {
     "verticalAlignment": "Dikey hizalama",
@@ -1279,7 +1280,10 @@
     "tocNotRefreshable": "Düzenleyici bu içindekiler tablosunu yenileyemez.",
     "pageNumberFormat": "Bu sayfa numarası biçimi desteklenmiyor",
     "pageNumberStart": "İlk sayfa numarası 0 ile 9999 arasında bir tam sayı olmalıdır",
-    "sectionUnaddressable": "Bu bölümde, düzenleyicinin onu değiştirmek için kullanabileceği bir paragraf yok"
+    "sectionUnaddressable": "Bu bölümde, düzenleyicinin onu değiştirmek için kullanabileceği bir paragraf yok",
+    "headerRowSuggesting": null,
+    "headerRowsAtTop": null,
+    "headerRowsMerged": null
   },
   "equationPopup": {
     "apply": "Uygula",

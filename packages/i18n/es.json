@@ -173,7 +173,10 @@
     "tocNotRefreshable": "El editor no puede actualizar esta tabla de contenido.",
     "pageNumberFormat": "Este formato de número de página no es compatible",
     "pageNumberStart": "El primer número de página debe ser un número entero de 0 a 9999",
-    "sectionUnaddressable": "Esta sección no tiene ningún párrafo que el editor pueda usar para cambiarla"
+    "sectionUnaddressable": "Esta sección no tiene ningún párrafo que el editor pueda usar para cambiarla",
+    "headerRowSuggesting": null,
+    "headerRowsAtTop": null,
+    "headerRowsMerged": null
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
@@ -922,7 +925,8 @@
     },
     "moreOptions": "Más opciones de tabla",
     "deleteColumns": "Eliminar columnas",
-    "deleteRows": "Eliminar filas"
+    "deleteRows": "Eliminar filas",
+    "repeatHeaderRow": null
   },
   "tableAdvanced": {
     "verticalAlignment": "Alineación vertical",

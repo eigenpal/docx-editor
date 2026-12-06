@@ -391,6 +391,8 @@ interface TableRowDefaults {
   readonly paths: readonly string[];
   readonly destructive?: boolean;
   readonly plural?: { readonly labelKey: string; readonly by: 'selectedRows' | 'selectedColumns' };
+  /** The row toggles: it shows a checked state from `Editor.isActive`. */
+  readonly toggle?: true;
 }
 
 /** Props for packaged table context-menu rows. @public */
@@ -408,7 +410,7 @@ function defineTableCommandRow(rowId: string, command: EditorCommand, defaults: 
     const { close } = useContextMenuContext();
     const label = useMenuLabel();
     const tableVisible = useTableContextMenuVisible();
-    const { isEnabled, disabledReason, execute } = useEditorCommand(command);
+    const { isEnabled, disabledReason, execute, isActive } = useEditorCommand(command);
     const several = useEditorState(selectsSeveral, (a, b) => a === b);
     if (hidden || !tableVisible) return null;
     return (
@@ -416,6 +418,7 @@ function defineTableCommandRow(rowId: string, command: EditorCommand, defaults: 
         slot={rowId}
         icon={icon ?? chromeIcon(defaults.paths)}
         disabled={!isEnabled}
+        {...(defaults.toggle ? { active: isActive } : {})}
         {...(disabledReason ? { title: disabledReason } : {})}
         className={`${(destructive ?? defaults.destructive) ? 'docx-table-chrome__destructive-row' : ''}${className ? ` ${className}` : ''}`}
         onSelect={() => {
@@ -483,6 +486,13 @@ export const ContextMenuMoveRowDown = defineTableCommandRow(
   'table.moveRowDown',
   { type: 'moveRow', direction: 'down' },
   { labelKey: 'table.moveRowDown', paths: tableChromeIconPaths('arrow_downward') }
+);
+
+/** Repeat the selected top rows as header rows on each page; checked while they repeat. @public */
+export const ContextMenuRepeatHeaderRow = defineTableCommandRow(
+  'table.headerRow',
+  { type: 'toggleHeaderRow' },
+  { labelKey: 'table.repeatHeaderRow', paths: tableChromeIconPaths('table_rows'), toggle: true }
 );
 
 /** Insert a column to the left of the current column. @public */
@@ -757,6 +767,7 @@ export const TABLE_CONTEXT_ROWS = [
   ContextMenuInsertRowBelow,
   ContextMenuMoveRowUp,
   ContextMenuMoveRowDown,
+  ContextMenuRepeatHeaderRow,
   ContextMenuInsertColumnLeft,
   ContextMenuInsertColumnRight,
   ContextMenuMoveColumnLeft,

@@ -167,6 +167,7 @@ export const SLOT_PARITY: Readonly<Record<ChromeSlotId, ParityRule>> = Object.fr
   'table.cellFill': { parity: 'same' },
   'table.mergeCells': { parity: 'same' },
   'table.splitCell': { parity: 'same' },
+  'table.headerRow': { parity: 'same' },
   'table.moveRowUp': { parity: 'same' },
   'table.moveRowDown': { parity: 'same' },
   'table.moveColumnLeft': { parity: 'same' },

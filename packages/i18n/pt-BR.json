@@ -615,7 +615,8 @@
     },
     "clearCellFill": "Limpar preenchimento da célula",
     "deleteColumns": "Excluir colunas",
-    "deleteRows": "Excluir linhas"
+    "deleteRows": "Excluir linhas",
+    "repeatHeaderRow": null
   },
   "tableAdvanced": {
     "verticalAlignment": "Alinhamento vertical",
@@ -1279,7 +1280,10 @@
     "tocNotRefreshable": "O editor não pode atualizar este sumário.",
     "pageNumberFormat": "Este formato de número de página não é compatível",
     "pageNumberStart": "O primeiro número de página deve ser um número inteiro de 0 a 9999",
-    "sectionUnaddressable": "Esta seção não tem nenhum parágrafo que o editor possa usar para alterá-la"
+    "sectionUnaddressable": "Esta seção não tem nenhum parágrafo que o editor possa usar para alterá-la",
+    "headerRowSuggesting": null,
+    "headerRowsAtTop": null,
+    "headerRowsMerged": null
   },
   "equationPopup": {
     "apply": "Aplicar",

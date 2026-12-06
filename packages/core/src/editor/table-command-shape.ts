@@ -216,6 +216,10 @@ export function tableCommandShapeRefusal(command: EditorCommand): string | null 
       return !isPlainObject(command) || !ownKeysExactly(command, ['type'])
         ? 'deleteTable command shape is invalid'
         : null;
+    case 'toggleHeaderRow':
+      return !isPlainObject(command) || !ownKeysExactly(command, ['type'])
+        ? 'toggleHeaderRow command shape is invalid'
+        : null;
     case 'setCellFill':
       if (!isPlainObject(command) || !ownKeysExactly(command, ['type', 'color'])) {
         return 'setCellFill command shape is invalid';

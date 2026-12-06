@@ -547,7 +547,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Tables continue across pages with repeated headers and row splitting. Row heights, merged cells, and compatibility settings affect page breaks. Some oversized rows in older compatibility modes extend beyond the page or split differently.',
+      'Tables continue across pages with row splitting and header rows that repeat, which you set from the table context menu. Row heights, merged cells, and compatibility settings affect page breaks. Some oversized rows in older compatibility modes extend beyond the page or split differently.',
   },
   {
     id: 'tables.nested',

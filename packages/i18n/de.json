@@ -615,7 +615,8 @@
     },
     "clearCellFill": "Zellenfüllung entfernen",
     "deleteColumns": "Spalten löschen",
-    "deleteRows": "Zeilen löschen"
+    "deleteRows": "Zeilen löschen",
+    "repeatHeaderRow": null
   },
   "tableAdvanced": {
     "verticalAlignment": "Vertikale Ausrichtung",
@@ -1279,7 +1280,10 @@
     "tocNotRefreshable": "Der Editor kann dieses Inhaltsverzeichnis nicht aktualisieren.",
     "pageNumberFormat": "Dieses Seitenzahlenformat wird nicht unterstützt",
     "pageNumberStart": "Die erste Seitenzahl muss eine ganze Zahl von 0 bis 9999 sein",
-    "sectionUnaddressable": "Dieser Abschnitt hat keinen Absatz, über den der Editor ihn ändern kann"
+    "sectionUnaddressable": "Dieser Abschnitt hat keinen Absatz, über den der Editor ihn ändern kann",
+    "headerRowSuggesting": null,
+    "headerRowsAtTop": null,
+    "headerRowsMerged": null
   },
   "equationPopup": {
     "apply": "Übernehmen",

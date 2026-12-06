@@ -1146,6 +1146,13 @@ export interface EditorCommands
   setCellFill: { color: ColorValue | null };
   /** Vertically align content inside the selected table cells. */
   setTableCellVerticalAlignment: { alignment: TableCellVerticalAlignment };
+  /**
+   * Repeat the selected rows as header rows (`w:tblHeader`, CT_OnOff in CT_TrPr, ECMA-376
+   * Part 1, 17.4.49), or stop repeating them when they all repeat. The rows must start inside
+   * the header run at the top of the table or directly after it. Turning a row off also turns
+   * off the header rows below it. Refused while suggesting. `isActive` reports whether every
+   * selected row repeats.
+   */
   toggleHeaderRow: Record<never, never>;
   /**
    * Selected-cell borders. Concrete edge scopes require a complete spec;

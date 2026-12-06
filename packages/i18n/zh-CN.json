@@ -615,7 +615,8 @@
     },
     "clearCellFill": "清除单元格填充",
     "deleteColumns": "删除列",
-    "deleteRows": "删除行"
+    "deleteRows": "删除行",
+    "repeatHeaderRow": null
   },
   "tableAdvanced": {
     "verticalAlignment": "垂直对齐",
@@ -1279,7 +1280,10 @@
     "tocNotRefreshable": "编辑器无法更新此目录。",
     "pageNumberFormat": "不支持此页码格式",
     "pageNumberStart": "起始页码必须是 0 到 9999 之间的整数",
-    "sectionUnaddressable": "此节中没有编辑器可用于更改它的段落"
+    "sectionUnaddressable": "此节中没有编辑器可用于更改它的段落",
+    "headerRowSuggesting": null,
+    "headerRowsAtTop": null,
+    "headerRowsMerged": null
   },
   "equationPopup": {
     "apply": "应用",

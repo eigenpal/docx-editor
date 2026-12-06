@@ -173,7 +173,10 @@
     "tocNotRefreshable": "L'editor non può aggiornare questo sommario.",
     "pageNumberFormat": "Questo formato del numero di pagina non è supportato",
     "pageNumberStart": "Il primo numero di pagina deve essere un numero intero da 0 a 9999",
-    "sectionUnaddressable": "Questa sezione non ha alcun paragrafo che l'editor possa usare per modificarla"
+    "sectionUnaddressable": "Questa sezione non ha alcun paragrafo che l'editor possa usare per modificarla",
+    "headerRowSuggesting": null,
+    "headerRowsAtTop": null,
+    "headerRowsMerged": null
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -922,7 +925,8 @@
     },
     "moreOptions": "Altre opzioni della tabella",
     "deleteColumns": "Elimina colonne",
-    "deleteRows": "Elimina righe"
+    "deleteRows": "Elimina righe",
+    "repeatHeaderRow": null
   },
   "tableAdvanced": {
     "verticalAlignment": "Allineamento verticale",

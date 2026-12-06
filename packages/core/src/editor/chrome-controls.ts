@@ -2,6 +2,7 @@ import { flattenChromeMenuSlots } from './chrome-menu-slots.ts';
 import { FILE_CHROME_GROUP } from './file-chrome-controls.ts';
 import { REVIEW_CHROME_GROUP } from './review-chrome-controls.ts';
 import { INSERT_CHROME_GROUP } from './insert-chrome-controls.ts';
+import { TABLE_CHROME_GROUP } from './table-chrome-controls.ts';
 import { CHART_CHROME_GROUP, SHAPE_CHROME_GROUP } from './object-chrome-controls.ts';
 import type { ChromeMenu } from './chrome-menu-entries.ts';
 // Legacy editor chrome, expressed as data (interactive-paginated-editing M6V.1).
@@ -533,95 +534,7 @@ export const CHROME_GROUPS = [
   },
   SHAPE_CHROME_GROUP,
   CHART_CHROME_GROUP,
-  {
-    id: 'table',
-    labelKey: 'formattingBar.groups.table',
-    contextual: true,
-    controls: [
-      {
-        id: 'insert',
-        labelKey: 'toolbar.table',
-        paths: GENERATED_ICON_PATHS['table'],
-        state: { kind: 'command' },
-      },
-      {
-        id: 'borderTarget',
-        shape: 'dropdown',
-        labelKey: 'table.borders.tooltip',
-        paths: GENERATED_ICON_PATHS['border_all'],
-        state: { kind: 'value' },
-      },
-      {
-        id: 'borderColor',
-        shape: 'colorSplit',
-        swatch: '#000000',
-        labelKey: 'table.borderColor',
-        paths: GENERATED_ICON_PATHS['border_color'],
-        state: { kind: 'value' },
-      },
-      {
-        id: 'borderStyle',
-        shape: 'dropdown',
-        labelKey: 'table.borders.styleAriaLabel',
-        paths: GENERATED_ICON_PATHS['border_horizontal'],
-        state: { kind: 'value' },
-      },
-      {
-        id: 'borderWidth',
-        shape: 'dropdown',
-        labelKey: 'table.borderWidth',
-        paths: GENERATED_ICON_PATHS['line_weight'],
-        state: { kind: 'value' },
-      },
-      {
-        id: 'cellFill',
-        shape: 'colorSplit',
-        swatch: '#ffffff',
-        labelKey: 'table.cellFillColor',
-        paths: GENERATED_ICON_PATHS['format_color_fill'],
-        state: { kind: 'value' },
-      },
-      {
-        id: 'mergeCells',
-        labelKey: 'table.mergeCells',
-        paths: GENERATED_ICON_PATHS['call_merge'],
-        state: { kind: 'command' },
-      },
-      // Opens the Split Cells dialog, which supplies the counts; see `chromeProbeForSlot`.
-      {
-        id: 'splitCell',
-        labelKey: 'table.splitCell',
-        paths: GENERATED_ICON_PATHS['call_split'],
-        state: { kind: 'command' },
-      },
-      // Row and column moves: in the packaged context menu, not the default table bar.
-      // Alt+Shift+Up/Down (Control+Shift on macOS) run the row pair from the keyboard.
-      {
-        id: 'moveRowUp',
-        labelKey: 'table.moveRowUp',
-        paths: GENERATED_ICON_PATHS['arrow_upward'],
-        state: { kind: 'command' },
-      },
-      {
-        id: 'moveRowDown',
-        labelKey: 'table.moveRowDown',
-        paths: GENERATED_ICON_PATHS['arrow_downward'],
-        state: { kind: 'command' },
-      },
-      {
-        id: 'moveColumnLeft',
-        labelKey: 'table.moveColumnLeft',
-        paths: GENERATED_ICON_PATHS['arrow_back'],
-        state: { kind: 'command' },
-      },
-      {
-        id: 'moveColumnRight',
-        labelKey: 'table.moveColumnRight',
-        paths: GENERATED_ICON_PATHS['arrow_forward'],
-        state: { kind: 'command' },
-      },
-    ],
-  },
+  TABLE_CHROME_GROUP,
   {
     // The Paragraph dialog, and anything else that edits a paragraph by VALUE rather than
     // by step. Contextual for the same reason the File group is: the dialog belongs behind
@@ -783,6 +696,7 @@ export type ChromeSlotId =
   | 'table.cellFill'
   | 'table.mergeCells'
   | 'table.splitCell'
+  | 'table.headerRow'
   | 'table.moveRowUp'
   | 'table.moveRowDown'
   | 'table.moveColumnLeft'

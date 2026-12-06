@@ -679,7 +679,8 @@
     },
     "clearCellFill": "Очистить заливку ячейки",
     "deleteColumns": "Удалить столбцы",
-    "deleteRows": "Удалить строки"
+    "deleteRows": "Удалить строки",
+    "repeatHeaderRow": null
   },
   "tableAdvanced": {
     "verticalAlignment": "Выравнивание по вертикали",
@@ -1085,7 +1086,10 @@
     "tocNotRefreshable": "Редактор не может обновить это оглавление.",
     "pageNumberFormat": "Этот формат номера страницы не поддерживается",
     "pageNumberStart": "Первый номер страницы должен быть целым числом от 0 до 9999",
-    "sectionUnaddressable": "В этом разделе нет абзаца, через который редактор может его изменить"
+    "sectionUnaddressable": "В этом разделе нет абзаца, через который редактор может его изменить",
+    "headerRowSuggesting": null,
+    "headerRowsAtTop": null,
+    "headerRowsMerged": null
   },
   "editingMode": {
     "editing": "Редактирование",
