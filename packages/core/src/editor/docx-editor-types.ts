@@ -8,6 +8,7 @@ import type { FieldResultsMode } from '../store/package/field-result-mode.ts';
 import type { ReviewPaneOptions } from '../contracts/review-pane.ts';
 import type { ReviewDisplayMode } from '../layout/revision-projection.ts';
 import type { FontShapingOptions } from '../layout/font-shaping-policy.ts';
+import type { LocalFontsMode } from './local-fonts.ts';
 import type {
   PopupChromeRegistrationOptions,
   ContentControlWidgetChromeHandlers,
@@ -91,6 +92,18 @@ export interface DocxEditorConfig {
   fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
   /** Explicit shaping execution limits. Omitted, the per-face byte ceiling remains 16 MiB. */
   fontShaping?: FontShapingOptions;
+  /**
+   * How the editor uses fonts that are installed on the reader's computer, for a family that
+   * no font source and no metric-compatible substitute serves.
+   *
+   * - `'detect'` (default): use the installed font. The browser draws it and measures it.
+   * - `'off'`: never. The family renders in its fallback face and the font notice lists it,
+   *   so line breaks do not depend on the fonts of the computer.
+   *
+   * It never changes document fonts, app fonts, or metric-compatible substitutes. Read at
+   * construction; create a new editor to change it.
+   */
+  localFonts?: LocalFontsMode;
   author?: string;
   /** BCP-47 locale for regional date input and generated labels; defaults to en-US. */
   locale?: string;

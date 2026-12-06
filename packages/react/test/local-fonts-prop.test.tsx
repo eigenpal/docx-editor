@@ -1,0 +1,92 @@
+// The `localFonts` prop reaches the editor from `DocxEditor.Root` and the `DocxEditor` sugar.
+// The test DOM has no canvas, so in `'detect'` every family counts as installed and the notice
+// stays quiet; in `'off'` no family is installed, so the notice lists the rendered family.
+
+import './dom-setup.ts';
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+import { afterEach, describe, expect, test } from 'bun:test';
+import { act, cleanup, render } from '@testing-library/react';
+import { zipSync, strToU8 } from 'fflate';
+import type { DocxEditorInstance, LocalFontsMode } from '@docx-editor.dev/core/editor';
+import { DocxEditor } from '../src/components/DocxEditor.tsx';
+import { DocxEditorRoot } from '../src/editor/DocxEditorRoot.tsx';
+import { DocxEditorViewport } from '../src/editor/DocxEditorViewport.tsx';
+import { DocxEditorContent } from '../src/editor/DocxEditorContent.tsx';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
+const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
+
+const SOURCE = zipSync({
+  '[Content_Types].xml': strToU8(
+    `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
+  ),
+  '_rels/.rels': strToU8(
+    `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
+  ),
+  'word/document.xml': strToU8(
+    `<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Garamond" w:hAnsi="Garamond"/></w:rPr>` +
+      '<w:t>body text</w:t></w:r></w:p></w:body></w:document>'
+  ),
+});
+
+afterEach(cleanup);
+
+const expected = (mode: LocalFontsMode | undefined) => (mode === 'off' ? ['Garamond'] : []);
+
+describe('localFonts prop', () => {
+  for (const host of ['root', 'sugar'] as const) {
+    for (const mode of ['off', 'detect', undefined] as const) {
+      test(`${host} with ${mode ?? 'the default'}`, async () => {
+        let instance: DocxEditorInstance | null = null;
+        const onReady = (editor: unknown) => {
+          instance = editor as DocxEditorInstance;
+        };
+        const props = mode ? { localFonts: mode } : {};
+        await act(async () => {
+          render(
+            host === 'root' ? (
+              <DocxEditorRoot document={SOURCE} onReady={onReady} {...props}>
+                <DocxEditorViewport>
+                  <DocxEditorContent />
+                </DocxEditorViewport>
+              </DocxEditorRoot>
+            ) : (
+              <DocxEditor document={SOURCE} onReady={onReady} {...props} />
+            )
+          );
+        });
+        expect(instance!.snapshot().fontSubstitutions ?? []).toEqual(expected(mode));
+      });
+    }
+  }
+
+  test('a changed value remounts the editor with the new mode', async () => {
+    const instances: DocxEditorInstance[] = [];
+    const tree = (mode: LocalFontsMode) => (
+      <DocxEditorRoot
+        document={SOURCE}
+        localFonts={mode}
+        onReady={(editor) => instances.push(editor as DocxEditorInstance)}
+      >
+        <DocxEditorViewport>
+          <DocxEditorContent />
+        </DocxEditorViewport>
+      </DocxEditorRoot>
+    );
+    let rerender: (ui: React.ReactElement) => void = () => {};
+    await act(async () => {
+      ({ rerender } = render(tree('detect')));
+    });
+    const first = instances.at(-1)!;
+    expect(first.snapshot().fontSubstitutions ?? []).toEqual([]);
+    await act(async () => rerender(tree('off')));
+    const second = instances.at(-1)!;
+    expect(second).not.toBe(first);
+    expect(second.snapshot().fontSubstitutions ?? []).toEqual(['Garamond']);
+  });
+});

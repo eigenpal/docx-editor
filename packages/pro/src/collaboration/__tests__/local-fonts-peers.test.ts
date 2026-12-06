@@ -1,0 +1,194 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+// `localFonts` is client state: two peers whose installed fonts differ may break lines in other
+// places, but the shared document must stay equal. Garamond is installed on this fake platform.
+// One peer uses it (`'detect'`), the other renders it in its fallback face (`'off'`). They
+// converge through concurrent typing, undo and redo, a deletion while the other peer types, a
+// reconnect, and save and reopen. Nothing about installed fonts reaches the shared state.
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+
+import * as Y from 'yjs';
+import { createDocxEditor, type LocalFontsMode } from '@docx-editor.dev/core/editor';
+import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
+import { collaborationModule } from '../collaboration-module.ts';
+import { createPeerHarness, zipDocument } from './document-peer-support.ts';
+import { packageFingerprint, saveReopenDigest } from './document-support.ts';
+
+const harness = createPeerHarness('font-tier-room', { offlineEditing: true });
+type Editor = ReturnType<typeof createDocxEditor>;
+const editors: Editor[] = [];
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.destroy();
+  harness.cleanup();
+});
+
+/** Families the fake canvas resolves: a shorthand that names one measures narrower. */
+const INSTALLED = ['Garamond'];
+const originalGetContext = HTMLCanvasElement.prototype.getContext;
+beforeAll(() => {
+  (HTMLCanvasElement.prototype as { getContext: unknown }).getContext = function getContext(
+    kind: string
+  ) {
+    if (kind !== '2d') return null;
+    let font = '';
+    return {
+      set font(value: string) {
+        font = value;
+      },
+      get font() {
+        return font;
+      },
+      measureText(text: string) {
+        const resolved = INSTALLED.some((family) => font.includes(`"${family}"`));
+        return { width: text.length * (resolved ? 6 : 9) };
+      },
+    };
+  };
+});
+afterAll(() => {
+  (HTMLCanvasElement.prototype as { getContext: unknown }).getContext = originalGetContext;
+});
+
+const TEXT = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron';
+const BODY =
+  '<w:p><w:r><w:rPr><w:rFonts w:ascii="Garamond" w:hAnsi="Garamond"/><w:sz w:val="22"/></w:rPr>' +
+  `<w:t>${TEXT}</w:t></w:r></w:p>` +
+  '<w:sectPr><w:pgSz w:w="6000" w:h="10000"/>' +
+  '<w:pgMar w:top="600" w:bottom="600" w:left="600" w:right="600"/></w:sectPr>';
+
+function lineTexts(editor: Editor): string[] {
+  return editor
+    .surface!.layout()
+    .pages.flatMap((page) =>
+      page.fragments.flatMap((fragment) => (fragment.kind === 'paragraph' ? fragment.lines : []))
+    )
+    .map((line) => line.spans.map((span) => span.text).join(''));
+}
+
+function select(editor: Editor, from: number, to = from) {
+  const paragraphId = editor.surface!.session.paragraphIds()[0]!;
+  editor.surface!.setSelection({
+    anchor: { paragraphId, offset: from },
+    head: { paragraphId, offset: to },
+  });
+}
+
+/** Text that would tell a peer about the other peer's installed fonts. */
+const PRIVATE_MARKERS = ['local-font', 'localFonts', 'installed'];
+
+function expectNoFontState(payload: Uint8Array | string) {
+  const text = typeof payload === 'string' ? payload : new TextDecoder().decode(payload);
+  for (const marker of PRIVATE_MARKERS) expect(text).not.toContain(marker);
+}
+
+const PAIRS: readonly (readonly [LocalFontsMode, LocalFontsMode])[] = [['detect', 'off']];
+
+describe('localFonts across peers', () => {
+  for (const [aliceMode, bobMode] of PAIRS) {
+    test(`'${aliceMode}' and '${bobMode}' peers converge on one document`, async () => {
+      const peers = await harness.pair(zipDocument(BODY));
+      const updates: Uint8Array[] = [];
+      peers.alice.ydoc.on('update', (update: Uint8Array) => updates.push(update));
+      peers.bob.ydoc.on('update', (update: Uint8Array) => updates.push(update));
+      const [alice, bob] = (
+        [
+          [peers.alice, aliceMode],
+          [peers.bob, bobMode],
+        ] as const
+      ).map(([peer, localFonts]) => {
+        peer.detach();
+        const editor = createDocxEditor({
+          container: document.createElement('div'),
+          document: peer.room.document,
+          localFonts,
+          modules: [collaborationModule({ session: peer.room.session })],
+        });
+        editors.push(editor);
+        return editor;
+      }) as [Editor, Editor];
+      const converged = () => {
+        peers.alice.room.session.flushPendingJournals();
+        peers.bob.room.session.flushPendingJournals();
+        const a = alice.surface!.session.currentPackage();
+        const b = bob.surface!.session.currentPackage();
+        expect(packageFingerprint(a)).toBe(packageFingerprint(b));
+        expect(saveReopenDigest(a)).toEqual(saveReopenDigest(b));
+      };
+      converged();
+      // The modes really differ: the installed face is narrower, so its lines hold more words.
+      expect(lineTexts(alice).length).toBeLessThan(lineTexts(bob).length);
+      expect(alice.snapshot().fontSubstitutions ?? []).toEqual([]);
+      expect(bob.snapshot().fontSubstitutions ?? []).toEqual(['Garamond']);
+
+      // A remote caret lands on the same node and offset, whatever the line breaks are.
+      select(alice, 17);
+      applyAwarenessUpdate(
+        peers.bob.awareness,
+        encodeAwarenessUpdate(peers.alice.awareness, [peers.alice.ydoc.clientID]),
+        'relay'
+      );
+      const [remote] = peers.bob.room.session.remoteSelections();
+      expect(peers.bob.room.session.remoteSelections()).toHaveLength(1);
+      expect(remote!.head.offset).toBe(17);
+
+      // Concurrent typing in the affected paragraph, offline, then a reconnect.
+      peers.pause();
+      select(alice, 6);
+      expect(alice.exec({ type: 'insertText', text: 'ALICE ' }).ok).toBe(true);
+      select(bob, TEXT.length);
+      expect(bob.exec({ type: 'insertText', text: ' BOB' }).ok).toBe(true);
+      peers.alice.room.session.flushPendingJournals();
+      peers.bob.room.session.flushPendingJournals();
+      peers.resume();
+      converged();
+      expect(lineTexts(bob).join('')).toBe(`alpha ALICE ${TEXT.slice(6)} BOB`);
+      expect(lineTexts(alice).join('')).toBe(lineTexts(bob).join(''));
+
+      // Undo and redo on each side.
+      expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+      converged();
+      expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+      converged();
+      expect(bob.exec({ type: 'undo' }).ok).toBe(true);
+      converged();
+
+      // Alice deletes a range while Bob types inside it.
+      peers.pause();
+      select(alice, 0, 12);
+      expect(alice.exec({ type: 'deleteText' }).ok).toBe(true);
+      select(bob, 8);
+      expect(bob.exec({ type: 'insertText', text: 'X' }).ok).toBe(true);
+      peers.alice.room.session.flushPendingJournals();
+      peers.bob.room.session.flushPendingJournals();
+      peers.resume();
+      converged();
+
+      // Save and reopen in each mode: one document, the same digest.
+      const saved = new Uint8Array(await alice.save());
+      for (const localFonts of [aliceMode, bobMode]) {
+        const reopened = createDocxEditor({
+          container: document.createElement('div'),
+          document: saved,
+          localFonts,
+        });
+        editors.push(reopened);
+        expect(saveReopenDigest(reopened.surface!.session.currentPackage())).toEqual(
+          saveReopenDigest(alice.surface!.session.currentPackage())
+        );
+      }
+
+      // Nothing about installed fonts reaches awareness or the document updates.
+      for (const awareness of [peers.alice.awareness, peers.bob.awareness]) {
+        expectNoFontState(JSON.stringify([...awareness.getStates().values()]));
+      }
+      expect(updates.length).toBeGreaterThan(0);
+      for (const update of updates) expectNoFontState(update);
+      expectNoFontState(Y.encodeStateAsUpdate(peers.alice.ydoc));
+    });
+  }
+});

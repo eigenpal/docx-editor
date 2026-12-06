@@ -333,6 +333,10 @@ const docxEditorFrameProps = {
     type: Object as PropType<DocxEditorProps['fontShaping']>,
     default: undefined,
   },
+  localFonts: {
+    type: String as PropType<DocxEditorProps['localFonts']>,
+    default: undefined,
+  },
   imageDecodePort: {
     type: Object as PropType<DocxEditorProps['imageDecodePort']>,
     default: undefined,
@@ -627,6 +631,7 @@ const DocxEditorFrame = defineComponent({
           ...(props.document !== undefined ? { document: props.document } : {}),
           ...(props.fonts ? { fonts: props.fonts } : {}),
           ...(props.fontShaping ? { fontShaping: props.fontShaping } : {}),
+          ...(props.localFonts !== undefined ? { localFonts: props.localFonts } : {}),
           ...(props.imageDecodePort ? { imageDecodePort: props.imageDecodePort } : {}),
           ...(props.author !== undefined ? { author: props.author } : {}),
           ...(props.locale !== undefined ? { locale: props.locale } : {}),

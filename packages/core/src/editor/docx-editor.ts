@@ -225,11 +225,8 @@ import {
   explicitFontBudgetError,
   noUsableFontSourcesError,
 } from './embedded-font-sources.ts';
-import {
-  coveredFontFamiliesOf,
-  createLocalFontProbe,
-  detectFontSubstitutions,
-} from './font-availability.ts';
+import { coveredFontFamiliesOf, detectFontSubstitutions } from './font-availability.ts';
+import { createLocalFonts, localFontsModeOf } from './local-fonts.ts';
 import { renderedAndUnmappedSymbolFaces } from './unmapped-symbol-faces.ts';
 import { tryCreateBrowserCanvasContext } from './browser-canvas-context.ts';
 import {
@@ -508,8 +505,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   );
   // The alias lookup of paint and the canvas measurer, with the glyph fallback aliases.
   const paintFontAlias = () =>
-    fallbackFonts.paintAlias(fontHold.alias(embeddedFaces?.alias), (family) =>
-      embeddedFaces?.alias(family)
+    localFonts.alias(
+      fallbackFonts.paintAlias(fontHold.alias(embeddedFaces?.alias), (f) => embeddedFaces?.alias(f))
     );
   let fontsResolving = false;
   let installedFontKey: string | undefined;
@@ -529,23 +526,13 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     requested: () =>
       surface ? liveFontFamilies(surface.session, undefined, liveFontDefaultFamily()) : [],
   });
-  /**
-   * Local-resolution probe for the compatibility notice, created against the attached
-   * container's document and dropped with it — a probe answers for ONE platform's font
-   * set, and headless (no container) honestly reports nothing substituted.
-   */
-  let localFontProbe: ((family: string) => boolean) | null = null;
+  // Tier 3 of the font order (`local-fonts.ts`): the probe for the notice and the font list,
+  // dropped with the container, because it answers for one window's font set.
+  const localFonts = createLocalFonts(localFontsModeOf(config.localFonts), () => container);
   const documentFontsNow = () => surface?.session.documentFonts() ?? [];
   // Unfiltered until an on-demand answer says what is served; installed-only after that.
   const listable = (f: string) => (!!configuredFonts && !fontConfiguration()) || probeLocalFont(f);
-  const probeLocalFont = (family: string): boolean => {
-    if (!localFontProbe) {
-      localFontProbe = createLocalFontProbe(
-        container ? tryCreateBrowserCanvasContext(container.ownerDocument) : null
-      );
-    }
-    return localFontProbe(family);
-  };
+  const probeLocalFont = (family: string): boolean => localFonts.installed(family);
   /**
    * Families the active document can be laid out in, from {@link coveredFontFamiliesOf}.
    * Rebuilt per load, because an on-demand resolver's coverage is not known until a
@@ -746,7 +733,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       ...(shapedMeasurer
         ? { measurer: shapedMeasurer, ...(shapedProducer ? { producer: shapedProducer } : {}) }
         : {}),
-      ...(embeddedFaces ? { fontAlias: paintFontAlias() } : {}),
+      ...(embeddedFaces || localFonts.bareAlias() ? { fontAlias: paintFontAlias() } : {}),
       ...configSurfaceOptions(config),
       ...(fieldScope.mode === 'editable' ? { fieldResults: fieldScope.mode } : {}),
     };
@@ -1016,11 +1003,12 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   function fallBackToDefaultFonts(): void {
     forgetFonts();
     if (surface) {
-      const fallback = browserFallbackMeasurer(container, scaleOf(), surface.session);
+      const fontAlias = localFonts.bareAlias();
+      const fallback = browserFallbackMeasurer(container, scaleOf(), surface.session, fontAlias);
       const producer = `${fallback.producer}+fonts:${++fontMeasurementEpoch}`;
       const defaultFontFamily = configuredDefaultFontFamily(fontConfiguration());
       const measurement = { measurer: fallback.measurer, producer, defaultFontFamily };
-      updateSurfaceMeasurement(surface, { ...measurement, fontAlias: undefined }, false);
+      updateSurfaceMeasurement(surface, { ...measurement, fontAlias }, false);
     }
     bump();
     emitSelectionChange();
@@ -1910,7 +1898,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // BEFORE the container moves: the observer watches a scroller found through the OLD one.
       zoomLane.detach();
       container = el;
-      localFontProbe = null; // a probe answers for one document's font set
+      localFonts.forget(); // a probe answers for one window's font set
       if (surface) {
         endPreview();
         surface.moveTo(el, options);
@@ -1945,7 +1933,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         mountGeneration += 1;
       }
       container = null;
-      localFontProbe = null;
+      localFonts.forget();
       bump();
       emitSelectionChange();
     },

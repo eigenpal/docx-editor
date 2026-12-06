@@ -10,6 +10,7 @@ import type {
   FieldResultsMode,
   ContentLockPolicy,
   FontShapingOptions,
+  LocalFontsMode,
   LockedControlNavigation,
 } from '@docx-editor.dev/core/editor';
 import { FormControlTranslateProvider } from './form-control-translate';
@@ -85,7 +86,7 @@ import {
 
 /**
  * Props for `DocxEditor.Root`. `document` and `imageDecodePort` identity changes remount the
- * editor. Changing `fontShaping.maxFontBytes` also remounts. Later `fonts`, `author`, `locale`,
+ * editor. Changing `fontShaping.maxFontBytes` or `localFonts` also remounts. Later `fonts`, `author`, `locale`,
  * `mode`, `translate`, `zoom`, and `zoomMode` changes use instance setters, so edits, selection
  * and undo history survive them. `modules` is sampled at mount only.
  *
@@ -110,6 +111,13 @@ export interface DocxEditorRootProps {
   fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
   /** Explicit shaping byte ceiling; a changed maxFontBytes value remounts. */
   fontShaping?: FontShapingOptions;
+  /**
+   * How the editor uses fonts installed on the reader's computer, for a family that no font
+   * source and no metric-compatible substitute serves. `'detect'` (default) uses the installed
+   * font. `'off'` never does: the family renders in its fallback face and the font notice lists
+   * it. A changed value remounts the editor.
+   */
+  localFonts?: LocalFontsMode;
   /** Author for later comments, replies, and tracked changes. Changes apply without a remount. */
   author?: string;
   /**
@@ -306,6 +314,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     document: doc,
     fonts,
     fontShaping,
+    localFonts,
     author,
     locale,
     measurementUnit,
@@ -380,6 +389,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
       ...(p.document !== undefined ? { document: p.document } : {}),
       ...(p.fonts ? { fonts: p.fonts } : {}),
       ...(p.fontShaping ? { fontShaping: p.fontShaping } : {}),
+      ...(p.localFonts !== undefined ? { localFonts: p.localFonts } : {}),
       ...(p.author !== undefined ? { author: p.author } : {}),
       ...(p.locale !== undefined ? { locale: p.locale } : {}),
       translate,
@@ -415,7 +425,14 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
       // Functional update: a StrictMode re-run's second instance must not be clobbered.
       setEditor((current) => (current === instance ? null : current));
     };
-  }, [doc, fontShapingMaxFontBytes, imageDecodePort, revisionStyleRegistry, unsupportedRegistry]);
+  }, [
+    doc,
+    fontShapingMaxFontBytes,
+    localFonts,
+    imageDecodePort,
+    revisionStyleRegistry,
+    unsupportedRegistry,
+  ]);
 
   // A new `fonts` value replaces the instance's fonts in place. The instance a remount just
   // created already has them, so only a change after creation reaches `setFonts`.

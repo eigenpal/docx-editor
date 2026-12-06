@@ -7,6 +7,8 @@
 // stack from one alias lookup, so the aliases travel with that lookup: a host attaches them
 // once, and the two stacks cannot differ.
 
+import { stackWithoutFamily, usesInstalledFamilies } from './installed-font-policy.ts';
+
 type FontAliasLookup = (family: string) => string | undefined;
 
 /** The same bound the stack builders apply to an alias: engine-minted, never file-derived. */
@@ -42,7 +44,8 @@ export function glyphFallbackStackOf(lookup: FontAliasLookup | undefined, after?
 /**
  * The CSS font-family list of a run: its alias (the bytes layout shaped it in), the glyph
  * fallback faces, the declared family, then the `stack` that an unresolved name falls back to.
- * Without an alias the declared family leads. The caller validates `family` and `alias`.
+ * Without an alias the declared family leads. A lookup marked by `withoutInstalledFamilies`
+ * leaves the declared family out. The caller validates `family` and `alias`.
  */
 export function fontFamilyStack(
   lookup: FontAliasLookup | undefined,
@@ -51,6 +54,12 @@ export function fontFamilyStack(
   stack: string
 ): string {
   const glyphFallbacks = glyphFallbackStackOf(lookup, alias ?? undefined);
+  // `localFonts: 'off'`: the declared name never reaches the browser, so an installed face of
+  // that name can neither draw nor measure the run (`installed-font-policy.ts`).
+  if (!usesInstalledFamilies(lookup)) {
+    const rest = stackWithoutFamily(stack, family);
+    return alias ? `"${alias}", ${glyphFallbacks}${rest}` : `${glyphFallbacks}${rest}`;
+  }
   return alias
     ? `"${alias}", ${glyphFallbacks}"${family}", ${stack}`
     : `"${family}", ${glyphFallbacks}${stack}`;

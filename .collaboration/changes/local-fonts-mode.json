@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The editor always used a font installed on the computer for a family that no font source or substitute served.",
+  "after": "The localFonts option selects that behavior per editor: 'detect' (the default, unchanged) or 'off', which renders the family in its fallback face.",
+  "reason": "The mode is client state outside the store and outside awareness. It changes only local measurement and paint, so participants with other modes or fonts can see other line breaks, while operations, shared state, and saved packages stay the same. Features that write layout-derived values, such as page number field results, already write per-client values with installed fonts.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/local-fonts-peers.test.ts",
+    "packages/core/src/editor/__tests__/local-fonts-mode.test.ts"
+  ],
+  "changeset": "local-fonts-mode",
+  "migration": null
+}

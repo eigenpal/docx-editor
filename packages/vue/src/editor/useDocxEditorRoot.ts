@@ -5,6 +5,7 @@ import type {
   FieldResultsMode,
   ContentLockPolicy,
   FontShapingOptions,
+  LocalFontsMode,
   LockedControlNavigation,
   MeasurementUnit,
 } from '@docx-editor.dev/core/editor';
@@ -79,6 +80,13 @@ export interface DocxEditorRootProps {
   fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
   /** Explicit shaping byte ceiling; a changed maxFontBytes value remounts. */
   fontShaping?: FontShapingOptions;
+  /**
+   * How the editor uses fonts installed on the reader's computer, for a family that no font
+   * source and no metric-compatible substitute serves. `'detect'` (default) uses the installed
+   * font. `'off'` never does: the family renders in its fallback face and the font notice lists
+   * it. A changed value remounts the editor.
+   */
+  localFonts?: LocalFontsMode;
   /** Author for later comments, replies, and tracked changes. Changes apply without a remount. */
   author?: string;
   /**
@@ -352,6 +360,7 @@ export function useDocxEditorRootOwner(
       ...(p.document !== undefined ? { document: p.document } : {}),
       ...(p.fonts ? { fonts: p.fonts } : {}),
       ...(p.fontShaping ? { fontShaping: p.fontShaping } : {}),
+      ...(p.localFonts !== undefined ? { localFonts: p.localFonts } : {}),
       ...(p.author !== undefined ? { author: p.author } : {}),
       ...(p.locale !== undefined ? { locale: p.locale } : {}),
       translate: translateResolver.value,
@@ -423,6 +432,7 @@ export function useDocxEditorRootOwner(
       [
         () => toValue(props).document,
         () => toValue(props).fontShaping?.maxFontBytes,
+        () => toValue(props).localFonts,
         () => toValue(props).imageDecodePort,
       ],
       createEditor,
