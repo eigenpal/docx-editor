@@ -394,3 +394,176 @@ describe('installed-font stack policy', () => {
     expect(stackWithoutFamily('"Times New Roman", serif', 'times new roman')).toBe('serif');
   });
 });
+
+/** Wait for `check` without reading `snapshot()`: the font pump alone must do the work. */
+async function until(check: () => boolean, label: string): Promise<void> {
+  for (let tick = 0; tick < 300; tick += 1) {
+    if (check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  throw new Error(`timed out: ${label}`);
+}
+const shaped = (editor: DocxEditorInstance) =>
+  editor.fontMeasurement().measurer === 'shaped' && !editor.fontMeasurement().resolving;
+const fixedSettled = (editor: DocxEditorInstance) =>
+  editor.fontMeasurement().measurer === 'fixed' && !editor.fontMeasurement().resolving;
+
+describe("localFonts: 'read' lifecycle", () => {
+  test('the file read starts from the font pump, with no call to snapshot()', async () => {
+    installed = ['Garamond'];
+    installLocalFontAccess();
+    using mounted = mount('read');
+    await until(() => shaped(mounted.editor), 'shaped without snapshot()');
+    expect(queryCalls).toEqual(['queryLocalFonts']);
+  });
+
+  test('a read face paints under its private alias, never under the family name', async () => {
+    const registered: { family: string; bytes: ArrayBuffer }[] = [];
+    class StubFontFace {
+      constructor(
+        readonly family: string,
+        readonly bytes: ArrayBuffer
+      ) {}
+      load(): Promise<unknown> {
+        return Promise.resolve(this);
+      }
+    }
+    const fontSet = {
+      add: (face: StubFontFace) => registered.push(face),
+      delete: () => true,
+    };
+    (document as unknown as { fonts: unknown }).fonts = fontSet;
+    (globalThis as unknown as { FontFace: unknown }).FontFace = StubFontFace;
+    try {
+      installed = ['Garamond'];
+      installLocalFontAccess();
+      using mounted = mount('read');
+      await until(() => shaped(mounted.editor), 'shaped');
+      await until(
+        () => paintedFamilies(mounted.container).some((f) => !LEADS_WITH_GARAMOND.test(f)),
+        'painted under the alias'
+      );
+      const alias = paintedFamilies(mounted.container)[0]!.split(',')[0]!.replace(/"/g, '').trim();
+      expect(alias).not.toMatch(/garamond/i);
+      const face = registered.find((entry) => entry.family === alias);
+      expect(face).toBeDefined();
+      expect(new Uint8Array(face!.bytes)).toEqual(regularBytes);
+      // No face goes into the document's font set under the installed name.
+      expect(registered.some((entry) => /garamond/i.test(entry.family))).toBe(false);
+    } finally {
+      delete (document as unknown as { fonts?: unknown }).fonts;
+      delete (globalThis as unknown as { FontFace?: unknown }).FontFace;
+    }
+  });
+
+  test('a new document forgets the faces and the families of the previous one', async () => {
+    installed = ['Garamond'];
+    installLocalFontAccess();
+    using mounted = mount('read');
+    await until(() => shaped(mounted.editor), 'first document shaped');
+    // No tier 3 family: nothing to read, so the zero-config path does no font work at all.
+    mounted.editor.load(docx(runIn('Missing Face', 'second')));
+    await until(() => fixedSettled(mounted.editor), 'second document on canvas measurement');
+    await settledRead(mounted.editor);
+    expect(mounted.editor.fontMeasurement().measurer).toBe('fixed');
+    expect(queryCalls).toEqual(['queryLocalFonts']);
+    // The family comes back in a third document: it is read again for that document.
+    mounted.editor.load(docx(runIn('Garamond', 'third')));
+    await until(() => shaped(mounted.editor), 'third document shaped');
+    expect(queryCalls).toEqual(['queryLocalFonts', 'queryLocalFonts']);
+  });
+
+  test('a revoke keeps the app faces installed and drops only the read faces', async () => {
+    installed = ['Garamond'];
+    installLocalFontAccess();
+    using mounted = mount('read', {
+      document: docx(runIn('Garamond', 'body') + runIn('DejaVu Sans', 'more')),
+      fonts: {
+        sources: [
+          {
+            request: { family: 'DejaVu Sans', weight: 400, style: 'normal' },
+            id: 'app-dejavu',
+            bytes: regularBytes,
+            hash: sha256FontBytes(regularBytes),
+            faceIndex: 0,
+          },
+        ],
+      },
+    });
+    await until(() => shaped(mounted.editor) && queryCalls.length === 1, 'read');
+    const measurers: string[] = [];
+    mounted.editor.on('change', () => measurers.push(mounted.editor.fontMeasurement().measurer));
+    setPermission('prompt');
+    // No fall back to the canvas, not even for one frame.
+    expect(mounted.editor.fontMeasurement().measurer).toBe('shaped');
+    await settledRead(mounted.editor);
+    expect(mounted.editor.fontMeasurement().measurer).toBe('shaped');
+    expect(measurers).not.toContain('fixed');
+  });
+});
+
+describe('setLocalFonts', () => {
+  test('a live switch keeps the edits, the selection, and undo history', async () => {
+    installed = ['Garamond'];
+    using mounted = mount('detect');
+    expect(await settled(mounted.editor)).toEqual([]);
+    const editor = mounted.editor;
+    const surface = editor.surface!;
+    const session = surface.session;
+    surface.type('A');
+    surface.type('B');
+    const text = session.bodyText();
+    const selection = surface.state().selection;
+    await editor.setLocalFonts('off');
+    expect(editor.surface).toBe(surface);
+    expect(surface.session).toBe(session);
+    expect(session.bodyText()).toBe(text);
+    expect(surface.state().selection).toEqual(selection);
+    expect(editor.snapshot().canUndo).toBe(true);
+    expect(await settled(editor)).toEqual(['Garamond']);
+    expect(paintedFamilies(mounted.container).some((f) => /garamond/i.test(f))).toBe(false);
+    await editor.setLocalFonts('detect');
+    expect(await settled(editor)).toEqual([]);
+    expect(paintedFamilies(mounted.container).some((f) => LEADS_WITH_GARAMOND.test(f))).toBe(true);
+    surface.undo();
+    expect(session.bodyText()).not.toBe(text);
+    surface.redo();
+    expect(session.bodyText()).toBe(text);
+  });
+
+  test("a switch to 'read' reads the files; leaving 'read' forgets them", async () => {
+    installed = ['Garamond'];
+    installLocalFontAccess();
+    using mounted = mount('detect');
+    await settled(mounted.editor);
+    expect(queryCalls).toEqual([]);
+    expect(await mounted.editor.localFontAccess()).toBe('disabled');
+    await mounted.editor.setLocalFonts('read');
+    await until(() => shaped(mounted.editor), 'shaped after the switch');
+    expect(queryCalls).toEqual(['queryLocalFonts']);
+    expect(await mounted.editor.localFontAccess()).toBe('granted');
+    await mounted.editor.setLocalFonts('detect');
+    await until(() => fixedSettled(mounted.editor), 'canvas measurement after leaving read');
+    expect(await mounted.editor.localFontAccess()).toBe('disabled');
+    // No permission watch is left: a later grant change reads nothing.
+    setPermission('granted');
+    await settledRead(mounted.editor);
+    expect(queryCalls).toEqual(['queryLocalFonts']);
+  });
+
+  test('an unsupported value keeps the default, and a destroyed editor refuses', async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      installed = ['Garamond'];
+      using mounted = mount('off');
+      await settled(mounted.editor);
+      await mounted.editor.setLocalFonts('none' as 'off');
+      expect(await settled(mounted.editor)).toEqual([]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      mounted.editor.destroy();
+      await expect(mounted.editor.setLocalFonts('off')).rejects.toThrow();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});

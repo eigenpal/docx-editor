@@ -31,7 +31,7 @@ afterEach(() => {
 });
 
 /** Families the fake canvas resolves: a shorthand that names one measures narrower. */
-const INSTALLED = ['Garamond'];
+const INSTALLED = ['Garamond', 'Baskerville'];
 const originalGetContext = HTMLCanvasElement.prototype.getContext;
 beforeAll(() => {
   (HTMLCanvasElement.prototype as { getContext: unknown }).getContext = function getContext(
@@ -64,17 +64,20 @@ const STUB_FACE = new Uint8Array(
   )
 );
 const STUB_HASH = sha256FontBytes(STUB_FACE);
+/** How many times a peer called `queryLocalFonts()`. */
+let queried = 0;
 beforeAll(() => {
   Object.defineProperty(window, 'queryLocalFonts', {
     configurable: true,
-    value: async () => [
-      {
-        family: 'Garamond',
-        fullName: 'Garamond',
+    value: async () => {
+      queried += 1;
+      return INSTALLED.map((family) => ({
+        family,
+        fullName: family,
         postscriptName: 'DejaVuSans',
         blob: async () => new Blob([STUB_FACE]),
-      },
-    ],
+      }));
+    },
   });
   Object.defineProperty(window.navigator, 'permissions', {
     configurable: true,
@@ -88,12 +91,12 @@ afterAll(() => {
   delete (window.navigator as { permissions?: unknown }).permissions;
 });
 
-/** Let `'read'` mode offer its families, read the stub file, and lay out again. */
-async function settleFonts(editors: readonly Editor[]): Promise<void> {
-  for (let tick = 0; tick < 60; tick += 1) {
-    for (const editor of editors) editor.snapshot();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
+/**
+ * Let `'read'` mode offer its families, read the stub file, and lay out again. It never reads
+ * `snapshot()`: the font pump and each publish start the reads.
+ */
+async function settleFonts(): Promise<void> {
+  for (let tick = 0; tick < 60; tick += 1) await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 const TEXT = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron';
@@ -141,6 +144,7 @@ function expectNoFontState(payload: Uint8Array | string) {
 const PAIRS: readonly (readonly [LocalFontsMode, LocalFontsMode])[] = [
   ['detect', 'off'],
   ['read', 'off'],
+  ['read', 'detect'],
 ];
 
 describe('localFonts across peers', () => {
@@ -174,14 +178,15 @@ describe('localFonts across peers', () => {
         expect(packageFingerprint(a)).toBe(packageFingerprint(b));
         expect(saveReopenDigest(a)).toEqual(saveReopenDigest(b));
       };
-      await settleFonts([alice, bob]);
+      await settleFonts();
       expect(alice.fontMeasurement().measurer).toBe(aliceMode === 'read' ? 'shaped' : 'fixed');
       expect(bob.fontMeasurement().measurer).toBe('fixed');
       converged();
       // The modes really differ: the installed face is narrower, so its lines hold more words.
-      expect(lineTexts(alice).length).toBeLessThan(lineTexts(bob).length);
+      // A 'read' peer and a 'detect' peer differ in the measurer, asserted above.
+      if (bobMode === 'off') expect(lineTexts(alice).length).toBeLessThan(lineTexts(bob).length);
       expect(alice.snapshot().fontSubstitutions ?? []).toEqual([]);
-      expect(bob.snapshot().fontSubstitutions ?? []).toEqual(['Garamond']);
+      expect(bob.snapshot().fontSubstitutions ?? []).toEqual(bobMode === 'off' ? ['Garamond'] : []);
 
       // A remote caret lands on the same node and offset, whatever the line breaks are.
       select(alice, 17);
@@ -249,4 +254,75 @@ describe('localFonts across peers', () => {
       expectNoFontState(Y.encodeStateAsUpdate(peers.alice.ydoc));
     });
   }
+
+  test('a live mode switch keeps the session, and a remote family is read on arrival', async () => {
+    const peers = await harness.pair(zipDocument(BODY));
+    const [alice, bob] = (
+      [
+        [peers.alice, 'detect'],
+        [peers.bob, 'off'],
+      ] as const
+    ).map(([peer, localFonts]) => {
+      peer.detach();
+      const editor = createDocxEditor({
+        container: document.createElement('div'),
+        document: peer.room.document,
+        localFonts,
+        modules: [collaborationModule({ session: peer.room.session })],
+      });
+      editors.push(editor);
+      return editor;
+    }) as [Editor, Editor];
+    const converged = () => {
+      peers.alice.room.session.flushPendingJournals();
+      peers.bob.room.session.flushPendingJournals();
+      const a = alice.surface!.session.currentPackage();
+      const b = bob.surface!.session.currentPackage();
+      expect(packageFingerprint(a)).toBe(packageFingerprint(b));
+      expect(saveReopenDigest(a)).toEqual(saveReopenDigest(b));
+    };
+    await settleFonts();
+    const aliceSurface = alice.surface!;
+    select(alice, 6);
+    expect(alice.exec({ type: 'insertText', text: 'ALICE ' }).ok).toBe(true);
+    converged();
+
+    // Alice switches to 'read' and Bob to 'detect' while both stay in the session.
+    queried = 0;
+    await Promise.all([alice.setLocalFonts('read'), bob.setLocalFonts('detect')]);
+    await settleFonts();
+    expect(alice.surface).toBe(aliceSurface);
+    expect(alice.fontMeasurement().measurer).toBe('shaped');
+    expect(bob.snapshot().fontSubstitutions ?? []).toEqual([]);
+    expect(queried).toBe(1);
+    converged();
+    // Undo still holds the edit made before the switch.
+    expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+    converged();
+    expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+    converged();
+
+    // Bob gives a word a family that no run used before: Alice reads its file on arrival.
+    select(bob, 0, 5);
+    expect(
+      bob.exec({ type: 'setMarkAttr', mark: 'fontFamily', attr: 'family', value: 'Baskerville' }).ok
+    ).toBe(true);
+    converged();
+    await settleFonts();
+    expect(queried).toBe(2);
+    expect(alice.fontMeasurement().measurer).toBe('shaped');
+
+    // Bob types while Alice switches back to 'off'; the session still converges.
+    peers.pause();
+    const switching = alice.setLocalFonts('off');
+    select(bob, 3);
+    expect(bob.exec({ type: 'insertText', text: 'X' }).ok).toBe(true);
+    await switching;
+    peers.bob.room.session.flushPendingJournals();
+    peers.resume();
+    await settleFonts();
+    converged();
+    expect(alice.fontMeasurement().measurer).toBe('fixed');
+    expect(alice.snapshot().fontSubstitutions ?? []).toEqual(['Baskerville', 'Garamond']);
+  });
 });

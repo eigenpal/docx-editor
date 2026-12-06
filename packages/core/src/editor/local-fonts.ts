@@ -30,8 +30,10 @@ import {
  * How the editor uses fonts that are installed on the reader's computer, for a family that no
  * font source and no metric-compatible substitute serves.
  *
- * - `'off'`: never. The family renders in its fallback face and the font notice lists it.
- *   Line breaks then do not depend on the fonts of the computer.
+ * - `'off'`: never. The editor does not draw or measure the declared family from the computer.
+ *   The family renders in its fallback face and the font notice lists it. The fallback stacks
+ *   can still name installed faces, so the same line breaks on every computer also need font
+ *   sources, for example `packagedFonts()`, `googleFonts()`, or `loadFonts()`.
  * - `'detect'` (default): use the installed font. The browser draws it and the canvas measures
  *   it. No permission is needed.
  * - `'read'`: as `'detect'`, and read the font file when the browser has already granted the
@@ -62,12 +64,22 @@ export function localFontsModeOf(value: unknown): LocalFontsMode {
 export interface LocalFonts {
   readonly mode: LocalFontsMode;
   /**
+   * Switch the mode while the editor runs. Leaving `'read'` forgets the faces read from
+   * installed files. Returns whether faces were dropped; the caller relays out.
+   */
+  setMode(mode: LocalFontsMode): boolean;
+  /** A new document: forget the faces and the families of the previous one. */
+  reset(): boolean;
+  /**
    * Whether the computer draws `family` itself (tier 3). Always false in `'off'`. Without a
    * canvas (headless), every family counts as installed in `'detect'`: there is no evidence
    * that a face is missing.
    */
   installed(family: string): boolean;
-  /** Drop the probe: it answers for the font set of one window. */
+  /**
+   * Drop the probe: it answers for the font set of one window. The permission watch moves to
+   * the window of the container, when there is one.
+   */
   forget(): void;
   /** The paint and measure alias lookup, marked so the stacks follow the mode. */
   alias<T extends (family: string) => string | undefined>(lookup: T): T;
@@ -121,21 +133,25 @@ export function withLocalFaces(
  * from installed files arrive or go (`dropped`), so the editor resolves its fonts again.
  */
 export function createLocalFonts(
-  mode: LocalFontsMode,
+  initialMode: LocalFontsMode,
   container: () => HTMLElement | null,
   options: {
     readonly fontShaping?: FontShapingOptions;
     readonly changed?: (dropped: boolean) => void;
   } = {}
 ): LocalFonts {
+  let mode = initialMode;
   let probe: ((family: string) => boolean) | null = null;
+  /** The last window the editor was in: a detached editor still answers for it. */
+  let lastWindow: LocalFontWindow | null = null;
   const files = createLocalFontFiles({
-    enabled: mode === 'read',
+    enabled: () => mode === 'read',
     // Activation and Permissions Policy belong to the window the editor is mounted in, which
     // can be a pop-out window or an iframe (`host-realm.ts`).
     hostWindow: () => {
       const element = container();
-      return element ? (hostWindowOf(element) as unknown as LocalFontWindow) : null;
+      if (element) lastWindow = hostWindowOf(element) as unknown as LocalFontWindow;
+      return lastWindow;
     },
     maxFontBytes: fontShapingPolicy(options.fontShaping).maxFontBytes,
     changed: (dropped) => options.changed?.(dropped),
@@ -149,11 +165,20 @@ export function createLocalFonts(
     return probe(family);
   };
   return {
-    mode,
+    get mode() {
+      return mode;
+    },
+    setMode(next) {
+      if (next === mode) return false;
+      mode = next;
+      return next === 'read' ? false : files.reset();
+    },
+    reset: files.reset,
     installed,
     forget() {
       probe = null;
       files.detach();
+      if (container()) files.resume();
     },
     alias: (lookup) => (mode === 'off' ? withoutInstalledFamilies(lookup) : lookup),
     bareAlias: () => (mode === 'off' ? withoutInstalledFamilies(() => undefined) : undefined),

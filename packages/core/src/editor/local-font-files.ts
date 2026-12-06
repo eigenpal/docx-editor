@@ -22,9 +22,10 @@ import { inspectLocalFace, type LocalFaceTables } from './local-font-tables.ts';
  *
  * - `'granted'`, `'prompt'`, `'denied'`: the permission state of the origin.
  * - `'unsupported'`: the browser has no Local Font Access API (for example Firefox, Safari,
- *   mobile browsers, or an insecure context).
+ *   mobile browsers, or an insecure context). An editor that was never attached to an element
+ *   also answers `'unsupported'`, because it does not know its window yet.
  * - `'blocked'`: a Permissions Policy blocks `local-fonts`, for example in a cross-origin
- *   iframe without `allow="local-fonts"`.
+ *   iframe without `allow="local-fonts"`. A same-origin iframe inherits the permission.
  * - `'disabled'`: the editor's `localFonts` mode is not `'read'`.
  *
  * @public
@@ -158,11 +159,22 @@ export interface LocalFontFiles {
   request(): Promise<LocalFontAccess>;
   /** Stop listening; the faces stay until `dispose`. */
   detach(): void;
+  /**
+   * After a move to another window: watch the permission there again, and drop the faces when
+   * that window has no grant.
+   */
+  resume(): void;
+  /**
+   * Forget the faces and the families of the previous document (a new document, or a mode
+   * that no longer reads). Returns whether faces were dropped. It never calls `changed`.
+   */
+  reset(): boolean;
   dispose(): void;
 }
 
 export function createLocalFontFiles(options: {
-  readonly enabled: boolean;
+  /** Whether the mode reads files now (`'read'`). The mode can change while the editor runs. */
+  readonly enabled: boolean | (() => boolean);
   /** The window that the editor's container is in, at call time. */
   readonly hostWindow: () => LocalFontWindow | null;
   readonly maxFontBytes: number;
@@ -172,7 +184,11 @@ export function createLocalFontFiles(options: {
    */
   readonly changed: (dropped: boolean) => void;
 }): LocalFontFiles {
+  const enabled = () =>
+    typeof options.enabled === 'function' ? options.enabled() : options.enabled;
   let faces: FontSource[] = [];
+  /** Moves on each reset, so that a read for the previous document never admits its faces. */
+  let generation = 0;
   /** Families offered, case-folded, with the document's spelling. */
   const wanted = new Map<string, string>();
   /** Families read with the permission granted: not read again until a revoke. */
@@ -182,6 +198,13 @@ export function createLocalFontFiles(options: {
   let warnedBlocked = false;
   let watched: { status: PermissionStatusLike; listener: () => void } | null = null;
   let retry: (() => void) | null = null;
+  /**
+   * Windows where a granted read failed with `SecurityError` again after the one retry on a
+   * trusted event. A policy that the browser cannot report blocks the API there, so the editor
+   * stops calling it until the host calls `request()`.
+   */
+  const refusedIn = new WeakSet<LocalFontWindow>();
+  const retriedIn = new WeakSet<LocalFontWindow>();
 
   const warnBlocked = () => {
     if (warnedBlocked) return;
@@ -214,9 +237,18 @@ export function createLocalFontFiles(options: {
     watched = null;
   };
 
-  /** Try once more on the next trusted pointer or key event in the editor's document. */
+  /**
+   * Try once more on the next trusted pointer or key event in the editor's document. The
+   * listener is on the document because activation belongs to the window, not to the editor.
+   * It is one-shot and goes on detach, so it does not need `surface-host-listeners.ts`.
+   */
   const armRetry = (win: LocalFontWindow) => {
     if (retry) return;
+    if (retriedIn.has(win)) {
+      refusedIn.add(win);
+      return warnBlocked();
+    }
+    retriedIn.add(win);
     const onEvent = (event: Event) => {
       if (!event.isTrusted) return;
       disarm();
@@ -234,6 +266,7 @@ export function createLocalFontFiles(options: {
 
   /** Admit the faces of the waiting families from `list`. */
   const admit = async (list: readonly LocalFontData[]) => {
+    const started = generation;
     const waiting = new Map([...wanted].filter(([key]) => !settled.has(key)));
     for (const key of waiting.keys()) settled.add(key);
     const candidates = candidatesOf(list, waiting);
@@ -242,21 +275,27 @@ export function createLocalFontFiles(options: {
     for (const [key, list] of candidates) {
       const family = waiting.get(key)!;
       const read: (LocalFaceTables & { bytes: Uint8Array })[] = [];
+      // The candidate files held before the slots are picked count against the total too.
+      let pending = 0;
       for (const face of list) {
         try {
           const blob = await face.blob();
           // System collections of CJK faces exceed the per-face limit; they stay on canvas.
-          if (blob.size > options.maxFontBytes || total + blob.size > LOCAL_FONT_TOTAL_BYTES) {
+          if (
+            blob.size > options.maxFontBytes ||
+            total + pending + blob.size > LOCAL_FONT_TOTAL_BYTES
+          ) {
             continue;
           }
           const bytes = new Uint8Array(await blob.arrayBuffer());
           const tables = inspectLocalFace(bytes, String(face.postscriptName));
           if (!tables) continue;
           read.push({ ...tables, bytes });
+          pending += bytes.byteLength;
         } catch {
           // An unreadable file stays on canvas measurement.
         }
-        if (disposed) return;
+        if (disposed || started !== generation) return;
       }
       for (const slot of pickSlots(read)) {
         if (total + slot.face.bytes.byteLength > LOCAL_FONT_TOTAL_BYTES) break;
@@ -271,18 +310,22 @@ export function createLocalFontFiles(options: {
         });
       }
     }
-    if (added.length === 0 || disposed) return;
+    if (added.length === 0 || disposed || started !== generation) return;
     faces = [...faces, ...added];
     options.changed(false);
   };
 
   const readNow = async (): Promise<void> => {
     const win = options.hostWindow();
-    if (!win || disposed) return;
+    if (!win || disposed || !enabled()) return;
     const { access, status } = await permissionOf(win);
+    if (disposed || !enabled()) return;
     watch(status);
+    // Faces read under a grant go when this window has none (a revoke, or a move).
+    if (access !== 'granted') dropFaces();
     if (access === 'blocked') return warnBlocked();
-    if (access !== 'granted' || ![...wanted.keys()].some((key) => !settled.has(key))) return;
+    if (access !== 'granted' || refusedIn.has(win)) return;
+    if (![...wanted.keys()].some((key) => !settled.has(key))) return;
     let list: readonly LocalFontData[];
     try {
       list = await win.queryLocalFonts!();
@@ -296,11 +339,23 @@ export function createLocalFontFiles(options: {
       }
       return;
     }
+    retriedIn.delete(win);
     if (!disposed) await admit(list);
   };
 
+  /** One read at a time. A family offered during a read gets a second pass after it. */
+  let readAgain = false;
   const read = (): Promise<void> => {
-    reading ??= readNow().finally(() => {
+    if (reading) {
+      readAgain = true;
+      return reading;
+    }
+    reading = (async () => {
+      do {
+        readAgain = false;
+        await readNow();
+      } while (readAgain && !disposed);
+    })().finally(() => {
       reading = null;
     });
     return reading;
@@ -310,7 +365,7 @@ export function createLocalFontFiles(options: {
     sources: () => faces,
     isLocal: (source) => source.id.startsWith('local-font:'),
     consider(families) {
-      if (!options.enabled || disposed) return;
+      if (!enabled() || disposed) return;
       let grew = false;
       for (const family of families) {
         const key = fold(family);
@@ -321,14 +376,17 @@ export function createLocalFontFiles(options: {
       if (grew) void read();
     },
     async access() {
-      if (!options.enabled) return 'disabled';
+      if (!enabled()) return 'disabled';
       const win = options.hostWindow();
       return win ? (await permissionOf(win)).access : 'unsupported';
     },
     async request() {
-      if (!options.enabled) return 'disabled';
+      if (!enabled()) return 'disabled';
       const win = options.hostWindow();
       if (!win) return 'unsupported';
+      // The host's own gesture: a window that refused the automatic read gets another try.
+      refusedIn.delete(win);
+      retriedIn.delete(win);
       const before = await permissionOf(win);
       if (before.access === 'unsupported' || before.access === 'blocked') {
         if (before.access === 'blocked') warnBlocked();
@@ -347,12 +405,25 @@ export function createLocalFontFiles(options: {
       }
       const after = (await permissionOf(win)).access;
       // A denied prompt resolves with an empty list in some builds.
-      if (after === 'granted') await admit(list);
+      if (after === 'granted' && enabled()) await admit(list);
       return after;
     },
     detach() {
       retry?.();
       unwatch();
+    },
+    resume() {
+      if (enabled() && !disposed && (faces.length > 0 || wanted.size > 0)) void read();
+    },
+    reset() {
+      generation += 1;
+      retry?.();
+      unwatch();
+      wanted.clear();
+      settled.clear();
+      const dropped = faces.length > 0;
+      faces = [];
+      return dropped;
     },
     dispose() {
       disposed = true;

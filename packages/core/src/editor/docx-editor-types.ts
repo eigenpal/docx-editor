@@ -98,14 +98,15 @@ export interface DocxEditorConfig {
    * no font source and no metric-compatible substitute serves.
    *
    * - `'detect'` (default): use the installed font. The browser draws it and measures it.
-   * - `'off'`: never. The family renders in its fallback face and the font notice lists it,
-   *   so line breaks do not depend on the fonts of the computer.
+   * - `'off'`: never draw or measure the declared family from the computer. The family renders
+   *   in its fallback face and the font notice lists it. The fallback stacks can still name
+   *   installed faces: for the same line breaks on every computer, also supply font sources.
    * - `'read'`: as `'detect'`, and read the font file when the browser has already granted
    *   `local-fonts` to the origin, so that HarfBuzz measures it. The editor never shows a
    *   permission prompt by itself; see {@link DocxEditorInstance.requestLocalFontAccess}.
    *
-   * It never changes document fonts, app fonts, or metric-compatible substitutes. Read at
-   * construction; create a new editor to change it.
+   * It never changes document fonts, app fonts, or metric-compatible substitutes. Change it
+   * later with {@link DocxEditorInstance.setLocalFonts}.
    */
   localFonts?: LocalFontsMode;
   author?: string;
@@ -394,6 +395,13 @@ export interface DocxEditorInstance extends Editor {
    * @public
    */
   requestLocalFontAccess(): Promise<LocalFontAccess>;
+  /**
+   * Change the `localFonts` mode of the open document. Edits, undo history, the selection, and
+   * a collaboration session stay. Leaving `'read'` forgets the faces read from installed files.
+   * The pages lay out again; resolves when the fonts settle.
+   * @public
+   */
+  setLocalFonts(mode: LocalFontsMode): Promise<void>;
   /**
    * The state of the `local-fonts` permission for this editor. It never shows a prompt.
    * @public

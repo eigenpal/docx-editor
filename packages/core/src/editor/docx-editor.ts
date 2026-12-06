@@ -93,10 +93,8 @@ import {
   type DocumentTrackingSettings,
 } from '../store/package/tracking-settings.ts';
 import type { StoryScope } from '@docx-editor.dev/core/store';
-import { parseNoteScopeId } from '../store/package/note-nodes.ts';
-import { resolveNotesPart } from '../store/package/note-references.ts';
 import { furnitureHomeOfItem, noteStoryScopeOfItem } from './review-item-story.ts';
-import { partOfNodeId } from './surface-scope.ts';
+import { openStoryParagraphOrderOf, storyScopeOfParagraphIn } from './editor-story-scope.ts';
 import type {
   CanResult,
   DocumentHandle,
@@ -226,7 +224,7 @@ import {
   noUsableFontSourcesError,
 } from './embedded-font-sources.ts';
 import { coveredFontFamiliesOf, detectFontSubstitutions } from './font-availability.ts';
-import { createLocalFonts, localFontsModeOf } from './local-fonts.ts';
+import { createLocalFonts, localFontsModeOf, type LocalFontsMode } from './local-fonts.ts';
 import { renderedAndUnmappedSymbolFaces } from './unmapped-symbol-faces.ts';
 import { tryCreateBrowserCanvasContext } from './browser-canvas-context.ts';
 import {
@@ -495,6 +493,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         if (target) await resolveDocumentFonts(loadSeq, target, request, late?.full);
       } finally {
         if (late && !destroyed) (bump(), emitSelectionChange());
+        considerLocalFonts();
       }
     }
   );
@@ -530,9 +529,19 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   // dropped with the container, because it answers for one window's font set.
   const localFonts = createLocalFonts(localFontsModeOf(config.localFonts), () => container, {
     ...(fontShaping ? { fontShaping } : {}),
-    // Faces read from installed files came, or went (a revoke drops the measurement first).
-    changed: (dropped) => (dropped && fallBackToDefaultFonts(), void liveFonts.refresh()),
+    // Faces read from installed files came, or went. A revoke reinstalls the other faces; only
+    // a measurement that held local faces alone falls back to the canvas first.
+    changed: (dropped) => (dropped && onlyLocalShaped && fallBackToDefaultFonts(), refreshFonts()),
   });
+  let onlyLocalShaped = false;
+  const refreshFonts = () => void liveFonts.refresh();
+  // `'read'`: offer the tier 3 families once font work settles, from the font pump and each
+  // publish, never from a read model such as `snapshot()`.
+  const considerLocalFonts = () => {
+    if (localFonts.mode !== 'read' || destroyed || !surface || fontsResolving) return;
+    if (!lateFonts.pending())
+      localFonts.consider(renderedAndUnmappedSymbolFaces(surface.session), fontFamilyCovered);
+  };
   const documentFontsNow = () => surface?.session.documentFonts() ?? [];
   // Unfiltered until an on-demand answer says what is served; installed-only after that.
   const listable = (f: string) => (!!configuredFonts && !fontConfiguration()) || probeLocalFont(f);
@@ -555,10 +564,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
    */
   const deriveFontSubstitutions = (): readonly string[] => {
     if (!surface || fontsResolving || lateFonts.pending()) return EMPTY_FONT_SUBSTITUTIONS;
-    const rendered = renderedAndUnmappedSymbolFaces(surface.session);
-    localFonts.consider(rendered, fontFamilyCovered); // `'read'`: tier 3 families read their files
     return detectFontSubstitutions(
-      rendered,
+      renderedAndUnmappedSymbolFaces(surface.session),
       fontFamilyCovered,
       probeLocalFont,
       documentSubstitutedFamilies
@@ -814,6 +821,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         bump();
         protection.sync();
         liveFonts.schedule();
+        considerLocalFonts();
         // Only a publish that moved no revision: an edit's publish reaches the rail through
         // `change`, which rebuilds the anchors anyway, and warming those too only made garbage.
         const publishedRevision = surface?.session.packageRevision();
@@ -971,6 +979,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       reviewAuthorSlots = createStableReviewAuthorSlots();
       reviewAuthorVisibility.showAll();
       forgetFonts();
+      if (!refreshHost?.source) localFonts.reset(); // a new document asks for its own families
       lateFonts.clear();
       // BEFORE the mount, so the initial paint materializes the pages actually in view.
       // Only here, never in `mountBytes`: the font remount and `attach` re-enter that
@@ -1018,6 +1027,23 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     }
     bump();
     emitSelectionChange();
+  }
+
+  /**
+   * `setLocalFonts`: switch the mode on the live document. Edits, undo, the selection, and a
+   * collaboration session stay. A change that moves the stacks (to or from `'off'`) or drops
+   * read faces measures again from the default fonts; then the fonts resolve again.
+   */
+  async function switchLocalFonts(value: LocalFontsMode): Promise<void> {
+    if (destroyed) throw editorError('destroyed', 'a destroyed editor cannot change localFonts');
+    const next = localFontsModeOf(value);
+    const previous = localFonts.mode;
+    if (next === previous) return;
+    surface?.flushPendingInput();
+    const dropped = localFonts.setMode(next);
+    if (dropped || previous === 'off' || next === 'off') fallBackToDefaultFonts();
+    else (bump(), emitSelectionChange());
+    await liveFonts.refresh();
   }
 
   function reportFontError(
@@ -1267,6 +1293,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         embeddedFaces = registration;
         if (container) registration.showIn(container.ownerDocument); // it may have moved meanwhile
         coveredFontFamilies = coveredFontFamiliesOf(admitted, fonts.substitutions ?? []);
+        onlyLocalShaped = admitted.every((source) => localFonts.isLocal(source));
         documentSubstitutedFamilies = new Set([
           ...admittedDocumentSubstitutions(
             fonts,
@@ -1554,68 +1581,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     });
   }
 
-  /** The story the reader has open, in the vocabulary the store's writes take. */
-  function openStoryScope(): StoryScope {
-    const scope = surface?.activeScope();
-    if (scope?.kind === 'headerFooter') return { kind: 'headerFooter', rId: scope.rId };
-    if (scope?.kind === 'note') {
-      const parsed = parseNoteScopeId(scope.id);
-      if (parsed) return { kind: 'notesPart', noteKind: parsed.noteKind };
-    }
-    return { kind: 'body' };
-  }
-
-  /**
-   * The story a PARAGRAPH lives in, which is what a write about that paragraph must target.
-   *
-   * The open scope is a near-enough proxy most of the time and wrong exactly when it
-   * matters: nothing binds the selection to it, so a host that sets a body selection while
-   * a header is open got an affordance offering to comment and a write that was then
-   * refused. Paragraph ids are part-qualified, so the range answers this by itself.
-   */
-  function storyScopeOfParagraph(paragraphId: string): StoryScope {
-    if (!surface) return { kind: 'body' };
-    // From the id's own PART NAME. Asking each story for its paragraph list instead would resolve
-    // every scope in turn, and resolving a scope OPENS a story store: one call opened every header
-    // and footer in the document, and the store cap (64) is a permanent ceiling because a store
-    // whose part is still in the package is never evicted. On a 40-section document that left 18
-    // headers unopenable for the rest of the session — commenting in a footnote broke header
-    // editing. A logical id from a collaboration session names no part; the story indexes find it.
-    const hash = paragraphId.indexOf('#');
-    const partName =
-      hash === -1 ? partOfNodeId(surface.session, paragraphId)?.name : paragraphId.slice(0, hash);
-    if (partName === undefined) return openStoryScope();
-    if (partName.length === 0 || partName === surface.session.part().name) {
-      return { kind: 'body' };
-    }
-    for (const section of surface.session.headerFooterResolutionBySection()) {
-      for (const slots of [section.headers, section.footers]) {
-        for (const slot of slots.values()) {
-          if (slot.partName === partName) return { kind: 'headerFooter', rId: slot.rId };
-        }
-      }
-    }
-    for (const noteKind of ['footnote', 'endnote'] as const) {
-      if (resolveNotesPart(surface.session.currentPackage(), noteKind)?.name === partName) {
-        return { kind: 'notesPart', noteKind };
-      }
-    }
-    // Unknown to every story: fall back to where the reader is, which is what the write
-    // would have used anyway, and let the store refuse it.
-    return openStoryScope();
-  }
-
-  /** Paragraph order of the story the reader currently has open, empty for the body. */
-  function openStoryParagraphOrder(): ReadonlyMap<string, number> {
-    if (!surface) return new Map();
-    const story = openStoryScope();
-    if (story.kind === 'body') return new Map();
-    const index = new Map<string, number>();
-    for (const [position, id] of surface.session.paragraphIdsIn(story).entries()) {
-      index.set(id, position);
-    }
-    return index;
-  }
+  const storyScopeOfParagraph = (id: string) => storyScopeOfParagraphIn(surface, id);
+  const openStoryParagraphOrder = () => openStoryParagraphOrderOf(surface);
 
   /** Where a comment on the current selection would sit. */
   function selectionPlacement(): { readonly anchorY: number; readonly pageIndex: number } | null {
@@ -1884,6 +1851,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // Nothing new installed (no usable sources, or a failure): the replaced faces go anyway.
       if (fonts && live() && disposeShapedFonts === replaced) fallBackToDefaultFonts();
     },
+
+    setLocalFonts: (mode) => switchLocalFonts(mode),
 
     attach(el, options) {
       const refusal = attachTargetRefusal(el);
