@@ -83,7 +83,7 @@ Switch on `kind` to narrow the event. Every event also has `schemaVersion`, `edi
 
 | Kind | When | Fields |
 | --- | --- | --- |
-| `document.open` | A document opened or failed to open. | `outcome` (`opened` or `rejected`), `sizeBucket`. Opened: `durationMs`, `pagesBucket` (omitted by headless hosts), and `shape` buckets. Rejected: `code` and the [failure detail](#failure-detail). |
+| `document.open` | A document opened or failed to open. | `outcome` (`opened` or `rejected`), `sizeBucket`. Opened: `durationMs`, `pagesBucket` (omitted by headless hosts), `shape` buckets, and `unreadParts`, the roles of parts that the document opened without (see [Unread parts](#unread-parts)). Rejected: `code` and the [failure detail](#failure-detail). |
 | `document.save` | A `save()` call returned or failed. | `outcome` (`saved` or `rejected`), `durationMs`. Saved: `sizeBucket`. Rejected: `code` and the failure detail. |
 | `edit.rejected` | An edit, command, or tracked change was refused. | `code`, `origin` (`command`, `input`, or `automation`), `tracked`, `command` for a refused `exec` call, and the failure detail. |
 | `review.skipped` | A decision on tracked changes, such as **Accept All**, skipped some changes. A refused card reports `edit.rejected` first. In the editing API, only a refused batch reports it (`count` 1); `resolve()` returns its skips. | `code`, `count`, and the failure detail. |
@@ -130,6 +130,22 @@ This event shows a malformed header:
 
 When you report a problem, include the code, the failure detail, and the `engineVersion` that your telemetry adds.
 
+## Unread parts
+
+A document opens when a part that layout and editing never read is not well-formed XML. Such parts are custom XML data, its properties, and the file properties. The editor keeps each one as stored bytes, never expands a DTD or entity in it, and saves it back unchanged. Any other malformed part refuses the open.
+
+The `opened` event lists the roles of those parts in `unreadParts`, never their names. A data-bound content control whose store is unread keeps its saved text.
+
+```json
+{
+  "kind": "document.open",
+  "outcome": "opened",
+  "unreadParts": ["custom-xml"],
+  "sizeBucket": "64-128KiB",
+  "durationMs": 180
+}
+```
+
 ## Codes
 
 `explainDiagnostic(code).docs` links to each code's anchor, such as `#edit-read-only`.
@@ -153,7 +169,7 @@ Limits marked **server** accept a higher value for a trusted file through the `l
 | <a id="open-xml-element-limit" />`open.xml-element-limit` | An XML part has too many elements. | Server: `limits.xml.maxElements`. |
 | <a id="open-invalid-limits" />`open.invalid-limits` | The `createServer` limits are not valid numbers. | Check the `limits` option. |
 | <a id="open-content-types-invalid" />`open.content-types-invalid` | No valid `[Content_Types].xml` part. | Save the file again as `.docx`. |
-| <a id="open-missing-main-document" />`open.missing-main-document` | No main document part, such as a renamed `.xlsx` or `.pptx`. | Use a `.docx` file. |
+| <a id="open-missing-main-document" />`open.missing-main-document` | No WordprocessingML main document part, such as a renamed `.xlsx` or `.pptx`. | Use a `.docx` file. |
 | <a id="open-relationships-invalid" />`open.relationships-invalid` | A relationship is invalid or duplicated. | Open and save the file in a desktop editor to repair it. |
 | <a id="open-relationship-limit" />`open.relationship-limit` | Too many relationships. | Server: `limits.maxRelationships`. |
 | <a id="open-part-limit" />`open.part-limit` | Too many XML parts. | Server: `limits.maxXmlParts`. |
