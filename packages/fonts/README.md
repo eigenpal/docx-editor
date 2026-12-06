@@ -230,21 +230,31 @@ The key is the file's SHA-256 digest and its extension. `googleFontFiles()` list
 To fill a directory with the catalog files, run the `docx-editor-fonts` command, then serve the directory as static files:
 
 ```sh
-npx docx-editor-fonts mirror public/fonts
+npx -p @docx-editor.dev/fonts docx-editor-fonts mirror public/fonts
 ```
 
-The command checks each file's digest, writes atomically, and skips valid files. Add `--families Carlito,Caladea` to mirror fewer families, `--cjk` to include the Chinese, Japanese, and Korean faces, and `--check` in CI to find a mirror that is older than the package. `mirrorFonts()` and `directoryFontStore()` from `@docx-editor.dev/fonts/server/node` do the same from code.
+The `-p` flag runs the command from this package. In a project that depends on the package, you can also run `docx-editor-fonts mirror public/fonts` from a `package.json` script. The command checks each file's digest, writes atomically, and skips valid files. Add `--families Carlito,Caladea` to mirror fewer families, `--cjk` to include the Chinese, Japanese, and Korean faces, and `--check` in CI to find a mirror that is older than the package. `mirrorFonts()` and `directoryFontStore()` from `@docx-editor.dev/fonts/server/node` do the same from code.
 
-To serve the files from a route of your own app instead, use `createFontHandler()` from `@docx-editor.dev/fonts/server`. It is a Web-standard request handler for Node.js, Bun, Deno, and edge runtimes. It downloads each file once from its pinned upstream URL, verifies it, and stores it. Put your own authentication in front of it:
+To serve the files from a route of your own app instead, use `createFontHandler()` from `@docx-editor.dev/fonts/server`. It is a Web-standard request handler for Node.js, Bun, Deno, and edge runtimes. It downloads each file once from its pinned upstream URL, verifies it, and stores it. It does no authentication, so check the session first. This Next.js route at `app/api/fonts/[key]/route.ts` matches `googleFonts({ source: '/api/fonts' })`:
 
 ```ts
 import { createFontHandler } from '@docx-editor.dev/fonts/server';
+import { directoryFontStore } from '@docx-editor.dev/fonts/server/node';
+import { auth } from '@/auth';
 
-const fonts = createFontHandler();
-// Next.js app/api/fonts/[key]/route.ts
-export const GET = fonts;
-export const HEAD = fonts;
+export const runtime = 'nodejs';
+
+const fonts = createFontHandler({ store: directoryFontStore('/var/cache/fonts') });
+
+export async function GET(request: Request): Promise<Response> {
+  if (!(await auth())) return new Response(null, { status: 401 });
+  return fonts(request);
+}
+
+export const HEAD = GET;
 ```
+
+`directoryFontStore()` streams verified files from disk. The default memory store holds every served file after its first request: up to 98 MB for the whole catalog. For a font server on another origin, pass `cors: { origins: ['https://app.example.com'] }`. The [fonts guide](https://www.docx-editor.dev/docs/2.x/guides/fonts) describes CORS, events, and limits.
 
 ## Maintain the catalog
 

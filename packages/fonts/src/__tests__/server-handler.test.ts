@@ -127,7 +127,7 @@ describe('methods and caching', () => {
   });
 
   test('a matching If-None-Match answers 304 with no body and no upstream request', async () => {
-    const { handle, requests } = handler();
+    const { handle, requests, events } = handler();
     const etag = `"${regular.key.slice(0, 64)}"`;
     for (const value of [etag, `W/${etag}`, `"other", ${etag}`, '*']) {
       const response = await handle(
@@ -138,6 +138,9 @@ describe('methods and caching', () => {
       expect(await response.text()).toBe('');
     }
     expect(requests).toEqual([]);
+    expect(events).toEqual(
+      Array.from({ length: 4 }, () => ({ code: 'notModified', key: regular.key, status: 304 }))
+    );
     const stale = await handle(
       get(`/fonts/${regular.key}`, { headers: { 'if-none-match': '"other"' } })
     );
@@ -316,6 +319,88 @@ describe('store', () => {
     ]);
   });
 
+  test('a store with open verifies a file once, then streams it on later requests', async () => {
+    let reads = 0;
+    let opens = 0;
+    let cancelled = 0;
+    const bytes = realBytes(regular.hash);
+    const streamOf = (data: Uint8Array) =>
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(data);
+          controller.close();
+        },
+        cancel: () => void (cancelled += 1),
+      });
+    const store: FontStore = {
+      get: async (key) => {
+        reads += 1;
+        await Promise.resolve();
+        return key === regular.key ? bytes : undefined;
+      },
+      put: async () => {},
+      open: async (key) => {
+        opens += 1;
+        return key === regular.key
+          ? { byteLength: bytes.byteLength, body: streamOf(bytes) }
+          : undefined;
+      },
+    };
+    const { handle, requests } = handler({ store, upstream: false });
+    // Concurrent first requests share one verifying read.
+    const first = await Promise.all(
+      Array.from({ length: 20 }, () => handle(get(`/fonts/${regular.key}`)))
+    );
+    expect(first.every((response) => response.status === 200)).toBe(true);
+    expect(reads).toBe(1);
+    for (let index = 0; index < 3; index += 1) {
+      const response = await handle(get(`/fonts/${regular.key}`));
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+      expect(response.headers.get('content-length')).toBe(String(regular.byteLength));
+    }
+    expect(reads).toBe(1);
+    expect(opens).toBe(3);
+    const head = await handle(get(`/fonts/${regular.key}`, { method: 'HEAD' }));
+    expect(head.status).toBe(200);
+    expect(cancelled).toBe(1);
+    expect(requests).toEqual([]);
+  });
+
+  test('a streamed file whose size changed is verified again', async () => {
+    let reads = 0;
+    let stored: Uint8Array = realBytes(regular.hash);
+    const store: FontStore = {
+      get: async () => {
+        reads += 1;
+        return stored;
+      },
+      put: async (_key, bytes) => void (stored = bytes),
+      delete: async () => void (stored = new Uint8Array(0)),
+      open: async () => ({
+        byteLength: stored.byteLength,
+        body: new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(stored);
+            controller.close();
+          },
+        }),
+      }),
+    };
+    const { handle, events } = handler({ store });
+    expect((await handle(get(`/fonts/${regular.key}`))).status).toBe(200);
+    stored = new Uint8Array(10);
+    const response = await handle(get(`/fonts/${regular.key}`));
+    expect(response.status).toBe(200);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(realBytes(regular.hash));
+    expect(reads).toBe(2);
+    expect(events.map((event) => event.code)).toEqual([
+      'served',
+      'hashMismatch',
+      'fetched',
+      'served',
+    ]);
+  });
+
   test('an observer that throws never changes a response', async () => {
     const handle = createFontHandler({
       fetch: upstream().fetcher,
@@ -324,5 +409,134 @@ describe('store', () => {
       },
     });
     expect((await handle(get(`/fonts/${regular.key}`))).status).toBe(200);
+  });
+});
+
+describe('options', () => {
+  test('an unknown family in allow throws when the handler is created', () => {
+    expect(() => createFontHandler({ allow: ['Carlito', 'Calday'] })).toThrow(
+      /Unknown font family: Calday/
+    );
+    expect(() => createFontHandler({ allow: ['Noto Sans JP'] })).toThrow(/needs the cjk option/);
+    expect(() => createFontHandler({ allow: ['Noto Sans JP'], cjk: true })).not.toThrow();
+  });
+
+  test('a runtime without Web Crypto throws a clear error when the handler is created', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto')!;
+    Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true });
+    try {
+      expect(() => createFontHandler()).toThrow(/Web Crypto \(globalThis\.crypto\.subtle\)/);
+    } finally {
+      Object.defineProperty(globalThis, 'crypto', descriptor);
+    }
+  });
+});
+
+describe('cors', () => {
+  const app = 'https://app.example.com';
+  const other = 'https://evil.example';
+  /**
+   * A request as a server receives it. The test DOM's `Request` drops forbidden request headers
+   * such as `Origin`, as a browser does, so the tests build the server-side shape directly.
+   */
+  const received = (path: string, method: string, headers: Record<string, string> = {}) =>
+    ({
+      method,
+      url: `https://fonts.example${path}`,
+      headers: { get: (name: string) => headers[name.toLowerCase()] ?? null },
+    }) as unknown as Request;
+  const preflightOf = (origin: string, headers: Record<string, string> = {}) =>
+    received(`/fonts/${regular.key}`, 'OPTIONS', {
+      origin,
+      'access-control-request-method': 'GET',
+      ...headers,
+    });
+  const fromOrigin = (origin: string, path = `/fonts/${regular.key}`) =>
+    received(path, 'GET', { origin });
+
+  test('off by default: no CORS headers, and OPTIONS gets 405', async () => {
+    const { handle } = handler();
+    const response = await handle(fromOrigin(app));
+    expect(response.headers.get('access-control-allow-origin')).toBeNull();
+    expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+    expect((await handle(preflightOf(app))).status).toBe(405);
+  });
+
+  test('a preflight from an allowed origin gets 204 with the allowed methods and headers', async () => {
+    const { handle, events } = handler({ cors: { origins: [app] } });
+    const response = await handle(
+      preflightOf(app, { 'access-control-request-headers': 'authorization' })
+    );
+    expect(response.status).toBe(204);
+    expect(response.headers.get('access-control-allow-origin')).toBe(app);
+    expect(response.headers.get('access-control-allow-methods')).toBe('GET, HEAD');
+    expect(response.headers.get('access-control-allow-headers')).toBe('authorization');
+    expect(response.headers.get('access-control-max-age')).toBe('600');
+    expect(response.headers.get('access-control-allow-credentials')).toBeNull();
+    expect(response.headers.get('vary')).toContain('origin');
+    expect(events).toEqual([]);
+  });
+
+  test('a preflight from another origin, or for another method, gets 403 with no CORS grant', async () => {
+    const { handle } = handler({ cors: { origins: [app] } });
+    for (const request of [
+      preflightOf(other),
+      preflightOf(`${app}/`),
+      preflightOf(app, { 'access-control-request-method': 'POST' }),
+      received(`/fonts/${regular.key}`, 'OPTIONS'),
+    ]) {
+      const response = await handle(request);
+      expect(response.status).toBe(403);
+      if (request.headers.get('origin') !== app) {
+        expect(response.headers.get('access-control-allow-origin')).toBeNull();
+      }
+    }
+  });
+
+  test('a GET from an allowed origin is readable cross-origin; another origin is not', async () => {
+    const { handle } = handler({ cors: { origins: [app], credentials: true } });
+    const allowed = await handle(fromOrigin(app));
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get('access-control-allow-origin')).toBe(app);
+    expect(allowed.headers.get('access-control-allow-credentials')).toBe('true');
+    expect(allowed.headers.get('cross-origin-resource-policy')).toBe('cross-origin');
+    expect(allowed.headers.get('vary')).toBe('origin');
+
+    const refused = await handle(fromOrigin(other));
+    expect(refused.headers.get('access-control-allow-origin')).toBeNull();
+    expect(refused.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+    expect(refused.headers.get('vary')).toBe('origin');
+
+    const missing = await handle(fromOrigin(app, `/fonts/${'0'.repeat(64)}.ttf`));
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get('access-control-allow-origin')).toBe(app);
+
+    const post = await handle(get(`/fonts/${regular.key}`, { method: 'POST' }));
+    expect(post.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
+  });
+
+  test("'*' allows every origin without credentials", async () => {
+    const { handle } = handler({
+      cors: { origins: ['*'], headers: ['authorization', 'x-tenant'] },
+    });
+    const response = await handle(fromOrigin(other));
+    expect(response.headers.get('access-control-allow-origin')).toBe('*');
+    const preflight = await handle(preflightOf(other));
+    expect(preflight.headers.get('access-control-allow-headers')).toBe('authorization, x-tenant');
+  });
+
+  test('an invalid policy throws when the handler is created', () => {
+    for (const cors of [
+      { origins: [] },
+      { origins: ['https://app.example.com/'] },
+      { origins: ['app.example.com'] },
+      { origins: ['https://app.example.com/path'] },
+      { origins: ['null'] },
+      { origins: ['*'], credentials: true },
+      { origins: [app], headers: ['bad header'] },
+      { origins: [app], maxAge: -1 },
+    ]) {
+      expect(() => createFontHandler({ cors })).toThrow(TypeError);
+    }
   });
 });

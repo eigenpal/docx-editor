@@ -121,6 +121,14 @@ describe('source', () => {
     );
   });
 
+  test('a base with no path keeps the key relative to the page, not at the origin root', async () => {
+    const server = fontServer();
+    await resolve(['Carlito'], { fetcher: server.fetcher, source: '?v=2' });
+    expect(server.requests.map((request) => request.url).sort()).toEqual(
+      carlito.map((file) => `${file.key}?v=2`).sort()
+    );
+  });
+
   test('a url function builds each URL from the file record', async () => {
     const server = fontServer();
     const seen: string[] = [];

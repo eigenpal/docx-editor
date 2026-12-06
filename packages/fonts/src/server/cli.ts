@@ -12,8 +12,11 @@ Options:
   --families <a,b>     Only these families, by serving name (for example Carlito,Caladea)
   --cjk                Include the Chinese, Japanese, and Korean faces (23.6 MB)
   --check              Download nothing; exit 1 when a file is missing or invalid
-  --concurrency <n>    Downloads at once (default 4)
+  --concurrency <n>    Downloads at once, 1 to 16 (default 4)
   -h, --help           Show this help
+
+Run it from a project that depends on @docx-editor.dev/fonts, or name the package:
+  npx -p @docx-editor.dev/fonts docx-editor-fonts mirror public/fonts
 `;
 
 /** Where the command writes, and its transport. Replaceable in tests. */
@@ -30,7 +33,8 @@ const processIo: CliIo = {
 
 /**
  * Run the command with `argv` (without the program name). Resolves to the exit code: 0 when
- * the mirror is complete, 1 when a file is missing, invalid, or failed, 2 for a usage error.
+ * the mirror is complete, 1 when a file is missing, invalid, or failed, 2 for a usage error
+ * such as an unknown family.
  */
 export async function runCli(argv: readonly string[], io: CliIo = processIo): Promise<number> {
   let parsed;
@@ -69,17 +73,27 @@ export async function runCli(argv: readonly string[], io: CliIo = processIo): Pr
     ?.split(',')
     .map((family) => family.trim())
     .filter(Boolean);
-  const report = await mirrorFonts({
-    directory,
-    ...(families ? { families } : {}),
-    cjk: values.cjk === true,
-    check: values.check === true,
-    ...(concurrency ? { concurrency } : {}),
-    ...(io.fetch ? { fetch: io.fetch } : {}),
-  });
-  if (report.total === 0) {
-    io.stderr(`No catalog file matches --families ${values.families ?? ''}\n`);
-    return 1;
+  if (families && families.length === 0) {
+    io.stderr(`--families needs at least one family name\n`);
+    return 2;
+  }
+  let report: MirrorReport;
+  try {
+    report = await mirrorFonts({
+      directory,
+      ...(families ? { families } : {}),
+      cjk: values.cjk === true,
+      check: values.check === true,
+      ...(concurrency ? { concurrency } : {}),
+      ...(io.fetch ? { fetch: io.fetch } : {}),
+    });
+  } catch (error) {
+    // An unknown family or an invalid option: the message names the value.
+    if (error instanceof TypeError || error instanceof RangeError) {
+      io.stderr(`${error.message}\n`);
+      return 2;
+    }
+    throw error;
   }
   print(report, values.check === true, directory, io);
   return report.ok ? 0 : 1;

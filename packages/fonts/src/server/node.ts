@@ -18,18 +18,30 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+  type FileHandle,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   catalogFiles,
   download,
   isFile,
   isFontKey,
+  requireWebCrypto,
   type FontStore,
+  type FontStoreFile,
   type UpstreamFile,
 } from './upstream.ts';
 
-export type { FontStore } from './upstream.ts';
+export type { FontStore, FontStoreFile } from './upstream.ts';
 export type { GoogleFontFile } from '../google-files.ts';
 
 /**
@@ -37,13 +49,19 @@ export type { GoogleFontFile } from '../google-files.ts';
  *
  * The store joins only a key that matches the catalog key shape, so a request path can never
  * leave the directory. `put` writes a temporary file and renames it, so a reader never sees
- * a partial file. The directory is created on the first `put`.
+ * a partial file. The directory is created on the first `put`, which also removes temporary
+ * files that an earlier process left behind.
+ *
+ * `open` streams a file in 64 KB chunks, so `createFontHandler()` serves a verified file
+ * without reading it whole. The handler verifies each file once per process, and again when
+ * its size changes. Restart the handler after you replace files in the directory by hand.
  *
  * @public
  */
 export function directoryFontStore(directory: string): FontStore {
   const pathOf = (key: string): string | undefined =>
     isFontKey(key) ? join(directory, key) : undefined;
+  let swept: Promise<void> | undefined;
   return {
     async get(key) {
       const path = pathOf(key);
@@ -59,13 +77,92 @@ export function directoryFontStore(directory: string): FontStore {
       const path = pathOf(key);
       if (!path) throw new TypeError(`Not a font file key: ${JSON.stringify(key)}`);
       await mkdir(directory, { recursive: true });
+      swept ??= removeStaleTemporaries(directory);
+      await swept;
       await writeAtomically(path, bytes);
     },
     async delete(key) {
       const path = pathOf(key);
       if (path) await rm(path, { force: true });
     },
+    async open(key) {
+      const path = pathOf(key);
+      if (!path) return undefined;
+      let handle: FileHandle;
+      try {
+        handle = await open(path, 'r');
+      } catch (error) {
+        if ((error as { code?: string }).code === 'ENOENT') return undefined;
+        throw error;
+      }
+      try {
+        // The size of the opened file: a later rename replaces the path, not this handle.
+        const { size } = await handle.stat();
+        return { byteLength: size, body: fileStream(handle) } satisfies FontStoreFile;
+      } catch (error) {
+        await handle.close().catch(() => {});
+        throw error;
+      }
+    },
   };
+}
+
+const CHUNK_BYTES = 64 * 1024;
+
+/** The file behind `handle` as a stream of 64 KB chunks. The handle closes at the end. */
+function fileStream(handle: FileHandle): ReadableStream<Uint8Array> {
+  let closed = false;
+  const close = async (): Promise<void> => {
+    if (closed) return;
+    closed = true;
+    await handle.close().catch(() => {});
+  };
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const buffer = new Uint8Array(CHUNK_BYTES);
+        const { bytesRead } = await handle.read(buffer, 0, CHUNK_BYTES, null);
+        if (bytesRead === 0) {
+          await close();
+          controller.close();
+          return;
+        }
+        controller.enqueue(buffer.subarray(0, bytesRead));
+      } catch (error) {
+        await close();
+        controller.error(error);
+      }
+    },
+    cancel: close,
+  });
+}
+
+/** A temporary file of {@link writeAtomically}: `<key>.<pid>.<12 hex digits>.tmp`. */
+const TEMPORARY = /^[0-9a-f]{64}\.(?:ttf|otf)\.\d+\.[0-9a-f]{12}\.tmp$/;
+/** A temporary file older than this belongs to a write that stopped. A write takes less. */
+const STALE_TEMPORARY_MS = 60_000;
+
+/** Remove temporary files that a stopped process left in `directory`. */
+async function removeStaleTemporaries(directory: string): Promise<void> {
+  let names: string[];
+  try {
+    names = await readdir(directory);
+  } catch {
+    return;
+  }
+  const cutoff = Date.now() - STALE_TEMPORARY_MS;
+  await Promise.all(
+    names
+      .filter((name) => TEMPORARY.test(name))
+      .map(async (name) => {
+        const path = join(directory, name);
+        try {
+          if ((await stat(path)).mtimeMs < cutoff) await rm(path, { force: true });
+        } catch {
+          // Another process removed or renamed it first.
+        }
+      })
+  );
 }
 
 async function writeAtomically(path: string, bytes: Uint8Array): Promise<void> {
@@ -87,11 +184,17 @@ async function writeAtomically(path: string, bytes: Uint8Array): Promise<void> {
 export interface MirrorFontsOptions {
   /** The directory to fill. It is created when it does not exist. */
   readonly directory: string;
-  /** Only these families, by serving name (`Carlito`). Omitted, the whole catalog. */
+  /**
+   * Only these families, by serving name (`Carlito`). Omitted, the whole catalog. An unknown
+   * name throws a `TypeError`.
+   */
   readonly families?: readonly string[];
   /** Include the four Chinese, Japanese, and Korean faces (23.6 MB). Defaults to `false`. */
   readonly cjk?: boolean;
-  /** Downloads at once. Defaults to 4. */
+  /**
+   * Downloads at once: a positive integer, at most 16. Defaults to 4. Any other value throws
+   * a `RangeError`.
+   */
   readonly concurrency?: number;
   /**
    * Download nothing: only report the files that are missing or do not match their key.
@@ -118,7 +221,7 @@ export interface MirrorReport {
   readonly missing: readonly string[];
   /** With `check`: files whose bytes do not match their key. Without it, these are replaced. */
   readonly invalid: readonly string[];
-  /** Files that could not be downloaded, with the cause. */
+  /** Files that could not be read, downloaded, or written, with the cause. */
   readonly failed: readonly { readonly key: string; readonly diagnostic: string }[];
   /** `true` when the mirror holds every file, each valid. */
   readonly ok: boolean;
@@ -126,13 +229,23 @@ export interface MirrorReport {
 
 /** One download may take this long. The largest file is 8.5 MB. */
 const DOWNLOAD_TIMEOUT_MS = 120_000;
+const MAX_CONCURRENCY = 16;
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 /**
  * Fill `directory` with the pinned catalog files, each named by its key.
  *
  * The call is idempotent: a valid file stays, an invalid one is downloaded again, and each
  * write is atomic. Every download is checked against its size and SHA-256 digest before it is
- * written. With `check`, nothing is downloaded and the report lists what is wrong.
+ * written. A file that cannot be read or downloaded goes into `failed`, and the run continues
+ * with the other files. Temporary files that a stopped run left behind are removed. With
+ * `check`, nothing is downloaded or removed, and the report lists what is wrong.
+ *
+ * @throws TypeError when `families` names an unknown family.
+ * @throws RangeError when `concurrency` is not a positive integer.
+ * @throws Error when the runtime has no Web Crypto (`globalThis.crypto.subtle`).
  *
  * @example Fill the directory, then fail a CI job when it falls behind
  * ```ts
@@ -143,10 +256,18 @@ const DOWNLOAD_TIMEOUT_MS = 120_000;
  * @public
  */
 export async function mirrorFonts(options: MirrorFontsOptions): Promise<MirrorReport> {
+  requireWebCrypto('mirrorFonts');
   const files = catalogFiles(options);
+  const requested = options.concurrency ?? 4;
+  if (!Number.isInteger(requested) || requested < 1) {
+    throw new RangeError(
+      `mirrorFonts: concurrency must be a positive integer, not ${String(options.concurrency)}.`
+    );
+  }
+  const concurrency = Math.min(MAX_CONCURRENCY, requested);
   const store = directoryFontStore(options.directory);
   const fetcher = options.fetch ?? fetch;
-  const concurrency = Math.max(1, Math.min(16, Math.floor(options.concurrency ?? 4)));
+  if (!options.check) await removeStaleTemporaries(options.directory);
   const downloaded: string[] = [];
   const missing: string[] = [];
   const invalid: string[] = [];
@@ -154,7 +275,13 @@ export async function mirrorFonts(options: MirrorFontsOptions): Promise<MirrorRe
   let present = 0;
 
   const visit = async ([key, entry]: readonly [string, UpstreamFile]): Promise<void> => {
-    const bytes = await store.get(key);
+    let bytes: Uint8Array | undefined;
+    try {
+      bytes = await store.get(key);
+    } catch (error) {
+      failed.push({ key, diagnostic: `cannot read: ${messageOf(error)}` });
+      return;
+    }
     if (bytes && (await isFile(entry.file, bytes))) {
       present += 1;
       return;
@@ -168,7 +295,7 @@ export async function mirrorFonts(options: MirrorFontsOptions): Promise<MirrorRe
       await store.put(key, await download(entry, fetcher, DOWNLOAD_TIMEOUT_MS));
       downloaded.push(key);
     } catch (error) {
-      failed.push({ key, diagnostic: error instanceof Error ? error.message : String(error) });
+      failed.push({ key, diagnostic: messageOf(error) });
     }
   };
 

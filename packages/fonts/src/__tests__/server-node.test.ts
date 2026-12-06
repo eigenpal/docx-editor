@@ -1,6 +1,14 @@
 // `@docx-editor.dev/fonts/server/node`: the directory store, the mirror, and its command.
 
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'bun:test';
@@ -8,6 +16,7 @@ import { googleFontFiles } from '../google-files.ts';
 import { GOOGLE_FONT_CATALOG } from '../google-catalog.generated.ts';
 import { FONT_ASSET_MANIFEST } from '../manifest.generated.ts';
 import { runCli } from '../server/cli.ts';
+import { createFontHandler } from '../server/index.ts';
 import { directoryFontStore, mirrorFonts } from '../server/node.ts';
 
 const directories: string[] = [];
@@ -84,6 +93,65 @@ describe('directoryFontStore', () => {
   });
 });
 
+describe('directoryFontStore open', () => {
+  test('streams a file in chunks with its size, and answers undefined for a missing key', async () => {
+    const directory = scratch();
+    const store = directoryFontStore(directory);
+    const key = carlito[0]!.key;
+    expect(await store.open!(key)).toBeUndefined();
+    expect(await store.open!('../secret.ttf')).toBeUndefined();
+    const bytes = new Uint8Array(200_000).map((_, index) => index % 251);
+    await store.put(key, bytes);
+    const file = (await store.open!(key))!;
+    expect(file.byteLength).toBe(bytes.byteLength);
+    const chunks: Uint8Array[] = [];
+    const reader = file.body.getReader();
+    for (let next = await reader.read(); !next.done; next = await reader.read()) {
+      chunks.push(next.value);
+    }
+    expect(Math.max(...chunks.map((chunk) => chunk.byteLength))).toBeLessThanOrEqual(64 * 1024);
+    expect(new Uint8Array(Buffer.concat(chunks))).toEqual(bytes);
+    // A cancelled stream releases the file.
+    const cancelled = (await store.open!(key))!;
+    await cancelled.body.cancel();
+  });
+
+  test('a handler over a mirrored directory reads each file once, then streams it', async () => {
+    const directory = scratch();
+    await mirrorFonts({ directory, families: ['Carlito'], fetch: upstream().fetcher });
+    const store = directoryFontStore(directory);
+    let reads = 0;
+    let opens = 0;
+    const counted = {
+      ...store,
+      get: (key: string) => ((reads += 1), store.get(key)),
+      open: (key: string) => ((opens += 1), store.open!(key)),
+    };
+    const handle = createFontHandler({ store: counted, upstream: false, allow: ['Carlito'] });
+    const file = carlito[0]!;
+    for (let index = 0; index < 4; index += 1) {
+      const response = await handle(new Request(`https://app.example/fonts/${file.key}`));
+      expect(response.status).toBe(200);
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(realBytes(file.hash));
+    }
+    expect(reads).toBe(1);
+    expect(opens).toBe(3);
+  });
+
+  test('the first write removes temporary files that a stopped process left behind', async () => {
+    const directory = scratch();
+    const key = carlito[0]!.key;
+    const stale = `${key}.4242.0123456789ab.tmp`;
+    const fresh = `${key}.4243.0123456789ab.tmp`;
+    const unrelated = 'notes.tmp';
+    for (const name of [stale, fresh, unrelated]) writeFileSync(join(directory, name), 'x');
+    const old = new Date(Date.now() - 10 * 60_000);
+    utimesSync(join(directory, stale), old, old);
+    await directoryFontStore(directory).put(key, new Uint8Array([1]));
+    expect(readdirSync(directory).sort()).toEqual([key, fresh, unrelated].sort());
+  });
+});
+
 describe('mirrorFonts', () => {
   test('downloads verified files once; a second run downloads nothing', async () => {
     const directory = scratch();
@@ -133,6 +201,55 @@ describe('mirrorFonts', () => {
     }
   });
 
+  test('a file that cannot be read is a failed entry, and the run continues', async () => {
+    const directory = scratch();
+    const unreadable = carlito[0]!.key;
+    // A directory under the key's name: reading it fails with EISDIR.
+    mkdirSync(join(directory, unreadable));
+    const report = await mirrorFonts({
+      directory,
+      families: ['Carlito'],
+      fetch: upstream().fetcher,
+    });
+    expect(report.ok).toBe(false);
+    expect(report.failed).toHaveLength(1);
+    expect(report.failed[0]!.key).toBe(unreadable);
+    expect(report.failed[0]!.diagnostic).toStartWith('cannot read:');
+    expect(report.downloaded).toHaveLength(3);
+  });
+
+  test('a run removes stale temporary files, even when every file is present', async () => {
+    const directory = scratch();
+    await mirrorFonts({ directory, families: ['Carlito'], fetch: upstream().fetcher });
+    const stale = `${carlito[0]!.key}.4242.0123456789ab.tmp`;
+    writeFileSync(join(directory, stale), 'x');
+    const old = new Date(Date.now() - 10 * 60_000);
+    utimesSync(join(directory, stale), old, old);
+    const checked = await mirrorFonts({ directory, families: ['Carlito'], check: true });
+    expect(checked.ok).toBe(true);
+    expect(readdirSync(directory)).toContain(stale);
+    const report = await mirrorFonts({
+      directory,
+      families: ['Carlito'],
+      fetch: upstream().fetcher,
+    });
+    expect(report).toMatchObject({ present: 4, ok: true });
+    expect(readdirSync(directory)).not.toContain(stale);
+  });
+
+  test('an invalid concurrency or an unknown family throws before any request', async () => {
+    const server = upstream();
+    for (const concurrency of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      await expect(
+        mirrorFonts({ directory: scratch(), concurrency, fetch: server.fetcher })
+      ).rejects.toThrow(RangeError);
+    }
+    await expect(
+      mirrorFonts({ directory: scratch(), families: ['Carlito', 'Calday'], fetch: server.fetcher })
+    ).rejects.toThrow('Unknown font family: Calday.');
+    expect(server.requests).toEqual([]);
+  });
+
   test('check reports missing and invalid files and downloads nothing', async () => {
     const directory = scratch();
     const server = upstream();
@@ -170,15 +287,30 @@ describe('docx-editor-fonts', () => {
     expect(check.out.join('')).toContain('4 of 4 files valid');
   });
 
-  test('a usage error exits 2 and an unknown family exits 1', async () => {
+  test('a usage error exits 2', async () => {
     const { io, err } = silent(upstream().fetcher);
     expect(await runCli([], io)).toBe(2);
     expect(await runCli(['copy', 'x'], io)).toBe(2);
     expect(await runCli(['mirror', scratch(), '--concurrency', '0'], io)).toBe(2);
     expect(await runCli(['mirror', scratch(), '--bogus'], io)).toBe(2);
-    expect(await runCli(['mirror', scratch(), '--families', 'No Such'], io)).toBe(1);
+    expect(await runCli(['mirror', scratch(), '--families', ' , '], io)).toBe(2);
     expect(err.join('')).toContain('Usage: docx-editor-fonts mirror');
     const help = silent(upstream().fetcher);
     expect(await runCli(['--help'], help.io)).toBe(0);
+    expect(help.out.join('')).toContain('npx -p @docx-editor.dev/fonts docx-editor-fonts mirror');
+  });
+
+  test('an unknown family among known ones exits 2, names it, and downloads nothing', async () => {
+    const directory = scratch();
+    const server = upstream();
+    const run = silent(server.fetcher);
+    expect(await runCli(['mirror', directory, '--families', 'Carlito,Calday'], run.io)).toBe(2);
+    expect(run.err.join('')).toContain('Unknown font family: Calday.');
+    expect(server.requests).toEqual([]);
+    expect(readdirSync(directory)).toEqual([]);
+
+    const regional = silent(server.fetcher);
+    expect(await runCli(['mirror', directory, '--families', 'Noto Sans JP'], regional.io)).toBe(2);
+    expect(regional.err.join('')).toContain('Noto Sans JP needs the cjk option.');
   });
 });

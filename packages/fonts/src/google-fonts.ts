@@ -770,11 +770,15 @@ function sourceOf(option: GoogleFontsOptions['source']): ResolvedSource | null {
   };
 }
 
-/** `base` with `key` as its last path segment, before any query or fragment. */
+/**
+ * `base` with `key` as its last path segment, before any query or fragment. A base with no
+ * path (`?v=2`) gives a URL relative to the page (`<key>?v=2`), never one at the origin root.
+ */
 function joinKey(base: string, key: string): string {
   const cut = base.search(/[?#]/);
   const path = cut < 0 ? base : base.slice(0, cut);
   const rest = cut < 0 ? '' : base.slice(cut);
+  if (path === '') return `${key}${rest}`;
   return `${path.replace(/\/+$/, '')}/${key}${rest}`;
 }
 
