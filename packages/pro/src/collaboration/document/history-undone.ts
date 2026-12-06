@@ -18,7 +18,12 @@ import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { markRestoredText, RESTORE_ORIGIN } from './paragraph-text-restore.ts';
 import { relistSplitEntries } from './split-points.ts';
-import { commentStepOf, undoKeepsSharedParts, type StepClocks } from './undo-replied-comment.ts';
+import {
+  commentStepOf,
+  undoKeepsCommentContent,
+  undoKeepsSharedParts,
+  type StepClocks,
+} from './undo-replied-comment.ts';
 import { isElementRecord, isNodeMap, NODE_UNDONE_FIELD } from './schema.ts';
 import { textDeletionsOf, type DeletedRun } from './paragraph-text-deletions.ts';
 import { removeStrandedCopies, undoneTexts, type UndoneText } from './undo-stranded-copies.ts';
@@ -234,9 +239,13 @@ export function stepHistory(
     history.stopCapturing();
     return;
   }
+  // The content of a comment that the step created stays in its records
+  // (`undoKeepsCommentContent`), so the undo records none of its characters as deleted.
+  const commentContent =
+    direction === 'undo' ? undoKeepsCommentContent(registry, created, commentStep) : null;
   const runs =
     direction === 'undo'
-      ? copiesOf(registry, popped)
+      ? copiesOf(registry, popped, commentContent)
       : (runsOf<DeletedRun>(popped, COPY_RUNS) ?? []);
   const before = opposite.length;
   // The nodes the step's own deletion writes name: the redo deletes them again, whatever a
@@ -289,7 +298,10 @@ export function stepHistory(
             ),
             eitherKeeps(
               undoKeepsCarried(registry, popped),
-              undoKeepsSharedParts(registry, popped as YjsStep | undefined)
+              eitherKeeps(
+                undoKeepsSharedParts(registry, popped as YjsStep | undefined),
+                commentContent
+              )
             )
           )
         );
@@ -497,7 +509,12 @@ function changesOf(step: StackItemShape): number {
  * other characters are deleted too, so the record hides nothing else. Every span of the step
  * is read: a step that undoes only in part is worse than one that does not undo.
  */
-function copiesOf(registry: DocumentRegistry, step: StackItemShape | undefined): DeletedRun[] {
+function copiesOf(
+  registry: DocumentRegistry,
+  step: StackItemShape | undefined,
+  /** Items that the undo leaves in place: their characters are not recorded. */
+  kept: ((item: Y.Item) => boolean) | null = null
+): DeletedRun[] {
   const follow = registry.inline.follow;
   const marks = textMarksOf(registry.doc);
   const copied: { client: number; from: number; to: number }[] = (
@@ -517,6 +534,10 @@ function copiesOf(registry: DocumentRegistry, step: StackItemShape | undefined):
       // and the original, still live, no longer shows. Removing the original alone would
       // leave that copy in view, so typed text counts live too. Text a redo wrote again
       // counts only once deleted.
+      if (item && kept?.(item)) {
+        clock = end;
+        continue;
+      }
       if (item?.deleted || (item && !marks.origin('restore', run.client, clock))) {
         const spans = identitySpans(marks, run.client, clock, end);
         // A peer can copy typed text this undo removes at the same time, as a join of its

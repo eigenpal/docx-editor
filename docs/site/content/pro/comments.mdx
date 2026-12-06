@@ -245,7 +245,7 @@ The editor saves author, initials, date, reply threading, and resolved state in 
 - **Ranges:** Empty comment text and cross-cell anchors are refused, never approximated.
 - **Revisions:** A reply to a revision becomes a comment over the revision range, because `w:ins` and `w:del` have no body.
 - **Undo:** Resolve and reopen write one transaction and one **Undo** entry. A repeated call creates none.
-- **Collaboration undo:** An undo of a comment that another participant replied to or deleted changes nothing, and that undo step is used up. To remove the thread, delete it. A reply whose comment is not in the document, for example after an undo at the same time, shows as a separate comment until the comment comes back.
+- **Collaboration undo:** An undo of a comment that another participant replied to or deleted changes nothing, and that undo step is used up. To remove the thread, delete it. A reply whose comment is not in the document, for example after an undo at the same time, shows as a separate comment until the comment comes back. A comment that another participant restores at the same time as its author's undo keeps its text.
 - **Suggesting mode:** Resolve and reopen work in suggesting mode and create no tracked change.
 - **Security:** Render file-derived comment text as text, never as HTML.
 

@@ -6,7 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 /**
  * What an undo keeps of a comment step when other participants built on it.
  *
- * An undo removes only what its author wrote. Two things that other participants add depend on
+ * An undo removes only what its author wrote. Three things that other participants add depend on
  * a comment step, and the undo would leave them with nothing to stand on:
  *
  * - A reply. Its thread entry (`w15:commentEx`, an extension with no ECMA-376 subclause) names
@@ -28,8 +28,13 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  *   other participants wrote into it, or write into it at the same time, would show in no
  *   part. So the undo keeps the part, with its content type and its relationship, and removes
  *   only the step's own members.
+ * - The content of a comment that the step created. The rule for a deleted comment above reads
+ *   only a delete that this replica holds. A participant who is not connected can delete the
+ *   comment and undo that delete, which lists the comment again. So the undo of the creation
+ *   leaves the content of the comment in its records (`undoKeepsCommentContent`), and takes away
+ *   only the listing of the comment and its markers. The comment then shows whole or not at all.
  *
- * Both rules read what this replica holds when it steps, and neither writes anything of its own
+ * These rules read what this replica holds when it steps, and none writes anything of its own
  * to shared state. No rule removes a reply. A reply whose parent is not in the document, after
  * an undo at the same time, an undo of a step with other edits, or a redo of the reply, shows
  * as a separate comment, and joins its thread again when the parent comes back.
@@ -302,5 +307,57 @@ export function undoKeepsSharedParts(
     if (part !== null) return kept.has(part);
     const relationship = entryKeyUnder(item, relationships);
     return relationship !== null && keptRelationships.has(relationship);
+  };
+}
+
+/**
+ * The items of a step that its undo keeps because they are the content of a comment that the
+ * step created, or null when the step created no comment.
+ *
+ * An undo of a new comment (`w:comment`, `CT_Comment`, ECMA-376 Part 1, 17.13.4.2) takes the
+ * comment out of the comments part and takes its markers out of the story. Another participant
+ * can list the same comment again at the same time, as an undo of a delete of it does, and that
+ * participant cannot see this undo yet. The listing brings back the comment's record, but not
+ * what the record holds. So the undo leaves the block-level content of the comment in place:
+ * each record below the comment keeps its child listing and its text. Every replica then shows
+ * the comment either whole or not at all.
+ *
+ * `created` holds the logical IDs of the records that the step created. `alone` says that the
+ * step holds one new comment and nothing else. A paragraph of the step that no record lists now
+ * is then content of the comment too: another participant's edit of the comment text puts a new
+ * paragraph in place of the first one, and an undo of that edit lists the first one again.
+ */
+export function undoKeepsCommentContent(
+  registry: DocumentRegistry,
+  created: ReadonlySet<string>,
+  alone = false
+): ((item: Y.Item) => boolean) | null {
+  const kept = new Set<string>();
+  const visit = (id: string): void => {
+    if (kept.has(id)) return;
+    kept.add(id);
+    const record = registry.record(id as LogicalId);
+    if (!record || !isElementRecord(record)) return;
+    for (const child of record.childIds) visit(child);
+  };
+  for (const id of created) {
+    const record = registry.record(id as LogicalId);
+    if (record && isElementRecord(record) && record.kind === 'comment') visit(id);
+  }
+  if (kept.size === 0) return null;
+  if (alone) {
+    for (const id of created) {
+      const record = registry.record(id as LogicalId);
+      // Only a paragraph: the root of a part that the step created is in no listing either.
+      if (!record || !isElementRecord(record) || record.kind !== 'paragraph') continue;
+      if (!kept.has(id) && registry.listingParents(id as LogicalId).length === 0) visit(id);
+    }
+  }
+  const nodes = registry.schema.nodes as unknown;
+  return (item) => {
+    for (let at: Y.Item | null = item; at; at = holderItem(at.parent)) {
+      if ((at.parent as unknown) === nodes) return at.parentSub !== null && kept.has(at.parentSub);
+    }
+    return false;
   };
 }
