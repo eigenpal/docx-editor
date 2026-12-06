@@ -9,6 +9,12 @@ import {
   validateUnsupportedElementRules,
 } from './unsupported-element-state.ts';
 import { DocumentSelectionHistory } from './document-selection-history.ts';
+import {
+  bandsOnScreen,
+  bodyBlockBands,
+  createHistoryTableCaret,
+  selectionStart,
+} from './surface-history-reveal.ts';
 import { timedLayout, timedPress } from './surface-timing.ts';
 import {
   armedFormatAt,
@@ -731,14 +737,21 @@ export function mountPaginatedSurface(
   const caretFormatHistory = new CaretFormatHistory<CaretFormatSnapshot>(
     collaborationSession ?? session
   );
+  const historyTable = createHistoryTableCaret({
+    revision: () => session.packageRevision(),
+    selection: () => selection,
+    partOf: (id) => partOfNodeId(session, id) ?? undefined,
+    defaultPart: () => session.part(),
+  });
   const documentSelectionHistory = new DocumentSelectionHistory(
     collaborationSession ?? session,
-    () => selection,
+    () => historyTable.caret() ?? selection,
     () => partOfNodeId(session, selection.head.paragraphId) ?? session.part(),
     () => session.packageRevision(),
     () => resolveSelectedDrawingRecord(surface)?.drawingNodeId ?? null,
     () => promptBoundary(),
-    () => cellSelection
+    () => (historyTable.caret() ? null : cellSelection),
+    () => historyTable.caret() !== null
   );
   function moveDocumentHistory(direction: 'undo' | 'redo'): void {
     let mark: ReturnType<TreeDocxSession['undo']> = null;
@@ -752,9 +765,22 @@ export function mountPaginatedSurface(
     });
     if (!result.changed) return;
     reportEdit();
+    // The restore below writes the selection without moving the view; `revealHistoryStep`
+    // then decides whether the view moves.
+    caretView.without(() => restoreHistorySelection(result, mark, member, direction));
+    revealHistoryStep(result.standsForEdit);
+  }
+  function restoreHistorySelection(
+    result: ReturnType<DocumentSelectionHistory['step']>,
+    mark: ReturnType<TreeDocxSession['undo']>,
+    member: Extract<typeof drawingIntent, { kind: 'pointer' }> | null,
+    direction: 'undo' | 'redo'
+  ): void {
     // A shared undo restores the selection its step was made from, carried across the text
     // peers changed since.
-    const carried = historySelectionOf(direction, collaborationSession, collaborationPort);
+    const carried = result.standsForEdit
+      ? null
+      : historySelectionOf(direction, collaborationSession, collaborationPort);
     restoreSelection(carried ?? result.selection ?? mark);
     // A step made from selected cells selects the same cells again (`w:tc`, CT_Tc, ECMA-376
     // Part 1 §17.4.65), also one cell, whose text range alone reads back as text in the cell.
@@ -771,6 +797,36 @@ export function mountPaginatedSurface(
       if (member?.drawingNodeId === result.drawing && member.memberNodeId)
         surface.selectDrawingMember(member.memberNodeId);
     }
+  }
+  /**
+   * Keep the change of an undo or redo in view. A caret is followed, as after any edit. A
+   * range, a cell selection, or the caret a table edit recorded at its table's start stands
+   * for a block (a paragraph or a whole table): the view stays when any part of that block is
+   * on screen, and otherwise shows the start of the block, not the far end of the selection.
+   */
+  function revealHistoryStep(standsForEdit: boolean): void {
+    const collapsed = selectionsEqual(selection, collapsedAt(selection.head));
+    if (collapsed && !standsForEdit) {
+      followCaretIntoView(true);
+      return;
+    }
+    const start = selectionStart(paragraphOrder(), selection);
+    const scroller = surfaceScroller(container);
+    const bands = bodyBlockBands(editingLayout(), start.paragraphId);
+    if (!scroller || bands.length === 0 || scroller.clientHeight <= 0) {
+      followCaretIntoView(true);
+      return;
+    }
+    const onScreen = bandsOnScreen(bands, scroller, scale, container.offsetTop);
+    if (onScreen) return;
+    if (collapsed) {
+      followCaretIntoView(true);
+      return;
+    }
+    // A range was never followed without focus: automation must not move the reader's view.
+    const active = pagesLayer.ownerDocument.activeElement;
+    if (active !== pagesLayer && !(active && pagesLayer.contains(active))) return;
+    scrollToContentY(bands[0]!.top, bands[0]!.height, { block: 'start' });
   }
   function restoreCaretFormat(value: CaretFormatSnapshot): void {
     selectionSync.noteModelMoved();
@@ -5599,6 +5655,10 @@ export function mountPaginatedSurface(
       // The caret the commit publishes, in the tree after a collaboration session renamed the
       // nodes the commit created (a new row's cells). The minted id names nothing after that.
       const committedCaret = trackCommittedCaret(session);
+      const tableOp = plan.ops.find((op) => 'tableId' in op);
+      const outerTableId = historyTable.swap(
+        tableOp && 'tableId' in tableOp ? tableOp.tableId : null
+      );
       try {
         const selectionBefore = selectionMark();
         const adoptCaret = plan.selection.kind === 'adoptCommittedCaret';
@@ -5614,6 +5674,7 @@ export function mountPaginatedSurface(
         );
       } finally {
         committedCaret.dispose();
+        historyTable.swap(outerTableId);
       }
       if (lastRejection) {
         return { ok: false, code: 'invalidArgs', reason: lastRejection };
