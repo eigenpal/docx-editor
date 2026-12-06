@@ -1210,7 +1210,8 @@
     "tableLockedControl": "W tej części tabeli znajduje się zablokowana kontrolka zawartości, więc nie można jej tu zmienić.",
     "suggestingTableJoin": "Wyłącz tryb sugestii, aby połączyć ten akapit z tabelą. Połączenia nie można zasugerować.",
     "staleCaret": "Kursor nie znajduje się już w dokumencie. Kliknij miejsce, w którym chcesz pisać.",
-    "selectedCellsChanged": "Współpracownik zmienił zaznaczone komórki. Zaznacz je ponownie."
+    "selectedCellsChanged": "Współpracownik zmienił zaznaczone komórki. Zaznacz je ponownie.",
+    "columnsMergedToEdge": "Scalona komórka obejmuje te kolumny i sąsiednie kolumny aż do krawędzi tabeli, więc nie można ich przenieść w tę stronę"
   },
   "equationPopup": {
     "apply": "Zastosuj",
