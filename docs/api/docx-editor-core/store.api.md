@@ -4055,6 +4055,7 @@ export function ooxmlTreesEqual(left: OoxmlPart | OoxmlNode, right: OoxmlPart | 
 export interface OoxmlUnreadPart {
     readonly partName: string;
     readonly reason: OoxmlReadRejection;
+    readonly role: 'custom-xml' | 'document-properties';
 }
 
 // @public

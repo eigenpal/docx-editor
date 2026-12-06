@@ -272,6 +272,7 @@ export type OoxmlReadRejection = XmlRejection | 'missing-root' | 'multiple-roots
 export interface OoxmlUnreadPart {
     readonly partName: string;
     readonly reason: OoxmlReadRejection;
+    readonly role: 'custom-xml' | 'document-properties';
 }
 
 // @public
