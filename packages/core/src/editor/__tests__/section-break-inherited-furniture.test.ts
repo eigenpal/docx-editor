@@ -56,14 +56,15 @@ const paragraph = (text: string, section?: Section) =>
   `<w:p>${section ? `<w:pPr>${sectPr(section)}</w:pPr>` : ''}<w:r><w:t>${text}</w:t></w:r></w:p>`;
 
 /** Two paragraphs per section; the last section's properties are the body's. */
-function docx(sections: readonly Section[], evenAndOdd = false): Uint8Array {
-  let body = '';
-  sections.forEach((section, index) => {
-    const last = index === sections.length - 1;
-    body += paragraph(`S${index + 1}a`);
-    body += paragraph(`S${index + 1}b`, last ? undefined : section);
-    if (last) body += sectPr(section);
-  });
+function docx(sections: readonly Section[], evenAndOdd = false, rawBody?: string): Uint8Array {
+  let body = rawBody ?? '';
+  if (rawBody === undefined)
+    sections.forEach((section, index) => {
+      const last = index === sections.length - 1;
+      body += paragraph(`S${index + 1}a`);
+      body += paragraph(`S${index + 1}b`, last ? undefined : section);
+      if (last) body += sectPr(section);
+    });
   const names = Object.keys(PARTS) as PartName[];
   const files: Record<string, Uint8Array> = {
     '[Content_Types].xml': strToU8(
@@ -318,6 +319,38 @@ describe('removing a section break keeps inherited headers and footers', () => {
       '',
     ]);
     expect(editor.exec({ type: 'acceptAllRevisions' }).ok).toBe(true);
+    expect(await savedSections(editor)).toEqual([
+      'header.default:Header one footer.default:Footer one',
+    ]);
+  });
+
+  test('a body with no section properties of its own gets them, holding the references', async () => {
+    const body = paragraph('S1a') + paragraph('S1b', { refs: HF1 }) + paragraph('S2a');
+    const editor = mount(docx([], false, body));
+    caretBeforeBreak(editor, 1);
+    editor.surface!.deleteForward();
+    expect(editor.surface!.session.bodyText().split('\n')).toEqual(['S1a', 'S1bS2a']);
+    expect(await savedSections(editor)).toEqual([
+      'header.default:Header one footer.default:Footer one',
+    ]);
+  });
+
+  test('removing a locked control that holds the break keeps the references', async () => {
+    const control =
+      '<w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>' +
+      paragraph('S1a') +
+      paragraph('S1b', { refs: HF1 }) +
+      '</w:sdtContent></w:sdt>';
+    const body = paragraph('Lead') + control + paragraph('S2a') + sectPr({});
+    const editor = mount(docx([], false, body));
+    const ids = editor.surface!.session.paragraphIds();
+    expect(editor.surface!.session.bodyText().split('\n')).toEqual(['Lead', 'S1a', 'S1b', 'S2a']);
+    editor.surface!.setSelection({
+      anchor: { paragraphId: ids[0]!, offset: 2 },
+      head: { paragraphId: ids[3]!, offset: 1 },
+    });
+    editor.surface!.deleteBackward();
+    expect(editor.surface!.session.bodyText()).not.toContain('S1b');
     expect(await savedSections(editor)).toEqual([
       'header.default:Header one footer.default:Footer one',
     ]);

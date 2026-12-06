@@ -17,25 +17,29 @@
 //
 // The test is a before/after diff of the body's section properties, so every edit that removes a
 // break gets it: Delete in front of the break, a range deletion across it, a join into a table,
-// and accepting or rejecting a revision. The references move in the same op, so undo puts them
+// removing a locked control or a story's blocks, and accepting or rejecting a revision. A body
+// with no `w:sectPr` of its own (`CT_Body` makes it optional) gets one that holds the references. The references move in the same op, so undo puts them
 // back with the edit and collaboration peers receive them as ordinary node changes.
 
-import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import {
+  WML_NAMESPACE_URI,
+  type OoxmlElement,
+  type OoxmlNode,
+  type OoxmlPart,
+} from '../package/ooxml-tree.ts';
 import { collectSectionPropertyNodes } from '../package/hf-references.ts';
 import { findNode, insertChildren } from '../package/ooxml-edit.ts';
 import type { EditOptions } from '../package/ooxml-edit.ts';
 import type { TreeDocOp, TreeOpResult } from './tree-op-types.ts';
 import { namedChild, paragraphPropertiesNodeOf } from './tree-op-nodes.ts';
+import { bodyNodeOf } from './tree-op-section-address.ts';
+import { CONTENT_REMOVING_OPS, RESOLUTION_OPS } from './tree-op-removal-kinds.ts';
 
 const REFERENCE_NAMES: ReadonlySet<string> = new Set(['headerReference', 'footerReference']);
 
-/** Revision resolution can delete a paragraph mark, and with it a section break. */
-const RESOLUTION_OPS: ReadonlySet<string> = new Set([
-  'acceptRevision',
-  'rejectRevision',
-  'acceptAllRevisions',
-  'rejectAllRevisions',
-]);
+/** The last section when the body has no `w:sectPr` of its own (`CT_Body` makes it optional). */
+const IMPLICIT_LAST: unique symbol = Symbol('implicit last section');
+type SectionEntry = OoxmlElement | typeof IMPLICIT_LAST;
 
 /** Whether `node` or a node below it is a `w:sectPr`. Bounded by the one block. */
 function holdsSectionProperties(node: OoxmlNode): boolean {
@@ -64,7 +68,9 @@ function mayRemoveSectionBreak(part: OoxmlPart, op: TreeDocOp): boolean {
     const block = findNode(part, op.blockId);
     return block !== null && block !== undefined && holdsSectionProperties(block);
   }
-  return RESOLUTION_OPS.has(op.op);
+  // Revision resolution and the ops that remove blocks without naming each one (a locked
+  // control, a story replacement, a table of contents) can take a paragraph mark with them.
+  return RESOLUTION_OPS.has(op.op) || CONTENT_REMOVING_OPS.has(op.op);
 }
 
 function referencesOf(sectPr: OoxmlElement): readonly OoxmlNode[] {
@@ -73,10 +79,29 @@ function referencesOf(sectPr: OoxmlElement): readonly OoxmlNode[] {
   );
 }
 
-function sectionsOf(part: OoxmlPart): OoxmlElement[] {
-  return collectSectionPropertyNodes(part.root).filter(
-    (node): node is OoxmlElement => node !== null
-  );
+function sectionsOf(part: OoxmlPart): SectionEntry[] {
+  return collectSectionPropertyNodes(part.root).map((node) => node ?? IMPLICIT_LAST);
+}
+
+const keyOf = (entry: SectionEntry): string | symbol =>
+  entry === IMPLICIT_LAST ? IMPLICIT_LAST : entry.id;
+
+/**
+ * A body-level `w:sectPr` that holds only `references`, for an implicit last section. It takes
+ * the removed section's node id, which the edit freed: two participants who remove the same break
+ * at once then write the same node.
+ */
+function mintedBodySection(id: string, references: readonly OoxmlNode[]): OoxmlNode {
+  return {
+    id,
+    kind: 'generic',
+    namespaceUri: WML_NAMESPACE_URI,
+    localName: 'sectPr',
+    prefix: 'w',
+    namespaceBindings: [],
+    attributes: [],
+    children: references,
+  } as unknown as OoxmlNode;
 }
 
 /**
@@ -96,34 +121,51 @@ export function carryRemovedSectionReferences(
   if (previous.length < 2) return after;
   const current = sectionsOf(after);
   if (current.length >= previous.length) return after;
-  const kept = new Map(current.map((sectPr) => [sectPr.id, sectPr]));
-  const known = new Set(previous.map((sectPr) => sectPr.id));
+  const kept = new Map<string | symbol, SectionEntry>(
+    current.map((entry) => [keyOf(entry), entry])
+  );
+  const known = new Set(previous.map(keyOf));
   // A section the edit minted or rebuilt has no "before" to compare, so the diff cannot say
   // which section followed which. Leave such a result as the edit made it.
-  if (current.some((sectPr) => !known.has(sectPr.id))) return after;
+  if (current.some((entry) => !known.has(keyOf(entry)))) return after;
 
-  const moves = new Map<string, readonly OoxmlNode[]>();
-  let pending: readonly OoxmlNode[] = [];
-  for (const sectPr of previous) {
-    const survivor = kept.get(sectPr.id);
+  const moves: Array<{ target: SectionEntry; from: string; references: readonly OoxmlNode[] }> = [];
+  let pending: { from: string; references: readonly OoxmlNode[] } | null = null;
+  for (const entry of previous) {
+    const survivor = kept.get(keyOf(entry));
     if (!survivor) {
-      const own = referencesOf(sectPr);
-      if (own.length > 0) pending = own;
+      if (entry === IMPLICIT_LAST) continue;
+      const own = referencesOf(entry);
+      if (own.length > 0) pending = { from: entry.id, references: own };
       continue;
     }
-    if (pending.length > 0 && referencesOf(survivor).length === 0) moves.set(survivor.id, pending);
-    pending = [];
+    const hasOwn = survivor !== IMPLICIT_LAST && referencesOf(survivor).length > 0;
+    if (pending && !hasOwn) moves.push({ target: survivor, ...pending });
+    pending = null;
   }
-  if (moves.size === 0) return after;
+  if (moves.length === 0) return after;
 
   let part = after;
-  for (const [sectPrId, references] of moves) {
+  for (const { target, from, references } of moves) {
     // The references MOVE, keeping their node ids, as the runs and the section properties of a
     // join do. Two participants who remove the same break at once then place the same nodes,
     // and the replicas converge on one set instead of two. `EG_HdrFtrReferences` opens
-    // `CT_SectPr`, and the target has no reference yet, so they go first.
-    const inserted = insertChildren(part, sectPrId, 0, references, options);
-    if (!inserted.ok) return null;
+    // `CT_SectPr`, and the target has no reference yet, so they go first. An implicit last
+    // section gets a body-level `w:sectPr` of its own, as the body's last child.
+    const body = target === IMPLICIT_LAST ? bodyNodeOf(part) : null;
+    const inserted =
+      target === IMPLICIT_LAST
+        ? body && body.kind !== 'textValue'
+          ? insertChildren(
+              part,
+              body.id,
+              body.children.length,
+              [mintedBodySection(from, references)],
+              options
+            )
+          : null
+        : insertChildren(part, target.id, 0, references, options);
+    if (!inserted?.ok) return null;
     part = inserted.part;
   }
   return part;

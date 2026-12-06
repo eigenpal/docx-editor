@@ -38,15 +38,18 @@ const PAGE =
   '<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" ' +
   'w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>';
 
-/** Two sections: the first names header1.xml and footer1.xml, the second inherits both. */
-async function pair() {
+/**
+ * Two sections: the first names header1.xml and footer1.xml, the second inherits both. The body's
+ * own `w:sectPr` is optional (`CT_Body`); pass an empty string to leave it out.
+ */
+async function pair(bodySection = `<w:sectPr>${PAGE}</w:sectPr>`) {
   const peers = await harness.pair(
     zipDocument(
       '<w:p><w:pPr><w:sectPr><w:headerReference w:type="default" r:id="rId7"/>' +
         `<w:footerReference w:type="default" r:id="rId8"/>${PAGE}</w:sectPr></w:pPr>` +
         '<w:r><w:t>one</w:t></w:r></w:p>' +
         '<w:p><w:r><w:t>two</w:t></w:r></w:p>' +
-        `<w:sectPr>${PAGE}</w:sectPr>`,
+        bodySection,
       {
         documentRels:
           `<Relationships xmlns="${REL}">` +
@@ -217,5 +220,17 @@ describe('a collaborator removes a break whose next section inherits the furnitu
     const [sections] = await savedSections(alice);
     expect(sections).toMatch(/^header:Head .*footer:Foot$/);
     expect(await savedSections(bob)).toEqual([sections!]);
+  });
+
+  test('both participants removing the break of a body with no section properties converge', async () => {
+    const { alice, bob, sync, pause, resume } = await pair('');
+    pause();
+    removeBreak(alice);
+    removeBreak(bob);
+    resume();
+    sync();
+    converged(alice, bob);
+    expect(await savedSections(alice)).toEqual(['header:Head footer:Foot']);
+    expect(await savedSections(bob)).toEqual(['header:Head footer:Foot']);
   });
 });
