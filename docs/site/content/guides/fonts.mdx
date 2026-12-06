@@ -17,7 +17,7 @@ The editor resolves each font family that a document names in this order:
 | --- | --- | --- |
 | 1. Font file | The document's embedded fonts, or a font source that your app configures | The same on every computer |
 | 2. Metric-compatible substitute | A configured substitute with the same advance widths, for example Carlito for Calibri | The same on every computer; kerning can differ |
-| 3. Installed font | A font with that name on the reader's computer | Measured by the browser; can differ between computers |
+| 3. Installed font | A font with that name on the reader's computer | Measured by the browser, or from the font file in `'read'` mode; can differ between computers |
 | 4. Missing | The family's fallback face; the font notice lists the family | Can differ from the original |
 
 - The first tier that has a face wins. Tiers 1 and 2 need no action from the reader.
@@ -191,6 +191,7 @@ The `localFonts` option controls tier 3: fonts that are installed on the reader'
 | --- | --- |
 | `'detect'` (default) | The browser draws and measures an installed font. The reader sees no prompt and no notice. |
 | `'off'` | The editor never uses installed fonts. The family renders in its fallback face, and the font notice lists it. |
+| `'read'` | As `'detect'`. When the browser has already granted the `local-fonts` permission to your origin, the editor also reads the font file, so HarfBuzz measures it. The editor never shows a permission prompt by itself. |
 
 Select `'off'` when layout must not depend on the reader's computer, for example when all participants must see the same line breaks, or when layout must match a server export.
 
@@ -215,6 +216,87 @@ In a headless host, pass `localFonts` to `createDocxEditor`. A changed value cre
 
 - The fallback face is the browser's face for the family's class: sans-serif, serif, or monospace.
 - `snapshot().fontSubstitutions` lists the families that are not installed. If you send it to analytics, you send information about the reader's installed fonts.
+
+### Read installed font files
+
+In `'read'` mode, the editor uses the [Local Font Access API](https://developer.mozilla.org/docs/Web/API/Window/queryLocalFonts) to read the files of the installed fonts that the document uses. It reads only while the permission state is `granted`, and it needs no click when the permission is already granted. Without the permission, installed fonts work as in `'detect'` mode.
+
+To ask for the permission, call `requestLocalFontAccess()` on the editor instance from a click or key handler. The browser shows its prompt only during a user gesture. To read the state without a prompt, call `localFontAccess()`. Both resolve to one of these values:
+
+| Value | Meaning |
+| --- | --- |
+| `'granted'` | The editor reads installed font files. |
+| `'prompt'` | The reader has not decided. Only `requestLocalFontAccess()` can show the prompt. |
+| `'denied'` | The reader refused. Installed fonts still render, measured by the browser. |
+| `'unsupported'` | The browser has no Local Font Access API. |
+| `'blocked'` | A Permissions Policy blocks `local-fonts`, for example in an iframe. |
+| `'disabled'` | `localFonts` is not `'read'`. |
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+import { useState } from 'react';
+import { DocxEditor, useDocxEditor } from '@docx-editor.dev/react';
+
+function ReadInstalledFontsButton() {
+  const editor = useDocxEditor();
+  const [state, setState] = useState<string>();
+  if (!editor) return null;
+  return (
+    <button
+      type="button"
+      onClick={async () => setState(await editor.requestLocalFontAccess())}
+      disabled={state === 'granted'}
+    >
+      Measure installed fonts exactly
+    </button>
+  );
+}
+
+function Editor({ bytes }: { bytes: Uint8Array }) {
+  return (
+    <DocxEditor.Root document={bytes} localFonts="read">
+      <ReadInstalledFontsButton />
+      <DocxEditor.Viewport>
+        <DocxEditor.Content />
+      </DocxEditor.Viewport>
+    </DocxEditor.Root>
+  );
+}
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue';
+import { useDocxEditor } from '@docx-editor.dev/vue';
+
+const editor = useDocxEditor();
+const state = ref<string>();
+async function readInstalledFonts() {
+  if (editor.value) state.value = await editor.value.requestLocalFontAccess();
+}
+</script>
+
+<template>
+  <button type="button" :disabled="state === 'granted'" @click="readInstalledFonts">
+    Measure installed fonts exactly
+  </button>
+</template>
+```
+
+Render this component inside a `DocxEditorRoot` with `local-fonts="read"`.
+
+</Framework>
+</FrameworkTabs>
+
+- Browser support: Chromium-based desktop browsers in a secure context. Other browsers answer `'unsupported'` and use `'detect'` behavior.
+- In an iframe, add `allow="local-fonts"` to the `iframe` element. Without it, the state is `'blocked'`, and the editor logs one console warning.
+- The editor reads at most four faces of a family, and at most 32 MB of font files in total. A variable font, a font file over the `fontShaping.maxFontBytes` limit, and a file it cannot parse stay measured by the browser. The reader sees no notice and no error.
+- Privacy: the editor keeps the list of installed fonts in memory only to find the families that the document uses. It never returns, logs, or stores the list. Font files stay in the browser: they never enter the saved document, collaboration updates, `snapshot()`, font errors, or telemetry. PDF export never embeds them.
 
 ### Installed fonts and collaboration
 
