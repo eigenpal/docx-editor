@@ -1,6 +1,7 @@
 // A continuous section break on the first sheet does not make a long document lay out in one
-// task. An edit near the top and a zoom both publish the first pages and finish the pass in
-// the background, as they do in a document with one section, and end on the cold layout.
+// task. An edit near the top publishes the first pages and finishes the pass in the background,
+// as it does in a document with one section, and ends on the cold layout. A zoom does not lay
+// out at all: layout does not depend on the zoom level, so the zoom only repaints.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -125,13 +126,14 @@ describe('a continuous section on the first sheet', () => {
       }
     });
 
-    test(`a zoom finishes later pages in the background (${breakType})`, async () => {
+    test(`a zoom repaints without a layout pass (${breakType})`, async () => {
       const { surface, container, dispose } = mount(docx(breakType));
       try {
+        const before = surface.layout();
         expect(surface.setScale(1.5)).toBe(true);
-        // The zoom published the first pages and left the rest to the background.
-        expect(container.hasAttribute('data-docx-layout-pending')).toBe(true);
-        await idle(container);
+        // No pass to finish in the background, and the same layout as before the zoom.
+        expect(container.hasAttribute('data-docx-layout-pending')).toBe(false);
+        expect(surface.layout()).toBe(before);
         const cold = mount(surface.session.save());
         try {
           cold.surface.setScale(1.5);
