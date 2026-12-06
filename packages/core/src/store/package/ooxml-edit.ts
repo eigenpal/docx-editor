@@ -967,9 +967,10 @@ export function removeNode(
     return { ok: false, issues: [{ code: 'known-node-invariant', path: nodeId, nodeId }] };
   }
   const parent = isCanonicalPrimitiveCaptureActive() ? parentNodeOf(part, nodeId) : null;
+  // Before the rebuild, which moves the index to the new root: a later read re-walks the part.
+  const removed = parent ? findNode(part, nodeId) : null;
   const result = finish(rebuild(part, nodeId, null), options);
   if (result.ok && parent) {
-    const removed = findNode(part, nodeId);
     captureRemoveNode(parent, nodeId);
     if (removed) retireRemovedNode(removed, parent.id);
   }

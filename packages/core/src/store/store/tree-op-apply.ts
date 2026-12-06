@@ -162,7 +162,10 @@ import {
   applySetSectionProperties,
 } from './tree-op-section.ts';
 import { withSectionMarkCarried } from './tree-op-section-mark.ts';
-import { withRemovedSectionReferences } from './tree-op-section-join-furniture.ts';
+import {
+  mayRemoveSectionBreak,
+  withRemovedSectionReferences,
+} from './tree-op-section-join-furniture.ts';
 import { applySetParagraphBorders } from './tree-op-paragraph-borders.ts';
 import { pageFieldContentBuilders, pageFieldModelLength } from './tree-op-fields.ts';
 import { applyInsertComplexField } from './tree-op-field-insert.ts';
@@ -257,12 +260,14 @@ export function applyTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOption
     if (healed === null) return { ok: false, reason: 'tree-invariant' };
     part = healed;
   }
+  // Read before the op runs: the op moves the part's lookup index to its result.
+  const mayRemoveBreak = mayRemoveSectionBreak(part, op);
   const run = () =>
     withBookmarkEditRules(part, op, options, () => applyValidatedTreeOp(part, op, options));
   const result =
     op.op === 'insertText' ? withInsertionHints(part, op.paragraphId, op.offset, run) : run();
   // A removed section break can hand its headers and footers on (tree-op-section-join-furniture).
-  return withRemovedSectionReferences(part, op, result, options);
+  return withRemovedSectionReferences(part, mayRemoveBreak, result, options);
 }
 
 function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOptions): TreeOpResult {

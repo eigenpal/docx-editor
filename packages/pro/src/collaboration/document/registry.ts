@@ -85,6 +85,7 @@ import {
 } from './registry-node-reads.ts';
 import {
   addListing,
+  PendingListings,
   syncChildListings,
   unlistChildIds,
   type ChildListings,
@@ -116,6 +117,7 @@ export class DocumentRegistry {
   private readonly reparented = new Set<LogicalId>();
   /** Every child-array listing. Derived, never replicated. */
   private listings = new Map<LogicalId, Set<LogicalId>>();
+  private readonly pendingListings = new PendingListings();
   private childrenSnapshot = new Map<LogicalId, readonly LogicalId[]>();
   private readonly adoption: AdoptionIndex;
   /** Which paragraph's shared text holds each inline ID. */
@@ -152,6 +154,7 @@ export class DocumentRegistry {
     limits?: Partial<DocumentLimits>
   ) {
     this.stopKeepingMarkers = keepFormattingMarkers(doc);
+    this.pendingListings.attach(doc);
     this.schema = packageSchemaOf(doc);
     this.limits = mergeLimits(limits);
     this.splitDedup = new SplitDedupIndex(this.schema.nodes);
@@ -223,6 +226,7 @@ export class DocumentRegistry {
     this.stopObserving();
     this.stopMarks();
     this.stopKeepingMarkers();
+    this.pendingListings.detach();
   }
 
   beginBulkLoad(): void {
@@ -563,12 +567,14 @@ export class DocumentRegistry {
   ): void {
     const children = this.childArray(parentId);
     if (deleteCount > 0) children.delete(index, deleteCount);
+    for (const id of insertIds) this.pendingListings.note(id, parentId);
     if (insertIds.length > 0) children.insert(index, [...insertIds]);
   }
 
   moveNode(nodeId: LogicalId, destParentId: LogicalId, destIndex: number): void {
     this.unlinkFromAllParents(nodeId);
     const dest = this.childArray(destParentId);
+    this.pendingListings.note(nodeId, destParentId);
     dest.insert(Math.max(0, Math.min(destIndex, dest.length)), [nodeId]);
   }
 
@@ -748,6 +754,7 @@ export class DocumentRegistry {
     this.partCountCache = -1;
     this.parentIndex = new Map();
     this.listings = new Map();
+    this.pendingListings.clear();
     this.childrenSnapshot = new Map();
     this.adoption.reset();
     this.attributesByNode = new Map();
@@ -959,15 +966,7 @@ export class DocumentRegistry {
   }
 
   unlinkFromAllParents(id: LogicalId): void {
-    const parents = [...(this.listings.get(id) ?? [])];
-    if (parents.length === 0) {
-      this.schema.nodes.forEach((rec) => {
-        const children = childArrayOf(rec);
-        if (children) this.removeFromArray(children, id);
-      });
-      return;
-    }
-    for (const parentId of parents) {
+    for (const parentId of this.pendingListings.parentsOf(this.listings, id)) {
       const rec = this.schema.nodes.get(parentId);
       const children = rec ? childArrayOf(rec) : null;
       if (children) this.removeFromArray(children, id);
