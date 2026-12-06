@@ -1,5 +1,6 @@
 // Read only the run properties whose typography the equation lane represents.
 // Unknown properties retain the bounded fallback rather than being discarded.
+import { readHalfPointMeasure } from '../units.ts';
 import { classifyFontSlot, type FontSlot } from './font-slot-classes.ts';
 import { WML_NAMESPACE_URI, XML_NAMESPACE_URI } from './ooxml-shared.ts';
 import {
@@ -354,11 +355,13 @@ function readRunProperties(
         property.children.length !== 0 ||
         property.attributes.length !== 1 ||
         attribute?.namespaceUri !== namespace ||
-        attribute.localName !== 'val' ||
-        !/^[1-9][0-9]{0,3}$/.test(attribute.value)
+        attribute.localName !== 'val'
       )
         return false;
-      const points = Number(attribute.value) / 2;
+      // `ST_HpsMeasure` (ECMA-376 Part 1, 17.18.42): an integer or a universal measure (`11pt`).
+      const halfPoints = readHalfPointMeasure(attribute.value);
+      if (halfPoints === null || halfPoints < 1 || halfPoints > 9999) return false;
+      const points = halfPoints / 2;
       if (size !== undefined && size !== points) complexScript.named = true;
       size = points;
       if (property.localName === 'sz') format.fontSizePt = points;
