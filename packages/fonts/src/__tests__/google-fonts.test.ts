@@ -6,7 +6,7 @@
 // to its metric-compatible target.
 
 import { readFileSync } from 'node:fs';
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {
   GOOGLE_FONTS_REVISION,
   GOOGLE_FONT_CATALOG,
@@ -16,9 +16,11 @@ import {
 } from '../google-fonts.ts';
 import { setFontDigestCheckForTests } from '../byte-cache.ts';
 
-// The fakes below serve zero bytes of the catalogued size, so the digest check is off here.
+// The fakes below serve zero bytes of the catalogued size, so the digest check is off in this
+// file only. The switch is module state, so it is restored for the next file in one process.
 // `google-source.test.ts` covers the digest check with real bytes.
-setFontDigestCheckForTests(false);
+beforeAll(() => setFontDigestCheckForTests(false));
+afterAll(() => setFontDigestCheckForTests(true));
 
 /**
  * A fetcher that serves catalogued byte lengths without touching the network, and reads
