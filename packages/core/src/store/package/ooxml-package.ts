@@ -924,3 +924,5 @@ export {
   withoutUnreferencedImagePart,
   type DrawingPropertyIdResult,
 } from './drawing-package-edit.ts';
+// The archive and XML budgets inside `OoxmlPackageLimits`.
+export type { XmlLimits, ZipLimits };
