@@ -88,6 +88,7 @@ import { registerSurfacePackageLimits } from './surface-package-limits.ts';
 import {
   browserDefaultMeasurer,
   createFontFaceUsage,
+  registerKeptLayout,
   registerSurfaceMeasurement,
   registerUsedFontFaces,
 } from './surface-measurement.ts';
@@ -6199,6 +6200,16 @@ export function mountPaginatedSurface(
     tableSelectHandle?.update();
   };
   registerUsedFontFaces(surface, faceUsage.faces);
+  registerKeptLayout(surface, {
+    settle: () => (finishOpeningPass(), deferredLayout.finish()),
+    adopt(repaint) {
+      furnitureSource = createCurrentFurnitureSource(revisionFilter());
+      if (!repaint || destroyed) return;
+      // The page is the input method's until `compositionend`, which pays this paint.
+      if (heldLayout !== null) commitPaintOwed = true;
+      else render(false);
+    },
+  });
   surface.refreshTableInteractionLabels = () => {
     tableInteraction.refreshLabels();
     tableSelectHandle?.update();
@@ -6263,6 +6274,13 @@ export function mountPaginatedSurface(
       bodyBlock: (index) => bodyBlocksOf(layoutSession)?.[index],
       publish: (layout) => publishLayout(layout as SemanticLayout),
       inputPending: () => hasPendingBrowserInput(false),
+      ...(runtimeOptions.openingFonts
+        ? {
+            fontsAhead: runtimeOptions.openingFonts.ahead,
+            fontsWaiting: runtimeOptions.openingFonts.waiting,
+            fontsDone: runtimeOptions.openingFonts.done,
+          }
+        : {}),
       busy: () => deferredLayout.pending(),
       finishBusy: () => deferredLayout.finish(),
       composing: () => selectionSync.isComposing(),

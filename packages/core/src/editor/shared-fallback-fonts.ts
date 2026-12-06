@@ -288,6 +288,16 @@ export function withNamedFallbackFonts(
 /** The shaping that each glyph fallback shaping wraps: the one that owns the native shaper. */
 const wrappedShapings = new WeakMap<LayoutShapingOptions, LayoutShapingOptions>();
 
+/** The glyph fallback families that each glyph fallback shaping holds, in fallback order. */
+const glyphChains = new WeakMap<LayoutShapingOptions, string>();
+
+/**
+ * The glyph fallback families that `shaping` falls back to, joined; undefined for a shaping
+ * that {@link GlyphFallbackDemand.shaping} did not build.
+ */
+export const glyphFallbackChainOf = (shaping: LayoutShapingOptions): string | undefined =>
+  glyphChains.get(shaping);
+
 /** Release the native shaper of `shaping`, which {@link GlyphFallbackDemand.shaping} built. */
 export function disposeFallbackShaping(shaping: LayoutShapingOptions): void {
   disposeLayoutShaping(wrappedShapings.get(shaping) ?? shaping);
@@ -369,23 +379,21 @@ export function createGlyphFallbackDemand(request: (held: boolean) => void): Gly
         pending ||= inFonts;
         request(inFonts);
       };
-      const wrapped = withGlyphFallbacks(
-        shaping,
-        GLYPH_FALLBACK_FACES.filter((face) => held.has(fold(face.family))),
-        {
-          synthesizeSmallCaps: !cssSmallCaps,
-          onUncovered(characters) {
-            want(glyphFallbackFamiliesFor(characters, (family) => held.has(fold(family))));
-          },
-          // A character that its run face draws but that selects emoji presentation asks for
-          // the emoji step of the chain, once. The step keeps the faces before the color face,
-          // so a missing symbol still takes the same face as in an export.
-          onEmojiPresentation() {
-            want(EMOJI_GLYPH_FALLBACK_FAMILIES);
-          },
-        }
-      );
+      const chain = GLYPH_FALLBACK_FACES.filter((face) => held.has(fold(face.family)));
+      const wrapped = withGlyphFallbacks(shaping, chain, {
+        synthesizeSmallCaps: !cssSmallCaps,
+        onUncovered(characters) {
+          want(glyphFallbackFamiliesFor(characters, (family) => held.has(fold(family))));
+        },
+        // A character that its run face draws but that selects emoji presentation asks for
+        // the emoji step of the chain, once. The step keeps the faces before the color face,
+        // so a missing symbol still takes the same face as in an export.
+        onEmojiPresentation() {
+          want(EMOJI_GLYPH_FALLBACK_FAMILIES);
+        },
+      });
       wrappedShapings.set(wrapped, shaping);
+      glyphChains.set(wrapped, chain.map((face) => face.family).join('\u0002'));
       return wrapped;
     },
   };
@@ -434,8 +442,13 @@ export function createEditorFallbackFonts(request: (held: boolean) => void) {
         .filter((family) => held.has(fold(family)))
         .join('\u0002');
     },
-    /** The families to ask the host for, with the glyph fallback families that text needs. */
-    families: (families: readonly string[]) => withGlyphFallbackFamilies(families, demand),
+    /**
+     * The families to ask the host for, with the glyph fallback families that text needs when
+     * `glyphs`. A fixed configuration holds every glyph fallback face it has from its first
+     * answer, which names none of them; an answer of a later request then plans the same faces.
+     */
+    families: (families: readonly string[], glyphs = true) =>
+      glyphs ? withGlyphFallbackFamilies(families, demand) : families,
     /** `lookup` with the aliases of the held glyph fallback faces, for the CSS font stack. */
     paintAlias: <T extends (family: string) => string | undefined>(
       lookup: T,
