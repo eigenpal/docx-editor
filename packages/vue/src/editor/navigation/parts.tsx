@@ -412,31 +412,33 @@ export const NavigationFind = defineComponent({
               else search.next();
             }}
           />
-          <div
-            class="docx-nav__options"
-            role="group"
-            aria-label={t('navigation.find.optionsAriaLabel')}
-          >
-            <label class="docx-nav__option">
-              <input
-                type="checkbox"
-                checked={search.matchCase.value}
-                onChange={(event) =>
-                  search.setMatchCase((event.target as HTMLInputElement).checked)
-                }
-              />
-              {t('navigation.find.matchCase')}
-            </label>
-            <label class="docx-nav__option">
-              <input
-                type="checkbox"
-                checked={search.wholeWord.value}
-                onChange={(event) =>
-                  search.setWholeWord((event.target as HTMLInputElement).checked)
-                }
-              />
-              {t('navigation.find.wholeWord')}
-            </label>
+          <div class="docx-nav__options-row">
+            <div
+              class="docx-nav__options"
+              role="group"
+              aria-label={t('navigation.find.optionsAriaLabel')}
+            >
+              <label class="docx-nav__option">
+                <input
+                  type="checkbox"
+                  checked={search.matchCase.value}
+                  onChange={(event) =>
+                    search.setMatchCase((event.target as HTMLInputElement).checked)
+                  }
+                />
+                {t('navigation.find.matchCase')}
+              </label>
+              <label class="docx-nav__option">
+                <input
+                  type="checkbox"
+                  checked={search.wholeWord.value}
+                  onChange={(event) =>
+                    search.setWholeWord((event.target as HTMLInputElement).checked)
+                  }
+                />
+                {t('navigation.find.wholeWord')}
+              </label>
+            </div>
             <ReplaceToggle />
           </div>
           <ReplaceSection />

@@ -14,6 +14,7 @@ import type { DocxEditorInstance } from '../docx-editor.ts';
 import { createDocumentSearch } from '../document-search.ts';
 import { docx } from './paginated-surface-fixtures.ts';
 import { mountAnchorEditor } from './scroll-to-anchor-fixture.ts';
+import { everyStoryDocx, mount as mountStories, storyXml } from './replace-all-matches-fixture.ts';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -98,6 +99,56 @@ describe('DocumentSearch.replace', () => {
     expect(search.getState().activeMatch).toMatchObject({ start: 1 });
   });
 
+  test('skips a new match that runs into the replaced text', () => {
+    const { editor, xml } = mount(p('aaab ab'));
+    const search = createDocumentSearch(editor);
+    search.find('ab');
+    search.next();
+    // "aaab" becomes "aab", which holds a new "ab" made from the replacement. Skip it.
+    search.replace('b');
+    expect(xml()).toContain('aab ab');
+    expect(search.getState().activeMatch).toMatchObject({ start: 4 });
+  });
+
+  test('selects the active match again when the selection moved away, and replaces nothing', () => {
+    const { editor, xml } = mount();
+    const search = createDocumentSearch(editor);
+    search.find('Supplier');
+    search.next();
+    const before = xml();
+    const range = editor.getSelectionRange()!;
+    expect(editor.exec({ type: 'setSelection', range: { ...range, anchor: range.head } }).ok).toBe(
+      true
+    );
+    expect(search.replace('Vendor')).toEqual({ ok: true, changed: false });
+    expect(xml()).toBe(before);
+    expect(editor.query({ type: 'selectedText' })).toBe('Supplier');
+    expect(search.replace('Vendor')).toMatchObject({ ok: true, changed: true });
+  });
+
+  test('replaces in headers, footers, and notes, and moves past a text box it cannot change', () => {
+    const { editor, dispose } = mountStories(everyStoryDocx());
+    cleanups.push(dispose);
+    const search = createDocumentSearch(editor);
+    const total = search.find('Beta').length;
+    expect(total).toBeGreaterThan(4);
+    const refused: string[] = [];
+    for (let press = 0; press <= total * 2 && editor.findMatches('Beta').length > 0; press += 1) {
+      const result = search.replace('Gamma');
+      if (!result.ok) refused.push(result.code);
+      if (refused.length > 2) break;
+    }
+    // Only the text box keeps its text: replaceMatch refuses it.
+    expect(editor.findMatches('Beta')).toHaveLength(1);
+    expect(refused).toContain('unsupported');
+    const parts = storyXml(editor);
+    for (const name of ['header1', 'footer1', 'footnotes', 'endnotes']) {
+      const part = Object.entries(parts).find(([key]) => key.includes(name))?.[1] ?? '';
+      expect(part, name).toContain('Gamma');
+      expect(part, name).not.toContain('Beta');
+    }
+  });
+
   test('wraps to the first match after the last one, and clears at the last replacement', () => {
     const { editor } = mount(p('one Supplier'));
     const search = createDocumentSearch(editor);
@@ -144,11 +195,21 @@ describe('DocumentSearch.replaceAll', () => {
     search.find('supplier');
     const result = search.replaceAll('Vendor');
     expect(result).toMatchObject({ ok: true, replacements: { replaced: 3, skipped: 0 } });
-    expect(search.getState().matches).toHaveLength(0);
+    expect(search.getState()).toMatchObject({ matches: [], activeIndex: -1 });
     expect(xml()).toContain('Vendor pays Vendor.');
     expect(editor.exec({ type: 'undo' }).ok).toBe(true);
     expect(xml()).toContain('Supplier pays Supplier.');
     expect(xml()).toContain('The Supplier signs.');
+  });
+
+  test('leaves no current match when the replacement makes new matches', () => {
+    const { editor } = mount(p('cat and cat'));
+    const search = createDocumentSearch(editor);
+    search.find('cat');
+    search.next();
+    expect(search.replaceAll('cats')).toMatchObject({ replacements: { replaced: 2 } });
+    expect(search.getState().activeIndex).toBe(-1);
+    expect(search.getState().matches).toHaveLength(2);
   });
 
   test('follows match case and whole words', () => {

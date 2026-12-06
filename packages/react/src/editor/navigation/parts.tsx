@@ -392,27 +392,29 @@ export function NavigationFind({ className, style }: NavigationPartProps): React
         }}
       />
 
-      <div
-        className="docx-nav__options"
-        role="group"
-        aria-label={t('navigation.find.optionsAriaLabel')}
-      >
-        <label className="docx-nav__option">
-          <input
-            type="checkbox"
-            checked={search.matchCase}
-            onChange={(event) => search.setMatchCase(event.target.checked)}
-          />
-          {t('navigation.find.matchCase')}
-        </label>
-        <label className="docx-nav__option">
-          <input
-            type="checkbox"
-            checked={search.wholeWord}
-            onChange={(event) => search.setWholeWord(event.target.checked)}
-          />
-          {t('navigation.find.wholeWord')}
-        </label>
+      <div className="docx-nav__options-row">
+        <div
+          className="docx-nav__options"
+          role="group"
+          aria-label={t('navigation.find.optionsAriaLabel')}
+        >
+          <label className="docx-nav__option">
+            <input
+              type="checkbox"
+              checked={search.matchCase}
+              onChange={(event) => search.setMatchCase(event.target.checked)}
+            />
+            {t('navigation.find.matchCase')}
+          </label>
+          <label className="docx-nav__option">
+            <input
+              type="checkbox"
+              checked={search.wholeWord}
+              onChange={(event) => search.setWholeWord(event.target.checked)}
+            />
+            {t('navigation.find.wholeWord')}
+          </label>
+        </div>
         <ReplaceToggle />
       </div>
 

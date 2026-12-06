@@ -158,6 +158,26 @@ describe('Find panel Replace', () => {
     expect(pageText(view.container)).toContain('The Vendor signs.');
     expect(q(view.container, '.docx-nav__replace-status').textContent).toBe('Replaced 2 matches.');
     expect(replace!.disabled).toBe(true);
+    // Undo changes the document, so the status no longer describes it.
+    view.editor().exec({ type: 'undo' });
+    await flush();
+    expect(q(view.container, '.docx-nav__replace-status').textContent).toBe('');
+    expect(pageText(view.container)).toContain('Vendor pays Supplier.');
+  });
+
+  test('a query of spaces can be replaced', async () => {
+    const view = mountPane({ defaultOpen: true, defaultTab: 'find' });
+    await flush();
+    q(view.container, '.docx-nav__replace-toggle').click();
+    await flush();
+    await type(q(view.container, FIND_QUERY) as HTMLInputElement, ' ');
+    const replaceAll = view.container.querySelectorAll<HTMLButtonElement>(
+      '.docx-nav__replace-button'
+    )[1]!;
+    expect(replaceAll.disabled).toBe(false);
+    replaceAll.click();
+    await flush();
+    expect(pageText(view.container)).toContain('Supplierpays');
   });
 
   test('viewing mode shows no Replace', async () => {

@@ -12,6 +12,8 @@ import { defineComponent, ref, watch, type Ref } from 'vue';
 import type { EditorSnapshot, ExecResult } from '@docx-editor.dev/core/contracts/editor';
 import { isComposingKeyEvent } from '@docx-editor.dev/core/editor';
 import { MaterialSymbol } from '../../components/ui/Icons';
+import { useDocxEditor } from '../context';
+import { scopeDispose } from '../scope-dispose';
 import { useEditorState } from '../useEditorState';
 import { usePlatformShortcut } from '../usePlatformShortcut';
 import { useLiveNavigationContext } from './navigation-context';
@@ -92,18 +94,42 @@ export const ReplaceSection = defineComponent({
     const canReplace = useCanReplace();
     const replacement = ref('');
     const status = ref<string | null>(null);
-    // A status describes the last press for this query. A new query starts quiet.
-    watch(
-      () => [nav.search.query.value, nav.search.matchCase.value, nav.search.wholeWord.value],
-      () => {
-        status.value = null;
-      }
+    // A status describes the last press. A new query or replacement text, or a later change
+    // to the document, such as Undo, makes it old, so it goes.
+    scopeDispose(
+      watch(
+        () => [
+          nav.search.query.value,
+          nav.search.matchCase.value,
+          nav.search.wholeWord.value,
+          replacement.value,
+        ],
+        () => {
+          status.value = null;
+        }
+      )
+    );
+    const editorRef = useDocxEditor();
+    scopeDispose(
+      watch(
+        editorRef,
+        (editor, _previous, onCleanup) => {
+          if (!editor) return;
+          onCleanup(
+            editor.on('change', () => {
+              status.value = null;
+            })
+          );
+        },
+        { immediate: true }
+      )
     );
     return () => {
       if (!canReplace.value || !nav.replaceOpen.value) return null;
       const { search } = nav;
       const t = (key: string, params?: Record<string, string | number>) => nav.t(key, params);
-      const hasQuery = search.query.value.trim().length > 0;
+      // Spaces are a query too: replacing double spaces is a common clean-up.
+      const hasQuery = search.query.value.length > 0;
       const disabled = !hasQuery || (!search.isPending.value && search.matches.value.length === 0);
       const replaceOne = () => {
         status.value = statusOf(search.replace(replacement.value), false, t);

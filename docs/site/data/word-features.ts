@@ -1297,7 +1297,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/navigation#open-find-with-ctrlf',
     notes:
-      'Find and replace text in the body, tables, headers, footers, and notes, also as tracked changes. Replace skips tracked deleted text, field results, and locked content. Search highlights stay local and do not appear in saved files.',
+      'Find searches the body, tables, headers, footers, notes, text boxes, and saved field results. Replace writes plain text, tracked in suggesting mode, and skips text boxes, field results, deleted text, and locked content. Search highlights stay local and do not appear in saved files.',
   },
   {
     id: 'collab.anchor-navigation',

@@ -7,7 +7,8 @@
   "tests": [
     "packages/core/src/editor/__tests__/document-search-replace.test.ts",
     "packages/react/test/navigation-find-replace.test.tsx",
-    "packages/vue/test/navigation-find-replace.test.ts"
+    "packages/vue/test/navigation-find-replace.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-search-replace.test.ts"
   ],
   "changeset": "find-pane-replace",
   "migration": null

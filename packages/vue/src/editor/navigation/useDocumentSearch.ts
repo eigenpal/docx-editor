@@ -85,7 +85,7 @@ export interface UseDocumentSearchResult {
   readonly previous: () => boolean;
   /**
    * Replace the current match with `text` and go to the next match. Without a current match,
-   * go to the next match and replace nothing. Tracked in suggesting mode. A match that cannot
+   * or when the selection is not on it, select a match and replace nothing. Tracked in suggesting mode. A match that cannot
    * take the replacement stays, and the result is the refusal.
    */
   readonly replace: (text: string) => ExecResult;

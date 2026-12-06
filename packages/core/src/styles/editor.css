@@ -7417,6 +7417,13 @@ a.docx-hyperlink:focus-visible {
 }
 
 /* Replace: the toggle ends the options row; the field and its buttons follow it. */
+.docx-editor .docx-nav__options-row {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  flex: none;
+}
+
 .docx-editor .docx-nav__replace-toggle {
   display: flex;
   align-items: center;

@@ -331,7 +331,7 @@ Without an adapter, call `createDocumentSearch(editor)` from `@docx-editor.dev/c
 | `find(query, options)` | Searches now and returns the matches. Options: `matchCase`, `wholeWord`, `selectFirst`, and `highlight`. Replaces the previous `find()` highlight request. |
 | `setQuery(query)` | Searches after 150 milliseconds without query changes. `isPending` reports the wait. |
 | `next()`, `previous()`, `goTo(index)` | Applies pending document changes to the results, then selects a match and scrolls to it. Focus does not move. |
-| `replace(text)` | Replaces the current match with `text` and goes to the next match. Without a current match, it goes to a match and replaces nothing. A match that cannot take the replacement, such as tracked deleted text, stays, and the result is the refusal. |
+| `replace(text)` | Replaces the current match with `text` and goes to the next match. Without a current match, or when the selection is not on it, it selects a match and replaces nothing. A match that cannot take the replacement, such as tracked deleted text, stays, and the result is the refusal. |
 | `replaceAll(text)` | Replaces every match in one undo step. `replacements` on the result counts the replaced and skipped matches. |
 | `clear()` | Clears the query, results, and highlight request. |
 | `matches`, `activeIndex`, `activeMatch` | The results and the current match. Edits refresh the results after 150 milliseconds without edits, one second maximum. |

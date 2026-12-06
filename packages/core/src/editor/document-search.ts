@@ -99,7 +99,8 @@ export interface DocumentSearch {
   previous(options?: DocumentSearchNavigateOptions): boolean;
   /**
    * Replace the active match with `text` and go to the next match. Without an active match,
-   * go to the next match and replace nothing, so that a first Replace shows what it changes.
+   * or when the selection is not on it, go to a match and replace nothing, so that Replace
+   * changes only the match that the reader sees selected.
    * An empty `text` deletes the match. One undo step; tracked in suggesting mode. A match
    * that cannot take the replacement, such as tracked deleted text, stays: the result is the
    * refusal, and the search still goes to the next match. A typed query that waits for its
@@ -160,17 +161,33 @@ function carriedActiveIndex(previous: DocumentSearchState, matches: readonly Tex
   return best;
 }
 
-/** Matches in the paragraph of `match` whose start passes `test`. */
+/** Matches in the paragraph of `match` that pass `test`. */
 function countFrom(
   matches: readonly TextMatch[],
   match: TextMatch,
-  test: (start: number) => boolean
+  test: (other: TextMatch) => boolean
 ): number {
   let count = 0;
   for (const other of matches) {
-    if (other.blockId === match.blockId && test(other.start)) count += 1;
+    if (other.blockId === match.blockId && test(other)) count += 1;
   }
   return count;
+}
+
+/**
+ * Whether the editor's selection is exactly `match`, in either direction. A text box match
+ * selects its drawing, which has no text range, so it counts as selected: Replace then gets
+ * the refusal and goes on.
+ */
+function selectionIsMatch(editor: Editor, match: TextMatch): boolean {
+  if (match.scope?.kind === 'frame') return true;
+  const range = editor.getSelectionRange();
+  if (!range) return false;
+  const { anchor, head } = range;
+  if (anchor.blockId !== match.blockId || head.blockId !== match.blockId) return false;
+  const from = Math.min(anchor.offset, head.offset);
+  const to = Math.max(anchor.offset, head.offset);
+  return from === match.start && to === match.start + match.length;
 }
 
 const NO_MATCH: ExecResult = { ok: false, code: 'notFound', reason: 'there is no match' };
@@ -382,10 +399,17 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
       if (!active) {
         return step(1, options) ? { ok: true, changed: false } : NO_MATCH;
       }
+      // Replace only the match the reader sees selected. After a click or an edit elsewhere,
+      // select the active match again first, so the next Replace changes what is on screen.
+      if (!selectionIsMatch(editor, active)) {
+        if (session.goTo(index, options)) return { ok: true, changed: false };
+        return step(1, options) ? { ok: true, changed: false } : NO_MATCH;
+      }
       // The matches after the active one in its paragraph. After the edit, the same number of
       // matches at or after its start are those matches. Any more are new: the replacement
-      // text, or tracked deleted text that suggesting mode keeps. Skip them.
-      const laterInBlock = countFrom(state.matches, active, (start) => start > active.start);
+      // text, or tracked deleted text that suggesting mode keeps. A new match that starts
+      // before the replaced text and runs into it is new too. Skip all of them.
+      const laterInBlock = countFrom(state.matches, active, (match) => match.start > active.start);
       const result = editor.exec({ type: 'replaceMatch', match: active, text });
       flushRefresh();
       const { matches } = state;
@@ -393,9 +417,14 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
         commit({ activeIndex: -1 });
         return result;
       }
-      const fromActive = countFrom(matches, active, (start) => start >= active.start);
-      const target = (index + Math.max(0, fromActive - laterInBlock)) % matches.length;
-      session.goTo(target, options);
+      const fromActive = countFrom(matches, active, (match) => match.start >= active.start);
+      const into = countFrom(
+        matches,
+        active,
+        (match) => match.start < active.start && match.start + match.length > active.start
+      );
+      const target = (index + into + Math.max(0, fromActive - laterInBlock)) % matches.length;
+      if (!session.goTo(target, options)) commit({ activeIndex: -1 });
       return result;
     },
     replaceAll(text) {
@@ -411,6 +440,9 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
         wholeWord: state.wholeWord,
       });
       flushRefresh();
+      // No match is current after Replace all. A carried index could name a match that the
+      // replacement text made, which no selection shows.
+      commit({ activeIndex: -1 });
       return result;
     },
     clear() {

@@ -65,6 +65,8 @@ function onApplePlatform(body: () => void) {
   }
 }
 
+let editor: { exec(command: { type: 'undo' }): unknown } | null = null;
+
 function Host({
   mode,
   navigation = {},
@@ -73,7 +75,11 @@ function Host({
   navigation?: Parameters<typeof DocxEditorNavigation>[0];
 }) {
   return (
-    <DocxEditorRoot document={SOURCE} {...(mode ? { mode } : {})}>
+    <DocxEditorRoot
+      document={SOURCE}
+      {...(mode ? { mode } : {})}
+      onReady={(instance) => (editor = instance as never)}
+    >
       <DocxEditorViewport>
         <DocxEditorNavigation {...navigation} />
         <DocxEditorContent />
@@ -171,6 +177,32 @@ describe('Find panel Replace', () => {
     expect(pageText(container)).toContain('The Vendor signs.');
     expect(q(container, '.docx-nav__replace-status').textContent).toBe('Replaced 2 matches.');
     expect(replace!.disabled).toBe(true);
+    // Undo changes the document, so the status no longer describes it.
+    act(() => {
+      editor!.exec({ type: 'undo' });
+    });
+    await settle();
+    expect(q(container, '.docx-nav__replace-status').textContent).toBe('');
+    expect(pageText(container)).toContain('Vendor pays Supplier.');
+  });
+
+  test('a query of spaces can be replaced', async () => {
+    const { container } = render(<Host navigation={{ defaultOpen: true, defaultTab: 'find' }} />);
+    await settle();
+    act(() => {
+      q(container, '.docx-nav__replace-toggle').click();
+    });
+    act(() => {
+      fireEvent.change(q(container, FIND_QUERY), { target: { value: ' ' } });
+    });
+    await settle();
+    const replaceAll = container.querySelectorAll<HTMLButtonElement>(
+      '.docx-nav__replace-button'
+    )[1]!;
+    expect(replaceAll.disabled).toBe(false);
+    act(() => replaceAll.click());
+    await settle();
+    expect(pageText(container)).toContain('Supplierpays');
   });
 
   test('viewing mode shows no Replace', async () => {

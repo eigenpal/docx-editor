@@ -13,6 +13,7 @@ import type { ReactElement } from 'react';
 import type { EditorSnapshot, ExecResult } from '@docx-editor.dev/core/contracts/editor';
 import { isComposingKeyEvent } from '@docx-editor.dev/core/editor';
 import { MaterialSymbol } from '../../components/ui/Icons';
+import { useDocxEditor } from '../context';
 import { useEditorState } from '../useEditorState';
 import { usePlatformShortcut } from '../usePlatformShortcut';
 import { useNavigationContext } from './navigation-context';
@@ -82,11 +83,15 @@ export function ReplaceSection(): ReactElement | null {
   const [replacement, setReplacement] = useState('');
   const [status, setStatus] = useState<string | null>(null);
   const canReplace = useCanReplace();
-  // A status describes the last press for this query. A new query starts quiet.
-  useEffect(() => setStatus(null), [search.query, search.matchCase, search.wholeWord]);
+  const editor = useDocxEditor();
+  // A status describes the last press. A new query or replacement text, or a later change to
+  // the document, such as Undo, makes it old, so it goes.
+  useEffect(() => setStatus(null), [search.query, search.matchCase, search.wholeWord, replacement]);
+  useEffect(() => editor?.on('change', () => setStatus(null)), [editor]);
   if (!canReplace || !replaceOpen) return null;
 
-  const hasQuery = search.query.trim().length > 0;
+  // Spaces are a query too: replacing double spaces is a common clean-up.
+  const hasQuery = search.query.length > 0;
   const disabled = !hasQuery || (!search.isPending && search.matches.length === 0);
   const replaceOne = () => setStatus(statusOf(search.replace(replacement), false, t));
   const replaceAll = () => setStatus(statusOf(search.replaceAll(replacement), true, t));
