@@ -618,7 +618,10 @@ export function mountPaginatedSurface(
             : {}),
         ...textboxEditing?.caretInput(currentLayout),
         // Viewing selects text but has nowhere to type: the native highlight, never a caret.
-        suppress: editingMode === 'view',
+        // Selected cells (`w:tc`, 17.4.65) are their own highlight: an insertion point in
+        // one of them would claim a text position that the selection does not have.
+        suppress: editingMode === 'view' || cellSelection !== null,
+        hideNativeCaret: cellSelection !== null,
       };
     }
   );
@@ -5607,6 +5610,12 @@ export function mountPaginatedSurface(
           adoptCaret
             ? () => {
                 const caret = committedCaret.take();
+                const preferred =
+                  plan.selection.kind === 'adoptCommittedCaret'
+                    ? plan.selection.caretParagraphId
+                    : undefined;
+                if (preferred && paragraphOrder().includes(preferred))
+                  return collapsedAt({ paragraphId: preferred, offset: 0 });
                 return caret ? collapsedAt(caret) : null;
               }
             : undefined,
