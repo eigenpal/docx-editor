@@ -31,6 +31,7 @@ import { storyOutsideTextbox, textboxOwnerDeps } from './surface-textbox-owner.t
 import { createCaretComplexScriptResolver } from './surface-complex-script.ts';
 import { applySurfaceStrings } from './surface-accessibility.ts';
 import { refreshWriteBlocked, registerRefreshComposition } from './refresh-write-guard.ts';
+import { refreshMeasuredFaces } from '../layout/measured-face-refresh-port.ts';
 import { UNEXPLAINED_WRITE_REFUSAL, writeBlockReason } from './refresh-write-guard.ts';
 import { createLegacyDropdownInteraction } from './surface-legacy-dropdown.ts';
 import { listSeparatorEnter } from './list-separator-enter.ts';
@@ -495,9 +496,13 @@ export function mountPaginatedSurface(
   // Incremental layout machinery — without these every keystroke re-lays out the document.
   const layoutCache = createParagraphLayoutCache<never>();
   let layoutSession = createLayoutSession();
+  // Counts the times a face that the host page loaded changed what the measurer measures.
+  let hostFaceEpoch = 0;
   function producerIdentity(): string {
-    if (options.measurer) return options.producer ?? 'host-measurer';
-    return options.producer ?? defaults?.producer ?? 'fixed-measurer';
+    const base = options.measurer
+      ? (options.producer ?? 'host-measurer')
+      : (options.producer ?? defaults?.producer ?? 'fixed-measurer');
+    return hostFaceEpoch > 0 ? `${base}+host-faces:${hostFaceEpoch}` : base;
   }
   let producer = producerIdentity();
   // `lockedControlNavigation: 'atomic'`: inline controls with locked content are one caret unit.
@@ -1575,6 +1580,8 @@ export function mountPaginatedSurface(
   let commitPaintOwed = false;
   /** The layout the page shows: `currentLayout` until a paint is owed. */
   let paintedLayout: SemanticLayout | null = null;
+  /** The scale of that paint. A zoom that waits for a composition moves `scale` before it. */
+  let paintedScale: number | null = null;
   const readingAnchor = createReadingAnchorKeeper(
     container,
     () => paintedLayout ?? currentLayout,
@@ -2860,6 +2867,7 @@ export function mountPaginatedSurface(
     const contentControlChrome = contentControlChromeOptions();
     const emptyTocIds = emptyTocPlaceholderParagraphIds(session.part());
     paintedLayout = currentLayout;
+    paintedScale = scale;
     paintSemanticLayoutWithAuthorSlots(
       pagesLayer,
       currentLayout,
@@ -3576,7 +3584,7 @@ export function mountPaginatedSurface(
     },
     holdPaint: (hold) => {
       heldLayout = hold ? (paintedLayout ?? currentLayout) : null;
-      heldScale = scale;
+      heldScale = paintedScale ?? scale;
     },
   });
   landComposedText = selectionSync.landComposed;
@@ -6192,6 +6200,23 @@ export function mountPaginatedSurface(
     tableInteraction.refreshLabels();
     tableSelectHandle?.update();
   };
+  const remeasure = (): void => {
+    if (destroyed) return;
+    // A measurement update can carry a new font alias, or follow faces that finished loading
+    // and measure differently from the fallback the cached widths came from. The default
+    // measurer starts over with the current alias and empty caches.
+    if (!options.measurer) {
+      defaults = defaultMeasurer();
+      measurer = faceUsage.wrap(defaults!.measurer);
+    }
+    producer = producerIdentity();
+    furnitureSource = createCurrentFurnitureSource(revisionFilter());
+    materializedSet = undefined;
+    materializedExtent = undefined;
+    commentRectCache = null;
+    scheduler.invalidateAll(session.packageRevision(), 'fonts');
+    scheduler.flush();
+  };
   registerSurfaceMeasurement(
     surface,
     () => ({
@@ -6206,24 +6231,21 @@ export function mountPaginatedSurface(
       measurer = faceUsage.wrap(options.measurer ?? defaults!.measurer);
       producer = producerIdentity();
     },
-    () => {
-      if (destroyed) return;
-      // A measurement update can carry a new font alias, or follow faces that finished loading
-      // and measure differently from the fallback the cached widths came from. The default
-      // measurer starts over with the current alias and empty caches.
-      if (!options.measurer) {
-        defaults = defaultMeasurer();
-        measurer = faceUsage.wrap(defaults!.measurer);
-        producer = producerIdentity();
-      }
-      furnitureSource = createCurrentFurnitureSource(revisionFilter());
-      materializedSet = undefined;
-      materializedExtent = undefined;
-      commentRectCache = null;
-      scheduler.invalidateAll(session.packageRevision(), 'fonts');
-      scheduler.flush();
-    }
+    remeasure
   );
+  // A FACE THE HOST PAGE LOADS LATER. With no font file for a family, the browser measures and
+  // paints it, and a host `@font-face` rule starts to load only when the family is first
+  // used. The first layout then holds the widths of the fallback face, and paint moves to the
+  // real face when it arrives. The font face set reports the load (CSS Font Loading,
+  // `loadingdone`): when a face that layout measured now measures differently, lay out again.
+  // A load that changes no measured face (another part of the page, a face the editor shapes
+  // from its own bytes) costs one measurement for each face in use and no layout.
+  hostListeners.onFonts('loadingdone', () => {
+    if (destroyed || !refreshMeasuredFaces(measurer)) return;
+    hostFaceEpoch += 1;
+    surface.flushPendingInput();
+    remeasure();
+  });
   registerRefreshComposition(surface, () => selectionSync.isComposing());
   ({ finishPaused: finishOpeningPass, stop: stopOpening } = startOpeningSlices(
     surface,

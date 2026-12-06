@@ -7,7 +7,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // reports font boxes and advances in whole pixels; measured at the painted size, that put the
 // line and page breaks of one shared revision in different places for each participant. The
 // layout stays the same through concurrent edits, a zoom change mid-session, undo and redo,
-// and a save and reopen.
+// and a save and reopen. A face that the host page loads during the session is measured again
+// by both participants, at their own zoom levels.
 
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -26,6 +27,10 @@ const originalGetContext = HTMLCanvasElement.prototype.getContext;
 
 /** Every Carlito font shorthand the canvas measured with: proof the canvas path is in use. */
 const measuredFonts = new Set<string>();
+/** Whether the host page has loaded its own Carlito face, which is wider than the fallback. */
+let hostFaceLoaded = false;
+const fontSet = new EventTarget();
+const originalFonts = Object.getOwnPropertyDescriptor(document, 'fonts');
 
 /** A 2d context that rounds to whole pixels, as browsers round `fontBoundingBox*`. */
 function wholePixelContext(): CanvasRenderingContext2D {
@@ -42,7 +47,9 @@ function wholePixelContext(): CanvasRenderingContext2D {
       const match = /(\d+(?:\.\d+)?)px/.exec(font);
       const sizePx = match ? Number(match[1]) : 11;
       return {
-        width: Math.round(text.length * sizePx * 0.53),
+        width: Math.round(
+          text.length * sizePx * (hostFaceLoaded && font.includes('Carlito') ? 0.61 : 0.53)
+        ),
         fontBoundingBoxAscent: Math.round((sizePx * 1950) / 2048),
         fontBoundingBoxDescent: Math.round((sizePx * 550) / 2048),
       };
@@ -52,6 +59,8 @@ function wholePixelContext(): CanvasRenderingContext2D {
 
 beforeEach(() => {
   measuredFonts.clear();
+  hostFaceLoaded = false;
+  Object.defineProperty(document, 'fonts', { configurable: true, value: fontSet });
   HTMLCanvasElement.prototype.getContext = (() =>
     wholePixelContext()) as unknown as typeof originalGetContext;
 });
@@ -60,6 +69,8 @@ afterEach(() => {
   for (const container of containers.splice(0)) container.remove();
   harness.cleanup();
   HTMLCanvasElement.prototype.getContext = originalGetContext;
+  if (originalFonts) Object.defineProperty(document, 'fonts', originalFonts);
+  else Reflect.deleteProperty(document, 'fonts');
 });
 
 function mount(options: Parameters<typeof createDocxEditor>[0]) {
@@ -151,6 +162,20 @@ test('participants at different zoom levels lay out the same pages through edits
   await Promise.resolve();
   converge();
   expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  await Promise.resolve();
+  converge();
+
+  // The host page finishes loading its own face for the family. Both participants measure
+  // again and agree, and edits after it still converge.
+  const beforeFace = breaks(alice);
+  hostFaceLoaded = true;
+  fontSet.dispatchEvent(new Event('loadingdone'));
+  expect(breaks(alice)).not.toBe(beforeFace);
+  converge();
+  alice.surface!.type('More words after the face arrived. ');
+  await Promise.resolve();
+  converge();
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
   await Promise.resolve();
   converge();
 

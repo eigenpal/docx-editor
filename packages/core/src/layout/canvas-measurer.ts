@@ -67,6 +67,7 @@ import { glyphSizeFactorOf, type ResolvedRunStyle } from './run-style.ts';
 import { createFixedMeasurer } from './fixed-measurer.ts';
 import { authoredLineBox, recordedLineBoxFamily } from './authored-line-boxes.ts';
 import { segmentGraphemes } from './grapheme.ts';
+import { withMeasuredFaceRefresh } from './measured-face-refresh-port.ts';
 import { fontFamilyClassFromName } from '../store/package/font-family-class.ts';
 
 /**
@@ -146,7 +147,7 @@ export const DEFAULT_MAX_CANVAS_METRICS_CACHE_ENTRIES = 256;
  *
  * The face box is the single line height that `w:spacing` (`CT_Spacing`, ECMA-376 Part 1
  * §17.3.1.33) multiplies for `w:lineRule="auto"`, at the run size `w:sz` (`CT_HpsMeasure`,
- * §17.3.2.38) gives. Both are in points, so the line box must not depend on the zoom level.
+ * §17.3.2.38) gives in half-points. Neither depends on the zoom level, so the line box must not.
  *
  * Browsers report `fontBoundingBoxAscent` and `fontBoundingBoxDescent` in whole pixels. Read
  * at the painted size, that rounding is a different share of the em at each size, so the line
@@ -159,9 +160,21 @@ export const DEFAULT_MAX_CANVAS_METRICS_CACHE_ENTRIES = 256;
  */
 const LINE_BOX_REFERENCE_PX = 1024;
 
+/**
+ * The size and the text that identify what a face measures now; see `facePrints`. The text has
+ * kerned Latin pairs, digits, and one or two characters of other scripts and of the symbol
+ * private-use range, so a face that covers only one of them still moves the answer.
+ */
+const FACE_PRINT_PX = 64;
+const FACE_PRINT_SAMPLE =
+  'AVA To Wa fi 0123 .,\u00E9\u03A9\u0416\u05D0\u0639\u0915\u0E01\u3042\u4E2D\uD55C\uF021\uF0A1';
+/** The most faces one measurer keeps a print of. Beyond it, any face load drops the caches. */
+const MAX_FACE_PRINTS = 512;
+
 interface BoundedLruCache<K, V> {
   get(key: K): V | undefined;
   set(key: K, value: V): void;
+  clear(): void;
   readonly size: number;
   readonly evictions: number;
 }
@@ -233,6 +246,11 @@ function createBoundedLruCache<K, V>(capacity: number): BoundedLruCache<K, V> {
         entries.delete(evicted.key);
         evictions += 1;
       }
+    },
+    clear() {
+      entries.clear();
+      oldest = null;
+      newest = null;
     },
     get size() {
       return entries.size;
@@ -432,11 +450,48 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
     return `${slant} ${variant} ${weight} ${sizePx}px ${family}`;
   };
 
+  // What each face measured when its first width or line box was cached. The browser answers
+  // from the faces it has at that moment. A face that the page loads later (a host
+  // `@font-face` rule that the first use of the family starts to fetch) changes the answer,
+  // and the cached values then describe the fallback face. `refresh` finds that.
+  const facePrints = new Map<string, string>();
+  let facesBeyondPrints = false;
+  const printOf = (face: string): string => {
+    ctx.font = face;
+    if ('fontKerning' in ctx) ctx.fontKerning = 'normal';
+    const metrics = ctx.measureText(FACE_PRINT_SAMPLE);
+    return `${metrics.width}|${metrics.fontBoundingBoxAscent}|${metrics.fontBoundingBoxDescent}`;
+  };
+  /** Before a cache miss measures: it sets the context font. */
+  const noteFace = (style: ResolvedRunStyle): void => {
+    const face = fontOf(style, FACE_PRINT_PX);
+    if (facePrints.has(face)) return;
+    if (facePrints.size >= MAX_FACE_PRINTS) facesBeyondPrints = true;
+    else facePrints.set(face, printOf(face));
+  };
+  const refresh = (): boolean => {
+    let moved = facesBeyondPrints;
+    if (!moved) {
+      for (const [face, print] of facePrints) {
+        if (printOf(face) === print) continue;
+        moved = true;
+        break;
+      }
+    }
+    if (!moved) return false;
+    widthCache.clear();
+    metricsCache.clear();
+    familyProbes.clear();
+    facePrints.clear();
+    facesBeyondPrints = false;
+    return true;
+  };
+
   /** Painted pixels back to layout units, then the properties layout applies itself. */
   const scaled = (width: number, text: string, style: ResolvedRunStyle): number =>
     (width / scale) * (style.horizontalScalePercent / 100) + text.length * style.characterSpacingPt;
 
-  return {
+  const canvas: TextMeasurer = {
     measure(text, style) {
       if (text.length === 0) return 0;
       const font = fontOf(style);
@@ -444,6 +499,7 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
       const key = `${font}\0${kerns}\0${text}`;
       const cached = widthCache.get(key);
       if (cached !== undefined) return scaled(cached, text, style);
+      noteFace(style);
       ctx.font = font;
       if ('fontKerning' in ctx) ctx.fontKerning = kerns ? 'normal' : 'none';
       const width = ctx.measureText(text).width;
@@ -516,6 +572,7 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
       const font = fontOf(style);
       const cached = metricsCache.get(font);
       if (cached) return cached;
+      noteFace(style);
       // A recorded family the browser has no face for keeps its authored box on the face it
       // falls back to. A face the browser has keeps its own box.
       const recorded = recordedLineBoxFamily(style.fontFamily);
@@ -555,6 +612,7 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
       return result;
     },
   };
+  return withMeasuredFaceRefresh(canvas, refresh);
 }
 
 /**

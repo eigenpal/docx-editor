@@ -14,6 +14,7 @@ import {
   substitutesOnlyMissingGlyphs,
 } from '../layout/shaped-run.ts';
 import { documentStandInFaces } from '../layout/document-font-substitution.ts';
+import { forwardMeasuredFaceRefresh } from '../layout/measured-face-refresh-port.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import { fontTableSerifHangulFace } from '../store/package/font-table-alternates.ts';
 import { tryCreateBrowserCanvasContext } from './browser-canvas-context.ts';
@@ -137,6 +138,9 @@ export function resolvedFontMeasurement(
       fallback: fallback.measurer,
     }
   );
+  // The runs with no admitted face are measured by the browser, which can load their face
+  // later. The check for that is the fallback's.
+  forwardMeasuredFaceRefresh(fallback.measurer, measurer);
   // A synthesized stand-in measures and paints, but its own face is not installed: the probe
   // for an installed face must not count it, or a face that loads later looks loaded already.
   // Layout still measures it with real metrics, so `hasMeasurableFont` keeps the measurer's
