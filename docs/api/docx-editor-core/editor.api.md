@@ -4144,7 +4144,6 @@ export interface PaginatedSurfaceOptions {
     readonly imageDecodePort?: ImageDecodePort;
     readonly locale?: string;
     readonly lockedControlNavigation?: LockedControlNavigation;
-    // (undocumented)
     readonly measurer?: TextMeasurer;
     readonly onBackspaceOverCells?: () => boolean;
     // (undocumented)
