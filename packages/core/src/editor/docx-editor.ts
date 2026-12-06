@@ -231,6 +231,7 @@ import {
   detectFontSubstitutions,
 } from './font-availability.ts';
 import { renderedAndUnmappedSymbolFaces } from './unmapped-symbol-faces.ts';
+import { createFontSetupWarning, packagedFontsOnly } from './font-setup-warning.ts';
 import { tryCreateBrowserCanvasContext } from './browser-canvas-context.ts';
 import {
   fontFaceEnvironmentOf,
@@ -498,6 +499,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         if (target) await resolveDocumentFonts(loadSeq, target, request, late?.full);
       } finally {
         if (late && !destroyed) (bump(), emitSelectionChange());
+        checkFontSetup();
       }
     }
   );
@@ -529,11 +531,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     requested: () =>
       surface ? liveFontFamilies(surface.session, undefined, liveFontDefaultFamily()) : [],
   });
-  /**
-   * Local-resolution probe for the compatibility notice, created against the attached
-   * container's document and dropped with it — a probe answers for ONE platform's font
-   * set, and headless (no container) honestly reports nothing substituted.
-   */
+  // The notice's local-resolution probe, for the attached container's platform only.
+  // Headless (no container) reports nothing substituted.
   let localFontProbe: ((family: string) => boolean) | null = null;
   const documentFontsNow = () => surface?.session.documentFonts() ?? [];
   // Unfiltered until an on-demand answer says what is served; installed-only after that.
@@ -546,31 +545,36 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     }
     return localFontProbe(family);
   };
-  /**
-   * Families the active document can be laid out in, from {@link coveredFontFamiliesOf}.
-   * Rebuilt per load, because an on-demand resolver's coverage is not known until a
-   * document has asked.
-   */
+  /** Families the document can lay out in ({@link coveredFontFamiliesOf}), per load. */
   let coveredFontFamilies: ReadonlySet<string> = new Set();
   let documentSubstitutedFamilies: ReadonlySet<string> = new Set();
   const fontFamilyCovered = (family: string): boolean =>
     coveredFontFamilies.has(family.toLowerCase()) || embeddedFaces?.alias(family) !== undefined;
-  /**
-   * While font work is still in flight the answer would flicker: embedded faces register
-   * at resolution, so a file whose own fonts are arriving must not flash a notice first.
-   *
-   * Report rendered glyph families, including projected marks. The detection helper
-   * combines admitted document aliases with platform and metric-twin checks.
-   */
-  const deriveFontSubstitutions = (): readonly string[] => {
-    if (!surface || fontsResolving || lateFonts.pending()) return EMPTY_FONT_SUBSTITUTIONS;
-    return detectFontSubstitutions(
-      renderedAndUnmappedSymbolFaces(surface.session),
-      fontFamilyCovered,
-      probeLocalFont,
-      documentSubstitutedFamilies
-    ).filter((family) => !fontHold.loading(family));
-  };
+  // Empty while font work is in flight, so arriving embedded faces never flash a notice.
+  // Rendered glyph families (projected marks too), with admitted document aliases.
+  const substitutedFamilies = (resolves: (family: string) => boolean): readonly string[] =>
+    !surface || fontsResolving || lateFonts.pending()
+      ? EMPTY_FONT_SUBSTITUTIONS
+      : detectFontSubstitutions(
+          renderedAndUnmappedSymbolFaces(surface.session),
+          fontFamilyCovered,
+          resolves,
+          documentSubstitutedFamilies
+        ).filter((family) => !fontHold.loading(family));
+  const checkFontSetup = createFontSetupWarning({
+    read: () =>
+      destroyed || stillOpening()
+        ? null
+        : {
+            families: substitutedFamilies(() => false),
+            substituted: documentSubstitutedFamilies,
+            configured: configuredFonts !== undefined,
+            packagedOnly: packagedFontsOnly(fontConfiguration()),
+            canvas: !!container && !!tryCreateBrowserCanvasContext(container.ownerDocument),
+          },
+    report: () => diagnostics.fontFailed('missingFont'),
+    handled: () => events.hasDiagnosticHandlers() || modules.wantsDiagnostic('font.failed'),
+  });
 
   // ── State tick + cached snapshot ─────────────────────────────────────────────────────
   let stateVersion = 0;
@@ -932,16 +936,15 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     // handler that throws from that emit would otherwise abort this function with the surface
     // assigned but `unsubscribeSession` unset — an editor that types but never re-renders.
     zoomLane.attach();
-    // The document arrived: an external store subscribed to `change`/`selectionChange`
-    // must learn about it, exactly as it learns about any later commit. Without these a
-    // store bound before `load()` never re-reads and keeps rendering "no document".
+    // The document arrived: a store subscribed to `change`/`selectionChange` must learn of it,
+    // or a store bound before `load()` never re-reads and keeps rendering "no document".
     bump();
     emitDocumentChange({
       revision: surface.session.packageRevision(),
       source: refreshHost?.source ?? 'load',
     });
     emitSelectionChange();
-    liveFonts.schedule(true);
+    if (!liveFonts.schedule(true)) checkFontSetup();
   }
 
   /** A NEW document: forget the previous document's measurer, then mount. */
@@ -979,9 +982,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       reviewAuthorVisibility.showAll();
       forgetFonts();
       lateFonts.clear();
-      // BEFORE the mount, so the initial paint materializes the pages actually in view.
-      // Only here, never in `mountBytes`: the font remount and `attach` re-enter that
-      // function for the SAME document and must keep the reader's place.
+      // Before the mount, so the first paint is the pages in view. Not in `mountBytes`: a font
+      // remount and `attach` re-enter it for the SAME document and keep the reader's place.
       if (container && !refreshHost?.source) scrollToDocumentStart(container);
       // A big live open yields a frame first and drops the old document now: no stale chrome.
       if (!immediate && container && openScheduler.shouldYield(bytes)) {
@@ -994,10 +996,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   }
 
   /**
-   * Drop every installed face and the answer that chose them. An on-demand answer describes the
-   * document (or font origin) that asked for it: carried on, it would offer stale families in
-   * the font picker. A superseded resolution's stale guard refuses to touch state, so the flag
-   * resets here, or a load that starts no font work reports `resolving: true` forever.
+   * Drop every installed face and the answer that chose them: carried on, an on-demand answer
+   * offers stale families. The flag resets here, or a load with no font work stays `resolving`.
    */
   function forgetFonts(): void {
     shapedMeasurer = undefined;
@@ -1406,7 +1406,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       editingMode,
       // A standing configuration refusal must not be hidden by an older surface refusal.
       lastRejection: facadeRejection ?? state?.lastRejection ?? null,
-      fontSubstitutions: deriveFontSubstitutions(),
+      fontSubstitutions: substitutedFamilies(probeLocalFont),
       // Reference-stable from the surface, and a shared frozen constant when there is no
       // surface — the snapshot cache below compares this field with `===`.
       formatPainter: state?.formatPainter ?? FORMAT_PAINTER_OFF,

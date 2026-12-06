@@ -87,7 +87,7 @@ Switch on `kind` to narrow the event. Every event also has `schemaVersion`, `edi
 | `document.save` | A `save()` call returned or failed. | `outcome` (`saved` or `rejected`), `durationMs`. Saved: `sizeBucket`. Rejected: `code` and the failure detail. |
 | `edit.rejected` | An edit, command, or tracked change was refused. | `code`, `origin` (`command`, `input`, or `automation`), `tracked`, `command` for a refused `exec` call, and the failure detail. |
 | `review.skipped` | A decision on tracked changes, such as **Accept All**, skipped some changes. A refused card reports `edit.rejected` first. In the editing API, only a refused batch reports it (`count` 1); `resolve()` returns its skips. | `code`, `count`, and the failure detail. |
-| `font.failed` | A font did not load; a substitute applies. | `code`. |
+| `font.failed` | A font did not load, or document text uses a family that has no font file. A substitute applies. | `code`. |
 | `history` | An undo step did not group as intended. Informational. | `code`. |
 | `custom-node` | A custom node payload could not be read. | `code`. The node name is not included. |
 | `collab.status` | A collaboration session joined, disconnected, failed, or healed. | `status`, `previous`, `recovering`, and `code` when something is wrong. The first `ready` has `connectMs` when the editor observed the wait. |
@@ -242,7 +242,7 @@ The editor substitutes a font for each of these codes.
 | --- | --- | --- |
 | <a id="font-shaper-unavailable" />`font.shaper-unavailable` | The text shaper did not load; fallback metrics apply. | Serve the HarfBuzz WebAssembly file from your bundler. |
 | <a id="font-load-failed" />`font.load-failed` | A font face did not load. | Check the source URL and its CORS headers. |
-| <a id="font-missing" />`font.missing` | A requested font is not available. | Add the face to the `fonts` option. |
+| <a id="font-missing" />`font.missing` | A requested font is not available, or document text uses a family that has no font file. | Add the face to the `fonts` option. See [Recommended setup](/docs/2.x/guides/fonts#recommended-setup). |
 | <a id="font-integrity-mismatch" />`font.integrity-mismatch` | A face does not match its declared hash or metadata. | None. |
 | <a id="font-malformed" />`font.malformed` | A file is not a valid font. | Check the file the source points at. |
 | <a id="font-size-limit" />`font.size-limit` | A file exceeds the font byte budget. | Subset it, or serve a smaller face. |
