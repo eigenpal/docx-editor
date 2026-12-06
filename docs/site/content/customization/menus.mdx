@@ -45,7 +45,16 @@ For slot identifiers, see [Chrome slot reference](/docs/2.x/guides/chrome-slots)
 
 ### Table rows
 
-When the selection is in a table, the default menu adds table rows. The first is the **Select** submenu: `SelectCell`, `SelectColumn`, `SelectRow`, and `SelectTable`. Each one runs the `selectTableRegion` command with the region `cell`, `column`, `row`, or `table`, and leaves a cell selection. A row or column selection holds every row or grid column that the selection touches. To hide the whole submenu, add `<DocxEditor.ContextMenu.SelectSubmenu hidden />`. To place one of its rows elsewhere, render the named part, for example `<DocxEditor.ContextMenu.SelectRow />`.
+When the selection is in a table, the default menu adds four submenus and **Delete table**:
+
+- **Select** (`SelectSubmenu`): `SelectCell`, `SelectColumn`, `SelectRow`, and `SelectTable`.
+- **Rows** (`RowsSubmenu`): `InsertRowAbove`, `InsertRowBelow`, `MoveRowUp`, `MoveRowDown`, and `DeleteTableRow`.
+- **Columns** (`ColumnsSubmenu`): `InsertColumnLeft`, `InsertColumnRight`, `MoveColumnLeft`, `MoveColumnRight`, and `DeleteTableColumn`.
+- **Cells** (`CellsSubmenu`): `MergeCells`, `SplitCell`, and `CellVerticalAlignment`.
+
+The submenus keep the menu short enough for a small window. A host child for a row inside a submenu, for example `<DocxEditor.ContextMenu.DeleteTableRow hidden />`, hides or replaces that row inside its submenu. When every row of a submenu is hidden, the submenu is hidden too.
+
+The rows of the **Select** submenu: `SelectCell`, `SelectColumn`, `SelectRow`, and `SelectTable`. Each one runs the `selectTableRegion` command with the region `cell`, `column`, `row`, or `table`, and leaves a cell selection. A row or column selection holds every row or grid column that the selection touches. To hide the whole submenu, add `<DocxEditor.ContextMenu.SelectSubmenu hidden />`. To place one of its rows elsewhere, render the named part, for example `<DocxEditor.ContextMenu.SelectRow />`.
 
 ## Add an application action
 

@@ -135,7 +135,10 @@ export const MenuSubmenu = defineComponent({
               parentRef.value?.focus();
             }
           }}
-          onBlur={(event) => {
+          // `focusout`, not `blur`: a wrapper never takes focus itself, so only the bubbling
+          // event sees the focus leave the parent row or the panel. With `blur`, a panel that
+          // the focus opened stayed open after the focus moved to the next submenu.
+          onFocusout={(event: FocusEvent) => {
             const current = event.currentTarget as HTMLElement | null;
             if (!current?.contains(event.relatedTarget as Node | null)) open.value = false;
           }}

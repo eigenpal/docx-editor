@@ -490,6 +490,7 @@ test.describe('nested table editing acceptance', () => {
     });
     const menu = page.locator('.docx-contextmenu');
     await expect(menu).toBeVisible();
+    await menu.getByRole('menuitem', { name: 'Rows', exact: true }).hover();
     await menu.locator('[data-slot="table.insertRowBelow"]').click();
     await settle(page);
     readback = await e2eReadback(page);
@@ -510,6 +511,7 @@ test.describe('nested table editing acceptance', () => {
     });
     const deleteMenu = page.locator('.docx-contextmenu');
     await expect(deleteMenu).toBeVisible();
+    await deleteMenu.getByRole('menuitem', { name: 'Rows', exact: true }).hover();
     const deleteRow = deleteMenu.locator('[data-slot="table.deleteRow"]');
     await expect(deleteRow).toBeEnabled();
     await deleteRow.click();
@@ -727,6 +729,7 @@ test.describe('nested table editing acceptance', () => {
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
     const menu = page.locator('.docx-contextmenu');
     await expect(menu).toBeVisible();
+    await menu.getByRole('menuitem', { name: 'Columns', exact: true }).hover();
     const row = menu.locator('[data-slot="table.insertColumnRight"]');
     await expect(row).toBeVisible();
     await expect(row).toHaveAttribute('aria-disabled', 'true');

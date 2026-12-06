@@ -552,6 +552,11 @@ export interface ContextMenuAnchor {
 }
 
 // @public
+export const ContextMenuCellsSubmenu: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: "table.cells";
+};
+
+// @public
 export function ContextMenuCellVerticalAlignment(input: ContextMenuCommandProps): react.JSX.Element | null;
 
 // @public (undocumented)
@@ -559,6 +564,11 @@ export namespace ContextMenuCellVerticalAlignment {
     var // (undocumented)
     docxRow: "table.cellVerticalAlignment";
 }
+
+// @public
+export const ContextMenuColumnsSubmenu: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: "table.columns";
+};
 
 // @public
 export interface ContextMenuCommandProps {
@@ -733,6 +743,11 @@ export const ContextMenuRemoveToc: ((input: ContextMenuCommandProps) => react.JS
 };
 
 // @public
+export const ContextMenuRowsSubmenu: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: "table.rows";
+};
+
+// @public
 export function ContextMenuSectionBreakType(input: ContextMenuCommandProps): react.JSX.Element | null;
 
 // @public (undocumented)
@@ -762,13 +777,9 @@ export const ContextMenuSelectRow: ((input: ContextMenuTableRowProps) => react.J
 };
 
 // @public
-export function ContextMenuSelectSubmenu(input: ContextMenuCommandProps): react.JSX.Element | null;
-
-// @public (undocumented)
-export namespace ContextMenuSelectSubmenu {
-    var // (undocumented)
+export const ContextMenuSelectSubmenu: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
     docxRow: "table.select";
-}
+};
 
 // @public
 export const ContextMenuSelectTable: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
@@ -1128,8 +1139,10 @@ export function DocxEditorContextMenu(input: DocxEditorContextMenuProps): react.
 export interface DocxEditorContextMenuNamespace {
     // (undocumented)
     (props: DocxEditorContextMenuProps): ReactElement;
+    readonly CellsSubmenu: typeof ContextMenuCellsSubmenu;
     // (undocumented)
     readonly CellVerticalAlignment: typeof ContextMenuCellVerticalAlignment;
+    readonly ColumnsSubmenu: typeof ContextMenuColumnsSubmenu;
     // (undocumented)
     readonly Copy: typeof ContextMenuCopy;
     // (undocumented)
@@ -1177,6 +1190,7 @@ export interface DocxEditorContextMenuNamespace {
     // (undocumented)
     readonly RemoveToc: typeof ContextMenuRemoveToc;
     readonly Row: typeof MenuRow;
+    readonly RowsSubmenu: typeof ContextMenuRowsSubmenu;
     // (undocumented)
     readonly SectionBreakType: typeof ContextMenuSectionBreakType;
     // (undocumented)

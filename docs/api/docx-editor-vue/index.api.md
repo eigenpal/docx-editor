@@ -801,6 +801,65 @@ export interface ContextMenuAnchor {
     readonly y: number;
 }
 
+// @public
+export const ContextMenuCellsSubmenu: {
+    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        overrides: {
+            default: undefined;
+            type: PropType<ReadonlyMap<string, VNode>>;
+        };
+    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+        hidden: boolean;
+        overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
+            [key: string]: any;
+        }>>;
+    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+        B: {};
+        C: {};
+        D: {};
+        Defaults: {};
+        M: {};
+        P: {};
+    }, Readonly<vue.ExtractPropTypes<{
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        overrides: {
+            default: undefined;
+            type: PropType<ReadonlyMap<string, VNode>>;
+        };
+    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+        hidden: boolean;
+        overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
+            [key: string]: any;
+        }>>;
+    }>;
+    __isFragment?: never;
+    __isTeleport?: never;
+    __isSuspense?: never;
+} & vue.ComponentOptionsBase<Readonly<vue.ExtractPropTypes<{
+    hidden: {
+        default: undefined;
+        type: BooleanConstructor;
+    };
+    overrides: {
+        default: undefined;
+        type: PropType<ReadonlyMap<string, VNode>>;
+    };
+}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+    hidden: boolean;
+    overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
+        [key: string]: any;
+    }>>;
+}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+    docxRow: "table.cells";
+};
+
 // @public (undocumented)
 export const ContextMenuCellVerticalAlignment: vue.DefineComponent<vue.ExtractPropTypes<{
     hidden: {
@@ -815,6 +874,65 @@ export const ContextMenuCellVerticalAlignment: vue.DefineComponent<vue.ExtractPr
 }>> & Readonly<{}>, {
     hidden: boolean;
 }, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+
+// @public
+export const ContextMenuColumnsSubmenu: {
+    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        overrides: {
+            default: undefined;
+            type: PropType<ReadonlyMap<string, VNode>>;
+        };
+    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+        hidden: boolean;
+        overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
+            [key: string]: any;
+        }>>;
+    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+        B: {};
+        C: {};
+        D: {};
+        Defaults: {};
+        M: {};
+        P: {};
+    }, Readonly<vue.ExtractPropTypes<{
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        overrides: {
+            default: undefined;
+            type: PropType<ReadonlyMap<string, VNode>>;
+        };
+    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+        hidden: boolean;
+        overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
+            [key: string]: any;
+        }>>;
+    }>;
+    __isFragment?: never;
+    __isTeleport?: never;
+    __isSuspense?: never;
+} & vue.ComponentOptionsBase<Readonly<vue.ExtractPropTypes<{
+    hidden: {
+        default: undefined;
+        type: BooleanConstructor;
+    };
+    overrides: {
+        default: undefined;
+        type: PropType<ReadonlyMap<string, VNode>>;
+    };
+}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+    hidden: boolean;
+    overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
+        [key: string]: any;
+    }>>;
+}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+    docxRow: "table.columns";
+};
 
 // @public
 export interface ContextMenuCommandProps {
@@ -3282,6 +3400,65 @@ export const ContextMenuRemoveToc: {
 };
 
 // @public
+export const ContextMenuRowsSubmenu: {
+    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        overrides: {
+            default: undefined;
+            type: PropType<ReadonlyMap<string, VNode>>;
+        };
+    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+        hidden: boolean;
+        overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
+            [key: string]: any;
+        }>>;
+    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+        B: {};
+        C: {};
+        D: {};
+        Defaults: {};
+        M: {};
+        P: {};
+    }, Readonly<vue.ExtractPropTypes<{
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        overrides: {
+            default: undefined;
+            type: PropType<ReadonlyMap<string, VNode>>;
+        };
+    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+        hidden: boolean;
+        overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
+            [key: string]: any;
+        }>>;
+    }>;
+    __isFragment?: never;
+    __isTeleport?: never;
+    __isSuspense?: never;
+} & vue.ComponentOptionsBase<Readonly<vue.ExtractPropTypes<{
+    hidden: {
+        default: undefined;
+        type: BooleanConstructor;
+    };
+    overrides: {
+        default: undefined;
+        type: PropType<ReadonlyMap<string, VNode>>;
+    };
+}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+    hidden: boolean;
+    overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
+        [key: string]: any;
+    }>>;
+}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+    docxRow: "table.rows";
+};
+
+// @public
 export const ContextMenuSectionBreakType: {
     new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
         className: {
@@ -3842,7 +4019,7 @@ export const ContextMenuSelectSubmenu: {
         [key: string]: any;
     }>>;
 }, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
-    docxRow: 'table.select';
+    docxRow: "table.select";
 };
 
 // @public
@@ -5147,8 +5324,10 @@ export const DocxEditorContextMenu: vue.DefineComponent<vue.ExtractPropTypes<{
 export interface DocxEditorContextMenuNamespace {
     // (undocumented)
     (props: DocxEditorContextMenuProps): VNode;
+    readonly CellsSubmenu: typeof ContextMenuCellsSubmenu;
     // (undocumented)
     readonly CellVerticalAlignment: typeof ContextMenuCellVerticalAlignment;
+    readonly ColumnsSubmenu: typeof ContextMenuColumnsSubmenu;
     // (undocumented)
     readonly Copy: typeof ContextMenuCopy;
     // (undocumented)
@@ -5199,6 +5378,7 @@ export interface DocxEditorContextMenuNamespace {
     readonly RemoveToc: typeof ContextMenuRemoveToc;
     // (undocumented)
     readonly Row: typeof MenuRow;
+    readonly RowsSubmenu: typeof ContextMenuRowsSubmenu;
     // (undocumented)
     readonly SectionBreakType: typeof ContextMenuSectionBreakType;
     // (undocumented)

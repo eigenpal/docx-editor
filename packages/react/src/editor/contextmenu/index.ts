@@ -25,7 +25,6 @@ export {
   ContextMenuSelectCell,
   ContextMenuSelectColumn,
   ContextMenuSelectRow,
-  ContextMenuSelectSubmenu,
   ContextMenuInsertRowAbove,
   ContextMenuInsertRowBelow,
   ContextMenuItem,
@@ -49,5 +48,11 @@ export {
   type ContextMenuAnchor,
   type ContextMenuContextValue,
 } from './contextmenu-context';
+export {
+  ContextMenuCellsSubmenu,
+  ContextMenuColumnsSubmenu,
+  ContextMenuRowsSubmenu,
+  ContextMenuSelectSubmenu,
+} from './table-submenus';
 export { ContextMenuStart } from './start';
 export { ContextMenuRemoveSectionBreak, ContextMenuSectionBreakType } from './section-break-rows';
