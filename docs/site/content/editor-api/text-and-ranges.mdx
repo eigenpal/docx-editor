@@ -84,6 +84,7 @@ await runtime.run(async (context) => {
 | Manual line break | Write `\v`, or call `Range.insertBreak('Line', location)`. A single-line content control refuses it. |
 | Body edges | Next to a table at a body edge, `insertParagraph()` lands outside the table. A second edit there in one sync refuses with `ConflictingChanges`. |
 | Empty paragraph | Text takes the mark's character style, not its direct run properties. |
+| Replacement formatting | `insertText(text, 'Replace')` gives the new text the run properties of the first replaced character, also across paragraphs. When that character is in a hyperlink, the new text stays in the hyperlink. |
 | Spacing | An insertion lands exactly at the endpoint, so include a trailing space in your search. |
 | Tracked insertion | Content right after your own pending text joins that insertion. Text after a paragraph-ending field starts a separate insertion. |
 
