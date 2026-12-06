@@ -36,6 +36,9 @@ const PKG = 'http://schemas.openxmlformats.org/package/2006';
 const OFFICE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const style = (id: string) =>
   `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${id}"/></w:style>`;
+// Outline level 0 (§17.3.1.20), so a TOC refresh writes a row for each heading.
+const HEADING1 =
+  '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="Heading1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style>';
 /** A package with Normal, Heading1, and TOC1 paragraph styles. */
 function docx(body: string): Uint8Array {
   const xml = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
@@ -55,7 +58,7 @@ function docx(body: string): Uint8Array {
       `<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`
     ),
     'word/styles.xml': strToU8(
-      `<w:styles xmlns:w="${W}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${style('Heading1')}${style('TOC1')}</w:styles>`
+      `<w:styles xmlns:w="${W}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${HEADING1}${style('TOC1')}</w:styles>`
     ),
   });
 }
@@ -236,6 +239,67 @@ test('the read rule is the write rule: one predicate for every TOC paragraph', (
   for (const body of [BODY, INLINE, simple, closing, control, two]) {
     const { surface } = mount(body);
     const part = surface.session.part();
+    for (const paragraphId of surface.session.paragraphIds()) {
+      const write = opTouchesTocRange(part, {
+        op: 'setParagraphProperties',
+        paragraphId,
+        properties: [{ localName: 'jc', attributes: { val: 'center' } }],
+      });
+      expect(tocProtectsParagraph(part, paragraphId)).toBe(write);
+    }
+  }
+});
+
+// A row the editor's own refresh writes holds an absolute position tab (`w:ptab`, §17.3.3.23)
+// before a PAGEREF field (§17.16.5.45). The tab takes no model offset.
+const ptab = '<w:r><w:ptab w:relativeTo="margin" w:alignment="right" w:leader="dot"/></w:r>';
+const pageRef = (anchor: string, page: string) =>
+  `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF ${anchor} \\h </w:instrText></w:r>` +
+  `<w:r><w:fldChar w:fldCharType="separate"/></w:r>${run(page)}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+const ptabRow = (text: string, k: number, lead = '', trail = '') =>
+  `<w:p>${ROW_PPR}${lead}<w:hyperlink w:anchor="_Toc${k}">${run(text)}${ptab}${pageRef(`_Toc${k}`, String(k + 1))}</w:hyperlink>${trail}</w:p>`;
+const PTAB_ROWS = `<w:p>${run('Before')}</w:p>${ptabRow('Entry 1', 1, begin)}${ptabRow('Entry 2', 2, '', end)}<w:p>${run('After')}</w:p>`;
+const heading = (text: string) =>
+  `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>${run(text)}</w:p>`;
+const STALE = `<w:p>${run('Before')}</w:p><w:p>${begin}</w:p><w:p>${run('Old cached entry')}</w:p><w:p>${end}</w:p>${heading('Introduction')}${heading('Details')}<w:p>${run('After')}</w:p>`;
+
+test('after the editor refreshes the TOC, Select All and Center reads centered', () => {
+  const { editor, surface } = mount(STALE);
+  expect(editor.exec({ type: 'refreshToc', mode: 'entire' })).toEqual({ ok: true, changed: true });
+  const paragraphs = () =>
+    serializeOoxmlPart(surface.session.part()).match(/<w:p\b[\s\S]*?<\/w:p>/g) ?? [];
+  const rows = () => paragraphs().filter((p) => p.includes('<w:ptab '));
+  const rowsBefore = rows();
+  expect(rowsBefore.length).toBe(2);
+  surface.selectAll();
+  expect(editor.exec({ type: 'setAlignment', align: 'center' })).toMatchObject({ ok: true });
+  expect(formatting(editor).alignment).toBe('center');
+  expect(formatting(editor).disagrees.alignment).toBe(false);
+  expect(toolbarCommandState(editor, 'alignment.center').active).toBe(true);
+  expect(rows()).toEqual(rowsBefore);
+  const after = paragraphs().find((p) => p.includes('>After<'))!;
+  expect(after).toContain('<w:jc w:val="center"/>');
+});
+
+test('rows with an absolute position tab: Select All and Center reads centered', () => {
+  const { editor, surface } = mount(PTAB_ROWS);
+  const rowsBefore = rowXml(editor);
+  surface.selectAll();
+  expect(editor.exec({ type: 'setAlignment', align: 'center' })).toMatchObject({ ok: true });
+  expect(formatting(editor).alignment).toBe('center');
+  expect(toolbarCommandState(editor, 'alignment.center').active).toBe(true);
+  expect(rowXml(editor)).toEqual(rowsBefore);
+});
+
+test('the read rule is the write rule for refreshed and absolute-position-tab rows', () => {
+  const refreshed = mount(STALE);
+  expect(refreshed.editor.exec({ type: 'refreshToc', mode: 'entire' }).ok).toBe(true);
+  for (const surface of [refreshed.surface, mount(PTAB_ROWS).surface]) {
+    const part = surface.session.part();
+    const protectedIds = surface.session
+      .paragraphIds()
+      .filter((paragraphId) => tocProtectsParagraph(part, paragraphId));
+    expect(protectedIds.length).toBeGreaterThan(0);
     for (const paragraphId of surface.session.paragraphIds()) {
       const write = opTouchesTocRange(part, {
         op: 'setParagraphProperties',
