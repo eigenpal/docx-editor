@@ -11,7 +11,14 @@ export function directoryFontStore(directory: string): FontStore;
 export interface FontStore {
     delete?(key: string): Promise<void>;
     get(key: string): Promise<Uint8Array | undefined>;
+    open?(key: string): Promise<FontStoreFile | undefined>;
     put(key: string, bytes: Uint8Array): Promise<void>;
+}
+
+// @public
+export interface FontStoreFile {
+    readonly body: ReadableStream<Uint8Array>;
+    readonly byteLength: number;
 }
 
 // @public

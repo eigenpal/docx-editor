@@ -8,6 +8,14 @@
 export function createFontHandler(options?: FontHandlerOptions): (request: Request) => Promise<Response>;
 
 // @public
+export interface FontHandlerCors {
+    readonly credentials?: boolean;
+    readonly headers?: readonly string[];
+    readonly maxAge?: number;
+    readonly origins: readonly string[];
+}
+
+// @public
 export interface FontHandlerEvent {
     readonly code: FontHandlerEventCode;
     readonly key?: string;
@@ -15,13 +23,14 @@ export interface FontHandlerEvent {
 }
 
 // @public
-export type FontHandlerEventCode = 'served' | 'fetched' | 'notInCatalog' | 'upstreamFailed' | 'hashMismatch' | 'storeFailed';
+export type FontHandlerEventCode = 'served' | 'notModified' | 'fetched' | 'notInCatalog' | 'upstreamFailed' | 'hashMismatch' | 'storeFailed';
 
 // @public
 export interface FontHandlerOptions {
     readonly allow?: readonly string[];
     readonly cacheControl?: string;
     readonly cjk?: boolean;
+    readonly cors?: FontHandlerCors;
     readonly fetch?: typeof fetch;
     readonly onEvent?: (event: FontHandlerEvent) => void;
     readonly store?: FontStore;
@@ -33,7 +42,14 @@ export interface FontHandlerOptions {
 export interface FontStore {
     delete?(key: string): Promise<void>;
     get(key: string): Promise<Uint8Array | undefined>;
+    open?(key: string): Promise<FontStoreFile | undefined>;
     put(key: string, bytes: Uint8Array): Promise<void>;
+}
+
+// @public
+export interface FontStoreFile {
+    readonly body: ReadableStream<Uint8Array>;
+    readonly byteLength: number;
 }
 
 // @public
