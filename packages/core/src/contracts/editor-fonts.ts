@@ -53,10 +53,11 @@ export interface FontConfiguration {
  * are the caller's own bytes, while `forbidden` and `hashMismatch` mean the source was not what
  * it claimed and the load should not be retried. `wasmUnavailable` alone is a HOST fault — the
  * shaper's WASM never loaded, `diagnostic` carries the remedy — surface it as a setup error.
- * `unsupportedFace` is a notice, not a refusal: the face still paints, and the browser measures
- * it, because the shaper cannot apply its shaping rules (AAT-only `morx`, `kerx`, or `trak`) or
- * a variation axis that the browser sets (`opsz`, or a `wdth`, `slnt`, or `ital` default that
- * differs from the browser's value). `diagnostic` names the reason.
+ * `browserMeasuredFace` is a notice, not a refusal: the face loads and paints with its own
+ * glyphs, and the browser measures it, because the shaper cannot apply its shaping rules (only
+ * in `morx`, `kerx`, or `trak` tables) or a variation axis that the browser sets (`opsz`, or a
+ * `wdth`, `slnt`, or `ital` default that differs from the browser's value). Line breaks can then
+ * differ between platforms. `diagnostic` names the reason. Do not show it as a font failure.
  */
 export type EditorFontErrorCode =
   | 'initializationFailed'
@@ -73,4 +74,5 @@ export type EditorFontErrorCode =
   | 'hashInvalid'
   | 'fontMismatch'
   | 'unsupportedFace'
+  | 'browserMeasuredFace'
   | 'loadFailed';

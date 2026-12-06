@@ -207,6 +207,21 @@ describe('a variable face shapes at the instance of its request', () => {
     expect(new Set(events.map((event) => event.identity)).size).toBe(2);
   });
 
+  test('the byte budget counts the shared bytes of instances once', () => {
+    const events: HarfBuzzFaceCacheEvent[] = [];
+    const shaper = createHarfBuzzTextShaper({
+      // Room for one copy of the face only.
+      maxCachedFontBytes: variableBytes.byteLength,
+      instrumentation: { onFaceCacheEvent: (event) => events.push(event) },
+    });
+    const [regular, bold] = resolveAll(variableBytes, [face(400), face(700)]);
+    shaper.shape(input('a', regular!));
+    shaper.shape(input('a', bold!));
+    shaper.shape(input('b', regular!));
+    shaper.shape(input('b', bold!));
+    expect(events.map((event) => event.kind)).toEqual(['created', 'created', 'hit', 'hit']);
+  });
+
   test('a static face keeps its identity as its cache key', () => {
     const events: HarfBuzzFaceCacheEvent[] = [];
     const shaper = createHarfBuzzTextShaper({
@@ -237,7 +252,7 @@ describe('browserMeasuredFaceReason', () => {
     max,
   });
 
-  test('a face with only AAT shaping rules', () => {
+  test('a face with shaping rules only in morx, kerx, or trak', () => {
     expect(browserMeasuredFaceReason(tables('morx'), [], face(400))).toBe('aatShaping');
     expect(browserMeasuredFaceReason(tables('mort'), [], face(400))).toBe('aatShaping');
     expect(browserMeasuredFaceReason(tables('kerx'), [], face(400))).toBe('aatShaping');
@@ -270,6 +285,14 @@ describe('browserMeasuredFaceReason', () => {
     expect(browserMeasuredFaceReason(tables(), axes, face(700))).toBeNull();
     // A custom axis keeps its default in the browser too.
     expect(browserMeasuredFaceReason(tables(), [axis('GRAD', 0, -50, 50)], face(400))).toBeNull();
+  });
+
+  test('a pinned axis has one value, so the face shapes', () => {
+    expect(browserMeasuredFaceReason(tables(), [axis('opsz', 12)], face(400))).toBeNull();
+    expect(browserMeasuredFaceReason(tables(), [axis('wdth', 75)], face(400))).toBeNull();
+    expect(
+      browserMeasuredFaceReason(tables(), [axis('slnt', -10)], face(400, 'italic'))
+    ).toBeNull();
   });
 
   test('admission metadata answers for a resolved face', () => {

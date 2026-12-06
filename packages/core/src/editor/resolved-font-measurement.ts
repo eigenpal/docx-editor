@@ -64,7 +64,7 @@ export function resolvedFontMeasurement(
     const { family, weight, style } = font.request;
     return `${font.identity}|${family}|${weight}|${style}`;
   };
-  // A face whose shaping the shaper cannot reproduce (AAT-only rules, an axis the browser sets
+  // A face whose shaping the shaper cannot reproduce (rules only in `morx`, `kerx`, or `trak`, an axis the browser sets
   // from the painted size or style) measures on the browser canvas, through the same alias that
   // paints it. Only a canvas fallback measures what the browser paints: with the fixed
   // measurer, the shaper's own widths stay closer, so the face keeps them.
@@ -79,7 +79,7 @@ export function resolvedFontMeasurement(
       const diagnostic = browserMeasuredFaceDiagnostic(reason);
       try {
         onFontError(
-          new EditorFontError('unsupportedFace', 'Font measured by the browser (unsupportedFace)', {
+          new EditorFontError('browserMeasuredFace', 'Font measured by the browser (browserMeasuredFace)', {
             request: Object.freeze({ family, weight, style }),
             diagnostic,
           })

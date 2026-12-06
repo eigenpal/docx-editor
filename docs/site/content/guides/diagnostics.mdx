@@ -236,7 +236,7 @@ Limits marked **server** accept a higher value for a trusted file through the `l
 
 ### Font
 
-The editor substitutes a font for each of these codes.
+The editor substitutes a font for each of these codes, except `font.browser-measured`, which is a notice.
 
 | Code | Cause | Action |
 | --- | --- | --- |
@@ -246,7 +246,8 @@ The editor substitutes a font for each of these codes.
 | <a id="font-integrity-mismatch" />`font.integrity-mismatch` | A face does not match its declared hash or metadata. | None. |
 | <a id="font-malformed" />`font.malformed` | A file is not a valid font. | Check the file the source points at. |
 | <a id="font-size-limit" />`font.size-limit` | A file exceeds the font byte budget. | Subset it, or serve a smaller face. |
-| <a id="font-unsupported-face" />`font.unsupported-face` | Unsupported format or face index, or a face that the browser measures because the shaper cannot apply its AAT tables or variation axes. | For the same line breaks on every platform, supply a face with OpenType `GSUB` and `GPOS` tables. |
+| <a id="font-unsupported-face" />`font.unsupported-face` | Unsupported format or face index. | Supply a supported face. |
+| <a id="font-browser-measured" />`font.browser-measured` | A notice: the face loaded and paints with its own glyphs, but the browser measures it, because the shaper cannot apply its `morx`, `kerx`, or `trak` tables or a variation axis. | For the same line breaks on every platform, supply a face with OpenType `GSUB` and `GPOS` tables and only a weight axis. |
 
 ### History
 

@@ -111,9 +111,11 @@ export function variableFaceIsBold(
  * as the browser paints it.
  *
  * - `aatShaping`: the face keeps its shaping rules only in `morx` (or `mort`), or its
- *   positioning only in `kerx` or `trak`. The bundled shaper does not apply these tables. A
+ *   positioning only in `kerx` or `trak` (the AAT tables). The bundled shaper does not apply these tables. A
  *   browser applies them on some platforms only, so only the browser can say what it paints.
  * - `opticalSizeAxis`: the browser sets an `opsz` axis from the painted font size.
+ *
+ * An axis whose minimum equals its maximum never counts: it has one value in both paths.
  * - `widthAxis`: a `wdth` axis whose default is not 100, the value the browser sets for normal
  *   width.
  * - `slantAxis`: an `ital` or `slnt` axis in an italic face, or with a default other than 0 in
@@ -131,6 +133,8 @@ export function browserMeasuredFaceReason(
   if ((tables.has('morx') || tables.has('mort')) && !tables.has('GSUB')) return 'aatShaping';
   if ((tables.has('kerx') || tables.has('trak')) && !tables.has('GPOS')) return 'aatShaping';
   for (const axis of axes) {
+    // A pinned axis (min equal to max) has one value: the browser cannot set another.
+    if (axis.min === axis.max) continue;
     if (axis.tag === 'opsz') return 'opticalSizeAxis';
     if (axis.tag === 'wdth' && axis.default !== 100) return 'widthAxis';
     if (
@@ -146,7 +150,7 @@ export function browserMeasuredFaceReason(
 export function browserMeasuredFaceDiagnostic(reason: BrowserMeasuredFaceReason): string {
   switch (reason) {
     case 'aatShaping':
-      return 'The face keeps its shaping rules only in AAT tables (morx, kerx, or trak), which the shaper does not apply; the browser measures it.';
+      return 'The face keeps its shaping rules only in morx, kerx, or trak tables, which the shaper does not apply; the browser measures it.';
     case 'opticalSizeAxis':
       return 'The face has an optical size (opsz) axis that the browser sets from the painted size; the browser measures it.';
     case 'widthAxis':
