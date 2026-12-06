@@ -17,6 +17,7 @@ import {
   type PageFurniture,
   type SemanticLayout,
 } from '../index.ts';
+import { layoutSemanticDocumentSteps } from '../semantic-layout.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 // 11pt text is 14pt per line; a 4000-twip page with 400-twip margins holds about 11 lines.
@@ -33,13 +34,15 @@ interface SectionSpec {
   readonly start?: number;
   /** Body page fields at the end of each paragraph of this section. */
   readonly fields?: boolean;
+  /** `w:pgMar/@w:left` in twips; the default is 400. */
+  readonly left?: number;
 }
 
 function sectPr(spec: SectionSpec): string {
   return (
     `<w:sectPr>${spec.type ? `<w:type w:val="${spec.type}"/>` : ''}` +
     '<w:pgSz w:w="4000" w:h="4000"/><w:pgMar w:top="400" w:right="400" w:bottom="400" ' +
-    'w:left="400" w:header="200" w:footer="200" w:gutter="0"/>' +
+    `w:left="${spec.left ?? 400}" w:header="200" w:footer="200" w:gutter="0"/>` +
     (spec.start !== undefined ? `<w:pgNumType w:start="${spec.start}"/>` : '') +
     '</w:sectPr>'
   );
@@ -113,6 +116,9 @@ function signature(page: Page): unknown {
     index: page.index,
     box: page.box,
     contentBox: page.contentBox,
+    columnSeparators: page.columnSeparators,
+    anchoredDrawings: page.anchoredDrawings?.length,
+    footnotes: page.footnotes?.box,
     pageFieldSource: page.pageFieldSource,
     footer: textOf(page.footer?.fragments ?? []),
     fragments: page.fragments.map((fragment) => ({
@@ -221,6 +227,46 @@ describe('continued sections keep page identity on an edit that moves nothing', 
       ]);
       expect(kept[1]).toBeGreaterThanOrEqual(live[0]!.pages.length - NEW_PAGES);
     }
+  });
+
+  test('a continued section with its own left margin, and an empty one in a chain', () => {
+    const shifted: readonly SectionSpec[] = [
+      { paragraphs: 5 },
+      // A section with only its mark paragraph hands its host on unchanged.
+      { paragraphs: 1, type: 'continuous' },
+      { paragraphs: 40, type: 'continuous', left: 900 },
+      { paragraphs: 30, type: 'continuous', left: 200 },
+    ];
+    for (const index of [2, 10, 50]) {
+      const { live, kept } = walk({ sections: shifted }, [
+        [shifted, none],
+        [shifted, at(index, 'inPlace')],
+        [shifted, none],
+      ]);
+      expect(kept[1]).toBeGreaterThanOrEqual(live[0]!.pages.length - NEW_PAGES);
+      expect(kept[2]).toBeGreaterThanOrEqual(live[0]!.pages.length - NEW_PAGES);
+    }
+  });
+
+  test('the stepped pass with progress reports keeps identity too', () => {
+    // The editor lays out through the stepped pass, whose progress reports merge an interim
+    // first page into the host before the final publish merges.
+    const session = createLayoutSession();
+    const stepped = (part: OoxmlPart, revision: number): SemanticLayout => {
+      const steps = layoutSemanticDocumentSteps(part, revision, { measurer, session });
+      let next = steps.next();
+      while (!next.done) {
+        next.value?.finalize?.(next.value.pages);
+        next = steps.next();
+      }
+      return next.value;
+    };
+    const first = stepped(document(MIXED), 1);
+    const second = stepped(document(MIXED, at(60, 'inPlace')), 2);
+    const cold = lay({ sections: MIXED }, document(MIXED, at(60, 'inPlace')), 2);
+    expect(second.pages.map(signature)).toEqual(cold.pages.map(signature));
+    const kept = second.pages.filter((page, i) => page === first.pages[i]).length;
+    expect(kept).toBeGreaterThanOrEqual(first.pages.length - NEW_PAGES);
   });
 
   test('an edit that wraps and moves later pages still equals a cold pass', () => {

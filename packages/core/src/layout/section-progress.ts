@@ -30,6 +30,8 @@ export function* sectionProgress(
   const before = host ? sheets.slice(0, -1) : sheets;
   // Each completed page publishes once, here, without the shared publish memo: the final
   // publish knows the section's page count and must find the memo as the last pass left it.
+  // The host merge does use its memo, which keeps a few entries per host, so an interim merge
+  // here does not push out the one the final publish looks up.
   const published: PageRecord[] = [];
   const sources: PageRecord[] = [];
   let y = sheetY;
