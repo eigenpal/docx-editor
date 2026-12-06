@@ -15,7 +15,11 @@ import type { FontResolutionRequest } from '../font-composition.ts';
 import { createLiveFontResolution, type LiveFontRequest } from '../live-font-resolution.ts';
 import { createOpeningFontScan } from '../opening-font-scan.ts';
 import { storyBlocks } from '../../layout/story-roots.ts';
-import { bodyBlocksOf, resolverGlyphFontFamilies } from '../resolver-glyph-font-families.ts';
+import {
+  bodyBlocksOf,
+  declaredFontFamilies,
+  resolverGlyphFontFamilies,
+} from '../resolver-glyph-font-families.ts';
 import {
   PROGRESSIVE_OPEN_FIRST_BLOCKS,
   progressiveOpenPending,
@@ -38,6 +42,9 @@ const symbolField = (face: string) =>
   `<w:p><w:fldSimple w:instr='SYMBOL 74 \\f "${face}"'><w:r><w:t>J</w:t></w:r></w:fldSimple></w:p>`;
 const plain = (index: number) =>
   `<w:p><w:r><w:t>Paragraph ${index} with a little ordinary sentence text.</w:t></w:r></w:p>`;
+/** A run whose `w:rFonts` (`CT_Fonts`, ECMA-376 Part 1 §17.3.2.26) names `face`. */
+const declaredRun = (face: string) =>
+  `<w:p><w:r><w:rPr><w:rFonts w:ascii="${face}" w:hAnsi="${face}"/></w:rPr><w:t>late</w:t></w:r></w:p>`;
 const listItem =
   '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>item</w:t></w:r></w:p>';
 
@@ -98,6 +105,19 @@ describe('glyph families of a body prefix', () => {
     expect(resolverGlyphFontFamilies(opened, 201)).toContain('Marker Face');
     // A limit at or past the end is the whole body.
     expect(resolverGlyphFontFamilies(opened, 10_000)).toEqual(resolverGlyphFontFamilies(opened));
+  });
+});
+
+describe('declared families of a body prefix', () => {
+  test('a prefix leaves out a family that only a later run declares', () => {
+    const opened = session(bytes(200, declaredRun('Late Face')));
+    expect(declaredFontFamilies(opened, PROGRESSIVE_OPEN_FIRST_BLOCKS)).not.toContain('Late Face');
+    expect(declaredFontFamilies(opened)).toContain('Late Face');
+    // Past the first blocks, the whole document: one request carries every later family.
+    expect(declaredFontFamilies(opened, PROGRESSIVE_OPEN_FIRST_BLOCKS + 1)).toContain('Late Face');
+    expect(declaredFontFamilies(opened, 10_000)).toEqual(opened.documentFonts());
+    // The read of a prefix leaves the whole document's list as it was.
+    expect(opened.documentFonts()).toContain('Late Face');
   });
 });
 
@@ -544,6 +564,37 @@ describe('a large open', () => {
     },
     60_000
   );
+
+  test('a family that only a later run declares is asked before its page, not before the first', async () => {
+    const seen: { families: readonly string[]; mounted: boolean; opening: boolean }[] = [];
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const editor = createDocxEditor({
+      container,
+      document: bytes(400, declaredRun('Late Face'), FILLER),
+      fonts: (request: FontResolutionRequest) => {
+        const surface = editor.surface;
+        seen.push({
+          families: request.families,
+          mounted: surface !== null,
+          opening: surface !== null && progressiveOpenPending(surface),
+        });
+        return undefined;
+      },
+    });
+    try {
+      await until(() => seen.some((entry) => entry.families.includes('Late Face')));
+      expect(seen[0]!.mounted).toBe(false);
+      expect(seen[0]!.families).not.toContain('Late Face');
+      const late = seen.find((entry) => entry.families.includes('Late Face'))!;
+      expect(late.mounted).toBe(true);
+      expect(late.opening).toBe(true);
+      await until(() => editor.surface !== null && !progressiveOpenPending(editor.surface));
+    } finally {
+      editor.destroy();
+      container.remove();
+    }
+  }, 60_000);
 
   test('a resolver failure for a late face reaches onFontError', async () => {
     const errors: EditorFontError[] = [];

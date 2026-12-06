@@ -5,12 +5,13 @@ import { supportedFontFamilies } from '../layout/supported-font-families.ts';
 import { drawingPartFontFamilies } from '../store/package/drawing-part-fonts.ts';
 import { fontResolverFamilies } from './font-availability.ts';
 import { MAX_RESOLVER_FAMILIES } from './font-composition.ts';
-import { resolverGlyphFontFamilies } from './resolver-glyph-font-families.ts';
+import { declaredFontFamilies, resolverGlyphFontFamilies } from './resolver-glyph-font-families.ts';
 
 /**
  * The families to ask a font resolver for: the caret's family when it is not the default,
- * then every family the document uses. With `bodyLimit`, the faces that text renders in come
- * from the first `bodyLimit` body blocks only; see `resolverGlyphFontFamilies`.
+ * then every family the document uses. With `bodyLimit`, the declared families and the faces
+ * that text renders in come from the first `bodyLimit` body blocks only; see
+ * `declaredFontFamilies` and `resolverGlyphFontFamilies`.
  */
 export function liveFontFamilies(
   session: TreeDocxSessionView,
@@ -23,7 +24,7 @@ export function liveFontFamilies(
     [
       ...new Set([
         ...(selected && selected !== defaultFamily ? [selected] : []),
-        ...session.documentFonts(),
+        ...declaredFontFamilies(session, bodyLimit),
         // Chart and diagram labels name faces outside every story.
         ...drawingPartFontFamilies(session.currentPackage(), session.documentThemeFonts()),
       ]),
