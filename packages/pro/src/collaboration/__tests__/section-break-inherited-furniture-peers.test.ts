@@ -42,11 +42,11 @@ const PAGE =
  * Two sections: the first names header1.xml and footer1.xml, the second inherits both. The body's
  * own `w:sectPr` is optional (`CT_Body`); pass an empty string to leave it out.
  */
-async function pair(bodySection = `<w:sectPr>${PAGE}</w:sectPr>`) {
+async function pair(bodySection = `<w:sectPr>${PAGE}</w:sectPr>`, firstPage = PAGE) {
   const peers = await harness.pair(
     zipDocument(
       '<w:p><w:pPr><w:sectPr><w:headerReference w:type="default" r:id="rId7"/>' +
-        `<w:footerReference w:type="default" r:id="rId8"/>${PAGE}</w:sectPr></w:pPr>` +
+        `<w:footerReference w:type="default" r:id="rId8"/>${firstPage}</w:sectPr></w:pPr>` +
         '<w:r><w:t>one</w:t></w:r></w:p>' +
         '<w:p><w:r><w:t>two</w:t></w:r></w:p>' +
         bodySection,
@@ -231,6 +231,26 @@ describe('a collaborator removes a break whose next section inherits the furnitu
     sync();
     converged(alice, bob);
     expect(await savedSections(alice)).toEqual(['header:Head footer:Foot']);
+    expect(await savedSections(bob)).toEqual(['header:Head footer:Foot']);
+  });
+
+  test('the section properties made for a body without them hold only the references', async () => {
+    const landscape =
+      '<w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/><w:pgMar w:top="777" ' +
+      'w:right="777" w:bottom="777" w:left="777" w:header="720" w:footer="720" w:gutter="0"/>';
+    const { alice, bob, sync } = await pair('', landscape);
+    removeBreak(alice);
+    const bodySection = async (editor: Editor) => {
+      const xml = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+      return [...xml.matchAll(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g)].map(([found]) => found);
+    };
+    const own = await bodySection(alice);
+    expect(own).toHaveLength(1);
+    expect(own[0]).not.toContain('landscape');
+    expect(own[0]).not.toContain('777');
+    sync();
+    converged(alice, bob);
+    expect(await bodySection(bob)).toEqual(own);
     expect(await savedSections(bob)).toEqual(['header:Head footer:Foot']);
   });
 });

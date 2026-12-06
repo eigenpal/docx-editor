@@ -86,9 +86,10 @@ const keyOf = (entry: SectionEntry): string | symbol =>
   entry === IMPLICIT_LAST ? IMPLICIT_LAST : entry.id;
 
 /**
- * A body-level `w:sectPr` that holds only `references`, for an implicit last section. It takes
- * the removed section's node id, which the edit freed: two participants who remove the same break
- * at once then write the same node.
+ * A body-level `w:sectPr` that holds only `references`, for an implicit last section. Its id is
+ * derived from the removed section's, so two participants who remove the same break at once write
+ * the same node. It is a NEW id, not the removed node's own: peers would read a reused id as the
+ * old `w:sectPr` moving, and keep the removed section's page setup with it.
  */
 function mintedBodySection(id: string, references: readonly OoxmlNode[]): OoxmlNode {
   return {
@@ -159,7 +160,7 @@ export function carryRemovedSectionReferences(
               part,
               body.id,
               body.children.length,
-              [mintedBodySection(from, references)],
+              [mintedBodySection(`${from}:body-sectPr`, references)],
               options
             )
           : null
