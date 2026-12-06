@@ -12,6 +12,9 @@ import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import type { EditorCommand } from '../../contracts/editor.ts';
 import { toolbarCommandState } from '../toolbar-commands.ts';
 import { strToU8, zipSync } from 'fflate';
+import { everyStoryOrder, spansInSelection } from '@docx-editor.dev/core/layout';
+import { runPropertyEdits } from '../../store/store/direct-properties.ts';
+import { opTouchesTocRange, tocHoldsSpan } from '../surface-toc-ranges.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
@@ -281,4 +284,43 @@ test('a TOC after the editor refreshes it toggles on and off', () => {
   expect(xml.match(/<w:hyperlink [\s\S]*?<\/w:hyperlink>/g)?.join('') ?? '').not.toContain(
     '<w:b/>'
   );
+});
+
+test('the read rule is the write rule: each span with text is held where its run write is dropped', () => {
+  const shapes = [
+    BODY,
+    INLINE,
+    `<w:p>${run('Before')}</w:p>${tocWithRows([ptab, tab, ptab])}<w:p>${run('After')}</w:p>`,
+    `<w:p>${run('Before')}${ptab}${begin}${tocRow('Entry 0', 0, ptab)}</w:p><w:p>${tocRow('Entry 1', 1, ptab)}${end}${ptab}${run('Heading')}</w:p>`,
+    `<w:p>${run('Before')}</w:p><w:p><w:fldSimple w:instr=" TOC \\o &quot;1-1&quot; ">${run('Entry')}</w:fldSimple></w:p><w:p>${run('After')}</w:p>`,
+  ];
+  for (const body of shapes) {
+    const { surface } = mount(body);
+    const part = surface.session.part();
+    surface.selectAll();
+    const layout = surface.layout();
+    let checked = 0;
+    for (const span of spansInSelection(
+      layout,
+      surface.state().selection,
+      everyStoryOrder(layout)
+    )) {
+      const { paragraphId, start, end } = span.range;
+      if (end <= start) continue;
+      const dropped = runPropertyEdits(part, paragraphId, start, end, {
+        localName: 'b',
+      }).some((edit) =>
+        opTouchesTocRange(part, {
+          op: 'setRunProperties',
+          paragraphId,
+          start: edit.start,
+          end: edit.end,
+          properties: edit.properties,
+        })
+      );
+      expect(tocHoldsSpan(part, span.range)).toBe(dropped);
+      checked += 1;
+    }
+    expect(checked).toBeGreaterThan(2);
+  }
 });

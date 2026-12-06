@@ -127,10 +127,11 @@ export function tocAtPosition(
 /**
  * Whether a format write over `[start, end)` of a paragraph is dropped because it reaches the
  * generated text of a table of contents. It asks the predicate that `opTouchesTocRange` asks
- * of each run's write ({@link rangeTouches}), so a read and the write agree on every span. A
- * zero-width span counts too: an absolute position tab (`w:ptab`, §17.3.3.23) in a row takes
- * no model offset, and the write to its run is dropped there. Text before the field begins
- * or after it ends in the same paragraph is ordinary.
+ * of each run's write ({@link rangeTouches}), so a read and the write agree on every span
+ * that holds text. A zero-width span, such as an absolute position tab (`w:ptab`,
+ * §17.3.3.23), counts when content written at its offset would land inside the field. No
+ * format write reaches a zero-width span, so the toggle read skips one anyway
+ * (`surface-format.ts`). Text before the field begins or after it ends is ordinary.
  */
 export function tocHoldsSpan(
   part: OoxmlPart,
