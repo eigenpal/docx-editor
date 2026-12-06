@@ -35,6 +35,7 @@ export interface DefaultFontLoadFailure {
     readonly family: string;
     // (undocumented)
     readonly file: string;
+    readonly request?: DefaultFontSource['request'];
     readonly status?: number;
 }
 

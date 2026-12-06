@@ -50,6 +50,7 @@ import {
   type FontResolver,
 } from './font-composition.ts';
 import { configuredDefaultFontFamily } from './font-composition.ts';
+import { failedOriginFaceLedger } from './failed-origin-faces.ts';
 import {
   completeDeferredAnswer,
   composeLateOrigins,
@@ -386,6 +387,7 @@ async function composeFontOriginsInternal(
   let substitutions: FontSourceSubstitution[] = [];
   const committedSubstitutionKeys = new Set<string>();
   const failures: unknown[] = [];
+  const failed = failedOriginFaceLedger();
   const inherited = request.resolvedFaces ?? [];
   let defaultFamily = request.defaultFamily;
   // Per origin position: the immediate answer as given, and its late faces.
@@ -402,6 +404,7 @@ async function composeFontOriginsInternal(
     // Faces recomputed per origin rather than accumulated, because a substitution an
     // earlier origin emitted can become paintable when a LATER origin supplies its target.
     const covered = paintableFaces(inherited, sourceFaces, substitutions);
+    failed.release(substitutions, sourceFaces, committedSubstitutionKeys);
     let sampledAnswer: Awaited<ReturnType<typeof validateOriginAnswer>> | undefined;
     let pendingLate: Promise<FontConfigurationFragment | undefined> | undefined;
     try {
@@ -414,7 +417,11 @@ async function composeFontOriginsInternal(
       } else if (typeof origin === 'function') {
         const outcome = await awaitObservedOrigin(
           Promise.resolve(
-            origin(fontOriginRequest(request, defaultFamily, covered, committedSourceBytes))
+            origin(
+              failed.attach(
+                fontOriginRequest(request, defaultFamily, covered, committedSourceBytes)
+              )
+            )
           ).then(
             (value) => ({ ok: true as const, value }),
             (cause) => ({ ok: false as const, cause })
@@ -504,6 +511,7 @@ async function composeFontOriginsInternal(
       // same way a whole-origin failure is reported, so hosts see exactly what went missing.
       for (const cause of new Set([...sampledOrigin.dropped, ...partialFailures])) {
         reportOriginFailure(options, origin, originIndex, cause);
+        failed.note(cause);
       }
       const sampled = sampledOrigin.fragment;
       if (sampled.supportedFamilies) catalogs.push(sampled.supportedFamilies);
@@ -539,6 +547,7 @@ async function composeFontOriginsInternal(
       for (const key of sampledOrigin.sourceKeys) committedSourceKeys.add(key);
       committedSourceBytes += sampledOrigin.ownedBytes;
       for (const [key, face] of faces) sourceFaces.set(key, face);
+      substitutions = failed.replaced(substitutions, answerSubstitutions);
       for (const substitution of answerSubstitutions) {
         substitutions.push(substitution);
         committedSubstitutionKeys.add(fontRequestKey(substitution.from));

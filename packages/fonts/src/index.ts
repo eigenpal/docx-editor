@@ -154,6 +154,12 @@ export interface DefaultFontLoadFailure {
   readonly code?: 'loadFailed' | 'hashMismatch';
   /** The HTTP status of a response that was not successful. */
   readonly status?: number;
+  /**
+   * The face that did not load, under the family name of the packaged file (`Carlito`, not
+   * `Calibri`). The editor reads it: no other weight or style of the family stands in for a
+   * face that failed to load. Absent when the package has no file for the face.
+   */
+  readonly request?: DefaultFontSource['request'];
 }
 
 /** What `loadDefaultFonts` resolves to — composes as a `FontConfigurationFragment`. */
@@ -349,6 +355,11 @@ async function loadPackagedFaces(
 
   const jobs = packagedFiles(entries).map(async ({ family, file, face }) => {
     const manifest = manifestByFile.get(file);
+    const request = {
+      family: FAMILY_PLANS.get(family)!.substitute,
+      weight: face.weight,
+      style: face.style,
+    };
     if (!manifest) {
       failures.push({ family, file, diagnostic: 'face missing from packaged manifest' });
       failedFiles.add(file);
@@ -357,11 +368,7 @@ async function loadPackagedFaces(
     try {
       const bytes = await fetchFontFile(packagedFile(file, manifest), fetcher, signal, false, low);
       sources.push({
-        request: {
-          family: FAMILY_PLANS.get(family)!.substitute,
-          weight: face.weight,
-          style: face.style,
-        },
+        request,
         id: sourceIdForFile(file),
         bytes,
         // Baked at packaging time and CI-verified; the engine's admission path
@@ -380,6 +387,7 @@ async function loadPackagedFaces(
         file,
         diagnostic: error instanceof Error ? error.message : String(error),
         ...fontFileFailure(error),
+        request,
       });
     }
   });
@@ -777,6 +785,7 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
             file,
             diagnostic: error instanceof Error ? error.message : String(error),
             ...fontFileFailure(error),
+            request: face,
           });
         }
       })
