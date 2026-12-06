@@ -30,6 +30,7 @@ export const ZIP_RATIO_EXEMPT_BYTES = 8 * 1024 * 1024;
 
 /** Archive caps: entry count, total decompressed bytes, and the decompression ratio. */
 export interface ZipLimits {
+  /** Most entries the archive may hold. */
   readonly maxEntries: number;
   /** Max total UNCOMPRESSED bytes across the archive. */
   readonly maxTotalBytes: number;

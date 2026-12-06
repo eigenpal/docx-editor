@@ -1,6 +1,7 @@
 import { DocumentRefreshError } from './document-refresh-types.ts';
 export { DocumentRefreshError } from './document-refresh-types.ts';
 import { readOoxmlPackage } from '../store/package/ooxml-package.ts';
+import { surfacePackageLimits } from './surface-package-limits.ts';
 import type { DocxEditorInstance } from './docx-editor-types.ts';
 import type { DocumentHandle } from '../contracts/editor.ts';
 import { createParagraphHighlights } from './paragraph-highlights.ts';
@@ -398,7 +399,7 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
             if (!outcome.ok) return publish(editFailure(resultId, outcome), 'failed');
             return publish(accept(request, resultId, owned, 'edit'));
           }
-          if (!readOoxmlPackage(bytes).ok)
+          if (!readOoxmlPackage(bytes, surfacePackageLimits(host.surface())).ok)
             return publish(failure(resultId, 'invalid-document'), 'failed');
           highlights.clear();
           located = [];

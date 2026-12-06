@@ -37,18 +37,26 @@ export type FontSession = Pick<
 const prepared = new WeakMap<Uint8Array, OpenTreeSessionResult>();
 
 /** The session options a prepared open must share with the mount it stands in for. */
-export type PreparedOpenOptions = Pick<OpenTreeSessionOptions, 'reviewModel' | 'contentLockPolicy'>;
+export type PreparedOpenOptions = Pick<
+  OpenTreeSessionOptions,
+  'reviewModel' | 'contentLockPolicy' | 'limits'
+>;
 
 /**
- * The session options of one mount: `review` plus the host's lock policy. The prepared open of a
- * large document takes the same, or its session would ignore the policy the mount was given.
+ * The session options of one mount: `review` plus the host's lock policy and package limits. The
+ * prepared open of a large document takes the same, or its session would ignore the policy or
+ * the limits the mount was given.
  */
 export function sessionOpenOptions(
   review: Pick<OpenTreeSessionOptions, 'reviewModel'>,
-  config: Pick<OpenTreeSessionOptions, 'contentLockPolicy'>
+  config: Pick<OpenTreeSessionOptions, 'contentLockPolicy' | 'limits'>
 ): PreparedOpenOptions {
   const contentLockPolicy = contentLockPolicyOf(config.contentLockPolicy);
-  return contentLockPolicy ? { ...review, contentLockPolicy } : review;
+  return {
+    ...review,
+    ...(contentLockPolicy ? { contentLockPolicy } : {}),
+    ...(config.limits ? { limits: config.limits } : {}),
+  };
 }
 
 /** Open `bytes` now with the session options the mount will pass, and return the result. */
@@ -71,7 +79,7 @@ export function prepareOpenSteps(
   options: PreparedOpenOptions,
   then: (opened: OpenTreeSessionResult) => ReturnType<Step>
 ): Step {
-  const reader = readOoxmlPackageSteps(bytes);
+  const reader = readOoxmlPackageSteps(bytes, options.limits);
   const step: Step = () => {
     const deadline = performance.now() + FONT_WARM_STEP_MS;
     for (;;) {

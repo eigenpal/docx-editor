@@ -2347,6 +2347,7 @@ export interface DocxEditorConfig {
     fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
     fontShaping?: FontShapingOptions;
     imageDecodePort?: ImageDecodePort;
+    limits?: OoxmlPackageLimits;
     locale?: string;
     lockedControlNavigation?: LockedControlNavigation;
     mode?: 'edit' | 'view' | 'suggesting';
@@ -3743,6 +3744,14 @@ export function observeHostDirection(node: Element, onChange: () => void): () =>
 export function observeUnsupportedElements(container: HTMLElement, listener: (hosts: readonly UnsupportedElementHost[]) => void): () => void;
 
 // @public
+export interface OoxmlPackageLimits {
+    readonly maxRelationships?: number;
+    readonly maxXmlParts?: number;
+    readonly xml?: XmlLimits;
+    readonly zip?: ZipLimits;
+}
+
+// @public
 export function openChartPaneAt(editor: Editor, event: Pick<MouseEvent, 'target' | 'clientX' | 'clientY'>): boolean;
 
 // @public
@@ -4142,6 +4151,7 @@ export interface PaginatedSurfaceOptions {
     readonly fontAlias?: (family: string) => string | undefined;
     readonly hiddenRevisionAuthors?: readonly string[];
     readonly imageDecodePort?: ImageDecodePort;
+    readonly limits?: OoxmlPackageLimits;
     readonly locale?: string;
     readonly lockedControlNavigation?: LockedControlNavigation;
     // (undocumented)
@@ -6551,6 +6561,19 @@ export const WORD_DEFAULT_FONT: FontConfiguration['defaultFont'];
 
 // @public
 export function writeTextToClipboard(owner: Node | null, text: string): Promise<void>;
+
+// @public
+export interface XmlLimits {
+    readonly maxBytes: number;
+    readonly maxElements?: number;
+}
+
+// @public
+export interface ZipLimits {
+    readonly maxEntries: number;
+    readonly maxRatio?: number;
+    readonly maxTotalBytes: number;
+}
 
 // @public
 export const ZOOM_MAX = 5;

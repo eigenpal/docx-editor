@@ -16,6 +16,7 @@ import type {
 } from './popup-sessions.ts';
 import type { TextFormFieldChromeHandlers } from './text-form-field-session.ts';
 import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
+import type { OoxmlPackageLimits } from '../store/package/ooxml-package.ts';
 import type { LockedControlNavigation } from './paginated-surface-options.ts';
 /**
  * Instance-level types for `createDocxEditor` — kept out of the composition root so
@@ -111,6 +112,18 @@ export interface DocxEditorConfig {
    * behaviour, where a content lock refuses every edit including formatting.
    */
   contentLockPolicy?: ContentLockPolicy;
+  /**
+   * Budgets for the bounded package read of every document this editor opens: archive entries
+   * and size, XML parts, relationships, and XML bytes and elements.
+   *
+   * Omitted, the engine defaults apply (`DEFAULT_OOXML_PACKAGE_LIMITS`, `DEFAULT_ZIP_LIMITS`).
+   * Lower them for untrusted input, or raise one for a trusted document that a default refuses.
+   * A document over a budget fails to open with a typed reason, such as `too-many-xml-parts`.
+   * The engine ceilings on XML bytes and elements still apply. Fixed for the instance. Counts
+   * and byte sizes must be positive integers and `zip.maxRatio` a positive finite number;
+   * any other value throws a `TypeError` that names the field.
+   */
+  limits?: OoxmlPackageLimits;
   /**
    * The mode the editor opens in — one prop, matching the toolbar's three-state pill.
    *

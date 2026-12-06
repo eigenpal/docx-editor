@@ -8,7 +8,8 @@
 
 import { openTreeSession } from '../binding/tree-session.ts';
 import type { SemanticPosition, SemanticSelection } from '../layout/semantic-interaction.ts';
-import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
+import type { OoxmlPackage, OoxmlPackageLimits } from '../store/package/ooxml-package.ts';
+import { surfacePackageLimits } from './surface-package-limits.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import type {
   ReplaceDocumentOutcome,
@@ -46,8 +47,11 @@ function protectionForbidsEdit(surface: PaginatedSurface): boolean {
 }
 
 /** The bytes, opened as a load opens them, or null when they are not a document. */
-export function openReplacementPackage(bytes: Uint8Array): OoxmlPackage | null {
-  const opened = openTreeSession(bytes);
+export function openReplacementPackage(
+  bytes: Uint8Array,
+  limits: OoxmlPackageLimits = {}
+): OoxmlPackage | null {
+  const opened = openTreeSession(bytes, { limits });
   return opened.ok ? opened.session.currentPackage() : null;
 }
 
@@ -212,7 +216,7 @@ export function replaceDocumentAsEdit(
   surface.flushPendingInput();
   const stale = expected ? staleDocument(expected, surface) : null;
   if (stale) return stale;
-  const incoming = openReplacementPackage(bytes);
+  const incoming = openReplacementPackage(bytes, surfacePackageLimits(surface));
   if (!incoming)
     return {
       ok: false,

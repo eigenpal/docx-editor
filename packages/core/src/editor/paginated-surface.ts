@@ -83,6 +83,7 @@ import {
   STORE_REJECTION_REASONS,
   writeRejectionReason,
 } from './command-protection.ts';
+import { registerSurfacePackageLimits } from './surface-package-limits.ts';
 import {
   browserDefaultMeasurer,
   createFontFaceUsage,
@@ -457,6 +458,7 @@ export function mountPaginatedSurface(
     openTreeSession(bytes, {
       ...(options.reviewModel ? { reviewModel: options.reviewModel } : {}),
       ...(options.contentLockPolicy ? { contentLockPolicy: options.contentLockPolicy } : {}),
+      ...(options.limits ? { limits: options.limits } : {}),
     });
   if (!opened.ok) {
     return {
@@ -5862,6 +5864,7 @@ export function mountPaginatedSurface(
   );
   registerFormFieldIdentity(surface, textFormInteraction.fieldId);
   registerContentLockPolicy(surface, options.contentLockPolicy);
+  registerSurfacePackageLimits(surface, options.limits);
   legacyCheckboxInteraction = createLegacyCheckboxInteraction({
     pagesLayer,
     part: (paragraphId?: string) =>

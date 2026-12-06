@@ -19,6 +19,7 @@ import type { HyperlinkActivation } from './surface-navigation.ts';
 import type { BookmarkMarkOptionsSource } from './bookmark-chrome.ts';
 import type { TextMeasurer } from '@docx-editor.dev/core/layout';
 import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
+import type { OoxmlPackageLimits } from '../store/package/ooxml-package.ts';
 import type { PaginatedSurfaceState, SurfaceEditingMode } from './paginated-surface-contract.ts';
 import type { TableInteractionLabelKey } from '../contracts/editor.ts';
 
@@ -163,6 +164,8 @@ export interface PaginatedSurfaceOptions {
    * Absent, they refuse both, as ECMA-376 requires.
    */
   readonly contentLockPolicy?: ContentLockPolicy;
+  /** Budgets for the bounded package read. Absent, the engine defaults apply. */
+  readonly limits?: OoxmlPackageLimits;
   /**
    * The family a run with no authored font is reported as by `formatting()` AND painted
    * in — the face the measurer falls back to. Absent, such a run reports

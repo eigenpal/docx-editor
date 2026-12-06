@@ -2212,6 +2212,7 @@ export interface DocxEditorConfig {
     fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
     fontShaping?: FontShapingOptions;
     imageDecodePort?: ImageDecodePort;
+    limits?: OoxmlPackageLimits;
     locale?: string;
     lockedControlNavigation?: LockedControlNavigation;
     mode?: 'edit' | 'view' | 'suggesting';
@@ -4173,6 +4174,14 @@ export interface OoxmlPackage {
 }
 
 // @public
+export interface OoxmlPackageLimits {
+    readonly maxRelationships?: number;
+    readonly maxXmlParts?: number;
+    readonly xml?: XmlLimits;
+    readonly zip?: ZipLimits;
+}
+
+// @public
 export interface PageMargins {
     // (undocumented)
     readonly bottomTwips: number;
@@ -5636,6 +5645,19 @@ export interface WatermarkState {
 
 // @public @deprecated (undocumented)
 export const WORD_DEFAULT_FONT: FontConfiguration['defaultFont'];
+
+// @public
+export interface XmlLimits {
+    readonly maxBytes: number;
+    readonly maxElements?: number;
+}
+
+// @public
+export interface ZipLimits {
+    readonly maxEntries: number;
+    readonly maxRatio?: number;
+    readonly maxTotalBytes: number;
+}
 
 // @public
 export type ZoomFitTarget = 'pageWidth';

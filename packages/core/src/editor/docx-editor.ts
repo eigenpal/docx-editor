@@ -148,6 +148,7 @@ import { proposalCapabilityRefusal } from './proposal-capability.ts';
 import { drawingPasteRefusal } from './drawing-paste-target.ts';
 import { createOpenScheduler } from './docx-editor-open-scheduler.ts';
 import * as preparedOpen from './docx-editor-prepared-open.ts';
+import { checkedPackageLimits } from './package-limits-option.ts';
 import { configSurfaceOptions, editorFieldScope } from './docx-editor-surface-config.ts';
 import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
 import {
@@ -304,6 +305,8 @@ const EMPTY_FONT_SUBSTITUTIONS: readonly string[] = Object.freeze([]);
  * @public
  */
 export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
+  if (config.limits !== undefined)
+    config = { ...config, limits: checkedPackageLimits(config.limits) };
   const fontShaping = sampleFontShapingOptions(config.fontShaping);
   let refreshHost: RefreshHost | undefined = undefined;
   let deferredRefreshBytes: Uint8Array | null = null;
@@ -316,10 +319,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   const hostConfig = createDocxEditorHostConfigState(config);
   let author = normalizeEditorAuthor(config.author);
   let container: HTMLElement | null = config.container ?? null;
-  /**
-   * The capability registry, resolved once — module registration is
-   * construction-time and immutable for the instance's lifetime.
-   */
+  /** The capability registry, resolved once: modules are fixed for the instance's lifetime. */
   const modules = resolveEditorModules(config.modules);
   const reportDiagnostic = customNodeDiagnosticReporter(modules);
   const reviewEnabled = modules.review !== null;

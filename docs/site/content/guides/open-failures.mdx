@@ -100,6 +100,21 @@ The `reason` groups codes by what a person can do:
 | `blocked` | `open.xml-dtd-forbidden` | Save the file again as `.docx`. The editor refuses this content for security. |
 | `unknown` | `open.invalid-limits`, `open.failed` | Try again, or try another copy. |
 
+## Set package limits
+
+The editor reads each document with finite budgets for archive entries and size, XML parts, relationships, and XML bytes and elements. A document over a budget fails to open with a `too-large` code. By default, a package can hold up to 10,000 XML parts and 50,000 relationships, so a document with many sections, each with its own headers and footers, opens.
+
+To raise a budget for trusted files, or to lower the budgets for untrusted uploads, pass `limits` to `createDocxEditor`, or the `limits` prop to the React or Vue editor:
+
+```tsx
+<DocxEditor document={bytes} limits={{ maxXmlParts: 20_000, maxRelationships: 100_000 }} />
+```
+
+- `limits` takes an `OoxmlPackageLimits` object, the same shape as the `limits` option of the server host. A `zip` object needs `maxEntries` and `maxTotalBytes`, and an `xml` object needs `maxBytes`.
+- Counts and byte sizes must be positive integers, and `zip.maxRatio` must be a positive finite number. Any other value throws a `TypeError` that names the field, such as `Invalid limits: maxXmlParts`.
+- The editor reads `limits` once, when you create it. The budgets apply to `load()`, to a document passed at creation, and to `replaceDocument`. To change them, create a new editor.
+- The engine ceilings on XML bytes and elements still apply when you set a higher value.
+
 The packaged messages are translated under the `openFailure` keys in `@docx-editor.dev/i18n`. To change one in every editor, override its key. For more information, see [@docx-editor.dev/i18n](/docs/2.x/i18n).
 
 ## Configure the dialog
