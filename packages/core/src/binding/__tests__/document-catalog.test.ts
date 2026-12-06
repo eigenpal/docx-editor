@@ -301,19 +301,22 @@ describe('style list order (#2638)', () => {
     `<w:style w:type="paragraph"${attrs} w:styleId="${id}"><w:name w:val="${name}"/>${extra}</w:style>`;
   const LIST_STYLES =
     `<w:styles xmlns:w="${W}">` +
-    // A latent exception gives Normal its priority 0 and makes "heading 1" a quick style.
+    // A latent exception gives a defined style only its priority: "heading 1" takes 9, and
+    // "header" stays visible although its exception is semi-hidden.
     '<w:latentStyles w:defUIPriority="99"><w:lsdException w:name="Normal" w:uiPriority="0" w:qFormat="1"/>' +
-    '<w:lsdException w:name="heading 1" w:uiPriority="9" w:qFormat="1"/></w:latentStyles>' +
+    '<w:lsdException w:name="heading 1" w:uiPriority="9" w:qFormat="1"/>' +
+    '<w:lsdException w:name="header" w:semiHidden="1" w:unhideWhenUsed="1"/></w:latentStyles>' +
     style(
       'FootnoteText',
       'footnote text',
       '<w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/>'
     ) +
-    style('Header', 'header', '<w:uiPriority w:val="99"/><w:unhideWhenUsed/>') +
+    style('Header', 'header', '<w:uiPriority w:val="99"/>') +
     style('Internal', 'Internal', '<w:hidden/>') +
     style('SubHead', 'Sub Head', '<w:uiPriority w:val="2"/><w:qFormat/>') +
     style('ProposalTitle', 'Proposal Title', '<w:qFormat/>') +
-    style('Heading1', 'heading 1') +
+    style('Heading1', 'heading 1', '<w:qFormat/>') +
+    style('Other', 'Other', '', ' w:default="1"') +
     style('Normal', 'Normal', '<w:qFormat/>', ' w:default="1"') +
     style('Toc1', 'toc 1', '<w:uiPriority w:val="39"/><w:semiHidden/>') +
     '</w:styles>';
@@ -326,6 +329,8 @@ describe('style list order (#2638)', () => {
       'Heading1',
       'ProposalTitle',
       'Header',
+      // A second `w:default` style: the last one opens the list, as in the style cascade.
+      'Other',
       'FootnoteText',
       'Internal',
       'Toc1',
@@ -336,6 +341,7 @@ describe('style list order (#2638)', () => {
     const session = open(docx({ body: '<w:p/>', styles: LIST_STYLES }));
     const byId = new Map(session.documentStyles().map((entry) => [entry.styleId, entry]));
     expect(byId.get('Normal')).toMatchObject({ quickStyle: true, uiPriority: 0 });
+    expect(byId.get('Header')).toMatchObject({ quickStyle: false, semiHidden: false });
     expect(byId.get('Heading1')).toMatchObject({ quickStyle: true, uiPriority: 9 });
     expect(byId.get('ProposalTitle')).toMatchObject({ quickStyle: true, semiHidden: false });
     expect(byId.get('ProposalTitle')!.uiPriority).toBeUndefined();

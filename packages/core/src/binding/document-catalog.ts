@@ -630,8 +630,11 @@ export function collectDocumentStyles(
     const nameElement = childElementNamed(definition, 'name');
     const name = boundedString(nameElement ? attributeValue(nameElement, 'val') : undefined);
     const display = name ?? styleId;
-    if (type === 'paragraph' && isOnValue(attributeValue(definition, 'default') ?? '0'))
+    // Last wins, as in the style cascade: one default paragraph style opens the list.
+    if (type === 'paragraph' && isOnValue(attributeValue(definition, 'default') ?? '0')) {
+      defaults.clear();
       defaults.add(styleId);
+    }
     entries.push({
       styleId,
       name: display,
@@ -679,11 +682,9 @@ function priorityOf(entry: DocumentStyleEntry): number {
   return entry.uiPriority ?? Number.MAX_SAFE_INTEGER;
 }
 
-/** The list settings a `w:lsdException` states for one built-in style name (§17.7.4.8). */
+/** The priority a `w:lsdException` states for one built-in style name (§17.7.4.8). */
 interface LatentListSettings {
   readonly uiPriority?: number;
-  readonly quickStyle?: boolean;
-  readonly semiHidden?: boolean;
 }
 
 /** `ST_OnOff` (§17.17.4): a present element or attribute with no value is on. */
@@ -698,9 +699,8 @@ function priorityValue(raw: string | undefined): number | undefined {
 }
 
 /**
- * The `w:lsdException` settings of `w:latentStyles` by lowercase style name. A styles part
- * often states a built-in style's priority and primary flag only there, for example the
- * priority 0 of Normal. Bounded by the element count of the styles part.
+ * The `w:lsdException` priorities of `w:latentStyles` by lowercase style name. Bounded by the
+ * element count of the styles part.
  */
 function latentStyleExceptions(stylesRoot: OoxmlElement): ReadonlyMap<string, LatentListSettings> {
   const result = new Map<string, LatentListSettings>();
@@ -710,21 +710,15 @@ function latentStyleExceptions(stylesRoot: OoxmlElement): ReadonlyMap<string, La
     if (!isElement(child) || child.localName !== 'lsdException') continue;
     const name = boundedString(attributeValue(child, 'name'));
     if (name === null || result.has(name.toLowerCase())) continue;
-    const qFormat = attributeValue(child, 'qFormat');
-    const semiHidden = attributeValue(child, 'semiHidden');
     const uiPriority = priorityValue(attributeValue(child, 'uiPriority'));
-    result.set(name.toLowerCase(), {
-      ...(uiPriority !== undefined ? { uiPriority } : {}),
-      ...(qFormat !== undefined ? { quickStyle: isOnValue(qFormat) } : {}),
-      ...(semiHidden !== undefined ? { semiHidden: isOnValue(semiHidden) } : {}),
-    });
+    if (uiPriority !== undefined) result.set(name.toLowerCase(), { uiPriority });
   }
   return result;
 }
 
 /**
  * The list settings of one style: `w:qFormat`, `w:uiPriority`, `w:semiHidden`, and `w:hidden`
- * on the style itself, else the latent exception of the same name.
+ * on the style itself. The priority falls back to the latent exception of the same name.
  */
 function listSettingsOf(
   definition: OoxmlElement,
@@ -738,8 +732,11 @@ function listSettingsOf(
   const uiPriority =
     (priorityElement ? priorityValue(attributeValue(priorityElement, 'val')) : undefined) ??
     latent?.uiPriority;
-  const quickStyle = flag('qFormat') ?? latent?.quickStyle ?? false;
-  const semiHidden = flag('semiHidden') ?? latent?.semiHidden ?? false;
+  // Only the priority falls back: a latent exception describes a style the document does not
+  // define (§17.7.4.5), and a defined style states its own flags. Its priority is often stated
+  // only there, for example the priority 0 of Normal.
+  const quickStyle = flag('qFormat') ?? false;
+  const semiHidden = flag('semiHidden') ?? false;
   const hidden = flag('hidden') ?? false;
   return {
     quickStyle,

@@ -376,7 +376,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply document paragraph styles, including custom styles with numbering and indents, and Enter applies the following style. The style list shows quick styles first and hides hidden and unused semi-hidden styles. You cannot define styles through the editor controls.',
+      'Apply document paragraph styles, including custom styles with numbering and indents, and Enter applies the following style. The style list shows quick styles first and hides hidden and semi-hidden styles that the selection does not use. You cannot define styles through the editor controls.',
   },
   {
     id: 'paragraphs.borders',

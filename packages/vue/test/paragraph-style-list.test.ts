@@ -1,6 +1,6 @@
 /* eslint-disable react-hooks/rules-of-hooks -- Vue composables in defineComponent setup */
 // The Vue twin of `packages/react/test/paragraph-style-list.test.tsx`: the style list leaves
-// out hidden styles, and semi-hidden styles that the selection does not use (#2638).
+// out hidden and semi-hidden styles that the selection does not use (#2638).
 
 import './dom-setup.ts';
 
@@ -101,4 +101,8 @@ test('quick styles come first, and hidden and unused semi-hidden styles are left
 
 test('a semi-hidden style is listed while the selection uses it', async () => {
   expect(await listed('FootnoteText')).toBe('Normal,SubHead,Plain,FootnoteText');
+});
+
+test('a hidden style is listed while the selection uses it', async () => {
+  expect(await listed('Internal')).toBe('Normal,SubHead,Plain,Internal');
 });

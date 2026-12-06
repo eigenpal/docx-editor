@@ -359,9 +359,9 @@ export interface Editor
    *
    * In style list order: the default paragraph style, then the quick styles (`w:qFormat`,
    * §17.7.4.14) by `w:uiPriority` (§17.7.4.19), then the other styles, then the styles marked
-   * `w:semiHidden` (§17.7.4.16) or `w:hidden` (§17.7.4.4). A style that states none of these
-   * takes the settings of the `w:lsdException` (§17.7.4.8) of the same name. A picker leaves out
-   * `hidden` styles, and `semiHidden` styles that the selection does not use.
+   * `w:semiHidden` (§17.7.4.16) or `w:hidden` (§17.7.4.4). A style with no `w:uiPriority` takes
+   * the priority of the `w:lsdException` (§17.7.4.8) of the same name. A picker leaves out
+   * `hidden` and `semiHidden` styles that the selection does not use.
    */
   getDocumentStyles(): readonly {
     readonly styleId: string;

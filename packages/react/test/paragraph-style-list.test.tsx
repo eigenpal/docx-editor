@@ -1,4 +1,4 @@
-// The style list leaves out hidden styles, and semi-hidden styles that the selection does not
+// The style list leaves out hidden and semi-hidden styles that the selection does not
 // use (`w:hidden`, §17.7.4.4; `w:semiHidden`, §17.7.4.16). Quick styles come first (#2638).
 
 // MUST be first: happy-dom registration happens on import.
@@ -82,4 +82,8 @@ test('quick styles come first, and hidden and unused semi-hidden styles are left
 
 test('a semi-hidden style is listed while the selection uses it', async () => {
   expect(await listed('FootnoteText')).toBe('Normal,SubHead,Plain,FootnoteText');
+});
+
+test('a hidden style is listed while the selection uses it', async () => {
+  expect(await listed('Internal')).toBe('Normal,SubHead,Plain,Internal');
 });

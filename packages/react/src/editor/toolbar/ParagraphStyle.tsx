@@ -82,8 +82,8 @@ export interface UseParagraphStyleResult {
   /**
    * The document's paragraph styles — validated ids and display names, in style list order:
    * the default style, the quick styles (`w:qFormat`) by `w:uiPriority`, then the others, NOT
-   * the order `styles.xml` happens to list them in. Hidden styles are left out, and
-   * semi-hidden ones unless the selection uses them.
+   * the order `styles.xml` happens to list them in. Hidden and semi-hidden styles are left
+   * out unless the selection uses them.
    */
   readonly options: readonly ParagraphStyleOption[];
   /** Whether the engine would honour a style change right now. */
@@ -108,12 +108,11 @@ export function useParagraphStyle(): UseParagraphStyleResult {
       editor && !snapshot.isLoading
         ? editor
             .getDocumentStyles()
-            // A hidden style is never listed; a semi-hidden one only while the selection uses it.
+            // Hidden and semi-hidden styles are listed only while the selection uses them.
             .filter(
               (style) =>
                 style.type === 'paragraph' &&
-                !style.hidden &&
-                (!style.semiHidden || style.styleId === value)
+                (!(style.hidden || style.semiHidden) || style.styleId === value)
             )
             .map((style) => {
               // A built-in style takes its label in the UI language.

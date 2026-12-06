@@ -42,12 +42,11 @@ export function useParagraphStyle(): UseParagraphStyleResult {
     editorRef.value && !snapshot.value.isLoading
       ? editorRef.value
           .getDocumentStyles()
-          // A hidden style is never listed; a semi-hidden one only while the selection uses it.
+          // Hidden and semi-hidden styles are listed only while the selection uses them.
           .filter(
             (style) =>
               style.type === 'paragraph' &&
-              !style.hidden &&
-              (!style.semiHidden || style.styleId === value.value)
+              (!(style.hidden || style.semiHidden) || style.styleId === value.value)
           )
           .map((style) => {
             // A built-in style takes its label in the UI language.
