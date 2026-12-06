@@ -125,17 +125,19 @@ export function tocAtPosition(
   )?.toc;
 }
 /**
- * Whether `[start, end)` of a paragraph lies in the generated text of a table of contents,
- * where format writes are dropped (`opTouchesTocRange`). Text before the field begins or after
- * it ends in the same paragraph is ordinary.
+ * Whether a format write over `[start, end)` of a paragraph is dropped because it reaches the
+ * generated text of a table of contents. It asks the predicate that `opTouchesTocRange` asks
+ * of each run's write ({@link rangeTouches}), so a read and the write agree on every span. A
+ * zero-width span counts too: an absolute position tab (`w:ptab`, §17.3.3.23) in a row takes
+ * no model offset, and the write to its run is dropped there. Text before the field begins
+ * or after it ends in the same paragraph is ordinary.
  */
 export function tocHoldsSpan(
   part: OoxmlPart,
   span: { readonly paragraphId: string; readonly start: number; readonly end: number }
 ): boolean {
-  if (span.end <= span.start) return false;
-  return (tocRangesByParagraph(part).get(span.paragraphId) ?? []).some(
-    (r) => span.start >= r.start && span.end <= r.end
+  return (tocRangesByParagraph(part).get(span.paragraphId) ?? []).some((r) =>
+    rangeTouches(r, span.start, span.end)
   );
 }
 const byParagraph = new WeakMap<OoxmlPart, ReadonlyMap<string, readonly TocParagraphRange[]>>();

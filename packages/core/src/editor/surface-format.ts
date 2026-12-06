@@ -157,8 +157,11 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
   const displayMode = (): FormattingDisplayMode => deps.displayMode();
   const authorFilter = (): FormattingRevisionAuthorFilter | undefined => deps.authorFilter();
   const storyPart = () => session.partFor(deps.storyScope()) ?? session.part();
-  // Format writes skip generated TOC text, so the reads that decide a toggle skip it too.
-  const readOnlySpan = (range: SourceRange): boolean => tocHoldsSpan(storyPart(), range);
+  // The reads that decide a toggle skip the spans a format write does not change: generated
+  // TOC text, and a span that holds no model text. An absolute position tab (`w:ptab`,
+  // §17.3.3.23) is such a span: it takes no offset, so no write over a range reaches its run.
+  const readOnlySpan = (range: SourceRange): boolean =>
+    range.end <= range.start || tocHoldsSpan(storyPart(), range);
   // A caret beside a control that typing cannot enter reads the run that typing will copy,
   // outside the control, rather than the control's own run; or no run, when typing copies none.
   // After a note reference it reads the run whose face typing takes, never the reference run.

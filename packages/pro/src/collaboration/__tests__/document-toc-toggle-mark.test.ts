@@ -32,8 +32,25 @@ const BODY =
   '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>' +
   `<w:p>${run('After')}</w:p>`;
 
-async function pairedEditors() {
-  const peers = await harness.pair(zipDocument(BODY));
+const STYLES =
+  '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+  '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/></w:style>' +
+  '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/>' +
+  '<w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style></w:styles>';
+const heading = (text: string) =>
+  `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>${run(text)}</w:p>`;
+/** {@link BODY} with headings after it, so a refresh writes rows for them. */
+const STYLED = zipDocument(BODY + heading('Introduction') + heading('Details'), {
+  overrides:
+    '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>',
+  documentRels:
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+  extraXml: { 'word/styles.xml': STYLES },
+});
+
+async function pairedEditors(source: Uint8Array = zipDocument(BODY)) {
+  const peers = await harness.pair(source);
   const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
     peer.detach();
     const editor = createDocxEditor({
@@ -112,4 +129,38 @@ test('a peer typing while the other toggles bold over the TOC converges', async 
   expect(xml).toContain('After');
   expect(bold(xml, 'Before')).toBe(true);
   expect(bold(xml, 'Entry')).toBe(false);
+});
+
+/** Whether the heading itself (its last run, after the row the refresh wrote) is bold. */
+const headingBold = (xml: string) =>
+  /<w:b\/>/.test(
+    (xml.match(/<w:r\b[\s\S]*?<\/w:r>/g) ?? [])
+      .filter((r) => r.includes('>Introduction<'))
+      .at(-1) ?? ''
+  );
+
+test('after one peer refreshes the TOC, bold over it turns on and off on the other', async () => {
+  // The refresh writes rows with an absolute position tab (`w:ptab`, §17.3.3.23) before a
+  // PAGEREF field (§17.16.5.45). The tab takes no model offset.
+  const { alice, bob, converged } = await pairedEditors(STYLED);
+  expect(alice.exec({ type: 'refreshToc', mode: 'entire' })).toMatchObject({ ok: true });
+  let xml = converged();
+  expect(xml).toContain('<w:ptab ');
+  bob.surface!.selectAll();
+  expect(bob.exec(BOLD)).toMatchObject({ ok: true, changed: true });
+  xml = converged();
+  expect([bold(xml, 'Before'), headingBold(xml), bold(xml, 'After')]).toEqual([true, true, true]);
+  // The row the refresh wrote for the heading stays as it was.
+  expect(runOf(xml, 'Introduction')).not.toContain('<w:b/>');
+  expect(bob.surface!.formatting().bold).toBe(true);
+  expect(bob.exec(BOLD)).toMatchObject({ ok: true, changed: true });
+  xml = converged();
+  expect([bold(xml, 'Before'), headingBold(xml), bold(xml, 'After')]).toEqual([
+    false,
+    false,
+    false,
+  ]);
+  bob.surface!.undo();
+  xml = converged();
+  expect(bold(xml, 'After')).toBe(true);
 });

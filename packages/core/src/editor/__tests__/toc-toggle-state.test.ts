@@ -11,6 +11,9 @@ import { docx } from './paginated-surface-fixtures.ts';
 import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import type { EditorCommand } from '../../contracts/editor.ts';
 import { toolbarCommandState } from '../toolbar-commands.ts';
+import { strToU8, zipSync } from 'fflate';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
 const run = (s: string, rPr = '') =>
   `<w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ''}<w:t>${s}</w:t></w:r>`;
@@ -160,4 +163,122 @@ test('the font size the toolbar reads and steps is the size of the text it chang
   const xml = serializeOoxmlPart(surface.session.part());
   expect(runsOf(xml, 'Before')[0]).toContain('<w:sz w:val="24"/>');
   expect(runsOf(xml, 'Entry 1')[0]).toContain('<w:sz w:val="24"/>');
+});
+
+// A row the editor's own refresh writes: entry text, an absolute position tab (`w:ptab`,
+// §17.3.3.23) with a dot leader, and a PAGEREF field (§17.16.5.45) for the page. The ptab
+// takes no model offset, so its layout span is zero-width.
+const ptab = '<w:r><w:ptab w:relativeTo="margin" w:alignment="right" w:leader="dot"/></w:r>';
+const tab = '<w:r><w:tab/></w:r>';
+const pageRef = (anchor: string, page: string) =>
+  `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF ${anchor} \\h </w:instrText></w:r>` +
+  `<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>${page}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+const tocRow = (text: string, k: number, separator: string) =>
+  `<w:hyperlink w:anchor="_Toc${k}">${run(text)}${separator}${pageRef(`_Toc${k}`, String(k + 1))}</w:hyperlink>`;
+/** Rows in their own paragraphs; the first holds the field's begin, the last its end. */
+function tocWithRows(separators: readonly string[]): string {
+  const rows = separators.map((separator, k) => tocRow(`Entry ${k}`, k, separator));
+  return rows
+    .map((row, k) => {
+      const first = k === 0 ? begin : '';
+      const last = k === rows.length - 1 ? end : '';
+      return `<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr>${first}${row}${last}</w:p>`;
+    })
+    .join('');
+}
+
+function expectToggleOnAndOff(body: string | Uint8Array, refresh = false) {
+  const editor = createDocxEditor({
+    container: document.createElement('div'),
+    document: typeof body === 'string' ? docx(body) : body,
+  });
+  editors.push(editor);
+  const surface = editor.surface!;
+  if (refresh) {
+    expect(editor.exec({ type: 'refreshToc', mode: 'entire' })).toEqual({
+      ok: true,
+      changed: true,
+    });
+    // The refresh writes absolute position tabs; the test covers that shape.
+    expect(serializeOoxmlPart(surface.session.part())).toContain('<w:ptab ');
+  }
+  surface.selectAll();
+  const bold = MARKS[0]!.command;
+  expect(editor.exec(bold)).toMatchObject({ ok: true, changed: true });
+  let xml = serializeOoxmlPart(surface.session.part());
+  expect(on(xml, 'Before', 'b')).toBe(true);
+  expect(on(xml, 'After', 'b')).toBe(true);
+  expect(toolbarCommandState(editor, 'text.bold').active).toBe(true);
+  expect(surface.formatting().bold).toBe(true);
+  expect(editor.exec(bold)).toMatchObject({ ok: true, changed: true });
+  xml = serializeOoxmlPart(surface.session.part());
+  expect(on(xml, 'Before', 'b')).toBe(false);
+  expect(on(xml, 'After', 'b')).toBe(false);
+  expect(toolbarCommandState(editor, 'text.bold').active).toBe(false);
+  return xml;
+}
+
+test('rows with an absolute position tab before the page number toggle on and off', () => {
+  const xml = expectToggleOnAndOff(
+    `<w:p>${run('Before')}</w:p>${tocWithRows([ptab, ptab, ptab])}<w:p>${run('After')}</w:p>`
+  );
+  expect(runsOf(xml, 'Entry 1')[0]).not.toContain('<w:b');
+});
+
+test('rows that mix absolute position tabs and ordinary tabs toggle on and off', () => {
+  expectToggleOnAndOff(
+    `<w:p>${run('Before')}</w:p>${tocWithRows([tab, ptab, tab, ptab])}<w:p>${run('After')}</w:p>`
+  );
+});
+
+test('a field that begins after text in a row with an absolute position tab', () => {
+  const body =
+    `<w:p>${run('Before')}${begin}${tocRow('Entry 0', 0, ptab)}</w:p>` +
+    `<w:p>${tocRow('Entry 1', 1, ptab)}${end}${run('Heading')}</w:p><w:p>${run('After')}</w:p>`;
+  const xml = expectToggleOnAndOff(body);
+  expect(on(xml, 'Heading', 'b')).toBe(false);
+});
+
+test('ordinary text with an absolute position tab toggles on and off', () => {
+  // The tab holds no text, so no format write reaches it; the toggle reads the text around it.
+  expectToggleOnAndOff(`<w:p>${run('Before')}${ptab}${run('After')}</w:p>`);
+});
+
+const STYLED = (body: string) =>
+  zipSync({
+    '[Content_Types].xml': strToU8(
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>'
+    ),
+    '_rels/.rels': strToU8(
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'
+    ),
+    'word/_rels/document.xml.rels': strToU8(
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'
+    ),
+    'word/styles.xml': strToU8(
+      `<w:styles xmlns:w="${W}"><w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/></w:style>` +
+        '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style></w:styles>'
+    ),
+    'word/document.xml': strToU8(
+      `<w:document xmlns:w="${W}"><w:body>${body}<w:sectPr/></w:body></w:document>`
+    ),
+  });
+const heading = (text: string) =>
+  `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>${run(text)}</w:p>`;
+
+test('a TOC after the editor refreshes it toggles on and off', () => {
+  const stale =
+    `<w:p>${run('Before')}</w:p>` +
+    `<w:p>${begin}</w:p><w:p>${run('Old cached entry')}</w:p><w:p>${end}</w:p>` +
+    heading('Introduction') +
+    heading('Details') +
+    heading('Summary') +
+    `<w:p>${run('After')}</w:p>`;
+  const xml = expectToggleOnAndOff(STYLED(stale), true);
+  // The refreshed rows stay as the refresh wrote them; the headings change.
+  expect(xml.match(/<w:hyperlink [\s\S]*?<\/w:hyperlink>/g)?.join('') ?? '').not.toContain(
+    '<w:b/>'
+  );
 });
