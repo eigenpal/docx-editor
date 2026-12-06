@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A large open read the whole body for font families before its first page, and layout cache keys wrote every node id in full.",
+  "after": "A large open reads the font families of the blocks the mount lays out, then those of each later prefix before it lays out. Layout cache keys write a child's node id relative to its parent and include each element's namespace.",
+  "reason": "Font requests and layout cache keys are local to one editor. Operations, shared state, saved output, and the final layout are unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/opening-font-scan.test.ts",
+    "packages/core/src/layout/__tests__/layout-key-compact-tokens.test.ts",
+    "packages/pro/src/collaboration/__tests__/large-open-font-scan-editors.test.ts"
+  ],
+  "changeset": "open-first-page-fonts",
+  "migration": null
+}

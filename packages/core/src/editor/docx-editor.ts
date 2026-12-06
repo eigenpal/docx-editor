@@ -18,6 +18,7 @@ import { registerRefreshHost, type RefreshHost } from './document-refresh-host.t
 import { reviewChangesLocked } from './command-protection.ts';
 import { createPlacementKeeper, createReviewRanker } from './review-ranking.ts';
 import { browserFallbackMeasurer, resolvedFontMeasurement } from './resolved-font-measurement.ts';
+import { laidOutFontProducer, type InstalledFontMeasurement } from './laid-out-font-reuse.ts';
 import { updateSurfaceMeasurement, usedFontFacesOf } from './surface-measurement.ts';
 import { usedFamiliesCovered } from './font-face-usage.ts';
 import { fontInstallKey } from './font-install-key.ts';
@@ -27,8 +28,9 @@ import {
   requestFaces,
 } from './live-font-resolution.ts';
 import type { LiveFontRequest } from './live-font-resolution.ts';
+import { createOpeningFontScan } from './opening-font-scan.ts';
+import { createFontReportOnce } from './font-report-once.ts';
 import { createFontResolutionLifetime } from './font-resolution-lifetime.ts';
-import { composeFontOrigins, defineFontResolver } from './font-resolver.ts';
 import {
   createReviewCommands,
   reviewActivationRefusal,
@@ -94,9 +96,8 @@ import {
 } from '../store/package/tracking-settings.ts';
 import type { StoryScope } from '@docx-editor.dev/core/store';
 import { parseNoteScopeId } from '../store/package/note-nodes.ts';
-import { resolveNotesPart } from '../store/package/note-references.ts';
 import { furnitureHomeOfItem, noteStoryScopeOfItem } from './review-item-story.ts';
-import { partOfNodeId } from './surface-scope.ts';
+import { storyScopeOfParagraphIn } from './story-scope-of-paragraph.ts';
 import type {
   CanResult,
   DocumentHandle,
@@ -205,8 +206,8 @@ import { splitDeferredAnswer } from '../layout/font-deferred.ts';
 import { createEditorFallbackFonts } from './shared-fallback-fonts.ts';
 import {
   createLateFontArrival,
+  answerFontRequest,
   lateFacesInstalled,
-  lateFontOrigins,
   type LateFontDelivery,
 } from './late-font-arrival.ts';
 import { initializeHarfBuzz } from '../layout/harfbuzz-shaper.ts';
@@ -352,6 +353,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       (bytes, session) => {
         if (deferredRefreshBytes === bytes) return null;
         preparedFontSession = session;
+        openingFonts.begin(session);
         return () => preparedFontSession === session;
       },
       () => liveFonts.schedule(true)
@@ -449,6 +451,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   /** The measurer built per LOAD from `config.fonts` plus the document's embedded faces. */
   let shapedMeasurer: TextMeasurer | undefined;
   let shapedProducer: string | undefined;
+  let installedFonts: InstalledFontMeasurement | undefined;
   /**
    * Browser registration for this document's embedded faces, under engine-minted aliases
    * (issue #78 — a file's own family name must never reach the page-global FontFaceSet).
@@ -481,11 +484,16 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       const laidOut = preparedFontSession ? undefined : surface;
       const caret = laidOut && (snapshotNow().formatting ?? undefined);
       const defaultFamily = liveFontDefaultFamily();
+      const dynamic = typeof configuredFonts === 'function' || fallbackFonts.pending();
       return {
         generation: fontLifetime.generation,
-        dynamic: typeof configuredFonts === 'function' || fallbackFonts.pending(),
+        dynamic,
         families: () =>
-          fallbackFonts.families(liveFontFamilies(session, caret?.fontFamily, defaultFamily)),
+          fallbackFonts.families(
+            liveFontFamilies(session, caret?.fontFamily, defaultFamily, openingFonts.limit()),
+            dynamic
+          ),
+        familiesEpoch: openingFonts.epoch(),
         faces: () =>
           requestFaces(laidOut ? usedFontFacesOf(laidOut) : undefined, defaultFamily, caret),
         defaultFamily,
@@ -513,6 +521,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     );
   let fontsResolving = false;
   let installedFontKey: string | undefined;
+  const reportFontOnce = createFontReportOnce();
   const fontsDone = (): void => ((fontsResolving = false), bump());
   const lateFonts = createLateFontArrival({
     deliver: (generation, delivery) => liveFonts.deliver(generation, delivery),
@@ -527,7 +536,20 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     served: () => fontConfiguration()?.supportedFamilies,
     asked: (family) => liveFonts.asked(family),
     requested: () =>
-      surface ? liveFontFamilies(surface.session, undefined, liveFontDefaultFamily()) : [],
+      surface
+        ? liveFontFamilies(
+            surface.session,
+            undefined,
+            liveFontDefaultFamily(),
+            openingFonts.limit()
+          )
+        : [],
+  });
+  const openingFonts = createOpeningFontScan({
+    fresh: () => liveFonts.fresh(),
+    settled: () => liveFonts.settled(),
+    request: () => liveFonts.schedule(),
+    finished: () => void (!destroyed && (bump(), emitSelectionChange())),
   });
   /**
    * Local-resolution probe for the compatibility notice, created against the attached
@@ -563,7 +585,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
    * combines admitted document aliases with platform and metric-twin checks.
    */
   const deriveFontSubstitutions = (): readonly string[] => {
-    if (!surface || fontsResolving || lateFonts.pending()) return EMPTY_FONT_SUBSTITUTIONS;
+    // A large open asks for later pages' faces while it lays them out; see `opening-font-scan.ts`.
+    if (!surface || fontsResolving || lateFonts.pending() || openingFonts.limit() !== undefined)
+      return EMPTY_FONT_SUBSTITUTIONS;
     return detectFontSubstitutions(
       renderedAndUnmappedSymbolFaces(surface.session),
       fontFamilyCovered,
@@ -790,7 +814,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       ...diagnostics.surfaceHooks(suggesting, () => surface),
       onInputRefusal: (reason) => notices.report(reason),
       tocRefresh: tocTab.options,
-      ...preparedOpen.takePreparedOpen(bytes),
+      ...preparedOpen.takePreparedOpen(bytes, openingFonts),
       ...(modules.collaboration ? { collaborationModel: modules.collaboration } : {}),
       onHostMoved: followHost,
       onDragEvent: (kind, event, position) => {
@@ -1001,7 +1025,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
    */
   function forgetFonts(): void {
     shapedMeasurer = undefined;
-    shapedProducer = undefined;
+    shapedProducer = installedFonts = undefined;
     resolvedFontConfiguration = undefined;
     coveredFontFamilies = new Set();
     fallbackFonts.reset();
@@ -1049,8 +1073,13 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   ): Promise<void> {
     const lifetime = fontLifetime.capture();
     const current = () => !destroyed && seq === loadSeq && lifetime.current();
-    const reportForLoad = (error: EditorFontError) =>
-      reportFontError(error, seq, lifetime.generation);
+    // Every font error of this load goes through here: a large open resolves once per opening
+    // slice that finds a new face, so a drop, a refusal, a failed origin, a measurement error,
+    // or a throw recurs with each answer. The host hears each one once per load.
+    const reportOnce = (error: EditorFontError) =>
+      reportFontOnce(`${seq}\u0001${lifetime.generation}`, error, (first) =>
+        reportFontError(first, seq, lifetime.generation)
+      );
     // A newer load, or a destroy, landed while this one awaited: its answer must not install.
     const stale = (): boolean => {
       if (current()) return false;
@@ -1085,20 +1114,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         ? fallbacksForMissingFamilies(documentFonts.fallbacks, probeLocalFont)
         : documentFonts.fallbacks;
       const onOriginFailure = ({ cause }: { cause: unknown }) =>
-        reportForLoad(toEditorFontError(cause));
-      const answer = late
-        ? await composeFontOrigins(lateFontOrigins(late, resolvedFontConfiguration), request, {
-            onOriginFailure,
-          })
-        : typeof configured !== 'function'
-          ? configured
-          : resolvedFontConfiguration
-            ? await composeFontOrigins(
-                [resolvedFontConfiguration, defineFontResolver((next) => configured(next))],
-                request,
-                { onOriginFailure }
-              )
-            : await configured(request);
+        reportOnce(toEditorFontError(cause));
+      const installed = resolvedFontConfiguration;
+      const answer = await answerFontRequest(configured, installed, late, request, onOriginFailure);
       const { now: raw, later } = answer ? splitDeferredAnswer(answer) : { now: answer };
       const hostExplicit: FontConfigurationBase | undefined =
         typeof configured === 'function' || late ? normalizeFontResolverResult(raw) : raw;
@@ -1135,7 +1153,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       const boundedExplicit = boundedExplicitFontSources(explicit?.sources ?? [], maxFontBytes);
       const initialExplicitSources = boundedExplicit.sources;
       for (const source of boundedExplicit.dropped) {
-        reportForLoad(explicitFontBudgetError(source));
+        reportOnce(explicitFontBudgetError(source));
       }
       let fromDocument = embeddedFontSourcesAfterExplicit(
         embedded,
@@ -1158,7 +1176,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         if (documentDropsReported) return;
         documentDropsReported = true;
         for (const drop of fromDocument.dropped) {
-          reportForLoad(embeddedFontDropError(drop));
+          reportOnce(embeddedFontDropError(drop));
         }
       };
       let fonts = shared.compose(initialExplicitSources, fromDocument);
@@ -1173,7 +1191,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       if (fonts.sources.length === 0) {
         reportDocumentDrops();
         fontsDone();
-        if (explicit) reportForLoad(noUsableFontSourcesError());
+        if (explicit) reportOnce(noUsableFontSourcesError());
         return;
       }
       let shaping = await shapeFonts(fonts);
@@ -1196,7 +1214,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         for (const source of composed.sources ?? []) {
           const resolved = snapshot.fonts.resolve(source.request);
           if (resolved instanceof FontResolutionError) {
-            reportForLoad(toEditorFontError(resolved));
+            reportOnce(toEditorFontError(resolved));
             refused.add(fontRequestKey(source.request));
           }
         }
@@ -1281,6 +1299,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           ),
           ...shared.substituted,
         ]);
+        // The faces the layout measured; none when a held pick changes the face of laid-out text.
+        const laidOut = surface && mountedSeq === seq ? usedFontFacesOf(surface) : undefined;
+        const held = laidOut?.some((face) => face.family && fontHold.family(face.family));
         fontHold.release(fontFamilyCovered); // a picked family whose face arrived shows in it
         const paintAlias = paintFontAlias();
         const fallbackResolution = browserFallbackMeasurer(
@@ -1295,11 +1316,12 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           fallbackResolution,
           scaleOf(),
           ++fontMeasurementEpoch,
-          (error) => current() && reportForLoad(error),
+          (error) => current() && reportOnce(error),
           fontHold.family
         );
         shapedMeasurer = measurement.measurer;
-        shapedProducer = measurement.producer;
+        const next = { shaping, fonts, producer: measurement.producer };
+        shapedProducer = laidOutFontProducer(installedFonts, next, held ? undefined : laidOut);
         fontsResolving = false;
         if (surface && mountedSeq === seq) {
           updateSurfaceMeasurement(surface, {
@@ -1330,6 +1352,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         throw error;
       }
       disposeShapedFonts = () => fallbackFonts.dispose(shaping);
+      installedFonts = { shaping, fonts, producer: shapedProducer! };
       installedFontKey = installKey;
       previous.disposeShapedFonts();
       previous.embeddedFaces?.dispose();
@@ -1338,7 +1361,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     } catch (error) {
       if (!current()) return;
       fontsDone();
-      reportForLoad(toEditorFontError(error));
+      reportOnce(toEditorFontError(error));
     }
   }
 
@@ -1580,34 +1603,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
    */
   function storyScopeOfParagraph(paragraphId: string): StoryScope {
     if (!surface) return { kind: 'body' };
-    // From the id's own PART NAME. Asking each story for its paragraph list instead would resolve
-    // every scope in turn, and resolving a scope OPENS a story store: one call opened every header
-    // and footer in the document, and the store cap (64) is a permanent ceiling because a store
-    // whose part is still in the package is never evicted. On a 40-section document that left 18
-    // headers unopenable for the rest of the session — commenting in a footnote broke header
-    // editing. A logical id from a collaboration session names no part; the story indexes find it.
-    const hash = paragraphId.indexOf('#');
-    const partName =
-      hash === -1 ? partOfNodeId(surface.session, paragraphId)?.name : paragraphId.slice(0, hash);
-    if (partName === undefined) return openStoryScope();
-    if (partName.length === 0 || partName === surface.session.part().name) {
-      return { kind: 'body' };
-    }
-    for (const section of surface.session.headerFooterResolutionBySection()) {
-      for (const slots of [section.headers, section.footers]) {
-        for (const slot of slots.values()) {
-          if (slot.partName === partName) return { kind: 'headerFooter', rId: slot.rId };
-        }
-      }
-    }
-    for (const noteKind of ['footnote', 'endnote'] as const) {
-      if (resolveNotesPart(surface.session.currentPackage(), noteKind)?.name === partName) {
-        return { kind: 'notesPart', noteKind };
-      }
-    }
-    // Unknown to every story: fall back to where the reader is, which is what the write
-    // would have used anyway, and let the store refuse it.
-    return openStoryScope();
+    return storyScopeOfParagraphIn(surface.session, paragraphId, openStoryScope);
   }
 
   /** Paragraph order of the story the reader currently has open, empty for the body. */
