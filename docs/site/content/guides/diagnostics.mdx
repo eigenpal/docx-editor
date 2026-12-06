@@ -246,7 +246,7 @@ The editor substitutes a font for each of these codes.
 | <a id="font-integrity-mismatch" />`font.integrity-mismatch` | A face does not match its declared hash or metadata. | None. |
 | <a id="font-malformed" />`font.malformed` | A file is not a valid font. | Check the file the source points at. |
 | <a id="font-size-limit" />`font.size-limit` | A file exceeds the font byte budget. | Subset it, or serve a smaller face. |
-| <a id="font-unsupported-face" />`font.unsupported-face` | Unsupported format or face index. | None. |
+| <a id="font-unsupported-face" />`font.unsupported-face` | Unsupported format or face index, or a face that the browser measures because the shaper cannot apply its AAT tables or variation axes. | For the same line breaks on every platform, supply a face with OpenType `GSUB` and `GPOS` tables. |
 
 ### History
 
