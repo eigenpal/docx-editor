@@ -11,15 +11,14 @@
 // reference of its own, it showed the removed section's headers and footers, and nothing would be
 // left to inherit them from. So the removed section's references move to it, every variant at
 // once. When the following section has a reference of its own, it keeps exactly its own
-// references, and a variant it omitted inherits from the section that now comes before it. This
-// is the observed behavior of other DOCX applications, which this module reproduces; it does not
-// add a rule of its own.
+// references, and a variant it omitted inherits from the section that now comes before it.
 //
 // The test is a before/after diff of the body's section properties, so every edit that removes a
 // break gets it: Delete in front of the break, a range deletion across it, a join into a table,
 // removing a locked control or a story's blocks, and accepting or rejecting a revision. A body
-// with no `w:sectPr` of its own (`CT_Body` makes it optional) gets one that holds the references. The references move in the same op, so undo puts them
-// back with the edit and collaboration peers receive them as ordinary node changes.
+// with no `w:sectPr` of its own (`CT_Body` makes it optional) gets one that holds the references.
+// The references move in the same op, so undo puts them back with the edit, and collaboration
+// peers receive them as ordinary node changes.
 
 import {
   WML_NAMESPACE_URI,
