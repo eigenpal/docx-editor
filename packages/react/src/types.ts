@@ -8,6 +8,7 @@ import type {
   ImageDecodePort,
   LockedControlNavigation,
   MeasurementUnit,
+  OoxmlPackageLimits,
 } from '@docx-editor.dev/core/editor';
 import type { DocxEditorPopups } from './editor/popup-config';
 import type { DocxEditorChildren } from './docx-editor-children';
@@ -369,6 +370,14 @@ export interface DocxEditorProps {
    * with a development warning.
    */
   contentLockPolicy?: ContentLockPolicy;
+  /**
+   * Budgets for the bounded read of each document: archive entries and size, XML parts,
+   * relationships, and XML bytes and elements. Omitted, the engine defaults apply. Raise one
+   * for a trusted document that a default refuses, or lower them for untrusted input. An
+   * invalid value throws a `TypeError` that names the field. Read once, when the editor is
+   * created: a later change in value is ignored, with a development warning.
+   */
+  limits?: OoxmlPackageLimits;
   /**
    * How the caret moves through an inline content control whose content is locked.
    * `'characters'` (the default) walks through its characters. `'atomic'` makes
