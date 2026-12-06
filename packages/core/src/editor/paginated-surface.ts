@@ -338,6 +338,8 @@ import { createSurfaceFormat } from './surface-format.ts';
 import { createSurfaceFormatPainter } from './surface-format-painter.ts';
 import { authoredRunPropertiesAt, type SurfaceProperty } from './surface-formatting.ts';
 import { createPendingFormatOps } from './surface-pending-format-ops.ts';
+import { insertBeforeReplacedText } from './surface-replacement-order.ts';
+import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { mergedRunWrite } from '../store/store/direct-properties.ts';
 import { bindDirectionChord, createDirectionChordHandler } from './surface-direction-chord.ts';
 import { createPointerController, type PointerController } from './surface-pointer.ts';
@@ -3154,6 +3156,25 @@ export function mountPaginatedSurface(
     return editingMode === 'suggest' && writer ? writer : undefined;
   }
 
+  /**
+   * The ops of a replacement in one paragraph, with the insertion first where that puts the
+   * text in the first replaced character's run (`surface-replacement-order.ts`).
+   */
+  function orderReplacement(paragraphId: string, ops: readonly TreeDocOp[]): readonly TreeDocOp[] {
+    return insertBeforeReplacedText(
+      partOfNodeId(session, paragraphId) ?? session.part(),
+      ops,
+      trackedAuthorOrNone() !== undefined || (textFormInteraction?.fieldId() ?? null) !== null,
+      (id, offset) =>
+        paragraphLinesFor(editingLayout(), id).some(({ line }) =>
+          line.spans.some(
+            (span) =>
+              span.range.paragraphId === id && span.range.start <= offset && offset < span.range.end
+          )
+        )
+    );
+  }
+
   /** Where typed or composed text leaves the caret; a tracked insertion keeps the prompt. */
   function typedLanding(paragraphId: string, offset: number, length: number): number {
     const part = partOfNodeId(session, paragraphId) ?? session.part();
@@ -3570,6 +3591,7 @@ export function mountPaginatedSurface(
     textOf: (paragraphId) => textOf(paragraphId),
     pendingFormatOps: (paragraphId, offset, length, replacing, planned) =>
       consumePendingFormatOps(paragraphId, offset, length, replacing, planned),
+    orderReplacement: (paragraphId, ops) => orderReplacement(paragraphId, ops),
     selectionMark: () => selectionMark(),
     now,
     recordSelectionMs: (ms) => {
@@ -4320,6 +4342,7 @@ export function mountPaginatedSurface(
       session,
       textFormFieldId: () => textFormInteraction?.fieldId() ?? null,
       typingSelectionPlan,
+      orderReplacement,
       retainPromptBoundary,
       insertOwner: () => insertOwnerOf(contentControlAtCaret()),
       richPasteAllowed: () => !textboxEditing?.active(),
@@ -4498,12 +4521,13 @@ export function mountPaginatedSurface(
           ? insertOwnerOf(contentControlAtCaret())
           : undefined;
       const insertion = typedInsertText(target, text, inside);
-      const insertOps: TreeDocOp[] = [
+      // Text that replaces a range goes into the first replaced character's run.
+      const insertOps = orderReplacement(target.paragraphId, [
         ...plan.ops,
         plan.outsidePromptId && insertion.op === 'insertText'
           ? { ...insertion, bias: 'left' }
           : insertion,
-      ];
+      ]);
       // Consume the stored caret format (armed only at a collapsed caret, so it cannot
       // coexist with the delete ops below): the typed range gets the caret run's own
       // properties plus the armed ones, in the SAME transaction — one undo step. Over a
