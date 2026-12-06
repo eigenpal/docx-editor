@@ -88,6 +88,7 @@ export type FontHandlerEventCode =
  * @public
  */
 export interface FontHandlerEvent {
+  /** What happened. See {@link FontHandlerEventCode}. */
   readonly code: FontHandlerEventCode;
   /** The file key, when the request path ends with a well-formed one. */
   readonly key?: string;

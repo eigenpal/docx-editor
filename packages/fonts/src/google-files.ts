@@ -24,7 +24,9 @@ export interface GoogleFontFile {
   readonly key: string;
   /** The family the file serves, for example `Carlito`. */
   readonly family: string;
+  /** The CSS weight of the face: 400 or 700. */
   readonly weight: 400 | 700;
+  /** Whether the face is upright or italic. */
   readonly style: 'normal' | 'italic';
   /** The exact size of the file. */
   readonly byteLength: number;

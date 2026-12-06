@@ -14,8 +14,11 @@ import { GOOGLE_FONT_FILE_KEY, googleFontUpstreams, type GoogleFontFile } from '
  * @public
  */
 export interface FontStore {
+  /** The bytes stored under `key`, or `undefined` when the store does not hold it. */
   get(key: string): Promise<Uint8Array | undefined>;
+  /** Store verified bytes under `key`, replacing any earlier bytes. */
   put(key: string, bytes: Uint8Array): Promise<void>;
+  /** Remove the bytes under `key`. Optional. */
   delete?(key: string): Promise<void>;
 }
 
