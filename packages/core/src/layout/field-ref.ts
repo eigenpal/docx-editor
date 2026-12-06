@@ -730,6 +730,7 @@ function buildRefFieldContext(
     string,
     { readonly spec: RefFieldSpec; readonly live: string | null }
   >();
+  const computedByAnchor = new Map<string, { spec: RefFieldSpec; live: string | null }>();
   const pageRefByAnchor = new Map<
     string,
     { readonly spec: RefFieldSpec; readonly projection: PageRefFieldProjection }
@@ -758,10 +759,12 @@ function buildRefFieldContext(
       if (refSpecModifiersOf(field.spec).pageRef) {
         const target = pageTargetOf(field.spec.bookmark);
         if (target) {
-          let cell = pageRefCells.get(field.anchorId);
+          // Keyed by the cache as well, like a REF verdict: an updated result calibrates afresh.
+          const cellKey = `${field.anchorId}\u0000${field.cached}`;
+          let cell = pageRefCells.get(cellKey);
           if (cell === undefined && pageRefCells.size < MAX_REF_VERDICTS) {
             cell = Object.freeze({});
-            pageRefCells.set(field.anchorId, cell);
+            pageRefCells.set(cellKey, cell);
           }
           if (cell !== undefined) {
             pageRefByAnchor.set(field.anchorId, {
@@ -789,6 +792,7 @@ function buildRefFieldContext(
       }
       const live = verdict ? computed : null;
       liveByAnchor.set(field.anchorId, { spec: field.spec, live });
+      computedByAnchor.set(field.anchorId, { spec: field.spec, live: computed });
       // `\u0002` marks "keeps the cache" so live-empty and cached-empty cannot collide.
       pieces.push(live !== null ? `l\u0001${live}` : `c\u0002${field.cached}`);
     }
@@ -835,7 +839,29 @@ function buildRefFieldContext(
     },
   };
   if (listNum) listNumByContext.set(context, listNum.byAnchor);
+  computedByContext.set(context, computedByAnchor);
   return context;
+}
+
+const computedByContext = new WeakMap<
+  RefFieldContext,
+  ReadonlyMap<string, { spec: RefFieldSpec; live: string | null }>
+>();
+
+/**
+ * The value the engine computes for ONE REF or NOTEREF field, whatever its calibration verdict,
+ * or null when it computes none. Only an explicit field update writes it over a cache that the
+ * computed value did not reproduce.
+ */
+export function refFieldComputedValue(
+  context: RefFieldContext,
+  anchorId: string,
+  spec: RefFieldSpec
+): string | null {
+  const entry = computedByContext.get(context)?.get(anchorId);
+  if (!entry || entry.spec.bookmark !== spec.bookmark) return null;
+  if (entry.spec.numberSwitch !== spec.numberSwitch) return null;
+  return refSpecModifiersOf(entry.spec) === refSpecModifiersOf(spec) ? entry.live : null;
 }
 
 /** LISTNUM display text by field anchor id, per context, off the public interface. */

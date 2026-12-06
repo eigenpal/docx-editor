@@ -2799,6 +2799,9 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
     };
     // (undocumented)
     undo: Record<never, never>;
+    updateFields: {
+        scope?: 'selection' | 'document';
+    };
 }
 
 // @public
@@ -3209,6 +3212,10 @@ export interface EditorSnapshot {
     readonly editable: boolean;
     readonly editingMode?: DocumentEditingMode;
     readonly embeddedObject?: EmbeddedObjectInfo | null;
+    readonly fieldUpdate?: {
+        readonly atSelection: boolean;
+        readonly requested: boolean;
+    };
     readonly fontSubstitutions?: readonly string[];
     readonly formatPainter?: FormatPainterSurfaceState;
     // (undocumented)

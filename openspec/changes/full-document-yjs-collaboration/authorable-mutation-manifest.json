@@ -1315,7 +1315,7 @@
       "commitPath": "applyTreeOp",
       "storyScopes": ["body"],
       "storyParity": "bodyOnly",
-      "commandExposure": ["refreshRefFieldResults"],
+      "commandExposure": ["refreshRefFieldResults", "updateFields"],
       "packageIntents": [],
       "openSpec": []
     },

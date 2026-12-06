@@ -112,6 +112,11 @@ import {
   ContextMenuSectionBreakType,
   useSectionBreakAtSelection,
 } from './section-break-rows';
+import {
+  ContextMenuUpdateAllFields,
+  ContextMenuUpdateField,
+  useFieldAtSelection,
+} from './field-update-rows';
 import { useChromeScopeClassName } from '../color-mode-context';
 import { chromeControlForSlot, chromeIcon } from '../toolbar/ToolbarButton';
 import {
@@ -341,6 +346,18 @@ function sectionBreakContextEntries(): readonly DefaultEntry[] {
   ];
 }
 
+function fieldUpdateContextEntries(): readonly DefaultEntry[] {
+  return [
+    { kind: 'separator', id: 'sep.field' },
+    { kind: 'row', id: ContextMenuUpdateField.docxRow, render: () => <ContextMenuUpdateField /> },
+    {
+      kind: 'row',
+      id: ContextMenuUpdateAllFields.docxRow,
+      render: () => <ContextMenuUpdateAllFields />,
+    },
+  ];
+}
+
 function tocContextEntries(): readonly DefaultEntry[] {
   return [
     { kind: 'separator', id: 'sep.toc' },
@@ -358,10 +375,12 @@ function tocContextEntries(): readonly DefaultEntry[] {
 export function contextMenuDefaultSet(
   tableContextVisible: boolean,
   tocContextVisible = false,
-  sectionBreakContextVisible = false
+  sectionBreakContextVisible = false,
+  fieldUpdateContextVisible = false
 ): readonly DefaultEntry[] {
   return [
     ...BASE_DEFAULT_SET,
+    ...(fieldUpdateContextVisible ? fieldUpdateContextEntries() : []),
     ...(sectionBreakContextVisible ? sectionBreakContextEntries() : []),
     ...(tableContextVisible ? tableContextEntries() : []),
     ...(tocContextVisible ? tocContextEntries() : []),
@@ -447,6 +466,7 @@ export function DocxEditorContextMenu({
   const { t: catalogT } = useTranslation();
   const tableContextVisible = useTableContextMenuVisible();
   const sectionBreakContextVisible = useSectionBreakAtSelection() !== null;
+  const fieldUpdateContextVisible = useFieldAtSelection();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [anchor, setAnchor] = useState<ContextMenuAnchor | null>(null);
@@ -455,8 +475,14 @@ export function DocxEditorContextMenu({
   // The element the opening press landed on, for contextual rows. Same capture rule.
   const [target, setTarget] = useState<HTMLElement | null>(null);
   const defaultSet = useMemo(
-    () => contextMenuDefaultSet(tableContextVisible, tocId !== null, sectionBreakContextVisible),
-    [tableContextVisible, tocId, sectionBreakContextVisible]
+    () =>
+      contextMenuDefaultSet(
+        tableContextVisible,
+        tocId !== null,
+        sectionBreakContextVisible,
+        fieldUpdateContextVisible
+      ),
+    [tableContextVisible, tocId, sectionBreakContextVisible, fieldUpdateContextVisible]
   );
   // `preset={false}` renders children as written, so Start stays where the host put it.
   const partitioned = preset ? partitionStartRows(children) : { start: [], rest: children };
@@ -781,6 +807,8 @@ export interface DocxEditorContextMenuNamespace {
   readonly RemoveToc: typeof ContextMenuRemoveToc;
   readonly RemoveSectionBreak: typeof ContextMenuRemoveSectionBreak;
   readonly SectionBreakType: typeof ContextMenuSectionBreakType;
+  readonly UpdateField: typeof ContextMenuUpdateField;
+  readonly UpdateAllFields: typeof ContextMenuUpdateAllFields;
   /** A host-owned row: no slot, no command, the host's own label and action. */
   readonly Item: typeof ContextMenuItem;
   /** Host rows that render above the packaged rows instead of after them. */
@@ -831,6 +859,8 @@ export const ContextMenu: DocxEditorContextMenuNamespace = Object.assign(DocxEdi
   RemoveToc: ContextMenuRemoveToc,
   RemoveSectionBreak: ContextMenuRemoveSectionBreak,
   SectionBreakType: ContextMenuSectionBreakType,
+  UpdateField: ContextMenuUpdateField,
+  UpdateAllFields: ContextMenuUpdateAllFields,
   Item: ContextMenuItem,
   Start: ContextMenuStart,
   Slot: MenuItem,

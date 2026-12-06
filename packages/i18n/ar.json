@@ -160,7 +160,13 @@
     "suggestingTableJoin": "أوقف وضع الاقتراح لدمج هذه الفقرة في الجدول. لا يمكن اقتراح الدمج.",
     "staleCaret": "لم يعد المؤشر في المستند. انقر حيث تريد الكتابة.",
     "selectedCellsChanged": "غيّر أحد المتعاونين الخلايا المحددة. حدّدها مرة أخرى.",
-    "columnsMergedToEdge": "تمتد خلية مدمجة عبر هذه الأعمدة والأعمدة المجاورة لها حتى حافة الجدول، لذا لا يمكن نقلها في هذا الاتجاه"
+    "columnsMergedToEdge": "تمتد خلية مدمجة عبر هذه الأعمدة والأعمدة المجاورة لها حتى حافة الجدول، لذا لا يمكن نقلها في هذا الاتجاه",
+    "fieldLocked": null,
+    "fieldNotComputable": null,
+    "fieldProtected": null,
+    "fieldUpdateSuggesting": null,
+    "noFieldAtSelection": null,
+    "noFieldInDocument": null
   },
   "toolbar": {
     "ariaLabel": "شريط أدوات التنسيق",
@@ -721,7 +727,10 @@
     "insertPageBreakShortcut": "Ctrl+Enter",
     "removeSectionBreak": "حذف فاصل المقطع",
     "sectionBreakToContinuous": "التغيير إلى فاصل مقطع متصل",
-    "sectionBreakToNextPage": "التغيير إلى فاصل مقطع (الصفحة التالية)"
+    "sectionBreakToNextPage": "التغيير إلى فاصل مقطع (الصفحة التالية)",
+    "updateAllFields": null,
+    "updateField": null,
+    "updateFieldShortcut": null
   },
   "documentOutline": {
     "ariaLabel": "مخطط المستند",
@@ -1619,5 +1628,11 @@
     "refresh": "التحرير متوقف مؤقتًا أثناء تحديث المستند.",
     "tableOfContents": "جدول المحتويات مُنشأ تلقائيًا. حدّثه، أو انقل المؤشر خارجه للتحرير.",
     "viewing": "أنت تعرض هذا المستند. انتقل إلى «تحرير» أو «اقتراح» لإجراء تغييرات."
+  },
+  "fieldUpdate": {
+    "ariaLabel": null,
+    "dismiss": null,
+    "message": null,
+    "update": null
   }
 }

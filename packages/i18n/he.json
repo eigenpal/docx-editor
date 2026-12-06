@@ -506,7 +506,10 @@
     "insertPageBreakShortcut": "Ctrl+Enter",
     "removeSectionBreak": "מחיקת מעבר מקטע",
     "sectionBreakToContinuous": "שינוי למעבר מקטע רציף",
-    "sectionBreakToNextPage": "שינוי למעבר מקטע (עמוד הבא)"
+    "sectionBreakToNextPage": "שינוי למעבר מקטע (עמוד הבא)",
+    "updateAllFields": null,
+    "updateField": null,
+    "updateFieldShortcut": null
   },
   "documentOutline": {
     "ariaLabel": "מתווה המסמך",
@@ -1243,7 +1246,13 @@
     "suggestingTableJoin": "כבה את מצב ההצעות כדי לצרף את הפסקה הזו לטבלה. לא ניתן להציע את הצירוף.",
     "staleCaret": "הסמן כבר לא נמצא במסמך. לחצו במקום שבו ברצונכם להקליד.",
     "selectedCellsChanged": "משתתף אחר שינה את התאים שנבחרו. בחר אותם שוב.",
-    "columnsMergedToEdge": "תא ממוזג משתרע על עמודות אלה ועל העמודות שלצידן עד קצה הטבלה, ולכן לא ניתן להזיז אותן לכיוון זה"
+    "columnsMergedToEdge": "תא ממוזג משתרע על עמודות אלה ועל העמודות שלצידן עד קצה הטבלה, ולכן לא ניתן להזיז אותן לכיוון זה",
+    "fieldLocked": null,
+    "fieldNotComputable": null,
+    "fieldProtected": null,
+    "fieldUpdateSuggesting": null,
+    "noFieldAtSelection": null,
+    "noFieldInDocument": null
   },
   "equationPopup": {
     "apply": "החלה",
@@ -1620,5 +1629,11 @@
     "refresh": "העריכה מושהית בזמן שהמסמך מתרענן.",
     "tableOfContents": "תוכן העניינים נוצר אוטומטית. רענן אותו, או הזז את הסמן אל מחוצה לו כדי לערוך.",
     "viewing": "אתה צופה במסמך זה. עבור ל\"עריכה\" או ל\"הצעות\" כדי לבצע שינויים."
+  },
+  "fieldUpdate": {
+    "ariaLabel": null,
+    "dismiss": null,
+    "message": null,
+    "update": null
   }
 }

@@ -2855,6 +2855,23 @@ export type FieldResultsMode = 'atomic' | 'editable';
 export type FieldShadingMode = 'never' | 'when-selected' | 'always';
 
 // @public
+export interface FieldUpdateRefusal {
+    // (undocumented)
+    readonly code: 'notFound' | 'unsupported' | 'locked' | 'invalidArgs';
+    // (undocumented)
+    readonly reason: string;
+}
+
+// @public
+export type FieldUpdateScope = 'selection' | 'document';
+
+// @public
+export interface FieldUpdateState {
+    readonly atSelection: boolean;
+    readonly requested: boolean;
+}
+
+// @public
 export interface FinalizedImageOverlayInteraction extends ImageResizeResult {
     // (undocumented)
     readonly position: DrawingPositionInput | null;
@@ -3913,7 +3930,7 @@ export function pageSetupDialogDraft(pageSetup: {
 } | null): PageSetupDialogDraft;
 
 // @public
-export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartOps, SurfaceEmbeddedObjectOps, SurfaceSectionBreakOps, SurfaceLayoutReads {
+export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartOps, SurfaceEmbeddedObjectOps, SurfaceSectionBreakOps, SurfaceFieldUpdateOps, SurfaceLayoutReads {
     activatedReviewKey(): string | null;
     activateReview(key: string, selection?: SemanticSelection, options?: {
         readonly allowExcluded?: boolean;
@@ -5830,6 +5847,13 @@ export interface SurfaceExtent {
 
 // @public (undocumented)
 export function surfaceExtent(layout: SemanticLayout, materialize: ReadonlySet<number> | undefined): SurfaceExtent;
+
+// @public
+export interface SurfaceFieldUpdateOps {
+    fieldUpdateRefusal(scope: FieldUpdateScope): FieldUpdateRefusal | null;
+    fieldUpdateState(): FieldUpdateState;
+    updateFields(scope: FieldUpdateScope): boolean;
+}
 
 // @public
 export interface SurfaceFormatting {

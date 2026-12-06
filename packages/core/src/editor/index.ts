@@ -919,13 +919,7 @@ export {
   type PaneSectionId,
   type PaneSectionIds,
 } from './pane-sections.ts';
-export type { SurfaceChartOps } from './surface-chart-ops.ts';
-export type { SurfaceLayoutReads } from './surface-layout-reads-contract.ts';
-export type {
-  SurfaceEmbeddedObjectOps,
-  SurfaceEmbeddedObjectReplacement,
-  SurfaceReplacementOptions,
-} from './surface-embedded-object-ops.ts';
+export * from './surface-ops-exports.ts';
 export type {
   EmbeddedObjectLanes,
   EmbeddedObjectReplacement,

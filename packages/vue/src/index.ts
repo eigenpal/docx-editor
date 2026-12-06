@@ -259,6 +259,8 @@ export {
   ContextMenuRefreshTocPageNumbers,
   ContextMenuRemoveToc,
   ContextMenuRemoveSectionBreak,
+  ContextMenuUpdateAllFields,
+  ContextMenuUpdateField,
   ContextMenuSectionBreakType,
   type ContextMenuAnchor,
   type ContextMenuCommandProps,
@@ -348,6 +350,10 @@ export {
   type DocxEditorFontNoticeContext,
   type DocxEditorFontNoticeProps,
 } from './editor/DocxEditorFontNotice';
+export {
+  DocxEditorFieldUpdateNotice,
+  type DocxEditorFieldUpdateNoticeProps,
+} from './editor/DocxEditorFieldUpdateNotice';
 export {
   DocxEditorWriteLockNotice,
   type DocxEditorWriteLockNoticeContext,

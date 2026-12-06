@@ -145,6 +145,7 @@ export function commandProtectionRefusal(
     case 'insertToc':
     case 'refreshToc':
     case 'removeToc':
+    case 'updateFields':
     case 'setSectionBreakType':
     case 'replaceAllMatches':
     case 'resolveAllReviewChanges':

@@ -683,6 +683,7 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
             reason: `insertTable needs whole rows and cols of at least 1, at most ${MAX_INSERT_TABLE_ROWS}×${MAX_INSERT_TABLE_COLUMNS}, and at most ${MAX_INSERT_TABLE_CELLS} cells`,
           };
     case 'insertToc':
+    case 'updateFields': // The surface gate refuses an invalid scope with `invalidArgs`.
       return { supported: true, mutating: true };
     case 'editTextFormField':
       return { supported: true, mutating: false };

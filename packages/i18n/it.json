@@ -160,7 +160,13 @@
     "suggestingTableJoin": "Disattiva la modalità suggerimenti per unire questo paragrafo alla tabella. L'unione non può essere suggerita.",
     "staleCaret": "Il cursore non è più nel documento. Fai clic dove vuoi scrivere.",
     "selectedCellsChanged": "Un collaboratore ha modificato le celle selezionate. Selezionale di nuovo.",
-    "columnsMergedToEdge": "Una cella unita si estende su queste colonne e su quelle accanto fino al bordo della tabella, quindi non possono essere spostate in questa direzione"
+    "columnsMergedToEdge": "Una cella unita si estende su queste colonne e su quelle accanto fino al bordo della tabella, quindi non possono essere spostate in questa direzione",
+    "fieldLocked": null,
+    "fieldNotComputable": null,
+    "fieldProtected": null,
+    "fieldUpdateSuggesting": null,
+    "noFieldAtSelection": null,
+    "noFieldInDocument": null
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -721,7 +727,10 @@
     "insertPageBreakShortcut": "Ctrl+Invio",
     "removeSectionBreak": "Elimina interruzione di sezione",
     "sectionBreakToContinuous": "Cambia in interruzione di sezione continua",
-    "sectionBreakToNextPage": "Cambia in interruzione di sezione pagina successiva"
+    "sectionBreakToNextPage": "Cambia in interruzione di sezione pagina successiva",
+    "updateAllFields": null,
+    "updateField": null,
+    "updateFieldShortcut": null
   },
   "documentOutline": {
     "ariaLabel": "Struttura del documento",
@@ -1619,5 +1628,11 @@
     "refresh": "La modifica è sospesa durante l’aggiornamento del documento.",
     "tableOfContents": "Il sommario viene generato. Aggiornalo, oppure sposta il cursore fuori dal sommario per modificare.",
     "viewing": "Stai visualizzando questo documento. Passa a Modifica o Suggerimenti per apportare modifiche."
+  },
+  "fieldUpdate": {
+    "ariaLabel": null,
+    "dismiss": null,
+    "message": null,
+    "update": null
   }
 }

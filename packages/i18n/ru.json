@@ -566,7 +566,10 @@
     "insertPageBreakShortcut": "Ctrl+Enter",
     "removeSectionBreak": "Удалить разрыв раздела",
     "sectionBreakToContinuous": "Изменить на непрерывный разрыв раздела",
-    "sectionBreakToNextPage": "Изменить на разрыв раздела со следующей страницы"
+    "sectionBreakToNextPage": "Изменить на разрыв раздела со следующей страницы",
+    "updateAllFields": null,
+    "updateField": null,
+    "updateFieldShortcut": null
   },
   "documentOutline": {
     "ariaLabel": "Структура документа",
@@ -1048,7 +1051,13 @@
     "suggestingTableJoin": "Отключите режим предложений, чтобы объединить этот абзац с таблицей. Объединение нельзя предложить.",
     "staleCaret": "Курсор больше не находится в документе. Щелкните там, где хотите вводить текст.",
     "selectedCellsChanged": "Соавтор изменил выделенные ячейки. Выделите их снова.",
-    "columnsMergedToEdge": "Объединённая ячейка охватывает эти столбцы и соседние столбцы до края таблицы, поэтому их нельзя переместить в эту сторону"
+    "columnsMergedToEdge": "Объединённая ячейка охватывает эти столбцы и соседние столбцы до края таблицы, поэтому их нельзя переместить в эту сторону",
+    "fieldLocked": null,
+    "fieldNotComputable": null,
+    "fieldProtected": null,
+    "fieldUpdateSuggesting": null,
+    "noFieldAtSelection": null,
+    "noFieldInDocument": null
   },
   "editingMode": {
     "editing": "Редактирование",
@@ -1619,5 +1628,11 @@
     "refresh": "Редактирование приостановлено, пока документ обновляется.",
     "tableOfContents": "Оглавление создаётся автоматически. Обновите его или переместите курсор за его пределы, чтобы редактировать.",
     "viewing": "Вы просматриваете этот документ. Переключитесь в режим «Редактирование» или «Предложения», чтобы вносить изменения."
+  },
+  "fieldUpdate": {
+    "ariaLabel": null,
+    "dismiss": null,
+    "message": null,
+    "update": null
   }
 }

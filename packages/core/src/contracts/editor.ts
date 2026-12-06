@@ -1376,6 +1376,16 @@ export interface EditorCommands
    * Refuses with `notFound` when there is none, and while suggesting.
    */
   removeToc: { tocId?: string };
+  /**
+   * Update the cached results of REF, NOTEREF, and PAGEREF fields from the values the engine
+   * computes, as one undo step. `scope` `'selection'` (the default) updates the fields the
+   * selection touches; `'document'` updates every one in the body and the notes. The field
+   * instruction is never executed. A REF with a number switch updates only to a value that
+   * reproduced its saved result on open. Refuses with `notFound` when there is no field, with
+   * `unsupported` while suggesting or when the engine cannot compute the field, and with
+   * `locked` for protected content. See {@link EditorSnapshot.fieldUpdate}.
+   */
+  updateFields: { scope?: 'selection' | 'document' };
 
   undo: Record<never, never>;
   redo: Record<never, never>;
@@ -1569,6 +1579,14 @@ export interface EditorSnapshot {
    * document body. Optional and additive like `pageSetup`.
    */
   readonly sectionBreak?: SectionBreakKind | null;
+  /**
+   * Field update state. `atSelection` is true when the selection touches a REF, NOTEREF, or
+   * PAGEREF field. `requested` is true when the document asks for a field update on open
+   * (`w:updateFields` in the settings, or `w:dirty` on such a field) and no
+   * `updateFields` command with `scope: 'document'` has run. The editor never updates fields on
+   * its own. Optional and additive like `sectionBreak`.
+   */
+  readonly fieldUpdate?: { readonly atSelection: boolean; readonly requested: boolean };
   /**
    * Whether the review pane is showing its cards.
    *

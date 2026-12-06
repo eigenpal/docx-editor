@@ -505,7 +505,10 @@
     "insertPageBreakShortcut": "Ctrl+Enter",
     "removeSectionBreak": "Usuń podział sekcji",
     "sectionBreakToContinuous": "Zmień na ciągły podział sekcji",
-    "sectionBreakToNextPage": "Zmień na podział sekcji od następnej strony"
+    "sectionBreakToNextPage": "Zmień na podział sekcji od następnej strony",
+    "updateAllFields": null,
+    "updateField": null,
+    "updateFieldShortcut": null
   },
   "documentOutline": {
     "ariaLabel": "Konspekt dokumentu",
@@ -1242,7 +1245,13 @@
     "suggestingTableJoin": "Wyłącz tryb sugestii, aby połączyć ten akapit z tabelą. Połączenia nie można zasugerować.",
     "staleCaret": "Kursor nie znajduje się już w dokumencie. Kliknij miejsce, w którym chcesz pisać.",
     "selectedCellsChanged": "Współpracownik zmienił zaznaczone komórki. Zaznacz je ponownie.",
-    "columnsMergedToEdge": "Scalona komórka obejmuje te kolumny i sąsiednie kolumny aż do krawędzi tabeli, więc nie można ich przenieść w tę stronę"
+    "columnsMergedToEdge": "Scalona komórka obejmuje te kolumny i sąsiednie kolumny aż do krawędzi tabeli, więc nie można ich przenieść w tę stronę",
+    "fieldLocked": null,
+    "fieldNotComputable": null,
+    "fieldProtected": null,
+    "fieldUpdateSuggesting": null,
+    "noFieldAtSelection": null,
+    "noFieldInDocument": null
   },
   "equationPopup": {
     "apply": "Zastosuj",
@@ -1619,5 +1628,11 @@
     "refresh": "Edytowanie jest wstrzymane podczas odświeżania dokumentu.",
     "tableOfContents": "Spis treści jest generowany. Odśwież go lub przenieś kursor poza niego, aby edytować.",
     "viewing": "Przeglądasz ten dokument. Przełącz na Edytowanie lub Sugerowanie, aby wprowadzić zmiany."
+  },
+  "fieldUpdate": {
+    "ariaLabel": null,
+    "dismiss": null,
+    "message": null,
+    "update": null
   }
 }

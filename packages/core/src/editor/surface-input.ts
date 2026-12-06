@@ -211,6 +211,18 @@ export function createKeyDownHandler(
     // here would be a refused write, and Tab has to leave the pages, which stay focusable for
     // selection, rather than be swallowed. Ctrl/Cmd+C is the browser's, through `copy`.
     if (readOnly && !keySelectsReadOnly(event)) return;
+    // F9 updates the REF, NOTEREF, and PAGEREF fields the selection touches, as one undo step.
+    if (
+      event.key === 'F9' &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey
+    ) {
+      event.preventDefault();
+      surface.updateFields('selection');
+      return;
+    }
     // Escape releases the transient modes, innermost first. The format painter is the
     // innermost of all: it is armed ON TOP of whatever scope is open, so a press that closed
     // a header instead would leave the painter armed with no way left to release it.

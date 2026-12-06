@@ -505,7 +505,10 @@
     "insertPageBreakShortcut": "Ctrl+Enter",
     "removeSectionBreak": "अनुभाग ब्रेक हटाएँ",
     "sectionBreakToContinuous": "निरंतर अनुभाग ब्रेक में बदलें",
-    "sectionBreakToNextPage": "अगला पृष्ठ अनुभाग ब्रेक में बदलें"
+    "sectionBreakToNextPage": "अगला पृष्ठ अनुभाग ब्रेक में बदलें",
+    "updateAllFields": null,
+    "updateField": null,
+    "updateFieldShortcut": null
   },
   "documentOutline": {
     "ariaLabel": "दस्तावेज़ की रूपरेखा",
@@ -1242,7 +1245,13 @@
     "suggestingTableJoin": "इस अनुच्छेद को तालिका से जोड़ने के लिए सुझाव मोड बंद करें। जोड़ने का सुझाव नहीं दिया जा सकता।",
     "staleCaret": "कर्सर अब दस्तावेज़ में नहीं है। जहाँ लिखना है वहाँ क्लिक करें।",
     "selectedCellsChanged": "किसी सहयोगी ने चयनित सेल बदल दिए। उन्हें फिर से चुनें।",
-    "columnsMergedToEdge": "एक मर्ज किया गया कक्ष इन स्तंभों और इनके पास के स्तंभों पर तालिका के किनारे तक फैला है, इसलिए इन्हें इस दिशा में नहीं ले जाया जा सकता"
+    "columnsMergedToEdge": "एक मर्ज किया गया कक्ष इन स्तंभों और इनके पास के स्तंभों पर तालिका के किनारे तक फैला है, इसलिए इन्हें इस दिशा में नहीं ले जाया जा सकता",
+    "fieldLocked": null,
+    "fieldNotComputable": null,
+    "fieldProtected": null,
+    "fieldUpdateSuggesting": null,
+    "noFieldAtSelection": null,
+    "noFieldInDocument": null
   },
   "equationPopup": {
     "apply": "लागू करें",
@@ -1619,5 +1628,11 @@
     "refresh": "दस्तावेज़ रीफ़्रेश होने तक संपादन रुका हुआ है।",
     "tableOfContents": "विषय-सूची स्वचालित रूप से बनती है। संपादन के लिए इसे रीफ़्रेश करें, या कर्सर को इससे बाहर ले जाएँ।",
     "viewing": "आप यह दस्तावेज़ देख रहे हैं। बदलाव करने के लिए संपादन या सुझाव पर जाएँ।"
+  },
+  "fieldUpdate": {
+    "ariaLabel": null,
+    "dismiss": null,
+    "message": null,
+    "update": null
   }
 }
