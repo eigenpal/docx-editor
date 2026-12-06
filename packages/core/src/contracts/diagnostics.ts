@@ -118,6 +118,12 @@ export type DocumentOpenDiagnostic = DiagnosticBase & {
         readonly shape?: DocumentShape;
         /** Milliseconds from the start of the open to the mounted first layout. */
         readonly durationMs: number;
+        /**
+         * The roles of the parts the document opened without, because they could not be read,
+         * such as `'custom-xml'`. Never their names. Only parts that layout and editing never
+         * read qualify, and each one saves back unchanged. Absent when every part was read.
+         */
+        readonly unreadParts?: readonly DocumentPartKind[];
       }
     | (DiagnosticFailureDetail & {
         readonly outcome: 'rejected';

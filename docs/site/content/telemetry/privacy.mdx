@@ -16,7 +16,7 @@ Every event has `kind`, `schemaVersion`, `editorSessionId`, and `time`. The tele
 
 | Event | Fields | Values |
 | --- | --- | --- |
-| `document.open`, opened | `sizeBucket`, `pagesBucket`, `durationMs`, `shape` (opt-in) | Size in 15 power-of-two buckets, such as `1-2MiB`. Pages: `0`, `1`, `2-9`, `10-99`, `100-999`, `1000+`. |
+| `document.open`, opened | `sizeBucket`, `pagesBucket`, `durationMs`, `unreadParts`, `shape` (opt-in) | Size in 15 power-of-two buckets, such as `1-2MiB`. Pages: `0`, `1`, `2-9`, `10-99`, `100-999`, `1000+`. Unread parts: part roles, such as `custom-xml`. |
 | `document.open`, rejected | `code`, `sizeBucket`, `cause`, `part`, `errorName`, `stage` | Public code, reason token, part role, exception class, catch stage. |
 | `edit.rejected` | `code`, `origin`, `tracked`, `command`, `cause`, `errorName`, `stage` | `origin` is `command`, `input`, or `automation`. `command` is a built-in name such as `insertTable`; custom command names are never sent. |
 | `review.skipped` | `code`, `count`, `operation`, `changeKind`, `formattingKind`, `part`, `cause` | `operation` is `accept`, `reject`, or `reassign`. Never the author or the change. |

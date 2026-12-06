@@ -332,6 +332,53 @@ describe('history, custom nodes, shape, and font messages', () => {
     }
   });
 
+  test('an opened document names the roles of the parts it kept as bytes, never their names', () => {
+    const { events, module } = observe();
+    const item = `customXml/${SECRET_PART}.xml`;
+    const bytes = zipSync({
+      '[Content_Types].xml': strToU8(
+        `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+          '<Default Extension="xml" ContentType="application/xml"/>' +
+          `<Override PartName="/word/document.xml" ContentType="${MAIN}"/></Types>`
+      ),
+      '_rels/.rels': strToU8(
+        `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
+      ),
+      'word/document.xml': strToU8(
+        `<w:document xmlns:w="${W}"><w:body>${paragraph('a')}</w:body></w:document>`
+      ),
+      'word/_rels/document.xml.rels': strToU8(
+        `<Relationships xmlns="${REL}"><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml" Target="../${item}"/></Relationships>`
+      ),
+      [item]: strToU8(`<root>${SECRET_TEXT} & more</root>`),
+    });
+    const editor = createDocxEditor({ container: mount(), document: bytes, modules: [module] });
+    try {
+      const open = events.find((event) => event.kind === 'document.open');
+      expect(open).toMatchObject({ outcome: 'opened', unreadParts: ['custom-xml'] });
+      expect(JSON.stringify(open)).not.toContain(SECRET_PART);
+      expect(JSON.stringify(open)).not.toContain(SECRET_TEXT);
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  test('an opened document with every part read reports no unread parts', () => {
+    const { events, module } = observe();
+    const editor = createDocxEditor({
+      container: mount(),
+      document: docx(paragraph('a')),
+      modules: [module],
+    });
+    try {
+      expect(events.find((event) => event.kind === 'document.open')).not.toHaveProperty(
+        'unreadParts'
+      );
+    } finally {
+      editor.destroy();
+    }
+  });
+
   test('an embedded font error names no family and no part', async () => {
     const { embeddedFontDropError } = await import('../embedded-font-sources.ts');
     const error = embeddedFontDropError({

@@ -40,6 +40,7 @@ import {
   reviewChangeKind,
 } from '../automation/diagnostic-context.ts';
 import type {
+  DocumentPartKind,
   FailureStage,
   ReviewDiagnosticCode,
   ReviewOperation,
@@ -411,6 +412,7 @@ export function createEditorDiagnostics(options: EditorDiagnosticsOptions) {
         pagesBucket: countBucket(totalPages(surface)),
         durationMs: start === null ? 0 : Math.max(0, Math.round(clock() - start)),
         ...shapeOf(surface),
+        ...unreadPartsOf(surface),
       });
     },
     /**
@@ -759,6 +761,20 @@ function shapeOf(surface: PaginatedSurface): { readonly shape?: DocumentShape } 
         embeddedFonts: countBucket(session.embeddedFonts().length),
       },
     };
+  } catch {
+    return {};
+  }
+}
+
+/** The roles of the parts the package reader kept as bytes, sorted and without repeats. */
+function unreadPartsOf(surface: PaginatedSurface): {
+  readonly unreadParts?: readonly DocumentPartKind[];
+} {
+  try {
+    const unread = surface.session.currentPackage().unreadParts ?? [];
+    if (unread.length === 0) return {};
+    const kinds = new Set<DocumentPartKind>(unread.map((part) => part.role));
+    return { unreadParts: Object.freeze([...kinds].sort()) };
   } catch {
     return {};
   }
