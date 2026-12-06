@@ -107,6 +107,24 @@ function hostedContent(continued: PageRecord, shift: number): HostedContent {
  * belong to the sheet, and the continued section contributes content to it, not chrome.
  */
 export function withContinuedSectionContent(page: PageRecord, continued: PageRecord): PageRecord {
+  const memo = mergedSheetMemo.get(page);
+  if (memo?.continued === continued) return memo.merged;
+  const merged = mergedSheet(page, continued);
+  mergedSheetMemo.set(page, { continued, merged });
+  return merged;
+}
+
+// The merge reads only its two records, so the same pair always gives an equal sheet. Each pass
+// publishes the host and the continued section's first page again; when neither changed, the
+// memo hands back the previous merged sheet. Without it every pass minted a new host record, so
+// the merged sheet and every sheet after it lost their identity, and each cache keyed by page
+// record missed on every edit. One entry per host: the final publish of a pass merges last.
+const mergedSheetMemo = new WeakMap<
+  PageRecord,
+  { readonly continued: PageRecord; readonly merged: PageRecord }
+>();
+
+function mergedSheet(page: PageRecord, continued: PageRecord): PageRecord {
   if (
     continued.fragments.length === 0 &&
     !continued.columnSeparators?.length &&
