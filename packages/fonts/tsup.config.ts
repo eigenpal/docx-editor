@@ -1,3 +1,4 @@
+import { chmodSync, existsSync } from 'node:fs';
 import { defineConfig } from 'tsup';
 import { withDeclarations } from '../../scripts/build-declarations.mjs';
 
@@ -39,5 +40,13 @@ export default defineConfig(
     metafile: true,
     // The font files themselves are shipped as-is through `files`, not bundled:
     // this package resolves them at runtime from its own directory.
+    // tsup marks a file with a shebang executable. CI moves `dist/` through an artifact,
+    // which drops that bit, and `npm pack` records file modes, so the packed tarball would
+    // differ between jobs. npm sets the mode of a `bin` file when it installs the package.
+    onSuccess: async () => {
+      for (const file of ['dist/cli.js', 'dist/cli.cjs']) {
+        if (existsSync(file)) chmodSync(file, 0o644);
+      }
+    },
   })
 );
