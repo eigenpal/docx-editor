@@ -7,6 +7,7 @@ import {
   resolveDefaultSurfaceMeasurer,
 } from '../layout/index.ts';
 import type { LayoutShapingOptions, ResolvedFont, ShapeInput } from '../layout/index.ts';
+import { forwardMeasuredFaceRefresh } from '../layout/measured-face-refresh-port.ts';
 import {
   markFacePreservingShaper,
   markMissingGlyphFallbackShaper,
@@ -14,7 +15,6 @@ import {
   substitutesOnlyMissingGlyphs,
 } from '../layout/shaped-run.ts';
 import { documentStandInFaces } from '../layout/document-font-substitution.ts';
-import { forwardMeasuredFaceRefresh } from '../layout/measured-face-refresh-port.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import { fontTableSerifHangulFace } from '../store/package/font-table-alternates.ts';
 import { tryCreateBrowserCanvasContext } from './browser-canvas-context.ts';
