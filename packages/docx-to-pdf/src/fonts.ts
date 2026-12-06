@@ -11,6 +11,7 @@ import { mapSymbolPuaText } from '@docx-editor.dev/core/layout';
 import { fontEmbeddingDecision } from './pdf-font-embedding.ts';
 import { strikeMetrics } from './font-metrics.ts';
 import { outlineFace } from './color-glyphs.ts';
+import { instanceWeight, staticFontInstance } from './variable-font-instance.ts';
 import { flateStream, hex, unicodeHex, Work } from './context.ts';
 
 /**
@@ -73,6 +74,11 @@ export class EmbeddedFace {
    */
   readonly bold: boolean;
   readonly slanted: boolean;
+  /**
+   * Whether the admitted face is variable. The face is then one static instance, for its
+   * request weight, and another request weight needs its own embedded face.
+   */
+  readonly variable: boolean;
   /** The family this face was admitted under, for legacy symbol-encoding extraction. */
   private readonly family: string;
   private readonly subset: ReturnType<FontkitFont['createSubset']>;
@@ -89,13 +95,30 @@ export class EmbeddedFace {
   ) {
     const gate = fontEmbeddingDecision(admitted);
     if (gate.kind === 'refuse') throw new Error(gate.reason);
-    const font = gate.collectionSelector
+    let font = gate.collectionSelector
       ? openFont(Buffer.from(admitted.bytes), gate.collectionSelector)
       : openFont(Buffer.from(admitted.bytes));
     if (!font || !('createSubset' in font))
       throw new Error('The selected resource is not a font face');
-    if (Object.keys(font.variationAxes ?? {}).length)
-      throw new Error('Variable fonts require an exact static instance');
+    // A variable face embeds the static instance that layout shaped (see
+    // `variable-font-instance.ts`): a PDF font program has no variation data.
+    const axes = font.variationAxes ?? {};
+    let weight: number | undefined;
+    if (Object.keys(axes).length) {
+      weight = instanceWeight(axes, admitted.request.weight);
+      const instance = openFont(
+        Buffer.from(staticFontInstance(admitted.bytes, admitted.faceIndex, weight))
+      );
+      if (
+        !instance ||
+        !('createSubset' in instance) ||
+        Object.keys(instance.variationAxes ?? {}).length ||
+        instance.numGlyphs !== font.numGlyphs
+      )
+        throw new Error('The variable font could not be instanced');
+      font = instance;
+      this.variable = true;
+    } else this.variable = false;
     this.font = font;
     this.glyphCount = font.numGlyphs;
     this.colorLayers = Boolean(font.COLR && font.CPAL);
@@ -109,8 +132,11 @@ export class EmbeddedFace {
     };
     const os2 = tables['OS/2'];
     const macStyle = tables.head?.macStyle;
+    // An instance is bold from a `wght` of 600, as layout decides synthetic bold for it.
     this.bold =
-      (os2?.usWeightClass ?? 400) >= 600 || Boolean(os2?.fsSelection?.bold || macStyle?.bold);
+      weight !== undefined
+        ? weight >= 600
+        : (os2?.usWeightClass ?? 400) >= 600 || Boolean(os2?.fsSelection?.bold || macStyle?.bold);
     this.slanted =
       Boolean(os2?.fsSelection?.italic || os2?.fsSelection?.oblique || macStyle?.italic) ||
       (Number.isFinite(font.italicAngle) && font.italicAngle !== 0);

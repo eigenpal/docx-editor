@@ -169,7 +169,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Choose fonts and sizes, or configure custom, packaged, and Google Fonts sources. Growing or shrinking a selection steps each run from its own size. Accurate wrapping needs font files, and export waits for fonts that load in the background.',
+      'Choose fonts and sizes, or configure custom, packaged, Google Fonts, and variable font sources at each declared weight. Growing or shrinking a selection steps each run from its own size. Accurate wrapping needs font files, and export waits for fonts that load in the background.',
     docsLink: '/docs/2.x/guides/fonts',
   },
   {
@@ -1215,7 +1215,18 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'The editor preserves custom XML parts and data-binding markup when you save. It does not evaluate general custom XML bindings.',
+      'The editor preserves custom XML parts and data-binding markup when you save. An unreadable custom XML part saves unchanged, and its bound controls keep their saved text. It does not evaluate general custom XML bindings.',
+  },
+  {
+    id: 'structure.strict-conformance',
+    name: 'Strict conformance documents',
+    category: 'structure',
+    editing: 'full',
+    rendering: 'full',
+    roundTrip: 'full',
+    tier: 'community',
+    notes:
+      'The editor opens and edits documents saved in the Strict conformance class. Saving writes the Transitional class with the same content.',
   },
   {
     id: 'structure.misplaced-breaks',

@@ -3891,6 +3891,8 @@ export interface OoxmlPackage {
     readonly partBytes: ReadonlyMap<string, Uint8Array>;
     readonly parts: ReadonlyMap<string, OoxmlPart>;
     readonly relationships: ReadonlyMap<string, readonly RelationshipRecord[]>;
+    readonly storedPartNames?: ReadonlyMap<string, string>;
+    readonly unreadParts?: readonly OoxmlUnreadPart[];
 }
 
 // @public
@@ -3902,7 +3904,7 @@ export interface OoxmlPackageLimits {
 }
 
 // @public
-export type OoxmlPackageRejection = ZipRejection | OoxmlReadRejection | 'no-content-types' | 'bad-content-types' | 'no-main-document' | 'bad-relationship-target' | 'duplicate-relationship-id' | 'too-many-relationships' | 'too-many-xml-parts';
+export type OoxmlPackageRejection = ZipRejection | OoxmlReadRejection | 'no-content-types' | 'bad-content-types' | 'no-main-document' | 'bad-relationship-target' | 'duplicate-relationship-id' | 'too-many-relationships' | 'too-many-xml-parts' | 'not-wordprocessingml';
 
 // @public
 export type OoxmlPackageResult = {
@@ -4046,6 +4048,13 @@ export interface OoxmlTextNode {
 
 // @public
 export function ooxmlTreesEqual(left: OoxmlPart | OoxmlNode, right: OoxmlPart | OoxmlNode): boolean;
+
+// @public
+export interface OoxmlUnreadPart {
+    readonly partName: string;
+    readonly reason: OoxmlReadRejection;
+    readonly role: 'custom-xml' | 'document-properties';
+}
 
 // @public
 export interface OoxmlWmlValAttribute extends OoxmlAttributeBase {
@@ -4412,6 +4421,9 @@ export interface ReadEmbeddedFontsOptions {
     readonly maxFontBytes?: number;
     readonly maxFonts?: number;
 }
+
+// @internal
+export function readHalfPointMeasure(raw: string | undefined, allowNegative?: boolean): number | null;
 
 // @public
 export function readOnOffChild(parent: OoxmlNode, localName: string, namespaceUri?: string): boolean;

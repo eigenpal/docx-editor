@@ -1016,7 +1016,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   function fallBackToDefaultFonts(): void {
     forgetFonts();
     if (surface) {
-      const fallback = browserFallbackMeasurer(container, scaleOf(), surface.session);
+      const fallback = browserFallbackMeasurer(container, surface.session);
       const producer = `${fallback.producer}+fonts:${++fontMeasurementEpoch}`;
       const defaultFontFamily = configuredDefaultFontFamily(fontConfiguration());
       const measurement = { measurer: fallback.measurer, producer, defaultFontFamily };
@@ -1283,17 +1283,11 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         ]);
         fontHold.release(fontFamilyCovered); // a picked family whose face arrived shows in it
         const paintAlias = paintFontAlias();
-        const fallbackResolution = browserFallbackMeasurer(
-          container,
-          scaleOf(),
-          mounted.session,
-          paintAlias
-        );
+        const fallbackResolution = browserFallbackMeasurer(container, mounted.session, paintAlias);
         const measurement = resolvedFontMeasurement(
           shaping,
           fonts,
           fallbackResolution,
-          scaleOf(),
           ++fontMeasurementEpoch,
           (error) => current() && reportForLoad(error),
           fontHold.family

@@ -1,0 +1,10 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A Strict conformance document was refused at open, so it could not join or seed a collaboration room.",
+  "after": "A Strict conformance document opens with Transitional identifiers in its canonical tree, so a room holds and exchanges Transitional markup only.",
+  "reason": "Shared operations and the stored format are unchanged. The identifier mapping runs only at the package read boundary, before a room is seeded, so every participant receives the same Transitional tree. A released participant can lay out some Strict value forms differently, such as a unit-suffixed font size, which changes only its local layout projection.",
+  "tests": ["packages/pro/src/collaboration/__tests__/document-strict-conformance-peers.test.ts"],
+  "changeset": "strict-conformance-open",
+  "migration": null
+}

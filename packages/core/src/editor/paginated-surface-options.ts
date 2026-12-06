@@ -80,6 +80,10 @@ export interface PaginatedSurfaceOptions {
    * {@link fieldResults} mode.
    */
   readonly fieldDate?: Date;
+  /**
+   * Measures text for layout, in points. It must not depend on the zoom level: a zoom repaints
+   * the current layout and does not lay out again.
+   */
   readonly measurer?: TextMeasurer;
   /** Ambient author for tracked edits. Required before suggesting can write anything. */
   readonly author?: string;

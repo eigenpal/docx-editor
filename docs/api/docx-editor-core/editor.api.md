@@ -4166,7 +4166,6 @@ export interface PaginatedSurfaceOptions {
     readonly limits?: OoxmlPackageLimits;
     readonly locale?: string;
     readonly lockedControlNavigation?: LockedControlNavigation;
-    // (undocumented)
     readonly measurer?: TextMeasurer;
     readonly onBackspaceOverCells?: () => boolean;
     // (undocumented)
