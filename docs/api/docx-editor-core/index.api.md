@@ -2242,8 +2242,10 @@ export interface DocxEditorInstance extends Editor {
     // @internal
     getReviewAuthorStyle(author: string): RevisionAuthorStyle | undefined;
     isReviewAuthorVisible(author: string): boolean;
+    localFontAccess(): Promise<LocalFontAccess>;
     readonly mountGeneration: number;
     presenceColorFor(name: string): string;
+    requestLocalFontAccess(): Promise<LocalFontAccess>;
     setAllReviewAuthorsVisible(visible: boolean): void;
     setAuthor(author: string | undefined): void;
     setBookmarkChrome(handlers: BookmarkChromeHandlers): Unsubscribe;
@@ -4063,7 +4065,10 @@ export interface LoadFontsResult extends FontConfigurationFragment {
 }
 
 // @public
-export type LocalFontsMode = 'off' | 'detect';
+export type LocalFontAccess = 'granted' | 'prompt' | 'denied' | 'unsupported' | 'blocked' | 'disabled';
+
+// @public
+export type LocalFontsMode = 'off' | 'detect' | 'read';
 
 // @public
 export type LockedControlNavigation = 'characters' | 'atomic';
