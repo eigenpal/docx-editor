@@ -140,8 +140,9 @@ const PLAIN_HALF_POINTS = /^([+-]?)(\d{1,7})$/;
  * Strict documents can carry either form, for example `w:sz w:val="11pt"`.
  *
  * - An integer of up to seven digits reads as it is, with its sign when `allowNegative`.
- * - A universal measure converts through {@link readTwipsMeasure}, so it keeps that reader's
- *   rules, and then divides by ten: `11pt` is 22 half-points, `10.5pt` is 21.
+ * - A universal measure converts through {@link readTwipsMeasure} and then divides by ten:
+ *   `11pt` is 22 half-points, `10.5pt` is 21. Its sign applies, so `-3pt` is -6 with
+ *   `allowNegative` and not a measurement without it.
  * - Anything else, a decimal integer included, is not a measurement.
  *
  * Callers apply their own range rule.
@@ -160,6 +161,12 @@ export function readHalfPointMeasure(
     return plain[1] === '-' && magnitude !== 0 ? -magnitude : magnitude;
   }
   if (!UNIVERSAL_TWIPS.test(raw)) return null;
+  // `readTwipsMeasure` ignores the sign of a universal measure, so apply it here: `-3pt` in
+  // `w:position` (`ST_SignedHpsMeasure`) lowers the text, and `ST_HpsMeasure` is never negative.
+  const negative = raw.startsWith('-');
+  if (negative && !allowNegative) return null;
   const twips = readTwipsMeasure(raw);
-  return twips === null ? null : twips / (TWIPS_PER_POINT / 2);
+  if (twips === null) return null;
+  const halfPoints = twips / (TWIPS_PER_POINT / 2);
+  return negative && halfPoints !== 0 ? -halfPoints : halfPoints;
 }

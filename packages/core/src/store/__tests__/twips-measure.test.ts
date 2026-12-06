@@ -103,6 +103,14 @@ describe('readHalfPointMeasure', () => {
     expect(readHalfPointMeasure('-0', true)).toBe(0);
   });
 
+  test('keeps the sign of a universal measure where the type is signed', () => {
+    // `w:position w:val="-3pt"` lowers the text by 3 pt; it must not raise it.
+    expect(readHalfPointMeasure('-3pt', true)).toBe(-6);
+    expect(readHalfPointMeasure('+3pt', true)).toBe(6);
+    expect(readHalfPointMeasure('-0pt', true)).toBe(0);
+    expect(readHalfPointMeasure('-3pt')).toBeNull();
+  });
+
   test.each([undefined, '', '22.5', '1e2', '11 pt', '11PT', '12345678', 'pt'])(
     'refuses %p',
     (raw) => {
