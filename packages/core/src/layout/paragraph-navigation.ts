@@ -22,8 +22,8 @@ import type { CaretGeometry, SemanticPosition } from './semantic-interaction.ts'
  * - `paragraphEnd` goes to the end of the caret's paragraph. From that end, it goes to the
  *   end of the next paragraph.
  *
- * Paragraph motions stay in the active story. A line that a resolved review view merges from
- * several paragraphs still has one stop at each member paragraph.
+ * Paragraph motions stay in the active story. On a line that merges several
+ * paragraphs in a resolved review view, the caret stops at each paragraph in the line.
  */
 export type NavigationCommand =
   | 'left'
