@@ -113,7 +113,9 @@ async function savedSections(editor: Editor): Promise<string[]> {
     const record = new RegExp(`<Relationship\\b[^>]*\\bId="${id}"[^>]*>`).exec(rels)?.[0] ?? '';
     const target = /Target="([^"]+)"/.exec(record)?.[1];
     const xml = target ? files[`word/${target}`] : undefined;
-    return xml ? strFromU8(xml).replace(/<[^>]+>/g, '') : 'missing';
+    return xml
+      ? [...strFromU8(xml).matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(([, text]) => text).join('')
+      : 'missing';
   };
   return [...documentXml.matchAll(/<w:sectPr\b[^>]*>([\s\S]*?)<\/w:sectPr>/g)].map(([, inner]) =>
     [...inner!.matchAll(/<w:(header|footer)Reference\b([^>]*)>/g)]
