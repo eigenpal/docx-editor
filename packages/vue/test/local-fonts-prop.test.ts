@@ -1,18 +1,25 @@
+/* eslint-disable react-hooks/rules-of-hooks -- Vue composables in defineComponent setup */
 // The `local-fonts` prop reaches the editor from `DocxEditorRoot` and the `DocxEditor` sugar,
-// and a changed value applies to the live editor through `setLocalFonts`.
+// and a changed value applies to the live editor through `setLocalFonts`. The permission button
+// of the fonts guide shows for `'prompt'`.
 // The test DOM has no canvas, so in `'detect'` every family counts as installed and the notice
 // stays quiet; in `'off'` no family is installed, so the notice lists the rendered family.
 
 import './dom-setup.ts';
 
-import { afterEach, describe, expect, test } from 'bun:test';
-import { createApp, h, ref, type Component } from 'vue';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import { createApp, defineComponent, h, ref, watch, type Component } from 'vue';
 import { zipSync, strToU8 } from 'fflate';
-import type { DocxEditorInstance, LocalFontsMode } from '@docx-editor.dev/core/editor';
+import type {
+  DocxEditorInstance,
+  LocalFontAccess,
+  LocalFontsMode,
+} from '@docx-editor.dev/core/editor';
 import { DocxEditor } from '../src/components/DocxEditor';
 import { DocxEditorRoot } from '../src/editor/DocxEditorRoot';
 import { DocxEditorViewport } from '../src/editor/DocxEditorViewport';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent';
+import { useDocxEditor } from '../src/editor/context';
 import { flush } from './helpers/mount';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -104,6 +111,84 @@ describe('local-fonts prop', () => {
       expect(surface.session.bodyText()).not.toBe(edited);
     } finally {
       mounted.unmount();
+    }
+  });
+
+  test("the guide's permission example shows its button for 'prompt'", async () => {
+    // A browser with Local Font Access where the origin has not decided yet.
+    const target = window as unknown as Record<string, unknown>;
+    const nav = window.navigator as unknown as Record<string, unknown>;
+    Object.defineProperty(target, 'queryLocalFonts', { configurable: true, value: async () => [] });
+    Object.defineProperty(nav, 'permissions', {
+      configurable: true,
+      value: {
+        query: async () => ({
+          state: 'prompt',
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }),
+      },
+    });
+    // The component of `guides/fonts.mdx`, with the default `flush: 'pre'` watch.
+    const ReadInstalledFontsButton = defineComponent({
+      setup() {
+        const editor = useDocxEditor();
+        const state = ref<LocalFontAccess>();
+        watch(
+          editor,
+          async (instance) => {
+            state.value = instance ? await instance.localFontAccess() : undefined;
+          },
+          { immediate: true }
+        );
+        return () =>
+          state.value === 'prompt'
+            ? h('button', { type: 'button', 'data-read-fonts': '' }, 'Measure installed fonts')
+            : null;
+      },
+    });
+    const container = document.createElement('div');
+    document.body.append(container);
+    const app = createApp({
+      render: () =>
+        h(
+          DocxEditorRoot,
+          { document: SOURCE, 'local-fonts': 'read' },
+          {
+            default: () => [
+              h(ReadInstalledFontsButton),
+              h(DocxEditorViewport, null, { default: () => h(DocxEditorContent) }),
+            ],
+          }
+        ),
+    });
+    try {
+      app.mount(container);
+      await flush();
+      for (let tick = 0; tick < 20 && !container.querySelector('[data-read-fonts]'); tick += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      expect(container.querySelector('[data-read-fonts]')).not.toBeNull();
+    } finally {
+      app.unmount();
+      delete target.queryLocalFonts;
+      delete nav.permissions;
+    }
+  });
+
+  test('a changed value that is not a mode warns and keeps the mode', async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    const mode = ref<LocalFontsMode>('off');
+    const mounted = await mount(DocxEditorRoot, () => mode.value);
+    try {
+      mode.value = 'Detect' as 'off';
+      await flush();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(warn.mock.calls.some(([message]) => String(message).includes('Detect'))).toBe(true);
+      expect(mounted.ready.at(-1)!.snapshot().fontSubstitutions ?? []).toEqual(['Garamond']);
+    } finally {
+      mounted.unmount();
+      warn.mockRestore();
     }
   });
 });

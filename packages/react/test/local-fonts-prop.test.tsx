@@ -7,7 +7,7 @@ import './dom-setup.ts';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { act, cleanup, render } from '@testing-library/react';
 import { zipSync, strToU8 } from 'fflate';
 import type { DocxEditorInstance, LocalFontsMode } from '@docx-editor.dev/core/editor';
@@ -99,5 +99,35 @@ describe('localFonts prop', () => {
     expect(editor.snapshot().fontSubstitutions ?? []).toEqual(['Garamond']);
     surface.undo();
     expect(surface.session.bodyText()).not.toBe(edited);
+  });
+
+  test('a changed value that is not a mode warns and keeps the mode', async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const instances: DocxEditorInstance[] = [];
+      const tree = (mode: LocalFontsMode) => (
+        <DocxEditorRoot
+          document={SOURCE}
+          localFonts={mode}
+          onReady={(editor) => instances.push(editor as DocxEditorInstance)}
+        >
+          <DocxEditorViewport>
+            <DocxEditorContent />
+          </DocxEditorViewport>
+        </DocxEditorRoot>
+      );
+      let rerender: (ui: React.ReactElement) => void = () => {};
+      await act(async () => {
+        ({ rerender } = render(tree('off')));
+      });
+      await act(async () => rerender(tree('Detect' as 'off')));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(warn.mock.calls.some(([message]) => String(message).includes('Detect'))).toBe(true);
+      expect(instances.at(-1)!.snapshot().fontSubstitutions ?? []).toEqual(['Garamond']);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

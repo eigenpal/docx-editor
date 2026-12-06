@@ -224,7 +224,12 @@ import {
   noUsableFontSourcesError,
 } from './embedded-font-sources.ts';
 import { coveredFontFamiliesOf, detectFontSubstitutions } from './font-availability.ts';
-import { createLocalFonts, localFontsModeOf, type LocalFontsMode } from './local-fonts.ts';
+import {
+  createLocalFonts,
+  isLocalFontsMode,
+  localFontsModeOf,
+  type LocalFontsMode,
+} from './local-fonts.ts';
 import { renderedAndUnmappedSymbolFaces } from './unmapped-symbol-faces.ts';
 import { tryCreateBrowserCanvasContext } from './browser-canvas-context.ts';
 import {
@@ -1017,6 +1022,11 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   /** {@link forgetFonts}, then measure the mounted document with the fallback measurer. */
   function fallBackToDefaultFonts(): void {
     forgetFonts();
+    measureWithFallback();
+  }
+
+  /** Measure the mounted document with the fallback measurer and the current stacks. */
+  function measureWithFallback(): void {
     if (surface) {
       const fontAlias = localFonts.bareAlias();
       const fallback = browserFallbackMeasurer(container, scaleOf(), surface.session, fontAlias);
@@ -1031,18 +1041,37 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
 
   /**
    * `setLocalFonts`: switch the mode on the live document. Edits, undo, the selection, and a
-   * collaboration session stay. A change that moves the stacks (to or from `'off'`) or drops
-   * read faces measures again from the default fonts; then the fonts resolve again.
+   * collaboration session stay. Like `setFonts`, it starts a new font generation, so a
+   * resolution in flight never installs faces chosen under the previous mode. Document and
+   * app faces stay painted until the fonts resolve again, so the pages lay out once; only the
+   * faces read from installed files go, as on a revoke.
    */
-  async function switchLocalFonts(value: LocalFontsMode): Promise<void> {
+  async function switchLocalFonts(next: LocalFontsMode): Promise<void> {
     if (destroyed) throw editorError('destroyed', 'a destroyed editor cannot change localFonts');
-    const next = localFontsModeOf(value);
+    if (!isLocalFontsMode(next)) {
+      throw editorError(
+        'invalidArgs',
+        `localFonts: unsupported value ${JSON.stringify(String(next))}; use 'off', 'detect', ` +
+          `or 'read'. The mode stays '${localFonts.mode}'.`
+      );
+    }
     const previous = localFonts.mode;
     if (next === previous) return;
     surface?.flushPendingInput();
-    const dropped = localFonts.setMode(next);
-    if (dropped || previous === 'off' || next === 'off') fallBackToDefaultFonts();
-    else (bump(), emitSelectionChange());
+    const lifetime = fontLifetime.advance();
+    try {
+      fontsResolving = false;
+      lateFonts.clear();
+      installedFontKey = undefined; // the stacks or the local faces change: install again
+      const dropped = localFonts.setMode(next);
+      // Shaped faces stay until the new ones install, unless only read faces were shaped.
+      // With no shaped faces, the canvas measures again now with the stacks of the new mode.
+      if (shapedMeasurer && dropped && onlyLocalShaped) fallBackToDefaultFonts();
+      else if (!shapedMeasurer && (previous === 'off' || next === 'off')) measureWithFallback();
+      else (bump(), emitSelectionChange());
+    } finally {
+      lifetime.cancelPrevious();
+    }
     await liveFonts.refresh();
   }
 

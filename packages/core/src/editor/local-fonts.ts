@@ -46,13 +46,18 @@ export type LocalFontsMode = 'off' | 'detect' | 'read';
 
 const MODES: ReadonlySet<string> = new Set<LocalFontsMode>(['off', 'detect', 'read']);
 
+/** Whether `value` is a mode. A setter refuses anything else and keeps the current mode. */
+export function isLocalFontsMode(value: unknown): value is LocalFontsMode {
+  return typeof value === 'string' && MODES.has(value);
+}
+
 /**
  * The mode a host configured. An unknown value keeps the default and says so once on the
  * console, so that a typo never turns installed fonts off or on silently.
  */
 export function localFontsModeOf(value: unknown): LocalFontsMode {
   if (value === undefined) return 'detect';
-  if (typeof value === 'string' && MODES.has(value)) return value as LocalFontsMode;
+  if (isLocalFontsMode(value)) return value;
   console.warn(
     `[docx-editor] localFonts: unsupported value ${JSON.stringify(String(value))}; ` +
       `use 'off', 'detect', or 'read'. The editor uses 'detect'.`

@@ -445,7 +445,12 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
   useEffect(() => {
     if (!editor || createdLocalFonts.current === localFonts) return;
     createdLocalFonts.current = localFonts;
-    editor.setLocalFonts(localFonts ?? 'detect').catch(() => {});
+    // A value that is not a mode keeps the current one: say so, as the constructor does.
+    editor
+      .setLocalFonts(localFonts ?? 'detect')
+      .catch((error: { code?: string; message?: string }) => {
+        if (error?.code === 'invalidArgs') console.warn(`[docx-editor] ${error.message}`);
+      });
   }, [editor, localFonts]);
 
   // Fired AFTER the instance is published: this effect runs in the commit that rendered

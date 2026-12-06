@@ -463,7 +463,12 @@ export function useDocxEditorRootOwner(
     ([editor, localFonts]) => {
       if (!editor || createdLocalFonts === localFonts) return;
       createdLocalFonts = localFonts;
-      editor.setLocalFonts(localFonts ?? 'detect').catch(() => {});
+      // A value that is not a mode keeps the current one: say so, as the constructor does.
+      editor
+        .setLocalFonts(localFonts ?? 'detect')
+        .catch((error: { code?: string; message?: string }) => {
+          if (error?.code === 'invalidArgs') console.warn(`[docx-editor] ${error.message}`);
+        });
     },
     { flush: 'post' }
   );

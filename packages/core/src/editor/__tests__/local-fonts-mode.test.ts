@@ -551,19 +551,92 @@ describe('setLocalFonts', () => {
     expect(queryCalls).toEqual(['queryLocalFonts']);
   });
 
-  test('an unsupported value keeps the default, and a destroyed editor refuses', async () => {
-    const warn = spyOn(console, 'warn').mockImplementation(() => {});
-    try {
-      installed = ['Garamond'];
-      using mounted = mount('off');
-      await settled(mounted.editor);
-      await mounted.editor.setLocalFonts('none' as 'off');
-      expect(await settled(mounted.editor)).toEqual([]);
-      expect(warn).toHaveBeenCalledTimes(1);
-      mounted.editor.destroy();
-      await expect(mounted.editor.setLocalFonts('off')).rejects.toThrow();
-    } finally {
-      warn.mockRestore();
+  test('an unsupported value is refused and keeps the mode; a destroyed editor refuses', async () => {
+    installed = ['Garamond'];
+    using mounted = mount('off');
+    expect(await settled(mounted.editor)).toEqual(['Garamond']);
+    const refusal = mounted.editor.setLocalFonts('Read' as 'off');
+    await expect(refusal).rejects.toMatchObject({ code: 'invalidArgs' });
+    // Still 'off': the installed family stays on the notice.
+    expect(await settled(mounted.editor)).toEqual(['Garamond']);
+    mounted.editor.destroy();
+    await expect(mounted.editor.setLocalFonts('off')).rejects.toMatchObject({ code: 'destroyed' });
+  });
+
+  test('a switch starts a new font generation: a resolution in flight installs nothing', async () => {
+    installed = ['Garamond'];
+    const asked: { signal?: AbortSignal; release: () => void }[] = [];
+    const app = {
+      request: { family: 'DejaVu Sans', weight: 400 as const, style: 'normal' as const },
+      id: 'app-dejavu',
+      bytes: regularBytes,
+      hash: sha256FontBytes(regularBytes),
+      faceIndex: 0,
+    };
+    using mounted = mount('detect', {
+      document: docx(runIn('Garamond', 'body') + runIn('DejaVu Sans', 'more')),
+      // The first two calls wait for the test; later calls (the fallback pass) answer at once.
+      fonts: (request) =>
+        new Promise((resolve) => {
+          const release = () => resolve({ sources: [app] });
+          asked.push({ signal: request.signal, release });
+          if (asked.length > 2) release();
+        }),
+    });
+    const editor = mounted.editor;
+    await until(() => asked.length === 1, 'first resolution started');
+    const switching = editor.setLocalFonts('off');
+    // The first resolution is cancelled, and the second one already runs.
+    expect(asked[0]!.signal?.aborted).toBe(true);
+    expect(editor.fontMeasurement().resolving).toBe(true);
+    await until(() => asked.length === 2, 'second resolution started');
+    asked[0]!.release();
+    for (let tick = 0; tick < 20; tick += 1) await new Promise((r) => setTimeout(r, 0));
+    // The faces chosen under 'detect' never install.
+    expect(editor.fontMeasurement()).toMatchObject({ measurer: 'fixed', resolving: true });
+    asked[1]!.release();
+    await switching;
+    await until(() => shaped(editor), 'shaped after the switch');
+  });
+
+  test('a switch keeps the app faces installed: the pages lay out once', async () => {
+    installed = ['Garamond'];
+    using mounted = mount('detect', {
+      document: docx(runIn('Garamond', 'body') + runIn('DejaVu Sans', 'more')),
+      fonts: {
+        sources: [
+          {
+            request: { family: 'DejaVu Sans', weight: 400, style: 'normal' },
+            id: 'app-dejavu',
+            bytes: regularBytes,
+            hash: sha256FontBytes(regularBytes),
+            faceIndex: 0,
+          },
+        ],
+      },
+    });
+    const editor = mounted.editor;
+    await until(() => shaped(editor), 'shaped');
+    for (const mode of ['off', 'detect'] as const) {
+      const before = editor.fontMeasurement().producer;
+      const seen: string[] = [];
+      // A font install announces itself with `selectionChange`, not `change`.
+      const off = editor.on('selectionChange', () => {
+        const { measurer, producer } = editor.fontMeasurement();
+        seen.push(measurer === 'shaped' ? (producer ?? 'shaped') : measurer);
+      });
+      const switching = editor.setLocalFonts(mode);
+      // No fall back to the canvas, not even for one frame.
+      expect(editor.fontMeasurement().measurer).toBe('shaped');
+      await switching;
+      await until(() => shaped(editor), `shaped after '${mode}'`);
+      off();
+      expect(seen).not.toContain('fixed');
+      // One new measurement: the stacks of the new mode, with the same app face.
+      const after = editor.fontMeasurement().producer;
+      expect(after).not.toBe(before);
+      expect(new Set(seen.filter((entry) => entry !== before))).toEqual(new Set([after!]));
     }
+    expect(await settled(editor)).toEqual([]);
   });
 });

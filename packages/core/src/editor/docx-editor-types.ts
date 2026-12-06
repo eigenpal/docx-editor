@@ -398,12 +398,20 @@ export interface DocxEditorInstance extends Editor {
   /**
    * Change the `localFonts` mode of the open document. Edits, undo history, the selection, and
    * a collaboration session stay. Leaving `'read'` forgets the faces read from installed files.
-   * The pages lay out again; resolves when the fonts settle.
+   * Document and app fonts stay installed, so the pages lay out again once, when the fonts
+   * settle. Resolves when the fonts settle.
+   *
+   * Rejects with code `invalidArgs` for a value that is not a mode, and keeps the current
+   * mode. Rejects with code `destroyed` after `destroy()`.
    * @public
    */
   setLocalFonts(mode: LocalFontsMode): Promise<void>;
   /**
    * The state of the `local-fonts` permission for this editor. It never shows a prompt.
+   *
+   * The state belongs to the window that the editor is attached to. Before the first
+   * `attach()`, it waits for that attach, and resolves to `'unsupported'` when no attach comes
+   * within 5 seconds. A host can call it as soon as it has the editor.
    * @public
    */
   localFontAccess(): Promise<LocalFontAccess>;
