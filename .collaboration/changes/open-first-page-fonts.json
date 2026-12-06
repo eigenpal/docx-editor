@@ -6,7 +6,8 @@
   "reason": "Font requests and layout cache keys are local to one editor. Operations, shared state, saved output, and the final layout are unchanged.",
   "tests": [
     "packages/core/src/editor/__tests__/opening-font-scan.test.ts",
-    "packages/core/src/layout/__tests__/layout-key-compact-tokens.test.ts"
+    "packages/core/src/layout/__tests__/layout-key-compact-tokens.test.ts",
+    "packages/pro/src/collaboration/__tests__/large-open-font-scan-editors.test.ts"
   ],
   "changeset": "open-first-page-fonts",
   "migration": null
