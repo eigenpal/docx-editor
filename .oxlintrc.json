@@ -394,7 +394,8 @@
     {
       "files": [
         "packages/core/src/layout/drawing-layout.ts",
-        "packages/core/src/store/__tests__/image-resources.test.ts"
+        "packages/core/src/store/__tests__/image-resources.test.ts",
+        "packages/core/src/store/store/tree-op-tables.ts"
       ],
       "rules": {
         "max-lines": ["error", { "max": 1400, "skipBlankLines": false, "skipComments": false }]
@@ -472,12 +473,6 @@
       "files": ["packages/core/src/layout/semantic-table-layout.ts"],
       "rules": {
         "max-lines": ["error", { "max": 1800, "skipBlankLines": false, "skipComments": false }]
-      }
-    },
-    {
-      "files": ["packages/core/src/store/store/tree-op-tables.ts"],
-      "rules": {
-        "max-lines": ["error", { "max": 1900, "skipBlankLines": false, "skipComments": false }]
       }
     },
     {

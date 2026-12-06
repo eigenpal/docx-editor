@@ -379,7 +379,8 @@ function planResizeDivider(
   input: TableCommandPlannerInput,
   target: TableColumnDividerResizeTarget,
   leftWidthTwips: number,
-  rightWidthTwips: number
+  rightWidthTwips: number,
+  layoutWidthsTwips: readonly number[] | undefined
 ): TableCommandPlan {
   const stale = revalidateExplicitStoreTarget(input, target.tableId, target.sourceRevision);
   if (stale) return stale;
@@ -416,6 +417,7 @@ function planResizeDivider(
     rightGridColumnId: leftIndex < rightIndex ? target.rightGridColumnId : target.leftGridColumnId,
     leftWidthTwips: leftIndex < rightIndex ? leftWidthTwips : rightWidthTwips,
     rightWidthTwips: leftIndex < rightIndex ? rightWidthTwips : leftWidthTwips,
+    ...(layoutWidthsTwips ? { layoutWidthsTwips } : {}),
   };
   return planValidated(input.part, [op], { kind: 'preserveSelection' });
 }
@@ -424,7 +426,8 @@ function planResizeRightEdge(
   input: TableCommandPlannerInput,
   target: TableRightEdgeResizeTarget,
   columnWidthTwips: number,
-  tableWidthTwips: number
+  tableWidthTwips: number,
+  layoutWidthsTwips: readonly number[] | undefined
 ): TableCommandPlan {
   const stale = revalidateExplicitStoreTarget(input, target.tableId, target.sourceRevision);
   if (stale) return stale;
@@ -452,6 +455,7 @@ function planResizeRightEdge(
     gridColumnId: target.gridColumnId,
     columnWidthTwips,
     tableWidthTwips,
+    ...(layoutWidthsTwips ? { layoutWidthsTwips } : {}),
   };
   return planValidated(input.part, [op], { kind: 'preserveSelection' });
 }
@@ -739,14 +743,16 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
         input,
         command.target,
         command.leftWidthTwips,
-        command.rightWidthTwips
+        command.rightWidthTwips,
+        command.layoutWidthsTwips
       );
     case 'commitTableRightEdgeResize':
       return planResizeRightEdge(
         input,
         command.target,
         command.columnWidthTwips,
-        command.tableWidthTwips
+        command.tableWidthTwips,
+        command.layoutWidthsTwips
       );
     default:
       return refusal('unsupported', `command '${command.type}' is not a table command`);

@@ -1158,21 +1158,28 @@ export interface EditorCommands
   /**
    * Commit an internal column-divider resize from an explicit pointer target.
    * Widths are twips for the adjacent pair; their sum must match the pre-drag total.
+   * `layoutWidthsTwips` is the laid-out width of every grid column before the drag, in grid
+   * order. With it, the resize starts from the painted widths, writes them to all columns, and
+   * keeps the table layout type. Without it, the resize starts from `w:gridCol` and sets fixed
+   * layout.
    */
   commitTableColumnDividerResize: {
     target: TableColumnDividerResizeTarget;
     leftWidthTwips: number;
     rightWidthTwips: number;
+    layoutWidthsTwips?: readonly number[];
   };
 
   /**
    * Commit an outer-right table-edge resize from an explicit pointer target.
-   * Updates the last grid column and overall table width together.
+   * Updates the last grid column and overall table width together. `layoutWidthsTwips` works
+   * as in `commitTableColumnDividerResize`.
    */
   commitTableRightEdgeResize: {
     target: TableRightEdgeResizeTarget;
     columnWidthTwips: number;
     tableWidthTwips: number;
+    layoutWidthsTwips?: readonly number[];
   };
 
   /**

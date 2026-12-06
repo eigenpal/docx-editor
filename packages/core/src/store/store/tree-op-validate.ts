@@ -79,9 +79,9 @@ import { scopedRevisionRoot } from './tree-op-revision-scope.ts';
 import {
   validateTableRowOp,
   validateTableColumnOp,
-  validateTableResizeOp,
   validateTableCellPropertyOp,
 } from './tree-op-tables.ts';
+import { validateTableResizeOp } from './tree-op-table-resize.ts';
 import { validateMergeTableCells } from './tree-op-table-merge.ts';
 import { validateShiftTableCells } from './tree-op-table-shift.ts';
 import { validateSplitTableCell } from './tree-op-table-split.ts';
