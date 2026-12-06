@@ -2,14 +2,14 @@
 // byte-fingerprinting trust boundaries sit; this import + re-export keeps the layout entry
 // point and every shaping consumer unchanged. layout → store is a lane-legal edge.
 import { sha256FontBytes, sha256OwnedFontBytesAsync } from '../store/package/sha256.ts';
+import { readFontVariationAxes, type FontVariationAxis } from './font-variation-axes.ts';
 export { sha256FontBytes };
 
 /**
  * A face, as something asks for it: family plus the two axes this engine admits.
  *
- * Only static weights and slants. Variable-font axes are deliberately outside this vocabulary —
- * the shaper refuses variation axes, and a variable file admitted here would render bold at
- * regular weight.
+ * Only weights and slants. A variable face answers a request with one instance: shaping sets its
+ * `wght` axis to `weight`, the weight the browser paints it at (`font-variation-axes.ts`).
  */
 export interface FontRequest {
   readonly family: string;
@@ -411,16 +411,19 @@ class OwnedResolvedFont implements ResolvedFont {
 const validatedFonts = new WeakSet<object>();
 const ownedFontBytes = new WeakMap<object, Uint8Array>();
 const ownedFontTableTags = new WeakMap<object, ReadonlySet<string>>();
+const ownedFontVariationAxes = new WeakMap<object, readonly FontVariationAxis[]>();
 
 const createOwnedResolvedFont = (
   definition: Omit<FontResourceDefinition, 'bytes'> & { readonly byteLength: number },
   bytes: Uint8Array,
   tableTags: ReadonlySet<string>,
+  variationAxes: readonly FontVariationAxis[],
   substitution?: FontSubstitution
 ): ResolvedFont => {
   const font = new OwnedResolvedFont(definition, substitution);
   ownedFontBytes.set(font, bytes);
   ownedFontTableTags.set(font, tableTags);
+  ownedFontVariationAxes.set(font, variationAxes);
   validatedFonts.add(font);
   return font;
 };
@@ -439,6 +442,17 @@ export const trustedFontTableTags = (font: ResolvedFont): ReadonlySet<string> =>
   const tags = ownedFontTableTags.get(font);
   if (!tags) throw new TypeError('Resolved font has no admitted table metadata');
   return tags;
+};
+
+/**
+ * Module-internal admission metadata: the face's variation axes, read once with bounds checks.
+ * Empty for a static face.
+ */
+export const trustedFontVariationAxes = (font: ResolvedFont): readonly FontVariationAxis[] => {
+  assertValidatedResolvedFont(font);
+  const axes = ownedFontVariationAxes.get(font);
+  if (!axes) throw new TypeError('Resolved font has no admitted variation metadata');
+  return axes;
 };
 
 /** Internal package assertion used by shaping contracts; not re-exported from the package entry. */
@@ -577,7 +591,8 @@ const storeResource = (
     font: createOwnedResolvedFont(
       { ...definition, byteLength: ownedBytes.byteLength },
       ownedBytes,
-      tableTags
+      tableTags,
+      tableTags.has('fvar') ? readFontVariationAxes(ownedBytes, definition.faceIndex) : []
     ),
   } as const;
   instrumentation?.onAdmission?.();
@@ -758,6 +773,7 @@ export const createFontResourceSnapshot = (
       },
       trustedFontBytes(stored.font),
       trustedFontTableTags(stored.font),
+      trustedFontVariationAxes(stored.font),
       {
         requested: safeRequested,
         resolved: substituted.to,

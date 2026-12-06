@@ -4,10 +4,12 @@ import {
   boundedStructuralFontValidator,
   trustedFontBytes,
   trustedFontTableTags,
+  trustedFontVariationAxes,
   type FontByteValidator,
   type ResolvedFont,
 } from './font-resource.ts';
 import { fontHasSymbolCmap, toSymbolCmapText } from './symbol-cmap.ts';
+import { fontVariationCoordinates } from './font-variation-axes.ts';
 import { unkernedTextRanges } from './run-kerning.ts';
 import { hasSoundMark, spacedSoundMarks, withSpacingSoundMarks } from './sound-mark-spacing.ts';
 import {
@@ -297,6 +299,13 @@ const tableTags = (bytes: Uint8Array, faceIndex: number): ReadonlySet<string> =>
   return tags;
 };
 
+/**
+ * The cache-key suffix of a variation instance: empty for a static face, else `@tag=value` for
+ * each axis. `@` never occurs in a face identity (`hash#faceIndex`).
+ */
+const instanceSuffix = (coordinates: readonly (readonly [string, number])[]): string =>
+  coordinates.map(([tag, value]) => `@${tag}=${value}`).join('');
+
 const toArrayBuffer = (bytes: Uint8Array): ArrayBuffer =>
   bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 
@@ -359,6 +368,7 @@ const clustersFromGlyphs = (
 };
 
 interface ActiveHarfBuzzFont {
+  /** The face identity, plus the variation instance of a variable face (`instanceSuffix`). */
   readonly identity: string;
   readonly blob: HarfBuzzBlob;
   readonly face: HarfBuzzFace;
@@ -559,11 +569,18 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
   }
 
   #loadFont(fontResource: ResolvedFont, bytes: Uint8Array): ActiveHarfBuzzFont {
-    const cached = this.#faces.get(fontResource.identity);
+    // A variable face shapes at the instance that answers its request. Each instance is its own
+    // cache entry, so outlines and metrics of one weight never answer for another.
+    const coordinates = fontVariationCoordinates(
+      trustedFontVariationAxes(fontResource),
+      fontResource.request
+    );
+    const identity = fontResource.identity + instanceSuffix(coordinates);
+    const cached = this.#faces.get(identity);
     if (cached) {
-      this.#faces.delete(fontResource.identity);
-      this.#faces.set(fontResource.identity, cached);
-      this.#onFaceCacheEvent?.(Object.freeze({ kind: 'hit', identity: fontResource.identity }));
+      this.#faces.delete(identity);
+      this.#faces.set(identity, cached);
+      this.#onFaceCacheEvent?.(Object.freeze({ kind: 'hit', identity }));
       return cached;
     }
     const tags = trustedFontTableTags(fontResource);
@@ -574,10 +591,23 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
         });
       }
     }
-    this.#instrumentation?.onByteCopy?.();
-    const blob = new this.#harfBuzz.Blob(toArrayBuffer(bytes));
-    const face = new this.#harfBuzz.Face(blob, fontResource.faceIndex);
+    // Another instance of the same face shares its blob and face; only the font differs.
+    const sibling = coordinates.length > 0 ? this.#cachedFace(fontResource.identity) : undefined;
+    if (!sibling) this.#instrumentation?.onByteCopy?.();
+    const blob = sibling?.blob ?? new this.#harfBuzz.Blob(toArrayBuffer(bytes));
+    const face = sibling?.face ?? new this.#harfBuzz.Face(blob, fontResource.faceIndex);
     const font = new this.#harfBuzz.Font(face);
+    if (coordinates.length > 0) {
+      const variations = coordinates.map(([tag, value]) =>
+        this.#harfBuzz.Variation.fromString(`${tag}=${value}`)
+      );
+      if (variations.some((variation) => variation === undefined)) {
+        throw new HarfBuzzShapingError('malformedFont', {
+          diagnostic: 'invalid variation coordinates',
+        });
+      }
+      font.setVariations(variations as NonNullable<(typeof variations)[number]>[]);
+    }
     const metrics = font.hExtents();
     if (
       !Number.isSafeInteger(face.upem) ||
@@ -592,7 +622,7 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
     }
     font.setScale(face.upem, face.upem);
     const active = {
-      identity: fontResource.identity,
+      identity,
       blob,
       face,
       font,
@@ -610,16 +640,25 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
         this.#faces.delete(oldest);
         this.#onFaceCacheEvent?.(Object.freeze({ kind: 'evicted', identity: oldest }));
       }
-      this.#faces.set(fontResource.identity, active);
+      this.#faces.set(identity, active);
       this.#fontBytes += bytes.byteLength;
     }
-    this.#onFaceCacheEvent?.(Object.freeze({ kind: 'created', identity: fontResource.identity }));
+    this.#onFaceCacheEvent?.(Object.freeze({ kind: 'created', identity }));
     return active;
   }
 
+  /** A cached entry of face `identity`, at any instance, without changing its recency. */
+  #cachedFace(identity: string): ActiveHarfBuzzFont | undefined {
+    for (const [key, active] of this.#faces) {
+      if (key === identity || key.startsWith(`${identity}@`)) return active;
+    }
+    return undefined;
+  }
+
   #outline(active: ActiveHarfBuzzFont, glyphId: number): GlyphOutline {
-    // Variation axes are refused before shaping. The admitted face identity and glyph id
-    // therefore identify an outline without serializing the font identity for each lookup.
+    // Explicit variation axes are refused before shaping, and the identity of an active font
+    // names its variation instance. That identity and the glyph id therefore identify an
+    // outline without serializing the font identity for each lookup.
     const cached = this.#outlines.get(active.identity)?.get(glyphId);
     if (cached) {
       this.#outlineLru.delete(cached);
