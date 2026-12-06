@@ -9,7 +9,7 @@
 
 import { hostDocumentOf, hostWindowOf } from './host-realm.ts';
 
-type ListenerTarget = 'document' | 'window';
+type ListenerTarget = 'document' | 'window' | 'fonts';
 
 interface Registration {
   readonly target: ListenerTarget;
@@ -34,6 +34,11 @@ export interface SurfaceHostListeners {
     listener: (event: WindowEventMap[K]) => void,
     options?: AddEventListenerOptions | boolean
   ): () => void;
+  /**
+   * Listen on the font face set of the document the pages live in (`document.fonts`), which
+   * reports the faces the page finished loading. A host without one never calls `listener`.
+   */
+  onFonts(type: 'loadingdone', listener: () => void): () => void;
 }
 
 /** The owner's side: move every registration, or drop them while parked. */
@@ -53,8 +58,12 @@ export function createSurfaceHostListeners(node: () => Node): SurfaceHostListene
   const registrations = new Set<Registration>();
   let suspended = false;
 
-  function targetOf(target: ListenerTarget): EventTarget {
-    return target === 'document' ? hostDocumentOf(node()) : hostWindowOf(node());
+  function targetOf(target: ListenerTarget): EventTarget | null {
+    if (target === 'window') return hostWindowOf(node());
+    const document = hostDocumentOf(node());
+    if (target === 'document') return document;
+    const fonts: Partial<EventTarget> | undefined = document.fonts;
+    return typeof fonts?.addEventListener === 'function' ? (fonts as EventTarget) : null;
   }
   function unbind(registration: Registration): void {
     registration.bound?.removeEventListener(
@@ -68,7 +77,7 @@ export function createSurfaceHostListeners(node: () => Node): SurfaceHostListene
     const next = targetOf(registration.target);
     if (registration.bound === next) return;
     unbind(registration);
-    next.addEventListener(registration.type, registration.listener, registration.options);
+    next?.addEventListener(registration.type, registration.listener, registration.options);
     registration.bound = next;
   }
   function register(
@@ -92,6 +101,9 @@ export function createSurfaceHostListeners(node: () => Node): SurfaceHostListene
     },
     onWindow(type, listener, options) {
       return register('window', type, listener as EventListener, options);
+    },
+    onFonts(type, listener) {
+      return register('fonts', type, listener, undefined);
     },
     rebind() {
       suspended = false;

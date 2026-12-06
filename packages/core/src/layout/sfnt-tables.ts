@@ -35,6 +35,21 @@ export function tableOffset(
   tag: number,
   minimumLength: number
 ): number | null {
+  return tableRange(view, byteLength, base, tag, minimumLength)?.offset ?? null;
+}
+
+/**
+ * Where table `tag` starts and how long it is, or null when the face has no such table, or the
+ * table is shorter than `minimumLength` or runs past the bytes.
+ */
+export function tableRange(
+  view: DataView,
+  byteLength: number,
+  base: number,
+  tag: number,
+  minimumLength: number
+): { readonly offset: number; readonly length: number } | null {
+  if (base + 12 > byteLength) return null;
   const count = view.getUint16(base + 4);
   if (count > MAX_TABLE_RECORDS || base + 12 + count * 16 > byteLength) return null;
   for (let index = 0; index < count; index += 1) {
@@ -43,7 +58,7 @@ export function tableOffset(
     const offset = view.getUint32(record + 8);
     const length = view.getUint32(record + 12);
     if (length < minimumLength || offset + length > byteLength) return null;
-    return offset;
+    return { offset, length };
   }
   return null;
 }

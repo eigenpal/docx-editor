@@ -8,6 +8,7 @@ import type {
   ReviewDisplayMode,
   FieldResultsMode,
   ContentLockPolicy,
+  OoxmlPackageLimits,
   LockedControlNavigation,
   MeasurementUnit,
 } from '@docx-editor.dev/core/editor';
@@ -385,6 +386,7 @@ const docxEditorFrameProps = {
     validator: (value: unknown) => value === undefined || isDateValue(value),
   },
   contentLockPolicy: { type: Object as PropType<ContentLockPolicy>, default: undefined },
+  limits: { type: Object as PropType<OoxmlPackageLimits>, default: undefined },
   lockedControlNavigation: {
     type: String as PropType<LockedControlNavigation>,
     default: undefined,
@@ -653,6 +655,7 @@ const DocxEditorFrame = defineComponent({
           ...(props.contentLockPolicy !== undefined
             ? { contentLockPolicy: props.contentLockPolicy }
             : {}),
+          ...(props.limits !== undefined ? { limits: props.limits } : {}),
           ...(props.lockedControlNavigation !== undefined
             ? { lockedControlNavigation: props.lockedControlNavigation }
             : {}),

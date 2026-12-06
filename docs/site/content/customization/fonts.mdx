@@ -4,7 +4,7 @@ description: 'Load font bytes for DOCX editor layout, replace fonts in place, cu
 category: 'Customization'
 ---
 
-Pass a font configuration through `fonts`. The editor measures text with font bytes, so CSS `@font-face` rules do not affect layout.
+Pass a font configuration through `fonts`. The editor measures text with font bytes, so CSS `@font-face` rules do not affect the layout of a family that has bytes. For a family with no bytes, the browser measures the text. When the page finishes loading a face for such a family, the editor measures the text again.
 
 <CustomizationDemo topic="fonts" />
 
@@ -323,7 +323,7 @@ The type is `FontShapingOptions`, from `@docx-editor.dev/core` and `@docx-editor
 ## Limits
 
 - Document font names never authorize remote requests.
-- `onFontError` reports initialization failures with the original cause. Each oversized face reports once per resolution.
+- `onFontError` reports initialization failures with the original cause. Each oversized face reports once per load.
 - Replacing the document or destroying the editor discards errors from older loads.
 - A throwing `onFontError` does not interrupt fallback or suppress the error event.
 - Missing coverage can change line breaks and pagination. A font command can succeed before its bytes arrive.

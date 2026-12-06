@@ -74,7 +74,10 @@ export type {
   CommentDraftChromeHandlers,
   GoToChromeHandlers,
   LockedControlNavigation,
+  OoxmlPackageLimits,
   SurfaceHyperlink,
+  XmlLimits,
+  ZipLimits,
 } from './editor/index.ts';
 
 // ─── The contract it implements ──────────────────────────────────────────────
@@ -126,8 +129,11 @@ export type {
   ContentTypeIndex,
   OoxmlExternalTarget,
   OoxmlPackage,
+  OoxmlReadRejection,
+  OoxmlUnreadPart,
   RelationshipRecord,
   TargetMode,
+  XmlRejection,
 } from '@docx-editor.dev/core/store';
 
 // ─── Chrome registry: what a toolbar is built from ───────────────────────────

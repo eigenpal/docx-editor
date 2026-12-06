@@ -1210,7 +1210,8 @@
     "tableLockedControl": "In diesem Teil der Tabelle befindet sich ein gesperrtes Inhaltssteuerelement, daher kann er hier nicht geändert werden.",
     "suggestingTableJoin": "Deaktivieren Sie den Vorschlagsmodus, um diesen Absatz mit der Tabelle zu verbinden. Die Verbindung kann nicht vorgeschlagen werden.",
     "staleCaret": "Die Einfügemarke befindet sich nicht mehr im Dokument. Klicken Sie an die Stelle, an der Sie tippen möchten.",
-    "selectedCellsChanged": "Ein Mitarbeiter hat die ausgewählten Zellen geändert. Wählen Sie sie erneut aus."
+    "selectedCellsChanged": "Ein Mitarbeiter hat die ausgewählten Zellen geändert. Wählen Sie sie erneut aus.",
+    "columnsMergedToEdge": "Eine verbundene Zelle erstreckt sich über diese Spalten und die benachbarten Spalten bis zum Tabellenrand, daher können sie nicht in diese Richtung verschoben werden"
   },
   "equationPopup": {
     "apply": "Übernehmen",

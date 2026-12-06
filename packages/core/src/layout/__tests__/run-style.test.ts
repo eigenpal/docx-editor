@@ -442,3 +442,22 @@ describe('complex-script runs use complex-script properties', () => {
     expect(resolveRunStyle(themed, { ...theme, minorBidi: '' }).fontFamily).toBe('Arial');
   });
 });
+
+// Strict documents (ECMA-376 Part 1, 2.1) write half-point sizes as universal measures and the
+// text scale as a percentage literal (`ST_HpsMeasure`, `ST_TextScale`; Part 1, 17.18.42 and
+// 17.18.95). Both forms are also valid Transitional markup.
+describe('Strict run measures', () => {
+  test('a unit-suffixed size reads like its half-point integer', () => {
+    expect(resolve('sz', { val: '11pt' }).fontSizePt).toBe(11);
+    expect(resolve('sz', { val: '10.5pt' }).fontSizePt).toBe(10.5);
+    expect(resolve('szCs', { val: '14pt' }).complexLane?.fontSizePt).toBe(14);
+    expect(resolve('position', { val: '3pt' }).baselineShiftPt).toBe(3);
+    expect(resolve('kern', { val: '8pt' }).kerningMinPt).toBe(8);
+  });
+
+  test('a percentage text scale reads like its bare number', () => {
+    expect(resolve('w', { val: '150%' }).horizontalScalePercent).toBe(150);
+    expect(resolve('w', { val: '150' }).horizontalScalePercent).toBe(150);
+    expect(resolve('w', { val: '150.5%' }).horizontalScalePercent).toBe(100);
+  });
+});

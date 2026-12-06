@@ -19,6 +19,8 @@ export const PROGRESSIVE_OPEN_FIRST_BLOCKS = 64;
 /** A surface's opening step; `force` runs it even while an IME composition is open. */
 type OpeningStep = (budgetMs: number, force?: boolean) => boolean;
 const steps = new WeakMap<object, OpeningStep>();
+/** What a surface's opening waits for before its next step can go on; see `progressiveOpenWait`. */
+const waits = new WeakMap<object, () => Promise<void> | null>();
 
 /** A reveal waiting for the opening to lay out its target; see {@link revealWhenLaidOut}. */
 interface PendingReveal {
@@ -56,6 +58,14 @@ export function continueProgressiveOpen(surface: object, budgetMs: number): bool
   const done = step(budgetMs);
   if (done) steps.delete(surface);
   return done;
+}
+
+/**
+ * What `surface`'s opening waits for before its next step can go on (fonts on their way), or
+ * null. A driver runs the next step once it settles, instead of polling a step that only waits.
+ */
+export function progressiveOpenWait(surface: object): Promise<void> | null {
+  return steps.has(surface) ? (waits.get(surface)?.() ?? null) : null;
 }
 
 /** Whether `surface` is still laying out its opening slices. */
@@ -163,6 +173,18 @@ export interface OpeningSlicesHost {
   pages(): HTMLElement;
   /** Whether input waits; a slice then ends early so the input runs first. */
   inputPending(): boolean;
+  /**
+   * Prepare the font families of the body blocks before `next` before a prefix pass lays them
+   * out. `next` is the first block of the last pass's list that the pass leaves out, or null
+   * when it lays out the rest. False while the step must wait: `timeUp` ran out, or a font
+   * asked for them is on its way (`fontsWaiting`). `force` waits for nothing. Optional:
+   * without it, nothing waits.
+   */
+  fontsAhead?(next: unknown, timeUp: () => boolean, force: boolean): boolean;
+  /** Settles when a step that waits for fonts can go on; null when none waits. */
+  fontsWaiting?(): Promise<void> | null;
+  /** The opening ended, by its last prefix or by a full layout. */
+  fontsDone?(): void;
   /** Whether an edit's pass is still finishing the prefix; the next step waits for it. */
   busy(): boolean;
   /** Finish that pass now, for a step that may not wait. */
@@ -215,6 +237,7 @@ export function startOpeningSlices(
         const limit = host.limit()!;
         const total = host.bodyBlockCount();
         if (total !== undefined && limit >= total) {
+          host.fontsDone?.();
           host.finish();
           // The final flush can itself leave later pages to a background pass; a reader of
           // the whole pagination needs those too.
@@ -241,6 +264,12 @@ export function startOpeningSlices(
           nextLimit = null;
           continue;
         }
+        // The fonts of the new blocks are asked for before they lay out, so later pages lay out
+        // in their own faces rather than once in a fallback and again when the faces arrive.
+        const timeUp = (): boolean => host.now() >= deadline || host.inputPending();
+        const count = host.bodyBlockCount();
+        const next = count !== undefined && nextLimit >= count ? null : host.bodyBlock(nextLimit);
+        if (host.fontsAhead && !host.fontsAhead(next, timeUp, force)) return false;
         host.setLimit(nextLimit);
         pass = host.prefixPass(nextLimit);
         nextLimit = null;
@@ -287,6 +316,7 @@ export function startOpeningSlices(
     if (stopped) return;
     stopped = true;
     steps.delete(surface);
+    waits.delete(surface);
     // The surface keeps `finishPaused` for its lifetime: drop what it closes over, or the last
     // table rows hashed and a paused pass keep old revisions of the document alive.
     pass = null;
@@ -297,6 +327,7 @@ export function startOpeningSlices(
     if (!host.busy()) container().removeAttribute('data-docx-layout-pending');
     indicator.remove();
   };
+  if (host.fontsWaiting) waits.set(surface, host.fontsWaiting);
   registerProgressiveOpen(surface, (budgetMs, force) => {
     const done = step(budgetMs, force);
     if (!done) {
@@ -304,6 +335,7 @@ export function startOpeningSlices(
       return false;
     }
     stop();
+    if (!host.destroyed()) host.fontsDone?.();
     const waiting = pendingReveals.get(surface);
     pendingReveals.delete(surface);
     if (!host.destroyed()) waiting?.reveal();

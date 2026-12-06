@@ -158,7 +158,8 @@
     "tableLockedControl": "Hay un control de contenido bloqueado en esta parte de la tabla, por lo que no se puede cambiar aquí.",
     "suggestingTableJoin": "Desactive el modo de sugerencias para unir este párrafo a la tabla. La unión no se puede sugerir.",
     "staleCaret": "El cursor ya no está en el documento. Haz clic donde quieras escribir.",
-    "selectedCellsChanged": "Un colaborador cambió las celdas seleccionadas. Vuelva a seleccionarlas."
+    "selectedCellsChanged": "Un colaborador cambió las celdas seleccionadas. Vuelva a seleccionarlas.",
+    "columnsMergedToEdge": "Una celda combinada abarca estas columnas y las contiguas hasta el borde de la tabla, por lo que no se pueden mover en esta dirección"
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

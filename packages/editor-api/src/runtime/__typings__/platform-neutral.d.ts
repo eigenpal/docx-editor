@@ -36,6 +36,8 @@ declare class TextDecoder {
 declare class TextEncoder {
   readonly encoding: string;
   encode(input?: string): Uint8Array;
+  // The layout cache key encodes each token into one reused buffer.
+  encodeInto(source: string, destination: Uint8Array): { read: number; written: number };
 }
 
 declare class URL {

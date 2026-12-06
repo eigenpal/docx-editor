@@ -158,7 +158,8 @@
     "tableLockedControl": "In questa parte della tabella è presente un controllo contenuto bloccato, quindi non può essere modificata qui.",
     "suggestingTableJoin": "Disattiva la modalità suggerimenti per unire questo paragrafo alla tabella. L'unione non può essere suggerita.",
     "staleCaret": "Il cursore non è più nel documento. Fai clic dove vuoi scrivere.",
-    "selectedCellsChanged": "Un collaboratore ha modificato le celle selezionate. Selezionale di nuovo."
+    "selectedCellsChanged": "Un collaboratore ha modificato le celle selezionate. Selezionale di nuovo.",
+    "columnsMergedToEdge": "Una cella unita si estende su queste colonne e su quelle accanto fino al bordo della tabella, quindi non possono essere spostate in questa direzione"
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

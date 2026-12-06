@@ -16,6 +16,8 @@ import {
   MOVE_COLUMN_AT_LEFT,
   MOVE_ROW_AT_TOP,
   MOVE_ROWS_SPLIT_MERGE,
+  MOVE_COLUMNS_MERGED_TO_EDGE,
+  MOVE_COLUMN_AT_RIGHT,
   SUGGESTING_COLUMN_MOVE_REFUSAL,
 } from '../table-move-plan.ts';
 
@@ -361,6 +363,73 @@ describe('moveColumn', () => {
     });
     expect(editor.exec({ type: 'moveColumn', direction: 'right' }).ok).toBe(true);
     expect(texts(surface).slice(0, 6)).toEqual(['A3', 'A1', 'A2', 'B3', 'B1', 'B2']);
+  });
+
+  test('a merged title row names itself, not the table edge, when it blocks the move', () => {
+    // A title cell spans every column (w:gridSpan, 17.4.17), so the move widens to the whole
+    // table and nothing is left to pass, although B1 is not at the right edge.
+    const titled =
+      `<w:tbl>${GRID}` + tr(tc(p('Title'), '<w:gridSpan w:val="2"/>')) + rows('AB') + '</w:tbl>';
+    using editor = mount(titled);
+    const surface = editor.surface!;
+    caretIn(surface, 'B1');
+    expect(editor.can({ type: 'moveColumn', direction: 'right' })).toMatchObject({
+      ok: false,
+      reason: MOVE_COLUMNS_MERGED_TO_EDGE,
+    });
+    expect(editor.can({ type: 'moveColumn', direction: 'left' })).toMatchObject({
+      ok: false,
+      reason: MOVE_COLUMN_AT_LEFT,
+    });
+    caretIn(surface, 'B2');
+    expect(editor.can({ type: 'moveColumn', direction: 'left' })).toMatchObject({
+      ok: false,
+      reason: MOVE_COLUMNS_MERGED_TO_EDGE,
+    });
+    expect(editor.can({ type: 'moveColumn', direction: 'right' })).toMatchObject({
+      ok: false,
+      reason: MOVE_COLUMN_AT_RIGHT,
+    });
+  });
+
+  test('a right-to-left table names the merged cell for the visual direction', () => {
+    // w:bidiVisual (17.4.1) mirrors the grid: visual right is toward the first grid column.
+    const titled =
+      '<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="0" w:type="auto"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>' +
+      tr(tc(p('Title'), '<w:gridSpan w:val="2"/>')) +
+      rows('AB') +
+      '</w:tbl>';
+    using editor = mount(titled);
+    const surface = editor.surface!;
+    caretIn(surface, 'B2');
+    expect(editor.can({ type: 'moveColumn', direction: 'right' })).toMatchObject({
+      ok: false,
+      reason: MOVE_COLUMNS_MERGED_TO_EDGE,
+    });
+    expect(editor.can({ type: 'moveColumn', direction: 'left' })).toMatchObject({
+      ok: false,
+      reason: MOVE_COLUMN_AT_LEFT,
+    });
+  });
+
+  test('a partial title span still moves its columns together past an open column', () => {
+    const grid3 =
+      '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+      tr(tc(p('T12'), '<w:gridSpan w:val="2"/>') + tc(p('T3'))) +
+      tr(tc(p('A1')) + tc(p('A2')) + tc(p('A3'))) +
+      '</w:tbl>';
+    using editor = mount(grid3);
+    const surface = editor.surface!;
+    caretIn(surface, 'A1');
+    expect(editor.exec({ type: 'moveColumn', direction: 'right' }).ok).toBe(true);
+    expect(texts(surface).slice(0, 5)).toEqual(['T3', 'T12', 'A3', 'A1', 'A2']);
+    caretIn(surface, 'A2');
+    expect(editor.can({ type: 'moveColumn', direction: 'right' })).toMatchObject({
+      ok: false,
+      reason: MOVE_COLUMN_AT_RIGHT,
+    });
   });
 
   test('suggesting refuses a column move with the reason', () => {

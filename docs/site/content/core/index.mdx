@@ -304,6 +304,7 @@ if (decision.lastOutcome?.kind === 'split') console.warn(decision.lastOutcome.re
 
 - Keep one resolved Core copy across adapters and extensions. Two copies break shared caches without an error.
 - Document values you render, such as font names or link targets, are untrusted. Render them as text, never as markup or URLs.
+- Each document opens with finite package budgets. To change them, pass `limits` to `createDocxEditor`. See [Set package limits](/docs/2.x/guides/open-failures#set-package-limits).
 - For the pipeline and preservation model, see [Architecture](/docs/2.x/core/architecture).
 
 ## See also

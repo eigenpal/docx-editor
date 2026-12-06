@@ -175,6 +175,10 @@ test.each([
   ['nothing is below the table for the rows to move past', 'rowsAtBottom'],
   ['the columns are already at the left edge of the table', 'columnsAtLeft'],
   ['the columns are already at the right edge of the table', 'columnsAtRight'],
+  [
+    'a merged cell joins these columns to the table edge, so they cannot move this way',
+    'columnsMergedToEdge',
+  ],
   ['this table has rows inside a content control, so its rows cannot move', 'rowsWrapped'],
   [
     'this table has rows that do not fill its column grid, so its columns cannot move',

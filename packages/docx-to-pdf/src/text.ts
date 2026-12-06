@@ -204,6 +204,7 @@ export class TextWriter {
     return taken;
   }
   private readonly refused = new Map<string, string>();
+  private readonly variableFaces = new Set<string>();
   constructor(
     readonly doc: PDFDocument,
     readonly session: FontBackedExportCapabilities,
@@ -912,7 +913,9 @@ export class TextWriter {
       this.work.report(code, message, visit.page.index);
       return undefined;
     };
-    let face = this.faces.get(font.identity);
+    // A variable face embeds one static instance per request weight.
+    const instanceKey = `${font.identity}@${font.request.weight}`;
+    let face = this.faces.get(this.variableFaces.has(font.identity) ? instanceKey : font.identity);
     try {
       if (this.refused.has(font.identity))
         return report('font-embedding', this.refused.get(font.identity)!);
@@ -921,7 +924,8 @@ export class TextWriter {
         if (!admitted || admitted.identity !== font.identity)
           return report('font-identity', 'The shaped face does not match the admitted font');
         face = new EmbeddedFace(this.doc, admitted, this.faces.size + 1);
-        this.faces.set(font.identity, face);
+        if (face.variable) this.variableFaces.add(font.identity);
+        this.faces.set(face.variable ? instanceKey : font.identity, face);
       }
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'Font embedding refused';

@@ -1,4 +1,5 @@
-import { trustedFontBytes, type ResolvedFont } from './font-resource.ts';
+import { trustedFontBytes, trustedFontVariationAxes, type ResolvedFont } from './font-resource.ts';
+import { variableFaceIsBold } from './font-variation-axes.ts';
 import { segmentGraphemes } from './grapheme.ts';
 import { layoutRunHalfPointsOf } from './layout-run-shape.ts';
 import { glyphSizeFactorOf, type ResolvedRunStyle } from './run-style.ts';
@@ -39,11 +40,17 @@ export function sfntFaceIsBold(bytes: Uint8Array, faceIndex: number): boolean {
 
 const boldFaces = new WeakMap<ResolvedFont, boolean>();
 
-/** {@link sfntFaceIsBold} for a resolved face, read once per face. */
+/**
+ * {@link sfntFaceIsBold} for a resolved face, read once per face. A face with a `wght` axis is
+ * bold when the instance that shaping draws is bold: the face's tables describe only its
+ * default instance.
+ */
 function faceIsBold(font: ResolvedFont): boolean {
   let bold = boldFaces.get(font);
   if (bold === undefined) {
-    bold = sfntFaceIsBold(trustedFontBytes(font), font.faceIndex);
+    bold =
+      variableFaceIsBold(trustedFontVariationAxes(font), font.request.weight) ??
+      sfntFaceIsBold(trustedFontBytes(font), font.faceIndex);
     boldFaces.set(font, bold);
   }
   return bold;

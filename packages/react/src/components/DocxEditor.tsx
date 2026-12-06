@@ -287,6 +287,7 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
       fieldResults,
       fieldDate,
       contentLockPolicy,
+      limits,
       lockedControlNavigation,
       onReady,
       onChange,
@@ -508,6 +509,7 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
         {...(fieldResults !== undefined ? { fieldResults } : {})}
         {...(fieldDate !== undefined ? { fieldDate } : {})}
         {...(contentLockPolicy !== undefined ? { contentLockPolicy } : {})}
+        {...(limits !== undefined ? { limits } : {})}
         {...(lockedControlNavigation !== undefined ? { lockedControlNavigation } : {})}
         {...(zoomMode !== undefined ? { zoomMode } : {})}
         tableInteractionLabel={tableInteractionLabel}
