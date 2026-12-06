@@ -17,7 +17,7 @@ import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 import { SYMBOL_ENCODED_FAMILIES } from '../store/package/symbol-encoding.ts';
 import { englishFamily } from '../store/package/default-font-faces.ts';
-import { servedFontFamilies } from './served-font-families.ts';
+import { servedFontFamilies, unavailableFontFaces } from './served-font-families.ts';
 import { applicationRunDefaults } from './application-run-defaults.ts';
 import { readDocDefaults } from './style-definition-reader.ts';
 import { resolveRunStyle } from './run-style.ts';
@@ -304,11 +304,18 @@ export function documentFontResolutionRequest(
   };
 }
 
-/** A direct face wins. A whole table alias precedes a host's generic substitute. */
+/**
+ * A direct face wins. A whole table alias precedes a host's generic substitute.
+ *
+ * `failed` lists the faces that a source declared but did not supply: failed loads, and refused
+ * or dropped sources. No other weight or style of the family stands in for such a face, or for a
+ * face behind it in CSS font matching; see `unavailableFontFaces`.
+ */
 export function applyDocumentFontSubstitutions(
   configuration: FontConfiguration,
   plan: DocumentFontSubstitutionPlan,
-  fallbackFamilies: ReadonlyMap<string, string> = plan.fallbacks
+  fallbackFamilies: ReadonlyMap<string, string> = plan.fallbacks,
+  failed: Iterable<unknown> = []
 ): FontConfiguration {
   const sources = new Map(
     configuration.sources.map((source) => [fontRequestKey(source.request), source.request])
@@ -339,7 +346,8 @@ export function applyDocumentFontSubstitutions(
   };
   // A family that the configuration serves for any face is available, so it gets no class
   // fallback; see `served-font-families.ts`.
-  const served = servedFontFamilies(configuration);
+  const unavailable = unavailableFontFaces(configuration, failed);
+  const served = servedFontFamilies(configuration, unavailable);
   const standIns = new Set<string>();
   let remaining = Math.max(0, HARD_MAX_FONT_SOURCES - existing.size);
   for (const family of plan.families) {
@@ -419,7 +427,21 @@ export function applyDocumentFontSubstitutions(
     substitutions: [...substitutions, ...(configuration.substitutions ?? [])],
   });
   if (standIns.size > 0) standInFacesOf.set(result, standIns);
+  if (unavailable.size > 0) unavailableFacesOf.set(result, [...unavailable.values()]);
   return result;
+}
+
+const unavailableFacesOf = new WeakMap<FontConfiguration, readonly FontFaceRequest[]>();
+
+/**
+ * The faces that a source declared but did not supply when `applyDocumentFontSubstitutions`
+ * built `configuration`. Paint holds a placeholder for each in the family's alias, so CSS font
+ * matching does not draw the face in another weight or style (`registerEmbeddedFontFaces`).
+ */
+export function documentUnavailableFaces(
+  configuration: FontConfiguration
+): readonly FontFaceRequest[] {
+  return unavailableFacesOf.get(configuration) ?? [];
 }
 
 const standInFacesOf = new WeakMap<FontConfiguration, ReadonlySet<string>>();

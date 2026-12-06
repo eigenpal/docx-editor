@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A face that a font source declared but failed to load measured and painted through another weight or style of its family.",
+  "after": "Such a face falls back through the paint font stack, and measurement reads the same stack.",
+  "reason": "Only local font measurement and paint change. Shared nodes, text offsets, operations, awareness, and package serialization remain unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/failed-font-face-fallback.test.ts",
+    "packages/core/src/layout/__tests__/failed-face-stand-ins.test.ts",
+    "packages/pro/src/collaboration/__tests__/failed-font-face-editors.test.ts"
+  ],
+  "changeset": "failed-regular-face-fallback",
+  "migration": null
+}
