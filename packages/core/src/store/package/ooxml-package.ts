@@ -38,7 +38,13 @@ import {
   type XmlNode,
   type XmlRejection,
 } from './xml-reader.ts';
-import { normalizePartName, type NameRejection } from './opc-names.ts';
+import { asciiFold, normalizePartName, type NameRejection } from './opc-names.ts';
+import {
+  canonicalPartNames,
+  relsOwnerOf,
+  type RawRelationshipTarget,
+} from './package-part-case.ts';
+import { optionalPartKeys } from './ooxml-optional-parts.ts';
 import {
   buildRelationshipSet,
   resolveRelationship,
@@ -118,7 +124,7 @@ function utf16Decoder(label: Utf16Label): { decode(bytes: Uint8Array): string } 
  * The raw-byte ceiling is checked before decoding so UTF-16 input cannot allocate past the
  * package reader's configured XML budget.
  */
-function decodeXmlBytes(bytes: Uint8Array, limits?: XmlLimits): XmlBytesResult {
+export function decodeXmlBytes(bytes: Uint8Array, limits?: XmlLimits): XmlBytesResult {
   const configuredMax = limits?.maxBytes ?? XML_HARD_MAX_BYTES;
   if (!Number.isFinite(configuredMax) || !Number.isInteger(configuredMax) || configuredMax < 0) {
     return { ok: false, reason: 'invalid-limits' };
@@ -192,6 +198,29 @@ export interface OoxmlPackage {
   readonly contentTypes: ContentTypeIndex;
   /** Canonical name of the part the root `officeDocument` relationship points at. */
   readonly mainDocumentPart: string;
+  /**
+   * Parts kept as their stored bytes because they could not be read, in package order. Only
+   * parts that layout and editing never read qualify: custom XML data, its properties, and the
+   * file properties. Absent when every XML part was read.
+   */
+  readonly unreadParts?: readonly OoxmlUnreadPart[];
+  /**
+   * Canonical part name -> the name the file stores it under, for the parts whose stored
+   * spelling differs in letter case from the spelling the package refers to them by. Part names
+   * are equivalent by ASCII case-insensitive matching (ECMA-376 Part 2, 6.2.2.3); a save writes
+   * each part under its stored name again. Absent when every name matched.
+   */
+  readonly storedPartNames?: ReadonlyMap<string, string>;
+}
+
+/** An XML part the document opened without, kept as its stored bytes. */
+export interface OoxmlUnreadPart {
+  /** Canonical part name. The bytes stay in `partBytes` under this name. */
+  readonly partName: string;
+  /** Why the part could not be read. */
+  readonly reason: OoxmlReadRejection;
+  /** What the part is, as the relationship that made it optional names it. */
+  readonly role: 'custom-xml' | 'document-properties';
 }
 
 /** Why a package could not be loaded. Every code describes the FILE, not the caller. */
@@ -204,7 +233,8 @@ export type OoxmlPackageRejection =
   | 'bad-relationship-target'
   | 'duplicate-relationship-id'
   | 'too-many-relationships'
-  | 'too-many-xml-parts';
+  | 'too-many-xml-parts'
+  | 'not-wordprocessingml';
 
 /** A loaded package, or a typed refusal. Never throws. */
 export type OoxmlPackageResult =
@@ -323,18 +353,6 @@ function collectContentTypeElements(
   return out;
 }
 
-/**
- * The part a `.rels` part describes relationships FOR.
- * `/word/_rels/document.xml.rels` -> `/word/document.xml`; `/_rels/.rels` -> `/`.
- */
-function relsOwner(relsPartName: string): string | null {
-  const match = /^(.*)\/_rels\/([^/]*)\.rels$/.exec(relsPartName);
-  if (!match) return null;
-  const [, dir, base] = match;
-  if (base === '') return '/'; // the package root rels
-  return `${dir}/${base}`;
-}
-
 function readContentTypes(
   nodes: readonly XmlNode[]
 ): { readonly index: ContentTypeIndex; readonly ignored: IgnoredContentTypes } | null {
@@ -373,7 +391,7 @@ function requiredPartWithIgnoredType(
   if (ignored.overrideKeys.size === 0 && ignored.extensions.size === 0) return null;
   if (governedByIgnoredRecord(index, ignored, mainDocumentPart)) return mainDocumentPart;
   for (const partName of partNames.keys()) {
-    if (relsOwner(partName) !== null && governedByIgnoredRecord(index, ignored, partName)) {
+    if (relsOwnerOf(partName) !== null && governedByIgnoredRecord(index, ignored, partName)) {
       return partName;
     }
   }
@@ -387,10 +405,79 @@ function requiredPartWithIgnoredType(
   return null;
 }
 
+/** An entry by ASCII case-insensitive part name (ECMA-376 Part 2, 6.2.2.3). */
+function entryByFoldedName(
+  entries: ReadonlyMap<string, Uint8Array>,
+  partName: string
+): Uint8Array | undefined {
+  const exact = entries.get(partName);
+  if (exact) return exact;
+  const key = asciiFold(partName);
+  for (const [name, data] of entries) if (asciiFold(name) === key) return data;
+  return undefined;
+}
+
+/**
+ * Main Document part content types: the two ECMA-376 Part 1, 11.3.10 lists, and their
+ * macro-enabled variants. Strict packages use the same types.
+ */
+const WORDPROCESSINGML_MAIN_TYPES: ReadonlySet<string> = new Set([
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml',
+  'application/vnd.ms-word.document.macroenabled.main+xml',
+  'application/vnd.ms-word.template.macroenabledtemplate.main+xml',
+]);
+
+/**
+ * Whether a main part's content type names a WordprocessingML document. Any other XML type
+ * passes on to a root element check: some producers omit the Override and type the part by its
+ * extension Default, and some write a nonstandard WordprocessingML type.
+ */
+function mainDocumentKind(contentType: string): 'wordprocessingml' | 'other-xml' | 'not-xml' {
+  const essence = asciiFold(contentType.split(';')[0]!.trim());
+  if (WORDPROCESSINGML_MAIN_TYPES.has(essence)) return 'wordprocessingml';
+  return XML_CONTENT_TYPE_RE.test(essence) ? 'other-xml' : 'not-xml';
+}
+
+/**
+ * The WordprocessingML main namespace in the Transitional and Strict conformance classes
+ * (ECMA-376 Part 1, 17.2.3 `document`; Part 1, 2.1 and Part 4, 2.1).
+ */
+const WORDPROCESSINGML_MAIN_NAMESPACES: ReadonlySet<string> = new Set([
+  'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
+  'http://purl.oclc.org/ooxml/wordprocessingml/main',
+]);
+
+/** Entries renamed back to the names the file stored them under. */
+function withStoredNames(
+  entries: ReadonlyMap<string, Uint8Array>,
+  stored: ReadonlyMap<string, string> | undefined
+): ReadonlyMap<string, Uint8Array> {
+  if (!stored || stored.size === 0) return entries;
+  const renamed = new Map<string, Uint8Array>();
+  for (const [name, data] of entries) renamed.set(stored.get(name) ?? name, data);
+  return renamed;
+}
+
 /** Resolve a part's declared content type: Override wins, then the extension Default. */
 function contentTypeFor(partName: string, index: ContentTypeIndex): string {
   const resolved = resolveContentType(index, partName);
   return resolved.ok ? resolved.contentType : '';
+}
+
+/**
+ * The content type of a part the reader parses into a tree, or null for a part that stays
+ * bytes: the content types part, media, and every part whose type is not an XML type.
+ */
+export function parsedXmlContentType(partName: string, index: ContentTypeIndex): string | null {
+  if (partName === CONTENT_TYPES_PART) return null;
+  const contentType = contentTypeFor(partName, index);
+  // Media SVG stays raw bytes — tree parsing would break D9 byte identity for parts.
+  if (contentType.toLowerCase() === 'image/svg+xml') return null;
+  if (!XML_CONTENT_TYPE_RE.test(contentType)) return null;
+  // An extension-style type (`image/.svg+xml`) names no XML vocabulary: its part stays bytes.
+  if (!isConventionalMime(contentType)) return null;
+  return contentType;
 }
 
 /**
@@ -453,7 +540,7 @@ export function* readOoxmlPackageSteps(
       ...(zip.limit === undefined ? {} : { limit: zip.limit }),
     };
 
-  const contentTypeBytes = zip.entries.get(CONTENT_TYPES_PART);
+  const contentTypeBytes = entryByFoldedName(zip.entries, CONTENT_TYPES_PART);
   if (!contentTypeBytes) return { ok: false, reason: 'no-content-types' };
   const decodedContentTypes = decodeXmlBytes(contentTypeBytes, limits.xml);
   if (!decodedContentTypes.ok) return { ok: false, reason: decodedContentTypes.reason };
@@ -478,15 +565,23 @@ export function* readOoxmlPackageSteps(
   const externalTargets: OoxmlExternalTarget[] = [];
   let order = 0;
 
+  // Relationships parts are found by name in any letter case (ECMA-376 Part 2, 6.2.2.3 and
+  // 6.5.2). Their owners get canonical names once every relationship is known.
+  const found: {
+    readonly relsPart: string;
+    readonly record: Omit<RelationshipRecord, 'ownerPart'>;
+  }[] = [];
+  const relsTargets = new Map<string, RawRelationshipTarget[]>();
   for (const [partName, data] of zip.entries) {
-    const owner = relsOwner(partName);
-    if (owner === null) continue;
+    if (relsOwnerOf(partName) === null) continue;
     const decoded = decodeXmlBytes(data, limits.xml);
     if (!decoded.ok) return { ok: false, reason: decoded.reason, detail: partName };
     const parsed = readXml(decoded.xml, limits.xml);
     if (!parsed.ok) return { ok: false, reason: parsed.reason, detail: partName };
+    const targets: RawRelationshipTarget[] = [];
+    relsTargets.set(partName, targets);
     for (const element of collectElements(parsed.nodes, 'Relationship')) {
-      if (records.length >= maxRelationships) {
+      if (found.length >= maxRelationships) {
         return { ok: false, reason: 'too-many-relationships' };
       }
       const id = attributeByLocalName(element, 'Id');
@@ -503,16 +598,23 @@ export function* readOoxmlPackageSteps(
           detail: `${partName}: missing attribute`,
         };
       }
-      records.push({
-        ownerPart: owner,
-        id,
-        type,
-        rawTarget,
-        targetMode:
-          attributeByLocalName(element, 'TargetMode') === 'External' ? 'External' : 'Internal',
-        order: order++,
+      const targetMode =
+        attributeByLocalName(element, 'TargetMode') === 'External' ? 'External' : 'Internal';
+      targets.push({ rawTarget, internal: targetMode === 'Internal' });
+      found.push({
+        relsPart: partName,
+        record: { id, type, rawTarget, targetMode, order: order++ },
       });
     }
+  }
+
+  const names = canonicalPartNames(zip.entries.keys(), relsTargets, [CONTENT_TYPES_PART]);
+  const entries = new Map<string, Uint8Array>();
+  for (const [stored, data] of zip.entries)
+    entries.set(names.canonical.get(stored) ?? stored, data);
+  for (const { relsPart, record } of found) {
+    const canonicalRels = names.canonical.get(relsPart) ?? relsPart;
+    records.push({ ...record, ownerPart: relsOwnerOf(canonicalRels) ?? relsOwnerOf(relsPart)! });
   }
 
   const set = buildRelationshipSet(records);
@@ -555,31 +657,50 @@ export function* readOoxmlPackageSteps(
     return { ok: false, reason: 'no-main-document', detail: officeDocument.rawTarget };
   }
   const mainDocumentPart = mainResolved.target.partName;
-  if (!zip.entries.has(mainDocumentPart)) {
+  if (!entries.has(mainDocumentPart)) {
     return { ok: false, reason: 'no-main-document', detail: mainDocumentPart };
   }
   const misdeclared = requiredPartWithIgnoredType(
     mainDocumentPart,
     rootRels.concat(set.byOwner.get(mainDocumentPart) ?? []),
-    zip.entries,
+    entries,
     contentTypes,
     contentTypeRead.ignored
   );
   if (misdeclared !== null) {
     return { ok: false, reason: 'bad-content-types', detail: misdeclared };
   }
+  // The officeDocument target of a package that is not a WordprocessingML document, such as a
+  // workbook renamed to .docx, would otherwise open as an empty page. ECMA-376 Part 1, 11.3.10.
+  const mainContentType = contentTypeFor(mainDocumentPart, contentTypes);
+  const mainKind = mainDocumentKind(mainContentType);
+  if (mainKind === 'not-xml') {
+    return {
+      ok: false,
+      reason: 'not-wordprocessingml',
+      detail: `${mainDocumentPart}: ${mainContentType || 'no content type'}`,
+    };
+  }
 
   const maxXmlParts = limits.maxXmlParts ?? DEFAULT_OOXML_PACKAGE_LIMITS.maxXmlParts;
   const parts = new Map<string, OoxmlPart>();
-  for (const [partName, data] of zip.entries) {
+  const optional = optionalPartKeys(records);
+  const unreadParts: OoxmlUnreadPart[] = [];
+  /** An optional part that cannot be read stays bytes; any other part refuses the package. */
+  const keepsBytes = (partName: string, reason: OoxmlReadRejection): boolean => {
+    const role = reason === 'invalid-limits' ? undefined : optional.get(asciiFold(partName));
+    if (role === undefined) return false;
+    unreadParts.push(Object.freeze({ partName, reason, role }));
+    return true;
+  };
+  for (const [partName, data] of entries) {
     if (partName === CONTENT_TYPES_PART) continue;
-    const contentType = contentTypeFor(partName, contentTypes);
-    // Media SVG stays raw bytes — tree parsing would break D9 byte identity for parts.
-    if (contentType.toLowerCase() === 'image/svg+xml') continue;
-    if (!XML_CONTENT_TYPE_RE.test(contentType)) continue;
-    // An extension-style type (`image/.svg+xml`) names no XML vocabulary: its part stays bytes.
-    if (!isConventionalMime(contentType)) continue;
-    if (parts.size >= maxXmlParts) return { ok: false, reason: 'too-many-xml-parts' };
+    const contentType = parsedXmlContentType(partName, contentTypes);
+    if (contentType === null) continue;
+    // An unread part was a parse attempt too, so it counts against the cap.
+    if (parts.size + unreadParts.length >= maxXmlParts) {
+      return { ok: false, reason: 'too-many-xml-parts' };
+    }
     // Re-normalize even though `readZip` already did: this is the name that becomes a node
     // identity prefix, and it must not be reachable through a second, unchecked route.
     const normalized = normalizePartName(partName);
@@ -591,25 +712,46 @@ export function* readOoxmlPackageSteps(
       };
     }
     const decoded = decodeXmlBytes(data, limits.xml);
-    if (!decoded.ok) return { ok: false, reason: decoded.reason, detail: partName };
+    if (!decoded.ok) {
+      if (keepsBytes(normalized.partName, decoded.reason)) continue;
+      return { ok: false, reason: decoded.reason, detail: partName };
+    }
     const read = yield* readOoxmlPartSteps(
       decoded.xml,
       { name: normalized.partName, contentType },
       limits.xml
     );
-    if (!read.ok) return { ok: false, reason: read.reason, detail: partName };
+    if (!read.ok) {
+      if (keepsBytes(normalized.partName, read.reason)) continue;
+      return { ok: false, reason: read.reason, detail: partName };
+    }
     parts.set(normalized.partName, read.part);
+  }
+  // A main part not typed as a WordprocessingML document must still be a `w:document`.
+  const mainRoot = parts.get(mainDocumentPart)?.root;
+  if (
+    mainKind === 'other-xml' &&
+    (mainRoot?.localName !== 'document' ||
+      !WORDPROCESSINGML_MAIN_NAMESPACES.has(mainRoot.namespaceUri))
+  ) {
+    return {
+      ok: false,
+      reason: 'not-wordprocessingml',
+      detail: `${mainDocumentPart}: ${mainContentType || 'no content type'}`,
+    };
   }
 
   return {
     ok: true,
     package: Object.freeze({
       parts,
-      partBytes: zip.entries,
+      partBytes: entries,
       relationships: set.byOwner,
       externalTargets: Object.freeze(externalTargets),
       contentTypes,
       mainDocumentPart,
+      ...(unreadParts.length === 0 ? {} : { unreadParts: Object.freeze(unreadParts) }),
+      ...(names.stored.size === 0 ? {} : { storedPartNames: names.stored }),
     }),
   };
 }
@@ -695,7 +837,7 @@ export function* writeOoxmlPackageSteps(
     entries.set(name, yield* serializeOoxmlPartSteps(part));
     yield;
   }
-  return yield* writeZipSteps(entries);
+  return yield* writeZipSteps(withStoredNames(entries, exported.storedPartNames));
 }
 
 /** A package holding exactly one part, for callers that never open a real one. */

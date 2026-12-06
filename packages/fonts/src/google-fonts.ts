@@ -139,8 +139,8 @@ export const GOOGLE_FONT_FAMILIES: readonly string[] = Object.freeze([
  * so a document laid out on the substitute paginates like the original.
  *
  * Arial and Helvetica are absent on purpose. Their match is Arimo, which google/fonts now
- * ships variable-only, and the shaper refuses variation axes — a variable file would
- * render bold at regular weight. `packagedFonts()` covers both from the bundle.
+ * ships variable-only, and the catalog lists static faces only (one file per weight).
+ * `packagedFonts()` covers both from the bundle.
  */
 export const GOOGLE_METRIC_SUBSTITUTES: Readonly<Record<string, string>> = Object.freeze({
   Calibri: 'Carlito',

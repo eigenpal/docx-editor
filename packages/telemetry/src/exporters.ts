@@ -176,8 +176,9 @@ function isFailureKind(event: TelemetryEvent): boolean {
     case 'edit.rejected':
       return !EXPECTED_REFUSALS.has(event.code);
     case 'font.failed':
-      // A font the app does not ship is substituted; the document still renders.
-      return event.code !== 'font.missing';
+      // A font the app does not ship is substituted, and a face the browser measures still
+      // paints with its own glyphs: the document renders in both cases.
+      return event.code !== 'font.missing' && event.code !== 'font.browser-measured';
     case 'review.skipped':
       // A tracked change another person already accepted or rejected.
       return event.code !== 'review.stale-revision';

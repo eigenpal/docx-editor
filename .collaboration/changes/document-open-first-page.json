@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The document.open diagnostic reported only the time to the layout of the whole document.",
+  "after": "The document.open diagnostic also reports the time to the first paint of a laid-out page.",
+  "reason": "The change adds a local diagnostic field. Operations, shared state, and synchronization are unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/editor-diagnostics.test.ts",
+    "packages/telemetry/src/__tests__/http-ingest.test.ts"
+  ],
+  "changeset": "document-open-first-page",
+  "migration": null
+}
