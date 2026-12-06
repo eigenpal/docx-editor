@@ -1300,6 +1300,10 @@ export function mountPaginatedSurface(
     // so a caret-painted format is discarded by a caret move like any other armed one.
     armPendingFormats: (properties) => setPendingFormats(properties),
     now,
+    schedule: (run, delayMs) => {
+      const handle = timers.setTimeout(fieldScope.wrap(run), delayMs);
+      return () => timers.clearTimeout(handle);
+    },
     publish: () => {
       // The armed cursor is the ONLY thing on screen that says the next drag will paint,
       // and it lives on the pages layer rather than on a class the host owns — a host that
@@ -5644,6 +5648,7 @@ export function mountPaginatedSurface(
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      formatPainter.dropWaitingPaint();
       stopOpening();
       openingBlockLimit = null; // So cancelling a deferred pass clears the pending marker.
       deferredLayout.cancel();
@@ -6061,7 +6066,8 @@ export function mountPaginatedSurface(
       },
       // An armed format painter paints the selection the gesture just produced. The standard
       // gesture exactly: arm, then drag over the text that should take the formatting.
-      onSelectionSettled: () => formatPainter.applyIfArmed(),
+      onSelectionSettled: (settle) => formatPainter.applyIfArmed(settle),
+      onSelectionPress: () => formatPainter.dropWaitingPaint(),
       activeHeaderFooter: () => pointerHeaderFooterState(hfOutsideBox()),
       ...storyTransitions,
       onContentControlWidget: (controlId, kind) => openContentControlWidget(controlId, kind),

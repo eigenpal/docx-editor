@@ -17,6 +17,7 @@ import { behindDrawingAt, repeatedPressOnObject, surfacePointAt } from './surfac
 // clamp comes from `semantic-hit-test.ts`.
 
 import { bindNoteClicks } from './surface-pointer-note-clicks.ts';
+import { gestureSettledFinal, type SelectionSettle } from './surface-pointer-settle.ts';
 import { cellSelectionBetween, type CellSelection } from '../layout/semantic-cell-selection.ts';
 import { pressTakenByTextbox } from './surface-drawing-gestures.ts';
 import { MULTI_CLICK_MS, MULTI_CLICK_SLOP_PX } from './surface-multi-click.ts';
@@ -154,7 +155,9 @@ export interface PointerHost {
    * MADE, and every earlier point in the gesture is a selection still being dragged. Reported
    * rather than acted on here, because the pointer lane owns geometry and nothing else.
    */
-  onSelectionSettled?(): void;
+  onSelectionSettled?(settle: SelectionSettle): void;
+  /** A press has started a selection gesture, so a settle still to come will follow it. */
+  onSelectionPress?(): void;
   /** Generated text, such as table of contents rows, that takes no drop and no point target. */
   isReadOnlyPosition?(position: SemanticPosition): boolean;
   /**
@@ -876,6 +879,7 @@ export function createPointerController(
     gestureDocument.addEventListener('pointermove', onPointerMove);
     gestureDocument.addEventListener('pointerup', onPointerUp);
     gestureDocument.addEventListener('pointercancel', onPointerUp);
+    host.onSelectionPress?.();
 
     const count = clicks();
     // A repeated press on a picture or a chart keeps it selected, never the word beside it.
@@ -1033,7 +1037,14 @@ export function createPointerController(
     // model's answer rather than whatever the browser left behind mid-drag.
     if (event.type === 'pointerup') {
       host.onTextFormPointerUp?.(event);
-      host.onSelectionSettled?.();
+      host.onSelectionSettled?.({
+        final: gestureSettledFinal(
+          active.granularity,
+          active.anchorRange,
+          host.selection(),
+          host.cellSelection() !== null
+        ),
+      });
     }
   };
 
