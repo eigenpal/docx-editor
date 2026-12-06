@@ -17,7 +17,11 @@ import { endEditorPreview, registerEditorPreviewHost } from './editor-preview.ts
 import { registerRefreshHost, type RefreshHost } from './document-refresh-host.ts';
 import { reviewChangesLocked } from './command-protection.ts';
 import { createPlacementKeeper, createReviewRanker } from './review-ranking.ts';
-import { browserFallbackMeasurer, resolvedFontMeasurement } from './resolved-font-measurement.ts';
+import {
+  browserFallbackMeasurer,
+  fallbackSurfaceMeasurement,
+  resolvedFontMeasurement,
+} from './resolved-font-measurement.ts';
 import { laidOutFontProducer, type InstalledFontMeasurement } from './laid-out-font-reuse.ts';
 import { laidOutFontFacesOf, updateSurfaceMeasurement } from './surface-measurement.ts';
 import { usedFamiliesCovered, usedFontFacesOf } from './font-face-usage.ts';
@@ -95,9 +99,8 @@ import {
   type DocumentTrackingSettings,
 } from '../store/package/tracking-settings.ts';
 import type { StoryScope } from '@docx-editor.dev/core/store';
-import { parseNoteScopeId } from '../store/package/note-nodes.ts';
 import { furnitureHomeOfItem, noteStoryScopeOfItem } from './review-item-story.ts';
-import { storyScopeOfParagraphIn } from './story-scope-of-paragraph.ts';
+import { openStoryParagraphOrderOf, storyScopeOfParagraphOf } from './story-scope-of-paragraph.ts';
 import type {
   CanResult,
   DocumentHandle,
@@ -126,16 +129,12 @@ import { paragraphOrderOf } from './layout-paragraph-indexes.ts';
 import {
   classifyCommand,
   deepFreezeValue,
-  docRangeEqual,
   createTocContextCache,
   editorError,
-  formattingEqual,
+  withUnmovedFields,
   normalizeSource,
-  pageEqual,
-  pageSetupEqual,
   selectionsMatch,
   snapshotsEqual,
-  tableContextEqual,
 } from './docx-editor-support.ts';
 import { createDocumentOpenFailureState } from './document-open-failure.ts';
 import { execEditorCommand } from './docx-editor-exec.ts';
@@ -179,7 +178,6 @@ import {
   gateModeOf,
   isContentControlEditorCommand,
 } from './content-controls.ts';
-import { imageContextEqual } from './image-state-rules.ts';
 import { createChartStateCache } from './chart-commands.ts';
 import { createEmbeddedObjectStateCache } from './embedded-objects.ts';
 import {
@@ -230,8 +228,8 @@ import {
 import { coveredFontFamiliesOf, detectFontSubstitutions } from './font-availability.ts';
 import {
   createLocalFonts,
-  isLocalFontsMode,
   localFontsModeOf,
+  localFontsModeRefusal,
   type LocalFontsMode,
 } from './local-fonts.ts';
 import { renderedAndUnmappedSymbolFaces } from './unmapped-symbol-faces.ts';
@@ -477,6 +475,12 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   const fontConfiguration = (): FontConfigurationBase | undefined =>
     typeof configuredFonts === 'function' ? resolvedFontConfiguration : configuredFonts;
   const liveFontDefaultFamily = () => configuredDefaultFontFamily(fontConfiguration());
+  // The families the document asks for: during a large open, only the opened pages' ones.
+  const documentFontFamilies = (
+    session: Parameters<typeof liveFontFamilies>[0],
+    caretFamily?: string,
+    defaultFamily = liveFontDefaultFamily()
+  ) => liveFontFamilies(session, caretFamily, defaultFamily, openingFonts.limit());
   const textInOwnFonts = () =>
     usedFamiliesCovered(surface, liveFontDefaultFamily(), (family) => fontFamilyCovered(family));
   const liveFonts = createLiveFontResolution(
@@ -493,7 +497,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         dynamic,
         families: () =>
           fallbackFonts.families(
-            liveFontFamilies(session, caret?.fontFamily, defaultFamily, openingFonts.limit()),
+            documentFontFamilies(session, caret?.fontFamily, defaultFamily),
             dynamic
           ),
         familiesEpoch: openingFonts.epoch(),
@@ -539,15 +543,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     covered: (family) => fontFamilyCovered(family),
     served: () => fontConfiguration()?.supportedFamilies,
     asked: (family) => liveFonts.asked(family),
-    requested: () =>
-      surface
-        ? liveFontFamilies(
-            surface.session,
-            undefined,
-            liveFontDefaultFamily(),
-            openingFonts.limit()
-          )
-        : [],
+    requested: () => (surface ? documentFontFamilies(surface.session) : []),
   });
   const openingFonts = createOpeningFontScan({
     fresh: () => liveFonts.fresh(),
@@ -1055,12 +1051,17 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   /** Measure the mounted document with the fallback measurer and the current stacks. */
   function measureWithFallback(): void {
     if (surface) {
-      const fontAlias = localFonts.bareAlias();
-      const fallback = browserFallbackMeasurer(container, surface.session, fontAlias);
-      const producer = `${fallback.producer}+fonts:${++fontMeasurementEpoch}`;
       const defaultFontFamily = configuredDefaultFontFamily(fontConfiguration());
-      const measurement = { measurer: fallback.measurer, producer, defaultFontFamily };
-      updateSurfaceMeasurement(surface, { ...measurement, fontAlias }, false);
+      const alias = localFonts.bareAlias();
+      const epoch = ++fontMeasurementEpoch;
+      const next = fallbackSurfaceMeasurement(
+        container,
+        surface.session,
+        alias,
+        epoch,
+        defaultFontFamily
+      );
+      updateSurfaceMeasurement(surface, next, false);
     }
     bump();
     emitSelectionChange();
@@ -1075,13 +1076,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
    */
   async function switchLocalFonts(next: LocalFontsMode): Promise<void> {
     if (destroyed) throw editorError('destroyed', 'a destroyed editor cannot change localFonts');
-    if (!isLocalFontsMode(next)) {
-      throw editorError(
-        'invalidArgs',
-        `localFonts: unsupported value ${JSON.stringify(String(next))}; use 'off', 'detect', ` +
-          `or 'read'. The mode stays '${localFonts.mode}'.`
-      );
-    }
+    const refusal = localFontsModeRefusal(next, localFonts.mode);
+    if (refusal !== undefined) throw editorError('invalidArgs', refusal);
     const previous = localFonts.mode;
     if (next === previous) return;
     surface?.flushPendingInput();
@@ -1523,26 +1519,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     }
     let next: EditorSnapshot = fresh;
     if (previous) {
-      const formatting = formattingEqual(fresh.formatting, previous.formatting)
-        ? previous.formatting
-        : fresh.formatting;
-      const page = pageEqual(fresh.page, previous.page) ? previous.page : fresh.page;
-      const pageSetup = pageSetupEqual(fresh.pageSetup ?? null, previous.pageSetup ?? null)
-        ? previous.pageSetup
-        : fresh.pageSetup;
-      const selection = docRangeEqual(fresh.selection, previous.selection)
-        ? previous.selection
-        : fresh.selection;
-      const image = imageContextEqual(fresh.image, previous.image) ? previous.image : fresh.image;
-      const table = tableContextEqual(fresh.table, previous.table) ? previous.table : fresh.table;
-      const fontSubstitutions =
-        previous.fontSubstitutions !== undefined &&
-        fresh.fontSubstitutions !== undefined &&
-        previous.fontSubstitutions.length === fresh.fontSubstitutions.length &&
-        fresh.fontSubstitutions.every((family, i) => previous.fontSubstitutions![i] === family)
-          ? previous.fontSubstitutions
-          : fresh.fontSubstitutions;
-      next = { ...fresh, formatting, page, pageSetup, selection, image, table, fontSubstitutions };
+      next = withUnmovedFields(fresh, previous);
       // Reuse the previous REFERENCE only when neither the caret NOR the document moved.
       //
       // The snapshot is a lossy projection: `selection` is paragraph-granular (a
@@ -1628,44 +1605,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         const layout = surface?.publishedLayout();
         return layout ? paragraphOrderOf(layout) : new Map();
       },
-      openStoryOrder: openStoryParagraphOrder,
+      openStoryOrder: () => openStoryParagraphOrderOf(surface),
     });
-  }
-
-  /** The story the reader has open, in the vocabulary the store's writes take. */
-  function openStoryScope(): StoryScope {
-    const scope = surface?.activeScope();
-    if (scope?.kind === 'headerFooter') return { kind: 'headerFooter', rId: scope.rId };
-    if (scope?.kind === 'note') {
-      const parsed = parseNoteScopeId(scope.id);
-      if (parsed) return { kind: 'notesPart', noteKind: parsed.noteKind };
-    }
-    return { kind: 'body' };
-  }
-
-  /**
-   * The story a PARAGRAPH lives in, which is what a write about that paragraph must target.
-   *
-   * The open scope is a near-enough proxy most of the time and wrong exactly when it
-   * matters: nothing binds the selection to it, so a host that sets a body selection while
-   * a header is open got an affordance offering to comment and a write that was then
-   * refused. Paragraph ids are part-qualified, so the range answers this by itself.
-   */
-  function storyScopeOfParagraph(paragraphId: string): StoryScope {
-    if (!surface) return { kind: 'body' };
-    return storyScopeOfParagraphIn(surface.session, paragraphId, openStoryScope);
-  }
-
-  /** Paragraph order of the story the reader currently has open, empty for the body. */
-  function openStoryParagraphOrder(): ReadonlyMap<string, number> {
-    if (!surface) return new Map();
-    const story = openStoryScope();
-    if (story.kind === 'body') return new Map();
-    const index = new Map<string, number>();
-    for (const [position, id] of surface.session.paragraphIdsIn(story).entries()) {
-      index.set(id, position);
-    }
-    return index;
   }
 
   /** Where a comment on the current selection would sit. */
@@ -1874,7 +1815,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     author: () => author,
     editingMode: () => editingMode,
     commentTargetRange,
-    storyScopeOfParagraph,
+    storyScopeOfParagraph: (paragraphId) => storyScopeOfParagraphOf(surface, paragraphId),
     storyScopeOfReviewItem,
     noteHomeOf,
     placements: reviewPlacements,

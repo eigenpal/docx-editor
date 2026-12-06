@@ -994,4 +994,5 @@ export {
   pageSetupEqual,
   snapshotsEqual,
   tableContextEqual,
+  withUnmovedFields,
 } from './docx-editor-equality.ts';

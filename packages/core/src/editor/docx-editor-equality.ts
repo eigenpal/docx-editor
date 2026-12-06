@@ -15,6 +15,7 @@ import type {
   TableContext,
 } from '@docx-editor.dev/core/contracts/editor';
 import { isDocAnchorRange } from './anchor-resolution.ts';
+import { imageContextEqual } from './image-state-rules.ts';
 
 /**
  * Compile-time exhaustiveness for `formattingEqual`, in the manner of the content-node
@@ -283,4 +284,33 @@ const SNAPSHOT_KEYS = Object.keys(SNAPSHOT_FIELDS) as readonly (keyof EditorSnap
  */
 export function snapshotsEqual(a: EditorSnapshot, b: EditorSnapshot): boolean {
   return SNAPSHOT_KEYS.every((key) => a[key] === b[key]);
+}
+
+/**
+ * `fresh`, with each field that did not move since `previous` kept as the previous reference,
+ * so a host that reads one field by reference re-renders only when that field moves.
+ */
+export function withUnmovedFields(fresh: EditorSnapshot, previous: EditorSnapshot): EditorSnapshot {
+  const kept = <K extends keyof EditorSnapshot>(key: K, equal: boolean) =>
+    equal ? previous[key] : fresh[key];
+  const families = previous.fontSubstitutions;
+  return {
+    ...fresh,
+    formatting: kept('formatting', formattingEqual(fresh.formatting, previous.formatting)),
+    page: kept('page', pageEqual(fresh.page, previous.page)),
+    pageSetup: kept(
+      'pageSetup',
+      pageSetupEqual(fresh.pageSetup ?? null, previous.pageSetup ?? null)
+    ),
+    selection: kept('selection', docRangeEqual(fresh.selection, previous.selection)),
+    image: kept('image', imageContextEqual(fresh.image, previous.image)),
+    table: kept('table', tableContextEqual(fresh.table, previous.table)),
+    fontSubstitutions: kept(
+      'fontSubstitutions',
+      families !== undefined &&
+        fresh.fontSubstitutions !== undefined &&
+        families.length === fresh.fontSubstitutions.length &&
+        fresh.fontSubstitutions.every((family, i) => families[i] === family)
+    ),
+  };
 }

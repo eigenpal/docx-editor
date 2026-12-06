@@ -26,6 +26,8 @@ import {
   type LocalFontWindow,
 } from './local-font-files.ts';
 
+export type { LocalFontAccess };
+
 /**
  * How the editor uses fonts that are installed on the reader's computer, for a family that no
  * font source and no metric-compatible substitute serves.
@@ -49,6 +51,15 @@ const MODES: ReadonlySet<string> = new Set<LocalFontsMode>(['off', 'detect', 're
 /** Whether `value` is a mode. A setter refuses anything else and keeps the current mode. */
 export function isLocalFontsMode(value: unknown): value is LocalFontsMode {
   return typeof value === 'string' && MODES.has(value);
+}
+
+/** Why a switch to `next` is refused, or undefined for a mode. The mode stays `current`. */
+export function localFontsModeRefusal(next: unknown, current: LocalFontsMode): string | undefined {
+  if (isLocalFontsMode(next)) return undefined;
+  return (
+    `localFonts: unsupported value ${JSON.stringify(String(next))}; use 'off', 'detect', ` +
+    `or 'read'. The mode stays '${current}'.`
+  );
 }
 
 /**

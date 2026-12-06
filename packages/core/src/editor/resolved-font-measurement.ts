@@ -43,6 +43,22 @@ export function browserFallbackMeasurer(
   });
 }
 
+/**
+ * The fallback measurement of `session` for a surface with no shaped faces: the canvas, with
+ * the font stacks of `fontAlias`, under the new measurement `epoch`.
+ */
+export function fallbackSurfaceMeasurement(
+  container: HTMLElement | null,
+  session: { currentPackage(): OoxmlPackage },
+  fontAlias: ((family: string) => string | undefined) | undefined,
+  epoch: number,
+  defaultFontFamily: string
+) {
+  const fallback = browserFallbackMeasurer(container, session, fontAlias);
+  const producer = `${fallback.producer}+fonts:${epoch}`;
+  return { measurer: fallback.measurer, producer, defaultFontFamily, fontAlias };
+}
+
 export function resolvedFontMeasurement(
   shaping: LayoutShapingOptions,
   fonts: FontConfiguration,
