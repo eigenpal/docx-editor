@@ -1223,7 +1223,7 @@ export const wordFeatures: WordFeature[] = [
     category: 'structure',
     editing: 'full',
     rendering: 'full',
-    roundTrip: 'partial',
+    roundTrip: 'full',
     tier: 'community',
     notes:
       'The editor opens and edits documents saved in the Strict conformance class. Saving writes the Transitional class with the same content.',
