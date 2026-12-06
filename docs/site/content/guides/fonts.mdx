@@ -48,7 +48,7 @@ const fonts = useFonts(packagedFonts(), googleFonts());
 </Framework>
 </FrameworkTabs>
 
-To serve the Google Fonts files from your own server, pass a [`fetcher`](#configure-google-fonts). When a document's text uses a family that has no font file, the editor logs one console warning that names the families. To handle this in your app instead, listen for the `font.failed` diagnostic with the [`font.missing`](/docs/2.x/guides/diagnostics#font-missing) code. The editor then does not log the warning.
+To serve the Google Fonts files from your own server, pass a [`fetcher`](#configure-google-fonts). When a document's text uses a family that has no font file, the editor logs one console warning in the browser that names the families. To handle this in your app instead, listen for the `font.failed` diagnostic with the [`font.missing`](/docs/2.x/guides/diagnostics#font-missing) code. The editor then does not log the warning.
 
 ## Configure document fonts
 

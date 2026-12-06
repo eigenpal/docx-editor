@@ -9,6 +9,10 @@
 // A host that listens for diagnostics hears the same fact as a `font.failed` diagnostic with
 // the `font.missing` code, and then the console stays quiet. The `[fonts]` warnings of
 // `@docx-editor.dev/fonts` follow the same rule: they warn only when no handler is set.
+//
+// The console warning is for a developer who looks at painted pages. So it prints only where
+// a browser measures text (a canvas), and once per page for each family, however many editors
+// the page creates. A server or a test without a canvas gets the diagnostic and no warning.
 
 import type { FontConfiguration } from '../contracts/editor-fonts.ts';
 import {
@@ -18,12 +22,14 @@ import {
 
 /** The guide section that the warning links to. */
 export const FONT_SETUP_GUIDE_URL =
-  'https://docx-editor.dev/docs/2.x/guides/fonts#recommended-setup';
+  'https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup';
 
 /** Families the warning names before it counts the rest. */
 const LISTED_FAMILIES = 3;
 /** The longest family name the warning prints. The name comes from the file. */
 const MAX_NAME_LENGTH = 64;
+/** The most family names one memory of reported families keeps. The names come from files. */
+const MAX_REMEMBERED_FAMILIES = 1024;
 
 /** The families a packaged font set serves, case-folded, Helvetica included. */
 const PACKAGED_FAMILIES: ReadonlySet<string> = new Set([
@@ -68,7 +74,7 @@ export interface FontSetupState {
   readonly configured: boolean;
   /** Whether the configured sources are packaged faces only. */
   readonly packagedOnly: boolean;
-  /** Whether a canvas measures text that has no font file. Without one, fixed metrics do. */
+  /** Whether a canvas measures text that has no font file. Without one, no warning prints. */
   readonly canvas: boolean;
 }
 
@@ -88,24 +94,21 @@ export function fontSetupWarningMessage(state: FontSetupState): string {
   const substituted = families.filter((family) =>
     state.substituted.has(family.toLowerCase())
   ).length;
-  const measured = state.canvas ? 'browser measurement' : 'fixed measurement';
   const uses =
     substituted === 0
-      ? measured
+      ? 'browser measurement'
       : substituted === families.length
         ? 'a fallback font'
-        : `a fallback font or ${measured}`;
-  const lead = state.configured ? '' : 'No font sources are configured. ';
-  const packaged = state.packagedOnly
-    ? ` packagedFonts() covers only ${PACKAGED_FAMILY_COUNT} families.`
-    : '';
-  const fix = state.configured
-    ? 'Add googleFonts() or your own font files'
-    : 'Add packagedFonts() and googleFonts(), or your own font files';
+        : 'a fallback font or browser measurement';
+  // The fix names only sources that the host does not have yet.
+  const fix = !state.configured
+    ? 'Add packagedFonts() and googleFonts(), or your own font files'
+    : state.packagedOnly
+      ? `packagedFonts() covers only ${PACKAGED_FAMILY_COUNT} families. Add googleFonts() or your own font files`
+      : 'Add font files for these families';
   return (
-    `[docx-editor] ${lead}No font file for: ${list}.${packaged} Text in these fonts uses ` +
-    `${uses}, so line and page breaks can differ from the original. ${fix}: ` +
-    FONT_SETUP_GUIDE_URL
+    `[docx-editor] No font file for: ${list}. Text in these fonts uses ${uses}, so line and ` +
+    `page breaks can differ from the original. ${fix}: ${FONT_SETUP_GUIDE_URL}`
   );
 }
 
@@ -120,9 +123,33 @@ export interface FontSetupWarningOptions {
   readonly warn?: (message: string) => void;
 }
 
+/** The families that a console warning named on this page, case-folded. */
+const warnedFamilies = new Set<string>();
+
+/** Forget the families that a console warning named. For tests. */
+export function resetFontSetupWarningForTests(): void {
+  warnedFamilies.clear();
+}
+
 /**
- * A check to run when font resolution settles. It reports once for each family that it has
- * not reported before, so a relayout, an edit, or the same set again stays quiet.
+ * Add `families` to `known`, up to its bound. Returns whether it added any. A full memory adds
+ * none, so a file with more names than the bound cannot make a report repeat.
+ */
+function remember(known: Set<string>, families: readonly string[]): boolean {
+  let added = false;
+  for (const family of families) {
+    if (known.has(family) || known.size >= MAX_REMEMBERED_FAMILIES) continue;
+    known.add(family);
+    added = true;
+  }
+  return added;
+}
+
+/**
+ * A check to run when font resolution settles. It reports the diagnostic once for each family
+ * that this editor has not reported before, so a relayout, an edit, or the same set again
+ * stays quiet. The console warning also skips the families that another editor on the page
+ * already named.
  */
 export function createFontSetupWarning(options: FontSetupWarningOptions): () => void {
   const reported = new Set<string>();
@@ -132,9 +159,9 @@ export function createFontSetupWarning(options: FontSetupWarningOptions): () => 
     const state = options.read();
     if (!state || state.families.length === 0) return;
     const folded = state.families.map((family) => family.toLowerCase());
-    if (folded.every((family) => reported.has(family))) return;
-    for (const family of folded) reported.add(family);
+    if (!remember(reported, folded)) return;
     options.report();
-    if (!options.handled()) warn(fontSetupWarningMessage(state));
+    if (options.handled() || !state.canvas) return;
+    if (remember(warnedFamilies, folded)) warn(fontSetupWarningMessage(state));
   };
 }

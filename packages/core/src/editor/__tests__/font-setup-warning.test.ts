@@ -14,6 +14,7 @@ import {
   createFontSetupWarning,
   fontSetupWarningMessage,
   packagedFontsOnly,
+  resetFontSetupWarningForTests,
   type FontSetupState,
 } from '../font-setup-warning.ts';
 import { docx } from './paginated-surface-fixtures.ts';
@@ -50,6 +51,7 @@ let warn = spyOn(console, 'warn').mockImplementation(() => {});
 afterEach(() => {
   warn.mockRestore();
   warn = spyOn(console, 'warn').mockImplementation(() => {});
+  resetFontSetupWarningForTests();
 });
 afterAll(() => warn.mockRestore());
 
@@ -77,11 +79,24 @@ describe('font setup warning message', () => {
   });
 
   test('names the families, the effect, and the fix', () => {
-    expect(fontSetupWarningMessage(state({}))).toBe(
+    expect(fontSetupWarningMessage(state({ configured: false }))).toBe(
       '[docx-editor] No font file for: Aptos, Georgia. Text in these fonts uses browser ' +
-        'measurement, so line and page breaks can differ from the original. Add googleFonts() ' +
-        `or your own font files: ${FONT_SETUP_GUIDE_URL}`
+        'measurement, so line and page breaks can differ from the original. Add ' +
+        `packagedFonts() and googleFonts(), or your own font files: ${FONT_SETUP_GUIDE_URL}`
     );
+  });
+
+  test('links to the guide on the site that serves it without a redirect', () => {
+    expect(FONT_SETUP_GUIDE_URL).toBe(
+      'https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup'
+    );
+  });
+
+  test('does not tell a host with other sources to add a source it can already have', () => {
+    // The host can have `googleFonts()` already: a family outside its catalog needs files.
+    const message = fontSetupWarningMessage(state({}));
+    expect(message).toContain('from the original. Add font files for these families: ');
+    expect(message).not.toContain('googleFonts()');
   });
 
   test('counts the families past the first two of a long list', () => {
@@ -91,23 +106,18 @@ describe('font setup warning message', () => {
     expect(message).toContain('No font file for: Aptos, Georgia (+3 more).');
   });
 
-  test('says when no font source is configured', () => {
-    const message = fontSetupWarningMessage(state({ configured: false }));
-    expect(message.startsWith('[docx-editor] No font sources are configured. ')).toBe(true);
-    expect(message).toContain('Add packagedFonts() and googleFonts(), or your own font files');
-  });
-
   test('says how few families packaged fonts cover', () => {
     expect(PACKAGED_FAMILY_COUNT).toBe(7);
     expect(fontSetupWarningMessage(state({ packagedOnly: true }))).toContain(
-      'Georgia. packagedFonts() covers only 7 families. Text'
+      'from the original. packagedFonts() covers only 7 families. Add googleFonts() or your ' +
+        'own font files: '
     );
   });
 
-  test('names a fallback font, and fixed measurement without a canvas', () => {
-    expect(
-      fontSetupWarningMessage(state({ substituted: new Set(['georgia']), canvas: false }))
-    ).toContain('uses a fallback font or fixed measurement,');
+  test('names a fallback font for the families that one serves', () => {
+    expect(fontSetupWarningMessage(state({ substituted: new Set(['georgia']) }))).toContain(
+      'uses a fallback font or browser measurement,'
+    );
     expect(
       fontSetupWarningMessage(state({ substituted: new Set(['aptos', 'georgia']) }))
     ).toContain('uses a fallback font,');
@@ -185,6 +195,73 @@ describe('font setup warning check', () => {
     expect(warned).toEqual([]);
   });
 
+  test('reports the diagnostic and stays quiet where no canvas measures text', () => {
+    const warned: string[] = [];
+    let reports = 0;
+    const check = createFontSetupWarning({
+      read: () => ({
+        families: ['Aptos'],
+        substituted: new Set(),
+        configured: false,
+        packagedOnly: false,
+        canvas: false,
+      }),
+      report: () => (reports += 1),
+      handled: () => false,
+      warn: (message) => warned.push(message),
+    });
+    check();
+    expect(reports).toBe(1);
+    expect(warned).toEqual([]);
+  });
+
+  test('a second editor on the page reports its diagnostic and does not warn again', () => {
+    const warned: string[] = [];
+    let reports = 0;
+    const editorCheck = (families: readonly string[]) =>
+      createFontSetupWarning({
+        read: () => ({
+          families,
+          substituted: new Set(),
+          configured: false,
+          packagedOnly: false,
+          canvas: true,
+        }),
+        report: () => (reports += 1),
+        handled: () => false,
+        warn: (message) => warned.push(message),
+      });
+    editorCheck(['Aptos'])();
+    editorCheck(['aptos'])();
+    expect(reports).toBe(2);
+    expect(warned).toHaveLength(1);
+    editorCheck(['Aptos', 'Georgia'])();
+    expect(warned).toHaveLength(2);
+  });
+
+  test('keeps a bounded memory of file-derived family names', () => {
+    let families: string[] = [];
+    let reports = 0;
+    const check = createFontSetupWarning({
+      read: () => ({
+        families,
+        substituted: new Set(),
+        configured: false,
+        packagedOnly: false,
+        canvas: false,
+      }),
+      report: () => (reports += 1),
+      handled: () => false,
+    });
+    families = Array.from({ length: 2000 }, (_, index) => `Family ${index}`);
+    check();
+    // A family past the bound is not remembered, and it does not make the report repeat.
+    check();
+    families = ['Family 1999', 'Another family'];
+    check();
+    expect(reports).toBe(1);
+  });
+
   test('does nothing before fonts settle', () => {
     const warned: string[] = [];
     createFontSetupWarning({
@@ -207,9 +284,9 @@ describe('font setup warning in the editor', () => {
       await settle(editor);
       const warnings = setupWarnings();
       expect(warnings).toHaveLength(1);
-      expect(warnings[0]).toStartWith('[docx-editor] No font sources are configured. ');
-      expect(warnings[0]).toContain('Aptos, Georgia');
+      expect(warnings[0]).toStartWith('[docx-editor] No font file for: Aptos, Georgia. ');
       expect(warnings[0]).toContain('uses browser measurement');
+      expect(warnings[0]).toContain('Add packagedFonts() and googleFonts(), or your own');
       // A message with a format directive in a family name prints as text.
       expect(warn.mock.calls[0]?.[0]).toBe('%s');
     } finally {
@@ -252,7 +329,7 @@ describe('font setup warning in the editor', () => {
     try {
       await settle(editor);
       expect(setupWarnings()).toEqual([
-        expect.stringContaining('No font file for: Aptos. packagedFonts() covers only 7 families.'),
+        expect.stringContaining('packagedFonts() covers only 7 families. Add googleFonts()'),
       ]);
     } finally {
       editor.destroy();

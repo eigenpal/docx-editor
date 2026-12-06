@@ -2,9 +2,12 @@
   "impact": "no-impact",
   "fields": [],
   "before": "The editor did not tell the developer when document text had no font file.",
-  "after": "The editor logs one console warning per editor for document text that has no font file, and reports a font.missing diagnostic.",
+  "after": "The editor logs one console warning in the browser for document text that has no font file, and reports a font.missing diagnostic.",
   "reason": "The warning and the diagnostic are local to each editor instance. They add no operation, no shared field, and no awareness field, and released clients share rooms as before.",
-  "tests": ["packages/core/src/editor/__tests__/font-setup-warning.test.ts"],
+  "tests": [
+    "packages/core/src/editor/__tests__/font-setup-warning.test.ts",
+    "packages/pro/src/collaboration/__tests__/font-setup-warning-editors.test.ts"
+  ],
   "changeset": "font-setup-warning",
   "migration": null
 }
