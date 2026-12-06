@@ -334,7 +334,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 ### Fonts and text direction
 
 - Supply font bytes for accurate measurement. See [Fonts and measurement](/docs/2.x/guides/fonts).
-- A variable font measures and paints at the weight of each source. The browser measures a face whose shaping rules are only in AAT tables.
+- A variable font measures, paints, and exports to PDF at the weight of each source. The browser measures a face whose shaping rules are only in `morx`, `kerx`, or `trak` tables.
 - The font resolver also receives faces of SYMBOL fields and numbering markers.
 - Symbol and Wingdings bullets use a Unicode fallback when the font is missing. Layout keeps the symbol font metrics.
 - Symbol bullets and `w:sym` characters map Greek letters, math signs, arrows, and the dash to Unicode. Extension pieces and the euro sign keep their private-use codes. The PDF export leaves Symbol characters in the Latin-1 range, such as `±` and `°`, unpainted when the font is missing.
