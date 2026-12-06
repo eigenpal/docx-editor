@@ -1089,7 +1089,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     try {
       fontsResolving = false;
       lateFonts.clear();
-      installedFontKey = undefined; // the stacks or the local faces change: install again
+      // The stacks or the local faces change: install again, and lay out with the new stacks.
+      installedFontKey = installedFonts = undefined;
       const dropped = localFonts.setMode(next);
       // Shaped faces stay until the new ones install, unless only read faces were shaped.
       // With no shaped faces, the canvas measures again now with the stacks of the new mode.
