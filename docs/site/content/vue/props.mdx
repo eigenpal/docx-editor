@@ -57,7 +57,7 @@ For generated signatures, see the [Vue API reference](/docs/2.x/api/vue).
 | Prop | Type | Description |
 | --- | --- | --- |
 | `fonts` | `FontConfiguration \| FontConfigurationFragment \| FontResolver` | Font bytes or an on-demand resolver for text shaping and pagination. |
-| `localFonts` | `'off' \| 'detect' \| 'read'` | Whether the editor uses fonts installed on the reader's computer. `'detect'` (default) uses them; `'off'` renders the fallback face; `'read'` also reads their files when the browser grants `local-fonts`. A changed value remounts. See [Use installed fonts](/docs/2.x/guides/fonts#use-installed-fonts). |
+| `localFonts` | `'off' \| 'detect' \| 'read'` | Whether the editor uses fonts installed on the reader's computer. `'detect'` (default) uses them; `'off'` renders the fallback face; `'read'` also reads their files when the browser grants `local-fonts`. A changed value applies in place with `setLocalFonts()`, so edits and undo history stay. See [Use installed fonts](/docs/2.x/guides/fonts#use-installed-fonts). |
 
 Wrap resolvers such as `packagedFonts()` in `useFonts()` to keep one identity. For loading choices, see [Fonts and measurement](/docs/2.x/guides/fonts#load-fonts-before-or-after-the-document-opens).
 

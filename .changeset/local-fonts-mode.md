@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': minor
 ---
 
-Add the `localFonts` option to `createDocxEditor`, the React `localFonts` prop, and the Vue `local-fonts` prop. Set it to `'off'` to render a family that no font source or substitute serves in its fallback face instead of a font installed on the computer, or to `'read'` to measure installed fonts from their files when the browser has granted the `local-fonts` permission. The new `requestLocalFontAccess()` and `localFontAccess()` editor methods ask for and report that permission.
+Add the `localFonts` option and prop, which controls whether the editor uses fonts installed on the reader's computer: `'detect'` (default), `'off'`, or `'read'`. Use `setLocalFonts()` to change it in place, and `requestLocalFontAccess()` and `localFontAccess()` to ask for and read the `local-fonts` permission that `'read'` uses.
