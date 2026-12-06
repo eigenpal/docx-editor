@@ -179,3 +179,62 @@ test('a participant with lower limits does not open the room document', async ()
   expect(low.snapshot().openFailure).toEqual({ code: 'open.part-limit', reason: 'too-large' });
   low.destroy();
 });
+
+/** Editors with the default `limits`: the reader admits more parts than the room. */
+async function defaultLimitsRoom() {
+  const harness = createPeerHarness('package-limits-room-caps', { offlineEditing: true });
+  const pair = await harness.pair(BASE);
+  pair.alice.detach();
+  pair.bob.detach();
+  const alice = mount(pair.alice.room.document, pair.alice.room.session, {});
+  const bob = mount(pair.bob.room.document, pair.bob.room.session, {});
+  cleanups.push(() => harness.cleanup());
+  const sync = () => {
+    pair.alice.room.session.flushPendingJournals();
+    pair.bob.room.session.flushPendingJournals();
+  };
+  return { alice, bob, pair, sync, harness };
+}
+
+// The room holds at most 512 XML parts and 10,000 relationships (`DEFAULT_LIMITS`). The editor
+// reads a file with up to 10,000 parts by default, so a replacement can pass the reader and
+// still go over the room caps. One journal adds all its parts, so the room refuses the whole
+// journal before it writes anything, and the room stays usable for every participant.
+for (const [label, docx, code] of [
+  ['parts', manyHeadersPackage(520), 'too-many-parts'],
+  ['relationships', manyHeadersPackage(1, 10_001), 'too-many-relationships'],
+] as const) {
+  test(`a replacement over the room ${label} cap is refused, and the room stays ready`, async () => {
+    const r = await defaultLimitsRoom();
+    const before = await savedXml(r.bob);
+    const result = r.alice.exec({ type: 'replaceDocument', docx });
+    expect(result.replaceDocument).toMatchObject({
+      ok: false,
+      code: 'editUnsupported',
+      reason: 'collaborationRefused',
+    });
+    r.sync();
+    const aliceSession = r.pair.alice.room.session;
+    const bobSession = r.pair.bob.room.session;
+    expect(aliceSession.status()).toBe('ready');
+    expect(bobSession.status()).toBe('ready');
+    expect(aliceSession.statusSnapshot().lastFailure?.code).toBe(code);
+    expect(aliceSession.resourceUsage().parts).toBe(23);
+    expect(await savedXml(r.alice)).toEqual(before);
+    expect(await savedXml(r.bob)).toEqual(before);
+    expect(r.alice.snapshot().canUndo).toBe(false);
+
+    const carol = await r.harness.join(r.pair.alice, 'carol');
+    expect(carol.room.session.status()).toBe('ready');
+
+    const first = r.alice.surface!.session.paragraphIds()[0]!;
+    r.alice.surface!.setSelection({
+      anchor: { paragraphId: first, offset: 0 },
+      head: { paragraphId: first, offset: 0 },
+    });
+    r.alice.surface!.type('Later ');
+    r.sync();
+    expect(text(r.bob)).toContain('Later Section 1');
+    expect(await savedXml(r.bob)).toEqual(await savedXml(r.alice));
+  });
+}
