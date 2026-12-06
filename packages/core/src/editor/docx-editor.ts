@@ -98,9 +98,16 @@ import {
   NO_TRACKING_SETTINGS,
   type DocumentTrackingSettings,
 } from '../store/package/tracking-settings.ts';
-import type { StoryScope } from '@docx-editor.dev/core/store';
-import { furnitureHomeOfItem, noteStoryScopeOfItem } from './review-item-story.ts';
-import { openStoryParagraphOrderOf, storyScopeOfParagraphOf } from './story-scope-of-paragraph.ts';
+import {
+  furnitureHomeOfItem,
+  noteStoryScopeOfItem,
+  storyScopeOfItem,
+} from './review-item-story.ts';
+import {
+  bodyParagraphOrderOf,
+  openStoryParagraphOrderOf,
+  storyScopeOfParagraphOf,
+} from './story-scope-of-paragraph.ts';
 import type {
   CanResult,
   DocumentHandle,
@@ -124,7 +131,6 @@ import {
   findDocumentMatches,
   selectDocumentSearchMatch,
 } from './docx-editor-story-navigation.ts';
-import { paragraphOrderOf } from './layout-paragraph-indexes.ts';
 import {
   classifyCommand,
   deepFreezeValue,
@@ -573,6 +579,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     if (localFonts.mode !== 'read' || destroyed || !surface || fontsResolving) return;
     if (!lateFonts.pending())
       localFonts.consider(renderedAndUnmappedSymbolFaces(surface.session), fontFamilyCovered);
+    const reading = localFonts.reading(); // a face read from a file counts for the setup warning
+    if (reading) void reading.then(() => liveFonts.settled()).then(checkFontSetup);
   };
   const documentFontsNow = () => surface?.session.documentFonts() ?? [];
   // Unfiltered until an on-demand answer says what is served; installed-only after that.
@@ -596,7 +604,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         ).filter((family) => !fontHold.loading(family));
   const checkFontSetup = createFontSetupWarning({
     read: () =>
-      destroyed || stillOpening()
+      destroyed || stillOpening() || localFonts.reading()
         ? null
         : {
             families: substitutedFamilies(() => false),
@@ -1597,23 +1605,14 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   // Which header, footer, or notes part a card lives in, from the part name its range carries.
   const furnitureHomeOf = (item: ReviewItem) => furnitureHomeOfItem(surface?.session, item);
   const noteStoryScopeOf = (item: ReviewItem) => noteStoryScopeOfItem(surface?.session, item);
-
   const noteHomeOf = (item: ReviewItem) => noteHomeOfItem(surface, item);
-
   /** The story a card's range lives in, for a write that must land in that part. */
-  function storyScopeOfReviewItem(item: ReviewItem): StoryScope {
-    const home = furnitureHomeOf(item);
-    if (home !== null) return { kind: 'headerFooter', rId: home.rId };
-    return noteStoryScopeOf(item) ?? { kind: 'body' };
-  }
+  const storyScopeOfReviewItem = (item: ReviewItem) => storyScopeOfItem(surface?.session, item);
 
   function commentTargetRange(): { from: SemanticPosition; to: SemanticPosition } | null {
     return commentTargetRangeOf({
       surface,
-      bodyOrder: () => {
-        const layout = surface?.publishedLayout();
-        return layout ? paragraphOrderOf(layout) : new Map();
-      },
+      bodyOrder: () => bodyParagraphOrderOf(surface),
       openStoryOrder: () => openStoryParagraphOrderOf(surface),
     });
   }
