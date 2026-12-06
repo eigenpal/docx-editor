@@ -2395,6 +2395,7 @@ export interface DocxEditorInstance extends Editor {
     setHyperlinkChrome(handlers: HyperlinkChromeHandlers): Unsubscribe;
     setInvalidTextFormFieldChrome(handlers: InvalidTextFormFieldChromeHandlers, options?: PopupChromeRegistrationOptions): Unsubscribe;
     setLocale(locale: string | undefined): void;
+    setLocalFonts(mode: LocalFontsMode): Promise<void>;
     setMode(mode: 'edit' | 'view' | 'suggesting' | undefined): void;
     setOpeningIndicatorHost(host: OpeningIndicatorHost | null): void;
     setRemoteCaretLabelHost(host: RemoteCaretLabelHost | null): void;

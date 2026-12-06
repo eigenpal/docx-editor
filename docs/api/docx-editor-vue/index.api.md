@@ -144,6 +144,7 @@ import { LoadFontsRequest } from '@docx-editor.dev/core/editor';
 import { LoadFontsResult } from '@docx-editor.dev/core/editor';
 import { LOADING_SNAPSHOT } from '@docx-editor.dev/core/editor';
 import { LocaleStrings } from '@docx-editor.dev/i18n';
+import { LocalFontAccess } from '@docx-editor.dev/core/editor';
 import { LocalFontsMode } from '@docx-editor.dev/core/editor';
 import { LockedControlNavigation } from '@docx-editor.dev/core/editor';
 import { MarkedFontResolver } from '@docx-editor.dev/core/editor';
@@ -8928,6 +8929,10 @@ export interface LocaleProviderProps {
     // (undocumented)
     i18n?: Translations;
 }
+
+export { LocalFontAccess }
+
+export { LocalFontsMode }
 
 // @public @deprecated (undocumented)
 export const Logo: vue.DefineComponent<{}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
