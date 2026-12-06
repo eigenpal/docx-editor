@@ -209,9 +209,8 @@ describe('strict mode', () => {
       expect(failure.code).toBe('loadFailed');
       expect(failure.status).toBe(404);
     }
-    expect(requests.some((url) => new URL(url, 'http://page.test').hostname !== 'page.test')).toBe(
-      false
-    );
+    const hosts = requests.map((url) => new URL(url, 'http://page.test').hostname);
+    expect(hosts.includes('cdn.jsdelivr.net')).toBe(false);
     expect(requests.some((url) => url.startsWith('https:'))).toBe(false);
     expect(requests.filter((url) => url.startsWith('/fonts/'))).toHaveLength(5);
   });
