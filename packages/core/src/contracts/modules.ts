@@ -74,8 +74,11 @@ export type {
   ContentTypeIndex,
   OoxmlExternalTarget,
   OoxmlPackage,
+  OoxmlReadRejection,
+  OoxmlUnreadPart,
   RelationshipRecord,
   TargetMode,
+  XmlRejection,
 } from '@docx-editor.dev/core/store';
 export type {
   CompareDocumentsDialogSession,

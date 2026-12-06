@@ -794,6 +794,7 @@ export type DocumentOpenDiagnostic = DiagnosticBase & {
     readonly pagesBucket?: CountBucket;
     readonly shape?: DocumentShape;
     readonly sizeBucket: ByteSizeBucket;
+    readonly unreadParts?: readonly DocumentPartKind[];
 } | (DiagnosticFailureDetail & {
     readonly code: DocumentOpenDiagnosticCode;
     readonly outcome: 'rejected';

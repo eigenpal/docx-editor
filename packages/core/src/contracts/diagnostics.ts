@@ -122,6 +122,12 @@ export type DocumentOpenDiagnostic = DiagnosticBase & {
          */
         readonly durationMs: number;
         /**
+         * The roles of the parts the document opened without, because they could not be read,
+         * such as `'custom-xml'`. Never their names. Only parts that layout and editing never
+         * read qualify, and each one saves back unchanged. Absent when every part was read.
+         */
+        readonly unreadParts?: readonly DocumentPartKind[];
+        /**
          * Milliseconds from the start of the open to the end of the first paint that writes
          * laid-out pages. In a visible container, the next frame shows them; a hidden container
          * or a background tab shows them later. The open starts when the editor receives the

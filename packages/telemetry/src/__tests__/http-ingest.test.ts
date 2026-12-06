@@ -410,6 +410,24 @@ describe('ingest', () => {
     }
   });
 
+  test('an open keeps the roles of the parts it kept unread, and only known roles', () => {
+    const kept = (event: object) => validateTelemetryEvents([event]).length === 1;
+    const [checked] = validateTelemetryEvents([
+      { ...openedSent, unreadParts: ['custom-xml', 'document-properties'] },
+    ]);
+    expect(checked).toMatchObject({ unreadParts: ['custom-xml', 'document-properties'] });
+    // A part name, an unknown role, a repeat, an empty list, or a non-list drops the event.
+    for (const unreadParts of [
+      ['/customXml/item1.xml'],
+      ['secret'],
+      ['custom-xml', 'custom-xml'],
+      [],
+      'custom-xml',
+      [1],
+    ])
+      expect(kept({ ...openedSent, unreadParts })).toBe(false);
+  });
+
   test('numbers stay in range, whole where the engine counts, and on their own kind', () => {
     const kept = (event: object) => validateTelemetryEvents([event]).length === 1;
     /** The event is kept, without the field it does not carry. */
