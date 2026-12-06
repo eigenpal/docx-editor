@@ -10,16 +10,15 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * Both read `rawDirty`, the ids shared state reported: every ancestor-expanded edit reaches
  * a part root, which has no parent, so that set would make no pass incremental.
  *
- * Two parentless shapes are not a lost create, and keep the pass incremental:
+ * A parentless node is not a lost create when the pass can see it leave a shown parent
+ * (`leftShownParent`). An undo of a paragraph split, or of any insert, does this: it takes
+ * the node out of its parent's child array and keeps the record for a redo. The rest of
+ * that undo can write the record again in a later transaction, when the parent no longer
+ * changes, so the node stays known until a parent lists it again or no pass finds it loose.
  *
- * - A node that this change took out of a shown parent (`leftShownParent`). An undo of a
- *   paragraph split, or of any insert, does this: it keeps the record for a redo.
- * - A node that an earlier pass already found loose. It is a reachability candidate of
- *   every incremental pass until it is placed again, so a later write to its record, as the
- *   rest of that undo makes, needs no full pass.
- *
- * In a long document a full pass is one long task on each replica, so these two shapes made
- * each undo of a new paragraph block the page.
+ * Any other parentless node still takes the full pass. A node that was loose from the
+ * start, such as the member of a concurrent first-create, is one. In a long document a full
+ * pass is one long task on each replica, so each undo of a new paragraph blocked the page.
  */
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
 import { idOf, type LogicalId } from './identity.ts';
@@ -31,20 +30,39 @@ export interface StructureView {
   readonly partRoots: ReadonlySet<LogicalId>;
   /** The parent that showed each node in the last tree. */
   readonly shownUnder: ReadonlyMap<LogicalId, LogicalId>;
-  /** The nodes the last pass found loose. */
+  /** The nodes the last pass found loose. A node a pass saw leave stays known while loose. */
   readonly loose: ReadonlySet<LogicalId>;
   /** The last build of a node. */
   readonly built: (id: LogicalId) => OoxmlNode | undefined;
 }
 
-export function structureArrived(view: StructureView, rawDirty: ReadonlySet<LogicalId>): boolean {
-  for (const id of rawDirty) {
-    if (view.partRoots.has(id)) return true;
-    if (view.registry.parentOf(id) !== null || view.registry.isTombstoned(id)) continue;
-    if (view.loose.has(id) || leftShownParent(view, id, rawDirty)) continue;
-    return true;
+export class StructureWatch {
+  /** Nodes a pass saw leave a shown parent, which no parent lists since. */
+  private readonly left = new Set<LogicalId>();
+
+  arrived(view: StructureView, rawDirty: ReadonlySet<LogicalId>): boolean {
+    for (const id of this.left) {
+      const listed = view.registry.parentOf(id) !== null;
+      if (listed || view.registry.isTombstoned(id) || !view.loose.has(id)) this.left.delete(id);
+    }
+    const arrived = [...rawDirty].some((id) => this.lostCreate(view, id, rawDirty));
+    // A full pass reads everything again, so it keeps no node as known.
+    if (arrived) this.left.clear();
+    return arrived;
   }
-  return false;
+
+  private lostCreate(
+    view: StructureView,
+    id: LogicalId,
+    rawDirty: ReadonlySet<LogicalId>
+  ): boolean {
+    if (view.partRoots.has(id)) return true;
+    if (view.registry.parentOf(id) !== null || view.registry.isTombstoned(id)) return false;
+    if (this.left.has(id)) return false;
+    if (!leftShownParent(view, id, rawDirty)) return true;
+    this.left.add(id);
+    return false;
+  }
 }
 
 /**

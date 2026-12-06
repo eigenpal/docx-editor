@@ -2,7 +2,7 @@
   "impact": "no-impact",
   "fields": [],
   "before": "An undo that removed a paragraph a split or an insert had added, which takes the paragraph out of its parent's child array and keeps its record, made the materializer rebuild the whole document on the replica that undid and on every replica that received the undo.",
-  "after": "The materializer rebuilds only the parent that the paragraph left and its ancestors, and checks the removed paragraph for reachability, as it does for any deleted child. A later write to a node that an earlier pass already found loose also stays incremental, because that node is a reachability candidate of each incremental pass. Any other parentless node still takes the full pass.",
+  "after": "The materializer rebuilds only the parent that the paragraph left and its ancestors, and checks the removed paragraph for reachability, as it does for any deleted child. A later write to that paragraph's record also stays incremental while no parent lists it. Any other parentless node, such as a member of a concurrent first-create, still takes the full pass.",
   "reason": "Only the work each replica does to build its view changes. The incremental pass builds the same tree as the full pass for the same shared state, and the tests compare both after each step. No operation, shared field, identity, conflict rule, or canonical mapping changes.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-undo-split-incremental.test.ts",

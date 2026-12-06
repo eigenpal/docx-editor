@@ -52,7 +52,7 @@ import { PackageProjectionCache } from './materialize-package-cache.ts';
 import { MaterializeSplitProjection } from './materialize-split-projection.ts';
 import { hasSingletonRules, partitionWithMerges, sharedChildShell } from './singleton-children.ts';
 import { spineChildren } from './materialize-spine.ts';
-import { structureArrived } from './materialize-structure.ts';
+import { StructureWatch } from './materialize-structure.ts';
 import { NodeCache } from './materialize-node-cache.ts';
 import { dedupeIssues, ListingContests } from './materialize-contests.ts';
 import { splitWinnerOrder } from './split-dedup.ts';
@@ -151,6 +151,7 @@ export class PackageMaterializer {
   private lastDuplicateParents: readonly LogicalId[] = [];
   /** Ids that left a parent's child array during this pass. Reset per pass. */
   private readonly droppedChildren = new Set<LogicalId>();
+  private readonly structure = new StructureWatch();
   /**
    * Ids a previous pass could not reach from any part, or found stranded content beneath.
    *
@@ -267,7 +268,6 @@ export class PackageMaterializer {
     // last-write-wins, so the loser's root — or its child array — leaves shared state before
     // any pass could have seen it. Its members are then reachable from nothing, and neither a
     // comparison against the previous pass nor a derived index is guaranteed to say so.
-    // `structureArrived` names the shapes that signal it.
     const partRoots = (this.partRoots = new Set(
       this.registry.partEntries().map((entry) => entry.rootLogicalId)
     ));
@@ -282,7 +282,7 @@ export class PackageMaterializer {
       !this.forceFull &&
       this.pkg !== null &&
       !unobserved &&
-      !structureArrived(view, rawDirty) &&
+      !this.structure.arrived(view, rawDirty) &&
       (dirty.size > 0 || packageChanged);
     this.rawDirty = rawDirty;
     const first = this.materializePass(dirty, packageChanged, incremental);
