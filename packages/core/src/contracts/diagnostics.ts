@@ -122,11 +122,11 @@ export type DocumentOpenDiagnostic = DiagnosticBase & {
          */
         readonly durationMs: number;
         /**
-         * Milliseconds from the start of the open to the first paint of a laid-out page: the
-         * editor has written the first pages to the page, and the next frame shows them.
-         * The open starts when the editor receives the bytes, or when it mounts bytes that
-         * waited for a container. At most `durationMs`. Absent on a headless host that does
-         * not paint.
+         * Milliseconds from the start of the open to the end of the first paint that writes
+         * laid-out pages. In a visible container, the next frame shows them; a hidden container
+         * or a background tab shows them later. The open starts when the editor receives the
+         * bytes, or when it mounts bytes that waited for a container. At most `durationMs`.
+         * Absent on a headless host that does not paint.
          */
         readonly firstPageMs?: number;
       }

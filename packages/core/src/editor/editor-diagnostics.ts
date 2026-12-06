@@ -409,7 +409,9 @@ export function createEditorDiagnostics(options: EditorDiagnosticsOptions) {
      * The surface painted laid-out pages. The first paint of an open is its first page: the
      * frame after it shows the page, long before a large document finishes its layout.
      */
-    pagePainted(): void {
+    pagePainted(surface?: PaginatedSurface): void {
+      // A paint before any page is laid out (an empty pass) writes nothing a reader can see.
+      if (surface && totalPages(surface) === 0) return;
       if (opening && opening.start !== null && opening.firstPageAt === undefined) {
         opening.firstPageAt = clock();
       }
@@ -749,7 +751,7 @@ export function createEditorDiagnostics(options: EditorDiagnosticsOptions) {
     /** A layout or paint duration, or a press timestamp, from the surface. */
     timing(phase: 'layout' | 'paint' | 'input', value: number, surface?: PaginatedSurface): void {
       if (phase === 'input') session.activity();
-      if (phase === 'paint') this.pagePainted();
+      if (phase === 'paint') this.pagePainted(surface);
       performance.timing(
         phase,
         value,

@@ -24,15 +24,17 @@ interface SectionSpec {
   readonly type?: 'continuous' | 'nextPage' | 'evenPage' | 'oddPage';
   readonly start?: number;
   readonly columns?: number;
+  /** Left margin in twips; the default is 400. */
+  readonly left?: number;
 }
 
 function sectPr(spec: SectionSpec): string {
   return (
     `<w:sectPr>${spec.type ? `<w:type w:val="${spec.type}"/>` : ''}` +
     '<w:pgSz w:w="4000" w:h="4000"/><w:pgMar w:top="400" w:right="400" w:bottom="400" ' +
-    'w:left="400" w:header="200" w:footer="200" w:gutter="0"/>' +
+    `w:left="${spec.left ?? 400}" w:header="200" w:footer="200" w:gutter="0"/>` +
     (spec.start !== undefined ? `<w:pgNumType w:start="${spec.start}"/>` : '') +
-    (spec.columns ? `<w:cols w:num="${spec.columns}" w:space="200"/>` : '') +
+    (spec.columns ? `<w:cols w:num="${spec.columns}" w:space="200" w:sep="1"/>` : '') +
     '</w:sectPr>'
   );
 }
@@ -61,12 +63,23 @@ function document(sections: readonly SectionSpec[], edited = -1): OoxmlPart {
 }
 
 const round = (value: number) => Math.round(value * 1000) / 1000;
+const boxOf = (box: { x: number; y: number; width: number; height: number }) =>
+  [box.x, box.y, box.width, box.height].map(round);
 
-/** What a reader sees of a page: its sheet, its lines, and its page number. */
+/**
+ * What a reader sees of a page: its sheet and content area, its lines, its column rules,
+ * anchored drawings, furniture and note areas, and its page number and section page count.
+ */
 function signature(page: PageRecord): unknown {
   return {
     index: page.index,
-    box: [page.box.x, page.box.y, page.box.width, page.box.height].map(round),
+    box: boxOf(page.box),
+    contentBox: boxOf(page.contentBox),
+    columnSeparators: page.columnSeparators?.map(boxOf),
+    anchoredDrawings: page.anchoredDrawings?.length,
+    header: page.header ? boxOf(page.header.box) : undefined,
+    footer: page.footer ? boxOf(page.footer.box) : undefined,
+    footnotes: page.footnotes ? boxOf(page.footnotes.box) : undefined,
     pageNumber: page.pageFieldSource?.pageNumber,
     parityBlank: page.parityBlank === true,
     fragments: page.fragments.map((fragment) =>
@@ -158,6 +171,14 @@ const cases: readonly (readonly [string, readonly SectionSpec[]])[] = [
       { paragraphs: 40, type: 'continuous' },
     ],
   ],
+  [
+    'a continuous section with its own left margin',
+    [
+      { paragraphs: 4 },
+      { paragraphs: 60, type: 'continuous', left: 900 },
+      { paragraphs: 50, type: 'continuous', left: 200 },
+    ],
+  ],
 ];
 
 describe('multi-section progress', () => {
@@ -195,9 +216,9 @@ describe('multi-section progress', () => {
     const { shown, final } = progressLayouts(document(sections), null);
     const report = shown.find((entry) => entry.count >= 2)!;
     // Sheet 0 carries the first section's three lines and the continued section's first lines.
-    const lines = report.layout.pages[0]!.fragments.length;
-    expect(lines).toBe(final.pages[0]!.fragments.length);
-    expect(lines).toBeGreaterThan(3);
+    const fragments = report.layout.pages[0]!.fragments.length;
+    expect(fragments).toBe(final.pages[0]!.fragments.length);
+    expect(fragments).toBeGreaterThan(3);
     expect(report.layout.pages[1]!.index).toBe(1);
   });
 });
