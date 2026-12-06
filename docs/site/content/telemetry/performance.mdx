@@ -31,7 +31,7 @@ A `performance` event covers up to one minute. The editor also flushes one when 
 | Summary | Measures | Excludes |
 | --- | --- | --- |
 | `interaction` | Key or pointer press on a page to the next frame on screen, waiting for other work included. | Modifier keys alone, presses while the page is hidden. |
-| `layout` | Main-thread layout passes after edits or view changes such as zoom, background and superseded passes included. | Layouts caused by document, font, or image loading. `document.open` reports the opening layout. |
+| `layout` | Main-thread layout passes after edits or view changes such as showing field codes or a markup mode, background and superseded passes included. A zoom change repaints the pages without a layout pass. | Layouts caused by document, font, or image loading. `document.open` reports the opening layout. |
 | `paint` | Each engine paint of the pages. | None. |
 
 | Field | Meaning |
