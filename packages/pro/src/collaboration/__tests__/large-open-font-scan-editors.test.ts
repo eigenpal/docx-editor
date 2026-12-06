@@ -29,15 +29,37 @@ afterEach(() => {
   harness.cleanup();
 });
 
-const plain = (index: number) =>
-  `<w:p><w:r><w:t>Paragraph ${index} with a little ordinary sentence text to fill the body.</w:t></w:r></w:p>`;
+/**
+ * About 1,100 characters of text. An opening slice lays out about 60,000 characters, so it
+ * holds about 55 of these paragraphs, and a body of a few hundred has several slices.
+ */
+const SENTENCES = ' with a little ordinary sentence text to fill the body.'.repeat(20);
+const plain = (index: number) => `<w:p><w:r><w:t>Paragraph ${index}${SENTENCES}</w:t></w:r></w:p>`;
 /** A SYMBOL field (ECMA-376 Part 1 §17.16.5.61) whose `\f` switch names the font `face`. */
 const symbolField = (face: string) =>
   `<w:p><w:fldSimple w:instr='SYMBOL 74 \\f "${face}"'><w:r><w:t>J</w:t></w:r></w:fldSimple></w:p>`;
 const range = (from: number, to: number) =>
   Array.from({ length: to - from }, (_, index) => plain(from + index)).join('');
-/** Past the content size at which an open prepares in steps and lays out in slices. */
-const BODY = range(0, 3000) + symbolField('Late Face') + range(3000, 6000) + '<w:sectPr/>';
+/** Body paragraphs, and the index of the late face's block, in the third slice after the mount. */
+const PARAGRAPHS = 260;
+const LATE_AT = 180;
+const BODY =
+  range(0, LATE_AT) + symbolField('Late Face') + range(LATE_AT, PARAGRAPHS) + '<w:sectPr/>';
+
+/**
+ * About `length` characters of a custom XML part. With the body it passes the content size
+ * (512 KiB) at which an open prepares in steps and lays out in slices. A part outside the body
+ * costs no layout, so the test stays short.
+ */
+function filler(length: number): string {
+  const lines: string[] = [];
+  for (let line = 1, total = 0; total < length; line += 1) {
+    const text = `<l>filler line ${line} carrying a little ordinary sentence text.</l>`;
+    lines.push(text);
+    total += text.length;
+  }
+  return `<filler>${lines.join('')}</filler>`;
+}
 
 async function until(check: () => boolean, timeoutMs = 60_000): Promise<void> {
   const start = Date.now();
@@ -70,7 +92,12 @@ async function openPair(
   body: string,
   options: { hold?: (families: readonly string[]) => Promise<void>; bobFirst?: boolean } = {}
 ) {
-  const peers = await harness.pair(zipDocument(body));
+  const peers = await harness.pair(
+    zipDocument(body, {
+      overrides: '<Override PartName="/customXml/item1.xml" ContentType="application/xml"/>',
+      extraXml: { 'customXml/item1.xml': filler(300 * 1024) },
+    })
+  );
   const asked: Asked[] = [];
   const open = (peer: typeof peers.alice, index: number) => {
     peer.detach();
@@ -134,10 +161,10 @@ test('edits during an opening font scan converge, undo, and survive reopen', asy
   expect(alice.exec({ type: 'insertText', text: 'Alice ' }).ok).toBe(true);
   select(bob, 1, 0);
   expect(bob.exec({ type: 'insertText', text: 'Bob ' }).ok).toBe(true);
-  const later = bob.surface!.session.paragraphIds()[4500]!;
+  const later = bob.surface!.session.paragraphIds()[230]!;
   bob.surface!.setSelection({
     anchor: { paragraphId: later, offset: 0 },
-    head: { paragraphId: bob.surface!.session.paragraphIds()[4501]!, offset: 0 },
+    head: { paragraphId: bob.surface!.session.paragraphIds()[231]!, offset: 0 },
   });
   const count = bob.surface!.session.paragraphIds().length;
   expect(bob.surface!.deleteSelection()).toBe(true);
@@ -148,7 +175,7 @@ test('edits during an opening font scan converge, undo, and survive reopen', asy
   // The opening ends. The slice before the late face's block asked for it, while later pages
   // were still to lay out: not only the read of the whole body at the end of the opening.
   await until(() => opened(alice) && opened(bob));
-  const lateId = `"${alice.surface!.session.paragraphIds()[3000]!}"`;
+  const lateId = `"${alice.surface!.session.paragraphIds()[LATE_AT]!}"`;
   const latePage = alice
     .surface!.layout()
     .pages.findIndex((page) => JSON.stringify(page).includes(lateId));
@@ -167,17 +194,17 @@ test('edits during an opening font scan converge, undo, and survive reopen', asy
   converged();
   expect(alice.exec({ type: 'redo' }).ok).toBe(true);
   converged();
-}, 120_000);
+}, 60_000);
 
 test('deleting the cut of a waiting slice and a late face block converges and survives reopen', async () => {
-  const heldAt = 1500;
-  const lateAt = 3001;
+  const heldAt = 100;
+  const lateAt = LATE_AT + 1;
   const body =
     range(0, heldAt) +
     symbolField('Held Face') +
-    range(heldAt, 3000) +
+    range(heldAt, LATE_AT) +
     symbolField('Late Face') +
-    range(3000, 6000) +
+    range(LATE_AT, PARAGRAPHS) +
     '<w:sectPr/>';
   let release: () => void = () => undefined;
   const held = new Promise<void>((resolve) => (release = resolve));
@@ -234,4 +261,4 @@ test('deleting the cut of a waiting slice and a late face block converges and su
   } finally {
     release();
   }
-}, 120_000);
+}, 60_000);
