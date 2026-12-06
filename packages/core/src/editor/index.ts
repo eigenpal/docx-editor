@@ -304,6 +304,8 @@ export type {
 export type { BookmarkMarkOptionsSource } from './bookmark-chrome.ts';
 // `DocxEditorConfig.localFonts` takes it.
 export type { LocalFontsMode } from './local-fonts.ts';
+// `DocxEditorInstance.requestLocalFontAccess()` answers with it.
+export type { LocalFontAccess } from './local-font-files.ts';
 // `DocxEditorConfig.fieldResults` takes it.
 export type { FieldResultsMode } from '../store/package/field-result-mode.ts';
 // `DocxEditorConfig.contentLockPolicy` takes it.

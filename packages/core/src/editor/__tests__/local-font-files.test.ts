@@ -1,0 +1,406 @@
+// `localFonts: 'read'` over a fake window: when the editor calls `queryLocalFonts()`, which
+// files it takes, and what it does on each permission state. The real-browser result (Chromium
+// resolves without a user gesture once the permission is granted) is pinned in the design notes;
+// these cases cover both that and the stricter behavior that the specification describes.
+
+import { describe, expect, spyOn, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { sha256FontBytes } from '../../layout/index.ts';
+import { createLocalFontFiles, type LocalFontWindow } from '../local-font-files.ts';
+import { inspectLocalFace } from '../local-font-tables.ts';
+import { createLocalFonts } from '../local-fonts.ts';
+
+const fixture = (name: string) =>
+  new Uint8Array(
+    readFileSync(new URL(`../../layout/__tests__/fixtures/fonts/${name}`, import.meta.url))
+  );
+const REGULAR = fixture('DejaVuSans.ttf');
+const BOLD = fixture('DejaVuSans-Bold.ttf');
+
+/** `bytes` with one table renamed, for example to `fvar` (a variable font). */
+function renameTable(bytes: Uint8Array, from: string, to: string): Uint8Array {
+  const copy = bytes.slice();
+  const view = new DataView(copy.buffer);
+  const count = view.getUint16(4);
+  for (let index = 0; index < count; index += 1) {
+    const record = 12 + index * 16;
+    if (String.fromCharCode(...copy.subarray(record, record + 4)) !== from) continue;
+    copy.set(
+      [...to].map((char) => char.charCodeAt(0)),
+      record
+    );
+  }
+  return copy;
+}
+
+/** A one-face collection (`ttcf`) around `bytes`. */
+function collectionOf(bytes: Uint8Array): Uint8Array {
+  const out = new Uint8Array(16 + bytes.length);
+  const view = new DataView(out.buffer);
+  out.set([0x74, 0x74, 0x63, 0x66]);
+  view.setUint32(4, 0x00010000);
+  view.setUint32(8, 1);
+  view.setUint32(12, 16);
+  out.set(bytes, 16);
+  const count = view.getUint16(16 + 4);
+  for (let index = 0; index < count; index += 1) {
+    const record = 16 + 12 + index * 16;
+    view.setUint32(record + 8, view.getUint32(record + 8) + 16);
+  }
+  return out;
+}
+
+interface FakeFace {
+  family: string;
+  fullName?: string;
+  postscriptName: string;
+  bytes: Uint8Array;
+}
+
+/** A fake window. `state` is the permission state; `activation` makes the API ask for one. */
+function fakeWindow(
+  options: {
+    state?: 'granted' | 'prompt' | 'denied';
+    faces?: FakeFace[];
+    api?: boolean;
+    policy?: boolean;
+    activation?: boolean;
+    promptAnswer?: 'granted' | 'denied';
+  } = {}
+) {
+  let state = options.state ?? 'granted';
+  let activationRequired = options.activation ?? false;
+  const calls: string[] = [];
+  const permissionListeners = new Set<() => void>();
+  const documentListeners = new Map<string, Set<(event: Event) => void>>();
+  const status = {
+    get state() {
+      return state;
+    },
+    addEventListener: (_type: 'change', listener: () => void) => permissionListeners.add(listener),
+    removeEventListener: (_type: 'change', listener: () => void) =>
+      permissionListeners.delete(listener),
+  };
+  const error = (name: string) => Object.assign(new Error(name), { name });
+  const win: LocalFontWindow = {
+    isSecureContext: true,
+    ...(options.api === false
+      ? {}
+      : {
+          queryLocalFonts: async () => {
+            calls.push('queryLocalFonts');
+            if (options.policy === false) throw error('SecurityError');
+            if (state === 'prompt' && options.promptAnswer) state = options.promptAnswer;
+            else if (activationRequired) throw error('SecurityError');
+            if (state === 'denied') return [];
+            if (state !== 'granted') throw error('SecurityError');
+            return (options.faces ?? []).map((face) => ({
+              family: face.family,
+              fullName: face.fullName ?? face.family,
+              postscriptName: face.postscriptName,
+              blob: async () => new Blob([face.bytes]),
+            }));
+          },
+        }),
+    navigator: {
+      permissions: {
+        query: async ({ name }) => {
+          calls.push(`query:${name}`);
+          return status;
+        },
+      },
+    },
+    document: {
+      ...(options.policy === false
+        ? { permissionsPolicy: { allowsFeature: () => false } }
+        : { permissionsPolicy: { allowsFeature: () => true } }),
+      addEventListener: (type, listener) => {
+        const set = documentListeners.get(type) ?? new Set();
+        set.add(listener);
+        documentListeners.set(type, set);
+      },
+      removeEventListener: (type, listener) => documentListeners.get(type)?.delete(listener),
+    },
+  };
+  return {
+    win,
+    calls,
+    setState(next: 'granted' | 'prompt' | 'denied') {
+      state = next;
+      for (const listener of [...permissionListeners]) listener();
+    },
+    stopRequiringActivation() {
+      activationRequired = false;
+    },
+    dispatch(type: string, isTrusted = true) {
+      for (const listener of [...(documentListeners.get(type) ?? [])]) {
+        listener({ isTrusted } as Event);
+      }
+    },
+    listening: (type: string) => documentListeners.get(type)?.size ?? 0,
+  };
+}
+
+const garamond: FakeFace[] = [
+  { family: 'Garamond', postscriptName: 'DejaVuSans', bytes: REGULAR },
+  { family: 'Garamond', postscriptName: 'DejaVuSans-Bold', bytes: BOLD },
+  { family: 'Other Family', postscriptName: 'DejaVuSans', bytes: REGULAR },
+];
+
+async function settle(): Promise<void> {
+  for (let tick = 0; tick < 20; tick += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function files(
+  win: LocalFontWindow | null,
+  extra: { maxFontBytes?: number; enabled?: boolean } = {}
+) {
+  let changes = 0;
+  const reader = createLocalFontFiles({
+    enabled: extra.enabled ?? true,
+    hostWindow: () => win,
+    maxFontBytes: extra.maxFontBytes ?? 16 * 1024 * 1024,
+    changed: () => {
+      changes += 1;
+    },
+  });
+  return { reader, changes: () => changes };
+}
+
+describe('local font files', () => {
+  test('without the API, the editor never calls it', async () => {
+    const fake = fakeWindow({ api: false });
+    const { reader } = files(fake.win);
+    reader.consider(['Garamond']);
+    await settle();
+    expect(await reader.access()).toBe('unsupported');
+    expect(await reader.request()).toBe('unsupported');
+    expect(reader.sources()).toEqual([]);
+    expect(fake.calls).not.toContain('queryLocalFonts');
+  });
+
+  test('a Permissions Policy block reads nothing and warns once', async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const fake = fakeWindow({ policy: false, faces: garamond });
+      const { reader } = files(fake.win);
+      reader.consider(['Garamond']);
+      await settle();
+      expect(await reader.access()).toBe('blocked');
+      expect(await reader.request()).toBe('blocked');
+      expect(reader.sources()).toEqual([]);
+      expect(fake.calls).not.toContain('queryLocalFonts');
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("'prompt' never calls the API, so no prompt can appear", async () => {
+    const fake = fakeWindow({ state: 'prompt', faces: garamond });
+    const { reader } = files(fake.win);
+    reader.consider(['Garamond']);
+    await settle();
+    expect(await reader.access()).toBe('prompt');
+    expect(fake.calls).not.toContain('queryLocalFonts');
+    expect(reader.sources()).toEqual([]);
+  });
+
+  test("'denied' never calls the API", async () => {
+    const fake = fakeWindow({ state: 'denied', faces: garamond });
+    const { reader } = files(fake.win);
+    reader.consider(['Garamond']);
+    await settle();
+    expect(await reader.access()).toBe('denied');
+    expect(fake.calls).not.toContain('queryLocalFonts');
+  });
+
+  test("'granted' reads the wanted family only, with weights from the font tables", async () => {
+    const fake = fakeWindow({ faces: garamond });
+    const { reader, changes } = files(fake.win);
+    reader.consider(['Garamond']);
+    await settle();
+    expect(fake.calls.filter((call) => call === 'queryLocalFonts')).toHaveLength(1);
+    expect(changes()).toBe(1);
+    const sources = reader.sources();
+    expect(sources.map((source) => [source.request.family, source.request.weight])).toEqual([
+      ['Garamond', 400],
+      ['Garamond', 700],
+    ]);
+    for (const source of sources) {
+      expect(source.id).toBe(`local-font:${source.hash}`);
+      expect(source.hash).toBe(sha256FontBytes(source.bytes));
+      expect(reader.isLocal(source)).toBe(true);
+    }
+    // The same family again reads nothing.
+    reader.consider(['Garamond']);
+    await settle();
+    expect(fake.calls.filter((call) => call === 'queryLocalFonts')).toHaveLength(1);
+  });
+
+  test("'granted' that still asks for activation retries on the next trusted event", async () => {
+    const fake = fakeWindow({ faces: garamond, activation: true });
+    const { reader } = files(fake.win);
+    reader.consider(['Garamond']);
+    await settle();
+    expect(reader.sources()).toEqual([]);
+    expect(fake.listening('pointerdown')).toBe(1);
+    // An untrusted (scripted) event does not count.
+    fake.dispatch('pointerdown', false);
+    await settle();
+    expect(fake.calls.filter((call) => call === 'queryLocalFonts')).toHaveLength(1);
+    fake.stopRequiringActivation();
+    fake.dispatch('keydown');
+    await settle();
+    expect(fake.listening('pointerdown')).toBe(0);
+    expect(fake.listening('keydown')).toBe(0);
+    expect(reader.sources()).toHaveLength(2);
+  });
+
+  test('a grant while the editor is open starts the read; a revoke drops the faces', async () => {
+    const fake = fakeWindow({ state: 'prompt', faces: garamond });
+    const { reader, changes } = files(fake.win);
+    reader.consider(['Garamond']);
+    await settle();
+    expect(reader.sources()).toEqual([]);
+    fake.setState('granted');
+    await settle();
+    expect(reader.sources()).toHaveLength(2);
+    expect(changes()).toBe(1);
+    fake.setState('prompt');
+    await settle();
+    expect(reader.sources()).toEqual([]);
+    expect(changes()).toBe(2);
+    // A new grant reads the families again.
+    fake.setState('granted');
+    await settle();
+    expect(reader.sources()).toHaveLength(2);
+  });
+
+  test('request() calls the API once, in the gesture, and reads waiting families', async () => {
+    const fake = fakeWindow({ state: 'prompt', faces: garamond, promptAnswer: 'granted' });
+    const { reader } = files(fake.win);
+    reader.consider(['Garamond']);
+    await settle();
+    expect(await reader.request()).toBe('granted');
+    await settle();
+    expect(reader.sources()).toHaveLength(2);
+  });
+
+  test('a denied prompt reads nothing', async () => {
+    const fake = fakeWindow({ state: 'prompt', faces: garamond, promptAnswer: 'denied' });
+    const { reader } = files(fake.win);
+    reader.consider(['Garamond']);
+    expect(await reader.request()).toBe('denied');
+    expect(reader.sources()).toEqual([]);
+  });
+
+  test("a mode other than 'read' answers 'disabled' and calls nothing", async () => {
+    const fake = fakeWindow({ faces: garamond });
+    const { reader } = files(fake.win, { enabled: false });
+    reader.consider(['Garamond']);
+    await settle();
+    expect(await reader.access()).toBe('disabled');
+    expect(await reader.request()).toBe('disabled');
+    expect(fake.calls).toEqual([]);
+  });
+
+  test('variable, collection, over-limit, and malformed files stay on canvas measurement', async () => {
+    const cases: [string, FakeFace, { maxFontBytes?: number }][] = [
+      [
+        'variable',
+        {
+          family: 'Garamond',
+          postscriptName: 'DejaVuSans',
+          bytes: renameTable(REGULAR, 'kern', 'fvar'),
+        },
+        {},
+      ],
+      [
+        'collection without the named face',
+        { family: 'Garamond', postscriptName: 'NotInFile', bytes: collectionOf(REGULAR) },
+        {},
+      ],
+      [
+        'over the limit',
+        { family: 'Garamond', postscriptName: 'DejaVuSans', bytes: REGULAR },
+        { maxFontBytes: 1024 },
+      ],
+      [
+        'malformed',
+        { family: 'Garamond', postscriptName: 'DejaVuSans', bytes: new Uint8Array(64).fill(7) },
+        {},
+      ],
+    ];
+    for (const [label, face, limits] of cases) {
+      const fake = fakeWindow({ faces: [face] });
+      const { reader, changes } = files(fake.win, limits);
+      reader.consider(['Garamond']);
+      await settle();
+      expect({ label, sources: reader.sources().length, changes: changes() }).toEqual({
+        label,
+        sources: 0,
+        changes: 0,
+      });
+    }
+  });
+
+  test('a collection resolves the face that the PostScript name names', () => {
+    expect(inspectLocalFace(collectionOf(REGULAR), 'DejaVuSans')).toEqual({
+      faceIndex: 0,
+      weight: 400,
+      italic: false,
+    });
+    expect(inspectLocalFace(collectionOf(REGULAR), 'DejaVuSans-Bold')).toBeNull();
+    expect(inspectLocalFace(BOLD, 'ignored for a single face')?.weight).toBe(700);
+  });
+
+  test('the window is resolved at use time, so a moved editor reads in its new window', async () => {
+    const first = fakeWindow({ state: 'prompt', faces: garamond });
+    const second = fakeWindow({ faces: garamond });
+    let current: LocalFontWindow = first.win;
+    const reader = createLocalFontFiles({
+      enabled: true,
+      hostWindow: () => current,
+      maxFontBytes: 16 * 1024 * 1024,
+      changed: () => {},
+    });
+    reader.consider(['Garamond']);
+    await settle();
+    expect(first.calls).not.toContain('queryLocalFonts');
+    current = second.win;
+    expect(await reader.access()).toBe('granted');
+    reader.consider(['Other Family']);
+    await settle();
+    expect(second.calls).toContain('queryLocalFonts');
+    expect(reader.sources().map((source) => source.request.family)).toContain('Garamond');
+  });
+
+  test('the editor reads in the window its container belongs to, such as an iframe', async () => {
+    const top = fakeWindow({ faces: garamond });
+    const frame = fakeWindow({ faces: garamond });
+    // An element of another window: its document's `defaultView` is that window. No canvas, so
+    // every family counts as installed.
+    const elementIn = (win: LocalFontWindow) =>
+      ({
+        nodeType: 1,
+        ownerDocument: { defaultView: win, createElement: () => ({}) },
+      }) as unknown as HTMLElement;
+    let container = elementIn(frame.win);
+    let changes = 0;
+    const local = createLocalFonts('read', () => container, { changed: () => (changes += 1) });
+    local.consider(['Garamond'], () => false);
+    await settle();
+    expect(frame.calls).toContain('queryLocalFonts');
+    expect(top.calls).toEqual([]);
+    expect(local.sources()).toHaveLength(2);
+    expect(changes).toBe(1);
+    // Moved to the top window: the state and later reads come from there.
+    container = elementIn(top.win);
+    local.forget();
+    expect(await local.access()).toBe('granted');
+    expect(top.calls).toContain('query:local-fonts');
+    local.dispose();
+    expect(local.sources()).toEqual([]);
+  });
+});

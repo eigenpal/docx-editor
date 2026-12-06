@@ -5,11 +5,14 @@
 // - `'off'` never names the installed family to the browser, in paint or in the canvas
 //   measurer, and the notice lists it, because it renders in its fallback face.
 // - `'off'` never changes tier 1 (a font file the app supplies) or tier 2 (a substitute).
+// - `'read'` reads the installed file when the permission is already granted, so HarfBuzz
+//   measures the family; `'detect'` never calls the Local Font Access API.
+// - Font diagnostics (telemetry) carry a code only, never a family, a hash, or a face id.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
-import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { sha256FontBytes } from '../../layout/index.ts';
 import { fontFamilyStack } from '../../layout/glyph-fallback-aliases.ts';
@@ -25,6 +28,53 @@ import { docx } from './paginated-surface-fixtures.ts';
 const regularBytes = new Uint8Array(
   readFileSync(new URL('../../layout/__tests__/fixtures/fonts/DejaVuSans.ttf', import.meta.url))
 );
+
+/** The Local Font Access members of the test window, with a call log. */
+const queryCalls: string[] = [];
+let permissionState: 'granted' | 'prompt' = 'granted';
+function installLocalFontAccess(): void {
+  Object.defineProperty(window, 'queryLocalFonts', {
+    configurable: true,
+    value: async () => {
+      queryCalls.push('queryLocalFonts');
+      if (permissionState !== 'granted')
+        throw Object.assign(new Error('x'), { name: 'SecurityError' });
+      return [
+        {
+          family: 'Garamond',
+          fullName: 'Garamond',
+          postscriptName: 'DejaVuSans',
+          blob: async () => new Blob([regularBytes]),
+        },
+      ];
+    },
+  });
+  Object.defineProperty(window.navigator, 'permissions', {
+    configurable: true,
+    value: {
+      query: async () => ({
+        state: permissionState,
+        addEventListener() {},
+        removeEventListener() {},
+      }),
+    },
+  });
+}
+afterEach(() => {
+  delete (window as { queryLocalFonts?: unknown }).queryLocalFonts;
+  delete (window.navigator as { permissions?: unknown }).permissions;
+  queryCalls.length = 0;
+  permissionState = 'granted';
+});
+
+/** Read the snapshot until font work settles: in `'read'` mode a snapshot offers families. */
+async function settledRead(editor: DocxEditorInstance): Promise<readonly string[]> {
+  for (let tick = 0; tick < 50; tick += 1) {
+    editor.snapshot();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  return settled(editor);
+}
 
 let installed: readonly string[] = ['Garamond'];
 /** Every font shorthand the fake canvas measured with. */
@@ -195,6 +245,93 @@ describe('localFonts', () => {
       expect(warn).toHaveBeenCalledTimes(2);
     } finally {
       warn.mockRestore();
+    }
+  });
+});
+
+describe("localFonts: 'read'", () => {
+  test('a granted origin reads the installed file and measures it with HarfBuzz', async () => {
+    installed = ['Garamond'];
+    installLocalFontAccess();
+    const fontErrors: unknown[] = [];
+    const diagnostics: unknown[] = [];
+    using mounted = mount('read', { onFontError: (error) => fontErrors.push(error) });
+    mounted.editor.on('diagnostic', (diagnostic) => diagnostics.push(diagnostic));
+    expect(mounted.editor.fontMeasurement().measurer).toBe('fixed');
+    expect(await settledRead(mounted.editor)).toEqual([]);
+    expect(queryCalls).toEqual(['queryLocalFonts']);
+    expect(mounted.editor.fontMeasurement().measurer).toBe('shaped');
+    expect(await mounted.editor.localFontAccess()).toBe('granted');
+    // Paint draws the read file under its private alias, not the installed name first.
+    const families = paintedFamilies(mounted.container);
+    expect(families.length).toBeGreaterThan(0);
+    expect(families.every((family) => !family.startsWith('"Garamond"'))).toBe(true);
+    expect(fontErrors).toEqual([]);
+    expect(diagnostics.filter((d) => (d as { kind: string }).kind === 'font.failed')).toEqual([]);
+    // Nothing about the file reaches the snapshot.
+    expect(JSON.stringify(mounted.editor.snapshot())).not.toContain('local-font');
+  });
+
+  test("'prompt' reads nothing and never calls the API", async () => {
+    installed = ['Garamond'];
+    permissionState = 'prompt';
+    installLocalFontAccess();
+    using mounted = mount('read');
+    expect(await settledRead(mounted.editor)).toEqual([]);
+    expect(queryCalls).toEqual([]);
+    expect(mounted.editor.fontMeasurement().measurer).toBe('fixed');
+    expect(await mounted.editor.localFontAccess()).toBe('prompt');
+  });
+
+  test("'detect' never calls the API and answers 'disabled'", async () => {
+    installed = ['Garamond'];
+    installLocalFontAccess();
+    using mounted = mount('detect');
+    await settledRead(mounted.editor);
+    expect(await mounted.editor.localFontAccess()).toBe('disabled');
+    expect(await mounted.editor.requestLocalFontAccess()).toBe('disabled');
+    expect(queryCalls).toEqual([]);
+  });
+
+  test('font diagnostics carry a code only', async () => {
+    installed = ['Garamond'];
+    installLocalFontAccess();
+    const broken = new Uint8Array(256).fill(1);
+    const diagnostics: Record<string, unknown>[] = [];
+    using mounted = mount('read', {
+      document: docx(runIn('Garamond', 'body') + runIn('Broken Face', 'more')),
+      fonts: {
+        sources: [
+          {
+            request: { family: 'Broken Face', weight: 400, style: 'normal' },
+            id: 'broken-face',
+            bytes: broken,
+            hash: sha256FontBytes(broken),
+            faceIndex: 0,
+          },
+        ],
+      },
+      onFontError: () => {},
+    });
+    mounted.editor.on('diagnostic', (diagnostic) =>
+      diagnostics.push(diagnostic as unknown as Record<string, unknown>)
+    );
+    await settledRead(mounted.editor);
+    const fontFailures = diagnostics.filter((diagnostic) => diagnostic.kind === 'font.failed');
+    expect(fontFailures.length).toBeGreaterThan(0);
+    for (const diagnostic of fontFailures) {
+      // The envelope (schema version, session id, time) and a stable code; no font data.
+      expect(Object.keys(diagnostic).sort()).toEqual([
+        'code',
+        'editorSessionId',
+        'kind',
+        'schemaVersion',
+        'time',
+      ]);
+      const text = JSON.stringify(diagnostic);
+      for (const leak of ['Garamond', 'Broken Face', 'local-font', 'sha256', 'broken-face']) {
+        expect(text).not.toContain(leak);
+      }
     }
   });
 });

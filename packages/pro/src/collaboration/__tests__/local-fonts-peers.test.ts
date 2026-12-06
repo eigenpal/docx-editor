@@ -5,15 +5,18 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // `localFonts` is client state: two peers whose installed fonts differ may break lines in other
 // places, but the shared document must stay equal. Garamond is installed on this fake platform.
-// One peer uses it (`'detect'`), the other renders it in its fallback face (`'off'`). They
-// converge through concurrent typing, undo and redo, a deletion while the other peer types, a
-// reconnect, and save and reopen. Nothing about installed fonts reaches the shared state.
+// One peer uses it (`'detect'`, or `'read'` with a stub installed file that HarfBuzz measures),
+// the other renders it in its fallback face (`'off'`). They converge through concurrent typing,
+// undo and redo, a deletion while the other peer types, a reconnect, and save and reopen.
+// Nothing about installed fonts (bytes, hashes, face ids, modes) reaches the shared state.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
+import { readFileSync } from 'node:fs';
 import * as Y from 'yjs';
 import { createDocxEditor, type LocalFontsMode } from '@docx-editor.dev/core/editor';
+import { sha256FontBytes } from '@docx-editor.dev/core/layout';
 import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
@@ -54,6 +57,45 @@ afterAll(() => {
   (HTMLCanvasElement.prototype as { getContext: unknown }).getContext = originalGetContext;
 });
 
+/** The stub installed file: a DejaVu Sans face that the platform lists as Garamond. */
+const STUB_FACE = new Uint8Array(
+  readFileSync(
+    new URL('../../../../core/src/layout/__tests__/fixtures/fonts/DejaVuSans.ttf', import.meta.url)
+  )
+);
+const STUB_HASH = sha256FontBytes(STUB_FACE);
+beforeAll(() => {
+  Object.defineProperty(window, 'queryLocalFonts', {
+    configurable: true,
+    value: async () => [
+      {
+        family: 'Garamond',
+        fullName: 'Garamond',
+        postscriptName: 'DejaVuSans',
+        blob: async () => new Blob([STUB_FACE]),
+      },
+    ],
+  });
+  Object.defineProperty(window.navigator, 'permissions', {
+    configurable: true,
+    value: {
+      query: async () => ({ state: 'granted', addEventListener() {}, removeEventListener() {} }),
+    },
+  });
+});
+afterAll(() => {
+  delete (window as { queryLocalFonts?: unknown }).queryLocalFonts;
+  delete (window.navigator as { permissions?: unknown }).permissions;
+});
+
+/** Let `'read'` mode offer its families, read the stub file, and lay out again. */
+async function settleFonts(editors: readonly Editor[]): Promise<void> {
+  for (let tick = 0; tick < 60; tick += 1) {
+    for (const editor of editors) editor.snapshot();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
 const TEXT = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron';
 const BODY =
   '<w:p><w:r><w:rPr><w:rFonts w:ascii="Garamond" w:hAnsi="Garamond"/><w:sz w:val="22"/></w:rPr>' +
@@ -79,14 +121,27 @@ function select(editor: Editor, from: number, to = from) {
 }
 
 /** Text that would tell a peer about the other peer's installed fonts. */
-const PRIVATE_MARKERS = ['local-font', 'localFonts', 'installed'];
+const PRIVATE_MARKERS = ['local-font', 'localFonts', 'installed', STUB_HASH.slice(7)];
+/** A run of the stub file's bytes from the middle of its glyph data. */
+const STUB_SAMPLE = STUB_FACE.subarray(4096, 4096 + 64);
+
+function containsBytes(haystack: Uint8Array, needle: Uint8Array): boolean {
+  for (let at = 0; at + needle.length <= haystack.length; at += 1) {
+    if (needle.every((byte, index) => haystack[at + index] === byte)) return true;
+  }
+  return false;
+}
 
 function expectNoFontState(payload: Uint8Array | string) {
   const text = typeof payload === 'string' ? payload : new TextDecoder().decode(payload);
   for (const marker of PRIVATE_MARKERS) expect(text).not.toContain(marker);
+  if (typeof payload !== 'string') expect(containsBytes(payload, STUB_SAMPLE)).toBe(false);
 }
 
-const PAIRS: readonly (readonly [LocalFontsMode, LocalFontsMode])[] = [['detect', 'off']];
+const PAIRS: readonly (readonly [LocalFontsMode, LocalFontsMode])[] = [
+  ['detect', 'off'],
+  ['read', 'off'],
+];
 
 describe('localFonts across peers', () => {
   for (const [aliceMode, bobMode] of PAIRS) {
@@ -119,6 +174,9 @@ describe('localFonts across peers', () => {
         expect(packageFingerprint(a)).toBe(packageFingerprint(b));
         expect(saveReopenDigest(a)).toEqual(saveReopenDigest(b));
       };
+      await settleFonts([alice, bob]);
+      expect(alice.fontMeasurement().measurer).toBe(aliceMode === 'read' ? 'shaped' : 'fixed');
+      expect(bob.fontMeasurement().measurer).toBe('fixed');
       converged();
       // The modes really differ: the installed face is narrower, so its lines hold more words.
       expect(lineTexts(alice).length).toBeLessThan(lineTexts(bob).length);

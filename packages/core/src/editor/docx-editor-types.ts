@@ -9,6 +9,7 @@ import type { ReviewPaneOptions } from '../contracts/review-pane.ts';
 import type { ReviewDisplayMode } from '../layout/revision-projection.ts';
 import type { FontShapingOptions } from '../layout/font-shaping-policy.ts';
 import type { LocalFontsMode } from './local-fonts.ts';
+import type { LocalFontAccess } from './local-font-files.ts';
 import type {
   PopupChromeRegistrationOptions,
   ContentControlWidgetChromeHandlers,
@@ -99,6 +100,9 @@ export interface DocxEditorConfig {
    * - `'detect'` (default): use the installed font. The browser draws it and measures it.
    * - `'off'`: never. The family renders in its fallback face and the font notice lists it,
    *   so line breaks do not depend on the fonts of the computer.
+   * - `'read'`: as `'detect'`, and read the font file when the browser has already granted
+   *   `local-fonts` to the origin, so that HarfBuzz measures it. The editor never shows a
+   *   permission prompt by itself; see {@link DocxEditorInstance.requestLocalFontAccess}.
    *
    * It never changes document fonts, app fonts, or metric-compatible substitutes. Read at
    * construction; create a new editor to change it.
@@ -379,6 +383,22 @@ export interface DocxEditorInstance extends Editor {
    * @public
    */
   setFonts(fonts: DocxEditorConfig['fonts']): Promise<void>;
+
+  /**
+   * Ask the browser for the `local-fonts` permission, then read the files of the installed
+   * fonts that the document uses, so that HarfBuzz measures them. Call it from a click or key
+   * handler: the browser shows its prompt only during a user gesture. Needs
+   * `localFonts: 'read'`; otherwise it resolves to `'disabled'` and asks nothing.
+   *
+   * Resolves to the permission state after the request. It never rejects.
+   * @public
+   */
+  requestLocalFontAccess(): Promise<LocalFontAccess>;
+  /**
+   * The state of the `local-fonts` permission for this editor. It never shows a prompt.
+   * @public
+   */
+  localFontAccess(): Promise<LocalFontAccess>;
 
   /** Bumps on mount, detach, destroy, and document reload — guards async image intents. */
   readonly mountGeneration: number;

@@ -64,6 +64,7 @@ export type {
   FontResolutionRequest,
   FontMeasurementState,
   FontResolver,
+  LocalFontAccess,
   LocalFontsMode,
   FontUrlSource,
   HyperlinkActivation,
