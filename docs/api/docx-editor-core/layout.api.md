@@ -2539,7 +2539,7 @@ export function namedFallbackFontResolver(read: FallbackFaceReader): FallbackFon
 export function namedSubstituteFamily(family: string): string | undefined;
 
 // @public
-export type NavigationCommand = 'left' | 'right' | 'up' | 'down' | 'wordLeft' | 'wordRight' | 'lineStart' | 'lineEnd' | 'documentStart' | 'documentEnd' | 'pageUp' | 'pageDown';
+export type NavigationCommand = 'left' | 'right' | 'up' | 'down' | 'wordLeft' | 'wordRight' | 'lineStart' | 'lineEnd' | 'documentStart' | 'documentEnd' | 'pageUp' | 'pageDown' | 'paragraphStart' | 'nextParagraphStart' | 'paragraphEnd';
 
 // @internal
 export function nearestFaceOrder(weight: number, style: 'normal' | 'italic'): readonly (readonly [number, 'normal' | 'italic'])[];

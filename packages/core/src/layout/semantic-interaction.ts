@@ -23,6 +23,12 @@ import {
 
 import { caretBoxOnLine } from './semantic-hit-test.ts';
 import { documentOrder, documentOrderIndex } from './document-order.ts';
+import {
+  isParagraphNavigation,
+  moveByParagraph,
+  stopsByParagraph,
+  type NavigationCommand,
+} from './paragraph-navigation.ts';
 export { documentOrder, everyStoryOrder } from './document-order.ts';
 export { selectionRects, keyedRangeRects, type KeyedRange } from './selection-rects.ts';
 import { xWithinLine } from './line-geometry.ts';
@@ -519,25 +525,7 @@ export function orderPositions(
   return { from: selection.head, to: selection.anchor };
 }
 
-/**
- * One caret movement, in standard editing vocabulary.
- *
- * Visual rather than logical where the two differ: `left` means left on screen, which in
- * right-to-left text is forward through the string.
- */
-export type NavigationCommand =
-  | 'left'
-  | 'right'
-  | 'up'
-  | 'down'
-  | 'wordLeft'
-  | 'wordRight'
-  | 'lineStart'
-  | 'lineEnd'
-  | 'documentStart'
-  | 'documentEnd'
-  | 'pageUp'
-  | 'pageDown';
+export type { NavigationCommand } from './paragraph-navigation.ts';
 
 /**
  * The text of one paragraph, read back from the layout records.
@@ -674,6 +662,14 @@ export function moveCaret(
   lineId?: string;
 } | null {
   const directionOf = (stop: VisualCaretStop) => bidiDirectionOfStop(layout, stop);
+  if (isParagraphNavigation(command)) {
+    const { stops, measurer } = options;
+    const grouped = stops ? stopsByParagraph(stops) : null;
+    const order = grouped ? [...grouped.keys()] : documentOrder(layout);
+    return moveByParagraph(position, command, order, (id) =>
+      grouped ? (grouped.get(id) ?? []) : paragraphCaretStops(layout, id, measurer).stops
+    );
+  }
   if (!options.stops && (command === 'left' || command === 'right')) {
     return moveHorizontalCaret(layout, position, command === 'left' ? -1 : 1, options.measurer);
   }

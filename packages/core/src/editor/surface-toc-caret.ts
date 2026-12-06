@@ -73,6 +73,7 @@ const BACKWARD_MOTIONS: ReadonlySet<NavigationCommand> = new Set([
   'up',
   'pageUp',
   'documentStart',
+  'paragraphStart',
 ]);
 /** Motions that jump to a place rather than step from the caret, so repeating them stays. */
 const JUMP_MOTIONS: ReadonlySet<NavigationCommand> = new Set([
