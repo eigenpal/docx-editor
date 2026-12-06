@@ -133,7 +133,7 @@ Set `zoom` and `zoomMode` on `DocxEditor.Root`.
 | `zoomMode: { type: 'fixed' }` | Keeps the scale when the viewport resizes. |
 | `zoomMode: { type: 'fit', fit: 'pageWidth' }` | Tracks available width, within `minZoom` and `maxZoom`. |
 
-Zoom never changes saved page dimensions or margins.
+Zoom never changes saved page dimensions or margins. Zoom also keeps line and page breaks in place: the editor measures text at one scale for every zoom level, so a zoom change only repaints the pages.
 
 ## Limits
 

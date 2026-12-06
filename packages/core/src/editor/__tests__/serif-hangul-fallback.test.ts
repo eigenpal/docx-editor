@@ -132,7 +132,7 @@ test('the fallback measurer behind shaping reads the font table of the document'
   HTMLCanvasElement.prototype.getContext = (() =>
     recordingContext(fonts)) as unknown as typeof originalGetContext;
   const pkg = packageOf(SERIF);
-  const { measurer } = browserFallbackMeasurer(document.createElement('div'), 1, {
+  const { measurer } = browserFallbackMeasurer(document.createElement('div'), {
     currentPackage: () => pkg,
   });
   measurer.measure('팅', hangulStyle('Hanbit Myeongjo'));

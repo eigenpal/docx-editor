@@ -484,9 +484,10 @@ export function mountPaginatedSurface(
   let formattingOutsideToc = false;
   // The glyphs a serif Korean face lacks fall back to serif faces, in paint and measurement.
   const serifHangulFace = fontTableSerifHangulFace(session.currentPackage());
-  const defaultMeasurer = () =>
-    browserDefaultMeasurer(container, scale, options.fontAlias, serifHangulFace);
-  let defaults = options.measurer ? null : defaultMeasurer();
+  // Measures at one scale for every zoom level (`MEASUREMENT_SCALE`), so zoom never re-lays out.
+  const defaults = options.measurer
+    ? null
+    : browserDefaultMeasurer(container, options.fontAlias, serifHangulFace);
   const faceUsage = createFontFaceUsage();
   let measurer = faceUsage.wrap(options.measurer ?? defaults!.measurer);
   // Incremental layout machinery — without these every keystroke re-lays out the document.
@@ -494,7 +495,7 @@ export function mountPaginatedSurface(
   let layoutSession = createLayoutSession();
   function producerIdentity(): string {
     if (options.measurer) return options.producer ?? 'host-measurer';
-    return `${options.producer ?? defaults?.producer ?? 'fixed-measurer'}@scale:${scale}`;
+    return options.producer ?? defaults?.producer ?? 'fixed-measurer';
   }
   let producer = producerIdentity();
   // `lockedControlNavigation: 'atomic'`: inline controls with locked content are one caret unit.
@@ -4373,27 +4374,28 @@ export function mountPaginatedSurface(
       if (!(nextScale > 0) || !Number.isFinite(nextScale)) return false;
       if (nextScale === scale) return true;
 
-      const previous = { scale, defaults, measurer, producer, furnitureSource };
+      const previous = scale;
 
-      // TOTAL by construction: a zoom click gets an answer, never an exception. Everything a
-      // rescale touches — the anchor read, the measurer resolution, layout, paint — is inside
-      // the guard, and the rollback carries its own.
+      // A REPAINT, NOT A RELAYOUT. Layout is in points and every measurer measures at one
+      // scale whatever the zoom (`MEASUREMENT_SCALE`, or a host measurer that answers in
+      // points), so the layout in hand is the layout at the new scale too. Only the painted
+      // pages, which multiply by `scale`, change. Re-running layout here made every zoom step
+      // a full pass over the document.
+      //
+      // TOTAL by construction: a zoom click gets an answer, never an exception. The anchor
+      // read and the paint are inside the guard, and the rollback carries its own.
       try {
-        // Preserve the viewport centre in layout coordinates across the reflow.
+        // Land an owed layout pass first, so the paint below shows the current revision and
+        // the anchor reads current geometry. Buffered typing stays buffered: it lands on its
+        // own timer and repaints, at the new scale, as it did before.
+        flushLayout();
+        // Preserve the viewport centre in layout coordinates across the repaint.
         const anchor = viewportCentreAnchor(container, scale);
         scale = nextScale;
-        if (!options.measurer) {
-          defaults = defaultMeasurer();
-          measurer = faceUsage.wrap(defaults.measurer);
-        }
-        producer = producerIdentity();
-        furnitureSource = createCurrentFurnitureSource(revisionFilter());
         materializedSet = undefined;
         materializedExtent = undefined;
         commentRectCache = null;
-        scheduler.invalidateAll(session.packageRevision(), 'zoom');
-        scheduler.flush();
-        payOwedPaint();
+        render();
         if (anchor) {
           restoreViewportCentre(container, anchor, scale);
           // The paint above chose its pages for the scroll offset the viewport had BEFORE the
@@ -4403,16 +4405,15 @@ export function mountPaginatedSurface(
         }
         return true;
       } catch {
-        ({ scale, defaults, measurer, producer, furnitureSource } = previous);
+        scale = previous;
         materializedSet = undefined;
         materializedExtent = undefined;
         commentRectCache = null;
-        // NESTED, because the rollback lays out too: whatever failed the rescale can fail the
+        // NESTED, because the rollback paints too: whatever failed the rescale can fail the
         // recovery, and the caller still has to be told "no". The previous paint stands, and
         // the next commit or scroll repaints it.
         try {
-          scheduler.invalidateAll(session.packageRevision(), 'zoom-rollback');
-          scheduler.flush();
+          render(false);
         } catch {
           /* nothing left to try; the answer below is the whole contract */
         }

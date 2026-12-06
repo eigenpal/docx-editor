@@ -17,6 +17,7 @@ import { documentStandInFaces } from '../layout/document-font-substitution.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import { fontTableSerifHangulFace } from '../store/package/font-table-alternates.ts';
 import { tryCreateBrowserCanvasContext } from './browser-canvas-context.ts';
+import { MEASUREMENT_SCALE } from './surface-measurement.ts';
 
 /**
  * The measurer for the runs that shaping cannot measure. HarfBuzz can only shape faces whose
@@ -28,11 +29,11 @@ import { tryCreateBrowserCanvasContext } from './browser-canvas-context.ts';
  */
 export function browserFallbackMeasurer(
   container: HTMLElement | null,
-  scale: number,
   session: { currentPackage(): OoxmlPackage },
   fontAlias?: (family: string) => string | undefined
 ) {
-  return resolveDefaultSurfaceMeasurer(scale, {
+  // The zoom-independent measuring scale: see `MEASUREMENT_SCALE`.
+  return resolveDefaultSurfaceMeasurer(MEASUREMENT_SCALE, {
     context: container ? tryCreateBrowserCanvasContext(container.ownerDocument) : null,
     ...(fontAlias ? { fontAlias } : {}),
     serifHangulFace: fontTableSerifHangulFace(session.currentPackage()),
@@ -43,7 +44,6 @@ export function resolvedFontMeasurement(
   shaping: LayoutShapingOptions,
   fonts: FontConfiguration,
   fallback: ReturnType<typeof resolveDefaultSurfaceMeasurer>,
-  scale: number,
   epoch: number,
   onFontError?: (error: EditorFontError) => void,
   /** The family a run renders in while a pick holds its own family (`font-pick-hold.ts`). */
@@ -161,6 +161,6 @@ export function resolvedFontMeasurement(
     `shaped:${shaping.operation.extensionFingerprint}` +
     `+algorithm:${shaping.operation.shapingHash}` +
     `+producer:${shaping.operation.producerVersion}` +
-    `+fallback:${fallback.producer}@scale:${scale}+fonts:${epoch}`;
+    `+fallback:${fallback.producer}+fonts:${epoch}`;
   return { measurer, producer };
 }
