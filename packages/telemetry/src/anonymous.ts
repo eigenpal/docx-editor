@@ -348,10 +348,7 @@ export function checkEvent(
       continue;
     }
     const known =
-      Object.hasOwn(ENUMS, key) ||
-      Object.hasOwn(ENUM_LISTS, key) ||
-      numeric ||
-      BOOLEANS.has(key);
+      Object.hasOwn(ENUMS, key) || Object.hasOwn(ENUM_LISTS, key) || numeric || BOOLEANS.has(key);
     const range = numeric ? NUMBERS[key]! : undefined;
     if (range && inRange(value, range)) out[key] = value;
     else if (range?.removeAboveMax && typeof value === 'number' && value > range.max) {
