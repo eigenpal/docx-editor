@@ -64,6 +64,22 @@ export function selectionRects(
 }
 
 /**
+ * {@link selectionRects} limited to `onPages`, such as the pages a surface has built. The
+ * paragraph marks are still judged on every page the range holds.
+ *
+ * @internal
+ */
+export function selectionRectsOnPages(
+  layout: SemanticLayout,
+  selection: SemanticSelection,
+  order: readonly string[],
+  measurer: TextMeasurer | undefined,
+  onPages: ReadonlySet<number> | undefined
+): SelectionRect[] {
+  return rangeRects(layout, selection, order, true, measurer, onPages);
+}
+
+/**
  * Rectangles for selected paragraph marks only.
  *
  * Native DOM selection paints characters, but it cannot paint the paragraph mark after a
@@ -74,9 +90,11 @@ export function selectionMarkRects(
   layout: SemanticLayout,
   selection: SemanticSelection,
   order: readonly string[],
-  measurer?: TextMeasurer
+  measurer?: TextMeasurer,
+  /** Only rectangles on these pages, such as the pages on screen. Absent means every page. */
+  onPages?: ReadonlySet<number>
 ): SelectionRect[] {
-  return rangeRects(layout, selection, order, false, measurer);
+  return rangeRects(layout, selection, order, false, measurer, onPages);
 }
 
 interface ParagraphTerminal {
@@ -239,7 +257,8 @@ function rangeRects(
   selection: SemanticSelection,
   order: readonly string[],
   includeText: boolean,
-  measurer?: TextMeasurer
+  measurer?: TextMeasurer,
+  onPages?: ReadonlySet<number>
 ): SelectionRect[] {
   // A caret paints no range or paragraph mark. This is the common typing path;
   // do not build document-wide terminal/order indexes just to return no rectangles.
@@ -254,9 +273,12 @@ function rangeRects(
   const fromIndex = orderIndex.get(ordered.from.paragraphId);
   const toIndex = orderIndex.get(ordered.to.paragraphId);
   const pages = pagesHoldingRange(layout, ordered.from, ordered.to, orderIndex);
+  // A paragraph's terminal line can lie on a page outside `onPages`, so the terminals come
+  // from every page the range holds. Only the rectangles are limited to `onPages`.
   const terminals = pages === layout.pages ? layoutTerminals(layout) : paragraphTerminals(pages);
   const rects: SelectionRect[] = [];
   for (const page of pages) {
+    if (onPages && !onPages.has(page.index)) continue;
     for (const fragment of paragraphFragmentsOf(page)) {
       for (const line of fragment.lines) {
         const segments = logicalLineSegments(line);

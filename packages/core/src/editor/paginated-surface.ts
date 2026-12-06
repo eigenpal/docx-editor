@@ -179,7 +179,6 @@ import {
   emptyTocPlaceholderParagraphIds,
   reviewItemKey,
   reviewThreadRootOf,
-  selectionRects,
   caretAt,
   contentControlHoldingParagraph,
   contentControlRecordsInPart,
@@ -314,6 +313,7 @@ import {
   viewportPage,
   type SurfaceExtent,
 } from './surface-pages.ts';
+import { selectionRectsOnPages } from '../layout/selection-rects.ts';
 import { createReadingAnchorKeeper } from './surface-reading-anchor.ts';
 import {
   tryCreateBrowserImageDecodePort,
@@ -3931,11 +3931,23 @@ export function mountPaginatedSurface(
     applyTocHoverChrome();
     textFormInteraction?.update();
     tableSelectHandle?.update();
+    // Only the materialized pages get rectangles, as the highlight painter does: a select all
+    // in a long document otherwise built one element for each paragraph mark of every page.
+    // A scroll that materializes other pages paints again (`render`), and draws theirs.
+    const pages = materializedSet;
     const rects = cellSelection
-      ? cellSelectionRects(currentLayout, cellSelection.cellIds)
+      ? cellSelectionRects(currentLayout, cellSelection.cellIds).filter(
+          (rect) => !pages || pages.has(rect.pageIndex)
+        )
       : retainedSelection
-        ? selectionRects(editingLayout(), retainedSelection, paragraphOrder(), measurer)
-        : surfaceSelectionMarkRects(editingLayout(), selection, paragraphOrder, measurer);
+        ? selectionRectsOnPages(
+            editingLayout(),
+            retainedSelection,
+            paragraphOrder(),
+            measurer,
+            pages
+          )
+        : surfaceSelectionMarkRects(editingLayout(), selection, paragraphOrder, measurer, pages);
     paintSelectionOverlay(
       overlayLayer,
       currentLayout,

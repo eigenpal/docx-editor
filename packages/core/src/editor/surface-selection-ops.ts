@@ -867,12 +867,14 @@ export function surfaceSelectionMarkRects(
   layout: SemanticLayout,
   selection: SemanticSelection,
   paragraphOrder: () => readonly string[],
-  measurer?: TextMeasurer
+  measurer?: TextMeasurer,
+  /** Only rectangles on these pages. Absent means every page. */
+  onPages?: ReadonlySet<number>
 ) {
   if (
     selection.anchor.paragraphId === selection.head.paragraphId &&
     selection.anchor.offset === selection.head.offset
   )
     return [];
-  return selectionMarkRects(layout, selection, paragraphOrder(), measurer);
+  return selectionMarkRects(layout, selection, paragraphOrder(), measurer, onPages);
 }
