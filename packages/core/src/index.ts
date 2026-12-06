@@ -72,7 +72,10 @@ export type {
   CommentDraftChromeHandlers,
   GoToChromeHandlers,
   LockedControlNavigation,
+  OoxmlPackageLimits,
   SurfaceHyperlink,
+  XmlLimits,
+  ZipLimits,
 } from './editor/index.ts';
 
 // ─── The contract it implements ──────────────────────────────────────────────

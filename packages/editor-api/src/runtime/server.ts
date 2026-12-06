@@ -143,25 +143,6 @@ export interface CreateServerOptions {
   readonly revisionTextView?: RevisionTextView;
 }
 
-/** Invalid caller budgets are argument errors, not document resource refusals. */
-function validateDocumentLimits(limits: DocumentLimits | undefined): void {
-  const counts = [
-    limits?.zip?.maxEntries,
-    limits?.zip?.maxTotalBytes,
-    limits?.xml?.maxBytes,
-    limits?.xml?.maxElements,
-    limits?.maxXmlParts,
-    limits?.maxRelationships,
-  ];
-  const ratio = limits?.zip?.maxRatio;
-  if (
-    counts.some((value) => value !== undefined && (!Number.isInteger(value) || value < 0)) ||
-    (ratio !== undefined && (!Number.isFinite(ratio) || ratio < 0))
-  ) {
-    fail({ code: 'InvalidArgument', target: 'createServer' });
-  }
-}
-
 export async function createServer(
   bytes: Uint8Array,
   options: CreateServerOptions = {}
@@ -170,12 +151,9 @@ export async function createServer(
     (options.modules ?? []).flatMap((module) => (module.onDiagnostic ? [module.onDiagnostic] : []))
   );
   const started = Date.now();
-  try {
-    validateDocumentLimits(options.limits);
-  } catch (error) {
-    diagnostics?.openRejected(bytes, 'invalid-limits');
-    throw error;
-  }
+  // Invalid caller budgets are argument errors, not document resource refusals. The package
+  // reader checks them with the same rule as `createDocxEditor` and refuses them with
+  // `invalid-limits`, which carries no `limit`, so the refusal below is `InvalidArgument`.
   const collaborationModel = collaborationModelOf(options.modules);
   const compareDocuments = options.modules?.find((module) => module.review?.compareDocuments)
     ?.review?.compareDocuments;

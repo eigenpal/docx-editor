@@ -2214,6 +2214,7 @@ export interface DocxEditorConfig {
     fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
     fontShaping?: FontShapingOptions;
     imageDecodePort?: ImageDecodePort;
+    limits?: OoxmlPackageLimits;
     locale?: string;
     lockedControlNavigation?: LockedControlNavigation;
     mode?: 'edit' | 'view' | 'suggesting';
@@ -4187,6 +4188,14 @@ export interface OoxmlUnreadPart {
 }
 
 // @public
+export interface OoxmlPackageLimits {
+    readonly maxRelationships?: number;
+    readonly maxXmlParts?: number;
+    readonly xml?: Partial<XmlLimits>;
+    readonly zip?: Partial<ZipLimits>;
+}
+
+// @public
 export interface PageMargins {
     // (undocumented)
     readonly bottomTwips: number;
@@ -4451,7 +4460,11 @@ export type ReplaceDocumentRefusal = {
     readonly code: 'invalidRequest';
     readonly reason?: undefined;
 } | {
-    readonly code: 'invalidDocument' | 'busy';
+    readonly code: 'invalidDocument';
+    readonly openFailure: DocumentOpenFailure;
+    readonly reason?: undefined;
+} | {
+    readonly code: 'busy';
     readonly reason?: undefined;
 });
 
@@ -5653,6 +5666,19 @@ export const WORD_DEFAULT_FONT: FontConfiguration['defaultFont'];
 
 // @public
 export type XmlRejection = 'too-large' | 'dtd-forbidden' | 'entity-forbidden' | 'too-deep' | 'too-many-elements' | 'invalid-limits' | 'parse-error';
+
+// @public
+export interface XmlLimits {
+    readonly maxBytes: number;
+    readonly maxElements?: number;
+}
+
+// @public
+export interface ZipLimits {
+    readonly maxEntries: number;
+    readonly maxRatio?: number;
+    readonly maxTotalBytes: number;
+}
 
 // @public
 export type ZoomFitTarget = 'pageWidth';

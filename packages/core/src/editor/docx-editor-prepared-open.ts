@@ -1,7 +1,9 @@
 // Bytes opened ahead of their mount by the open scheduler's `prepare` task.
 //
 // Keyed by the exact bytes object, and taken once: a session is live editing state, so two
-// mounts must never share one. An entry whose mount never comes dies with its bytes.
+// mounts must never share one. An entry whose mount never comes dies with its bytes. An entry
+// keeps the lock policy and the package limits it opened with, and a mount takes it only when
+// its own are the same: two editors can open one bytes object with different budgets.
 
 import { openTreeSession, type OpenTreeSessionResult } from '@docx-editor.dev/core/binding';
 import {
@@ -34,21 +36,59 @@ export type FontSession = Pick<
   'embeddedFonts' | 'currentPackage' | 'stylesRoot' | 'documentThemeFonts'
 >;
 
-const prepared = new WeakMap<Uint8Array, OpenTreeSessionResult>();
+interface PreparedEntry {
+  readonly opened: OpenTreeSessionResult;
+  readonly options: PreparedOpenOptions;
+}
+
+const prepared = new WeakMap<Uint8Array, PreparedEntry>();
+
+/** The budgets of `limits` as one comparable string, in a fixed field order. */
+function limitsKey(limits: OpenTreeSessionOptions['limits']): string {
+  if (!limits) return '';
+  const { zip, xml } = limits;
+  return [
+    limits.maxXmlParts,
+    limits.maxRelationships,
+    zip?.maxEntries,
+    zip?.maxTotalBytes,
+    zip?.maxRatio,
+    xml?.maxBytes,
+    xml?.maxElements,
+  ].join(',');
+}
+
+/** Whether a session opened with `a` reads and locks as one opened with `b` would. */
+function sameOpenOptions(
+  a: Pick<OpenTreeSessionOptions, 'contentLockPolicy' | 'limits'>,
+  b: Pick<OpenTreeSessionOptions, 'contentLockPolicy' | 'limits'>
+): boolean {
+  const lock = (options: typeof a) =>
+    JSON.stringify(contentLockPolicyOf(options.contentLockPolicy) ?? {});
+  return limitsKey(a.limits) === limitsKey(b.limits) && lock(a) === lock(b);
+}
 
 /** The session options a prepared open must share with the mount it stands in for. */
-export type PreparedOpenOptions = Pick<OpenTreeSessionOptions, 'reviewModel' | 'contentLockPolicy'>;
+export type PreparedOpenOptions = Pick<
+  OpenTreeSessionOptions,
+  'reviewModel' | 'contentLockPolicy' | 'limits'
+>;
 
 /**
- * The session options of one mount: `review` plus the host's lock policy. The prepared open of a
- * large document takes the same, or its session would ignore the policy the mount was given.
+ * The session options of one mount: `review` plus the host's lock policy and package limits. The
+ * prepared open of a large document takes the same, or its session would ignore the policy or
+ * the limits the mount was given.
  */
 export function sessionOpenOptions(
   review: Pick<OpenTreeSessionOptions, 'reviewModel'>,
-  config: Pick<OpenTreeSessionOptions, 'contentLockPolicy'>
+  config: Pick<OpenTreeSessionOptions, 'contentLockPolicy' | 'limits'>
 ): PreparedOpenOptions {
   const contentLockPolicy = contentLockPolicyOf(config.contentLockPolicy);
-  return contentLockPolicy ? { ...review, contentLockPolicy } : review;
+  return {
+    ...review,
+    ...(contentLockPolicy ? { contentLockPolicy } : {}),
+    ...(config.limits ? { limits: config.limits } : {}),
+  };
 }
 
 /** Open `bytes` now with the session options the mount will pass, and return the result. */
@@ -57,7 +97,7 @@ export function prepareOpen(
   options: PreparedOpenOptions
 ): OpenTreeSessionResult {
   const opened = openTreeSession(bytes, options);
-  prepared.set(bytes, opened);
+  prepared.set(bytes, { opened, options });
   return opened;
 }
 
@@ -71,14 +111,14 @@ export function prepareOpenSteps(
   options: PreparedOpenOptions,
   then: (opened: OpenTreeSessionResult) => ReturnType<Step>
 ): Step {
-  const reader = readOoxmlPackageSteps(bytes);
+  const reader = readOoxmlPackageSteps(bytes, options.limits);
   const step: Step = () => {
     const deadline = performance.now() + FONT_WARM_STEP_MS;
     for (;;) {
       const next = reader.next();
       if (next.done) {
         const opened = openTreeSessionFromPackage(next.value, options);
-        prepared.set(bytes, opened);
+        prepared.set(bytes, { opened, options });
         return then(opened);
       }
       if (performance.now() >= deadline) return step;
@@ -89,16 +129,21 @@ export function prepareOpenSteps(
 
 /**
  * The mount options for a prepared open of `bytes`, or nothing. Removes the entry. A prepared
- * open is a large one, so its first layout also runs in slices after the mount.
+ * open is a large one, so its first layout also runs in slices after the mount. An entry opened
+ * with another lock policy or other package limits than `config` is not taken: the mount opens
+ * the bytes itself, with its own.
  */
-export function takePreparedOpen(bytes: Uint8Array): {
+export function takePreparedOpen(
+  bytes: Uint8Array,
+  config: Pick<OpenTreeSessionOptions, 'contentLockPolicy' | 'limits'> = {}
+): {
   readonly openedSession?: OpenTreeSessionResult;
   readonly progressiveOpen?: boolean;
 } {
-  const openedSession = prepared.get(bytes);
-  if (openedSession === undefined) return {};
+  const entry = prepared.get(bytes);
+  if (entry === undefined || !sameOpenOptions(entry.options, config)) return {};
   prepared.delete(bytes);
-  return { openedSession, progressiveOpen: true };
+  return { openedSession: entry.opened, progressiveOpen: true };
 }
 
 /**

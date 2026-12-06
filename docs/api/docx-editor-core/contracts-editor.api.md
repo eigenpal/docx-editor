@@ -2577,7 +2577,11 @@ export type ReplaceDocumentRefusal = {
     readonly code: 'invalidRequest';
     readonly reason?: undefined;
 } | {
-    readonly code: 'invalidDocument' | 'busy';
+    readonly code: 'invalidDocument';
+    readonly openFailure: DocumentOpenFailure;
+    readonly reason?: undefined;
+} | {
+    readonly code: 'busy';
     readonly reason?: undefined;
 });
 
