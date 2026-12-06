@@ -205,7 +205,8 @@ test('load inside the actual font-error callback does not publish the old error 
   });
   const unsubscribe = editor.on('error', (error) => errors.push(error));
   editor.on('diagnostic', (diagnostic) => {
-    if (diagnostic.kind === 'font.failed') {
+    // `font.missing` reports the replacement's unresolved family, not a font error.
+    if (diagnostic.kind === 'font.failed' && diagnostic.code !== 'font.missing') {
       fontDiagnostics.push({
         owner: reportedError,
         bodyText: editor.surface?.session.bodyText() ?? '',

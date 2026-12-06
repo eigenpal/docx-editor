@@ -5,9 +5,50 @@ category: 'Guides'
 seoTitle: 'Fonts and text measurement'
 ---
 
-The editor shapes text with HarfBuzz when it has usable font bytes. Without them, it uses fallback measurement: canvas in a browser when available, fixed measurement elsewhere. The document still opens, but line and page breaks can differ from the original.
+Accurate line and page breaks need the exact font files that a document uses. With those files, the editor shapes text with HarfBuzz. Without them, it uses fallback measurement: canvas in a browser, fixed measurement elsewhere. The document still opens, but line and page breaks can differ from the original.
 
 CSS fonts and font picker entries do not supply font bytes. Only a configured font source makes measurement accurate.
+
+## Recommended setup
+
+Configure font sources that supply the exact font files for your documents. Use `packagedFonts()` with `googleFonts()`, or supply your own complete font set with [`customFonts()`](#load-your-own-fonts) or [your own resolver](#write-your-own-resolver). `packagedFonts()` alone covers only seven families, so text in any other family falls back. Browser measurement is the last resort, and it can move line and page breaks. Font setup is app configuration: never ask users to select font files or to grant access to their fonts.
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
+
+function Editor({ bytes }: { bytes: Uint8Array }) {
+  const fonts = useFonts(packagedFonts(), googleFonts());
+  return <DocxEditor document={bytes} fonts={fonts} />;
+}
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<script setup lang="ts">
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/vue';
+
+defineProps<{ bytes: Uint8Array }>();
+const fonts = useFonts(packagedFonts(), googleFonts());
+</script>
+
+<template>
+  <DocxEditor :document="bytes" :fonts="fonts" />
+</template>
+```
+
+</Framework>
+</FrameworkTabs>
+
+To serve the Google Fonts files from your own server, pass the `source` option. See [Serve fonts from your own server](#serve-fonts-from-your-own-server). When a document's text uses a family that has no font file, the editor logs one console warning in the browser that names the families. To handle this in your app instead, listen for the `font.failed` diagnostic with the [`font.missing`](/docs/2.x/guides/diagnostics#font-missing) code. The editor then does not log the warning.
 
 ## How the editor picks a font
 

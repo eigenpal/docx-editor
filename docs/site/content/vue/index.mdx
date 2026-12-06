@@ -50,6 +50,7 @@ import '@docx-editor.dev/vue/styles.css';
 
 - The adapter requires Vue 3 and one shared copy of `@docx-editor.dev/core`.
 - Load the stylesheet before you mount an editor, and give the editor's parent a measured height.
+- Accurate line and page breaks need font files. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 - On Nuxt, place the editor import and markup in a `.client.vue` component. See [Nuxt](/docs/2.x/frameworks/nuxt).
 - Import components, composables, and engine helpers from the package root. The package has no `/ui`, `/composables`, or `/dialogs` subpaths. The stylesheet is the only separate export.
 - Review comes from `@docx-editor.dev/pro/vue` under the EigenPal Pro License. PDF conversion runs on your Node.js server and also requires the EigenPal Pro License.

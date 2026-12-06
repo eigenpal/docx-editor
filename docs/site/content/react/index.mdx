@@ -50,6 +50,7 @@ export default function App() {
 
 - The adapter requires one shared copy of `@docx-editor.dev/core`.
 - Import the stylesheet once, and give the editor's parent a measured height.
+- Accurate line and page breaks need font files. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 - In the Next.js App Router, load the editor with `dynamic()` and `ssr: false` from a client component. The `"use client"` directive alone does not disable server rendering. See [Next.js](/docs/2.x/frameworks/nextjs).
 - Import components, hooks, and engine helpers from the package root. The package has no `/ui`, `/hooks`, or `/dialogs` subpaths.
 - Review comes from `@docx-editor.dev/pro` under the EigenPal Pro License. PDF conversion runs on your Node.js server and also requires the EigenPal Pro License.

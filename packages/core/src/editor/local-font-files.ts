@@ -149,6 +149,8 @@ function pickSlots(faces: readonly (LocalFaceTables & { bytes: Uint8Array })[]) 
 export interface LocalFontFiles {
   /** The faces read so far, as font sources for the normal admission path. */
   sources(): readonly FontSource[];
+  /** The read of installed files in flight, or null. */
+  reading(): Promise<void> | null;
   /** Whether `source` is a local face. Its refusal is not reported to the host. */
   isLocal(source: { readonly id: string }): boolean;
   /**
@@ -406,6 +408,7 @@ export function createLocalFontFiles(options: {
 
   return {
     sources: () => faces,
+    reading: () => reading,
     isLocal: (source) => source.id.startsWith('local-font:'),
     consider(families) {
       if (!enabled() || disposed) return;

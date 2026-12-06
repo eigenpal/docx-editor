@@ -183,6 +183,12 @@ const METRIC_SUBSTITUTES: ReadonlyMap<string, string> = new Map([
 ]);
 
 /**
+ * The document families that a packaged font set serves, and the faces it carries for them:
+ * the metric substitutes above, each by both names. Helvetica reaches Liberation Sans.
+ */
+export const PACKAGED_SUBSTITUTE_FAMILIES: ReadonlyMap<string, string> = METRIC_SUBSTITUTES;
+
+/**
  * The fallback faces a host can carry under their own names: the targets of every rule in
  * this file. A byte reader for these families makes each rule here effective.
  */

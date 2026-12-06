@@ -4188,6 +4188,14 @@ export interface OoxmlPackage {
 }
 
 // @public
+export interface OoxmlPackageLimits {
+    readonly maxRelationships?: number;
+    readonly maxXmlParts?: number;
+    readonly xml?: Partial<XmlLimits>;
+    readonly zip?: Partial<ZipLimits>;
+}
+
+// @public
 export type OoxmlReadRejection = XmlRejection | 'missing-root' | 'multiple-roots' | 'invalid-name' | 'invalid-namespace' | 'undeclared-prefix' | 'duplicate-expanded-attribute';
 
 // @public
@@ -4195,14 +4203,6 @@ export interface OoxmlUnreadPart {
     readonly partName: string;
     readonly reason: OoxmlReadRejection;
     readonly role: 'custom-xml' | 'document-properties';
-}
-
-// @public
-export interface OoxmlPackageLimits {
-    readonly maxRelationships?: number;
-    readonly maxXmlParts?: number;
-    readonly xml?: Partial<XmlLimits>;
-    readonly zip?: Partial<ZipLimits>;
 }
 
 // @public
@@ -5675,13 +5675,13 @@ export interface WatermarkState {
 export const WORD_DEFAULT_FONT: FontConfiguration['defaultFont'];
 
 // @public
-export type XmlRejection = 'too-large' | 'dtd-forbidden' | 'entity-forbidden' | 'too-deep' | 'too-many-elements' | 'invalid-limits' | 'parse-error';
-
-// @public
 export interface XmlLimits {
     readonly maxBytes: number;
     readonly maxElements?: number;
 }
+
+// @public
+export type XmlRejection = 'too-large' | 'dtd-forbidden' | 'entity-forbidden' | 'too-deep' | 'too-many-elements' | 'invalid-limits' | 'parse-error';
 
 // @public
 export interface ZipLimits {
