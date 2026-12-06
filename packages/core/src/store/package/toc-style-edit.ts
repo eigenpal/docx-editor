@@ -8,6 +8,7 @@
 // §17.3.1.33) and a left indent (`w:ind`, §17.3.1.12) of one default-paragraph font size
 // (`w:sz`, §17.3.2.38) per level below the first: 240 twips per level at 12 points.
 
+import { readHalfPointMeasure } from '../units.ts';
 import type { OoxmlPackage } from './ooxml-package.ts';
 import type { OoxmlElement } from './ooxml-tree.ts';
 import { stylesPartOf } from './ooxml-indexes.ts';
@@ -36,8 +37,9 @@ function childOf(element: OoxmlElement | undefined, localName: string): OoxmlEle
 function sizeOf(runProperties: OoxmlElement | undefined): number | undefined {
   const size = childOf(runProperties, 'sz');
   const raw = size ? attributeOf(size, 'val') : undefined;
-  const value = raw === undefined ? NaN : Number(raw);
-  return Number.isInteger(value) && value > 0 && value <= 3276 ? value : undefined;
+  // `ST_HpsMeasure` (ECMA-376 Part 1, 17.18.42): an integer or a universal measure (`11pt`).
+  const value = readHalfPointMeasure(raw);
+  return value !== null && value > 0 && value <= 3276 ? value : undefined;
 }
 
 /**
