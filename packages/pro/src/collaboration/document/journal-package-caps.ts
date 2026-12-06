@@ -12,8 +12,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * `too-many-parts` and the room could not be joined again.
  *
  * This counter keeps a running count of the parts and relationships that the journal adds and
- * removes, so the journal is refused before anything is written. It reads the registry counts
- * only when the journal has a part or relationship effect, so a typing journal pays nothing.
+ * removes. The journal is refused before anything is written when the state that it leaves is
+ * over a cap. A count in the middle of the journal does not refuse it: a replacement can add
+ * its parts before it removes the parts that it replaces, and a room never shows that state.
+ * The counter reads the registry counts only when the journal has a part or relationship
+ * effect, so a typing journal pays nothing.
  */
 import { isNodeMap } from './schema.ts';
 import type { DocumentRegistry } from './registry.ts';
@@ -29,6 +32,9 @@ export type PackageCapRefusal = {
 export class JournalPackageCaps {
   private parts = -1;
   private relationships = -1;
+  /** The counts from before the journal, set when the journal first reads them. */
+  private partsBefore = -1;
+  private relationshipsBefore = -1;
   /** Whether a part this journal touched exists after the effects so far. */
   private readonly partPresent = new Map<string, boolean>();
   /** Whether a relationship key this journal touched exists after the effects so far. */
@@ -38,30 +44,22 @@ export class JournalPackageCaps {
 
   constructor(private readonly registry: DocumentRegistry) {}
 
-  /** Count `effect`, and refuse it when the journal so far goes over a cap. */
-  admit(effect: SharedEffect): PackageCapRefusal | null {
+  /** Count what `effect` adds to or removes from the parts and relationships. */
+  count(effect: SharedEffect): void {
     switch (effect.kind) {
       case 'putXmlPart':
         if (!this.hasPart(effect.name)) this.parts = this.partCount() + 1;
         this.partPresent.set(effect.name, true);
-        return this.parts > this.registry.limits.maxParts
-          ? { ok: false, code: 'too-many-parts', detail: `parts=${this.parts}` }
-          : null;
+        return;
       case 'deleteXmlPart':
         if (this.hasPart(effect.name)) this.parts = this.partCount() - 1;
         this.partPresent.set(effect.name, false);
-        return null;
+        return;
       case 'putRelationship': {
         const key = relationshipKey(effect.owner, effect.record.id);
         if (!this.hasRelationship(key)) this.relationships = this.relationshipCount() + 1;
         this.relationshipPresent.set(key, true);
-        return this.relationships > this.registry.limits.maxRelationships
-          ? {
-              ok: false,
-              code: 'too-many-relationships',
-              detail: `relationships=${this.relationships}`,
-            }
-          : null;
+        return;
       }
       case 'deleteRelationship': {
         // `DocumentRegistry.deleteRelationship` removes the keyed entry and the entry in an
@@ -73,20 +71,42 @@ export class JournalPackageCaps {
           this.legacyDeleted.add(key);
           this.relationships = this.relationshipCount() - 1;
         }
-        return null;
+        return;
       }
       default:
-        return null;
     }
   }
 
+  /**
+   * The refusal for the state that the counted effects leave, or null. A journal that adds
+   * nothing in total is not refused, so a journal can always remove parts or relationships.
+   */
+  refusal(): PackageCapRefusal | null {
+    if (this.parts > this.registry.limits.maxParts && this.parts > this.partsBefore) {
+      return { ok: false, code: 'too-many-parts', detail: `parts=${this.parts}` };
+    }
+    if (
+      this.relationships > this.registry.limits.maxRelationships &&
+      this.relationships > this.relationshipsBefore
+    ) {
+      return {
+        ok: false,
+        code: 'too-many-relationships',
+        detail: `relationships=${this.relationships}`,
+      };
+    }
+    return null;
+  }
+
   private partCount(): number {
-    if (this.parts < 0) this.parts = this.registry.partCount();
+    if (this.parts < 0) this.parts = this.partsBefore = this.registry.partCount();
     return this.parts;
   }
 
   private relationshipCount(): number {
-    if (this.relationships < 0) this.relationships = this.registry.relationshipCount();
+    if (this.relationships < 0) {
+      this.relationships = this.relationshipsBefore = this.registry.relationshipCount();
+    }
     return this.relationships;
   }
 

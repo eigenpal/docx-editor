@@ -514,8 +514,9 @@ function planJournal(
   const replacementsByEffect = new Map<SharedEffect, LogicalId[]>();
   const caps = new JournalPackageCaps(registry);
   for (const effect of effects) {
-    const refusal = validateEffect(registry, effect, projection) ?? caps.admit(effect);
+    const refusal = validateEffect(registry, effect, projection);
     if (refusal) return refusal;
+    caps.count(effect);
     if (effect.kind === 'spliceChildren') {
       const parent = effect.deleteCount > 0 ? projection.node(effect.parentLogicalId) : null;
       if (parent && !parent.isText) {
@@ -546,6 +547,8 @@ function planJournal(
     }
     projectEffect(projection, effect);
   }
+  const overCap = caps.refusal();
+  if (overCap) return overCap;
   return { removed, reinserted, unlistedAtEnd, mintedText, mintedNodes, replacementsByEffect };
 }
 

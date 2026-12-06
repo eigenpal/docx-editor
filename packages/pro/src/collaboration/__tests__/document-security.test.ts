@@ -146,6 +146,46 @@ describe('shared-state security and limits', () => {
     }
   });
 
+  test('admits a journal that adds a part or relationship before it removes one', async () => {
+    const replica = await seedReplica(loadPackage(collaborationDocx()));
+    try {
+      // The room is at both caps. The journal is over a cap only in the middle.
+      const limited = new DocumentRegistry(replica.doc, {
+        maxParts: replica.registry.partCount(),
+        maxRelationships: replica.registry.relationshipCount(),
+      });
+      const parts = limited.partCount();
+      const relationships = limited.relationshipCount();
+      const rootLogicalId = replica.mint.take();
+      replica.doc.transact(() => replica.registry.putText(rootLogicalId, 'x'));
+      const owner = replica.registry.mainDocumentPart();
+      const swapped = applyPrimitiveJournal(limited, {
+        effects: [
+          { kind: 'putXmlPart', name: '/word/extra.xml', rootLogicalId },
+          { kind: 'deleteXmlPart', name: '/word/extra.xml' },
+          {
+            kind: 'putRelationship',
+            owner,
+            record: {
+              ownerPart: owner,
+              id: 'rIdSwap',
+              type: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink',
+              rawTarget: 'https://example.com/',
+              targetMode: 'External',
+              order: 900,
+            },
+          },
+          { kind: 'deleteRelationship', owner, relationshipId: 'rIdSwap' },
+        ],
+      });
+      expect(swapped.ok).toBe(true);
+      expect(limited.partCount()).toBe(parts);
+      expect(limited.relationshipCount()).toBe(relationships);
+    } finally {
+      destroyReplica(replica);
+    }
+  });
+
   test('refuses one journal whose parts or relationships together cross a cap', async () => {
     const replica = await seedReplica(loadPackage(collaborationDocx()));
     try {

@@ -238,3 +238,45 @@ for (const [label, docx, code] of [
     expect(await savedXml(r.bob)).toEqual(await savedXml(r.alice));
   });
 }
+
+/** `docx` with each header part under another name: the same number of parts, no shared name. */
+function withRenamedHeaders(docx: Uint8Array): Uint8Array {
+  const renamed: Record<string, Uint8Array> = {};
+  for (const [name, data] of Object.entries(unzipSync(docx))) {
+    const text = /\.(?:rels|xml)$/.test(name);
+    renamed[name.replace(/^word\/header(\d+)\.xml$/, 'word/hdr$1.xml')] = text
+      ? strToU8(strFromU8(data).replace(/header(\d+)\.xml/g, 'hdr$1.xml'))
+      : data;
+  }
+  return zipSync(renamed);
+}
+
+// The replacement adds 300 parts and removes 300 parts in one journal. The count in the middle
+// of the journal is over the room cap of 512. The state that the journal leaves is not, so the
+// room accepts it.
+test('a replacement within the room cap synchronizes when no part name stays', async () => {
+  const harness = createPeerHarness('package-limits-renamed', { offlineEditing: true });
+  const pair = await harness.pair(manyHeadersPackage(300));
+  pair.alice.detach();
+  pair.bob.detach();
+  const alice = mount(pair.alice.room.document, pair.alice.room.session, {});
+  const bob = mount(pair.bob.room.document, pair.bob.room.session, {});
+  cleanups.push(() => harness.cleanup());
+  const parts = pair.alice.room.session.resourceUsage().parts;
+
+  const result = alice.exec({
+    type: 'replaceDocument',
+    docx: withRenamedHeaders(manyHeadersPackage(300)),
+  });
+  expect(result.replaceDocument).toMatchObject({ ok: true, changed: true });
+  pair.alice.room.session.flushPendingJournals();
+  pair.bob.room.session.flushPendingJournals();
+  for (const peer of [pair.alice, pair.bob]) {
+    expect(peer.room.session.status()).toBe('ready');
+    expect(peer.room.session.resourceUsage().parts).toBe(parts);
+  }
+  const saved = unzipSync(new Uint8Array(await bob.save()));
+  expect(Object.keys(saved)).toContain('word/hdr300.xml');
+  expect(Object.keys(saved)).not.toContain('word/header300.xml');
+  expect(await savedXml(bob)).toEqual(await savedXml(alice));
+});
