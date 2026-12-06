@@ -38,7 +38,7 @@ import {
  *   it. No permission is needed.
  * - `'read'`: as `'detect'`, and read the font file when the browser has already granted the
  *   `local-fonts` permission to the origin, so that HarfBuzz measures it. The editor never
- *   shows a permission prompt by itself; see `requestLocalFontAccess()`.
+ *   shows a permission prompt.
  *
  * @public
  */

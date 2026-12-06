@@ -222,100 +222,27 @@ In a headless host, pass `localFonts` to `createDocxEditor`. To change the mode 
 
 In `'read'` mode, the editor uses the [Local Font Access API](https://developer.mozilla.org/docs/Web/API/Window/queryLocalFonts) to read the files of the installed fonts that the document uses. It reads only while the permission state is `granted`, and it needs no click when the permission is already granted. Without the permission, installed fonts work as in `'detect'` mode.
 
-To ask for the permission, call `requestLocalFontAccess()` on the editor instance from a click or key handler. The browser shows its prompt only during a user gesture. To read the state without a prompt, call `localFontAccess()`. The state belongs to the window that the editor is attached to. You can call `localFontAccess()` before the editor attaches: it waits for the first attach. Both resolve to one of these values:
+The editor never asks for the permission, and it shows no button or prompt for installed fonts. Do not add a prompt only for installed fonts: without the permission, the browser measures them, and the reader sees the same pages. For the same line breaks on every computer, supply font sources. The permission can come from these sources, with no prompt from the editor:
+
+- A grant that your origin already holds, for example from an earlier visit.
+- A browser policy that an administrator manages.
+
+When a grant arrives while the editor is open, the editor starts the read. When the permission is revoked, the editor forgets the faces that it read.
+
+To read the state without a prompt, call `localFontAccess()` on the editor instance. The state belongs to the window that the editor is attached to. You can call `localFontAccess()` before the editor attaches: it waits for the first attach. It resolves to one of these values:
 
 | Value | Meaning |
 | --- | --- |
 | `'granted'` | The editor reads installed font files. |
-| `'prompt'` | The reader has not decided. Only `requestLocalFontAccess()` can show the prompt. |
-| `'denied'` | The reader refused. Installed fonts still render, measured by the browser. |
+| `'prompt'` | The reader has not decided. Installed fonts render, measured by the browser. |
+| `'denied'` | The reader refused. Installed fonts render, measured by the browser. |
 | `'unsupported'` | The browser has no Local Font Access API, or the editor did not attach to an element within 5 seconds of the `localFontAccess()` call. |
 | `'blocked'` | A Permissions Policy blocks `local-fonts`, for example in a cross-origin iframe. |
 | `'disabled'` | `localFonts` is not `'read'`. |
 
-<FrameworkTabs>
-<Framework value="react">
-
-```tsx
-import { useEffect, useState } from 'react';
-import { DocxEditor, useDocxEditor, type LocalFontAccess } from '@docx-editor.dev/react';
-
-function ReadInstalledFontsButton() {
-  const editor = useDocxEditor();
-  const [state, setState] = useState<LocalFontAccess>();
-  // An origin can hold the permission from an earlier visit: read it without a prompt.
-  useEffect(() => {
-    let current = true;
-    editor?.localFontAccess().then((next) => current && setState(next));
-    return () => {
-      current = false;
-    };
-  }, [editor]);
-  // Only 'prompt' can still show the browser's prompt.
-  if (!editor || state !== 'prompt') {
-    if (state === 'denied') return <p>Installed fonts are measured by the browser.</p>;
-    return null;
-  }
-  return (
-    <button type="button" onClick={async () => setState(await editor.requestLocalFontAccess())}>
-      Measure installed fonts exactly
-    </button>
-  );
-}
-
-function Editor({ bytes }: { bytes: Uint8Array }) {
-  return (
-    <DocxEditor.Root document={bytes} localFonts="read">
-      <ReadInstalledFontsButton />
-      <DocxEditor.Viewport>
-        <DocxEditor.Content />
-      </DocxEditor.Viewport>
-    </DocxEditor.Root>
-  );
-}
-```
-
-</Framework>
-<Framework value="vue">
-
-```vue
-<script setup lang="ts">
-import { ref, watch } from 'vue';
-import { useDocxEditor, type LocalFontAccess } from '@docx-editor.dev/vue';
-
-const editor = useDocxEditor();
-const state = ref<LocalFontAccess>();
-// An origin can hold the permission from an earlier visit: read it without a prompt.
-// The call can run before the editor attaches: it waits for the attach.
-watch(
-  editor,
-  async (instance) => {
-    state.value = instance ? await instance.localFontAccess() : undefined;
-  },
-  { immediate: true }
-);
-async function readInstalledFonts() {
-  if (editor.value) state.value = await editor.value.requestLocalFontAccess();
-}
-</script>
-
-<template>
-  <!-- Only 'prompt' can still show the browser's prompt. -->
-  <button v-if="state === 'prompt'" type="button" @click="readInstalledFonts">
-    Measure installed fonts exactly
-  </button>
-  <p v-else-if="state === 'denied'">Installed fonts are measured by the browser.</p>
-</template>
-```
-
-Render this component inside a `DocxEditorRoot` with `local-fonts="read"`.
-
-</Framework>
-</FrameworkTabs>
-
 - Browser support: Chromium-based desktop browsers in a secure context. Other browsers answer `'unsupported'` and use `'detect'` behavior.
 - In a cross-origin iframe, add `allow="local-fonts"` to the `iframe` element. Without it, the state is `'blocked'`, and the editor logs one console warning. A same-origin iframe has the permission of its parent.
-- The editor reads at most four faces of a family, and at most 32 MB of font files in total. A variable font, a font file over the `fontShaping.maxFontBytes` limit, and a file it cannot parse stay measured by the browser. The reader sees no notice and no error.
+- The editor reads at most four faces of a family, and at most 32 MB of font files in total. A variable font, a font file over the `fontShaping.maxFontBytes` limit, and a file it cannot parse stay measured by the browser. A font that keeps its shaping rules only in `morx`, `kerx`, or `trak` tables, and not in OpenType `GSUB` or `GPOS` tables, also stays measured by the browser. The shaper does not apply these tables. The reader sees no notice and no error.
 - Privacy: the editor keeps the list of installed fonts in memory only to find the families that the document uses. It never returns, logs, or stores the list. Font files stay in the browser: they never enter the saved document, collaboration updates, `snapshot()`, font errors, or telemetry. `exportPdf` never embeds them, because it lays out the saved document without them. When the reader prints from the browser, the browser can embed the glyphs that it draws in its PDF output, as with any installed font.
 
 ### Installed fonts and collaboration
