@@ -40,8 +40,10 @@ export interface SurfaceLayoutReads {
    */
   readPublished<T>(read: () => T): T;
   /**
-   * True once after the pass that a `readPublished` read found pending has published. The
-   * publish signal then notifies hosts, so a value read from the older layout is read again.
+   * True once after the pass that a `readPublished` read found pending has published. A
+   * background pass for the pages after the screen, or an unfinished opening, counts as
+   * pending. The publish signal then notifies hosts, so a value read from the older layout is
+   * read again.
    * @internal
    */
   takeSettledPublishedRead(): boolean;
