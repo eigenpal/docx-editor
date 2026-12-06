@@ -20,6 +20,7 @@ import {
 import { readEmbeddedObjectMarkup } from '../package/embedded-object.ts';
 import { partPresent, relationshipTargets } from '../package/embedded-object-package.ts';
 import { PackageEditRefusal } from './package-edit-refusal.ts';
+import { CONTENT_REMOVING_OPS, RESOLUTION_OPS } from './tree-op-removal-kinds.ts';
 
 /** Cap on nodes visited while probing one `deleteBlock` subtree for note refs. */
 export const MAX_DELETE_BLOCK_NOTE_GATE_NODES = 4_000;
@@ -201,33 +202,9 @@ function resolveInternalStoryPart(
   return { ok: true, partName: part.name, part };
 }
 
-/** Revision ops whose result can remove a note reference along with the content it sits in. */
-export const RESOLUTION_OPS: ReadonlySet<string> = new Set([
-  'acceptRevision',
-  'rejectRevision',
-  'acceptAllRevisions',
-  'rejectAllRevisions',
-]);
-
-/**
- * Ops that remove whole blocks without naming one, so no cheap subtree probe exists.
- *
- * Row and column deletion take a table id and carry away every cell paragraph under it —
- * comment range markers included. Replacing a story's blocks removes every paragraph, section
- * marks included. Gated by kind rather than by content: the reap they open is a before/after
- * diff and finds nothing when the removed content held no note, comment, or section mark.
- */
-export const CONTENT_REMOVING_OPS: ReadonlySet<string> = new Set([
-  'authorTable',
-  'replaceStoryBlocks',
-  'deleteTableRow',
-  'deleteTableColumn',
-  'mergeTableCells',
-  'shiftTableCells',
-  'removeContentControl',
-  'removeRepeatingSectionItem',
-  'removeToc',
-]);
+// The op kinds that remove content without naming it live in a leaf module, so op application
+// can gate on them without importing the store.
+export { CONTENT_REMOVING_OPS, RESOLUTION_OPS };
 
 /**
  * Whether `op` may go on: true, unless it inserts an embedded object (`CT_Object`, Part 1,
