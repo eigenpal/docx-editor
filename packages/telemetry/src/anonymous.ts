@@ -255,6 +255,23 @@ function carries(field: string, event: Readonly<Record<string, unknown>>): boole
 
 const BOOLEANS = new Set(['tracked', 'recovering']);
 
+/**
+ * Fields that hold a short list of values from one enum: each entry must be in that enum, and
+ * the list is at most `max` long with no repeats. `unreadParts` names the roles of parts an open
+ * kept unread, such as `custom-xml`, never their names.
+ */
+const ENUM_LISTS: Readonly<Record<string, { readonly of: string; readonly max: number }>> = {
+  unreadParts: { of: 'part', max: 16 },
+};
+
+/** Whether a value is a valid list for an `ENUM_LISTS` field. */
+function allowedList(field: string, value: unknown): value is readonly string[] {
+  const rule = Object.hasOwn(ENUM_LISTS, field) ? ENUM_LISTS[field]! : undefined;
+  if (!rule || !Array.isArray(value) || value.length === 0 || value.length > rule.max) return false;
+  if (new Set(value).size !== value.length) return false;
+  return value.every((entry) => typeof entry === 'string' && allowed(rule.of, entry));
+}
+
 /** Why the guard dropped an event. Also the `reason` label of the dropped-events metric. */
 export type DropReason = 'unknown-kind' | 'unknown-code' | 'invalid-field';
 
@@ -334,7 +351,8 @@ export function checkEvent(
       devWarn(`removed "${key}", which a ${kind} event does not carry`, `on:${kind}:${key}`);
       continue;
     }
-    const known = Object.hasOwn(ENUMS, key) || numeric || BOOLEANS.has(key);
+    const known =
+      Object.hasOwn(ENUMS, key) || Object.hasOwn(ENUM_LISTS, key) || numeric || BOOLEANS.has(key);
     const range = numeric ? NUMBERS[key]! : undefined;
     if (range && inRange(value, range)) out[key] = value;
     else if (range?.removeAboveMax && typeof value === 'number' && value > range.max) {
@@ -342,6 +360,7 @@ export function checkEvent(
       continue;
     } else if (typeof value === 'boolean' && BOOLEANS.has(key)) out[key] = value;
     else if (typeof value === 'string' && allowed(key, value)) out[key] = value;
+    else if (allowedList(key, value)) out[key] = Object.freeze([...value]);
     else if (known) {
       // A known field that fails its check would leave a typed event with a hole in it.
       devWarn(`dropped an event whose "${key}" is not a valid value`, `field:${key}`);

@@ -1215,7 +1215,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'The editor preserves custom XML parts and data-binding markup when you save. It does not evaluate general custom XML bindings.',
+      'The editor preserves custom XML parts and data-binding markup when you save. An unreadable custom XML part saves unchanged, and its bound controls keep their saved text. It does not evaluate general custom XML bindings.',
   },
   {
     id: 'structure.misplaced-breaks',

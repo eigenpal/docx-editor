@@ -60,6 +60,8 @@ const OPEN_CODES: Readonly<
   'duplicate-relationship-id': 'open.relationships-invalid',
   'too-many-relationships': 'open.relationship-limit',
   'too-many-xml-parts': 'open.part-limit',
+  // The main part is not a WordprocessingML document, such as a renamed workbook.
+  'not-wordprocessingml': 'open.missing-main-document',
 };
 
 /**
