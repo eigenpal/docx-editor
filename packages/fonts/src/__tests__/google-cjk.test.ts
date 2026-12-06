@@ -5,7 +5,7 @@
 // - the default loads in the background; `loading: 'wait'` answers with the faces
 // - every face is pinned to one revision and carries its hash
 
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { CjkFontLoading as PackagedCjkFontLoading } from '../../../fonts-cjk/src/browser.ts';
 import {
   CJK_SUBSTITUTED_FAMILIES,
@@ -20,6 +20,13 @@ import {
   type GoogleFontsFragment,
   type GoogleFontsOptions,
 } from '../google-fonts.ts';
+import { setFontDigestCheckForTests } from '../byte-cache.ts';
+
+// The fakes below serve zero bytes of the catalogued size, so the digest check is off in this
+// file only. The switch is module state, so it is restored for the next file in one process.
+// `google-source.test.ts` covers the digest check with real bytes.
+beforeAll(() => setFontDigestCheckForTests(false));
+afterAll(() => setFontDigestCheckForTests(true));
 
 function fakeFetcher(): { fetcher: typeof fetch; requested: string[] } {
   const requested: string[] = [];

@@ -15,7 +15,20 @@
       "import": "./dist/google.js",
       "require": "./dist/google.cjs"
     },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "import": "./dist/server/index.js",
+      "require": "./dist/server/index.cjs"
+    },
+    "./server/node": {
+      "types": "./dist/server/node.d.ts",
+      "import": "./dist/server/node.js",
+      "require": "./dist/server/node.cjs"
+    },
     "./package.json": "./package.json"
+  },
+  "bin": {
+    "docx-editor-fonts": "./dist/cli.js"
   },
   "files": [
     "dist",
@@ -28,6 +41,7 @@
   "scripts": {
     "build": "tsup && node scripts/check-built-assets.mjs",
     "assets:check": "node scripts/check-built-assets.mjs",
+    "check:consumer": "node scripts/check-consumer.mjs",
     "typecheck": "bun check",
     "manifest": "node scripts/generate-manifest.mjs",
     "manifest:check": "node scripts/generate-manifest.mjs --check",

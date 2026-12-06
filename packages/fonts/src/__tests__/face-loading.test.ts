@@ -2,9 +2,16 @@
 // and the idle prefetch that fills it with the other faces of the families in use.
 
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { loadDefaultFonts, packagedFonts } from '../index.ts';
 import { GOOGLE_FONT_CATALOG, googleFonts } from '../google-fonts.ts';
+import { setFontDigestCheckForTests } from '../byte-cache.ts';
+
+// The fakes below serve zero bytes of the catalogued size, so the digest check is off in this
+// file only. The switch is module state, so it is restored for the next file in one process.
+// `google-source.test.ts` covers the digest check with real bytes.
+beforeAll(() => setFontDigestCheckForTests(false));
+afterAll(() => setFontDigestCheckForTests(true));
 
 const assetsDir = new URL('../../assets/', import.meta.url);
 
