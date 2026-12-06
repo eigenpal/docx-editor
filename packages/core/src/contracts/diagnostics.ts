@@ -116,8 +116,19 @@ export type DocumentOpenDiagnostic = DiagnosticBase & {
          * ask for the detailed shape: several counts together describe a document more closely.
          */
         readonly shape?: DocumentShape;
-        /** Milliseconds from the start of the open to the mounted first layout. */
+        /**
+         * Milliseconds from the start of the open to the end of the layout of the whole
+         * document. A large document shows its first pages earlier; see `firstPageMs`.
+         */
         readonly durationMs: number;
+        /**
+         * Milliseconds from the start of the open to the end of the first paint that writes
+         * laid-out pages. In a visible container, the next frame shows them; a hidden container
+         * or a background tab shows them later. The open starts when the editor receives the
+         * bytes, or when it mounts bytes that waited for a container. At most `durationMs`.
+         * Absent on a headless host that does not paint.
+         */
+        readonly firstPageMs?: number;
       }
     | (DiagnosticFailureDetail & {
         readonly outcome: 'rejected';

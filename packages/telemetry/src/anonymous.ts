@@ -121,7 +121,10 @@ const KINDS = {
   // Only an open that succeeded reports how long it took.
   'document.open': {
     codes: 'open',
-    numbers: { durationMs: (event) => event.outcome === 'opened' },
+    numbers: {
+      durationMs: (event) => event.outcome === 'opened',
+      firstPageMs: (event) => event.outcome === 'opened',
+    },
   },
   'edit.rejected': { codes: 'edit', numbers: { repeated: true } },
   'review.skipped': { codes: 'review', numbers: { count: true } },
@@ -227,6 +230,7 @@ const NUMBERS: Readonly<Record<string, Range>> = {
   // The latest time a `Date` can hold.
   time: { min: 0, max: 8.64e15, integer: false },
   durationMs: SPAN,
+  firstPageMs: SPAN,
   count: COUNT,
   // A summary carries one extra copy or more.
   repeated: { min: 1, max: MAX_COUNT, integer: true },

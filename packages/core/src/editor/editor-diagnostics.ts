@@ -201,6 +201,8 @@ interface Opening {
   readonly sizeBucket: ByteSizeBucket;
   /** Null while the bytes wait, detached, for a container: that wait is not open time. */
   start: number | null;
+  /** When the surface first painted a laid-out page of this open; see `firstPageMs`. */
+  firstPageAt?: number;
 }
 
 export interface EditorDiagnosticsOptions {
@@ -397,19 +399,41 @@ export function createEditorDiagnostics(options: EditorDiagnosticsOptions) {
     },
     /** A container is present and the mount begins. */
     openMounting(): void {
-      if (opening && opening.start === null) opening.start = clock();
+      if (opening && opening.start === null) {
+        opening.start = clock();
+        // A page painted before the wait belongs to an earlier mount, not to this open.
+        delete opening.firstPageAt;
+      }
+    },
+    /**
+     * The surface painted laid-out pages. The first paint of an open is its first page: the
+     * frame after it shows the page, long before a large document finishes its layout.
+     */
+    pagePainted(surface?: PaginatedSurface): void {
+      // A paint before any page is laid out (an empty pass) writes nothing a reader can see.
+      if (surface && totalPages(surface) === 0) return;
+      if (opening && opening.start !== null && opening.firstPageAt === undefined) {
+        opening.firstPageAt = clock();
+      }
     },
     /** The opening document laid out. Reports once per open, never for a remount. */
     openSettled(surface: PaginatedSurface): void {
       if (!opening) return;
-      const { sizeBucket, start } = opening;
+      const { sizeBucket, start, firstPageAt } = opening;
       opening = null;
+      const since = (at: number): number =>
+        start === null ? 0 : Math.max(0, Math.round(at - start));
+      const durationMs = since(clock());
       deliver({
         kind: 'document.open',
         outcome: 'opened',
         sizeBucket,
         pagesBucket: countBucket(totalPages(surface)),
-        durationMs: start === null ? 0 : Math.max(0, Math.round(clock() - start)),
+        durationMs,
+        // Never after the layout it is part of, whatever the clock did in between.
+        ...(firstPageAt !== undefined
+          ? { firstPageMs: Math.min(since(firstPageAt), durationMs) }
+          : {}),
         ...shapeOf(surface),
       });
     },
@@ -727,6 +751,7 @@ export function createEditorDiagnostics(options: EditorDiagnosticsOptions) {
     /** A layout or paint duration, or a press timestamp, from the surface. */
     timing(phase: 'layout' | 'paint' | 'input', value: number, surface?: PaginatedSurface): void {
       if (phase === 'input') session.activity();
+      if (phase === 'paint') this.pagePainted(surface);
       performance.timing(
         phase,
         value,
