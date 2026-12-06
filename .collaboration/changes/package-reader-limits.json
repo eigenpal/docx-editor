@@ -2,10 +2,11 @@
   "impact": "no-impact",
   "fields": [],
   "before": "The package reader refused a document with more than 512 XML parts or 10,000 relationships. A seed document over those counts failed with invalid-baseline.",
-  "after": "The reader defaults allow 10,000 XML parts and 50,000 relationships. A seed document over a shared-state limit fails with that limit's code, such as too-many-parts or too-many-relationships. The shared-state limits are unchanged.",
-  "reason": "Only the local package-reader budgets change. Shared state, operations, synchronization, and the shared-state limits that peers enforce are unchanged.",
+  "after": "The reader defaults allow 10,000 XML parts and 50,000 relationships. A seed document is read with the shared-state part and relationship limits, so a seed over them fails while it is read, with too-many-parts or too-many-relationships. Each editor reads the room document and replaceDocument files with its own limits option. The shared-state limits are unchanged.",
+  "reason": "Only local package-reader budgets change. Shared state, operations, synchronization, and the shared-state limits that peers enforce are unchanged. A refused replacement writes nothing to the room.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-baseline-part-limit.test.ts",
+    "packages/pro/src/collaboration/__tests__/package-limits-editors.test.ts",
     "packages/core/src/editor/__tests__/package-limits-option.test.ts"
   ],
   "changeset": "package-limits-option",
