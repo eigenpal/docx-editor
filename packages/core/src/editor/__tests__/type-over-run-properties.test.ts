@@ -188,6 +188,20 @@ describe('other replacements', () => {
     }
   });
 
+  test('text after a short placeholder is replaced, not the text after it', () => {
+    const before =
+      '<w:p><w:r><w:t xml:space="preserve">Left </w:t></w:r><w:sdt><w:sdtPr><w:showingPlcHdr/></w:sdtPr><w:sdtContent><w:r><w:t>Ab</w:t></w:r></w:sdtContent></w:sdt><w:r><w:t xml:space="preserve">tail end</w:t></w:r></w:p>';
+    for (const write of ['type', 'paste'] as const) {
+      const surface = mount(before);
+      const paragraphId = select(surface, 7, 9);
+      if (write === 'type') surface.type('NEW');
+      else surface.insertPlainText('NEW');
+      const text = paragraphTextOf(surface.session.part(), paragraphId)!;
+      expect(text).toContain('NEW');
+      expect(text.endsWith('il end')).toBe(true);
+    }
+  });
+
   test('plain text of several lines pasted over the selection', () => {
     const surface = mount();
     select(surface, 5, 11);
