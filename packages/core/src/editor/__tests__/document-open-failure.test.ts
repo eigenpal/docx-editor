@@ -216,4 +216,37 @@ describe('package kinds at open', () => {
     expect(names).toEqual(['Word/Document.xml', '[Content_Types].xml', '_RELS/.RELS'].sort());
     editor.destroy();
   });
+
+  test('an unreadable custom XML part keeps its relationships part after an edit and save', async () => {
+    const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    const itemRels = `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/customXmlProps" Target="itemProps1.xml"/></Relationships>`;
+    const editor = createDocxEditor({ container: document.createElement('div') });
+    editor.load(
+      zipSync({
+        '[Content_Types].xml': strToU8(
+          `<Types xmlns="${CT}">${RELS_DEFAULT}<Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/customXml/itemProps1.xml" ContentType="application/vnd.openxmlformats-officedocument.customXmlProperties+xml"/></Types>`
+        ),
+        '_rels/.rels': strToU8(
+          `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
+        ),
+        'word/document.xml': strToU8(
+          '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:body></w:document>'
+        ),
+        'word/_rels/document.xml.rels': strToU8(
+          `<Relationships xmlns="${REL}"><Relationship Id="rId9" Type="${R}/customXml" Target="../customXml/item1.xml"/></Relationships>`
+        ),
+        'customXml/item1.xml': strToU8('<root><a>truncated'),
+        'customXml/_rels/item1.xml.rels': strToU8(itemRels),
+        'customXml/itemProps1.xml': strToU8(
+          '<ds:datastoreItem ds:itemID="{0B6E2C4A-1F3D-4E5A-8B7C-9D0E1F2A3B4C}" xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml"/>'
+        ),
+      })
+    );
+    expect(editor.snapshot().openFailure).toBeNull();
+    expect(editor.exec({ type: 'insertText', text: 'x' }).ok).toBe(true);
+    const saved = unzipSync(new Uint8Array(await editor.save()));
+    expect(Object.keys(saved)).toContain('customXml/_rels/item1.xml.rels');
+    expect(new TextDecoder().decode(saved['customXml/item1.xml'])).toBe('<root><a>truncated');
+    editor.destroy();
+  });
 });
