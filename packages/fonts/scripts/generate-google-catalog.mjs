@@ -31,8 +31,8 @@ const REVISION = 'ea14f3c4c462af1d847b1abe96fcb3c3a8a66f97';
 
 /**
  * Montserrat v7.2 was the final google/fonts revision with static instances. The current
- * family is variable-only, which the shaper must reject until it can select variation axes.
- * Keep these explicit aliases closed and immutable instead of admitting variable defaults.
+ * family is variable-only, and the catalog lists static faces only (one file per weight).
+ * Keep these explicit aliases closed and immutable instead of admitting variable files.
  */
 const STATIC_MONTSERRAT_REVISION = '160c7fe82ecb74b108d886ed8d27762f6e346163';
 /** Roboto and Open Sans are variable-only upstream too; these revisions still ship static faces. */

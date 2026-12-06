@@ -356,6 +356,8 @@ describe('createTelemetry behavior', () => {
       ({ kind, code, engineVersion: 'x', resource: {} }) as never;
     expect(isFailure(routine('font.failed', 'font.missing'))).toBe(false);
     expect(isFailure(routine('font.failed', 'font.load-failed'))).toBe(true);
+    expect(isFailure(routine('font.failed', 'font.browser-measured'))).toBe(false);
+    expect(isFailure(routine('font.failed', 'font.unsupported-face'))).toBe(true);
     expect(isFailure(routine('review.skipped', 'review.stale-revision'))).toBe(false);
     expect(isFailure(routine('review.skipped', 'review.revision-unsupported'))).toBe(true);
     expect(isFailure(as('edit.tracked-drawing-delete-unsupported'))).toBe(true);
