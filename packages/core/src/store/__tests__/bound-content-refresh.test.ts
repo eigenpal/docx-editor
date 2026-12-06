@@ -140,7 +140,7 @@ describe('bound content refresh', () => {
     if (!opened.ok) throw new Error(opened.reason);
     expect(opened.session.bodyText()).toContain('Cached buyer');
     expect(opened.session.currentPackage().unreadParts).toEqual([
-      { partName: '/customXml/item1.xml', reason: 'parse-error' },
+      { partName: '/customXml/item1.xml', reason: 'parse-error', role: 'custom-xml' },
     ]);
     const saved = unzipSync(writeOoxmlPackage(opened.session.currentPackage()));
     expect(strFromU8(saved['customXml/item1.xml']!)).toBe(broken);

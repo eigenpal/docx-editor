@@ -26,33 +26,44 @@ import { resolveRelationship, type RelationshipRecord } from './relationships.ts
 const OFFICE_RELS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const STRICT_OFFICE_RELS = 'http://purl.oclc.org/ooxml/officeDocument/relationships';
 
+/** The role of a part a document can open without, as its relationship type names it. */
+export type OptionalPartRole = 'custom-xml' | 'document-properties';
+
 /** Relationship types whose targets a document can open without. Transitional and Strict URIs. */
-const OPTIONAL_RELATIONSHIP_TYPES: ReadonlySet<string> = new Set([
-  `${OFFICE_RELS}/customXml`,
-  `${OFFICE_RELS}/customXmlProps`,
-  `${OFFICE_RELS}/extended-properties`,
-  `${OFFICE_RELS}/custom-properties`,
-  `${STRICT_OFFICE_RELS}/customXml`,
-  `${STRICT_OFFICE_RELS}/customXmlProps`,
-  `${STRICT_OFFICE_RELS}/extendedProperties`,
-  `${STRICT_OFFICE_RELS}/customProperties`,
-  'http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties',
+const OPTIONAL_RELATIONSHIP_TYPES: ReadonlyMap<string, OptionalPartRole> = new Map([
+  [`${OFFICE_RELS}/customXml`, 'custom-xml'],
+  [`${OFFICE_RELS}/customXmlProps`, 'custom-xml'],
+  [`${OFFICE_RELS}/extended-properties`, 'document-properties'],
+  [`${OFFICE_RELS}/custom-properties`, 'document-properties'],
+  [`${STRICT_OFFICE_RELS}/customXml`, 'custom-xml'],
+  [`${STRICT_OFFICE_RELS}/customXmlProps`, 'custom-xml'],
+  [`${STRICT_OFFICE_RELS}/extendedProperties`, 'document-properties'],
+  [`${STRICT_OFFICE_RELS}/customProperties`, 'document-properties'],
+  [
+    'http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties',
+    'document-properties',
+  ],
   // The pre-standard spelling some producers still write for the core properties relationship.
-  `${OFFICE_RELS}/metadata/core-properties`,
+  [`${OFFICE_RELS}/metadata/core-properties`, 'document-properties'],
 ]);
 
 /**
- * Folded names of the parts that stay bytes when they cannot be read: every internal target of
- * an optional relationship that no other relationship targets.
+ * The parts that stay bytes when they cannot be read, by folded name, with the role their
+ * relationship gives them: every internal target of an optional relationship that no other
+ * relationship targets.
  */
-export function optionalPartKeys(records: Iterable<RelationshipRecord>): ReadonlySet<string> {
-  const optional = new Set<string>();
+export function optionalPartKeys(
+  records: Iterable<RelationshipRecord>
+): ReadonlyMap<string, OptionalPartRole> {
+  const optional = new Map<string, OptionalPartRole>();
   const required = new Set<string>();
   for (const record of records) {
     const resolved = resolveRelationship(record);
     if (resolved.mode !== 'Internal' || !resolved.target.ok) continue;
     const key = asciiFold(resolved.target.partName);
-    (OPTIONAL_RELATIONSHIP_TYPES.has(record.type) ? optional : required).add(key);
+    const role = OPTIONAL_RELATIONSHIP_TYPES.get(record.type);
+    if (role === undefined) required.add(key);
+    else if (!optional.has(key)) optional.set(key, role);
   }
   for (const key of required) optional.delete(key);
   return optional;

@@ -15,6 +15,7 @@ import {
   customXmlDataParts,
   findCustomXmlDataPart,
   withCustomXmlDataPart,
+  withoutCustomXmlDataPart,
 } from '../custom-xml-part.ts';
 import type { OoxmlPackage } from '../ooxml-package.ts';
 
@@ -252,6 +253,40 @@ describe('a package that lies about its stores', () => {
     const { part } = withCustomXmlDataPart(planted, STORY, NS, 'docxEditor');
     expect(part).not.toBeNull();
     expect(part?.itemId).not.toBe(wouldMint);
+  });
+});
+
+describe('a store the reader kept unread', () => {
+  // A malformed store opens as bytes (`unreadParts`). Its namespace and item id are unknown, so
+  // authoring a second store beside it, or reporting that a namespace's store is gone, could be
+  // wrong: both are refused.
+  const unreadStore = () =>
+    crafted('comprehensive-element-test.docx', (entries) => {
+      withStoryRelationships(
+        entries,
+        `<Relationship Id="rIdBroken" Type="${CUSTOM_XML_REL}" Target="../customXml/item9.xml"/>`
+      );
+      entries['customXml/item9.xml'] = strToU8('<client>Smith & Jones</client>');
+    });
+
+  test('the package opens with the store unread', () => {
+    const pkg = unreadStore();
+    expect(pkg.unreadParts?.map((part) => part.partName)).toEqual(['/customXml/item9.xml']);
+    expect(customXmlDataParts(pkg, STORY)).toEqual([]);
+  });
+
+  test('authoring a store beside it is refused', () => {
+    const pkg = unreadStore();
+    const result = withCustomXmlDataPart(pkg, STORY, NS, 'docxEditor');
+    expect(result.part).toBeNull();
+    expect(result.pkg).toBe(pkg);
+  });
+
+  test('removing a namespace store cannot report success', () => {
+    const pkg = unreadStore();
+    const result = withoutCustomXmlDataPart(pkg, STORY, NS);
+    expect(result.ok).toBe(false);
+    expect(result.pkg).toBe(pkg);
   });
 });
 

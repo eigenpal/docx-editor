@@ -218,6 +218,8 @@ export interface OoxmlUnreadPart {
   readonly partName: string;
   /** Why the part could not be read. */
   readonly reason: OoxmlReadRejection;
+  /** What the part is, as the relationship that made it optional names it. */
+  readonly role: 'custom-xml' | 'document-properties';
 }
 
 /** Why a package could not be loaded. Every code describes the FILE, not the caller. */
@@ -426,15 +428,24 @@ const WORDPROCESSINGML_MAIN_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Whether a main part's content type names a WordprocessingML document. Generic XML types pass
- * on to a root element check: some producers omit the Override and type the part by its
- * extension Default.
+ * Whether a main part's content type names a WordprocessingML document. Any other XML type
+ * passes on to a root element check: some producers omit the Override and type the part by its
+ * extension Default, and some write a nonstandard WordprocessingML type.
  */
-function mainDocumentKind(contentType: string): 'wordprocessingml' | 'generic-xml' | 'other' {
+function mainDocumentKind(contentType: string): 'wordprocessingml' | 'other-xml' | 'not-xml' {
   const essence = asciiFold(contentType.split(';')[0]!.trim());
   if (WORDPROCESSINGML_MAIN_TYPES.has(essence)) return 'wordprocessingml';
-  return essence === 'application/xml' || essence === 'text/xml' ? 'generic-xml' : 'other';
+  return XML_CONTENT_TYPE_RE.test(essence) ? 'other-xml' : 'not-xml';
 }
+
+/**
+ * The WordprocessingML main namespace in the Transitional and Strict conformance classes
+ * (ECMA-376 Part 1, 17.2.3 `document`; Part 1, 2.1 and Part 4, 2.1).
+ */
+const WORDPROCESSINGML_MAIN_NAMESPACES: ReadonlySet<string> = new Set([
+  'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
+  'http://purl.oclc.org/ooxml/wordprocessingml/main',
+]);
 
 /** Entries renamed back to the names the file stored them under. */
 function withStoredNames(
@@ -643,11 +654,11 @@ export function* readOoxmlPackageSteps(
   // workbook renamed to .docx, would otherwise open as an empty page. ECMA-376 Part 1, 11.3.10.
   const mainContentType = contentTypeFor(mainDocumentPart, contentTypes);
   const mainKind = mainDocumentKind(mainContentType);
-  if (mainKind === 'other') {
+  if (mainKind === 'not-xml') {
     return {
       ok: false,
       reason: 'not-wordprocessingml',
-      detail: `${mainDocumentPart}: ${mainContentType}`,
+      detail: `${mainDocumentPart}: ${mainContentType || 'no content type'}`,
     };
   }
 
@@ -657,8 +668,9 @@ export function* readOoxmlPackageSteps(
   const unreadParts: OoxmlUnreadPart[] = [];
   /** An optional part that cannot be read stays bytes; any other part refuses the package. */
   const keepsBytes = (partName: string, reason: OoxmlReadRejection): boolean => {
-    if (reason === 'invalid-limits' || !optional.has(asciiFold(partName))) return false;
-    unreadParts.push(Object.freeze({ partName, reason }));
+    const role = reason === 'invalid-limits' ? undefined : optional.get(asciiFold(partName));
+    if (role === undefined) return false;
+    unreadParts.push(Object.freeze({ partName, reason, role }));
     return true;
   };
   for (const [partName, data] of entries) {
@@ -669,7 +681,10 @@ export function* readOoxmlPackageSteps(
     if (!XML_CONTENT_TYPE_RE.test(contentType)) continue;
     // An extension-style type (`image/.svg+xml`) names no XML vocabulary: its part stays bytes.
     if (!isConventionalMime(contentType)) continue;
-    if (parts.size >= maxXmlParts) return { ok: false, reason: 'too-many-xml-parts' };
+    // An unread part was a parse attempt too, so it counts against the cap.
+    if (parts.size + unreadParts.length >= maxXmlParts) {
+      return { ok: false, reason: 'too-many-xml-parts' };
+    }
     // Re-normalize even though `readZip` already did: this is the name that becomes a node
     // identity prefix, and it must not be reachable through a second, unchecked route.
     const normalized = normalizePartName(partName);
@@ -696,12 +711,17 @@ export function* readOoxmlPackageSteps(
     }
     parts.set(normalized.partName, read.part);
   }
-  // A main part typed only as generic XML must still be a WordprocessingML `document`.
-  if (mainKind === 'generic-xml' && parts.get(mainDocumentPart)?.root.localName !== 'document') {
+  // A main part not typed as a WordprocessingML document must still be a `w:document`.
+  const mainRoot = parts.get(mainDocumentPart)?.root;
+  if (
+    mainKind === 'other-xml' &&
+    (mainRoot?.localName !== 'document' ||
+      !WORDPROCESSINGML_MAIN_NAMESPACES.has(mainRoot.namespaceUri))
+  ) {
     return {
       ok: false,
       reason: 'not-wordprocessingml',
-      detail: `${mainDocumentPart}: ${mainContentType}`,
+      detail: `${mainDocumentPart}: ${mainContentType || 'no content type'}`,
     };
   }
 

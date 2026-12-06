@@ -104,7 +104,7 @@ async function verify(a: Peer, b: Peer): Promise<Uint8Array> {
   for (const saved of [left, right]) {
     expect(strFromU8(unzipSync(saved)['customXml/item1.xml']!)).toBe(ITEM);
     expect(opened(saved).unreadParts).toEqual([
-      { partName: '/customXml/item1.xml', reason: 'parse-error' },
+      { partName: '/customXml/item1.xml', reason: 'parse-error', role: 'custom-xml' },
     ]);
   }
   return left;

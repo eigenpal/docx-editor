@@ -103,7 +103,9 @@ describe('an unreadable optional part stays bytes', () => {
     test(`a custom XML data part with ${reason} (${JSON.stringify(item.slice(0, 16))})`, () => {
       const bytes = withCustomXml(item);
       const pkg = opened(bytes);
-      expect(pkg.unreadParts).toEqual([{ partName: '/customXml/item1.xml', reason }]);
+      expect(pkg.unreadParts).toEqual([
+        { partName: '/customXml/item1.xml', reason, role: 'custom-xml' },
+      ]);
       expect(pkg.parts.has('/customXml/item1.xml')).toBe(false);
       expect(strFromU8(pkg.partBytes.get('/customXml/item1.xml')!)).toBe(item);
       // The properties part and the document still read.
@@ -131,14 +133,16 @@ describe('an unreadable optional part stays bytes', () => {
   test('a UTF-16 part that does not decode stays bytes', () => {
     const item = Uint8Array.from([0xff, 0xfe, 0x3c, 0x00, 0x00, 0xd8]);
     const pkg = opened(withCustomXml(item));
-    expect(pkg.unreadParts).toEqual([{ partName: '/customXml/item1.xml', reason: 'parse-error' }]);
+    expect(pkg.unreadParts).toEqual([
+      { partName: '/customXml/item1.xml', reason: 'parse-error', role: 'custom-xml' },
+    ]);
     expect(savedEntries(writeOoxmlPackage(pkg))['customXml/item1.xml']).toEqual(item);
   });
 
   test('an unreadable properties part stays bytes, and its store is not found', () => {
     const pkg = opened(withCustomXml('<root><a>stored</a></root>', '<ds:datastoreItem'));
     expect(pkg.unreadParts).toEqual([
-      { partName: '/customXml/itemProps1.xml', reason: 'parse-error' },
+      { partName: '/customXml/itemProps1.xml', reason: 'parse-error', role: 'custom-xml' },
     ]);
     expect(pkg.parts.get('/customXml/item1.xml')?.root.localName).toBe('root');
   });
@@ -162,10 +166,10 @@ describe('an unreadable optional part stays bytes', () => {
       'docProps/custom.xml': '<!DOCTYPE Properties><Properties/>',
     });
     const pkg = opened(bytes);
-    expect(pkg.unreadParts?.map((part) => [part.partName, part.reason])).toEqual([
-      ['/docProps/core.xml', 'undeclared-prefix'],
-      ['/docProps/app.xml', 'parse-error'],
-      ['/docProps/custom.xml', 'dtd-forbidden'],
+    expect(pkg.unreadParts?.map((part) => [part.partName, part.reason, part.role])).toEqual([
+      ['/docProps/core.xml', 'undeclared-prefix', 'document-properties'],
+      ['/docProps/app.xml', 'parse-error', 'document-properties'],
+      ['/docProps/custom.xml', 'dtd-forbidden', 'document-properties'],
     ]);
   });
 
@@ -382,6 +386,22 @@ describe('the main part must be a WordprocessingML document', () => {
         withMain('application/xml', '<workbook xmlns="urn:example:not-wordprocessingml"/>')
       )
     ).toMatchObject({ ok: false, reason: 'not-wordprocessingml' });
+  });
+
+  test('another XML main type opens when its root is a WordprocessingML document', () => {
+    // A nonstandard type that a producer wrote: the root decides, as for generic XML.
+    const nonstandard =
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document+xml';
+    expect(readOoxmlPackage(withMain(nonstandard)).ok).toBe(true);
+    // A `document` root in another namespace is not one.
+    expect(
+      readOoxmlPackage(withMain(nonstandard, '<document xmlns="urn:example:other"/>'))
+    ).toMatchObject({ ok: false, reason: 'not-wordprocessingml' });
+    // A non-XML type never is.
+    expect(readOoxmlPackage(withMain('application/octet-stream'))).toMatchObject({
+      ok: false,
+      reason: 'not-wordprocessingml',
+    });
   });
 
   for (const type of [

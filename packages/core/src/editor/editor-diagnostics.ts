@@ -773,7 +773,7 @@ function unreadPartsOf(surface: PaginatedSurface): {
   try {
     const unread = surface.session.currentPackage().unreadParts ?? [];
     if (unread.length === 0) return {};
-    const kinds = new Set(unread.map((part) => documentPartKind(part.partName) ?? 'other'));
+    const kinds = new Set<DocumentPartKind>(unread.map((part) => part.role));
     return { unreadParts: Object.freeze([...kinds].sort()) };
   } catch {
     return {};
