@@ -6,7 +6,8 @@
   "reason": "The command, its operations, and their meaning are unchanged. A command with fewer fields was already valid, as a ruler drag sends one field.",
   "tests": [
     "packages/core/src/editor/__tests__/page-setup-dialog-model.test.ts",
-    "packages/react/test/page-setup-dialog.test.tsx"
+    "packages/react/test/page-setup-dialog.test.tsx",
+    "packages/vue/test/page-setup-dialog.test.ts"
   ],
   "changeset": "page-setup-changed-fields",
   "migration": null

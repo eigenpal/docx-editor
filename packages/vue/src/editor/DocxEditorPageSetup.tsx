@@ -174,7 +174,7 @@ const PageSetupDialogImpl = defineComponent({
     };
 
     const handleApply = () => {
-      if (!currentGeneration()) return;
+      if (!currentGeneration() || !setup.isEnabled.value) return;
       const draft: PageSetupDialogDraft = {
         pageWidthTwips: pageWidth.value,
         pageHeightTwips: pageHeight.value,
