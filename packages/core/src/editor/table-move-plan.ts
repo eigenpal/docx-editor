@@ -32,6 +32,13 @@ export const MOVE_ROW_AT_TOP = 'nothing is above the table for the rows to move 
 export const MOVE_ROW_AT_BOTTOM = 'nothing is below the table for the rows to move past';
 export const MOVE_COLUMN_AT_LEFT = 'the columns are already at the left edge of the table';
 export const MOVE_COLUMN_AT_RIGHT = 'the columns are already at the right edge of the table';
+/**
+ * A spanning cell (`w:gridSpan`, `CT_DecimalNumber`, 17.4.17) widens the moved columns to the table edge in the
+ * move direction, so nothing is left for them to pass. Without this reason the refusal would
+ * say the columns are at the edge when the selected ones are not.
+ */
+export const MOVE_COLUMNS_MERGED_TO_EDGE =
+  'a merged cell joins these columns to the table edge, so they cannot move this way';
 export const MOVE_ROWS_SPLIT_MERGE =
   'these rows share merged cells with rows outside the selection; select all the merged rows to move them';
 export const MOVE_ROWS_WRAPPED =
@@ -269,6 +276,12 @@ function selectedColumnIndexes(part: OoxmlPart, anchor: MoveAnchor): number[] {
   return [...columns];
 }
 
+/** The refusal at a table edge: merged cells reached it (`widened`), or the columns are there. */
+function edgeReason(direction: 'left' | 'right', widened: boolean): string {
+  if (widened) return MOVE_COLUMNS_MERGED_TO_EDGE;
+  return direction === 'left' ? MOVE_COLUMN_AT_LEFT : MOVE_COLUMN_AT_RIGHT;
+}
+
 export function planMoveColumn(
   input: MovePlanInput,
   anchor: MoveAnchor,
@@ -294,10 +307,7 @@ export function planMoveColumn(
   const towardStart = (direction === 'left') !== input.visualRtl;
   if (towardStart) {
     if (start === 0) {
-      return refused(
-        'invalidArgs',
-        direction === 'left' ? MOVE_COLUMN_AT_LEFT : MOVE_COLUMN_AT_RIGHT
-      );
+      return refused('invalidArgs', edgeReason(direction, Math.min(...indexes) > 0));
     }
     const before = lastOpenAtOrBefore(open, start - 1);
     return validated(
@@ -312,10 +322,7 @@ export function planMoveColumn(
     );
   }
   if (end === columnIds.length) {
-    return refused(
-      'invalidArgs',
-      direction === 'left' ? MOVE_COLUMN_AT_LEFT : MOVE_COLUMN_AT_RIGHT
-    );
+    return refused('invalidArgs', edgeReason(direction, Math.max(...indexes) + 1 < end));
   }
   const after = firstOpenAfter(open, end);
   return validated(
