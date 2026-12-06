@@ -175,11 +175,6 @@ export function transitionalRelationshipType(type: string): string {
   return type.startsWith(STRICT) ? (RELATIONSHIP_TYPES.get(type) ?? type) : type;
 }
 
-/** Whether `value` names a Strict identifier at all; a cheap gate before any rewrite. */
-export function hasStrictIdentifier(value: string): boolean {
-  return value.includes(STRICT);
-}
-
 // A namespace declaration inside `w:dataBinding/@w:prefixMappings`: `xmlns:ns0='uri'`. Every
 // quantifier is bounded or anchored on a quote, so a hostile value cannot backtrack.
 const PREFIX_MAPPING_URI = /(xmlns(?::[^\s=]{1,256})?\s{0,16}=\s{0,16})(['"])([^'"]{0,2048})\2/g;
@@ -192,7 +187,6 @@ const PREFIX_MAPPING_URI = /(xmlns(?::[^\s=]{1,256})?\s{0,16}=\s{0,16})(['"])([^
  * @internal
  */
 export function transitionalPrefixMappings(value: string): string {
-  if (!hasStrictIdentifier(value)) return value;
   return value.replace(
     PREFIX_MAPPING_URI,
     (_whole: string, head: string, quote: string, uri: string) =>
