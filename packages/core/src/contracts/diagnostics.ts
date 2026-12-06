@@ -116,8 +116,25 @@ export type DocumentOpenDiagnostic = DiagnosticBase & {
          * ask for the detailed shape: several counts together describe a document more closely.
          */
         readonly shape?: DocumentShape;
-        /** Milliseconds from the start of the open to the mounted first layout. */
+        /**
+         * Milliseconds from the start of the open to the end of the layout of the whole
+         * document. A large document shows its first pages earlier; see `firstPageMs`.
+         */
         readonly durationMs: number;
+        /**
+         * The roles of the parts the document opened without, because they could not be read,
+         * such as `'custom-xml'`. Never their names. Only parts that layout and editing never
+         * read qualify, and each one saves back unchanged. Absent when every part was read.
+         */
+        readonly unreadParts?: readonly DocumentPartKind[];
+        /**
+         * Milliseconds from the start of the open to the end of the first paint that writes
+         * laid-out pages. In a visible container, the next frame shows them; a hidden container
+         * or a background tab shows them later. The open starts when the editor receives the
+         * bytes, or when it mounts bytes that waited for a container. At most `durationMs`.
+         * Absent on a headless host that does not paint.
+         */
+        readonly firstPageMs?: number;
       }
     | (DiagnosticFailureDetail & {
         readonly outcome: 'rejected';
@@ -248,7 +265,11 @@ export interface ReviewSkippedDiagnostic extends DiagnosticBase {
   readonly cause?: string;
 }
 
-/** A font failed to load. The editor kept working with a substitute. @public */
+/**
+ * A font failed to load, and the editor kept working with a substitute. The code
+ * `font.browser-measured` is a notice instead: the face loaded and paints, and only its
+ * measurement moved to the browser. @public
+ */
 export interface FontFailedDiagnostic extends DiagnosticBase {
   readonly kind: 'font.failed';
   readonly code: FontDiagnosticCode;

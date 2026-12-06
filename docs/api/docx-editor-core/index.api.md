@@ -2115,10 +2115,12 @@ export type DocumentOpenDiagnostic = DiagnosticBase & {
     readonly kind: 'document.open';
 } & ({
     readonly durationMs: number;
+    readonly firstPageMs?: number;
     readonly outcome: 'opened';
     readonly pagesBucket?: CountBucket;
     readonly shape?: DocumentShape;
     readonly sizeBucket: ByteSizeBucket;
+    readonly unreadParts?: readonly DocumentPartKind[];
 } | (DiagnosticFailureDetail & {
     readonly code: DocumentOpenDiagnosticCode;
     readonly outcome: 'rejected';
@@ -2212,6 +2214,7 @@ export interface DocxEditorConfig {
     fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
     fontShaping?: FontShapingOptions;
     imageDecodePort?: ImageDecodePort;
+    limits?: OoxmlPackageLimits;
     locale?: string;
     lockedControlNavigation?: LockedControlNavigation;
     mode?: 'edit' | 'view' | 'suggesting';
@@ -2897,7 +2900,7 @@ export class EditorFontError extends Error {
 }
 
 // @public
-export type EditorFontErrorCode = 'initializationFailed' | 'wasmUnavailable' | 'missing' | 'forbidden' | 'overLimit' | 'malformed' | 'hashMismatch' | 'metadataMismatch' | 'fontFaceLoadFailed' | 'unsupportedFaceIndex' | 'missingFont' | 'hashInvalid' | 'fontMismatch' | 'unsupportedFace' | 'loadFailed';
+export type EditorFontErrorCode = 'initializationFailed' | 'wasmUnavailable' | 'missing' | 'forbidden' | 'overLimit' | 'malformed' | 'hashMismatch' | 'metadataMismatch' | 'fontFaceLoadFailed' | 'unsupportedFaceIndex' | 'missingFont' | 'hashInvalid' | 'fontMismatch' | 'unsupportedFace' | 'browserMeasuredFace' | 'loadFailed';
 
 // @public
 export interface EditorFormatPainterCommands {
@@ -3564,7 +3567,7 @@ export interface FontDefinition {
 }
 
 // @public
-export type FontDiagnosticCode = 'font.shaper-unavailable' | 'font.load-failed' | 'font.missing' | 'font.integrity-mismatch' | 'font.malformed' | 'font.size-limit' | 'font.unsupported-face';
+export type FontDiagnosticCode = 'font.shaper-unavailable' | 'font.load-failed' | 'font.missing' | 'font.integrity-mismatch' | 'font.malformed' | 'font.size-limit' | 'font.unsupported-face' | 'font.browser-measured';
 
 // @public
 export interface FontFaceRequest {
@@ -4170,6 +4173,26 @@ export interface OoxmlPackage {
     readonly partBytes: ReadonlyMap<string, Uint8Array>;
     readonly parts: ReadonlyMap<string, OoxmlPart>;
     readonly relationships: ReadonlyMap<string, readonly RelationshipRecord[]>;
+    readonly storedPartNames?: ReadonlyMap<string, string>;
+    readonly unreadParts?: readonly OoxmlUnreadPart[];
+}
+
+// @public
+export type OoxmlReadRejection = XmlRejection | 'missing-root' | 'multiple-roots' | 'invalid-name' | 'invalid-namespace' | 'undeclared-prefix' | 'duplicate-expanded-attribute';
+
+// @public
+export interface OoxmlUnreadPart {
+    readonly partName: string;
+    readonly reason: OoxmlReadRejection;
+    readonly role: 'custom-xml' | 'document-properties';
+}
+
+// @public
+export interface OoxmlPackageLimits {
+    readonly maxRelationships?: number;
+    readonly maxXmlParts?: number;
+    readonly xml?: Partial<XmlLimits>;
+    readonly zip?: Partial<ZipLimits>;
 }
 
 // @public
@@ -4437,7 +4460,11 @@ export type ReplaceDocumentRefusal = {
     readonly code: 'invalidRequest';
     readonly reason?: undefined;
 } | {
-    readonly code: 'invalidDocument' | 'busy';
+    readonly code: 'invalidDocument';
+    readonly openFailure: DocumentOpenFailure;
+    readonly reason?: undefined;
+} | {
+    readonly code: 'busy';
     readonly reason?: undefined;
 });
 
@@ -5636,6 +5663,22 @@ export interface WatermarkState {
 
 // @public @deprecated (undocumented)
 export const WORD_DEFAULT_FONT: FontConfiguration['defaultFont'];
+
+// @public
+export type XmlRejection = 'too-large' | 'dtd-forbidden' | 'entity-forbidden' | 'too-deep' | 'too-many-elements' | 'invalid-limits' | 'parse-error';
+
+// @public
+export interface XmlLimits {
+    readonly maxBytes: number;
+    readonly maxElements?: number;
+}
+
+// @public
+export interface ZipLimits {
+    readonly maxEntries: number;
+    readonly maxRatio?: number;
+    readonly maxTotalBytes: number;
+}
 
 // @public
 export type ZoomFitTarget = 'pageWidth';

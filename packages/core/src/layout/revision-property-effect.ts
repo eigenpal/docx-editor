@@ -142,7 +142,8 @@ function isDefault(localName: string, attribute: string, value: string, bidi: bo
     case 'position':
       return value === '0';
     case 'w':
-      return value === '100';
+      // `ST_TextScale`: Strict documents write the percentage literal (Part 1, 17.18.95).
+      return value === '100' || value === '100%';
     default:
       return false;
   }

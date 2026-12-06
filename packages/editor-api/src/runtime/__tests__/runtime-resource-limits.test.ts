@@ -104,6 +104,26 @@ describe('server resource limits', () => {
     });
   });
 
+  test('refuses a limits value that is not an object as an argument', async () => {
+    for (const limits of [{ zip: null }, { xml: 4 }]) {
+      await expect(
+        DocxEditor.createServer(docx(p('text')), { limits: limits as unknown as DocumentLimits })
+      ).rejects.toMatchObject({ code: 'InvalidArgument', target: 'createServer' });
+    }
+  });
+
+  test('a zip object without maxTotalBytes keeps the default size cap', async () => {
+    // Only maxEntries is set: it applies, and the archive size cap keeps its default.
+    const limits = { zip: { maxEntries: 1 } } as unknown as DocumentLimits;
+    await expect(DocxEditor.createServer(docx(p('text')), { limits })).rejects.toMatchObject({
+      code: 'ResourceLimitExceeded',
+      limit: 'zip.maxEntries',
+    });
+    const raised = { zip: { maxEntries: 100 } } as unknown as DocumentLimits;
+    const runtime = await DocxEditor.createServer(docx(p('text')), { limits: raised });
+    runtime.dispose();
+  });
+
   test('accepts fractional compression-ratio budgets', async () => {
     const runtime = await DocxEditor.createServer(docx(p('text')), {
       limits: { zip: { maxEntries: 10, maxTotalBytes: 100_000, maxRatio: 200.5 } },

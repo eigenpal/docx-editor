@@ -239,6 +239,7 @@ function preflightDepth(xml: string): XmlRejection | undefined {
 
 /** Per-part caps on size, element count and depth. Clamped into the hard ceilings. */
 export interface XmlLimits {
+  /** Most raw bytes one XML part may hold, up to the engine ceiling of 64 MiB. */
   readonly maxBytes: number;
   /** Element budget; may raise or lower the engine default, up to its hard ceiling. */
   readonly maxElements?: number;
