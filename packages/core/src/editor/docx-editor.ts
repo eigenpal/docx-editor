@@ -227,11 +227,13 @@ import {
   explicitFontBudgetError,
   noUsableFontSourcesError,
 } from './embedded-font-sources.ts';
+import { coveredFontFamiliesOf, detectFontSubstitutions } from './font-availability.ts';
 import {
-  coveredFontFamiliesOf,
-  createLocalFontProbe,
-  detectFontSubstitutions,
-} from './font-availability.ts';
+  createLocalFonts,
+  isLocalFontsMode,
+  localFontsModeOf,
+  type LocalFontsMode,
+} from './local-fonts.ts';
 import { renderedAndUnmappedSymbolFaces } from './unmapped-symbol-faces.ts';
 import { tryCreateBrowserCanvasContext } from './browser-canvas-context.ts';
 import {
@@ -507,6 +509,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         if (target) await resolveDocumentFonts(loadSeq, target, request, late?.full);
       } finally {
         if (late && !destroyed) (bump(), emitSelectionChange());
+        considerLocalFonts();
       }
     }
   );
@@ -517,8 +520,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   );
   // The alias lookup of paint and the canvas measurer, with the glyph fallback aliases.
   const paintFontAlias = () =>
-    fallbackFonts.paintAlias(fontHold.alias(embeddedFaces?.alias), (family) =>
-      embeddedFaces?.alias(family)
+    localFonts.alias(
+      fallbackFonts.paintAlias(fontHold.alias(embeddedFaces?.alias), (f) => embeddedFaces?.alias(f))
     );
   let fontsResolving = false;
   let installedFontKey: string | undefined;
@@ -552,23 +555,27 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     request: () => liveFonts.schedule(),
     finished: () => void (!destroyed && (bump(), emitSelectionChange())),
   });
-  /**
-   * Local-resolution probe for the compatibility notice, created against the attached
-   * container's document and dropped with it — a probe answers for ONE platform's font
-   * set, and headless (no container) honestly reports nothing substituted.
-   */
-  let localFontProbe: ((family: string) => boolean) | null = null;
+  // Tier 3 of the font order (`local-fonts.ts`): the probe for the notice and the font list,
+  // dropped with the container, because it answers for one window's font set.
+  const localFonts = createLocalFonts(localFontsModeOf(config.localFonts), () => container, {
+    ...(fontShaping ? { fontShaping } : {}),
+    // Faces read from installed files came, or went. A revoke reinstalls the other faces; only
+    // a measurement that held local faces alone falls back to the canvas first.
+    changed: (dropped) => (dropped && onlyLocalShaped && fallBackToDefaultFonts(), refreshFonts()),
+  });
+  let onlyLocalShaped = false;
+  const refreshFonts = () => void liveFonts.refresh();
+  // `'read'`: offer the tier 3 families once font work settles, from the font pump and each
+  // publish, never from a read model such as `snapshot()`.
+  const considerLocalFonts = () => {
+    if (localFonts.mode !== 'read' || destroyed || !surface || fontsResolving) return;
+    if (!lateFonts.pending())
+      localFonts.consider(renderedAndUnmappedSymbolFaces(surface.session), fontFamilyCovered);
+  };
   const documentFontsNow = () => surface?.session.documentFonts() ?? [];
   // Unfiltered until an on-demand answer says what is served; installed-only after that.
   const listable = (f: string) => (!!configuredFonts && !fontConfiguration()) || probeLocalFont(f);
-  const probeLocalFont = (family: string): boolean => {
-    if (!localFontProbe) {
-      localFontProbe = createLocalFontProbe(
-        container ? tryCreateBrowserCanvasContext(container.ownerDocument) : null
-      );
-    }
-    return localFontProbe(family);
-  };
+  const probeLocalFont = (family: string): boolean => localFonts.installed(family);
   /**
    * Families the active document can be laid out in, from {@link coveredFontFamiliesOf}.
    * Rebuilt per load, because an on-demand resolver's coverage is not known until a
@@ -771,7 +778,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       ...(shapedMeasurer
         ? { measurer: shapedMeasurer, ...(shapedProducer ? { producer: shapedProducer } : {}) }
         : {}),
-      ...(embeddedFaces ? { fontAlias: paintFontAlias() } : {}),
+      ...(embeddedFaces || localFonts.bareAlias() ? { fontAlias: paintFontAlias() } : {}),
       ...configSurfaceOptions(config),
       ...(fieldScope.mode === 'editable' ? { fieldResults: fieldScope.mode } : {}),
     };
@@ -846,6 +853,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         bump();
         protection.sync();
         liveFonts.schedule();
+        considerLocalFonts();
         // Only a publish that moved no revision: an edit's publish reaches the rail through
         // `change`, which rebuilds the anchors anyway, and warming those too only made garbage.
         const publishedRevision = surface?.session.packageRevision();
@@ -1003,6 +1011,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       reviewAuthorSlots = createStableReviewAuthorSlots();
       reviewAuthorVisibility.showAll();
       forgetFonts();
+      if (!refreshHost?.source) localFonts.reset(); // a new document asks for its own families
       lateFonts.clear();
       // BEFORE the mount, so the initial paint materializes the pages actually in view.
       // Only here, never in `mountBytes`: the font remount and `attach` re-enter that
@@ -1034,21 +1043,63 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     disposeEmbeddedFaces();
     disposeShapedFonts();
     disposeShapedFonts = () => {};
-    ((fontsResolving = false), fontHold.clear());
+    ((fontsResolving = false), fontHold.clear(), (installedFontKey = undefined));
   }
 
   /** {@link forgetFonts}, then measure the mounted document with the fallback measurer. */
   function fallBackToDefaultFonts(): void {
     forgetFonts();
+    measureWithFallback();
+  }
+
+  /** Measure the mounted document with the fallback measurer and the current stacks. */
+  function measureWithFallback(): void {
     if (surface) {
-      const fallback = browserFallbackMeasurer(container, surface.session);
+      const fontAlias = localFonts.bareAlias();
+      const fallback = browserFallbackMeasurer(container, surface.session, fontAlias);
       const producer = `${fallback.producer}+fonts:${++fontMeasurementEpoch}`;
       const defaultFontFamily = configuredDefaultFontFamily(fontConfiguration());
       const measurement = { measurer: fallback.measurer, producer, defaultFontFamily };
-      updateSurfaceMeasurement(surface, { ...measurement, fontAlias: undefined }, false);
+      updateSurfaceMeasurement(surface, { ...measurement, fontAlias }, false);
     }
     bump();
     emitSelectionChange();
+  }
+
+  /**
+   * `setLocalFonts`: switch the mode on the live document. Edits, undo, the selection, and a
+   * collaboration session stay. Like `setFonts`, it starts a new font generation, so a
+   * resolution in flight never installs faces chosen under the previous mode. Document and
+   * app faces stay painted until the fonts resolve again, so the pages lay out once; only the
+   * faces read from installed files go, as on a revoke.
+   */
+  async function switchLocalFonts(next: LocalFontsMode): Promise<void> {
+    if (destroyed) throw editorError('destroyed', 'a destroyed editor cannot change localFonts');
+    if (!isLocalFontsMode(next)) {
+      throw editorError(
+        'invalidArgs',
+        `localFonts: unsupported value ${JSON.stringify(String(next))}; use 'off', 'detect', ` +
+          `or 'read'. The mode stays '${localFonts.mode}'.`
+      );
+    }
+    const previous = localFonts.mode;
+    if (next === previous) return;
+    surface?.flushPendingInput();
+    const lifetime = fontLifetime.advance();
+    try {
+      fontsResolving = false;
+      lateFonts.clear();
+      installedFontKey = undefined; // the stacks or the local faces change: install again
+      const dropped = localFonts.setMode(next);
+      // Shaped faces stay until the new ones install, unless only read faces were shaped.
+      // With no shaped faces, the canvas measures again now with the stacks of the new mode.
+      if (shapedMeasurer && dropped && onlyLocalShaped) fallBackToDefaultFonts();
+      else if (!shapedMeasurer && (previous === 'off' || next === 'off')) measureWithFallback();
+      else (bump(), emitSelectionChange());
+    } finally {
+      lifetime.cancelPrevious();
+    }
+    await liveFonts.refresh();
   }
 
   function reportFontError(
@@ -1090,7 +1141,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     const configured = configuredFonts;
     const embedded = mounted.session.embeddedFonts();
     // The zero-config, nothing-embedded common case does NO font work at all: no
-    if (!configured && embedded.length === 0) return;
+    if (!configured && embedded.length === 0 && localFonts.sources().length === 0) return;
     if (late && lateFacesInstalled(late, resolvedFontConfiguration)) return;
     if (!late && !resolvedFontConfiguration) initializeHarfBuzz().catch(() => {});
     fontsResolving = true;
@@ -1127,7 +1178,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       resolvedFontConfiguration = raw;
       if (later) lateFonts.track(later, raw, lifetime.generation, current);
       if (
-        embedded.length === 0 &&
+        embedded.length + localFonts.sources().length === 0 &&
         (!hostExplicit || (raw?.supportedFamilies?.length && !normalizeFontResolverResult(raw)))
       ) {
         fontsDone();
@@ -1180,7 +1231,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           reportOnce(embeddedFontDropError(drop));
         }
       };
-      let fonts = shared.compose(initialExplicitSources, fromDocument);
+      const local = localFonts.composer(shared.compose); // installed files join last (tier 3)
+      let fonts = local.compose(initialExplicitSources, fromDocument);
       // A face request that brought no new bytes keeps the installed fonts: no relayout.
       const installKey = `${seq}\u0001${lifetime.generation}\u0001${fontInstallKey(fonts)}\u0001${fallbackFonts.key(fonts)}`;
       if (installKey === installedFontKey)
@@ -1215,7 +1267,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         for (const source of composed.sources ?? []) {
           const resolved = snapshot.fonts.resolve(source.request);
           if (resolved instanceof FontResolutionError) {
-            reportOnce(toEditorFontError(resolved));
+            if (!local.refused(source)) reportOnce(toEditorFontError(resolved));
             refused.add(fontRequestKey(source.request));
           }
         }
@@ -1241,7 +1293,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
             (source) => rejectedExplicit || !refusedRequests.has(fontRequestKey(source.request))
           );
           const superseded = shaping;
-          fonts = shared.compose(explicitSurvivors, { sources: embeddedSurvivors });
+          fonts = local.compose(explicitSurvivors, { sources: embeddedSurvivors });
           if (fonts.sources.length === 0) return bailToFixed(superseded);
           shaping = await shapeFonts(fonts);
           fallbackFonts.dispose(superseded);
@@ -1255,7 +1307,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
               (source) => !refusedAfterRebuild.has(fontRequestKey(source.request))
             );
             const rejected = shaping;
-            fonts = shared.compose(admittedExplicit, { sources: admittedEmbedded });
+            fonts = local.compose(admittedExplicit, { sources: admittedEmbedded });
             if (fonts.sources.length === 0) return bailToFixed(rejected);
             shaping = await shapeFonts(fonts);
             fallbackFonts.dispose(rejected);
@@ -1291,6 +1343,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         embeddedFaces = registration;
         if (container) registration.showIn(container.ownerDocument); // it may have moved meanwhile
         coveredFontFamilies = coveredFontFamiliesOf(admitted, fonts.substitutions ?? []);
+        onlyLocalShaped = admitted.every((source) => localFonts.isLocal(source));
         documentSubstitutedFamilies = new Set([
           ...admittedDocumentSubstitutions(
             fonts,
@@ -1849,6 +1902,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
 
     stateVersion: () => stateVersion,
 
+    requestLocalFontAccess: () => localFonts.request(),
+    localFontAccess: () => localFonts.access(),
     fontMeasurement: () => ({
       measurer: shapedMeasurer && !stillOpening() ? ('shaped' as const) : ('fixed' as const),
       resolving: fontsResolving || stillOpening() || (lateFonts.pending() && !textInOwnFonts()),
@@ -1880,6 +1935,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       if (fonts && live() && disposeShapedFonts === replaced) fallBackToDefaultFonts();
     },
 
+    setLocalFonts: (mode) => switchLocalFonts(mode),
+
     attach(el, options) {
       const refusal = attachTargetRefusal(el);
       if (refusal) return emitError(editorError('invalidTarget', refusal));
@@ -1902,7 +1959,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // BEFORE the container moves: the observer watches a scroller found through the OLD one.
       zoomLane.detach();
       container = el;
-      localFontProbe = null; // a probe answers for one document's font set
+      localFonts.forget(); // a probe answers for one window's font set
       if (surface) {
         endPreview();
         surface.moveTo(el, options);
@@ -1937,7 +1994,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         mountGeneration += 1;
       }
       container = null;
-      localFontProbe = null;
+      localFonts.forget();
       bump();
       emitSelectionChange();
     },
@@ -2536,7 +2593,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       notices.stop();
       openScheduler.cancel();
       zoomLane.detach();
-      disposeEmbeddedFaces();
+      (disposeEmbeddedFaces(), localFonts.dispose());
       disposeShapedFonts();
       disposeShapedFonts = () => {};
       teardownSurface();

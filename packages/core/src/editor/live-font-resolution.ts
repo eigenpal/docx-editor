@@ -106,6 +106,11 @@ export function createLiveFontResolution<Late>(
   /** Queue a resolution; `initial` runs it now and returns its work, if it started any. */
   schedule(initial?: boolean): Promise<void> | undefined;
   /**
+   * Resolve the document's families again, also for a fixed configuration: the faces that the
+   * editor adds itself changed (`localFonts: 'read'`). It runs after any resolution in flight.
+   */
+  refresh(): Promise<void> | undefined;
+  /**
    * Queue faces that arrived after the first paint, for the font generation that asked for
    * them. They install after any resolution in flight, so the two never race.
    */
@@ -136,6 +141,7 @@ export function createLiveFontResolution<Late>(
   let queued = false;
   /** The work of the resolution in flight. */
   let inFlight: Promise<void> | undefined;
+  let again = false;
   const pump = (): Promise<void> | undefined => {
     queued = false;
     const state = read();
@@ -167,14 +173,16 @@ export function createLiveFontResolution<Late>(
       return work;
     }
     const followUp = state.familiesEpoch !== active.familiesEpoch;
-    if (!initial && !state.dynamic && !followUp) return;
+    const refresh = again;
+    if (!initial && !refresh && !state.dynamic && !followUp) return;
     active.familiesEpoch = state.familiesEpoch;
+    again = false;
     // A fixed configuration asks nothing of a resolver, but the document's substitution plan
     // still needs its families: without them no family the configuration lacks falls back.
     const documentFamilies = state.families();
-    const families = documentFamilies.filter(
-      (family) => !active.requested.has(family.toLowerCase())
-    );
+    const families = refresh
+      ? [...documentFamilies]
+      : documentFamilies.filter((family) => !active.requested.has(family.toLowerCase()));
     // A face that text uses for the first time (an edit made a word bold) asks again for its
     // family, even when the family was asked for before. A fixed configuration that asks again
     // for new families (`familiesEpoch`) leaves faces as they were.
@@ -183,7 +191,7 @@ export function createLiveFontResolution<Late>(
         !active.requestedFaces.has(faceKey(face)) &&
         !active.everyFace.has(face.family.toLowerCase())
     );
-    if (!initial && families.length === 0 && newFaces.length === 0) return;
+    if (!initial && !refresh && families.length === 0 && newFaces.length === 0) return;
     for (const family of families) active.requested.add(family.toLowerCase());
     // A request with no faces loads every face of its families and of the default family, so
     // a face of one of them that layout records later needs nothing more.
@@ -260,5 +268,9 @@ export function createLiveFontResolution<Late>(
       else return;
     }
   };
-  return { schedule, deliver, asked, fresh, settled };
+  const refresh = (): Promise<void> | undefined => {
+    again = true;
+    return schedule(true);
+  };
+  return { schedule, refresh, deliver, asked, fresh, settled };
 }

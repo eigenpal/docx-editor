@@ -210,6 +210,8 @@ await editor.setFonts(undefined);
 
 Keep `fonts` stable across renders, because each new value resolves fonts again.
 
+`setFonts()` never changes how the editor uses fonts installed on the reader's computer. To change that, see [Use installed fonts](/docs/2.x/guides/fonts#use-installed-fonts) and `setLocalFonts()`.
+
 ## Customize the font picker
 
 Rearrange `Toolbar.FontFamily` with its `Trigger`, `Content`, and `Item` parts, or build a picker with `useFontFamily()`.

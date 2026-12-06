@@ -133,6 +133,10 @@ export const DocxEditorRoot = defineComponent({
       type: Object as PropType<DocxEditorRootProps['fontShaping']>,
       default: undefined,
     },
+    localFonts: {
+      type: String as PropType<DocxEditorRootProps['localFonts']>,
+      default: undefined,
+    },
     author: { type: String, default: undefined },
     locale: { type: String, default: undefined },
     measurementUnit: { type: String as PropType<MeasurementUnit>, default: undefined },

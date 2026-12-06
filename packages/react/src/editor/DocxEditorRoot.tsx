@@ -10,6 +10,7 @@ import type {
   FieldResultsMode,
   ContentLockPolicy,
   FontShapingOptions,
+  LocalFontsMode,
   LockedControlNavigation,
   OoxmlPackageLimits,
 } from '@docx-editor.dev/core/editor';
@@ -87,9 +88,9 @@ import {
 
 /**
  * Props for `DocxEditor.Root`. `document` and `imageDecodePort` identity changes remount the
- * editor. Changing `fontShaping.maxFontBytes` also remounts. Later `fonts`, `author`, `locale`,
- * `mode`, `translate`, `zoom`, and `zoomMode` changes use instance setters, so edits, selection
- * and undo history survive them. `modules` is sampled at mount only.
+ * editor. Changing `fontShaping.maxFontBytes` also remounts. Later `fonts`, `localFonts`,
+ * `author`, `locale`, `mode`, `translate`, `zoom`, and `zoomMode` changes use instance setters,
+ * so edits, selection and undo history survive them. `modules` is sampled at mount only.
  *
  * @public
  */
@@ -112,6 +113,15 @@ export interface DocxEditorRootProps {
   fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
   /** Explicit shaping byte ceiling; a changed maxFontBytes value remounts. */
   fontShaping?: FontShapingOptions;
+  /**
+   * How the editor uses fonts installed on the reader's computer, for a family that no font
+   * source and no metric-compatible substitute serves. `'detect'` (default) uses the installed
+   * font. `'off'` never draws the declared family from the computer: it renders in its fallback
+   * face and the font notice lists it. `'read'` also reads the font file when the origin already
+   * has the `local-fonts` permission. A changed value applies in place (`setLocalFonts`), so
+   * edits, selection and undo history stay.
+   */
+  localFonts?: LocalFontsMode;
   /** Author for later comments, replies, and tracked changes. Changes apply without a remount. */
   author?: string;
   /**
@@ -317,6 +327,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     document: doc,
     fonts,
     fontShaping,
+    localFonts,
     author,
     locale,
     measurementUnit,
@@ -359,6 +370,8 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
   const createdLockedControlNavigation = useRef(props.lockedControlNavigation);
   /** The `fonts` the current instance holds: created with, or last handed to `setFonts`. */
   const createdFonts = useRef(props.fonts);
+  /** The `localFonts` mode the current instance holds. */
+  const createdLocalFonts = useRef(props.localFonts);
 
   // The channel `<DocxEditor.ColorByChangeType>` / `<DocxEditor.AuthorStyle>` declare through.
   // A store: declarations register from anywhere in the subtree, and identity must hold
@@ -394,6 +407,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
       ...(p.document !== undefined ? { document: p.document } : {}),
       ...(p.fonts ? { fonts: p.fonts } : {}),
       ...(p.fontShaping ? { fontShaping: p.fontShaping } : {}),
+      ...(p.localFonts !== undefined ? { localFonts: p.localFonts } : {}),
       ...(p.author !== undefined ? { author: p.author } : {}),
       ...(p.locale !== undefined ? { locale: p.locale } : {}),
       translate,
@@ -416,6 +430,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
       onFontError: (error) => propsRef.current.onFontError?.(error),
     });
     createdFonts.current = p.fonts;
+    createdLocalFonts.current = p.localFonts;
     const offMarkup = instance.on('revisionMarkupChange', (settings) => {
       if (applyingMarkup.current) return;
       propsRef.current.onRevisionMarkupChange?.(settings);
@@ -440,6 +455,18 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     // Rejects only after destroy; font failures report through `onFontError`.
     editor.setFonts(fonts).catch(() => {});
   }, [editor, fonts]);
+
+  // A new `localFonts` mode applies to the live document, like `fonts`.
+  useEffect(() => {
+    if (!editor || createdLocalFonts.current === localFonts) return;
+    createdLocalFonts.current = localFonts;
+    // A value that is not a mode keeps the current one: say so, as the constructor does.
+    editor
+      .setLocalFonts(localFonts ?? 'detect')
+      .catch((error: { code?: string; message?: string }) => {
+        if (error?.code === 'invalidArgs') console.warn(`[docx-editor] ${error.message}`);
+      });
+  }, [editor, localFonts]);
 
   // Fired AFTER the instance is published: this effect runs in the commit that rendered
   // the new editor, after child layout effects — so a `DocxEditor.Content` in the tree
