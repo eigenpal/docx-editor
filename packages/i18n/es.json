@@ -217,7 +217,17 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "Imprimir comentarios",
     "printCommentsNote": "Fuera de {mode}, los comentarios se imprimen como notas en el texto comentado.",
-    "printMarkup": "Marcas de revisión"
+    "printMarkup": "Marcas de revisión",
+    "writeLock": {
+      "contentLocked": null,
+      "dataBound": null,
+      "preview": null,
+      "protected": null,
+      "readOnly": null,
+      "refresh": null,
+      "tableOfContents": null,
+      "viewing": null
+    }
   },
   "toc": {
     "refresh": "Actualizar tabla de contenido",

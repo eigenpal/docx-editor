@@ -63,7 +63,17 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "Drukuj komentarze",
     "printCommentsNote": "Poza trybem {mode} komentarze drukują się jako notatki przy komentowanym tekście.",
-    "printMarkup": "Adiustacja"
+    "printMarkup": "Adiustacja",
+    "writeLock": {
+      "contentLocked": null,
+      "dataBound": null,
+      "preview": null,
+      "protected": null,
+      "readOnly": null,
+      "refresh": null,
+      "tableOfContents": null,
+      "viewing": null
+    }
   },
   "formattingBar": {
     "groups": {

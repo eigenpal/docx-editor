@@ -8059,6 +8059,7 @@ export interface DocxEditorToolbarNamespace {
     readonly Underline: ToolbarPartComponent;
     // (undocumented)
     readonly Undo: ToolbarPartComponent;
+    readonly WriteLockStatus: typeof ToolbarWriteLockStatus;
     // (undocumented)
     readonly Zoom: ToolbarSlotPartComponent;
 }
@@ -8077,6 +8078,7 @@ export interface DocxEditorToolbarProps {
     preset?: boolean;
     // (undocumented)
     t?: ToolbarTranslate;
+    writeLockStatus?: boolean;
 }
 
 // @public

@@ -64,7 +64,17 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "הדפס הערות",
     "printCommentsNote": "מחוץ למצב {mode}, ההערות מודפסות כהערות על הטקסט שהוערה.",
-    "printMarkup": "סימון"
+    "printMarkup": "סימון",
+    "writeLock": {
+      "contentLocked": null,
+      "dataBound": null,
+      "preview": null,
+      "protected": null,
+      "readOnly": null,
+      "refresh": null,
+      "tableOfContents": null,
+      "viewing": null
+    }
   },
   "formattingBar": {
     "groups": {

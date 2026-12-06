@@ -4872,6 +4872,40 @@ a.docx-hyperlink:focus-visible {
   display: none;
 }
 
+/* Why the bar is disabled: shown while the editor refuses edits at the selection. Fixed
+ * width, so the fit costs it like a pinned group; the full sentence is its tooltip and is
+ * read by assistive technology. */
+.docx-toolbar__write-lock {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  /* At the end of the row in either direction, before the More trigger. */
+  margin-inline-start: auto;
+  /* Keep translated labels short (about 25 characters); a longer one is cut with an ellipsis
+   * and is read in full from the tooltip and by assistive technology. */
+  max-width: 220px;
+  padding: 2px 8px;
+  border: 1px solid var(--doc-border);
+  border-radius: 999px;
+  color: var(--doc-text-muted);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.docx-toolbar__write-lock > span[aria-hidden] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.docx-toolbar__write-lock > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
 /* The trigger sits at the row's end, whatever is in front of it. */
 .docx-toolbar__more {
   position: relative;
@@ -4879,6 +4913,11 @@ a.docx-hyperlink:focus-visible {
   align-items: center;
   flex: none;
   margin-inline-start: auto;
+}
+
+/* After the write-lock status, which takes the free space, the trigger follows it. */
+.docx-toolbar__write-lock + .docx-toolbar__more {
+  margin-inline-start: 0;
 }
 
 /* The panel scrolls when it is taller than the room under the bar. A nested menu

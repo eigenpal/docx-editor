@@ -186,6 +186,16 @@
     "sectionBreakNextPage": "Section break (next page)",
     "sectionBreakContinuous": "Section break (continuous)",
     "tableOfContents": "Table of contents",
+    "writeLock": {
+      "refresh": "Refreshing",
+      "preview": "Preview open",
+      "readOnly": "Read-only",
+      "viewing": "No edits while viewing",
+      "protected": "Protected",
+      "tableOfContents": "Cursor in table of contents",
+      "contentLocked": "Locked content",
+      "dataBound": "Content bound to data"
+    },
     "watermark": "Watermark",
     "help": "Help",
     "reportIssue": "Report issue",

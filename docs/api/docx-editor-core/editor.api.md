@@ -6236,6 +6236,9 @@ export const TOOLBAR_PANEL_EDGE_MARGIN = 8;
 // @internal
 export const TOOLBAR_PINNED_GROUPS: ReadonlySet<string>;
 
+// @internal
+export const TOOLBAR_WRITE_LOCK_ICON: readonly string[];
+
 // @public
 export interface ToolbarCommandState {
     readonly active: boolean;

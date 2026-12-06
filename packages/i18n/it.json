@@ -217,7 +217,17 @@
     "bookmarkShortcut": "Ctrl+Maiusc+F5",
     "goToBookmark": "Vai al segnalibro…",
     "goToBookmarkShortcut": "Ctrl+G",
-    "goToBookmarkShortcutApple": "Ctrl+Alt+G"
+    "goToBookmarkShortcutApple": "Ctrl+Alt+G",
+    "writeLock": {
+      "contentLocked": null,
+      "dataBound": null,
+      "preview": null,
+      "protected": null,
+      "readOnly": null,
+      "refresh": null,
+      "tableOfContents": null,
+      "viewing": null
+    }
   },
   "toc": {
     "refresh": "Aggiorna sommario",

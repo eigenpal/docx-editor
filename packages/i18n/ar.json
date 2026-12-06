@@ -217,7 +217,17 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "طباعة التعليقات",
     "printCommentsNote": "خارج {mode}، تُطبع التعليقات كملاحظات على النص المعلَّق عليه.",
-    "printMarkup": "العلامات"
+    "printMarkup": "العلامات",
+    "writeLock": {
+      "contentLocked": null,
+      "dataBound": null,
+      "preview": null,
+      "protected": null,
+      "readOnly": null,
+      "refresh": null,
+      "tableOfContents": null,
+      "viewing": null
+    }
   },
   "toc": {
     "refresh": "تحديث جدول المحتويات",

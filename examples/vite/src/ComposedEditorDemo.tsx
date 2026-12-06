@@ -632,7 +632,8 @@ function DocumentDock({ title }: { title: string }) {
   const saveDocument = useSaveDocument(title);
   return (
     <div className="demo-dock">
-      <DocxEditor.Toolbar className="demo-docbar" onSave={saveDocument}>
+      {/* The workspace shows DocxEditor.WriteLockNotice, so the bar does not repeat it. */}
+      <DocxEditor.Toolbar className="demo-docbar" onSave={saveDocument} writeLockStatus={false}>
         <DocxEditor.Toolbar.EditingMode hidden />
         <DocxEditor.Toolbar.Zoom hidden />
       </DocxEditor.Toolbar>
