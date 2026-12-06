@@ -19,8 +19,8 @@ import { reviewChangesLocked } from './command-protection.ts';
 import { createPlacementKeeper, createReviewRanker } from './review-ranking.ts';
 import { browserFallbackMeasurer, resolvedFontMeasurement } from './resolved-font-measurement.ts';
 import { laidOutFontProducer, type InstalledFontMeasurement } from './laid-out-font-reuse.ts';
-import { updateSurfaceMeasurement, usedFontFacesOf } from './surface-measurement.ts';
-import { usedFamiliesCovered } from './font-face-usage.ts';
+import { laidOutFontFacesOf, updateSurfaceMeasurement } from './surface-measurement.ts';
+import { usedFamiliesCovered, usedFontFacesOf } from './font-face-usage.ts';
 import { fontInstallKey } from './font-install-key.ts';
 import {
   createLiveFontResolution,
@@ -1300,7 +1300,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           ...shared.substituted,
         ]);
         // The faces the layout measured; none when a held pick changes the face of laid-out text.
-        const laidOut = surface && mountedSeq === seq ? usedFontFacesOf(surface) : undefined;
+        const laidOut = surface && mountedSeq === seq ? laidOutFontFacesOf(surface) : undefined;
         const held = laidOut?.some((face) => face.family && fontHold.family(face.family));
         fontHold.release(fontFamilyCovered); // a picked family whose face arrived shows in it
         const paintAlias = paintFontAlias();

@@ -1,6 +1,8 @@
 import type { PaginatedSurface, PaginatedSurfaceOptions } from './paginated-surface.ts';
 import { resolveDefaultSurfaceMeasurer, type CanvasMeasurerOptions } from '../layout/index.ts';
 import { tryCreateBrowserCanvasContext } from './browser-canvas-context.ts';
+import { glyphFallbackStackOf } from '../layout/glyph-fallback-aliases.ts';
+import { usedFontFacesOf } from './font-face-usage.ts';
 
 /** The faces a surface's layout measures (`usedFontFacesOf`). */
 export { createFontFaceUsage, registerUsedFontFaces, usedFontFacesOf } from './font-face-usage.ts';
@@ -13,6 +15,55 @@ const updates = new WeakMap<
   PaginatedSurface,
   (next: Measurement, restoreOnFailure: boolean) => void
 >();
+
+/** What a surface does around a measurement update that keeps its layout. */
+export interface KeptLayoutHooks {
+  /** Finish any paused layout pass: a slice of an opening, the background pass after an edit. */
+  settle(): void;
+  /** Take the new measurer everywhere a layout to come reads one; `repaint` the pages too. */
+  adopt(repaint: boolean): void;
+}
+const keptLayouts = new WeakMap<PaginatedSurface, KeptLayoutHooks>();
+
+/**
+ * Internal seam for an update that keeps the layout (see {@link registerSurfaceMeasurement}).
+ * The layout stays, but the measurer before it does not: the editor releases its shaping, and a
+ * released measurer answers with fallback widths. So everything that holds a measurer for a
+ * layout to come takes the new one (`adopt`): the source of headers and footers does.
+ *
+ * The painted pages name the paint alias of each family (`fontAlias`). One alias names every
+ * face of a family, so an answer that adds a face to a laid-out family renames its alias and
+ * removes the old one from the font face set. The kept layout then paints again, or the pages
+ * would draw a fallback face over the widths of the real one.
+ */
+export function registerKeptLayout(surface: PaginatedSurface, hooks: KeptLayoutHooks): void {
+  keptLayouts.set(surface, hooks);
+}
+
+/**
+ * The faces that the layout of `surface` measured, for the choice between a kept layout and a
+ * new one (`laid-out-font-reuse.ts`). A paused pass finishes first. It holds the measurer it
+ * started with, and the faces of the blocks it has still to lay out are not recorded yet. Left
+ * paused, it would lay those blocks out with a released measurer, under the kept producer.
+ */
+export function laidOutFontFacesOf(surface: PaginatedSurface) {
+  keptLayouts.get(surface)?.settle();
+  return usedFontFacesOf(surface);
+}
+
+/** Whether a family of the laid-out text, or the glyph fallback faces, paint under another alias. */
+function paintsOtherFaces(surface: PaginatedSurface, previous: Measurement, next: Measurement) {
+  if (previous.fontAlias === next.fontAlias) return false;
+  if (glyphFallbackStackOf(previous.fontAlias) !== glyphFallbackStackOf(next.fontAlias))
+    return true;
+  const faces = usedFontFacesOf(surface);
+  // Not known: paint again.
+  if (!faces) return true;
+  return faces.some((face) => {
+    const family = face.family ?? next.defaultFontFamily;
+    return !!family && previous.fontAlias?.(family) !== next.fontAlias?.(family);
+  });
+}
 
 /**
  * Internal seam: refresh geometry without replacing the editing session or its history.
@@ -39,6 +90,7 @@ export function registerSurfaceMeasurement(
     try {
       write(next);
       if (!keepsLayout) refresh();
+      else keptLayouts.get(surface)?.adopt(paintsOtherFaces(surface, previous, next));
     } catch (error) {
       if (restoreOnFailure) {
         write(previous);

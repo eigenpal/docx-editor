@@ -86,6 +86,7 @@ import {
 import {
   browserDefaultMeasurer,
   createFontFaceUsage,
+  registerKeptLayout,
   registerSurfaceMeasurement,
   registerUsedFontFaces,
 } from './surface-measurement.ts';
@@ -6160,6 +6161,16 @@ export function mountPaginatedSurface(
     tableSelectHandle?.update();
   };
   registerUsedFontFaces(surface, faceUsage.faces);
+  registerKeptLayout(surface, {
+    settle: () => (finishOpeningPass(), deferredLayout.finish()),
+    adopt(repaint) {
+      furnitureSource = createCurrentFurnitureSource(revisionFilter());
+      if (!repaint || destroyed) return;
+      // The page is the input method's until `compositionend`, which pays this paint.
+      if (heldLayout !== null) commitPaintOwed = true;
+      else render(false);
+    },
+  });
   surface.refreshTableInteractionLabels = () => {
     tableInteraction.refreshLabels();
     tableSelectHandle?.update();

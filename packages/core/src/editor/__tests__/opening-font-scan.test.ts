@@ -777,4 +777,79 @@ describe('a large open', () => {
       container.remove();
     }
   }, 60_000);
+
+  test('a kept layout paints again when a later answer renames the face of its text', async () => {
+    // The browser side of the fonts: the faces now in the font face set, by family name.
+    const live = new Set<{ readonly family: string }>();
+    class Face {
+      constructor(readonly family: string) {}
+      load() {
+        return Promise.resolve(this);
+      }
+    }
+    const view = document.defaultView as unknown as { FontFace?: unknown };
+    const previous = {
+      fonts: Object.getOwnPropertyDescriptor(document, 'fonts'),
+      face: view.FontFace,
+    };
+    Object.defineProperty(document, 'fonts', {
+      configurable: true,
+      value: {
+        add: (face: Face) => live.add(face),
+        delete: (face: Face) => live.delete(face),
+      },
+    });
+    view.FontFace = Face;
+    const regular = new Uint8Array(
+      readFileSync(new URL('../../layout/__tests__/fixtures/fonts/DejaVuSans.ttf', import.meta.url))
+    );
+    const source = (family: string, weight: 400 | 700) => ({
+      request: { family, weight, style: 'normal' as const },
+      id: `${family}-${weight}`,
+      bytes: regular,
+      hash: sha256FontBytes(regular),
+      faceIndex: 0,
+    });
+    const based = (index: number) =>
+      `<w:p><w:r><w:rPr><w:rFonts w:ascii="Base Face" w:hAnsi="Base Face"/></w:rPr><w:t>Paragraph ${index} with a little ordinary sentence text.</w:t></w:r></w:p>`;
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let deliver = (): void => {};
+    const editor = createDocxEditor({
+      container,
+      document: bytes(0, based(0) + based(1)),
+      // The resolver gives the regular face at once and the bold face later. No text is bold,
+      // so the late answer changes no laid-out face. One paint alias names every face of a
+      // family, so the alias of Base Face changes, and the old alias leaves the font face set.
+      fonts: () => ({
+        sources: [source('Base Face', 400)],
+        deferred: new Promise((resolve) => {
+          deliver = () =>
+            resolve({ sources: [source('Base Face', 400), source('Base Face', 700)] });
+        }),
+      }),
+    });
+    try {
+      const aliases = () => new Set(container.innerHTML.match(/docx-embedded-[0-9a-z]+/g));
+      const registered = () => new Set([...live].map((face) => face.family));
+      // The regular face paints while the late faces are still on their way.
+      await until(() => aliases().size === 1);
+      const first = aliases();
+      const layout = editor.surface!.layout();
+      deliver();
+      await until(() => !registered().has([...first][0]!));
+      await settledFonts(editor);
+      // The answer changed no laid-out face, so the layout stayed, and the pages name the
+      // alias that is registered now.
+      expect(editor.surface!.layout()).toBe(layout);
+      expect(aliases().size).toBe(1);
+      for (const alias of aliases()) expect(registered()).toContain(alias);
+    } finally {
+      editor.destroy();
+      container.remove();
+      if (previous.fonts) Object.defineProperty(document, 'fonts', previous.fonts);
+      else Reflect.deleteProperty(document, 'fonts');
+      view.FontFace = previous.face;
+    }
+  }, 60_000);
 });
