@@ -25,8 +25,11 @@ export interface AutomaticGapSpan {
 export interface BreakMarkStrings {
     // (undocumented)
     readonly columnBreak: string;
+    readonly keepLinesTogether?: string;
+    readonly keepWithNext?: string;
     // (undocumented)
     readonly pageBreak: string;
+    readonly pageBreakBefore?: string;
     // (undocumented)
     readonly sectionBreakContinuous: string;
     // (undocumented)

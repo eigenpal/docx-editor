@@ -509,6 +509,7 @@
     },
     "paragraph": {
       "title": "Paragraph",
+      "menuRow": "Paragraph…",
       "general": "General",
       "alignment": "Alignment",
       "alignLeft": "Left",
@@ -1091,7 +1092,10 @@
     "sectionBreakNextPage": "Section break (next page)",
     "sectionBreakEvenPage": "Section break (even page)",
     "sectionBreakOddPage": "Section break (odd page)",
-    "sectionBreakNextColumn": "Section break (new column)"
+    "sectionBreakNextColumn": "Section break (new column)",
+    "pageBreakBefore": "Page break before",
+    "keepWithNext": "Keep with next",
+    "keepLinesTogether": "Keep lines together"
   },
   "image": {
     "unsupportedFormat": "Unsupported image format ({format})",

@@ -161,6 +161,39 @@ export const ContextMenuInsertPageBreak = defineCommandRow(
   }
 );
 
+/**
+ * Open the Paragraph dialog for the paragraphs at the selection: alignment, indents, spacing,
+ * and the pagination settings `w:keepNext` (§17.3.1.15), `w:keepLines` (§17.3.1.14), and
+ * `w:pageBreakBefore` (§17.3.1.23). The `paragraph.dialog` slot's probe gives the enabled state.
+ * In the default set after the format painter rows. @public
+ */
+export const ContextMenuParagraph = Object.assign(
+  ({ icon, labelKey, className, hidden }: ContextMenuCommandProps) => {
+    const { close } = useContextMenuContext();
+    const label = useMenuLabel();
+    const dialogs = useDialogHost();
+    const { isEnabled, disabledReason } = useEditorCommand('paragraph.dialog');
+    if (hidden || !dialogs) return null;
+    return (
+      <MenuRow
+        slot="paragraph.dialog"
+        icon={icon ?? chromeIcon(chromeControlForSlot('paragraph.dialog')?.paths)}
+        disabled={!isEnabled}
+        {...(disabledReason ? { title: disabledReason } : {})}
+        {...(className ? { className } : {})}
+        onSelect={() => {
+          // Focus goes back to the document first, so closing the dialog returns it there.
+          close(true);
+          dialogs.open('paragraph');
+        }}
+      >
+        {label(labelKey ?? 'dialogs.paragraph.menuRow')}
+      </MenuRow>
+    );
+  },
+  { docxRow: 'paragraph.dialog' }
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Paste — the one row that reaches outside the engine
 // ─────────────────────────────────────────────────────────────────────────────

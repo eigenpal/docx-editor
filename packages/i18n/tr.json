@@ -407,7 +407,8 @@
       "notShown": "Burada gösterilmiyor",
       "direction": "Yön",
       "directionLtr": "Soldan sağa",
-      "directionRtl": "Sağdan sola"
+      "directionRtl": "Sağdan sola",
+      "menuRow": null
     },
     "bookmark": {
       "title": "Yer işareti",
@@ -1352,7 +1353,10 @@
     "sectionBreakEvenPage": "Bölüm Sonu (Çift Sayfa)",
     "sectionBreakNextColumn": "Bölüm Sonu (Yeni Sütun)",
     "sectionBreakNextPage": "Bölüm Sonu (Sonraki Sayfa)",
-    "sectionBreakOddPage": "Bölüm Sonu (Tek Sayfa)"
+    "sectionBreakOddPage": "Bölüm Sonu (Tek Sayfa)",
+    "keepLinesTogether": null,
+    "keepWithNext": null,
+    "pageBreakBefore": null
   },
   "compareDocuments": {
     "author": "Değişikliklerin yazarı",

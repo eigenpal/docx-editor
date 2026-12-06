@@ -407,7 +407,8 @@
       "notShown": "Hier nicht angezeigt",
       "direction": "Richtung",
       "directionLtr": "Von links nach rechts",
-      "directionRtl": "Von rechts nach links"
+      "directionRtl": "Von rechts nach links",
+      "menuRow": null
     },
     "bookmark": {
       "title": "Textmarke",
@@ -1352,7 +1353,10 @@
     "sectionBreakEvenPage": "Abschnittswechsel (Gerade Seite)",
     "sectionBreakNextColumn": "Abschnittswechsel (Neue Spalte)",
     "sectionBreakNextPage": "Abschnittswechsel (Nächste Seite)",
-    "sectionBreakOddPage": "Abschnittswechsel (Ungerade Seite)"
+    "sectionBreakOddPage": "Abschnittswechsel (Ungerade Seite)",
+    "keepLinesTogether": null,
+    "keepWithNext": null,
+    "pageBreakBefore": null
   },
   "compareDocuments": {
     "author": "Autor der Änderungen",

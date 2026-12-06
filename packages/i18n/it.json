@@ -568,7 +568,8 @@
       "refused": "Questi valori non possono essere applicati qui.",
       "tabMixed": "I paragrafi selezionati hanno tabulazioni diverse.",
       "mixed": "Misto",
-      "notShown": "Non mostrato qui"
+      "notShown": "Non mostrato qui",
+      "menuRow": null
     },
     "bookmark": {
       "title": "Segnalibro",
@@ -1091,7 +1092,10 @@
     "sectionBreakNextPage": "Interruzione di sezione (pagina successiva)",
     "sectionBreakEvenPage": "Interruzione di sezione (pagina pari)",
     "sectionBreakOddPage": "Interruzione di sezione (pagina dispari)",
-    "sectionBreakNextColumn": "Interruzione di sezione (nuova colonna)"
+    "sectionBreakNextColumn": "Interruzione di sezione (nuova colonna)",
+    "keepLinesTogether": null,
+    "keepWithNext": null,
+    "pageBreakBefore": null
   },
   "image": {
     "unsupportedFormat": "Formato immagine non supportato ({format})",

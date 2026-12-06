@@ -33,6 +33,7 @@ export {
   ContextMenuPasteWithoutFormatting,
   ContextMenuSelectAll,
   ContextMenuInsertPageBreak,
+  ContextMenuParagraph,
   ContextMenuRefreshToc,
   ContextMenuRefreshTocPageNumbers,
   ContextMenuRemoveToc,

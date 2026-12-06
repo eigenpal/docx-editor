@@ -407,7 +407,8 @@
       "notShown": "यहाँ नहीं दिखाया गया",
       "direction": "दिशा",
       "directionLtr": "बाएँ से दाएँ",
-      "directionRtl": "दाएँ से बाएँ"
+      "directionRtl": "दाएँ से बाएँ",
+      "menuRow": null
     },
     "bookmark": {
       "title": "बुकमार्क",
@@ -1352,7 +1353,10 @@
     "sectionBreakEvenPage": "अनुभाग ब्रेक (सम पृष्ठ)",
     "sectionBreakNextColumn": "अनुभाग ब्रेक (अगला कॉलम)",
     "sectionBreakNextPage": "अनुभाग ब्रेक (अगला पृष्ठ)",
-    "sectionBreakOddPage": "अनुभाग ब्रेक (विषम पृष्ठ)"
+    "sectionBreakOddPage": "अनुभाग ब्रेक (विषम पृष्ठ)",
+    "keepLinesTogether": null,
+    "keepWithNext": null,
+    "pageBreakBefore": null
   },
   "compareDocuments": {
     "author": "परिवर्तनों के लेखक",

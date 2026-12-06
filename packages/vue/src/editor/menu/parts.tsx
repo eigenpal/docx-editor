@@ -541,7 +541,7 @@ const MenuParagraphDialogImpl = defineComponent({
       const engineOk = command.isEnabled.value;
       const engineReason = command.disabledReason.value;
       const control = chromeControlForSlot('paragraph.dialog');
-      const text = label(control?.labelKey ?? 'lineSpacing.options');
+      const text = label('dialogs.paragraph.menuRow');
       const enabled = engineOk && !!context.onParagraphDialog;
       return (
         <MenuRow

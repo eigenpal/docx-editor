@@ -699,6 +699,11 @@ export const ContextMenuMoveRowUp: ((input: ContextMenuTableRowProps) => react.J
 };
 
 // @public
+export const ContextMenuParagraph: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
 export function ContextMenuPaste(input: ContextMenuCommandProps): react.JSX.Element | null;
 
 // @public (undocumented)
@@ -1180,6 +1185,7 @@ export interface DocxEditorContextMenuNamespace {
     readonly MoveRowDown: typeof ContextMenuMoveRowDown;
     // (undocumented)
     readonly MoveRowUp: typeof ContextMenuMoveRowUp;
+    readonly Paragraph: typeof ContextMenuParagraph;
     // (undocumented)
     readonly Paste: typeof ContextMenuPaste;
     // (undocumented)

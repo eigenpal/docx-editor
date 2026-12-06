@@ -407,7 +407,8 @@
       "notShown": "未在此处显示",
       "direction": "方向",
       "directionLtr": "从左到右",
-      "directionRtl": "从右到左"
+      "directionRtl": "从右到左",
+      "menuRow": null
     },
     "bookmark": {
       "title": "书签",
@@ -1352,7 +1353,10 @@
     "sectionBreakEvenPage": "分节符(偶数页)",
     "sectionBreakNextColumn": "分节符(新栏)",
     "sectionBreakNextPage": "分节符(下一页)",
-    "sectionBreakOddPage": "分节符(奇数页)"
+    "sectionBreakOddPage": "分节符(奇数页)",
+    "keepLinesTogether": null,
+    "keepWithNext": null,
+    "pageBreakBefore": null
   },
   "compareDocuments": {
     "author": "更改作者",
