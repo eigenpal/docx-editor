@@ -5,10 +5,10 @@
 ```ts
 
 // @public
-export const AUTOMATION_COMMAND_OPERATIONS: readonly ["removeDocumentInformation", "compareFromBase64", "replaceDocumentFromBase64", "setDocumentProperties", "insertTableRows", "insertTable", "updateTable", "updateTableCell", "splitTableCell", "setInlinePicture", "setShapeFill", "deleteInlinePicture", "insertField", "insertOoxml", "setFieldCode", "setFieldResult", "deleteField", "updateFieldResult", "insertInlinePicture", "insertBreak", "setChangeTrackingMode", "proposeInsertion", "proposeDeletion", "proposeReplacement", "insertText", "replaceSpan", "replaceStoryBlocks", "insertParagraph", "splitParagraph", "deleteParagraph", "selectSpan", "selectBookmark", "insertBookmark", "deleteBookmark", "setFont", "setParagraphFormat", "setStyle", "setPageSetup", "deleteNote", "setListLevel", "startNewList", "attachToList", "detachFromList", "setListLevelFormat", "insertListParagraph", "setHyperlink", "insertComment", "setCommentResolved", "setCommentText", "replyToComment", "deleteComment", "acceptRevision", "rejectRevision", "resolveRevisionBatch", "setRevisionAuthorBatch", "acceptAllRevisions", "rejectAllRevisions", "setContentControlValue", "setContentControlProperties", "deleteContentControl", "insertContentControlText", "insertContentControl", "insertCustomNode"];
+export const AUTOMATION_COMMAND_OPERATIONS: readonly ["removeDocumentInformation", "compareFromBase64", "replaceDocumentFromBase64", "setDocumentProperties", "insertTableRows", "insertTable", "updateTable", "updateTableCell", "splitTableCell", "setInlinePicture", "setShapeFill", "deleteInlinePicture", "insertField", "insertOoxml", "setFieldCode", "setFieldResult", "deleteField", "updateFieldResult", "insertInlinePicture", "insertBreak", "setChangeTrackingMode", "proposeInsertion", "proposeDeletion", "proposeReplacement", "insertText", "replaceSpan", "replaceStoryBlocks", "insertParagraph", "splitParagraph", "deleteParagraph", "selectSpan", "selectBookmark", "insertBookmark", "deleteBookmark", "setFont", "setParagraphFormat", "setStyle", "setPageSetup", "deleteNote", "setListLevel", "startNewList", "attachToList", "detachFromList", "setListLevelFormat", "insertListParagraph", "setHyperlink", "insertComment", "setCommentResolved", "setCommentText", "replyToComment", "deleteComment", "acceptRevision", "rejectRevision", "resolveRevisionBatch", "setRevisionAuthorBatch", "acceptAllRevisions", "rejectAllRevisions", "setContentControlValue", "setContentControlProperties", "deleteContentControl", "insertContentControlText", "insertContentControl", "insertCustomNode", "deleteTableOfContents", "updateTableOfContentsPageNumbers"];
 
 // @public
-export const AUTOMATION_QUERY_OPERATIONS: readonly ["getTables", "getTable", "getTableRows", "getTableCells", "getTableCell", "getMergedTableCell", "getTableCellProperties", "getTableCellBody", "getFields", "getField", "getFieldResult", "getInlinePictures", "getInlinePicture", "getShapes", "getShape", "getShapeBody", "getShapeFill", "getChangeTrackingMode", "getDocument", "getDocumentProperty", "getStyles", "getBody", "getParagraphs", "getRange", "getSpanParagraphs", "getText", "getSpanText", "getTextRanges", "getParagraphTextIfPresent", "getParagraphTextSpan", "expandSpan", "getReviewedText", "getParagraphId", "search", "getFont", "getParagraphFormat", "getParagraphBorders", "getStyle", "getSections", "getPageSetup", "getFurniture", "getNotes", "getNoteBody", "getNoteText", "getNoteKind", "getLists", "getListId", "getListById", "getListParagraphs", "getParagraphList", "getListLevel", "getHyperlink", "getBookmarks", "getBookmarkName", "getBookmarkRange", "getBookmarkNames", "getBookmarkRangeByName", "getComments", "getCommentReplies", "getCommentId", "getCommentAuthor", "getCommentDate", "getCommentText", "getCommentRange", "getCommentResolved", "getRevisions", "getRevisionType", "getRevisionAuthor", "getRevisionDate", "getRevisionRange", "getReviewItemRange", "getContentControls", "getContentControlById", "getContentControlsByTag", "getContentControlsByTitle", "getContentControlTag", "getContentControlTitle", "getContentControlFileId", "getContentControlSubtype", "getContentControlLock", "getContentControlIsBound", "getContentControlPlaceholderShown", "getContentControlTemporary", "getContentControlText", "getContentControlParagraphs", "getContentControlRange"];
+export const AUTOMATION_QUERY_OPERATIONS: readonly ["getTables", "getTable", "getTableRows", "getTableCells", "getTableCell", "getMergedTableCell", "getTableCellProperties", "getTableCellBody", "getFields", "getField", "getFieldResult", "getInlinePictures", "getInlinePicture", "getShapes", "getShape", "getShapeBody", "getShapeFill", "getChangeTrackingMode", "getDocument", "getDocumentProperty", "getStyles", "getBody", "getParagraphs", "getRange", "getSpanParagraphs", "getText", "getSpanText", "getTextRanges", "getParagraphTextIfPresent", "getParagraphTextSpan", "expandSpan", "getReviewedText", "getParagraphId", "search", "getFont", "getParagraphFormat", "getParagraphBorders", "getStyle", "getSections", "getPageSetup", "getFurniture", "getNotes", "getNoteBody", "getNoteText", "getNoteKind", "getLists", "getListId", "getListById", "getListParagraphs", "getParagraphList", "getListLevel", "getHyperlink", "getBookmarks", "getBookmarkName", "getBookmarkRange", "getBookmarkNames", "getBookmarkRangeByName", "getComments", "getCommentReplies", "getCommentId", "getCommentAuthor", "getCommentDate", "getCommentText", "getCommentRange", "getCommentResolved", "getRevisions", "getRevisionType", "getRevisionAuthor", "getRevisionDate", "getRevisionRange", "getReviewItemRange", "getContentControls", "getContentControlById", "getContentControlsByTag", "getContentControlsByTitle", "getContentControlTag", "getContentControlTitle", "getContentControlFileId", "getContentControlSubtype", "getContentControlLock", "getContentControlIsBound", "getContentControlPlaceholderShown", "getContentControlTemporary", "getContentControlText", "getContentControlParagraphs", "getContentControlRange", "getTablesOfContents", "getTableOfContents", "getTableOfContentsRange"];
 
 // @public
 export const AUTOMATION_SOLITARY_OPERATIONS: readonly ["removeDocumentInformation", "compareFromBase64", "replaceDocumentFromBase64", "insertTableRows", "resolveRevisionBatch", "setRevisionAuthorBatch", "insertTable", "insertInlinePicture", "insertBreak", "startNewList", "deleteNote", "insertComment", "setCommentResolved", "replyToComment", "insertCustomNode"];
@@ -618,7 +618,7 @@ export interface AutomationListLevelFormat {
 export type AutomationListNumbering = 'None' | 'Arabic' | 'UpperRoman' | 'LowerRoman' | 'UpperLetter' | 'LowerLetter';
 
 // @public
-export type AutomationObjectKind = 'document' | 'body' | 'paragraph' | 'section' | 'note' | 'comment' | 'revision' | 'bookmark' | 'list' | 'contentControl' | 'table' | 'tableRow' | 'tableCell' | 'field' | 'inlinePicture' | 'shape';
+export type AutomationObjectKind = 'document' | 'body' | 'paragraph' | 'section' | 'note' | 'comment' | 'revision' | 'bookmark' | 'list' | 'contentControl' | 'table' | 'tableRow' | 'tableCell' | 'field' | 'inlinePicture' | 'shape' | 'tableOfContents';
 
 // @public
 export type AutomationOperation = AutomationAuthoringOperation | AutomationContentControlOperation | {
@@ -1138,7 +1138,37 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 * "the bookmarks of this range" means. Hidden scratch names (`_GoBack` and the rest of the
 * underscore-prefixed ones) are not answered by default.
 */
+/**
+* The tables of contents of the main body, in document order (TOC field, ECMA-376 Part 1,
+* §17.16.5.68). A TOC field with `\a` or `\c` is a table of figures and is not listed.
+*/
 | {
+    readonly document: AutomationHandle;
+    readonly op: 'getTablesOfContents';
+}
+/** The switches of one table of contents. */
+| {
+    readonly op: 'getTableOfContents';
+    readonly tableOfContents: AutomationHandle;
+}
+/** The paragraphs of one table of contents, from its field begin to its field end. */
+| {
+    readonly op: 'getTableOfContentsRange';
+    readonly tableOfContents: AutomationHandle;
+}
+/** Remove one table of contents: its field, its rows, and its gallery control. */
+| {
+    readonly op: 'deleteTableOfContents';
+    readonly tableOfContents: AutomationHandle;
+}
+/**
+* Rewrite the page numbers of one table of contents from the pagination the host prepared
+* for this batch. The rows stay. Refused when the host has no pagination.
+*/
+| {
+    readonly op: 'updateTableOfContentsPageNumbers';
+    readonly tableOfContents: AutomationHandle;
+} | {
     readonly op: 'getBookmarks';
     readonly scope: AutomationSpanRef;
 }
@@ -1559,6 +1589,10 @@ export type AutomationPaginationProvider = (view: HeadlessDocumentView) => Promi
 export interface AutomationPaginationSnapshot {
     // (undocumented)
     readonly pageCount: number;
+    readonly paragraphStarts?: readonly {
+        readonly pageNumberText: string;
+        readonly paragraphId: string;
+    }[];
     // (undocumented)
     readonly ranges: readonly {
         readonly end: number;
@@ -1848,6 +1882,17 @@ export type AutomationTableMutation = {
 };
 
 // @public
+export interface AutomationTableOfContentsRead {
+    readonly areBuiltInHeadingStylesUsed: boolean;
+    readonly areFieldsUsed: boolean;
+    readonly areHyperlinksUsedOnWeb: boolean;
+    readonly arePageNumbersHiddenOnWeb: boolean;
+    readonly arePageNumbersIncluded: boolean;
+    readonly lowerHeadingLevel: number;
+    readonly upperHeadingLevel: number;
+}
+
+// @public
 export type AutomationTextProjection = 'allMarkup' | 'original' | 'model';
 
 // @public
@@ -1888,6 +1933,11 @@ export type AutomationValue = {
 } | {
     readonly kind: 'shape';
     readonly shape: AutomationShapeRead;
+}
+/** The switches of one table of contents, read from its TOC field instruction. */
+| {
+    readonly kind: 'tableOfContents';
+    readonly tableOfContents: AutomationTableOfContentsRead;
 } | {
     readonly fill: AutomationShapeFillRead;
     readonly kind: 'shapeFill';

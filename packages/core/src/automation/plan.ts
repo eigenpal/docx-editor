@@ -14,6 +14,7 @@ import {
   planBookmarks,
   withEnclosedBookmarkDrops,
 } from './plan-bookmarks.ts';
+import { planTablesOfContents } from './plan-tables-of-contents.ts';
 import { planCompare } from './plan-compare.ts';
 import { planReplaceDocument } from './plan-replace-document.ts';
 import { planPackageOperation } from './plan-package-operations.ts';
@@ -1565,6 +1566,15 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
         return planPictures(operation, handles, packageReads, (story, paragraphId) => {
           const plan = planFor(story);
           return pinWrite(plan) ?? claim(plan, paragraphId);
+        });
+      case 'getTablesOfContents':
+      case 'getTableOfContents':
+      case 'getTableOfContentsRange':
+      case 'deleteTableOfContents':
+      case 'updateTableOfContentsPageNumbers':
+        return planTablesOfContents(operation, handles, packageReads, {
+          admit: bookmarkWriteAdmission(planFor, pinWrite, claim),
+          ...(host.paragraphPageNumbers ? { paragraphPageNumbers: host.paragraphPageNumbers } : {}),
         });
       case 'getBookmarks':
       case 'getBookmarkName':

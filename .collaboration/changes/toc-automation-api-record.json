@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "The automation API had no tablesOfContents member, and the editor refused a TOC page-number rewrite that came from automation.",
+  "after": "document.tablesOfContents lists body TOC fields. Its delete and updatePageNumbers members commit the existing removeToc and rewriteTocPageNumbers operations, which replicate as before.",
+  "reason": "New automation operations plan existing tree operations. The operation set, shared state, and saved format do not change. Two peers converge on delete, page-number updates, concurrent edits, and undo.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-tables-of-contents-automation.test.ts"
+  ],
+  "changeset": "toc-automation-api",
+  "migration": null
+}

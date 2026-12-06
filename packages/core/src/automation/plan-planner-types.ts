@@ -21,6 +21,10 @@ export interface BatchPlannerHost {
     paragraphId: string,
     fieldNodeId: string
   ) => { pageNumber: number; pageNumberText?: string; pageCount: number } | null;
+  /** See `AutomationDocumentPort.paragraphPageNumbers`. */
+  readonly paragraphPageNumbers?: (
+    paragraphIds: readonly string[]
+  ) => ReadonlyMap<string, string> | null;
   readonly handles: AutomationHandleTable;
   readonly reads: AutomationPackageReads;
   readonly capabilities: AutomationCapabilities;

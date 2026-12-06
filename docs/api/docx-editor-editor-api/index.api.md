@@ -665,6 +665,7 @@ class Document_2 extends ModelObject {
     removeDocumentInformation(removeDocInfoType: 'Comments' | 'Revisions' | 'Versions' | 'RemovePersonalInformation' | 'EmailHeader' | 'RoutingSlip' | 'SendForReview' | 'DocumentProperties' | 'Template' | 'DocumentWorkspace' | 'InkAnnotations' | 'DocumentServerProperties' | 'DocumentManagementPolicy' | 'ContentType' | 'TaskpaneWebExtensions' | 'AtMentions' | 'DocumentTasks' | 'DocumentIntelligence' | 'CommentReactions' | 'All'): void;
     get revisions(): RevisionCollection;
     get sections(): SectionCollection;
+    get tablesOfContents(): TableOfContentsCollection;
 }
 export { Document_2 as Document }
 
@@ -2393,6 +2394,58 @@ export class TableCollection extends HandleCollection<Table> {
     static over(context: RequestContext, label: string, owner: ObjectPath, scope: () => AutomationSpanRef): TableCollection;
     // (undocumented)
     protected promised(label: string, nullable: boolean): Table & PromisedItem;
+}
+
+// @public
+export class TableOfContents extends ModelObject implements PromisedItem {
+    get areBuiltInHeadingStylesUsed(): boolean;
+    set areBuiltInHeadingStylesUsed(_value: boolean);
+    get areFieldsUsed(): boolean;
+    set areFieldsUsed(_value: boolean);
+    get areHyperlinksUsedOnWeb(): boolean;
+    set areHyperlinksUsedOnWeb(_value: boolean);
+    get arePageNumbersHiddenOnWeb(): boolean;
+    set arePageNumbersHiddenOnWeb(_value: boolean);
+    get arePageNumbersIncluded(): boolean;
+    set arePageNumbersIncluded(_value: boolean);
+    get arePageNumbersRightAligned(): boolean;
+    set arePageNumbersRightAligned(_value: boolean);
+    // @internal
+    static at(context: RequestContext, label: string, address: ObjectAddress): TableOfContents;
+    delete(): void;
+    // @internal
+    hydrateAddress(address: ObjectAddress): void;
+    // @internal
+    hydrateNull(): void;
+    get lowerHeadingLevel(): number;
+    set lowerHeadingLevel(_value: number);
+    // @internal
+    protected onLoad(request: ResolvedLoadOptions): void;
+    // @internal
+    static promised(context: RequestContext, label: string, nullable: boolean): TableOfContents;
+    get range(): Range_2;
+    set(_properties: unknown): void;
+    get tabLeader(): 'Dashes' | 'Dots' | 'Heavy' | 'Lines' | 'MiddleDot' | 'Spaces';
+    set tabLeader(_value: 'Dashes' | 'Dots' | 'Heavy' | 'Lines' | 'MiddleDot' | 'Spaces');
+    get tableId(): string;
+    set tableId(_value: string);
+    updatePageNumbers(): void;
+    get upperHeadingLevel(): number;
+    set upperHeadingLevel(_value: number);
+}
+
+// @public
+export class TableOfContentsCollection extends HandleCollection<TableOfContents> {
+    add(_range: Range_2, _tableOfContentsOptions?: unknown): TableOfContents;
+    // @internal
+    protected itemAt(label: string, address: ObjectAddress): TableOfContents;
+    // @internal
+    protected listing(): AutomationOperation;
+    markTocEntry(_range: Range_2, _markEntryOptions?: unknown): Range_2;
+    // @internal
+    static of(context: RequestContext, label: string, owner: ObjectPath, plan: () => AutomationOperation): TableOfContentsCollection;
+    // @internal
+    protected promised(label: string, nullable: boolean): TableOfContents & PromisedItem;
 }
 
 // @public
