@@ -62,6 +62,34 @@ function mockContext(
   };
 }
 
+/**
+ * Context that reports the face box and the advances in whole pixels, as browsers round
+ * `fontBoundingBox*` (and as hinting rounds advances), so a value read at the painted size
+ * is a different share of the em at each zoom level.
+ */
+function wholePixelContext(
+  ratios: { ascent: number; descent: number },
+  fonts: string[] = []
+): CanvasTextContext {
+  const base = mockContext(fonts, ratios);
+  return {
+    get font() {
+      return base.font;
+    },
+    set font(value: string) {
+      base.font = value;
+    },
+    measureText(text: string) {
+      const metrics = base.measureText(text);
+      return {
+        width: Math.round(metrics.width),
+        fontBoundingBoxAscent: Math.round(metrics.fontBoundingBoxAscent ?? 0),
+        fontBoundingBoxDescent: Math.round(metrics.fontBoundingBoxDescent ?? 0),
+      };
+    },
+  };
+}
+
 /** Context that omits font bounding boxes — exercises the deterministic fallback. */
 function mockContextWithoutBox(fonts: string[] = []): CanvasTextContext {
   let currentFont = '';
@@ -92,7 +120,7 @@ describe('tryCreateCanvasMeasurer', () => {
     expect(tryCreateCanvasMeasurer({})).toBeNull();
   });
 
-  test('measures at the painted size and converts back to layout points', () => {
+  test('measures at the given scale and converts back to layout points', () => {
     const measurer = tryCreateCanvasMeasurer({ context: mockContext(), scale: 2 });
     expect(measurer).not.toBeNull();
     // 11pt * scale 2 = 22px; mock advance = len * 22 * 0.7; / scale → len * 11 * 0.7
@@ -177,17 +205,56 @@ describe('tryCreateCanvasMeasurer', () => {
     expect(Math.max(small.height, large.height)).toBe(large.height);
   });
 
-  test('scale converts painted-pixel boxes back to layout points', () => {
+  test('the line box is in layout points whatever the scale', () => {
     // A face box above the floor, so the conversion is what the numbers show rather than
     // the floor standing in for it.
+    for (const scale of [0.5, 1, 2, 3.7]) {
+      const measurer = tryCreateCanvasMeasurer({
+        context: mockContext(undefined, { ascent: 0.95, descent: 0.27 }),
+        scale,
+      })!;
+      const metrics = measurer.lineMetrics(style({ fontSizePt: 10 }));
+      // 10 pt: ascent 9.5 + descent 2.7 = 12.2 layout units. The scale does not enter.
+      expect(metrics.height, `scale ${scale}`).toBeCloseTo(12.2, 5);
+      expect(metrics.baseline, `scale ${scale}`).toBeCloseTo(9.5, 5);
+    }
+  });
+
+  test('the face box is read at one reference size, not at the painted size', () => {
+    const fonts: string[] = [];
     const measurer = tryCreateCanvasMeasurer({
-      context: mockContext(undefined, { ascent: 0.95, descent: 0.27 }),
+      context: mockContext(fonts, { ascent: 0.95, descent: 0.27 }),
       scale: 2,
     })!;
-    const metrics = measurer.lineMetrics(style({ fontSizePt: 10 }));
-    // Painted at 20px; ascent 19 + descent 5.4 → 24.4px / scale 2 = 12.2 layout units.
-    expect(metrics.height).toBeCloseTo(12.2, 5);
-    expect(metrics.baseline).toBeCloseTo(9.5, 5);
+    measurer.lineMetrics(style({ fontFamily: 'Carlito', fontSizePt: 11 }));
+    expect(fonts.at(-1)).toStartWith('normal normal normal 1024px "Carlito"');
+  });
+
+  test('the line box is the same at every zoom level when the host rounds the face box', () => {
+    // Browsers report `fontBoundingBox*` in whole pixels. Read at the painted size, a face of
+    // (1950 + 550) / 2048 em at 11 pt gave 13, 13.5, 13.2 and 13.5 pt at 75%, 100%, 125% and
+    // 150% zoom, so the first page held 48 or 49 lines depending on the zoom. Read at the
+    // reference size it is the face's own box, which the shaped measurer also returns.
+    for (const zoom of [0.5, 0.75, 1, 1.25, 1.5, 2]) {
+      const measurer = tryCreateCanvasMeasurer({
+        context: wholePixelContext({ ascent: 1950 / 2048, descent: 550 / 2048 }),
+        scale: zoom * (96 / 72),
+      })!;
+      const metrics = measurer.lineMetrics(style({ fontFamily: 'Carlito', fontSizePt: 11 }));
+      expect(metrics.height, `zoom ${zoom}`).toBeCloseTo((11 * 2500) / 2048, 5);
+      expect(metrics.baseline, `zoom ${zoom}`).toBeCloseTo((11 * 1950) / 2048, 5);
+    }
+  });
+
+  test('the line box of a gapped face keeps the 1.15 em floor at the reference size', () => {
+    // 0.905 + 0.212 em is under the floor: the floor stands at every scale.
+    for (const scale of [1, 96 / 72, 2]) {
+      const measurer = tryCreateCanvasMeasurer({
+        context: wholePixelContext({ ascent: 0.905, descent: 0.212 }),
+        scale,
+      })!;
+      expect(measurer.lineMetrics(style({ fontSizePt: 12 })).height).toBeCloseTo(12 * 1.15, 5);
+    }
   });
 
   test('the reported face box is a floor, never shorter than the 1.15 em floor', () => {
@@ -559,6 +626,39 @@ test('canvas kerning uses authored thresholds and separates width-cache entries'
   const kana = m.measure('アイ', plain);
   expect(m.measure('アイ', kerned)).toBe(kana);
   expect(context.fontKerning).toBe('none');
+});
+
+test('canvas pagination does not move with the scale when the host rounds to whole pixels', () => {
+  // The line box used to follow the painted size, so a 400-line document broke its pages at
+  // other lines at each zoom level. Advances still measure at `scale` (the editor fixes it at
+  // one value), but these short lines do not wrap, so only the line box decides the pages.
+  const doc = load(
+    Array.from(
+      { length: 120 },
+      (_, index) =>
+        `<w:p><w:r><w:rPr><w:rFonts w:ascii="Carlito" w:hAnsi="Carlito"/><w:sz w:val="22"/></w:rPr>` +
+        `<w:t>Line ${index + 1}</w:t></w:r></w:p>`
+    ).join('')
+  );
+  const geometry: PageGeometry = {
+    width: 612,
+    height: 792,
+    margin: { top: 72, right: 72, bottom: 72, left: 72 },
+  };
+  const linesPerPage = (scale: number) => {
+    const measurer = tryCreateCanvasMeasurer({
+      context: wholePixelContext({ ascent: 1950 / 2048, descent: 550 / 2048 }),
+      scale,
+    })!;
+    const layout = layoutSemanticDocument(doc, 1, { measurer, geometry });
+    return layout.pages.map((page) => linesOf({ pages: [page] } as typeof layout).length);
+  };
+  const reference = linesPerPage(96 / 72);
+  // (11 pt * 2500 / 2048) per line in 648 pt of body: 48 lines on a full page.
+  expect(reference[0]).toBe(48);
+  for (const zoom of [0.5, 0.75, 1.25, 1.5, 2]) {
+    expect(linesPerPage(zoom * (96 / 72)), `scale for zoom ${zoom}`).toEqual(reference);
+  }
 });
 
 test('the canvas measures the unhinted advances that paint draws', () => {
