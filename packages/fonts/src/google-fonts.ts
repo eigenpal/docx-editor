@@ -78,8 +78,9 @@ import {
   GOOGLE_FONT_CATALOG,
   type GoogleFontFace,
 } from './google-catalog.generated.ts';
-import { canIdle, fetchFontFile, idle } from './byte-cache.ts';
+import { canIdle, fetchFontFile, fontFileFailure, idle } from './byte-cache.ts';
 import { GOOGLE_CJK_FAMILY_NAMES, googleCjkFaceFor } from './google-cjk.ts';
+import { googleFontFileOf, type GoogleFontFile } from './google-files.ts';
 import { loadDefaultFonts } from './index.ts';
 import type {
   DefaultFontSource,
@@ -117,6 +118,11 @@ const faceKey = (family: string, weight: number, style: string): string =>
   `${family.trim().toLowerCase()} ${weight} ${style}`;
 
 export { GOOGLE_FONTS_REVISION, GOOGLE_FONT_CATALOG, type GoogleFontFace };
+export {
+  googleFontFiles,
+  type GoogleFontFile,
+  type GoogleFontFilesOptions,
+} from './google-files.ts';
 // The package entry's types this entry's signatures name, so a consumer importing only
 // `@docx-editor.dev/fonts/google` can write them down.
 export type {
@@ -153,8 +159,8 @@ export const GOOGLE_METRIC_SUBSTITUTES: Readonly<Record<string, string>> = Objec
  * One face that did not arrive. Non-fatal: the resolver returns whatever else succeeded,
  * and the affected family falls back to the engine's fixed measurement.
  *
- * A `hashMismatch` does NOT appear here — bytes are trusted by content at the engine's
- * admission path, which rejects them after this resolver has handed them over.
+ * The resolver checks the size and the SHA-256 digest of each file before it keeps the
+ * bytes, so a wrong file appears here with the code `hashMismatch`.
  */
 export interface GoogleFontLoadFailure {
   /**
@@ -163,9 +169,49 @@ export interface GoogleFontLoadFailure {
    * here, because that is the file that did not arrive.
    */
   readonly family: string;
-  /** The pinned catalog URL, or the asset filename for a face served from the bundle. */
+  /**
+   * The URL that was requested: the pinned catalog URL, the {@link GoogleFontsOptions.source}
+   * URL, or the asset filename for a face served from the bundle.
+   */
   readonly url: string;
   readonly diagnostic: string;
+  /**
+   * `loadFailed` when no bytes arrived: a network error or an HTTP error status.
+   * `hashMismatch` when bytes arrived but they are not the file: a wrong size or a wrong
+   * SHA-256 digest, for example an HTML error page or a stale mirror.
+   */
+  readonly code: 'loadFailed' | 'hashMismatch';
+  /** The HTTP status, when the server answered with an error status. */
+  readonly status?: number;
+}
+
+/**
+ * Where `googleFonts()` loads catalog files from, instead of the public CDN.
+ *
+ * Set `baseUrl` or `url`. With a source, the resolver never requests the public CDN, also for
+ * Chinese, Japanese, and Korean faces. A file that fails to load is a failed face.
+ *
+ * @public
+ */
+export interface GoogleFontsSource {
+  /**
+   * Files load from `${baseUrl}/${file.key}`. A relative URL resolves against the page.
+   * A query string stays at the end: `/fonts?v=2` requests `/fonts/<key>?v=2`.
+   */
+  readonly baseUrl?: string | URL;
+  /**
+   * The URL of one file. Takes precedence over `baseUrl`. Build it from `file.key`, never from
+   * a family name that a document supplies.
+   */
+  readonly url?: (file: GoogleFontFile) => string | URL;
+  /**
+   * Headers for each font request, for example an authorization header. A function runs once
+   * per request, so it can return a fresh token. The headers go only to the source URL; a
+   * source on another origin receives them too.
+   */
+  readonly headers?: HeadersInit | (() => HeadersInit | Promise<HeadersInit>);
+  /** The credentials mode of each font request. Defaults to `'same-origin'`. */
+  readonly credentials?: RequestCredentials;
 }
 
 /**
@@ -186,7 +232,18 @@ export interface GoogleFontsOptions {
    * layout-accurate; anything else trades line breaks for closer-looking glyphs.
    */
   readonly substitute?: Readonly<Record<string, string>>;
-  /** Injectable for tests and CSP-constrained hosts; defaults to global `fetch`. */
+  /**
+   * Load the catalog files from your own server instead of the public CDN. A string or a
+   * `URL` is the base URL: `source: '/fonts'` requests `/fonts/<file.key>`. See
+   * {@link GoogleFontsSource} and {@link googleFontFiles}.
+   *
+   * With a source, no request goes to the public CDN.
+   */
+  readonly source?: string | URL | GoogleFontsSource;
+  /**
+   * The transport for every request, for tests or a persistent cache. Defaults to the global
+   * `fetch`. To load the files from your own server, use {@link GoogleFontsOptions.source}.
+   */
   readonly fetcher?: typeof fetch;
   /** Per-face failures. Defaults to a console warning; pass a handler to route them. */
   readonly onFailure?: (failure: GoogleFontLoadFailure) => void;
@@ -300,6 +357,7 @@ const catalogByFamily = ((): ReadonlyMap<string, readonly GoogleFontFace[]> => {
  */
 export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolver {
   const fetcher = options.fetcher ?? fetch;
+  const source = sourceOf(options.source);
   /**
    * Document family (case-folded) -> catalog family.
    *
@@ -504,10 +562,12 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
         }
       }
       for (const failure of fragment.failures) {
-        const record = {
+        const record: GoogleFontLoadFailure = {
           family: failure.family,
           url: failure.file,
           diagnostic: failure.diagnostic,
+          code: failure.code ?? 'loadFailed',
+          ...(failure.status === undefined ? {} : { status: failure.status }),
         };
         failed.push(record);
         if (options.onFailure) options.onFailure(record);
@@ -523,9 +583,18 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
       cjkFace = false,
       low = false
     ): Promise<void> => {
+      // With a source, the file comes from the host's server and never from the CDN.
+      let url = face.url;
       try {
+        if (source) url = String(source.url(googleFontFileOf(face)));
         const bytes = await fetchFontFile(
-          { url: face.url, byteLength: face.byteLength, source: 'catalogued' },
+          {
+            url,
+            byteLength: face.byteLength,
+            hash: face.hash,
+            source: 'catalogued',
+            ...(source ? { headers: source.headers, credentials: source.credentials } : {}),
+          },
           fetcher,
           request.signal,
           cjkFace,
@@ -541,14 +610,15 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
       } catch (error) {
         // A cancelled load is the document moving on, not a failed face.
         if (request.signal?.aborted) return;
-        const failure = {
+        const failure: GoogleFontLoadFailure = {
           family: face.family,
-          url: face.url,
+          url,
           diagnostic: error instanceof Error ? error.message : String(error),
+          ...fontFileFailure(error),
         };
         failed.push(failure);
         if (options.onFailure) options.onFailure(failure);
-        else console.warn(`[fonts] ${face.family} (${face.url}): ${failure.diagnostic}`);
+        else console.warn(`[fonts] ${face.family} (${url}): ${failure.diagnostic}`);
       }
     };
     // CJK faces have one weight and style, so every face of a declared family points at it.
@@ -676,6 +746,40 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
   Object.defineProperty(resolveGoogleFonts, FONT_RESOLVER_BRAND, descriptor);
   Object.defineProperty(resolveGoogleFonts, FONT_RESOLVER_MARK_KEY, descriptor);
   return resolveGoogleFonts as typeof resolveGoogleFonts & FontResolverMark;
+}
+
+interface ResolvedSource {
+  readonly url: (file: GoogleFontFile) => string | URL;
+  readonly headers: GoogleFontsSource['headers'];
+  readonly credentials: RequestCredentials;
+}
+
+/** The `source` option in one shape, checked when the resolver is created. */
+function sourceOf(option: GoogleFontsOptions['source']): ResolvedSource | null {
+  if (option === undefined) return null;
+  const spec: GoogleFontsSource =
+    typeof option === 'string' || 'href' in option ? { baseUrl: option } : option;
+  const baseUrl = spec.baseUrl;
+  if (spec.url === undefined && (baseUrl === undefined || String(baseUrl) === '')) {
+    throw new TypeError('googleFonts: `source` needs a `baseUrl` or a `url` function.');
+  }
+  return {
+    url: spec.url ?? ((file) => joinKey(String(baseUrl), file.key)),
+    headers: spec.headers,
+    credentials: spec.credentials ?? 'same-origin',
+  };
+}
+
+/**
+ * `base` with `key` as its last path segment, before any query or fragment. A base with no
+ * path (`?v=2`) gives a URL relative to the page (`<key>?v=2`), never one at the origin root.
+ */
+function joinKey(base: string, key: string): string {
+  const cut = base.search(/[?#]/);
+  const path = cut < 0 ? base : base.slice(0, cut);
+  const rest = cut < 0 ? '' : base.slice(cut);
+  if (path === '') return `${key}${rest}`;
+  return `${path.replace(/\/+$/, '')}/${key}${rest}`;
 }
 
 const fontKey = (face: { family: string; weight: number; style: string }): string =>
