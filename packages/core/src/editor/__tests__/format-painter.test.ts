@@ -254,16 +254,17 @@ describe('the capture', () => {
   test('a word painted in a list item keeps its numbering (#2608)', () => {
     const item = p(
       textRun('first item words'),
-      '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>'
+      '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr><w:jc w:val="center"/></w:pPr>'
     );
     for (const source of ['caret', 'part'] as const) {
       withEditor(p(textRun('loud', '<w:rPr><w:b/></w:rPr>')) + item, (editor) => {
         if (source === 'caret') caretAt(editor, 0, 2);
         else select(editor, [0, 0], [0, 3]);
         editor.exec({ type: 'copyFormatting' });
+        expect(editor.surface!.formatPainter.state().level).toBe('run');
         caretAt(editor, 1, 2);
         expect(editor.exec({ type: 'pasteFormatting' })).toMatchObject({ ok: true });
-        expect(paragraphProperties(editor, 1)).toContain('numPr');
+        expect(paragraphProperties(editor, 1).join()).toMatch(/numPr.*jc=center/);
         expect(runProperties(editor, 1, 0)).toContain('b=1');
       });
     }

@@ -237,7 +237,7 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
    * write in this lane already uses: a range that covers a paragraph's whole text, or that
    * reaches past it into another paragraph, owns that paragraph's mark. A caret or a part of
    * one paragraph copies character formatting only, so painting a word in a list item keeps
-   * its `w:numPr` (ECMA-376 Part 1 §17.3.1.19). A caret in an EMPTY paragraph is the one caret
+   * its `w:numPr` (`CT_NumPr`, ECMA-376 Part 1 §17.3.1.19). A caret in an EMPTY paragraph is the one caret
    * that holds the whole paragraph, so it copies the paragraph formatting.
    */
   const coversAParagraphMark = (
@@ -263,9 +263,13 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
     // no style contributes no `w:pStyle`, which is exactly right: the apply below is a
     // REPLACING write, so an unnamed style drops the target's and the target falls back to
     // the document default — the style the source paragraph is itself written in.
-    const paragraphProperties = coversAParagraphMark(from, to, rectangular)
-      ? directParagraphProperties(storyPart(), from.paragraphId)
-      : null;
+    // A caret with no face to read, as beside a lone picture, copies the paragraph instead.
+    const caretWithoutFace =
+      !style && from.paragraphId === to.paragraphId && from.offset === to.offset;
+    const paragraphProperties =
+      coversAParagraphMark(from, to, rectangular) || caretWithoutFace
+        ? directParagraphProperties(storyPart(), from.paragraphId)
+        : null;
     // NO SPAN IS NOT NO CAPTURE. An EMPTY paragraph publishes no style span at all, and a
     // caret in one is exactly where a paragraph-level copy earns its keep: copying a blank
     // heading's style, alignment and indents onto another paragraph is what the user is
