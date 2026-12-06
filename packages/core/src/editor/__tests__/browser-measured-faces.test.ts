@@ -1,6 +1,6 @@
-// A face that the shaper cannot measure as the browser paints it (AAT-only rules, an axis the
+// A face that the shaper cannot measure as the browser paints it (rules only in `morx`, `kerx`, or `trak`, an axis the
 // browser sets from the painted size) measures on the browser canvas, and reports
-// `unsupportedFace` once. A shaped face and the fixed fallback keep the shaper.
+// `browserMeasuredFace` once. A shaped face and the fixed fallback keep the shaper.
 
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -74,7 +74,7 @@ function measurementOf(bytes: Uint8Array, producer: string) {
   // The fixed measurer stands in for the canvas: only the producer says which one it is.
   const fallback = { measurer: createFixedMeasurer(), producer };
   const errors: EditorFontError[] = [];
-  const { measurer } = resolvedFontMeasurement(shaping, configuration, fallback, 1, (error) =>
+  const { measurer } = resolvedFontMeasurement(shaping, configuration, fallback, 1, 1, (error) =>
     errors.push(error)
   );
   const style = { ...DEFAULT_RUN_STYLE, fontFamily: REQUEST.family, fontSizePt: 12 };
@@ -91,7 +91,7 @@ describe('faces the browser measures', () => {
   });
 
   for (const [name, bytes, phrase] of [
-    ['AAT-only shaping rules', aatOnly, 'AAT'],
+    ['shaping rules only in morx', aatOnly, 'morx'],
     ['an optical size axis', opticalSize, 'opsz'],
   ] as const) {
     test(`a face with ${name} measures on the canvas and reports once`, () => {
@@ -103,12 +103,12 @@ describe('faces the browser measures', () => {
       expect(measurer.measure('abc', style)).toBe(fallback.measurer.measure('abc', style));
       measurer.measure('abcd', style);
       expect(errors).toHaveLength(1);
-      expect(errors[0]!.code).toBe('unsupportedFace');
+      expect(errors[0]!.code).toBe('browserMeasuredFace');
       expect(errors[0]!.request).toEqual(REQUEST);
       expect(errors[0]!.diagnostic).toContain(phrase);
       // The message names no family: hosts log messages.
       expect(errors[0]!.message).not.toContain(REQUEST.family);
-      expect(fontDiagnosticCode(errors[0]!.code)).toBe('font.unsupported-face');
+      expect(fontDiagnosticCode(errors[0]!.code)).toBe('font.browser-measured');
     });
 
     test(`a face with ${name} keeps the shaper when the fallback is the fixed measurer`, () => {
