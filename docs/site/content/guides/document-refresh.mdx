@@ -330,7 +330,7 @@ Navigation returns `false` for an unavailable location or during replacement. It
 | `busy` | A replacement is running, or a preview blocks edits. | Wait for it to finish. |
 | `edit-unsupported` | The result cannot apply as an undoable edit. The document and its history are unchanged. | Outside a collaboration session, retry the same sequence without `mode: 'edit'`. |
 | `invalid-result` | The update object is malformed, such as a change with wrong field types. | Fix the update. |
-| `invalid-document` | The bytes are not a valid DOCX. The visible document stays. | Report the processor failure. |
+| `invalid-document` | The bytes are not a valid DOCX, or the file crosses a package limit. `openFailure` has the code that a load reports, such as `open.part-limit`. The visible document stays. | Report the processor failure. For a package limit, see [Set package limits](/docs/2.x/guides/open-failures#set-package-limits). |
 | `input-failed` | Pending input or serialization failed. | Report the failure. |
 | `load-failed` | A valid file failed to mount. Check `recovered` for restoration. | Report the failure. |
 | `recovery-failed` | Mounting and restoration both failed. | Offer recovery. |

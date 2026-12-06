@@ -3,7 +3,11 @@
 // that module stays stable.
 
 import type { Node as PMNode } from 'prosemirror-model';
-import type { OoxmlPackageRejection, OoxmlPackageResult } from '@docx-editor.dev/core/store';
+import type {
+  OoxmlPackageLimits,
+  OoxmlPackageRejection,
+  OoxmlPackageResult,
+} from '@docx-editor.dev/core/store';
 import type { ReviewModuleContribution } from '../contracts/modules.ts';
 import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
 import type { TreeApplyResult, TreeDocxSessionView } from './tree-session-contract.ts';
@@ -23,6 +27,11 @@ export interface OpenTreeSessionOptions {
    * See {@link ContentLockPolicy}.
    */
   readonly contentLockPolicy?: ContentLockPolicy;
+  /**
+   * Budgets for the bounded package read: archive size, part count, relationship count, and XML
+   * elements. Omitted, the engine defaults apply. Engine ceilings still apply.
+   */
+  readonly limits?: OoxmlPackageLimits;
 }
 
 /**

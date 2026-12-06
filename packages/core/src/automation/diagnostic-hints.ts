@@ -38,23 +38,23 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'open.zip-invalid-entry-name':
     'The archive contains an entry with an unsafe path, such as ".." or a leading "/". The editor refuses it for safety.',
   'open.zip-entry-limit':
-    'The archive has more entries than the open limit allows. For a trusted file, the server API accepts a higher limit: limits.zip.maxEntries in createServer.',
+    'The archive has more entries than the open limit allows. For a trusted file, set a higher limits.zip.maxEntries in createDocxEditor or createServer.',
   'open.zip-size-limit':
-    'The archive expands to more than the total size limit. For a trusted file, the server API accepts a higher limit: limits.zip.maxTotalBytes in createServer.',
+    'The archive expands to more than the total size limit. For a trusted file, set a higher limits.zip.maxTotalBytes in createDocxEditor or createServer.',
   'open.zip-ratio-limit':
-    'The file expands to many times its compressed size, which is how a decompression bomb looks. For a trusted file, the server API accepts a higher limit: limits.zip.maxRatio in createServer.',
+    'The file expands to many times its compressed size, which is how a decompression bomb looks. For a trusted file, set a higher limits.zip.maxRatio in createDocxEditor or createServer.',
   'open.xml-malformed':
     'An XML part of the document is not well formed. Opening and saving the file in a desktop editor usually repairs it.',
   'open.xml-dtd-forbidden':
     'An XML part declares a DTD or an entity. The editor refuses these to block XML entity attacks.',
   'open.xml-part-size-limit':
-    'One XML part is larger than the per-part size limit. For a trusted file, the server API accepts a higher limit: limits.xml.maxBytes in createServer.',
+    'One XML part is larger than the per-part size limit. For a trusted file, set a higher limits.xml.maxBytes in createDocxEditor or createServer.',
   'open.xml-depth-limit':
     'An XML part nests deeper than the depth limit, often through deeply nested tables. This limit is fixed; flatten the nesting to open the file.',
   'open.xml-element-limit':
-    'An XML part has more elements than the element limit. For a trusted file, the server API accepts a higher limit: limits.xml.maxElements in createServer.',
+    'An XML part has more elements than the element limit. For a trusted file, set a higher limits.xml.maxElements in createDocxEditor or createServer.',
   'open.invalid-limits':
-    'The limits passed to createServer are not valid numbers. Check the limits option.',
+    'The package limits are not valid. Counts and sizes must be integers of zero or more. Check the limits option.',
   'open.content-types-invalid':
     'The file has no valid [Content_Types].xml part, so it is not a usable Office Open XML package. Save it again as .docx.',
   'open.missing-main-document':
@@ -62,9 +62,9 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'open.relationships-invalid':
     'A relationship in the package is invalid or duplicated. Opening and saving the file in a desktop editor usually repairs it.',
   'open.relationship-limit':
-    'The package has more relationships than the open limit allows. For a trusted file, the server API accepts a higher limit: limits.maxRelationships in createServer.',
+    'The package has more relationships than the open limit allows. For a trusted file, set a higher limits.maxRelationships in createDocxEditor or createServer.',
   'open.part-limit':
-    'The package has more XML parts than the open limit allows. For a trusted file, the server API accepts a higher limit: limits.maxXmlParts in createServer.',
+    'The package has more XML parts than the open limit allows. For a trusted file, set a higher limits.maxXmlParts in createDocxEditor or createServer. Each XML part is one archive entry, so above 10,000 parts also raise limits.zip.maxEntries.',
   'open.failed':
     'The document could not be opened for a reason without a specific code. Report it with the engine version.',
   'save.no-document':
@@ -214,6 +214,8 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
     'A custom node points at a payload the document does not contain, often after a partial export or a manual edit. The node opened without its data.',
   'font.unsupported-face':
     'A font face uses a format or face index the editor does not support. The editor uses a substitute.',
+  'font.browser-measured':
+    'A font face loaded and paints with its own glyphs, but the browser measures it: the shaper cannot apply its shaping tables or a variation axis. Line breaks can differ between platforms. Nothing failed.',
   'performance.slow-interaction':
     'More than one key press or click in 20 took over 200 ms to reach the screen. Compare the layout and paint timings in this event: slow layout follows document size, slow paint follows the pages on screen.',
 };

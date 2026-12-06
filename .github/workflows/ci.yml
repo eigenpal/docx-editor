@@ -234,6 +234,9 @@ jobs:
       - name: PDF packed consumer check
         if: "matrix.check == 'packages'"
         run: "bun run --filter '@docx-editor.dev/docx-to-pdf' check:consumer"
+      - name: Fonts packed consumer check
+        if: "matrix.check == 'packages'"
+        run: "bun run --filter '@docx-editor.dev/fonts' check:consumer"
       - name: Published-package artifact check
         if: "matrix.check == 'packages'"
         run: bun run check:package-artifacts

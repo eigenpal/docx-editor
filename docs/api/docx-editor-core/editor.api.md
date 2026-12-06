@@ -2243,6 +2243,18 @@ export interface DocumentHandle {
 }
 
 // @public
+export type DocumentOpenDiagnosticCode = 'open.unsupported-source' | 'open.zip-corrupt' | 'open.zip-invalid-entry-name' | 'open.zip-entry-limit' | 'open.zip-size-limit' | 'open.zip-ratio-limit' | 'open.xml-malformed' | 'open.xml-dtd-forbidden' | 'open.xml-part-size-limit' | 'open.xml-depth-limit' | 'open.xml-element-limit' | 'open.invalid-limits' | 'open.content-types-invalid' | 'open.missing-main-document' | 'open.relationships-invalid' | 'open.relationship-limit' | 'open.part-limit' | 'open.failed';
+
+// @public
+export interface DocumentOpenFailure {
+    readonly code: DocumentOpenDiagnosticCode;
+    readonly reason: DocumentOpenFailureReason;
+}
+
+// @public
+export type DocumentOpenFailureReason = 'damaged' | 'not-docx' | 'too-large' | 'blocked' | 'unknown';
+
+// @public
 export interface DocumentRefresh {
     applyUpdate(update: RefreshUpdate): Promise<RefreshResult>;
     cancel(): void;
@@ -2347,7 +2359,9 @@ export interface DocxEditorConfig {
     fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
     fontShaping?: FontShapingOptions;
     imageDecodePort?: ImageDecodePort;
+    limits?: OoxmlPackageLimits;
     locale?: string;
+    localFonts?: LocalFontsMode;
     lockedControlNavigation?: LockedControlNavigation;
     mode?: 'edit' | 'view' | 'suggesting';
     modules?: readonly EditorModule[];
@@ -2376,8 +2390,10 @@ export interface DocxEditorInstance extends Editor {
     // @internal
     getReviewAuthorStyle(author: string): RevisionAuthorStyle | undefined;
     isReviewAuthorVisible(author: string): boolean;
+    localFontAccess(): Promise<LocalFontAccess>;
     readonly mountGeneration: number;
     presenceColorFor(name: string): string;
+    requestLocalFontAccess(): Promise<LocalFontAccess>;
     setAllReviewAuthorsVisible(visible: boolean): void;
     setAuthor(author: string | undefined): void;
     setBookmarkChrome(handlers: BookmarkChromeHandlers): Unsubscribe;
@@ -2392,6 +2408,7 @@ export interface DocxEditorInstance extends Editor {
     setHyperlinkChrome(handlers: HyperlinkChromeHandlers): Unsubscribe;
     setInvalidTextFormFieldChrome(handlers: InvalidTextFormFieldChromeHandlers, options?: PopupChromeRegistrationOptions): Unsubscribe;
     setLocale(locale: string | undefined): void;
+    setLocalFonts(mode: LocalFontsMode): Promise<void>;
     setMode(mode: 'edit' | 'view' | 'suggesting' | undefined): void;
     setOpeningIndicatorHost(host: OpeningIndicatorHost | null): void;
     setRemoteCaretLabelHost(host: RemoteCaretLabelHost | null): void;
@@ -3600,6 +3617,12 @@ export interface LoadFontsResult extends FontConfigurationFragment {
 export const LOADING_SNAPSHOT: EditorSnapshot;
 
 // @public
+export type LocalFontAccess = 'granted' | 'prompt' | 'denied' | 'unsupported' | 'blocked' | 'disabled';
+
+// @public
+export type LocalFontsMode = 'off' | 'detect' | 'read';
+
+// @public
 export type LockedControlNavigation = 'characters' | 'atomic';
 
 // @public
@@ -3741,6 +3764,14 @@ export function observeHostDirection(node: Element, onChange: () => void): () =>
 
 // @public
 export function observeUnsupportedElements(container: HTMLElement, listener: (hosts: readonly UnsupportedElementHost[]) => void): () => void;
+
+// @public
+export interface OoxmlPackageLimits {
+    readonly maxRelationships?: number;
+    readonly maxXmlParts?: number;
+    readonly xml?: Partial<XmlLimits>;
+    readonly zip?: Partial<ZipLimits>;
+}
 
 // @public
 export function openChartPaneAt(editor: Editor, event: Pick<MouseEvent, 'target' | 'clientX' | 'clientY'>): boolean;
@@ -4142,9 +4173,9 @@ export interface PaginatedSurfaceOptions {
     readonly fontAlias?: (family: string) => string | undefined;
     readonly hiddenRevisionAuthors?: readonly string[];
     readonly imageDecodePort?: ImageDecodePort;
+    readonly limits?: OoxmlPackageLimits;
     readonly locale?: string;
     readonly lockedControlNavigation?: LockedControlNavigation;
-    // (undocumented)
     readonly measurer?: TextMeasurer;
     readonly onBackspaceOverCells?: () => boolean;
     // (undocumented)
@@ -4703,6 +4734,7 @@ export interface RefreshRefusalFields {
     readonly message: string;
     // (undocumented)
     readonly ok: false;
+    readonly openFailure?: DocumentOpenFailure;
     readonly recovered?: boolean;
     // (undocumented)
     readonly resultId: string;
@@ -4802,7 +4834,11 @@ export type ReplaceDocumentRefusal = {
     readonly code: 'invalidRequest';
     readonly reason?: undefined;
 } | {
-    readonly code: 'invalidDocument' | 'busy';
+    readonly code: 'invalidDocument';
+    readonly openFailure: DocumentOpenFailure;
+    readonly reason?: undefined;
+} | {
+    readonly code: 'busy';
     readonly reason?: undefined;
 });
 
@@ -6551,6 +6587,19 @@ export const WORD_DEFAULT_FONT: FontConfiguration['defaultFont'];
 
 // @public
 export function writeTextToClipboard(owner: Node | null, text: string): Promise<void>;
+
+// @public
+export interface XmlLimits {
+    readonly maxBytes: number;
+    readonly maxElements?: number;
+}
+
+// @public
+export interface ZipLimits {
+    readonly maxEntries: number;
+    readonly maxRatio?: number;
+    readonly maxTotalBytes: number;
+}
 
 // @public
 export const ZOOM_MAX = 5;

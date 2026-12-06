@@ -16,6 +16,7 @@ import { runObservedStoreTransaction } from '../package/canonical-primitive-capt
 import { duplicateIdAgainstPrevious } from '../package/delta-id-uniqueness.ts';
 import { validatePackageInvariants } from '../package/package-edit.ts';
 import type { OoxmlExternalTarget, OoxmlPackage } from '../package/ooxml-package.ts';
+import { withRemoteUnreadParts } from '../package/unread-parts-remote.ts';
 import { canonicalTreeDifference } from '../package/ooxml-serialize.ts';
 import {
   ooxmlTreesEqual,
@@ -325,6 +326,8 @@ export function publishRemoteCanonicalPackage(
   }
   const rejection = validateRemoteCanonicalPackage(pkg, current);
   if (rejection) return rejection;
+  // Shared state holds an unread part as bytes and not the reader's list of such parts.
+  const installable = withRemoteUnreadParts(pkg, current);
   const bodyPartName = store.bodyStore().part.name;
   // The narrowed dirty set names paragraphs of the main document part. A body store that is
   // not that part means the ids would address the wrong story.
@@ -333,7 +336,7 @@ export function publishRemoteCanonicalPackage(
     store,
     () => {
       const fromRevision = store.packageRevision;
-      store.installAuthoritativePackageSnapshot(pkg);
+      store.installAuthoritativePackageSnapshot(installable);
       const change = store.publishStoryWrite({
         change: 'model-change',
         fromRevision,

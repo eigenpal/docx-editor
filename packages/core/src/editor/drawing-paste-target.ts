@@ -25,7 +25,7 @@
 
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
 import type { CanResult, EditorCommand } from '../contracts/editor.ts';
-import { readOoxmlPackage } from '../store/package/ooxml-package.ts';
+import { readFragmentPackage } from '../store/package/fragment-package-read.ts';
 import { fragmentFromHtml } from './clipboard-fragment-codec.ts';
 import { projectExternalHtml } from './clipboard-html-read.ts';
 import { htmlHasVisibleText } from './clipboard-plain-text.ts';
@@ -304,7 +304,7 @@ export function pasteHtmlHoldsDrawing(html: string | null): boolean {
     const projected = projectExternalHtml(html);
     return projected.ok && projected.imageCount > 0;
   }
-  const read = readOoxmlPackage(embedded.bytes);
+  const read = readFragmentPackage(embedded.bytes);
   if (!read.ok) return false;
   const pending: OoxmlNode[] = [...read.package.parts.values()].map((part) => part.root);
   while (pending.length) {

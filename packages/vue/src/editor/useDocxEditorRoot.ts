@@ -4,13 +4,16 @@ import type {
   ReviewDisplayMode,
   FieldResultsMode,
   ContentLockPolicy,
+  OoxmlPackageLimits,
   FontShapingOptions,
+  LocalFontsMode,
   LockedControlNavigation,
   MeasurementUnit,
 } from '@docx-editor.dev/core/editor';
 import { formControlTranslateKey } from './form-control-translate';
 import { warnFieldResultsChanged } from './field-results-warning';
 import { warnContentLockPolicyChanged } from './content-lock-policy-warning';
+import { warnLimitsChanged } from './limits-warning';
 import { warnFieldDateChanged } from './field-date-warning';
 import { warnLockedControlNavigationChanged } from './locked-control-navigation-warning';
 import {
@@ -79,6 +82,15 @@ export interface DocxEditorRootProps {
   fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
   /** Explicit shaping byte ceiling; a changed maxFontBytes value remounts. */
   fontShaping?: FontShapingOptions;
+  /**
+   * How the editor uses fonts installed on the reader's computer, for a family that no font
+   * source and no metric-compatible substitute serves. `'detect'` (default) uses the installed
+   * font. `'off'` never draws the declared family from the computer: it renders in its fallback
+   * face and the font notice lists it. `'read'` also reads the font file when the origin already
+   * has the `local-fonts` permission. A changed value applies in place (`setLocalFonts`), so
+   * edits, selection and undo history stay.
+   */
+  localFonts?: LocalFontsMode;
   /** Author for later comments, replies, and tracked changes. Changes apply without a remount. */
   author?: string;
   /**
@@ -137,6 +149,15 @@ export interface DocxEditorRootProps {
    * with a development warning.
    */
   contentLockPolicy?: ContentLockPolicy;
+  /**
+   * Budgets for the bounded read of each document: archive entries and size, XML parts,
+   * relationships, and XML bytes and elements. Omitted, the engine defaults apply. Raise one
+   * for a trusted document that a default refuses, or lower them for untrusted input. An
+   * invalid value throws a `TypeError` that names the field. Read when the editor instance is
+   * created. A new `document` value creates a new instance, which reads the current `limits`.
+   * A change in value alone is ignored, with a development warning.
+   */
+  limits?: OoxmlPackageLimits;
   /**
    * How the caret moves through an inline content control whose content is locked.
    * `'characters'` (the default) walks through its characters. `'atomic'` makes
@@ -204,10 +225,14 @@ export function useDocxEditorRootOwner(
   let createdFieldDate: DocxEditorRootProps['fieldDate'];
   /** The `contentLockPolicy` the current instance was created with. */
   let createdContentLockPolicy: DocxEditorRootProps['contentLockPolicy'];
+  /** The `limits` the current instance was created with. */
+  let createdLimits: DocxEditorRootProps['limits'];
   /** The `lockedControlNavigation` the current instance was created with. */
   let createdLockedControlNavigation: DocxEditorRootProps['lockedControlNavigation'];
   /** The `fonts` the current instance holds: created with, or last handed to `setFonts`. */
   let createdFonts: DocxEditorRootProps['fonts'];
+  /** The `localFonts` mode the current instance holds. */
+  let createdLocalFonts: DocxEditorRootProps['localFonts'];
   const markupRevision = shallowRef(0);
   let applyingMarkup = false;
   const tick = shallowRef(0);
@@ -345,13 +370,16 @@ export function useDocxEditorRootOwner(
     createdFieldResults = p.fieldResults;
     createdFieldDate = p.fieldDate;
     createdContentLockPolicy = p.contentLockPolicy;
+    createdLimits = p.limits;
     createdLockedControlNavigation = p.lockedControlNavigation;
     createdFonts = p.fonts;
+    createdLocalFonts = p.localFonts;
     const instance = createDocxEditor({
       unsupportedElementRules: unsupportedRegistry.current(),
       ...(p.document !== undefined ? { document: p.document } : {}),
       ...(p.fonts ? { fonts: p.fonts } : {}),
       ...(p.fontShaping ? { fontShaping: p.fontShaping } : {}),
+      ...(p.localFonts !== undefined ? { localFonts: p.localFonts } : {}),
       ...(p.author !== undefined ? { author: p.author } : {}),
       ...(p.locale !== undefined ? { locale: p.locale } : {}),
       translate: translateResolver.value,
@@ -360,6 +388,7 @@ export function useDocxEditorRootOwner(
       ...(p.fieldResults !== undefined ? { fieldResults: p.fieldResults } : {}),
       ...(p.fieldDate !== undefined ? { fieldDate: p.fieldDate } : {}),
       ...(p.contentLockPolicy !== undefined ? { contentLockPolicy: p.contentLockPolicy } : {}),
+      ...(p.limits !== undefined ? { limits: p.limits } : {}),
       ...(p.lockedControlNavigation !== undefined
         ? { lockedControlNavigation: p.lockedControlNavigation }
         : {}),
@@ -439,6 +468,22 @@ export function useDocxEditorRootOwner(
       createdFonts = fonts;
       // Rejects only after destroy; font failures report through `fontError`.
       editor.setFonts(fonts).catch(() => {});
+    },
+    { flush: 'post' }
+  );
+
+  // A new `localFonts` mode applies to the live document, like `fonts`.
+  watch(
+    () => [editorRef.value, toValue(props).localFonts] as const,
+    ([editor, localFonts]) => {
+      if (!editor || createdLocalFonts === localFonts) return;
+      createdLocalFonts = localFonts;
+      // A value that is not a mode keeps the current one: say so, as the constructor does.
+      editor
+        .setLocalFonts(localFonts ?? 'detect')
+        .catch((error: { code?: string; message?: string }) => {
+          if (error?.code === 'invalidArgs') console.warn(`[docx-editor] ${error.message}`);
+        });
     },
     { flush: 'post' }
   );
@@ -550,6 +595,15 @@ export function useDocxEditorRootOwner(
     () => [editorRef.value, toValue(props).contentLockPolicy] as const,
     ([editor, contentLockPolicy]) => {
       if (editor) warnContentLockPolicyChanged(createdContentLockPolicy, contentLockPolicy);
+    },
+    { flush: 'post' }
+  );
+
+  // Compared by value, so an inline limits object re-created on each render does not warn.
+  watch(
+    () => [editorRef.value, toValue(props).limits] as const,
+    ([editor, limits]) => {
+      if (editor) warnLimitsChanged(createdLimits, limits);
     },
     { flush: 'post' }
   );

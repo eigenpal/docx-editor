@@ -28,12 +28,15 @@ export type DefaultFontFamily = 'Calibri' | 'Cambria' | 'Times New Roman' | 'Ari
 
 // @public
 export interface DefaultFontLoadFailure {
+    readonly code?: 'loadFailed' | 'hashMismatch';
     // (undocumented)
     readonly diagnostic: string;
     // (undocumented)
     readonly family: string;
     // (undocumented)
     readonly file: string;
+    readonly request?: DefaultFontSource['request'];
+    readonly status?: number;
 }
 
 // @public

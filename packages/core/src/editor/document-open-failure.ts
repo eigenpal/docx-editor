@@ -40,6 +40,14 @@ export function documentOpenFailure(code: DocumentOpenDiagnosticCode): DocumentO
   return Object.freeze({ code, reason: REASONS[code] ?? 'unknown' });
 }
 
+/** The refusal a person sees for a refused package read or session open. */
+export function refusedOpenFailure(refused: {
+  readonly reason: string;
+  readonly limit?: string;
+}): DocumentOpenFailure {
+  return documentOpenFailure(openDiagnosticCode(refused.reason, refused.limit));
+}
+
 /** The facade's refused-open state. */
 export interface DocumentOpenFailureState {
   readonly parseError: string | null;

@@ -12,7 +12,8 @@ import {
   packageTransactionPublished,
   runObservedStoreTransaction,
 } from '../package/canonical-primitive-capture.ts';
-import { readOoxmlPackage, type OoxmlPackage } from '../package/ooxml-package.ts';
+import type { OoxmlPackage } from '../package/ooxml-package.ts';
+import { readFragmentPackage } from '../package/fragment-package-read.ts';
 import { withoutStoryEndParagraph } from '../package/ooxml-story-end-repair.ts';
 import { mergeFragmentIntoPackage, type FragmentMergeResult } from './clipboard-fragment-merge.ts';
 import {
@@ -211,7 +212,7 @@ export function applyFragmentPaste(
   if (input.fragmentBytes.byteLength > MAX_FRAGMENT_DECODED_BYTES) {
     return { ok: false, reason: 'invalidArgs', detail: 'fragment-too-large' };
   }
-  const read = readOoxmlPackage(input.fragmentBytes);
+  const read = readFragmentPackage(input.fragmentBytes);
   if (!read.ok) {
     return { ok: false, reason: 'invalidArgs', detail: `fragment-read:${read.reason}` };
   }

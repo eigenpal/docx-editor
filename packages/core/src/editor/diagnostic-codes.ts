@@ -253,6 +253,7 @@ const FONT_CODES: Readonly<Record<EditorFontErrorCode, FontDiagnosticCode>> = {
   fontMismatch: 'font.integrity-mismatch',
   unsupportedFaceIndex: 'font.unsupported-face',
   unsupportedFace: 'font.unsupported-face',
+  browserMeasuredFace: 'font.browser-measured',
 };
 
 /** The public code for a font failure. Unknown codes count as a failed load. */
