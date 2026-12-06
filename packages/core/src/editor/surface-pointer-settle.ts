@@ -15,15 +15,28 @@ export interface SelectionSettle {
 
 /** Whether a further click of the same multi-click could not grow the settled selection. */
 export function gestureSettledFinal(
-  granularity: 'character' | 'word' | 'paragraph',
-  anchorRange: PositionRange,
+  gesture: {
+    readonly granularity: 'character' | 'word' | 'paragraph';
+    readonly anchorRange: PositionRange;
+    /** What the press selected, or `final` for a press no further click can grow. */
+    readonly pressed?: SemanticSelection | 'final';
+  },
   selection: SemanticSelection,
   cellSelected: boolean
 ): boolean {
-  if (granularity === 'paragraph' || cellSelected) return true;
+  if (gesture.pressed === 'final' || gesture.granularity === 'paragraph' || cellSelected) {
+    return true;
+  }
   const { anchor, head } = selection;
-  const { from, to } = anchorRange;
+  // Compared with what the press itself selected, which atomic controls can widen.
+  const pressed = gesture.pressed ?? {
+    anchor: gesture.anchorRange.from,
+    head: gesture.anchorRange.to,
+  };
   const same = (a: typeof anchor, b: typeof anchor) =>
     a.paragraphId === b.paragraphId && a.offset === b.offset;
-  return !((same(anchor, from) && same(head, to)) || (same(anchor, to) && same(head, from)));
+  return !(
+    (same(anchor, pressed.anchor) && same(head, pressed.head)) ||
+    (same(anchor, pressed.head) && same(head, pressed.anchor))
+  );
 }

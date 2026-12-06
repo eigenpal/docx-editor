@@ -202,9 +202,12 @@ export type SurfaceFormatPainter = FormatPainterOps & {
    */
   applyIfArmed(settle?: { readonly final: boolean }): void;
   /**
-   * Drop a paint that waits for the multi-click interval. A new press calls it, so the next
-   * settle decides, and so does the surface when it is destroyed.
+   * A selection press began. A further click of the same multi-click drops a paint that
+   * waits, so the next settle decides; any other press paints it first, so a quick click on
+   * another word does not lose the paint of the last one.
    */
+  pressStarted(continues: boolean): void;
+  /** Drop a paint that waits for the multi-click interval, as the surface does when destroyed. */
   dropWaitingPaint(): void;
 };
 
@@ -295,6 +298,7 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
   };
 
   const capture = (): boolean => {
+    dropWaitingPaint();
     if (!captureNow()) return false;
     deps.publish();
     return true;
@@ -457,6 +461,8 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
   };
 
   const apply = (): FormatPainterPaintResult => {
+    // An explicit paint or copy replaces a paint that waits for the multi-click interval.
+    dropWaitingPaint();
     const result = applyNow();
     // A single-application arming is spent by the paint, whichever gesture ran it. Left
     // standing after a Ctrl+Alt+V, the painter kept the copy cursor on the pages and the next
@@ -480,9 +486,11 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
 
   /** A paint that waits for the multi-click interval to end, when one does. */
   let cancelWaitingPaint: (() => void) | null = null;
+  let waitingPaint: (() => void) | null = null;
   const dropWaitingPaint = (): void => {
     cancelWaitingPaint?.();
     cancelWaitingPaint = null;
+    waitingPaint = null;
   };
 
   const paintSettled = (): void => {
@@ -512,6 +520,7 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
     },
     disarm,
     press(): boolean {
+      dropWaitingPaint();
       const at = deps.now();
       const doublePress = lastPressAt !== null && at - lastPressAt < DOUBLE_PRESS_WINDOW_MS;
       const previous = mode;
@@ -563,6 +572,7 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
       return true;
     },
     armOnce(): boolean {
+      dropWaitingPaint();
       if (!captureNow()) return false;
       // A fresh gesture: a toolbar press right after this must not read as its second half.
       lastPressAt = null;
@@ -582,13 +592,21 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
       // word or the paragraph, so the paint waits for the multi-click interval. It paints
       // only the selection the gesture left; a selection moved since then is not its target.
       const settled = deps.selection();
-      cancelWaitingPaint = deps.schedule(() => {
+      const paintIfUnmoved = () => {
         cancelWaitingPaint = null;
+        waitingPaint = null;
         const now = deps.selection();
         const same = (a: SemanticPosition, b: SemanticPosition) =>
           a.paragraphId === b.paragraphId && a.offset === b.offset;
         if (same(now.anchor, settled.anchor) && same(now.head, settled.head)) paintSettled();
-      }, MULTI_CLICK_MS);
+      };
+      waitingPaint = paintIfUnmoved;
+      cancelWaitingPaint = deps.schedule(paintIfUnmoved, MULTI_CLICK_MS);
+    },
+    pressStarted(continues) {
+      const waiting = waitingPaint;
+      dropWaitingPaint();
+      if (!continues) waiting?.();
     },
     dropWaitingPaint,
   };

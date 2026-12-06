@@ -6067,7 +6067,7 @@ export function mountPaginatedSurface(
       // An armed format painter paints the selection the gesture just produced. The standard
       // gesture exactly: arm, then drag over the text that should take the formatting.
       onSelectionSettled: (settle) => formatPainter.applyIfArmed(settle),
-      onSelectionPress: () => formatPainter.dropWaitingPaint(),
+      onSelectionPress: (continues) => formatPainter.pressStarted(continues),
       activeHeaderFooter: () => pointerHeaderFooterState(hfOutsideBox()),
       ...storyTransitions,
       onContentControlWidget: (controlId, kind) => openContentControlWidget(controlId, kind),

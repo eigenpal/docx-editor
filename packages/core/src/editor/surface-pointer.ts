@@ -156,8 +156,8 @@ export interface PointerHost {
    * rather than acted on here, because the pointer lane owns geometry and nothing else.
    */
   onSelectionSettled?(settle: SelectionSettle): void;
-  /** A press has started a selection gesture, so a settle still to come will follow it. */
-  onSelectionPress?(): void;
+  /** A selection press began; `continues` when it is a further click of a multi-click. */
+  onSelectionPress?(continues: boolean): void;
   /** Generated text, such as table of contents rows, that takes no drop and no point target. */
   isReadOnlyPosition?(position: SemanticPosition): boolean;
   /**
@@ -230,6 +230,8 @@ interface Gesture {
   readonly anchorCell: TableCellAddress | null;
   /** Set once the drag leaves the cell it started in, and never unset before the release. */
   cellDragging: boolean;
+  /** What the press selected, or `final` for a press no further click can grow. */
+  pressed?: SemanticSelection | 'final';
   /** Last client point, so autoscroll can keep extending while the pointer is still. */
   clientX: number;
   clientY: number;
@@ -879,9 +881,9 @@ export function createPointerController(
     gestureDocument.addEventListener('pointermove', onPointerMove);
     gestureDocument.addEventListener('pointerup', onPointerUp);
     gestureDocument.addEventListener('pointercancel', onPointerUp);
-    host.onSelectionPress?.();
 
     const count = clicks();
+    host.onSelectionPress?.(count > 1);
     // A repeated press on a picture or a chart keeps it selected, never the word beside it.
     const onObject = repeatedPressOnObject(layout, hit, target);
     const granularity =
@@ -913,6 +915,7 @@ export function createPointerController(
           anchorRange: ordered,
           anchorCell: hit.cell,
           cellDragging: false,
+          pressed: 'final',
           clientX: event.clientX,
           clientY: event.clientY,
         };
@@ -927,6 +930,7 @@ export function createPointerController(
           anchorRange: unit,
           anchorCell: hit.cell,
           cellDragging: false,
+          pressed: 'final',
           clientX: event.clientX,
           clientY: event.clientY,
         };
@@ -947,6 +951,7 @@ export function createPointerController(
         anchorRange: { from: current.anchor, to: current.anchor },
         anchorCell: hit.cell,
         cellDragging: false,
+        pressed: 'final',
         clientX: event.clientX,
         clientY: event.clientY,
       };
@@ -990,6 +995,7 @@ export function createPointerController(
         )
       );
     }
+    if (gesture && !gesture.pressed) gesture.pressed = host.selection();
   };
 
   /** Publish a selection without letting a throwing host strand the gesture. */
@@ -1037,14 +1043,8 @@ export function createPointerController(
     // model's answer rather than whatever the browser left behind mid-drag.
     if (event.type === 'pointerup') {
       host.onTextFormPointerUp?.(event);
-      host.onSelectionSettled?.({
-        final: gestureSettledFinal(
-          active.granularity,
-          active.anchorRange,
-          host.selection(),
-          host.cellSelection() !== null
-        ),
-      });
+      const cells = host.cellSelection() !== null;
+      host.onSelectionSettled?.({ final: gestureSettledFinal(active, host.selection(), cells) });
     }
   };
 

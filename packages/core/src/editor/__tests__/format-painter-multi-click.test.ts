@@ -194,4 +194,54 @@ describe('the format painter and a multi-click', () => {
       surface.destroy();
     }
   });
+
+  function clickAt(pages: HTMLElement, x: number): void {
+    pages.dispatchEvent(pointer('pointerdown', x, 25));
+    document.dispatchEvent(pointer('pointerup', x, 25));
+  }
+
+  test('a locked painter paints each of two quick clicks on separate words', async () => {
+    const bold = '<w:rPr><w:b/></w:rPr>';
+    const { surface, pages } = mount(p(textRun('plain')) + p(textRun('second line here', bold)));
+    try {
+      armFromPlain(surface);
+      surface.formatPainter.press();
+      expect(surface.formatPainter.state().mode).toBe('locked');
+      clickAt(pages, 40);
+      clickAt(pages, 120);
+      await waitOutMultiClick();
+      const unbold = facesOf(surface, 1).filter((face) => face.includes('b=0'));
+      expect(unbold.length).toBeGreaterThanOrEqual(2);
+      expect(surface.formatPainter.state().mode).toBe('locked');
+    } finally {
+      surface.destroy();
+    }
+  });
+
+  test('an explicit paint during the pause paints once', async () => {
+    const bold = '<w:rPr><w:b/></w:rPr>';
+    const { surface, pages } = mount(p(textRun('plain')) + p(textRun('second line here', bold)));
+    try {
+      armFromPlain(surface);
+      surface.formatPainter.press();
+      clicks(pages, 1);
+      const before = surface.state().revision;
+      surface.formatPainter.apply();
+      const after = surface.state().revision;
+      await waitOutMultiClick();
+      expect(after).toBe(before + 1);
+      expect(surface.state().revision).toBe(after);
+    } finally {
+      surface.destroy();
+    }
+  });
+
+  test('destroying the surface during the pause paints nothing', async () => {
+    const { surface, pages } = mount(p(textRun('plain')) + p(textRun('second line here')));
+    armFromPlain(surface);
+    clicks(pages, 1);
+    surface.destroy();
+    await waitOutMultiClick();
+    expect(surface.formatPainter.state().mode).toBe('once');
+  });
 });
