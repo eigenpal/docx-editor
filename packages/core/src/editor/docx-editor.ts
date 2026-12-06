@@ -1304,7 +1304,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         const laidOut = surface && mountedSeq === seq ? laidOutFontFacesOf(surface) : undefined;
         const held = laidOut?.some((face) => face.family && fontHold.family(face.family));
         fontHold.release(fontFamilyCovered); // a picked family whose face arrived shows in it
-        const paintAlias = (installedAlias = paintFontAlias());
+        const paintAlias = paintFontAlias();
         const fallbackResolution = browserFallbackMeasurer(
           container,
           scaleOf(),
@@ -1321,6 +1321,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           fontHold.family
         );
         shapedMeasurer = measurement.measurer;
+        installedAlias = paintAlias;
         const next = { shaping, fonts, producer: measurement.producer, alias: paintAlias };
         shapedProducer = laidOutFontProducer(installedFonts, next, held ? undefined : laidOut);
         fontsResolving = false;
