@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A blocked column move reported the table edge.",
+  "after": "A column move blocked by a merged cell reports the merged cell.",
+  "reason": "Only the refusal text of a local command changes; no shared state or operation changes.",
+  "tests": ["packages/core/src/editor/__tests__/table-move-commands.test.ts"],
+  "changeset": "column-move-merged-reason",
+  "migration": null
+}

@@ -1210,7 +1210,8 @@
     "tableLockedControl": "Un contrôle de contenu verrouillé se trouve dans cette partie du tableau, elle ne peut donc pas être modifiée ici.",
     "suggestingTableJoin": "Désactivez le mode suggestion pour joindre ce paragraphe au tableau. La jonction ne peut pas être suggérée.",
     "staleCaret": "Le curseur n’est plus dans le document. Cliquez à l’endroit où vous voulez écrire.",
-    "selectedCellsChanged": "Un collaborateur a modifié les cellules sélectionnées. Sélectionnez-les à nouveau."
+    "selectedCellsChanged": "Un collaborateur a modifié les cellules sélectionnées. Sélectionnez-les à nouveau.",
+    "columnsMergedToEdge": "Une cellule fusionnée couvre ces colonnes et leurs voisines jusqu’au bord du tableau, elles ne peuvent donc pas être déplacées dans ce sens"
   },
   "equationPopup": {
     "apply": "Appliquer",

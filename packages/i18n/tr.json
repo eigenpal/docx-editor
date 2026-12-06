@@ -1210,7 +1210,8 @@
     "tableLockedControl": "Tablonun bu bölümünde kilitli bir içerik denetimi var, bu yüzden burada değiştirilemez.",
     "suggestingTableJoin": "Bu paragrafı tabloyla birleştirmek için öneri modunu kapatın. Birleştirme önerilemez.",
     "staleCaret": "İmleç artık belgede değil. Yazmak istediğiniz yere tıklayın.",
-    "selectedCellsChanged": "Bir ortak çalışan seçili hücreleri değiştirdi. Hücreleri yeniden seçin."
+    "selectedCellsChanged": "Bir ortak çalışan seçili hücreleri değiştirdi. Hücreleri yeniden seçin.",
+    "columnsMergedToEdge": "Birleştirilmiş bir hücre bu sütunları ve yanlarındaki sütunları tablonun kenarına kadar kapsıyor, bu yüzden bu yöne taşınamazlar"
   },
   "equationPopup": {
     "apply": "Uygula",
