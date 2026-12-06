@@ -438,6 +438,9 @@ describe('local font files', () => {
       await settle();
       expect(fake.calls.filter((call) => call === 'queryLocalFonts')).toHaveLength(2);
       expect(warn).toHaveBeenCalledTimes(1);
+      // The browser reported no policy, so the warning does not blame one.
+      expect(String(warn.mock.calls[0]?.[0])).not.toContain('Permissions Policy');
+      expect(String(warn.mock.calls[0]?.[0])).toContain('requestLocalFontAccess()');
       // The host's own gesture tries again.
       fake.stopRequiringActivation();
       expect(await reader.request()).toBe('granted');
@@ -572,5 +575,101 @@ describe('local font files', () => {
     expect(local.sources()).toEqual([]);
     expect(await local.access()).toBe('disabled');
     local.dispose();
+  });
+
+  test('access() before the first attach waits for it, and the wait is bounded', async () => {
+    const fake = fakeWindow({ state: 'prompt', faces: garamond });
+    let win: LocalFontWindow | null = null;
+    const reader = createLocalFontFiles({
+      enabled: true,
+      hostWindow: () => win,
+      maxFontBytes: 16 * 1024 * 1024,
+      changed: () => {},
+    });
+    // A host can ask before the attach, as a Vue watcher with the default flush does.
+    const early = reader.access();
+    await settle();
+    win = fake.win;
+    reader.resume(); // the first attach
+    expect(await early).toBe('prompt');
+    // An editor that is never attached settles with 'unsupported'.
+    const headless = createLocalFontFiles({
+      enabled: true,
+      hostWindow: () => null,
+      maxFontBytes: 16 * 1024 * 1024,
+      attachWaitMs: 5,
+      changed: () => {},
+    });
+    expect(await headless.access()).toBe('unsupported');
+    // A dispose ends the wait at once.
+    const disposed = createLocalFontFiles({
+      enabled: true,
+      hostWindow: () => null,
+      maxFontBytes: 16 * 1024 * 1024,
+      changed: () => {},
+    });
+    const pending = disposed.access();
+    disposed.dispose();
+    expect(await pending).toBe('unsupported');
+  });
+
+  test('a detach before the retry event keeps the one retry for the next attach', async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const fake = fakeWindow({ faces: garamond, activation: true });
+      const { reader } = files(fake.win);
+      reader.consider(['Garamond']);
+      await settle();
+      expect(fake.listening('pointerdown')).toBe(1);
+      reader.detach();
+      expect(fake.listening('pointerdown')).toBe(0);
+      // Attached to the same window again: the read fails the same way, and the retry is armed.
+      reader.resume();
+      await settle();
+      expect(fake.listening('pointerdown')).toBe(1);
+      expect(warn).not.toHaveBeenCalled();
+      fake.stopRequiringActivation();
+      fake.dispatch('keydown');
+      await settle();
+      expect(reader.sources()).toHaveLength(2);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test('request() admits under the read lock, so two admits never hold files at once', async () => {
+    const size = 3 * 1024 * 1024;
+    const padded = new Uint8Array(size);
+    padded.set(REGULAR);
+    const order: string[] = [];
+    let offer = () => {};
+    const face = (family: string, onRead: () => void) => ({
+      family,
+      postscriptName: 'DejaVuSans',
+      bytes: padded,
+      onRead,
+    });
+    const faces = [
+      // A new family arrives while the request reads its first file; its read must wait.
+      face('Garamond', () => (order.push('Garamond'), offer())),
+      ...Array.from({ length: 7 }, () => face('Garamond', () => order.push('Garamond'))),
+      ...Array.from({ length: 8 }, () => face('Other Family', () => order.push('Other Family'))),
+    ];
+    const fake = fakeWindow({ state: 'prompt', faces, promptAnswer: 'granted' });
+    const { reader } = files(fake.win);
+    offer = () => {
+      offer = () => {};
+      reader.consider(['Other Family']);
+    };
+    reader.consider(['Garamond']);
+    await settle();
+    expect(await reader.request()).toBe('granted');
+    await settle();
+    const firstOther = order.indexOf('Other Family');
+    expect(firstOther).toBeGreaterThan(order.lastIndexOf('Garamond'));
+    expect(reader.sources().map((source) => source.request.family)).toEqual([
+      'Garamond',
+      'Other Family',
+    ]);
   });
 });

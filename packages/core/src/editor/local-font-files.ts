@@ -23,7 +23,8 @@ import { inspectLocalFace, type LocalFaceTables } from './local-font-tables.ts';
  * - `'granted'`, `'prompt'`, `'denied'`: the permission state of the origin.
  * - `'unsupported'`: the browser has no Local Font Access API (for example Firefox, Safari,
  *   mobile browsers, or an insecure context). An editor that was never attached to an element
- *   also answers `'unsupported'`, because it does not know its window yet.
+ *   does not know its window yet: `localFontAccess()` waits for the first attach, and answers
+ *   `'unsupported'` when no attach comes within 5 seconds.
  * - `'blocked'`: a Permissions Policy blocks `local-fonts`, for example in a cross-origin
  *   iframe without `allow="local-fonts"`. A same-origin iframe inherits the permission.
  * - `'disabled'`: the editor's `localFonts` mode is not `'read'`.
@@ -68,6 +69,9 @@ const FACES_PER_FAMILY = 4;
 const CANDIDATES_PER_FAMILY = 12;
 /** All local files the editor holds at once. */
 export const LOCAL_FONT_TOTAL_BYTES = 32 * 1024 * 1024;
+
+/** How long `access()` waits for the first attach before it answers `'unsupported'`. */
+export const LOCAL_FONT_ATTACH_WAIT_MS = 5000;
 
 const fold = (family: string) => family.trim().toLowerCase();
 
@@ -153,15 +157,18 @@ export interface LocalFontFiles {
    * already granted; otherwise they wait for a grant.
    */
   consider(families: readonly string[]): void;
-  /** The permission state. Never prompts. */
+  /**
+   * The permission state. Never prompts. Before the first window is known, it waits for
+   * `resume()` (the first attach) for a bounded time.
+   */
   access(): Promise<LocalFontAccess>;
   /** Ask for the permission and read the waiting families. Call it from a user gesture. */
   request(): Promise<LocalFontAccess>;
   /** Stop listening; the faces stay until `dispose`. */
   detach(): void;
   /**
-   * After a move to another window: watch the permission there again, and drop the faces when
-   * that window has no grant.
+   * After an attach or a move to another window: watch the permission there again, and drop
+   * the faces when that window has no grant.
    */
   resume(): void;
   /**
@@ -178,6 +185,8 @@ export function createLocalFontFiles(options: {
   /** The window that the editor's container is in, at call time. */
   readonly hostWindow: () => LocalFontWindow | null;
   readonly maxFontBytes: number;
+  /** How long `access()` waits for the first window. Defaults to 5 seconds. */
+  readonly attachWaitMs?: number;
   /**
    * The faces changed: resolve the document's fonts again. `dropped` is true when faces went
    * (a revoke), so the installed measurement that holds them must go first.
@@ -197,7 +206,13 @@ export function createLocalFontFiles(options: {
   let disposed = false;
   let warnedBlocked = false;
   let watched: { status: PermissionStatusLike; listener: () => void } | null = null;
-  let retry: (() => void) | null = null;
+  /** The armed retry. `disarm(true)` means the retry was never used: a re-attach gets it. */
+  let retry: ((unused: boolean) => void) | null = null;
+  /** `access()` calls that wait for the first window. */
+  const waiters = new Set<() => void>();
+  const wake = () => {
+    for (const waiter of [...waiters]) waiter();
+  };
   /**
    * Windows where a granted read failed with `SecurityError` again after the one retry on a
    * trusted event. A policy that the browser cannot report blocks the API there, so the editor
@@ -212,6 +227,16 @@ export function createLocalFontFiles(options: {
     console.warn(
       '[docx-editor] localFonts: a Permissions Policy blocks local-fonts; installed fonts use ' +
         'canvas measurement. Add allow="local-fonts" to the iframe to read them.'
+    );
+  };
+  /** The browser refused a granted read twice, for a reason that it does not report. */
+  let warnedRefused = false;
+  const warnRefused = () => {
+    if (warnedRefused) return;
+    warnedRefused = true;
+    console.warn(
+      '[docx-editor] localFonts: the browser refused to read installed fonts; they use canvas ' +
+        'measurement. Call requestLocalFontAccess() from a click or key handler to try again.'
     );
   };
 
@@ -246,17 +271,20 @@ export function createLocalFontFiles(options: {
     if (retry) return;
     if (retriedIn.has(win)) {
       refusedIn.add(win);
-      return warnBlocked();
+      // `policyBlocks` was checked: no reported policy explains the refusal.
+      return warnRefused();
     }
     retriedIn.add(win);
     const onEvent = (event: Event) => {
       if (!event.isTrusted) return;
-      disarm();
+      disarm(false);
       void read();
     };
-    const disarm = () => {
+    const disarm = (unused: boolean) => {
       win.document.removeEventListener('pointerdown', onEvent, true);
       win.document.removeEventListener('keydown', onEvent, true);
+      // A retry that a detach or a reset removed before its event is still owed.
+      if (unused) retriedIn.delete(win);
       retry = null;
     };
     win.document.addEventListener('pointerdown', onEvent, true);
@@ -361,6 +389,20 @@ export function createLocalFontFiles(options: {
     return reading;
   };
 
+  /**
+   * `request()`'s admit, under the same lock as `read()`: two admits at once each count the
+   * total alone and could hold twice `LOCAL_FONT_TOTAL_BYTES`.
+   */
+  const admitExclusive = async (list: readonly LocalFontData[]): Promise<void> => {
+    while (reading) await reading;
+    reading = admit(list).finally(() => {
+      reading = null;
+      // A family offered during this admit: `read()` returned this promise and owes a pass.
+      if (readAgain && !disposed) void read();
+    });
+    await reading;
+  };
+
   return {
     sources: () => faces,
     isLocal: (source) => source.id.startsWith('local-font:'),
@@ -377,7 +419,27 @@ export function createLocalFontFiles(options: {
     },
     async access() {
       if (!enabled()) return 'disabled';
-      const win = options.hostWindow();
+      let win = options.hostWindow();
+      if (!win && !disposed) {
+        // Never attached yet, for example a Vue watcher that runs before the attach. The
+        // answer belongs to the window of the first attach. A headless editor that is never
+        // attached must still settle, so the wait is bounded.
+        await new Promise<void>((resolve) => {
+          const done = () => {
+            waiters.delete(done);
+            // Any window will do for a plain delay.
+            globalThis.clearTimeout(timer);
+            resolve();
+          };
+          const timer = globalThis.setTimeout(
+            done,
+            options.attachWaitMs ?? LOCAL_FONT_ATTACH_WAIT_MS
+          );
+          waiters.add(done);
+        });
+        if (!enabled()) return 'disabled';
+        win = options.hostWindow();
+      }
       return win ? (await permissionOf(win)).access : 'unsupported';
     },
     async request() {
@@ -405,19 +467,20 @@ export function createLocalFontFiles(options: {
       }
       const after = (await permissionOf(win)).access;
       // A denied prompt resolves with an empty list in some builds.
-      if (after === 'granted' && enabled()) await admit(list);
+      if (after === 'granted' && enabled()) await admitExclusive(list);
       return after;
     },
     detach() {
-      retry?.();
+      retry?.(true);
       unwatch();
     },
     resume() {
+      wake();
       if (enabled() && !disposed && (faces.length > 0 || wanted.size > 0)) void read();
     },
     reset() {
       generation += 1;
-      retry?.();
+      retry?.(true);
       unwatch();
       wanted.clear();
       settled.clear();
@@ -427,7 +490,8 @@ export function createLocalFontFiles(options: {
     },
     dispose() {
       disposed = true;
-      retry?.();
+      wake();
+      retry?.(true);
       unwatch();
       faces = [];
       wanted.clear();
