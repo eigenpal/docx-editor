@@ -169,6 +169,25 @@ describe('other replacements', () => {
     }
   });
 
+  test('a word in placeholder text is replaced, in one paragraph and across paragraphs', () => {
+    const prompt =
+      '<w:p><w:r><w:t xml:space="preserve">Left </w:t></w:r><w:sdt><w:sdtPr><w:showingPlcHdr/></w:sdtPr><w:sdtContent><w:r><w:t>Click here</w:t></w:r></w:sdtContent></w:sdt><w:r><w:t xml:space="preserve"> more</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>second line</w:t></w:r></w:p>';
+    for (const write of ['type', 'paste'] as const) {
+      for (const across of [false, true]) {
+        const surface = mount(prompt);
+        const [first, second] = surface.session.paragraphIds();
+        surface.setSelection({
+          anchor: { paragraphId: first!, offset: 11 },
+          head: across ? { paragraphId: second!, offset: 3 } : { paragraphId: first!, offset: 15 },
+        });
+        if (write === 'type') surface.type('X');
+        else surface.insertPlainText('X');
+        expect(paragraphTextOf(surface.session.part(), first!)).toContain('X');
+      }
+    }
+  });
+
   test('plain text of several lines pasted over the selection', () => {
     const surface = mount();
     select(surface, 5, 11);

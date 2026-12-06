@@ -25,6 +25,7 @@ import {
 } from '../store/store/tree-op-segments.ts';
 import { inlineContainersOf } from '../store/store/tree-op-nodes.ts';
 import { inComplexField } from '../store/store/cross-paragraph-field.ts';
+import { promptsIn } from './surface-prompt-deletion.ts';
 
 /**
  * The ops of a replacement, with the insertion first. The replacement is a deletion that
@@ -80,7 +81,7 @@ export function insertBeforeReplacedText(
 /**
  * Whether a right-bias insert at `offset` could land anywhere but in the run of the character
  * at `offset`, or join a container the replaced text does not own. Then the deletion stays
- * first. That is so when the character is an atom outside a run or in a complex field, when it is struck text
+ * first. That is so when the character is an atom outside a run, placeholder text, or in a complex field, when it is struck text
  * (`w:del`, §17.13.5.14, or `w:moveFrom`), where the store moves an insert past the
  * deletion, or when an inline container that holds it begins at `offset`.
  */
@@ -90,6 +91,10 @@ function insertLandsElsewhere(part: OoxmlPart, paragraphId: string, offset: numb
   const index = paragraphOffsetIndex(paragraph);
   const first = index.segments.find((segment) => segment.start <= offset && offset < segment.end);
   if (!first || !first.runId || first.removeNodeIds) return true;
+  // Text typed into placeholder text replaces the whole placeholder
+  // (`w:showingPlcHdr`, §17.5.2.39), so the shifted deletion would miss.
+  if (promptsIn(part, paragraphId).some((prompt) => prompt.start <= offset && offset < prompt.end))
+    return true;
   // A complex field result (`w:fldChar`, §17.16.18): a replacement of the whole field must
   // not leave the new text inside the result it removes.
   if (inComplexField(part, paragraph, first.runId)) return true;
