@@ -331,6 +331,8 @@ Without an adapter, call `createDocumentSearch(editor)` from `@docx-editor.dev/c
 | `find(query, options)` | Searches now and returns the matches. Options: `matchCase`, `wholeWord`, `selectFirst`, and `highlight`. Replaces the previous `find()` highlight request. |
 | `setQuery(query)` | Searches after 150 milliseconds without query changes. `isPending` reports the wait. |
 | `next()`, `previous()`, `goTo(index)` | Applies pending document changes to the results, then selects a match and scrolls to it. Focus does not move. |
+| `replace(text)` | Replaces the current match with `text` and goes to the next match. Without a current match, it goes to a match and replaces nothing. A match that cannot take the replacement, such as tracked deleted text, stays, and the result is the refusal. |
+| `replaceAll(text)` | Replaces every match in one undo step. `replacements` on the result counts the replaced and skipped matches. |
 | `clear()` | Clears the query, results, and highlight request. |
 | `matches`, `activeIndex`, `activeMatch` | The results and the current match. Edits refresh the results after 150 milliseconds without edits, one second maximum. |
 | `truncated` | `true` when the result cap was reached. |
@@ -520,9 +522,11 @@ Set shortcut and highlight props on the packaged `navigation` prop or a composed
 
 ### Open Find with Ctrl+F
 
+The **Find** tab has a **Replace** field. Select **Replace** under the search options, or press <kbd>Ctrl</kbd>+<kbd>H</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> on macOS). **Replace** changes the current match and goes to the next one. **Replace all** changes every match in one undo step. In suggesting mode, both record tracked replacements. Viewing mode has no **Replace** field.
+
 | Prop | Description |
 | --- | --- |
-| `findShortcut` | `false` leaves <kbd>Ctrl</kbd>+<kbd>F</kbd> (<kbd>Cmd</kbd>+<kbd>F</kbd> on macOS) to the browser. |
+| `findShortcut` | `false` leaves <kbd>Ctrl</kbd>+<kbd>F</kbd> and <kbd>Ctrl</kbd>+<kbd>H</kbd> (<kbd>Cmd</kbd>+<kbd>F</kbd> and <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> on macOS) to the browser. |
 | `goToShortcut` | `false` leaves <kbd>Ctrl</kbd>+<kbd>G</kbd> (<kbd>Cmd</kbd>+<kbd>Option</kbd>+<kbd>G</kbd> on macOS) to the browser. It opens the [Bookmarks tab](/docs/2.x/guides/bookmarks#find-and-go-to-bookmarks). |
 | `searchHighlight` | `'all'`, `'active'`, or `'none'`. Sets which **Find** matches are highlighted. |
 | `onTabChange`, `onOpenChange` | Controlled-pane callbacks. A shortcut calls `onTabChange('find')` and `onOpenChange(true)`. The pane gets focus only if your state opens it in the same update. |

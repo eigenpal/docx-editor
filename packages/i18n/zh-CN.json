@@ -845,7 +845,19 @@
       "searching": "正在搜索…",
       "wholeWord": "全字匹配",
       "total": "{total, plural, other {# 个结果}}",
-      "totalTruncated": "{total, plural, other {#+ 个结果}}"
+      "totalTruncated": "{total, plural, other {#+ 个结果}}",
+      "replace": {
+        "inputAriaLabel": "替换为",
+        "placeholder": "替换为",
+        "refused": "无法替换此匹配项。",
+        "refusedAll": "无法替换匹配项。",
+        "replace": "替换",
+        "replaceAll": "全部替换",
+        "replaced": "{count, plural, =0 {未替换任何匹配项。} other {已替换 # 个匹配项。}}",
+        "skipped": "{count, plural, other {# 个匹配项无法更改。}}",
+        "toggle": "替换",
+        "toggleTitle": "替换 ({shortcut})"
+      }
     },
     "headings": {
       "noHeadings": "未找到标题。在文档中添加标题即可在此处查看。"

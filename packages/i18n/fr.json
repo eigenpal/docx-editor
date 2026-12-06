@@ -845,7 +845,19 @@
       "searching": "Recherche…",
       "wholeWord": "Mots entiers uniquement",
       "total": "{total, plural, one {# résultat} other {# résultats}}",
-      "totalTruncated": "{total, plural, other {#+ résultats}}"
+      "totalTruncated": "{total, plural, other {#+ résultats}}",
+      "replace": {
+        "inputAriaLabel": "Remplacer par",
+        "placeholder": "Remplacer par",
+        "refused": "Cette occurrence ne peut pas être remplacée.",
+        "refusedAll": "Les occurrences ne peuvent pas être remplacées.",
+        "replace": "Remplacer",
+        "replaceAll": "Tout remplacer",
+        "replaced": "{count, plural, =0 {Aucune occurrence remplacée.} one {# occurrence remplacée.} other {# occurrences remplacées.}}",
+        "skipped": "{count, plural, one {# occurrence ne peut pas être modifiée.} other {# occurrences ne peuvent pas être modifiées.}}",
+        "toggle": "Remplacer",
+        "toggleTitle": "Remplacer ({shortcut})"
+      }
     },
     "headings": {
       "noHeadings": "Aucun titre trouvé. Ajoutez des titres à votre document pour les voir ici."

@@ -1,0 +1,135 @@
+// The Replace half of the Find panel: a disclosure toggle and the Replace field with its
+// Replace and Replace all buttons. `NavigationFind` renders both.
+//
+// Replace changes the current match and goes to the next one. Without a current match, it
+// first goes to a match, so the reader sees what the next press changes. Replace all changes
+// every match as one undo step. In suggesting mode both record tracked replacements. Focus
+// stays in the pane, so the reader can press Replace again.
+//
+// Viewing mode has no Replace: the toggle and the field do not render.
+
+import { useEffect, useState } from 'react';
+import type { ReactElement } from 'react';
+import type { EditorSnapshot, ExecResult } from '@docx-editor.dev/core/contracts/editor';
+import { isComposingKeyEvent } from '@docx-editor.dev/core/editor';
+import { MaterialSymbol } from '../../components/ui/Icons';
+import { useEditorState } from '../useEditorState';
+import { usePlatformShortcut } from '../usePlatformShortcut';
+import { useNavigationContext } from './navigation-context';
+import { replaceKeyShortcuts, replaceShortcutLabel } from './navigation-keys';
+
+const selectCanEdit = (snapshot: EditorSnapshot): boolean =>
+  snapshot.editable && snapshot.editingMode !== 'viewing';
+
+/** The element id that ties the toggle to the Replace field. */
+export const REPLACE_REGION_ID = 'docx-nav-replace';
+
+/** Whether the editor can take replacements, so the Replace controls show. @internal */
+export function useCanReplace(): boolean {
+  return useEditorState(selectCanEdit);
+}
+
+/** The disclosure button that shows or hides the Replace field. @internal */
+export function ReplaceToggle(): ReactElement | null {
+  const { t, findShortcut, replaceOpen, setReplaceOpen } = useNavigationContext('Find');
+  const shortcut = usePlatformShortcut();
+  const canReplace = useCanReplace();
+  if (!canReplace) return null;
+  return (
+    <button
+      type="button"
+      className="docx-nav__replace-toggle"
+      aria-expanded={replaceOpen}
+      aria-controls={REPLACE_REGION_ID}
+      {...(findShortcut
+        ? {
+            title: t('navigation.find.replace.toggleTitle', {
+              shortcut: shortcut(replaceShortcutLabel()),
+            }),
+            'aria-keyshortcuts': replaceKeyShortcuts(),
+          }
+        : {})}
+      onClick={() => setReplaceOpen(!replaceOpen)}
+    >
+      <MaterialSymbol name={replaceOpen ? 'expand_less' : 'expand_more'} size={16} />
+      {t('navigation.find.replace.toggle')}
+    </button>
+  );
+}
+
+/** The status line text for a Replace or Replace all result, or null to say nothing. */
+function statusOf(
+  result: ExecResult,
+  all: boolean,
+  t: (key: string, params?: Record<string, string | number>) => string
+): string | null {
+  const counts = result.replacements;
+  if (counts) {
+    const replaced = t('navigation.find.replace.replaced', { count: counts.replaced });
+    return counts.skipped > 0
+      ? `${replaced} ${t('navigation.find.replace.skipped', { count: counts.skipped })}`
+      : replaced;
+  }
+  if (result.ok) return null;
+  // No match to go to says nothing: the counter already reads "No results".
+  if (!all && result.code === 'notFound') return null;
+  return t(all ? 'navigation.find.replace.refusedAll' : 'navigation.find.replace.refused');
+}
+
+/** The Replace field with Replace and Replace all, while the toggle has it open. @internal */
+export function ReplaceSection(): ReactElement | null {
+  const { search, t, replaceOpen } = useNavigationContext('Find');
+  const [replacement, setReplacement] = useState('');
+  const [status, setStatus] = useState<string | null>(null);
+  const canReplace = useCanReplace();
+  // A status describes the last press for this query. A new query starts quiet.
+  useEffect(() => setStatus(null), [search.query, search.matchCase, search.wholeWord]);
+  if (!canReplace || !replaceOpen) return null;
+
+  const hasQuery = search.query.trim().length > 0;
+  const disabled = !hasQuery || (!search.isPending && search.matches.length === 0);
+  const replaceOne = () => setStatus(statusOf(search.replace(replacement), false, t));
+  const replaceAll = () => setStatus(statusOf(search.replaceAll(replacement), true, t));
+
+  return (
+    <div className="docx-nav__replace" id={REPLACE_REGION_ID}>
+      <div className="docx-nav__searchbox">
+        <MaterialSymbol name="edit_note" size={18} className="docx-nav__search-icon" />
+        <input
+          type="text"
+          className="docx-nav__replace-input"
+          value={replacement}
+          placeholder={t('navigation.find.replace.placeholder')}
+          aria-label={t('navigation.find.replace.inputAriaLabel')}
+          onChange={(event) => setReplacement(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || isComposingKeyEvent(event.nativeEvent)) return;
+            event.preventDefault();
+            if (!disabled) replaceOne();
+          }}
+        />
+      </div>
+      <div className="docx-nav__replace-actions">
+        <button
+          type="button"
+          className="docx-nav__replace-button"
+          disabled={disabled}
+          onClick={replaceOne}
+        >
+          {t('navigation.find.replace.replace')}
+        </button>
+        <button
+          type="button"
+          className="docx-nav__replace-button"
+          disabled={disabled}
+          onClick={replaceAll}
+        >
+          {t('navigation.find.replace.replaceAll')}
+        </button>
+      </div>
+      <p className="docx-nav__replace-status" role="status">
+        {status}
+      </p>
+    </div>
+  );
+}

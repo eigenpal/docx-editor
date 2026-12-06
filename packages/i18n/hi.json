@@ -845,7 +845,19 @@
       "searching": "खोजा जा रहा है…",
       "wholeWord": "केवल पूर्ण शब्द",
       "total": "{total, plural, one {# परिणाम} other {# परिणाम}}",
-      "totalTruncated": "{total, plural, other {#+ परिणाम}}"
+      "totalTruncated": "{total, plural, other {#+ परिणाम}}",
+      "replace": {
+        "inputAriaLabel": "इससे बदलें",
+        "placeholder": "इससे बदलें",
+        "refused": "यह मिलान बदला नहीं जा सकता।",
+        "refusedAll": "मिलान बदले नहीं जा सकते।",
+        "replace": "बदलें",
+        "replaceAll": "सभी बदलें",
+        "replaced": "{count, plural, =0 {कोई मिलान नहीं बदला गया।} one {# मिलान बदला गया।} other {# मिलान बदले गए।}}",
+        "skipped": "{count, plural, one {# मिलान बदला नहीं जा सकता।} other {# मिलान बदले नहीं जा सकते।}}",
+        "toggle": "बदलें",
+        "toggleTitle": "बदलें ({shortcut})"
+      }
     },
     "headings": {
       "noHeadings": "कोई शीर्षक नहीं मिला. उन्हें यहाँ देखने के लिए दस्तावेज़ में शीर्षक जोड़ें."

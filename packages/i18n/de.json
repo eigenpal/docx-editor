@@ -845,7 +845,19 @@
       "searching": "Suche läuft…",
       "wholeWord": "Nur ganze Wörter",
       "total": "{total, plural, one {# Ergebnis} other {# Ergebnisse}}",
-      "totalTruncated": "{total, plural, other {#+ Ergebnisse}}"
+      "totalTruncated": "{total, plural, other {#+ Ergebnisse}}",
+      "replace": {
+        "inputAriaLabel": "Ersetzen durch",
+        "placeholder": "Ersetzen durch",
+        "refused": "Dieser Treffer kann nicht ersetzt werden.",
+        "refusedAll": "Die Treffer können nicht ersetzt werden.",
+        "replace": "Ersetzen",
+        "replaceAll": "Alle ersetzen",
+        "replaced": "{count, plural, =0 {Keine Treffer ersetzt.} one {# Treffer ersetzt.} other {# Treffer ersetzt.}}",
+        "skipped": "{count, plural, one {# Treffer kann nicht geändert werden.} other {# Treffer können nicht geändert werden.}}",
+        "toggle": "Ersetzen",
+        "toggleTitle": "Ersetzen ({shortcut})"
+      }
     },
     "headings": {
       "noHeadings": "Keine Überschriften gefunden. Fügen Sie dem Dokument Überschriften hinzu, um sie hier zu sehen."

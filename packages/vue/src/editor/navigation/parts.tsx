@@ -13,6 +13,7 @@ import { selectDocumentAbsent } from '../document-presence';
 import { useEditorState } from '../useEditorState';
 import { usePlatformShortcut } from '../usePlatformShortcut';
 import { useLiveNavigationContext } from './navigation-context';
+import { ReplaceSection, ReplaceToggle } from './parts-replace';
 import { findKeyShortcuts, goToKeyShortcuts, goToShortcutLabel } from './navigation-keys';
 import type { NavigationTab as NavigationTabId } from './useNavigationPane';
 
@@ -436,7 +437,9 @@ export const NavigationFind = defineComponent({
               />
               {t('navigation.find.wholeWord')}
             </label>
+            <ReplaceToggle />
           </div>
+          <ReplaceSection />
           <div class="docx-nav__resultbar">
             <span class="docx-nav__count" aria-live="polite">
               {!hasQuery

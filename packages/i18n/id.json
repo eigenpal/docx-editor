@@ -845,7 +845,19 @@
       "searching": "Mencari…",
       "wholeWord": "Hanya kata utuh",
       "total": "{total, plural, other {# hasil}}",
-      "totalTruncated": "{total, plural, other {#+ hasil}}"
+      "totalTruncated": "{total, plural, other {#+ hasil}}",
+      "replace": {
+        "inputAriaLabel": "Ganti dengan",
+        "placeholder": "Ganti dengan",
+        "refused": "Kecocokan ini tidak dapat diganti.",
+        "refusedAll": "Kecocokan tidak dapat diganti.",
+        "replace": "Ganti",
+        "replaceAll": "Ganti semua",
+        "replaced": "{count, plural, =0 {Tidak ada kecocokan yang diganti.} other {# kecocokan diganti.}}",
+        "skipped": "{count, plural, other {# kecocokan tidak dapat diubah.}}",
+        "toggle": "Ganti",
+        "toggleTitle": "Ganti ({shortcut})"
+      }
     },
     "headings": {
       "noHeadings": "Tidak ada judul yang ditemukan. Tambahkan judul ke dokumen untuk melihatnya di sini."

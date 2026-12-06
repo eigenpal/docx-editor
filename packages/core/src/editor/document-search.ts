@@ -9,6 +9,7 @@
 // Framework-free. The adapters wrap it in `useSyncExternalStore` and a shallow ref.
 
 import type { Editor, TextMatch } from '../contracts/editor.ts';
+import type { ExecResult } from '../contracts/types.ts';
 import { searchResultTruncated } from './document-search-result.ts';
 import { hostElementOfEditor, hostTimers } from './host-realm.ts';
 import { focusedElement } from './surface-selection-owner.ts';
@@ -96,6 +97,22 @@ export interface DocumentSearch {
   /** Go to the next or previous match, wrapping at the ends. */
   next(options?: DocumentSearchNavigateOptions): boolean;
   previous(options?: DocumentSearchNavigateOptions): boolean;
+  /**
+   * Replace the active match with `text` and go to the next match. Without an active match,
+   * go to the next match and replace nothing, so that a first Replace shows what it changes.
+   * An empty `text` deletes the match. One undo step; tracked in suggesting mode. A match
+   * that cannot take the replacement, such as tracked deleted text, stays: the result is the
+   * refusal, and the search still goes to the next match. A typed query that waits for its
+   * debounce runs first.
+   */
+  replace(text: string, options?: DocumentSearchNavigateOptions): ExecResult;
+  /**
+   * Replace every match of the query with `text`, as one undo step, tracked in suggesting
+   * mode. The result's `replacements` gives the matches replaced and skipped. The selection
+   * stays. A typed query that waits for its debounce runs first; an empty query returns
+   * `invalidArgs`.
+   */
+  replaceAll(text: string): ExecResult;
   /** Empty the query and drop the results, without changing the selection. */
   clear(): void;
   /**
@@ -142,6 +159,21 @@ function carriedActiveIndex(previous: DocumentSearchState, matches: readonly Tex
   }
   return best;
 }
+
+/** Matches in the paragraph of `match` whose start passes `test`. */
+function countFrom(
+  matches: readonly TextMatch[],
+  match: TextMatch,
+  test: (start: number) => boolean
+): number {
+  let count = 0;
+  for (const other of matches) {
+    if (other.blockId === match.blockId && test(other.start)) count += 1;
+  }
+  return count;
+}
+
+const NO_MATCH: ExecResult = { ok: false, code: 'notFound', reason: 'there is no match' };
 const sessions = new WeakMap<Editor, DocumentSearch>();
 
 /**
@@ -272,6 +304,11 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
     refreshNow();
   });
 
+  // A query still waiting for its debounce is the one the reader means.
+  const runPendingQuery = () => {
+    if (state.query !== searched) session.find(state.query);
+  };
+
   const step = (delta: number, options?: DocumentSearchNavigateOptions): boolean => {
     flushRefresh();
     const count = state.matches.length;
@@ -337,6 +374,45 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
     },
     next: (options) => step(1, options),
     previous: (options) => step(-1, options),
+    replace(text, options) {
+      runPendingQuery();
+      flushRefresh();
+      const index = state.activeIndex;
+      const active = state.activeMatch;
+      if (!active) {
+        return step(1, options) ? { ok: true, changed: false } : NO_MATCH;
+      }
+      // The matches after the active one in its paragraph. After the edit, the same number of
+      // matches at or after its start are those matches. Any more are new: the replacement
+      // text, or tracked deleted text that suggesting mode keeps. Skip them.
+      const laterInBlock = countFrom(state.matches, active, (start) => start > active.start);
+      const result = editor.exec({ type: 'replaceMatch', match: active, text });
+      flushRefresh();
+      const { matches } = state;
+      if (matches.length === 0) {
+        commit({ activeIndex: -1 });
+        return result;
+      }
+      const fromActive = countFrom(matches, active, (start) => start >= active.start);
+      const target = (index + Math.max(0, fromActive - laterInBlock)) % matches.length;
+      session.goTo(target, options);
+      return result;
+    },
+    replaceAll(text) {
+      runPendingQuery();
+      if (searched.length === 0) {
+        return { ok: false, code: 'invalidArgs', reason: 'there is no query to replace' };
+      }
+      const result = editor.exec({
+        type: 'replaceAllMatches',
+        query: searched,
+        text,
+        matchCase: state.matchCase,
+        wholeWord: state.wholeWord,
+      });
+      flushRefresh();
+      return result;
+    },
     clear() {
       cancelDebounce();
       searched = '';

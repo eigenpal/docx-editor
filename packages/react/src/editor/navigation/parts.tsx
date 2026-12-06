@@ -20,6 +20,7 @@ import { selectDocumentAbsent } from '../document-presence';
 import { useEditorState } from '../useEditorState';
 import { usePlatformShortcut } from '../usePlatformShortcut';
 import { useNavigationContext } from './navigation-context';
+import { ReplaceSection, ReplaceToggle } from './parts-replace';
 import { findKeyShortcuts, goToKeyShortcuts, goToShortcutLabel } from './navigation-keys';
 // Aliased: this module also EXPORTS a component called `NavigationTab`, and the two
 // declarations would collide in the generated .d.ts.
@@ -412,7 +413,10 @@ export function NavigationFind({ className, style }: NavigationPartProps): React
           />
           {t('navigation.find.wholeWord')}
         </label>
+        <ReplaceToggle />
       </div>
+
+      <ReplaceSection />
 
       <div className="docx-nav__resultbar">
         <span className="docx-nav__count" aria-live="polite">

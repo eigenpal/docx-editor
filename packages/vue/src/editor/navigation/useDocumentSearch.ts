@@ -3,7 +3,7 @@
 // Find pane drive the same session, so state set here shows in the pane and back.
 
 import { computed, shallowRef, toValue, watch, type ComputedRef } from 'vue';
-import type { TextMatch } from '@docx-editor.dev/core/contracts/editor';
+import type { ExecResult, TextMatch } from '@docx-editor.dev/core/contracts/editor';
 import {
   createDocumentSearch,
   SEARCH_DEBOUNCE_MS,
@@ -83,11 +83,28 @@ export interface UseDocumentSearchResult {
   /** Next / previous match, wrapping at the ends the way standard Find arrows do. */
   readonly next: () => boolean;
   readonly previous: () => boolean;
+  /**
+   * Replace the current match with `text` and go to the next match. Without a current match,
+   * go to the next match and replace nothing. Tracked in suggesting mode. A match that cannot
+   * take the replacement stays, and the result is the refusal.
+   */
+  readonly replace: (text: string) => ExecResult;
+  /**
+   * Replace every match with `text` as one undo step, tracked in suggesting mode. Read
+   * `replacements` on the result for the matches replaced and skipped.
+   */
+  readonly replaceAll: (text: string) => ExecResult;
   /** Empty the query and drop the results, without changing the selection. */
   readonly clear: () => void;
   /** Whether a typed query is waiting for its debounce to elapse. */
   readonly isPending: ComputedRef<boolean>;
 }
+
+const NO_EDITOR: ExecResult = Object.freeze({
+  ok: false,
+  code: 'notFound',
+  reason: 'no editor is mounted',
+});
 
 /**
  * The editor's shared search, with no UI attached. The packaged Find pane uses the same
@@ -149,6 +166,8 @@ export function useDocumentSearch(
     next: () => session.value?.next() ?? false,
     previous: () => session.value?.previous() ?? false,
     clear: () => session.value?.clear(),
+    replace: (text) => session.value?.replace(text) ?? NO_EDITOR,
+    replaceAll: (text) => session.value?.replaceAll(text) ?? NO_EDITOR,
     isPending: computed(() => state.value.isPending),
   };
 }
