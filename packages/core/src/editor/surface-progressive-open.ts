@@ -163,6 +163,14 @@ export interface OpeningSlicesHost {
   pages(): HTMLElement;
   /** Whether input waits; a slice then ends early so the input runs first. */
   inputPending(): boolean;
+  /**
+   * Prepare the font families of body blocks up to `to` before a prefix pass lays them out.
+   * False while the step must wait: `timeUp` ran out, or a font asked for them is on its way.
+   * `force` waits for nothing. Optional: without it, nothing waits.
+   */
+  fontsAhead?(to: number, timeUp: () => boolean, force: boolean): boolean;
+  /** The opening ended, by its last prefix or by a full layout. */
+  fontsDone?(): void;
   /** Whether an edit's pass is still finishing the prefix; the next step waits for it. */
   busy(): boolean;
   /** Finish that pass now, for a step that may not wait. */
@@ -215,6 +223,7 @@ export function startOpeningSlices(
         const limit = host.limit()!;
         const total = host.bodyBlockCount();
         if (total !== undefined && limit >= total) {
+          host.fontsDone?.();
           host.finish();
           // The final flush can itself leave later pages to a background pass; a reader of
           // the whole pagination needs those too.
@@ -241,6 +250,10 @@ export function startOpeningSlices(
           nextLimit = null;
           continue;
         }
+        // The fonts of the new blocks are asked for before they lay out, so later pages lay out
+        // in their own faces rather than once in a fallback and again when the faces arrive.
+        const timeUp = (): boolean => host.now() >= deadline || host.inputPending();
+        if (host.fontsAhead && !host.fontsAhead(nextLimit, timeUp, force)) return false;
         host.setLimit(nextLimit);
         pass = host.prefixPass(nextLimit);
         nextLimit = null;
@@ -304,6 +317,7 @@ export function startOpeningSlices(
       return false;
     }
     stop();
+    if (!host.destroyed()) host.fontsDone?.();
     const waiting = pendingReveals.get(surface);
     pendingReveals.delete(surface);
     if (!host.destroyed()) waiting?.reveal();

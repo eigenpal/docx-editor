@@ -6201,6 +6201,12 @@ export function mountPaginatedSurface(
       bodyBlock: (index) => bodyBlocksOf(layoutSession)?.[index],
       publish: (layout) => publishLayout(layout as SemanticLayout),
       inputPending: () => hasPendingBrowserInput(false),
+      ...(runtimeOptions.openingFonts
+        ? {
+            fontsAhead: runtimeOptions.openingFonts.ahead,
+            fontsDone: runtimeOptions.openingFonts.done,
+          }
+        : {}),
       busy: () => deferredLayout.pending(),
       finishBusy: () => deferredLayout.finish(),
       composing: () => selectionSync.isComposing(),

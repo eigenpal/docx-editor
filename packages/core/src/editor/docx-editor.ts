@@ -27,6 +27,7 @@ import {
   requestFaces,
 } from './live-font-resolution.ts';
 import type { LiveFontRequest } from './live-font-resolution.ts';
+import { createOpeningFontScan } from './opening-font-scan.ts';
 import { createFontResolutionLifetime } from './font-resolution-lifetime.ts';
 import { composeFontOrigins, defineFontResolver } from './font-resolver.ts';
 import {
@@ -94,9 +95,8 @@ import {
 } from '../store/package/tracking-settings.ts';
 import type { StoryScope } from '@docx-editor.dev/core/store';
 import { parseNoteScopeId } from '../store/package/note-nodes.ts';
-import { resolveNotesPart } from '../store/package/note-references.ts';
 import { furnitureHomeOfItem, noteStoryScopeOfItem } from './review-item-story.ts';
-import { partOfNodeId } from './surface-scope.ts';
+import { storyScopeOfParagraphIn } from './story-scope-of-paragraph.ts';
 import type {
   CanResult,
   DocumentHandle,
@@ -352,6 +352,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       (bytes, session) => {
         if (deferredRefreshBytes === bytes) return null;
         preparedFontSession = session;
+        openingFonts.begin(session);
         return () => preparedFontSession === session;
       },
       () => liveFonts.schedule(true)
@@ -485,7 +486,10 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         generation: fontLifetime.generation,
         dynamic: typeof configuredFonts === 'function' || fallbackFonts.pending(),
         families: () =>
-          fallbackFonts.families(liveFontFamilies(session, caret?.fontFamily, defaultFamily)),
+          fallbackFonts.families(
+            liveFontFamilies(session, caret?.fontFamily, defaultFamily, openingFonts.limit())
+          ),
+        familiesEpoch: openingFonts.epoch(),
         faces: () =>
           requestFaces(laidOut ? usedFontFacesOf(laidOut) : undefined, defaultFamily, caret),
         defaultFamily,
@@ -527,7 +531,21 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     served: () => fontConfiguration()?.supportedFamilies,
     asked: (family) => liveFonts.asked(family),
     requested: () =>
-      surface ? liveFontFamilies(surface.session, undefined, liveFontDefaultFamily()) : [],
+      surface
+        ? liveFontFamilies(
+            surface.session,
+            undefined,
+            liveFontDefaultFamily(),
+            openingFonts.limit()
+          )
+        : [],
+  });
+  const openingFonts = createOpeningFontScan({
+    session: () => preparedFontSession ?? surface?.session ?? null,
+    asked: (family) => liveFonts.asked(family),
+    resolving: () => fontsResolving,
+    request: () => liveFonts.schedule(),
+    finished: () => void (!destroyed && (bump(), emitSelectionChange())),
   });
   /**
    * Local-resolution probe for the compatibility notice, created against the attached
@@ -563,7 +581,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
    * combines admitted document aliases with platform and metric-twin checks.
    */
   const deriveFontSubstitutions = (): readonly string[] => {
-    if (!surface || fontsResolving || lateFonts.pending()) return EMPTY_FONT_SUBSTITUTIONS;
+    // A large open asks for later pages' faces while it lays them out; see `opening-font-scan.ts`.
+    if (!surface || fontsResolving || lateFonts.pending() || openingFonts.limit() !== undefined)
+      return EMPTY_FONT_SUBSTITUTIONS;
     return detectFontSubstitutions(
       renderedAndUnmappedSymbolFaces(surface.session),
       fontFamilyCovered,
@@ -790,7 +810,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       ...diagnostics.surfaceHooks(suggesting, () => surface),
       onInputRefusal: (reason) => notices.report(reason),
       tocRefresh: tocTab.options,
-      ...preparedOpen.takePreparedOpen(bytes),
+      ...preparedOpen.takePreparedOpen(bytes, openingFonts),
       ...(modules.collaboration ? { collaborationModel: modules.collaboration } : {}),
       onHostMoved: followHost,
       onDragEvent: (kind, event, position) => {
@@ -1580,34 +1600,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
    */
   function storyScopeOfParagraph(paragraphId: string): StoryScope {
     if (!surface) return { kind: 'body' };
-    // From the id's own PART NAME. Asking each story for its paragraph list instead would resolve
-    // every scope in turn, and resolving a scope OPENS a story store: one call opened every header
-    // and footer in the document, and the store cap (64) is a permanent ceiling because a store
-    // whose part is still in the package is never evicted. On a 40-section document that left 18
-    // headers unopenable for the rest of the session — commenting in a footnote broke header
-    // editing. A logical id from a collaboration session names no part; the story indexes find it.
-    const hash = paragraphId.indexOf('#');
-    const partName =
-      hash === -1 ? partOfNodeId(surface.session, paragraphId)?.name : paragraphId.slice(0, hash);
-    if (partName === undefined) return openStoryScope();
-    if (partName.length === 0 || partName === surface.session.part().name) {
-      return { kind: 'body' };
-    }
-    for (const section of surface.session.headerFooterResolutionBySection()) {
-      for (const slots of [section.headers, section.footers]) {
-        for (const slot of slots.values()) {
-          if (slot.partName === partName) return { kind: 'headerFooter', rId: slot.rId };
-        }
-      }
-    }
-    for (const noteKind of ['footnote', 'endnote'] as const) {
-      if (resolveNotesPart(surface.session.currentPackage(), noteKind)?.name === partName) {
-        return { kind: 'notesPart', noteKind };
-      }
-    }
-    // Unknown to every story: fall back to where the reader is, which is what the write
-    // would have used anyway, and let the store refuse it.
-    return openStoryScope();
+    return storyScopeOfParagraphIn(surface.session, paragraphId, openStoryScope);
   }
 
   /** Paragraph order of the story the reader currently has open, empty for the body. */
