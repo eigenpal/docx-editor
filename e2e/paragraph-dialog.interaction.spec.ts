@@ -112,6 +112,14 @@ for (const adapter of ['react', 'vue'] as const) {
     await page.setViewportSize({ width: 1440, height: 778 });
     await page.goto(demoUrl(adapter), { waitUntil: 'domcontentloaded' });
     await page.waitForSelector(PAINTED_PAGE, { timeout: 30_000 });
+    // A large open paints its first page, then lays out the rest in slices and waits for the
+    // fonts of later pages. Scroll only after the whole document is laid out, so the click
+    // lands on the paragraph at that position and not on the first pages.
+    await page.waitForFunction(
+      () => !document.querySelector('[data-docx-opening-preview], [data-docx-layout-pending]'),
+      undefined,
+      { timeout: 30_000 }
+    );
 
     // Deep enough into the document that a jump to the top is unmistakable.
     const scroller = page.locator('.docx-editor__scroll-container').first();
