@@ -20,6 +20,11 @@ import {
   type GoogleFontsFragment,
   type GoogleFontsOptions,
 } from '../google-fonts.ts';
+import { setFontDigestCheckForTests } from '../byte-cache.ts';
+
+// The fakes below serve zero bytes of the catalogued size, so the digest check is off here.
+// `google-source.test.ts` covers the digest check with real bytes.
+setFontDigestCheckForTests(false);
 
 function fakeFetcher(): { fetcher: typeof fetch; requested: string[] } {
   const requested: string[] = [];

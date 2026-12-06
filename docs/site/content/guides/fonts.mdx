@@ -276,8 +276,8 @@ Resolvers run when the editor resolves fonts and again when an edit adds a famil
 googleFonts({
   allow: ['Tinos', 'Carlito'],
   substitute: { Georgia: 'Tinos' },
-  fetcher: (input) => fetch(rewriteToYourMirror(String(input))),
-  onFailure: ({ family, url, diagnostic }) => report(family, url, diagnostic),
+  source: '/fonts',
+  onFailure: ({ family, url, code, status }) => report(family, url, code, status),
 });
 ```
 
@@ -285,15 +285,17 @@ googleFonts({
 | --- | --- |
 | `allow` | Limits the families the resolver serves |
 | `substitute` | Redirects a family. Your entries win over the built-in metric map. |
-| `fetcher` | Replaces `fetch`, for a mirror or a persistent cache. `packagedFonts()` and `defaultFonts()` accept it too. |
+| `source` | Loads the catalog files from your own server. See [Serve fonts from your own server](#serve-fonts-from-your-own-server). |
+| `fetcher` | Replaces `fetch`, for tests or a persistent cache. `packagedFonts()` and `defaultFonts()` accept it too. |
 | `onFailure` | Receives each dropped face. Defaults to a console warning. |
 
-- The engine rejects downloaded bytes that do not match their hash.
-- `googleFonts()` caches requests in memory per fetcher. The cache does not persist to disk or cross worker boundaries.
+- The resolver checks the size and the SHA-256 digest of each file before it caches the bytes. The engine checks the digest again when it admits the face.
+- A failure has the code `loadFailed` when no bytes arrived, with the HTTP `status` when the server answered. It has the code `hashMismatch` when the bytes are not the file, for example an HTML error page.
+- `googleFonts()` caches verified bytes in memory per fetcher, keyed by digest. The cache does not persist to disk or cross worker boundaries.
 - Packaged loaders read the requested assets on each call. Supply `fetcher` for a persistent or shared cache.
 - Century Gothic and Segoe UI come from packaged bytes, with no third-party request.
 - An arbitrary substitute can change pagination. Prefer a metric-compatible one.
-- Without network access, a dropped face falls back and page breaks move. Use a mirror through `fetcher`, or use `packagedFonts()` alone.
+- Without network access, a dropped face falls back and page breaks move. Serve the files from your own server, or use `packagedFonts()` alone.
 
 ## Handle font failures
 
@@ -420,6 +422,41 @@ setHarfBuzzWasmUrl('/static/harfbuzz.wasm');
 - Use a URL that your application controls. Never build it from user input or remote configuration.
 - Cross-origin hosting needs the origin in `connect-src`. WebAssembly needs `wasm-unsafe-eval` in `script-src`.
 - The shaper rejects a stale or mismatched binary. An `overrides` entry for `harfbuzzjs` has no effect; upgrade `@docx-editor.dev/core`.
+
+### Serve fonts from your own server
+
+Only `googleFonts()` requests a third-party host: the public CDN for the pinned catalog. `packagedFonts()` and `defaultFonts()` load assets from your own build and make no third-party request. To keep every font request on your own origin, give `googleFonts()` a `source`:
+
+```ts
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+
+const fonts = useFonts(packagedFonts(), googleFonts({ source: '/fonts' }));
+```
+
+- The resolver requests `/fonts/<key>`. The key is the file's SHA-256 digest and its extension, for example `0b01…1c.ttf`.
+- With a source, the resolver never falls back to the public CDN. A file that does not load is a failed face. This covers the `cjk` faces too.
+- A content security policy can then allow fonts from your origin only: `connect-src 'self'`.
+- `googleFontFiles({ families, cjk })` lists each catalog file with its `key`, `family`, `weight`, `style`, `byteLength`, and `hash`. Use it to build your own mirror or preload list.
+
+To build each URL yourself, or to send credentials, pass an object:
+
+```ts
+googleFonts({
+  source: {
+    url: (file) => `https://fonts.example.com/v1/${file.key}`,
+    headers: async () => ({ authorization: `Bearer ${await getToken()}` }),
+    credentials: 'omit',
+  },
+});
+```
+
+| Field | Description |
+| --- | --- |
+| `baseUrl` | Files load from `${baseUrl}/${file.key}`. A relative URL resolves against the page. A string `source` is the base URL. |
+| `url` | Builds the URL of one file. Takes precedence over `baseUrl`. Build it from `file.key`, never from a family name in a document. |
+| `headers` | Headers for each request, or a function that runs once per request. A source on another origin receives them too. |
+| `credentials` | The request credentials mode. Defaults to `'same-origin'`. |
 
 ### Relocate packaged fonts in Node or Bun
 

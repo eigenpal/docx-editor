@@ -217,6 +217,16 @@ If no source matches, the editor keeps its fallback measurement. It does not inf
 
 Google Fonts requests disclose the requested families to the content delivery network. Use `packagedFonts()` for packaged assets, or restrict remote requests with `googleFonts({ allow: ['Tinos', 'Lato'] })`. When composed after another resolver, Google Fonts skips families whose faces are already loaded. A partially loaded family still requires its remaining faces.
 
+## Serve Google Fonts from your own server
+
+To keep every font request on your own origin, pass a `source`. The resolver then requests `/fonts/<key>` and never the public CDN:
+
+```ts
+const fonts = useFonts(packagedFonts(), googleFonts({ source: '/fonts' }));
+```
+
+The key is the file's SHA-256 digest and its extension. `googleFontFiles()` lists every catalog file with its key, size, and hash. The resolver checks the size and digest of each file before it caches the bytes, and reports a wrong file with the code `hashMismatch`.
+
 ## Maintain the catalog
 
 The generated catalog pins each face to an immutable `google/fonts` commit and a `sha256:` hash. Family names are lookup keys, never URL fragments. The catalog requires regular, bold, italic, and bold-italic static faces that pass validation. When upstream provides only variable fonts, the catalog can pin an earlier commit with static files. The shaper does not support variable font axes.
