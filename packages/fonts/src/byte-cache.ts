@@ -1,21 +1,59 @@
 // The font bytes this package has fetched, shared by `loadDefaultFonts`, `packagedFonts()`, and
 // `googleFonts()`, and the idle wait before the faces that load in the background.
 
-/** One font file to fetch: its URL, its expected size, and the word that names its source. */
+/** One font file to fetch: its URL, its expected size and digest, and how to request it. */
 export interface FontFile {
   /** A packaged asset URL (a `URL` or, from some bundlers, a path string), or a catalog URL. */
   readonly url: URL | string;
   /** The size the file must have. A different size is an error page, not the font. */
   readonly byteLength: number;
+  /** `sha256:<hex>`. The bytes must have this digest before they enter the cache. */
+  readonly hash: string;
   /** How a size mismatch names the expected size: `packaged` or `catalogued`. */
   readonly source: 'packaged' | 'catalogued';
+  /** Headers for the request, or a function read once per request. */
+  readonly headers?: HeadersInit | (() => HeadersInit | Promise<HeadersInit>);
+  /** The request's credentials mode. Omitted, the fetcher's default applies. */
+  readonly credentials?: RequestCredentials;
 }
 
 /**
- * Bytes already fetched this session, keyed by pinned URL — and PER FETCHER.
+ * Why a font file did not load: no bytes arrived (`loadFailed`, with the HTTP `status` when
+ * there was a response), or the bytes are not the file (`hashMismatch`: a wrong size or a
+ * wrong SHA-256 digest).
+ */
+export class FontFileError extends Error {
+  readonly code: 'loadFailed' | 'hashMismatch';
+  readonly status: number | undefined;
+  constructor(code: 'loadFailed' | 'hashMismatch', message: string, status?: number) {
+    super(message);
+    this.name = 'FontFileError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+/** The code and status of a failed font fetch, for failure records. */
+export function fontFileFailure(error: unknown): {
+  readonly code: 'loadFailed' | 'hashMismatch';
+  readonly status?: number;
+} {
+  if (error instanceof FontFileError) {
+    return error.status === undefined
+      ? { code: error.code }
+      : { code: error.code, status: error.status };
+  }
+  return { code: 'loadFailed' };
+}
+
+/**
+ * Bytes already fetched this session, keyed by SHA-256 digest — and PER FETCHER.
  *
- * Immutable URLs make the cache trivially safe to share, and sharing is what makes a
- * second document naming the same family cost nothing; in-flight promises are cached too,
+ * Only bytes whose digest was checked enter the cache, so a key names exactly one content.
+ * That makes the cache safe to share between URLs: a packaged asset and a catalog file with
+ * the same digest are one entry, and a host's own server and the public CDN serve one entry
+ * for one file. Sharing is what makes a second document naming the same family cost nothing;
+ * in-flight promises are cached too,
  * so two editors mounting at once fetch a face once. Keying on the fetcher keeps that
  * sharing where it belongs: hosts all using the global `fetch` share one cache, while a
  * host that supplied its own (a CSP-constrained proxy, a test double) never receives
@@ -89,7 +127,8 @@ function cacheSuccess(cache: FontByteCache, url: string, bytes: Uint8Array): voi
 
 /**
  * The bytes of `file`, from the cache, from a fetch already on the way, or from a new fetch.
- * A size mismatch or an HTTP error rejects, and a failed fetch is not cached.
+ * An HTTP error, a size mismatch, or a digest mismatch rejects with a {@link FontFileError},
+ * and a failed fetch is not cached.
  */
 export async function fetchFontFile(
   file: FontFile,
@@ -98,10 +137,11 @@ export async function fetchFontFile(
   cjk = false,
   low = false
 ): Promise<Uint8Array> {
-  const face = { url: String(file.url) };
+  // The digest is the identity. A URL is only where the bytes come from.
+  const key = file.hash;
   const byteCache = cacheFor(fetcher, cjk);
-  const inFlight = byteCache.entries.get(face.url);
-  const inFlightState = inFlight ? byteCache.pending.get(face.url) : undefined;
+  const inFlight = byteCache.entries.get(key);
+  const inFlightState = inFlight ? byteCache.pending.get(key) : undefined;
   // A fetch whose last waiter aborted it rejects a little later: until then its entry is still
   // here, and a new caller that joined it would fail with an abort that is not its own.
   const doomed = inFlightState?.controller.signal.aborted === true;
@@ -111,8 +151,8 @@ export async function fetchFontFile(
   if (inFlight && !doomed && (!inFlightState || !signal || !inFlightState.pinned)) {
     // Map insertion order is the LRU order. Pending entries can move too; successful byte
     // accounting is unchanged until their completion records the actual size.
-    byteCache.entries.delete(face.url);
-    byteCache.entries.set(face.url, inFlight);
+    byteCache.entries.delete(key);
+    byteCache.entries.set(key, inFlight);
     if (!inFlightState) return raceWithAbort(inFlight, signal);
     return joinPendingFetch(inFlight, inFlightState, signal);
   }
@@ -123,31 +163,75 @@ export async function fetchFontFile(
   const controller = new AbortController();
   const state: PendingFontFetch = { waiters: 0, pinned: !signal, controller };
   const pending = startFetch(file, fetcher, controller.signal, low);
-  track(byteCache, face.url, pending, state);
+  track(byteCache, key, pending, state);
   return joinPendingFetch(pending, state, signal);
 }
 
-/** The fetch of one file, checked for its size. */
+/** The fetch of one file, checked for its size and its SHA-256 digest. */
 async function startFetch(
   file: FontFile,
   fetcher: typeof fetch,
   signal: AbortSignal,
   low: boolean
 ): Promise<Uint8Array> {
+  const init: RequestInit & { priority?: string } = { signal };
   // `priority` is a hint: a browser without fetch priorities ignores it.
-  const init = low ? ({ signal, priority: 'low' } as RequestInit) : { signal };
-  const response = await fetcher(file.url as unknown as RequestInfo, init);
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (low) init.priority = 'low';
+  if (file.credentials) init.credentials = file.credentials;
+  if (file.headers) {
+    init.headers = typeof file.headers === 'function' ? await file.headers() : file.headers;
+  }
+  let response: Response;
+  try {
+    response = await fetcher(file.url as unknown as RequestInfo, init);
+  } catch (error) {
+    if (signal.aborted) throw error;
+    throw new FontFileError('loadFailed', error instanceof Error ? error.message : String(error));
+  }
+  if (!response.ok) {
+    throw new FontFileError('loadFailed', `HTTP ${response.status}`, response.status);
+  }
   const bytes = new Uint8Array(await response.arrayBuffer());
-  // The cheap half of content-checking, done here so an error page served with 200
-  // never reaches the engine. The hash half is the engine's: it re-derives on admission
-  // and refuses a mismatch, so a tampered asset fails loudly there rather than silently.
+  // The cheap check first, so an error page served with 200 costs no digest.
   if (bytes.byteLength !== file.byteLength) {
-    throw new Error(
+    throw new FontFileError(
+      'hashMismatch',
       `unexpected byte length ${bytes.byteLength}, ${file.source} ${file.byteLength}`
     );
   }
+  // Then the digest, BEFORE the bytes enter the cache: a wrong body of the right length
+  // would otherwise stay cached for the page's lifetime and fail admission on every load.
+  // The engine re-derives the digest at admission as well.
+  const actual = await sha256(bytes);
+  if (actual !== undefined && actual !== file.hash) {
+    throw new FontFileError('hashMismatch', `unexpected digest ${actual}, expected ${file.hash}`);
+  }
   return bytes;
+}
+
+const HEX = Array.from({ length: 256 }, (_, value) => value.toString(16).padStart(2, '0'));
+
+/** Test seam: the fakes in this package's tests serve zero bytes of the catalogued size. */
+let verifyDigests = true;
+
+/** @internal Turn the digest check off or on, for tests that serve placeholder bytes. */
+export function setFontDigestCheckForTests(enabled: boolean): void {
+  verifyDigests = enabled;
+}
+
+/**
+ * `sha256:<hex>` of `bytes`, from Web Crypto. `undefined` where Web Crypto is missing (a page
+ * served over plain HTTP from a host other than localhost): the engine's admission check
+ * still refuses such bytes.
+ */
+async function sha256(bytes: Uint8Array): Promise<string | undefined> {
+  if (!verifyDigests) return undefined;
+  const subtle = (globalThis as { crypto?: { subtle?: SubtleCrypto } }).crypto?.subtle;
+  if (!subtle) return undefined;
+  const digest = new Uint8Array(await subtle.digest('SHA-256', bytes as BufferSource));
+  let hex = 'sha256:';
+  for (const byte of digest) hex += HEX[byte]!;
+  return hex;
 }
 
 /** Record a fetch in the cache: its bytes on success, nothing on failure. */
