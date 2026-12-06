@@ -84,7 +84,7 @@ export interface FontHandlerOptions {
  * origin that is not in the list. For an allowed origin, each response carries
  * `Access-Control-Allow-Origin` and `Cross-Origin-Resource-Policy: cross-origin`. Every
  * response carries `Vary: Origin`. The handler answers an `OPTIONS` preflight from an allowed
- * origin with 204, and from any other origin with 403.
+ * origin with 204, and any other `OPTIONS` request with 403.
  *
  * A browser sends a preflight without credentials or custom headers. Let `OPTIONS` requests
  * reach the handler before your authentication check.
@@ -208,6 +208,9 @@ export function createFontHandler(
   const upstream = options.upstream ?? 'pinned';
   const cacheControl = options.cacheControl ?? DEFAULT_CACHE_CONTROL;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw new RangeError(`Invalid timeoutMs: ${String(timeoutMs)}. Use a positive number.`);
+  }
   /** Keys whose stored bytes this process has verified. */
   const verified = new Set<string>();
   /** One verifying read per key at a time. */

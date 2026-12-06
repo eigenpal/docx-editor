@@ -537,30 +537,51 @@ Express or `node:http`, with `googleFonts({ source: '/fonts' })` and an adapter 
 
 ```ts
 import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
-import express from 'express';
+import express, { type Request as ExpressRequest, type Response as ExpressResponse } from 'express';
 import { createFontHandler } from '@docx-editor.dev/fonts/server';
 import { directoryFontStore } from '@docx-editor.dev/fonts/server/node';
 
 const fonts = createFontHandler({ store: directoryFontStore('/var/cache/fonts') });
 const app = express();
 
-// Express routes HEAD requests to GET routes too.
-app.get('/fonts/:key', requireSession, async (req, res) => {
+// The request headers that the handler reads: caching and CORS.
+const FORWARDED = [
+  'if-none-match',
+  'origin',
+  'access-control-request-method',
+  'access-control-request-headers',
+];
+
+async function serveFont(req: ExpressRequest, res: ExpressResponse): Promise<void> {
   const headers = new Headers();
-  const ifNoneMatch = req.get('if-none-match');
-  if (ifNoneMatch) headers.set('if-none-match', ifNoneMatch);
-  const request = new Request(`http://localhost${req.originalUrl}`, {
-    method: req.method,
-    headers,
-  });
-  const response = await fonts(request);
+  for (const name of FORWARDED) {
+    const value = req.get(name);
+    if (value) headers.set(name, value);
+  }
+  const response = await fonts(
+    new Request(`http://localhost${req.originalUrl}`, { method: req.method, headers })
+  );
   res.status(response.status).set(Object.fromEntries(response.headers));
   if (!response.body) return void res.end();
-  // Stream the body; do not buffer the whole file per request. The cast bridges the DOM
-  // and Node.js stream types.
-  Readable.fromWeb(response.body as unknown as NodeReadableStream<Uint8Array>).pipe(res);
-});
+  // Stream the body; do not buffer the whole file per request. pipeline() cancels the file
+  // stream when the client disconnects and reports a read error instead of throwing it. The
+  // cast bridges the DOM and Node.js stream types.
+  try {
+    await pipeline(
+      Readable.fromWeb(response.body as unknown as NodeReadableStream<Uint8Array>),
+      res
+    );
+  } catch {
+    res.destroy();
+  }
+}
+
+// Express routes HEAD requests to GET routes too. With `cors`, let preflights reach the
+// handler before the session check: a preflight carries no token or cookie.
+app.options('/fonts/:key', serveFont);
+app.get('/fonts/:key', requireSession, serveFont);
 ```
 
 Bun, with `googleFonts({ source: '/fonts' })`:
@@ -624,7 +645,7 @@ googleFonts({
 - The handler compares the `Origin` request header with `origins`. It never reflects an origin that is not in the list.
 - For an allowed origin, each response has `Access-Control-Allow-Origin` with that origin and `Cross-Origin-Resource-Policy: cross-origin`. Every response has `Vary: Origin`.
 - The browser sends an `OPTIONS` preflight before a request with an `authorization` header. A preflight from an allowed origin gets 204 with `Access-Control-Allow-Methods: GET, HEAD` and `Access-Control-Allow-Headers`. Any other preflight gets 403.
-- A preflight carries no token or cookie. Let `OPTIONS` requests reach the handler before your authentication check.
+- A preflight carries no token or cookie. Let `OPTIONS` requests reach the handler before your authentication check. In the Next.js route above, add `export const OPTIONS = (request: Request) => fonts(request);`. The Express example above already routes `OPTIONS` this way.
 - `headers` lists the request headers that a page may send. The default is `['authorization']`.
 - To send cookies, set `credentials: 'include'` on the source and `credentials: true` in `cors`. Credentials cannot be combined with the origin `'*'`.
 - `maxAge` sets how long, in seconds, a browser reuses a preflight answer. The default is 600.

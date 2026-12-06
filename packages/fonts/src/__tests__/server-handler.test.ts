@@ -152,6 +152,12 @@ describe('methods and caching', () => {
     const response = await handle(get(`/fonts/${regular.key}`));
     expect(response.headers.get('cache-control')).toBe('private, max-age=60');
   });
+
+  test('a timeoutMs that is not a positive number throws at creation', () => {
+    for (const timeoutMs of [Number.NaN, 0, -1, Number.POSITIVE_INFINITY]) {
+      expect(() => createFontHandler({ timeoutMs })).toThrow(RangeError);
+    }
+  });
 });
 
 describe('upstream', () => {

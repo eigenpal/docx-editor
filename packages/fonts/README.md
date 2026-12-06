@@ -254,7 +254,7 @@ export async function GET(request: Request): Promise<Response> {
 export const HEAD = GET;
 ```
 
-`directoryFontStore()` streams verified files from disk. The default memory store holds every served file after its first request: up to 98 MB for the whole catalog. For a font server on another origin, pass `cors: { origins: ['https://app.example.com'] }`. The [fonts guide](https://www.docx-editor.dev/docs/2.x/guides/fonts) describes CORS, events, and limits.
+`directoryFontStore()` streams verified files from disk. The default memory store holds every served file after its first request: up to 98 MB for the whole catalog. For a font server on another origin, pass `cors: { origins: ['https://app.example.com'] }` and add `export const OPTIONS = (request: Request) => fonts(request);`, so that preflights reach the handler before the session check. The [fonts guide](https://www.docx-editor.dev/docs/2.x/guides/fonts) describes CORS, events, and limits.
 
 ## Maintain the catalog
 
