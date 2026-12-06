@@ -23,6 +23,12 @@ const MARK_SIZE_PT = 4;
 /** The space between the square and the line's column edge, in points. */
 const MARK_GAP_PT = 6;
 
+/** Whether the paragraph has a pagination property, so its first fragment paints the mark. */
+export function hasPaginationMark(props: ParagraphFragmentRecord['props']): boolean {
+  const keeps = paragraphKeeps(props);
+  return keeps.keepNext || keeps.keepLines || paragraphBreaksBefore(props);
+}
+
 /** The names of the pagination properties that the paragraph has, in a fixed order. */
 export function paginationMarkNames(
   fragment: Pick<ParagraphFragmentRecord, 'props'>,

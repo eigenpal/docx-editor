@@ -161,11 +161,16 @@ export const ContextMenuInsertPageBreak = defineCommandRow(
   }
 );
 
+/** A selected picture, shape, or chart: the menu acts on it, not on its paragraph. */
+const selectsDrawing = (snapshot: EditorSnapshot): boolean =>
+  snapshot.image !== null || snapshot.chart !== null;
+
 /**
  * Open the Paragraph dialog for the paragraphs at the selection: alignment, indents, spacing,
  * and the pagination settings `w:keepNext` (§17.3.1.15), `w:keepLines` (§17.3.1.14), and
  * `w:pageBreakBefore` (§17.3.1.23). The `paragraph.dialog` slot's probe gives the enabled state.
- * In the default set after the format painter rows. @public
+ * In the default set after the format painter rows. Hidden while a picture, shape, or chart is
+ * selected. @public
  */
 export const ContextMenuParagraph = Object.assign(
   ({ icon, labelKey, className, hidden }: ContextMenuCommandProps) => {
@@ -173,7 +178,8 @@ export const ContextMenuParagraph = Object.assign(
     const label = useMenuLabel();
     const dialogs = useDialogHost();
     const { isEnabled, disabledReason } = useEditorCommand('paragraph.dialog');
-    if (hidden || !dialogs) return null;
+    const drawing = useEditorState(selectsDrawing);
+    if (hidden || !dialogs || drawing) return null;
     return (
       <MenuRow
         slot="paragraph.dialog"
