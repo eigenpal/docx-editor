@@ -83,7 +83,7 @@ Switch on `kind` to narrow the event. Every event also has `schemaVersion`, `edi
 
 | Kind | When | Fields |
 | --- | --- | --- |
-| `document.open` | A document opened or failed to open. | `outcome` (`opened` or `rejected`), `sizeBucket`. Opened: `durationMs`, `pagesBucket` (omitted by headless hosts), and `shape` buckets. Rejected: `code` and the [failure detail](#failure-detail). |
+| `document.open` | A document opened or failed to open. | `outcome` (`opened` or `rejected`), `sizeBucket`. Opened: `durationMs` to the end of the layout of the whole document, `firstPageMs` to the first paint of a laid-out page, `pagesBucket`, and `shape` buckets. Headless hosts omit `firstPageMs` and `pagesBucket`. Rejected: `code` and the [failure detail](#failure-detail). |
 | `document.save` | A `save()` call returned or failed. | `outcome` (`saved` or `rejected`), `durationMs`. Saved: `sizeBucket`. Rejected: `code` and the failure detail. |
 | `edit.rejected` | An edit, command, or tracked change was refused. | `code`, `origin` (`command`, `input`, or `automation`), `tracked`, `command` for a refused `exec` call, and the failure detail. |
 | `review.skipped` | A decision on tracked changes, such as **Accept All**, skipped some changes. A refused card reports `edit.rejected` first. In the editing API, only a refused batch reports it (`count` 1); `resolve()` returns its skips. | `code`, `count`, and the failure detail. |

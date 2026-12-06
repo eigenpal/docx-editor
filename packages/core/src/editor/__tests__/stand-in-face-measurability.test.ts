@@ -72,7 +72,6 @@ beforeAll(async () => {
     shaping,
     fonts,
     resolveDefaultSurfaceMeasurer(1, { context: null }),
-    1,
     1
   ).measurer;
 });

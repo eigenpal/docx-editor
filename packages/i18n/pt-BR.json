@@ -1210,7 +1210,8 @@
     "tableLockedControl": "Há um controle de conteúdo bloqueado nesta parte da tabela, portanto ela não pode ser alterada aqui.",
     "suggestingTableJoin": "Desative o modo de sugestão para unir este parágrafo à tabela. A união não pode ser sugerida.",
     "staleCaret": "O cursor não está mais no documento. Clique onde você quer digitar.",
-    "selectedCellsChanged": "Um colaborador alterou as células selecionadas. Selecione-as novamente."
+    "selectedCellsChanged": "Um colaborador alterou as células selecionadas. Selecione-as novamente.",
+    "columnsMergedToEdge": "Uma célula mesclada abrange estas colunas e as vizinhas até a borda da tabela, por isso elas não podem ser movidas nesta direção"
   },
   "equationPopup": {
     "apply": "Aplicar",

@@ -789,6 +789,7 @@ export type DocumentOpenDiagnostic = DiagnosticBase & {
     readonly kind: 'document.open';
 } & ({
     readonly durationMs: number;
+    readonly firstPageMs?: number;
     readonly outcome: 'opened';
     readonly pagesBucket?: CountBucket;
     readonly shape?: DocumentShape;
