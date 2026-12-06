@@ -110,6 +110,8 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'nothing is below the table for the rows to move past': 'disabledReason.rowsAtBottom',
   'the columns are already at the left edge of the table': 'disabledReason.columnsAtLeft',
   'the columns are already at the right edge of the table': 'disabledReason.columnsAtRight',
+  'a merged cell joins these columns to the table edge, so they cannot move this way':
+    'disabledReason.columnsMergedToEdge',
   // Keyed on the table step refusals in the engine's `surface-table-keyboard-move.ts`.
   'the table is already at the top': 'disabledReason.tableAtTop',
   'the table is already at the bottom; a paragraph must stay after it':
