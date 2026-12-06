@@ -22,3 +22,9 @@ Copyright © 2003 by Bitstream, Inc. All Rights Reserved. DejaVu changes are in 
 - The circle face is the joining face with a `ccmp` substitution that draws a lone mark on a dotted circle.
 
 License: the faces are original to this repository. They contain no third-party outlines and are covered by the repository license. Their `name` table states the same in its copyright and license records.
+
+# Variable weight test face
+
+`variable-weight.ttf` is a synthetic variable face made for `font-variation-axes.test.ts` with FontTools 4.55 `FontBuilder` and `varLib.build`. It has one `wght` axis from 100 to 900, with its default at 100. It maps a space and the letters `a`-`z` and `A`-`Z`, on a 1000-unit em. Each letter is one rectangle. Its advance is 500 units at weight 100 and 900 units at weight 900, so it is 650 units at 400 and 800 units at 700. The space is 250 units at every weight. The face has `gvar`, `HVAR`, and `STAT` tables, and no `GSUB` or `GPOS`.
+
+License: the face is original to this repository. It contains no third-party outlines and is covered by the repository license. Its `name` table states the same in its copyright and license records.

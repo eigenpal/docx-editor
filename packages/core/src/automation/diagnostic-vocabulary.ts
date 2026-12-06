@@ -98,7 +98,10 @@ export type ReviewDiagnosticCode =
   | 'review.bound-content'
   | 'review.stale-revision';
 
-/** Why a font did not load. The family name is never reported. @public */
+/**
+ * Why a font did not load, or, for `font.browser-measured`, a notice that a loaded face is
+ * measured by the browser. The family name is never reported. @public
+ */
 export type FontDiagnosticCode =
   | 'font.shaper-unavailable'
   | 'font.load-failed'
@@ -106,7 +109,8 @@ export type FontDiagnosticCode =
   | 'font.integrity-mismatch'
   | 'font.malformed'
   | 'font.size-limit'
-  | 'font.unsupported-face';
+  | 'font.unsupported-face'
+  | 'font.browser-measured';
 
 /**
  * Why the undo history did not group edits as one step. Informational: nothing was refused.

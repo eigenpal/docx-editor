@@ -446,6 +446,23 @@ describe('ingest', () => {
     expect(kept(openedSent)).toBe(true);
     for (const count of [-1, 1.5, 1_000_001]) expect(kept({ ...skipped, count })).toBe(false);
     expect(kept({ ...openedSent, durationMs: -1 })).toBe(false);
+    // The time to the first painted page travels with an opened document only.
+    expect(validateTelemetryEvents([{ ...openedSent, firstPageMs: 120 }])[0]).toMatchObject({
+      firstPageMs: 120,
+    });
+    expect(kept({ ...openedSent, firstPageMs: -1 })).toBe(false);
+    expect(
+      removed(
+        {
+          ...sent,
+          kind: 'document.open',
+          outcome: 'rejected',
+          code: 'open.xml-malformed',
+          firstPageMs: 120,
+        },
+        'firstPageMs'
+      )
+    ).toBe(true);
     for (const time of [-1, 9e15]) expect(kept({ ...sent, time })).toBe(false);
     for (const schemaVersion of [0, 1.5]) expect(kept({ ...sent, schemaVersion })).toBe(false);
     // A rejected open reports no open time; only a `ready` after a wait reports a join time.

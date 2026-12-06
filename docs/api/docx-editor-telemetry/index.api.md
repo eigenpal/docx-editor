@@ -103,6 +103,7 @@ export type DocumentOpenDiagnostic = DiagnosticBase & {
     readonly kind: 'document.open';
 } & ({
     readonly durationMs: number;
+    readonly firstPageMs?: number;
     readonly outcome: 'opened';
     readonly pagesBucket?: CountBucket;
     readonly shape?: DocumentShape;
@@ -183,7 +184,7 @@ export function failureCount(event: TelemetryEvent): number;
 export type FailureStage = 'open-mount' | 'open-layout' | 'command' | 'review-item' | 'automation' | 'save';
 
 // @public
-export type FontDiagnosticCode = 'font.shaper-unavailable' | 'font.load-failed' | 'font.missing' | 'font.integrity-mismatch' | 'font.malformed' | 'font.size-limit' | 'font.unsupported-face';
+export type FontDiagnosticCode = 'font.shaper-unavailable' | 'font.load-failed' | 'font.missing' | 'font.integrity-mismatch' | 'font.malformed' | 'font.size-limit' | 'font.unsupported-face' | 'font.browser-measured';
 
 // @public
 export interface FontFailedDiagnostic extends DiagnosticBase {

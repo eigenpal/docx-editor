@@ -228,6 +228,28 @@ const made = createFontSource(bytes, { family: 'Acme Sans', weight: 400, style: 
 const fonts = 'source' in made ? composeFontConfiguration({ sources: [made.source] }) : undefined;
 ```
 
+### Use variable fonts
+
+A variable font file holds a range of weights. Declare each weight that the document uses as its own source, with the same file. The editor measures and paints each source at its declared weight. PDF export embeds a static instance of the file at the same weight.
+
+```ts
+import { composeFontConfiguration, createFontSource } from '@docx-editor.dev/core/editor';
+
+const faces = [400, 700].map((weight) =>
+  createFontSource(bytes, { family: 'Acme Sans', weight, style: 'normal' })
+);
+const sources = faces.flatMap((made) => ('source' in made ? [made.source] : []));
+const fonts = composeFontConfiguration({ sources });
+```
+
+- A family with only a regular source draws bold text as a synthesized bold of the regular weight.
+- The editor sets the weight (`wght`) axis only. Other axes keep their default values.
+- The browser measures a face that has an optical size (`opsz`) axis, a width (`wdth`) axis with a default other than 100, or a slant (`slnt` or `ital`) axis that the font style changes. The editor reports `browserMeasuredFace` for that face. PDF export shapes these faces with the other axes at their default values.
+
+### Fonts with `morx`, `kerx`, or `trak` tables
+
+Some platform fonts keep their shaping rules only in `morx`, `kerx`, or `trak` tables, and not in OpenType `GSUB` or `GPOS` tables. The shaper does not apply these tables. In a browser, the editor measures these faces with the face that it paints, and reports `browserMeasuredFace`. Text in these faces wraps where the browser draws it, which can differ between platforms. Measurement without a browser canvas, and PDF export, shape these faces without these tables.
+
 ### Write your own resolver
 
 Wrap a resolver in `defineFontResolver`. `useDocxSource` uses the marker to tell a resolver from a loader such as `defaultFonts`. `useFonts` accepts an unmarked resolver only as its first argument.
@@ -305,13 +327,14 @@ Fonts never block a document from opening. Each failed face falls back on its ow
 | Vue root           | `@font-error`        |
 | `createDocxEditor` | `onFontError` option |
 
-| `EditorFontError` code | Cause                                  |
-| ---------------------- | -------------------------------------- |
-| `missing`              | No bytes are available for the font    |
-| `malformed`            | The bytes are not a valid font         |
-| `overLimit`            | The font exceeds the font byte budget  |
-| `hashMismatch`         | The bytes do not match the pinned hash |
-| `wasmUnavailable`      | The HarfBuzz WASM asset did not load   |
+| `EditorFontError` code | Cause |
+| --- | --- |
+| `missing` | No bytes are available for the font |
+| `malformed` | The bytes are not a valid font |
+| `overLimit` | The font exceeds the font byte budget |
+| `hashMismatch` | The bytes do not match the pinned hash |
+| `wasmUnavailable` | The HarfBuzz WASM asset did not load |
+| `browserMeasuredFace` | A notice, not a failure: the face loaded and paints, and the browser measures it, because the shaper cannot apply its `morx`, `kerx`, or `trak` tables or a variation axis. See [Use variable fonts](#use-variable-fonts). |
 
 These are the common codes. For the full list, see the `EditorFontErrorCode` type.
 
