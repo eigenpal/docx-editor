@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The browser canvas measured line boxes and advances at the zoomed size, so participants at different zoom levels could lay out the same revision with different line and page breaks, and each zoom change ran a full layout pass.",
+  "after": "The canvas reads the face box at one reference size and measures advances at one scale for every zoom level. Participants at any zoom level lay out the same pages, and a zoom change only repaints.",
+  "reason": "Zoom and measurement are local to each participant. Shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-zoom-independent-layout.test.ts",
+    "packages/core/src/editor/__tests__/paginated-surface-layout.test.ts",
+    "packages/core/src/layout/__tests__/canvas-measurer.test.ts"
+  ],
+  "changeset": "zoom-independent-canvas-layout",
+  "migration": null
+}
