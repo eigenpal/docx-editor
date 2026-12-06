@@ -468,6 +468,14 @@ export interface DocumentStyleEntry {
   readonly name: string;
   readonly type: string;
   readonly preview: DocumentStylePreview;
+  /** `w:qFormat` (§17.7.4.14): a primary style of this document, for a quick style list. */
+  readonly quickStyle?: boolean;
+  /** `w:uiPriority` (§17.7.4.19), the sort order of a style list. Absent sorts last. */
+  readonly uiPriority?: number;
+  /** `w:semiHidden` (§17.7.4.16): hidden from the main style list. */
+  readonly semiHidden?: boolean;
+  /** `w:hidden` (§17.7.4.4): hidden from every style list. */
+  readonly hidden?: boolean;
 }
 
 const STYLE_TYPES = new Set(['paragraph', 'character', 'table', 'numbering']);
@@ -613,18 +621,130 @@ export function collectDocumentStyles(
     };
   };
 
+  const latent = latentStyleExceptions(stylesRoot);
   const entries: DocumentStyleEntry[] = [];
+  const defaults = new Set<string>();
   for (const [styleId, definition] of definitions) {
     const type = attributeValue(definition, 'type');
     if (type === undefined || !STYLE_TYPES.has(type)) continue;
     const nameElement = childElementNamed(definition, 'name');
     const name = boundedString(nameElement ? attributeValue(nameElement, 'val') : undefined);
-    entries.push({ styleId, name: name ?? styleId, type, preview: previewOf(styleId) });
+    const display = name ?? styleId;
+    if (type === 'paragraph' && isOnValue(attributeValue(definition, 'default') ?? '0'))
+      defaults.add(styleId);
+    entries.push({
+      styleId,
+      name: display,
+      type,
+      preview: previewOf(styleId),
+      ...listSettingsOf(definition, latent.get(display.toLowerCase())),
+    });
   }
-  // Stable: equal ranks keep document order, so an unranked style never jumps around
-  // between reads of the same document.
+  // Stable: equal keys keep document order, so a style never jumps around between reads of
+  // the same document.
   return entries
-    .map((entry, index) => ({ entry, index, rank: styleRank(entry) }))
-    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map((entry, index) => ({
+      entry,
+      index,
+      rank: styleRank(entry),
+      // The document's default paragraph style opens the list, whatever it states.
+      group: defaults.has(entry.styleId) ? DEFAULT_GROUP : listGroup(entry),
+    }))
+    .sort(
+      (a, b) =>
+        a.group - b.group ||
+        (a.group === QUICK_GROUP ? priorityOf(a.entry) - priorityOf(b.entry) : 0) ||
+        a.rank - b.rank ||
+        a.index - b.index
+    )
     .map((row) => row.entry);
+}
+
+/**
+ * The default paragraph style first, then the quick styles by priority, then the other listed
+ * styles, then the styles a list hides.
+ */
+const DEFAULT_GROUP = -1;
+const QUICK_GROUP = 0;
+const OTHER_GROUP = 1;
+const HIDDEN_GROUP = 2;
+
+function listGroup(entry: DocumentStyleEntry): number {
+  if (entry.hidden || entry.semiHidden) return HIDDEN_GROUP;
+  return entry.quickStyle ? QUICK_GROUP : OTHER_GROUP;
+}
+
+/** An absent `w:uiPriority` sorts to the end of the list (§17.7.4.19). */
+function priorityOf(entry: DocumentStyleEntry): number {
+  return entry.uiPriority ?? Number.MAX_SAFE_INTEGER;
+}
+
+/** The list settings a `w:lsdException` states for one built-in style name (§17.7.4.8). */
+interface LatentListSettings {
+  readonly uiPriority?: number;
+  readonly quickStyle?: boolean;
+  readonly semiHidden?: boolean;
+}
+
+/** `ST_OnOff` (§17.17.4): a present element or attribute with no value is on. */
+function isOnValue(raw: string | undefined): boolean {
+  return raw === undefined || (raw !== '0' && raw !== 'false' && raw !== 'off');
+}
+
+/** `w:uiPriority/@w:val` as `ST_DecimalNumber`, bounded; anything else is no priority. */
+function priorityValue(raw: string | undefined): number | undefined {
+  if (raw === undefined || !/^-?\d{1,9}$/.test(raw)) return undefined;
+  return Number(raw);
+}
+
+/**
+ * The `w:lsdException` settings of `w:latentStyles` by lowercase style name. A styles part
+ * often states a built-in style's priority and primary flag only there, for example the
+ * priority 0 of Normal. Bounded by the element count of the styles part.
+ */
+function latentStyleExceptions(stylesRoot: OoxmlElement): ReadonlyMap<string, LatentListSettings> {
+  const result = new Map<string, LatentListSettings>();
+  const latent = childElementNamed(stylesRoot, 'latentStyles');
+  if (!latent) return result;
+  for (const child of childrenOf(latent)) {
+    if (!isElement(child) || child.localName !== 'lsdException') continue;
+    const name = boundedString(attributeValue(child, 'name'));
+    if (name === null || result.has(name.toLowerCase())) continue;
+    const qFormat = attributeValue(child, 'qFormat');
+    const semiHidden = attributeValue(child, 'semiHidden');
+    const uiPriority = priorityValue(attributeValue(child, 'uiPriority'));
+    result.set(name.toLowerCase(), {
+      ...(uiPriority !== undefined ? { uiPriority } : {}),
+      ...(qFormat !== undefined ? { quickStyle: isOnValue(qFormat) } : {}),
+      ...(semiHidden !== undefined ? { semiHidden: isOnValue(semiHidden) } : {}),
+    });
+  }
+  return result;
+}
+
+/**
+ * The list settings of one style: `w:qFormat`, `w:uiPriority`, `w:semiHidden`, and `w:hidden`
+ * on the style itself, else the latent exception of the same name.
+ */
+function listSettingsOf(
+  definition: OoxmlElement,
+  latent: LatentListSettings | undefined
+): Pick<DocumentStyleEntry, 'quickStyle' | 'uiPriority' | 'semiHidden' | 'hidden'> {
+  const flag = (localName: string): boolean | undefined => {
+    const element = childElementNamed(definition, localName);
+    return element ? isOnValue(attributeValue(element, 'val')) : undefined;
+  };
+  const priorityElement = childElementNamed(definition, 'uiPriority');
+  const uiPriority =
+    (priorityElement ? priorityValue(attributeValue(priorityElement, 'val')) : undefined) ??
+    latent?.uiPriority;
+  const quickStyle = flag('qFormat') ?? latent?.quickStyle ?? false;
+  const semiHidden = flag('semiHidden') ?? latent?.semiHidden ?? false;
+  const hidden = flag('hidden') ?? false;
+  return {
+    quickStyle,
+    ...(uiPriority !== undefined ? { uiPriority } : {}),
+    semiHidden,
+    hidden,
+  };
 }

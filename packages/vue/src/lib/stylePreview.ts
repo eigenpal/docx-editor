@@ -176,7 +176,7 @@ export function resolveParagraphStyleOptions(
 ): ResolvedStyleOption[] {
   if (!styles || styles.length === 0) return [];
   return styles
-    .filter((s) => s.type === 'paragraph')
+    .filter((s) => s.type === 'paragraph' && !s.hidden && !s.semiHidden)
     .map((s) => ({
       styleId: s.styleId,
       name: paragraphStyleDisplayName(s.name, s.styleId),

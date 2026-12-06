@@ -296,6 +296,54 @@ describe('documentStyles', () => {
   });
 });
 
+describe('style list order (#2638)', () => {
+  const style = (id: string, name: string, extra = '', attrs = '') =>
+    `<w:style w:type="paragraph"${attrs} w:styleId="${id}"><w:name w:val="${name}"/>${extra}</w:style>`;
+  const LIST_STYLES =
+    `<w:styles xmlns:w="${W}">` +
+    // A latent exception gives Normal its priority 0 and makes "heading 1" a quick style.
+    '<w:latentStyles w:defUIPriority="99"><w:lsdException w:name="Normal" w:uiPriority="0" w:qFormat="1"/>' +
+    '<w:lsdException w:name="heading 1" w:uiPriority="9" w:qFormat="1"/></w:latentStyles>' +
+    style(
+      'FootnoteText',
+      'footnote text',
+      '<w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/>'
+    ) +
+    style('Header', 'header', '<w:uiPriority w:val="99"/><w:unhideWhenUsed/>') +
+    style('Internal', 'Internal', '<w:hidden/>') +
+    style('SubHead', 'Sub Head', '<w:uiPriority w:val="2"/><w:qFormat/>') +
+    style('ProposalTitle', 'Proposal Title', '<w:qFormat/>') +
+    style('Heading1', 'heading 1') +
+    style('Normal', 'Normal', '<w:qFormat/>', ' w:default="1"') +
+    style('Toc1', 'toc 1', '<w:uiPriority w:val="39"/><w:semiHidden/>') +
+    '</w:styles>';
+
+  test('the default style, then quick styles by priority, then the others, then hidden ones', () => {
+    const session = open(docx({ body: '<w:p/>', styles: LIST_STYLES }));
+    expect(session.documentStyles().map((entry) => entry.styleId)).toEqual([
+      'Normal',
+      'SubHead',
+      'Heading1',
+      'ProposalTitle',
+      'Header',
+      'FootnoteText',
+      'Internal',
+      'Toc1',
+    ]);
+  });
+
+  test('each entry carries its list settings', () => {
+    const session = open(docx({ body: '<w:p/>', styles: LIST_STYLES }));
+    const byId = new Map(session.documentStyles().map((entry) => [entry.styleId, entry]));
+    expect(byId.get('Normal')).toMatchObject({ quickStyle: true, uiPriority: 0 });
+    expect(byId.get('Heading1')).toMatchObject({ quickStyle: true, uiPriority: 9 });
+    expect(byId.get('ProposalTitle')).toMatchObject({ quickStyle: true, semiHidden: false });
+    expect(byId.get('ProposalTitle')!.uiPriority).toBeUndefined();
+    expect(byId.get('FootnoteText')).toMatchObject({ semiHidden: true, hidden: false });
+    expect(byId.get('Internal')).toMatchObject({ hidden: true });
+  });
+});
+
 describe('unmapped symbol faces', () => {
   test('a wide table composes them from its cells, in reading order', () => {
     const cell = (inner: string) => `<w:tc><w:p><w:r>${inner}</w:r></w:p></w:tc>`;

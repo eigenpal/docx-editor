@@ -951,6 +951,7 @@ export interface Editor extends EditorAnchorNavigation, EditorHighlights, Editor
     // (undocumented)
     getDocumentHandle(): DocumentHandle;
     getDocumentStyles(): readonly {
+        readonly hidden?: boolean;
         readonly name: string;
         readonly preview: {
             readonly bold: boolean;
@@ -959,8 +960,11 @@ export interface Editor extends EditorAnchorNavigation, EditorHighlights, Editor
             readonly fontSizePt: number | null;
             readonly italic: boolean;
         };
+        readonly quickStyle?: boolean;
+        readonly semiHidden?: boolean;
         readonly styleId: string;
         readonly type: string;
+        readonly uiPriority?: number;
     }[];
     getDocumentThemeColors(): readonly {
         readonly hex: string;
