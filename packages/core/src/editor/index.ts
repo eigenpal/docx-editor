@@ -753,6 +753,9 @@ export type {
   ReplaceDocumentRefusal,
   ReplaceDocumentRefusalReason,
   ReplaceDocumentRequest,
+  DocumentOpenFailure,
+  DocumentOpenFailureReason,
+  DocumentOpenDiagnosticCode,
 } from '../contracts/replace-document.ts';
 export {
   COMPARE_DOCUMENTS_PHASE_ATTRIBUTE,

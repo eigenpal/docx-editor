@@ -113,15 +113,18 @@ export interface DocxEditorConfig {
    */
   contentLockPolicy?: ContentLockPolicy;
   /**
-   * Budgets for the bounded package read of every document this editor opens: archive entries
+   * Budgets for the bounded package read of the documents this editor opens: archive entries
    * and size, XML parts, relationships, and XML bytes and elements.
    *
-   * Omitted, the engine defaults apply (`DEFAULT_OOXML_PACKAGE_LIMITS`, `DEFAULT_ZIP_LIMITS`).
-   * Lower them for untrusted input, or raise one for a trusted document that a default refuses.
-   * A document over a budget fails to open with a typed reason, such as `too-many-xml-parts`.
-   * The engine ceilings on XML bytes and elements still apply. Fixed for the instance. Counts
-   * and byte sizes must be positive integers and `zip.maxRatio` a positive finite number;
-   * any other value throws a `TypeError` that names the field.
+   * They apply to the document at creation, `load()`, `replaceDocument`, a document refresh, and
+   * the result of a document compare. Pasted content has fixed budgets of its own, and a
+   * collaboration room has its own limits. Every field is optional, inside `zip` and `xml` too;
+   * an unset field keeps its default. A document over a budget does not open: `openFailure` has
+   * the reason `too-large` and a code such as `open.part-limit`. Each XML part is one archive
+   * entry, so raise `zip.maxEntries` with `maxXmlParts` above 10,000. The engine ceilings on XML
+   * bytes and elements still apply. Fixed for the instance. Counts and byte sizes must be
+   * integers of zero or more, and `zip.maxRatio` a finite number of zero or more, as
+   * `createServer` requires; any other value throws a `TypeError` that names the field.
    */
   limits?: OoxmlPackageLimits;
   /**

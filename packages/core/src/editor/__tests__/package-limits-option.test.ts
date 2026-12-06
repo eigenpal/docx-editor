@@ -7,7 +7,9 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { describe, expect, test } from 'bun:test';
 import { createDocxEditor } from '../docx-editor.ts';
 import type { DocxEditorConfig } from '../docx-editor-types.ts';
-import { prepareOpenSteps } from '../docx-editor-prepared-open.ts';
+import { prepareOpen, prepareOpenSteps, takePreparedOpen } from '../docx-editor-prepared-open.ts';
+import { createDocumentRefresh } from '../document-refresh.ts';
+import { fragmentCellShape } from '../cell-rectangle-paste.ts';
 import { checkedPackageLimits, packageLimitsProblem } from '../package-limits-option.ts';
 import { manyHeadersPackage } from '../../store/__tests__/many-headers-package.fixture.ts';
 
@@ -62,7 +64,12 @@ describe('createDocxEditor limits', () => {
     expect(editor.snapshot().openFailure).toBeNull();
     const result = editor.exec({ type: 'replaceDocument', docx: MANY_HEADERS });
     expect(result.ok).toBe(false);
-    expect(result.replaceDocument).toMatchObject({ ok: false, code: 'invalidDocument' });
+    // The refusal names the limit with the same code and group that a load reports.
+    expect(result.replaceDocument).toMatchObject({
+      ok: false,
+      code: 'invalidDocument',
+      openFailure: { code: 'open.part-limit', reason: 'too-large' },
+    });
     expect(editor.surface!.session.currentPackage().parts.size).toBe(13);
     editor.destroy();
     // The same replacement lands under the defaults.
@@ -86,19 +93,13 @@ describe('createDocxEditor limits', () => {
     ['a number', 5, 'limits'],
     ['NaN parts', { maxXmlParts: Number.NaN }, 'maxXmlParts'],
     ['infinite parts', { maxXmlParts: Number.POSITIVE_INFINITY }, 'maxXmlParts'],
-    ['zero parts', { maxXmlParts: 0 }, 'maxXmlParts'],
     ['negative relationships', { maxRelationships: -1 }, 'maxRelationships'],
     ['fractional parts', { maxXmlParts: 1.5 }, 'maxXmlParts'],
     ['string parts', { maxXmlParts: '600' }, 'maxXmlParts'],
-    ['zip without a size', { zip: { maxEntries: 10 } }, 'zip.maxTotalBytes'],
-    ['zero zip entries', { zip: { maxEntries: 0, maxTotalBytes: 1 } }, 'zip.maxEntries'],
-    [
-      'an infinite ratio',
-      { zip: { maxEntries: 1, maxTotalBytes: 1, maxRatio: Number.POSITIVE_INFINITY } },
-      'zip.maxRatio',
-    ],
-    ['xml without bytes', { xml: { maxElements: 10 } }, 'xml.maxBytes'],
-    ['zero xml elements', { xml: { maxBytes: 1, maxElements: 0 } }, 'xml.maxElements'],
+    ['negative zip entries', { zip: { maxEntries: -1 } }, 'zip.maxEntries'],
+    ['an infinite ratio', { zip: { maxRatio: Number.POSITIVE_INFINITY } }, 'zip.maxRatio'],
+    ['NaN xml bytes', { xml: { maxBytes: Number.NaN } }, 'xml.maxBytes'],
+    ['negative xml elements', { xml: { maxElements: -1 } }, 'xml.maxElements'],
   ];
   for (const [name, limits, field] of invalid) {
     test(`refuses ${name} with a TypeError that names ${field}`, () => {
@@ -108,6 +109,79 @@ describe('createDocxEditor limits', () => {
       );
     });
   }
+
+  test('accepts the values createServer accepts: zero and partial zip and xml objects', () => {
+    for (const limits of [
+      { maxXmlParts: 0 },
+      { zip: { maxEntries: 20_000 } },
+      { xml: { maxElements: 1_000 } },
+    ]) {
+      expect(() => createDocxEditor({ limits })).not.toThrow();
+    }
+    // Zero refuses every document.
+    const editor = editorWith({ maxXmlParts: 0 });
+    editor.load(manyHeadersPackage(1));
+    expect(editor.snapshot().openFailure?.code).toBe('open.part-limit');
+    editor.destroy();
+  });
+
+  test('a partial zip object keeps the other archive caps', () => {
+    // 14 archive entries: a lower entry cap refuses, and only that field changes.
+    const editor = editorWith({ zip: { maxEntries: 13 } });
+    editor.load(manyHeadersPackage(10));
+    expect(editor.snapshot().openFailure?.code).toBe('open.zip-entry-limit');
+    editor.destroy();
+    const raised = editorWith({ zip: { maxEntries: 14 } });
+    raised.load(manyHeadersPackage(10));
+    expect(raised.snapshot().openFailure).toBeNull();
+    raised.destroy();
+  });
+
+  test('a reload refresh over a limit reports the open code', async () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const editor = createDocxEditor({
+      container,
+      document: manyHeadersPackage(10),
+      limits: { maxXmlParts: 20 },
+    });
+    const refresh = createDocumentRefresh(editor);
+    const submission = await refresh.capture();
+    const result = await refresh.applyUpdate({ submission, sequence: 1, bytes: MANY_HEADERS });
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'invalid-document',
+      openFailure: { code: 'open.part-limit', reason: 'too-large' },
+    });
+    expect(editor.surface!.session.currentPackage().parts.size).toBe(13);
+    editor.destroy();
+    container.remove();
+  });
+
+  test('an edit-mode refresh over a limit reports the open code', async () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const editor = createDocxEditor({
+      container,
+      document: manyHeadersPackage(10),
+      limits: { maxXmlParts: 20 },
+    });
+    const refresh = createDocumentRefresh(editor);
+    const submission = await refresh.capture();
+    const result = await refresh.applyUpdate({
+      submission,
+      sequence: 1,
+      bytes: MANY_HEADERS,
+      mode: 'edit',
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'invalid-document',
+      openFailure: { code: 'open.part-limit', reason: 'too-large' },
+    });
+    editor.destroy();
+    container.remove();
+  });
 
   test('accepts valid limits and keeps only the known fields', () => {
     const checked = checkedPackageLimits({
@@ -145,5 +219,37 @@ describe('prepared open', () => {
 
   test('a lower part limit refuses it', () => {
     expect(runSteps({ maxXmlParts: 100 })).toEqual({ ok: false, reason: 'too-many-xml-parts' });
+  });
+
+  test('a mount takes a prepared open only with the same limits', () => {
+    const bytes = manyHeadersPackage(10);
+    const opened = prepareOpen(bytes, { limits: { maxXmlParts: 100 } });
+    expect(opened.ok).toBe(true);
+    // Another editor with other limits opens the bytes itself.
+    expect(takePreparedOpen(bytes, { limits: { maxXmlParts: 5 } }).openedSession).toBeUndefined();
+    expect(takePreparedOpen(bytes).openedSession).toBeUndefined();
+    // Equal values in another object are the same limits.
+    expect(takePreparedOpen(bytes, { limits: { maxXmlParts: 100 } }).openedSession).toBe(opened);
+    expect(takePreparedOpen(bytes, { limits: { maxXmlParts: 100 } }).openedSession).toBeUndefined();
+  });
+
+  test('a mount takes a prepared open only with the same lock policy', () => {
+    const bytes = manyHeadersPackage(2);
+    const opened = prepareOpen(bytes, {
+      contentLockPolicy: { allowFormattingInLockedContent: true },
+    });
+    expect(takePreparedOpen(bytes).openedSession).toBeUndefined();
+    expect(
+      takePreparedOpen(bytes, { contentLockPolicy: { allowFormattingInLockedContent: true } })
+        .openedSession
+    ).toBe(opened);
+  });
+});
+
+describe('clipboard fragments', () => {
+  test('a pasted fragment reads with the fixed fragment budgets, not the document defaults', () => {
+    // 512 header parts open as a document, but a fragment holds far fewer parts.
+    expect(fragmentCellShape(manyHeadersPackage(512))).toBeNull();
+    expect(fragmentCellShape(manyHeadersPackage(2))).not.toBeNull();
   });
 });

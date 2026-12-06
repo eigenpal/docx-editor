@@ -2,6 +2,10 @@
 // undoable edit.
 
 import type { DocumentHandle } from './editor.ts';
+import type { DocumentOpenFailure } from './editor-open-failure.ts';
+// `ReplaceDocumentRefusal.openFailure` hands it to a caller.
+export type { DocumentOpenFailure, DocumentOpenFailureReason } from './editor-open-failure.ts';
+export type { DocumentOpenDiagnosticCode } from './diagnostics.ts';
 
 /**
  * What one `replaceDocument` command carries.
@@ -37,7 +41,8 @@ export interface ReplaceDocumentRequest {
  *
  * - `invalidRequest`: the command's arguments are wrong, or it was given a history group. A
  *   replacement is always its own undo step.
- * - `invalidDocument`: the bytes are not a valid DOCX file.
+ * - `invalidDocument`: the bytes are not a valid DOCX file, or the file crosses a package limit.
+ *   `openFailure` carries the code that loading the same file reports, such as `open.part-limit`.
  * - `staleDocument`: the open document is not the one `expected` describes.
  * - `unavailable`: no document is mounted, the editor was destroyed, or the collaboration
  *   session cannot accept edits now.
@@ -111,7 +116,17 @@ export type ReplaceDocumentRefusal = {
   | { readonly code: 'unavailable'; readonly reason?: 'collaborationUnavailable' }
   | { readonly code: 'staleDocument'; readonly reason: 'otherDocument' | 'edited' }
   | { readonly code: 'invalidRequest'; readonly reason?: undefined }
-  | { readonly code: 'invalidDocument' | 'busy'; readonly reason?: undefined }
+  | {
+      readonly code: 'invalidDocument';
+      readonly reason?: undefined;
+      /**
+       * Why the file did not open: the same stable code and group that loading it reports.
+       * A file over a package limit (`limits` of `createDocxEditor`) has the reason
+       * `too-large` and a code such as `open.part-limit`.
+       */
+      readonly openFailure: DocumentOpenFailure;
+    }
+  | { readonly code: 'busy'; readonly reason?: undefined }
 );
 
 /**

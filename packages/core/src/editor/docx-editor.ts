@@ -790,7 +790,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       ...diagnostics.surfaceHooks(suggesting, () => surface),
       onInputRefusal: (reason) => notices.report(reason),
       tocRefresh: tocTab.options,
-      ...preparedOpen.takePreparedOpen(bytes),
+      ...preparedOpen.takePreparedOpen(bytes, config),
       ...(modules.collaboration ? { collaborationModel: modules.collaboration } : {}),
       onHostMoved: followHost,
       onDragEvent: (kind, event, position) => {

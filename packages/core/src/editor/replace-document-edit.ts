@@ -10,6 +10,8 @@ import { openTreeSession } from '../binding/tree-session.ts';
 import type { SemanticPosition, SemanticSelection } from '../layout/semantic-interaction.ts';
 import type { OoxmlPackage, OoxmlPackageLimits } from '../store/package/ooxml-package.ts';
 import { surfacePackageLimits } from './surface-package-limits.ts';
+import type { DocumentOpenFailure } from '../contracts/editor-open-failure.ts';
+import { refusedOpenFailure } from './document-open-failure.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import type {
   ReplaceDocumentOutcome,
@@ -46,13 +48,20 @@ function protectionForbidsEdit(surface: PaginatedSurface): boolean {
   );
 }
 
-/** The bytes, opened as a load opens them, or null when they are not a document. */
+/**
+ * The bytes, opened as a load opens them, or the refusal a load of them reports: the same
+ * open code, so a file over a package limit names that limit.
+ */
 export function openReplacementPackage(
   bytes: Uint8Array,
   limits: OoxmlPackageLimits = {}
-): OoxmlPackage | null {
+):
+  | { readonly ok: true; readonly package: OoxmlPackage }
+  | { readonly ok: false; readonly failure: DocumentOpenFailure } {
   const opened = openTreeSession(bytes, { limits });
-  return opened.ok ? opened.session.currentPackage() : null;
+  return opened.ok
+    ? { ok: true, package: opened.session.currentPackage() }
+    : { ok: false, failure: refusedOpenFailure(opened) };
 }
 
 /** The caret's text position after an edit that turned `before` into `after`. */
@@ -216,13 +225,18 @@ export function replaceDocumentAsEdit(
   surface.flushPendingInput();
   const stale = expected ? staleDocument(expected, surface) : null;
   if (stale) return stale;
-  const incoming = openReplacementPackage(bytes, surfacePackageLimits(surface));
-  if (!incoming)
+  const opened = openReplacementPackage(bytes, surfacePackageLimits(surface));
+  if (!opened.ok)
     return {
       ok: false,
       code: 'invalidDocument',
-      message: 'The bytes are not a valid DOCX file.',
+      openFailure: opened.failure,
+      message:
+        opened.failure.reason === 'too-large'
+          ? `The file crosses a package limit (${opened.failure.code}).`
+          : `The bytes are not a valid DOCX file (${opened.failure.code}).`,
     };
+  const incoming = opened.package;
   const collaboration = surface.collaborationSession();
   const before = surface.session.currentPackage();
   const selection: SemanticSelection | null =
