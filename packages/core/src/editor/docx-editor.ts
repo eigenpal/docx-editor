@@ -18,6 +18,7 @@ import { registerRefreshHost, type RefreshHost } from './document-refresh-host.t
 import { reviewChangesLocked } from './command-protection.ts';
 import { createPlacementKeeper, createReviewRanker } from './review-ranking.ts';
 import { browserFallbackMeasurer, resolvedFontMeasurement } from './resolved-font-measurement.ts';
+import { laidOutFontProducer, type InstalledFontMeasurement } from './laid-out-font-reuse.ts';
 import { updateSurfaceMeasurement, usedFontFacesOf } from './surface-measurement.ts';
 import { usedFamiliesCovered } from './font-face-usage.ts';
 import { fontInstallKey } from './font-install-key.ts';
@@ -30,7 +31,6 @@ import type { LiveFontRequest } from './live-font-resolution.ts';
 import { createOpeningFontScan } from './opening-font-scan.ts';
 import { createFontReportOnce } from './font-report-once.ts';
 import { createFontResolutionLifetime } from './font-resolution-lifetime.ts';
-import { composeFontOrigins, defineFontResolver } from './font-resolver.ts';
 import {
   createReviewCommands,
   reviewActivationRefusal,
@@ -206,8 +206,8 @@ import { splitDeferredAnswer } from '../layout/font-deferred.ts';
 import { createEditorFallbackFonts } from './shared-fallback-fonts.ts';
 import {
   createLateFontArrival,
+  answerFontRequest,
   lateFacesInstalled,
-  lateFontOrigins,
   type LateFontDelivery,
 } from './late-font-arrival.ts';
 import { initializeHarfBuzz } from '../layout/harfbuzz-shaper.ts';
@@ -451,6 +451,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   /** The measurer built per LOAD from `config.fonts` plus the document's embedded faces. */
   let shapedMeasurer: TextMeasurer | undefined;
   let shapedProducer: string | undefined;
+  let installedFonts: InstalledFontMeasurement | undefined;
   /**
    * Browser registration for this document's embedded faces, under engine-minted aliases
    * (issue #78 — a file's own family name must never reach the page-global FontFaceSet).
@@ -483,12 +484,14 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       const laidOut = preparedFontSession ? undefined : surface;
       const caret = laidOut && (snapshotNow().formatting ?? undefined);
       const defaultFamily = liveFontDefaultFamily();
+      const dynamic = typeof configuredFonts === 'function' || fallbackFonts.pending();
       return {
         generation: fontLifetime.generation,
-        dynamic: typeof configuredFonts === 'function' || fallbackFonts.pending(),
+        dynamic,
         families: () =>
           fallbackFonts.families(
-            liveFontFamilies(session, caret?.fontFamily, defaultFamily, openingFonts.limit())
+            liveFontFamilies(session, caret?.fontFamily, defaultFamily, openingFonts.limit()),
+            dynamic
           ),
         familiesEpoch: openingFonts.epoch(),
         faces: () =>
@@ -1022,7 +1025,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
    */
   function forgetFonts(): void {
     shapedMeasurer = undefined;
-    shapedProducer = undefined;
+    shapedProducer = installedFonts = undefined;
     resolvedFontConfiguration = undefined;
     coveredFontFamilies = new Set();
     fallbackFonts.reset();
@@ -1112,19 +1115,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         : documentFonts.fallbacks;
       const onOriginFailure = ({ cause }: { cause: unknown }) =>
         reportOnce(toEditorFontError(cause));
-      const answer = late
-        ? await composeFontOrigins(lateFontOrigins(late, resolvedFontConfiguration), request, {
-            onOriginFailure,
-          })
-        : typeof configured !== 'function'
-          ? configured
-          : resolvedFontConfiguration
-            ? await composeFontOrigins(
-                [resolvedFontConfiguration, defineFontResolver((next) => configured(next))],
-                request,
-                { onOriginFailure }
-              )
-            : await configured(request);
+      const installed = resolvedFontConfiguration;
+      const answer = await answerFontRequest(configured, installed, late, request, onOriginFailure);
       const { now: raw, later } = answer ? splitDeferredAnswer(answer) : { now: answer };
       const hostExplicit: FontConfigurationBase | undefined =
         typeof configured === 'function' || late ? normalizeFontResolverResult(raw) : raw;
@@ -1307,6 +1299,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           ),
           ...shared.substituted,
         ]);
+        // The faces the layout measured; none when a held pick changes the face of laid-out text.
+        const laidOut = surface && mountedSeq === seq ? usedFontFacesOf(surface) : undefined;
+        const held = laidOut?.some((face) => face.family && fontHold.family(face.family));
         fontHold.release(fontFamilyCovered); // a picked family whose face arrived shows in it
         const paintAlias = paintFontAlias();
         const fallbackResolution = browserFallbackMeasurer(
@@ -1325,7 +1320,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           fontHold.family
         );
         shapedMeasurer = measurement.measurer;
-        shapedProducer = measurement.producer;
+        const next = { shaping, fonts, producer: measurement.producer };
+        shapedProducer = laidOutFontProducer(installedFonts, next, held ? undefined : laidOut);
         fontsResolving = false;
         if (surface && mountedSeq === seq) {
           updateSurfaceMeasurement(surface, {
@@ -1356,6 +1352,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         throw error;
       }
       disposeShapedFonts = () => fallbackFonts.dispose(shaping);
+      installedFonts = { shaping, fonts, producer: shapedProducer! };
       installedFontKey = installKey;
       previous.disposeShapedFonts();
       previous.embeddedFaces?.dispose();

@@ -732,4 +732,49 @@ describe('a large open', () => {
       container.remove();
     }
   }, 60_000);
+
+  test('a face that only a later page uses leaves the laid-out pages: one full pass', async () => {
+    const regular = new Uint8Array(
+      readFileSync(new URL('../../layout/__tests__/fixtures/fonts/DejaVuSans.ttf', import.meta.url))
+    );
+    const source = (family: string) => ({
+      request: { family, weight: 400, style: 'normal' as const },
+      id: family,
+      bytes: regular,
+      hash: sha256FontBytes(regular),
+      faceIndex: 0,
+    });
+    // Each body paragraph names Base Face in its `w:rFonts` (`CT_Fonts`, ECMA-376 Part 1
+    // §17.3.2.26); one paragraph past the first page names Late Face.
+    const based = (index: number) =>
+      `<w:p><w:r><w:rPr><w:rFonts w:ascii="Base Face" w:hAnsi="Base Face"/></w:rPr><w:t>Paragraph ${index} with a little ordinary sentence text.</w:t></w:r></w:p>`;
+    const body = Array.from({ length: 400 }, (_, index) => based(index)).join('');
+    const asked: (readonly string[])[] = [];
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const editor = createDocxEditor({
+      container,
+      document: bytes(0, body + declaredRun('Late Face') + based(400), FILLER),
+      // A resolver serves the faces asked for: Late Face only from the slice that reads its block.
+      fonts: (request: FontResolutionRequest) => {
+        asked.push(request.families);
+        const served = request.families.filter((family) => family.endsWith(' Face'));
+        return { sources: served.map(source) };
+      },
+    });
+    try {
+      await until(() => editor.surface !== null && !progressiveOpenPending(editor.surface));
+      await settledFonts(editor);
+      expect(asked[0]).toContain('Base Face');
+      expect(asked[0]).not.toContain('Late Face');
+      expect(asked.some((families) => families.includes('Late Face'))).toBe(true);
+      expect(editor.fontMeasurement().measurer).toBe('shaped');
+      // The answer for Late Face changes no face of the pages laid out before it, so they stay:
+      // the opening is the only full pass.
+      expect(editor.surface!.state().perf.fullPasses).toBe(1);
+    } finally {
+      editor.destroy();
+      container.remove();
+    }
+  }, 60_000);
 });

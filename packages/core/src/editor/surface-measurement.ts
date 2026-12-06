@@ -14,7 +14,13 @@ const updates = new WeakMap<
   (next: Measurement, restoreOnFailure: boolean) => void
 >();
 
-/** Internal seam: refresh geometry without replacing the editing session or its history. */
+/**
+ * Internal seam: refresh geometry without replacing the editing session or its history.
+ *
+ * A measurer with the same producer and default family as the one before measures the laid-out
+ * text the same (`laid-out-font-reuse.ts`), so the layout stays: the measurer only lays out what
+ * comes next, such as the rest of an opening.
+ */
 export function registerSurfaceMeasurement(
   surface: PaginatedSurface,
   read: () => Measurement,
@@ -24,9 +30,15 @@ export function registerSurfaceMeasurement(
   updates.set(surface, (next, restoreOnFailure) => {
     const previous = read();
     surface.flushPendingInput();
+    const keepsLayout =
+      next.measurer !== undefined &&
+      previous.measurer !== undefined &&
+      next.producer !== undefined &&
+      next.producer === previous.producer &&
+      next.defaultFontFamily === previous.defaultFontFamily;
     try {
       write(next);
-      refresh();
+      if (!keepsLayout) refresh();
     } catch (error) {
       if (restoreOnFailure) {
         write(previous);
