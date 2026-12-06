@@ -106,6 +106,8 @@ export interface LocalFonts {
   bareAlias(): ((family: string) => string | undefined) | undefined;
   /** `'read'` only: offer the rendered families; the tier 3 ones are read when permitted. */
   consider(rendered: readonly string[], covered: (family: string) => boolean): void;
+  /** The read of installed files in flight, or null. */
+  reading(): Promise<void> | null;
   /** The faces read from installed files, for the normal admission path. */
   sources(): readonly FontSource[];
   /** Whether `source` came from an installed file: its refusal is not an error. */
@@ -203,6 +205,7 @@ export function createLocalFonts(
       files.consider(rendered.filter((family) => !covered(family) && installed(family)));
     },
     sources: files.sources,
+    reading: files.reading,
     isLocal: files.isLocal,
     composer(compose) {
       const refused = new Set<string>();

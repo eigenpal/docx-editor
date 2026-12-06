@@ -6,6 +6,7 @@ import type { StoryScope } from '@docx-editor.dev/core/store';
 import { parseNoteScopeId } from '../store/package/note-nodes.ts';
 import { resolveNotesPart } from '../store/package/note-references.ts';
 import type { PaginatedSurface } from './paginated-surface.ts';
+import { paragraphOrderOf } from './layout-paragraph-indexes.ts';
 import { partOfNodeId } from './surface-scope.ts';
 
 /** The story the reader has open in `surface`, in the vocabulary the store's writes take. */
@@ -17,6 +18,14 @@ export function openStoryScopeOf(surface: PaginatedSurface | null): StoryScope {
     if (parsed) return { kind: 'notesPart', noteKind: parsed.noteKind };
   }
   return { kind: 'body' };
+}
+
+/** Paragraph order of the body in `surface`'s published layout, empty before one exists. */
+export function bodyParagraphOrderOf(
+  surface: PaginatedSurface | null
+): ReadonlyMap<string, number> {
+  const layout = surface?.publishedLayout();
+  return layout ? paragraphOrderOf(layout) : new Map();
 }
 
 /** Paragraph order of the story the reader has open in `surface`, empty for the body. */
