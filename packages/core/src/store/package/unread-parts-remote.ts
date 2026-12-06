@@ -68,8 +68,14 @@ function sameUnreadParts(
 export function withRemoteUnreadParts(next: OoxmlPackage, installed: OoxmlPackage): OoxmlPackage {
   if (next.unreadParts) return next;
   const previous = installed.unreadParts ?? [];
-  // The byte map keeps its identity until a part that is bytes changes.
-  if (next.partBytes === installed.partBytes && previous.length === 0) return next;
+  // The byte map keeps its identity until a part that is bytes changes, so the usual remote
+  // update keeps the installed list without a scan.
+  if (next.partBytes === installed.partBytes) {
+    if (previous.length === 0) return next;
+    if (previous.every((entry) => !next.parts.has(entry.partName))) {
+      return Object.freeze({ ...next, unreadParts: previous });
+    }
+  }
   let optional: ReadonlyMap<string, OptionalPartRole> | null = null;
   const unread: OoxmlUnreadPart[] = [];
   for (const [partName, bytes] of next.partBytes) {

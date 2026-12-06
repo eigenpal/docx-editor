@@ -70,6 +70,13 @@ describe('the unread parts of a remotely materialized package', () => {
     expect(result.parts).toBe(next.parts);
   });
 
+  test('an update that changes no byte part keeps the installed list', () => {
+    const installed = opened(BROKEN);
+    const next = Object.freeze({ ...materialized(installed), partBytes: installed.partBytes });
+    const result = withRemoteUnreadParts(next, installed);
+    expect(result.unreadParts).toBe(installed.unreadParts!);
+  });
+
   test('a replica that never read the file derives the list from the bytes', () => {
     const installed = opened('<root/>');
     expect(installed.unreadParts).toBeUndefined();
