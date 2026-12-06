@@ -67,6 +67,40 @@ describe('laidOutFontProducer', () => {
     expect(laidOutFontProducer(before, otherDefault, laidOut)).toBe(changed.producer);
   });
 
+  test('a face that the browser measures keeps the producer only under the same font stack', () => {
+    // No bytes for `Local Face`: the fallback measurer measures it, with its paint alias first.
+    const local: readonly UsedFontFace[] = [
+      ...laidOut,
+      { family: 'Local Face', weight: 400, style: 'normal' },
+    ];
+    const alias = (name: string | undefined) => (family: string) =>
+      family === 'Local Face' ? name : undefined;
+    const old = { ...before, alias: alias('alias-one') };
+    const next = {
+      shaping: shapingOf({ 'Base Face': 'base', 'Late Face': 'late' }),
+      fonts: fonts(),
+      producer: producer('two', 2),
+    };
+    expect(laidOutFontProducer(old, { ...next, alias: alias('alias-one') }, local)).toBe(
+      old.producer
+    );
+    expect(laidOutFontProducer(old, { ...next, alias: alias('alias-two') }, local)).toBe(
+      next.producer
+    );
+    expect(laidOutFontProducer(old, { ...next, alias: alias(undefined) }, local)).toBe(
+      next.producer
+    );
+    // The alias of a face with bytes names the same bytes: the shaping measures it.
+    const based = (name: string) => (family: string) => (family === 'Base Face' ? name : undefined);
+    expect(
+      laidOutFontProducer(
+        { ...before, alias: based('one') },
+        { ...next, alias: based('two') },
+        laidOut
+      )
+    ).toBe(before.producer);
+  });
+
   test('another shaper, unknown laid-out faces, or no previous install take the new producer', () => {
     const algorithm = {
       shaping: before.shaping,

@@ -13,6 +13,7 @@ import { FontResolutionError, fontRequestKey } from '../layout/index.ts';
 import type { FontRequest, LayoutShapingOptions } from '../layout/index.ts';
 import { documentStandInFaces } from '../layout/document-font-substitution.ts';
 import { MAX_USED_FONT_FACES, type UsedFontFace } from './font-face-usage.ts';
+import { glyphFallbackStackOf } from '../layout/glyph-fallback-aliases.ts';
 import { glyphFallbackChainOf } from './shared-fallback-fonts.ts';
 
 /** An installed measurement: the shaping and fonts it measures with, and its producer. */
@@ -20,6 +21,11 @@ export interface InstalledFontMeasurement {
   readonly shaping: LayoutShapingOptions;
   readonly fonts: FontConfiguration;
   readonly producer: string;
+  /**
+   * The paint alias lookup of the fallback measurer. The browser measures a face that the
+   * shaping has no bytes for, with a font stack that starts with the alias of its family.
+   */
+  readonly alias?: (family: string) => string | undefined;
 }
 
 /**
@@ -54,7 +60,9 @@ function answerOf(
  *
  * Measured the same means: the same shaper, fallback measurer, default font, and language, the same
  * glyph fallback families, and the same face for each laid-out face and for each glyph fallback
- * face in each laid-out weight and style. A run (`w:r`, `CT_R`, ECMA-376 Part 1 §17.3.2.25)
+ * face in each laid-out weight and style. A face that the shaping has no bytes for is measured
+ * by the browser: it also needs the same font stack, so the same paint alias for its family and
+ * the same aliases of the glyph fallback faces. A run (`w:r`, `CT_R`, ECMA-376 Part 1 §17.3.2.25)
  * names its face with `w:rFonts` (`CT_Fonts`, §17.3.2.26), `w:b` (§17.3.2.1), and `w:i`
  * (§17.3.2.16).
  */
@@ -88,10 +96,14 @@ export function laidOutFontProducer(
   }
   const before = documentStandInFaces(previous.fonts);
   const after = documentStandInFaces(next.fonts);
+  const sameStacks =
+    glyphFallbackStackOf(previous.alias) === glyphFallbackStackOf(next.alias) &&
+    ((family: string) => previous.alias?.(family) === next.alias?.(family));
   for (const request of requests) {
     if (request.family.trim().length === 0) continue;
     const old = answerOf(previous.shaping, before, request);
     if (old !== answerOf(next.shaping, after, request)) return next.producer;
+    if (old.startsWith('!') && !(sameStacks && sameStacks(request.family))) return next.producer;
   }
   return previous.producer;
 }

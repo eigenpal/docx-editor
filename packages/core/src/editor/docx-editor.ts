@@ -452,6 +452,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   let shapedMeasurer: TextMeasurer | undefined;
   let shapedProducer: string | undefined;
   let installedFonts: InstalledFontMeasurement | undefined;
+  let installedAlias: InstalledFontMeasurement['alias'];
   /**
    * Browser registration for this document's embedded faces, under engine-minted aliases
    * (issue #78 — a file's own family name must never reach the page-global FontFaceSet).
@@ -1303,7 +1304,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         const laidOut = surface && mountedSeq === seq ? laidOutFontFacesOf(surface) : undefined;
         const held = laidOut?.some((face) => face.family && fontHold.family(face.family));
         fontHold.release(fontFamilyCovered); // a picked family whose face arrived shows in it
-        const paintAlias = paintFontAlias();
+        const paintAlias = (installedAlias = paintFontAlias());
         const fallbackResolution = browserFallbackMeasurer(
           container,
           scaleOf(),
@@ -1320,7 +1321,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           fontHold.family
         );
         shapedMeasurer = measurement.measurer;
-        const next = { shaping, fonts, producer: measurement.producer };
+        const next = { shaping, fonts, producer: measurement.producer, alias: paintAlias };
         shapedProducer = laidOutFontProducer(installedFonts, next, held ? undefined : laidOut);
         fontsResolving = false;
         if (surface && mountedSeq === seq) {
@@ -1352,7 +1353,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         throw error;
       }
       disposeShapedFonts = () => fallbackFonts.dispose(shaping);
-      installedFonts = { shaping, fonts, producer: shapedProducer! };
+      installedFonts = { shaping, fonts, producer: shapedProducer!, alias: installedAlias };
       installedFontKey = installKey;
       previous.disposeShapedFonts();
       previous.embeddedFaces?.dispose();
