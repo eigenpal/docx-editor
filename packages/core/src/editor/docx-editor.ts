@@ -543,7 +543,6 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         : [],
   });
   const openingFonts = createOpeningFontScan({
-    session: () => preparedFontSession ?? surface?.session ?? null,
     fresh: () => liveFonts.fresh(),
     settled: () => liveFonts.settled(),
     request: () => liveFonts.schedule(),
@@ -1071,11 +1070,13 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   ): Promise<void> {
     const lifetime = fontLifetime.capture();
     const current = () => !destroyed && seq === loadSeq && lifetime.current();
-    const reportForLoad = (error: EditorFontError) =>
-      reportFontError(error, seq, lifetime.generation);
-    // A drop or a refusal recurs on each resolution of this load; the host hears it once.
+    // Every font error of this load goes through here: a large open resolves once per opening
+    // slice that finds a new face, so a drop, a refusal, a failed origin, a measurement error,
+    // or a throw recurs with each answer. The host hears each one once per load.
     const reportOnce = (error: EditorFontError) =>
-      reportFontOnce(`${seq}\u0001${lifetime.generation}`, error, reportForLoad);
+      reportFontOnce(`${seq}\u0001${lifetime.generation}`, error, (first) =>
+        reportFontError(first, seq, lifetime.generation)
+      );
     // A newer load, or a destroy, landed while this one awaited: its answer must not install.
     const stale = (): boolean => {
       if (current()) return false;
@@ -1110,7 +1111,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         ? fallbacksForMissingFamilies(documentFonts.fallbacks, probeLocalFont)
         : documentFonts.fallbacks;
       const onOriginFailure = ({ cause }: { cause: unknown }) =>
-        reportForLoad(toEditorFontError(cause));
+        reportOnce(toEditorFontError(cause));
       const answer = late
         ? await composeFontOrigins(lateFontOrigins(late, resolvedFontConfiguration), request, {
             onOriginFailure,
@@ -1320,7 +1321,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           fallbackResolution,
           scaleOf(),
           ++fontMeasurementEpoch,
-          (error) => current() && reportForLoad(error),
+          (error) => current() && reportOnce(error),
           fontHold.family
         );
         shapedMeasurer = measurement.measurer;
@@ -1363,7 +1364,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     } catch (error) {
       if (!current()) return;
       fontsDone();
-      reportForLoad(toEditorFontError(error));
+      reportOnce(toEditorFontError(error));
     }
   }
 

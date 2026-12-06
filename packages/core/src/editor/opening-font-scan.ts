@@ -20,8 +20,6 @@ import { PROGRESSIVE_OPEN_FIRST_BLOCKS } from './surface-progressive-open.ts';
 
 /** What the scan reads from the editor. */
 export interface OpeningFontScanHost {
-  /** The opening document's session: the prepared one, then the mounted one. */
-  session(): TreeDocxSessionView | null;
   /**
    * Whether the next font resolution asks for a family that no resolution asked for yet. Only
    * the families the request names count: a family past the request's cap, or one the request
@@ -47,7 +45,10 @@ export interface OpeningFontScan {
   limit(): number | undefined;
   /** Moves each time the limit grows; see `familiesEpoch` in `createLiveFontResolution`. */
   epoch(): number;
-  /** A large open of `session` begins: only its first blocks are read before the mount. */
+  /**
+   * A large open of `session` begins: only its first blocks are read before the mount. The
+   * scan belongs to `session` from now on; see `hooksFor`.
+   */
   begin(session: TreeDocxSessionView): void;
   /**
    * Read the faces of the body blocks before `next` before an opening slice lays them out.
@@ -63,6 +64,12 @@ export interface OpeningFontScan {
   done(): void;
   /** Forget the scan: a new document, or a mount without a sliced opening. */
   clear(): void;
+  /**
+   * The slice hooks of the surface that shows `session`. They act only while the scan belongs
+   * to `session`: a surface still opening while the next document prepares must not read its
+   * blocks into, or end, the scan of that next document.
+   */
+  hooksFor(session: TreeDocxSessionView): Pick<OpeningFontScan, 'ahead' | 'waiting' | 'done'>;
 }
 
 /** A wait for fonts: it settles with the resolution, or when the opening's bound runs out. */
@@ -78,13 +85,16 @@ export function createOpeningFontScan(host: OpeningFontScanHost): OpeningFontSca
   let epoch = 0;
   /** Blocks read into the subtree caches; may run ahead of `limit` within one slice. */
   let scanned = 0;
+  /** The session `begin` received: the scan reads its blocks only. */
+  let owner: TreeDocxSessionView | null = null;
   let queue: (() => void)[] = [];
   let queuedTo = 0;
   let wait: FontWait | null = null;
   /** The time this opening's slices waited for fonts, in milliseconds. */
   let waited = 0;
+  /** Forget the wait. One that has not settled yet counts until now. */
   const endWait = (): void => {
-    if (wait) waited += performance.now() - wait.started;
+    if (wait && !wait.over) waited += performance.now() - wait.started;
     wait = null;
   };
   const startWait = (): void => {
@@ -96,8 +106,11 @@ export function createOpeningFontScan(host: OpeningFontScanHost): OpeningFontSca
       started: performance.now(),
       over: false,
       promise: Promise.race([host.settled(), bound]).then(() => {
-        entry.over = true;
         globalThis.clearTimeout(timer);
+        // The wait counts until it settled, not until the next slice runs: a held input
+        // method, a busy edit, or a throttled tab can delay that slice by seconds.
+        if (wait === entry) waited += performance.now() - entry.started;
+        entry.over = true;
       }),
     };
     wait = entry;
@@ -111,11 +124,12 @@ export function createOpeningFontScan(host: OpeningFontScanHost): OpeningFontSca
     // save) must not hear a change in the middle of its own render.
     if (next === undefined) queueMicrotask(host.finished);
   };
-  return {
+  const scan: OpeningFontScan = {
     limit: () => limit,
     epoch: () => epoch,
     begin(session) {
       const blocks = bodyBlocksOf(session).length;
+      owner = session;
       limit = blocks > PROGRESSIVE_OPEN_FIRST_BLOCKS ? PROGRESSIVE_OPEN_FIRST_BLOCKS : undefined;
       scanned = queuedTo = limit ?? blocks;
       queue = [];
@@ -127,9 +141,8 @@ export function createOpeningFontScan(host: OpeningFontScanHost): OpeningFontSca
         if (!wait.over && !force) return false;
         endWait();
       }
-      if (limit === undefined) return true;
-      const session = host.session();
-      if (!session) return true;
+      const session = owner;
+      if (limit === undefined || !session) return true;
       const blocks = bodyBlocksOf(session);
       // The layout's list flattens content controls and merges paragraphs, so its index is not
       // an index into `blocks`: the block's id places it.
@@ -166,5 +179,14 @@ export function createOpeningFontScan(host: OpeningFontScanHost): OpeningFontSca
       // A scan that stops early still has families to ask for: the rest of the body counts.
       if (limit !== undefined) settle(undefined);
     },
+    hooksFor(session) {
+      const mine = () => owner === session;
+      return {
+        ahead: (next, timeUp, force) => !mine() || scan.ahead(next, timeUp, force),
+        waiting: () => (mine() ? scan.waiting() : null),
+        done: () => void (mine() && scan.done()),
+      };
+    },
   };
+  return scan;
 }

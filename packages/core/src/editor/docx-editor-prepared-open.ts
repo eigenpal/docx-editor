@@ -91,7 +91,7 @@ export function prepareOpenSteps(
  */
 export function takePreparedOpen(
   bytes: Uint8Array,
-  fonts?: Pick<OpeningFontScan, 'ahead' | 'waiting' | 'done' | 'clear'>
+  fonts?: Pick<OpeningFontScan, 'hooksFor' | 'clear'>
 ): Pick<PaginatedSurfaceRuntimeOptions, 'openedSession' | 'progressiveOpen' | 'openingFonts'> {
   const openedSession = prepared.get(bytes);
   if (openedSession === undefined) return (fonts?.clear(), {});
@@ -99,9 +99,8 @@ export function takePreparedOpen(
   return {
     openedSession,
     progressiveOpen: true,
-    ...(fonts
-      ? { openingFonts: { ahead: fonts.ahead, waiting: fonts.waiting, done: fonts.done } }
-      : {}),
+    // The hooks act for this session only: see `hooksFor`.
+    ...(fonts && openedSession.ok ? { openingFonts: fonts.hooksFor(openedSession.session) } : {}),
   };
 }
 

@@ -109,7 +109,6 @@ describe('opening font scan', () => {
     let settledNow = true;
     const log = { requests: 0, finished: 0, waits: 0 };
     const scan = createOpeningFontScan({
-      session: () => opened,
       fresh: () =>
         resolverGlyphFontFamilies(opened, scan.limit()).some((family) => !asked.has(family)),
       settled: () => {
@@ -192,7 +191,6 @@ describe('opening font scan', () => {
     const opened = session(bytes(300, symbolField('Late Face')));
     let waits = 0;
     const scan = createOpeningFontScan({
-      session: () => opened,
       fresh: () => false,
       settled: () => ((waits += 1), new Promise<void>(() => undefined)),
       request: () => undefined,
@@ -218,6 +216,67 @@ describe('opening font scan', () => {
     expect(scan.ahead(null, () => false, false)).toBe(true);
     expect(scan.waiting()).toBeNull();
     expect(log.waits).toBe(1);
+  });
+
+  test('a wait counts until it settles, not until the next slice runs', async () => {
+    const data = bytes(300, symbolField('First Face') + plain(1) + symbolField('Second Face'));
+    const { scan, at, opened, log } = scanOf(data, 100);
+    const total = bodyBlocksOf(opened).length;
+    expect(scan.ahead(at(total - 2), () => false, false)).toBe(false);
+    await scan.waiting();
+    // The resolution settled at once, but the next slice runs late: a held input method, a
+    // busy edit, or a throttled tab. That delay is not time spent waiting for fonts.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(scan.ahead(null, () => false, false)).toBe(false);
+    expect(scan.waiting()).not.toBeNull();
+    expect(log.waits).toBe(2);
+  });
+
+  test('a surface still opening leaves the scan of the next document alone', async () => {
+    const first = session(bytes(300, symbolField('First Face')));
+    const next = session(bytes(300, symbolField('Next Face')));
+    let requests = 0;
+    let finished = 0;
+    const scan = createOpeningFontScan({
+      fresh: () => true,
+      settled: () => new Promise<void>(() => undefined),
+      request: () => void (requests += 1),
+      finished: () => void (finished += 1),
+    });
+    scan.begin(first);
+    const firstHooks = scan.hooksFor(first);
+    expect(firstHooks.ahead(bodyBlocksOf(first)[150], () => false, false)).toBe(false);
+    expect(firstHooks.waiting()).not.toBeNull();
+    // The next document prepares while the first surface still has slices to run.
+    scan.begin(next);
+    const asked = requests;
+    expect(firstHooks.waiting()).toBeNull();
+    expect(firstHooks.ahead(null, () => false, false)).toBe(true);
+    firstHooks.done();
+    await Promise.resolve();
+    // The next document still reads only the blocks its mount lays out.
+    expect(scan.limit()).toBe(PROGRESSIVE_OPEN_FIRST_BLOCKS);
+    expect(requests).toBe(asked);
+    expect(finished).toBe(0);
+    // Its own surface's hooks read on.
+    const nextHooks = scan.hooksFor(next);
+    expect(nextHooks.ahead(null, () => false, true)).toBe(true);
+    expect(scan.limit()).toBeUndefined();
+    expect(requests).toBe(asked + 1);
+  });
+
+  test('a cut the scan cannot place reads nothing, and the end of the opening reads the rest', async () => {
+    const { scan, log } = scanOf(bytes(300, symbolField('Late Face')));
+    const requests = log.requests;
+    // The layout's list still holds a block that an edit removed from the body.
+    expect(scan.ahead({ id: 'removed-block' }, () => false, false)).toBe(true);
+    expect(scan.limit()).toBe(PROGRESSIVE_OPEN_FIRST_BLOCKS);
+    expect(log.requests).toBe(requests);
+    scan.done();
+    expect(scan.limit()).toBeUndefined();
+    expect(log.requests).toBe(requests + 1);
+    await Promise.resolve();
+    expect(log.finished).toBe(1);
   });
 
   test('a deadline ends the slice between warm-up calls and the next slice resumes', () => {
@@ -269,7 +328,6 @@ describe('the scan and the layout count the same blocks', () => {
     const inner = Array.from({ length: 300 }, (_, index) => plain(index)).join('');
     const opened = session(bytes(0, control(inner + symbolField('Late Face'))));
     const scan = createOpeningFontScan({
-      session: () => opened,
       fresh: () => false,
       settled: () => Promise.resolve(),
       request: () => undefined,
@@ -296,7 +354,6 @@ describe('the scan and the layout count the same blocks', () => {
       bytes(0, markers + early + control(late + symbolField('Late Face') + late) + late)
     );
     const scan = createOpeningFontScan({
-      session: () => opened,
       fresh: () => false,
       settled: () => Promise.resolve(),
       request: () => undefined,
@@ -506,6 +563,38 @@ describe('a large open', () => {
       await until(() => editor.surface !== null && !progressiveOpenPending(editor.surface));
       await settledFonts(editor);
       // Once, also after the read of the whole body at the end of the opening.
+      expect(errors).toHaveLength(1);
+    } finally {
+      editor.destroy();
+      container.remove();
+    }
+  }, 60_000);
+
+  test('a resolver that keeps failing during the opening reaches onFontError once', async () => {
+    const errors: EditorFontError[] = [];
+    let calls = 0;
+    const middle = Array.from({ length: 1500 }, (_, index) => plain(index)).join('');
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const editor = createDocxEditor({
+      container,
+      // Two late faces far apart, so the opening asks again in two of its slices.
+      document: bytes(
+        1500,
+        symbolField('First Late Face') + middle + symbolField('Second Late Face'),
+        FILLER
+      ),
+      fonts: () => {
+        calls += 1;
+        if (calls > 1) throw new Error('offline');
+        return undefined;
+      },
+      onFontError: (error) => errors.push(error),
+    });
+    try {
+      await until(() => editor.surface !== null && !progressiveOpenPending(editor.surface));
+      await settledFonts(editor);
+      expect(calls).toBeGreaterThanOrEqual(3);
       expect(errors).toHaveLength(1);
     } finally {
       editor.destroy();
