@@ -61,6 +61,7 @@ For generated signatures, see the [React API reference](/docs/2.x/api/react).
 | Prop | Type | Description |
 | --- | --- | --- |
 | `fonts` | `FontConfiguration \| FontConfigurationFragment \| FontResolver` | Font bytes or a resolver for text shaping and pagination. Each new value replaces the fonts without a remount. |
+| `localFonts` | `'off' \| 'detect'` | Whether the editor uses fonts installed on the reader's computer. `'detect'` (default) uses them; `'off'` renders the fallback face. A changed value remounts. See [Use installed fonts](/docs/2.x/guides/fonts#use-installed-fonts). |
 | `onFontError` | `(error: EditorFontError) => void` | Reports corrupt data, HTTP errors, or hash mismatches. |
 
 Wrap resolvers such as `packagedFonts()` in `useFonts` to keep one identity. For loading choices, see [Fonts and measurement](/docs/2.x/guides/fonts#load-fonts-before-or-after-the-document-opens).

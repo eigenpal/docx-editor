@@ -9,6 +9,21 @@ The editor shapes text with HarfBuzz when it has usable font bytes. Without them
 
 CSS fonts and font picker entries do not supply font bytes. Only a configured font source makes measurement accurate.
 
+## How the editor picks a font
+
+The editor resolves each font family that a document names in this order:
+
+| Tier | Where the face comes from | Line breaks |
+| --- | --- | --- |
+| 1. Font file | The document's embedded fonts, or a font source that your app configures | The same on every computer |
+| 2. Metric-compatible substitute | A configured substitute with the same advance widths, for example Carlito for Calibri | The same on every computer; kerning can differ |
+| 3. Installed font | A font with that name on the reader's computer | Measured by the browser; can differ between computers |
+| 4. Missing | The family's fallback face; the font notice lists the family | Can differ from the original |
+
+- The first tier that has a face wins. Tiers 1 and 2 need no action from the reader.
+- Tier 3 needs no permission and no click. To turn it off, see [Use installed fonts](#use-installed-fonts).
+- For exact layout of a family in tier 3 or 4, supply its font file through a font source.
+
 ## Configure document fonts
 
 Pass resolvers to `useDocxSource`. Vue provides the same API.
@@ -124,7 +139,7 @@ A document can name a font that no source supplies, or use a character that its 
 | Chinese, Japanese, and Korean | Noto Sans CJK JP, with [`cjkFonts()`](/docs/2.x/guides/cjk#packaged-browser-fallback) |
 
 - A fallback face loads when the document's text needs it. A document whose fonts cover its text loads none.
-- A family that the browser has installed keeps its own face.
+- A family that the browser has installed keeps its own face, unless `localFonts` is `'off'`.
 - A fixed `FontConfiguration` loads nothing after the document opens. A fallback face that it holds is in use from the first layout.
 - `defaultFonts()` loads no fallback face. Use `packagedFonts()`, or a resolver that serves these families under their own names.
 - To turn off the symbol, mathematics, Arabic, and emoji faces, pass `packagedFonts({ fallbackFaces: false })`. The `allow` option does not limit them.
@@ -167,6 +182,43 @@ import { defaultFonts } from '@docx-editor.dev/fonts';
 
 const { document, fonts } = useDocxSource(url, { fonts: defaultFonts });
 ```
+
+## Use installed fonts
+
+The `localFonts` option controls tier 3: fonts that are installed on the reader's computer. It never changes document fonts, app fonts, or metric-compatible substitutes.
+
+| Mode | Behavior |
+| --- | --- |
+| `'detect'` (default) | The browser draws and measures an installed font. The reader sees no prompt and no notice. |
+| `'off'` | The editor never uses installed fonts. The family renders in its fallback face, and the font notice lists it. |
+
+Select `'off'` when layout must not depend on the reader's computer, for example when all participants must see the same line breaks, or when layout must match a server export.
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+<DocxEditor document={bytes} fonts={fonts} localFonts="off" />
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<DocxEditor :document="bytes" :fonts="fonts" local-fonts="off" />
+```
+
+</Framework>
+</FrameworkTabs>
+
+In a headless host, pass `localFonts` to `createDocxEditor`. A changed value creates a new editor in React and Vue.
+
+- The fallback face is the browser's face for the family's class: sans-serif, serif, or monospace.
+- `snapshot().fontSubstitutions` lists the families that are not installed. If you send it to analytics, you send information about the reader's installed fonts.
+
+### Installed fonts and collaboration
+
+The mode and the installed fonts are local to each participant. They never enter the shared document or the presence state. Participants with different fonts can see different line breaks, but the document stays the same. A field result that depends on layout, such as a page number, can differ between participants.
 
 ## Load your own fonts
 
@@ -450,7 +502,7 @@ Since 2.18.0, font loaders supply bytes for private editor registration only. Yo
 - A remote font host can learn which families a document uses.
 - Embedded fonts register under private aliases. A document cannot replace a page-wide font family in your app.
 - A character that no supplied face covers draws in a font that the browser picks. See [Fallback fonts](#fallback-fonts).
-- The font notice lists rendered families with no compatible face, and families that render in a fallback face with different widths. It excludes metric-compatible substitutions.
+- The font notice lists rendered families with no compatible face, and families that render in a fallback face with different widths. It excludes metric-compatible substitutions. With `localFonts: 'off'`, it also lists installed families.
 - A custom `TextMeasurer` can implement `inkBounds(text, style)` for CJK punctuation fitting. Return `{ left, right }`: conservative horizontal ink bounds for one grapheme, in points from its origin. Include font size and horizontal scale, not trailing character spacing. Return `undefined` when bounds are unknown. To measure, use left-aligned text, negate `actualBoundingBoxLeft`, and convert pixels to points before you apply horizontal scale.
 - Font slot selection, font name parsing, and theme font defaults follow [DOCX feature support](/docs/2.x/docx-fidelity).
 
