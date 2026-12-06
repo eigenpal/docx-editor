@@ -1,9 +1,36 @@
-// The story that holds a paragraph, found from the paragraph's id.
+// The story that holds a paragraph, found from the paragraph's id, and the story the reader
+// has open.
 
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { StoryScope } from '@docx-editor.dev/core/store';
+import { parseNoteScopeId } from '../store/package/note-nodes.ts';
 import { resolveNotesPart } from '../store/package/note-references.ts';
+import type { PaginatedSurface } from './paginated-surface.ts';
 import { partOfNodeId } from './surface-scope.ts';
+
+/** The story the reader has open in `surface`, in the vocabulary the store's writes take. */
+export function openStoryScopeOf(surface: PaginatedSurface | null): StoryScope {
+  const scope = surface?.activeScope();
+  if (scope?.kind === 'headerFooter') return { kind: 'headerFooter', rId: scope.rId };
+  if (scope?.kind === 'note') {
+    const parsed = parseNoteScopeId(scope.id);
+    if (parsed) return { kind: 'notesPart', noteKind: parsed.noteKind };
+  }
+  return { kind: 'body' };
+}
+
+/** Paragraph order of the story the reader has open in `surface`, empty for the body. */
+export function openStoryParagraphOrderOf(
+  surface: PaginatedSurface | null
+): ReadonlyMap<string, number> {
+  const story = openStoryScopeOf(surface);
+  if (!surface || story.kind === 'body') return new Map();
+  const index = new Map<string, number>();
+  for (const [position, id] of surface.session.paragraphIdsIn(story).entries()) {
+    index.set(id, position);
+  }
+  return index;
+}
 
 /**
  * The story scope of `paragraphId` in `session`, or `fallback()` when no story claims it.
@@ -43,4 +70,20 @@ export function storyScopeOfParagraphIn(
   // Unknown to every story: fall back to where the reader is, which is what the write
   // would have used anyway, and let the store refuse it.
   return fallback();
+}
+
+/**
+ * The story a PARAGRAPH lives in, which is what a write about that paragraph must target.
+ *
+ * The open scope is a near-enough proxy most of the time and wrong exactly when it
+ * matters: nothing binds the selection to it, so a host that sets a body selection while
+ * a header is open got an affordance offering to comment and a write that was then
+ * refused. Paragraph ids are part-qualified, so the range answers this by itself.
+ */
+export function storyScopeOfParagraphOf(
+  surface: PaginatedSurface | null,
+  paragraphId: string
+): StoryScope {
+  if (!surface) return { kind: 'body' };
+  return storyScopeOfParagraphIn(surface.session, paragraphId, () => openStoryScopeOf(surface));
 }

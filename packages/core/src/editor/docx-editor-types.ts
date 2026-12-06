@@ -8,6 +8,8 @@ import type { FieldResultsMode } from '../store/package/field-result-mode.ts';
 import type { ReviewPaneOptions } from '../contracts/review-pane.ts';
 import type { ReviewDisplayMode } from '../layout/revision-projection.ts';
 import type { FontShapingOptions } from '../layout/font-shaping-policy.ts';
+import type { LocalFontsMode } from './local-fonts.ts';
+import type { LocalFontAccess } from './local-font-files.ts';
 import type {
   PopupChromeRegistrationOptions,
   ContentControlWidgetChromeHandlers,
@@ -92,6 +94,22 @@ export interface DocxEditorConfig {
   fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
   /** Explicit shaping execution limits. Omitted, the per-face byte ceiling remains 16 MiB. */
   fontShaping?: FontShapingOptions;
+  /**
+   * How the editor uses fonts that are installed on the reader's computer, for a family that
+   * no font source and no metric-compatible substitute serves.
+   *
+   * - `'detect'` (default): use the installed font. The browser draws it and measures it.
+   * - `'off'`: never draw or measure the declared family from the computer. The family renders
+   *   in its fallback face and the font notice lists it. The fallback stacks can still name
+   *   installed faces: for the same line breaks on every computer, also supply font sources.
+   * - `'read'`: as `'detect'`, and read the font file when the browser has already granted
+   *   `local-fonts` to the origin, so that HarfBuzz measures it. The editor never shows a
+   *   permission prompt; see {@link DocxEditorInstance.localFontAccess}.
+   *
+   * It never changes document fonts, app fonts, or metric-compatible substitutes. Change it
+   * later with {@link DocxEditorInstance.setLocalFonts}.
+   */
+  localFonts?: LocalFontsMode;
   author?: string;
   /** BCP-47 locale for regional date input and generated labels; defaults to en-US. */
   locale?: string;
@@ -382,6 +400,43 @@ export interface DocxEditorInstance extends Editor {
    * @public
    */
   setFonts(fonts: DocxEditorConfig['fonts']): Promise<void>;
+
+  /**
+   * Ask the browser for the `local-fonts` permission, then read the files of the installed
+   * fonts that the document uses, so that HarfBuzz measures them. The browser shows its prompt
+   * only during a user gesture in the window that the editor is attached to. A gesture in
+   * another window, such as the opener of a pop-out window, shows no prompt. Needs
+   * `localFonts: 'read'`; otherwise it resolves to `'disabled'` and asks nothing.
+   *
+   * The editor never calls this method. Do not add a prompt, a button, or a dialog only for
+   * installed fonts: without the permission, the browser measures them. For the same line
+   * breaks on every computer, supply font sources instead.
+   *
+   * Resolves to the permission state that the browser reports after the request. A dismissed
+   * prompt resolves to `'prompt'`. It never rejects.
+   * @public
+   */
+  requestLocalFontAccess(): Promise<LocalFontAccess>;
+  /**
+   * Change the `localFonts` mode of the open document. Edits, undo history, the selection, and
+   * a collaboration session stay. Leaving `'read'` forgets the faces read from installed files.
+   * Document and app fonts stay installed, so the pages lay out again once, when the fonts
+   * settle. Resolves when the fonts settle.
+   *
+   * Rejects with code `invalidArgs` for a value that is not a mode, and keeps the current
+   * mode. Rejects with code `destroyed` after `destroy()`.
+   * @public
+   */
+  setLocalFonts(mode: LocalFontsMode): Promise<void>;
+  /**
+   * The state of the `local-fonts` permission for this editor. It never shows a prompt.
+   *
+   * The state belongs to the window that the editor is attached to. Before the first
+   * `attach()`, it waits for that attach, and resolves to `'unsupported'` when no attach comes
+   * within 5 seconds. A host can call it as soon as it has the editor.
+   * @public
+   */
+  localFontAccess(): Promise<LocalFontAccess>;
 
   /** Bumps on mount, detach, destroy, and document reload — guards async image intents. */
   readonly mountGeneration: number;
