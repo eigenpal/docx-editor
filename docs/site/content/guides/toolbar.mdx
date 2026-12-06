@@ -133,7 +133,7 @@ For the format painter, call the `copyFormatting` and `pasteFormatting` commands
 
 To copy formatting and apply it to the next selection, pass `arm: true`: `{ type: 'copyFormatting', arm: true }`. This arms the painter for one application, the same as one press of the `format.painter` slot. The context menu **Copy formatting** row uses it. Press Escape to disarm the painter; the copied formatting stays available to `pasteFormatting`. Without `arm`, the command and the Ctrl+Alt+C shortcut copy the formatting only. In viewing mode, the command copies without arming.
 
-An armed painter applies to the final selection of each pointer gesture. A drag paints the dragged range, and a triple-click paints the paragraph. A click or a double-click paints the word under the pointer after a short pause (500 ms), so that a further click can still select more. A click elsewhere paints at once. If you type or move the selection with the keyboard during the pause, the painter does not paint.
+An armed painter applies to the final selection of each pointer gesture. A drag paints the dragged range, and a triple-click paints the paragraph. A click or a double-click paints the word under the pointer after a short pause (500 ms), so that a further click can still select more. A click elsewhere paints at once. If you edit, undo, or move the selection with the keyboard during the pause, the painter does not paint.
 
 ## Create and continue lists
 

@@ -563,20 +563,19 @@ export function createPointerController(
     return true;
   }
 
-  function countClick(event: PointerEvent): number {
-    // ONE clock. `event.timeStamp` is relative to the document's time origin and `Date.now()`
-    // is absolute, so falling back between them produces a delta of about minus 1.7e12 — and
-    // a negative number is `<= 500`, which made every press after it count as a double click
-    // for the rest of the session. No sub-millisecond precision is needed for a 500ms window.
-    const now = Date.now();
-    const since = now - lastClickAt;
+  // Whether `event` is a further click of the last one, on ONE clock (`Date.now()`, never mixed
+  // with `event.timeStamp`), and counted here: browsers disagree about `detail` on pointerdown.
+  function continuesClick(event: PointerEvent): boolean {
+    const since = Date.now() - lastClickAt;
     const near =
       Math.abs(event.clientX - lastClickX) <= MULTI_CLICK_SLOP_PX &&
       Math.abs(event.clientY - lastClickY) <= MULTI_CLICK_SLOP_PX;
-    // Counted here rather than read off `detail`, which browsers disagree about on
-    // `pointerdown` — some report the click count, some report zero.
-    clickCount = near && since >= 0 && since <= MULTI_CLICK_MS ? clickCount + 1 : 1;
-    lastClickAt = now;
+    return near && since >= 0 && since <= MULTI_CLICK_MS;
+  }
+
+  function countClick(event: PointerEvent): number {
+    clickCount = continuesClick(event) ? clickCount + 1 : 1;
+    lastClickAt = Date.now();
     lastClickX = event.clientX;
     lastClickY = event.clientY;
     return clickCount;
@@ -721,6 +720,8 @@ export function createPointerController(
     const target = event.target as Element | null;
     let pressClickCount: number | null = drag ? 1 : null;
     const clicks = (): number => (pressClickCount ??= countClick(event));
+    // Before any story change: a paint that waits for the multi-click belongs to the old story.
+    if (!drag) host.onSelectionPress?.(pressClickCount === null ? continuesClick(event) : false);
 
     // A double click on a note number navigates; one press places the caret beside it.
     const startDrag = (move: PointerEvent): void => {
@@ -883,7 +884,6 @@ export function createPointerController(
     gestureDocument.addEventListener('pointercancel', onPointerUp);
 
     const count = clicks();
-    host.onSelectionPress?.(count > 1);
     // A repeated press on a picture or a chart keeps it selected, never the word beside it.
     const onObject = repeatedPressOnObject(layout, hit, target);
     const granularity =

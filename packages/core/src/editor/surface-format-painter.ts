@@ -592,9 +592,12 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
       // word or the paragraph, so the paint waits for the multi-click interval. It paints
       // only the selection the gesture left; a selection moved since then is not its target.
       const settled = deps.selection();
+      const revision = deps.session.packageRevision();
       const paintIfUnmoved = () => {
         cancelWaitingPaint = null;
         waitingPaint = null;
+        // An edit or an undo during the pause is the user's last word: do not paint over it.
+        if (deps.session.packageRevision() !== revision) return;
         const now = deps.selection();
         const same = (a: SemanticPosition, b: SemanticPosition) =>
           a.paragraphId === b.paragraphId && a.offset === b.offset;

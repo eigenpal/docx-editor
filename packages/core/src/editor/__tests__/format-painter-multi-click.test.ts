@@ -244,4 +244,39 @@ describe('the format painter and a multi-click', () => {
     await waitOutMultiClick();
     expect(surface.formatPainter.state().mode).toBe('once');
   });
+
+  test('a quick click on another word paints the first word, once', async () => {
+    const bold = '<w:rPr><w:b/></w:rPr>';
+    const { surface, pages } = mount(p(textRun('plain')) + p(textRun('second line here', bold)));
+    try {
+      armFromPlain(surface);
+      const before = surface.state().revision;
+      clickAt(pages, 40);
+      clickAt(pages, 120);
+      expect(surface.formatPainter.state().mode).toBe('off');
+      await waitOutMultiClick();
+      expect(surface.state().revision).toBe(before + 1);
+    } finally {
+      surface.destroy();
+    }
+  });
+
+  test('an undo during the pause is not painted over', async () => {
+    const bold = '<w:rPr><w:b/></w:rPr>';
+    const { surface, pages } = mount(p(textRun('plain')) + p(textRun('second line here', bold)));
+    try {
+      armFromPlain(surface);
+      surface.formatPainter.press();
+      clickAt(pages, 40);
+      await waitOutMultiClick();
+      expect(facesOf(surface, 1).some((face) => face.includes('b=0'))).toBe(true);
+      clickAt(pages, 40);
+      surface.undo();
+      await waitOutMultiClick();
+      expect(facesOf(surface, 1).some((face) => face.includes('b=0'))).toBe(false);
+      expect(surface.state().canRedo).toBe(true);
+    } finally {
+      surface.destroy();
+    }
+  });
 });
