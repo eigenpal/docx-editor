@@ -227,6 +227,14 @@ const fonts = useFonts(packagedFonts(), googleFonts({ source: '/fonts' }));
 
 The key is the file's SHA-256 digest and its extension. `googleFontFiles()` lists every catalog file with its key, size, and hash. The resolver checks the size and digest of each file before it caches the bytes, and reports a wrong file with the code `hashMismatch`.
 
+To fill a directory with the catalog files, run the `docx-editor-fonts` command, then serve the directory as static files:
+
+```sh
+npx docx-editor-fonts mirror public/fonts
+```
+
+The command checks each file's digest, writes atomically, and skips valid files. Add `--families Carlito,Caladea` to mirror fewer families, `--cjk` to include the Chinese, Japanese, and Korean faces, and `--check` in CI to find a mirror that is older than the package. `mirrorFonts()` and `directoryFontStore()` from `@docx-editor.dev/fonts/server/node` do the same from code.
+
 ## Maintain the catalog
 
 The generated catalog pins each face to an immutable `google/fonts` commit and a `sha256:` hash. Family names are lookup keys, never URL fragments. The catalog requires regular, bold, italic, and bold-italic static faces that pass validation. When upstream provides only variable fonts, the catalog can pin an earlier commit with static files. The shaper does not support variable font axes.

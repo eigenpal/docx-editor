@@ -458,6 +458,50 @@ googleFonts({
 | `headers` | Headers for each request, or a function that runs once per request. A source on another origin receives them too. |
 | `credentials` | The request credentials mode. Defaults to `'same-origin'`. |
 
+#### Option A: Serve a static mirror
+
+A static mirror is the simplest setup, and it works without network access at run time. The catalog has 436 files (98 MB), and the largest file is 1.5 MB. The `cjk` faces add 4 files (24 MB).
+
+1. Download the catalog into a directory that your web server serves as static files:
+
+   ```sh
+   npx docx-editor-fonts mirror public/fonts
+   ```
+
+2. Pass the URL of that directory as the source:
+
+   ```ts
+   googleFonts({ source: '/fonts' });
+   ```
+
+The command checks the size and SHA-256 digest of each file before it writes the file. It writes each file atomically, keeps the valid files that are already present, and downloads an invalid file again.
+
+| Flag | Description |
+| --- | --- |
+| `--families <a,b>` | Downloads only these families, by serving name, for example `Carlito,Caladea` |
+| `--cjk` | Includes the Chinese, Japanese, and Korean faces |
+| `--check` | Downloads nothing. Exits with code 1 when a file is missing or invalid. |
+| `--concurrency <n>` | Sets the number of downloads at once. The default is 4. |
+
+To mirror from a build script, call `mirrorFonts()` from `@docx-editor.dev/fonts/server/node`. It takes the same options and returns a report:
+
+```ts
+import { mirrorFonts } from '@docx-editor.dev/fonts/server/node';
+
+const report = await mirrorFonts({ directory: 'public/fonts', families: ['Carlito', 'Caladea'] });
+if (!report.ok) throw new Error(`Font mirror is incomplete: ${report.failed.length} failed`);
+```
+
+Serve the files with `Cache-Control: public, max-age=31536000, immutable`. A file never changes under its key.
+
+#### Upgrade the package
+
+A newer package can add or replace catalog files. An older mirror then answers 404 for a new key, and the face fails with `loadFailed`. Run the mirror command again after each upgrade, and add the check to CI:
+
+```sh
+npx docx-editor-fonts mirror public/fonts --check
+```
+
 ### Relocate packaged fonts in Node or Bun
 
 For a single-file executable, copy the fonts package's `assets/` files into one directory. Set `DOCX_EDITOR_FONT_ASSET_ROOT` before the package is imported:
