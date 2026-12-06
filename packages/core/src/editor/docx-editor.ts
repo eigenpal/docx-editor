@@ -530,7 +530,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   // dropped with the container, because it answers for one window's font set.
   const localFonts = createLocalFonts(localFontsModeOf(config.localFonts), () => container, {
     ...(fontShaping ? { fontShaping } : {}),
-    changed: () => void liveFonts.refresh(), // faces read from installed files came or went
+    // Faces read from installed files came, or went (a revoke drops the measurement first).
+    changed: (dropped) => (dropped && fallBackToDefaultFonts(), void liveFonts.refresh()),
   });
   const documentFontsNow = () => surface?.session.documentFonts() ?? [];
   // Unfiltered until an on-demand answer says what is served; installed-only after that.
@@ -1001,7 +1002,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     disposeEmbeddedFaces();
     disposeShapedFonts();
     disposeShapedFonts = () => {};
-    ((fontsResolving = false), fontHold.clear());
+    ((fontsResolving = false), fontHold.clear(), (installedFontKey = undefined));
   }
 
   /** {@link forgetFonts}, then measure the mounted document with the fallback measurer. */

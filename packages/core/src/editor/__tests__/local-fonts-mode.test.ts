@@ -32,6 +32,12 @@ const regularBytes = new Uint8Array(
 /** The Local Font Access members of the test window, with a call log. */
 const queryCalls: string[] = [];
 let permissionState: 'granted' | 'prompt' = 'granted';
+const permissionListeners = new Set<() => void>();
+/** Change the permission while the editor is open, as site settings do. */
+function setPermission(state: 'granted' | 'prompt'): void {
+  permissionState = state;
+  for (const listener of [...permissionListeners]) listener();
+}
 function installLocalFontAccess(): void {
   Object.defineProperty(window, 'queryLocalFonts', {
     configurable: true,
@@ -53,9 +59,13 @@ function installLocalFontAccess(): void {
     configurable: true,
     value: {
       query: async () => ({
-        state: permissionState,
-        addEventListener() {},
-        removeEventListener() {},
+        get state() {
+          return permissionState;
+        },
+        addEventListener: (_type: string, listener: () => void) =>
+          permissionListeners.add(listener),
+        removeEventListener: (_type: string, listener: () => void) =>
+          permissionListeners.delete(listener),
       }),
     },
   });
@@ -65,6 +75,7 @@ afterEach(() => {
   delete (window.navigator as { permissions?: unknown }).permissions;
   queryCalls.length = 0;
   permissionState = 'granted';
+  permissionListeners.clear();
 });
 
 /** Read the snapshot until font work settles: in `'read'` mode a snapshot offers families. */
@@ -116,6 +127,9 @@ async function settled(editor: DocxEditorInstance): Promise<readonly string[]> {
   }
   return editor.snapshot().fontSubstitutions ?? [];
 }
+
+/** A stack that names the installed family first. The test DOM drops the quotes. */
+const LEADS_WITH_GARAMOND = /^"?Garamond"?,/;
 
 /** The `font-family` of every painted text element that names a family. */
 function paintedFamilies(container: HTMLElement): string[] {
@@ -202,7 +216,7 @@ describe('localFonts', () => {
     });
     expect(await settled(mounted.editor)).toEqual([]);
     expect(mounted.editor.fontMeasurement().measurer).toBe('shaped');
-    // The registered face leads the stack; the declared family does not follow it.
+    // The stack never names the declared family, with or without a registered alias.
     const families = paintedFamilies(mounted.container);
     expect(families.length).toBeGreaterThan(0);
     expect(families.some((family) => /garamond/i.test(family))).toBe(false);
@@ -262,14 +276,30 @@ describe("localFonts: 'read'", () => {
     expect(queryCalls).toEqual(['queryLocalFonts']);
     expect(mounted.editor.fontMeasurement().measurer).toBe('shaped');
     expect(await mounted.editor.localFontAccess()).toBe('granted');
-    // Paint draws the read file under its private alias, not the installed name first.
-    const families = paintedFamilies(mounted.container);
-    expect(families.length).toBeGreaterThan(0);
-    expect(families.every((family) => !family.startsWith('"Garamond"'))).toBe(true);
+    // Paint registers the read file under a private alias where the DOM has `FontFace`; the
+    // test DOM has none, so the stack keeps the installed name, which draws the same face.
     expect(fontErrors).toEqual([]);
     expect(diagnostics.filter((d) => (d as { kind: string }).kind === 'font.failed')).toEqual([]);
     // Nothing about the file reaches the snapshot.
     expect(JSON.stringify(mounted.editor.snapshot())).not.toContain('local-font');
+  });
+
+  test('a revoke drops the read faces and returns to canvas measurement', async () => {
+    installed = ['Garamond'];
+    installLocalFontAccess();
+    using mounted = mount('read');
+    expect(await settledRead(mounted.editor)).toEqual([]);
+    expect(mounted.editor.fontMeasurement().measurer).toBe('shaped');
+    setPermission('prompt');
+    expect(await settledRead(mounted.editor)).toEqual([]);
+    expect(mounted.editor.fontMeasurement().measurer).toBe('fixed');
+    // The installed face still draws: the stack names it again.
+    expect(paintedFamilies(mounted.container).some((f) => LEADS_WITH_GARAMOND.test(f))).toBe(true);
+    // A new grant reads the file again.
+    setPermission('granted');
+    await settledRead(mounted.editor);
+    expect(mounted.editor.fontMeasurement().measurer).toBe('shaped');
+    expect(queryCalls).toEqual(['queryLocalFonts', 'queryLocalFonts']);
   });
 
   test("'prompt' reads nothing and never calls the API", async () => {

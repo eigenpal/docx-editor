@@ -118,12 +118,15 @@ export function withLocalFaces(
 
 /**
  * The installed-font state over the attached container's window. `changed` runs when faces read
- * from installed files arrive or go, so the editor resolves its fonts again.
+ * from installed files arrive or go (`dropped`), so the editor resolves its fonts again.
  */
 export function createLocalFonts(
   mode: LocalFontsMode,
   container: () => HTMLElement | null,
-  options: { readonly fontShaping?: FontShapingOptions; readonly changed?: () => void } = {}
+  options: {
+    readonly fontShaping?: FontShapingOptions;
+    readonly changed?: (dropped: boolean) => void;
+  } = {}
 ): LocalFonts {
   let probe: ((family: string) => boolean) | null = null;
   const files = createLocalFontFiles({
@@ -135,7 +138,7 @@ export function createLocalFonts(
       return element ? (hostWindowOf(element) as unknown as LocalFontWindow) : null;
     },
     maxFontBytes: fontShapingPolicy(options.fontShaping).maxFontBytes,
-    changed: () => options.changed?.(),
+    changed: (dropped) => options.changed?.(dropped),
   });
   const installed = (family: string): boolean => {
     if (mode === 'off') return false;

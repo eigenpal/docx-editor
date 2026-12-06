@@ -166,8 +166,11 @@ export function createLocalFontFiles(options: {
   /** The window that the editor's container is in, at call time. */
   readonly hostWindow: () => LocalFontWindow | null;
   readonly maxFontBytes: number;
-  /** The faces changed: resolve the document's fonts again. */
-  readonly changed: () => void;
+  /**
+   * The faces changed: resolve the document's fonts again. `dropped` is true when faces went
+   * (a revoke), so the installed measurement that holds them must go first.
+   */
+  readonly changed: (dropped: boolean) => void;
 }): LocalFontFiles {
   let faces: FontSource[] = [];
   /** Families offered, case-folded, with the document's spelling. */
@@ -193,7 +196,7 @@ export function createLocalFontFiles(options: {
     settled.clear();
     if (faces.length === 0) return;
     faces = [];
-    options.changed();
+    options.changed(true);
   };
 
   const watch = (status: PermissionStatusLike | undefined) => {
@@ -270,7 +273,7 @@ export function createLocalFontFiles(options: {
     }
     if (added.length === 0 || disposed) return;
     faces = [...faces, ...added];
-    options.changed();
+    options.changed(false);
   };
 
   const readNow = async (): Promise<void> => {
