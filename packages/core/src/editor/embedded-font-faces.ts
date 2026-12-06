@@ -26,6 +26,7 @@ import {
 import { isOwnFamilyHostFace } from '../layout/served-font-families.ts';
 import { sfntFaceIsBold } from '../layout/synthetic-bold.ts';
 import { readFontVariationAxes, variableFaceIsBold } from '../layout/font-variation-axes.ts';
+import { faceBytesDeclareScript } from '../layout/font-script-support.ts';
 import { materializeCollectionFace } from './font-collection-face.ts';
 
 /** The slice of `FontFace` this module needs; injectable for tests. */
@@ -58,6 +59,11 @@ export interface EmbeddedFontFaceRegistration {
    */
   readonly alias: (family: string) => string | undefined;
   /**
+   * Whether the face under `alias` declares GSUB lookups for an ISO 15924 `script`, read from
+   * its first registered face, so the painter can order glyph fallback faces as the shaper does.
+   */
+  readonly declaresScript: (alias: string, script: string) => boolean;
+  /**
    * Register the same faces in another document's `FontFaceSet`, once per document. A set is
    * per document, so a surface that moves to a pop-out window or an iframe paints in
    * fallback glyphs until its new document has them too.
@@ -69,6 +75,7 @@ export interface EmbeddedFontFaceRegistration {
 const NO_REGISTRATION: EmbeddedFontFaceRegistration = Object.freeze({
   installed: 0,
   alias: () => undefined,
+  declaresScript: () => false,
   showIn() {},
   dispose() {},
 });
@@ -331,9 +338,27 @@ export async function registerEmbeddedFontFaces(
 
   let disposed = false;
   const shownIn = new WeakSet<object>([fontSet]);
+  const scriptReaders = new Map<string, (script: string) => boolean>();
   return {
     installed,
     alias: (family) => (disposed ? undefined : aliases.get(familyKey(family))),
+    declaresScript(alias, script) {
+      if (disposed) return false;
+      let reader = scriptReaders.get(alias);
+      if (!reader) {
+        // An upright face speaks for its family: faces land here in load order.
+        const faces = accepted.filter((entry) => entry.alias === alias);
+        const face = (faces.find((entry) => entry.descriptors.style === 'normal') ?? faces[0])
+          ?.source;
+        try {
+          reader = face ? faceBytesDeclareScript(face.bytes, face.faceIndex) : () => false;
+        } catch {
+          reader = () => false; // unreadable tables keep the face in its place, read once
+        }
+        scriptReaders.set(alias, reader);
+      }
+      return reader(script);
+    },
     showIn(doc) {
       if (disposed) return;
       const target = fontFaceEnvironmentOf(doc);

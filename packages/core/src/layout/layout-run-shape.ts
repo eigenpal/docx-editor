@@ -81,6 +81,18 @@ export function shapeLayoutStyleRun(
 }
 
 /**
+ * The script the shaper takes for a run: its script item, or else the script of its own
+ * complex-script text (see `shapeLayoutStyleRun`). The paint and measure font stacks use it.
+ * The text scripts all fall back per cluster, so they keep the stack order; the helper keeps
+ * the stacks on the shaper's script if that rule changes.
+ *
+ * @internal
+ */
+export function layoutShapingScriptOf(style: ResolvedRunStyle, text: string): string | undefined {
+  return style.shaping?.script ?? complexScriptOfText(text);
+}
+
+/**
  * Environments per (operation environment, face, run-level shaping inputs).
  *
  * Every span of a document shapes in one of a handful of environments, and building one

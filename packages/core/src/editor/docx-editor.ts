@@ -537,9 +537,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   );
   // The alias lookup of paint and the canvas measurer, with the glyph fallback aliases.
   const paintFontAlias = () =>
-    localFonts.alias(
-      fallbackFonts.paintAlias(fontHold.alias(embeddedFaces?.alias), (f) => embeddedFaces?.alias(f))
-    );
+    localFonts.alias(fallbackFonts.paintAlias(fontHold.alias(embeddedFaces?.alias), embeddedFaces));
   let fontsResolving = false;
   let installedFontKey: string | undefined;
   const reportFontOnce = createFontReportOnce();
