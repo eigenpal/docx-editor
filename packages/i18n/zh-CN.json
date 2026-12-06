@@ -1210,7 +1210,8 @@
     "tableLockedControl": "表格的这一部分包含已锁定的内容控件，因此无法在此处更改。",
     "suggestingTableJoin": "请关闭建议模式以将此段落合并到表格中。无法建议合并。",
     "staleCaret": "光标已不在文档中。请在要输入的位置单击。",
-    "selectedCellsChanged": "协作者更改了所选单元格。请重新选择。"
+    "selectedCellsChanged": "协作者更改了所选单元格。请重新选择。",
+    "columnsMergedToEdge": "一个合并单元格横跨这些列及其旁边的列直到表格边缘，因此无法向此方向移动"
   },
   "equationPopup": {
     "apply": "应用",
