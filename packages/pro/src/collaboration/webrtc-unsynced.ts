@@ -45,7 +45,10 @@ export function trackUnsyncedChanges(ydoc: Y.Doc, provider: WebrtcProvider): Uns
   const shared = (): boolean => {
     const room = provider.room;
     if (room === null) return false;
-    if (room.bcConns.size > 0) return true;
+    // The room keeps the same-browser peers it knew while it is disconnected, but nothing
+    // reaches them until it connects again. A tab that closes in that time stays listed: the
+    // room does not receive its removal.
+    if (room.bcconnected && room.bcConns.size > 0) return true;
     for (const conn of room.webrtcConns.values()) {
       if (conn.connected && conn.synced) return true;
     }
@@ -65,6 +68,8 @@ export function trackUnsyncedChanges(ydoc: Y.Doc, provider: WebrtcProvider): Uns
   ydoc.on('update', onUpdate);
   provider.on('peers', check);
   provider.on('synced', check);
+  // A reconnect sends this replica's state to the same-browser peers again.
+  provider.on('status', check);
   return {
     count: () => count,
     subscribe(listener) {
@@ -78,6 +83,7 @@ export function trackUnsyncedChanges(ydoc: Y.Doc, provider: WebrtcProvider): Uns
       ydoc.off('update', onUpdate);
       provider.off('peers', check);
       provider.off('synced', check);
+      provider.off('status', check);
       listeners.clear();
     },
   };

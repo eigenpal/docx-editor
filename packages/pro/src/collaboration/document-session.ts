@@ -243,6 +243,11 @@ class DocumentSession implements DocumentCollaborationSession {
     detail?: string
   ): void {
     if (this.destroyed) return;
+    // A provider can clear this replica's presence when it disconnects: y-webrtc removes the
+    // local awareness state. A reconnect publishes it again, with the last selection.
+    if (status === 'ready' && this.awareness.getLocalState() === null) {
+      this.publishAwareness(this.currentSelection, true);
+    }
     if (this.statusState.status() === 'error' && status !== 'error') {
       // A degraded session tracks the transport, so healing restores the connection's state.
       // A reconnect is also a chance to heal: the update that failed may have been the last
@@ -878,7 +883,7 @@ class DocumentSession implements DocumentCollaborationSession {
     for (const listener of [...this.participantListeners]) listener(participants);
   };
 
-  private publishAwareness(selection?: EncodedSelection): void {
+  private publishAwareness(selection?: EncodedSelection, rebuild = false): void {
     this.currentSelection = selection;
     const payload: AwarenessPayload = {
       actorId: this.identity.actorId,
@@ -887,6 +892,12 @@ class DocumentSession implements DocumentCollaborationSession {
       role: this.identity.role ?? 'human',
       ...(selection ? { selection } : {}),
     };
+    // A field write does nothing while the local state is null, so presence stays withdrawn.
+    // Only a reconnect (`setTransportStatus('ready')`) creates the state again.
+    if (rebuild && this.awareness.getLocalState() === null) {
+      this.awareness.setLocalState({ [AWARENESS_FIELD]: payload });
+      return;
+    }
     this.awareness.setLocalStateField(AWARENESS_FIELD, payload);
   }
 

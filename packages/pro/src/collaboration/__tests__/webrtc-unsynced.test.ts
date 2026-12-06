@@ -13,6 +13,7 @@ function fakeProvider() {
   const room = {
     webrtcConns: new Map<string, { connected: boolean; synced: boolean }>(),
     bcConns: new Set<string>(),
+    bcconnected: true,
   };
   const listeners = new Map<string, Set<() => void>>();
   const emit = (event: string): void => {
@@ -44,6 +45,22 @@ function fakeProvider() {
     close(name: string) {
       room.webrtcConns.delete(name);
       emit('peers');
+    },
+    /** A tab of this browser joins the room. */
+    tab(name: string) {
+      room.bcConns.add(name);
+      emit('peers');
+    },
+    /** `provider.disconnect()`: the links close, and the room keeps its list of tabs. */
+    disconnect() {
+      room.webrtcConns.clear();
+      room.bcconnected = false;
+      emit('status');
+    },
+    /** `provider.connect()`: the room sends its state to the tabs again. */
+    connect() {
+      room.bcconnected = true;
+      emit('status');
     },
   };
 }
@@ -101,6 +118,23 @@ describe('changes no WebRTC peer has received', () => {
     const peer = new Y.Doc();
     type(peer, 'z');
     Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(peer), fake.room);
+    expect(unsynced.count()).toBe(0);
+    unsynced.destroy();
+  });
+
+  test('a tab of this browser holds no change while the provider is disconnected', () => {
+    const ydoc = new Y.Doc();
+    const fake = fakeProvider();
+    const unsynced = trackUnsyncedChanges(ydoc, fake.provider);
+    fake.tab('tab');
+    type(ydoc, 'a');
+    expect(unsynced.count()).toBe(0);
+    fake.disconnect();
+    type(ydoc, 'b');
+    type(ydoc, 'c');
+    expect(unsynced.count()).toBe(2);
+    // The reconnect sends the state to the tab, so nothing is left only here.
+    fake.connect();
     expect(unsynced.count()).toBe(0);
     unsynced.destroy();
   });
