@@ -14,6 +14,7 @@ import {
   type FontFaceLike,
   type FontFaceSetLike,
 } from '../embedded-font-faces.ts';
+import { fvarTable, withTables } from '../../layout/__tests__/sfnt-test-tables.ts';
 
 const fontFixture = (name: string): Uint8Array =>
   new Uint8Array(
@@ -302,6 +303,30 @@ describe('a bold slot that holds a regular face', () => {
       { weight: '599', style: 'normal' },
       { weight: '400', style: 'italic' },
       { weight: '599', style: 'italic' },
+    ]);
+  });
+
+  // The browser sets the `wght` axis of a variable face from its registered weight, as
+  // shaping does. The face's tables describe its default instance (weight 100 here), so they
+  // must not decide that the bold slot holds a regular face.
+  test('a variable face whose weight axis reaches bold keeps its bold weight', async () => {
+    const variableFace = fontFixture('variable-weight.ttf');
+    const sources = [
+      source('Variable', 400, 'normal', 'sha256:vr', variableFace),
+      source('Variable', 700, 'normal', 'sha256:vb', variableFace),
+    ];
+    expect(await descriptorsOf(sources)).toEqual([
+      { weight: '400', style: 'normal' },
+      { weight: '700', style: 'normal' },
+    ]);
+  });
+
+  test('a variable face whose weight axis stops below bold registers below the threshold', async () => {
+    const light = withTables(fontFixture('variable-weight.ttf'), {
+      fvar: fvarTable([{ tag: 'wght', min: 100, default: 100, max: 500 }]),
+    });
+    expect(await descriptorsOf([source('Light', 700, 'normal', 'sha256:l', light)])).toEqual([
+      { weight: '599', style: 'normal' },
     ]);
   });
 

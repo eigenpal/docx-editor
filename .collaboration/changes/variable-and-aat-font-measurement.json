@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The shaper measured a variable font at its default instance and a face with only AAT shaping rules without those rules, while the browser painted the requested weight and, on some platforms, the AAT rules.",
+  "after": "The shaper measures a variable font at the weight of each font source, and the browser measures a face whose AAT tables or variation axes the shaper cannot apply. Each participant measures what it paints.",
+  "reason": "Font sources and measurement are local to each participant. Shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/font-variation-axes.test.ts",
+    "packages/core/src/editor/__tests__/browser-measured-faces.test.ts",
+    "packages/core/src/editor/__tests__/embedded-font-faces.test.ts"
+  ],
+  "changeset": "variable-and-aat-font-measurement",
+  "migration": null
+}

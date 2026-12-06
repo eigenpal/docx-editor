@@ -15,6 +15,8 @@ import {
   substitutesOnlyMissingGlyphs,
 } from '../layout/shaped-run.ts';
 import { documentStandInFaces } from '../layout/document-font-substitution.ts';
+import { browserMeasuredFaceOf } from '../layout/browser-measured-face.ts';
+import { browserMeasuredFaceDiagnostic } from '../layout/font-variation-axes.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import { fontTableSerifHangulFace } from '../store/package/font-table-alternates.ts';
 import { tryCreateBrowserCanvasContext } from './browser-canvas-context.ts';
@@ -62,6 +64,36 @@ export function resolvedFontMeasurement(
   const reportKey = (font: ResolvedFont): string => {
     const { family, weight, style } = font.request;
     return `${font.identity}|${family}|${weight}|${style}`;
+  };
+  // A face whose shaping the shaper cannot reproduce (rules only in `morx`, `kerx`, or `trak`, an axis the browser sets
+  // from the painted size or style) measures on the browser canvas, through the same alias that
+  // paints it. Only a canvas fallback measures what the browser paints: with the fixed
+  // measurer, the shaper's own widths stay closer, so the face keeps them.
+  const canvasFallback = fallback.producer.startsWith('canvas-measurer');
+  const measuredByBrowser = (font: ResolvedFont): boolean => {
+    if (!canvasFallback) return false;
+    const reason = browserMeasuredFaceOf(font);
+    if (reason === null) return false;
+    if (onFontError && !reportedFonts.has(reportKey(font))) {
+      reportedFonts.add(reportKey(font));
+      const { family, weight, style } = font.request;
+      const diagnostic = browserMeasuredFaceDiagnostic(reason);
+      try {
+        onFontError(
+          new EditorFontError(
+            'browserMeasuredFace',
+            'Font measured by the browser (browserMeasuredFace)',
+            {
+              request: Object.freeze({ family, weight, style }),
+              diagnostic,
+            }
+          )
+        );
+      } catch {
+        // A host diagnostic callback must not change layout.
+      }
+    }
+    return true;
   };
   const observed = onFontError
     ? {
@@ -131,7 +163,8 @@ export function resolvedFontMeasurement(
           resolvedFonts.set(key, null);
           return null;
         }
-        const usable = resolved instanceof FontResolutionError ? null : resolved;
+        const usable =
+          resolved instanceof FontResolutionError || measuredByBrowser(resolved) ? null : resolved;
         resolvedFonts.set(key, usable);
         return usable;
       },

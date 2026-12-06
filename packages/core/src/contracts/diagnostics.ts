@@ -259,7 +259,11 @@ export interface ReviewSkippedDiagnostic extends DiagnosticBase {
   readonly cause?: string;
 }
 
-/** A font failed to load. The editor kept working with a substitute. @public */
+/**
+ * A font failed to load, and the editor kept working with a substitute. The code
+ * `font.browser-measured` is a notice instead: the face loaded and paints, and only its
+ * measurement moved to the browser. @public
+ */
 export interface FontFailedDiagnostic extends DiagnosticBase {
   readonly kind: 'font.failed';
   readonly code: FontDiagnosticCode;
