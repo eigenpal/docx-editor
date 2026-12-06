@@ -457,7 +457,18 @@ export async function acquireDocumentExportShaping(
         );
         throwIfAborted(controller.signal);
         const composed = composeFontConfiguration(resolved ?? {});
-        const configuration = applyDocumentFontSubstitutions(composed, documentFonts);
+        // A face that a source declared but did not supply is missing: no other weight or
+        // style of its family stands in for it, as in the editor (`unavailableFontFaces`).
+        const failed = [
+          ...((resolved as { readonly failures?: readonly unknown[] } | undefined)?.failures ?? []),
+          ...originFailures.map((failure) => failure.cause),
+        ];
+        const configuration = applyDocumentFontSubstitutions(
+          composed,
+          documentFonts,
+          documentFonts.fallbacks,
+          failed
+        );
         const standIns = new Set(
           hostChainedDocumentFallbacks(composed, configuration, documentFonts)
         );

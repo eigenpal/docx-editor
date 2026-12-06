@@ -112,7 +112,6 @@ import type {
 } from '@docx-editor.dev/core/contracts/editor';
 import { EditorFontError } from '@docx-editor.dev/core/contracts/editor';
 import {
-  FontResolutionError,
   HARD_MAX_FONT_BYTES,
   fontRequestKey,
   type TextMeasurer,
@@ -216,8 +215,14 @@ import {
   documentFontResolutionRequest,
   admittedDocumentSubstitutions,
   applyDocumentFontSubstitutions,
+  documentUnavailableFaces,
   fallbacksForMissingFamilies,
 } from '../layout/document-font-substitution.ts';
+import {
+  failedFontFaces,
+  oncePerLoadFaceFailures,
+  refusedFontRequests,
+} from './failed-font-faces.ts';
 import {
   boundedExplicitFontSources,
   embeddedFontDropError,
@@ -1099,16 +1104,15 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     await liveFonts.refresh();
   }
 
+  const firstFaceFailure = oncePerLoadFaceFailures();
   function reportFontError(
     error: EditorFontError,
     sequence = loadSeq,
     generation = fontLifetime.generation
   ): void {
-    reportEditorFontError(
-      error,
-      { config, events, diagnostics },
-      () => !destroyed && sequence === loadSeq && generation === fontLifetime.generation
-    );
+    const live = () => !destroyed && sequence === loadSeq && generation === fontLifetime.generation;
+    if (!live() || !firstFaceFailure(error, `${sequence}/${generation}`)) return;
+    reportEditorFontError(error, { config, events, diagnostics }, live);
   }
 
   // Fonts resolve per load: explicit sources beat embedded faces, then substitutions.
@@ -1172,6 +1176,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // Awaiting handed control back: this load may have been superseded (or the editor
       // destroyed) while the resolver ran; installing its answer would overwrite newer fonts.
       if (stale()) return;
+      const failedFaces = failedFontFaces(raw, reportOnce); // repeats drop in `reportFontError`
       resolvedFontConfiguration = raw;
       if (later) lateFonts.track(later, raw, lifetime.generation, current);
       if (
@@ -1195,7 +1200,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         embedded: { fonts: embedded, maxFontBytes },
         request: { ...request, families: documentFonts.families },
         installed: canProbe ? probeLocalFont : undefined,
-        compose: (composed) => applyDocumentFontSubstitutions(composed, documentFonts, fallbacks),
+        compose: (all) =>
+          applyDocumentFontSubstitutions(all, documentFonts, fallbacks, failedFaces),
       });
       if (stale()) return;
       const explicit = shared.explicit;
@@ -1203,6 +1209,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       const initialExplicitSources = boundedExplicit.sources;
       for (const source of boundedExplicit.dropped) {
         reportOnce(explicitFontBudgetError(source));
+        failedFaces.push(source.request);
       }
       let fromDocument = embeddedFontSourcesAfterExplicit(
         embedded,
@@ -1228,6 +1235,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           reportOnce(embeddedFontDropError(drop));
         }
       };
+      failedFaces.push(...fromDocument.dropped.map((drop) => drop.request));
       const local = localFonts.composer(shared.compose); // installed files join last (tier 3)
       let fonts = local.compose(initialExplicitSources, fromDocument);
       // A face request that brought no new bytes keeps the installed fonts: no relayout.
@@ -1260,15 +1268,15 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // resolves — to a typed error. Probing here (map lookups, no shaping work) is what
       // turns a silent fixed-measurer fallback into a diagnosable one.
       const refusedIn = (snapshot: typeof shaping, composed: typeof fonts) => {
-        const refused = new Set<string>();
-        for (const source of composed.sources ?? []) {
-          const resolved = snapshot.fonts.resolve(source.request);
-          if (resolved instanceof FontResolutionError) {
-            if (!local.refused(source)) reportOnce(toEditorFontError(resolved));
-            refused.add(fontRequestKey(source.request));
-          }
-        }
-        return refused;
+        const sources = composed.sources ?? [];
+        const own = sources.filter((source) => !localFonts.isLocal(source));
+        const refused = refusedFontRequests(snapshot.fonts, own, reportOnce, failedFaces);
+        // A refused face read from an installed file is left out later and never reported.
+        const read = sources.filter((source) => localFonts.isLocal(source));
+        const readRefused = refusedFontRequests(snapshot.fonts, read, () => {}, []);
+        for (const source of read)
+          if (readRefused.has(fontRequestKey(source.request))) local.refused(source);
+        return new Set([...refused, ...readRefused]);
       };
       const refusedRequests = refusedIn(shaping, fonts);
       // A refused direct face is worse than no face. Composition drops a substitution
@@ -1321,7 +1329,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       const registration = await registerEmbeddedFontFaces(
         admitted,
         fontFaceEnvironmentOf(container?.ownerDocument),
-        fonts.substitutions ?? []
+        fonts.substitutions ?? [],
+        documentUnavailableFaces(fonts)
       );
       if (!current()) {
         registration.dispose();

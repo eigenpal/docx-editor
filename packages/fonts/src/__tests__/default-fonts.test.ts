@@ -231,6 +231,8 @@ describe('loadDefaultFonts', () => {
         diagnostic: 'HTTP 500',
         code: 'loadFailed',
         status: 500,
+        // The face under its packaged family: the editor keeps other faces from standing in.
+        request: { family: 'Carlito', weight: 700, style: 'normal' },
       },
     ]);
     // All four substitution entries stay: the missing face falls back at resolve time.

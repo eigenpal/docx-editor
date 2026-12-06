@@ -17,7 +17,7 @@
 // hash, and the painter emits `font-family: "<alias>", "<declared family>"`. Document text
 // gets the embedded glyphs; the declared name keeps whatever it means to the host page.
 
-import type { FontSource, FontSourceSubstitution } from '../contracts/editor.ts';
+import type { FontFaceRequest, FontSource, FontSourceSubstitution } from '../contracts/editor.ts';
 import {
   boundedStructuralFontValidator,
   FontResolutionError,
@@ -44,7 +44,7 @@ export interface EmbeddedFontFaceEnvironment {
   readonly createFontFace?: (
     family: string,
     bytes: Uint8Array,
-    descriptors: { readonly weight: string; readonly style: 'normal' | 'italic' }
+    descriptors: FaceDescriptors
   ) => FontFaceLike;
 }
 
@@ -73,7 +73,23 @@ const NO_REGISTRATION: EmbeddedFontFaceRegistration = Object.freeze({
   dispose() {},
 });
 
-type FaceDescriptors = { readonly weight: string; readonly style: 'normal' | 'italic' };
+type FaceDescriptors = {
+  readonly weight: string;
+  readonly style: 'normal' | 'italic';
+  /** Set only on a placeholder (`PLACEHOLDER_RANGE`). */
+  readonly unicodeRange?: string;
+};
+
+/**
+ * The range of a placeholder face: one noncharacter that text never draws.
+ *
+ * A placeholder holds the slot of a face that failed. CSS font matching selects the face by
+ * weight and style before it looks at characters, so the placeholder wins the slot over another
+ * weight or style of the family. It then covers no character, so the browser takes the next
+ * family in the stack, for DOM text and for canvas measurement alike (CSS Fonts Level 4, font
+ * matching algorithm, and the `unicode-range` descriptor).
+ */
+const PLACEHOLDER_RANGE = 'U+10FFFF';
 
 /**
  * The weight descriptor of a face.
@@ -158,7 +174,8 @@ export function fontFaceEnvironmentOf(doc?: Document | null): EmbeddedFontFaceEn
 export async function registerEmbeddedFontFaces(
   sources: readonly FontSource[],
   environment: EmbeddedFontFaceEnvironment = fontFaceEnvironmentOf(),
-  substitutions: readonly FontSourceSubstitution[] = []
+  substitutions: readonly FontSourceSubstitution[] = [],
+  unavailable: readonly FontFaceRequest[] = []
 ): Promise<EmbeddedFontFaceRegistration> {
   const { fontSet, createFontFace } = environment;
   if (!fontSet || !createFontFace || sources.length === 0) return NO_REGISTRATION;
@@ -180,6 +197,14 @@ export async function registerEmbeddedFontFaces(
    * face for a window that may never open held every document font once more.
    */
   const accepted: { alias: string; source: FontSource; descriptors: FaceDescriptors }[] = [];
+  /** The slots (`slotKey`) that each alias holds, and the slots whose face failed to load. */
+  const held = new Map<string, Set<string>>();
+  const refused = new Map<string, Set<string>>();
+  const note = (into: Map<string, Set<string>>, alias: string, slot: string): void => {
+    const slots = into.get(alias);
+    if (slots) slots.add(slot);
+    else into.set(alias, new Set([slot]));
+  };
   const browserBytesOf = (face: FontSource): Uint8Array => {
     const bytes = face.bytes;
     const isCollection =
@@ -215,12 +240,61 @@ export async function registerEmbeddedFontFaces(
       fontSet.add(fontFace);
       added.push({ set: fontSet, face: fontFace });
       accepted.push({ alias, source: face, descriptors });
+      note(held, alias, slotKey(as));
       return true;
     } catch {
       // Paint fidelity is best-effort; the face still measures shaped.
+      note(refused, alias, slotKey(as));
       return false;
     }
   };
+  /**
+   * Hold the slot of each face that failed in the alias that paints its family: a face that a
+   * source declared but did not supply (`unavailable`), or one the browser refused to load. A
+   * slot that the alias already fills keeps its face.
+   */
+  async function registerPlaceholders(): Promise<void> {
+    const wanted = new Map<string, Map<string, FontFaceRequest>>();
+    const want = (alias: string, face: FontFaceRequest): void => {
+      if (held.get(alias)?.has(slotKey(face))) return;
+      const slots = wanted.get(alias);
+      if (slots) slots.set(slotKey(face), face);
+      else wanted.set(alias, new Map([[slotKey(face), face]]));
+    };
+    for (const face of unavailable) {
+      const alias = aliases.get(familyKey(face.family));
+      if (alias !== undefined) want(alias, face);
+    }
+    for (const alias of new Set(aliases.values()))
+      for (const slot of refused.get(alias) ?? []) {
+        const [weight, style] = slot.split('|');
+        want(alias, { family: alias, weight: Number(weight), style: style as 'normal' | 'italic' });
+      }
+    await Promise.all(
+      [...wanted].map(async ([alias, slots]) => {
+        // Any face that the alias holds: the placeholder draws no glyph, so its bytes never show.
+        const holder = accepted.find((entry) => entry.alias === alias)?.source;
+        if (!holder) return;
+        for (const face of slots.values()) {
+          try {
+            const descriptors: FaceDescriptors = {
+              weight: String(face.weight),
+              style: face.style,
+              unicodeRange: PLACEHOLDER_RANGE,
+            };
+            const placeholder = createFontFace!(alias, browserBytesOf(holder), descriptors);
+            await placeholder.load();
+            fontSet!.add(placeholder);
+            added.push({ set: fontSet!, face: placeholder });
+            accepted.push({ alias, source: holder, descriptors });
+            note(held, alias, slotKey(face));
+          } catch {
+            // Best-effort, as for every face: without it the slot keeps CSS font matching.
+          }
+        }
+      })
+    );
+  }
   await Promise.all(
     [...byFamily].map(async ([family, faces]) => {
       const alias = aliasForFamily(faces.map((face) => `${face.hash}:face:${face.faceIndex}`));
@@ -252,11 +326,13 @@ export async function registerEmbeddedFontFaces(
     if (alias !== undefined) aliases.set(from, alias);
   }
   await registerHostFacesOfOwnFamilies(byFamily, aliases, substitutions, register);
+  const installed = added.length;
+  await registerPlaceholders();
 
   let disposed = false;
   const shownIn = new WeakSet<object>([fontSet]);
   return {
-    installed: added.length,
+    installed,
     alias: (family) => (disposed ? undefined : aliases.get(familyKey(family))),
     showIn(doc) {
       if (disposed) return;
@@ -352,6 +428,10 @@ async function registerHostFacesOfOwnFamilies(
 
 const faceKey = (face: FontSourceSubstitution['from']): string =>
   `${familyKey(face.family)}|${face.weight}|${face.style}`;
+
+/** The weight and style of a face: its slot in a family alias. */
+const slotKey = (face: Pick<FontFaceRequest, 'weight' | 'style'>): string =>
+  `${face.weight}|${face.style}`;
 
 /**
  * The sources a shaping snapshot admitted, as the validated, owned copies it holds — never the

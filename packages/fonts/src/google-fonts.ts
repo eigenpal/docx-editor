@@ -183,6 +183,11 @@ export interface GoogleFontLoadFailure {
   readonly code: 'loadFailed' | 'hashMismatch';
   /** The HTTP status, when the server answered with an error status. */
   readonly status?: number;
+  /**
+   * The face that did not load, under its serving family name. The editor reads it: no other
+   * weight or style of the family stands in for a face that failed to load.
+   */
+  readonly request?: DefaultFontSource['request'];
 }
 
 /**
@@ -568,6 +573,7 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
           diagnostic: failure.diagnostic,
           code: failure.code ?? 'loadFailed',
           ...(failure.status === undefined ? {} : { status: failure.status }),
+          ...(failure.request ? { request: failure.request } : {}),
         };
         failed.push(record);
         if (options.onFailure) options.onFailure(record);
@@ -615,6 +621,7 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
           url,
           diagnostic: error instanceof Error ? error.message : String(error),
           ...fontFileFailure(error),
+          request: { family: face.family, weight: face.weight, style: face.style },
         };
         failed.push(failure);
         if (options.onFailure) options.onFailure(failure);
