@@ -7,13 +7,19 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // participant: an unreadable custom XML data part stays bytes (ECMA-376 Part 1, 15.2.5), and a
 // main part stored in another letter case resolves by ASCII case-insensitive name matching
 // (Part 2, 6.2.2.3). A room created from it converges through concurrent edits, undo, a
-// deletion beside a remote edit, a rejoin, and save and reopen.
+// deletion beside a remote edit, a rejoin, and save and reopen. Each participant also knows
+// which parts are unread, so each reports them and each guards the unread store.
 import { expect, test } from 'bun:test';
 import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
-import { readOoxmlPackage, canonicalOoxmlFingerprint } from '@docx-editor.dev/core/store';
+import type { EditorDiagnostic } from '@docx-editor.dev/core';
+import {
+  readOoxmlPackage,
+  canonicalOoxmlFingerprint,
+  withCustomXmlDataPart,
+} from '@docx-editor.dev/core/store';
 import { createDocumentCollaboration } from '../document-session.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 
@@ -22,7 +28,7 @@ const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const PKG = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const ITEM = '<root><a>Alpha & Omega</a></root>';
 
-function fixture(): Uint8Array {
+function fixture(item = ITEM): Uint8Array {
   const paragraph = (id: string, text: string) =>
     `<w:p w14:paraId="${id}" w14:textId="${id}"><w:r><w:t>${text}</w:t></w:r></w:p>`;
   return zipSync({
@@ -46,7 +52,7 @@ function fixture(): Uint8Array {
         paragraph('33333333', 'Charlie paragraph') +
         '<w:sectPr/></w:body></w:document>'
     ),
-    'customXml/item1.xml': strToU8(ITEM),
+    'customXml/item1.xml': strToU8(item),
   });
 }
 
@@ -63,14 +69,19 @@ async function peer(name: string, host?: { ydoc: Y.Doc }) {
   });
   const container = document.createElement('div');
   document.body.append(container);
+  const events: EditorDiagnostic[] = [];
   const editor = createDocxEditor({
     container,
     document: room.document,
-    modules: [collaborationModule({ session: room.session })],
+    modules: [
+      collaborationModule({ session: room.session }),
+      { id: 'test-diagnostics', onDiagnostic: (event: EditorDiagnostic) => events.push(event) },
+    ],
   });
   return {
     ydoc,
     editor,
+    events,
     destroy() {
       editor.destroy();
       container.remove();
@@ -169,6 +180,65 @@ test('two editors converge on a package with an unreadable store and case-mismat
   } finally {
     reopened?.destroy();
     rejoined?.destroy();
+    b.destroy();
+    a.destroy();
+  }
+});
+
+const UNREAD = [
+  { partName: '/customXml/item1.xml', reason: 'parse-error', role: 'custom-xml' } as const,
+];
+
+function unreadParts(client: Peer) {
+  return client.editor.surface!.session.currentPackage().unreadParts;
+}
+
+test('each participant lists the unread parts, reports them, and guards the unread store', async () => {
+  const a = await peer('Alice'),
+    b = await peer('Bob', a);
+  let late: Peer | undefined;
+  try {
+    for (const client of [a, b]) {
+      expect(unreadParts(client)).toEqual(UNREAD);
+      expect(client.events.find((event) => event.kind === 'document.open')).toMatchObject({
+        outcome: 'opened',
+        unreadParts: ['custom-xml'],
+      });
+    }
+
+    // The list survives a local edit, the remote copy of it, and an undo.
+    typeAt(a, 0, 0, 'A ');
+    sync(a, b);
+    typeAt(b, 1, 0, 'B ');
+    sync(a, b);
+    expect(a.editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+    sync(a, b);
+    late = await peer('Late', a);
+    sync(a, late);
+    for (const client of [a, b, late]) {
+      expect(unreadParts(client)).toEqual(UNREAD);
+      // A second store beside the unread store is refused (`withCustomXmlDataPart`).
+      const pkg = client.editor.surface!.session.currentPackage();
+      expect(withCustomXmlDataPart(pkg, pkg.mainDocumentPart, 'urn:example:store', 'data')).toEqual(
+        { pkg, part: null }
+      );
+    }
+
+    // A replacement with a readable store clears the list on each participant. A replacement
+    // with another unreadable store sets it again, also for the participant that did not read
+    // the file.
+    expect(a.editor.exec({ type: 'replaceDocument', docx: fixture('<root/>') })).toMatchObject({
+      ok: true,
+    });
+    sync(a, b);
+    for (const client of [a, b]) expect(unreadParts(client)).toBeUndefined();
+    expect(
+      a.editor.exec({ type: 'replaceDocument', docx: fixture('<root>&</root>') })
+    ).toMatchObject({ ok: true });
+    sync(a, b);
+    for (const client of [a, b]) expect(unreadParts(client)).toEqual(UNREAD);
+  } finally {
+    late?.destroy();
     b.destroy();
     a.destroy();
   }

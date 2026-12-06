@@ -134,7 +134,7 @@ When you report a problem, include the code, the failure detail, and the `engine
 
 A document opens when a part that layout and editing never read cannot be read: it is not well-formed XML, it has a DTD, or it is over the XML limits. Such parts are custom XML data, its properties, and the file properties. The editor keeps each one as stored bytes, never expands a DTD or entity in it, and saves it back unchanged. Any other malformed part refuses the open.
 
-In the browser editor, the `opened` event lists the roles of those parts in `unreadParts`, never their names. The headless runtime does not report them. A data-bound content control whose store is unread keeps its saved text. While a custom XML store is unread, custom nodes cannot add or remove a store beside it.
+In the browser editor, the `opened` event lists the roles of those parts in `unreadParts`, never their names. Each participant in a collaboration room reports them. The headless runtime does not report them. A data-bound content control whose store is unread keeps its saved text. While a custom XML store is unread, custom nodes cannot add or remove a store beside it.
 
 ```json
 {

@@ -123,7 +123,7 @@ function utf16Decoder(label: Utf16Label): { decode(bytes: Uint8Array): string } 
  * The raw-byte ceiling is checked before decoding so UTF-16 input cannot allocate past the
  * package reader's configured XML budget.
  */
-function decodeXmlBytes(bytes: Uint8Array, limits?: XmlLimits): XmlBytesResult {
+export function decodeXmlBytes(bytes: Uint8Array, limits?: XmlLimits): XmlBytesResult {
   const configuredMax = limits?.maxBytes ?? XML_HARD_MAX_BYTES;
   if (!Number.isFinite(configuredMax) || !Number.isInteger(configuredMax) || configuredMax < 0) {
     return { ok: false, reason: 'invalid-limits' };
@@ -465,6 +465,21 @@ function contentTypeFor(partName: string, index: ContentTypeIndex): string {
 }
 
 /**
+ * The content type of a part the reader parses into a tree, or null for a part that stays
+ * bytes: the content types part, media, and every part whose type is not an XML type.
+ */
+export function parsedXmlContentType(partName: string, index: ContentTypeIndex): string | null {
+  if (partName === CONTENT_TYPES_PART) return null;
+  const contentType = contentTypeFor(partName, index);
+  // Media SVG stays raw bytes — tree parsing would break D9 byte identity for parts.
+  if (contentType.toLowerCase() === 'image/svg+xml') return null;
+  if (!XML_CONTENT_TYPE_RE.test(contentType)) return null;
+  // An extension-style type (`image/.svg+xml`) names no XML vocabulary: its part stays bytes.
+  if (!isConventionalMime(contentType)) return null;
+  return contentType;
+}
+
+/**
  * Times {@link readOoxmlPackage} has run in this process.
  *
  * Publishing one image used to save and re-parse the whole package. Tests count this so a
@@ -675,12 +690,8 @@ export function* readOoxmlPackageSteps(
   };
   for (const [partName, data] of entries) {
     if (partName === CONTENT_TYPES_PART) continue;
-    const contentType = contentTypeFor(partName, contentTypes);
-    // Media SVG stays raw bytes — tree parsing would break D9 byte identity for parts.
-    if (contentType.toLowerCase() === 'image/svg+xml') continue;
-    if (!XML_CONTENT_TYPE_RE.test(contentType)) continue;
-    // An extension-style type (`image/.svg+xml`) names no XML vocabulary: its part stays bytes.
-    if (!isConventionalMime(contentType)) continue;
+    const contentType = parsedXmlContentType(partName, contentTypes);
+    if (contentType === null) continue;
     // An unread part was a parse attempt too, so it counts against the cap.
     if (parts.size + unreadParts.length >= maxXmlParts) {
       return { ok: false, reason: 'too-many-xml-parts' };

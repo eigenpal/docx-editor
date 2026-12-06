@@ -60,8 +60,8 @@ export interface CanonicalPartNames {
  *
  * Walks the relationship graph from the package root, breadth first, in authored order. A part's
  * relative targets resolve against its canonical name, so a renamed folder carries its relative
- * targets with it. The first reference to a part decides its spelling; later references are
- * equivalent by definition. `relsByStoredName` holds the targets of each Relationships part, by
+ * targets with it. A reference in the stored spelling of a part decides its spelling. Without
+ * one, the first reference decides; later references are equivalent by definition. `relsByStoredName` holds the targets of each Relationships part, by
  * the part's stored name.
  */
 export function canonicalPartNames(
@@ -85,6 +85,20 @@ export function canonicalPartNames(
   for (const stored of relsByStoredName.keys()) {
     const owner = relsOwnerOf(stored);
     if (owner !== null) relsByOwnerKey.set(asciiFold(owner), stored);
+  }
+
+  // A part that one reference names in its stored spelling keeps that spelling. A second
+  // reference in another letter case must not rename the part away from the first.
+  for (const [relsStored, records] of relsByStoredName) {
+    const owner = relsOwnerOf(relsStored);
+    if (owner === null) continue;
+    for (const record of records) {
+      if (!record.internal) continue;
+      const target = resolveInternalTarget(owner, record.rawTarget);
+      if (target.ok && storedByKey.get(asciiFold(target.partName)) === target.partName) {
+        claim(target.partName);
+      }
+    }
   }
 
   const visited = new Set<string>();

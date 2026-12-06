@@ -317,6 +317,25 @@ describe('part names match references in any letter case', () => {
     );
   });
 
+  test('a part keeps its stored spelling when one of two references uses it', () => {
+    // The first reference has another letter case. It must not rename the part away from the
+    // second reference, which names the part exactly.
+    const pkg = opened(
+      zip({
+        '[Content_Types].xml': contentTypes(),
+        '_rels/.rels': ROOT_RELS,
+        'word/document.xml': DOCUMENT,
+        'word/_rels/document.xml.rels': rels(
+          rel('rIdA', `${R}/image`, 'Media/Image1.png') +
+            rel('rIdB', `${R}/image`, 'media/image1.png')
+        ),
+        'word/media/image1.png': Uint8Array.from([0x89, 0x50, 0x4e, 0x47]),
+      })
+    );
+    expect(pkg.partBytes.has('/word/media/image1.png')).toBe(true);
+    expect(pkg.storedPartNames).toBeUndefined();
+  });
+
   test('two stored names that differ only in case still refuse the package', () => {
     const result = readOoxmlPackage(
       zip({
