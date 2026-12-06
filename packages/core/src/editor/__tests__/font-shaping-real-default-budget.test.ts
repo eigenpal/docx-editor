@@ -134,7 +134,7 @@ test('real default byte guard reaches the adapter callback once while fallback a
   };
   const fallback = resolveDefaultSurfaceMeasurer(1, { context: null }),
     errors: EditorFontError[] = [];
-  const measured = resolvedFontMeasurement(shaping, fonts, fallback, 1, 1, (error) =>
+  const measured = resolvedFontMeasurement(shaping, fonts, fallback, 1, (error) =>
     errors.push(error)
   );
   const style = { ...DEFAULT_RUN_STYLE, fontFamily: request.family, fontSizePt: 11 };
