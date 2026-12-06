@@ -24,6 +24,9 @@ const editors: Editor[] = [];
 const containers: HTMLElement[] = [];
 const originalGetContext = HTMLCanvasElement.prototype.getContext;
 
+/** Every Carlito font shorthand the canvas measured with: proof the canvas path is in use. */
+const measuredFonts = new Set<string>();
+
 /** A 2d context that rounds to whole pixels, as browsers round `fontBoundingBox*`. */
 function wholePixelContext(): CanvasRenderingContext2D {
   let font = '';
@@ -35,6 +38,7 @@ function wholePixelContext(): CanvasRenderingContext2D {
       font = value;
     },
     measureText(text: string) {
+      if (font.includes('Carlito')) measuredFonts.add(font);
       const match = /(\d+(?:\.\d+)?)px/.exec(font);
       const sizePx = match ? Number(match[1]) : 11;
       return {
@@ -47,6 +51,7 @@ function wholePixelContext(): CanvasRenderingContext2D {
 }
 
 beforeEach(() => {
+  measuredFonts.clear();
   HTMLCanvasElement.prototype.getContext = (() =>
     wholePixelContext()) as unknown as typeof originalGetContext;
 });
@@ -113,6 +118,12 @@ test('participants at different zoom levels lay out the same pages through edits
     expect(breaks(alice)).toBe(breaks(bob));
   };
   expect(alice.surface!.layout().pages.length).toBeGreaterThan(1);
+  // The text was measured by the canvas fallback (no font file for Carlito), and only at the
+  // fixed measurement sizes, never at either participant's painted size.
+  expect(measuredFonts.size).toBeGreaterThan(0);
+  for (const font of measuredFonts) {
+    expect(font).not.toMatch(/\b11px\b|\b22px\b/);
+  }
   converge();
 
   // Concurrent edits: Alice types in paragraph 2, Bob deletes words in paragraph 5.

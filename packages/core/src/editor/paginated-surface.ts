@@ -485,9 +485,11 @@ export function mountPaginatedSurface(
   // The glyphs a serif Korean face lacks fall back to serif faces, in paint and measurement.
   const serifHangulFace = fontTableSerifHangulFace(session.currentPackage());
   // Measures at one scale for every zoom level (`MEASUREMENT_SCALE`), so zoom never re-lays out.
-  const defaults = options.measurer
-    ? null
-    : browserDefaultMeasurer(container, options.fontAlias, serifHangulFace);
+  // Re-created when its inputs move (a new font alias, fonts that finished loading), never on
+  // zoom: its width caches hold what the faces measured when it was made.
+  const defaultMeasurer = () =>
+    options.measurer ? null : browserDefaultMeasurer(container, options.fontAlias, serifHangulFace);
+  let defaults = defaultMeasurer();
   const faceUsage = createFontFaceUsage();
   let measurer = faceUsage.wrap(options.measurer ?? defaults!.measurer);
   // Incremental layout machinery — without these every keystroke re-lays out the document.
@@ -1580,6 +1582,13 @@ export function mountPaginatedSurface(
   );
   /** While an input method writes on the page, the layout it is held at; see `render`. */
   let heldLayout: SemanticLayout | null = null;
+  /** The scale the held page was painted at. A zoom repaints every page, so it waits too. */
+  let heldScale = 1;
+  /** Whether a paint now would replace the nodes an input method is composing into. */
+  const paintHeld = (): boolean =>
+    heldLayout !== null && (currentLayout !== heldLayout || scale !== heldScale);
+  /** The viewport centre of a zoom that waited for a composition; restored by its paint. */
+  let owedZoomAnchor: ReturnType<typeof viewportCentreAnchor> = null;
 
   // Armed once, after the first published render: the derivations a structural edit reads
   // populate their per-node memos in idle tasks instead of inside the first Enter. An edit
@@ -2824,7 +2833,7 @@ export function mountPaginatedSurface(
     // THE PAGE IS THE INPUT METHOD'S UNTIL `compositionend`. A newer layout (a collaborator's
     // edit) would replace the nodes it is composing into; it is painted when the composition
     // ends, and the readback carries the composed text onto it (surface-composition-rebase).
-    if (heldLayout !== null && currentLayout !== heldLayout) {
+    if (paintHeld()) {
       commitPaintOwed = true;
       if (notifyChange) options.onChange?.(currentState());
       return;
@@ -2927,6 +2936,14 @@ export function mountPaginatedSurface(
     // A scroll reports nothing — nothing about the document or the selection moved. Taking up
     // a pending gesture DID move the selection, so that pass has to report after all.
     if (notifyChange || adopted) options.onChange?.(currentState());
+    // A zoom that waited for a composition keeps the viewport centre it had, as `setScale`
+    // does for a zoom that paints at once.
+    const zoomAnchor = owedZoomAnchor;
+    owedZoomAnchor = null;
+    if (zoomAnchor) {
+      restoreViewportCentre(container, zoomAnchor, scale);
+      rematerialize();
+    }
   }
 
   /**
@@ -3559,6 +3576,7 @@ export function mountPaginatedSurface(
     },
     holdPaint: (hold) => {
       heldLayout = hold ? (paintedLayout ?? currentLayout) : null;
+      heldScale = scale;
     },
   });
   landComposedText = selectionSync.landComposed;
@@ -3987,7 +4005,7 @@ export function mountPaginatedSurface(
       return;
     }
     // Drawn from `currentLayout`, which the held page does not show: the end paints it.
-    if (heldLayout !== null && currentLayout !== heldLayout) return;
+    if (paintHeld()) return;
     paintRemoteSelections(remoteSelectionLayer, currentLayout, collaboration.remoteSelections(), {
       scale,
       pageOffsetX: materializedExtent?.pageOffsetX,
@@ -4390,11 +4408,20 @@ export function mountPaginatedSurface(
         // own timer and repaints, at the new scale, as it did before.
         flushLayout();
         // Preserve the viewport centre in layout coordinates across the repaint.
-        const anchor = viewportCentreAnchor(container, scale);
+        const anchor = owedZoomAnchor ?? viewportCentreAnchor(container, scale);
         scale = nextScale;
         materializedSet = undefined;
         materializedExtent = undefined;
         commentRectCache = null;
+        // An input method is composing into the painted page: every page rebuilds at a new
+        // scale, which would replace its nodes. The paint waits for `compositionend`, as a
+        // collaborator's layout does (see `render`), and restores the centre then.
+        if (heldLayout !== null) {
+          owedZoomAnchor = anchor;
+          commitPaintOwed = true;
+          options.onChange?.(currentState());
+          return true;
+        }
         render();
         if (anchor) {
           restoreViewportCentre(container, anchor, scale);
@@ -6175,11 +6202,20 @@ export function mountPaginatedSurface(
     }),
     (next) => {
       options = { ...options, ...next };
+      if (!options.measurer && !defaults) defaults = defaultMeasurer();
       measurer = faceUsage.wrap(options.measurer ?? defaults!.measurer);
       producer = producerIdentity();
     },
     () => {
       if (destroyed) return;
+      // A measurement update can carry a new font alias, or follow faces that finished loading
+      // and measure differently from the fallback the cached widths came from. The default
+      // measurer starts over with the current alias and empty caches.
+      if (!options.measurer) {
+        defaults = defaultMeasurer();
+        measurer = faceUsage.wrap(defaults!.measurer);
+        producer = producerIdentity();
+      }
       furnitureSource = createCurrentFurnitureSource(revisionFilter());
       materializedSet = undefined;
       materializedExtent = undefined;
