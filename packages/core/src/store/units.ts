@@ -126,3 +126,40 @@ export function readTwipsMeasure(raw: string | undefined): number | null {
   // BigInt division truncates toward zero, which is the rounding a decimal value gets too.
   return Number((mantissa * numerator) / (denominator * 10n ** BigInt(fraction.length)));
 }
+
+// `ST_HpsMeasure` / `ST_SignedHpsMeasure` integer form: bounded, so it cannot backtrack.
+const PLAIN_HALF_POINTS = /^([+-]?)(\d{1,7})$/;
+
+/**
+ * Read a half-point attribute (`ST_HpsMeasure` or `ST_SignedHpsMeasure`, ECMA-376 Part 1,
+ * 17.18.42 and 17.18.80) as a number of half-points, or `null` when the value is not a
+ * measurement.
+ *
+ * Both types are a union of an integer in half-points and a universal measure
+ * (`ST_PositiveUniversalMeasure` or `ST_UniversalMeasure`, Part 1, 22.9.2.12 and 22.9.2.15).
+ * Strict documents can carry either form, for example `w:sz w:val="11pt"`.
+ *
+ * - An integer of up to seven digits reads as it is, with its sign when `allowNegative`.
+ * - A universal measure converts through {@link readTwipsMeasure}, so it keeps that reader's
+ *   rules, and then divides by ten: `11pt` is 22 half-points, `10.5pt` is 21.
+ * - Anything else, a decimal integer included, is not a measurement.
+ *
+ * Callers apply their own range rule.
+ *
+ * @internal
+ */
+export function readHalfPointMeasure(
+  raw: string | undefined,
+  allowNegative = false
+): number | null {
+  if (raw === undefined) return null;
+  const plain = PLAIN_HALF_POINTS.exec(raw);
+  if (plain) {
+    if (plain[1] === '-' && !allowNegative) return null;
+    const magnitude = Number(plain[2]);
+    return plain[1] === '-' && magnitude !== 0 ? -magnitude : magnitude;
+  }
+  if (!UNIVERSAL_TWIPS.test(raw)) return null;
+  const twips = readTwipsMeasure(raw);
+  return twips === null ? null : twips / (TWIPS_PER_POINT / 2);
+}

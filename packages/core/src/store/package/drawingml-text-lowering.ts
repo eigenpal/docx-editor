@@ -7,7 +7,7 @@
 // Every file-derived string reaches the generated markup through `escapeXml`/
 // `escapeXmlAttribute`; numbers are parsed, bounded and re-printed, never copied.
 
-import { findDirectChild } from './drawing-shape-readers.ts';
+import { findDirectChild, parseDrawingPercentage } from './drawing-shape-readers.ts';
 import { isElement } from './drawing-projection-walk.ts';
 import {
   resolveColorNode,
@@ -99,6 +99,22 @@ function intAttr(
   return value >= min && value <= max ? value : null;
 }
 
+/**
+ * A DrawingML percentage attribute in 1000ths of a percent, within `[min, max]`. Strict
+ * documents spell it as a percentage literal (`ST_TextSpacingPercentOrPercentString`,
+ * `ST_TextBulletSizePercent`, `ST_TextFontScalePercentOrPercentString`; ECMA-376 Part 1,
+ * 20.1.10.40).
+ */
+function percentAttr(
+  element: OoxmlElement | null | undefined,
+  name: string,
+  min: number,
+  max: number
+): number | null {
+  const value = parseDrawingPercentage(attr(element, name));
+  return value !== null && value >= min && value <= max ? value : null;
+}
+
 function flagAttr(element: OoxmlElement | null | undefined, name: string): boolean | null {
   const raw = attr(element, name);
   if (raw === '1' || raw === 'true') return true;
@@ -134,7 +150,7 @@ interface BulletProps {
 function spacingValue(
   element: OoxmlElement | null
 ): { readonly percent: number } | { readonly points: number } | null {
-  const percent = intAttr(child(element, 'spcPct'), 'val', 0, 13_200_000);
+  const percent = percentAttr(child(element, 'spcPct'), 'val', 0, 13_200_000);
   if (percent !== null) return { percent: percent / 100_000 };
   const points = intAttr(child(element, 'spcPts'), 'val', 0, 158_400);
   if (points !== null) return { points: points / 100 };
@@ -159,7 +175,7 @@ function paragraphProps(paragraph: OoxmlElement, lstStyle: OoxmlElement | null):
     if (authored === undefined) return null;
     // One bullet character paints, as a longer value draws only its first.
     const char = [...authored][0] ?? '';
-    const percent = intAttr(child(props, 'buSzPct'), 'val', 25_000, 400_000);
+    const percent = percentAttr(child(props, 'buSzPct'), 'val', 25_000, 400_000);
     const points = intAttr(child(props, 'buSzPts'), 'val', 100, 400_000);
     const color = firstElement(child(props, 'buClr'));
     return {
@@ -335,8 +351,8 @@ export function lowerDrawingTextBody(
   if ((intAttr(bodyPr, 'numCol', 1, 16) ?? 1) !== 1) return 'unsupported';
   const lstStyle = child(txBody, 'lstStyle');
   const normAutofit = child(bodyPr, 'normAutofit');
-  const fontScale = (intAttr(normAutofit, 'fontScale', 1_000, 100_000) ?? 100_000) / 100_000;
-  const lineReduction = (intAttr(normAutofit, 'lnSpcReduction', 0, 90_000) ?? 0) / 100_000;
+  const fontScale = (percentAttr(normAutofit, 'fontScale', 1_000, 100_000) ?? 100_000) / 100_000;
+  const lineReduction = (percentAttr(normAutofit, 'lnSpcReduction', 0, 90_000) ?? 0) / 100_000;
   const spaceFirstLast = flagAttr(bodyPr, 'spcFirstLastPara') ?? false;
   const runContext: RunContext = { defaults, resolveSchemeColor, fontScale };
 

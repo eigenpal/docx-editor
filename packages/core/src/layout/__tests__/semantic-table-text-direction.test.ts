@@ -33,6 +33,21 @@ function firstTable(result: SemanticLayout): TableFragmentRecord {
 }
 
 describe('bottom-to-top table cell text', () => {
+  test('reads the Strict value lr as btLr', () => {
+    // `ST_TextDirection` (ECMA-376 Part 1, 17.18.93); Part 4, 14.11.7 defines btLr as
+    // semantically equivalent to lr, the only spelling a Strict document has.
+    const cellXml = (value: string) =>
+      '<w:tbl><w:tblGrid><w:gridCol w:w="510"/></w:tblGrid>' +
+      '<w:tr><w:trPr><w:trHeight w:val="2000" w:hRule="exact"/></w:trPr>' +
+      `<w:tc><w:tcPr><w:textDirection w:val="${value}"/></w:tcPr>` +
+      paragraph('vertical label') +
+      '</w:tc></w:tr></w:tbl>';
+    const strict = firstTable(layout(cellXml('lr'))).rows[0]!.cells[0]!;
+    const transitional = firstTable(layout(cellXml('btLr'))).rows[0]!.cells[0]!;
+    expect(strict.textDirection).toBe('btLr');
+    expect(strict.blocks).toEqual(transitional.blocks);
+  });
+
   test('lays text along the row height instead of the narrow column width', () => {
     const result = layout(
       '<w:tbl><w:tblGrid><w:gridCol w:w="510"/></w:tblGrid>' +

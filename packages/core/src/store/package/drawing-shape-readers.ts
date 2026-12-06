@@ -26,9 +26,36 @@ export function readSize(raw: string | undefined, fallback: number | null): numb
   return signed < 0 ? null : Math.min(signed, MAX_EMU);
 }
 
-/** An `a:srcRect` edge (1000ths of a percent) as a 0..1 crop fraction; negatives read as 0. */
+/** `xsd:int` bounds, which the integer spelling of a DrawingML percentage stays within. */
+const XSD_INT_MAX = 2_147_483_647;
+const XSD_INT_MIN = -2_147_483_648;
+
+/**
+ * A DrawingML percentage (`ST_Percentage`, `ST_PositivePercentage`, `ST_FixedPercentage`,
+ * `ST_PositiveFixedPercentage`; ECMA-376 Part 1, 20.1.10.40 and 22.9.2.9) in 1000ths of a
+ * percent, or null when the value has neither spelling.
+ *
+ * Strict (Part 1) spells these types only as the percentage literal, `-?[0-9]+(\.[0-9]+)?%`, so
+ * `12.5%` reads as 12500. Transitional (Part 4, Annex A) also allows the `xsd:int` in 1000ths
+ * of a percent. Range checks stay with each caller. Both patterns are anchored and bounded.
+ *
+ * @internal
+ */
+export function parseDrawingPercentage(value: string | undefined): number | null {
+  if (value === undefined) return null;
+  if (/^[+-]?\d{1,10}$/.test(value)) {
+    const parsed = Number(value);
+    return parsed > XSD_INT_MAX || parsed < XSD_INT_MIN ? null : parsed;
+  }
+  if (/^-?\d{1,7}(?:\.\d{1,10})?%$/.test(value)) {
+    return Math.round(Number(value.slice(0, -1)) * 1000);
+  }
+  return null;
+}
+
+/** An `a:srcRect` edge (`ST_Percentage`) as a 0..1 crop fraction; negatives read as 0. */
 export function parseCropPercent(value: string | undefined): number {
-  const parsed = parseEmu(value, false);
+  const parsed = parseDrawingPercentage(value);
   if (parsed === null || parsed <= 0) return 0;
   return Math.min(parsed / 100_000, 1);
 }

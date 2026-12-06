@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { readTwipsMeasure } from '../units.ts';
+import { readHalfPointMeasure, readTwipsMeasure } from '../units.ts';
 
 describe('readTwipsMeasure', () => {
   test.each([
@@ -80,4 +80,33 @@ describe('readTwipsMeasure', () => {
     expect(readTwipsMeasure(`1.${'1'.repeat(50_000)}in`)).toBeNull();
     expect(performance.now() - started).toBeLessThan(250);
   });
+});
+
+// `ST_HpsMeasure` / `ST_SignedHpsMeasure` (ECMA-376 Part 1, 17.18.42 and 17.18.80): Strict
+// documents can write a universal measure, such as `w:sz w:val="11pt"`.
+describe('readHalfPointMeasure', () => {
+  test.each([
+    ['22', 22],
+    ['+22', 22],
+    ['0022', 22],
+    ['11pt', 22],
+    ['10.5pt', 21],
+    ['0.5in', 72],
+    ['1pc', 24],
+  ])('reads %p as half-points', (raw, expected) => {
+    expect(readHalfPointMeasure(raw)).toBe(expected);
+  });
+
+  test('reads a negative integer only where the type is signed', () => {
+    expect(readHalfPointMeasure('-6')).toBeNull();
+    expect(readHalfPointMeasure('-6', true)).toBe(-6);
+    expect(readHalfPointMeasure('-0', true)).toBe(0);
+  });
+
+  test.each([undefined, '', '22.5', '1e2', '11 pt', '11PT', '12345678', 'pt'])(
+    'refuses %p',
+    (raw) => {
+      expect(readHalfPointMeasure(raw)).toBeNull();
+    }
+  );
 });
