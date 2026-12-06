@@ -1,5 +1,25 @@
 # @docx-editor.dev/pro
 
+## 2.44.0
+
+### Patch Changes
+
+- 50c24f3: In a collaboration session, a relationship that a participant adds to a header or footer part while another participant removes that part no longer stays in saved copies or in a new part with the same name. Fixes #2391
+- 6cbf46f: In a collaboration session, text typed after joined text goes back with that text when the join is undone, also after a participant deleted the character the text was typed after. Fixes #2481
+- 76e9113: In a collaboration session, text that a participant types in joined text stays with that text when another participant undoes a later deletion across paragraphs, also after an earlier join and its undo. Fixes #2408
+- fac1e20: In a collaboration session, undo of a deletion across paragraphs puts the deleted text back at the end of the first paragraph. Fixes #2371
+- 0ec0251: In a collaboration session, text that a participant types at the end of joined text while another participant undoes the join stays with the paragraph that the undo restores. Fixes #2469
+- fa9c653: In a collaboration session, a participant who undoes a deletion in joined text gets the characters back in their own paragraph when another participant has undone the join. Fixes #2422
+- e8cc7a7: In a collaboration session, undo of a paste keeps a paragraph that a peer split off a pasted paragraph after the restored paragraphs, also after an earlier undo by that peer. Fixes #2389
+- a713550: In a collaboration session, a paragraph or table that a participant adds to a block content control while another participant removes the control and keeps its content now stays where the control was. Fixes #2395
+- a9e3405: Fix interactions between recent editing fixes: published reads no longer write, a save refresh of field results adds no undo step in collaboration, data-bound lock refusals name their reason, and text that a peer deleted with its paragraph stays deleted for every participant.
+- bda4106: In a collaboration session, an undo no longer removes a header or footer that another participant typed in since it was created or unlinked, and says why. A table cell selection keeps the cells that are left after another participant deletes rows or columns. Fixes #2490. Fixes #2491
+- 1c80f1b: An edit that gives a removed node's id to a different element in another place now reaches every collaboration participant instead of being rolled back or hidden from one peer. Fixes #2343
+- 0300b76: A table of contents that the editor inserts or refreshes ends each row with a PAGEREF field to the heading's bookmark, so the row's page number follows its heading. Fixes #2350
+- 96234e5: Inserted and refreshed table of contents rows carry only their TOC1 to TOC9 paragraph style, so the styles set the level indent, spacing, and alignment. A refresh no longer keeps the direct paragraph formatting of the old rows. Fixes #2374
+- 4af4152: Inserting or rebuilding a table of contents defines the TOC1 to TOC9 paragraph styles its rows use when the document lacks them. Fixes #2353
+- Updated dependencies: @docx-editor.dev/core@2.44.0, @docx-editor.dev/react@2.44.0, @docx-editor.dev/vue@2.44.0
+
 ## 2.43.0
 
 ### Patch Changes

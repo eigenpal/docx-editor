@@ -1,5 +1,19 @@
 # @docx-editor.dev/i18n
 
+## 2.44.0
+
+### Minor Changes
+
+- 04171fe: The Delete cells dialog offers Shift cells left (the default) and Shift cells up beside the row and column deletions, and shows an option it cannot run as disabled, with the reason. The new `deleteCells` command runs the same shifts from code as one undo step. Fixes #2495
+
+### Patch Changes
+
+- b5fcba1: The header and footer options menu asks for confirmation before Link to previous, because linking deletes the section's own header or footer. The `linkHeaderFooterToPrevious` command still links without asking. Fixes #2488
+- 1945e31: Hex color fields and their messages show `#` before the digits in right-to-left interface languages. Fixes #2434
+- bda4106: In a collaboration session, an undo no longer removes a header or footer that another participant typed in since it was created or unlinked, and says why. A table cell selection keeps the cells that are left after another participant deletes rows or columns. Fixes #2490. Fixes #2491
+- c4c15c5: Row and column inserts and deletes now work in a table that holds a locked content control, away from that control. An edit that the lock does not allow is refused with code `locked` and a translated reason. Fixes #2413
+- c732a19: The table of contents label tab shows its name and Refresh button in every supported interface language.
+
 ## 2.43.0
 
 No changes in this release.
