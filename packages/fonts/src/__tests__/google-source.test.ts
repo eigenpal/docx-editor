@@ -210,7 +210,8 @@ describe('strict mode', () => {
       expect(failure.status).toBe(404);
     }
     const hosts = requests.map((url) => new URL(url, 'http://page.test').hostname);
-    expect(hosts.includes('cdn.jsdelivr.net')).toBe(false);
+    // Relative and data URLs only: no request leaves the page origin.
+    expect(hosts.filter((host) => host !== 'page.test' && host !== '')).toEqual([]);
     expect(requests.some((url) => url.startsWith('https:'))).toBe(false);
     expect(requests.filter((url) => url.startsWith('/fonts/'))).toHaveLength(5);
   });
