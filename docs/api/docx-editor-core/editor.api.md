@@ -5989,12 +5989,16 @@ export interface SurfaceHyperlink {
 export interface SurfaceIndentAndListOps {
     adjustIndent(direction: 'increase' | 'decrease'): boolean;
     canAdjustIndent(direction: 'increase' | 'decrease'): boolean;
+    continueListNumbering(): boolean;
+    continueListNumberingRefusal(): string | null;
     exitListOnEmptyItem(): boolean;
     indentWithTab(direction: 'increase' | 'decrease'): boolean;
     isListActive(kind: 'bullet' | 'ordered'): boolean;
     isListParagraph(): boolean;
     removeListNumber(paragraphId: string): boolean;
     removeParagraphIndent(paragraphId: string): boolean;
+    restartListNumbering(startAt?: number): boolean;
+    restartListNumberingRefusal(startAt?: number): string | null;
     setIndent(update: {
         readonly firstLine?: number | null;
         readonly left?: number | null;
@@ -6552,6 +6556,7 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
     ensureHyperlinkRelationship(url: string, scope?: StoryScope): string | null;
     ensureListDefinition(kind: ListKind, geometry?: ListDefinitionGeometry): string | null;
     ensureNumberingLevel(numId: string, level: number, kind: ListKind): boolean;
+    ensureRestartedListInstance(numId: string, level: number, startAt: number): string | null;
     findText(query: string, options?: DocumentSearchOptions_2): DocumentSearchResult;
     findText(queries: readonly string[], options?: DocumentSearchOptions_2): readonly DocumentSearchResult[];
     hasReviewContent(): boolean;

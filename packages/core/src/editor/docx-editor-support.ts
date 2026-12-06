@@ -11,6 +11,7 @@ import type { EditorCommand, EditorError } from '@docx-editor.dev/core/contracts
 import type { SemanticSelection as SurfaceSelection } from '@docx-editor.dev/core/layout';
 // Direct, not through the layout barrel: an internal bound the write shares with the reader.
 import { MAX_PARAGRAPH_INDENT_TWIPS } from '../layout/paragraph-flow.ts';
+import { listCommandSupport } from './surface-list-restart.ts';
 import {
   MAX_INSERT_TABLE_CELLS,
   MAX_INSERT_TABLE_COLUMNS,
@@ -519,9 +520,8 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
       return { supported: true, mutating: true };
     }
     case 'toggleList':
-      return command.kind === 'bullet' || command.kind === 'ordered'
-        ? { supported: true, mutating: true }
-        : { supported: false, reason: `list kind '${command.kind}' is not supported` };
+    case 'restartListNumbering':
+      return listCommandSupport(command);
     case 'adjustIndent':
       return command.direction === 'increase' || command.direction === 'decrease'
         ? { supported: true, mutating: true }
@@ -725,6 +725,7 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
       }
       return { supported: true, mutating: true };
     case 'removeSectionBreak':
+    case 'continueListNumbering':
       return { supported: true, mutating: true };
     case 'setSectionBreakType':
       if (command.breakType !== 'nextPage' && command.breakType !== 'continuous') {

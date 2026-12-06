@@ -529,7 +529,9 @@
     "sectionBreakToNextPage": "Alterar para quebra de seção de próxima página",
     "updateAllFields": "Atualizar todos os campos",
     "updateField": "Atualizar campo",
-    "updateFieldShortcut": "F9"
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "Continuar numeração",
+    "restartNumbering": "Reiniciar em 1"
   },
   "documentOutline": {
     "ariaLabel": "Estrutura do documento",
@@ -1283,7 +1285,15 @@
     "sectionUnaddressable": "Esta seção não tem nenhum parágrafo que o editor possa usar para alterá-la",
     "headerRowSuggesting": "As linhas de cabeçalho não podem mudar enquanto você sugere. Pare de sugerir para alterá-las.",
     "headerRowsAtTop": "As linhas de cabeçalho começam na primeira linha. Marque primeiro as linhas acima como linhas de cabeçalho.",
-    "headerRowsMerged": "Uma célula mesclada de uma linha de cabeçalho mantém estas linhas nas linhas de cabeçalho"
+    "headerRowsMerged": "Uma célula mesclada de uma linha de cabeçalho mantém estas linhas nas linhas de cabeçalho",
+    "listContinueFirstItem": "Somente o primeiro item de uma lista pode continuar uma lista anterior",
+    "listContinueNone": "Não há uma lista numerada anterior para continuar",
+    "listNotNumbered": "O cursor não está em um item de lista numerada",
+    "listRestartHeading": "A numeração de títulos não pode reiniciar em um único título",
+    "listRestartNoOp": "A lista já começa neste número aqui",
+    "listRestartValue": "O valor inicial deve ser um número inteiro de 0 a 9999",
+    "listOneItem": "Selecione um item de lista para alterar sua numeração",
+    "listItemLocked": "Um item posterior da lista está bloqueado"
   },
   "equationPopup": {
     "apply": "Aplicar",

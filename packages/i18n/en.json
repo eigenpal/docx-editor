@@ -176,7 +176,15 @@
     "tocExists": "This document already has a table of contents. Refresh it instead.",
     "noRefreshableToc": "Put the cursor in the table of contents you want to refresh.",
     "noTocInDocument": "This document has no table of contents.",
-    "tocNotRefreshable": "The editor can't refresh this table of contents."
+    "tocNotRefreshable": "The editor can't refresh this table of contents.",
+    "listNotNumbered": "The cursor isn't in a numbered list item",
+    "listOneItem": "Select one list item to change its numbering",
+    "listItemLocked": "A later item of the list is locked",
+    "listRestartNoOp": "The list already starts at this number here",
+    "listRestartHeading": "Heading numbering can't restart at one heading",
+    "listRestartValue": "The start value must be a whole number from 0 to 9999",
+    "listContinueNone": "There's no earlier numbered list to continue",
+    "listContinueFirstItem": "Only the first item of a list can continue an earlier list"
   },
   "toolbar": {
     "ariaLabel": "Formatting toolbar",
@@ -761,7 +769,9 @@
     "sectionBreakToNextPage": "Change to next page section break",
     "updateField": "Update field",
     "updateFieldShortcut": "F9",
-    "updateAllFields": "Update all fields"
+    "updateAllFields": "Update all fields",
+    "restartNumbering": "Restart at 1",
+    "continueNumbering": "Continue numbering"
   },
   "documentOutline": {
     "ariaLabel": "Document outline",

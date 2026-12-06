@@ -176,7 +176,15 @@
     "sectionUnaddressable": "لا يحتوي هذا المقطع على فقرة يمكن للمحرر استخدامها لتغييره",
     "headerRowSuggesting": "لا يمكن تغيير صفوف الرأس أثناء الاقتراح. أوقف الاقتراح لتغييرها.",
     "headerRowsAtTop": "تبدأ صفوف الرأس من الصف الأول. اجعل الصفوف التي فوقها صفوف رأس أولًا.",
-    "headerRowsMerged": "خلية مدمجة من صف رأس تُبقي هذه الصفوف ضمن صفوف الرأس"
+    "headerRowsMerged": "خلية مدمجة من صف رأس تُبقي هذه الصفوف ضمن صفوف الرأس",
+    "listContinueFirstItem": "يمكن للعنصر الأول فقط في القائمة متابعة قائمة سابقة",
+    "listContinueNone": "لا توجد قائمة مرقمة سابقة للمتابعة",
+    "listNotNumbered": "المؤشر ليس في عنصر قائمة مرقمة",
+    "listRestartHeading": "لا يمكن إعادة بدء ترقيم العناوين عند عنوان واحد",
+    "listRestartNoOp": "القائمة تبدأ بالفعل بهذا الرقم هنا",
+    "listRestartValue": "يجب أن تكون قيمة البدء عددًا صحيحًا من 0 إلى 9999",
+    "listOneItem": "حدد عنصر قائمة واحدًا لتغيير ترقيمه",
+    "listItemLocked": "عنصر لاحق في القائمة مقفل"
   },
   "toolbar": {
     "ariaLabel": "شريط أدوات التنسيق",
@@ -761,7 +769,9 @@
     "sectionBreakToNextPage": "التغيير إلى فاصل مقطع (الصفحة التالية)",
     "updateAllFields": "تحديث كل الحقول",
     "updateField": "تحديث الحقل",
-    "updateFieldShortcut": "F9"
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "متابعة الترقيم",
+    "restartNumbering": "إعادة البدء من 1"
   },
   "documentOutline": {
     "ariaLabel": "مخطط المستند",

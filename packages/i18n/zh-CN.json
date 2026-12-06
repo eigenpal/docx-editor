@@ -529,7 +529,9 @@
     "sectionBreakToNextPage": "更改为下一页分节符",
     "updateAllFields": "更新所有域",
     "updateField": "更新域",
-    "updateFieldShortcut": "F9"
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "继续编号",
+    "restartNumbering": "从 1 重新开始"
   },
   "documentOutline": {
     "ariaLabel": "文档大纲",
@@ -1283,7 +1285,15 @@
     "sectionUnaddressable": "此节中没有编辑器可用于更改它的段落",
     "headerRowSuggesting": "建议时无法更改标题行。停止建议后再更改。",
     "headerRowsAtTop": "标题行从第一行开始。请先将上方的行设为标题行。",
-    "headerRowsMerged": "标题行中的合并单元格使这些行保留在标题行中"
+    "headerRowsMerged": "标题行中的合并单元格使这些行保留在标题行中",
+    "listContinueFirstItem": "只有列表的第一项可以继续之前的列表",
+    "listContinueNone": "没有可继续的前一个编号列表",
+    "listNotNumbered": "光标不在编号列表项中",
+    "listRestartHeading": "标题编号无法在单个标题处重新开始",
+    "listRestartNoOp": "列表在此处已从此编号开始",
+    "listRestartValue": "起始值必须是 0 到 9999 之间的整数",
+    "listOneItem": "选择一个列表项以更改其编号",
+    "listItemLocked": "列表中后面的某一项已锁定"
   },
   "equationPopup": {
     "apply": "应用",

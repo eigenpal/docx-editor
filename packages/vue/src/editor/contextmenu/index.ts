@@ -18,6 +18,8 @@ export {
   ContextMenuSelectAll,
   ContextMenuInsertPageBreak,
   ContextMenuParagraph,
+  ContextMenuRestartNumbering,
+  ContextMenuContinueNumbering,
   ContextMenuDeleteTable,
   ContextMenuDeleteTableColumn,
   ContextMenuDeleteTableRow,

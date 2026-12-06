@@ -20,7 +20,7 @@
     "insertableContentControlTypes": 5,
     "imageWrapTargets": 9,
     "storyScopeKinds": 3,
-    "namedPackageIntents": 16,
+    "namedPackageIntents": 17,
     "unsupportedRows": 16,
     "activeOpenSpecChanges": 27
   },
@@ -546,9 +546,13 @@
       "commitPath": "applyTreeOp",
       "storyScopes": ["body", "headerFooter", "notesPart"],
       "storyParity": "same",
-      "commandExposure": ["toggleList"],
+      "commandExposure": ["toggleList", "restartListNumbering", "continueListNumbering"],
       "chromeSlots": ["list.bullet", "list.numbered"],
-      "packageIntents": ["ensureListDefinition", "ensureNumberingLevel"],
+      "packageIntents": [
+        "ensureListDefinition",
+        "ensureNumberingLevel",
+        "ensureRestartedListInstance"
+      ],
       "openSpec": ["typed-ooxml-paragraph-editor"]
     },
     {
@@ -1490,6 +1494,12 @@
       "file": "packages/core/src/store/package/numbering-part.ts",
       "publicExport": false,
       "role": "Ensure a numbering level exists for a list definition."
+    },
+    {
+      "name": "ensureRestartedListInstance",
+      "file": "packages/core/src/store/package/numbering-restart.ts",
+      "publicExport": false,
+      "role": "Add a list instance that restarts its definition's numbering."
     }
   ],
   "chromeSlots": {

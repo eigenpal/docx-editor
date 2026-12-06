@@ -529,7 +529,9 @@
     "sectionBreakToNextPage": "Zmień na podział sekcji od następnej strony",
     "updateAllFields": "Aktualizuj wszystkie pola",
     "updateField": "Aktualizuj pole",
-    "updateFieldShortcut": "F9"
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "Kontynuuj numerowanie",
+    "restartNumbering": "Rozpocznij od 1"
   },
   "documentOutline": {
     "ariaLabel": "Konspekt dokumentu",
@@ -1283,7 +1285,15 @@
     "sectionUnaddressable": "Ta sekcja nie ma akapitu, którego edytor może użyć, aby ją zmienić",
     "headerRowSuggesting": "Wierszy nagłówka nie można zmieniać podczas sugerowania. Zakończ sugerowanie, aby je zmienić.",
     "headerRowsAtTop": "Wiersze nagłówka zaczynają się od pierwszego wiersza. Najpierw oznacz wiersze powyżej jako wiersze nagłówka.",
-    "headerRowsMerged": "Scalona komórka z wiersza nagłówka utrzymuje te wiersze w wierszach nagłówka"
+    "headerRowsMerged": "Scalona komórka z wiersza nagłówka utrzymuje te wiersze w wierszach nagłówka",
+    "listContinueFirstItem": "Tylko pierwszy element listy może kontynuować wcześniejszą listę",
+    "listContinueNone": "Brak wcześniejszej listy numerowanej do kontynuowania",
+    "listNotNumbered": "Kursor nie znajduje się w elemencie listy numerowanej",
+    "listRestartHeading": "Numerowania nagłówków nie można rozpocząć od nowa przy jednym nagłówku",
+    "listRestartNoOp": "Lista już zaczyna się tutaj od tego numeru",
+    "listRestartValue": "Wartość początkowa musi być liczbą całkowitą od 0 do 9999",
+    "listOneItem": "Zaznacz jeden element listy, aby zmienić jego numerowanie",
+    "listItemLocked": "Późniejszy element listy jest zablokowany"
   },
   "equationPopup": {
     "apply": "Zastosuj",

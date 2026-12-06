@@ -1133,6 +1133,19 @@ export interface EditorCommands
   setParagraphFormat: ParagraphFormatCommand;
 
   toggleList: { kind: 'bullet' | 'ordered' };
+  /**
+   * Restart the numbered list at the caret. The caret item and the later items of its list
+   * count again from `startAt`, a whole number from 0 to 9999 (default 1). The list gets a
+   * new `w:num` instance with a `w:startOverride` (ECMA-376 §17.9.26). A caret that is not in
+   * a numbered list item, or in a heading numbered through its style, is refused.
+   */
+  restartListNumbering: { startAt?: number };
+  /**
+   * Continue the numbered list before the caret's list. The caret must be in the first item
+   * of its list. That item and the later items of its list move to the earlier list's
+   * `w:numId` (ECMA-376 §17.9.18) and count on from its last number.
+   */
+  continueListNumbering: Record<never, never>;
 
   insertRow: { where: 'above' | 'below'; target?: TableRowOccurrenceTarget };
   insertColumn: { where: 'left' | 'right'; target?: TableColumnOccurrenceTarget };

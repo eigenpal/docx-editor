@@ -530,7 +530,9 @@
     "sectionBreakToNextPage": "שינוי למעבר מקטע (עמוד הבא)",
     "updateAllFields": "עדכון כל השדות",
     "updateField": "עדכון שדה",
-    "updateFieldShortcut": "F9"
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "המשך מספור",
+    "restartNumbering": "התחל מחדש מ-1"
   },
   "documentOutline": {
     "ariaLabel": "מתווה המסמך",
@@ -1284,7 +1286,15 @@
     "sectionUnaddressable": "במקטע זה אין פסקה שהעורך יכול להשתמש בה כדי לשנות אותו",
     "headerRowSuggesting": "לא ניתן לשנות שורות כותרת בזמן הצעה. הפסק להציע כדי לשנות אותן.",
     "headerRowsAtTop": "שורות כותרת מתחילות בשורה הראשונה. סמן קודם את השורות שמעל כשורות כותרת.",
-    "headerRowsMerged": "תא ממוזג משורת כותרת משאיר שורות אלה בשורות הכותרת"
+    "headerRowsMerged": "תא ממוזג משורת כותרת משאיר שורות אלה בשורות הכותרת",
+    "listContinueFirstItem": "רק הפריט הראשון ברשימה יכול להמשיך רשימה קודמת",
+    "listContinueNone": "אין רשימה ממוספרת קודמת להמשך",
+    "listNotNumbered": "הסמן אינו בפריט של רשימה ממוספרת",
+    "listRestartHeading": "לא ניתן להתחיל מחדש מספור כותרות בכותרת אחת",
+    "listRestartNoOp": "הרשימה כבר מתחילה במספר זה כאן",
+    "listRestartValue": "ערך ההתחלה חייב להיות מספר שלם מ-0 עד 9999",
+    "listOneItem": "בחר פריט רשימה אחד כדי לשנות את המספור שלו",
+    "listItemLocked": "פריט מאוחר יותר ברשימה נעול"
   },
   "equationPopup": {
     "apply": "החלה",

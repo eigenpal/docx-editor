@@ -132,6 +132,8 @@ const COMMANDS: Readonly<Record<EditorCommand['type'], true>> = {
   toggleDocumentProtection: true,
   toggleHeaderRow: true,
   toggleList: true,
+  restartListNumbering: true,
+  continueListNumbering: true,
   toggleBookmarks: true,
   toggleMark: true,
   toggleParagraphMarks: true,

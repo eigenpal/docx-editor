@@ -430,6 +430,16 @@ export function gateCommand(
     const refusal = textboxInsertionRefusal(surface);
     return refusal ? { ok: false, refusal } : { ok: true };
   }
+  // Restart and continue are gated on the list at the caret, so their rows show why not.
+  const listRefusal =
+    command.type === 'restartListNumbering'
+      ? surface.restartListNumberingRefusal(command.startAt)
+      : command.type === 'continueListNumbering'
+        ? surface.continueListNumberingRefusal()
+        : null;
+  if (listRefusal) {
+    return { ok: false, refusal: { ok: false, code: 'unsupported', reason: listRefusal } };
+  }
   // History commands are gated on the HISTORY, not just the mode: `can` drives the
   // toolbar's enabled state, and an undo button that stays live over an empty stack
   // silently no-ops — it must be disabled.
