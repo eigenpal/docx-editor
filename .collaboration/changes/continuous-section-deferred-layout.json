@@ -6,7 +6,8 @@
   "reason": "The change affects only the interim pages a local layout pass shows. Operations, shared state, and the final layout are unchanged.",
   "tests": [
     "packages/core/src/layout/__tests__/continuous-section-progress.test.ts",
-    "packages/core/src/editor/__tests__/deferred-continuous-section.test.ts"
+    "packages/core/src/editor/__tests__/deferred-continuous-section.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-deferred-layout.test.ts"
   ],
   "changeset": "continuous-section-deferred-layout",
   "migration": null
