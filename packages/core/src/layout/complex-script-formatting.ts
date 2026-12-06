@@ -96,7 +96,6 @@ export function runFontSizeFormattingContext(
   };
 }
 
-/** A positive integer half-point size from a `w:sz` or `w:szCs` value, or null. */
 /** `ST_HpsMeasure` (ECMA-376 Part 1, 17.18.42): half-points, or a universal measure. */
 function halfPointsOf(value: string | undefined): number | null {
   const parsed = readHalfPointMeasure(value);

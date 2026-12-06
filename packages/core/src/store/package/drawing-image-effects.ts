@@ -16,7 +16,7 @@ export interface DrawingImageEffects {
 
 /**
  * ST_FixedPercentage in 1/1000 %: `70001` and `70.001%` read as `70.001`, clamped to
- * [-100, 100]. Strict documents use the percentage literal (ECMA-376 Part 1, 22.9.2.9).
+ * [-100, 100]. Strict documents use the percentage literal (ECMA-376 Part 1, 22.9.2.3).
  */
 function parseLumPercent(value: string | undefined): number | null {
   const parsed = parseDrawingPercentage(value);

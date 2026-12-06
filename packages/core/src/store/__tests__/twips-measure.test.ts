@@ -93,6 +93,8 @@ describe('readHalfPointMeasure', () => {
     ['10.5pt', 21],
     ['0.5in', 72],
     ['1pc', 24],
+    ['10.25pt', 21],
+    ['1mm', 6],
   ])('reads %p as half-points', (raw, expected) => {
     expect(readHalfPointMeasure(raw)).toBe(expected);
   });

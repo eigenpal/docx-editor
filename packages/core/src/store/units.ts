@@ -141,7 +141,7 @@ const PLAIN_HALF_POINTS = /^([+-]?)(\d{1,7})$/;
  *
  * - An integer of up to seven digits reads as it is, with its sign when `allowNegative`.
  * - A universal measure converts through {@link readTwipsMeasure} and then divides by ten:
- *   `11pt` is 22 half-points, `10.5pt` is 21. Its sign applies, so `-3pt` is -6 with
+ *   `11pt` is 22 half-points, `10.5pt` is 21, and `10.25pt` rounds to 21. Its sign applies, so `-3pt` is -6 with
  *   `allowNegative` and not a measurement without it.
  * - Anything else, a decimal integer included, is not a measurement.
  *
@@ -167,6 +167,8 @@ export function readHalfPointMeasure(
   if (negative && !allowNegative) return null;
   const twips = readTwipsMeasure(raw);
   if (twips === null) return null;
-  const halfPoints = twips / (TWIPS_PER_POINT / 2);
+  // Half-points are whole in every consumer (paint, shaping, the toolbar), so a measure that
+  // is not a whole number of half-points rounds to the nearest one: `10.25pt` is 21.
+  const halfPoints = Math.round(twips / (TWIPS_PER_POINT / 2));
   return negative && halfPoints !== 0 ? -halfPoints : halfPoints;
 }

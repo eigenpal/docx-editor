@@ -28,6 +28,19 @@ describe('createRunDefaultsResolver', () => {
     expect(resolve(null)).toEqual({ fontFamily: 'Aptos', fontSizeHalfPoints: 22 });
   });
 
+  test('a size written as a universal measure reads as half-points (ST_HpsMeasure)', () => {
+    const resolve = createRunDefaultsResolver(
+      stylesRoot(
+        '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Aptos"/><w:sz w:val="11pt"/>' +
+          '</w:rPr></w:rPrDefault></w:docDefaults>' +
+          '<w:style w:type="paragraph" w:styleId="Title"><w:rPr><w:sz w:val="26pt"/></w:rPr></w:style>'
+      ),
+      NO_THEME
+    );
+    expect(resolve(null)).toEqual({ fontFamily: 'Aptos', fontSizeHalfPoints: 22 });
+    expect(resolve('Title')).toEqual({ fontFamily: 'Aptos', fontSizeHalfPoints: 52 });
+  });
+
   test("a style's own rPr wins over docDefaults", () => {
     const resolve = createRunDefaultsResolver(
       stylesRoot(

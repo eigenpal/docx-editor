@@ -32,7 +32,7 @@ const XSD_INT_MIN = -2_147_483_648;
 
 /**
  * A DrawingML percentage (`ST_Percentage`, `ST_PositivePercentage`, `ST_FixedPercentage`,
- * `ST_PositiveFixedPercentage`; ECMA-376 Part 1, 20.1.10.40 and 22.9.2.9) in 1000ths of a
+ * `ST_PositiveFixedPercentage`; ECMA-376 Part 1, 20.1.10.40, 22.9.2.9, 22.9.2.3) in 1000ths of a
  * percent, or null when the value has neither spelling.
  *
  * Strict (Part 1) spells these types only as the percentage literal, `-?[0-9]+(\.[0-9]+)?%`, so

@@ -1218,6 +1218,17 @@ export const wordFeatures: WordFeature[] = [
       'The editor preserves custom XML parts and data-binding markup when you save. It does not evaluate general custom XML bindings.',
   },
   {
+    id: 'structure.strict-conformance',
+    name: 'Strict conformance documents',
+    category: 'structure',
+    editing: 'full',
+    rendering: 'full',
+    roundTrip: 'partial',
+    tier: 'community',
+    notes:
+      'The editor opens and edits documents saved in the Strict conformance class. Saving writes the Transitional class with the same content.',
+  },
+  {
     id: 'structure.misplaced-breaks',
     name: 'Breaks outside runs (w:br, w:cr)',
     category: 'structure',

@@ -161,7 +161,9 @@ export function runPropsToCss(props: readonly OoxmlProperty[]): string {
       case 'sz': {
         // `w:sz` is HALF-points, or a universal measure (`ST_HpsMeasure`, Part 1, 17.18.42).
         const halfPoints = readHalfPointMeasure(val(property));
-        if (halfPoints !== null) declarations.push(`font-size:${halfPoints / 2}pt`);
+        // Bounded as the old integer form was (six digits), so a file cannot write a huge size.
+        if (halfPoints !== null && halfPoints >= 0 && halfPoints <= 999_999)
+          declarations.push(`font-size:${halfPoints / 2}pt`);
         break;
       }
       case 'rFonts': {
