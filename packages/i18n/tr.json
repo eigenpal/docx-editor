@@ -73,7 +73,8 @@
       "refresh": "Yenileniyor",
       "tableOfContents": "İmleç içindekiler tablosunda",
       "viewing": "Görüntülerken düzenleme yok"
-    }
+    },
+    "refreshToc": null
   },
   "formattingBar": {
     "groups": {
@@ -1251,7 +1252,11 @@
     "fieldProtected": "Alan korumalı içerikte.",
     "fieldUpdateSuggesting": "Öneri modundayken alanlar güncellenemez. Güncellemek için öneri modunu kapatın.",
     "noFieldAtSelection": "Seçimde güncellenecek alan yok.",
-    "noFieldInDocument": "Belgede güncellenecek alan yok."
+    "noFieldInDocument": "Belgede güncellenecek alan yok.",
+    "noRefreshableToc": null,
+    "tocExists": null,
+    "noTocInDocument": null,
+    "tocNotRefreshable": null
   },
   "equationPopup": {
     "apply": "Uygula",

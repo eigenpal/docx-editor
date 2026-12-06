@@ -1,9 +1,11 @@
 import { findNode } from '../store/package/ooxml-edit.ts';
 // Field boundaries, rather than paragraph ownership, define the generated read-only region.
 import { paragraphOffsetIndex, type OoxmlPart, type TreeDocOp } from '@docx-editor.dev/core/store';
+import type { OoxmlElement } from '../store/package/ooxml-tree.ts';
 import { detectBodyTocs, tocFieldRange, type DetectedToc } from '../store/package/toc-detect.ts';
 import { treeOpReach } from '../store/store/tree-op-content-controls.ts';
 import { parentOf } from '../store/store/tree-op-nodes.ts';
+import { galleryOf } from '../store/store/tree-op-toc-remove.ts';
 import type { SemanticPosition, SemanticSelection } from '../layout/semantic-interaction.ts';
 
 const NO_REMOVED_TOCS: ReadonlySet<string> = new Set();
@@ -424,19 +426,57 @@ export function tocControlId(toc: DetectedToc, part: OoxmlPart): string {
   return !partial && toc.contentControlId ? toc.contentControlId : `toc:${toc.id}`;
 }
 
+/**
+ * The TOC whose content control holds a paragraph, when that control is the whole table of
+ * contents: a block `w:sdt` (§17.5.2.29) whose `w:docPartObj` (§17.5.2.13) names the
+ * "Table of Contents" gallery (`w:docPartGallery`, §17.5.2.11). Its heading and any other
+ * paragraph in it belong to the TOC, though they hold no field text.
+ */
+export function tocOwningParagraph(part: OoxmlPart, paragraphId: string): DetectedToc | undefined {
+  const controlled = detectBodyTocs(part).filter((toc) => {
+    if (toc.contentControlId === undefined || toc.id !== toc.contentControlId) return false;
+    // A wrapper control around the TOC and other content is not the TOC: only the gallery
+    // control is.
+    const control = findNode(part, toc.contentControlId);
+    return (
+      control !== null &&
+      control.kind !== 'textValue' &&
+      galleryOf(control as OoxmlElement) === 'Table of Contents'
+    );
+  });
+  if (controlled.length === 0) return undefined;
+  // A bounded walk up the node index: a body paragraph sits a few levels below the body.
+  for (let node = parentOf(part, paragraphId), depth = 0; node && depth < 64; depth += 1) {
+    const toc = controlled.find((candidate) => candidate.contentControlId === node!.id);
+    if (toc) return toc;
+    node = parentOf(part, node.id);
+  }
+  return undefined;
+}
+
+/**
+ * The TOC a pointer gesture on `target` in `paragraphId` addresses.
+ *
+ * A gesture on field text (a `[data-start]` run) addresses the TOC whose field result
+ * (`TOC`, ECMA-376 §17.16.5.68) covers that text. A gesture on the TOC's content control, or
+ * on a line of the field with no run under it (a tab leader, the line box, an empty closing
+ * line), addresses the TOC when the line holds no text outside the field.
+ */
 export function tocForElement(
   part: OoxmlPart,
   paragraphId: string | null | undefined,
   target: Element | null
 ): DetectedToc | undefined {
   if (!paragraphId) return undefined;
+  const owner = tocOwningParagraph(part, paragraphId);
+  if (owner) return owner;
   const run = target?.closest<HTMLElement>('[data-start]');
   return tocParagraphRanges(part).find(
     (range) =>
       range.paragraphId === paragraphId &&
       (run
         ? Number(run.dataset.start) < range.end && Number(run.dataset.end) > range.start
-        : fullyProtectedTocParagraphs(part).has(paragraphId))
+        : range.start === 0 && range.end === range.length)
   )?.toc;
 }
 

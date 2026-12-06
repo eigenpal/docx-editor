@@ -73,7 +73,8 @@
       "refresh": "Wird aktualisiert",
       "tableOfContents": "Cursor im Inhaltsverzeichnis",
       "viewing": "Keine Bearbeitung beim Anzeigen"
-    }
+    },
+    "refreshToc": null
   },
   "formattingBar": {
     "groups": {
@@ -1251,7 +1252,11 @@
     "fieldProtected": "Das Feld befindet sich in geschütztem Inhalt.",
     "fieldUpdateSuggesting": "Felder können im Vorschlagsmodus nicht aktualisiert werden. Schalten Sie den Vorschlagsmodus aus, um sie zu aktualisieren.",
     "noFieldAtSelection": "An der Auswahl gibt es kein Feld zum Aktualisieren.",
-    "noFieldInDocument": "Das Dokument enthält kein Feld zum Aktualisieren."
+    "noFieldInDocument": "Das Dokument enthält kein Feld zum Aktualisieren.",
+    "noRefreshableToc": null,
+    "tocExists": null,
+    "noTocInDocument": null,
+    "tocNotRefreshable": null
   },
   "equationPopup": {
     "apply": "Übernehmen",

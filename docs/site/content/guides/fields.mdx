@@ -224,6 +224,8 @@ The caret position selects where the TOC goes:
 
 The split, the TOC, and its entries are one undo step and synchronize in collaboration sessions. In suggesting mode, the TOC is not a tracked change, so it never splits a paragraph. Where the rules above split the paragraph, the TOC goes before it. Headers, footers, notes, table cells, and content controls refuse the command.
 
+A document has one table of contents built from headings or entry fields. When the body already has one, `insertToc` is refused with the `unsupported` code, and **Insert** > **Table of contents** is disabled with that reason. Refresh the existing TOC instead. A list of figures or tables (a `TOC` field with the `\a` or `\c` switch) does not block an insert.
+
 ## Refresh a table of contents
 
 Run the `refreshToc` command to rebuild a table of contents (TOC) from the document's headings and entry fields:
@@ -233,7 +235,7 @@ editor.exec({ type: 'refreshToc', mode: 'entire' });
 editor.exec({ type: 'refreshToc', mode: 'pageNumbers' });
 ```
 
-The context menu on a TOC offers the same two rows. While the caret is in a TOC, a label tab above its top-left corner shows the name of the region and a **Refresh** button. The button runs `refreshToc` with the `entire` mode, so it is disabled with the same reason `can()` gives, for example in a protected document or in suggesting mode. After a full refresh from the menu, from the tab, or with the caret in the TOC, the caret is in the first entry, and one undo puts it back. A page-number refresh keeps the caret where it is. In viewing mode, the tab shows the name without the button.
+The context menu on a TOC offers the same two rows. A right-click anywhere on the TOC opens them: on an entry, its dot leader, the closing line, or a heading inside the TOC content control. **Insert** > **Refresh table of contents** runs a full refresh of the TOC at the caret, or of the only TOC in the document. While the caret is in a TOC, a label tab above its top-left corner shows the name of the region and a **Refresh** button. The button runs `refreshToc` with the `entire` mode, so it is disabled with the same reason `can()` gives, for example in a protected document or in suggesting mode. After a full refresh from the menu, from the tab, or with the caret in the TOC, the caret is in the first entry, and one undo puts it back. A page-number refresh keeps the caret where it is. In viewing mode, the tab shows the name without the button.
 
 The editor detects a TOC field in either form:
 

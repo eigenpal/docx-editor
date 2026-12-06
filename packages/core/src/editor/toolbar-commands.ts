@@ -1,3 +1,4 @@
+import { DIALOG_SLOT_REASONS } from './chrome-dialog-slots.ts';
 import {
   toolbarFormattingValue,
   type ToolbarValueSlot,
@@ -128,6 +129,8 @@ const SLOT_COMMANDS: Partial<Record<ChromeSlotId, EditorCommand>> = {
   'insert.sectionBreakNextPage': { type: 'insertBreak', kind: 'section' },
   'insert.sectionBreakContinuous': { type: 'insertBreak', kind: 'sectionContinuous' },
   'insert.toc': { type: 'insertToc' },
+  // Refreshes the table of contents at the selection, or the only one in the document.
+  'insert.refreshToc': { type: 'refreshToc', mode: 'entire' },
   // Content-control remove maps to the public edit shape; the Editor facade resolves the
   // caret control. Show-all / form-fill / inspector are surface chrome, not commands — see
   // the special cases in `toolbarCommandState` / `runToolbarCommand`.
@@ -170,17 +173,6 @@ export const IMAGE_INSERT_PROBE = Object.freeze({
   widthPoints: 72,
   heightPoints: 72,
 } as const);
-
-/**
- * Why a dialog slot cannot run as a command, naming the public way to open the dialog. The
- * engine can judge the slot, but the values come from a dialog the host renders.
- */
-const DIALOG_SLOT_REASONS: Partial<Record<ChromeSlotId, string>> = {
-  'file.pageSetup':
-    'page setup is not a command; render DocxEditor.PageSetupDialog with open and onClose',
-  'paragraph.dialog':
-    'the paragraph dialog is not a command; render DocxEditor.ParagraphDialog with open and onClose',
-};
 
 const CHROME_PROBES: Partial<Record<ChromeSlotId, EditorCommand>> = {
   'text.link': LINK_PROBE,

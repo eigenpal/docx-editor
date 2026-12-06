@@ -74,7 +74,8 @@
       "refresh": "מרענן",
       "tableOfContents": "הסמן בתוכן העניינים",
       "viewing": "אין עריכה בזמן צפייה"
-    }
+    },
+    "refreshToc": null
   },
   "formattingBar": {
     "groups": {
@@ -1252,7 +1253,11 @@
     "fieldProtected": "השדה נמצא בתוכן מוגן.",
     "fieldUpdateSuggesting": "אי אפשר לעדכן שדות במצב הצעות. כבו את מצב ההצעות כדי לעדכן אותם.",
     "noFieldAtSelection": "אין שדה לעדכון בבחירה.",
-    "noFieldInDocument": "אין במסמך שדה לעדכון."
+    "noFieldInDocument": "אין במסמך שדה לעדכון.",
+    "noRefreshableToc": null,
+    "tocExists": null,
+    "noTocInDocument": null,
+    "tocNotRefreshable": null
   },
   "equationPopup": {
     "apply": "החלה",

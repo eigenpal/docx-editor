@@ -73,7 +73,8 @@
       "refresh": "Atualizando",
       "tableOfContents": "Cursor no sumário",
       "viewing": "Sem edições ao visualizar"
-    }
+    },
+    "refreshToc": null
   },
   "formattingBar": {
     "groups": {
@@ -1251,7 +1252,11 @@
     "fieldProtected": "O campo está em conteúdo protegido.",
     "fieldUpdateSuggesting": "Não é possível atualizar campos no modo de sugestão. Desative o modo de sugestão para atualizá-los.",
     "noFieldAtSelection": "Não há campo para atualizar na seleção.",
-    "noFieldInDocument": "O documento não tem campos para atualizar."
+    "noFieldInDocument": "O documento não tem campos para atualizar.",
+    "noRefreshableToc": null,
+    "tocExists": null,
+    "noTocInDocument": null,
+    "tocNotRefreshable": null
   },
   "equationPopup": {
     "apply": "Aplicar",

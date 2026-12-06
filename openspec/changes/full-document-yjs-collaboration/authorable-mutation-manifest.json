@@ -12,8 +12,8 @@
     "headerFooterLifecycle": 7,
     "noteLifecycle": 5,
     "treeDocOpUnsupported": 2,
-    "chromeSlots": 104,
-    "chromeCommandWired": 52,
+    "chromeSlots": 105,
+    "chromeCommandWired": 53,
     "chromeProbe": 8,
     "acceptedRunProperties": 19,
     "acceptedParagraphProperties": 13,
@@ -1289,6 +1289,7 @@
       "storyScopes": ["body"],
       "storyParity": "bodyOnly",
       "commandExposure": ["refreshToc"],
+      "chromeSlots": ["insert.refreshToc"],
       "packageIntents": [],
       "openSpec": ["typed-toc-refresh"]
     },
@@ -1593,6 +1594,7 @@
       "insert.sectionBreakNextPage",
       "insert.sectionBreakContinuous",
       "insert.toc",
+      "insert.refreshToc",
       "insert.bookmark",
       "insert.goToBookmark",
       "insert.watermark"
@@ -1648,6 +1650,7 @@
       "insert.sectionBreakNextPage",
       "insert.sectionBreakContinuous",
       "insert.toc",
+      "insert.refreshToc",
       "insert.bookmark",
       "insert.goToBookmark"
     ],

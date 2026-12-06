@@ -166,7 +166,11 @@
     "fieldProtected": "الحقل داخل محتوى محمي.",
     "fieldUpdateSuggesting": "لا يمكن تحديث الحقول أثناء وضع الاقتراح. أوقف الاقتراح لتحديثها.",
     "noFieldAtSelection": "لا يوجد حقل لتحديثه عند التحديد.",
-    "noFieldInDocument": "لا يحتوي المستند على حقل لتحديثه."
+    "noFieldInDocument": "لا يحتوي المستند على حقل لتحديثه.",
+    "noRefreshableToc": null,
+    "tocExists": null,
+    "noTocInDocument": null,
+    "tocNotRefreshable": null
   },
   "toolbar": {
     "ariaLabel": "شريط أدوات التنسيق",
@@ -234,7 +238,8 @@
       "refresh": "جارٍ التحديث",
       "tableOfContents": "المؤشر في جدول المحتويات",
       "viewing": "لا تعديلات أثناء العرض"
-    }
+    },
+    "refreshToc": null
   },
   "toc": {
     "refresh": "تحديث جدول المحتويات",

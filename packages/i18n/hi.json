@@ -73,7 +73,8 @@
       "refresh": "रीफ़्रेश हो रहा है",
       "tableOfContents": "कर्सर विषय-सूची में है",
       "viewing": "देखते समय संपादन नहीं"
-    }
+    },
+    "refreshToc": null
   },
   "formattingBar": {
     "groups": {
@@ -1251,7 +1252,11 @@
     "fieldProtected": "फ़ील्ड सुरक्षित सामग्री में है।",
     "fieldUpdateSuggesting": "सुझाव मोड में फ़ील्ड अपडेट नहीं हो सकते। उन्हें अपडेट करने के लिए सुझाव मोड बंद करें।",
     "noFieldAtSelection": "चयन में अपडेट करने के लिए कोई फ़ील्ड नहीं है।",
-    "noFieldInDocument": "दस्तावेज़ में अपडेट करने के लिए कोई फ़ील्ड नहीं है।"
+    "noFieldInDocument": "दस्तावेज़ में अपडेट करने के लिए कोई फ़ील्ड नहीं है।",
+    "noRefreshableToc": null,
+    "tocExists": null,
+    "noTocInDocument": null,
+    "tocNotRefreshable": null
   },
   "equationPopup": {
     "apply": "लागू करें",

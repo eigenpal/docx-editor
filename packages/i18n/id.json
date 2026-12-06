@@ -73,7 +73,8 @@
       "refresh": "Menyegarkan",
       "tableOfContents": "Kursor di daftar isi",
       "viewing": "Tidak ada edit saat melihat"
-    }
+    },
+    "refreshToc": null
   },
   "formattingBar": {
     "groups": {
@@ -1251,7 +1252,11 @@
     "fieldProtected": "Bidang ini berada di konten yang dilindungi.",
     "fieldUpdateSuggesting": "Bidang tidak dapat diperbarui saat mode saran aktif. Matikan mode saran untuk memperbaruinya.",
     "noFieldAtSelection": "Tidak ada bidang untuk diperbarui pada pilihan.",
-    "noFieldInDocument": "Dokumen tidak memiliki bidang untuk diperbarui."
+    "noFieldInDocument": "Dokumen tidak memiliki bidang untuk diperbarui.",
+    "noRefreshableToc": null,
+    "tocExists": null,
+    "noTocInDocument": null,
+    "tocNotRefreshable": null
   },
   "equationPopup": {
     "apply": "Terapkan",

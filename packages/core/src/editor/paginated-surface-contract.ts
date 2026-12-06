@@ -436,6 +436,10 @@ export interface PaginatedSurface
   insertTable(rows: number, cols: number): boolean;
   /** Whether the addressed (or caret-local) body TOC can be refreshed. */
   canRefreshToc(tocId?: string): boolean;
+  /** Whether the body has a TOC from headings or entry fields; Insert › TOC then refuses. */
+  hasTableOfContents(): boolean;
+  /** Whether a table of contents resolves for the id, the last right-click, or the caret. */
+  hasTocTarget(tocId?: string): boolean;
   /** Whether a generated body TOC can be inserted before the caret paragraph. */
   canInsertToc(): boolean;
   /** Insert and populate a generated body TOC before the caret paragraph. */

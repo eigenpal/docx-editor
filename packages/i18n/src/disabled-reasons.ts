@@ -284,6 +284,10 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.bodyOnlyPageBreak',
   'a table of contents can only be inserted in the editable document body':
     'disabledReason.bodyOnlyToc',
+  'the document already has a table of contents; refresh it instead': 'disabledReason.tocExists',
+  'there is no refreshable table of contents at the selection': 'disabledReason.noRefreshableToc',
+  'the document has no table of contents': 'disabledReason.noTocInDocument',
+  'the editor cannot refresh this table of contents': 'disabledReason.tocNotRefreshable',
   'insertNote requires body scope': 'disabledReason.bodyOnlyNote',
   'insertPageField requires an open header or footer scope':
     'disabledReason.furnitureOnlyPageField',

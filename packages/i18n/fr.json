@@ -73,7 +73,8 @@
       "refresh": "Mise à jour",
       "tableOfContents": "Curseur dans la table des matières",
       "viewing": "Aucune modification en lecture"
-    }
+    },
+    "refreshToc": null
   },
   "formattingBar": {
     "groups": {
@@ -1251,7 +1252,11 @@
     "fieldProtected": "Le champ se trouve dans un contenu protégé.",
     "fieldUpdateSuggesting": "Impossible de mettre à jour les champs en mode suggestion. Désactivez le mode suggestion pour les mettre à jour.",
     "noFieldAtSelection": "Aucun champ à mettre à jour dans la sélection.",
-    "noFieldInDocument": "Le document ne contient aucun champ à mettre à jour."
+    "noFieldInDocument": "Le document ne contient aucun champ à mettre à jour.",
+    "noRefreshableToc": null,
+    "tocExists": null,
+    "noTocInDocument": null,
+    "tocNotRefreshable": null
   },
   "equationPopup": {
     "apply": "Appliquer",

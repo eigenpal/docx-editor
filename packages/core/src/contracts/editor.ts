@@ -1364,7 +1364,12 @@ export interface EditorCommands
    * document; a refusal writes nothing. See {@link Watermark} for the options and defaults.
    */
   setWatermark: { watermark: Watermark | null };
-  /** Insert a generated, hyperlink-enabled TOC for heading levels 1–3 at the selection. */
+  /**
+   * Insert a generated, hyperlink-enabled TOC for heading levels 1–3 at the selection. Refuses
+   * with `unsupported` and the reason "the document already has a table of contents; refresh
+   * it instead" while the body has a table of contents built from headings or entry fields;
+   * run `refreshToc` instead. A list of figures or tables does not block it.
+   */
   insertToc: Record<never, never>;
   /** Open options for the selected or context-clicked legacy text form. */
   editTextFormField: Record<never, never>;
