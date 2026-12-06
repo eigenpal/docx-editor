@@ -106,6 +106,18 @@ export interface DocumentSearch {
 }
 
 const EMPTY_MATCHES: readonly TextMatch[] = Object.freeze([]);
+
+/**
+ * The focused element when it is outside the editor and can take focus back, or `null`. A
+ * focused body, or focus inside the pages, has no focus to give back.
+ */
+function focusedOutsideEditor(editor: Editor): HTMLElement | null {
+  const host = hostElementOfEditor(editor);
+  const focused = host?.ownerDocument.activeElement as HTMLElement | null | undefined;
+  if (!host || !focused || focused === focused.ownerDocument.body) return null;
+  if (host.contains(focused) || typeof focused.focus !== 'function') return null;
+  return focused;
+}
 /** Longest results wait while edits keep arriving. */
 const SEARCH_REFRESH_MAX_WAIT_MS = 1000;
 
@@ -309,7 +321,14 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
       const match = state.matches[index];
       if (!match) return false;
       if (options?.focus) editor.focus();
+      // The selection write can move focus into the pages: the browser focuses the editing host
+      // that gets the selection. Without `focus`, give focus back, so that the next Enter in a
+      // search box goes to the next match and does not replace the selected match.
+      const keep = options?.focus ? null : focusedOutsideEditor(editor);
       const result = editor.selectMatch(match);
+      if (keep && keep.isConnected && keep.ownerDocument.activeElement !== keep) {
+        keep.focus({ preventScroll: true });
+      }
       if (!result.ok) return false;
       commit({ activeIndex: index });
       return true;
