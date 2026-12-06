@@ -56,7 +56,14 @@ import {
 import type { OoxmlProperty } from '../store/store/tree-ops.ts';
 import type { ParagraphBorderEdgeWrite } from '../store/store/tree-op-paragraph-borders.ts';
 import { paragraphBordersPlan, type AutomationParagraphBordersWrite } from './paragraph-borders.ts';
-import { points, pointsToTwips, readTwipsMeasure, twips, twipsToPoints } from '../store/units.ts';
+import {
+  points,
+  pointsToTwips,
+  readHalfPointMeasure,
+  readTwipsMeasure,
+  twips,
+  twipsToPoints,
+} from '../store/units.ts';
 
 /** Widest value `w:ind`/`w:spacing` will be authored with, in twips — 22 inches of slack. */
 const MAX_TWIPS = 31680;
@@ -298,6 +305,9 @@ function hexColour(value: string | null): string | null {
 /** Half-points to points, refusing a value the file wrote as something else. */
 function pointsFromHalfPoints(value: string | null): number | null {
   if (value === null) return null;
+  // A universal measure such as `11pt` (`ST_HpsMeasure`, ECMA-376 Part 1, 17.18.42).
+  const measured = readHalfPointMeasure(value.trim());
+  if (measured !== null) return measured > 0 ? measured / 2 : null;
   const parsed = Number(value.trim());
   if (!Number.isFinite(parsed) || parsed <= 0) return null;
   return parsed / 2;

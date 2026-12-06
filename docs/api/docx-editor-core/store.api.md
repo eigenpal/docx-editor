@@ -4424,6 +4424,9 @@ export interface ReadEmbeddedFontsOptions {
     readonly maxFonts?: number;
 }
 
+// @internal
+export function readHalfPointMeasure(raw: string | undefined, allowNegative?: boolean): number | null;
+
 // @public
 export function readOnOffChild(parent: OoxmlNode, localName: string, namespaceUri?: string): boolean;
 
