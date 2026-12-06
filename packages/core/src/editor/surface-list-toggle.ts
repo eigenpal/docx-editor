@@ -95,7 +95,7 @@ export function listToggleOps(
     return level;
   };
   const mixed = mixedListSelection(deps.listSwitch, touched);
-  const numIds = switchedListNumIds(deps.listSwitch, touched, kind, joinLevel, mixed);
+  const numIds = switchedListNumIds(deps.listSwitch, touched, kind, joinLevel, mixed, above);
   if (numIds === null) return null;
   const joined = new Map<string, number>();
   if (above) {

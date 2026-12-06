@@ -32,6 +32,24 @@ const STYLES =
   '<w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="720"/><w:contextualSpacing/></w:pPr></w:style>' +
   '</w:styles>';
 
+/** NUMBERING plus numId 2: a heading numbering whose level 0 links Heading1. */
+const HEADING_NUMBERING = NUMBERING.replace(
+  '<w:num w:numId="1">',
+  '<w:abstractNum w:abstractNumId="5"><w:multiLevelType w:val="multilevel"/>' +
+    '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:pStyle w:val="Heading1"/>' +
+    '<w:lvlText w:val="%1"/><w:lvlJc w:val="left"/></w:lvl></w:abstractNum>' +
+    '<w:num w:numId="1">'
+).replace(
+  '</w:numbering>',
+  '<w:num w:numId="2"><w:abstractNumId w:val="5"/></w:num></w:numbering>'
+);
+const HEADING_STYLES = STYLES.replace(
+  '</w:styles>',
+  '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/>' +
+    '<w:basedOn w:val="Normal"/><w:pPr><w:numPr><w:numId w:val="2"/></w:numPr>' +
+    '<w:outlineLvl w:val="0"/></w:pPr></w:style></w:styles>'
+);
+
 const p = (text: string, pPr = '', after = '') =>
   `<w:p>${pPr ? `<w:pPr>${pPr}</w:pPr>` : ''}<w:r><w:t>${text}</w:t></w:r>${after}</w:p>`;
 /** An item of the document's own list, numId 1. */
@@ -44,7 +62,7 @@ const SECTION_BREAK =
   '<w:sectPr><w:type w:val="nextPage"/><w:pgSz w:w="12240" w:h="15840"/></w:sectPr>';
 const PAGE_BREAK = '<w:r><w:br w:type="page"/></w:r>';
 
-function docx(body: string): Uint8Array {
+function docx(body: string, styles = STYLES, numbering = NUMBERING): Uint8Array {
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
@@ -60,8 +78,8 @@ function docx(body: string): Uint8Array {
         `<Relationship Id="rId1" Type="${DOC_REL}/styles" Target="styles.xml"/>` +
         `<Relationship Id="rId2" Type="${DOC_REL}/numbering" Target="numbering.xml"/></Relationships>`
     ),
-    'word/styles.xml': strToU8(STYLES),
-    'word/numbering.xml': strToU8(NUMBERING),
+    'word/styles.xml': strToU8(styles),
+    'word/numbering.xml': strToU8(numbering),
     'word/document.xml': strToU8(
       `<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`
     ),
@@ -243,6 +261,38 @@ describe('a list button continues an earlier list of its own across paragraphs',
       expect(markers(surface)).toEqual({ First: '1.', Second: '2.' });
     });
   });
+
+  test('in suggesting mode the continued item is a revision that reject takes back', () => {
+    withSurface(docx(p('First') + p('Note') + p('Second')), (surface) => {
+      toggle(surface, 'ordered', 'First');
+      surface.setAuthor('Reviewer');
+      surface.setEditingMode('suggest');
+      toggle(surface, 'ordered', 'Second');
+      expect(markers(surface)).toEqual({ First: '1.', Second: '2.' });
+      expect(surface.applyAutomationOps(() => [{ op: 'rejectAllRevisions' }]).rejected).toBe(false);
+      expect(markers(surface)).toEqual({ First: '1.' });
+    });
+  });
+
+  test('an earlier item after a deeper item of its list ends a run and starts a new list', () => {
+    withSurface(docx(p('A') + p('Sub') + p('B') + p('Note') + p('Target')), (surface) => {
+      toggle(surface, 'ordered', 'A', 'B');
+      toggle(surface, 'ordered', 'Sub');
+      toggle(surface, 'ordered', 'Sub');
+      expect(surface.adjustIndent('increase')).toBe(true);
+      toggle(surface, 'ordered', 'Target');
+      expect(markers(surface)).toEqual({ A: '1.', Sub: 'a.', B: '2.', Target: '1.' });
+    });
+  });
+
+  test('an item of a heading numbering just below does not stop the earlier list', () => {
+    const body = p('First') + p('Note') + p('Second') + p('Scope', '<w:pStyle w:val="Heading1"/>');
+    withSurface(docx(body, HEADING_STYLES, HEADING_NUMBERING), (surface) => {
+      toggle(surface, 'ordered', 'First');
+      toggle(surface, 'ordered', 'Second');
+      expect(markers(surface)).toMatchObject({ First: '1.', Second: '2.', Scope: '1' });
+    });
+  });
 });
 
 describe('a list button starts a new list', () => {
@@ -292,6 +342,30 @@ describe('a list button continues the item just below', () => {
       saved = surface.save();
     });
     expect(savedNumIds(saved!)).toEqual({ Top: '1', Own: '1' });
+  });
+
+  test('two plain paragraphs right above an item join its list together', () => {
+    withSurface(docx(p('One') + p('Two') + item('Own')), (surface) => {
+      toggle(surface, 'ordered', 'One', 'Two');
+      expect(markers(surface)).toEqual({ One: '1)', Two: '2)', Own: '3)' });
+    });
+  });
+
+  test('the item just below wins over an earlier list of the button', () => {
+    withSurface(docx(p('First') + p('Note') + p('Top') + item('Own')), (surface) => {
+      toggle(surface, 'ordered', 'First');
+      toggle(surface, 'ordered', 'Top');
+      expect(markers(surface)).toEqual({ First: '1.', Top: '1)', Own: '2)' });
+    });
+  });
+
+  test("a paragraph joins an item below at that item's level", () => {
+    withSurface(docx(p('Top') + p('Deep')), (surface) => {
+      toggle(surface, 'ordered', 'Deep');
+      expect(surface.adjustIndent('increase')).toBe(true);
+      toggle(surface, 'ordered', 'Top');
+      expect(markers(surface)).toEqual({ Top: 'a.', Deep: 'b.' });
+    });
   });
 
   test('but not across a paragraph, nor for the other kind', () => {

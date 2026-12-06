@@ -238,7 +238,9 @@ export function switchedListNumIds(
   /** The level a paragraph that is no list item takes when it joins the list above. */
   joinLevel: (paragraphId: string) => number = () => 0,
   /** How the selection mixes items and plain paragraphs: {@link mixedListSelection}. */
-  mixed: ReturnType<typeof mixedListSelection> = mixedListSelection(deps, touched)
+  mixed: ReturnType<typeof mixedListSelection> = mixedListSelection(deps, touched),
+  /** The item whose list the selection continues: {@link nearbyListMarker}. */
+  above: ListMarkerRecord | null = nearbyListMarker(deps, touched, kind)
 ): Map<string, string> | null {
   // A heading of a heading numbering is not a list the selection is in: the toggle
   // puts a plain paragraph and such a heading on a new list together, the heading keeping its
@@ -258,7 +260,6 @@ export function switchedListNumIds(
   // stock list of its own: never the list above, nor one an item is on.
   // Only a plain list above takes items along: a heading numbering would turn them into
   // headings, which a list toggle never does.
-  const above = nearbyListMarker(deps, touched, kind);
   if (mixed === 'item-first' || (mixed && above && deps.headingLevel(above.numId, above.level))) {
     return everyItem(deps.ensureListDefinition(kind));
   }
