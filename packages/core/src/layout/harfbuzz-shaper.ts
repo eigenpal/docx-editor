@@ -27,6 +27,7 @@ import {
   type VersionedShapingLibrary,
 } from './shaped-run.ts';
 import { ShapeCacheKeys } from './shape-cache-key.ts';
+import { HarfBuzzFaceCache } from './harfbuzz-face-cache.ts';
 import {
   harfBuzzUnsupportedRuntimeDiagnostic,
   harfBuzzVersionMismatchDiagnostic,
@@ -460,17 +461,13 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
   readonly #maxInputUtf16: number;
   readonly #maxCodepoints: number;
   readonly #maxGlyphs: number;
-  readonly #maxCachedFaces: number;
-  readonly #maxCachedFontBytes: number;
-  #fontBytes = 0;
   readonly #maxCachedShapes: number;
   readonly #maxOutlineBytes: number;
   readonly #maxCachedOutlineBytes: number;
   readonly #maxShapedRunBytes: number;
   readonly #maxCachedShapeBytes: number;
-  readonly #onFaceCacheEvent: ((event: HarfBuzzFaceCacheEvent) => void) | undefined;
   readonly #instrumentation: HarfBuzzTextShaperInstrumentation | undefined;
-  readonly #faces = new Map<string, ActiveHarfBuzzFont>();
+  readonly #faces: HarfBuzzFaceCache<ActiveHarfBuzzFont>;
   readonly #outlines = new Map<string, Map<number, CachedOutline>>();
   readonly #outlineLru = new Map<CachedOutline, undefined>();
   readonly #shapeResults = new Map<string, CachedShape>();
@@ -510,15 +507,18 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
       'maximum shaped glyphs',
       HARD_MAX_GLYPHS
     );
-    this.#maxCachedFontBytes = assertPositiveLimit(
-      options.maxCachedFontBytes ?? 64 * 1024 * 1024,
-      'maximum cached font bytes',
-      64 * 1024 * 1024
-    );
-    this.#maxCachedFaces = assertPositiveLimit(
-      options.maxCachedFaces ?? DEFAULT_MAX_CACHED_FACES,
-      'maximum cached faces',
-      HARD_MAX_CACHED_FACES
+    this.#faces = new HarfBuzzFaceCache(
+      assertPositiveLimit(
+        options.maxCachedFaces ?? DEFAULT_MAX_CACHED_FACES,
+        'maximum cached faces',
+        HARD_MAX_CACHED_FACES
+      ),
+      assertPositiveLimit(
+        options.maxCachedFontBytes ?? 64 * 1024 * 1024,
+        'maximum cached font bytes',
+        64 * 1024 * 1024
+      ),
+      options.instrumentation?.onFaceCacheEvent
     );
     this.#maxCachedShapes = assertPositiveLimit(
       options.maxCachedShapes ?? DEFAULT_MAX_CACHED_SHAPES,
@@ -545,14 +545,12 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
       'maximum cached shape bytes',
       HARD_MAX_CACHED_SHAPE_BYTES
     );
-    this.#onFaceCacheEvent = options.instrumentation?.onFaceCacheEvent;
     this.#instrumentation = options.instrumentation;
     this.#buffer = new this.#harfBuzz.Buffer();
   }
 
   dispose(): void {
     this.#faces.clear();
-    this.#fontBytes = 0;
     this.#outlines.clear();
     this.#outlineLru.clear();
     this.#shapeResults.clear();
@@ -576,13 +574,8 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
       fontResource.request
     );
     const identity = fontResource.identity + instanceSuffix(coordinates);
-    const cached = this.#faces.get(identity);
-    if (cached) {
-      this.#faces.delete(identity);
-      this.#faces.set(identity, cached);
-      this.#onFaceCacheEvent?.(Object.freeze({ kind: 'hit', identity }));
-      return cached;
-    }
+    const cached = this.#faces.hit(identity);
+    if (cached) return cached;
     const tags = trustedFontTableTags(fontResource);
     for (const required of REQUIRED_TABLES) {
       if (!tags.has(required)) {
@@ -592,7 +585,7 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
       }
     }
     // Another instance of the same face shares its blob and face; only the font differs.
-    const sibling = coordinates.length > 0 ? this.#cachedFace(fontResource.identity) : undefined;
+    const sibling = coordinates.length > 0 ? this.#faces.sibling(fontResource.identity) : undefined;
     if (!sibling) this.#instrumentation?.onByteCopy?.();
     const blob = sibling?.blob ?? new this.#harfBuzz.Blob(toArrayBuffer(bytes));
     const face = sibling?.face ?? new this.#harfBuzz.Face(blob, fontResource.faceIndex);
@@ -629,30 +622,9 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
       unitsPerEm: face.upem,
       byteLength: bytes.byteLength,
     };
-    if (bytes.byteLength <= this.#maxCachedFontBytes) {
-      while (
-        this.#faces.size >= this.#maxCachedFaces ||
-        this.#fontBytes + bytes.byteLength > this.#maxCachedFontBytes
-      ) {
-        const oldest = this.#faces.keys().next().value;
-        if (oldest === undefined) break;
-        this.#fontBytes -= this.#faces.get(oldest)!.byteLength;
-        this.#faces.delete(oldest);
-        this.#onFaceCacheEvent?.(Object.freeze({ kind: 'evicted', identity: oldest }));
-      }
-      this.#faces.set(identity, active);
-      this.#fontBytes += bytes.byteLength;
-    }
-    this.#onFaceCacheEvent?.(Object.freeze({ kind: 'created', identity }));
+    // The instances of one face share its bytes: the budget counts them once.
+    this.#faces.admit(active);
     return active;
-  }
-
-  /** A cached entry of face `identity`, at any instance, without changing its recency. */
-  #cachedFace(identity: string): ActiveHarfBuzzFont | undefined {
-    for (const [key, active] of this.#faces) {
-      if (key === identity || key.startsWith(`${identity}@`)) return active;
-    }
-    return undefined;
   }
 
   #outline(active: ActiveHarfBuzzFont, glyphId: number): GlyphOutline {
