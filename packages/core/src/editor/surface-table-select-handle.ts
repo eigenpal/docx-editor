@@ -60,8 +60,8 @@ export interface SurfaceTableSelectHandleHost {
   applyTableCommandPlan(plan: TableCommandPlan): ExecResult;
   /** Where a refused key step of the handle reports its reason. */
   readonly reportKeyRefusal?: ReportTableKeyRefusal;
-  /** The plan of a row's "+" (`insert`) or "−" (`delete`), read only. */
-  hoverPlan(hit: TableInsertHit, action: 'insert' | 'delete'): TableCommandPlan | null;
+  /** The plan of a row's "+", read only. */
+  hoverPlan(hit: TableInsertHit): TableCommandPlan | null;
   /** An engine refusal reason in the reader's language. */
   explainRefusal(reason: string): string;
 }
