@@ -74,8 +74,11 @@ export interface CreateCollaborationStateOptions {
  * rooms.
  *
  * Throws `CollaborationSchemaError`: `baseline-too-large` for a file over `maxBytes`,
- * `invalid-baseline` for a file that is not a usable `.docx` package, and
- * `invalid-document-id` for a document ID that is empty or longer than 256 characters.
+ * `invalid-baseline` for a file that is not a usable `.docx` package, `too-many-parts` or
+ * `too-many-relationships` for a file with more parts (512) or relationships (10,000) than a
+ * room holds, another shared-state limit code such as `too-many-nodes` for a file over that
+ * limit, and `invalid-document-id` for a document ID that is empty or longer than 256
+ * characters. A file over a room limit can still open in an editor without collaboration.
  * Throws `TypeError` for a `maxBytes` that is not a whole number from 1 to
  * `MAX_BASELINE_BYTES`.
  *

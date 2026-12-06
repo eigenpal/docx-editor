@@ -3897,10 +3897,8 @@ export interface OoxmlPackage {
 export interface OoxmlPackageLimits {
     readonly maxRelationships?: number;
     readonly maxXmlParts?: number;
-    // (undocumented)
-    readonly xml?: XmlLimits;
-    // (undocumented)
-    readonly zip?: ZipLimits;
+    readonly xml?: Partial<XmlLimits>;
+    readonly zip?: Partial<ZipLimits>;
 }
 
 // @public
@@ -6826,7 +6824,6 @@ export const XML_NAMESPACE_URI = "http://www.w3.org/XML/1998/namespace";
 
 // @public
 export interface XmlLimits {
-    // (undocumented)
     readonly maxBytes: number;
     readonly maxElements?: number;
 }
@@ -6859,7 +6856,6 @@ export type XmlResult = {
 
 // @public
 export interface ZipLimits {
-    // (undocumented)
     readonly maxEntries: number;
     readonly maxRatio?: number;
     readonly maxTotalBytes: number;

@@ -17,7 +17,7 @@
 import type { SemanticPosition } from '@docx-editor.dev/core/layout';
 import type { TreeDocOp } from '@docx-editor.dev/core/store';
 import type { CellLanding } from './surface-range-edit.ts';
-import { readOoxmlPackage } from '../store/package/ooxml-package.ts';
+import { readFragmentPackage } from '../store/package/fragment-package-read.ts';
 import { withoutStoryEndParagraph } from '../store/package/ooxml-story-end-repair.ts';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { MAX_FRAGMENT_DECODED_BYTES } from '../store/store/tree-package-fragment.ts';
@@ -59,7 +59,7 @@ function holdsOnceOnlyMarkup(node: OoxmlNode): boolean {
  */
 export function fragmentCellShape(bytes: Uint8Array): FragmentCellFill['shape'] | null {
   if (bytes.byteLength > MAX_FRAGMENT_DECODED_BYTES) return null;
-  const read = readOoxmlPackage(bytes);
+  const read = readFragmentPackage(bytes);
   if (!read.ok) return null;
   const pkg = withoutStoryEndParagraph(read.package);
   const root = pkg.parts.get(pkg.mainDocumentPart)?.root;

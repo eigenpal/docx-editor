@@ -4,6 +4,7 @@ import type {
   ReviewDisplayMode,
   FieldResultsMode,
   ContentLockPolicy,
+  OoxmlPackageLimits,
   FontShapingOptions,
   LockedControlNavigation,
   MeasurementUnit,
@@ -11,6 +12,7 @@ import type {
 import { formControlTranslateKey } from './form-control-translate';
 import { warnFieldResultsChanged } from './field-results-warning';
 import { warnContentLockPolicyChanged } from './content-lock-policy-warning';
+import { warnLimitsChanged } from './limits-warning';
 import { warnFieldDateChanged } from './field-date-warning';
 import { warnLockedControlNavigationChanged } from './locked-control-navigation-warning';
 import {
@@ -138,6 +140,15 @@ export interface DocxEditorRootProps {
    */
   contentLockPolicy?: ContentLockPolicy;
   /**
+   * Budgets for the bounded read of each document: archive entries and size, XML parts,
+   * relationships, and XML bytes and elements. Omitted, the engine defaults apply. Raise one
+   * for a trusted document that a default refuses, or lower them for untrusted input. An
+   * invalid value throws a `TypeError` that names the field. Read when the editor instance is
+   * created. A new `document` value creates a new instance, which reads the current `limits`.
+   * A change in value alone is ignored, with a development warning.
+   */
+  limits?: OoxmlPackageLimits;
+  /**
    * How the caret moves through an inline content control whose content is locked.
    * `'characters'` (the default) walks through its characters. `'atomic'` makes
    * the control one caret unit. Read once, when the editor is created: a later change is
@@ -204,6 +215,8 @@ export function useDocxEditorRootOwner(
   let createdFieldDate: DocxEditorRootProps['fieldDate'];
   /** The `contentLockPolicy` the current instance was created with. */
   let createdContentLockPolicy: DocxEditorRootProps['contentLockPolicy'];
+  /** The `limits` the current instance was created with. */
+  let createdLimits: DocxEditorRootProps['limits'];
   /** The `lockedControlNavigation` the current instance was created with. */
   let createdLockedControlNavigation: DocxEditorRootProps['lockedControlNavigation'];
   /** The `fonts` the current instance holds: created with, or last handed to `setFonts`. */
@@ -345,6 +358,7 @@ export function useDocxEditorRootOwner(
     createdFieldResults = p.fieldResults;
     createdFieldDate = p.fieldDate;
     createdContentLockPolicy = p.contentLockPolicy;
+    createdLimits = p.limits;
     createdLockedControlNavigation = p.lockedControlNavigation;
     createdFonts = p.fonts;
     const instance = createDocxEditor({
@@ -360,6 +374,7 @@ export function useDocxEditorRootOwner(
       ...(p.fieldResults !== undefined ? { fieldResults: p.fieldResults } : {}),
       ...(p.fieldDate !== undefined ? { fieldDate: p.fieldDate } : {}),
       ...(p.contentLockPolicy !== undefined ? { contentLockPolicy: p.contentLockPolicy } : {}),
+      ...(p.limits !== undefined ? { limits: p.limits } : {}),
       ...(p.lockedControlNavigation !== undefined
         ? { lockedControlNavigation: p.lockedControlNavigation }
         : {}),
@@ -550,6 +565,15 @@ export function useDocxEditorRootOwner(
     () => [editorRef.value, toValue(props).contentLockPolicy] as const,
     ([editor, contentLockPolicy]) => {
       if (editor) warnContentLockPolicyChanged(createdContentLockPolicy, contentLockPolicy);
+    },
+    { flush: 'post' }
+  );
+
+  // Compared by value, so an inline limits object re-created on each render does not warn.
+  watch(
+    () => [editorRef.value, toValue(props).limits] as const,
+    ([editor, limits]) => {
+      if (editor) warnLimitsChanged(createdLimits, limits);
     },
     { flush: 'post' }
   );

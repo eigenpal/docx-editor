@@ -2243,6 +2243,18 @@ export interface DocumentHandle {
 }
 
 // @public
+export type DocumentOpenDiagnosticCode = 'open.unsupported-source' | 'open.zip-corrupt' | 'open.zip-invalid-entry-name' | 'open.zip-entry-limit' | 'open.zip-size-limit' | 'open.zip-ratio-limit' | 'open.xml-malformed' | 'open.xml-dtd-forbidden' | 'open.xml-part-size-limit' | 'open.xml-depth-limit' | 'open.xml-element-limit' | 'open.invalid-limits' | 'open.content-types-invalid' | 'open.missing-main-document' | 'open.relationships-invalid' | 'open.relationship-limit' | 'open.part-limit' | 'open.failed';
+
+// @public
+export interface DocumentOpenFailure {
+    readonly code: DocumentOpenDiagnosticCode;
+    readonly reason: DocumentOpenFailureReason;
+}
+
+// @public
+export type DocumentOpenFailureReason = 'damaged' | 'not-docx' | 'too-large' | 'blocked' | 'unknown';
+
+// @public
 export interface DocumentRefresh {
     applyUpdate(update: RefreshUpdate): Promise<RefreshResult>;
     cancel(): void;
@@ -2347,6 +2359,7 @@ export interface DocxEditorConfig {
     fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
     fontShaping?: FontShapingOptions;
     imageDecodePort?: ImageDecodePort;
+    limits?: OoxmlPackageLimits;
     locale?: string;
     lockedControlNavigation?: LockedControlNavigation;
     mode?: 'edit' | 'view' | 'suggesting';
@@ -3743,6 +3756,14 @@ export function observeHostDirection(node: Element, onChange: () => void): () =>
 export function observeUnsupportedElements(container: HTMLElement, listener: (hosts: readonly UnsupportedElementHost[]) => void): () => void;
 
 // @public
+export interface OoxmlPackageLimits {
+    readonly maxRelationships?: number;
+    readonly maxXmlParts?: number;
+    readonly xml?: Partial<XmlLimits>;
+    readonly zip?: Partial<ZipLimits>;
+}
+
+// @public
 export function openChartPaneAt(editor: Editor, event: Pick<MouseEvent, 'target' | 'clientX' | 'clientY'>): boolean;
 
 // @public
@@ -4142,6 +4163,7 @@ export interface PaginatedSurfaceOptions {
     readonly fontAlias?: (family: string) => string | undefined;
     readonly hiddenRevisionAuthors?: readonly string[];
     readonly imageDecodePort?: ImageDecodePort;
+    readonly limits?: OoxmlPackageLimits;
     readonly locale?: string;
     readonly lockedControlNavigation?: LockedControlNavigation;
     // (undocumented)
@@ -4703,6 +4725,7 @@ export interface RefreshRefusalFields {
     readonly message: string;
     // (undocumented)
     readonly ok: false;
+    readonly openFailure?: DocumentOpenFailure;
     readonly recovered?: boolean;
     // (undocumented)
     readonly resultId: string;
@@ -4802,7 +4825,11 @@ export type ReplaceDocumentRefusal = {
     readonly code: 'invalidRequest';
     readonly reason?: undefined;
 } | {
-    readonly code: 'invalidDocument' | 'busy';
+    readonly code: 'invalidDocument';
+    readonly openFailure: DocumentOpenFailure;
+    readonly reason?: undefined;
+} | {
+    readonly code: 'busy';
     readonly reason?: undefined;
 });
 
@@ -6551,6 +6578,19 @@ export const WORD_DEFAULT_FONT: FontConfiguration['defaultFont'];
 
 // @public
 export function writeTextToClipboard(owner: Node | null, text: string): Promise<void>;
+
+// @public
+export interface XmlLimits {
+    readonly maxBytes: number;
+    readonly maxElements?: number;
+}
+
+// @public
+export interface ZipLimits {
+    readonly maxEntries: number;
+    readonly maxRatio?: number;
+    readonly maxTotalBytes: number;
+}
 
 // @public
 export const ZOOM_MAX = 5;
