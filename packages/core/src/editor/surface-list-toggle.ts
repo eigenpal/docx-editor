@@ -1,6 +1,6 @@
 // The writes a bullet or numbering toggle makes over the paragraphs it touches.
 //
-// Turning a list off drops each paragraph's numbering. Turning one on picks the list
+// Turning a list off drops each paragraph's numbering and its List Paragraph style. Turning one on picks the list
 // (`switchedListNumIds`), then writes either the List Paragraph style and `w:numPr`, or, for a
 // level linked to a paragraph style, that style alone (`linkedStyleOps`). A paragraph that
 // continues a nearby list (`nearbyListMarker`) takes the level `joinedLevel` gives it. A paragraph that goes on a
@@ -77,10 +77,17 @@ export function listToggleOps(
   kind: ListKind
 ): TreeDocOp[] | null {
   // The toggle turns OFF only when the whole selection is already that list; a mixed
-  // selection becomes one list rather than clearing half of it. Turning a list off leaves
-  // the style alone: an outdented item stays in List Paragraph until the user picks another.
+  // selection becomes one list rather than clearing half of it. Turning a list off removes
+  // `w:numPr` (§17.3.1.19) and takes the paragraph out of List Paragraph (`w:pStyle`,
+  // §17.3.1.27), which the list gesture put it in. That style states the list's `w:ind`
+  // (§17.3.1.12), so keeping it would leave the text indented with no marker. This is the same
+  // exit as Enter on an empty item. The style write goes first: it restates the paragraph's own
+  // properties, `w:numPr` included, so the numbering op must run after it.
   if (touched.every((paragraphId) => deps.kindOf(paragraphId) === kind)) {
-    return touched.map((paragraphId) => deps.leaveOp(paragraphId));
+    return touched.flatMap((paragraphId) => {
+      const cleared = deps.listStyle.clearOp(paragraphId);
+      return cleared ? [cleared, deps.leaveOp(paragraphId)] : [deps.leaveOp(paragraphId)];
+    });
   }
   // The list item whose list the paragraphs that are no list item yet continue.
   const above = nearbyListMarker(deps.listSwitch, touched, kind);

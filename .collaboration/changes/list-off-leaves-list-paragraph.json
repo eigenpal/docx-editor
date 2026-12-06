@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The list button that turned a list off wrote only setListNumbering, so List Paragraph and its indent stayed.",
+  "after": "The same gesture also writes setParagraphProperties without the List Paragraph pStyle, as Enter on an empty item already does.",
+  "reason": "Both operations exist and keep their meaning. Only the set of operations that one local gesture emits changes, and peers apply them as before.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-list-toggle-off-style.test.ts",
+    "packages/core/src/editor/__tests__/blank-document-styles.test.ts",
+    "packages/core/src/editor/__tests__/list-toggle-suggesting.test.ts"
+  ],
+  "changeset": "list-off-leaves-list-paragraph",
+  "migration": null
+}
