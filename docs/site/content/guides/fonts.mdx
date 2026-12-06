@@ -191,7 +191,7 @@ The `localFonts` option controls tier 3: fonts that are installed on the reader'
 | --- | --- |
 | `'detect'` (default) | The browser draws and measures an installed font. The reader sees no prompt and no notice. |
 | `'off'` | The editor never draws or measures the declared family from the reader's computer. The family renders in its fallback face, and the font notice lists it. |
-| `'read'` | As `'detect'`. When the browser has already granted the `local-fonts` permission to your origin, the editor also reads the font file, so HarfBuzz measures it. The editor never shows a permission prompt by itself. |
+| `'read'` | As `'detect'`. When the browser has already granted the `local-fonts` permission to your origin, the editor also reads the font file, so HarfBuzz measures it. The editor never shows a permission prompt. |
 
 Select `'off'` when a family that the document names must never come from the reader's computer, for example when you test which families your font sources cover.
 
@@ -222,7 +222,7 @@ In a headless host, pass `localFonts` to `createDocxEditor`. To change the mode 
 
 In `'read'` mode, the editor uses the [Local Font Access API](https://developer.mozilla.org/docs/Web/API/Window/queryLocalFonts) to read the files of the installed fonts that the document uses. It reads only while the permission state is `granted`, and it needs no click when the permission is already granted. Without the permission, installed fonts work as in `'detect'` mode.
 
-The editor never asks for the permission, and it shows no button or prompt for installed fonts. Do not add a prompt only for installed fonts: without the permission, the browser measures them, and the reader sees the same pages. For the same line breaks on every computer, supply font sources. The permission can come from these sources, with no prompt from the editor:
+The editor never asks for the permission, and it shows no button or prompt for installed fonts. Do not add a prompt only for installed fonts: without the permission, the browser measures them, as in `'detect'` mode. For the same line breaks on every computer, supply font sources. The permission can come from these sources, with no prompt from the editor:
 
 - A grant that your origin already holds, for example from an earlier visit.
 - A browser policy that an administrator manages.

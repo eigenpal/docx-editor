@@ -388,8 +388,9 @@ export interface DocxEditorInstance extends Editor {
   /**
    * Ask the browser for the `local-fonts` permission, then read the files of the installed
    * fonts that the document uses, so that HarfBuzz measures them. The browser shows its prompt
-   * only during a user gesture. Needs `localFonts: 'read'`; otherwise it resolves to
-   * `'disabled'` and asks nothing.
+   * only during a user gesture in the window that the editor is attached to. A gesture in
+   * another window, such as the opener of a pop-out window, shows no prompt. Needs
+   * `localFonts: 'read'`; otherwise it resolves to `'disabled'` and asks nothing.
    *
    * The editor never calls this method. Do not add a prompt, a button, or a dialog only for
    * installed fonts: without the permission, the browser measures them. For the same line
