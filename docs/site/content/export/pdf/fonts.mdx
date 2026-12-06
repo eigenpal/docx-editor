@@ -122,7 +122,7 @@ The callback runs before a strict font refusal. Conversion does not await return
 
 ## Limits
 
-- Check your font license before embedding. The writer rejects prohibited embedding, prohibited subsetting, and unsupported containers. It embeds a variable font as a static instance at the weight that layout used, with other axes at their default values.
+- Check your font license before embedding. The writer rejects prohibited embedding, prohibited subsetting, and unsupported containers. It embeds a variable font as a static instance at the weight that layout used, with other axes at their default values. This step reads `harfbuzzjs/dist/harfbuzz-subset.wasm` at run time, so keep `harfbuzzjs` external to the server bundle and deploy that file. Without the file, the writer refuses the face with a `font-embedding` diagnostic.
 - Faces over the shaping byte limit are rejected; later sources can supply the face. The report records the rejection.
 - Installed fonts resolve by their internal family name. Machines with different fonts can produce different PDFs.
 - The converter builds its installed-font index once per process. It caches up to 128 MiB of font files per process and reloads a file that changes.
