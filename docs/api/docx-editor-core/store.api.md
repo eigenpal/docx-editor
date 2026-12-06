@@ -3897,8 +3897,8 @@ export interface OoxmlPackage {
 export interface OoxmlPackageLimits {
     readonly maxRelationships?: number;
     readonly maxXmlParts?: number;
-    readonly xml?: XmlLimits;
-    readonly zip?: ZipLimits;
+    readonly xml?: Partial<XmlLimits>;
+    readonly zip?: Partial<ZipLimits>;
 }
 
 // @public

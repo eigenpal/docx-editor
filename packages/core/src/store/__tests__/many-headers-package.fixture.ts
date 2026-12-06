@@ -10,11 +10,19 @@ const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const PR = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const HEADER_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml';
 
-/** DOCX bytes with `headers` sections, each with its own default header part. */
-export function manyHeadersPackage(headers: number): Uint8Array {
+/**
+ * DOCX bytes with `headers` sections, each with its own default header part. `links` external
+ * hyperlink relationships come first in the main document's relationships part.
+ */
+export function manyHeadersPackage(headers: number, links = 0): Uint8Array {
   const files: Record<string, Uint8Array> = {};
   const overrides: string[] = [];
   const relationships: string[] = [];
+  for (let i = 1; i <= links; i += 1) {
+    relationships.push(
+      `<Relationship Id="rIdL${i}" Type="${R}/hyperlink" Target="https://example.com/${i}" TargetMode="External"/>`
+    );
+  }
   const paragraphs: string[] = [];
   for (let i = 1; i <= headers; i += 1) {
     files[`word/header${i}.xml`] = strToU8(

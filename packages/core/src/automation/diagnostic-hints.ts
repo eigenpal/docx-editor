@@ -54,7 +54,7 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'open.xml-element-limit':
     'An XML part has more elements than the element limit. For a trusted file, set a higher limits.xml.maxElements in createDocxEditor or createServer.',
   'open.invalid-limits':
-    'The limits passed to createServer are not valid numbers. Check the limits option.',
+    'The package limits are not valid. Counts and sizes must be integers of zero or more. Check the limits option.',
   'open.content-types-invalid':
     'The file has no valid [Content_Types].xml part, so it is not a usable Office Open XML package. Save it again as .docx.',
   'open.missing-main-document':
@@ -64,7 +64,7 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'open.relationship-limit':
     'The package has more relationships than the open limit allows. For a trusted file, set a higher limits.maxRelationships in createDocxEditor or createServer.',
   'open.part-limit':
-    'The package has more XML parts than the open limit allows. For a trusted file, set a higher limits.maxXmlParts in createDocxEditor or createServer.',
+    'The package has more XML parts than the open limit allows. For a trusted file, set a higher limits.maxXmlParts in createDocxEditor or createServer. Each XML part is one archive entry, so above 10,000 parts also raise limits.zip.maxEntries.',
   'open.failed':
     'The document could not be opened for a reason without a specific code. Report it with the engine version.',
   'save.no-document':

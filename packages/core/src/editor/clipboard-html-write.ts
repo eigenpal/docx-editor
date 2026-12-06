@@ -9,7 +9,8 @@
 
 import { hyphenDisplayOf } from '../layout/field-run-text.ts';
 import { cssListStyleTypeOf } from './clipboard-html-list-formats.ts';
-import { readOoxmlPackage, type OoxmlPackage } from '../store/package/ooxml-package.ts';
+import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
+import { readFragmentPackage } from '../store/package/fragment-package-read.ts';
 import { withoutStoryEndParagraph } from '../store/package/ooxml-story-end-repair.ts';
 import { resolveContentType } from '../store/package/content-types.ts';
 import {
@@ -920,7 +921,7 @@ export function interopHtmlFromFragment(
   fragmentBytes: Uint8Array,
   options?: InteropHtmlOptions
 ): string {
-  const read = readOoxmlPackage(fragmentBytes);
+  const read = readFragmentPackage(fragmentBytes);
   if (!read.ok) return '';
   return interopHtmlFromFragmentPackage(withoutStoryEndParagraph(read.package), options);
 }

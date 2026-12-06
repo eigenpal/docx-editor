@@ -43,11 +43,11 @@ export interface ZipLimits {
 }
 
 /** The archive caps in force when a host configures none. Conservative and finite. */
-export const DEFAULT_ZIP_LIMITS: ZipLimits = {
+export const DEFAULT_ZIP_LIMITS: ZipLimits = Object.freeze({
   maxEntries: 10_000,
   maxTotalBytes: 512 * 1024 * 1024,
   maxRatio: 200,
-};
+});
 
 /** The read entries, or the typed refusal. Never throws — the bytes are untrusted. */
 export type ZipReadResult =
