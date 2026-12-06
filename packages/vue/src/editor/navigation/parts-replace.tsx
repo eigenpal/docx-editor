@@ -95,7 +95,7 @@ export const ReplaceSection = defineComponent({
     const replacement = ref('');
     const status = ref<string | null>(null);
     // A status describes the last press. A new query or replacement text, or a later change
-    // to the document, such as Undo, makes it old, so it goes.
+    // to the document, such as Undo or a collaborator's edit, makes it old, so it goes.
     scopeDispose(
       watch(
         () => [

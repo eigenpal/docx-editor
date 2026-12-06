@@ -126,6 +126,21 @@ describe('DocumentSearch.replace', () => {
     expect(search.replace('Vendor')).toMatchObject({ ok: true, changed: true });
   });
 
+  test('does not stick on a match in a field result', () => {
+    const { editor, xml } = mount(
+      '<w:p><w:r><w:t xml:space="preserve">Beta one </w:t></w:r>' +
+        '<w:fldSimple w:instr=" DOCPROPERTY Title "><w:r><w:t>Beta</w:t></w:r></w:fldSimple>' +
+        '<w:r><w:t xml:space="preserve"> Beta two</w:t></w:r></w:p>'
+    );
+    const search = createDocumentSearch(editor);
+    expect(search.find('Beta')).toHaveLength(3);
+    for (let press = 0; press < 8 && xml().includes(' Beta two'); press += 1) {
+      search.replace('Gamma');
+    }
+    expect(xml()).toContain('Gamma one ');
+    expect(xml()).toContain(' Gamma two');
+  });
+
   test('replaces in headers, footers, and notes, and moves past a text box it cannot change', () => {
     const { editor, dispose } = mountStories(everyStoryDocx());
     cleanups.push(dispose);

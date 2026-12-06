@@ -85,7 +85,7 @@ export function ReplaceSection(): ReactElement | null {
   const canReplace = useCanReplace();
   const editor = useDocxEditor();
   // A status describes the last press. A new query or replacement text, or a later change to
-  // the document, such as Undo, makes it old, so it goes.
+  // the document, such as Undo or a collaborator's edit, makes it old, so it goes.
   useEffect(() => setStatus(null), [search.query, search.matchCase, search.wholeWord, replacement]);
   useEffect(() => editor?.on('change', () => setStatus(null)), [editor]);
   if (!canReplace || !replaceOpen) return null;

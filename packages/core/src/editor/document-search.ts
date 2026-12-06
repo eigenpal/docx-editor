@@ -174,20 +174,12 @@ function countFrom(
   return count;
 }
 
-/**
- * Whether the editor's selection is exactly `match`, in either direction. A text box match
- * selects its drawing, which has no text range, so it counts as selected: Replace then gets
- * the refusal and goes on.
- */
-function selectionIsMatch(editor: Editor, match: TextMatch): boolean {
-  if (match.scope?.kind === 'frame') return true;
+/** A selection read as a comparable key. A selected drawing has no text range: `null`. */
+function selectionKey(editor: Editor): string {
   const range = editor.getSelectionRange();
-  if (!range) return false;
+  if (!range) return 'null';
   const { anchor, head } = range;
-  if (anchor.blockId !== match.blockId || head.blockId !== match.blockId) return false;
-  const from = Math.min(anchor.offset, head.offset);
-  const to = Math.max(anchor.offset, head.offset);
-  return from === match.start && to === match.start + match.length;
+  return `${anchor.blockId}:${anchor.offset}|${head.blockId}:${head.offset}`;
 }
 
 const NO_MATCH: ExecResult = { ok: false, code: 'notFound', reason: 'there is no match' };
@@ -221,6 +213,8 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
     isPending: false,
   };
   let searched = '';
+  // The selection that the last navigation made, as a `selectionKey`.
+  let selectedAs: string | null = null;
   // The highlight request `find({ highlight })` holds, until `clear()` or the next `find()`.
   const findRequest = {};
   // The editor's own window: an opener's timers are throttled while it is hidden.
@@ -386,6 +380,8 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
         keep.focus({ preventScroll: true });
       }
       if (!result.ok) return false;
+      // The selection as the editor made it: a field match selects its whole field.
+      selectedAs = selectionKey(editor);
       commit({ activeIndex: index });
       return true;
     },
@@ -399,9 +395,10 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
       if (!active) {
         return step(1, options) ? { ok: true, changed: false } : NO_MATCH;
       }
-      // Replace only the match the reader sees selected. After a click or an edit elsewhere,
-      // select the active match again first, so the next Replace changes what is on screen.
-      if (!selectionIsMatch(editor, active)) {
+      // Replace only the match the reader sees selected: the selection this search made is
+      // still the selection. After a click or an edit elsewhere, select the active match again
+      // first, so the next Replace changes what is on screen.
+      if (selectionKey(editor) !== selectedAs) {
         if (session.goTo(index, options)) return { ok: true, changed: false };
         return step(1, options) ? { ok: true, changed: false } : NO_MATCH;
       }
