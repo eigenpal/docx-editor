@@ -169,7 +169,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Choose fonts and sizes, or configure custom, packaged, and Google Fonts sources. Growing or shrinking a selection steps each run from its own size. Accurate wrapping needs font files, and export waits for fonts that load in the background.',
+      "Choose fonts and sizes, or configure custom, packaged, and Google Fonts sources. Growing or shrinking a selection steps each run from its own size. Accurate wrapping needs font files; an installed font draws unless `localFonts` is `'off'`, and export waits for late fonts.",
     docsLink: '/docs/2.x/guides/fonts',
   },
   {

@@ -2348,6 +2348,7 @@ export interface DocxEditorConfig {
     fontShaping?: FontShapingOptions;
     imageDecodePort?: ImageDecodePort;
     locale?: string;
+    localFonts?: LocalFontsMode;
     lockedControlNavigation?: LockedControlNavigation;
     mode?: 'edit' | 'view' | 'suggesting';
     modules?: readonly EditorModule[];
@@ -2376,8 +2377,10 @@ export interface DocxEditorInstance extends Editor {
     // @internal
     getReviewAuthorStyle(author: string): RevisionAuthorStyle | undefined;
     isReviewAuthorVisible(author: string): boolean;
+    localFontAccess(): Promise<LocalFontAccess>;
     readonly mountGeneration: number;
     presenceColorFor(name: string): string;
+    requestLocalFontAccess(): Promise<LocalFontAccess>;
     setAllReviewAuthorsVisible(visible: boolean): void;
     setAuthor(author: string | undefined): void;
     setBookmarkChrome(handlers: BookmarkChromeHandlers): Unsubscribe;
@@ -2392,6 +2395,7 @@ export interface DocxEditorInstance extends Editor {
     setHyperlinkChrome(handlers: HyperlinkChromeHandlers): Unsubscribe;
     setInvalidTextFormFieldChrome(handlers: InvalidTextFormFieldChromeHandlers, options?: PopupChromeRegistrationOptions): Unsubscribe;
     setLocale(locale: string | undefined): void;
+    setLocalFonts(mode: LocalFontsMode): Promise<void>;
     setMode(mode: 'edit' | 'view' | 'suggesting' | undefined): void;
     setOpeningIndicatorHost(host: OpeningIndicatorHost | null): void;
     setRemoteCaretLabelHost(host: RemoteCaretLabelHost | null): void;
@@ -3598,6 +3602,12 @@ export interface LoadFontsResult extends FontConfigurationFragment {
 
 // @public
 export const LOADING_SNAPSHOT: EditorSnapshot;
+
+// @public
+export type LocalFontAccess = 'granted' | 'prompt' | 'denied' | 'unsupported' | 'blocked' | 'disabled';
+
+// @public
+export type LocalFontsMode = 'off' | 'detect' | 'read';
 
 // @public
 export type LockedControlNavigation = 'characters' | 'atomic';

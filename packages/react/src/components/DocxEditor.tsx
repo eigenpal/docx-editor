@@ -258,6 +258,7 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
       document: doc,
       fonts,
       fontShaping,
+      localFonts,
       imageDecodePort,
       className,
       t,
@@ -489,6 +490,7 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
         {...(doc !== undefined ? { document: doc } : {})}
         {...(fonts ? { fonts } : {})}
         {...(fontShaping ? { fontShaping } : {})}
+        {...(localFonts !== undefined ? { localFonts } : {})}
         {...(imageDecodePort ? { imageDecodePort } : {})}
         {...(author !== undefined ? { author } : {})}
         {...(locale !== undefined ? { locale } : {})}

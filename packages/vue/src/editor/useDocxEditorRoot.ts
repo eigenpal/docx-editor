@@ -5,6 +5,7 @@ import type {
   FieldResultsMode,
   ContentLockPolicy,
   FontShapingOptions,
+  LocalFontsMode,
   LockedControlNavigation,
   MeasurementUnit,
 } from '@docx-editor.dev/core/editor';
@@ -79,6 +80,15 @@ export interface DocxEditorRootProps {
   fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
   /** Explicit shaping byte ceiling; a changed maxFontBytes value remounts. */
   fontShaping?: FontShapingOptions;
+  /**
+   * How the editor uses fonts installed on the reader's computer, for a family that no font
+   * source and no metric-compatible substitute serves. `'detect'` (default) uses the installed
+   * font. `'off'` never draws the declared family from the computer: it renders in its fallback
+   * face and the font notice lists it. `'read'` also reads the font file when the origin already
+   * has the `local-fonts` permission. A changed value applies in place (`setLocalFonts`), so
+   * edits, selection and undo history stay.
+   */
+  localFonts?: LocalFontsMode;
   /** Author for later comments, replies, and tracked changes. Changes apply without a remount. */
   author?: string;
   /**
@@ -208,6 +218,8 @@ export function useDocxEditorRootOwner(
   let createdLockedControlNavigation: DocxEditorRootProps['lockedControlNavigation'];
   /** The `fonts` the current instance holds: created with, or last handed to `setFonts`. */
   let createdFonts: DocxEditorRootProps['fonts'];
+  /** The `localFonts` mode the current instance holds. */
+  let createdLocalFonts: DocxEditorRootProps['localFonts'];
   const markupRevision = shallowRef(0);
   let applyingMarkup = false;
   const tick = shallowRef(0);
@@ -347,11 +359,13 @@ export function useDocxEditorRootOwner(
     createdContentLockPolicy = p.contentLockPolicy;
     createdLockedControlNavigation = p.lockedControlNavigation;
     createdFonts = p.fonts;
+    createdLocalFonts = p.localFonts;
     const instance = createDocxEditor({
       unsupportedElementRules: unsupportedRegistry.current(),
       ...(p.document !== undefined ? { document: p.document } : {}),
       ...(p.fonts ? { fonts: p.fonts } : {}),
       ...(p.fontShaping ? { fontShaping: p.fontShaping } : {}),
+      ...(p.localFonts !== undefined ? { localFonts: p.localFonts } : {}),
       ...(p.author !== undefined ? { author: p.author } : {}),
       ...(p.locale !== undefined ? { locale: p.locale } : {}),
       translate: translateResolver.value,
@@ -439,6 +453,22 @@ export function useDocxEditorRootOwner(
       createdFonts = fonts;
       // Rejects only after destroy; font failures report through `fontError`.
       editor.setFonts(fonts).catch(() => {});
+    },
+    { flush: 'post' }
+  );
+
+  // A new `localFonts` mode applies to the live document, like `fonts`.
+  watch(
+    () => [editorRef.value, toValue(props).localFonts] as const,
+    ([editor, localFonts]) => {
+      if (!editor || createdLocalFonts === localFonts) return;
+      createdLocalFonts = localFonts;
+      // A value that is not a mode keeps the current one: say so, as the constructor does.
+      editor
+        .setLocalFonts(localFonts ?? 'detect')
+        .catch((error: { code?: string; message?: string }) => {
+          if (error?.code === 'invalidArgs') console.warn(`[docx-editor] ${error.message}`);
+        });
     },
     { flush: 'post' }
   );

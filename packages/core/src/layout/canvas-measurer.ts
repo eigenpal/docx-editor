@@ -1,4 +1,5 @@
 import { fontFamilyStack } from './glyph-fallback-aliases.ts';
+import { usesInstalledFamilies } from './installed-font-policy.ts';
 import { isRunKerningEnabled, kernsText } from './run-kerning.ts';
 // Browser/canvas-backed text measurement for the semantic layout lane.
 //
@@ -484,7 +485,10 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
       // A recorded family the browser has no face for keeps its authored box on the face it
       // falls back to. A face the browser has keeps its own box.
       const recorded = recordedLineBoxFamily(style.fontFamily);
-      const authored = recorded && !browserHasFamily(recorded.family) && authoredLineBox(style);
+      // With `localFonts: 'off'` no installed face draws, so the authored box applies.
+      const installed =
+        !!recorded && usesInstalledFamilies(fontAlias) && browserHasFamily(recorded.family);
+      const authored = recorded && !installed && authoredLineBox(style);
       if (authored) {
         metricsCache.set(font, authored);
         return authored;

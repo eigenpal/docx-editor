@@ -138,6 +138,8 @@ import { LoadFontsRequest } from '@docx-editor.dev/core/editor';
 import { LoadFontsResult } from '@docx-editor.dev/core/editor';
 import { LOADING_SNAPSHOT } from '@docx-editor.dev/core/editor';
 import { LocaleStrings } from '@docx-editor.dev/i18n';
+import { LocalFontAccess } from '@docx-editor.dev/core/editor';
+import { LocalFontsMode } from '@docx-editor.dev/core/editor';
 import { LockedControlNavigation } from '@docx-editor.dev/core/editor';
 import { MarkedFontResolver } from '@docx-editor.dev/core/editor';
 import { MAX_RESOLVER_FAMILIES } from '@docx-editor.dev/core/editor';
@@ -1896,6 +1898,7 @@ export interface DocxEditorProps {
     imageDecodePort?: ImageDecodePort;
     readonly loadingIndicator?: DocxEditorChildren;
     locale?: string;
+    localFonts?: LocalFontsMode;
     lockedControlNavigation?: LockedControlNavigation;
     measurementUnit?: MeasurementUnit;
     menu?: boolean | DocxEditorMenuProps;
@@ -2037,6 +2040,7 @@ export interface DocxEditorRootProps {
     fontShaping?: FontShapingOptions;
     imageDecodePort?: ImageDecodePort;
     locale?: string;
+    localFonts?: LocalFontsMode;
     lockedControlNavigation?: LockedControlNavigation;
     measurementUnit?: MeasurementUnit;
     mode?: 'edit' | 'view' | 'suggesting';
@@ -2812,6 +2816,10 @@ export interface LocaleProviderProps {
     // (undocumented)
     i18n?: Translations;
 }
+
+export { LocalFontAccess }
+
+export { LocalFontsMode }
 
 // @public @deprecated (undocumented)
 export function Logo(input: LogoProps): react__default.JSX.Element;
