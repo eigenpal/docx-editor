@@ -74,7 +74,7 @@ function measurementOf(bytes: Uint8Array, producer: string) {
   // The fixed measurer stands in for the canvas: only the producer says which one it is.
   const fallback = { measurer: createFixedMeasurer(), producer };
   const errors: EditorFontError[] = [];
-  const { measurer } = resolvedFontMeasurement(shaping, configuration, fallback, 1, 1, (error) =>
+  const { measurer } = resolvedFontMeasurement(shaping, configuration, fallback, 1, (error) =>
     errors.push(error)
   );
   const style = { ...DEFAULT_RUN_STYLE, fontFamily: REQUEST.family, fontSizePt: 12 };
