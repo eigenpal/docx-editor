@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "One unreadable custom XML or file properties part refused the package. Part names matched relationship targets only in the same letter case. A package with a non-WordprocessingML main part opened as an empty page.",
+  "after": "Such a part stays as stored bytes and saves back unchanged. Part names match references in any letter case, with a canonical name that the package's references use. A non-WordprocessingML main part is refused at open.",
+  "reason": "Shared nodes, operations, and the format do not change. A room created from such a package holds the same canonical part names and the unread part bytes, like any other non-XML part, so a joiner on this release and a reopen read the same package. The room does not replicate the list of unread parts: each participant derives it from the part bytes and relationships when a package from the room is installed. A joiner on an earlier release reads the replica bytes with its own reader, which still refuses an unreadable custom XML or properties part, a case-mismatched part name, or a package it then sees as damaged: it cannot join that room and fails closed, without divergence. A room save writes the canonical name spelling, which is equivalent under OPC part name rules.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/package-open-recovery-peers.test.ts",
+    "packages/core/src/store/__tests__/package-open-recovery.test.ts"
+  ],
+  "changeset": "package-open-tolerance",
+  "migration": null
+}

@@ -22,6 +22,7 @@ import type { CompareDocumentsDialog, ReviewModuleContribution } from '../contra
 import { readDocumentProtection } from '../store/package/document-protection.ts';
 import { settingsPartOf } from '../store/package/note-properties.ts';
 import { commandProtectionRefusal } from './command-protection.ts';
+import { surfacePackageLimits } from './surface-package-limits.ts';
 import { createEditorAnnouncer } from './editor-announcer.ts';
 import { createT, en } from '@docx-editor.dev/i18n';
 import { hostTimers } from './host-realm.ts';
@@ -346,7 +347,8 @@ export function createCompareDocumentsState(host: CompareDocumentsStateHost) {
     signal.throwIfAborted();
     const after = current();
     if (!after.ok) return after;
-    const read = readOoxmlPackage(result.bytes);
+    // The result is read with the budgets the open document was read with.
+    const read = readOoxmlPackage(result.bytes, surfacePackageLimits(surface));
     if (!read.ok)
       return { ok: false, code: 'unsupported', reason: `the compare result cannot be read` };
     return install(read.package, result.revisionCount);

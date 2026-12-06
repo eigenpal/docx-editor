@@ -258,7 +258,7 @@ export const HEAD = GET;
 
 ## Maintain the catalog
 
-The generated catalog pins each face to an immutable `google/fonts` commit and a `sha256:` hash. Family names are lookup keys, never URL fragments. The catalog requires regular, bold, italic, and bold-italic static faces that pass validation. When upstream provides only variable fonts, the catalog can pin an earlier commit with static files. The shaper does not support variable font axes.
+The generated catalog pins each face to an immutable `google/fonts` commit and a `sha256:` hash. Family names are lookup keys, never URL fragments. The catalog requires regular, bold, italic, and bold-italic static faces that pass validation. When upstream provides only variable fonts, the catalog can pin an earlier commit with static files. The catalog holds static faces only.
 
 Run these commands from `packages/fonts`:
 

@@ -1,6 +1,8 @@
 import { DocumentRefreshError } from './document-refresh-types.ts';
 export { DocumentRefreshError } from './document-refresh-types.ts';
 import { readOoxmlPackage } from '../store/package/ooxml-package.ts';
+import { refusedOpenFailure } from './document-open-failure.ts';
+import { surfacePackageLimits } from './surface-package-limits.ts';
 import type { DocxEditorInstance } from './docx-editor-types.ts';
 import type { DocumentHandle } from '../contracts/editor.ts';
 import { createParagraphHighlights } from './paragraph-highlights.ts';
@@ -38,7 +40,7 @@ const REFRESH_FAILURE_MESSAGES: Readonly<Record<RefreshFailureCode, string>> = {
   'local-edits': 'The document changed after capture.',
   'out-of-order': 'A duplicate or older sequence arrived.',
   'invalid-result': 'The update object is malformed.',
-  'invalid-document': 'The returned bytes are not a valid DOCX file.',
+  'invalid-document': 'The returned bytes are not a valid DOCX file, or cross a package limit.',
   'input-failed': 'Pending input or serialization failed.',
   'load-failed': 'A valid file failed to mount.',
   'recovery-failed': 'Mounting and restoration both failed.',
@@ -160,7 +162,7 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
       case 'invalidRequest':
         return { ...base, code: 'invalid-result' };
       case 'invalidDocument':
-        return { ...base, code: 'invalid-document' };
+        return { ...base, code: 'invalid-document', openFailure: refusal.openFailure };
       case 'busy':
         return { ...base, code: 'busy' };
     }
@@ -398,8 +400,18 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
             if (!outcome.ok) return publish(editFailure(resultId, outcome), 'failed');
             return publish(accept(request, resultId, owned, 'edit'));
           }
-          if (!readOoxmlPackage(bytes).ok)
-            return publish(failure(resultId, 'invalid-document'), 'failed');
+          const read = readOoxmlPackage(bytes, surfacePackageLimits(host.surface()));
+          if (!read.ok)
+            return publish(
+              {
+                ok: false,
+                resultId,
+                code: 'invalid-document',
+                message: REFRESH_FAILURE_MESSAGES['invalid-document'],
+                openFailure: refusedOpenFailure(read),
+              },
+              'failed'
+            );
           highlights.clear();
           located = [];
           acceptedRevision = null;

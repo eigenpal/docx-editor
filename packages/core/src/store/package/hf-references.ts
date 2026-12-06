@@ -335,12 +335,23 @@ function resolveHeaderFooterBySection(pkg: OoxmlPackage): HeaderFooterResolution
     return cached;
   }
 
+  // One index per resolution, built on the first reference. A search of the whole list per
+  // reference costs sections x references x relationships: with thousands of sections and tens
+  // of thousands of relationships, over a billion comparisons. The `Id` of a `Relationship`
+  // element is unique within its Relationships part (ECMA-376 Part 2, 6.5.3.4), so the first
+  // record wins.
+  let byId: Map<string, (typeof relationships)[number]> | null = null;
   const partForReference = (
     relId: string | undefined,
     typeUri: string
   ): { part: OoxmlPart; rId: string } | undefined => {
     if (!relId) return undefined;
-    const record = relationships.find((rel) => rel.id === relId && rel.type === typeUri);
+    if (!byId) {
+      byId = new Map();
+      for (const rel of relationships) if (!byId.has(rel.id)) byId.set(rel.id, rel);
+    }
+    const found = byId.get(relId);
+    const record = found?.type === typeUri ? found : undefined;
     if (!record) return undefined;
     const resolved = resolveRelationship(record);
     if (resolved.mode !== 'Internal' || !resolved.target.ok) return undefined;

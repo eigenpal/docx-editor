@@ -47,6 +47,7 @@ import { INLINE_FIELD } from './paragraph-text.ts';
 import { SharedTextValueRefused } from './paragraph-text-codec.ts';
 import { tokensOfParagraph, type Token } from './paragraph-text-diff.ts';
 import { JournalProjection, projectEffect } from './journal-projection.ts';
+import { JournalPackageCaps } from './journal-package-caps.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { itemsWrittenSince } from './yjs-items.ts';
 import {
@@ -214,11 +215,8 @@ export function validateEffect(
       const partError = rejectPartName(effect.name);
       if (partError) return { ok: false, code: partError, detail: effect.name };
       const missing = requireKnown(projection, effect.rootLogicalId);
-      if (missing) return missing;
-      if (registry.partCount() >= registry.limits.maxParts) {
-        return { ok: false, code: 'too-many-parts' };
-      }
-      return null;
+      // The part cap holds for the state the whole journal leaves (`JournalPackageCaps`).
+      return missing;
     }
     case 'deleteXmlPart': {
       const partError = rejectPartName(effect.name);
@@ -229,11 +227,8 @@ export function validateEffect(
         const ownerError = rejectPartName(effect.owner);
         if (ownerError) return { ok: false, code: ownerError };
       }
-      if (rejectDangerousKey(effect.record.id)) return { ok: false, code: 'prototype-key' };
-      if (registry.relationshipCount() >= registry.limits.maxRelationships) {
-        return { ok: false, code: 'too-many-relationships' };
-      }
-      return null;
+      // The relationship cap holds for the state the whole journal leaves (`JournalPackageCaps`).
+      return rejectDangerousKey(effect.record.id) ? { ok: false, code: 'prototype-key' } : null;
     }
     case 'deleteRelationship':
       if (rejectDangerousKey(effect.relationshipId)) return { ok: false, code: 'prototype-key' };
@@ -517,9 +512,11 @@ function planJournal(
   const mintedText = new Set<string>();
   const mintedNodes = new Set<string>();
   const replacementsByEffect = new Map<SharedEffect, LogicalId[]>();
+  const caps = new JournalPackageCaps(registry);
   for (const effect of effects) {
     const refusal = validateEffect(registry, effect, projection);
     if (refusal) return refusal;
+    caps.count(effect);
     if (effect.kind === 'spliceChildren') {
       const parent = effect.deleteCount > 0 ? projection.node(effect.parentLogicalId) : null;
       if (parent && !parent.isText) {
@@ -550,6 +547,8 @@ function planJournal(
     }
     projectEffect(projection, effect);
   }
+  const overCap = caps.refusal();
+  if (overCap) return overCap;
   return { removed, reinserted, unlistedAtEnd, mintedText, mintedNodes, replacementsByEffect };
 }
 

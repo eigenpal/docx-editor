@@ -212,6 +212,7 @@ export {
   type OoxmlPackageRejection,
   type OoxmlPackageResult,
   type OoxmlExternalTarget,
+  type OoxmlUnreadPart,
 } from './ooxml-package.ts';
 export {
   type SupportedImageMime,

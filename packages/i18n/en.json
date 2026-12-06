@@ -55,6 +55,7 @@
     "rowsAtBottom": "Nothing is below the table for the rows to move past",
     "columnsAtLeft": "The columns are already at the left edge of the table",
     "columnsAtRight": "The columns are already at the right edge of the table",
+    "columnsMergedToEdge": "A merged cell joins these columns to the table edge, so they can't move this way",
     "tableAtTop": "The table is already at the top",
     "tableAtBottom": "The table is already at the bottom. A paragraph must stay after it.",
     "rowsWrapped": "This table has rows inside a content control, so its rows can't move",

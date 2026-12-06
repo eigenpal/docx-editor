@@ -708,7 +708,7 @@ Keep the `afterLoadDocument` and `beforeHandleMessage` hooks from the previous s
 
 - Set `maxBytes` to your largest accepted document. It bounds the file and its expanded package. Default and maximum: 20 MiB.
 - Seed in a worker thread or a low-concurrency job queue, ideally when the application creates the room.
-- It throws `CollaborationSchemaError` with `baseline-too-large` (before parsing), `invalid-baseline`, or `invalid-document-id`. A `maxBytes` that is not a whole number from 1 to 20 MiB throws `TypeError`.
+- It throws `CollaborationSchemaError` with `baseline-too-large` (before parsing), `invalid-baseline`, a [numeric limit](#numeric-limits) code such as `too-many-parts`, or `invalid-document-id`. A `maxBytes` that is not a whole number from 1 to 20 MiB throws `TypeError`.
 
 ## Compact rooms on a server
 
@@ -951,6 +951,8 @@ room.session.undo(); // Later: revert the operation, keep others' edits.
 | Identity `color` | 64 characters | `invalid-identity-color` | Shorten the value. |
 | Presence participants | 256 | None | Reads return the first 256. |
 | Initial synchronization | 30 seconds | `initialization-timeout` | Connect the provider. On Hocuspocus, raise `syncedTimeoutMs`. |
+
+The room limits are separate from the package limits of the editor. A document can open in an editor without collaboration and still be over a room limit. For example, a document with many sections can have more than 512 parts. A seed over the part or relationship limit fails with `too-many-parts` or `too-many-relationships`. A room also refuses a replacement over a limit, such as a `replaceDocument` call with more than 512 parts. The call returns `editUnsupported` with the reason `collaborationRefused`. The session `lastFailure` names `too-many-parts` or `too-many-relationships`. The room stays unchanged and `ready`. The `limits` option of the editor does not change the room limits. See [Set package limits](/docs/2.x/guides/open-failures#set-package-limits).
 
 ### Watch a room's size
 

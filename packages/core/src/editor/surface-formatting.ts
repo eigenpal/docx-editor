@@ -35,6 +35,7 @@ import {
   directParagraphMarkProperties,
   findNode,
   propertyContainer,
+  readHalfPointMeasure,
   readTwipsMeasure,
   runAddressRanges,
   type FormattingDisplayMode,
@@ -303,7 +304,8 @@ export function withPendingFormatting(
         next = { ...next, fontFamily: property.attributes?.ascii ?? next.fontFamily };
         break;
       case 'sz': {
-        const halfPoints = Number(val);
+        // Half-points, or a universal measure (`ST_HpsMeasure`, ECMA-376 Part 1, 17.18.42).
+        const halfPoints = readHalfPointMeasure(val) ?? Number(val);
         if (Number.isFinite(halfPoints)) next = { ...next, fontSizeHalfPoints: halfPoints };
         break;
       }

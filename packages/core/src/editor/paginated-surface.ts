@@ -31,6 +31,7 @@ import { storyOutsideTextbox, textboxOwnerDeps } from './surface-textbox-owner.t
 import { createCaretComplexScriptResolver } from './surface-complex-script.ts';
 import { applySurfaceStrings } from './surface-accessibility.ts';
 import { refreshWriteBlocked, registerRefreshComposition } from './refresh-write-guard.ts';
+import { refreshMeasuredFaces } from '../layout/measured-face-refresh-port.ts';
 import { UNEXPLAINED_WRITE_REFUSAL, writeBlockReason } from './refresh-write-guard.ts';
 import { createLegacyDropdownInteraction } from './surface-legacy-dropdown.ts';
 import { listSeparatorEnter } from './list-separator-enter.ts';
@@ -83,6 +84,7 @@ import {
   STORE_REJECTION_REASONS,
   writeRejectionReason,
 } from './command-protection.ts';
+import { registerSurfacePackageLimits } from './surface-package-limits.ts';
 import {
   browserDefaultMeasurer,
   createFontFaceUsage,
@@ -457,6 +459,7 @@ export function mountPaginatedSurface(
     openTreeSession(bytes, {
       ...(options.reviewModel ? { reviewModel: options.reviewModel } : {}),
       ...(options.contentLockPolicy ? { contentLockPolicy: options.contentLockPolicy } : {}),
+      ...(options.limits ? { limits: options.limits } : {}),
     });
   if (!opened.ok) {
     return {
@@ -484,17 +487,24 @@ export function mountPaginatedSurface(
   let formattingOutsideToc = false;
   // The glyphs a serif Korean face lacks fall back to serif faces, in paint and measurement.
   const serifHangulFace = fontTableSerifHangulFace(session.currentPackage());
+  // Measures at one scale for every zoom level (`MEASUREMENT_SCALE`), so zoom never re-lays out.
+  // Re-created when its inputs move (a new font alias, fonts that finished loading), never on
+  // zoom: its width caches hold what the faces measured when it was made.
   const defaultMeasurer = () =>
-    browserDefaultMeasurer(container, scale, options.fontAlias, serifHangulFace);
-  let defaults = options.measurer ? null : defaultMeasurer();
+    options.measurer ? null : browserDefaultMeasurer(container, options.fontAlias, serifHangulFace);
+  let defaults = defaultMeasurer();
   const faceUsage = createFontFaceUsage();
   let measurer = faceUsage.wrap(options.measurer ?? defaults!.measurer);
   // Incremental layout machinery — without these every keystroke re-lays out the document.
   const layoutCache = createParagraphLayoutCache<never>();
   let layoutSession = createLayoutSession();
+  // Counts the times a face that the host page loaded changed what the measurer measures.
+  let hostFaceEpoch = 0;
   function producerIdentity(): string {
-    if (options.measurer) return options.producer ?? 'host-measurer';
-    return `${options.producer ?? defaults?.producer ?? 'fixed-measurer'}@scale:${scale}`;
+    const base = options.measurer
+      ? (options.producer ?? 'host-measurer')
+      : (options.producer ?? defaults?.producer ?? 'fixed-measurer');
+    return hostFaceEpoch > 0 ? `${base}+host-faces:${hostFaceEpoch}` : base;
   }
   let producer = producerIdentity();
   // `lockedControlNavigation: 'atomic'`: inline controls with locked content are one caret unit.
@@ -1572,6 +1582,8 @@ export function mountPaginatedSurface(
   let commitPaintOwed = false;
   /** The layout the page shows: `currentLayout` until a paint is owed. */
   let paintedLayout: SemanticLayout | null = null;
+  /** The scale of that paint. A zoom that waits for a composition moves `scale` before it. */
+  let paintedScale: number | null = null;
   const readingAnchor = createReadingAnchorKeeper(
     container,
     () => paintedLayout ?? currentLayout,
@@ -1579,6 +1591,13 @@ export function mountPaginatedSurface(
   );
   /** While an input method writes on the page, the layout it is held at; see `render`. */
   let heldLayout: SemanticLayout | null = null;
+  /** The scale the held page was painted at. A zoom repaints every page, so it waits too. */
+  let heldScale = 1;
+  /** Whether a paint now would replace the nodes an input method is composing into. */
+  const paintHeld = (): boolean =>
+    heldLayout !== null && (currentLayout !== heldLayout || scale !== heldScale);
+  /** The viewport centre of a zoom that waited for a composition; restored by its paint. */
+  let owedZoomAnchor: ReturnType<typeof viewportCentreAnchor> = null;
 
   // Armed once, after the first published render: the derivations a structural edit reads
   // populate their per-node memos in idle tasks instead of inside the first Enter. An edit
@@ -2823,7 +2842,7 @@ export function mountPaginatedSurface(
     // THE PAGE IS THE INPUT METHOD'S UNTIL `compositionend`. A newer layout (a collaborator's
     // edit) would replace the nodes it is composing into; it is painted when the composition
     // ends, and the readback carries the composed text onto it (surface-composition-rebase).
-    if (heldLayout !== null && currentLayout !== heldLayout) {
+    if (paintHeld()) {
       commitPaintOwed = true;
       if (notifyChange) options.onChange?.(currentState());
       return;
@@ -2850,6 +2869,7 @@ export function mountPaginatedSurface(
     const contentControlChrome = contentControlChromeOptions();
     const emptyTocIds = emptyTocPlaceholderParagraphIds(session.part());
     paintedLayout = currentLayout;
+    paintedScale = scale;
     paintSemanticLayoutWithAuthorSlots(
       pagesLayer,
       currentLayout,
@@ -2926,6 +2946,14 @@ export function mountPaginatedSurface(
     // A scroll reports nothing — nothing about the document or the selection moved. Taking up
     // a pending gesture DID move the selection, so that pass has to report after all.
     if (notifyChange || adopted) options.onChange?.(currentState());
+    // A zoom that waited for a composition keeps the viewport centre it had, as `setScale`
+    // does for a zoom that paints at once.
+    const zoomAnchor = owedZoomAnchor;
+    owedZoomAnchor = null;
+    if (zoomAnchor) {
+      restoreViewportCentre(container, zoomAnchor, scale);
+      rematerialize();
+    }
   }
 
   /**
@@ -3558,6 +3586,7 @@ export function mountPaginatedSurface(
     },
     holdPaint: (hold) => {
       heldLayout = hold ? (paintedLayout ?? currentLayout) : null;
+      heldScale = paintedScale ?? scale;
     },
   });
   landComposedText = selectionSync.landComposed;
@@ -3986,7 +4015,7 @@ export function mountPaginatedSurface(
       return;
     }
     // Drawn from `currentLayout`, which the held page does not show: the end paints it.
-    if (heldLayout !== null && currentLayout !== heldLayout) return;
+    if (paintHeld()) return;
     paintRemoteSelections(remoteSelectionLayer, currentLayout, collaboration.remoteSelections(), {
       scale,
       pageOffsetX: materializedExtent?.pageOffsetX,
@@ -4373,27 +4402,37 @@ export function mountPaginatedSurface(
       if (!(nextScale > 0) || !Number.isFinite(nextScale)) return false;
       if (nextScale === scale) return true;
 
-      const previous = { scale, defaults, measurer, producer, furnitureSource };
+      const previous = scale;
 
-      // TOTAL by construction: a zoom click gets an answer, never an exception. Everything a
-      // rescale touches — the anchor read, the measurer resolution, layout, paint — is inside
-      // the guard, and the rollback carries its own.
+      // A REPAINT, NOT A RELAYOUT. Layout is in points and every measurer measures at one
+      // scale whatever the zoom (`MEASUREMENT_SCALE`, or a host measurer that answers in
+      // points), so the layout in hand is the layout at the new scale too. Only the painted
+      // pages, which multiply by `scale`, change. Re-running layout here made every zoom step
+      // a full pass over the document.
+      //
+      // TOTAL by construction: a zoom click gets an answer, never an exception. The anchor
+      // read and the paint are inside the guard, and the rollback carries its own.
       try {
-        // Preserve the viewport centre in layout coordinates across the reflow.
-        const anchor = viewportCentreAnchor(container, scale);
+        // Land an owed layout pass first, so the paint below shows the current revision and
+        // the anchor reads current geometry. Buffered typing stays buffered: it lands on its
+        // own timer and repaints, at the new scale, as it did before.
+        flushLayout();
+        // Preserve the viewport centre in layout coordinates across the repaint.
+        const anchor = owedZoomAnchor ?? viewportCentreAnchor(container, scale);
         scale = nextScale;
-        if (!options.measurer) {
-          defaults = defaultMeasurer();
-          measurer = faceUsage.wrap(defaults.measurer);
-        }
-        producer = producerIdentity();
-        furnitureSource = createCurrentFurnitureSource(revisionFilter());
         materializedSet = undefined;
         materializedExtent = undefined;
         commentRectCache = null;
-        scheduler.invalidateAll(session.packageRevision(), 'zoom');
-        scheduler.flush();
-        payOwedPaint();
+        // An input method is composing into the painted page: every page rebuilds at a new
+        // scale, which would replace its nodes. The paint waits for `compositionend`, as a
+        // collaborator's layout does (see `render`), and restores the centre then.
+        if (heldLayout !== null) {
+          owedZoomAnchor = anchor;
+          commitPaintOwed = true;
+          options.onChange?.(currentState());
+          return true;
+        }
+        render();
         if (anchor) {
           restoreViewportCentre(container, anchor, scale);
           // The paint above chose its pages for the scroll offset the viewport had BEFORE the
@@ -4403,16 +4442,15 @@ export function mountPaginatedSurface(
         }
         return true;
       } catch {
-        ({ scale, defaults, measurer, producer, furnitureSource } = previous);
+        scale = previous;
         materializedSet = undefined;
         materializedExtent = undefined;
         commentRectCache = null;
-        // NESTED, because the rollback lays out too: whatever failed the rescale can fail the
+        // NESTED, because the rollback paints too: whatever failed the rescale can fail the
         // recovery, and the caller still has to be told "no". The previous paint stands, and
         // the next commit or scroll repaints it.
         try {
-          scheduler.invalidateAll(session.packageRevision(), 'zoom-rollback');
-          scheduler.flush();
+          render(false);
         } catch {
           /* nothing left to try; the answer below is the whole contract */
         }
@@ -5862,6 +5900,7 @@ export function mountPaginatedSurface(
   );
   registerFormFieldIdentity(surface, textFormInteraction.fieldId);
   registerContentLockPolicy(surface, options.contentLockPolicy);
+  registerSurfacePackageLimits(surface, options.limits);
   legacyCheckboxInteraction = createLegacyCheckboxInteraction({
     pagesLayer,
     part: (paragraphId?: string) =>
@@ -6164,6 +6203,23 @@ export function mountPaginatedSurface(
     tableInteraction.refreshLabels();
     tableSelectHandle?.update();
   };
+  const remeasure = (): void => {
+    if (destroyed) return;
+    // A measurement update can carry a new font alias, or follow faces that finished loading
+    // and measure differently from the fallback the cached widths came from. The default
+    // measurer starts over with the current alias and empty caches.
+    if (!options.measurer) {
+      defaults = defaultMeasurer();
+      measurer = faceUsage.wrap(defaults!.measurer);
+    }
+    producer = producerIdentity();
+    furnitureSource = createCurrentFurnitureSource(revisionFilter());
+    materializedSet = undefined;
+    materializedExtent = undefined;
+    commentRectCache = null;
+    scheduler.invalidateAll(session.packageRevision(), 'fonts');
+    scheduler.flush();
+  };
   registerSurfaceMeasurement(
     surface,
     () => ({
@@ -6174,19 +6230,25 @@ export function mountPaginatedSurface(
     }),
     (next) => {
       options = { ...options, ...next };
+      if (!options.measurer && !defaults) defaults = defaultMeasurer();
       measurer = faceUsage.wrap(options.measurer ?? defaults!.measurer);
       producer = producerIdentity();
     },
-    () => {
-      if (destroyed) return;
-      furnitureSource = createCurrentFurnitureSource(revisionFilter());
-      materializedSet = undefined;
-      materializedExtent = undefined;
-      commentRectCache = null;
-      scheduler.invalidateAll(session.packageRevision(), 'fonts');
-      scheduler.flush();
-    }
+    remeasure
   );
+  // A FACE THE HOST PAGE LOADS LATER. With no font file for a family, the browser measures and
+  // paints it, and a host `@font-face` rule starts to load only when the family is first
+  // used. The first layout then holds the widths of the fallback face, and paint moves to the
+  // real face when it arrives. The font face set reports the load (CSS Font Loading,
+  // `loadingdone`): when a face that layout measured now measures differently, lay out again.
+  // A load that changes no measured face (another part of the page, a face the editor shapes
+  // from its own bytes) costs one measurement for each face in use and no layout.
+  hostListeners.onFonts('loadingdone', () => {
+    if (destroyed || !refreshMeasuredFaces(measurer)) return;
+    hostFaceEpoch += 1;
+    surface.flushPendingInput();
+    remeasure();
+  });
   registerRefreshComposition(surface, () => selectionSync.isComposing());
   ({ finishPaused: finishOpeningPass, stop: stopOpening } = startOpeningSlices(
     surface,

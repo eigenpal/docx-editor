@@ -112,7 +112,7 @@ const result = await exportPdf(source, {
 await writeFile('document.pdf', result.bytes);
 ```
 
-Register bold, italic, and bold-italic files separately when the document needs those faces. Use weights `400` and `700`, with styles `'normal'` and `'italic'`. Check your font license before embedding its bytes. The writer rejects prohibited embedding, prohibited subsetting, variable fonts, and unsupported font containers.
+Register bold, italic, and bold-italic files separately when the document needs those faces. Use weights `400` and `700`, with styles `'normal'` and `'italic'`. Check your font license before embedding its bytes. The writer rejects prohibited embedding, prohibited subsetting, and unsupported font containers. It embeds a variable font as a static instance at the weight that layout used.
 
 ## Separate font policy from PDF policy
 

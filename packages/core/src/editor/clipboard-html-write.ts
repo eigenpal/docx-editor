@@ -9,7 +9,9 @@
 
 import { hyphenDisplayOf } from '../layout/field-run-text.ts';
 import { cssListStyleTypeOf } from './clipboard-html-list-formats.ts';
-import { readOoxmlPackage, type OoxmlPackage } from '../store/package/ooxml-package.ts';
+import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
+import { readHalfPointMeasure } from '../store/units.ts';
+import { readFragmentPackage } from '../store/package/fragment-package-read.ts';
 import { withoutStoryEndParagraph } from '../store/package/ooxml-story-end-repair.ts';
 import { resolveContentType } from '../store/package/content-types.ts';
 import {
@@ -155,7 +157,8 @@ function runCssOf(layers: RunPropertyLayers): RunCss {
     const family = desktopCssFontFamily(font);
     if (family) rules.push(`font-family:${family}`);
   }
-  const sz = parseIntValue(
+  // Half-points, or a universal measure (`ST_HpsMeasure`, ECMA-376 Part 1, 17.18.42).
+  const sz = readHalfPointMeasure(
     (rtl ? foldAttribute(sources, 'szCs', 'val') : undefined) ??
       foldAttribute(sources, 'sz', 'val') ??
       (!rtl ? foldAttribute(sources, 'szCs', 'val') : undefined)
@@ -920,7 +923,7 @@ export function interopHtmlFromFragment(
   fragmentBytes: Uint8Array,
   options?: InteropHtmlOptions
 ): string {
-  const read = readOoxmlPackage(fragmentBytes);
+  const read = readFragmentPackage(fragmentBytes);
   if (!read.ok) return '';
   return interopHtmlFromFragmentPackage(withoutStoryEndParagraph(read.package), options);
 }

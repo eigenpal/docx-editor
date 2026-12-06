@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A pass over a continued section reported no pages until it ended, so the editor laid out the whole document in one task.",
+  "after": "A continued section reports its completed pages, merged onto the sheet it continues, so the editor defers the later pages as for other sections.",
+  "reason": "The change affects only the interim pages a local layout pass shows. Operations, shared state, and the final layout are unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/continuous-section-progress.test.ts",
+    "packages/core/src/editor/__tests__/deferred-continuous-section.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-deferred-layout.test.ts"
+  ],
+  "changeset": "continuous-section-deferred-layout",
+  "migration": null
+}
