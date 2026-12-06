@@ -3011,6 +3011,8 @@ export function mountPaginatedSurface(
     checkSelection = true,
     packageEdits?: NonNullable<Parameters<TreeDocxSession['applyTreeOps']>[4]>['packageEdits']
   ): ReturnType<TreeDocxSession['applyTreeOps']> {
+    // A local edit is the user's last word: a format paint that waits must not land over it.
+    formatPainter.dropWaitingPaint();
     // Every live lane reaches here inside `commit`, whose head-flush already ran, so this
     // is a defensive no-op — kept so a future direct caller still lands buffered typing
     // before its ops address the document.
@@ -5425,6 +5427,7 @@ export function mountPaginatedSurface(
     layoutSession: () => layoutSession,
 
     undo: () => {
+      formatPainter.dropWaitingPaint();
       // Undo is a WRITE. It reached the session directly, so a document the toolbar called
       // read-only silently rewound under the reader's hands — the one lane that walked past
       // `applyOps`, `applyPmDoc` and `commitReviewOps` alike.
@@ -5441,6 +5444,7 @@ export function mountPaginatedSurface(
       caretFormatHistory.step('undo', restoreCaretFormat, () => moveDocumentHistory('undo'));
     },
     redo: () => {
+      formatPainter.dropWaitingPaint();
       if (editingMode === 'view' || refreshWriteBlocked(container)) {
         lastRejection = refuse(VIEWING_REFUSAL);
         options.onChange?.(currentState());

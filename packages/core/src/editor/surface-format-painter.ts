@@ -207,7 +207,10 @@ export type SurfaceFormatPainter = FormatPainterOps & {
    * another word does not lose the paint of the last one.
    */
   pressStarted(continues: boolean): void;
-  /** Drop a paint that waits for the multi-click interval, as the surface does when destroyed. */
+  /**
+   * Drop a paint that waits for the multi-click interval. The surface calls it on each local
+   * edit, undo, and redo, and when it is destroyed. A remote edit does not drop it.
+   */
   dropWaitingPaint(): void;
 };
 
@@ -592,12 +595,9 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
       // word or the paragraph, so the paint waits for the multi-click interval. It paints
       // only the selection the gesture left; a selection moved since then is not its target.
       const settled = deps.selection();
-      const revision = deps.session.packageRevision();
       const paintIfUnmoved = () => {
         cancelWaitingPaint = null;
         waitingPaint = null;
-        // An edit or an undo during the pause is the user's last word: do not paint over it.
-        if (deps.session.packageRevision() !== revision) return;
         const now = deps.selection();
         const same = (a: SemanticPosition, b: SemanticPosition) =>
           a.paragraphId === b.paragraphId && a.offset === b.offset;
