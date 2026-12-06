@@ -142,9 +142,20 @@ export function rememberLayoutProperties(properties: readonly OoxmlProperty[]): 
 
 const layoutTokenEncoder = new TextEncoder();
 
-/** Collision-resistant, platform-neutral cache fingerprint over a framed string. */
+/** Tokens up to this many UTF-16 units encode into one reused buffer, not a new array each. */
+const REUSED_ENCODE_UNITS = 64 * 1024;
+// UTF-8 needs at most three bytes per UTF-16 unit.
+const encodeBuffer = new Uint8Array(REUSED_ENCODE_UNITS * 3);
+
+/**
+ * Collision-resistant, platform-neutral cache fingerprint over a framed string. A token up to
+ * {@link REUSED_ENCODE_UNITS} encodes into a shared buffer: hashing is synchronous and never
+ * re-entered, and a new array for every node was a measurable part of keying a long document.
+ */
 function layoutTokenDigest(token: string): string {
-  return sha256FontBytes(layoutTokenEncoder.encode(token));
+  if (token.length > REUSED_ENCODE_UNITS) return sha256FontBytes(layoutTokenEncoder.encode(token));
+  const { written } = layoutTokenEncoder.encodeInto(token, encodeBuffer);
+  return sha256FontBytes(encodeBuffer.subarray(0, written));
 }
 
 interface CachedLayoutDigest {
@@ -351,12 +362,79 @@ function namespaceToken(namespaceUri: string | undefined): string {
   return KNOWN_NAMESPACE_TOKENS.get(namespaceUri) ?? `u${namespaceUri}`;
 }
 
+/**
+ * Short codes for common node kinds, as {@link KNOWN_NAMESPACE_TOKENS} does for namespaces. A
+ * kind outside the table keeps its full name behind a `u` prefix, so the encoding stays
+ * injective.
+ */
+const KNOWN_KIND_TOKENS = new Map(
+  [
+    'generic',
+    'run',
+    'runProperties',
+    'text',
+    'paragraph',
+    'paragraphProperties',
+    'hyperlink',
+    'tab',
+    'hardBreak',
+    'fldChar',
+    'instrText',
+    'fldSimple',
+    'bookmarkStart',
+    'bookmarkEnd',
+    'revisionInsert',
+    'revisionDelete',
+    'deletedText',
+    'table',
+    'tableRow',
+    'tableCell',
+    'tableProperties',
+    'tableGrid',
+    'contentControl',
+    'contentControlProperties',
+    'contentControlContent',
+    'commentReference',
+    'noteReference',
+    'drawing',
+    'inlineDrawing',
+    'anchoredDrawing',
+  ].map((kind, index) => [kind, `k${index}`])
+);
+
+const kindToken = (kind: string): string => KNOWN_KIND_TOKENS.get(kind) ?? `u${kind}`;
+
+/**
+ * A node id, short when it is its parent's id plus one more path step. Ids are minted as the
+ * parent's id, a dot, and the child's index, so most of an id repeats the parent's id, which
+ * the parent's token already holds. An id written out in full was about a third of all key
+ * text. `r` marks a relative id and `a` a full one: with the parent's id fixed, two different
+ * ids never share a token.
+ */
+function idToken(id: string, parentId: string | undefined): string {
+  if (
+    parentId !== undefined &&
+    id.length > parentId.length + 1 &&
+    id.charCodeAt(parentId.length) === 46 &&
+    id.startsWith(parentId)
+  )
+    return `r${id.slice(parentId.length + 1)}`;
+  return `a${id}`;
+}
+
+/**
+ * The layout token of `node`. Role tags are one letter (`t` text, `e` element, `i` inline
+ * child, `d` child digest), kinds and namespaces have short codes, and an inline child's id is
+ * relative to `parentId`, the id of the element whose token holds it. Every part is framed, so
+ * the tags only need to differ from each other.
+ */
 function computeNodeToken(
   node: OoxmlNode,
-  scope: LayoutKeyMemoScope = sharedLayoutKeyMemoScope
+  scope: LayoutKeyMemoScope = sharedLayoutKeyMemoScope,
+  parentId?: string
 ): string {
   if (nodeTokenTestObserver) nodeTokenTestObserver.nodeVisits += 1;
-  if (node.kind === 'textValue') return framedTokenJoin(['text', node.value]);
+  if (node.kind === 'textValue') return framedTokenJoin(['t', node.value]);
   const attributes: string[] = [];
   const unsupported = unsupportedContentOf(node);
   if (unsupported)
@@ -389,19 +467,23 @@ function computeNodeToken(
     // A child of leaves (`w:rPr` of `w:b` and `w:sz`, or `w:t`) costs no more to re-read than
     // its digest and makes up most of a document's elements, so its token stays inline.
     // Frame each role as well as its value: no token can masquerade as another kind of child.
+    // A digest stands alone, so its node's id is written in full; an inline child's id is
+    // relative to this node's.
     children.push(
       child.kind === 'textValue'
         ? computeNodeToken(child)
         : readsInline(child)
-          ? framedTokenJoin(['child-inline', computeNodeToken(child, scope)])
-          : framedTokenJoin(['child-digest', nodeLayoutIdentity(child, scope)])
+          ? framedTokenJoin(['i', computeNodeToken(child, scope, node.id)])
+          : framedTokenJoin(['d', nodeLayoutIdentity(child, scope)])
     );
   }
+  // The element's own namespace is part of its identity: a foreign `x:sz` is not a `w:sz`.
   return framedTokenJoin([
-    'element',
-    node.kind,
+    'e',
+    kindToken(node.kind),
+    namespaceToken(node.namespaceUri),
     node.localName,
-    node.id,
+    idToken(node.id, parentId),
     framedTokenJoin(attributes),
     framedTokenJoin(children),
   ]);
