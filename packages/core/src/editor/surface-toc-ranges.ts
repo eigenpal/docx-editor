@@ -124,6 +124,39 @@ export function tocAtPosition(
       contains(r, position.offset)
   )?.toc;
 }
+/**
+ * Whether a format write over `[start, end)` of a paragraph is dropped because it reaches the
+ * generated text of a table of contents. It asks the predicate that `opTouchesTocRange` asks
+ * of each run's write ({@link rangeTouches}), so a read and the write agree on every span
+ * that holds text. A zero-width span, such as an absolute position tab (`w:ptab`,
+ * §17.3.3.23), counts when content written at its offset would land inside the field. No
+ * format write reaches a zero-width span, so the toggle read skips one anyway
+ * (`surface-format.ts`). Text before the field begins or after it ends is ordinary.
+ */
+export function tocHoldsSpan(
+  part: OoxmlPart,
+  span: { readonly paragraphId: string; readonly start: number; readonly end: number }
+): boolean {
+  return (tocRangesByParagraph(part).get(span.paragraphId) ?? []).some((r) =>
+    rangeTouches(r, span.start, span.end)
+  );
+}
+const byParagraph = new WeakMap<OoxmlPart, ReadonlyMap<string, readonly TocParagraphRange[]>>();
+/** The TOC ranges of each paragraph, so a read over many spans looks each one up once. */
+function tocRangesByParagraph(part: OoxmlPart): ReadonlyMap<string, readonly TocParagraphRange[]> {
+  let map = byParagraph.get(part);
+  if (!map) {
+    const grouped = new Map<string, TocParagraphRange[]>();
+    for (const r of tocParagraphRanges(part)) {
+      const list = grouped.get(r.paragraphId);
+      if (list) list.push(r);
+      else grouped.set(r.paragraphId, [r]);
+    }
+    map = grouped;
+    byParagraph.set(part, map);
+  }
+  return map;
+}
 export function selectionTouchesTocRange(
   part: OoxmlPart,
   selection: SemanticSelection,

@@ -25,6 +25,7 @@ import {
   type ResolvedTabStops,
   type SemanticLayout,
   type SemanticSelection,
+  type SourceRange,
   type StyleSpanRecord,
 } from '@docx-editor.dev/core/layout';
 import {
@@ -320,6 +321,14 @@ export function withPendingFormatting(
 }
 
 /**
+ * Whether a span is text a format write skips, such as a generated table of contents.
+ *
+ * A read given it answers for the text the write changes, so a toggle and the toolbar agree
+ * with the press. A selection of nothing but such text still reads it.
+ */
+export type ReadOnlySpan = (range: SourceRange) => boolean;
+
+/**
  * The spans a selection covers, whichever kind of selection it is.
  *
  * A rectangle of table cells is NOT the text range it stands in for: rows one and two of
@@ -338,9 +347,11 @@ function selectionSpans(
    * two-paragraph selection in a header ordered its endpoints against the body, gave up, and
    * reported no spans at all — so Bold read false over bold text and the size box emptied.
    */
-  paragraphOrder?: readonly string[]
+  paragraphOrder?: readonly string[],
+  /** See {@link ReadOnlySpan}. */
+  readOnly?: ReadOnlySpan
 ): readonly StyleSpanRecord[] {
-  const spans =
+  const all =
     cells && cells.length > 0
       ? spansInCells(layout, cells)
       : spansInSelection(
@@ -355,6 +366,8 @@ function selectionSpans(
   // `everyStoryOrder`, not `documentOrder`. The fallback is only reached by a caller that
   // named no story, and the body's order is wrong for every caret outside it — which is the
   // exact defect the parameter above exists to prevent, left standing in its own fallback.
+  const editable = readOnly ? all.filter((span) => !readOnly(span.range)) : all;
+  const spans = editable.length > 0 ? editable : all;
   return spans.map((span) => {
     const style = layoutDerivedSpacingStyleForEditing(revisionMarkupStyleForEditing(span.style));
     return style === span.style ? span : { ...span, style };
@@ -422,9 +435,10 @@ export function isRunPropertyActive(
    *  enumeration rather than a boolean (`w:vertAlign`). */
   value?: string,
   /** Reading order of the ACTIVE story. See {@link selectionSpans}. */
-  paragraphOrder?: readonly string[]
+  paragraphOrder?: readonly string[],
+  readOnly?: ReadOnlySpan
 ): boolean {
-  const spans = selectionSpans(layout, selection, cells, paragraphOrder);
+  const spans = selectionSpans(layout, selection, cells, paragraphOrder, readOnly);
   // A collapsed caret in an empty paragraph has no text span. Read its mark face,
   // as the toolbar does, so the toggle and the next typed character agree.
   const empty =
@@ -512,9 +526,10 @@ export function formattingAt(
   paragraphOrder?: readonly string[],
   fallbackFontFamily?: string | null,
   /** `false` reads a collapsed caret beside no span: text typed there gets no direct formatting. */
-  caretSpan = true
+  caretSpan = true,
+  readOnly?: ReadOnlySpan
 ): SurfaceFormatting {
-  const spans = caretSpan ? selectionSpans(layout, selection, cells, paragraphOrder) : [];
+  const spans = caretSpan ? selectionSpans(layout, selection, cells, paragraphOrder, readOnly) : [];
   const emptyStyles =
     spans.length === 0
       ? paragraphsTouched(layout, selection, cells, paragraphOrder)

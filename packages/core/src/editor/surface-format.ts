@@ -52,7 +52,8 @@ import type {
   FormattingRevisionAuthorFilter,
   TreeDocOp,
 } from '@docx-editor.dev/core/store';
-import { paragraphsInCells } from '@docx-editor.dev/core/layout';
+import { paragraphsInCells, type SourceRange } from '@docx-editor.dev/core/layout';
+import { tocHoldsSpan } from './surface-toc-ranges.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { directionalParagraphEntry } from './paragraph-direction-writes.ts';
 
@@ -156,6 +157,11 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
   const displayMode = (): FormattingDisplayMode => deps.displayMode();
   const authorFilter = (): FormattingRevisionAuthorFilter | undefined => deps.authorFilter();
   const storyPart = () => session.partFor(deps.storyScope()) ?? session.part();
+  // The reads that decide a toggle skip the spans a format write does not change: generated
+  // TOC text, and a span that holds no model text. An absolute position tab (`w:ptab`,
+  // §17.3.3.23) is such a span: it takes no offset, so no write over a range reaches its run.
+  const readOnlySpan = (range: SourceRange): boolean =>
+    range.end <= range.start || tocHoldsSpan(storyPart(), range);
   // A caret beside a control that typing cannot enter reads the run that typing will copy,
   // outside the control, rather than the control's own run; or no run, when typing copies none.
   // After a note reference it reads the run whose face typing takes, never the reference run.
@@ -623,7 +629,8 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
           ? [selectionNow.value.head.paragraphId]
           : deps.paragraphOrder(),
         deps.defaultFontFamily?.() ?? null,
-        read.caretSpan
+        read.caretSpan,
+        readOnlySpan
       ),
       // The mark's face first, so an armed format still answers over it.
       mergedProperties(read.markFace ?? [], deps.pendingFormats() ?? [])
@@ -711,7 +718,8 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
             localName,
             cells,
             value,
-            deps.paragraphOrder()
+            deps.paragraphOrder(),
+            readOnlySpan
           )
         : pendingPropertyState(read.markFace ?? null, localName, value) === true;
       // A pending entry answers for the toggle state ahead of the document — pressing Bold
