@@ -175,6 +175,7 @@ const TOC_POLICIES: Readonly<Record<EditorCommand['type'], TocPolicy>> = {
   decreaseFontSize: RUN_FORMAT,
   setNoteProperties: NONE,
   setPageSetup: NONE,
+  setPageNumbering: NONE,
   setSectionBreakType: NONE,
   setParagraphDirection: PARAGRAPH_FORMAT,
   setParagraphFormat: { kind: 'paragraphFormat', whole: true },

@@ -74,7 +74,10 @@
       "tableOfContents": "Курсор в оглавлении",
       "viewing": "Без правок при просмотре"
     },
-    "refreshToc": "Обновить оглавление"
+    "refreshToc": "Обновить оглавление",
+    "insertFooter": null,
+    "insertHeader": null,
+    "pageNumbers": null
   },
   "toc": {
     "refresh": "Обновить оглавление",
@@ -463,6 +466,23 @@
       "deleteRows": "Удалить всю строку",
       "ok": "ОК",
       "title": "Удалить ячейки"
+    },
+    "pageNumbers": {
+      "continue": null,
+      "format": null,
+      "formatDecimal": null,
+      "formatLowerLetter": null,
+      "formatLowerRoman": null,
+      "formatUpperLetter": null,
+      "formatUpperRoman": null,
+      "numbering": null,
+      "range": null,
+      "scope": null,
+      "scopeDocument": null,
+      "scopeSection": null,
+      "startAt": null,
+      "title": null,
+      "formatOther": null
     }
   },
   "units": {
@@ -1062,7 +1082,10 @@
     "noRefreshableToc": "Поместите курсор в оглавление, которое нужно обновить.",
     "tocExists": "В этом документе уже есть оглавление. Обновите его.",
     "noTocInDocument": "В этом документе нет оглавления.",
-    "tocNotRefreshable": "Редактор не может обновить это оглавление."
+    "tocNotRefreshable": "Редактор не может обновить это оглавление.",
+    "pageNumberFormat": null,
+    "pageNumberStart": null,
+    "sectionUnaddressable": null
   },
   "editingMode": {
     "editing": "Редактирование",

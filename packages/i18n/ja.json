@@ -170,7 +170,10 @@
     "noRefreshableToc": "更新する目次の中にカーソルを置いてください。",
     "tocExists": "この文書には既に目次があります。代わりに目次を更新してください。",
     "noTocInDocument": "この文書には目次がありません。",
-    "tocNotRefreshable": "エディターはこの目次を更新できません。"
+    "tocNotRefreshable": "エディターはこの目次を更新できません。",
+    "pageNumberFormat": null,
+    "pageNumberStart": null,
+    "sectionUnaddressable": null
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -239,7 +242,10 @@
       "tableOfContents": "カーソルが目次内",
       "viewing": "表示中は編集不可"
     },
-    "refreshToc": "目次の更新"
+    "refreshToc": "目次の更新",
+    "insertFooter": null,
+    "insertHeader": null,
+    "pageNumbers": null
   },
   "toc": {
     "refresh": "目次の更新",
@@ -628,6 +634,23 @@
       "deleteRows": "行全体を削除",
       "ok": "OK",
       "title": "セルの削除"
+    },
+    "pageNumbers": {
+      "continue": null,
+      "format": null,
+      "formatDecimal": null,
+      "formatLowerLetter": null,
+      "formatLowerRoman": null,
+      "formatUpperLetter": null,
+      "formatUpperRoman": null,
+      "numbering": null,
+      "range": null,
+      "scope": null,
+      "scopeDocument": null,
+      "scopeSection": null,
+      "startAt": null,
+      "title": null,
+      "formatOther": null
     }
   },
   "units": {

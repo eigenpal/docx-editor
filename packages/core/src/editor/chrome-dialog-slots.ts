@@ -12,4 +12,6 @@ export const DIALOG_SLOT_REASONS: Partial<Record<ChromeSlotId, string>> = {
     'page setup is not a command; render DocxEditor.PageSetupDialog with open and onClose',
   'paragraph.dialog':
     'the paragraph dialog is not a command; render DocxEditor.ParagraphDialog with open and onClose',
+  'insert.pageNumbers':
+    'page numbers is not a command; render DocxEditor.PageNumbersDialog with open and onClose',
 };

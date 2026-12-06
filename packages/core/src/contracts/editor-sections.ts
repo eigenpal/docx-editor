@@ -34,6 +34,23 @@ export interface EditorSectionCommands {
   };
 
   /**
+   * Page numbering of a section: `w:pgNumType` (ECMA-376 §17.6.12). `format` is the format of
+   * the PAGE field (`ST_NumberFormat`, §17.18.59): `decimal` (1, 2, 3), `lowerRoman` (i, ii),
+   * `upperRoman` (I, II), `lowerLetter` (a, b), or `upperLetter` (A, B). `start` is the number
+   * of the first page of the section, a whole number from 0 to 9999; `null` continues from the
+   * section before. An omitted field is left as it is. `scope` is "Apply to", as in
+   * `setPageSetup`, but defaults to `'section'`: the section the selection is in.
+   * With `scope: 'document'`, a `start` restarts every section at that number.
+   * `snapshot().pageSetup` reports the current values. One undo step; a write that every
+   * target section already holds returns `changed: false` and adds no undo step.
+   */
+  setPageNumbering: {
+    format?: 'decimal' | 'lowerRoman' | 'upperRoman' | 'lowerLetter' | 'upperLetter';
+    start?: number | null;
+    scope?: 'document' | 'section';
+  };
+
+  /**
    * Remove the section break at the end of the paragraph that holds the selection, as Delete in
    * front of it does. The paragraph that ends the section joins the next one, and the joined content takes
    * the next section's page setup, columns, page numbering, and headers and footers. In

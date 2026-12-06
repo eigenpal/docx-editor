@@ -75,7 +75,10 @@
       "tableOfContents": "הסמן בתוכן העניינים",
       "viewing": "אין עריכה בזמן צפייה"
     },
-    "refreshToc": "רענן תוכן עניינים"
+    "refreshToc": "רענן תוכן עניינים",
+    "insertFooter": null,
+    "insertHeader": null,
+    "pageNumbers": null
   },
   "formattingBar": {
     "groups": {
@@ -457,6 +460,23 @@
       "deleteRows": "מחק שורה שלמה",
       "ok": "אישור",
       "title": "מחק תאים"
+    },
+    "pageNumbers": {
+      "continue": null,
+      "format": null,
+      "formatDecimal": null,
+      "formatLowerLetter": null,
+      "formatLowerRoman": null,
+      "formatUpperLetter": null,
+      "formatUpperRoman": null,
+      "numbering": null,
+      "range": null,
+      "scope": null,
+      "scopeDocument": null,
+      "scopeSection": null,
+      "startAt": null,
+      "title": null,
+      "formatOther": null
     }
   },
   "units": {
@@ -1257,7 +1277,10 @@
     "noRefreshableToc": "מקם את הסמן בתוכן העניינים שברצונך לרענן.",
     "tocExists": "במסמך זה כבר יש תוכן עניינים. רענן אותו במקום זאת.",
     "noTocInDocument": "במסמך זה אין תוכן עניינים.",
-    "tocNotRefreshable": "העורך אינו יכול לרענן את תוכן העניינים הזה."
+    "tocNotRefreshable": "העורך אינו יכול לרענן את תוכן העניינים הזה.",
+    "pageNumberFormat": null,
+    "pageNumberStart": null,
+    "sectionUnaddressable": null
   },
   "equationPopup": {
     "apply": "החלה",

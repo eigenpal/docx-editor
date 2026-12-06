@@ -946,12 +946,12 @@ export const wordFeatures: WordFeature[] = [
     id: 'layout.page-num-format',
     name: 'Page number format (pgNumType)',
     category: 'layout',
-    editing: 'none',
+    editing: 'partial',
     rendering: 'partial',
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Page fields use the saved section numbering start and format unless the field specifies another format. Total-page fields use decimal numbers unless the field specifies another format. The editor has no section numbering controls.',
+      'Page fields use the section numbering start and format. You can set the start and five common formats per section. Other formats and chapter numbering are kept but cannot be edited.',
   },
 
   // --- Review ---------------------------------------------------------------

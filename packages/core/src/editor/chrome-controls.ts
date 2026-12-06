@@ -809,6 +809,9 @@ export type ChromeSlotId =
   | 'insert.refreshToc'
   | 'insert.bookmark'
   | 'insert.goToBookmark'
+  | 'insert.header'
+  | 'insert.footer'
+  | 'insert.pageNumbers'
   | 'insert.watermark';
 
 /**

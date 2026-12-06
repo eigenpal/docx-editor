@@ -74,7 +74,10 @@
       "tableOfContents": "Kursor w spisie treści",
       "viewing": "Brak edycji podczas wyświetlania"
     },
-    "refreshToc": "Aktualizuj spis treści"
+    "refreshToc": "Aktualizuj spis treści",
+    "insertFooter": null,
+    "insertHeader": null,
+    "pageNumbers": null
   },
   "formattingBar": {
     "groups": {
@@ -456,6 +459,23 @@
       "deleteRows": "Usuń cały wiersz",
       "ok": "OK",
       "title": "Usuń komórki"
+    },
+    "pageNumbers": {
+      "continue": null,
+      "format": null,
+      "formatDecimal": null,
+      "formatLowerLetter": null,
+      "formatLowerRoman": null,
+      "formatUpperLetter": null,
+      "formatUpperRoman": null,
+      "numbering": null,
+      "range": null,
+      "scope": null,
+      "scopeDocument": null,
+      "scopeSection": null,
+      "startAt": null,
+      "title": null,
+      "formatOther": null
     }
   },
   "units": {
@@ -1256,7 +1276,10 @@
     "noRefreshableToc": "Umieść kursor w spisie treści, który chcesz zaktualizować.",
     "tocExists": "Ten dokument ma już spis treści. Zamiast tego zaktualizuj go.",
     "noTocInDocument": "Ten dokument nie ma spisu treści.",
-    "tocNotRefreshable": "Edytor nie może zaktualizować tego spisu treści."
+    "tocNotRefreshable": "Edytor nie może zaktualizować tego spisu treści.",
+    "pageNumberFormat": null,
+    "pageNumberStart": null,
+    "sectionUnaddressable": null
   },
   "equationPopup": {
     "apply": "Zastosuj",

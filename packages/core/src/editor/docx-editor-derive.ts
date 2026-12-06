@@ -162,6 +162,12 @@ export function pageSetupOf(surface: PaginatedSurface | null): PageSetup | null 
       left: section.margins.leftTwips,
     },
     gutterTwips: section.margins.gutterTwips,
+    ...(section.pageNumbering?.fmt !== undefined
+      ? { pageNumberFormat: section.pageNumbering.fmt }
+      : {}),
+    ...(section.pageNumbering?.start !== undefined
+      ? { pageNumberStart: section.pageNumbering.start }
+      : {}),
   };
 }
 

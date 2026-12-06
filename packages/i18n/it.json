@@ -170,7 +170,10 @@
     "noRefreshableToc": "Posiziona il cursore nel sommario che vuoi aggiornare.",
     "tocExists": "Questo documento ha già un sommario. Aggiornalo invece.",
     "noTocInDocument": "Questo documento non ha un sommario.",
-    "tocNotRefreshable": "L'editor non può aggiornare questo sommario."
+    "tocNotRefreshable": "L'editor non può aggiornare questo sommario.",
+    "pageNumberFormat": null,
+    "pageNumberStart": null,
+    "sectionUnaddressable": null
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -239,7 +242,10 @@
       "tableOfContents": "Cursore nel sommario",
       "viewing": "Nessuna modifica in visualizzazione"
     },
-    "refreshToc": "Aggiorna sommario"
+    "refreshToc": "Aggiorna sommario",
+    "insertFooter": null,
+    "insertHeader": null,
+    "pageNumbers": null
   },
   "toc": {
     "refresh": "Aggiorna sommario",
@@ -628,6 +634,23 @@
       "deleteRows": "Elimina intera riga",
       "ok": "OK",
       "title": "Elimina celle"
+    },
+    "pageNumbers": {
+      "continue": null,
+      "format": null,
+      "formatDecimal": null,
+      "formatLowerLetter": null,
+      "formatLowerRoman": null,
+      "formatUpperLetter": null,
+      "formatUpperRoman": null,
+      "numbering": null,
+      "range": null,
+      "scope": null,
+      "scopeDocument": null,
+      "scopeSection": null,
+      "startAt": null,
+      "title": null,
+      "formatOther": null
     }
   },
   "units": {

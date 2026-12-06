@@ -74,7 +74,10 @@
       "tableOfContents": "Curseur dans la table des matières",
       "viewing": "Aucune modification en lecture"
     },
-    "refreshToc": "Mettre à jour la table des matières"
+    "refreshToc": "Mettre à jour la table des matières",
+    "insertFooter": null,
+    "insertHeader": null,
+    "pageNumbers": null
   },
   "formattingBar": {
     "groups": {
@@ -456,6 +459,23 @@
       "deleteRows": "Supprimer toute la ligne",
       "ok": "OK",
       "title": "Supprimer les cellules"
+    },
+    "pageNumbers": {
+      "continue": null,
+      "format": null,
+      "formatDecimal": null,
+      "formatLowerLetter": null,
+      "formatLowerRoman": null,
+      "formatUpperLetter": null,
+      "formatUpperRoman": null,
+      "numbering": null,
+      "range": null,
+      "scope": null,
+      "scopeDocument": null,
+      "scopeSection": null,
+      "startAt": null,
+      "title": null,
+      "formatOther": null
     }
   },
   "units": {
@@ -1256,7 +1276,10 @@
     "noRefreshableToc": "Placez le curseur dans la table des matières à mettre à jour.",
     "tocExists": "Ce document contient déjà une table des matières. Mettez-la plutôt à jour.",
     "noTocInDocument": "Ce document ne contient pas de table des matières.",
-    "tocNotRefreshable": "L'éditeur ne peut pas mettre à jour cette table des matières."
+    "tocNotRefreshable": "L'éditeur ne peut pas mettre à jour cette table des matières.",
+    "pageNumberFormat": null,
+    "pageNumberStart": null,
+    "sectionUnaddressable": null
   },
   "equationPopup": {
     "apply": "Appliquer",

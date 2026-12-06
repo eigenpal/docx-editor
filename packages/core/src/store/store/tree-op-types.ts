@@ -1,3 +1,4 @@
+import type { PageNumberFormat } from './tree-op-section-page-numbering.ts';
 import type { SetLegacyDropdownOp } from './legacy-dropdown-fields.ts';
 import type { SetFieldCodeOp } from './tree-op-field-code.ts';
 import type { PasteTableRowsOp } from './tree-op-paste-table-rows.ts';
@@ -526,6 +527,16 @@ export type TreeDocOp =
        * `w:type` already means a new page. Only the two kinds layout paginates are accepted.
        */
       readonly breakType?: 'nextPage' | 'continuous';
+      /**
+       * `w:pgNumType/@w:fmt` (§17.6.12, `ST_NumberFormat` §17.18.59): the format of the PAGE
+       * field in the section. `null` removes it, so the section numbers in decimal.
+       */
+      readonly pageNumberFormat?: PageNumberFormat | null;
+      /**
+       * `w:pgNumType/@w:start` (§17.6.12), 0 to 9999: the number of the first page of the
+       * section. `null` removes it, so the section continues from the one before it.
+       */
+      readonly pageNumberStart?: number | null;
       /**
        * "Apply to: This section": update only the section GOVERNING this
        * paragraph — the nearest mid-body `w:sectPr` at or after it, else the body-level

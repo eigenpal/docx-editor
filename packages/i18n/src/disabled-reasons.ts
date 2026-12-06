@@ -76,6 +76,11 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'nothing to redo': 'disabledReason.nothingToRedo',
   'the selection is already at the outermost level': 'disabledReason.outermostLevel',
   'the selection cannot indent any further': 'disabledReason.cannotIndentFurther',
+  // Keyed on the refusals in the engine's `page-numbering-command.ts`; the sentences must stay
+  // the same.
+  'the first page number must be a whole number from 0 to 9999': 'disabledReason.pageNumberStart',
+  'the page number format is not supported': 'disabledReason.pageNumberFormat',
+  'this section holds no paragraph to address it by': 'disabledReason.sectionUnaddressable',
   // Sentences earlier releases gave; hosts that override their keys keep working.
   // Earlier releases refused paragraph formatting inside a data-bound control with this one.
   'this content is bound to data and cannot change': 'disabledReason.boundParagraphFormat',

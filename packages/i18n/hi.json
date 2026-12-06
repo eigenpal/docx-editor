@@ -74,7 +74,10 @@
       "tableOfContents": "कर्सर विषय-सूची में है",
       "viewing": "देखते समय संपादन नहीं"
     },
-    "refreshToc": "विषय-सूची रीफ़्रेश करें"
+    "refreshToc": "विषय-सूची रीफ़्रेश करें",
+    "insertFooter": null,
+    "insertHeader": null,
+    "pageNumbers": null
   },
   "formattingBar": {
     "groups": {
@@ -456,6 +459,23 @@
       "deleteRows": "पूरी पंक्ति हटाएं",
       "ok": "ठीक",
       "title": "सेल हटाएं"
+    },
+    "pageNumbers": {
+      "continue": null,
+      "format": null,
+      "formatDecimal": null,
+      "formatLowerLetter": null,
+      "formatLowerRoman": null,
+      "formatUpperLetter": null,
+      "formatUpperRoman": null,
+      "numbering": null,
+      "range": null,
+      "scope": null,
+      "scopeDocument": null,
+      "scopeSection": null,
+      "startAt": null,
+      "title": null,
+      "formatOther": null
     }
   },
   "units": {
@@ -1256,7 +1276,10 @@
     "noRefreshableToc": "कर्सर को उस विषय-सूची में रखें जिसे आप रीफ़्रेश करना चाहते हैं।",
     "tocExists": "इस दस्तावेज़ में पहले से एक विषय-सूची है। इसके बजाय उसे रीफ़्रेश करें।",
     "noTocInDocument": "इस दस्तावेज़ में कोई विषय-सूची नहीं है।",
-    "tocNotRefreshable": "संपादक इस विषय-सूची को रीफ़्रेश नहीं कर सकता।"
+    "tocNotRefreshable": "संपादक इस विषय-सूची को रीफ़्रेश नहीं कर सकता।",
+    "pageNumberFormat": null,
+    "pageNumberStart": null,
+    "sectionUnaddressable": null
   },
   "equationPopup": {
     "apply": "लागू करें",

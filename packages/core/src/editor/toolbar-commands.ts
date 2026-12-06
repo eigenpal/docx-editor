@@ -131,6 +131,8 @@ const SLOT_COMMANDS: Partial<Record<ChromeSlotId, EditorCommand>> = {
   'insert.toc': { type: 'insertToc' },
   // Refreshes the table of contents at the selection, or the only one in the document.
   'insert.refreshToc': { type: 'refreshToc', mode: 'entire' },
+  'insert.header': { type: 'editHeaderFooter', position: 'header' },
+  'insert.footer': { type: 'editHeaderFooter', position: 'footer' },
   // Content-control remove maps to the public edit shape; the Editor facade resolves the
   // caret control. Show-all / form-fill / inspector are surface chrome, not commands — see
   // the special cases in `toolbarCommandState` / `runToolbarCommand`.
@@ -197,6 +199,9 @@ const CHROME_PROBES: Partial<Record<ChromeSlotId, EditorCommand>> = {
   // The Watermark dialog: whether the document's headers can carry a watermark is the
   // engine's question, which text or picture is the dialog's. Never executed.
   'insert.watermark': { type: 'setWatermark', watermark: { text: 'DRAFT' } },
+  // The Page Numbers dialog: whether the section's numbering can change is the engine's
+  // question, which format and start is the dialog's. Never executed.
+  'insert.pageNumbers': { type: 'setPageNumbering', start: null },
   // The Split Cells dialog: whether the cell splits is the engine's question, into how many
   // rows and columns is the dialog's. Never executed.
   'table.splitCell': { type: 'splitCell', rows: 1, cols: 2 },

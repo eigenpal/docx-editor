@@ -74,7 +74,10 @@
       "tableOfContents": "光标在目录中",
       "viewing": "查看时不可编辑"
     },
-    "refreshToc": "更新目录"
+    "refreshToc": "更新目录",
+    "insertFooter": null,
+    "insertHeader": null,
+    "pageNumbers": null
   },
   "formattingBar": {
     "groups": {
@@ -456,6 +459,23 @@
       "deleteRows": "删除整行",
       "ok": "确定",
       "title": "删除单元格"
+    },
+    "pageNumbers": {
+      "continue": null,
+      "format": null,
+      "formatDecimal": null,
+      "formatLowerLetter": null,
+      "formatLowerRoman": null,
+      "formatUpperLetter": null,
+      "formatUpperRoman": null,
+      "numbering": null,
+      "range": null,
+      "scope": null,
+      "scopeDocument": null,
+      "scopeSection": null,
+      "startAt": null,
+      "title": null,
+      "formatOther": null
     }
   },
   "units": {
@@ -1256,7 +1276,10 @@
     "noRefreshableToc": "请将光标放在要更新的目录中。",
     "tocExists": "此文档已有目录。请改为更新目录。",
     "noTocInDocument": "此文档没有目录。",
-    "tocNotRefreshable": "编辑器无法更新此目录。"
+    "tocNotRefreshable": "编辑器无法更新此目录。",
+    "pageNumberFormat": null,
+    "pageNumberStart": null,
+    "sectionUnaddressable": null
   },
   "equationPopup": {
     "apply": "应用",

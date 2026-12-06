@@ -6,6 +6,7 @@
 // sub-object references stable across re-derivations.
 
 import { watermarkRefusal } from './docx-editor-watermark.ts';
+import { pageNumberingSupport } from './page-numbering-command.ts';
 import type { EditorCommand, EditorError } from '@docx-editor.dev/core/contracts/editor';
 import type { SemanticSelection as SurfaceSelection } from '@docx-editor.dev/core/layout';
 // Direct, not through the layout barrel: this is an internal bound the write shares with
@@ -604,6 +605,8 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
             reason: 'proposeDeletion requires a non-empty author',
           }
         : { supported: true, mutating: true };
+    case 'setPageNumbering':
+      return pageNumberingSupport(command);
     case 'setPageSetup': {
       const dims = [command.pageWidth, command.pageHeight];
       const margins = [

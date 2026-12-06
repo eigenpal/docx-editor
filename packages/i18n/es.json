@@ -170,7 +170,10 @@
     "noRefreshableToc": "Coloque el cursor en la tabla de contenido que desea actualizar.",
     "tocExists": "Este documento ya tiene una tabla de contenido. Actualícela en su lugar.",
     "noTocInDocument": "Este documento no tiene tabla de contenido.",
-    "tocNotRefreshable": "El editor no puede actualizar esta tabla de contenido."
+    "tocNotRefreshable": "El editor no puede actualizar esta tabla de contenido.",
+    "pageNumberFormat": null,
+    "pageNumberStart": null,
+    "sectionUnaddressable": null
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
@@ -239,7 +242,10 @@
       "tableOfContents": "Cursor en la tabla de contenido",
       "viewing": "Sin ediciones al ver"
     },
-    "refreshToc": "Actualizar tabla de contenido"
+    "refreshToc": "Actualizar tabla de contenido",
+    "insertFooter": null,
+    "insertHeader": null,
+    "pageNumbers": null
   },
   "toc": {
     "refresh": "Actualizar tabla de contenido",
@@ -628,6 +634,23 @@
       "deleteRows": "Eliminar toda la fila",
       "ok": "Aceptar",
       "title": "Eliminar celdas"
+    },
+    "pageNumbers": {
+      "continue": null,
+      "format": null,
+      "formatDecimal": null,
+      "formatLowerLetter": null,
+      "formatLowerRoman": null,
+      "formatUpperLetter": null,
+      "formatUpperRoman": null,
+      "numbering": null,
+      "range": null,
+      "scope": null,
+      "scopeDocument": null,
+      "scopeSection": null,
+      "startAt": null,
+      "title": null,
+      "formatOther": null
     }
   },
   "units": {

@@ -17,11 +17,13 @@ import { DocxEditorParagraphDialog } from './DocxEditorParagraphDialog';
 import { DocxEditorWatermarkDialog } from './DocxEditorWatermark';
 import { DocxEditorBookmarkDialog } from './DocxEditorBookmark';
 import { DocxEditorSplitCellDialog } from './DocxEditorSplitCell';
+import { DocxEditorPageNumbersDialog } from './DocxEditorPageNumbers';
 import { DocxEditorDeleteCellsDialog } from './DocxEditorDeleteCellsDialog';
 import { DocxEditorTextFormFieldDialog } from './DocxEditorTextFormFieldDialog';
 import { useChromeDir } from '../i18n';
 
-type DialogKind = 'pageSetup' | 'paragraph' | 'watermark' | 'bookmark' | 'splitCell';
+type DialogKind =
+  'pageSetup' | 'paragraph' | 'watermark' | 'bookmark' | 'splitCell' | 'pageNumbers';
 interface DialogHost {
   readonly container: HTMLElement | null;
   readonly ownsPageSetup: boolean;
@@ -242,6 +244,12 @@ export function DialogProvider({
         renderPopup(popups.splitCell, props)
       ) : (
         <DocxEditorSplitCellDialog {...props} />
+      )
+    ) : active === 'pageNumbers' && popups?.pageNumbers !== false ? (
+      popups?.pageNumbers ? (
+        renderPopup(popups.pageNumbers, props)
+      ) : (
+        <DocxEditorPageNumbersDialog {...props} />
       )
     ) : markupSession && popups?.revisionMarkup !== false ? (
       popups?.revisionMarkup ? (

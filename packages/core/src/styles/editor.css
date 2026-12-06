@@ -9602,10 +9602,18 @@ p.docx-review__refused {
   padding: 0;
   border: 0;
 }
-/* Delete cells: a short list of choices, sized to its rows. */
+/* Delete cells and page numbers: a short list of choices, sized to its rows. */
 .docx-editor :where([data-docx-dialog='deleteCells']) .docx-dialog__fieldset,
-.docx-editor:where([data-docx-dialog='deleteCells']) .docx-dialog__fieldset {
+.docx-editor:where([data-docx-dialog='deleteCells']) .docx-dialog__fieldset,
+.docx-editor :where([data-docx-dialog='pageNumbers']) .docx-dialog__fieldset,
+.docx-editor:where([data-docx-dialog='pageNumbers']) .docx-dialog__fieldset {
   flex: none;
+}
+/* A fieldset legend heads its choices, so it sizes to its text. */
+.docx-editor .docx-dialog__fieldset > legend.docx-dialog__label {
+  width: auto;
+  padding: 0;
+  margin-bottom: 4px;
 }
 .docx-editor .docx-dialog__preview {
   position: relative;

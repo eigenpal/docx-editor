@@ -210,6 +210,9 @@ test.each([
   ['there is no refreshable table of contents at the selection', 'noRefreshableToc'],
   ['the document has no table of contents', 'noTocInDocument'],
   ['the editor cannot refresh this table of contents', 'tocNotRefreshable'],
+  ['the first page number must be a whole number from 0 to 9999', 'pageNumberStart'],
+  ['the page number format is not supported', 'pageNumberFormat'],
+  ['this section holds no paragraph to address it by', 'sectionUnaddressable'],
   ['no Go To view is registered', 'noGoToView'],
   ['no bookmark dialog is registered', 'noBookmarkDialog'],
 ] as const)('the chrome refusal "%s" is translatable', (reason, key) => {

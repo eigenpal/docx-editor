@@ -74,7 +74,10 @@
       "tableOfContents": "Cursor im Inhaltsverzeichnis",
       "viewing": "Keine Bearbeitung beim Anzeigen"
     },
-    "refreshToc": "Inhaltsverzeichnis aktualisieren"
+    "refreshToc": "Inhaltsverzeichnis aktualisieren",
+    "insertFooter": null,
+    "insertHeader": null,
+    "pageNumbers": null
   },
   "formattingBar": {
     "groups": {
@@ -456,6 +459,23 @@
       "deleteRows": "Ganze Zeile löschen",
       "ok": "OK",
       "title": "Zellen löschen"
+    },
+    "pageNumbers": {
+      "continue": null,
+      "format": null,
+      "formatDecimal": null,
+      "formatLowerLetter": null,
+      "formatLowerRoman": null,
+      "formatUpperLetter": null,
+      "formatUpperRoman": null,
+      "numbering": null,
+      "range": null,
+      "scope": null,
+      "scopeDocument": null,
+      "scopeSection": null,
+      "startAt": null,
+      "title": null,
+      "formatOther": null
     }
   },
   "units": {
@@ -1256,7 +1276,10 @@
     "noRefreshableToc": "Setzen Sie den Cursor in das Inhaltsverzeichnis, das Sie aktualisieren möchten.",
     "tocExists": "Dieses Dokument hat bereits ein Inhaltsverzeichnis. Aktualisieren Sie es stattdessen.",
     "noTocInDocument": "Dieses Dokument hat kein Inhaltsverzeichnis.",
-    "tocNotRefreshable": "Der Editor kann dieses Inhaltsverzeichnis nicht aktualisieren."
+    "tocNotRefreshable": "Der Editor kann dieses Inhaltsverzeichnis nicht aktualisieren.",
+    "pageNumberFormat": null,
+    "pageNumberStart": null,
+    "sectionUnaddressable": null
   },
   "equationPopup": {
     "apply": "Übernehmen",

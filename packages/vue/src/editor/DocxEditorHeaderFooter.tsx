@@ -11,6 +11,7 @@ import { useTranslation } from '../i18n';
 import type { TranslationKey } from '../i18n';
 import { Z_INDEX } from '../styles/zIndex';
 import { useDocxEditor } from './context';
+import { useDialogHost } from './dialog-host';
 import { guardToolbarMousedown } from './toolbar/ToolbarButton';
 import { MEASUREMENT_UNIT_LABELS } from '@docx-editor.dev/core/editor';
 import { MeasurementInput } from './MeasurementInput';
@@ -44,6 +45,9 @@ const PAGE_FIELDS = [
   { field: 'SECTIONPAGES', labelKey: 'headerFooter.insertSectionPages' },
   { field: 'PAGE_X_OF_Y', labelKey: 'headerFooter.insertPageXofY' },
 ] as const;
+
+/** The Page numbers dialog's probe: whether the section's numbering can change. Never run. */
+const PAGE_NUMBERS_PROBE: EditorCommand = { type: 'setPageNumbering', start: null };
 
 function useCommandGate(command: EditorCommand) {
   const editorRef = useDocxEditor();
@@ -229,6 +233,8 @@ const OptionsMenu = defineComponent({
     const linkGate = useCommandGate(linkCmd.value);
     const unlinkGate = useCommandGate(unlinkCmd.value);
     const removeGate = useCommandGate(removeCmd.value);
+    const pageNumbersGate = useCommandGate(PAGE_NUMBERS_PROBE);
+    const dialogs = useDialogHost();
 
     return () => (
       <div ref={menuRef} class="docx-hf-chrome__options" onMousedown={props.onChromeMousedown}>
@@ -277,6 +283,22 @@ const OptionsMenu = defineComponent({
                 </button>
               );
             })}
+            {dialogs ? (
+              <button
+                type="button"
+                role="menuitem"
+                class="docx-hf-chrome__menu-item"
+                disabled={!pageNumbersGate.value.enabled}
+                title={pageNumbersGate.value.reason ?? undefined}
+                onClick={() => {
+                  open.value = false;
+                  dialogs.open('pageNumbers', triggerRef.value);
+                }}
+                onMousedown={props.onChromeMousedown}
+              >
+                {t('toolbar.pageNumbers')}
+              </button>
+            ) : null}
             <div class="docx-hf-chrome__menu-separator" role="separator" />
             <label class="docx-hf-chrome__menu-row">
               <input

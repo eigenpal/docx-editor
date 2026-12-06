@@ -4195,6 +4195,9 @@ export type PackageTransactResult = {
 export const PAGE_BREAK_CHAR = "\f";
 
 // @public
+export type PageNumberFormat = 'decimal' | 'lowerRoman' | 'upperRoman' | 'lowerLetter' | 'upperLetter';
+
+// @public
 export type ParagraphBorderEdgeName = 'top' | 'left' | 'bottom' | 'right' | 'between' | 'bar';
 
 // @public
@@ -5773,6 +5776,8 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly op: 'setSectionProperties';
     readonly orientation?: 'portrait' | 'landscape';
     readonly pageHeightTwips?: number;
+    readonly pageNumberFormat?: PageNumberFormat | null;
+    readonly pageNumberStart?: number | null;
     readonly pageWidthTwips?: number;
 } | {
     readonly breakType?: 'nextPage' | 'continuous';

@@ -74,7 +74,10 @@
       "tableOfContents": "Cursor no sumário",
       "viewing": "Sem edições ao visualizar"
     },
-    "refreshToc": "Atualizar sumário"
+    "refreshToc": "Atualizar sumário",
+    "insertFooter": null,
+    "insertHeader": null,
+    "pageNumbers": null
   },
   "formattingBar": {
     "groups": {
@@ -456,6 +459,23 @@
       "deleteRows": "Excluir linha inteira",
       "ok": "OK",
       "title": "Excluir células"
+    },
+    "pageNumbers": {
+      "continue": null,
+      "format": null,
+      "formatDecimal": null,
+      "formatLowerLetter": null,
+      "formatLowerRoman": null,
+      "formatUpperLetter": null,
+      "formatUpperRoman": null,
+      "numbering": null,
+      "range": null,
+      "scope": null,
+      "scopeDocument": null,
+      "scopeSection": null,
+      "startAt": null,
+      "title": null,
+      "formatOther": null
     }
   },
   "units": {
@@ -1256,7 +1276,10 @@
     "noRefreshableToc": "Coloque o cursor no sumário que você quer atualizar.",
     "tocExists": "Este documento já tem um sumário. Atualize-o em vez disso.",
     "noTocInDocument": "Este documento não tem sumário.",
-    "tocNotRefreshable": "O editor não pode atualizar este sumário."
+    "tocNotRefreshable": "O editor não pode atualizar este sumário.",
+    "pageNumberFormat": null,
+    "pageNumberStart": null,
+    "sectionUnaddressable": null
   },
   "equationPopup": {
     "apply": "Aplicar",

@@ -4,7 +4,10 @@
 import { GENERATED_ICON_PATHS } from './generated-icon-paths.ts';
 import type { ChromeMenu } from './chrome-menu-entries.ts';
 
-/** The Insert menu: objects, notes, breaks, the table of contents, and bookmarks. */
+/**
+ * The Insert menu: objects, notes, breaks, fields, the table of contents, bookmarks, headers,
+ * and footers.
+ */
 export const INSERT_MENU: ChromeMenu = {
   id: 'insert',
   labelKey: 'toolbar.insert',
@@ -34,6 +37,10 @@ export const INSERT_MENU: ChromeMenu = {
     { kind: 'item', slot: 'insert.refreshToc' },
     { kind: 'item', slot: 'insert.bookmark', shortcutKey: 'toolbar.bookmarkShortcut' },
     { kind: 'item', slot: 'insert.goToBookmark' },
+    { kind: 'separator' },
+    { kind: 'item', slot: 'insert.header' },
+    { kind: 'item', slot: 'insert.footer' },
+    { kind: 'item', slot: 'insert.pageNumbers' },
     { kind: 'item', slot: 'insert.watermark' },
   ],
 };

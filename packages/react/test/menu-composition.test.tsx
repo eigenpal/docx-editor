@@ -754,6 +754,9 @@ describe('chrome contracts', () => {
       'insert.refreshToc',
       'insert.bookmark',
       'insert.goToBookmark',
+      'insert.header',
+      'insert.footer',
+      'insert.pageNumbers',
       'insert.watermark',
     ]);
     expect(row(view, 'insert.toc').className).toContain('my-toc');

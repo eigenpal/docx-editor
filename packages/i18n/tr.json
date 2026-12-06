@@ -74,7 +74,10 @@
       "tableOfContents": "İmleç içindekiler tablosunda",
       "viewing": "Görüntülerken düzenleme yok"
     },
-    "refreshToc": "İçindekiler tablosunu yenile"
+    "refreshToc": "İçindekiler tablosunu yenile",
+    "insertFooter": null,
+    "insertHeader": null,
+    "pageNumbers": null
   },
   "formattingBar": {
     "groups": {
@@ -456,6 +459,23 @@
       "deleteRows": "Satırın tamamını sil",
       "ok": "Tamam",
       "title": "Hücreleri sil"
+    },
+    "pageNumbers": {
+      "continue": null,
+      "format": null,
+      "formatDecimal": null,
+      "formatLowerLetter": null,
+      "formatLowerRoman": null,
+      "formatUpperLetter": null,
+      "formatUpperRoman": null,
+      "numbering": null,
+      "range": null,
+      "scope": null,
+      "scopeDocument": null,
+      "scopeSection": null,
+      "startAt": null,
+      "title": null,
+      "formatOther": null
     }
   },
   "units": {
@@ -1256,7 +1276,10 @@
     "noRefreshableToc": "İmleci yenilemek istediğiniz içindekiler tablosuna yerleştirin.",
     "tocExists": "Bu belgede zaten bir içindekiler tablosu var. Bunun yerine onu yenileyin.",
     "noTocInDocument": "Bu belgede içindekiler tablosu yok.",
-    "tocNotRefreshable": "Düzenleyici bu içindekiler tablosunu yenileyemez."
+    "tocNotRefreshable": "Düzenleyici bu içindekiler tablosunu yenileyemez.",
+    "pageNumberFormat": null,
+    "pageNumberStart": null,
+    "sectionUnaddressable": null
   },
   "equationPopup": {
     "apply": "Uygula",

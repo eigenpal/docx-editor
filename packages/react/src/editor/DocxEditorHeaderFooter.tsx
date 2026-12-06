@@ -19,6 +19,7 @@ import { useHeaderFooterState } from './useHeaderFooterState';
 import { useScopedChromeAnchor } from './useScopedChromeAnchor';
 import { usePopupEscape } from './toolbar/usePopupEscape';
 import { HeaderFooterLinkConfirm } from './HeaderFooterLinkConfirm';
+import { useDialogHost } from './dialog-host';
 import {
   focusMenuItemForKey,
   isComposingKeyEvent,
@@ -51,6 +52,9 @@ const PAGE_FIELDS = [
   { field: 'SECTIONPAGES', labelKey: 'headerFooter.insertSectionPages' },
   { field: 'PAGE_X_OF_Y', labelKey: 'headerFooter.insertPageXofY' },
 ] as const;
+
+/** The Page numbers dialog's probe: whether the section's numbering can change. Never run. */
+const PAGE_NUMBERS_PROBE: EditorCommand = { type: 'setPageNumbering', start: null };
 
 function useCommandGate(command: EditorCommand): { enabled: boolean; reason: string | null } {
   const editor = useDocxEditor();
@@ -163,6 +167,8 @@ function OptionsMenu(props: {
   });
 
   const titlePageGate = useCommandGate(titlePageCmd);
+  const pageNumbersGate = useCommandGate(PAGE_NUMBERS_PROBE);
+  const dialogs = useDialogHost();
   const evenOddGate = useCommandGate(evenOddCmd);
   const linkGate = useCommandGate(linkCmd);
   const unlinkGate = useCommandGate(unlinkCmd);
@@ -212,6 +218,22 @@ function OptionsMenu(props: {
               </button>
             );
           })}
+          {dialogs ? (
+            <button
+              type="button"
+              role="menuitem"
+              className="docx-hf-chrome__menu-item"
+              disabled={!pageNumbersGate.enabled}
+              title={pageNumbersGate.reason ?? undefined}
+              onClick={() => {
+                setOpen(false);
+                dialogs.open('pageNumbers', triggerRef.current);
+              }}
+              onMouseDown={onMouseDown}
+            >
+              {t('toolbar.pageNumbers')}
+            </button>
+          ) : null}
           <div className="docx-hf-chrome__menu-separator" role="separator" />
           <label className="docx-hf-chrome__menu-row">
             <input

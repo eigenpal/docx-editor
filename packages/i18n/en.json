@@ -149,6 +149,9 @@
     "nothingToRedo": "There is nothing to redo",
     "outermostLevel": "The selection is already at the outermost level",
     "cannotIndentFurther": "The selection can't be indented any further",
+    "pageNumberStart": "The first page number must be a whole number from 0 to 9999",
+    "pageNumberFormat": "This page number format isn't supported",
+    "sectionUnaddressable": "This section has no paragraph that the editor can use to change it",
     "noGoToView": "Go To isn't available here",
     "noBookmarkDialog": "Bookmarks can't be added here",
     "dataBound": "This content is bound to data.",
@@ -208,6 +211,9 @@
       "dataBound": "Content bound to data"
     },
     "watermark": "Watermark",
+    "insertHeader": "Header",
+    "insertFooter": "Footer",
+    "pageNumbers": "Page numbers…",
     "help": "Help",
     "reportIssue": "Report issue",
     "export": "Export",
@@ -620,6 +626,23 @@
       "range": "Enter a whole number from 1 to {max}",
       "oneCell": "Split into at least two cells",
       "submit": "Split"
+    },
+    "pageNumbers": {
+      "title": "Page numbers",
+      "format": "Number format",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperRoman": "I, II, III",
+      "formatLowerLetter": "a, b, c",
+      "formatUpperLetter": "A, B, C",
+      "formatOther": "Other (keep the current format)",
+      "numbering": "Page numbering",
+      "continue": "Continue from the previous section",
+      "startAt": "Start at",
+      "range": "Enter a whole number from 0 to {max}",
+      "scope": "Apply to",
+      "scopeSection": "This section",
+      "scopeDocument": "Whole document"
     },
     "deleteCells": {
       "shiftLeft": "Shift cells left",

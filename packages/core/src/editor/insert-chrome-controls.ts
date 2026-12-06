@@ -108,6 +108,26 @@ export const INSERT_CHROME_GROUP = {
       state: { kind: 'command' },
     },
     {
+      // Opens the default header of the selection's section for editing, creating it if needed.
+      id: 'header',
+      labelKey: 'toolbar.insertHeader',
+      paths: GENERATED_ICON_PATHS['vertical_align_top'],
+      state: { kind: 'command' },
+    },
+    {
+      id: 'footer',
+      labelKey: 'toolbar.insertFooter',
+      paths: GENERATED_ICON_PATHS['vertical_align_bottom'],
+      state: { kind: 'command' },
+    },
+    {
+      // Opens the Page Numbers dialog; the dialog supplies the format and the start.
+      id: 'pageNumbers',
+      labelKey: 'toolbar.pageNumbers',
+      paths: GENERATED_ICON_PATHS['format_list_numbered'],
+      state: { kind: 'command' },
+    },
+    {
       // Opens the Watermark dialog; the dialog supplies the command's values.
       id: 'watermark',
       labelKey: 'toolbar.watermark',

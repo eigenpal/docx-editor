@@ -74,7 +74,10 @@
       "tableOfContents": "Kursor di daftar isi",
       "viewing": "Tidak ada edit saat melihat"
     },
-    "refreshToc": "Segarkan daftar isi"
+    "refreshToc": "Segarkan daftar isi",
+    "insertFooter": null,
+    "insertHeader": null,
+    "pageNumbers": null
   },
   "formattingBar": {
     "groups": {
@@ -456,6 +459,23 @@
       "deleteRows": "Hapus seluruh baris",
       "ok": "OK",
       "title": "Hapus Sel"
+    },
+    "pageNumbers": {
+      "continue": null,
+      "format": null,
+      "formatDecimal": null,
+      "formatLowerLetter": null,
+      "formatLowerRoman": null,
+      "formatUpperLetter": null,
+      "formatUpperRoman": null,
+      "numbering": null,
+      "range": null,
+      "scope": null,
+      "scopeDocument": null,
+      "scopeSection": null,
+      "startAt": null,
+      "title": null,
+      "formatOther": null
     }
   },
   "units": {
@@ -1256,7 +1276,10 @@
     "noRefreshableToc": "Letakkan kursor di daftar isi yang ingin Anda segarkan.",
     "tocExists": "Dokumen ini sudah memiliki daftar isi. Segarkan daftar isi tersebut.",
     "noTocInDocument": "Dokumen ini tidak memiliki daftar isi.",
-    "tocNotRefreshable": "Editor tidak dapat menyegarkan daftar isi ini."
+    "tocNotRefreshable": "Editor tidak dapat menyegarkan daftar isi ini.",
+    "pageNumberFormat": null,
+    "pageNumberStart": null,
+    "sectionUnaddressable": null
   },
   "equationPopup": {
     "apply": "Terapkan",
