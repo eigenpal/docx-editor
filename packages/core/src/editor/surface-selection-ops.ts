@@ -817,6 +817,43 @@ export function reachPastPaintedEnd(
 }
 
 /**
+ * The TOCs that `planRangeDeletion` removes whole for an untracked range, without the rest
+ * of the plan. It takes the same steps as the plan: the covered TOCs go first, and the rest
+ * of the range is asked again against the part without them.
+ *
+ * The write guard asks this on each selection change that reaches a TOC. The rest of the
+ * plan walks the whole part for tables and content controls, and no TOC comes from it.
+ */
+export function tocsRemovedByRangeDeletion(
+  layout: SemanticLayout,
+  part: OoxmlPart,
+  from: SemanticPosition,
+  to: SemanticPosition,
+  order: readonly string[],
+  rewritten: ReadonlyMap<string, string> = NO_REWRITES
+): readonly string[] {
+  // Inside one paragraph the plan is a text deletion.
+  if (from.paragraphId === to.paragraphId) return [];
+  const firstIndex = order.indexOf(from.paragraphId);
+  const lastIndex = order.indexOf(to.paragraphId);
+  if (firstIndex === -1 || lastIndex === -1) return [];
+  const textOf = (paragraphId: string): string =>
+    rewritten.get(paragraphId) ?? paragraphTextFromLayout(layout, paragraphId);
+  const covered = coveredParagraphIdsIn(textOf, order, firstIndex, lastIndex, from, to);
+  const tocs = coveredTocRemoval(part, covered, order);
+  if (!tocs) return [];
+  const rest = rangeAfterTocRemoval(order, firstIndex, lastIndex, from, to, tocs, textOf);
+  if (!rest) return [];
+  const removed = tocs.ops.flatMap((op) => (op.op === 'removeToc' ? [op.tocId] : []));
+  if (rest.collapsed) return removed;
+  const restOrder = order.filter((id) => !tocs.deleted.has(id));
+  return [
+    ...removed,
+    ...tocsRemovedByRangeDeletion(layout, tocs.part, rest.from, rest.to, restOrder, tocs.kept),
+  ];
+}
+
+/**
  * The range left after covered TOCs go: each end moves off a removed paragraph to the nearest
  * paragraph that stays inside the range. A range that held only the TOCs collapses beside
  * them. Null when no paragraph stays in the document to hold the caret.

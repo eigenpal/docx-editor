@@ -10,7 +10,11 @@
 
 import { applyTreeOp, paragraphOffsetIndex, paragraphTextOf } from '@docx-editor.dev/core/store';
 import { findNode } from '../store/package/ooxml-edit.ts';
-import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
+import {
+  validateOoxmlPartDelta,
+  type OoxmlNode,
+  type OoxmlPart,
+} from '../store/package/ooxml-tree.ts';
 import { detectBodyTocs } from '../store/package/toc-detect.ts';
 import type { TreeDocOp } from '../store/store/tree-op-types.ts';
 
@@ -27,6 +31,33 @@ export interface CoveredTocRemoval {
    * that text, so the rest of the plan deletes it.
    */
   readonly kept: ReadonlyMap<string, string>;
+}
+
+/** The removals made from each part, by TOC id. An entry goes with its part. */
+const removals = new WeakMap<OoxmlPart, Map<string, OoxmlPart | null>>();
+
+/**
+ * The part after `removeToc`, or null when the store refuses the removal. One answer per part
+ * and TOC: the answer does not depend on the range, and the write guard asks this for each
+ * selection change while the reader drags or extends a selection over a TOC.
+ *
+ * The removal is checked against the part before it, as the commit checks a transaction
+ * (`validateOoxmlPartDelta`): the part before it was checked when it was published, and the
+ * removal shares every subtree it does not change. A check of the whole part cost as much as
+ * the document is long, for each selection change.
+ */
+function partWithoutToc(part: OoxmlPart, tocId: string): OoxmlPart | null {
+  let byToc = removals.get(part);
+  if (!byToc) {
+    byToc = new Map();
+    removals.set(part, byToc);
+  }
+  const known = byToc.get(tocId);
+  if (known !== undefined) return known;
+  const applied = applyTreeOp(part, { op: 'removeToc', tocId }, { deferValidation: true });
+  const result = applied.ok && validateOoxmlPartDelta(part, applied.part).ok ? applied.part : null;
+  byToc.set(tocId, result);
+  return result;
 }
 
 function paragraphIdsUnder(node: OoxmlNode, out: string[] = []): string[] {
@@ -63,11 +94,11 @@ export function coveredTocRemoval(
     const selectable = [...ids].filter((id) => known.has(id));
     if (selectable.length === 0 || !selectable.every((id) => covered.has(id))) continue;
     const op: TreeDocOp = { op: 'removeToc', tocId: toc.id };
-    const applied = applyTreeOp(current, op);
-    if (!applied.ok) continue;
+    const removed = partWithoutToc(current, toc.id);
+    if (!removed) continue;
     // A TOC paragraph that stays holds the text around the field, which the range covers. The
     // rest of the plan can delete it only in a paragraph of the reading order.
-    const kept = [...ids].map((id) => findNode(applied.part, id)).filter((node) => !!node);
+    const kept = [...ids].map((id) => findNode(removed, id)).filter((node) => !!node);
     if (
       kept.some(
         (node) =>
@@ -76,7 +107,7 @@ export function coveredTocRemoval(
       )
     )
       continue;
-    current = applied.part;
+    current = removed;
     ops.push(op);
     for (const id of ids) touched.add(id);
   }
