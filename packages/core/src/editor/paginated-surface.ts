@@ -6204,6 +6204,7 @@ export function mountPaginatedSurface(
       ...(runtimeOptions.openingFonts
         ? {
             fontsAhead: runtimeOptions.openingFonts.ahead,
+            fontsWaiting: runtimeOptions.openingFonts.waiting,
             fontsDone: runtimeOptions.openingFonts.done,
           }
         : {}),

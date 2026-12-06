@@ -1,5 +1,9 @@
 import { numberingFontInputs } from './numbering-font-inputs.ts';
-import type { OoxmlElement } from '../store/package/ooxml-tree.ts';
+import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
+import {
+  blockStoryContainerChildren,
+  MAX_STORY_SDT_NESTING,
+} from '../store/package/story-blocks.ts';
 import type { ThemeFonts } from '../layout/run-style.ts';
 import { createEastAsianLanguageFontScanner } from '../layout/east-asian-font-families.ts';
 import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
@@ -111,10 +115,87 @@ export function glyphFontWarmCalls(
   return calls;
 }
 
-/** The top-level blocks of `session`'s main document body. */
-export function bodyBlocksOf(session: Pick<TreeDocxSessionView, 'part'>): readonly OoxmlElement[] {
+/** Body-level range markers: they hold no text, and the layout's block list leaves them out. */
+const RANGE_MARKERS = new Set([
+  'bookmarkStart',
+  'bookmarkEnd',
+  'permStart',
+  'permEnd',
+  'commentRangeStart',
+  'commentRangeEnd',
+  'moveFromRangeStart',
+  'moveFromRangeEnd',
+  'moveToRangeStart',
+  'moveToRangeEnd',
+  'proofErr',
+  'sectPr',
+]);
+
+/** A body's blocks as the scan reads them, and their positions by id, built on first use. */
+interface FlatBody {
+  readonly blocks: readonly OoxmlElement[];
+  ids?: Map<string, number>;
+}
+const flatBodies = new WeakMap<object, FlatBody>();
+
+function flatBodyOf(session: Pick<TreeDocxSessionView, 'part'>): FlatBody {
   const body = session.part().root.children.find((child) => child.kind === 'body');
-  return body?.kind === 'body' ? (body.children as readonly OoxmlElement[]) : [];
+  if (body?.kind !== 'body') return { blocks: [] };
+  let flat = flatBodies.get(body);
+  if (flat) return flat;
+  const blocks: OoxmlElement[] = [];
+  const collect = (nodes: readonly OoxmlNode[], depth: number): void => {
+    for (const node of nodes) {
+      if (node.kind === 'textValue') continue;
+      const nested = node.kind === 'paragraph' ? null : blockStoryContainerChildren(node);
+      if (nested !== null && depth < MAX_STORY_SDT_NESTING) collect(nested, depth + 1);
+      else if (
+        node.kind === 'paragraph' ||
+        node.kind === 'table' ||
+        !RANGE_MARKERS.has(node.localName)
+      )
+        blocks.push(node);
+    }
+  };
+  collect(body.children, 0);
+  flatBodies.set(body, (flat = { blocks }));
+  return flat;
+}
+
+/**
+ * The blocks of `session`'s main document body, in document order, as the layout counts them:
+ * a block-level content control (`w:sdt`, `CT_SdtBlock`, ECMA-376 Part 1 §17.5.2.29) and a
+ * block-level custom XML element (`w:customXml`, `CT_CustomXmlBlock`, §17.5.1.6) stand for the
+ * blocks they hold, and body-level range markers such as `w:bookmarkStart` (§17.13.6.2) are left
+ * out. A body that is one large content control is read in steps like any other.
+ *
+ * The layout can still merge paragraphs, so an index into its list is not an index into this
+ * one: map a layout block with {@link bodyBlockIndexOf}.
+ */
+export function bodyBlocksOf(session: Pick<TreeDocxSessionView, 'part'>): readonly OoxmlElement[] {
+  return flatBodyOf(session).blocks;
+}
+
+/**
+ * The index in {@link bodyBlocksOf} of the block with the id of `block`, a block of the layout's
+ * list, or -1. A merged paragraph carries the id of one of its members, so the index can fall
+ * on a later member; a caller that reads the blocks before it then reads a little more.
+ */
+export function bodyBlockIndexOf(
+  session: Pick<TreeDocxSessionView, 'part'>,
+  block: unknown
+): number {
+  const id =
+    typeof block === 'object' && block !== null && 'id' in block
+      ? String((block as { readonly id: unknown }).id)
+      : undefined;
+  if (id === undefined) return -1;
+  const flat = flatBodyOf(session);
+  if (!flat.ids) {
+    flat.ids = new Map();
+    for (const [index, entry] of flat.blocks.entries()) flat.ids.set(entry.id, index);
+  }
+  return flat.ids.get(id) ?? -1;
 }
 
 /**
@@ -134,10 +215,11 @@ function bodySliceRoots(
       if (from === 0) roots.push(root);
       continue;
     }
+    const blocks = bodyBlocksOf(session).slice(from, to);
     roots.push({
       ...root,
       children: root.children.map((child) =>
-        child.kind === 'body' ? { ...child, children: child.children.slice(from, to) } : child
+        child.kind === 'body' ? { ...child, children: blocks } : child
       ),
     } as OoxmlElement);
   }
@@ -161,8 +243,8 @@ const prefixCache = new WeakMap<
  * (§17.16.5.61), and list marker fonts from `w:rFonts` (`CT_Fonts`, §17.3.2.26) in a numbering
  * level `w:lvl` (`CT_Lvl`, §17.9.6).
  *
- * With `bodyLimit`, only the first `bodyLimit` block-level children of `w:body` (`CT_Body`,
- * §17.2.2) are read, with every other story. Blocks lay out in document order, so a large open
+ * With `bodyLimit`, only the first `bodyLimit` blocks of `w:body` (`CT_Body`, §17.2.2), as
+ * {@link bodyBlocksOf} lists them, are read, with every other story. Blocks lay out in document order, so a large open
  * asks for the faces of its first pages this way, and reads the rest of the body while its
  * later pages lay out (`opening-font-scan.ts`).
  */

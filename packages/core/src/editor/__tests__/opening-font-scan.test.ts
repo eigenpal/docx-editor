@@ -14,11 +14,15 @@ import { createDocxEditor } from '../docx-editor.ts';
 import type { FontResolutionRequest } from '../font-composition.ts';
 import { createLiveFontResolution, type LiveFontRequest } from '../live-font-resolution.ts';
 import { createOpeningFontScan } from '../opening-font-scan.ts';
+import { storyBlocks } from '../../layout/story-roots.ts';
 import { bodyBlocksOf, resolverGlyphFontFamilies } from '../resolver-glyph-font-families.ts';
 import {
   PROGRESSIVE_OPEN_FIRST_BLOCKS,
   progressiveOpenPending,
+  progressiveOpenStepCount,
 } from '../surface-progressive-open.ts';
+import { readFileSync } from 'node:fs';
+import { sha256FontBytes } from '../../layout/index.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -98,35 +102,48 @@ describe('glyph families of a body prefix', () => {
 });
 
 describe('opening font scan', () => {
-  function scanOf(data: Uint8Array) {
+  function scanOf(data: Uint8Array, waitBudgetMs?: number) {
     const opened = session(data);
     const asked = new Set<string>();
-    const log = { requests: 0, finished: 0, resolving: false };
+    let release: () => void = () => undefined;
+    let settledNow = true;
+    const log = { requests: 0, finished: 0, waits: 0 };
     const scan = createOpeningFontScan({
       session: () => opened,
-      asked: (family) => asked.has(family),
-      resolving: () => log.resolving,
+      fresh: () =>
+        resolverGlyphFontFamilies(opened, scan.limit()).some((family) => !asked.has(family)),
+      settled: () => {
+        log.waits += 1;
+        if (settledNow) return Promise.resolve();
+        return new Promise<void>((resolve) => (release = resolve));
+      },
       request: () => {
         log.requests += 1;
       },
       finished: () => {
         log.finished += 1;
       },
+      ...(waitBudgetMs === undefined ? {} : { waitBudgetMs }),
     });
     scan.begin(opened);
-    return { opened, scan, asked, log };
+    const control = {
+      hold: () => void (settledNow = false),
+      release: () => release(),
+    };
+    /** The body block at `index`, as the layout would pass it; null past the end. */
+    const at = (index: number) => bodyBlocksOf(opened)[index] ?? null;
+    return { opened, scan, asked, log, control, at };
   }
 
   test('starts at the blocks the mount lays out, and reads the rest step by step', async () => {
-    const { opened, scan, log } = scanOf(bytes(300, plain(301)));
-    const total = bodyBlocksOf(opened).length;
+    const { scan, log, at } = scanOf(bytes(300, plain(301)));
     expect(scan.limit()).toBe(PROGRESSIVE_OPEN_FIRST_BLOCKS);
     const epoch = scan.epoch();
-    expect(scan.ahead(150, () => false, false)).toBe(true);
+    expect(scan.ahead(at(150), () => false, false)).toBe(true);
     expect(scan.limit()).toBe(150);
     expect(scan.epoch()).toBe(epoch + 1);
     expect(log.requests).toBe(1);
-    expect(scan.ahead(total, () => false, false)).toBe(true);
+    expect(scan.ahead(null, () => false, false)).toBe(true);
     expect(scan.limit()).toBeUndefined();
     // The end is announced a microtask later, never from inside the slice.
     expect(log.finished).toBe(0);
@@ -137,39 +154,77 @@ describe('opening font scan', () => {
   test('a short body is read whole before the mount', () => {
     const { scan } = scanOf(bytes(20, symbolField('Late Face')));
     expect(scan.limit()).toBeUndefined();
-    expect(scan.ahead(1_000, () => false, false)).toBe(true);
+    expect(scan.ahead(null, () => false, false)).toBe(true);
   });
 
-  test('a slice waits for a new face while a resolution is on its way', () => {
-    const { opened, scan, asked, log } = scanOf(bytes(300, symbolField('Late Face')));
+  test('a slice waits on the resolution, not by polling, and goes on when it settles', async () => {
+    const { opened, scan, asked, log, control, at } = scanOf(bytes(300, symbolField('Late Face')));
     for (const family of resolverGlyphFontFamilies(opened, PROGRESSIVE_OPEN_FIRST_BLOCKS))
       asked.add(family);
-    const total = bodyBlocksOf(opened).length;
     // Nothing new in these blocks: no wait.
-    expect(scan.ahead(150, () => false, false)).toBe(true);
-    log.resolving = true;
-    expect(scan.ahead(total, () => false, false)).toBe(false);
+    expect(scan.ahead(at(150), () => false, false)).toBe(true);
+    expect(scan.waiting()).toBeNull();
+    control.hold();
+    expect(scan.ahead(null, () => false, false)).toBe(false);
     expect(scan.limit()).toBeUndefined();
-    // Still on its way: the next slice waits too.
-    expect(scan.ahead(total, () => false, false)).toBe(false);
-    // A reader that must finish the opening never waits.
-    expect(scan.ahead(total, () => false, true)).toBe(true);
+    const waiting = scan.waiting();
+    expect(waiting).not.toBeNull();
+    // Still on its way: the next slice waits too, and asks nothing more.
+    expect(scan.ahead(null, () => false, false)).toBe(false);
+    expect(log.waits).toBe(1);
+    control.release();
+    await waiting;
+    expect(scan.waiting()).toBeNull();
+    expect(scan.ahead(null, () => false, false)).toBe(true);
   });
 
-  test('the wait ends with the resolution', () => {
-    const { opened, scan, log } = scanOf(bytes(300, symbolField('Late Face')));
-    log.resolving = true;
-    expect(scan.ahead(bodyBlocksOf(opened).length, () => false, false)).toBe(false);
-    log.resolving = false;
-    expect(scan.ahead(bodyBlocksOf(opened).length, () => false, false)).toBe(true);
+  test('a reader that must finish the opening never waits', () => {
+    const { scan, control } = scanOf(bytes(300, symbolField('Late Face')));
+    control.hold();
+    expect(scan.ahead(null, () => false, false)).toBe(false);
+    expect(scan.ahead(null, () => false, true)).toBe(true);
+    expect(scan.waiting()).toBeNull();
+  });
+
+  test('a family the request never asks for makes no slice wait', () => {
+    // `fresh` answers for the families the request names: a family past its cap, or one it
+    // leaves out, is not among them.
+    const opened = session(bytes(300, symbolField('Late Face')));
+    let waits = 0;
+    const scan = createOpeningFontScan({
+      session: () => opened,
+      fresh: () => false,
+      settled: () => ((waits += 1), new Promise<void>(() => undefined)),
+      request: () => undefined,
+      finished: () => undefined,
+    });
+    scan.begin(opened);
+    expect(scan.ahead(null, () => false, false)).toBe(true);
+    expect(scan.waiting()).toBeNull();
+    expect(waits).toBe(0);
+  });
+
+  test('the waits of one opening share one bound', async () => {
+    const data = bytes(300, symbolField('First Face') + plain(1) + symbolField('Second Face'));
+    const { scan, control, at, opened, log } = scanOf(data, 30);
+    const total = bodyBlocksOf(opened).length;
+    control.hold();
+    expect(scan.ahead(at(total - 2), () => false, false)).toBe(false);
+    const started = performance.now();
+    await scan.waiting();
+    // The resolution never settled: the bound ended the wait.
+    expect(performance.now() - started).toBeGreaterThanOrEqual(20);
+    // The bound is spent: a later new face asks, and the slice does not wait for it.
+    expect(scan.ahead(null, () => false, false)).toBe(true);
+    expect(scan.waiting()).toBeNull();
+    expect(log.waits).toBe(1);
   });
 
   test('a deadline ends the slice between warm-up calls and the next slice resumes', () => {
-    const { opened, scan } = scanOf(bytes(300, plain(301)));
-    const total = bodyBlocksOf(opened).length;
-    expect(scan.ahead(total, () => true, false)).toBe(false);
+    const { scan } = scanOf(bytes(300, plain(301)));
+    expect(scan.ahead(null, () => true, false)).toBe(false);
     expect(scan.limit()).toBe(PROGRESSIVE_OPEN_FIRST_BLOCKS);
-    expect(scan.ahead(total, () => false, false)).toBe(true);
+    expect(scan.ahead(null, () => false, false)).toBe(true);
     expect(scan.limit()).toBeUndefined();
   });
 
@@ -182,6 +237,80 @@ describe('opening font scan', () => {
     expect(log.finished).toBe(1);
     scan.done();
     expect(log.requests).toBe(1);
+  });
+
+  test('clear during a scan still asks for the families of the rest of the body', async () => {
+    const { scan, log, at } = scanOf(bytes(300, symbolField('Late Face')));
+    expect(scan.ahead(at(150), () => false, false)).toBe(true);
+    const epoch = scan.epoch();
+    const requests = log.requests;
+    // A remount with no new font generation: the opening's slices are gone.
+    scan.clear();
+    expect(scan.limit()).toBeUndefined();
+    expect(scan.epoch()).toBe(epoch + 1);
+    expect(log.requests).toBe(requests + 1);
+    await Promise.resolve();
+    expect(log.finished).toBe(1);
+    // A clear with no scan asks for nothing.
+    scan.clear();
+    expect(log.requests).toBe(requests + 1);
+  });
+});
+
+describe('the scan and the layout count the same blocks', () => {
+  /** A bookmark at body level, which the layout's block list leaves out. */
+  const bookmark = (id: number) =>
+    `<w:bookmarkStart w:id="${id}" w:name="b${id}"/><w:bookmarkEnd w:id="${id}"/>`;
+  /** `inner`, in a block-level content control (`w:sdt`, ECMA-376 Part 1 §17.5.2.29). */
+  const control = (inner: string) =>
+    `<w:sdt><w:sdtPr/><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
+
+  test('a body that is one large content control is read in steps', () => {
+    const inner = Array.from({ length: 300 }, (_, index) => plain(index)).join('');
+    const opened = session(bytes(0, control(inner + symbolField('Late Face'))));
+    const scan = createOpeningFontScan({
+      session: () => opened,
+      fresh: () => false,
+      settled: () => Promise.resolve(),
+      request: () => undefined,
+      finished: () => undefined,
+    });
+    scan.begin(opened);
+    // Only the blocks the mount lays out are read before it.
+    expect(scan.limit()).toBe(PROGRESSIVE_OPEN_FIRST_BLOCKS);
+    expect(resolverGlyphFontFamilies(opened, scan.limit())).not.toContain('Late Face');
+    const layout = storyBlocks(opened.part());
+    expect(scan.ahead(layout[150], () => false, false)).toBe(true);
+    expect(scan.limit()).toBe(150);
+    expect(resolverGlyphFontFamilies(opened, scan.limit())).not.toContain('Late Face');
+    expect(scan.ahead(null, () => false, false)).toBe(true);
+    expect(scan.limit()).toBeUndefined();
+  });
+
+  test("a layout index past markers and controls reads the blocks the layout's prefix holds", () => {
+    // Markers before the first blocks, and the late face inside a control that starts early.
+    const markers = Array.from({ length: 80 }, (_, index) => bookmark(index)).join('');
+    const early = Array.from({ length: 70 }, (_, index) => plain(index)).join('');
+    const late = Array.from({ length: 100 }, (_, index) => plain(index)).join('');
+    const opened = session(
+      bytes(0, markers + early + control(late + symbolField('Late Face') + late) + late)
+    );
+    const scan = createOpeningFontScan({
+      session: () => opened,
+      fresh: () => false,
+      settled: () => Promise.resolve(),
+      request: () => undefined,
+      finished: () => undefined,
+    });
+    scan.begin(opened);
+    const layout = storyBlocks(opened.part());
+    const lateIndex = layout.findIndex((block) => JSON.stringify(block).includes('Late Face'));
+    expect(lateIndex).toBeGreaterThan(PROGRESSIVE_OPEN_FIRST_BLOCKS);
+    // A slice that lays out through the late paragraph reads it first.
+    expect(scan.ahead(layout[lateIndex + 1], () => false, false)).toBe(true);
+    expect(resolverGlyphFontFamilies(opened, scan.limit())).toContain('Late Face');
+    // The flat index the scan reached is the late paragraph's, as the layout counts blocks.
+    expect(bodyBlocksOf(opened)[scan.limit()! - 1]!.id).toBe(layout[lateIndex]!.id);
   });
 });
 
@@ -229,6 +358,40 @@ describe('a fixed configuration and the families epoch', () => {
   });
 });
 
+test('fresh names only families the request asks for, and settled waits for the chain', async () => {
+  let families = ['Calibri'];
+  let finish: () => void = () => undefined;
+  let resolutions = 0;
+  const queue = createLiveFontResolution(
+    () => ({ generation: 1, dynamic: true, families: () => families }),
+    () => {
+      resolutions += 1;
+      return new Promise<void>((resolve) => (finish = resolve));
+    }
+  );
+  // Before the first resolution, every family is new.
+  expect(queue.fresh()).toBe(true);
+  queue.schedule(true);
+  expect(queue.fresh()).toBe(false);
+  // A family the request does not name (past its cap, or filtered out) is never fresh.
+  families = ['Calibri'];
+  expect(queue.fresh()).toBe(false);
+  families = ['Calibri', 'Late Face'];
+  expect(queue.fresh()).toBe(true);
+  queue.schedule();
+  let settled = false;
+  void queue.settled().then(() => (settled = true));
+  // The first resolution is still in flight; the second waits behind it.
+  finish();
+  await tick();
+  expect(resolutions).toBe(2);
+  expect(settled).toBe(false);
+  finish();
+  await tick();
+  expect(settled).toBe(true);
+  expect(queue.fresh()).toBe(false);
+});
+
 test('a family asked for before text uses it is not asked again for its regular face', async () => {
   let families = ['Calibri'];
   let faces = [{ family: 'Calibri', weight: 400, style: 'normal' as const }];
@@ -268,38 +431,62 @@ describe('a large open', () => {
     }
   }
 
-  test('the first page asks only for early faces; a late face is asked before its page lays out', async () => {
-    const seen: { families: readonly string[]; mounted: boolean; opening: boolean }[] = [];
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    const editor = createDocxEditor({
-      container,
-      document: bytes(400, symbolField('Late Face'), FILLER),
-      fonts: (request: FontResolutionRequest) => {
-        const surface = editor.surface;
-        seen.push({
-          families: request.families,
-          mounted: surface !== null,
-          opening: surface !== null && progressiveOpenPending(surface),
-        });
-        return undefined;
-      },
-    });
-    try {
-      await until(() => seen.some((entry) => entry.families.includes('Late Face')));
-      // The first request ran before the mount, without the late face.
-      expect(seen[0]!.mounted).toBe(false);
-      expect(seen[0]!.families).not.toContain('Late Face');
-      // The late face was asked for while the opening still had pages to lay out.
-      const late = seen.find((entry) => entry.families.includes('Late Face'))!;
-      expect(late.mounted).toBe(true);
-      expect(late.opening).toBe(true);
-      await until(() => editor.surface !== null && !progressiveOpenPending(editor.surface));
-    } finally {
-      editor.destroy();
-      container.remove();
+  /** Font work, and the late resolutions it queues, has settled. */
+  async function settledFonts(editor: { fontMeasurement(): { resolving: boolean } }) {
+    for (let quiet = 0; quiet < 5; quiet += 1) {
+      await until(() => !editor.fontMeasurement().resolving);
+      await tick();
     }
-  }, 60_000);
+  }
+
+  test.each([
+    ['plain body', (tail: string) => bytes(400, tail, FILLER)],
+    [
+      'body in one content control',
+      // A block-level content control (`w:sdt`, ECMA-376 Part 1 §17.5.2.29) around every block.
+      (tail: string) =>
+        bytes(
+          0,
+          `<w:sdt><w:sdtPr/><w:sdtContent>${Array.from({ length: 400 }, (_, index) => plain(index)).join('')}${tail}</w:sdtContent></w:sdt>`,
+          FILLER
+        ),
+    ],
+  ])(
+    'the first page asks only for early faces; a late face is asked before its page lays out (%s)',
+    async (_name, docxOf) => {
+      const seen: { families: readonly string[]; mounted: boolean; opening: boolean }[] = [];
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const editor = createDocxEditor({
+        container,
+        document: docxOf(symbolField('Late Face')),
+        fonts: (request: FontResolutionRequest) => {
+          const surface = editor.surface;
+          seen.push({
+            families: request.families,
+            mounted: surface !== null,
+            opening: surface !== null && progressiveOpenPending(surface),
+          });
+          return undefined;
+        },
+      });
+      try {
+        await until(() => seen.some((entry) => entry.families.includes('Late Face')));
+        // The first request ran before the mount, without the late face.
+        expect(seen[0]!.mounted).toBe(false);
+        expect(seen[0]!.families).not.toContain('Late Face');
+        // The late face was asked for while the opening still had pages to lay out.
+        const late = seen.find((entry) => entry.families.includes('Late Face'))!;
+        expect(late.mounted).toBe(true);
+        expect(late.opening).toBe(true);
+        await until(() => editor.surface !== null && !progressiveOpenPending(editor.surface));
+      } finally {
+        editor.destroy();
+        container.remove();
+      }
+    },
+    60_000
+  );
 
   test('a resolver failure for a late face reaches onFontError', async () => {
     const errors: EditorFontError[] = [];
@@ -316,8 +503,90 @@ describe('a large open', () => {
     });
     try {
       await until(() => errors.length > 0);
-      expect(errors).toHaveLength(1);
       await until(() => editor.surface !== null && !progressiveOpenPending(editor.surface));
+      await settledFonts(editor);
+      // Once, also after the read of the whole body at the end of the opening.
+      expect(errors).toHaveLength(1);
+    } finally {
+      editor.destroy();
+      container.remove();
+    }
+  }, 60_000);
+
+  test('a slice that waits for a font does not run again until the font settles', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let asked = false;
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const editor = createDocxEditor({
+      container,
+      document: bytes(400, symbolField('Late Face'), FILLER),
+      fonts: async (request: FontResolutionRequest) => {
+        if (request.families.includes('Late Face')) {
+          asked = true;
+          await held;
+        }
+        return undefined;
+      },
+    });
+    try {
+      await until(() => asked);
+      const before = progressiveOpenStepCount();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      // No chain of empty steps while the font is on its way.
+      expect(progressiveOpenStepCount() - before).toBeLessThanOrEqual(1);
+      release();
+      await until(() => editor.surface !== null && !progressiveOpenPending(editor.surface));
+    } finally {
+      release();
+      editor.destroy();
+      container.remove();
+    }
+  }, 60_000);
+
+  test('a fixed configuration reports each dropped or refused face once per load', async () => {
+    const regular = new Uint8Array(
+      readFileSync(new URL('../../layout/__tests__/fixtures/fonts/DejaVuSans.ttf', import.meta.url))
+    );
+    const oversized = new Uint8Array(regular.length + 1);
+    const broken = new Uint8Array(4096).fill(7);
+    const source = (family: string, id: string, data: Uint8Array) => ({
+      request: { family, weight: 400, style: 'normal' as const },
+      id,
+      bytes: data,
+      hash: sha256FontBytes(data),
+      faceIndex: 0,
+    });
+    // Two late faces far apart, so the opening asks again in two of its slices.
+    const middle = Array.from({ length: 1500 }, (_, index) => plain(index)).join('');
+    const errors: EditorFontError[] = [];
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const editor = createDocxEditor({
+      container,
+      document: bytes(
+        1500,
+        symbolField('First Late Face') + middle + symbolField('Second Late Face'),
+        FILLER
+      ),
+      fonts: {
+        maxFontBytes: regular.length,
+        sources: [
+          source('Base Face', 'base', regular),
+          source('Big Face', 'big', oversized),
+          source('Broken Face', 'broken', broken),
+        ],
+      },
+      onFontError: (error) => errors.push(error),
+    });
+    try {
+      await until(() => editor.surface !== null && !progressiveOpenPending(editor.surface));
+      await settledFonts(editor);
+      const messages = errors.map((error) => `${error.code}: ${error.request?.family}`);
+      expect(messages.filter((message) => message.includes('Big Face'))).toHaveLength(1);
+      expect(messages.filter((message) => message.includes('Broken Face'))).toHaveLength(1);
+      expect(new Set(messages).size).toBe(messages.length);
     } finally {
       editor.destroy();
       container.remove();

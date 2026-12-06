@@ -28,6 +28,7 @@ import {
 } from './live-font-resolution.ts';
 import type { LiveFontRequest } from './live-font-resolution.ts';
 import { createOpeningFontScan } from './opening-font-scan.ts';
+import { createFontReportOnce } from './font-report-once.ts';
 import { createFontResolutionLifetime } from './font-resolution-lifetime.ts';
 import { composeFontOrigins, defineFontResolver } from './font-resolver.ts';
 import {
@@ -517,6 +518,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     );
   let fontsResolving = false;
   let installedFontKey: string | undefined;
+  const reportFontOnce = createFontReportOnce();
   const fontsDone = (): void => ((fontsResolving = false), bump());
   const lateFonts = createLateFontArrival({
     deliver: (generation, delivery) => liveFonts.deliver(generation, delivery),
@@ -542,8 +544,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   });
   const openingFonts = createOpeningFontScan({
     session: () => preparedFontSession ?? surface?.session ?? null,
-    asked: (family) => liveFonts.asked(family),
-    resolving: () => fontsResolving,
+    fresh: () => liveFonts.fresh(),
+    settled: () => liveFonts.settled(),
     request: () => liveFonts.schedule(),
     finished: () => void (!destroyed && (bump(), emitSelectionChange())),
   });
@@ -1071,6 +1073,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     const current = () => !destroyed && seq === loadSeq && lifetime.current();
     const reportForLoad = (error: EditorFontError) =>
       reportFontError(error, seq, lifetime.generation);
+    // A drop or a refusal recurs on each resolution of this load; the host hears it once.
+    const reportOnce = (error: EditorFontError) =>
+      reportFontOnce(`${seq}\u0001${lifetime.generation}`, error, reportForLoad);
     // A newer load, or a destroy, landed while this one awaited: its answer must not install.
     const stale = (): boolean => {
       if (current()) return false;
@@ -1155,7 +1160,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       const boundedExplicit = boundedExplicitFontSources(explicit?.sources ?? [], maxFontBytes);
       const initialExplicitSources = boundedExplicit.sources;
       for (const source of boundedExplicit.dropped) {
-        reportForLoad(explicitFontBudgetError(source));
+        reportOnce(explicitFontBudgetError(source));
       }
       let fromDocument = embeddedFontSourcesAfterExplicit(
         embedded,
@@ -1178,7 +1183,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         if (documentDropsReported) return;
         documentDropsReported = true;
         for (const drop of fromDocument.dropped) {
-          reportForLoad(embeddedFontDropError(drop));
+          reportOnce(embeddedFontDropError(drop));
         }
       };
       let fonts = shared.compose(initialExplicitSources, fromDocument);
@@ -1193,7 +1198,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       if (fonts.sources.length === 0) {
         reportDocumentDrops();
         fontsDone();
-        if (explicit) reportForLoad(noUsableFontSourcesError());
+        if (explicit) reportOnce(noUsableFontSourcesError());
         return;
       }
       let shaping = await shapeFonts(fonts);
@@ -1216,7 +1221,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         for (const source of composed.sources ?? []) {
           const resolved = snapshot.fonts.resolve(source.request);
           if (resolved instanceof FontResolutionError) {
-            reportForLoad(toEditorFontError(resolved));
+            reportOnce(toEditorFontError(resolved));
             refused.add(fontRequestKey(source.request));
           }
         }

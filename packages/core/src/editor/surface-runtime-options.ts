@@ -35,11 +35,13 @@ export type PaginatedSurfaceRuntimeOptions = PaginatedSurfaceOptions & {
   readonly progressiveOpen?: boolean;
   /**
    * The editor's font-family scan of a sliced opening; see `opening-font-scan.ts`. Each slice
-   * calls `ahead` with its next block limit before it lays those blocks out, and `done` once
-   * the opening ends.
+   * calls `ahead` with the first block it leaves out (null for none) before it lays out the
+   * blocks before it, waits on `waiting` when `ahead` asks it to, and calls `done` once the
+   * opening ends.
    */
   readonly openingFonts?: {
-    ahead(to: number, timeUp: () => boolean, force: boolean): boolean;
+    ahead(next: unknown, timeUp: () => boolean, force: boolean): boolean;
+    waiting(): Promise<void> | null;
     done(): void;
   };
   /** The editor's pictures across loads; see `editor-picture-cache.ts`. */

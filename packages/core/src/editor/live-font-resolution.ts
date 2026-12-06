@@ -111,6 +111,13 @@ export function createLiveFontResolution<Late>(
   deliver(generation: number, late: Late): void;
   /** Whether this document's resolution asked the resolver for `family` already. */
   asked(family: string): boolean;
+  /**
+   * Whether the next resolution asks for a family that no resolution of this document asked
+   * for yet. Only the families the request names count, after its cap and filters.
+   */
+  fresh(): boolean;
+  /** Settles once no resolution is queued or in flight, after any that one queued. */
+  settled(): Promise<void>;
 } {
   let current:
     | {
@@ -126,6 +133,8 @@ export function createLiveFontResolution<Late>(
       }
     | undefined;
   let queued = false;
+  /** The work of the resolution in flight. */
+  let inFlight: Promise<void> | undefined;
   const pump = (): Promise<void> | undefined => {
     queued = false;
     const state = read();
@@ -149,6 +158,7 @@ export function createLiveFontResolution<Late>(
     if (late !== undefined) {
       active.running = true;
       const work = resolve({ families: state.families(), ...(faces ? { faces } : {}) }, late);
+      inFlight = work;
       void work.finally(() => {
         active.running = false;
         if (current === active) schedule();
@@ -211,6 +221,7 @@ export function createLiveFontResolution<Late>(
       documentFamilies,
       ...(faces ? { faces: faces.filter((face) => folded.has(face.family.toLowerCase())) } : {}),
     });
+    inFlight = work;
     void work.finally(() => {
       active.running = false;
       if (current === active) schedule();
@@ -232,5 +243,21 @@ export function createLiveFontResolution<Late>(
     const key = family.trim().toLowerCase();
     return !!current && (current.requested.has(key) || current.everyFace.has(key));
   };
-  return { schedule, deliver, asked };
+  const fresh = (): boolean => {
+    const state = read();
+    if (!state) return false;
+    if (current?.generation !== state.generation) return true;
+    const requested = current.requested;
+    return state.families().some((family) => !requested.has(family.toLowerCase()));
+  };
+  const settled = async (): Promise<void> => {
+    // A queued pump runs in a microtask queued before this one; a finished resolution queues
+    // the next one in its `finally`, which runs before this wait resumes.
+    for (;;) {
+      if (queued) await Promise.resolve();
+      else if (current?.running && inFlight) await inFlight.catch(() => undefined);
+      else return;
+    }
+  };
+  return { schedule, deliver, asked, fresh, settled };
 }
