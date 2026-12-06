@@ -139,9 +139,16 @@ Use the bullet or numbering button to create a list from selected paragraphs. Th
 
 A plain paragraph directly after a compatible list joins that list. A compatible list uses the selected marker kind at the joining level: bullets or numbers.
 
+When no compatible item sits directly above, the button continues a nearby list in this order:
+
+1. The item directly below the selection, when it uses the selected marker kind and is not a numbered heading.
+2. The nearest earlier item that the same button created. Plain paragraphs, tables, page and section breaks, and items of other lists between them do not count. If that item is not at the first level, or ends a run of two or more items of its list, the button starts a new list instead.
+
+The button continues a list below or earlier only when every selected paragraph is plain. Lists that the document authored with their own formatting continue only from directly above or below.
+
 Selections containing both list items and plain paragraphs start a separate list by default. They join an ordinary list when they start with a plain paragraph directly after that list. They do not join heading numbering; selected numbered headings keep their style and level.
 
-Paragraphs joining ordinary lists use the preceding item's level. For lists with style-linked levels, each joining paragraph's indent determines its level. A paragraph joining a level linked to a heading style takes that style.
+Paragraphs joining ordinary lists use the level of the item they continue. For lists with style-linked levels, each joining paragraph's indent determines its level. A paragraph joining a level linked to a heading style takes that style.
 
 If every selected paragraph already uses the selected list kind, the button removes list membership. For programmatic list creation and level settings, see [Lists and numbering](/docs/2.x/editor-api/lists).
 
