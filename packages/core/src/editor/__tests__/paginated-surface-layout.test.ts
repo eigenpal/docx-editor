@@ -19,6 +19,7 @@ import {
   createFixedMeasurer,
   linesOf,
   tryCreateCanvasMeasurer,
+  type SemanticLayout,
 } from '@docx-editor.dev/core/layout';
 import { docx, mount, openLayout, paragraph, putCaret } from './paginated-surface-fixtures.ts';
 
@@ -534,22 +535,38 @@ describe('in-place scaling', () => {
     scroller.remove();
   });
 
-  test('a rescale whose layout AND rollback both fail is refused, not thrown out of', () => {
+  test('a rescale repaints the layout in hand instead of laying out again', () => {
+    // Layout is in points and the measurer does not follow the zoom, so the layout before a
+    // rescale IS the layout after it. A zoom step that re-ran layout cost a full pass.
+    const { surface, container } = mount(LONG_BODY);
+    const before = surface.layout();
+    const widthBefore = parseFloat(container.querySelector<HTMLElement>('.docx-page')!.style.width);
+
+    expect(setPaginatedSurfaceScale(surface, 2)).toBe(true);
+
+    expect(surface.layout()).toBe(before);
+    expect(parseFloat(container.querySelector<HTMLElement>('.docx-page')!.style.width)).toBeCloseTo(
+      widthBefore * 2
+    );
+    surface.destroy();
+  });
+
+  test('a rescale whose paint AND rollback both fail is refused, not thrown out of', () => {
     const { surface, container } = mount(paragraph('hello world'));
     const widthBefore = parseFloat(container.querySelector<HTMLElement>('.docx-page')!.style.width);
-    // Both the rescale and its rollback invalidate against the session's revision, so a
-    // session that cannot answer fails the forward pass and the recovery alike.
-    const session = surface.session as { packageRevision: () => number };
-    const revision = session.packageRevision;
-    session.packageRevision = () => {
-      throw new Error('revision unavailable');
-    };
+    // Both the rescale and its rollback paint, so a document that cannot build elements fails
+    // the forward paint and the recovery alike.
+    const owner = container.ownerDocument;
+    const createElement = owner.createElement;
+    owner.createElement = (() => {
+      throw new Error('cannot build elements');
+    }) as typeof owner.createElement;
 
     let refused: boolean;
     try {
       refused = setPaginatedSurfaceScale(surface, 2);
     } finally {
-      session.packageRevision = revision;
+      owner.createElement = createElement;
     }
 
     expect(refused).toBe(false);
@@ -667,32 +684,66 @@ describe('default browser measurer for cover-title centering', () => {
     }
   });
 
-  test('a rescale re-resolves the default measurer rather than reusing the one mount got', () => {
-    // The default measurer is resolved AT a scale, so a rescale resolves again — and what it
-    // resolves to can differ: a host that has torn its measurement canvas down falls back to
-    // the fixed grid, and the layout after the zoom has to be the one the NEW resolution
-    // measures, with a cache identity that says so.
-    const previous = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = (() => mockContext()) as typeof previous;
-    try {
-      const container = document.createElement('div');
-      const result = mountPaginatedSurface(container, docx(coverTitle), { scale: 1 });
-      if (!result.ok) throw new Error(result.reason);
-      const { surface } = result;
-      const canvasWidth = usedWidth(linesOf(surface.layout())[0]!);
-
-      HTMLCanvasElement.prototype.getContext = (() => null) as typeof previous;
-      expect(setPaginatedSurfaceScale(surface, 2)).toBe(true);
-
-      const line = linesOf(surface.layout())[0]!;
-      const style = line.spans[0]!.style;
-      expect(usedWidth(line)).toBeCloseTo(
-        createFixedMeasurer().measure('Cover ', style) +
-          createFixedMeasurer().measure('Title', style),
-        5
+  test('the default canvas measurer lays out the same pages at every zoom level', () => {
+    // Browsers report `fontBoundingBox*` in whole pixels, and hinting can round advances.
+    // Measured at the painted size, both moved line and page breaks with the zoom level. The
+    // surface measures at one scale whatever the zoom, so the layout is the same whether the
+    // document opens at a zoom level or is zoomed to it.
+    const wholePixels = (): CanvasRenderingContext2D => {
+      let currentFont = '';
+      return {
+        get font() {
+          return currentFont;
+        },
+        set font(value: string) {
+          currentFont = value;
+        },
+        measureText(text: string) {
+          const match = /(\d+(?:\.\d+)?)px/.exec(currentFont);
+          const sizePx = match ? Number(match[1]) : 11;
+          return {
+            width: Math.round(text.length * sizePx * 0.53),
+            fontBoundingBoxAscent: Math.round((sizePx * 1950) / 2048),
+            fontBoundingBoxDescent: Math.round((sizePx * 550) / 2048),
+          };
+        },
+      } as CanvasRenderingContext2D;
+    };
+    const words = 'The parties agree to the terms set out in this agreement and its schedules';
+    const body = Array.from(
+      { length: 90 },
+      (_, index) =>
+        `<w:p><w:r><w:rPr><w:rFonts w:ascii="Carlito" w:hAnsi="Carlito"/><w:sz w:val="22"/>` +
+        `</w:rPr><w:t>${index + 1}. ${words} ${words}</w:t></w:r></w:p>`
+    ).join('');
+    const geometry = (layout: SemanticLayout) =>
+      layout.pages.map((page) =>
+        linesOf({ ...layout, pages: [page] }).map((line) => [
+          line.box.y,
+          line.box.height,
+          line.spans.map((span) => [span.range.start, span.box.x, span.box.width]),
+        ])
       );
-      expect(usedWidth(line)).toBeLessThan(canvasWidth);
-      surface.destroy();
+    const previous = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = (() => wholePixels()) as typeof previous;
+    try {
+      const open = (zoom: number) => {
+        const container = document.createElement('div');
+        const result = mountPaginatedSurface(container, docx(body), { scale: zoom * (96 / 72) });
+        if (!result.ok) throw new Error(result.reason);
+        return result.surface;
+      };
+      const reference = open(1);
+      const expected = geometry(reference.layout());
+      expect(expected.length).toBeGreaterThan(1);
+      for (const zoom of [0.5, 0.75, 1.25, 1.5, 2]) {
+        const opened = open(zoom);
+        expect(geometry(opened.layout()), `opened at ${zoom}`).toEqual(expected);
+        opened.destroy();
+        expect(setPaginatedSurfaceScale(reference, zoom * (96 / 72))).toBe(true);
+        expect(geometry(reference.layout()), `zoomed to ${zoom}`).toEqual(expected);
+      }
+      reference.destroy();
     } finally {
       HTMLCanvasElement.prototype.getContext = previous;
     }

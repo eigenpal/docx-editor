@@ -410,6 +410,24 @@ describe('ingest', () => {
     }
   });
 
+  test('an open keeps the roles of the parts it kept unread, and only known roles', () => {
+    const kept = (event: object) => validateTelemetryEvents([event]).length === 1;
+    const [checked] = validateTelemetryEvents([
+      { ...openedSent, unreadParts: ['custom-xml', 'document-properties'] },
+    ]);
+    expect(checked).toMatchObject({ unreadParts: ['custom-xml', 'document-properties'] });
+    // A part name, an unknown role, a repeat, an empty list, or a non-list drops the event.
+    for (const unreadParts of [
+      ['/customXml/item1.xml'],
+      ['secret'],
+      ['custom-xml', 'custom-xml'],
+      [],
+      'custom-xml',
+      [1],
+    ])
+      expect(kept({ ...openedSent, unreadParts })).toBe(false);
+  });
+
   test('numbers stay in range, whole where the engine counts, and on their own kind', () => {
     const kept = (event: object) => validateTelemetryEvents([event]).length === 1;
     /** The event is kept, without the field it does not carry. */
@@ -428,6 +446,23 @@ describe('ingest', () => {
     expect(kept(openedSent)).toBe(true);
     for (const count of [-1, 1.5, 1_000_001]) expect(kept({ ...skipped, count })).toBe(false);
     expect(kept({ ...openedSent, durationMs: -1 })).toBe(false);
+    // The time to the first painted page travels with an opened document only.
+    expect(validateTelemetryEvents([{ ...openedSent, firstPageMs: 120 }])[0]).toMatchObject({
+      firstPageMs: 120,
+    });
+    expect(kept({ ...openedSent, firstPageMs: -1 })).toBe(false);
+    expect(
+      removed(
+        {
+          ...sent,
+          kind: 'document.open',
+          outcome: 'rejected',
+          code: 'open.xml-malformed',
+          firstPageMs: 120,
+        },
+        'firstPageMs'
+      )
+    ).toBe(true);
     for (const time of [-1, 9e15]) expect(kept({ ...sent, time })).toBe(false);
     for (const schemaVersion of [0, 1.5]) expect(kept({ ...sent, schemaVersion })).toBe(false);
     // A rejected open reports no open time; only a `ready` after a wait reports a join time.

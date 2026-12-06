@@ -144,6 +144,8 @@ import { LoadFontsRequest } from '@docx-editor.dev/core/editor';
 import { LoadFontsResult } from '@docx-editor.dev/core/editor';
 import { LOADING_SNAPSHOT } from '@docx-editor.dev/core/editor';
 import { LocaleStrings } from '@docx-editor.dev/i18n';
+import { LocalFontAccess } from '@docx-editor.dev/core/editor';
+import { LocalFontsMode } from '@docx-editor.dev/core/editor';
 import { LockedControlNavigation } from '@docx-editor.dev/core/editor';
 import { MarkedFontResolver } from '@docx-editor.dev/core/editor';
 import { MAX_RESOLVER_FAMILIES } from '@docx-editor.dev/core/editor';
@@ -156,6 +158,7 @@ import { NavigationCommand } from '@docx-editor.dev/core/editor';
 import { ObjectSlotReadValueMap } from '@docx-editor.dev/core/editor';
 import { ObjectSlotValueMap } from '@docx-editor.dev/core/editor';
 import { ObjectToggleSlotId } from '@docx-editor.dev/core/editor';
+import { OoxmlPackageLimits } from '@docx-editor.dev/core/editor';
 import { PageSetup } from '@docx-editor.dev/core/contracts/editor';
 import { PaginatedSurfaceState } from '@docx-editor.dev/core/editor';
 import { PANE_SECTIONS } from '@docx-editor.dev/core/editor';
@@ -6775,7 +6778,9 @@ export interface DocxEditorProps {
     // (undocumented)
     i18n?: Translations;
     imageDecodePort?: ImageDecodePort;
+    limits?: OoxmlPackageLimits;
     locale?: string;
+    localFonts?: LocalFontsMode;
     lockedControlNavigation?: LockedControlNavigation;
     measurementUnit?: MeasurementUnit;
     // (undocumented)
@@ -7045,6 +7050,14 @@ export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<ImageDecodePort>;
     };
+    limits: {
+        default: undefined;
+        type: PropType<OoxmlPackageLimits>;
+    };
+    localFonts: {
+        default: undefined;
+        type: PropType<DocxEditorRootProps['localFonts']>;
+    };
     locale: {
         default: undefined;
         type: StringConstructor;
@@ -7129,6 +7142,14 @@ export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<ImageDecodePort>;
     };
+    limits: {
+        default: undefined;
+        type: PropType<OoxmlPackageLimits>;
+    };
+    localFonts: {
+        default: undefined;
+        type: PropType<DocxEditorRootProps['localFonts']>;
+    };
     locale: {
         default: undefined;
         type: StringConstructor;
@@ -7183,6 +7204,8 @@ export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
     fontShaping: _docx_editor_dev_core.FontShapingOptions | undefined;
     fonts: _docx_editor_dev_core.FontConfiguration | _docx_editor_dev_core.FontConfigurationFragment | _docx_editor_dev_core.FontResolver | undefined;
     imageDecodePort: ImageDecodePort;
+    limits: OoxmlPackageLimits;
+    localFonts: _docx_editor_dev_core.LocalFontsMode | undefined;
     locale: string;
     lockedControlNavigation: LockedControlNavigation;
     measurementUnit: MeasurementUnit;
@@ -7221,7 +7244,9 @@ export interface DocxEditorRootProps {
     fontShaping?: FontShapingOptions;
     // (undocumented)
     imageDecodePort?: ImageDecodePort;
+    limits?: OoxmlPackageLimits;
     locale?: string;
+    localFonts?: LocalFontsMode;
     lockedControlNavigation?: LockedControlNavigation;
     measurementUnit?: MeasurementUnit;
     mode?: 'edit' | 'view' | 'suggesting';
@@ -8916,6 +8941,10 @@ export interface LocaleProviderProps {
     // (undocumented)
     i18n?: Translations;
 }
+
+export { LocalFontAccess }
+
+export { LocalFontsMode }
 
 // @public @deprecated (undocumented)
 export const Logo: vue.DefineComponent<{}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {

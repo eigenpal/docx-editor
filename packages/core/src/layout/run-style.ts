@@ -12,7 +12,7 @@ import { layoutDerivedSpacingSourcesEqual } from './layout-derived-spacing.ts';
 // inheritance is a separate layer (the style resolver); this is the direct-formatting half,
 // which is what the D8 boundary covers.
 
-import { readTwipsMeasure } from '@docx-editor.dev/core/store';
+import { readHalfPointMeasure, readTwipsMeasure } from '@docx-editor.dev/core/store';
 import type { OoxmlProperty } from '../store/store/tree-op-types.ts';
 import { themeFontFamilyOf } from '../store/package/theme-font-scheme.ts';
 import { paintedFontFamilyName } from '../store/package/font-family-name.ts';
@@ -203,6 +203,25 @@ function integer(raw: string | undefined, allowNegative = false): number | null 
   return Number(raw);
 }
 
+/**
+ * A half-point measure (`ST_HpsMeasure`, `ST_SignedHpsMeasure`; ECMA-376 Part 1, 17.18.42 and
+ * 17.18.80), bounded like every other run measurement here.
+ */
+function halfPointMeasure(raw: string | undefined, allowNegative = false): number | null {
+  const value = readHalfPointMeasure(raw, allowNegative);
+  return value !== null && Math.abs(value) <= 9_999_999 ? value : null;
+}
+
+/**
+ * `w:w` (`ST_TextScale`, ECMA-376 Part 1, 17.18.95): a percentage literal such as `150%`, the
+ * only form in Strict documents, or the bare number that Transitional documents also allow
+ * (`ST_TextScaleDecimal`, Part 4, 14.11.11).
+ */
+function textScalePercent(raw: string | undefined): number | null {
+  if (raw !== undefined && /^\d{1,7}%$/.test(raw)) return Number(raw.slice(0, -1));
+  return integer(raw);
+}
+
 function hexColor(raw: string | undefined): string | null {
   if (raw === undefined || raw === 'auto') return null;
   return HEX_COLOR.test(raw) ? raw.toUpperCase() : null;
@@ -362,12 +381,13 @@ export function resolveRunStyle(
         break;
       }
       case 'sz': {
-        const halfPoints = integer(property.attributes?.val);
+        // `ST_HpsMeasure`: half-points, or a universal measure such as `11pt`.
+        const halfPoints = halfPointMeasure(property.attributes?.val);
         if (halfPoints !== null && halfPoints > 0) style.fontSizePt = halfPoints / 2;
         break;
       }
       case 'szCs': {
-        const halfPoints = integer(property.attributes?.val);
+        const halfPoints = halfPointMeasure(property.attributes?.val);
         if (halfPoints !== null && halfPoints > 0) complex.fontSizePt = halfPoints / 2;
         break;
       }
@@ -438,8 +458,8 @@ export function resolveRunStyle(
         break;
       }
       case 'position': {
-        // Half-points, signed: positive raises.
-        const halfPoints = integer(property.attributes?.val, true);
+        // Half-points, signed: positive raises (`ST_SignedHpsMeasure`).
+        const halfPoints = halfPointMeasure(property.attributes?.val, true);
         if (halfPoints !== null) style.baselineShiftPt = halfPoints / 2;
         break;
       }
@@ -461,12 +481,12 @@ export function resolveRunStyle(
         break;
       }
       case 'w': {
-        const percent = integer(property.attributes?.val);
+        const percent = textScalePercent(property.attributes?.val);
         if (percent !== null && percent > 0) style.horizontalScalePercent = percent;
         break;
       }
       case 'kern': {
-        const halfPoints = integer(property.attributes?.val);
+        const halfPoints = halfPointMeasure(property.attributes?.val);
         if (halfPoints !== null && halfPoints >= 0) {
           style.kerningMinPt = halfPoints / 2;
           style.kerningEnabled = halfPoints > 0;

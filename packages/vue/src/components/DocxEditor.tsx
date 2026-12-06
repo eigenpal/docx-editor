@@ -8,6 +8,7 @@ import type {
   ReviewDisplayMode,
   FieldResultsMode,
   ContentLockPolicy,
+  OoxmlPackageLimits,
   LockedControlNavigation,
   MeasurementUnit,
 } from '@docx-editor.dev/core/editor';
@@ -333,6 +334,10 @@ const docxEditorFrameProps = {
     type: Object as PropType<DocxEditorProps['fontShaping']>,
     default: undefined,
   },
+  localFonts: {
+    type: String as PropType<DocxEditorProps['localFonts']>,
+    default: undefined,
+  },
   imageDecodePort: {
     type: Object as PropType<DocxEditorProps['imageDecodePort']>,
     default: undefined,
@@ -381,6 +386,7 @@ const docxEditorFrameProps = {
     validator: (value: unknown) => value === undefined || isDateValue(value),
   },
   contentLockPolicy: { type: Object as PropType<ContentLockPolicy>, default: undefined },
+  limits: { type: Object as PropType<OoxmlPackageLimits>, default: undefined },
   lockedControlNavigation: {
     type: String as PropType<LockedControlNavigation>,
     default: undefined,
@@ -627,6 +633,7 @@ const DocxEditorFrame = defineComponent({
           ...(props.document !== undefined ? { document: props.document } : {}),
           ...(props.fonts ? { fonts: props.fonts } : {}),
           ...(props.fontShaping ? { fontShaping: props.fontShaping } : {}),
+          ...(props.localFonts !== undefined ? { localFonts: props.localFonts } : {}),
           ...(props.imageDecodePort ? { imageDecodePort: props.imageDecodePort } : {}),
           ...(props.author !== undefined ? { author: props.author } : {}),
           ...(props.locale !== undefined ? { locale: props.locale } : {}),
@@ -648,6 +655,7 @@ const DocxEditorFrame = defineComponent({
           ...(props.contentLockPolicy !== undefined
             ? { contentLockPolicy: props.contentLockPolicy }
             : {}),
+          ...(props.limits !== undefined ? { limits: props.limits } : {}),
           ...(props.lockedControlNavigation !== undefined
             ? { lockedControlNavigation: props.lockedControlNavigation }
             : {}),

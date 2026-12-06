@@ -136,6 +136,79 @@ describe('document.open', () => {
     }
   });
 
+  test('an open reports when it painted its first page', () => {
+    const { events, module } = observe();
+    const editor = createDocxEditor({
+      container: mount(),
+      document: docx(paragraph('a')),
+      modules: [module],
+    });
+    try {
+      const open = events.find((event) => event.kind === 'document.open');
+      if (open?.kind !== 'document.open' || open.outcome !== 'opened') throw new Error('no open');
+      expect(open.firstPageMs).toBeNumber();
+      expect(open.firstPageMs).toBeGreaterThanOrEqual(0);
+      expect(open.firstPageMs).toBeLessThanOrEqual(open.durationMs);
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  test('a large open paints its first page long before its layout ends', async () => {
+    const { events, module } = observe();
+    const paragraphs = Array.from({ length: 900 }, (_, index) => paragraph(`Body ${index}`));
+    // Filler past the size at which an open lays out its pages in slices.
+    const filler = Array.from(
+      { length: 16000 },
+      (_, index) => `<l>filler line ${index} carrying a little ordinary sentence text.</l>`
+    );
+    const bytes = zipSync({
+      '[Content_Types].xml': strToU8(
+        `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+          `<Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${MAIN}"/></Types>`
+      ),
+      '_rels/.rels': strToU8(
+        `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
+      ),
+      'word/document.xml': strToU8(
+        `<w:document xmlns:w="${W}"><w:body>${paragraphs.join('')}<w:sectPr/></w:body></w:document>`
+      ),
+      'customXml/item1.xml': strToU8(`<filler>${filler.join('')}</filler>`),
+    });
+    const editor = createDocxEditor({ container: mount(), document: bytes, modules: [module] });
+    try {
+      // The mount painted the first pages; the rest lay out in later tasks.
+      expect(events.some((event) => event.kind === 'document.open')).toBe(false);
+      const until = Date.now() + 30_000;
+      while (!events.some((event) => event.kind === 'document.open') && Date.now() < until) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      const open = events.find((event) => event.kind === 'document.open');
+      if (open?.kind !== 'document.open' || open.outcome !== 'opened') throw new Error('no open');
+      expect(open.pagesBucket).toBe('10-99');
+      expect(open.firstPageMs).toBeNumber();
+      expect(open.firstPageMs!).toBeLessThan(open.durationMs);
+    } finally {
+      editor.destroy();
+    }
+  }, 60_000);
+
+  test('a detached open counts its first page from the mount', async () => {
+    const { events, module } = observe();
+    const editor = createDocxEditor({ document: docx(paragraph('a')), modules: [module] });
+    try {
+      // The wait for a container is not open time, for either field.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      editor.attach(mount());
+      const open = events.find((event) => event.kind === 'document.open');
+      if (open?.kind !== 'document.open' || open.outcome !== 'opened') throw new Error('no open');
+      expect(open.firstPageMs).toBeLessThanOrEqual(open.durationMs);
+      expect(open.durationMs).toBeLessThan(50);
+    } finally {
+      editor.destroy();
+    }
+  });
+
   test('a remount of the same document is not a second open', () => {
     const { events, module } = observe();
     const editor = createDocxEditor({ document: docx(paragraph('a')), modules: [module] });
@@ -327,6 +400,53 @@ describe('history, custom nodes, shape, and font messages', () => {
         outcome: 'opened',
         shape: { parts: '2-9', paragraphs: '1', reviewItems: '0', embeddedFonts: '0' },
       });
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  test('an opened document names the roles of the parts it kept as bytes, never their names', () => {
+    const { events, module } = observe();
+    const item = `customXml/${SECRET_PART}.xml`;
+    const bytes = zipSync({
+      '[Content_Types].xml': strToU8(
+        `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+          '<Default Extension="xml" ContentType="application/xml"/>' +
+          `<Override PartName="/word/document.xml" ContentType="${MAIN}"/></Types>`
+      ),
+      '_rels/.rels': strToU8(
+        `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
+      ),
+      'word/document.xml': strToU8(
+        `<w:document xmlns:w="${W}"><w:body>${paragraph('a')}</w:body></w:document>`
+      ),
+      'word/_rels/document.xml.rels': strToU8(
+        `<Relationships xmlns="${REL}"><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml" Target="../${item}"/></Relationships>`
+      ),
+      [item]: strToU8(`<root>${SECRET_TEXT} & more</root>`),
+    });
+    const editor = createDocxEditor({ container: mount(), document: bytes, modules: [module] });
+    try {
+      const open = events.find((event) => event.kind === 'document.open');
+      expect(open).toMatchObject({ outcome: 'opened', unreadParts: ['custom-xml'] });
+      expect(JSON.stringify(open)).not.toContain(SECRET_PART);
+      expect(JSON.stringify(open)).not.toContain(SECRET_TEXT);
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  test('an opened document with every part read reports no unread parts', () => {
+    const { events, module } = observe();
+    const editor = createDocxEditor({
+      container: mount(),
+      document: docx(paragraph('a')),
+      modules: [module],
+    });
+    try {
+      expect(events.find((event) => event.kind === 'document.open')).not.toHaveProperty(
+        'unreadParts'
+      );
     } finally {
       editor.destroy();
     }

@@ -1,7 +1,9 @@
 import type {
   ContentLockPolicy,
+  OoxmlPackageLimits,
   FieldResultsMode,
   FontShapingOptions,
+  LocalFontsMode,
   ImageDecodePort,
   LockedControlNavigation,
   MeasurementUnit,
@@ -52,6 +54,15 @@ export interface DocxEditorProps {
   fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
   /** Explicit shaping byte ceiling. A changed maxFontBytes value remounts; equal values keep the instance. */
   fontShaping?: FontShapingOptions;
+  /**
+   * How the editor uses fonts installed on the reader's computer, for a family that no font
+   * source and no metric-compatible substitute serves. `'detect'` (default) uses the installed
+   * font. `'off'` never draws the declared family from the computer: it renders in its fallback
+   * face and the font notice lists it. `'read'` also reads the font file when the origin already
+   * has the `local-fonts` permission. A changed value applies in place (`setLocalFonts`), so
+   * edits, selection and undo history stay.
+   */
+  localFonts?: LocalFontsMode;
   /** Inject image decoding and preserved-image conversion. A changed port identity remounts the editor. */
   imageDecodePort?: ImageDecodePort;
   colorMode?: 'light' | 'dark' | 'system';
@@ -138,6 +149,15 @@ export interface DocxEditorProps {
    * with a development warning.
    */
   contentLockPolicy?: ContentLockPolicy;
+  /**
+   * Budgets for the bounded read of each document: archive entries and size, XML parts,
+   * relationships, and XML bytes and elements. Omitted, the engine defaults apply. Raise one
+   * for a trusted document that a default refuses, or lower them for untrusted input. An
+   * invalid value throws a `TypeError` that names the field. Read when the editor instance is
+   * created. A new `document` value creates a new instance, which reads the current `limits`.
+   * A change in value alone is ignored, with a development warning.
+   */
+  limits?: OoxmlPackageLimits;
   /**
    * How the caret moves through an inline content control whose content is locked.
    * `'characters'` (the default) walks through its characters. `'atomic'` makes

@@ -302,10 +302,14 @@ export type {
   GoToChromeHandlers,
 } from './docx-editor-types.ts';
 export type { BookmarkMarkOptionsSource } from './bookmark-chrome.ts';
+// `DocxEditorConfig.localFonts` takes the mode; `localFontAccess()` answers with the access.
+export type { LocalFontAccess, LocalFontsMode } from './local-fonts.ts';
 // `DocxEditorConfig.fieldResults` takes it.
 export type { FieldResultsMode } from '../store/package/field-result-mode.ts';
 // `DocxEditorConfig.contentLockPolicy` takes it.
 export type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
+// `DocxEditorConfig.limits` takes it, with the archive and XML budgets inside it.
+export type { OoxmlPackageLimits, XmlLimits, ZipLimits } from '../store/package/ooxml-package.ts';
 // `DocxEditorConfig.lockedControlNavigation` takes it.
 export type { LockedControlNavigation } from './paginated-surface-options.ts';
 // Automation over an editor that is already open. The protocol itself lives in the neutral
@@ -749,6 +753,9 @@ export type {
   ReplaceDocumentRefusal,
   ReplaceDocumentRefusalReason,
   ReplaceDocumentRequest,
+  DocumentOpenFailure,
+  DocumentOpenFailureReason,
+  DocumentOpenDiagnosticCode,
 } from '../contracts/replace-document.ts';
 export {
   COMPARE_DOCUMENTS_PHASE_ATTRIBUTE,

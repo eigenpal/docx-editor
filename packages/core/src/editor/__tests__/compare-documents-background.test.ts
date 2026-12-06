@@ -306,3 +306,46 @@ function readOk(bytes: Uint8Array) {
   if (!read.ok) throw new Error(read.reason);
   return read.package;
 }
+
+test('the result is read with the package limits the editor was created with', async () => {
+  const { engine, calls } = heldEngine();
+  const container = document.createElement('div');
+  document.body.append(container);
+  const editor = createDocxEditor({
+    container,
+    document: docx('Original text'),
+    author: 'Reviewer',
+    limits: { maxXmlParts: 3 },
+    modules: [reviewModule({ compareDocumentsInBackground: engine })],
+  });
+  cleanup = () => {
+    editor.destroy();
+    container.remove();
+  };
+  let session: CompareDocumentsDialogSession | null = null;
+  editor.setCompareDocumentsChrome({ onRequest: (s) => (session = s) });
+  editor.exec({ type: 'openCompareDocumentsDialog' });
+  // The stub answers with the revised bytes: a package with more parts than the limit.
+  const parts = (count: number) =>
+    zipSync({
+      '[Content_Types].xml': strToU8(
+        `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>` +
+          '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
+      ),
+      '_rels/.rels': strToU8(
+        `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
+      ),
+      'word/document.xml': strToU8(
+        `<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:t>Revised text</w:t></w:r></w:p></w:body></w:document>`
+      ),
+      ...Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [`custom/item${i}.xml`, strToU8('<item/>')])
+      ),
+    });
+  const outcome = session!.apply({ revised: parts(5) });
+  await settle();
+  calls[0]!.finish();
+  expect(await outcome).toMatchObject({ ok: false });
+  expect(bodyText(editor)).toBe('Original text');
+  expect(editor.snapshot().canUndo).toBe(false);
+});

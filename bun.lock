@@ -629,6 +629,7 @@
         "@docx-editor.dev/fonts": "~2.43.0",
         "@docx-editor.dev/pro": "~2.43.0",
         "fontkit": "3.0.0",
+        "harfbuzzjs": "1.6.4",
         "pdf-lib": "1.17.1",
       },
       "devDependencies": {

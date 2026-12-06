@@ -6,7 +6,11 @@
 // surface they started for, and stop once the facade holds another one; a destroyed surface
 // cleans up its own opening state.
 
-import { continueProgressiveOpen, progressiveOpenPending } from './surface-progressive-open.ts';
+import {
+  continueProgressiveOpen,
+  progressiveOpenPending,
+  progressiveOpenWait,
+} from './surface-progressive-open.ts';
 
 /** The work one background task aims to do, in milliseconds: room for a frame and for input. */
 const OPENING_SLICE_MS = 12;
@@ -41,7 +45,13 @@ export function continueOpeningLayout(surface: object, hooks: OpeningLayoutHooks
   if (!progressiveOpenPending(surface)) return;
   const slice = (): void => {
     if (hooks.current() !== surface || !progressiveOpenPending(surface)) return;
-    if (hooks.slice(() => continueProgressiveOpen(surface, OPENING_SLICE_MS))) hooks.settled();
+    if (hooks.slice(() => continueProgressiveOpen(surface, OPENING_SLICE_MS))) {
+      hooks.settled();
+      return;
+    }
+    // A step that waits for fonts goes on once they settle, not in a chain of empty tasks.
+    const wait = progressiveOpenWait(surface);
+    if (wait) void wait.then(() => queueTask(slice, hooks.view()));
     else queueTask(slice, hooks.view());
   };
   queueTask(slice, hooks.view());

@@ -6,7 +6,7 @@
 // to its metric-compatible target.
 
 import { readFileSync } from 'node:fs';
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {
   GOOGLE_FONTS_REVISION,
   GOOGLE_FONT_CATALOG,
@@ -14,6 +14,13 @@ import {
   GOOGLE_METRIC_SUBSTITUTES,
   googleFonts,
 } from '../google-fonts.ts';
+import { setFontDigestCheckForTests } from '../byte-cache.ts';
+
+// The fakes below serve zero bytes of the catalogued size, so the digest check is off in this
+// file only. The switch is module state, so it is restored for the next file in one process.
+// `google-source.test.ts` covers the digest check with real bytes.
+beforeAll(() => setFontDigestCheckForTests(false));
+afterAll(() => setFontDigestCheckForTests(true));
 
 /**
  * A fetcher that serves catalogued byte lengths without touching the network, and reads
@@ -447,6 +454,10 @@ describe('googleFonts resolver', () => {
     })({ families: ['Cousine'], defaultFamily: 'Cousine' });
     expect(failures).toEqual(['HTTP 503']);
     expect(fragment.sources).toHaveLength(3);
+    // The record names the face, so the editor keeps other faces from standing in for it.
+    expect(fragment.failures.map((failure) => failure.request)).toEqual([
+      { family: 'Cousine', weight: 700, style: 'normal' },
+    ]);
   });
 
   test('sources carry the catalogued hash, so the engine can re-derive and refuse drift', async () => {

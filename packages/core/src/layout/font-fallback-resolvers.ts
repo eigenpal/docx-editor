@@ -15,6 +15,7 @@ import {
 import type { FontResolutionRequest } from './font-composition.ts';
 import type { FontRequest } from './font-resource.ts';
 import { defineFontResolver, type MarkedFontResolver } from './font-resolver.ts';
+import { failedOriginFaces } from './failed-origin-faces.ts';
 import { nearestFaceOrder } from './served-font-families.ts';
 
 /**
@@ -178,7 +179,9 @@ export function namedFallbackFontResolver(read: FallbackFaceReader): FallbackFon
  * ({@link genericStandInFamily}), with the line box that the rules keep for it. A family with
  * some faces covered points each other face at its nearest covered face
  * (`nearestFaceOrder`), which the renderer emboldens or slants: every symbol face, most CJK
- * faces, and a family that ships in bold only.
+ * faces, and a family that ships in bold only. A face that an earlier origin declared but
+ * failed to load is not such a gap (`failed-origin-faces.ts`). It, and each face that reaches
+ * it first in that order, takes the fallback face of the family's class instead.
  * Legacy symbol families never get a text stand-in; their private-use bullets belong to the
  * glyph fallback path.
  */
@@ -186,6 +189,7 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
   return defineFontResolver(async (request: FontResolutionRequest) => {
     const { families, signal, resolvedFaces } = request;
     const has = paintedFaces(resolvedFaces);
+    const failed = paintedFaces(failedOriginFaces(request));
     const targets = new Map<string, string>();
     const nearest: FontSourceSubstitution[] = [];
     const generic: FontSourceSubstitution[] = [];
@@ -194,13 +198,24 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
       if (STATIC_FACES.some(([weight, style]) => has(family, weight, style))) {
         for (const [weight, style] of STATIC_FACES) {
           if (has(family, weight, style)) continue;
-          const [toWeight, toStyle] = nearestFaceOrder(weight, style).find(([w, s]) =>
-            has(family, w, s)
+          const [toWeight, toStyle] = nearestFaceOrder(weight, style).find(
+            ([w, s]) => has(family, w, s) || failed(family, w, s)
           )!;
-          nearest.push({
-            from: face(family, weight, style),
-            to: face(family, toWeight, toStyle),
-          });
+          if (has(family, toWeight, toStyle)) {
+            nearest.push({
+              from: face(family, weight, style),
+              to: face(family, toWeight, toStyle),
+            });
+            continue;
+          }
+          // A failed face comes first: this face takes the class fallback, in its own style.
+          const target = genericStandInFamily(family);
+          wanted.add(target);
+          targets.set(family.toLowerCase(), target);
+          const lineMetrics = standInLineBox(canonicalFontFamily(family).family, target);
+          for (const one of substitutionsToFallback(family, target))
+            if (one.from.weight === weight && one.from.style === style)
+              generic.push({ ...one, ...(lineMetrics ? { lineMetrics } : {}) });
         }
         continue;
       }

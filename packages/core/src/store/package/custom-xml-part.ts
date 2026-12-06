@@ -229,6 +229,28 @@ export function customXmlDataParts(pkg: OoxmlPackage, storyPartName: string): Cu
   return found;
 }
 
+/**
+ * Whether the story points at a custom XML store the reader kept as bytes (see
+ * `OoxmlPackage.unreadParts`). Its namespace and `ds:itemID` are unknown, so a caller that adds
+ * or removes a store cannot tell whether that store is the one it means.
+ */
+function hasUnreadStore(pkg: OoxmlPackage, storyPartName: string): boolean {
+  if (!pkg.unreadParts || pkg.unreadParts.length === 0) return false;
+  const unread = new Set(pkg.unreadParts.map((part) => part.partName));
+  for (const rel of relationshipsOf(pkg, storyPartName)) {
+    if (rel.type !== CUSTOM_XML_REL || rel.targetMode === 'External') continue;
+    const resolved = resolveInternalTarget(storyPartName, rel.rawTarget);
+    if (!resolved.ok) continue;
+    if (unread.has(resolved.partName)) return true;
+    for (const props of relationshipsOf(pkg, resolved.partName)) {
+      if (props.type !== CUSTOM_XML_PROPS_REL || props.targetMode === 'External') continue;
+      const resolvedProps = resolveInternalTarget(resolved.partName, props.rawTarget);
+      if (resolvedProps.ok && unread.has(resolvedProps.partName)) return true;
+    }
+  }
+  return false;
+}
+
 /** The data part carrying this namespace, or null when the document has none yet. */
 export function findCustomXmlDataPart(
   pkg: OoxmlPackage,
@@ -275,6 +297,9 @@ export function withCustomXmlDataPart(
     if (root && root.localName !== rootLocalName) return { pkg, part: null };
     return { pkg, part: existing };
   }
+  // A store kept unread may already hold this namespace, or the `ds:itemID` a new store would
+  // take. Authoring beside it could leave two stores for one namespace, so it is refused.
+  if (hasUnreadStore(pkg, storyPartName)) return { pkg, part: null };
 
   // An element name is not an attribute value: escaping cannot rescue a bad one, because the
   // injection lands in NAME position where `evil xmlns:q="urn:q" q:attr="1"` is markup and not
@@ -423,6 +448,9 @@ export function withoutCustomXmlDataPart(
   storyPartName: string,
   namespaceUri: string
 ): WithoutPartResult {
+  // A store kept unread may be one for this namespace: removing the readable ones would leave
+  // it, so the removal cannot report that no record remains.
+  if (hasUnreadStore(pkg, storyPartName)) return { pkg, ok: false };
   let next = pkg;
   // Every store for the namespace, not the first: a document can carry two, and "the export
   // leaves no record of it" is false if one survives.

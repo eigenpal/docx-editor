@@ -5,7 +5,7 @@
 // shape's flip and turn, and a group's offset and scale compose onto the same matrix, so a
 // painter needs one transform and the stop list. Stops are validated sRGB with an alpha.
 
-import { findDirectChild } from './drawing-shape-readers.ts';
+import { findDirectChild, parseDrawingPercentage } from './drawing-shape-readers.ts';
 import { isElement } from './drawing-projection-walk.ts';
 import {
   resolveColorNode,
@@ -65,6 +65,22 @@ export interface GradientFillSpec {
   readonly turnsWithShape: boolean;
 }
 
+/**
+ * A percentage attribute (`ST_PositiveFixedPercentage` on `a:gs/@pos`, `ST_Percentage` on
+ * `a:fillToRect`) in 1000ths of a percent, within `limit`. Strict documents spell it as a
+ * percentage literal (ECMA-376 Part 1, 20.1.10.40).
+ */
+function percentAttribute(
+  element: OoxmlElement | null,
+  name: string,
+  limit: number
+): number | null {
+  const value = parseDrawingPercentage(
+    element ? schemaAttributeValue(element.attributes, name) : undefined
+  );
+  return value !== null && Math.abs(value) <= limit ? value : null;
+}
+
 function intAttribute(element: OoxmlElement | null, name: string, limit: number): number | null {
   const raw = element ? schemaAttributeValue(element.attributes, name) : undefined;
   if (raw === undefined || !/^[+-]?\d{1,10}$/.test(raw)) return null;
@@ -84,7 +100,7 @@ export function readGradientFill(
   for (const gs of gsLst.children) {
     if (!isElement(gs) || gs.namespaceUri !== A || gs.localName !== 'gs') continue;
     if (stops.length >= MAX_GRADIENT_STOPS) return null;
-    const position = intAttribute(gs, 'pos', 100_000);
+    const position = percentAttribute(gs, 'pos', 100_000);
     let colorNode: OoxmlElement | null = null;
     for (const node of gs.children) {
       if (isElement(node)) {
@@ -106,7 +122,7 @@ export function readGradientFill(
   const turnsWithShape = parseSchemaBoolean(rotWithShape) !== false;
   if (path && !lin) {
     const rect = findDirectChild(path.children, { namespaceUri: A, localName: 'fillToRect' });
-    const inset = (name: string) => (intAttribute(rect, name, 10_000_000) ?? 0) / 100_000;
+    const inset = (name: string) => (percentAttribute(rect, name, 10_000_000) ?? 0) / 100_000;
     return {
       stops,
       shade: { kind: 'path', focus: [inset('l'), inset('t'), inset('r'), inset('b')] },

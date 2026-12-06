@@ -5,6 +5,7 @@ import type {
   ScrollPlacement,
   ScrollToAnchorOptions,
 } from '../contracts/editor.ts';
+import type { DocumentOpenFailure } from '../contracts/editor-open-failure.ts';
 
 /** A processor location in the returned document's body, including table paragraphs. @public */
 export interface RefreshLocation {
@@ -179,6 +180,12 @@ export interface RefreshRefusalFields {
   readonly message: string;
   /** For `load-failed`: whether the previous document was restored. */
   readonly recovered?: boolean;
+  /**
+   * For `invalid-document`: why the returned file did not open, with the same stable code and
+   * group that loading it reports. A file over a package limit (`limits` of
+   * `createDocxEditor`) has the reason `too-large` and a code such as `open.part-limit`.
+   */
+  readonly openFailure?: DocumentOpenFailure;
 }
 
 /**

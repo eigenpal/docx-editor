@@ -7,6 +7,7 @@ import {
   resolveDefaultSurfaceMeasurer,
 } from '../layout/index.ts';
 import type { LayoutShapingOptions, ResolvedFont, ShapeInput } from '../layout/index.ts';
+import { forwardMeasuredFaceRefresh } from '../layout/measured-face-refresh-port.ts';
 import {
   markFacePreservingShaper,
   markMissingGlyphFallbackShaper,
@@ -14,9 +15,12 @@ import {
   substitutesOnlyMissingGlyphs,
 } from '../layout/shaped-run.ts';
 import { documentStandInFaces } from '../layout/document-font-substitution.ts';
+import { browserMeasuredFaceOf } from '../layout/browser-measured-face.ts';
+import { browserMeasuredFaceDiagnostic } from '../layout/font-variation-axes.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import { fontTableSerifHangulFace } from '../store/package/font-table-alternates.ts';
 import { tryCreateBrowserCanvasContext } from './browser-canvas-context.ts';
+import { MEASUREMENT_SCALE } from './surface-measurement.ts';
 
 /**
  * The measurer for the runs that shaping cannot measure. HarfBuzz can only shape faces whose
@@ -28,22 +32,37 @@ import { tryCreateBrowserCanvasContext } from './browser-canvas-context.ts';
  */
 export function browserFallbackMeasurer(
   container: HTMLElement | null,
-  scale: number,
   session: { currentPackage(): OoxmlPackage },
   fontAlias?: (family: string) => string | undefined
 ) {
-  return resolveDefaultSurfaceMeasurer(scale, {
+  // The zoom-independent measuring scale: see `MEASUREMENT_SCALE`.
+  return resolveDefaultSurfaceMeasurer(MEASUREMENT_SCALE, {
     context: container ? tryCreateBrowserCanvasContext(container.ownerDocument) : null,
     ...(fontAlias ? { fontAlias } : {}),
     serifHangulFace: fontTableSerifHangulFace(session.currentPackage()),
   });
 }
 
+/**
+ * The fallback measurement of `session` for a surface with no shaped faces: the canvas, with
+ * the font stacks of `fontAlias`, under the new measurement `epoch`.
+ */
+export function fallbackSurfaceMeasurement(
+  container: HTMLElement | null,
+  session: { currentPackage(): OoxmlPackage },
+  fontAlias: ((family: string) => string | undefined) | undefined,
+  epoch: number,
+  defaultFontFamily: string
+) {
+  const fallback = browserFallbackMeasurer(container, session, fontAlias);
+  const producer = `${fallback.producer}+fonts:${epoch}`;
+  return { measurer: fallback.measurer, producer, defaultFontFamily, fontAlias };
+}
+
 export function resolvedFontMeasurement(
   shaping: LayoutShapingOptions,
   fonts: FontConfiguration,
   fallback: ReturnType<typeof resolveDefaultSurfaceMeasurer>,
-  scale: number,
   epoch: number,
   onFontError?: (error: EditorFontError) => void,
   /** The family a run renders in while a pick holds its own family (`font-pick-hold.ts`). */
@@ -61,6 +80,36 @@ export function resolvedFontMeasurement(
   const reportKey = (font: ResolvedFont): string => {
     const { family, weight, style } = font.request;
     return `${font.identity}|${family}|${weight}|${style}`;
+  };
+  // A face whose shaping the shaper cannot reproduce (rules only in `morx`, `kerx`, or `trak`, an axis the browser sets
+  // from the painted size or style) measures on the browser canvas, through the same alias that
+  // paints it. Only a canvas fallback measures what the browser paints: with the fixed
+  // measurer, the shaper's own widths stay closer, so the face keeps them.
+  const canvasFallback = fallback.producer.startsWith('canvas-measurer');
+  const measuredByBrowser = (font: ResolvedFont): boolean => {
+    if (!canvasFallback) return false;
+    const reason = browserMeasuredFaceOf(font);
+    if (reason === null) return false;
+    if (onFontError && !reportedFonts.has(reportKey(font))) {
+      reportedFonts.add(reportKey(font));
+      const { family, weight, style } = font.request;
+      const diagnostic = browserMeasuredFaceDiagnostic(reason);
+      try {
+        onFontError(
+          new EditorFontError(
+            'browserMeasuredFace',
+            'Font measured by the browser (browserMeasuredFace)',
+            {
+              request: Object.freeze({ family, weight, style }),
+              diagnostic,
+            }
+          )
+        );
+      } catch {
+        // A host diagnostic callback must not change layout.
+      }
+    }
+    return true;
   };
   const observed = onFontError
     ? {
@@ -130,13 +179,17 @@ export function resolvedFontMeasurement(
           resolvedFonts.set(key, null);
           return null;
         }
-        const usable = resolved instanceof FontResolutionError ? null : resolved;
+        const usable =
+          resolved instanceof FontResolutionError || measuredByBrowser(resolved) ? null : resolved;
         resolvedFonts.set(key, usable);
         return usable;
       },
       fallback: fallback.measurer,
     }
   );
+  // The runs with no admitted face are measured by the browser, which can load their face
+  // later. The check for that is the fallback's.
+  forwardMeasuredFaceRefresh(fallback.measurer, measurer);
   // A synthesized stand-in measures and paints, but its own face is not installed: the probe
   // for an installed face must not count it, or a face that loads later looks loaded already.
   // Layout still measures it with real metrics, so `hasMeasurableFont` keeps the measurer's
@@ -161,6 +214,6 @@ export function resolvedFontMeasurement(
     `shaped:${shaping.operation.extensionFingerprint}` +
     `+algorithm:${shaping.operation.shapingHash}` +
     `+producer:${shaping.operation.producerVersion}` +
-    `+fallback:${fallback.producer}@scale:${scale}+fonts:${epoch}`;
+    `+fallback:${fallback.producer}+fonts:${epoch}`;
   return { measurer, producer };
 }

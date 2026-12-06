@@ -250,6 +250,8 @@ export interface OoxmlPackage {
     readonly partBytes: ReadonlyMap<string, Uint8Array>;
     readonly parts: ReadonlyMap<string, OoxmlPart>;
     readonly relationships: ReadonlyMap<string, readonly RelationshipRecord[]>;
+    readonly storedPartNames?: ReadonlyMap<string, string>;
+    readonly unreadParts?: readonly OoxmlUnreadPart[];
 }
 
 // @public
@@ -261,6 +263,16 @@ export interface OoxmlPart {
     readonly name: string;
     // (undocumented)
     readonly root: OoxmlElement;
+}
+
+// @public
+export type OoxmlReadRejection = XmlRejection | 'missing-root' | 'multiple-roots' | 'invalid-name' | 'invalid-namespace' | 'undeclared-prefix' | 'duplicate-expanded-attribute';
+
+// @public
+export interface OoxmlUnreadPart {
+    readonly partName: string;
+    readonly reason: OoxmlReadRejection;
+    readonly role: 'custom-xml' | 'document-properties';
 }
 
 // @public
@@ -445,5 +457,8 @@ export interface RevisionMarkupDialogHost extends RevisionMarkupDialogSession {
 
 // @public
 export type TargetMode = 'Internal' | 'External';
+
+// @public
+export type XmlRejection = 'too-large' | 'dtd-forbidden' | 'entity-forbidden' | 'too-deep' | 'too-many-elements' | 'invalid-limits' | 'parse-error';
 
 ```

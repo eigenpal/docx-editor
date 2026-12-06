@@ -1,4 +1,5 @@
 import { fontFamilyStack } from './glyph-fallback-aliases.ts';
+import { usesInstalledFamilies } from './installed-font-policy.ts';
 import { isRunKerningEnabled, kernsText } from './run-kerning.ts';
 // Browser/canvas-backed text measurement for the semantic layout lane.
 //
@@ -31,28 +32,43 @@ import { isRunKerningEnabled, kernsText } from './run-kerning.ts';
 //
 // What the face box IS is a lower bound on the full line box, because the term it omits is
 // non-negative. The height below is therefore the larger of that bound and the deterministic
-// 1.15 em floor — a trade, not an agreement. Measured in Chrome against the five shipped
-// faces at 10/20/40/80 px, error against ascent + descent + lineGap:
+// 1.15 em floor — a trade, not an agreement. Measured in Chromium with the face box read at
+// `LINE_BOX_REFERENCE_PX`, error against ascent + descent + lineGap (`line-height: normal`):
 //
 //   face                face box alone     with the floor
-//   Liberation Sans     -3.3 .. -4.3%      0.0%
-//   Liberation Serif    -2.2 .. -4.3%      0.0%
-//   Carlito             -1.7 .. +6.5%      unchanged
-//   Caladea              0.0 .. +4.3%      unchanged
-//   Liberation Mono     -2.9 .. +1.5%      +1.5%
+//   Liberation Sans     -2.9%              0.0%
+//   Liberation Serif    -3.5%              +0.1%
+//   Carlito              0.0%              unchanged
+//   Liberation Mono     +0.1%              +1.5%
 //
-// The floor is the better trade — worst case 4.3% down to 1.5%, and the two faces carrying
-// Arial's and Times New Roman's gaps come exactly onto that number — but it is not free:
-// Liberation Mono is 1.1328 em, under the floor, so a Liberation Mono document paginates at
-// 1.15 em per line here against the shaper's 1.1328. Closing that needs the gap from
-// somewhere other than canvas. Chrome also rounds `fontBoundingBox*` to whole pixels, which
-// is why the face box alone wanders at small sizes.
+// The floor is the better trade — worst case 3.5% down to 1.5%, and the two faces carrying
+// Arial's and Times New Roman's gaps come onto that number — but it is not free: Liberation
+// Mono is 1.1328 em, under the floor, so a Liberation Mono document paginates at 1.15 em per
+// line here against the shaper's 1.1328. Closing that needs the gap from somewhere other
+// than canvas.
+//
+// LAYOUT DOES NOT DEPEND ON ZOOM. Every number this module returns is a function of the run
+// style and the installed face only:
+//
+// - The face box is read at `LINE_BOX_REFERENCE_PX` and scaled to the point size. Browsers
+//   round `fontBoundingBox*` to whole pixels, so a box read at the painted size changed with
+//   the zoom level (Carlito 11 pt: 17.33, 18.00, 17.60 and 18.00 px at 75/100/125/150%), and a
+//   page break moved when the reader zoomed.
+// - Advances and ink boxes are measured at `scale`, which the editor fixes at one value for
+//   every zoom level (`MEASUREMENT_SCALE` in `editor/surface-measurement.ts`). Paint draws the
+//   same text at the zoomed size with unhinted advances (`textRendering: geometricPrecision`
+//   here and in `isolatePageFromHost`), which scale with the font size, so the painted
+//   width follows the measured one at every zoom, as it does on the shaped path. Measured in
+//   Chromium from 50% to 200%, painted lines differ from the laid-out width by under 0.1% on
+//   average. A line paints with `white-space: pre` and visible overflow, so a hair of extra
+//   width neither wraps nor clips.
 
 import type { TextMeasurer } from './semantic-records.ts';
 import { glyphSizeFactorOf, type ResolvedRunStyle } from './run-style.ts';
 import { createFixedMeasurer } from './fixed-measurer.ts';
 import { authoredLineBox, recordedLineBoxFamily } from './authored-line-boxes.ts';
 import { segmentGraphemes } from './grapheme.ts';
+import { withMeasuredFaceRefresh } from './measured-face-refresh-port.ts';
 import { fontFamilyClassFromName } from '../store/package/font-family-class.ts';
 
 /**
@@ -127,9 +143,39 @@ export const DEFAULT_MAX_CANVAS_WIDTH_CACHE_ENTRIES = 65536;
 /** Default line-metrics cache capacity (one entry per distinct font shorthand). */
 export const DEFAULT_MAX_CANVAS_METRICS_CACHE_ENTRIES = 256;
 
+/**
+ * The canvas font size, in CSS pixels, at which the face box is read.
+ *
+ * The face box is the single line height that `w:spacing` (`CT_Spacing`, ECMA-376 Part 1
+ * §17.3.1.33) multiplies for `w:lineRule="auto"`, at the run size `w:sz` (`CT_HpsMeasure`,
+ * §17.3.2.38) gives in half-points. Neither depends on the zoom level, so the line box must not.
+ *
+ * Browsers report `fontBoundingBoxAscent` and `fontBoundingBoxDescent` in whole pixels. Read
+ * at the painted size, that rounding is a different share of the em at each size, so the line
+ * box changed with the zoom level. One fixed size gives every size and zoom level the same
+ * ratio, so the line box follows the face and the point size alone, as on the shaped path.
+ *
+ * 1024 px is half the 2048-unit em of most TrueType faces, so an even `hhea` value reads back
+ * exactly, and any other value is off by less than one pixel in 1024. The size must stay
+ * small: some browsers read a canvas font above 2000 px as 2000 px.
+ */
+const LINE_BOX_REFERENCE_PX = 1024;
+
+/**
+ * The size and the text that identify what a face measures now; see `facePrints`. The text has
+ * kerned Latin pairs, digits, and one or two characters of other scripts and of the symbol
+ * private-use range, so a face that covers only one of them still moves the answer.
+ */
+const FACE_PRINT_PX = 64;
+const FACE_PRINT_SAMPLE =
+  'AVA To Wa fi 0123 .,\u00E9\u03A9\u0416\u05D0\u0639\u0915\u0E01\u3042\u4E2D\uD55C\uF021\uF0A1';
+/** The most faces one measurer keeps a print of. Beyond it, any face load drops the caches. */
+const MAX_FACE_PRINTS = 512;
+
 interface BoundedLruCache<K, V> {
   get(key: K): V | undefined;
   set(key: K, value: V): void;
+  clear(): void;
   readonly size: number;
   readonly evictions: number;
 }
@@ -202,6 +248,11 @@ function createBoundedLruCache<K, V>(capacity: number): BoundedLruCache<K, V> {
         evictions += 1;
       }
     },
+    clear() {
+      entries.clear();
+      oldest = null;
+      newest = null;
+    },
     get size() {
       return entries.size;
     },
@@ -261,11 +312,12 @@ export interface CanvasTextContext {
  */
 export interface CanvasMeasurerOptions {
   /**
-   * Layout units to CSS pixels — the same value the painter uses.
+   * CSS pixels per layout point at which advances and ink boxes are measured. Defaults to 1.
    *
-   * Measuring at the layout size and multiplying afterwards is not the same as measuring at
-   * the painted size: font metrics are hinted per pixel size. Everything here measures at
-   * the painted size and converts back.
+   * Advances are converted back to points, so the value sets the measuring precision, not the
+   * result's unit. Use one value for the life of a layout and not the zoom level: the editor
+   * measures at 96/72 at every zoom, so line breaks do not move when the reader zooms. The
+   * line box does not depend on this value.
    */
   readonly scale?: number;
   readonly fallbackFamily?: string;
@@ -379,7 +431,10 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
     return resolved;
   };
 
-  const fontOf = (style: ResolvedRunStyle): string => {
+  const fontOf = (
+    style: ResolvedRunStyle,
+    sizePx: number = style.fontSizePt * glyphSizeFactorOf(style) * scale
+  ): string => {
     // Re-validated at the sink: a font name is file-derived and this builds a CSS font
     // shorthand, so a name that could close the string is refused rather than escaped.
     // The alias is engine-minted, never file-derived, and is validated on the same rule
@@ -393,15 +448,51 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
     const weight = style.bold ? 'bold' : 'normal';
     const slant = style.italic ? 'italic' : 'normal';
     const variant = style.smallCaps ? 'small-caps' : 'normal';
-    const size = style.fontSizePt * glyphSizeFactorOf(style) * scale;
-    return `${slant} ${variant} ${weight} ${size}px ${family}`;
+    return `${slant} ${variant} ${weight} ${sizePx}px ${family}`;
+  };
+
+  // What each face measured when its first width or line box was cached. The browser answers
+  // from the faces it has at that moment. A face that the page loads later (a host
+  // `@font-face` rule that the first use of the family starts to fetch) changes the answer,
+  // and the cached values then describe the fallback face. `refresh` finds that.
+  const facePrints = new Map<string, string>();
+  let facesBeyondPrints = false;
+  const printOf = (face: string): string => {
+    ctx.font = face;
+    if ('fontKerning' in ctx) ctx.fontKerning = 'normal';
+    const metrics = ctx.measureText(FACE_PRINT_SAMPLE);
+    return `${metrics.width}|${metrics.fontBoundingBoxAscent}|${metrics.fontBoundingBoxDescent}`;
+  };
+  /** Before a cache miss measures: it sets the context font. */
+  const noteFace = (style: ResolvedRunStyle): void => {
+    const face = fontOf(style, FACE_PRINT_PX);
+    if (facePrints.has(face)) return;
+    if (facePrints.size >= MAX_FACE_PRINTS) facesBeyondPrints = true;
+    else facePrints.set(face, printOf(face));
+  };
+  const refresh = (): boolean => {
+    let moved = facesBeyondPrints;
+    if (!moved) {
+      for (const [face, print] of facePrints) {
+        if (printOf(face) === print) continue;
+        moved = true;
+        break;
+      }
+    }
+    if (!moved) return false;
+    widthCache.clear();
+    metricsCache.clear();
+    familyProbes.clear();
+    facePrints.clear();
+    facesBeyondPrints = false;
+    return true;
   };
 
   /** Painted pixels back to layout units, then the properties layout applies itself. */
   const scaled = (width: number, text: string, style: ResolvedRunStyle): number =>
     (width / scale) * (style.horizontalScalePercent / 100) + text.length * style.characterSpacingPt;
 
-  return {
+  const canvas: TextMeasurer = {
     measure(text, style) {
       if (text.length === 0) return 0;
       const font = fontOf(style);
@@ -409,6 +500,7 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
       const key = `${font}\0${kerns}\0${text}`;
       const cached = widthCache.get(key);
       if (cached !== undefined) return scaled(cached, text, style);
+      noteFace(style);
       ctx.font = font;
       if ('fontKerning' in ctx) ctx.fontKerning = kerns ? 'normal' : 'none';
       const width = ctx.measureText(text).width;
@@ -481,10 +573,14 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
       const font = fontOf(style);
       const cached = metricsCache.get(font);
       if (cached) return cached;
+      noteFace(style);
       // A recorded family the browser has no face for keeps its authored box on the face it
       // falls back to. A face the browser has keeps its own box.
       const recorded = recordedLineBoxFamily(style.fontFamily);
-      const authored = recorded && !browserHasFamily(recorded.family) && authoredLineBox(style);
+      // With `localFonts: 'off'` no installed face draws, so the authored box applies.
+      const installed =
+        !!recorded && usesInstalledFamilies(fontAlias) && browserHasFamily(recorded.family);
+      const authored = recorded && !installed && authoredLineBox(style);
       if (authored) {
         metricsCache.set(font, authored);
         return authored;
@@ -495,20 +591,22 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
       let height = size * 1.15;
       let baseline = size * 0.8;
 
-      ctx.font = font;
+      // Read at the reference size, not the painted one: see `LINE_BOX_REFERENCE_PX`.
+      ctx.font = fontOf(style, LINE_BOX_REFERENCE_PX);
       if ('fontKerning' in ctx) ctx.fontKerning = isRunKerningEnabled(style) ? 'normal' : 'none';
       const metrics = ctx.measureText('Hxg');
       const ascent = metrics.fontBoundingBoxAscent;
       const descent = metrics.fontBoundingBoxDescent;
+      const unit = size / LINE_BOX_REFERENCE_PX;
       if (typeof ascent === 'number' && Number.isFinite(ascent) && ascent > 0) {
-        baseline = ascent / scale;
+        baseline = ascent * unit;
         if (typeof descent === 'number' && Number.isFinite(descent) && descent >= 0) {
           // Canvas reports the face box (ascent + descent) and no leading, so it is a LOWER
           // BOUND on the full ascent + descent + `hhea.lineGap`: short by the gap for a face
           // that carries one, exact for a face that does not. Take the larger of it and the
           // deterministic 1.15 em floor, which is the gap-inclusive ratio for the gapped faces.
           // See the module header for the measured error per face.
-          const box = (ascent + descent) / scale;
+          const box = (ascent + descent) * unit;
           if (box > 0) height = Math.max(box, height);
         }
       }
@@ -518,6 +616,7 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
       return result;
     },
   };
+  return withMeasuredFaceRefresh(canvas, refresh);
 }
 
 /**

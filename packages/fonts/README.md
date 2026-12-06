@@ -217,9 +217,48 @@ If no source matches, the editor keeps its fallback measurement. It does not inf
 
 Google Fonts requests disclose the requested families to the content delivery network. Use `packagedFonts()` for packaged assets, or restrict remote requests with `googleFonts({ allow: ['Tinos', 'Lato'] })`. When composed after another resolver, Google Fonts skips families whose faces are already loaded. A partially loaded family still requires its remaining faces.
 
+## Serve Google Fonts from your own server
+
+To keep every font request on your own origin, pass a `source`. The resolver then requests `/fonts/<key>` and never the public CDN:
+
+```ts
+const fonts = useFonts(packagedFonts(), googleFonts({ source: '/fonts' }));
+```
+
+The key is the file's SHA-256 digest and its extension. `googleFontFiles()` lists every catalog file with its key, size, and hash. The resolver checks the size and digest of each file before it caches the bytes, and reports a wrong file with the code `hashMismatch`.
+
+To fill a directory with the catalog files, run the `docx-editor-fonts` command, then serve the directory as static files:
+
+```sh
+npx -p @docx-editor.dev/fonts docx-editor-fonts mirror public/fonts
+```
+
+The `-p` flag runs the command from this package. In a project that depends on the package, you can also run `docx-editor-fonts mirror public/fonts` from a `package.json` script. The command checks each file's digest, writes atomically, and skips valid files. Add `--families Carlito,Caladea` to mirror fewer families, `--cjk` to include the Chinese, Japanese, and Korean faces, and `--check` in CI to find a mirror that is older than the package. `mirrorFonts()` and `directoryFontStore()` from `@docx-editor.dev/fonts/server/node` do the same from code.
+
+To serve the files from a route of your own app instead, use `createFontHandler()` from `@docx-editor.dev/fonts/server`. It is a Web-standard request handler for Node.js, Bun, Deno, and edge runtimes. It downloads each file once from its pinned upstream URL, verifies it, and stores it. It does no authentication, so check the session first. This Next.js route at `app/api/fonts/[key]/route.ts` matches `googleFonts({ source: '/api/fonts' })`:
+
+```ts
+import { createFontHandler } from '@docx-editor.dev/fonts/server';
+import { directoryFontStore } from '@docx-editor.dev/fonts/server/node';
+import { auth } from '@/auth';
+
+export const runtime = 'nodejs';
+
+const fonts = createFontHandler({ store: directoryFontStore('/var/cache/fonts') });
+
+export async function GET(request: Request): Promise<Response> {
+  if (!(await auth())) return new Response(null, { status: 401 });
+  return fonts(request);
+}
+
+export const HEAD = GET;
+```
+
+`directoryFontStore()` streams verified files from disk. The default memory store holds every served file after its first request: up to 98 MB for the whole catalog. For a font server on another origin, pass `cors: { origins: ['https://app.example.com'] }` and add `export const OPTIONS = (request: Request) => fonts(request);`, so that preflights reach the handler before the session check. The [fonts guide](https://www.docx-editor.dev/docs/2.x/guides/fonts) describes CORS, events, and limits.
+
 ## Maintain the catalog
 
-The generated catalog pins each face to an immutable `google/fonts` commit and a `sha256:` hash. Family names are lookup keys, never URL fragments. The catalog requires regular, bold, italic, and bold-italic static faces that pass validation. When upstream provides only variable fonts, the catalog can pin an earlier commit with static files. The shaper does not support variable font axes.
+The generated catalog pins each face to an immutable `google/fonts` commit and a `sha256:` hash. Family names are lookup keys, never URL fragments. The catalog requires regular, bold, italic, and bold-italic static faces that pass validation. When upstream provides only variable fonts, the catalog can pin an earlier commit with static files. The catalog holds static faces only.
 
 Run these commands from `packages/fonts`:
 
