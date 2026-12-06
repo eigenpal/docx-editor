@@ -1,7 +1,8 @@
 // A bound content control opens showing its store's value, not the text cached at save.
 
 import { describe, expect, test } from 'bun:test';
-import { readOoxmlPackage } from '../index.ts';
+import { strFromU8, unzipSync } from 'fflate';
+import { readOoxmlPackage, writeOoxmlPackage } from '../index.ts';
 import { refreshBoundContent } from '../store/bound-content-refresh.ts';
 import { serializeOoxmlPart } from '../package/ooxml-serialize.ts';
 import {
@@ -126,6 +127,23 @@ describe('bound content refresh', () => {
     if (!opened.ok) throw new Error(opened.reason);
     expect(opened.session.bodyText()).not.toContain('Old note');
     expect(opened.session.bodyText()).not.toContain('Click here to enter text.');
+  });
+
+  test('a control bound to an unreadable store keeps its cached text, and the store saves unchanged', () => {
+    const broken = `<ns0:contract xmlns:ns0="${NS}"><ns0:party>A & B</ns0:party></ns0:contract>`;
+    const bytes = docWith(
+      paragraph(bound('/ns0:contract[1]/ns0:party[1]', '<w:text/>', 'Cached buyer')),
+      broken
+    );
+    expect(mainXml(bytes)).toContain('Cached buyer');
+    const opened = openTreeSession(bytes);
+    if (!opened.ok) throw new Error(opened.reason);
+    expect(opened.session.bodyText()).toContain('Cached buyer');
+    expect(opened.session.currentPackage().unreadParts).toEqual([
+      { partName: '/customXml/item1.xml', reason: 'parse-error' },
+    ]);
+    const saved = unzipSync(writeOoxmlPackage(opened.session.currentPackage()));
+    expect(strFromU8(saved['customXml/item1.xml']!)).toBe(broken);
   });
 
   test('an empty value shows the placeholder the control names', () => {
