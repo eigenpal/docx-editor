@@ -8,7 +8,7 @@ type FocusRoot = Node & { readonly activeElement?: Element | null };
  * the shadow host, so the root's own `activeElement` names the element. From there, focus
  * inside an open shadow root shows as its host, so the walk goes down to the inner element.
  */
-function focusedElement(pagesLayer: HTMLElement): Element | null {
+export function focusedElement(pagesLayer: Element): Element | null {
   const root = pagesLayer.getRootNode() as FocusRoot;
   let active = (root.activeElement ?? null) || pagesLayer.ownerDocument.activeElement;
   for (let depth = 0; depth < 32 && active?.shadowRoot?.activeElement; depth += 1) {
