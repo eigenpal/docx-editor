@@ -71,8 +71,8 @@ export function isOwnFamilyHostFace(from: Face, to: Face): boolean {
   return from.style === to.style && fold(from.family) !== fold(to.family);
 }
 
-/** A face request that a host or a font source handed over, when it is well formed. */
-function wellFormedFace(value: unknown): FontFaceRequest | undefined {
+/** A face request that a host or a font source handed over, when it is well formed. @internal */
+export function wellFormedFace(value: unknown): FontFaceRequest | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const { family, weight, style } = value as Partial<Record<keyof FontFaceRequest, unknown>>;
   if (typeof family !== 'string' || family.trim().length === 0 || family.length > 256)

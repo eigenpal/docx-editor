@@ -1,5 +1,5 @@
 ---
-'@docx-editor.dev/core': patch
+'@docx-editor.dev/core': minor
 ---
 
-When a font source declares a face but fails to load it, text in that face falls back instead of using another weight or style of the family, so regular text no longer measures, paints, or exports in the bold face. Each such face failure reaches `onFontError` once per load. Fixes #2598
+A face that a font source declares but fails to load now falls back instead of using another weight or style of its family, so regular text no longer measures, paints, or exports in the bold face. `onFontError` reports each failed face once per load, and the failure records of `packagedFonts()` and `googleFonts()` name the failed face in a new `request` field. Fixes #2598

@@ -7,6 +7,10 @@
   "tests": [
     "packages/core/src/editor/__tests__/failed-font-face-fallback.test.ts",
     "packages/core/src/layout/__tests__/failed-face-stand-ins.test.ts",
+    "packages/core/src/layout/__tests__/failed-origin-faces.test.ts",
+    "packages/core/src/export/__tests__/failed-face-export.test.ts",
+    "packages/docx-to-pdf/test/failed-font-face.test.ts",
+    "packages/fonts/src/__tests__/failed-face-editor.test.ts",
     "packages/pro/src/collaboration/__tests__/failed-font-face-editors.test.ts"
   ],
   "changeset": "failed-regular-face-fallback",

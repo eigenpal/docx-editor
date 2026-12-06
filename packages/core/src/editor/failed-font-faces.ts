@@ -20,12 +20,13 @@ import {
 import { faceFailureError, failedFaceOf, toEditorFontError } from './font-configuration.ts';
 
 /**
- * The faces that `answer` reports as failed. With `report`, each one also reaches the host's
- * font callback: pass it only when no origin composition reported them already.
+ * The faces that `answer` reports as failed. Each one also reaches `report`. An origin
+ * composition reports its failures too, so `report` must drop the repeats
+ * (`oncePerLoadFaceFailures`).
  */
 export function failedFontFaces(
   answer: unknown,
-  report?: (error: EditorFontError) => void
+  report: (error: EditorFontError) => void
 ): FontFaceRequest[] {
   const failures =
     typeof answer === 'object' && answer !== null
@@ -39,7 +40,7 @@ export function failedFontFaces(
     const request = failedFaceOf(failure);
     if (!request) continue;
     faces.push(request);
-    if (report) report(faceFailureError(failure, request));
+    report(faceFailureError(failure, request));
   }
   return faces;
 }
@@ -64,4 +65,27 @@ export function refusedFontRequests(
     }
   }
   return refused;
+}
+
+/**
+ * A filter for the reports of failed faces (`loadFailed`) that passes each face once per
+ * document load. A later font request in the same load composes the earlier answer again, and
+ * that answer carries its failures, so the same face would reach the host again. `load`
+ * identifies the load. Every other error passes.
+ */
+export function oncePerLoadFaceFailures(): (error: EditorFontError, load: string) => boolean {
+  let current = '';
+  const seen = new Set<string>();
+  return (error, load) => {
+    if (error.code !== 'loadFailed' || !error.request) return true;
+    if (load !== current) {
+      current = load;
+      seen.clear();
+    }
+    const key = fontRequestKey(error.request);
+    // Bounded: past the cap a repeat can reach the host again.
+    if (seen.has(key)) return false;
+    if (seen.size < HARD_MAX_FONT_SOURCES * 4) seen.add(key);
+    return true;
+  };
 }

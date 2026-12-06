@@ -218,7 +218,11 @@ import {
   documentUnavailableFaces,
   fallbacksForMissingFamilies,
 } from '../layout/document-font-substitution.ts';
-import { failedFontFaces, refusedFontRequests } from './failed-font-faces.ts';
+import {
+  failedFontFaces,
+  oncePerLoadFaceFailures,
+  refusedFontRequests,
+} from './failed-font-faces.ts';
 import {
   boundedExplicitFontSources,
   embeddedFontDropError,
@@ -1027,16 +1031,15 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     emitSelectionChange();
   }
 
+  const firstFaceFailure = oncePerLoadFaceFailures();
   function reportFontError(
     error: EditorFontError,
     sequence = loadSeq,
     generation = fontLifetime.generation
   ): void {
-    reportEditorFontError(
-      error,
-      { config, events, diagnostics },
-      () => !destroyed && sequence === loadSeq && generation === fontLifetime.generation
-    );
+    const live = () => !destroyed && sequence === loadSeq && generation === fontLifetime.generation;
+    if (!live() || !firstFaceFailure(error, `${sequence}/${generation}`)) return;
+    reportEditorFontError(error, { config, events, diagnostics }, live);
   }
 
   // Fonts resolve per load: explicit sources beat embedded faces, then substitutions.
@@ -1087,9 +1090,6 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         : documentFonts.fallbacks;
       const onOriginFailure = ({ cause }: { cause: unknown }) =>
         reportForLoad(toEditorFontError(cause));
-      // An origin composition reports each failure itself; a direct answer reports them below.
-      const viaOrigins =
-        !!late || (typeof configured === 'function' && !!resolvedFontConfiguration);
       const answer = late
         ? await composeFontOrigins(lateFontOrigins(late, resolvedFontConfiguration), request, {
             onOriginFailure,
@@ -1109,7 +1109,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // Awaiting handed control back: this load may have been superseded (or the editor
       // destroyed) while the resolver ran; installing its answer would overwrite newer fonts.
       if (stale()) return;
-      const failedFaces = failedFontFaces(raw, viaOrigins ? undefined : reportForLoad);
+      const failedFaces = failedFontFaces(raw, reportForLoad); // repeats drop in `reportFontError`
       resolvedFontConfiguration = raw;
       if (later) lateFonts.track(later, raw, lifetime.generation, current);
       if (

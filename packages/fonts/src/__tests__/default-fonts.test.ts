@@ -225,7 +225,13 @@ describe('loadDefaultFonts', () => {
     const fragment = await loadDefaultFonts({ families: ['Calibri'], fetcher: failing });
     expect(fragment.sources).toHaveLength(3);
     expect(fragment.failures).toEqual([
-      { family: 'Calibri', file: 'Carlito-Bold.ttf', diagnostic: 'HTTP 500' },
+      {
+        family: 'Calibri',
+        file: 'Carlito-Bold.ttf',
+        diagnostic: 'HTTP 500',
+        // The face under its packaged family: the editor keeps other faces from standing in.
+        request: { family: 'Carlito', weight: 700, style: 'normal' },
+      },
     ]);
     // All four substitution entries stay: the missing face falls back at resolve time.
     expect(fragment.substitutions).toHaveLength(4);

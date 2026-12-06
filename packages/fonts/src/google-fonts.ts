@@ -166,6 +166,11 @@ export interface GoogleFontLoadFailure {
   /** The pinned catalog URL, or the asset filename for a face served from the bundle. */
   readonly url: string;
   readonly diagnostic: string;
+  /**
+   * The face that did not load, under its serving family name. The editor reads it: no other
+   * weight or style of the family stands in for a face that failed to load.
+   */
+  readonly request?: DefaultFontSource['request'];
 }
 
 /**
@@ -508,6 +513,7 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
           family: failure.family,
           url: failure.file,
           diagnostic: failure.diagnostic,
+          ...(failure.request ? { request: failure.request } : {}),
         };
         failed.push(record);
         if (options.onFailure) options.onFailure(record);
@@ -545,6 +551,7 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
           family: face.family,
           url: face.url,
           diagnostic: error instanceof Error ? error.message : String(error),
+          request: { family: face.family, weight: face.weight, style: face.style },
         };
         failed.push(failure);
         if (options.onFailure) options.onFailure(failure);

@@ -94,6 +94,7 @@ export interface GoogleFontLoadFailure {
     // (undocumented)
     readonly diagnostic: string;
     readonly family: string;
+    readonly request?: DefaultFontSource['request'];
     readonly url: string;
 }
 

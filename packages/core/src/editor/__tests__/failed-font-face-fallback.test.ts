@@ -252,3 +252,47 @@ test('a retry that loads the regular face takes over, and each load reports only
     spy.mockRestore();
   }
 });
+
+test('a later font request in the same load reports the failed face once and keeps it missing', async () => {
+  const { configurations, spy } = spyConfigurations();
+  const errors: EditorFontError[] = [];
+  const container = document.createElement('div');
+  const editor = createDocxEditor({
+    container,
+    document: familyDocument(),
+    fonts: customFonts({
+      sources: [
+        ...BRAND_FILES,
+        { url: '/fonts/OtherSans-Bold.ttf', ...face('Other Sans', 400, 'normal') },
+      ],
+      fetcher: boldOnlyFetcher,
+      cacheName: '',
+      onFailure: () => {},
+    }),
+    onFontError: (error) => errors.push(error),
+  });
+  const settled = () =>
+    editor.fontMeasurement().measurer === 'shaped' && !editor.fontMeasurement().resolving;
+  const failedRegular = () =>
+    errors.filter((error) => error.code === 'loadFailed' && error.request?.family === 'Brand Sans');
+  try {
+    await until(settled, 'first request installed');
+    expect(failedRegular()).toHaveLength(1);
+
+    // Text in a new family makes the editor ask its font sources again in the same load. That
+    // request composes the first answer again, with its failure, and fetches the file again.
+    const before = configurations.length;
+    const family = { type: 'setMarkAttr', mark: 'fontFamily', attr: 'family', value: 'Other Sans' };
+    expect(editor.exec(family as never).ok).toBe(true);
+    expect(editor.exec({ type: 'insertText', text: 'Other' }).ok).toBe(true);
+    await until(() => configurations.length > before && settled(), 'second request installed');
+    expect(failedRegular()).toHaveLength(1);
+    expect(standInsOf(configurations.at(-1)!, 'Brand Sans')).toEqual([
+      '700 italic > Brand Sans 700 normal',
+    ]);
+    expect(editor.surface?.textMeasurer?.()?.hasMeasurableFont?.(regular)).toBe(false);
+  } finally {
+    editor.destroy();
+    spy.mockRestore();
+  }
+});

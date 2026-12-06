@@ -447,6 +447,10 @@ describe('googleFonts resolver', () => {
     })({ families: ['Cousine'], defaultFamily: 'Cousine' });
     expect(failures).toEqual(['HTTP 503']);
     expect(fragment.sources).toHaveLength(3);
+    // The record names the face, so the editor keeps other faces from standing in for it.
+    expect(fragment.failures.map((failure) => failure.request)).toEqual([
+      { family: 'Cousine', weight: 700, style: 'normal' },
+    ]);
   });
 
   test('sources carry the catalogued hash, so the engine can re-derive and refuse drift', async () => {
