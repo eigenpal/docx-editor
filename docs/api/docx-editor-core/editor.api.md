@@ -3843,6 +3843,43 @@ export function overlayHostOrigin(surfaceElement: HTMLElement | null): {
 // @public
 export function overlayTakesPageKeys(editor: Editor): boolean;
 
+// @internal
+export type PageSetupDialogChanges = Partial<PageSetupDialogDraft>;
+
+// @internal
+export function pageSetupDialogChanges(initial: PageSetupDialogDraft, draft: PageSetupDialogDraft): PageSetupDialogChanges;
+
+// @internal
+export interface PageSetupDialogDraft {
+    // (undocumented)
+    readonly marginBottomTwips: number;
+    // (undocumented)
+    readonly marginLeftTwips: number;
+    // (undocumented)
+    readonly marginRightTwips: number;
+    // (undocumented)
+    readonly marginTopTwips: number;
+    // (undocumented)
+    readonly orientation: 'portrait' | 'landscape';
+    // (undocumented)
+    readonly pageHeightTwips: number;
+    // (undocumented)
+    readonly pageWidthTwips: number;
+}
+
+// @internal
+export function pageSetupDialogDraft(pageSetup: {
+    readonly marginsTwips: {
+        readonly bottom: number;
+        readonly left: number;
+        readonly right: number;
+        readonly top: number;
+    };
+    readonly orientation: 'portrait' | 'landscape';
+    readonly pageHeightTwips: number;
+    readonly pageWidthTwips: number;
+} | null): PageSetupDialogDraft;
+
 // @public
 export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartOps, SurfaceEmbeddedObjectOps, SurfaceSectionBreakOps, SurfaceLayoutReads {
     activatedReviewKey(): string | null;

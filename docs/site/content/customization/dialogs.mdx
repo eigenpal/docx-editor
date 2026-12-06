@@ -119,7 +119,7 @@ Custom inputs write to the dialog's draft controller, not the document. The para
 | `apply`, `cancel`              | Validate and commit, or discard, the draft. |
 | `reset`                        | Revision markup controller only.            |
 
-Page setup drafts store `pageWidth`, `pageHeight`, `marginTop`, `marginBottom`, `marginLeft`, and `marginRight` in twips. `orientation` is `portrait` or `landscape`, and `scope` is `document` or `section`.
+Page setup drafts store `pageWidth`, `pageHeight`, `marginTop`, `marginBottom`, `marginLeft`, and `marginRight` in twips. `orientation` is `portrait` or `landscape`, and `scope` is `document` or `section`. Apply writes only the fields that you changed, so the `document` scope keeps the other values of each section.
 
 Packaged inputs display inches and convert to twips (1440 per inch).
 

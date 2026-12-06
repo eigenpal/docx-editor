@@ -192,6 +192,72 @@ describe('DocxEditor.PageSetupDialog', () => {
     expect(editor().getPageSetup()).toMatchObject({ orientation: 'portrait' });
   });
 
+  test('Apply to: whole document writes only the changed fields to sections that differ', async () => {
+    // Section 1 is portrait Letter with one-inch margins; section 2 is landscape with
+    // half-inch margins (#2622).
+    const mixed = docx(
+      '<w:p><w:pPr><w:sectPr><w:pgSz w:w="12240" w:h="15840"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:pPr>' +
+        '<w:r><w:t>portrait section</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:t>landscape section</w:t></w:r></w:p>' +
+        '<w:sectPr><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/>' +
+        '<w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr>'
+    );
+    let instance: DocxEditorInstance | null = null;
+    const view = render(
+      <DocxEditorRoot
+        document={mixed}
+        onReady={(editor) => {
+          instance = editor as DocxEditorInstance;
+        }}
+      >
+        <DocxEditorPageSetupDialog open onClose={() => {}} />
+        <DocxEditorViewport>
+          <DocxEditorContent />
+        </DocxEditorViewport>
+      </DocxEditorRoot>
+    );
+    const editor = () => instance! as DocxEditorInstance;
+    // The caret is in the first section, and the default scope is the whole document.
+    await act(async () => {
+      fireEvent.change(view.getByLabelText('Top'), { target: { value: '0.75' } });
+    });
+    await act(async () => {
+      fireEvent.click(view.getByText('Apply'));
+    });
+    expect(editor().getPageSetup()).toMatchObject({
+      orientation: 'portrait',
+      marginsTwips: { top: 1080, right: 1440, bottom: 1440, left: 1440 },
+    });
+    const second = editor().surface!.session.paragraphIds()[1]!;
+    await act(async () => {
+      editor().surface!.setSelection({
+        anchor: { paragraphId: second, offset: 0 },
+        head: { paragraphId: second, offset: 0 },
+      });
+    });
+    // The second section takes the new top margin and keeps its own size and other margins.
+    expect(editor().getPageSetup()).toMatchObject({
+      pageWidthTwips: 15840,
+      pageHeightTwips: 12240,
+      orientation: 'landscape',
+      marginsTwips: { top: 1080, right: 720, bottom: 720, left: 720 },
+    });
+  });
+
+  test('Apply with no change writes nothing and closes', async () => {
+    let closed = false;
+    const { view, editor } = mountDialog(() => {
+      closed = true;
+    });
+    const before = editor().getDocumentHandle().revision;
+    await act(async () => {
+      fireEvent.click(view.getByText('Apply'));
+    });
+    expect(closed).toBe(true);
+    expect(editor().getDocumentHandle().revision).toBe(before);
+  });
+
   test('Cancel writes nothing', async () => {
     let closed = false;
     const { view, editor } = mountDialog(() => {

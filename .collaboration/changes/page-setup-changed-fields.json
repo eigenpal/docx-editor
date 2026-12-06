@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The Page Setup dialog sent every field in one setPageSetup command.",
+  "after": "The dialog sends only the changed fields in the same setPageSetup command.",
+  "reason": "The command, its operations, and their meaning are unchanged. A command with fewer fields was already valid, as a ruler drag sends one field.",
+  "tests": [
+    "packages/core/src/editor/__tests__/page-setup-dialog-model.test.ts",
+    "packages/react/test/page-setup-dialog.test.tsx"
+  ],
+  "changeset": "page-setup-changed-fields",
+  "migration": null
+}
