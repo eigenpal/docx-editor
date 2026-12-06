@@ -52,6 +52,7 @@ import { PackageProjectionCache } from './materialize-package-cache.ts';
 import { MaterializeSplitProjection } from './materialize-split-projection.ts';
 import { hasSingletonRules, partitionWithMerges, sharedChildShell } from './singleton-children.ts';
 import { spineChildren } from './materialize-spine.ts';
+import { structureArrived } from './materialize-structure.ts';
 import { NodeCache } from './materialize-node-cache.ts';
 import { dedupeIssues, ListingContests } from './materialize-contests.ts';
 import { splitWinnerOrder } from './split-dedup.ts';
@@ -266,23 +267,22 @@ export class PackageMaterializer {
     // last-write-wins, so the loser's root — or its child array — leaves shared state before
     // any pass could have seen it. Its members are then reachable from nothing, and neither a
     // comparison against the previous pass nor a derived index is guaranteed to say so.
-    //
-    // Two shapes signal it: a part root was written, or a written node has no parent at all.
-    // Both read `rawDirty`, the ids shared state reported: every ancestor-EXPANDED edit
-    // reaches a part root, which has no parent, so that set would make no pass incremental.
+    // `structureArrived` names the shapes that signal it.
     const partRoots = (this.partRoots = new Set(
       this.registry.partEntries().map((entry) => entry.rootLogicalId)
     ));
-    const structureArrived = [...rawDirty].some(
-      (id) =>
-        partRoots.has(id) ||
-        (this.registry.parentOf(id) === null && !this.registry.isTombstoned(id))
-    );
+    const view = {
+      registry: this.registry,
+      partRoots,
+      shownUnder: this.shownUnder,
+      loose: this.looseCandidates,
+      built: (id: LogicalId) => this.cache.get(id),
+    };
     const incremental =
       !this.forceFull &&
       this.pkg !== null &&
       !unobserved &&
-      !structureArrived &&
+      !structureArrived(view, rawDirty) &&
       (dirty.size > 0 || packageChanged);
     this.rawDirty = rawDirty;
     const first = this.materializePass(dirty, packageChanged, incremental);
