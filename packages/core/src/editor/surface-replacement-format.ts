@@ -113,6 +113,19 @@ function givenProperties(input: ReplacementFormatInput): readonly SurfacePropert
       authorFilter,
       REPLACED_RUN_PROPERTIES
     );
+  // Inserted first with right bias, the text goes into the first replaced character's run
+  // (`surface-replacement-order.ts`), so the pre-edit read is exact.
+  const first = input.ops[0];
+  if (
+    first?.op === 'insertText' &&
+    first.bias === 'right' &&
+    first.paragraphId === from.paragraphId &&
+    first.offset === from.offset &&
+    landing.paragraphId === from.paragraphId &&
+    landing.offset === from.offset
+  ) {
+    return read(part, from.paragraphId, from.offset + 1);
+  }
   if (input.ops.every((op) => 'paragraphId' in op && op.paragraphId === from.paragraphId)) {
     let after: OoxmlPart = part;
     for (const op of input.ops) {
@@ -123,12 +136,6 @@ function givenProperties(input: ReplacementFormatInput): readonly SurfacePropert
     return read(after, landing.paragraphId, landing.offset + 1);
   }
   if (landing.paragraphId !== from.paragraphId || landing.offset !== from.offset) return null;
-  // Inserted first with right bias, the text goes into the first replaced character's run
-  // (`surface-replacement-order.ts`).
-  const first = input.ops[0];
-  if (first?.op === 'insertText' && first.bias === 'right' && first.offset === from.offset) {
-    return read(part, from.paragraphId, from.offset + 1);
-  }
   if (from.offset > 0) return read(part, from.paragraphId, from.offset);
   const rest = paragraphTextOf(part, to.paragraphId);
   return rest !== null && to.offset < rest.length

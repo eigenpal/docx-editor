@@ -3161,6 +3161,7 @@ export function mountPaginatedSurface(
    * text in the first replaced character's run (`surface-replacement-order.ts`).
    */
   function orderReplacement(paragraphId: string, ops: readonly TreeDocOp[]): readonly TreeDocOp[] {
+    if (ops.length < 2 || ops[0]?.op !== 'deleteText') return ops;
     return insertBeforeReplacedText(
       partOfNodeId(session, paragraphId) ?? session.part(),
       ops,

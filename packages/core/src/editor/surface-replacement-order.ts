@@ -16,12 +16,7 @@
 // `w:ins` (§17.13.5.18). A hidden run (`w:vanish`, §17.3.2.41) that the view does not paint
 // also keeps the deletion first, so the new text does not become hidden text.
 
-import {
-  applyTreeOp,
-  paragraphTextOf,
-  type OoxmlPart,
-  type TreeDocOp,
-} from '@docx-editor.dev/core/store';
+import type { OoxmlPart, TreeDocOp } from '@docx-editor.dev/core/store';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import {
   isParagraph,
@@ -29,13 +24,15 @@ import {
   segmentAncestryNodeId,
 } from '../store/store/tree-op-segments.ts';
 import { inlineContainersOf } from '../store/store/tree-op-nodes.ts';
+import { inComplexField } from '../store/store/cross-paragraph-field.ts';
 
 /**
  * The ops of a replacement, with the insertion first. The replacement is a deletion that
  * starts at the insertion point, maybe more ops that do not edit text in that paragraph (a
  * deletion across paragraphs joins the later paragraphs into it), and then the insertion.
  * Returns `ops` unchanged when `keepOrder` is set, when they do not have that shape, or when
- * the reordered ops in one paragraph do not give the same paragraph text.
+ * the insert could land outside the first replaced character's run. The ops are not applied
+ * ahead: on a large document each apply costs a whole-part rebuild per keystroke.
  *
  * Callers set `keepOrder` in suggesting mode, where the replacement lands after the struck
  * text, and in a protected text form field, whose fill rules own the edit. `painted` tells
@@ -71,40 +68,35 @@ export function insertBeforeReplacedText(
   )
     return ops;
   if (!painted(remove.paragraphId, remove.start)) return ops;
-  if (containerStartsAt(part, remove.paragraphId, remove.start)) return ops;
+  if (insertLandsElsewhere(part, remove.paragraphId, remove.start)) return ops;
   const shift = insert.text.length;
-  const reordered: TreeDocOp[] = [
+  return [
     { ...insert, bias: 'right' },
     { ...remove, start: remove.start + shift, end: remove.end + shift },
     ...between,
   ];
-  // A deletion across paragraphs is not applied ahead: that doubles the cost of a large
-  // replacement, such as typing over the whole document. Its shape above is the check.
-  if (between.length > 0) return reordered;
-  const expected = textAfter(part, ops, insert.paragraphId);
-  return expected !== null && expected === textAfter(part, reordered, insert.paragraphId)
-    ? reordered
-    : ops;
 }
 
-function textAfter(part: OoxmlPart, ops: readonly TreeDocOp[], paragraphId: string): string | null {
-  let after = part;
-  for (const op of ops) {
-    const applied = applyTreeOp(after, op);
-    if (!applied.ok) return null;
-    after = applied.part;
-  }
-  return paragraphTextOf(after, paragraphId);
-}
-
-/** Whether an inline container that holds the character at `offset` begins at `offset`. */
-function containerStartsAt(part: OoxmlPart, paragraphId: string, offset: number): boolean {
+/**
+ * Whether a right-bias insert at `offset` could land anywhere but in the run of the character
+ * at `offset`, or join a container the replaced text does not own. Then the deletion stays
+ * first. That is so when the character is an atom outside a run or in a complex field, when it is struck text
+ * (`w:del`, §17.13.5.14, or `w:moveFrom`), where the store moves an insert past the
+ * deletion, or when an inline container that holds it begins at `offset`.
+ */
+function insertLandsElsewhere(part: OoxmlPart, paragraphId: string, offset: number): boolean {
   const paragraph = findNode(part, paragraphId);
   if (!isParagraph(paragraph)) return true;
   const index = paragraphOffsetIndex(paragraph);
   const first = index.segments.find((segment) => segment.start <= offset && offset < segment.end);
-  if (!first) return true;
+  if (!first || !first.runId || first.removeNodeIds) return true;
+  // A complex field result (`w:fldChar`, §17.16.18): a replacement of the whole field must
+  // not leave the new text inside the result it removes.
+  if (inComplexField(part, paragraph, first.runId)) return true;
   return inlineContainersOf(paragraph, segmentAncestryNodeId(first)).some(
-    (container) => index.spanOf(container)?.start === offset
+    (container) =>
+      container.kind === 'revisionDelete' ||
+      container.kind === 'revisionMoveFrom' ||
+      index.spanOf(container)?.start === offset
   );
 }

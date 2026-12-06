@@ -151,6 +151,24 @@ describe('other replacements', () => {
     expect(surface.session.bodyText()).toBe('Left styled\nsecond line');
   });
 
+  test('a selection across paragraphs that starts in struck text keeps the typed text', () => {
+    const struck =
+      '<w:p><w:r><w:t xml:space="preserve">Left </w:t></w:r><w:del w:id="1" w:author="B"><w:r><w:delText>struck</w:delText></w:r></w:del><w:r><w:t xml:space="preserve"> more</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>second line</w:t></w:r></w:p>';
+    for (const write of ['type', 'paste'] as const) {
+      const surface = mount(struck);
+      const [first, second] = surface.session.paragraphIds();
+      surface.setSelection({
+        anchor: { paragraphId: first!, offset: 7 },
+        head: { paragraphId: second!, offset: 3 },
+      });
+      if (write === 'type') surface.type('new');
+      else surface.insertPlainText('new');
+      expect(paragraphTextOf(surface.session.part(), first!)).toContain('new');
+      expect(paragraphTextOf(surface.session.part(), first!)).toContain('ond line');
+    }
+  });
+
   test('plain text of several lines pasted over the selection', () => {
     const surface = mount();
     select(surface, 5, 11);
