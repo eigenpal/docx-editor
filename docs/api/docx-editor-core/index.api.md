@@ -2213,6 +2213,7 @@ export interface DocxEditorConfig {
     fontShaping?: FontShapingOptions;
     imageDecodePort?: ImageDecodePort;
     locale?: string;
+    localFonts?: LocalFontsMode;
     lockedControlNavigation?: LockedControlNavigation;
     mode?: 'edit' | 'view' | 'suggesting';
     modules?: readonly EditorModule[];
@@ -4060,6 +4061,9 @@ export interface LoadFontsResult extends FontConfigurationFragment {
     // (undocumented)
     readonly sources: readonly FontSource[];
 }
+
+// @public
+export type LocalFontsMode = 'off' | 'detect';
 
 // @public
 export type LockedControlNavigation = 'characters' | 'atomic';
