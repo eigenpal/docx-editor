@@ -79,10 +79,14 @@ export function resolvedFontMeasurement(
       const diagnostic = browserMeasuredFaceDiagnostic(reason);
       try {
         onFontError(
-          new EditorFontError('browserMeasuredFace', 'Font measured by the browser (browserMeasuredFace)', {
-            request: Object.freeze({ family, weight, style }),
-            diagnostic,
-          })
+          new EditorFontError(
+            'browserMeasuredFace',
+            'Font measured by the browser (browserMeasuredFace)',
+            {
+              request: Object.freeze({ family, weight, style }),
+              diagnostic,
+            }
+          )
         );
       } catch {
         // A host diagnostic callback must not change layout.

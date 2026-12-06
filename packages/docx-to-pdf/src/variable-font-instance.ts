@@ -41,7 +41,12 @@ interface HarfBuzzSubsetExports {
   hb_subset_input_destroy(input: number): void;
   hb_subset_input_keep_everything(input: number): void;
   hb_subset_input_pin_all_axes_to_default(input: number, face: number): number;
-  hb_subset_input_pin_axis_location(input: number, face: number, tag: number, value: number): number;
+  hb_subset_input_pin_axis_location(
+    input: number,
+    face: number,
+    tag: number,
+    value: number
+  ): number;
   hb_subset_or_fail(face: number, input: number): number;
 }
 

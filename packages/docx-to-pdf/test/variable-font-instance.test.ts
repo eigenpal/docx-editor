@@ -6,7 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // A variable face embeds the static instance that layout shaped: `wght` at the source weight.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { create as openFont } from 'fontkit';
+import { create, type FontkitFont } from 'fontkit';
 import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { createFontSource } from '@docx-editor.dev/core/editor';
@@ -21,6 +21,12 @@ const variable = new Uint8Array(
     new URL('../../core/src/layout/__tests__/fixtures/fonts/variable-weight.ttf', import.meta.url)
   )
 );
+
+function openFont(bytes: Buffer): FontkitFont {
+  const font = create(bytes);
+  if (!('createSubset' in font)) throw new Error('not a single face');
+  return font;
+}
 
 function source(weight: number) {
   const created = createFontSource(variable, { family: 'Var Sans', weight, style: 'normal' });
