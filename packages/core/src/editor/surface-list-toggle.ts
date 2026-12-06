@@ -1,10 +1,11 @@
 // The writes a bullet or numbering toggle makes over the paragraphs it touches.
 //
-// Turning a list off drops each paragraph's numbering and its List Paragraph style. Turning one on picks the list
-// (`switchedListNumIds`), then writes either the List Paragraph style and `w:numPr`, or, for a
-// level linked to a paragraph style, that style alone (`linkedStyleOps`). A paragraph that
-// continues a nearby list (`nearbyListMarker`) takes the level `joinedLevel` gives it. A paragraph that goes on a
-// plain list keeps where its first line starts (`leadingIndentOnList`).
+// Turning a list off drops each paragraph's numbering and its List Paragraph style. Turning
+// one on picks the list (`switchedListNumIds`), then writes either the List Paragraph style and
+// `w:numPr`, or, for a level linked to a paragraph style, that style alone (`linkedStyleOps`).
+// A paragraph that continues a nearby list (`nearbyListMarker`) takes the level `joinedLevel`
+// gives it. A paragraph that goes on a plain list keeps where its first line starts
+// (`leadingIndentOnList`).
 
 import type { ParagraphIndent, StyleCascadeTable } from '@docx-editor.dev/core/layout';
 import type { TreeDocOp } from '@docx-editor.dev/core/store';

@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-Turning a list off with the bullet or numbering button returns the paragraph to its style and indent from before the list. Fixes #2609
+Turning a list off with the bullet or numbering button takes the paragraph out of the List Paragraph style that the button added, so the list indent and spacing go too. Fixes #2609

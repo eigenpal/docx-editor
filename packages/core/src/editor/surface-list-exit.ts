@@ -200,7 +200,7 @@ export function createListExit(deps: ListExitDeps) {
       const outdented = marker.level > 0 && deps.listLevelExists(marker, marker.level - 1);
       // Outdenting stays in the list, so it keeps the style. Leaving the list sheds it, or
       // the paragraph keeps List Paragraph's half-inch indent with no marker beside it —
-      // see `clearListParagraphStyleOp`. The style write goes first for the same reason it
+      // see `ListStyleWrites.clearOp`. The style write goes first for the same reason it
       // does in `toggleList`: it carries the authored `w:numPr` forward, so running it
       // after the numbering op would put back what that op had just removed.
       const ops: TreeDocOp[] = [];
