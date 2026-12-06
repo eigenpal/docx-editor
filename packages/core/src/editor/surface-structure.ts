@@ -38,6 +38,7 @@ import type { ListMarkerRecord } from '@docx-editor.dev/core/layout';
 import { markerHolding } from '../layout/line-segments.ts';
 import { defaultTabIntervalFromSettings } from '../layout/paragraph-tabs.ts';
 import { paragraphTabStopsOf } from './surface-formatting.ts';
+import { paragraphIsRtl } from '../layout/rtl-paragraph.ts';
 import {
   lineSpacingAttributes,
   paragraphFlagAttributes,
@@ -658,6 +659,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
           kindOf: listKindOf,
           styleCascade: deps.styleCascade,
           indentOf: listSwitch.indentOf,
+          rtlOf: (id) => paragraphIsRtl(paragraphPropertiesOf(currentLayout.value, id)),
           defaultTabStopPt: deps.defaultTabStopPt,
         },
         touched,

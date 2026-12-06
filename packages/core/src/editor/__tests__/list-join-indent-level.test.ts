@@ -5,7 +5,8 @@
 // tab stop: with the default half inch, 0.6 in becomes a Heading 2 and 1 in a Heading 3. The
 // level indents and the level of the item above do not count. A level with no linked style
 // numbers the paragraph in List Paragraph. A plain list puts the paragraph on the level of
-// the item above, whatever its indent. Both drop the paragraph's own indent.
+// the item above, whatever its indent. A heading numbering drops the paragraph's own indent;
+// a plain list keeps where its first line starts.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -218,16 +219,26 @@ describe('a paragraph joining a list whose levels link styles', () => {
 });
 
 describe('a paragraph joining a plain list', () => {
+  const above = paragraph('Above', '<w:numPr><w:ilvl w:val="1"/><w:numId w:val="2"/></w:numPr>');
+
   test.each(['w:left="0"', 'w:left="2160"'])(
     'at %s it takes the level of the item above',
     (ind) => {
-      const above = paragraph(
-        'Above',
-        '<w:numPr><w:ilvl w:val="1"/><w:numId w:val="2"/></w:numPr>'
-      );
-      expect(shape(numbered(docx(above + indented(ind)), 1)[1]!)).toBe('ListParagraph 2/1');
+      expect(
+        shape(numbered(docx(above + indented(ind)), 1)[1]!).startsWith('ListParagraph 2/1')
+      ).toBe(true);
     }
   );
+
+  test('a first line at the margin takes the level indent', () => {
+    expect(shape(numbered(docx(above + indented('w:left="0"')), 1)[1]!)).toBe('ListParagraph 2/1');
+  });
+
+  test('an indented first line keeps its place: the marker stays there, the text one hanging after', () => {
+    // Level 1 sits at 1080 with a 360 hanging indent; the first line started at 2160.
+    const saved = numbered(docx(above + indented('w:left="2160"')), 1)[1]!;
+    expect(saved).toContain('<w:ind w:left="2520"/>');
+  });
 });
 
 test('a plain list joins at the level of the item above, where that level draws bullets', () => {
@@ -236,9 +247,13 @@ test('a plain list joins at the level of the item above, where that level draws 
   expect(shape(saved[1]!)).toBe('ListParagraph 4/1');
 });
 
-test('a joined paragraph keeps a style of its own and loses only its own indent', () => {
+test('a joined paragraph keeps a style of its own', () => {
   const above = paragraph('Above', '<w:numPr><w:ilvl w:val="1"/><w:numId w:val="2"/></w:numPr>');
-  const target = paragraph('Target', '<w:pStyle w:val="Indented"/><w:ind w:left="2160"/>');
+  const target = paragraph(
+    'Target',
+    '<w:pStyle w:val="Indented"/><w:ind w:left="1080" w:hanging="360"/>'
+  );
+  // Its first line starts at 720, where level 1 puts its marker, so the level indent applies.
   expect(shape(numbered(docx(above + target), 1)[1]!)).toBe('Indented 2/1');
 });
 
