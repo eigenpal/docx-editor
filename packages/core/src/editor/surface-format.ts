@@ -87,10 +87,11 @@ export interface SurfaceFormatDeps {
   /** Reviewer visibility projected into the formatting walk. */
   authorFilter(): FormattingRevisionAuthorFilter | undefined;
   /**
-   * True when this paragraph's mark must not change, such as a TOC closing line. A format
-   * picked in it empty is armed for the next typed text instead of written to the mark.
+   * True when paragraph-level writes (its properties or its mark) skip this paragraph, as in a
+   * generated TOC. A format picked in it empty is armed for the next typed text instead of
+   * written to the mark, and the toolbar's paragraph values do not read it.
    */
-  paragraphMarkProtected?(paragraphId: string): boolean;
+  paragraphWriteProtected?(paragraphId: string): boolean;
   /** False when this paragraph's pilcrow is absorbed by the active revision projection. */
   paragraphMarkVisible(paragraphId: string): boolean;
   commit(
@@ -162,6 +163,11 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
   // §17.3.3.23) is such a span: it takes no offset, so no write over a range reaches its run.
   const readOnlySpan = (range: SourceRange): boolean =>
     range.end <= range.start || tocHoldsSpan(storyPart(), range);
+  // Paragraph formats skip the paragraphs that hold generated TOC field text (§17.16.5.68):
+  // `applyOutsideToc` drops their `w:pPr` (`CT_PPr`, §17.3.1.26) writes. The toolbar's
+  // paragraph values skip the same paragraphs, by the same predicate.
+  const readOnlyParagraph = (paragraphId: string): boolean =>
+    deps.paragraphWriteProtected?.(paragraphId) ?? false;
   // A caret beside a control that typing cannot enter reads the run that typing will copy,
   // outside the control, rather than the control's own run; or no run, when typing copies none.
   // After a note reference it reads the run whose face typing takes, never the reference run.
@@ -433,7 +439,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
     from.offset === to.offset &&
     textOf(from.paragraphId).length === 0 &&
     deps.paragraphMarkVisible(from.paragraphId) &&
-    !deps.paragraphMarkProtected?.(from.paragraphId) &&
+    !deps.paragraphWriteProtected?.(from.paragraphId) &&
     !deps.pendingFormats()?.length
       ? from.paragraphId
       : null;
@@ -630,7 +636,8 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
           : deps.paragraphOrder(),
         deps.defaultFontFamily?.() ?? null,
         read.caretSpan,
-        readOnlySpan
+        readOnlySpan,
+        readOnlyParagraph
       ),
       // The mark's face first, so an armed format still answers over it.
       mergedProperties(read.markFace ?? [], deps.pendingFormats() ?? [])

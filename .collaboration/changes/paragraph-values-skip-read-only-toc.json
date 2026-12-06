@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The toolbar's paragraph values over a selection that reached a table of contents read the generated paragraphs, which paragraph formats skip, so the selection read as mixed after a format.",
+  "after": "The paragraph values skip the paragraphs that paragraph formats skip, when the selection also holds other paragraphs. `can` now refuses removeTabMark over a TOC before the write, which the write guard already refused. The writes are unchanged.",
+  "reason": "Only a local read changes. The ops, their order, and their content are the same, so shared state and synchronization are unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/toc-paragraph-values.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-toc-paragraph-values.test.ts"
+  ],
+  "changeset": "paragraph-values-skip-read-only-toc",
+  "migration": null
+}

@@ -1271,7 +1271,7 @@ export function mountPaginatedSurface(
     displayMode: () => revisionDisplayMode(),
     authorFilter: revisionFilter,
     paragraphMarkVisible,
-    paragraphMarkProtected: (paragraphId) => tocProtectsParagraph(session.part(), paragraphId),
+    paragraphWriteProtected: (paragraphId) => tocProtectsParagraph(session.part(), paragraphId),
     commit: (run, nextSelection, options) => commit(run, nextSelection, options),
     orderedRange: () => hiddenMarks.shownRange(orderedRange()),
     selectionMark: () => selectionMark(),

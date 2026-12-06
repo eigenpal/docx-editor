@@ -329,6 +329,13 @@ export function withPendingFormatting(
 export type ReadOnlySpan = (range: SourceRange) => boolean;
 
 /**
+ * Whether a paragraph-level format write skips a paragraph, such as one that holds generated
+ * table of contents text. Paragraph values read the paragraphs the write changes, with the same
+ * fallback as {@link ReadOnlySpan}: a selection of nothing but such paragraphs still reads them.
+ */
+export type ReadOnlyParagraph = (paragraphId: string) => boolean;
+
+/**
  * The spans a selection covers, whichever kind of selection it is.
  *
  * A rectangle of table cells is NOT the text range it stands in for: rows one and two of
@@ -527,7 +534,8 @@ export function formattingAt(
   fallbackFontFamily?: string | null,
   /** `false` reads a collapsed caret beside no span: text typed there gets no direct formatting. */
   caretSpan = true,
-  readOnly?: ReadOnlySpan
+  readOnly?: ReadOnlySpan,
+  readOnlyParagraph?: ReadOnlyParagraph
 ): SurfaceFormatting {
   const spans = caretSpan ? selectionSpans(layout, selection, cells, paragraphOrder, readOnly) : [];
   const emptyStyles =
@@ -608,7 +616,12 @@ export function formattingAt(
   // alignment control depend on the DIRECTION the user dragged: a centred paragraph
   // selected together with a left one showed Centre pressed one way and Left the other,
   // and pressing either was a change to both. None of the four shows pressed.
-  const touchedParagraphs = paragraphsTouched(layout, selection, cells, paragraphOrder);
+  // A paragraph the write skips (generated TOC text) does not decide the value either, so after
+  // Select All and Center the button shows pressed: the press changed every paragraph read here.
+  const touchedParagraphs = writableParagraphs(
+    paragraphsTouched(layout, selection, cells, paragraphOrder),
+    readOnlyParagraph
+  );
   const paragraphValue = <T>(read: (properties: readonly SurfaceProperty[]) => T): T | null =>
     agreedOver(touchedParagraphs.map((id) => read(paragraphPropertiesOf(layout, id))));
   /**
@@ -822,6 +835,16 @@ export function formattingAt(
       pageBreakBefore: pageBreakBeforeFlag,
     },
   } satisfies SurfaceFormatting;
+}
+
+/** The paragraphs a paragraph format writes, or all of them when it writes none. */
+function writableParagraphs(
+  paragraphIds: readonly string[],
+  readOnly: ReadOnlyParagraph | undefined
+): readonly string[] {
+  if (!readOnly) return paragraphIds;
+  const writable = paragraphIds.filter((id) => !readOnly(id));
+  return writable.length > 0 ? writable : paragraphIds;
 }
 
 /**
