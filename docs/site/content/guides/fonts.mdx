@@ -82,7 +82,7 @@ In Vue, a function argument is always the value, never a getter. Use `computed((
 | Fonts embedded in the DOCX | No | The faces in the file, automatically |
 | `packagedFonts()` | No | The packaged faces the document's text uses |
 | `defaultFonts()` | No | All 20 faces of the five defaults, before the document opens |
-| `googleFonts()` | Yes, for cataloged families | The catalog faces the document's text uses |
+| `googleFonts()` | Yes, for cataloged families. No, with a [`source`](#serve-fonts-from-your-own-server). | The catalog faces the document's text uses |
 | `customFonts()` | Depends on your URLs | All configured faces when the editor resolves fonts |
 | `loadFonts()` | Depends on your URLs | The URLs you list, immediately |
 | No usable source | No | Nothing; fallback measurement |
@@ -436,6 +436,7 @@ const fonts = useFonts(packagedFonts(), googleFonts({ source: '/fonts' }));
 
 - The resolver requests `/fonts/<key>`. The key is the file's SHA-256 digest and its extension, for example `0b01…1c.ttf`.
 - With a source, the resolver never falls back to the public CDN. A file that does not load is a failed face. This covers the `cjk` faces too.
+- Give the same `source` to every `googleFonts()` call on a page. A call without it still requests the public CDN.
 - A content security policy can then allow fonts from your origin only: `connect-src 'self'`.
 - `googleFontFiles({ families, cjk })` lists each catalog file with its `key`, `family`, `weight`, `style`, `byteLength`, and `hash`. Use it to build your own mirror or preload list.
 

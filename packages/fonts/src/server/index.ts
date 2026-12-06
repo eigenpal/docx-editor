@@ -60,7 +60,10 @@ export interface FontHandlerOptions {
   readonly allow?: readonly string[];
   /** Serve the four Chinese, Japanese, and Korean faces too. Defaults to `false`. */
   readonly cjk?: boolean;
-  /** The `Cache-Control` of a served file. Defaults to `'public, max-age=31536000, immutable'`. */
+  /**
+   * The `Cache-Control` of a served file. Defaults to `'public, max-age=31536000, immutable'`.
+   * A value that is not a valid header value throws a `TypeError` when the handler is created.
+   */
   readonly cacheControl?: string;
   /** How long one upstream download may take, in milliseconds. Defaults to 15000. */
   readonly timeoutMs?: number;
@@ -179,7 +182,7 @@ const CHUNK_BYTES = 64 * 1024;
  *
  * The handler does no authentication or rate limiting. Put your own in front of it.
  *
- * @throws TypeError when `allow` names an unknown family or `cors` is invalid.
+ * @throws TypeError when `allow` names an unknown family, or `cors` or `cacheControl` is invalid.
  * @throws Error when the runtime has no Web Crypto (`globalThis.crypto.subtle`).
  *
  * @example Bun, for `source: '/fonts'`
@@ -207,6 +210,10 @@ export function createFontHandler(
   const fetcher = options.fetch ?? fetch;
   const upstream = options.upstream ?? 'pinned';
   const cacheControl = options.cacheControl ?? DEFAULT_CACHE_CONTROL;
+  // A line break or a NUL would fail on each request, after the store opened a file.
+  if (typeof cacheControl !== 'string' || /[\r\n\0]/.test(cacheControl)) {
+    throw new TypeError('createFontHandler: cacheControl is not a valid header value.');
+  }
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
     throw new RangeError(`Invalid timeoutMs: ${String(timeoutMs)}. Use a positive number.`);

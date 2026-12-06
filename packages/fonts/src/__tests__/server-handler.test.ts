@@ -153,6 +153,10 @@ describe('methods and caching', () => {
     expect(response.headers.get('cache-control')).toBe('private, max-age=60');
   });
 
+  test('a cacheControl that is not a valid header value throws at creation', () => {
+    expect(() => createFontHandler({ cacheControl: 'public\nx-injected: 1' })).toThrow(TypeError);
+  });
+
   test('a timeoutMs that is not a positive number throws at creation', () => {
     for (const timeoutMs of [Number.NaN, 0, -1, Number.POSITIVE_INFINITY]) {
       expect(() => createFontHandler({ timeoutMs })).toThrow(RangeError);
