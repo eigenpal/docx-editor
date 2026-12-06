@@ -87,7 +87,8 @@ function wellFormedFace(value: unknown): FontFaceRequest | undefined {
  * The faces that a source declared but did not supply (`fontRequestKey`, with the face).
  *
  * - `failed` lists the faces that failed to load or that admission refused: a `loadFonts`
- *   failure, a refused or dropped source, an embedded face that the file declares
+ *   failure, a refused or dropped source (each as the face, or as an entry with the face as
+ *   its `request`), an embedded face that the file declares
  *   (`w:embedRegular`, `CT_FontRel`, ECMA-376 Part 1, §17.8.3.6) but whose bytes are unusable.
  *   Values are host-supplied, so a malformed entry is ignored and the count is bounded.
  * - A substitution whose target has no bytes is a declared face that failed too: resolvers
@@ -105,7 +106,12 @@ export function unavailableFontFaces(
   const out = new Map<string, FontFaceRequest>();
   const add = (candidate: unknown): void => {
     if (out.size >= HARD_MAX_FONT_SOURCES) return;
-    const face = wellFormedFace(candidate);
+    // A per-face load failure or a refused source carries its face as `request`.
+    const face =
+      wellFormedFace(candidate) ??
+      (typeof candidate === 'object' && candidate !== null
+        ? wellFormedFace((candidate as { readonly request?: unknown }).request)
+        : undefined);
     if (!face) return;
     const key = fontRequestKey(face);
     if (!supplied.has(key) && !out.has(key)) out.set(key, face);
