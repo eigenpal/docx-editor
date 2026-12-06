@@ -22,6 +22,7 @@ import { contentTypeExportPackage } from './content-type-export.ts';
 import { textboxFallbackExportPackageSteps } from './textbox-fallback-export.ts';
 import { shapeFormatExportPackage } from './shape-format-export.ts';
 import { readOoxmlPartSteps } from './ooxml-part-steps.ts';
+import { transitionalRelationshipType } from './strict-identifiers.ts';
 import {
   readZip,
   writeZipSteps,
@@ -489,7 +490,11 @@ export function* readOoxmlPackageSteps(
         return { ok: false, reason: 'too-many-relationships' };
       }
       const id = attributeByLocalName(element, 'Id');
-      const type = attributeByLocalName(element, 'Type');
+      // A Strict relationship type reads as its Transitional equivalent, so the main document
+      // of a Strict package is found (ECMA-376 Part 1, 11.3.10; Part 4, 9.2.10).
+      const authoredType = attributeByLocalName(element, 'Type');
+      const type =
+        authoredType === undefined ? undefined : transitionalRelationshipType(authoredType);
       const rawTarget = attributeByLocalName(element, 'Target');
       if (id === undefined || type === undefined || rawTarget === undefined) {
         return {
