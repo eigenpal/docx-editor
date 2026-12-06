@@ -56,8 +56,10 @@ export interface DocxEditorProps {
   /**
    * How the editor uses fonts installed on the reader's computer, for a family that no font
    * source and no metric-compatible substitute serves. `'detect'` (default) uses the installed
-   * font. `'off'` never does: the family renders in its fallback face and the font notice lists
-   * it. A changed value remounts the editor.
+   * font. `'off'` never draws the declared family from the computer: it renders in its fallback
+   * face and the font notice lists it. `'read'` also reads the font file when the origin already
+   * has the `local-fonts` permission. A changed value applies in place (`setLocalFonts`), so
+   * edits, selection and undo history stay.
    */
   localFonts?: LocalFontsMode;
   /** Inject image decoding and preserved-image conversion. A changed port identity remounts the editor. */

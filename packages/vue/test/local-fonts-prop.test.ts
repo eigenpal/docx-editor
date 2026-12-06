@@ -1,4 +1,5 @@
-// The `local-fonts` prop reaches the editor from `DocxEditorRoot` and the `DocxEditor` sugar.
+// The `local-fonts` prop reaches the editor from `DocxEditorRoot` and the `DocxEditor` sugar,
+// and a changed value applies to the live editor through `setLocalFonts`.
 // The test DOM has no canvas, so in `'detect'` every family counts as installed and the notice
 // stays quiet; in `'off'` no family is installed, so the notice lists the rendered family.
 
@@ -83,17 +84,24 @@ describe('local-fonts prop', () => {
     }
   }
 
-  test('a changed value remounts the editor with the new mode', async () => {
+  test('a changed value applies in place and keeps an unsaved edit and undo history', async () => {
     const mode = ref<LocalFontsMode>('detect');
     const mounted = await mount(DocxEditorRoot, () => mode.value);
     try {
-      const first = mounted.ready.at(-1)!;
-      expect(first.snapshot().fontSubstitutions ?? []).toEqual([]);
+      const editor = mounted.ready.at(-1)!;
+      expect(editor.snapshot().fontSubstitutions ?? []).toEqual([]);
+      const surface = editor.surface!;
+      surface.type('A');
+      const edited = surface.session.bodyText();
       mode.value = 'off';
       await flush();
-      const second = mounted.ready.at(-1)!;
-      expect(second).not.toBe(first);
-      expect(second.snapshot().fontSubstitutions ?? []).toEqual(['Garamond']);
+      expect(mounted.ready).toHaveLength(1);
+      expect(editor.surface).toBe(surface);
+      expect(surface.session.bodyText()).toBe(edited);
+      expect(editor.snapshot().canUndo).toBe(true);
+      expect(editor.snapshot().fontSubstitutions ?? []).toEqual(['Garamond']);
+      surface.undo();
+      expect(surface.session.bodyText()).not.toBe(edited);
     } finally {
       mounted.unmount();
     }
