@@ -39,7 +39,7 @@ const plan = (family: string): DocumentFontSubstitutionPlan => ({
 function standIns(
   family: string,
   sources: readonly FontSource[],
-  failed: readonly FontFaceRequest[] = [],
+  failed: readonly unknown[] = [],
   substitutions: { from: FontFaceRequest; to: FontFaceRequest }[] = []
 ) {
   const configuration = applyDocumentFontSubstitutions(
@@ -113,17 +113,29 @@ test('a failed face of a served family takes no other face of the serving family
   const { faces, configuration } = standIns(
     'Calibri',
     [source('Carlito', 700, 'normal')],
-    [],
+    [{ request: face('Carlito', 400, 'normal'), reason: 'httpError', status: 404 }],
     [400, 700].map((weight) => ({
       from: face('Calibri', weight, 'normal'),
       to: face('Carlito', weight, 'normal'),
     }))
   );
   expect(faces).toEqual(['700 italic > Carlito 700 normal', '700 normal > Carlito 700 normal']);
-  expect(documentUnavailableFaces(configuration)).toEqual([
-    face('Carlito', 400, 'normal'),
-    face('Calibri', 400, 'normal'),
-  ]);
+  expect(documentUnavailableFaces(configuration)).toEqual([face('Carlito', 400, 'normal')]);
+});
+
+test('a substitution to a face that no source declares is not a failure', () => {
+  // A single-weight target family: the bold substitution names a face that does not exist.
+  const { faces, configuration } = standIns(
+    'Symbols',
+    [source('Symbols Stand In', 400, 'normal')],
+    [],
+    [400, 700].map((weight) => ({
+      from: face('Symbols', weight, 'normal'),
+      to: face('Symbols Stand In', weight, 'normal'),
+    }))
+  );
+  expect(faces).toContain('700 normal > Symbols Stand In 400 normal');
+  expect(documentUnavailableFaces(configuration)).toEqual([]);
 });
 
 test('a face that arrives later is available again', () => {

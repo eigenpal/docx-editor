@@ -91,8 +91,9 @@ function wellFormedFace(value: unknown): FontFaceRequest | undefined {
  *   its `request`), an embedded face that the file declares
  *   (`w:embedRegular`, `CT_FontRel`, ECMA-376 Part 1, §17.8.3.6) but whose bytes are unusable.
  *   Values are host-supplied, so a malformed entry is ignored and the count is bounded.
- * - A substitution whose target has no bytes is a declared face that failed too: resolvers
- *   declare their substitutions before they fetch the target files. Its own face fails with it.
+ * - A substitution whose target has no bytes is not a failure by itself. A target family can
+ *   have one weight only, and a substitution can name a face that no source declares. A
+ *   failed fetch of a target face reaches `failed` as its own entry.
  *
  * A face that has bytes in `configuration` is never unavailable: a later load or a retry that
  * supplies it takes over.
@@ -120,11 +121,6 @@ export function unavailableFontFaces(
   for (const request of failed) {
     if (++seen > HARD_MAX_FONT_SOURCES * 4) break;
     add(request);
-  }
-  for (const { from, to } of configuration.substitutions ?? []) {
-    if (supplied.has(fontRequestKey(to))) continue;
-    add(to);
-    add(from);
   }
   return out;
 }
