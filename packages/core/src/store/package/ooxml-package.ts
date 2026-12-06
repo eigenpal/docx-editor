@@ -148,7 +148,9 @@ function decodeXmlBytes(bytes: Uint8Array, limits?: XmlLimits): XmlBytesResult {
 
 /** Caps applied while loading a package: zip, XML, part count and relationship count. */
 export interface OoxmlPackageLimits {
+  /** Archive caps. Omitted, `DEFAULT_ZIP_LIMITS` applies. */
   readonly zip?: ZipLimits;
+  /** Per-part XML caps. Omitted, the engine budgets apply. */
   readonly xml?: XmlLimits;
   /** Cap on parts converted into canonical trees (N/N+1 gate, not a soft target). */
   readonly maxXmlParts?: number;
@@ -156,10 +158,24 @@ export interface OoxmlPackageLimits {
   readonly maxRelationships?: number;
 }
 
-/** The limits in force when a host configures none. Conservative and finite. */
+/**
+ * The limits in force when a host configures none. Conservative and finite.
+ *
+ * Each section may own up to three Header parts and three Footer parts (ECMA-376 Part 1,
+ * 11.3.9 and 11.3.6; `headerReference` / `footerReference`, `CT_HdrFtrRef`, Part 1, 17.10.5
+ * and 17.10.2), so the XML part count of a legitimate document grows with its sections.
+ * Every XML part is one archive entry, so `maxXmlParts` matches the default `zip.maxEntries`;
+ * total size stays bounded by `zip.maxTotalBytes` and the per-part XML budget, not by this
+ * count. Each relationship is one `Relationship` element (ECMA-376 Part 2, 6.5.3.4), and a
+ * part usually has one inbound relationship plus its own, such as hyperlinks, so
+ * `maxRelationships` allows five per part.
+ */
 export const DEFAULT_OOXML_PACKAGE_LIMITS: Required<
   Pick<OoxmlPackageLimits, 'maxXmlParts' | 'maxRelationships'>
-> = Object.freeze({ maxXmlParts: 512, maxRelationships: 10_000 });
+> = Object.freeze({
+  maxXmlParts: DEFAULT_ZIP_LIMITS.maxEntries,
+  maxRelationships: 5 * DEFAULT_ZIP_LIMITS.maxEntries,
+});
 
 /**
  * An external relationship target. Retained verbatim as authored evidence, with the
