@@ -1176,7 +1176,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // Awaiting handed control back: this load may have been superseded (or the editor
       // destroyed) while the resolver ran; installing its answer would overwrite newer fonts.
       if (stale()) return;
-      const failedFaces = failedFontFaces(raw, reportForLoad); // repeats drop in `reportFontError`
+      const failedFaces = failedFontFaces(raw, reportOnce); // repeats drop in `reportFontError`
       resolvedFontConfiguration = raw;
       if (later) lateFonts.track(later, raw, lifetime.generation, current);
       if (
