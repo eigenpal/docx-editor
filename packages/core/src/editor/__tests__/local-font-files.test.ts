@@ -71,7 +71,7 @@ function fakeWindow(
     api?: boolean;
     policy?: boolean;
     activation?: boolean;
-    promptAnswer?: 'granted' | 'denied';
+    promptAnswer?: 'granted' | 'denied' | 'dismissed';
   } = {}
 ) {
   let state = options.state ?? 'granted';
@@ -96,6 +96,10 @@ function fakeWindow(
           queryLocalFonts: async () => {
             calls.push('queryLocalFonts');
             if (options.policy === false) throw error('SecurityError');
+            // A dismissed prompt rejects and leaves the state at 'prompt'.
+            if (state === 'prompt' && options.promptAnswer === 'dismissed') {
+              throw error('NotAllowedError');
+            }
             if (state === 'prompt' && options.promptAnswer) state = options.promptAnswer;
             else if (activationRequired) throw error('SecurityError');
             if (state === 'denied') return [];
@@ -307,6 +311,30 @@ describe('local font files', () => {
     expect(reader.sources()).toEqual([]);
   });
 
+  test("a dismissed prompt reports the permission state, 'prompt', not 'denied'", async () => {
+    const fake = fakeWindow({ state: 'prompt', faces: garamond, promptAnswer: 'dismissed' });
+    const { reader } = files(fake.win);
+    reader.consider(['Garamond']);
+    expect(await reader.request()).toBe('prompt');
+    expect(await reader.access()).toBe('prompt');
+    expect(reader.sources()).toEqual([]);
+  });
+
+  test('a revoke while a file is read admits nothing from that read', async () => {
+    let revoke = () => {};
+    const faces = [
+      { family: 'Garamond', postscriptName: 'DejaVuSans', bytes: REGULAR, onRead: () => revoke() },
+    ];
+    const fake = fakeWindow({ faces });
+    revoke = () => fake.setState('prompt');
+    const { reader, changes } = files(fake.win);
+    reader.consider(['Garamond']);
+    await settle();
+    expect(fake.calls).toContain('queryLocalFonts');
+    expect(reader.sources()).toEqual([]);
+    expect(changes()).toBe(0);
+  });
+
   test("a mode other than 'read' answers 'disabled' and calls nothing", async () => {
     const fake = fakeWindow({ faces: garamond });
     const { reader } = files(fake.win, { enabled: false });
@@ -325,6 +353,24 @@ describe('local font files', () => {
           family: 'Garamond',
           postscriptName: 'DejaVuSans',
           bytes: renameTable(REGULAR, 'kern', 'fvar'),
+        },
+        {},
+      ],
+      [
+        'AAT substitutions only (morx, no GSUB)',
+        {
+          family: 'Garamond',
+          postscriptName: 'DejaVuSans',
+          bytes: renameTable(REGULAR, 'GSUB', 'morx'),
+        },
+        {},
+      ],
+      [
+        'AAT positioning only (kerx, no GPOS)',
+        {
+          family: 'Garamond',
+          postscriptName: 'DejaVuSans',
+          bytes: renameTable(REGULAR, 'GPOS', 'kerx'),
         },
         {},
       ],
@@ -440,7 +486,7 @@ describe('local font files', () => {
       expect(warn).toHaveBeenCalledTimes(1);
       // The browser reported no policy, so the warning does not blame one.
       expect(String(warn.mock.calls[0]?.[0])).not.toContain('Permissions Policy');
-      expect(String(warn.mock.calls[0]?.[0])).toContain('requestLocalFontAccess()');
+      expect(String(warn.mock.calls[0]?.[0])).toContain('canvas measurement');
       // The host's own gesture tries again.
       fake.stopRequiringActivation();
       expect(await reader.request()).toBe('granted');

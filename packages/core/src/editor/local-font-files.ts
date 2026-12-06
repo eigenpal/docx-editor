@@ -1,9 +1,8 @@
 // `localFonts: 'read'`: read the files of installed fonts with the Local Font Access API, so that
 // HarfBuzz measures a tier 3 family (`local-fonts.ts`) instead of the canvas.
 //
-// The editor never shows a permission prompt by itself. It reads only when the browser has
-// already granted `local-fonts` to the origin; a host that wants to ask calls
-// `requestLocalFontAccess()` from its own click or key handler.
+// The editor never shows a permission prompt. It reads only when the browser has already
+// granted `local-fonts` to the origin, and it starts the read when a grant arrives.
 //
 // Privacy: the font list that `queryLocalFonts()` returns stays in this closure. It is filtered
 // at once against the families the document renders in tier 3, and it is never returned,
@@ -196,7 +195,7 @@ export function createLocalFontFiles(options: {
   const enabled = () =>
     typeof options.enabled === 'function' ? options.enabled() : options.enabled;
   let faces: FontSource[] = [];
-  /** Moves on each reset, so that a read for the previous document never admits its faces. */
+  /** Moves on each reset and drop, so that a stale read never admits its faces. */
   let generation = 0;
   /** Families offered, case-folded, with the document's spelling. */
   const wanted = new Map<string, string>();
@@ -236,11 +235,13 @@ export function createLocalFontFiles(options: {
     warnedRefused = true;
     console.warn(
       '[docx-editor] localFonts: the browser refused to read installed fonts; they use canvas ' +
-        'measurement. Call requestLocalFontAccess() from a click or key handler to try again.'
+        'measurement.'
     );
   };
 
   const dropFaces = () => {
+    // A read in flight was started under the grant that is gone: it admits nothing.
+    generation += 1;
     settled.clear();
     if (faces.length === 0) return;
     faces = [];
@@ -461,8 +462,9 @@ export function createLocalFontFiles(options: {
         list = await win.queryLocalFonts!();
       } catch (error) {
         const name = (error as { name?: unknown } | null)?.name;
-        if (name === 'NotAllowedError') return 'denied';
         if (name === 'SecurityError' && policyBlocks(win)) return 'blocked';
+        // A dismissed prompt rejects with `NotAllowedError` and leaves the state at `prompt`:
+        // report the state that the permission API gives, not `denied`.
         return (await permissionOf(win)).access;
       }
       const after = (await permissionOf(win)).access;

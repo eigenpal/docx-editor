@@ -77,9 +77,14 @@ function postscriptNameOf(view: DataView, tables: Tables): string | null {
 }
 
 function faceOf(view: DataView, tables: Tables, faceIndex: number): LocalFaceTables | null {
-  // The shaper refuses variation axes on this branch (#2589 may allow `wght` instances later),
-  // so a variable font stays on canvas measurement.
+  // A variable font stays on canvas measurement: the browser picks the instance that it paints.
   if (tables.has('fvar')) return null;
+  // The shaper does not apply `morx`, `mort`, `kerx`, or `trak`. A face that keeps its
+  // substitutions there with no `GSUB`, or its positioning there with no `GPOS`, paints with
+  // rules that the shaper does not see. It stays on canvas measurement, with no notice and no
+  // font error, as in `'detect'`.
+  if ((tables.has('morx') || tables.has('mort')) && !tables.has('GSUB')) return null;
+  if ((tables.has('kerx') || tables.has('trak')) && !tables.has('GPOS')) return null;
   const os2 = tables.get('OS/2');
   if (os2 && os2.length >= 64) {
     const weight = view.getUint16(os2.offset + 4);
@@ -94,7 +99,8 @@ function faceOf(view: DataView, tables: Tables, faceIndex: number): LocalFaceTab
 
 /**
  * The face of `bytes` that `postscriptName` names, or null when the file is malformed, is a
- * variable font, or is a collection with no face of that name.
+ * variable font, keeps its shaping rules only in `morx`, `mort`, `kerx`, or `trak`, or is a
+ * collection with no face of that name.
  */
 export function inspectLocalFace(
   bytes: Uint8Array,
