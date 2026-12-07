@@ -391,6 +391,38 @@ test('a reference that leaves a row the revised document adds goes after its ran
   expect(covers(views[1]!, 'comment', id, 'C')).toBe(false);
 });
 
+// With no kept row after the row, the paragraph after the table takes the reference. The kept
+// row before it would put the reference before its range end.
+test('a reference that leaves a removed last row goes to the paragraph after the table', () => {
+  const views = decidedViews(
+    {
+      body:
+        para('Pre', commentStart(3)) + rows(tableRow('A'), rowEndingComment('B', 3)) + p('After'),
+      comments: [remark(3)],
+    },
+    { body: `${p('Pre')}${rows(tableRow('A'))}${p('After')}` }
+  );
+  expectAnchored(views, '3');
+  expect(covers(views[1]!, 'comment', '3', 'A')).toBe(true);
+  expect(covers(views[2]!, 'comment', '3', 'B')).toBe(true);
+  expect(covers(views[2]!, 'comment', '3', 'After')).toBe(false);
+});
+
+test('a reference that leaves an added last row goes to the paragraph after the table', () => {
+  const views = decidedViews(
+    { body: `${p('Pre')}${rows(tableRow('A'))}${p('After')}` },
+    {
+      body:
+        para('Pre', commentStart(0)) + rows(tableRow('A'), rowEndingComment('B', 0)) + p('After'),
+      comments: [remark(0)],
+    }
+  );
+  const id = markerIds(views[1]!, 'commentRangeStart')[0]!;
+  expectAnchored(views, id);
+  expect(covers(views[1]!, 'comment', id, 'B')).toBe(true);
+  expect(covers(views[1]!, 'comment', id, 'After')).toBe(false);
+});
+
 test('a comment that ends in a removed row of a nested table stays anchored', () => {
   const nested = (...inner: string[]) =>
     rows(`<w:tr><w:tc>${p('X')}${rows(...inner)}${p('Y')}</w:tc></w:tr>`);
@@ -427,7 +459,7 @@ test('a comment that ends in a nested table removed from a kept cell stays ancho
 });
 
 test('a block content control that ends in a removed table hands the reference on', () => {
-  // `w:sdtContent` (17.5.2.32) can end in a table: the paragraph after the control takes it.
+  // `w:sdtContent` (17.5.2.34) can end in a table: the paragraph after the control takes it.
   const control = (inner: string) =>
     `<w:sdt><w:sdtPr><w:alias w:val="Box"/></w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
   const views = decidedViews(
@@ -476,6 +508,23 @@ test('a header that ends in a removed table holding a comment reference is refus
       body: p('Body'),
       headers: { default: p('H'), first: undefined, even: undefined },
     }),
+    { authorName: 'Test', date: DATE }
+  );
+  if (result.ok) throw new Error('The compare must refuse.');
+  expect(result).toMatchObject({ code: 'unsupportedContent', reason: 'untrackedContent' });
+  expect(result.message).toContain('comment reference');
+});
+
+test('a header that ends in a table whose removed last row holds a reference is refused', () => {
+  // The kept row before the removed row comes before the range end, so it cannot take it.
+  const header = (body: string) => ({ default: body, first: undefined, even: undefined });
+  const result = compareDocuments(
+    buildDocx({
+      body: p('Body'),
+      headers: header(para('H', commentStart(3)) + rows(tableRow('A'), rowEndingComment('B', 3))),
+      comments: [remark(3)],
+    }),
+    buildDocx({ body: p('Body'), headers: header(p('H') + rows(tableRow('A'))) }),
     { authorName: 'Test', date: DATE }
   );
   if (result.ok) throw new Error('The compare must refuse.');

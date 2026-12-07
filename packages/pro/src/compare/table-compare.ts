@@ -412,10 +412,11 @@ export function compareTable(
 }
 
 /**
- * `out` with the references of each deleted or inserted row in the last paragraph of the
- * nearest paired row: first the one after the row, then the one before it. A range end in the
- * row goes after the row, so a reference after the row stays after its range end. With no
- * paired row, the container around the table places them.
+ * `out` with the references of each deleted or inserted row in the last paragraph of the next
+ * paired row. A range end in the row goes after the row, so a reference after the row stays
+ * after its range end. With no paired row after the row, the container around the table takes
+ * them: the next paragraph it writes, or a refusal at the end of a story (`unplacedReferences`).
+ * A paired row before the row is never used: its paragraph comes before the range end.
  */
 function withCarried(
   out: string,
@@ -423,14 +424,13 @@ function withCarried(
   carried: readonly { readonly references: string; readonly after: number }[],
   ctx: EmitContext
 ): string {
-  if (carried.length === 0) return out;
-  if (keptEnds.length === 0) {
-    ctx.state.carriedReferences += carried.map((item) => item.references).join('');
-    return out;
-  }
   const byEnd = new Map<number, string>();
   for (const { references, after } of carried) {
-    const end = keptEnds[after < keptEnds.length ? after : after - 1]!;
+    if (after >= keptEnds.length) {
+      ctx.state.carriedReferences += references;
+      continue;
+    }
+    const end = keptEnds[after]!;
     byEnd.set(end, (byEnd.get(end) ?? '') + references);
   }
   // From the last position back, so that each insertion keeps the earlier positions.

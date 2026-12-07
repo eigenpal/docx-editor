@@ -399,7 +399,7 @@ function compareOnce(
       code: 'unsupportedContent',
       reason: 'untrackedContent',
       message:
-        'A header, footer, or note ends in a table, and a row that only one document has holds a comment reference. No paragraph after the table can keep that reference in both documents.',
+        'A header, footer, or note ends in a table, and a row that only one document has holds a comment reference with no row after it in both documents. No paragraph after the table can keep that reference in both documents.',
     };
   }
   if (ctx.state.unrecordedProperties > 0) {
