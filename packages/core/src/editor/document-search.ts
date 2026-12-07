@@ -11,6 +11,7 @@
 import type { Editor, TextMatch } from '../contracts/editor.ts';
 import { searchResultTruncated } from './document-search-result.ts';
 import { hostElementOfEditor, hostTimers } from './host-realm.ts';
+import { focusedElement } from './surface-selection-owner.ts';
 
 /** Milliseconds of quiet before a typed query runs. @public */
 export const SEARCH_DEBOUNCE_MS = 150;
@@ -106,6 +107,18 @@ export interface DocumentSearch {
 }
 
 const EMPTY_MATCHES: readonly TextMatch[] = Object.freeze([]);
+
+/**
+ * The focused element when it is outside the editor and can take focus back, or `null`. A
+ * focused body, or focus inside the pages, has no focus to give back. Read through the
+ * editor's root node, so that focus in a shadow root names the focused element, not its host.
+ */
+function focusedOutsideEditor(host: Element | null): HTMLElement | null {
+  const focused = host ? (focusedElement(host) as HTMLElement | null) : null;
+  if (!host || !focused || focused === focused.ownerDocument.body) return null;
+  if (host.contains(focused) || typeof focused.focus !== 'function') return null;
+  return focused;
+}
 /** Longest results wait while edits keep arriving. */
 const SEARCH_REFRESH_MAX_WAIT_MS = 1000;
 
@@ -309,7 +322,15 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
       const match = state.matches[index];
       if (!match) return false;
       if (options?.focus) editor.focus();
+      // The selection write can move focus into the pages: the browser focuses the editing host
+      // that gets the selection. Without `focus`, give focus back, so that the next Enter in a
+      // search box goes to the next match and does not replace the selected match.
+      const host = hostElementOfEditor(editor);
+      const keep = options?.focus ? null : focusedOutsideEditor(host);
       const result = editor.selectMatch(match);
+      if (keep && host && keep.isConnected && focusedElement(host) !== keep) {
+        keep.focus({ preventScroll: true });
+      }
       if (!result.ok) return false;
       commit({ activeIndex: index });
       return true;

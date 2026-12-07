@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Enter in a search box could move focus into the pages after it selected a match.",
+  "after": "Search navigation gives focus back to the element that had it.",
+  "reason": "Only local focus after a match selection changes; no shared state, operation, or saved output changes.",
+  "tests": ["packages/core/src/editor/__tests__/document-search-session.test.ts"],
+  "changeset": "find-enter-keeps-focus",
+  "migration": null
+}
