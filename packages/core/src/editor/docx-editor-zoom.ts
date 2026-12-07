@@ -125,8 +125,12 @@ export function createZoomLane(config: ZoomLaneConfig, host: ZoomLaneHost): Zoom
     // fitting the first is the same choice the horizontal ruler already makes, and a fit that
     // changed scale as the reader scrolled past a landscape page would be worse than one that
     // does not.
-    pageWidthPx: () => {
-      const box = host.surface()?.layout().pages[0]?.box;
+    // A fit only decorates the view, so it reads the published layout unless the page itself
+    // changed size. A forced pass here ran a whole-document layout inside the mount task
+    // when a collaboration attach had just installed the room's package.
+    pageWidthPx: (current) => {
+      const surface = host.surface();
+      const box = (current ? surface?.layout() : surface?.publishedLayout())?.pages[0]?.box;
       return box ? box.width * (96 / 72) : null;
     },
     // Model state, not layout: this is the cheap guard the commit path compares, and reading

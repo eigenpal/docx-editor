@@ -80,8 +80,13 @@ export const DocxEditorPageNumber = defineComponent({
       ([editor, pageTotal, vp], _previous, onCleanup) => {
         visible.value = false;
         if (!editor || !vp || pageTotal <= 1) return;
-        current.value = editor.getCurrentPage('viewport');
         const win = hostWindowOf(vp);
+        // `getCurrentPage` finishes a pending layout pass. A new page count often arrives while
+        // a pass is pending, for example when a collaboration room installs its document, so
+        // the first read waits for a task of its own instead of running the pass inside this one.
+        const firstRead = win.setTimeout(() => {
+          current.value = editor.getCurrentPage('viewport');
+        }, 0);
         let hideTimer: number | null = null;
         const onScroll = () => {
           current.value = editor.getCurrentPage('viewport');
@@ -94,6 +99,7 @@ export const DocxEditorPageNumber = defineComponent({
         vp.addEventListener('scroll', onScroll, { passive: true });
         onCleanup(() => {
           vp.removeEventListener('scroll', onScroll);
+          win.clearTimeout(firstRead);
           if (hideTimer) win.clearTimeout(hideTimer);
         });
       },

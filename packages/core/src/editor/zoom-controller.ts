@@ -27,8 +27,14 @@ export interface ZoomControllerHost {
   container(): HTMLElement | null;
   /** The active mode. Read every time — a `setZoomMode` must take effect without a re-install. */
   mode(): ZoomMode;
-  /** One page's width at 100%, in CSS pixels, or null before the first layout. */
-  pageWidthPx(): number | null;
+  /**
+   * One page's width at 100%, in CSS pixels, or null before the first layout.
+   *
+   * With `current` false, the host answers from the last published layout and leaves a
+   * pending pass to its own task: a resize, an attach, or a mode change only decorates the
+   * view. `refitIfPageResized` passes true, because there the page itself changed size.
+   */
+  pageWidthPx(current: boolean): number | null;
   /**
    * The authored page width in twips, or null with no document.
    *
@@ -150,7 +156,7 @@ export function createZoomController(host: ZoomControllerHost): ZoomController {
     frame = null;
   }
 
-  function refit(): void {
+  function refit(current = false): void {
     const mode = host.mode();
     if (!isFitMode(mode)) return;
     const container = host.container();
@@ -161,7 +167,7 @@ export function createZoomController(host: ZoomControllerHost): ZoomController {
       host.reviewPaneScrolls?.() === true && reviewPaneEntitledZoom(mode, host.zoom()) !== null;
     const width = availableWidth(container, reviewPaneScrolls);
     if (width === null) return;
-    const pageWidthPx = host.pageWidthPx();
+    const pageWidthPx = host.pageWidthPx(current);
     if (pageWidthPx === null) return;
     fittedPageWidthTwips = host.pageWidthTwips();
 
@@ -191,7 +197,7 @@ export function createZoomController(host: ZoomControllerHost): ZoomController {
     if (frame !== null) return;
     frame = frames.requestAnimationFrame(() => {
       frame = null;
-      refit();
+      refit(false);
     });
   }
 
@@ -199,7 +205,7 @@ export function createZoomController(host: ZoomControllerHost): ZoomController {
     refitIfPageResized(): void {
       const twips = host.pageWidthTwips();
       if (twips === null || twips === fittedPageWidthTwips) return;
-      refit();
+      refit(true);
     },
 
     attach(): void {
@@ -219,7 +225,7 @@ export function createZoomController(host: ZoomControllerHost): ZoomController {
       }
       refit();
     },
-    refit,
+    refit: () => refit(false),
     detach(): void {
       cancelFrame();
       observer?.disconnect();

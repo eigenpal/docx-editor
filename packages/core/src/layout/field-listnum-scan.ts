@@ -146,14 +146,33 @@ export function listNumSignatureOf(paragraph: OoxmlElement): string {
 
 const blockHasListNum = new WeakMap<OoxmlElement, boolean>();
 
+/**
+ * Whether the block holds an instruction text or a simple field anywhere. A LISTNUM field
+ * needs one or the other (`w:instrText` 17.16.23, `w:fldSimple` 17.16.19), so a block
+ * without either needs no paragraph scan. Most blocks of a long document have no field, and
+ * this walk reads node kinds only.
+ */
+function mayHoldField(block: OoxmlElement): boolean {
+  const stack: OoxmlNode[] = [block];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (node.kind === 'textValue') continue;
+    if (isInstrText(node) || isFldSimple(node)) return true;
+    for (const child of node.children) stack.push(child);
+  }
+  return false;
+}
+
 /** Whether any paragraph of the story's blocks holds a LISTNUM field; memoized per block. */
 export function storyHasListNumFields(blocks: readonly OoxmlElement[]): boolean {
   for (const block of blocks) {
     let has = blockHasListNum.get(block);
     if (has === undefined) {
-      has = walkStoryParagraphs([block], 8, true).some(
-        (paragraph) => listNumFieldsOf(paragraph).length > 0
-      );
+      has =
+        mayHoldField(block) &&
+        walkStoryParagraphs([block], 8, true).some(
+          (paragraph) => listNumFieldsOf(paragraph).length > 0
+        );
       blockHasListNum.set(block, has);
     }
     if (has) return true;

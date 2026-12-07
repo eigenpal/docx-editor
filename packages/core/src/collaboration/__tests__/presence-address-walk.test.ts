@@ -135,6 +135,28 @@ describe('presence address resolution stays off the document walk', () => {
     }
   });
 
+  test('a structural edit re-reads only the blocks it rebuilt', () => {
+    const { store, port } = openPort();
+    const recorder = collaborationParagraphScanRecorder();
+    const targets = [stableId(0), stableId(BODY_PARAGRAPHS - 1), ...CELL_IDS];
+    for (const target of targets) expect(port.paragraphByStableId(target)).not.toBeNull();
+
+    // A new paragraph changes the body's block list, so every hint is dropped and the part
+    // map is built again. Unchanged blocks answer from their memo.
+    const committed = store.transact({ kind: 'body' }, (context) => {
+      context.apply({ op: 'splitParagraph', paragraphId: firstParagraphNodeId(store), offset: 4 });
+    });
+    if (!committed.ok) throw new Error(committed.detail ?? committed.reason);
+    expect(committed.change?.impact).not.toBe('text-local');
+    recorder.reset();
+    for (const target of targets) expect(port.paragraphByStableId(target)).not.toBeNull();
+    expect(recorder.enumerations).toBeGreaterThan(0);
+    expect(recorder.visits).toBeLessThan(8);
+    expect(port.paragraphByStableId(stableId(BODY_PARAGRAPHS - 1))).toMatchObject({
+      text: `Paragraph ${BODY_PARAGRAPHS - 1}`,
+    });
+  });
+
   test('an unresolvable endpoint does not re-walk while the document is unchanged', () => {
     const { port } = openPort();
     const recorder = collaborationParagraphScanRecorder();

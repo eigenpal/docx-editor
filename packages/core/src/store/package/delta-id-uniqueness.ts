@@ -33,6 +33,10 @@ export function duplicateIdAgainstPrevious(previous: OoxmlPart, part: OoxmlPart)
     changedIds.add(node.id);
     if (node.kind !== 'textValue') for (const child of node.children) pending.push(child);
   }
+  // With no unchanged subtree, every node was visited above, so the changed ids already
+  // proved unique. A package that replaces a whole part, such as the room's document
+  // installed when an editor joins it, takes this exit instead of an ancestor walk per node.
+  if (unchanged.size === 0) return null;
   // A node's previous holder is still in the part when it, or a previous ancestor, is an
   // unchanged subtree. For a changed node that holder is a different element under the same
   // id. For an unchanged subtree the walk reached it under a changed parent, so an unchanged
