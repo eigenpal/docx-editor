@@ -1237,7 +1237,7 @@ export function mountPaginatedSurface(
     styles: () => revisionStyles,
     slots: stableAuthorSlots,
   });
-  function setPendingFormats(next: readonly SurfaceProperty[] | null): void {
+  function setPendingFormats(next: readonly SurfaceProperty[] | null, recordsHistory = true): void {
     typeBuffer.flush();
     collaborationSession?.flushPendingJournals();
     const before = { selection, format: pendingFormats };
@@ -1253,7 +1253,7 @@ export function mountPaginatedSurface(
     );
     if (nextFormat === undefined) return;
     pendingFormats = nextFormat;
-    if (beforeStyle !== JSON.stringify(format.formatting())) {
+    if (recordsHistory && beforeStyle !== JSON.stringify(format.formatting())) {
       caretFormatHistory.record(
         before,
         { selection, format: pendingFormats },
@@ -1321,8 +1321,9 @@ export function mountPaginatedSurface(
     paragraphOrder,
     selectedCells: () => cellSelection?.cellIds,
     // The painter's collapsed-caret lane IS the stored-marks lane — no second arming path,
-    // so a caret-painted format is discarded by a caret move like any other armed one.
-    armPendingFormats: (properties) => setPendingFormats(properties),
+    // so a caret-painted format is discarded by a caret move like any other armed one. The
+    // click armed it, not a command, so it is no undo step: Undo had nothing visible to undo.
+    armPendingFormats: (properties) => setPendingFormats(properties, false),
     now,
     schedule: (run, delayMs) => {
       const handle = timers.setTimeout(fieldScope.wrap(run), delayMs);

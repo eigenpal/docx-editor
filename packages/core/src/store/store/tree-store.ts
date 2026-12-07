@@ -1,6 +1,7 @@
 import { applySplitTrackedOp, forgetChangedParts } from './split-cut-tracker.ts';
 import { createFormsTextReplacementContext } from './forms-text-replacement.ts';
 import { restoreHistoryPackage } from './history-package-index.ts';
+import { unchangedPackage } from './ooxml-node-equality.ts';
 import { reportHistoryGroup, type HistoryGroup } from './history-group.ts';
 import { withFieldResultsMode } from '../package/field-result-mode.ts';
 import type { TransactOptions, TreeDocumentStoreOptions } from './tree-store-options.ts';
@@ -728,7 +729,8 @@ export class TreeDocumentStore {
         ...(rejection.detail ? { detail: rejection.detail } : {}),
       };
     }
-    if (applied === 0) return { ok: true, change: null };
+    // Ops that left every part as it was change nothing: no revision, no undo step, no update.
+    if (applied === 0 || unchangedPackage(before, working)) return { ok: true, change: null };
 
     const selectionAfter = selectionAfterExplicit ? explicitSelectionAfter : opCaret;
 
