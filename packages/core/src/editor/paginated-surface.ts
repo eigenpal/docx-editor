@@ -222,6 +222,7 @@ import { bindSurfaceViewport, type SurfaceViewportBinding } from './surface-view
 import { createSurfaceHostListeners } from './surface-host-listeners.ts';
 import { hostTimers, hostWindowOf } from './host-realm.ts';
 import { afterNextPaint, landingGuard } from './surface-composition-commit.ts';
+import { createTypeBuffer } from './surface-type-buffer.ts';
 import { createSurfaceHosting } from './surface-host-move.ts';
 import { reviewItemsAtSelection } from '../store/store/review-items.ts';
 import { markerHolding, mergedPredecessorsOf } from '../layout/line-segments.ts';
@@ -380,6 +381,7 @@ import {
   setEditingModeChrome,
   setStoryEditingChrome,
   storyScopeOf,
+  readStoryPart,
   partOfNodeId,
   storyScopeOfNodeId,
   noteScopeIdInLayout,
@@ -398,6 +400,7 @@ import { pictureInsertHooks } from './picture-insert-caret.ts';
 import { createChartOps } from './surface-chart-ops.ts';
 import {
   createHeaderFooterScopeController,
+  sectionForPage,
   isDocumentProtectionBatch,
   isWriteAwayFromCaret,
 } from './surface-hf-editing.ts';
@@ -665,7 +668,7 @@ export function mountPaginatedSurface(
   const refusalLog = createSurfaceRefusalLog((raw) => options.onRejection?.(raw));
   /** Every refusal passes here once, raw, so the host's diagnostics can classify it. */
   const refuse = (reason: string, raw = reason): string => refusalLog.record(reason, raw);
-  const reportEdit = (): void => options.onEdit?.(flushingTypeBuffer);
+  const reportEdit = (): void => options.onEdit?.(typeBuffer.flushing());
   const commitHistoryGroup = new CommitHistoryGroup();
   const typingHistory = new TypingHistory(() => session.currentPackage());
   const AUTHOR_WRITE_REFUSAL = 'suggesting needs an author before it can propose a change';
@@ -747,7 +750,7 @@ export function mountPaginatedSurface(
     }
     // Batched typing becomes its own undo step BEFORE the rewind, so undo
     // first removes what was just typed rather than skipping past it.
-    flushTypeBuffer();
+    typeBuffer.flush();
     typingHistory.end();
     collaborationSession?.flushPendingJournals();
     caretFormatHistory.step(direction, restoreCaretFormat, () => moveDocumentHistory(direction));
@@ -961,31 +964,7 @@ export function mountPaginatedSurface(
   const storyScope = () =>
     storyScopeOf(hfScope?.getActive() ?? null, noteOps?.activeNoteScope() ?? null);
   const noteScopeId = () => noteOps?.activeNoteScope()?.id ?? null;
-  /**
-   * The section a page belongs to, and where that section starts.
-   *
-   * A page is the only thing a pointer entry knows, and a header belongs to a SECTION: one
-   * header may be referenced by several, and their page geometry can differ. Without this the
-   * entry defaulted to section 0, so double-clicking the header on a landscape page answered
-   * with the first section's portrait width — which is the ruler's clamp and the grid width
-   * `insertTableOp` divides.
-   *
-   * A single-section document has no spans and every page belongs to section 0.
-   */
-  const sectionAtPage = (pageIndex: number): { sectionIndex: number; sectionStart: number } => {
-    const spans = layoutSession.multi?.spans;
-    let sectionIndex = 0;
-    let sectionStart = 0;
-    if (spans && spans.length > 0) {
-      for (let index = 0; index < spans.length; index += 1) {
-        const span = spans[index]!;
-        sectionIndex = index;
-        sectionStart = span.startIndex;
-        if (pageIndex < span.startIndex + span.pageCount) break;
-      }
-    }
-    return { sectionIndex, sectionStart };
-  };
+  const sectionAtPage = (pageIndex: number) => sectionForPage(layoutSession, pageIndex);
   /** The split's tail now: its own id, or the paragraph after the head once renamed. */
   const splitTailNow = (tail: string, head: string, distance = 1): string | null => {
     if (textboxEditing?.active()) {
@@ -1281,7 +1260,7 @@ export function mountPaginatedSurface(
     slots: stableAuthorSlots,
   });
   function setPendingFormats(next: readonly SurfaceProperty[] | null): void {
-    flushTypeBuffer();
+    typeBuffer.flush();
     collaborationSession?.flushPendingJournals();
     const before = { selection, format: pendingFormats };
     const beforeStyle = JSON.stringify(format.formatting());
@@ -1462,7 +1441,7 @@ export function mountPaginatedSurface(
     opsRefusal: (ops) => {
       const refusal = writeRefusal(true, ops, false);
       if (refusal) return refusal;
-      const part = session.partFor(storyScope()) ?? session.part();
+      const part = readStoryPart(session, storyScope()) ?? session.part();
       const lockOptions = options.contentLockPolicy
         ? { contentLockPolicy: options.contentLockPolicy }
         : {};
@@ -1768,79 +1747,33 @@ export function mountPaginatedSurface(
     );
   }
 
-  // ---- Batched typing ----------------------------------------------------
-  //
-  // A keystroke burst used to pay one commit + one synchronous layout PER
-  // CHARACTER, so a backlog of N queued keys blocked the main thread for
-  // N × flush. The DOM input pathway now appends plain `insertText` data here
-  // and lands the whole buffer through ONE `type()` call — one transaction,
-  // one tracked `w:ins`, one undo step, one layout flush. The flush task is a
-  // plain `setTimeout(0)`: queued input events outrank timers, so every key
-  // already waiting appends before the timer fires, and an isolated keystroke
-  // still lands within the same event-loop turn.
-  //
-  // The buffer holds TEXT ONLY, no position: `type()` resolves the model
-  // selection at flush time, and every other way the selection or document can
-  // move flushes the buffer first (`commit` head-flush plus the explicit
-  // flushes on selection, undo/redo, geometry reads, composition, save and
-  // teardown), so the selection at flush time is the selection the first
-  // buffered key saw.
-  let typeBuffer = '';
+  // ---- Batched typing: `surface-type-buffer.ts` ----
   /** Lands composed text queued before the buffer, one land at a time (`landingGuard`). */
   let landComposedText = (): void => {};
-  let typeFlushTimer: number | null = null;
-  let flushingTypeBuffer = false;
   const landing = landingGuard();
-
-  function flushTypeBuffer(): void {
-    // Reentrancy first, timer second: a reentrant call (host code inside the
-    // flush's own onChange enqueuing more text) must not clear the fresh timer
-    // that new text just armed, or it would sit unflushed until an unrelated
-    // flush point.
-    if (flushingTypeBuffer || landing.active()) return;
-    landing.wrap(landComposedText)();
-    if (typeFlushTimer !== null) {
-      timers.clearTimeout(typeFlushTimer);
-      typeFlushTimer = null;
-    }
-    if (typeBuffer.length === 0) return;
-    const text = typeBuffer;
-    typeBuffer = '';
-    flushingTypeBuffer = true;
-    try {
-      // `surface` is assigned below; a flush can only run once a caller holds it. The flush
-      // binds the typing run's own group, never a grouped command's (`typing-history.ts`).
+  const typeBuffer = createTypeBuffer({
+    timers,
+    task: fieldScope.wrap,
+    landing,
+    landComposed: () => landComposedText(),
+    remoteCarryPending: () => remoteCaret.pending(),
+    inPublishedRead: () => publishedReads > 0,
+    flushLayout: () => void flushLayout(),
+    // `surface` is assigned below; a flush can only run once a caller holds it. The flush
+    // binds the typing run's own group, never a grouped command's (`typing-history.ts`).
+    land: (text) => {
       const land = () => void surface.type(text);
       runWithHistoryGroup(surface, typingHistory.groupAt(selection), () => refusals.typed(land));
       typingHistory.landed(selection);
-    } catch (error) {
-      // A throwing commit must not eat the keystrokes: put them back (ahead of
-      // anything enqueued meanwhile, preserving order) for the next flush point.
-      typeBuffer = text + typeBuffer;
-      throw error;
-    } finally {
-      flushingTypeBuffer = false;
-    }
-  }
-
-  function enqueueType(text: string): void {
-    typeBuffer += text;
-    if (typeFlushTimer !== null) return;
-    typeFlushTimer = timers.setTimeout(
-      fieldScope.wrap(() => {
-        typeFlushTimer = null;
-        flushTypeBuffer();
-      }),
-      0
-    );
-  }
+    },
+  });
 
   function commitProposedTextChange(
     kind: 'insertion' | 'deletion' | 'replacement',
     text: string,
     authorOverride?: string
   ): boolean {
-    flushTypeBuffer();
+    typeBuffer.flush();
     const writer = authorOverride?.trim() || author?.trim();
     if (!writer) return publishRefusal('tracked changes need a non-empty author');
     // Empty text would commit a phantom `w:ins` holding nothing — a tracked change the
@@ -2069,7 +2002,7 @@ export function mountPaginatedSurface(
     // re-arm afterwards, which happens after this fires), so this is only ever the
     // external case.
     pendingFormats = null;
-    if (!flushingTypeBuffer) typingHistory.noteForeignChange(modelChange);
+    if (!typeBuffer.flushing()) typingHistory.noteForeignChange(modelChange);
     readingAnchor.note(modelChange.origin === ORIGIN_IDS.mutationRemote);
     if (modelChange.origin === ORIGIN_IDS.mutationRemote) {
       noteRemoteChange(modelChange);
@@ -2180,7 +2113,7 @@ export function mountPaginatedSurface(
    * pending, so the common case costs two cheap checks.
    */
   function flushPendingInputAndLayout(): void {
-    flushTypeBuffer();
+    typeBuffer.flush();
     if (publishedReads === 0) flushLayout();
   }
 
@@ -2194,7 +2127,7 @@ export function mountPaginatedSurface(
    * against the model, so both must describe the committed revision before it starts.
    */
   function flushToPaint(): boolean {
-    flushTypeBuffer();
+    typeBuffer.flush();
     const published = flushLayout();
     // The flushes above render on their own synchronous paths; what can remain is only a
     // paint deferred under input pressure, and that is exactly what must land now.
@@ -3136,7 +3069,7 @@ export function mountPaginatedSurface(
    * silently write an untracked edit in suggesting mode — the failure nobody notices until
    * the document has already lost the proposal.
    */
-  const dateLocale = createSurfaceDateLocale(options.locale, flushTypeBuffer);
+  const dateLocale = createSurfaceDateLocale(options.locale, typeBuffer.flush);
   let translate = options.translate;
   let textFormInteraction: ReturnType<typeof createTextFormFieldInteraction> | null = null;
   let legacyDropdownInteraction: ReturnType<typeof createLegacyDropdownInteraction> | null = null;
@@ -3157,7 +3090,7 @@ export function mountPaginatedSurface(
     // Every live lane reaches here inside `commit`, whose head-flush already ran, so this
     // is a defensive no-op — kept so a future direct caller still lands buffered typing
     // before its ops address the document.
-    flushTypeBuffer();
+    typeBuffer.flush();
     const refusal = writeRefusal(
       ops.some(isDocumentEdit) || !!packageEdits?.length,
       ops,
@@ -3389,8 +3322,8 @@ export function mountPaginatedSurface(
     // Any batched typing lands first as its own transaction, so this edit sees
     // the document and selection the user saw. Reentrancy-guarded: the flush
     // itself commits through here with an empty buffer.
-    if (!options?.composed) flushTypeBuffer();
-    if (!flushingTypeBuffer) typingHistory.end();
+    if (!options?.composed) typeBuffer.flush();
+    if (!typeBuffer.flushing()) typingHistory.end();
     const finishSelectionHistory = documentSelectionHistory.begin();
     // An edit invalidates the rectangle: its cells' content has changed, and the collapsed
     // DOM selection it installed still points at the PRE-edit anchor. Left standing it kept
@@ -3560,14 +3493,14 @@ export function mountPaginatedSurface(
     // same-position set (the selection mirror re-adopting the caret it painted,
     // which a browser echoes after every keystroke) is not a move and must not
     // break the batch. A move also ends the typing run, even one that comes back later.
-    if (moved) flushTypeBuffer();
+    if (moved) typeBuffer.flush();
     // A move is placed on the current revision: an outside change's pending pass runs first.
     // A remote commit noted on an older layout has no screen text to carry the caret by.
     if (moved && publishedReads === 0) flushLayout();
     const fieldSelection = textFormInteraction?.beforeSelect(next);
     if (fieldSelection === null) return;
     if (moved) clearPromptBoundary();
-    if (moved && !flushingTypeBuffer) {
+    if (moved && !typeBuffer.flushing()) {
       typingHistory.end();
       caretFormatHistory.endGroup();
     }
@@ -3688,7 +3621,7 @@ export function mountPaginatedSurface(
     // mode landed untracked — the reviewer proposing a change was editing the document —
     // and forms protection and content-control locks did not apply to it either.
     applyOps: (ops, mark, scope) => applyOps(ops, mark, undefined, scope),
-    hasPendingInput: () => typeBuffer.length > 0,
+    hasPendingInput: () => typeBuffer.pending(),
     replacementOffset: (paragraphId, from, to) =>
       replacementOffset({ paragraphId, offset: from }, { paragraphId, offset: to }),
     render: () => render(),
@@ -3741,7 +3674,7 @@ export function mountPaginatedSurface(
     setScopeSelection: (next) => {
       // Entering or leaving a header/footer moves the caret ACROSS STORIES;
       // buffered body keystrokes must land in the body first, not the header.
-      flushTypeBuffer();
+      typeBuffer.flush();
       retireActivationPin();
       // The rest of what a caret move means, which this second entry point used to skip: an
       // armed typing format belongs to the position it was armed at, and a review card the
@@ -3819,7 +3752,7 @@ export function mountPaginatedSurface(
   function setCellSelection(next: CellSelection | null): void {
     // A rectangle installs its own text selection; queued typing lands at the
     // caret it was typed at first.
-    if (next) flushTypeBuffer();
+    if (next) typeBuffer.flush();
     cellSelection = next;
     if (next) {
       reconcilePendingWith(next.text);
@@ -4522,7 +4455,7 @@ export function mountPaginatedSurface(
       }
     },
 
-    enqueueType,
+    enqueueType: (text) => typeBuffer.enqueue(text),
     flushPendingInput: flushPendingInputAndLayout,
 
     type(text) {
@@ -4948,14 +4881,19 @@ export function mountPaginatedSurface(
     ...format,
 
     setSelection: (next, options) => {
+      if (options?.flushPendingInput) typeBuffer.flush('selectionMove');
+      const moved = !selectionsEqual(next, selection);
+      // A move lands buffered keys first, at the caret carried across a peer's commit: the
+      // discard below drops that carry. A same-position write preserves pending typing.
+      if (moved && !options?.flushPendingInput) typeBuffer.flush('selectionMove');
       clearPromptBoundary();
       // An explicit host write that MOVES the caret is an intentional selection — a test or
       // an automation host addressing a drawing's anchor means the drawing. A same-position
       // write stays inert: the font-load remount restores the saved caret through here
       // during a plain open, and that restore must not select a drawing the user never did
       // (the carried initialDrawingSelectionIntent already preserves a real one).
-      if (!selectionsEqual(next, selection)) setDrawingIntent({ kind: 'programmatic' }, false);
-      remoteCaret.discard();
+      if (moved) setDrawingIntent({ kind: 'programmatic' }, false);
+      if (moved || !typeBuffer.pending()) remoteCaret.discard();
       if (options?.preventScroll) withoutCaretFollow(() => setSelection(next, false, 'none'));
       else setSelection(next);
     },
@@ -5251,7 +5189,7 @@ export function mountPaginatedSurface(
     author: () => author,
     setAuthor: (nextAuthor) => {
       if (author === nextAuthor) return;
-      flushTypeBuffer();
+      typeBuffer.flush();
       author = nextAuthor;
       if (nextAuthor?.trim() && isMissingAuthorRefusal(lastRejection)) {
         lastRejection = null;
@@ -6025,7 +5963,7 @@ export function mountPaginatedSurface(
     textOf,
     paragraphOrder,
     revision: () => session.packageRevision(),
-    paintCurrent: () => !deferredPublishRender && !commitPaintOwed && typeBuffer.length === 0,
+    paintCurrent: () => !deferredPublishRender && !commitPaintOwed && !typeBuffer.pending(),
     flushToPaint,
     render,
     timers,

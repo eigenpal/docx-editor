@@ -1296,7 +1296,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     docsLink: '/docs/2.x/pro/collaboration',
     notes:
-      'Yjs synchronizes supported document edits, participant cursors, and selections, with separate undo history for each participant. Offline edits merge after reconnection. Formatting can be lost when another participant moves the same text to another paragraph.',
+      'Yjs synchronizes supported document edits, participant cursors, and selections, with separate undo history for each participant. Concurrent typing preserves each participant’s character order, and offline edits merge after reconnection. Formatting can be lost when another participant moves the same text to another paragraph.',
   },
   {
     id: 'collab.find-replace',

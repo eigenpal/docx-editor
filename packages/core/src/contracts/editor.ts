@@ -15,7 +15,6 @@ import type { ResolvedReviewPane } from './review-pane.ts';
  */
 
 import type { ZoomMode } from './editor-zoom.ts';
-
 export type { ZoomFitTarget, ZoomMode } from './editor-zoom.ts';
 import type { TextMatch } from './editor-text-match.ts';
 export type { ReplaceAllMatchesOutcome, TextMatch } from './editor-text-match.ts';
@@ -46,26 +45,9 @@ import type { DocumentOpenFailure } from './editor-open-failure.ts';
 import type { ReviewActivationOptions } from './review-activation.ts';
 export type { ReviewActivationOptions } from './review-activation.ts';
 import type { ReviewItemPlacement } from './editor-review-placement.ts';
-export type {
-  ReviewCommentPlacement,
-  ReviewCustomPlacement,
-  ReviewItemPlacement,
-  ReviewItemPlacementBase,
-  ReviewRevisionPlacement,
-} from './editor-review-placement.ts';
+export type * from './editor-review-placement.ts';
 export type { EditorReviewHits, ReviewItemHit } from './editor-review-hits.ts';
-export type {
-  DocumentChange,
-  EditorError,
-  EditorEvents,
-  EditorHostChange,
-  EditorHostDocument,
-  EditorRefusalEvent,
-  ParagraphsChangeEvent,
-  ReviewChangesResolvedEvent,
-  ReviewItemRevealEvent,
-  ReviewItemRevealSource,
-} from './editor-events.ts';
+export type * from './editor-events.ts';
 import type {
   DocumentEditingMode,
   ResolveReviewChangesOptions,

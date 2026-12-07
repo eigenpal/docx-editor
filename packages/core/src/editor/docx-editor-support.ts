@@ -1,9 +1,5 @@
-// Pure helpers behind the `createDocxEditor` facade (docx-editor.ts).
-//
-// Everything here is a function of its arguments — no surface, no session, no DOM.
-// The facade closure stays in docx-editor.ts; this module owns command classification,
-// source normalization, and the value-equality rules the cached snapshot uses to keep
-// sub-object references stable across re-derivations.
+// Pure helpers for command classification, source normalization, and snapshot equality.
+// The editor facade owns the session and preserves references to equal snapshot values.
 
 import { watermarkRefusal } from './docx-editor-watermark.ts';
 import { pageNumberingSupport } from './page-numbering-command.ts';

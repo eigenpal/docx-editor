@@ -596,6 +596,11 @@ export interface ContextMenuContextValue {
 }
 
 // @public
+export const ContextMenuContinueNumbering: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
 export const ContextMenuCopy: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
     docxRow: string;
 };
@@ -753,6 +758,11 @@ export const ContextMenuRemoveToc: ((input: ContextMenuCommandProps) => react.JS
 
 // @public
 export const ContextMenuRepeatHeaderRow: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
+export const ContextMenuRestartNumbering: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
     docxRow: string;
 };
 
@@ -1168,6 +1178,8 @@ export interface DocxEditorContextMenuNamespace {
     readonly CellVerticalAlignment: typeof ContextMenuCellVerticalAlignment;
     readonly ColumnsSubmenu: typeof ContextMenuColumnsSubmenu;
     // (undocumented)
+    readonly ContinueNumbering: typeof ContextMenuContinueNumbering;
+    // (undocumented)
     readonly Copy: typeof ContextMenuCopy;
     // (undocumented)
     readonly Cut: typeof ContextMenuCut;
@@ -1216,6 +1228,8 @@ export interface DocxEditorContextMenuNamespace {
     readonly RemoveToc: typeof ContextMenuRemoveToc;
     // (undocumented)
     readonly RepeatHeaderRow: typeof ContextMenuRepeatHeaderRow;
+    // (undocumented)
+    readonly RestartNumbering: typeof ContextMenuRestartNumbering;
     readonly Row: typeof MenuRow;
     readonly RowsSubmenu: typeof ContextMenuRowsSubmenu;
     // (undocumented)
