@@ -80,11 +80,21 @@ function caretInFirstCell(editor: DocxEditorInstance): void {
   });
 }
 
+/** Open the table submenus of the context menu, so their rows are in the DOM. */
+function openTableSubmenus(view: ReturnType<typeof render>): void {
+  for (const parent of view.container.querySelectorAll<HTMLElement>(
+    '.docx-contextmenu [aria-haspopup="menu"][aria-expanded="false"]'
+  )) {
+    act(() => parent.click());
+  }
+}
+
 function openDialog(view: ReturnType<typeof render>): HTMLDialogElement {
   const surface = view.container.querySelector<HTMLElement>('.docx-paginated-surface')!;
   act(() => {
     fireEvent.contextMenu(surface, { clientX: 120, clientY: 140, button: 2 });
   });
+  openTableSubmenus(view);
   const row = view.container.querySelector<HTMLElement>(
     '.docx-contextmenu [data-slot="table.splitCell"]'
   );
@@ -133,6 +143,7 @@ describe('Split cells dialog', () => {
     act(() => {
       fireEvent.contextMenu(surface, { clientX: 120, clientY: 140, button: 2 });
     });
+    openTableSubmenus(view);
     const merge = view.container.querySelector<HTMLElement>(
       '.docx-contextmenu [data-slot="table.mergeCells"]'
     )!;
@@ -216,6 +227,7 @@ describe('table delete labels', () => {
     act(() => {
       fireEvent.contextMenu(surface, { clientX: 120, clientY: 140, button: 2 });
     });
+    openTableSubmenus(view);
     const text = (slot: string) =>
       view.container.querySelector<HTMLElement>(`.docx-contextmenu [data-slot="${slot}"]`)!
         .textContent!;

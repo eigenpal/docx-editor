@@ -32,7 +32,6 @@ export {
   ContextMenuSelectCell,
   ContextMenuSelectColumn,
   ContextMenuSelectRow,
-  ContextMenuSelectSubmenu,
   ContextMenuInsertRowAbove,
   ContextMenuInsertRowBelow,
   ContextMenuRefreshToc,
@@ -57,3 +56,9 @@ export {
 } from './contextmenu-context';
 export { ContextMenuStart } from './start';
 export { ContextMenuRemoveSectionBreak, ContextMenuSectionBreakType } from './section-break-rows';
+export {
+  ContextMenuCellsSubmenu,
+  ContextMenuColumnsSubmenu,
+  ContextMenuRowsSubmenu,
+  ContextMenuSelectSubmenu,
+} from './table-submenus';

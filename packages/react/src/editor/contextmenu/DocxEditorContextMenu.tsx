@@ -85,9 +85,6 @@ import {
   ContextMenuSelectCell,
   ContextMenuSelectColumn,
   ContextMenuSelectRow,
-  ContextMenuSelectSubmenu,
-  SELECT_SUBMENU_ROWS,
-  SelectSubmenuOverrides,
   ContextMenuInsertRowAbove,
   ContextMenuInsertRowBelow,
   ContextMenuItem,
@@ -101,6 +98,14 @@ import {
   ContextMenuRemoveToc,
   useTableContextMenuVisible,
 } from './parts';
+import {
+  ContextMenuCellsSubmenu,
+  ContextMenuColumnsSubmenu,
+  ContextMenuRowsSubmenu,
+  ContextMenuSelectSubmenu,
+  TABLE_SUBMENU_ROWS,
+  TableSubmenuOverrides,
+} from './table-submenus';
 import {
   ContextMenuRemoveSectionBreak,
   ContextMenuSectionBreakType,
@@ -292,6 +297,8 @@ const BASE_DEFAULT_SET: readonly DefaultEntry[] = [
   { kind: 'row', id: 'insert.pageBreak', render: () => <ContextMenuInsertPageBreak /> },
 ];
 
+// The table rows stand in submenus, one step from the top level, so the menu fits a small
+// window. Delete table stays at the top level.
 function tableContextEntries(): readonly DefaultEntry[] {
   return [
     { kind: 'separator', id: 'sep.table' },
@@ -300,76 +307,18 @@ function tableContextEntries(): readonly DefaultEntry[] {
       id: ContextMenuSelectSubmenu.docxRow,
       render: () => <ContextMenuSelectSubmenu />,
     },
+    { kind: 'row', id: ContextMenuRowsSubmenu.docxRow, render: () => <ContextMenuRowsSubmenu /> },
     {
       kind: 'row',
-      id: ContextMenuInsertRowAbove.docxRow,
-      render: () => <ContextMenuInsertRowAbove />,
+      id: ContextMenuColumnsSubmenu.docxRow,
+      render: () => <ContextMenuColumnsSubmenu />,
     },
     {
       kind: 'row',
-      id: ContextMenuInsertRowBelow.docxRow,
-      render: () => <ContextMenuInsertRowBelow />,
-    },
-    {
-      kind: 'row',
-      id: ContextMenuMoveRowUp.docxRow,
-      render: () => <ContextMenuMoveRowUp />,
-    },
-    {
-      kind: 'row',
-      id: ContextMenuMoveRowDown.docxRow,
-      render: () => <ContextMenuMoveRowDown />,
-    },
-    { kind: 'separator', id: 'sep.table.columns' },
-    {
-      kind: 'row',
-      id: ContextMenuInsertColumnLeft.docxRow,
-      render: () => <ContextMenuInsertColumnLeft />,
-    },
-    {
-      kind: 'row',
-      id: ContextMenuInsertColumnRight.docxRow,
-      render: () => <ContextMenuInsertColumnRight />,
-    },
-    {
-      kind: 'row',
-      id: ContextMenuMoveColumnLeft.docxRow,
-      render: () => <ContextMenuMoveColumnLeft />,
-    },
-    {
-      kind: 'row',
-      id: ContextMenuMoveColumnRight.docxRow,
-      render: () => <ContextMenuMoveColumnRight />,
-    },
-    { kind: 'separator', id: 'sep.table.cells' },
-    {
-      kind: 'row',
-      id: ContextMenuMergeCells.docxRow,
-      render: () => <ContextMenuMergeCells />,
-    },
-    {
-      kind: 'row',
-      id: ContextMenuSplitCell.docxRow,
-      render: () => <ContextMenuSplitCell />,
-    },
-    { kind: 'separator', id: 'sep.table.destructive' },
-    {
-      kind: 'row',
-      id: ContextMenuDeleteTableRow.docxRow,
-      render: () => <ContextMenuDeleteTableRow />,
-    },
-    {
-      kind: 'row',
-      id: ContextMenuDeleteTableColumn.docxRow,
-      render: () => <ContextMenuDeleteTableColumn />,
+      id: ContextMenuCellsSubmenu.docxRow,
+      render: () => <ContextMenuCellsSubmenu />,
     },
     { kind: 'row', id: ContextMenuDeleteTable.docxRow, render: () => <ContextMenuDeleteTable /> },
-    { kind: 'separator', id: 'sep.table.alignment' },
-    {
-      kind: 'row',
-      id: ContextMenuCellVerticalAlignment.docxRow,
-      render: () => <ContextMenuCellVerticalAlignment />,
-    },
   ];
 }
 
@@ -426,10 +375,10 @@ export function contextMenuDefaultSet(
  * Missing any of those shapes is not a no-op: an unrecognized child APPENDS, so the row it
  * meant to replace renders twice.
  */
-const NO_SELECT_OVERRIDES: ReadonlyMap<string, ReactElement> = new Map();
+const NO_SUBMENU_OVERRIDES: ReadonlyMap<string, ReactElement> = new Map();
 
-/** Take the host children that name a row of the Select submenu out of the top level. */
-function splitSelectSubmenuOverrides(children: readonly ReactNode[]): {
+/** Take the host children that name a row of a table submenu out of the top level. */
+function splitTableSubmenuOverrides(children: readonly ReactNode[]): {
   readonly rest: ReactNode[];
   readonly overrides: ReadonlyMap<string, ReactElement>;
 } {
@@ -437,10 +386,10 @@ function splitSelectSubmenuOverrides(children: readonly ReactNode[]): {
   const overrides = new Map<string, ReactElement>();
   for (const child of children) {
     const id = contextMenuRowId(rowOfChild(child));
-    if (id && SELECT_SUBMENU_ROWS.includes(id) && isValidElement(child)) overrides.set(id, child);
+    if (id && TABLE_SUBMENU_ROWS.includes(id) && isValidElement(child)) overrides.set(id, child);
     else rest.push(child);
   }
-  return { rest, overrides: overrides.size ? overrides : NO_SELECT_OVERRIDES };
+  return { rest, overrides: overrides.size ? overrides : NO_SUBMENU_OVERRIDES };
 }
 
 function rowOfChild(child: ReactNode): string | null {
@@ -508,10 +457,10 @@ export function DocxEditorContextMenu({
   );
   // `preset={false}` renders children as written, so Start stays where the host put it.
   const partitioned = preset ? partitionStartRows(children) : { start: [], rest: children };
-  // A host child for a row of the Select submenu applies inside the submenu.
-  const { rest, overrides: selectOverrides } = preset
-    ? splitSelectSubmenuOverrides(partitioned.rest as ReactNode[])
-    : { rest: partitioned.rest, overrides: NO_SELECT_OVERRIDES };
+  // A host child for a row of a table submenu applies inside its submenu.
+  const { rest, overrides: submenuOverrides } = preset
+    ? splitTableSubmenuOverrides(partitioned.rest as ReactNode[])
+    : { rest: partitioned.rest, overrides: NO_SUBMENU_OVERRIDES };
   const placed = { start: partitioned.start, rest };
   warnPackagedRowsIn(placed.start, rowOfChild);
   // Placement is measured AFTER the panel renders — its size depends on the rows the host
@@ -757,7 +706,7 @@ export function DocxEditorContextMenu({
                 {placed.start}
               </StartPlacementContext.Provider>
               <StartPlacementContext.Provider value={preset ? 'appended' : 'verbatim'}>
-                <SelectSubmenuOverrides.Provider value={selectOverrides}>
+                <TableSubmenuOverrides.Provider value={submenuOverrides}>
                   {mergeArrangement({
                     entries: defaultSet,
                     children: placed.rest,
@@ -772,7 +721,7 @@ export function DocxEditorContextMenu({
                         warnUnmatchedHiddenRow(id);
                     },
                   })}
-                </SelectSubmenuOverrides.Provider>
+                </TableSubmenuOverrides.Provider>
               </StartPlacementContext.Provider>
             </div>
           </ContextMenuContext.Provider>
@@ -802,6 +751,12 @@ export interface DocxEditorContextMenuNamespace {
   readonly SelectRow: typeof ContextMenuSelectRow;
   /** The table Select submenu: cell, column, row, and table. */
   readonly SelectSubmenu: typeof ContextMenuSelectSubmenu;
+  /** The table Rows submenu: insert, move, and delete rows. */
+  readonly RowsSubmenu: typeof ContextMenuRowsSubmenu;
+  /** The table Columns submenu: insert, move, and delete columns. */
+  readonly ColumnsSubmenu: typeof ContextMenuColumnsSubmenu;
+  /** The table Cells submenu: merge and split cells, and their vertical alignment. */
+  readonly CellsSubmenu: typeof ContextMenuCellsSubmenu;
   readonly InsertRowAbove: typeof ContextMenuInsertRowAbove;
   readonly InsertRowBelow: typeof ContextMenuInsertRowBelow;
   readonly InsertColumnLeft: typeof ContextMenuInsertColumnLeft;
@@ -848,6 +803,9 @@ export const ContextMenu: DocxEditorContextMenuNamespace = Object.assign(DocxEdi
   SelectColumn: ContextMenuSelectColumn,
   SelectRow: ContextMenuSelectRow,
   SelectSubmenu: ContextMenuSelectSubmenu,
+  RowsSubmenu: ContextMenuRowsSubmenu,
+  ColumnsSubmenu: ContextMenuColumnsSubmenu,
+  CellsSubmenu: ContextMenuCellsSubmenu,
   InsertRowAbove: ContextMenuInsertRowAbove,
   InsertRowBelow: ContextMenuInsertRowBelow,
   InsertColumnLeft: ContextMenuInsertColumnLeft,
