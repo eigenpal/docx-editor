@@ -50,6 +50,14 @@ Earlier sources win. Each option takes one source or an ordered array.
 
 Default sources need no network access. A resolver that you supply can make network requests.
 
+## Match the browser editor
+
+`useSystemFonts` defaults to `true`. The converter then searches the server's font folders for each family that `fonts` does not supply. An installed font can answer before packaged substitutes, `fallbackFonts`, and embedded fonts. The PDF then depends on the fonts of the server.
+
+To get the same pages as the browser editor, set `useSystemFonts: false` and pass the browser's font sources through `fonts`. Use absolute URLs, because a relative URL has no page to resolve against. See [Use the same fonts in the browser and on the server](/docs/2.x/guides/fonts#use-the-same-fonts-in-the-browser-and-on-the-server).
+
+A family with no source and no packaged substitute, such as a brand font, renders in a generic substitute. The default `fidelityPolicy: 'strict'` refuses the document with a `font-substitution` diagnostic. Set `fidelityPolicy: 'best-effort'` to render it. The `font-substitution` diagnostics in `diagnostics` name the substituted families.
+
 ## Add Chinese, Japanese, and Korean text
 
 The converter has no CJK font. If the server has no suitable font, install the optional peer:
