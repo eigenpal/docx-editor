@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "An editor without a canvas counted every declared font family as installed, so its snapshot listed no missing families.",
+  "after": "An editor without a canvas counts no family as installed, so its snapshot lists the families that have no font file.",
+  "reason": "The installed-font probe is local to each editor. Shared document data, operations, transport messages, and layout inputs remain unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/font-missing-families.test.ts"
+  ],
+  "changeset": "headless-font-substitutions",
+  "migration": null
+}
