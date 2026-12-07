@@ -190,6 +190,7 @@ export declare namespace DocxEditor {
     readonly paragraphs: ParagraphCollection;
     readonly revisions: RevisionCollection;
     readonly sections: SectionCollection;
+    readonly tablesOfContents: TableOfContentsCollection;
     deleteBookmark(name: string): void;
     getBookmarkRange(name: string): Range;
     getBookmarkRangeOrNullObject(name: string): Range;
@@ -428,6 +429,22 @@ export declare namespace DocxEditor {
 
   export class BookmarkCollection {
     readonly items: Bookmark[];
+  }
+
+  // ---------------------------------------------------------------------
+  // tablesOfContents
+  // ---------------------------------------------------------------------
+
+  // The switch reads are implemented but not declared: upstream declares them writable, and
+  // every write refuses. `add` and `markTocEntry` refuse. See `compat/manifest.json`.
+  export class TableOfContents {
+    readonly range: Range;
+    delete(): void;
+    updatePageNumbers(): void;
+  }
+
+  export class TableOfContentsCollection {
+    readonly items: TableOfContents[];
   }
 
   // ---------------------------------------------------------------------

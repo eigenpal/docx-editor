@@ -525,6 +525,22 @@ export type AutomationOperation =
    */
   | { readonly op: 'setHyperlink'; readonly span: AutomationSpanRef; readonly target: string }
   /**
+   * The tables of contents of the main body, in document order (TOC field, ECMA-376 Part 1,
+   * §17.16.5.68). A TOC field with `\a` or `\c` is a table of figures and is not listed.
+   */
+  | { readonly op: 'getTablesOfContents'; readonly document: AutomationHandle }
+  /** The switches of one table of contents. */
+  | { readonly op: 'getTableOfContents'; readonly tableOfContents: AutomationHandle }
+  /** The paragraphs of one table of contents, from its field begin to its field end. */
+  | { readonly op: 'getTableOfContentsRange'; readonly tableOfContents: AutomationHandle }
+  /** Remove one table of contents: its field, its rows, and its gallery control. */
+  | { readonly op: 'deleteTableOfContents'; readonly tableOfContents: AutomationHandle }
+  /**
+   * Rewrite the page numbers of one table of contents from the pagination the host prepared
+   * for this batch. The rows stay. Refused when the host has no pagination.
+   */
+  | { readonly op: 'updateTableOfContentsPageNumbers'; readonly tableOfContents: AutomationHandle }
+  /**
    * The bookmarks a scope holds, in document order.
    *
    * `{ body }` is a whole story; a narrower span answers the ones it OVERLAPS, which is what

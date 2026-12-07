@@ -1328,6 +1328,18 @@
               "returns": "SectionCollection"
             }
           ]
+        },
+        "tablesOfContents": {
+          "uid": "DocxEditor.Document#tablesOfContents",
+          "kind": "property",
+          "readonly": true,
+          "requirementSet": null,
+          "overloads": [
+            {
+              "params": [],
+              "returns": "TableOfContentsCollection"
+            }
+          ]
         }
       }
     },
@@ -3038,6 +3050,66 @@
             {
               "params": [],
               "returns": "Style[]"
+            }
+          ]
+        }
+      }
+    },
+    "TableOfContents": {
+      "uid": "DocxEditor.TableOfContents",
+      "kind": "class",
+      "requirementSet": null,
+      "members": {
+        "delete": {
+          "uid": "DocxEditor.TableOfContents#delete",
+          "kind": "method",
+          "requirementSet": null,
+          "overloads": [
+            {
+              "params": [],
+              "returns": "void"
+            }
+          ]
+        },
+        "range": {
+          "uid": "DocxEditor.TableOfContents#range",
+          "kind": "property",
+          "readonly": true,
+          "requirementSet": null,
+          "overloads": [
+            {
+              "params": [],
+              "returns": "Range"
+            }
+          ]
+        },
+        "updatePageNumbers": {
+          "uid": "DocxEditor.TableOfContents#updatePageNumbers",
+          "kind": "method",
+          "requirementSet": null,
+          "overloads": [
+            {
+              "params": [],
+              "returns": "void"
+            }
+          ]
+        }
+      }
+    },
+    "TableOfContentsCollection": {
+      "uid": "DocxEditor.TableOfContentsCollection",
+      "kind": "class",
+      "requirementSet": null,
+      "members": {
+        "items": {
+          "uid": "DocxEditor.TableOfContentsCollection#items",
+          "kind": "property",
+          "readonly": true,
+          "requirementSet": null,
+          "overloads": [
+            {
+              "params": [],
+              "returns": "TableOfContents[]"
             }
           ]
         }

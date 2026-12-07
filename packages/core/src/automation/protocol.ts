@@ -40,7 +40,8 @@ export type AutomationObjectKind =
   | 'tableCell'
   | 'field'
   | 'inlinePicture'
-  | 'shape';
+  | 'shape'
+  | 'tableOfContents';
 
 declare const AUTOMATION_HANDLE_BRAND: unique symbol;
 
@@ -223,6 +224,11 @@ export type AutomationValue =
       readonly picture: import('./pictures.ts').AutomationInlinePictureRead;
     }
   | { readonly kind: 'shape'; readonly shape: import('./shapes.ts').AutomationShapeRead }
+  /** The switches of one table of contents, read from its TOC field instruction. */
+  | {
+      readonly kind: 'tableOfContents';
+      readonly tableOfContents: import('./tables-of-contents.ts').AutomationTableOfContentsRead;
+    }
   | { readonly kind: 'shapeFill'; readonly fill: import('./shape-fill.ts').AutomationShapeFillRead }
   | { readonly kind: 'handle'; readonly handle: AutomationHandle }
   | { readonly kind: 'handles'; readonly handles: readonly AutomationHandle[] }
