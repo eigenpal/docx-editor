@@ -8,6 +8,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // its own accept and reject check.
 import { expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { applyTreeOp, readOoxmlPackage, serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import { compareDocuments } from '../index.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -219,6 +220,19 @@ test('unrelated paragraphs that share one common two-word phrase are replaced as
   }
 });
 
+test('short paragraphs that keep their middle words keep them unchanged', () => {
+  const wrap = (texts: string[]) =>
+    [p('Kept opening line'), ...texts.map(p), p('Kept closing line')].join('');
+  const result = redline(
+    wrap(['Alice met Bob today.', 'Carol paid Dan twice.', 'Eve called Fred back.']),
+    wrap(['Zoe met Bob yesterday.', 'Yuri paid Dan once.', 'Xena called Fred later.'])
+  );
+  for (const word of ['met', 'Bob', 'paid', 'Dan', 'called', 'Fred'])
+    expect(result).toContain(`=${word}`);
+  expect(result).toContain('-Alice');
+  expect(result).toContain('+Zoe');
+});
+
 const blankWith = (inner: string) => `<w:p>${inner}</w:p>`;
 
 test('a bookmark on an unchanged blank line stays on that line', () => {
@@ -247,6 +261,86 @@ test('a deletion around a bookmarked blank line leaves the bookmark on that line
   const line = (xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? []).find((x) => x.includes('w:name="bm"'));
   expect(line).not.toContain('<w:t');
   expect(line).not.toContain('<w:delText');
+});
+
+/** The bookmark on a blank line: `w:bookmarkStart` and `w:bookmarkEnd` with one id. */
+const bookmarked = (id: number, name: string) =>
+  blankWith(`<w:bookmarkStart w:id="${id}" w:name="${name}"/><w:bookmarkEnd w:id="${id}"/>`);
+
+/**
+ * The main story after all changes are accepted or rejected, one entry per paragraph: the
+ * names of its bookmarks in brackets, then its text.
+ */
+function decided(base: string, revised: string, op: 'acceptAllRevisions' | 'rejectAllRevisions') {
+  const result = compareDocuments(docx(base), docx(revised), {
+    authorName: 'Test',
+    date: new Date('2026-01-10T12:00:00Z'),
+  });
+  if (!result.ok) throw new Error(result.message);
+  const read = readOoxmlPackage(result.bytes);
+  if (!read.ok) throw new Error(read.reason);
+  const applied = applyTreeOp(read.package.parts.get(read.package.mainDocumentPart)!, { op });
+  if (!applied.ok) throw new Error(applied.reason);
+  const xml = serializeOoxmlPart(applied.part);
+  return (xml.match(/<w:p[ >][\s\S]*?<\/w:p>|<w:p\/>/g) ?? []).map((paragraph) => {
+    const names = [...paragraph.matchAll(/<w:bookmarkStart\b[^>]*w:name="([^"]*)"/g)];
+    const text = [...paragraph.matchAll(/<w:t\b[^>]*>([^<]*)/g)].map((m) => m[1]).join('');
+    return names.map((m) => `[${m[1]}]`).join('') + text;
+  });
+}
+
+test('an inserted paragraph after a bookmarked blank line leaves the bookmark on that line', () => {
+  const base = [
+    p('Kept line'),
+    p('Old words here'),
+    bookmarked(7, 'bm'),
+    p('More old words'),
+    p('End line'),
+  ].join('');
+  const revised = [p('Kept line'), bookmarked(7, 'bm'), p('Fresh new text'), p('End line')].join(
+    ''
+  );
+  expect(decided(base, revised, 'acceptAllRevisions')).toEqual([
+    'Kept line',
+    '[bm]',
+    'Fresh new text',
+    'End line',
+  ]);
+  expect(decided(base, revised, 'rejectAllRevisions')).toEqual([
+    'Kept line',
+    'Old words here',
+    '[bm]',
+    'More old words',
+    'End line',
+  ]);
+});
+
+test('bookmarked blank lines in a row each keep their bookmark between deletions', () => {
+  const lines = [bookmarked(1, 'b1'), bookmarked(2, 'b2'), bookmarked(3, 'b3')];
+  const base = [
+    p('Kept line'),
+    p('Old words here'),
+    ...lines,
+    p('More old words'),
+    p('End line'),
+  ].join('');
+  const revised = [p('Kept line'), ...lines, p('End line')].join('');
+  expect(decided(base, revised, 'acceptAllRevisions')).toEqual([
+    'Kept line',
+    '[b1]',
+    '[b2]',
+    '[b3]',
+    'End line',
+  ]);
+  expect(decided(base, revised, 'rejectAllRevisions')).toEqual([
+    'Kept line',
+    'Old words here',
+    '[b1]',
+    '[b2]',
+    '[b3]',
+    'More old words',
+    'End line',
+  ]);
 });
 
 test('a comment range on an unchanged blank line stays on that line', () => {

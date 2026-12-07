@@ -16,7 +16,6 @@ import {
   alignParagraphMarks,
   coalesceGaps,
   dropSparseMatches,
-  keepMarkedEmptyLines,
   replaceWholeParagraphs,
   slideLeft,
 } from './hunk-rules.ts';
@@ -40,6 +39,7 @@ import {
 import { findMoves, movedParagraph, NO_MOVES, type Moves } from './moves.ts';
 import { compareSdt, compareTable } from './table-compare.ts';
 import {
+  holdsAnchors,
   isCommentRangeMarker,
   revisedCommentMarker,
   wordlessParagraph,
@@ -173,9 +173,17 @@ function contentEnd(units: readonly Unit[]): number {
   return end;
 }
 
-/** A matched pair of paragraphs without words or objects: empty lines or lone punctuation. */
+/**
+ * A matched pair of paragraphs without words, objects, or markers: empty lines or lone
+ * punctuation. An empty line that holds a bookmark, a comment range, or a section break is not
+ * one: it stays a matched pair, so its markers stay on that line when the changes are accepted.
+ */
 const emptyPair = (step: Step) =>
-  step.kind === 'pair' && wordlessParagraph(step.base) && wordlessParagraph(step.revised);
+  step.kind === 'pair' &&
+  wordlessParagraph(step.base) &&
+  wordlessParagraph(step.revised) &&
+  !holdsAnchors(step.base) &&
+  !holdsAnchors(step.revised);
 
 /** One hunk only deletes and the other only inserts. */
 const oppositeSides = (x: Hunk, y: Hunk) =>
@@ -187,10 +195,13 @@ const oppositeSides = (x: Hunk, y: Hunk) =>
  * match each other wherever they are, so they would cut a rewritten passage into small hunks
  * and interleave its old and new paragraphs. A plain deletion and a plain insertion on either
  * side of an empty line stay apart: joining them would pair words and paragraph properties
- * that the two documents do not share. In the joined hunk, the word diff still matches the
- * empty paragraphs when the text around them is related, and an empty paragraph that holds a
- * bookmark, a comment range, or a section break keeps its match (see `dropSparseMatches`).
- * One pass, linear in the steps.
+ * that the two documents do not share. An empty line that holds a bookmark (`w:bookmarkStart`,
+ * CT_Bookmark, ECMA-376 Part 1, 17.13.6.2), a comment range (`w:commentRangeStart`,
+ * CT_MarkupRange, Part 1, 17.13.4.4), or a section break (`w:sectPr`, CT_SectPr, Part 1,
+ * 17.6.18) stops the join: inside a joined hunk, the word diff could match its mark with
+ * another empty line, and accepting the changes would then move the markers to another
+ * paragraph. In the joined hunk, the word diff still matches the empty paragraphs when the
+ * text around them is related. One pass, linear in the steps.
  * The new text is then one run of inserted content (`w:ins`, CT_RunTrackChange, ECMA-376
  * Part 1, 17.13.5.18) and inserted paragraph marks (`w:ins` in the mark's `w:rPr`,
  * CT_TrackChange, Part 1, 17.13.5.20), and the old text one run of deleted content (`w:del`,
@@ -338,22 +349,18 @@ function emitTokens(
     pairBlocks(
       replaceWholeParagraphs(
         dropSparseMatches(
-          keepMarkedEmptyLines(
-            coalesceGaps(
-              alignParagraphMarks(
-                slideLeft(
-                  // Paragraph marks and blocks separate: past the edit limit, each paragraph
-                  // pair is diffed on its own when both sides keep the same marks and blocks.
-                  diffKeysBySeparators(
-                    a.map((token) => token.key),
-                    b.map((token) => token.key),
-                    (index) => a[index]!.kind !== 'text',
-                    (index) => b[index]!.kind !== 'text'
-                  ),
-                  a
+          coalesceGaps(
+            alignParagraphMarks(
+              slideLeft(
+                // Paragraph marks and blocks separate: past the edit limit, each paragraph pair
+                // is diffed on its own when both sides keep the same marks and blocks.
+                diffKeysBySeparators(
+                  a.map((token) => token.key),
+                  b.map((token) => token.key),
+                  (index) => a[index]!.kind !== 'text',
+                  (index) => b[index]!.kind !== 'text'
                 ),
-                a,
-                b
+                a
               ),
               a,
               b
