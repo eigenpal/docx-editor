@@ -75,7 +75,7 @@ Choose one place to show the reason in your layout:
 
 Some refusals depend on the action, not on the selection. For example, a lock on a content control can keep the control but allow edits to its content, so Backspace over the whole control is refused. In a collaboration session, Undo is refused when another participant has edited the same content.
 
-The editor fires the `refusal` event for each refused action of the reader: a key, typing, or a paste in the pages, or an `exec()` call outside an editing API batch. The event carries the engine's English `reason` and a `source` of `'input'` or `'command'`:
+The editor fires the `refusal` event for each refused action of the reader. These actions include a key, typing, a paste, or a table control in the pages, such as a row grip drag. They also include an `exec()` call outside an editing API batch. The event carries the engine's English `reason` and a `source` of `'input'` or `'command'`:
 
 ```ts
 import { localizeDisabledReason } from '@docx-editor.dev/i18n';

@@ -196,9 +196,10 @@ export interface PaginatedSurfaceOptions {
    */
   readonly onRejection?: (reason: string) => void;
   /**
-   * Told the published refusal of a key, typing, or clipboard event in the pages that changed
-   * nothing, so the owner can show it to the reader. Without it, the surface announces only a
-   * deletion that a content control lock refused.
+   * Told the published refusal of a key, typing, clipboard event, or table control in the
+   * pages that changed nothing, so the owner can show it to the reader. Without it, the surface
+   * announces a refused table control or table key, and a deletion that a content control lock
+   * refused.
    */
   readonly onInputRefusal?: (reason: string) => void;
   /**
