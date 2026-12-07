@@ -156,8 +156,9 @@ When you right-click a numbered list item, the context menu adds three rows. `Co
 The rows run the `restartListNumbering` and `continueListNumbering` commands. Each row is disabled with the engine's reason when it cannot act:
 
 - Restart is disabled on the first item of a list that already starts at 1, and on a heading numbered through its style.
-- Continue is disabled on an item that is not the first of its list, and when no numbered list comes before it.
+- Continue is disabled on an item that is not the first of its list, and when no numbered list comes before it. A list of headings numbered through their style is not a list to continue, so continue skips it.
 - Set numbering value is disabled on a heading numbered through its style, and when a later item of the list is locked.
+- In a document open for viewing, the editor refuses both commands.
 
 ### Set the number of an item
 

@@ -17,6 +17,9 @@ import { styleChain } from '../layout/style-chain.ts';
 import { readNumPr } from '../layout/list-paragraph-prelude.ts';
 import { stockListAbstractId } from '../store/package/numbering-part.ts';
 import type { ListRestartDeps } from './surface-list-restart.ts';
+import { createListCounterState, expandCountersOf } from '../layout/list-counters.ts';
+import { expandLvlText, type LevelNumberFormat } from '../layout/numbering-format.ts';
+import type { ListMarkerFormat } from '../contracts/editor-queries.ts';
 
 const LEVEL_COUNT = 9;
 
@@ -178,16 +181,49 @@ function restartAfterLevel(level: number, lvlRestart: number | undefined): numbe
   return trigger < level ? trigger : null;
 }
 
+/** The format of a level that draws nothing, or no number of its own. */
+const NO_NUMBER: ListMarkerFormat = { numFmt: 'none', markerPrefix: '', markerSuffix: '' };
+
+/**
+ * The marker text around the item's own number: `w:lvlText` (§17.9.11) expanded before and
+ * after the item level's placeholder, with the counters of `advance`. A legal level (`w:isLgl`,
+ * §17.9.4) draws every number in decimal, except `bullet` and `none`, which draw no number.
+ */
+function markerFormatOf(
+  index: NumberingIndex,
+  numId: string,
+  level: number,
+  advance: Parameters<typeof expandCountersOf>[0]
+): ListMarkerFormat {
+  const own = advance.level;
+  const at = own.lvlText.indexOf(`%${level + 1}`);
+  if (own.vanish || at === -1) return NO_NUMBER;
+  const legal = (format: LevelNumberFormat): LevelNumberFormat =>
+    own.isLgl && format.numFmt !== 'bullet' && format.numFmt !== 'none'
+      ? { numFmt: 'decimal' }
+      : format;
+  const formats: LevelNumberFormat[] = [];
+  for (let ilvl = 0; ilvl <= 8; ilvl += 1) {
+    formats.push(legal(resolveNumberingLevel(index, numId, ilvl)?.level ?? { numFmt: 'decimal' }));
+  }
+  const values = expandCountersOf(advance);
+  return {
+    numFmt: formats[level]!.numFmt,
+    markerPrefix: expandLvlText(own.lvlText.slice(0, at), values, formats),
+    markerSuffix: expandLvlText(own.lvlText.slice(at + 2), values, formats),
+  };
+}
+
 /**
  * The list reads that restart and continue take: the definition, start value, and restart
- * level of a level, whether it draws legal numbering, and whether it numbers headings through
+ * level of a level, how its marker draws the item's number, and whether it numbers headings through
  * an outline paragraph style.
  */
 export function listRestartReads(
   linked: () => NumberingIndex,
   styles: () => StyleCascadeTable | undefined,
   numberingRoot: () => OoxmlElement | null
-): Pick<ListRestartDeps, 'levelCount' | 'legalLevel' | 'headingLevel'> {
+): Pick<ListRestartDeps, 'levelCount' | 'markerFormatAfter' | 'headingLevel'> {
   return {
     levelCount: (numId, level) => {
       const resolved = resolveNumberingLevel(linked(), numId, level);
@@ -201,8 +237,14 @@ export function listRestartReads(
         restartAfter: restartAfterLevel(level, resolved.level.lvlRestart),
       };
     },
-    legalLevel: (numId, level) =>
-      resolveNumberingLevel(linked(), numId, level)?.level.isLgl ?? false,
+    markerFormatAfter: (earlier, numId, level) => {
+      const index = linked();
+      // Count as layout counts: every earlier marker of the story, then the item.
+      const counters = createListCounterState(index);
+      for (const marker of earlier) counters.advance(marker.numId, marker.level);
+      const advance = counters.advance(numId, level);
+      return advance ? markerFormatOf(index, numId, level, advance) : null;
+    },
     headingLevel: (numId, level) => {
       const styleId = listDefinitionReads(linked, numberingRoot).listLevelStyleOf(numId, level);
       return styleId !== null && isOutlineStyle(styles(), styleId);

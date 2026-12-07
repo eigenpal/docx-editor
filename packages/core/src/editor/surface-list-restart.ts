@@ -12,7 +12,6 @@
 import { validateTreeOp, type OoxmlPart, type TreeDocOp } from '@docx-editor.dev/core/store';
 import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
 import type { ListMarkerRecord } from '@docx-editor.dev/core/layout';
-import { formatNumFmt } from '@docx-editor.dev/core/layout';
 import { MAX_LIST_START } from '../store/package/numbering-restart.ts';
 import type {
   EditorCommand,
@@ -88,10 +87,16 @@ export interface ListRestartDeps {
     level: number
   ): { definition: string; start: number; restartAfter: number | null } | null;
   /**
-   * Whether the level draws every number in decimal: `w:isLgl` (CT_OnOff, §17.9.4). The marker
-   * then draws the item's own number in decimal, whatever the level's `w:numFmt`.
+   * How an item of `numId` at `level` draws its own number when it comes after the `earlier`
+   * markers of the story: the marker text before and after that number, from the level's
+   * `w:lvlText` (§17.9.11) and the counters layout counts. A legal level (`w:isLgl`, §17.9.4)
+   * draws it in `decimal`. Null when the level does not resolve.
    */
-  legalLevel(numId: string, level: number): boolean;
+  markerFormatAfter(
+    earlier: readonly ListMarkerRecord[],
+    numId: string,
+    level: number
+  ): ListMarkerFormat | null;
   /** Whether the level numbers headings: it links an outline paragraph style. */
   headingLevel(numId: string, level: number): boolean;
   /**
@@ -245,35 +250,24 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
    * earlier item of that definition decides: one at the item's level counts on from its
    * number, and one at a level that restarts the item's level (`w:lvlRestart`, §17.9.10)
    * starts it again at its start value. An item at a higher level that does not restart the
-   * item's level, such as under `w:lvlRestart w:val="0"`, is passed over. The model marker
-   * is then null: its prefix draws the higher number before that item, not the current one.
+   * item's level, such as under `w:lvlRestart w:val="0"`, is passed over.
    */
-  function continuedValue(
-    order: readonly string[],
-    item: CaretItem,
-    numId: string
-  ): { readonly next: number; readonly model: ListMarkerRecord | null } | null {
+  function continuedValue(order: readonly string[], item: CaretItem, numId: string): number | null {
     const level = item.marker.level;
     const own = deps.levelCount(numId, level);
     if (!own) return null;
-    let passedHigher = false;
     for (let at = item.index - 1; at >= 0; at -= 1) {
       const marker = deps.markerOf(order[at]!);
       if (!marker || deps.levelCount(marker.numId, marker.level)?.definition !== own.definition) {
         continue;
       }
       if (marker.level < level) {
-        if (restartsLevel(own.restartAfter, marker.level)) {
-          return { next: own.start, model: null };
-        }
-        passedHigher = true;
+        if (restartsLevel(own.restartAfter, marker.level)) return own.start;
         continue;
       }
-      if (marker.level === level && marker.ordinal !== undefined) {
-        return { next: marker.ordinal + 1, model: passedHigher ? null : marker };
-      }
+      if (marker.level === level && marker.ordinal !== undefined) return marker.ordinal + 1;
     }
-    return { next: own.start, model: null };
+    return own.start;
   }
 
   /** Whether the restart changes nothing: the first item of its list, already at `startAt`. */
@@ -286,8 +280,6 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
     readonly target: ListMarkerRecord;
     /** The number a plain continue gives the item. */
     readonly next: number;
-    /** The earlier item at the same level of the joined list, whose marker the item copies. */
-    readonly model: ListMarkerRecord | null;
   }
 
   function continueTarget(order: readonly string[], startAt?: number): ContinuePlan | string {
@@ -304,14 +296,21 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
     }
     const target = earlierList(order, item);
     if (!target) return LIST_CONTINUE_REFUSAL;
-    const continued = continuedValue(order, item, target.numId);
-    if (continued === null) return LIST_CONTINUE_REFUSAL;
-    const { next, model } = continued;
+    const next = continuedValue(order, item, target.numId);
+    if (next === null) return LIST_CONTINUE_REFUSAL;
     if (startAt !== undefined && startAt < next) return LIST_CONTINUE_VALUE_REFUSAL;
-    return opsRefusal(moveOps(order, item, target.numId)) ?? { item, target, next, model };
+    return opsRefusal(moveOps(order, item, target.numId)) ?? { item, target, next };
   }
 
-  const legal = (marker: ListMarkerRecord) => deps.legalLevel(marker.numId, marker.level);
+  /** The markers of the story before the item, in order: what layout counted before it. */
+  function markersBefore(order: readonly string[], item: CaretItem): ListMarkerRecord[] {
+    const markers: ListMarkerRecord[] = [];
+    for (let at = 0; at < item.index; at += 1) {
+      const marker = deps.markerOf(order[at]!);
+      if (marker) markers.push(marker);
+    }
+    return markers;
+  }
 
   return {
     restartListNumberingRefusal(startAt = DEFAULT_RESTART_AT) {
@@ -376,15 +375,17 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
       const item = caretItem(order);
       if (!item || item.marker.ordinal === undefined) return null;
       const found = continueTarget(order);
-      const model = typeof found === 'string' ? null : found.model;
+      const earlier = markersBefore(order, item);
+      const level = item.marker.level;
       return {
         paragraphId: item.paragraphId,
         value: item.marker.ordinal,
-        ...markerFormat(item.marker, item.marker.ordinal, legal(item.marker)),
+        // A level that does not resolve draws no number the dialog can preview.
+        ...(deps.markerFormatAfter(earlier, item.marker.numId, level) ?? NO_NUMBER),
         continueFormat:
-          model?.ordinal === undefined || model === null
+          typeof found === 'string'
             ? null
-            : markerFormat(model, model.ordinal, legal(model)),
+            : deps.markerFormatAfter(earlier, found.target.numId, level),
         continueValue: typeof found === 'string' ? null : found.next,
         continueRefusal: typeof found === 'string' ? found : null,
         refusal: changeRefusal(order, item),
@@ -398,19 +399,5 @@ function restartsLevel(restartAfter: number | null, higher: number): boolean {
   return restartAfter !== null && higher <= restartAfter;
 }
 
-/**
- * A marker's format around its own number, so a preview draws "3.7." for "3.6." at 7. A legal
- * level (`w:isLgl`, §17.9.4) draws its own number in decimal, so the format is `decimal`
- * there, except for `bullet` and `none`, which draw no number.
- */
-function markerFormat(marker: ListMarkerRecord, ordinal: number, legal: boolean): ListMarkerFormat {
-  const numFmt =
-    legal && marker.numFmt !== 'bullet' && marker.numFmt !== 'none' ? 'decimal' : marker.numFmt;
-  const own = formatNumFmt(numFmt, ordinal);
-  const at = own === '' ? -1 : marker.text.lastIndexOf(own);
-  return {
-    numFmt,
-    markerPrefix: at === -1 ? '' : marker.text.slice(0, at),
-    markerSuffix: at === -1 ? '' : marker.text.slice(at + own.length),
-  };
-}
+/** The format of a marker that draws no number of its own. */
+const NO_NUMBER: ListMarkerFormat = { numFmt: 'none', markerPrefix: '', markerSuffix: '' };

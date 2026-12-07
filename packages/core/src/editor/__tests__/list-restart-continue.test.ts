@@ -414,8 +414,12 @@ describe('a sub-level with w:lvlRestart', () => {
     caretIn(editor, 5);
     const read = editor.query({ type: 'listNumberingValue' })!;
     expect(read.continueValue).toBe(3);
-    // Item "2." comes after "b.", so the earlier item at the level is no model for a preview.
-    expect(read.continueFormat).toBeNull();
+    expect(read.continueFormat).toEqual({
+      numFmt: 'lowerLetter',
+      markerPrefix: '',
+      markerSuffix: '.',
+    });
+    expect(numberingValuePreview(read, '3', 'continue')).toBe('c.');
     expect(editor.exec({ type: 'continueListNumbering' }).ok).toBe(true);
     expect(markers(editor)).toEqual(['1.', 'a.', 'b.', '2.', null, 'c.']);
   });
@@ -508,5 +512,43 @@ describe('a legal numbering level', () => {
     caretIn(editor, 2);
     const read = editor.query({ type: 'listNumberingValue' })!;
     expect(numberingValuePreview({ ...read, numFmt: 'none' }, '7')).toBeNull();
+  });
+});
+
+describe('the preview of a marker that draws a higher number', () => {
+  // Definition 7 draws "1." on level 0 and "1.1" on level 1; definition 8 draws "1-1" with
+  // the item's own number first (`w:lvlText`, §17.9.11).
+  const nested =
+    `<w:abstractNum w:abstractNumId="7">${level(0, 'decimal', '%1.')}${level(1, 'decimal', '%1.%2')}</w:abstractNum>` +
+    '<w:num w:numId="12"><w:abstractNumId w:val="7"/></w:num>' +
+    '<w:num w:numId="13"><w:abstractNumId w:val="7"/>' +
+    '<w:lvlOverride w:ilvl="1"><w:startOverride w:val="1"/></w:lvlOverride></w:num>' +
+    `<w:abstractNum w:abstractNumId="8">${level(0, 'decimal', '%1.')}${level(1, 'decimal', '%2-%1')}</w:abstractNum>` +
+    '<w:num w:numId="14"><w:abstractNumId w:val="8"/></w:num>';
+
+  test('a continue after a higher item previews the current higher number', () => {
+    const editor = mount(
+      docx(
+        item('a', '12') + item('a1', '12', 1) + item('b', '12') + item('gap') + item('c1', '13', 1),
+        nested
+      )
+    );
+    expect(markers(editor)).toEqual(['1.', '1.1', '2.', null, '2.1']);
+    caretIn(editor, 4);
+    const read = editor.query({ type: 'listNumberingValue' })!;
+    expect(read.continueValue).toBe(1);
+    expect(numberingValuePreview(read, '7', 'continue')).toBe('2.7');
+    expect(editor.exec({ type: 'continueListNumbering', startAt: 7 }).ok).toBe(true);
+    expect(markers(editor)).toEqual(['1.', '1.1', '2.', null, '2.7']);
+  });
+
+  test('a marker that draws its own number first previews it first', () => {
+    const editor = mount(docx(item('a', '14') + item('a1', '14', 1) + item('a2', '14', 1), nested));
+    expect(markers(editor)).toEqual(['1.', '1-1', '2-1']);
+    caretIn(editor, 2);
+    const read = editor.query({ type: 'listNumberingValue' })!;
+    expect(numberingValuePreview(read, '7')).toBe('7-1');
+    expect(editor.exec({ type: 'restartListNumbering', startAt: 7 }).ok).toBe(true);
+    expect(markers(editor)).toEqual(['1.', '1-1', '7-1']);
   });
 });
