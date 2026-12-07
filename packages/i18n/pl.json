@@ -505,7 +505,10 @@
     "insertPageBreakShortcut": "Ctrl+Enter",
     "removeSectionBreak": "Usuń podział sekcji",
     "sectionBreakToContinuous": "Zmień na ciągły podział sekcji",
-    "sectionBreakToNextPage": "Zmień na podział sekcji od następnej strony"
+    "sectionBreakToNextPage": "Zmień na podział sekcji od następnej strony",
+    "updateAllFields": "Aktualizuj wszystkie pola",
+    "updateField": "Aktualizuj pole",
+    "updateFieldShortcut": "F9"
   },
   "documentOutline": {
     "ariaLabel": "Konspekt dokumentu",
@@ -1242,7 +1245,13 @@
     "suggestingTableJoin": "Wyłącz tryb sugestii, aby połączyć ten akapit z tabelą. Połączenia nie można zasugerować.",
     "staleCaret": "Kursor nie znajduje się już w dokumencie. Kliknij miejsce, w którym chcesz pisać.",
     "selectedCellsChanged": "Współpracownik zmienił zaznaczone komórki. Zaznacz je ponownie.",
-    "columnsMergedToEdge": "Scalona komórka obejmuje te kolumny i sąsiednie kolumny aż do krawędzi tabeli, więc nie można ich przenieść w tę stronę"
+    "columnsMergedToEdge": "Scalona komórka obejmuje te kolumny i sąsiednie kolumny aż do krawędzi tabeli, więc nie można ich przenieść w tę stronę",
+    "fieldLocked": "Pole jest zablokowane przed aktualizacją.",
+    "fieldNotComputable": "Edytor nie może obliczyć wyniku tego pola.",
+    "fieldProtected": "Pole znajduje się w chronionej treści.",
+    "fieldUpdateSuggesting": "Nie można aktualizować pól w trybie sugestii. Wyłącz tryb sugestii, aby je zaktualizować.",
+    "noFieldAtSelection": "W zaznaczeniu nie ma pola do zaktualizowania.",
+    "noFieldInDocument": "Dokument nie zawiera pól do zaktualizowania."
   },
   "equationPopup": {
     "apply": "Zastosuj",
@@ -1619,5 +1628,11 @@
     "refresh": "Edytowanie jest wstrzymane podczas odświeżania dokumentu.",
     "tableOfContents": "Spis treści jest generowany. Odśwież go lub przenieś kursor poza niego, aby edytować.",
     "viewing": "Przeglądasz ten dokument. Przełącz na Edytowanie lub Sugerowanie, aby wprowadzić zmiany."
+  },
+  "fieldUpdate": {
+    "ariaLabel": "Powiadomienie o aktualizacji pól",
+    "dismiss": "Zamknij",
+    "message": "Ten dokument prosi o aktualizację pól. Zapisane wyniki mogą być nieaktualne.",
+    "update": "Aktualizuj pola"
   }
 }

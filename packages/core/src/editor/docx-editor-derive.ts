@@ -567,6 +567,10 @@ export function gateCommand(
       },
     };
   }
+  if (command.type === 'updateFields') {
+    const refusal = surface.fieldUpdateRefusal(command.scope ?? 'selection');
+    if (refusal) return { ok: false, refusal: { ok: false, ...refusal } };
+  }
   if (command.type === 'removeToc') {
     const refusal = surface.removeTocRefusal(command.tocId);
     if (refusal) return { ok: false, refusal: { ok: false, ...refusal } };

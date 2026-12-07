@@ -58,6 +58,10 @@ import { DocxEditorDeleteCellsDialog } from '../editor/DocxEditorDeleteCellsDial
 import { DocxEditorPageNumber, PageNumberTranslationContext } from '../editor/DocxEditorPageNumber';
 import { DocxEditorFontNotice, warnFontNoticeSlot } from '../editor/DocxEditorFontNotice';
 import {
+  DocxEditorFieldUpdateNotice,
+  type DocxEditorFieldUpdateNoticeProps,
+} from '../editor/DocxEditorFieldUpdateNotice';
+import {
   DocxEditorWriteLockNotice,
   type DocxEditorWriteLockNoticeProps,
 } from '../editor/DocxEditorWriteLockNotice';
@@ -300,6 +304,8 @@ export interface DocxEditorNamespace {
   readonly DeleteCellsDialog: typeof DocxEditorDeleteCellsDialog;
   readonly PageNumber: typeof DocxEditorPageNumber;
   readonly FontNotice: typeof DocxEditorFontNotice;
+  /** Offers a field update when the document asks for one, from `snapshot().fieldUpdate`. */
+  readonly FieldUpdateNotice: typeof DocxEditorFieldUpdateNotice;
   /** Why the editor refuses edits at the selection, from `snapshot().writeLock`. */
   readonly WriteLockNotice: typeof DocxEditorWriteLockNotice;
   readonly RefusalNotice: typeof DocxEditorRefusalNotice;
@@ -363,6 +369,10 @@ const docxEditorFrameProps = {
   },
   fontNotice: {
     type: [Boolean, Object] as PropType<boolean | DocxEditorFontNoticeProps>,
+    default: undefined,
+  },
+  fieldUpdateNotice: {
+    type: [Boolean, Object] as PropType<boolean | DocxEditorFieldUpdateNoticeProps>,
     default: undefined,
   },
   writeLockNotice: {
@@ -451,6 +461,7 @@ const DocxEditorFrame = defineComponent({
     const navigation = computed(() => props.navigation ?? true);
     const openFailure = computed(() => props.openFailure ?? true);
     const fontNotice = computed(() => props.fontNotice ?? true);
+    const fieldUpdateNotice = computed(() => props.fieldUpdateNotice ?? true);
     const writeLockNotice = computed(() => props.writeLockNotice ?? true);
     const refusalNotice = computed(() => props.refusalNotice ?? true);
     const rulers = computed(() => props.rulers ?? true);
@@ -597,6 +608,12 @@ const DocxEditorFrame = defineComponent({
                     { t, ...(typeof fontNotice.value === 'object' ? fontNotice.value : {}) },
                     slots.fontNotice ? { default: slots.fontNotice } : undefined
                   ),
+              fieldUpdateNotice.value === false
+                ? null
+                : h(DocxEditorFieldUpdateNotice, {
+                    t,
+                    ...(typeof fieldUpdateNotice.value === 'object' ? fieldUpdateNotice.value : {}),
+                  }),
               h('div', { style: WORKSPACE_STYLE }, [
                 navigation.value === false
                   ? null
@@ -852,6 +869,7 @@ export const DocxEditor = Object.assign(DocxEditorImpl, {
   DeleteCellsDialog: DocxEditorDeleteCellsDialog,
   PageNumber: DocxEditorPageNumber,
   FontNotice: DocxEditorFontNotice,
+  FieldUpdateNotice: DocxEditorFieldUpdateNotice,
   WriteLockNotice: DocxEditorWriteLockNotice,
   RefusalNotice: DocxEditorRefusalNotice,
   OpenFailure: DocxEditorOpenFailure,

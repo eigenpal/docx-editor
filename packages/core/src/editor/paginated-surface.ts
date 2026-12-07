@@ -208,6 +208,7 @@ import { cellSelectionForRange } from '../layout/semantic-cell-selection.ts';
 import { pastLeadingBreaks } from '../layout/paragraph-start-page.ts';
 import { keyedRangeRectsWithTextboxes } from './textbox-presence-layout.ts';
 import { refreshSurfaceRefFieldResults } from './surface-ref-field-refresh.ts';
+import { createFieldUpdates } from './surface-field-update.ts';
 import { type RevisionAuthorFilter } from '../layout/revision-projection.ts';
 import { surfaceRevisionFilter } from './surface-unlisted-filter.ts';
 import { createFurnitureFilterMemo } from './surface-furniture-filter.ts';
@@ -4283,6 +4284,26 @@ export function mountPaginatedSurface(
     revisionView,
   });
 
+  const fieldUpdates = createFieldUpdates({
+    session,
+    layout: () => surface.layout(),
+    completeOpen: () => completeProgressiveOpen(surface),
+    refreshOptions: () => ({
+      package: session.currentPackage(),
+      styleCascade: styleCascade(),
+      numberingIndex: numberingIndex(),
+      displayMode: revisionDisplayMode(),
+    }),
+    editingMode: () => editingMode,
+    storyScope,
+    range: () => ({ start: orderedRange().from, end: orderedRange().to }),
+    writeRefusal: (ops) => writeRefusal(true, ops, false),
+    apply: (ops, scope) => applyJournaledOps(ops, selectionMark(), undefined, scope),
+    refuse: (reason) => void (lastRejection = refuse(reason)),
+    history: commitHistoryGroup,
+    owner: () => surface,
+  });
+
   // Clipboard glue over the payload builder and the paste router. Also above the surface
   // object: `insertPlainText` is handed to `createBeforeInputHandler` by reference.
   const { insertPlainText, copyFlavoursNow, pasteRichNow, armForcePlainPaste } =
@@ -4869,6 +4890,7 @@ export function mountPaginatedSurface(
       () => surface,
       (id) => textOf(id).length
     ),
+    ...fieldUpdates,
     ...format,
 
     setSelection: (next, options) => {

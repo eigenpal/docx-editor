@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Stale REF, NOTEREF, and PAGEREF results could change only through the save-time refresh of calibrated fields, and no command updated them.",
+  "after": "The updateFields command writes computed results through the existing refreshFieldResults operation in the body and note stories, as one local undo step.",
+  "reason": "The command emits the existing refreshFieldResults operation shape through the existing commit lane. The snapshot field and the notice are local state. Shared nodes, operation encoding, and package serialization do not change.",
+  "tests": [
+    "packages/core/src/editor/__tests__/field-update-command.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-field-update.test.ts"
+  ],
+  "changeset": "update-fields-command",
+  "migration": null
+}

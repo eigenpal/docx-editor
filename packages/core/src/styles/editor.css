@@ -9297,7 +9297,8 @@ p.docx-review__refused {
 
 /* Font compatibility notice (DocxEditor.FontNotice): the bar shown between the toolbar
    and the workspace when declared faces render in fallbacks. */
-.docx-font-notice {
+.docx-font-notice,
+.docx-notice-bar {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -9327,7 +9328,12 @@ p.docx-review__refused {
   cursor: pointer;
 }
 
-.docx-font-notice__dismiss:hover {
+.docx-font-notice__dismiss:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.docx-font-notice__dismiss:hover:not(:disabled) {
   background: var(--doc-bg-hover);
 }
 

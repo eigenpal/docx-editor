@@ -819,6 +819,16 @@ export interface ContextMenuTableRowProps extends ContextMenuCommandProps {
     destructive?: boolean;
 }
 
+// @public
+export const ContextMenuUpdateAllFields: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: "field.updateAll";
+};
+
+// @public
+export const ContextMenuUpdateField: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: "field.update";
+};
+
 export { createDocumentRefresh }
 
 export { createFontSource }
@@ -1221,6 +1231,10 @@ export interface DocxEditorContextMenuNamespace {
     readonly Start: typeof ContextMenuStart;
     // (undocumented)
     readonly Submenu: typeof MenuSubmenu;
+    // (undocumented)
+    readonly UpdateAllFields: typeof ContextMenuUpdateAllFields;
+    // (undocumented)
+    readonly UpdateField: typeof ContextMenuUpdateField;
 }
 
 // @public
@@ -1273,6 +1287,16 @@ export interface DocxEditorExportDialogProps {
     open: boolean;
     pending: boolean;
     style?: CSSProperties;
+}
+
+// @public
+export function DocxEditorFieldUpdateNotice(props: DocxEditorFieldUpdateNoticeProps): react.JSX.Element | null;
+
+// @public
+export interface DocxEditorFieldUpdateNoticeProps {
+    className?: string;
+    style?: CSSProperties;
+    t?: TFunction;
 }
 
 // @public
@@ -1523,6 +1547,7 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<DocxEdito
     readonly DocumentOutline: typeof DocxEditorDocumentOutline;
     readonly Equation: typeof DocxEditorEquation;
     readonly ExportDialog: typeof DocxEditorExportDialog;
+    readonly FieldUpdateNotice: typeof DocxEditorFieldUpdateNotice;
     readonly FontNotice: typeof DocxEditorFontNotice;
     readonly HeaderFooterChrome: typeof DocxEditorHeaderFooterChrome;
     readonly HorizontalRuler: typeof DocxEditorHorizontalRuler;
@@ -1911,6 +1936,7 @@ export interface DocxEditorProps {
     document?: DocumentSource;
     fieldDate?: Date;
     fieldResults?: FieldResultsMode;
+    fieldUpdateNotice?: boolean | DocxEditorFieldUpdateNoticeProps;
     fontNotice?: boolean | DocxEditorFontNoticeProps;
     fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
     fontShaping?: FontShapingOptions;

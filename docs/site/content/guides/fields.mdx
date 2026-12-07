@@ -147,6 +147,31 @@ await runtime.run(async (context) => {
 
 Insertion writes the instruction as text and never evaluates it. For field types, tracked insertion, and `updateResult()`, see [Fields and pagination](/docs/2.x/editor-api/fields).
 
+## Update cross-reference fields
+
+A saved `REF`, `NOTEREF`, or `PAGEREF` result can be out of date. The editor does not change it until you update the field. To update fields, do one of these steps:
+
+- Right-click a field and select **Update field**, or press F9. This updates the fields that the selection touches.
+- Right-click a field and select **Update all fields**. This updates the fields in the body, footnotes, and endnotes.
+- Run the command from code:
+
+```ts
+editor.exec({ type: 'updateFields' }); // the fields at the selection
+editor.exec({ type: 'updateFields', scope: 'document' }); // every supported field
+```
+
+Each update is one undo step. The command writes these values:
+
+- `REF` without `\n`, `\r`, or `\w`, and `NOTEREF`: the computed value, also when it is different from the saved result.
+- `PAGEREF` in the body: the page number of the bookmark in the current layout.
+- `REF` with `\n`, `\r`, or `\w`: the computed number only when it matched the saved result at open. Otherwise the editor refuses the update and keeps the saved result.
+
+A field with `w:fldLock`, a field in protected content, a field in a header, footer, or text box, a `REF` whose bookmark ends in a later paragraph, and the rows of a table of contents keep their saved results. To update a table of contents, see [Refresh a table of contents](#refresh-a-table-of-contents). A document update skips the fields that it cannot compute and updates the others. The command is refused in suggesting mode. Check `editor.can({ type: 'updateFields' })` for the reason.
+
+### Documents that ask for an update
+
+A document can ask for a field update when it opens, with `w:updateFields` in its settings or `w:dirty` on a field. The editor never updates fields when it opens a document. Instead, `snapshot().fieldUpdate.requested` is `true`, and the packaged editor shows a bar with **Update fields** and **Dismiss**. Set `fieldUpdateNotice={false}` to remove the bar, or compose `DocxEditor.FieldUpdateNotice` yourself. An update does not remove `w:updateFields` or `w:dirty` from the saved file, because the file can hold other fields that need an update. The bar shows again when you reopen the file.
+
 ## Refresh results on save
 
 `save()` updates calibrated, writable `REF` and `NOTEREF` results in the body, footnotes, and endnotes. The refresh adds no undo step, so undo after a save reverses your last edit.

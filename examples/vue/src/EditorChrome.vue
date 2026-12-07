@@ -135,6 +135,7 @@
     />
 
     <DocxEditorFontNotice />
+    <DocxEditorFieldUpdateNotice />
 
     <!-- Explains a file that did not open, with an action to try another one. -->
     <DocxEditorOpenFailure>
@@ -155,6 +156,7 @@ import { computed, ref, watch } from 'vue';
 import {
   DocxEditorMenu,
   DocxEditorToolbar,
+  DocxEditorFieldUpdateNotice,
   DocxEditorFontNotice,
   DocxEditorOpenFailure,
   DocxEditorOpenFailureAction,

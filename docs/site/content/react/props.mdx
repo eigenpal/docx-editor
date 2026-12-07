@@ -92,6 +92,7 @@ Wrap resolvers such as `packagedFonts()` in `useFonts` to keep one identity. For
 | `openFailure` | `boolean \| DocxEditorOpenFailureProps` | Configures the dialog for a file that does not open. See [open failures](/docs/2.x/guides/open-failures). |
 | `renderOpenFailureActions` | `(context) => ReactNode` | Adds buttons to that dialog, built from `DocxEditor.OpenFailure.Action`. |
 | `fontNotice` | `boolean \| DocxEditorFontNoticeProps` | Toggles or configures the bar that lists substituted font families. See [the font notice](/docs/2.x/guides/fonts#customize-the-font-notice). |
+| `fieldUpdateNotice` | `boolean \| DocxEditorFieldUpdateNoticeProps` | Toggles or configures the bar that offers a field update when the document asks for one. See [Update cross-reference fields](/docs/2.x/guides/fields#update-cross-reference-fields). |
 | `renderFontNotice` | `(context) => ReactNode` | Replaces that bar with your own component. |
 | `writeLockNotice` | `boolean \| DocxEditorWriteLockNoticeProps` | Toggles or configures the notice that says why edits are refused at the selection. See [Editing status](/docs/2.x/guides/editing-status). |
 | `refusalNotice` | `boolean \| DocxEditorRefusalNoticeProps` | Toggles or configures the notice that says why the last action was refused. See [Editing status](/docs/2.x/guides/editing-status#refused-actions). |

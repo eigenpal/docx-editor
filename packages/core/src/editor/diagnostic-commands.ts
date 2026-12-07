@@ -71,6 +71,7 @@ const COMMANDS: Readonly<Record<EditorCommand['type'], true>> = {
   redo: true,
   refreshToc: true,
   removeToc: true,
+  updateFields: true,
   removeSectionBreak: true,
   rejectAllRevisions: true,
   rejectRevision: true,

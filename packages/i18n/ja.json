@@ -160,7 +160,13 @@
     "suggestingTableJoin": "この段落を表に結合するには、提案モードをオフにしてください。結合は提案できません。",
     "staleCaret": "カーソルが文書内にありません。入力する位置をクリックしてください。",
     "selectedCellsChanged": "共同編集者が選択したセルを変更しました。もう一度選択してください。",
-    "columnsMergedToEdge": "結合されたセルがこれらの列と隣の列にまたがって表の端まで続いているため、この方向には移動できません"
+    "columnsMergedToEdge": "結合されたセルがこれらの列と隣の列にまたがって表の端まで続いているため、この方向には移動できません",
+    "fieldLocked": "このフィールドは更新がロックされています。",
+    "fieldNotComputable": "エディターはこのフィールドの結果を計算できません。",
+    "fieldProtected": "このフィールドは保護されたコンテンツ内にあります。",
+    "fieldUpdateSuggesting": "提案モード中はフィールドを更新できません。更新するには提案モードをオフにしてください。",
+    "noFieldAtSelection": "選択範囲に更新するフィールドがありません。",
+    "noFieldInDocument": "ドキュメントに更新するフィールドがありません。"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -721,7 +727,10 @@
     "insertPageBreakShortcut": "Ctrl+Enter",
     "removeSectionBreak": "セクション区切りを削除",
     "sectionBreakToContinuous": "現在の位置から開始するセクション区切りに変更",
-    "sectionBreakToNextPage": "次のページから開始するセクション区切りに変更"
+    "sectionBreakToNextPage": "次のページから開始するセクション区切りに変更",
+    "updateAllFields": "すべてのフィールドを更新",
+    "updateField": "フィールドを更新",
+    "updateFieldShortcut": "F9"
   },
   "documentOutline": {
     "ariaLabel": "文書のアウトライン",
@@ -1619,5 +1628,11 @@
     "refresh": "ドキュメントの更新中は編集が一時停止します。",
     "tableOfContents": "目次は自動生成されます。編集するには、目次を更新するか、カーソルを目次の外に移動してください。",
     "viewing": "このドキュメントを表示しています。変更するには「編集」または「提案」に切り替えてください。"
+  },
+  "fieldUpdate": {
+    "ariaLabel": "フィールド更新の通知",
+    "dismiss": "閉じる",
+    "message": "このドキュメントはフィールドの更新を求めています。保存された結果は古い可能性があります。",
+    "update": "フィールドを更新"
   }
 }

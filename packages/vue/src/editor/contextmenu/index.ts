@@ -63,3 +63,4 @@ export {
   ContextMenuRowsSubmenu,
   ContextMenuSelectSubmenu,
 } from './table-submenus';
+export { ContextMenuUpdateAllFields, ContextMenuUpdateField } from './field-update-rows';

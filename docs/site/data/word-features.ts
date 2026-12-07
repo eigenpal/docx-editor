@@ -1083,7 +1083,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'REF and NOTEREF resolve supported bookmark text, paragraph numbers, and note numbers in the body and notes. Unsupported switches and targets keep saved results. Header, footer, and text-box references also keep saved results.',
+      'REF and NOTEREF resolve supported bookmark text, paragraph numbers, and note numbers in the body and notes. Update field, Update all fields, and F9 update stale REF, NOTEREF, and body PAGEREF results as one undo step. Unsupported switches and header, footer, and text-box references keep saved results.',
     docsLink: '/docs/2.x/guides/fields',
   },
   {

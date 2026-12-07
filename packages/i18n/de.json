@@ -505,7 +505,10 @@
     "insertPageBreakShortcut": "Strg+Eingabe",
     "removeSectionBreak": "Abschnittsumbruch löschen",
     "sectionBreakToContinuous": "In fortlaufenden Abschnittsumbruch ändern",
-    "sectionBreakToNextPage": "In Abschnittsumbruch (nächste Seite) ändern"
+    "sectionBreakToNextPage": "In Abschnittsumbruch (nächste Seite) ändern",
+    "updateAllFields": "Alle Felder aktualisieren",
+    "updateField": "Feld aktualisieren",
+    "updateFieldShortcut": "F9"
   },
   "documentOutline": {
     "ariaLabel": "Dokumentgliederung",
@@ -1242,7 +1245,13 @@
     "suggestingTableJoin": "Deaktivieren Sie den Vorschlagsmodus, um diesen Absatz mit der Tabelle zu verbinden. Die Verbindung kann nicht vorgeschlagen werden.",
     "staleCaret": "Die Einfügemarke befindet sich nicht mehr im Dokument. Klicken Sie an die Stelle, an der Sie tippen möchten.",
     "selectedCellsChanged": "Ein Mitarbeiter hat die ausgewählten Zellen geändert. Wählen Sie sie erneut aus.",
-    "columnsMergedToEdge": "Eine verbundene Zelle erstreckt sich über diese Spalten und die benachbarten Spalten bis zum Tabellenrand, daher können sie nicht in diese Richtung verschoben werden"
+    "columnsMergedToEdge": "Eine verbundene Zelle erstreckt sich über diese Spalten und die benachbarten Spalten bis zum Tabellenrand, daher können sie nicht in diese Richtung verschoben werden",
+    "fieldLocked": "Das Feld ist gegen Aktualisierungen gesperrt.",
+    "fieldNotComputable": "Der Editor kann das Ergebnis dieses Felds nicht berechnen.",
+    "fieldProtected": "Das Feld befindet sich in geschütztem Inhalt.",
+    "fieldUpdateSuggesting": "Felder können im Vorschlagsmodus nicht aktualisiert werden. Schalten Sie den Vorschlagsmodus aus, um sie zu aktualisieren.",
+    "noFieldAtSelection": "An der Auswahl gibt es kein Feld zum Aktualisieren.",
+    "noFieldInDocument": "Das Dokument enthält kein Feld zum Aktualisieren."
   },
   "equationPopup": {
     "apply": "Übernehmen",
@@ -1619,5 +1628,11 @@
     "refresh": "Die Bearbeitung ist angehalten, während das Dokument aktualisiert wird.",
     "tableOfContents": "Das Inhaltsverzeichnis wird generiert. Aktualisieren Sie es, oder bewegen Sie den Cursor aus ihm heraus, um zu bearbeiten.",
     "viewing": "Sie sehen dieses Dokument an. Wechseln Sie zu „Bearbeiten“ oder „Vorschlagen“, um Änderungen vorzunehmen."
+  },
+  "fieldUpdate": {
+    "ariaLabel": "Hinweis zur Feldaktualisierung",
+    "dismiss": "Schließen",
+    "message": "Dieses Dokument fordert eine Aktualisierung seiner Felder an. Die gespeicherten Ergebnisse können veraltet sein.",
+    "update": "Felder aktualisieren"
   }
 }

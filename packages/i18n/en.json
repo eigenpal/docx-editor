@@ -160,7 +160,13 @@
     "bodyOnlySectionBreakEdit": "Section breaks can only be changed in the document body",
     "cellsCannotShift": "These cells cannot shift, because a merged cell or an uneven row is in the way.",
     "suggestingCellShift": "Suggesting cannot shift cells. Stop suggesting to shift them, or delete whole rows or columns.",
-    "sharedUndoRefused": "Another participant edited this content, so it cannot be undone."
+    "sharedUndoRefused": "Another participant edited this content, so it cannot be undone.",
+    "noFieldAtSelection": "There is no field to update at the selection.",
+    "noFieldInDocument": "The document has no field to update.",
+    "fieldNotComputable": "The editor cannot compute the result of this field.",
+    "fieldProtected": "The field is in protected content.",
+    "fieldLocked": "The field is locked against updates.",
+    "fieldUpdateSuggesting": "Fields cannot be updated while suggesting. Turn off suggesting to update them."
   },
   "toolbar": {
     "ariaLabel": "Formatting toolbar",
@@ -721,7 +727,10 @@
     "removeCustomNode": "Remove {label}",
     "removeSectionBreak": "Delete section break",
     "sectionBreakToContinuous": "Change to continuous section break",
-    "sectionBreakToNextPage": "Change to next page section break"
+    "sectionBreakToNextPage": "Change to next page section break",
+    "updateField": "Update field",
+    "updateFieldShortcut": "F9",
+    "updateAllFields": "Update all fields"
   },
   "documentOutline": {
     "ariaLabel": "Document outline",
@@ -1619,5 +1628,11 @@
     "tableOfContents": "The table of contents is generated. Refresh it, or move the cursor out of it to edit.",
     "contentLocked": "This content is locked.",
     "dataBound": "This content is bound to data and cannot be edited here."
+  },
+  "fieldUpdate": {
+    "message": "This document asks to update its fields. The saved results can be out of date.",
+    "update": "Update fields",
+    "dismiss": "Dismiss",
+    "ariaLabel": "Field update notice"
   }
 }

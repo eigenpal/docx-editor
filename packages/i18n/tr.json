@@ -505,7 +505,10 @@
     "insertPageBreakShortcut": "Ctrl+Enter",
     "removeSectionBreak": "Bölüm sonunu sil",
     "sectionBreakToContinuous": "Sürekli bölüm sonuna dönüştür",
-    "sectionBreakToNextPage": "Sonraki sayfa bölüm sonuna dönüştür"
+    "sectionBreakToNextPage": "Sonraki sayfa bölüm sonuna dönüştür",
+    "updateAllFields": "Tüm alanları güncelle",
+    "updateField": "Alanı güncelle",
+    "updateFieldShortcut": "F9"
   },
   "documentOutline": {
     "ariaLabel": "Belge ana hattı",
@@ -1242,7 +1245,13 @@
     "suggestingTableJoin": "Bu paragrafı tabloyla birleştirmek için öneri modunu kapatın. Birleştirme önerilemez.",
     "staleCaret": "İmleç artık belgede değil. Yazmak istediğiniz yere tıklayın.",
     "selectedCellsChanged": "Bir ortak çalışan seçili hücreleri değiştirdi. Hücreleri yeniden seçin.",
-    "columnsMergedToEdge": "Birleştirilmiş bir hücre bu sütunları ve yanlarındaki sütunları tablonun kenarına kadar kapsıyor, bu yüzden bu yöne taşınamazlar"
+    "columnsMergedToEdge": "Birleştirilmiş bir hücre bu sütunları ve yanlarındaki sütunları tablonun kenarına kadar kapsıyor, bu yüzden bu yöne taşınamazlar",
+    "fieldLocked": "Alan güncellemelere karşı kilitli.",
+    "fieldNotComputable": "Düzenleyici bu alanın sonucunu hesaplayamıyor.",
+    "fieldProtected": "Alan korumalı içerikte.",
+    "fieldUpdateSuggesting": "Öneri modundayken alanlar güncellenemez. Güncellemek için öneri modunu kapatın.",
+    "noFieldAtSelection": "Seçimde güncellenecek alan yok.",
+    "noFieldInDocument": "Belgede güncellenecek alan yok."
   },
   "equationPopup": {
     "apply": "Uygula",
@@ -1619,5 +1628,11 @@
     "refresh": "Belge yenilenirken düzenleme duraklatılır.",
     "tableOfContents": "İçindekiler tablosu otomatik oluşturulur. Düzenlemek için tabloyu yenileyin veya imleci tablonun dışına taşıyın.",
     "viewing": "Bu belgeyi görüntülüyorsunuz. Değişiklik yapmak için Düzenleme veya Öneri moduna geçin."
+  },
+  "fieldUpdate": {
+    "ariaLabel": "Alan güncelleme bildirimi",
+    "dismiss": "Kapat",
+    "message": "Bu belge alanlarının güncellenmesini istiyor. Kayıtlı sonuçlar güncel olmayabilir.",
+    "update": "Alanları güncelle"
   }
 }

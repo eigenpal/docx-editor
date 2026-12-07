@@ -176,6 +176,14 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'the table of contents is generated and read-only': 'disabledReason.tocReadOnly',
   'this would land inside the table of contents; add a paragraph after this line first':
     'disabledReason.tocBlock',
+  // Keyed on the refusals in the engine's `surface-field-update.ts`.
+  'there is no field to update at the selection': 'disabledReason.noFieldAtSelection',
+  'the document has no field to update': 'disabledReason.noFieldInDocument',
+  'the editor cannot compute the result of this field': 'disabledReason.fieldNotComputable',
+  'the field is in protected content': 'disabledReason.fieldProtected',
+  'the field is locked against updates': 'disabledReason.fieldLocked',
+  'fields cannot be updated while suggesting; turn off suggesting to update them':
+    'disabledReason.fieldUpdateSuggesting',
   // Keyed on `STALE_CARET_REFUSAL` in the engine's `surface-committed-caret.ts`.
   'the caret is no longer in the document; place it again': 'disabledReason.staleCaret',
   // Keyed on `INVALID_PICTURE_REASON` and `INVALID_PREVIEW_REASON` in `editor-point-target.ts`.

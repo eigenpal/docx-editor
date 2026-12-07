@@ -512,6 +512,19 @@ export function execEditorCommand(
         };
       }
       break;
+    case 'updateFields': {
+      const scope = command.scope ?? 'selection';
+      if (!mounted.updateFields(scope)) {
+        // A refused update writes nothing, so the gate gives the same code again.
+        const refusal = mounted.fieldUpdateRefusal(scope);
+        return {
+          ok: false,
+          code: refusal?.code ?? 'unsupported',
+          reason: refusal?.reason ?? mounted.state().lastRejection ?? 'the fields were not updated',
+        };
+      }
+      break;
+    }
     case 'removeToc':
       if (!mounted.removeToc(command.tocId)) {
         return {

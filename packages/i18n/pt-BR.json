@@ -505,7 +505,10 @@
     "insertPageBreakShortcut": "Ctrl+Enter",
     "removeSectionBreak": "Excluir quebra de seção",
     "sectionBreakToContinuous": "Alterar para quebra de seção contínua",
-    "sectionBreakToNextPage": "Alterar para quebra de seção de próxima página"
+    "sectionBreakToNextPage": "Alterar para quebra de seção de próxima página",
+    "updateAllFields": "Atualizar todos os campos",
+    "updateField": "Atualizar campo",
+    "updateFieldShortcut": "F9"
   },
   "documentOutline": {
     "ariaLabel": "Estrutura do documento",
@@ -1242,7 +1245,13 @@
     "suggestingTableJoin": "Desative o modo de sugestão para unir este parágrafo à tabela. A união não pode ser sugerida.",
     "staleCaret": "O cursor não está mais no documento. Clique onde você quer digitar.",
     "selectedCellsChanged": "Um colaborador alterou as células selecionadas. Selecione-as novamente.",
-    "columnsMergedToEdge": "Uma célula mesclada abrange estas colunas e as vizinhas até a borda da tabela, por isso elas não podem ser movidas nesta direção"
+    "columnsMergedToEdge": "Uma célula mesclada abrange estas colunas e as vizinhas até a borda da tabela, por isso elas não podem ser movidas nesta direção",
+    "fieldLocked": "O campo está bloqueado para atualizações.",
+    "fieldNotComputable": "O editor não consegue calcular o resultado deste campo.",
+    "fieldProtected": "O campo está em conteúdo protegido.",
+    "fieldUpdateSuggesting": "Não é possível atualizar campos no modo de sugestão. Desative o modo de sugestão para atualizá-los.",
+    "noFieldAtSelection": "Não há campo para atualizar na seleção.",
+    "noFieldInDocument": "O documento não tem campos para atualizar."
   },
   "equationPopup": {
     "apply": "Aplicar",
@@ -1619,5 +1628,11 @@
     "refresh": "A edição está pausada enquanto o documento é atualizado.",
     "tableOfContents": "O sumário é gerado automaticamente. Atualize-o ou mova o cursor para fora dele para editar.",
     "viewing": "Você está visualizando este documento. Mude para Edição ou Sugestão para fazer alterações."
+  },
+  "fieldUpdate": {
+    "ariaLabel": "Aviso de atualização de campos",
+    "dismiss": "Dispensar",
+    "message": "Este documento solicita a atualização dos seus campos. Os resultados salvos podem estar desatualizados.",
+    "update": "Atualizar campos"
   }
 }
