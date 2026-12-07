@@ -7,7 +7,8 @@
 // moves the caret item and the later items of its list to the list before it, so they count
 // on from that list's last number.
 
-import type { TreeDocOp } from '@docx-editor.dev/core/store';
+import { validateTreeOp, type OoxmlPart, type TreeDocOp } from '@docx-editor.dev/core/store';
+import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
 import type { ListMarkerRecord } from '@docx-editor.dev/core/layout';
 import { MAX_LIST_START } from '../store/package/numbering-restart.ts';
 import type { EditorCommand } from '@docx-editor.dev/core/contracts/editor';
@@ -59,11 +60,11 @@ export interface ListRestartDeps {
    * lands on the package at once and stays after undo, as a new list definition does.
    */
   ensureRestartedListInstance(numId: string, level: number, startAt: number): string | null;
-  /**
-   * Why the write would refuse these ops now, or null: a mode or table-of-contents sentence,
-   * or {@link LIST_ITEM_LOCKED_REFUSAL} when an op names an item a lock keeps.
-   */
-  opsRefusal(ops: readonly TreeDocOp[]): string | null;
+  /** Why the write would refuse these ops now, or null: a mode or table-of-contents sentence. */
+  writeRefusal(ops: readonly TreeDocOp[]): string | null;
+  /** The part of the open story, which every op is validated against. */
+  storyPart(): OoxmlPart;
+  readonly contentLockPolicy?: ContentLockPolicy | undefined;
   /** Apply the ops as one undo step, and answer whether they landed. */
   commitOps(ops: readonly TreeDocOp[]): boolean;
   publishRefusal?(reason: string): void;
@@ -138,7 +139,22 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
     }
     if (restartIsNoOp(order, item, startAt)) return LIST_RESTART_NO_OP_REFUSAL;
     // Every moved item must take the write, or the gate would admit a restart that fails.
-    return deps.opsRefusal(moveOps(order, item, item.marker.numId));
+    return opsRefusal(moveOps(order, item, item.marker.numId));
+  }
+
+  /**
+   * The checks a commit makes, without writing: the mode rules, then each op's structural and
+   * content-lock validation against the open story ({@link LIST_ITEM_LOCKED_REFUSAL}).
+   */
+  function opsRefusal(ops: readonly TreeDocOp[]): string | null {
+    const refusal = deps.writeRefusal(ops);
+    if (refusal) return refusal;
+    const part = deps.storyPart();
+    const lockOptions = deps.contentLockPolicy ? { contentLockPolicy: deps.contentLockPolicy } : {};
+    for (const op of ops) {
+      if (validateTreeOp(part, op, lockOptions)) return LIST_ITEM_LOCKED_REFUSAL;
+    }
+    return null;
   }
 
   /** Whether the restart changes nothing: the first item of its list, already at `startAt`. */
@@ -161,7 +177,7 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
     }
     const target = earlierList(order, item);
     if (!target) return LIST_CONTINUE_REFUSAL;
-    return deps.opsRefusal(moveOps(order, item, target.numId)) ?? { item, target };
+    return opsRefusal(moveOps(order, item, target.numId)) ?? { item, target };
   }
 
   return {

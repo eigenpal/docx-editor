@@ -8,13 +8,7 @@ import {
   unsupportedElementPaintOptions,
   validateUnsupportedElementRules,
 } from './unsupported-element-state.ts';
-import { DocumentSelectionHistory } from './document-selection-history.ts';
-import {
-  bandsOnScreen,
-  bodyBlockBands,
-  createHistoryTableCaret,
-  selectionStart,
-} from './surface-history-reveal.ts';
+import { createSurfaceHistoryStep } from './surface-history-step.ts';
 import { timedLayout, timedPress } from './surface-timing.ts';
 import {
   armedFormatAt,
@@ -56,6 +50,7 @@ import {
 import {
   fullyProtectedTocParagraphs,
   tocOwningParagraph,
+  targetTocIn,
   tocControlId,
   tocForElement,
   tocAtPosition,
@@ -175,7 +170,6 @@ import {
   ORIGIN_IDS,
   paragraphTextOf,
   resolveTocRowHeadings,
-  validateTreeOp,
   type OoxmlElement,
   type StoryScope,
   type TreeDocOp,
@@ -352,8 +346,7 @@ import { createSurfaceFormat } from './surface-format.ts';
 import { createSurfaceFormatPainter } from './surface-format-painter.ts';
 import { authoredRunPropertiesAt, type SurfaceProperty } from './surface-formatting.ts';
 import { createPendingFormatOps } from './surface-pending-format-ops.ts';
-import { insertBeforeReplacedText } from './surface-replacement-order.ts';
-import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
+import { insertBeforeReplacedText, paintsOffset } from './surface-replacement-order.ts';
 import { mergedRunWrite } from '../store/store/direct-properties.ts';
 import { bindDirectionChord, createDirectionChordHandler } from './surface-direction-chord.ts';
 import { createPointerController, type PointerController } from './surface-pointer.ts';
@@ -367,7 +360,7 @@ import { createReviewViewState } from './surface-review-view.ts';
 import { selectionsEqual } from './dom-selection.ts';
 import { createSurfaceSelectionSync } from './surface-selection-sync.ts';
 import { createSurfaceStructure } from './surface-structure.ts';
-import { createSurfaceListRestart, LIST_ITEM_LOCKED_REFUSAL } from './surface-list-restart.ts';
+import { createSurfaceListRestart } from './surface-list-restart.ts';
 import { sectionBreakBackspace, surfaceSectionBreakOps } from './section-break-edits.ts';
 import { caretMark } from './caret-mark.ts';
 import { createCompositionPageBreak } from './surface-composition-page-break.ts';
@@ -735,22 +728,44 @@ export function mountPaginatedSurface(
   const caretFormatHistory = new CaretFormatHistory<CaretFormatSnapshot>(
     collaborationSession ?? session
   );
-  const historyTable = createHistoryTableCaret({
+  const { historyTable, documentSelectionHistory, moveDocumentHistory } = createSurfaceHistoryStep({
+    owner: collaborationSession ?? session,
     revision: () => session.packageRevision(),
     selection: () => selection,
+    cellSelection: () => cellSelection,
     partOf: (id) => partOfNodeId(session, id) ?? undefined,
     defaultPart: () => session.part(),
+    selectedDrawing: () => resolveSelectedDrawingRecord(surface)?.drawingNodeId ?? null,
+    promptBoundary: () => promptBoundary(),
+    drawingMember: () => (drawingIntent.kind === 'pointer' ? drawingIntent : null),
+    applyStep: (direction) => {
+      if (collaborationSession) {
+        const changed = stepRoom(collaborationSession, direction, publishRefusal, remoteCaret);
+        return { changed, mark: null };
+      }
+      const revision = session.packageRevision();
+      const mark = session[direction]();
+      return { changed: session.packageRevision() !== revision, mark };
+    },
+    carriedSelection: (direction) =>
+      historySelectionOf(direction, collaborationSession, collaborationPort),
+    reportEdit: () => reportEdit(),
+    withoutCaretView: (run) => caretView.without(run),
+    restoreSelection: (mark) => restoreSelection(mark),
+    editingLayout: () => editingLayout(),
+    paragraphOrder: () => paragraphOrder(),
+    setCellSelection: (cells) => setCellSelection(cells),
+    retainPromptBoundary: (id) => retainPromptBoundary(id),
+    selectDrawing: (drawing, paragraphId) => surface.selectDrawing(drawing, paragraphId),
+    selectDrawingMember: (memberNodeId) => surface.selectDrawingMember(memberNodeId),
+    collapsedAt: (position) => collapsedAt(position),
+    followCaretIntoView: (force) => followCaretIntoView(force),
+    scroller: () => surfaceScroller(container),
+    scale: () => scale,
+    offsetTop: () => container.offsetTop,
+    pagesLayer: () => pagesLayer,
+    scrollToContentY: (top, height, scrollOptions) => scrollToContentY(top, height, scrollOptions),
   });
-  const documentSelectionHistory = new DocumentSelectionHistory(
-    collaborationSession ?? session,
-    () => historyTable.caret() ?? selection,
-    () => partOfNodeId(session, selection.head.paragraphId) ?? session.part(),
-    () => session.packageRevision(),
-    () => resolveSelectedDrawingRecord(surface)?.drawingNodeId ?? null,
-    () => promptBoundary(),
-    () => (historyTable.caret() ? null : cellSelection),
-    () => historyTable.caret() !== null
-  );
   function stepHistory(direction: 'undo' | 'redo'): void {
     formatPainter.dropWaitingPaint();
     if (editingMode === 'view' || refreshWriteBlocked(container)) {
@@ -771,84 +786,6 @@ export function mountPaginatedSurface(
         }),
       typeBuffer.takeHostError
     );
-  }
-
-  function moveDocumentHistory(direction: 'undo' | 'redo'): void {
-    let mark: ReturnType<TreeDocxSession['undo']> = null;
-    const member = drawingIntent.kind === 'pointer' ? drawingIntent : null;
-    const result = documentSelectionHistory.step(direction, () => {
-      if (collaborationSession)
-        return stepRoom(collaborationSession, direction, publishRefusal, remoteCaret);
-      const revision = session.packageRevision();
-      mark = session[direction]();
-      return session.packageRevision() !== revision;
-    });
-    if (!result.changed) return;
-    // A host `onEdit` that throws must not skip the caret restore, or later typing is lost.
-    const editError = errorOf(reportEdit);
-    // The restore below writes the selection without moving the view; `revealHistoryStep`
-    // then decides whether the view moves.
-    caretView.without(() => restoreHistorySelection(result, mark, member, direction));
-    revealHistoryStep(result.standsForEdit);
-    if (editError) throw editError.value;
-  }
-  function restoreHistorySelection(
-    result: ReturnType<DocumentSelectionHistory['step']>,
-    mark: ReturnType<TreeDocxSession['undo']>,
-    member: Extract<typeof drawingIntent, { kind: 'pointer' }> | null,
-    direction: 'undo' | 'redo'
-  ): void {
-    // A shared undo restores the selection its step was made from, carried across the text
-    // peers changed since.
-    const carried = result.standsForEdit
-      ? null
-      : historySelectionOf(direction, collaborationSession, collaborationPort);
-    restoreSelection(carried ?? result.selection ?? mark);
-    // A step made from selected cells selects the same cells again (`w:tc`, CT_Tc, ECMA-376
-    // Part 1 §17.4.65), also one cell, whose text range alone reads back as text in the cell.
-    // Only in the story being edited: a step from another story leaves its cells alone.
-    const cells = result.selection && remapCellSelection(editingLayout(), result.cells);
-    if (cells && paragraphOrder().includes(cells.text.head.paragraphId)) setCellSelection(cells);
-    retainPromptBoundary(result.outsidePromptId);
-    // A chart or picture edit steps back with the object still selected, so the next undo,
-    // the Chart pane, and the handles stay on it. `selectDrawing` refuses a drawing that the
-    // step removed, and the caret then stays where the selection put it.
-    if (!carried && result.selection && result.drawing) {
-      surface.selectDrawing(result.drawing, result.selection.head.paragraphId);
-      // A shape selected inside the group stays selected across its own undo and redo.
-      if (member?.drawingNodeId === result.drawing && member.memberNodeId)
-        surface.selectDrawingMember(member.memberNodeId);
-    }
-  }
-  /**
-   * Keep the change of an undo or redo in view. A caret is followed, as after any edit. A
-   * range, a cell selection, or the caret a table edit recorded at its table's start stands
-   * for a block (a paragraph or a whole table): the view stays when any part of that block is
-   * on screen, and otherwise shows the start of the block, not the far end of the selection.
-   */
-  function revealHistoryStep(standsForEdit: boolean): void {
-    const collapsed = selectionsEqual(selection, collapsedAt(selection.head));
-    if (collapsed && !standsForEdit) {
-      followCaretIntoView(true);
-      return;
-    }
-    const start = selectionStart(paragraphOrder(), selection);
-    const scroller = surfaceScroller(container);
-    const bands = bodyBlockBands(editingLayout(), start.paragraphId);
-    if (!scroller || bands.length === 0 || scroller.clientHeight <= 0) {
-      followCaretIntoView(true);
-      return;
-    }
-    const onScreen = bandsOnScreen(bands, scroller, scale, container.offsetTop);
-    if (onScreen) return;
-    if (collapsed) {
-      followCaretIntoView(true);
-      return;
-    }
-    // A range was never followed without focus: automation must not move the reader's view.
-    const active = pagesLayer.ownerDocument.activeElement;
-    if (active !== pagesLayer && !(active && pagesLayer.contains(active))) return;
-    scrollToContentY(bands[0]!.top, bands[0]!.height, { block: 'start' });
   }
   function restoreCaretFormat(value: CaretFormatSnapshot): void {
     selectionSync.noteModelMoved();
@@ -1379,6 +1316,10 @@ export function mountPaginatedSurface(
       options.onChange?.(currentState());
     },
   });
+  const listReads = listDefinitionReads(
+    () => withNumberingStyleLinks(numberingIndex(), styleCascade()),
+    () => session.numberingRoot()
+  );
   const structure = createSurfaceStructure({
     session: gatedSession,
     storyScope,
@@ -1426,10 +1367,7 @@ export function mountPaginatedSurface(
         numId,
         level
       ) !== null,
-    ...listDefinitionReads(
-      () => withNumberingStyleLinks(numberingIndex(), styleCascade()),
-      () => session.numberingRoot()
-    ),
+    ...listReads,
     styleCascade,
     defaultTabStopPt,
   });
@@ -1445,30 +1383,16 @@ export function mountPaginatedSurface(
         : null,
     markerOf: (paragraphId) => markerHolding(editingLayout(), paragraphId),
     headingLevel: (numId, level) => {
-      const styleId = listDefinitionReads(
-        () => withNumberingStyleLinks(numberingIndex(), styleCascade()),
-        () => session.numberingRoot()
-      ).listLevelStyleOf(numId, level);
+      const styleId = listReads.listLevelStyleOf(numId, level);
       return styleId !== null && isOutlineStyle(styleCascade(), styleId);
     },
     ensureRestartedListInstance: (numId, level, startAt) =>
       runWithTransactionActor(collaborationSession?.identity.actorId, () =>
         session.ensureRestartedListInstance(numId, level, startAt)
       ),
-    // The checks a commit makes, without writing: the mode rules, then each op's structural
-    // and content-lock validation against the open story.
-    opsRefusal: (ops) => {
-      const refusal = writeRefusal(true, ops, false);
-      if (refusal) return refusal;
-      const part = readStoryPart(session, storyScope()) ?? session.part();
-      const lockOptions = options.contentLockPolicy
-        ? { contentLockPolicy: options.contentLockPolicy }
-        : {};
-      for (const op of ops) {
-        if (validateTreeOp(part, op, lockOptions)) return LIST_ITEM_LOCKED_REFUSAL;
-      }
-      return null;
-    },
+    writeRefusal: (ops) => writeRefusal(true, ops, false),
+    storyPart: () => readStoryPart(session, storyScope()) ?? session.part(),
+    contentLockPolicy: options.contentLockPolicy,
     commitOps: (ops) => {
       let committed = false;
       commit(() => {
@@ -3189,13 +3113,7 @@ export function mountPaginatedSurface(
       partOfNodeId(session, paragraphId) ?? session.part(),
       ops,
       trackedAuthorOrNone() !== undefined || (textFormInteraction?.fieldId() ?? null) !== null,
-      (id, offset) =>
-        paragraphLinesFor(editingLayout(), id).some(({ line }) =>
-          line.spans.some(
-            (span) =>
-              span.range.paragraphId === id && span.range.start <= offset && offset < span.range.end
-          )
-        )
+      (id, offset) => paintsOffset(editingLayout(), id, offset)
     );
   }
 
@@ -4089,23 +4007,7 @@ export function mountPaginatedSurface(
   }
 
   function targetToc(tocId?: string) {
-    const tocs = detectBodyTocs(session.part());
-    if (tocId) return tocs.find((toc) => toc.id === tocId) ?? null;
-    // The right-click target first: a menu row carries no id, and in a document with two
-    // tables of contents the caret cannot disambiguate them — it is never inside either.
-    const pointed = contextTocId ? tocs.find((toc) => toc.id === contextTocId) : undefined;
-    if (pointed) return pointed;
-    const paragraphId = selection.head.paragraphId;
-    return (
-      tocs.find(
-        (toc) =>
-          toc.beginParagraphId === paragraphId ||
-          toc.endParagraphId === paragraphId ||
-          toc.resultParagraphIds.includes(paragraphId)
-      ) ??
-      tocOwningParagraph(session.part(), paragraphId) ??
-      (tocs.length === 1 ? tocs[0]! : null)
-    );
+    return targetTocIn(session.part(), tocId, contextTocId, selection.head.paragraphId);
   }
 
   function selectionTouchesToc(removed?: ReadonlySet<string>): boolean {
