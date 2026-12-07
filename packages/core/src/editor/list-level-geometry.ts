@@ -16,7 +16,8 @@ import { cascadeParagraphFormatting, type StyleCascadeTable } from '../layout/st
 import { styleChain } from '../layout/style-chain.ts';
 import { readNumPr } from '../layout/list-paragraph-prelude.ts';
 import { stockListAbstractId } from '../store/package/numbering-part.ts';
-import type { ListRestartDeps } from './surface-list-restart.ts';
+import type { CountedListItem, ListRestartDeps } from './surface-list-restart.ts';
+import { listItemNumberSource, type ResolvedListItem } from '../layout/list-resolve.ts';
 import { createListCounterState, expandCountersOf } from '../layout/list-counters.ts';
 import { expandLvlText, type LevelNumberFormat } from '../layout/numbering-format.ts';
 import type { ListMarkerFormat } from '../contracts/editor-queries.ts';
@@ -186,18 +187,23 @@ const NO_NUMBER: ListMarkerFormat = { numFmt: 'none', markerPrefix: '', markerSu
 
 /**
  * The marker text around the item's own number: `w:lvlText` (§17.9.11) expanded before and
- * after the item level's placeholder, with the counters of `advance`. A legal level (`w:isLgl`,
- * §17.9.4) draws every number in decimal, except `bullet` and `none`, which draw no number.
+ * after the item level's placeholder, with `values` for the other levels. A legal level
+ * (`w:isLgl`, §17.9.4) draws every number in decimal, except `bullet` and `none`, which draw
+ * no number. A level whose text has no placeholder for its own number, or more than one,
+ * gives no format to preview.
  */
 function markerFormatOf(
   index: NumberingIndex,
   numId: string,
   level: number,
-  advance: Parameters<typeof expandCountersOf>[0]
+  values: readonly number[]
 ): ListMarkerFormat {
-  const own = advance.level;
-  const at = own.lvlText.indexOf(`%${level + 1}`);
-  if (own.vanish || at === -1) return NO_NUMBER;
+  const own = resolveNumberingLevel(index, numId, level)?.level;
+  const placeholder = `%${level + 1}`;
+  const at = own ? own.lvlText.indexOf(placeholder) : -1;
+  if (!own || own.vanish || at === -1 || own.lvlText.indexOf(placeholder, at + 2) !== -1) {
+    return NO_NUMBER;
+  }
   const legal = (format: LevelNumberFormat): LevelNumberFormat =>
     own.isLgl && format.numFmt !== 'bullet' && format.numFmt !== 'none'
       ? { numFmt: 'decimal' }
@@ -206,12 +212,34 @@ function markerFormatOf(
   for (let ilvl = 0; ilvl <= 8; ilvl += 1) {
     formats.push(legal(resolveNumberingLevel(index, numId, ilvl)?.level ?? { numFmt: 'decimal' }));
   }
-  const values = expandCountersOf(advance);
   return {
     numFmt: formats[level]!.numFmt,
     markerPrefix: expandLvlText(own.lvlText.slice(0, at), values, formats),
     markerSuffix: expandLvlText(own.lvlText.slice(at + 2), values, formats),
   };
+}
+
+/**
+ * The list items a body layout counted, in story order, with the counters each one drew with.
+ * Null without a count: the story is not the body, or nothing is numbered.
+ */
+export function countedListItemsOf(
+  items: ReadonlyMap<string, ResolvedListItem> | undefined
+): CountedListItem[] | null {
+  if (!items) return null;
+  const counted: CountedListItem[] = [];
+  for (const [paragraphId, item] of items) {
+    const source = listItemNumberSource(item);
+    counted.push({
+      paragraphId,
+      numId: item.numId,
+      level: item.ilvl,
+      numFmt: item.numFmt,
+      ...(item.ordinal !== undefined ? { ordinal: item.ordinal } : {}),
+      ...(source ? { counters: source.expandCounters } : {}),
+    });
+  }
+  return counted;
 }
 
 /**
@@ -223,7 +251,7 @@ export function listRestartReads(
   linked: () => NumberingIndex,
   styles: () => StyleCascadeTable | undefined,
   numberingRoot: () => OoxmlElement | null
-): Pick<ListRestartDeps, 'levelCount' | 'markerFormatAfter' | 'headingLevel'> {
+): Pick<ListRestartDeps, 'levelCount' | 'markerFormat' | 'markerFormatAfter' | 'headingLevel'> {
   return {
     levelCount: (numId, level) => {
       const resolved = resolveNumberingLevel(linked(), numId, level);
@@ -243,8 +271,9 @@ export function listRestartReads(
       const counters = createListCounterState(index);
       for (const marker of earlier) counters.advance(marker.numId, marker.level);
       const advance = counters.advance(numId, level);
-      return advance ? markerFormatOf(index, numId, level, advance) : null;
+      return advance ? markerFormatOf(index, numId, level, expandCountersOf(advance)) : null;
     },
+    markerFormat: (numId, level, values) => markerFormatOf(linked(), numId, level, values),
     headingLevel: (numId, level) => {
       const styleId = listDefinitionReads(linked, numberingRoot).listLevelStyleOf(numId, level);
       return styleId !== null && isOutlineStyle(styles(), styleId);

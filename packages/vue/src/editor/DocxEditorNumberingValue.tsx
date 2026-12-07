@@ -53,8 +53,8 @@ export interface UseNumberingValueDialogReturn extends UseDialogReturn<Numbering
   /** The numbering of the item at the caret, or null when the caret is not in one. */
   readonly numbering: ComputedRef<ListNumberingValue | null>;
   /**
-   * The typed value as the item draws it after OK, or null while it is not a number or a
-   * continue's format is not known.
+   * The typed value as the item draws it after OK, or null while it is not a number or the
+   * editor cannot draw the marker (see `numberingValuePreview`).
    */
   readonly preview: ComputedRef<string | null>;
 }

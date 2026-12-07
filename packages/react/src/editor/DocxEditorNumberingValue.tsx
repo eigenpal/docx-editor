@@ -13,7 +13,7 @@ import {
 // (`w:numId`, §17.9.18), and a value above its next number skips the numbers between. Every
 // change asks the engine whether the command would run, so the dialog shows its reason.
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 import {
   isComposingKeyEvent,
@@ -52,8 +52,8 @@ export interface UseNumberingValueDialogReturn extends UseDialogReturn<Numbering
   /** The numbering of the item at the caret, or null when the caret is not in one. */
   readonly numbering: ListNumberingValue | null;
   /**
-   * The typed value as the item draws it after OK, or null while it is not a number or a
-   * continue's format is not known.
+   * The typed value as the item draws it after OK, or null while it is not a number or the
+   * editor cannot draw the marker (see `numberingValuePreview`).
    */
   readonly preview: string | null;
 }
@@ -76,8 +76,13 @@ function OpenNumberingValueDialog({
   const editor = useDocxEditor();
   const validDocument = useDialogDocument(open, onClose);
   // Asked again on every editor change: a peer's edit can move the item or the earlier list.
-  useEditorState(selectRevision);
-  const live = editor?.query({ type: 'listNumberingValue' }) ?? null;
+  // Typing in the dialog changes nothing in the editor, so it reads the cached answer.
+  const revision = useEditorState(selectRevision);
+  const live = useMemo(
+    () => editor?.query({ type: 'listNumberingValue' }) ?? null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the revision is the cache key
+    [editor, revision]
+  );
   const [opened] = useState(live);
   // A peer's edit that takes the caret off the item closes the dialog: OK must not set the
   // number of another item.
@@ -97,8 +102,12 @@ function OpenNumberingValueDialog({
   const continueHintId = useId();
   const groupName = useId();
 
-  const outcome = numberingValueOutcome(numbering, { mode, value }, (command) =>
-    editor ? editor.can(command) : { ok: false, code: 'unsupported', reason: '' }
+  const outcome = useMemo(
+    () =>
+      numberingValueOutcome(numbering, { mode, value }, (command) =>
+        editor ? editor.can(command) : { ok: false, code: 'unsupported', reason: '' }
+      ),
+    [numbering, mode, value, editor]
   );
   const reason = outcome.range
     ? t('dialogs.numberingValue.range', outcome.range)

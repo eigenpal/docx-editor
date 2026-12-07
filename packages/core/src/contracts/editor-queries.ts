@@ -63,7 +63,11 @@ export interface EditorQueryResults
   bookmarks: readonly BookmarkSummary[];
 }
 
-/** How a list marker draws its number. @public */
+/**
+ * How a list marker draws its number. The format is `none`, with no prefix or suffix, when the
+ * marker draws no number of its own, draws it more than once, or draws a number the editor
+ * cannot count, such as one a header story counts on from another story. @public
+ */
 export interface ListMarkerFormat {
   /**
    * The format the marker draws the item's own number in (ST_NumberFormat, §17.18.59), such
@@ -86,10 +90,9 @@ export interface ListNumberingValue extends ListMarkerFormat {
   /** The number of the item at the caret. */
   readonly value: number;
   /**
-   * The marker format the item takes when it continues the earlier list: that list's item at
-   * the same level. Null when the earlier list has no item at that level, or when an item at
-   * a higher level comes after that item without restarting the level (`w:lvlRestart`): the
-   * prefix of that item no longer shows the current higher number.
+   * The marker format the item takes when it continues the earlier list: the earlier list's
+   * level, with the higher numbers counted at the item. Null when the item cannot continue, or
+   * when the editor cannot tell how the marker draws (see {@link ListMarkerFormat}).
    */
   readonly continueFormat: ListMarkerFormat | null;
   /** The number the item takes when it continues the earlier list, or null when it cannot. */

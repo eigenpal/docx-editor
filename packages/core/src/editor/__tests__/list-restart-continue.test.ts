@@ -552,3 +552,43 @@ describe('the preview of a marker that draws a higher number', () => {
     expect(markers(editor)).toEqual(['1.', '1-1', '7-1']);
   });
 });
+
+describe('an item that a hidden paragraph mark keeps off the page', () => {
+  // The paragraph mark and the text of the second paragraph are hidden (`w:vanish`): layout
+  // draws no marker for it, but it still counts.
+  const hidden = (text: string, numId: string, ilvl = 0) =>
+    `<w:p><w:pPr><w:numPr><w:ilvl w:val="${ilvl}"/><w:numId w:val="${numId}"/></w:numPr>` +
+    `<w:rPr><w:vanish/></w:rPr></w:pPr><w:r><w:rPr><w:vanish/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+  const nested =
+    `<w:abstractNum w:abstractNumId="7">${level(0, 'decimal', '%1.')}${level(1, 'decimal', '%1.%2')}</w:abstractNum>` +
+    '<w:num w:numId="12"><w:abstractNumId w:val="7"/></w:num>' +
+    `<w:abstractNum w:abstractNumId="9">${level(0, 'decimal', '%1-%1')}</w:abstractNum>` +
+    '<w:num w:numId="15"><w:abstractNumId w:val="9"/></w:num>';
+
+  test('still counts toward the continued value', () => {
+    const editor = mount(docx(item('a', '1') + hidden('h', '1') + item('gap') + item('c', '2')));
+    expect(markers(editor)).toEqual(['1.', null, '1.']);
+    caretIn(editor, 3);
+    const read = editor.query({ type: 'listNumberingValue' })!;
+    expect(read.continueValue).toBe(3);
+    expect(numberingValuePreview(read, '3', 'continue')).toBe('3.');
+    expect(editor.exec({ type: 'continueListNumbering' }).ok).toBe(true);
+    expect(markers(editor)).toEqual(['1.', null, '3.']);
+  });
+
+  test('still counts in the higher number of a preview', () => {
+    const editor = mount(
+      docx(item('a', '12') + hidden('h', '12') + item('h1', '12', 1) + item('h2', '12', 1), nested)
+    );
+    expect(markers(editor)).toEqual(['1.', '2.1', '2.2']);
+    caretIn(editor, 3);
+    expect(numberingValuePreview(editor.query({ type: 'listNumberingValue' })!, '7')).toBe('2.7');
+  });
+
+  test('a marker that draws its own number twice has no preview', () => {
+    const editor = mount(docx(item('a', '15') + item('b', '15'), nested));
+    expect(markers(editor)).toEqual(['1-1', '2-2']);
+    caretIn(editor, 1);
+    expect(numberingValuePreview(editor.query({ type: 'listNumberingValue' })!, '7')).toBeNull();
+  });
+});

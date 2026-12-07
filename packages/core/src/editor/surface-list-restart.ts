@@ -11,7 +11,7 @@
 
 import { validateTreeOp, type OoxmlPart, type TreeDocOp } from '@docx-editor.dev/core/store';
 import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
-import type { ListMarkerRecord } from '@docx-editor.dev/core/layout';
+import { formatNumFmt, type ListMarkerRecord } from '@docx-editor.dev/core/layout';
 import { MAX_LIST_START } from '../store/package/numbering-restart.ts';
 import type {
   EditorCommand,
@@ -87,13 +87,25 @@ export interface ListRestartDeps {
     level: number
   ): { definition: string; start: number; restartAfter: number | null } | null;
   /**
+   * The list items layout counted in the story, in order, with the numbers each drew with. It
+   * holds the items a hidden paragraph mark keeps off the page, which still count. Null when
+   * the count is not known here: a header, footer, or note story counts on from the stories
+   * before it, so its drawn markers stand in.
+   */
+  countedItems(): readonly CountedListItem[] | null;
+  /**
+   * How an item of `numId` at `level` draws its own number, with `values` for the numbers of
+   * the other levels: the marker text before and after that number (§17.9.11).
+   */
+  markerFormat(numId: string, level: number, values: readonly number[]): ListMarkerFormat;
+  /**
    * How an item of `numId` at `level` draws its own number when it comes after the `earlier`
    * markers of the story: the marker text before and after that number, from the level's
    * `w:lvlText` (§17.9.11) and the counters layout counts. A legal level (`w:isLgl`, §17.9.4)
    * draws it in `decimal`. Null when the level does not resolve.
    */
   markerFormatAfter(
-    earlier: readonly ListMarkerRecord[],
+    earlier: readonly EarlierItem[],
     numId: string,
     level: number
   ): ListMarkerFormat | null;
@@ -119,6 +131,21 @@ export interface ListRestartDeps {
   commitOps(ops: readonly TreeDocOp[]): boolean;
   publishRefusal?(reason: string): void;
 }
+
+/** A list item as layout counted it. */
+export interface CountedListItem {
+  readonly paragraphId: string;
+  readonly numId: string;
+  readonly level: number;
+  readonly numFmt: string;
+  /** The number of the item at its own level; absent for a bullet. */
+  readonly ordinal?: number;
+  /** The numbers of every level the item drew with. */
+  readonly counters?: readonly number[];
+}
+
+/** An item before the caret item: counted by layout, or read off a drawn marker. */
+export type EarlierItem = Pick<CountedListItem, 'numId' | 'level' | 'ordinal' | 'counters'>;
 
 export interface ListRestartMethods {
   restartListNumbering(startAt?: number): boolean;
@@ -252,15 +279,17 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
    * starts it again at its start value. An item at a higher level that does not restart the
    * item's level, such as under `w:lvlRestart w:val="0"`, is passed over.
    */
-  function continuedValue(order: readonly string[], item: CaretItem, numId: string): number | null {
+  function continuedValue(
+    earlier: readonly EarlierItem[],
+    item: CaretItem,
+    numId: string
+  ): number | null {
     const level = item.marker.level;
     const own = deps.levelCount(numId, level);
     if (!own) return null;
-    for (let at = item.index - 1; at >= 0; at -= 1) {
-      const marker = deps.markerOf(order[at]!);
-      if (!marker || deps.levelCount(marker.numId, marker.level)?.definition !== own.definition) {
-        continue;
-      }
+    for (let at = earlier.length - 1; at >= 0; at -= 1) {
+      const marker = earlier[at]!;
+      if (deps.levelCount(marker.numId, marker.level)?.definition !== own.definition) continue;
       if (marker.level < level) {
         if (restartsLevel(own.restartAfter, marker.level)) return own.start;
         continue;
@@ -268,6 +297,35 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
       if (marker.level === level && marker.ordinal !== undefined) return marker.ordinal + 1;
     }
     return own.start;
+  }
+
+  /** The nearest earlier item over the definition of `numId`, at any level, or null. */
+  function nearestOfDefinition(earlier: readonly EarlierItem[], numId: string): EarlierItem | null {
+    const definition = deps.levelCount(numId, 0)?.definition;
+    for (let at = earlier.length - 1; at >= 0; at -= 1) {
+      const marker = earlier[at]!;
+      if (deps.levelCount(marker.numId, marker.level)?.definition === definition) return marker;
+    }
+    return null;
+  }
+
+  /**
+   * The items before the caret item: layout's count when it holds the item, so a paragraph
+   * that a hidden mark keeps off the page still counts, or else the drawn markers.
+   */
+  function earlierItems(
+    order: readonly string[],
+    item: CaretItem
+  ): { readonly earlier: EarlierItem[]; readonly own: CountedListItem | null } {
+    const counted = deps.countedItems();
+    const at = counted?.findIndex((entry) => entry.paragraphId === item.paragraphId) ?? -1;
+    if (counted && at !== -1) return { earlier: counted.slice(0, at), own: counted[at]! };
+    const earlier: EarlierItem[] = [];
+    for (let index = 0; index < item.index; index += 1) {
+      const marker = deps.markerOf(order[index]!);
+      if (marker) earlier.push(marker);
+    }
+    return { earlier, own: null };
   }
 
   /** Whether the restart changes nothing: the first item of its list, already at `startAt`. */
@@ -296,20 +354,38 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
     }
     const target = earlierList(order, item);
     if (!target) return LIST_CONTINUE_REFUSAL;
-    const next = continuedValue(order, item, target.numId);
+    const next = continuedValue(earlierItems(order, item).earlier, item, target.numId);
     if (next === null) return LIST_CONTINUE_REFUSAL;
     if (startAt !== undefined && startAt < next) return LIST_CONTINUE_VALUE_REFUSAL;
     return opsRefusal(moveOps(order, item, target.numId)) ?? { item, target, next };
   }
 
-  /** The markers of the story before the item, in order: what layout counted before it. */
-  function markersBefore(order: readonly string[], item: CaretItem): ListMarkerRecord[] {
-    const markers: ListMarkerRecord[] = [];
-    for (let at = 0; at < item.index; at += 1) {
-      const marker = deps.markerOf(order[at]!);
-      if (marker) markers.push(marker);
-    }
-    return markers;
+  /**
+   * How the caret item draws its number, and how it draws it after a continue, or null for
+   * no preview. Layout's counted numbers give both exactly. Without them, the numbers are
+   * counted again from the drawn markers, and a format that does not draw the item's own
+   * marker is no preview: a field or a hidden item counted a number the markers do not show.
+   */
+  function previewFormats(
+    order: readonly string[],
+    item: CaretItem,
+    target: ListMarkerRecord | null
+  ): { readonly own: ListMarkerFormat; readonly continued: ListMarkerFormat | null } {
+    const { earlier, own } = earlierItems(order, item);
+    const level = item.marker.level;
+    const continuedFrom = target ? nearestOfDefinition(earlier, target.numId) : null;
+    const format = own?.counters
+      ? deps.markerFormat(item.marker.numId, level, own.counters)
+      : deps.markerFormatAfter(earlier, item.marker.numId, level);
+    const continued = !target
+      ? null
+      : own
+        ? continuedFrom?.counters
+          ? deps.markerFormat(target.numId, level, continuedFrom.counters)
+          : null
+        : deps.markerFormatAfter(earlier, target.numId, level);
+    if (!format || !drawsMarker(format, item.marker)) return { own: NO_NUMBER, continued: null };
+    return { own: format, continued };
   }
 
   return {
@@ -375,17 +451,12 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
       const item = caretItem(order);
       if (!item || item.marker.ordinal === undefined) return null;
       const found = continueTarget(order);
-      const earlier = markersBefore(order, item);
-      const level = item.marker.level;
+      const formats = previewFormats(order, item, typeof found === 'string' ? null : found.target);
       return {
         paragraphId: item.paragraphId,
         value: item.marker.ordinal,
-        // A level that does not resolve draws no number the dialog can preview.
-        ...(deps.markerFormatAfter(earlier, item.marker.numId, level) ?? NO_NUMBER),
-        continueFormat:
-          typeof found === 'string'
-            ? null
-            : deps.markerFormatAfter(earlier, found.target.numId, level),
+        ...formats.own,
+        continueFormat: formats.continued,
         continueValue: typeof found === 'string' ? null : found.next,
         continueRefusal: typeof found === 'string' ? found : null,
         refusal: changeRefusal(order, item),
@@ -397,6 +468,13 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
 /** Whether an item at `higher` restarts a level whose `restartAfter` this is. */
 function restartsLevel(restartAfter: number | null, higher: number): boolean {
   return restartAfter !== null && higher <= restartAfter;
+}
+
+/** Whether `format` at the marker's own number draws the marker's text. */
+function drawsMarker(format: ListMarkerFormat, marker: ListMarkerRecord): boolean {
+  if (marker.ordinal === undefined) return false;
+  const own = formatNumFmt(format.numFmt, marker.ordinal);
+  return own !== '' && format.markerPrefix + own + format.markerSuffix === marker.text;
 }
 
 /** The format of a marker that draws no number of its own. */
