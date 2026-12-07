@@ -417,7 +417,8 @@
       "notShown": "Tidak ditampilkan di sini",
       "direction": "Arah",
       "directionLtr": "Kiri ke kanan",
-      "directionRtl": "Kanan ke kiri"
+      "directionRtl": "Kanan ke kiri",
+      "menuRow": "Paragraf…"
     },
     "bookmark": {
       "title": "Penanda",
@@ -1379,7 +1380,10 @@
     "sectionBreakEvenPage": "Pemisah Bagian (Halaman Genap)",
     "sectionBreakNextColumn": "Pemisah Bagian (Kolom Baru)",
     "sectionBreakNextPage": "Pemisah Bagian (Halaman Berikutnya)",
-    "sectionBreakOddPage": "Pemisah Bagian (Halaman Ganjil)"
+    "sectionBreakOddPage": "Pemisah Bagian (Halaman Ganjil)",
+    "keepLinesTogether": "Satukan baris",
+    "keepWithNext": "Pertahankan dengan berikutnya",
+    "pageBreakBefore": "Pemisah halaman sebelum"
   },
   "compareDocuments": {
     "author": "Penulis perubahan",

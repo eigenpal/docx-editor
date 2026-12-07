@@ -417,7 +417,8 @@
       "notShown": "Non affiché ici",
       "direction": "Orientation",
       "directionLtr": "De gauche à droite",
-      "directionRtl": "De droite à gauche"
+      "directionRtl": "De droite à gauche",
+      "menuRow": "Paragraphe…"
     },
     "bookmark": {
       "title": "Signet",
@@ -1379,7 +1380,10 @@
     "sectionBreakEvenPage": "Saut de section (page paire)",
     "sectionBreakNextColumn": "Saut de section (nouvelle colonne)",
     "sectionBreakNextPage": "Saut de section (page suivante)",
-    "sectionBreakOddPage": "Saut de section (page impaire)"
+    "sectionBreakOddPage": "Saut de section (page impaire)",
+    "keepLinesTogether": "Lignes solidaires",
+    "keepWithNext": "Paragraphes solidaires",
+    "pageBreakBefore": "Saut de page avant"
   },
   "compareDocuments": {
     "author": "Auteur des modifications",

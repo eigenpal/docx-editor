@@ -417,7 +417,8 @@
       "notShown": "यहाँ नहीं दिखाया गया",
       "direction": "दिशा",
       "directionLtr": "बाएँ से दाएँ",
-      "directionRtl": "दाएँ से बाएँ"
+      "directionRtl": "दाएँ से बाएँ",
+      "menuRow": "पैराग्राफ…"
     },
     "bookmark": {
       "title": "बुकमार्क",
@@ -1379,7 +1380,10 @@
     "sectionBreakEvenPage": "अनुभाग ब्रेक (सम पृष्ठ)",
     "sectionBreakNextColumn": "अनुभाग ब्रेक (अगला कॉलम)",
     "sectionBreakNextPage": "अनुभाग ब्रेक (अगला पृष्ठ)",
-    "sectionBreakOddPage": "अनुभाग ब्रेक (विषम पृष्ठ)"
+    "sectionBreakOddPage": "अनुभाग ब्रेक (विषम पृष्ठ)",
+    "keepLinesTogether": "पंक्तियाँ साथ रखें",
+    "keepWithNext": "अगले के साथ रखें",
+    "pageBreakBefore": "पहले पृष्ठ विराम"
   },
   "compareDocuments": {
     "author": "परिवर्तनों के लेखक",

@@ -93,6 +93,7 @@ import {
   ContextMenuPasteWithoutFormatting,
   ContextMenuSelectAll,
   ContextMenuInsertPageBreak,
+  ContextMenuParagraph,
   ContextMenuRefreshToc,
   ContextMenuRefreshTocPageNumbers,
   ContextMenuRemoveToc,
@@ -273,6 +274,8 @@ const BASE_DEFAULT_SET: readonly DefaultEntry[] = [
   // a right-click user each want.
   { kind: 'row', id: 'format.copyFormatting', render: () => <ContextMenuCopyFormatting /> },
   { kind: 'row', id: 'format.pasteFormatting', render: () => <ContextMenuPasteFormatting /> },
+  // The Paragraph dialog, where the pagination settings that move a paragraph to a new page live.
+  { kind: 'row', id: 'paragraph.dialog', render: () => <ContextMenuParagraph /> },
   { kind: 'separator', id: 'sep.clipboard' },
   { kind: 'row', id: 'edit.delete', render: () => <ContextMenuDelete /> },
   { kind: 'row', id: 'edit.selectAll', render: () => <ContextMenuSelectAll /> },
@@ -745,6 +748,8 @@ export interface DocxEditorContextMenuNamespace {
   readonly Delete: typeof ContextMenuDelete;
   readonly SelectAll: typeof ContextMenuSelectAll;
   readonly InsertPageBreak: typeof ContextMenuInsertPageBreak;
+  /** Opens the Paragraph dialog. */
+  readonly Paragraph: typeof ContextMenuParagraph;
   readonly SelectTable: typeof ContextMenuSelectTable;
   readonly SelectCell: typeof ContextMenuSelectCell;
   readonly SelectColumn: typeof ContextMenuSelectColumn;
@@ -798,6 +803,7 @@ export const ContextMenu: DocxEditorContextMenuNamespace = Object.assign(DocxEdi
   Delete: ContextMenuDelete,
   SelectAll: ContextMenuSelectAll,
   InsertPageBreak: ContextMenuInsertPageBreak,
+  Paragraph: ContextMenuParagraph,
   SelectTable: ContextMenuSelectTable,
   SelectCell: ContextMenuSelectCell,
   SelectColumn: ContextMenuSelectColumn,

@@ -470,7 +470,7 @@ function MenuParagraphDialogImpl({ className, hidden }: MenuActionProps) {
   const label = useMenuLabel();
   if (hidden) return null;
   const control = chromeControlForSlot('paragraph.dialog');
-  const text = label(control?.labelKey ?? 'lineSpacing.options');
+  const text = label('dialogs.paragraph.menuRow');
   const enabled = engineOk && !!context.onParagraphDialog;
   return (
     <MenuRow

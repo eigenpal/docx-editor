@@ -579,7 +579,8 @@
       "refused": "この位置には指定した値を適用できません。",
       "tabMixed": "選択した段落のタブ位置は統一されていません。",
       "mixed": "複数の値",
-      "notShown": "ここには表示されません"
+      "notShown": "ここには表示されません",
+      "menuRow": "段落…"
     },
     "bookmark": {
       "title": "ブックマーク",
@@ -1379,7 +1380,10 @@
     "sectionBreakEvenPage": "セクション区切り (偶数ページから新しいセクション)",
     "sectionBreakNextColumn": "セクション区切り (次の段から新しいセクション)",
     "sectionBreakNextPage": "セクション区切り (次のページから新しいセクション)",
-    "sectionBreakOddPage": "セクション区切り (奇数ページから新しいセクション)"
+    "sectionBreakOddPage": "セクション区切り (奇数ページから新しいセクション)",
+    "keepLinesTogether": "段落を分割しない",
+    "keepWithNext": "次の段落と分離しない",
+    "pageBreakBefore": "段落前で改ページする"
   },
   "compareDocuments": {
     "author": "変更の作成者",

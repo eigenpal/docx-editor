@@ -579,7 +579,8 @@
       "refused": "Esos valores no se pueden aplicar aquí.",
       "tabMixed": "Los párrafos seleccionados tienen tabulaciones distintas.",
       "mixed": "Mixto",
-      "notShown": "No se muestra aquí"
+      "notShown": "No se muestra aquí",
+      "menuRow": "Párrafo…"
     },
     "bookmark": {
       "title": "Marcador",
@@ -1379,7 +1380,10 @@
     "sectionBreakEvenPage": "Salto de sección (Página par)",
     "sectionBreakNextColumn": "Salto de sección (Columna nueva)",
     "sectionBreakNextPage": "Salto de sección (Página siguiente)",
-    "sectionBreakOddPage": "Salto de sección (Página impar)"
+    "sectionBreakOddPage": "Salto de sección (Página impar)",
+    "keepLinesTogether": "Conservar líneas juntas",
+    "keepWithNext": "Conservar con el siguiente",
+    "pageBreakBefore": "Salto de página anterior"
   },
   "compareDocuments": {
     "author": "Autor de los cambios",

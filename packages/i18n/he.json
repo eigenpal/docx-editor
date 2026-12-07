@@ -418,7 +418,8 @@
       "notShown": "לא מוצג כאן",
       "direction": "כיוון",
       "directionLtr": "משמאל לימין",
-      "directionRtl": "מימין לשמאל"
+      "directionRtl": "מימין לשמאל",
+      "menuRow": "פסקה…"
     },
     "bookmark": {
       "title": "סימנייה",
@@ -1380,7 +1381,10 @@
     "sectionBreakEvenPage": "מעבר מקטע (עמוד זוגי)",
     "sectionBreakNextColumn": "מעבר מקטע (טור חדש)",
     "sectionBreakNextPage": "מעבר מקטע (עמוד חדש)",
-    "sectionBreakOddPage": "מעבר מקטע (עמוד אי-זוגי)"
+    "sectionBreakOddPage": "מעבר מקטע (עמוד אי-זוגי)",
+    "keepLinesTogether": "מנע הפרדת שורות",
+    "keepWithNext": "מנע הפרדת פסקאות",
+    "pageBreakBefore": "מעבר עמוד לפני"
   },
   "compareDocuments": {
     "author": "מחבר השינויים",

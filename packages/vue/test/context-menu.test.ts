@@ -139,6 +139,7 @@ describe('DocxEditorContextMenu', () => {
         'edit.pasteWithoutFormatting',
         'format.copyFormatting',
         'format.pasteFormatting',
+        'paragraph.dialog',
         'edit.delete',
         'edit.selectAll',
         'text.link',

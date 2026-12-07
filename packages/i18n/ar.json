@@ -579,7 +579,8 @@
       "refused": "لا يمكن تطبيق هذه القيم هنا.",
       "tabMixed": "تحتوي الفقرات المحددة على علامات جدولة مختلفة.",
       "mixed": "مختلط",
-      "notShown": "غير معروض هنا"
+      "notShown": "غير معروض هنا",
+      "menuRow": "فقرة…"
     },
     "bookmark": {
       "title": "إشارة مرجعية",
@@ -1118,7 +1119,10 @@
     "sectionBreakNextPage": "فاصل مقطع (الصفحة التالية)",
     "sectionBreakEvenPage": "فاصل مقطع (صفحة زوجية)",
     "sectionBreakOddPage": "فاصل مقطع (صفحة فردية)",
-    "sectionBreakNextColumn": "فاصل مقطع (عمود جديد)"
+    "sectionBreakNextColumn": "فاصل مقطع (عمود جديد)",
+    "keepLinesTogether": "إبقاء الأسطر معًا",
+    "keepWithNext": "ربط بالتالي",
+    "pageBreakBefore": "فاصل صفحة قبل"
   },
   "image": {
     "unsupportedFormat": "تنسيق صورة غير مدعوم ({format})",

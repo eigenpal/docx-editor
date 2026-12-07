@@ -424,7 +424,8 @@
       "title": "Абзац",
       "unitInches": "дюйм",
       "unitPoints": "pt",
-      "widowControl": "Запретить висячие строки"
+      "widowControl": "Запретить висячие строки",
+      "menuRow": "Абзац…"
     },
     "bookmark": {
       "title": "Закладка",
@@ -1379,7 +1380,10 @@
     "sectionBreakEvenPage": "Разрыв раздела (с чётной страницы)",
     "sectionBreakNextColumn": "Разрыв раздела (с новой колонки)",
     "sectionBreakNextPage": "Разрыв раздела (со следующей страницы)",
-    "sectionBreakOddPage": "Разрыв раздела (с нечётной страницы)"
+    "sectionBreakOddPage": "Разрыв раздела (с нечётной страницы)",
+    "keepLinesTogether": "Не разрывать абзац",
+    "keepWithNext": "Не отрывать от следующего",
+    "pageBreakBefore": "С новой страницы"
   },
   "compareDocuments": {
     "author": "Автор изменений",

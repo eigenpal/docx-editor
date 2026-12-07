@@ -417,7 +417,8 @@
       "notShown": "Niewyświetlane tutaj",
       "direction": "Kierunek",
       "directionLtr": "Od lewej do prawej",
-      "directionRtl": "Od prawej do lewej"
+      "directionRtl": "Od prawej do lewej",
+      "menuRow": "Akapit…"
     },
     "bookmark": {
       "title": "Zakładka",
@@ -1379,7 +1380,10 @@
     "sectionBreakEvenPage": "Podział sekcji (na stronie parzystej)",
     "sectionBreakNextColumn": "Podział sekcji (nowa kolumna)",
     "sectionBreakNextPage": "Podział sekcji (na następnej stronie)",
-    "sectionBreakOddPage": "Podział sekcji (na stronie nieparzystej)"
+    "sectionBreakOddPage": "Podział sekcji (na stronie nieparzystej)",
+    "keepLinesTogether": "Zachowaj wiersze razem",
+    "keepWithNext": "Razem z następnym",
+    "pageBreakBefore": "Podział strony przed"
   },
   "compareDocuments": {
     "author": "Autor zmian",
