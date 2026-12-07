@@ -442,7 +442,11 @@ export function unitsOf(container: OoxmlNode, side: SideContext): Unit[] {
           kind: 'opaque',
           side: side.name,
           node: child,
-          key: `O:${side.keyOf(side.raw(child))}`,
+          // A comment range marker between blocks names a comment of its own document, so it
+          // never equals the other document's marker with the same id.
+          key: isCommentRangeMarker(child)
+            ? `O:${side.name}:${side.keyOf(side.raw(child))}`
+            : `O:${side.keyOf(side.raw(child))}`,
         });
     }
   }
@@ -775,8 +779,16 @@ function pushObject(
   });
 }
 
+/**
+ * A comment range marker: `w:commentRangeStart` or `w:commentRangeEnd` (ECMA-376 Part 1
+ * 17.13.4.4 and 17.13.4.3, CT_MarkupRange), which a block container also allows between blocks.
+ */
+export const isCommentRangeMarker = (node: ElementNode) =>
+  node.namespaceUri === W_MAIN &&
+  (node.localName === 'commentRangeStart' || node.localName === 'commentRangeEnd');
+
 /** A revised-document comment marker, with its comment id as an assembly placeholder. */
-function revisedCommentMarker(xml: string): string {
+export function revisedCommentMarker(xml: string): string {
   return xml.replace(
     /\bw:id="([^"]*)"/,
     (_, id: string) => `w:id="${commentPlaceholder(unescapeXml(id))}"`

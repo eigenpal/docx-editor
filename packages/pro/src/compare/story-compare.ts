@@ -37,7 +37,13 @@ import {
 } from './emit.ts';
 import { findMoves, movedParagraph, NO_MOVES, type Moves } from './moves.ts';
 import { compareSdt, compareTable } from './table-compare.ts';
-import { type BlockUnit, type ParagraphUnit, type Unit } from './units.ts';
+import {
+  isCommentRangeMarker,
+  revisedCommentMarker,
+  type BlockUnit,
+  type ParagraphUnit,
+  type Unit,
+} from './units.ts';
 import { pushAll } from './arrays.ts';
 import { childNamed } from './xml-fragments.ts';
 
@@ -631,6 +637,10 @@ function deletedBlock(unit: BlockUnit, ctx: EmitContext): string {
 function insertedBlock(unit: BlockUnit, ctx: EmitContext): string {
   if (unit.kind === 'table') return compareTable(null, unit.node, ctx);
   if (unit.kind === 'sdt') return compareSdt(null, unit.node, ctx);
+  // The revised document's comments are kept, so a range marker of one stays, with its id as
+  // a placeholder that assembly numbers. Without it, the comment's start or end goes missing.
+  if (isCommentRangeMarker(unit.node))
+    return revisedCommentMarker(ctx.revised.serialize(unit.node));
   if (holdsContent(unit)) ctx.state.untracked++;
   return '';
 }
