@@ -849,7 +849,19 @@
       "searching": "מחפש…",
       "wholeWord": "מילים שלמות בלבד",
       "total": "{total, plural, one {תוצאה אחת} other {# תוצאות}}",
-      "totalTruncated": "{total, plural, other {#+ תוצאות}}"
+      "totalTruncated": "{total, plural, other {#+ תוצאות}}",
+      "replace": {
+        "inputAriaLabel": "החלף ב",
+        "placeholder": "החלף ב",
+        "refused": "לא ניתן להחליף התאמה זו.",
+        "refusedAll": "לא ניתן להחליף את ההתאמות.",
+        "replace": "החלף",
+        "replaceAll": "החלף הכול",
+        "replaced": "{count, plural, =0 {לא הוחלפו התאמות.} one {הוחלפה התאמה אחת.} other {הוחלפו # התאמות.}}",
+        "skipped": "{count, plural, one {לא ניתן לשנות התאמה אחת.} other {לא ניתן לשנות # התאמות.}}",
+        "toggle": "החלפה",
+        "toggleTitle": "החלפה ({shortcut})"
+      }
     },
     "headings": {
       "noHeadings": "לא נמצאו כותרות. הוסף כותרות למסמך כדי לראות אותן כאן."

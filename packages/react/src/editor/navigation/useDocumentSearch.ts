@@ -12,7 +12,7 @@
 // that request; the pane asks only while its Find tab is open.
 
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import type { TextMatch } from '@docx-editor.dev/core/contracts/editor';
+import type { ExecResult, TextMatch } from '@docx-editor.dev/core/contracts/editor';
 import {
   createDocumentSearch,
   SEARCH_DEBOUNCE_MS,
@@ -49,6 +49,11 @@ const IDLE_STATE: DocumentSearchState = Object.freeze({
   isPending: false,
 });
 const noSubscription = () => () => {};
+const NO_EDITOR: ExecResult = Object.freeze({
+  ok: false,
+  code: 'notFound',
+  reason: 'no editor is mounted',
+});
 const idleState = () => IDLE_STATE;
 
 /** How `useDocumentSearch` behaves. @public */
@@ -95,6 +100,17 @@ export interface UseDocumentSearchResult {
   /** Next / previous match, wrapping at the ends the way standard Find arrows do. */
   readonly next: () => boolean;
   readonly previous: () => boolean;
+  /**
+   * Replace the current match with `text` and go to the next match. Without a current match,
+   * or when the selection is not on it, select a match and replace nothing. Tracked in suggesting mode. A match that cannot
+   * take the replacement stays, and the result is the refusal.
+   */
+  readonly replace: (text: string) => ExecResult;
+  /**
+   * Replace every match with `text` as one undo step, tracked in suggesting mode. Read
+   * `replacements` on the result for the matches replaced and skipped.
+   */
+  readonly replaceAll: (text: string) => ExecResult;
   /** Empty the box and drop the results, without touching the selection. */
   readonly clear: () => void;
   /** Whether a typed query is waiting for its debounce to elapse. */
@@ -135,6 +151,8 @@ export function useDocumentSearch(options: UseDocumentSearchOptions = {}): UseDo
       next: () => search?.next() ?? false,
       previous: () => search?.previous() ?? false,
       clear: () => search?.clear(),
+      replace: (text: string) => search?.replace(text) ?? NO_EDITOR,
+      replaceAll: (text: string) => search?.replaceAll(text) ?? NO_EDITOR,
     }),
     [search]
   );

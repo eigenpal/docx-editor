@@ -36,6 +36,12 @@ const IconKeyboardArrowDown = pathIcon(
 const IconBookmark = pathIcon(
   'M200-120v-640q0-33 23.5-56.5T280-840h400q33 0 56.5 23.5T760-760v640L480-240 200-120Zm80-122 200-86 200 86v-518H280v518Zm0-518h400-400Z'
 );
+// The Replace toggle and field of the Find panel.
+const IconExpandMore = pathIcon('M480-345 240-585l56-56 184 184 184-184 56 56-240 240Z');
+const IconExpandLess = pathIcon('m296-345-56-56 240-240 240 240-56 56-184-184-184 184Z');
+const IconEditNote = pathIcon(
+  'M160-400h280v-80H160v80Zm0-160h440v-80H160v80Zm0-160h440v-80H160v80Zm360 360v-123l221-220q9-9 20-13t22-4q12 0 23 4.5t20 13.5l37 37q8 9 12.5 20t4.5 22q0 11-4 22.5T863-380L643-160H520Zm300-263-37-37 37 37ZM580-220h38l121-122-18-19-19-18-122 121v38Zm141-141-19-18 37 37-18-19Z'
+);
 const IconToc = pathIcon('M120-240v-80h720v80H120Zm0-200v-80h720v80H120Zm0-200v-80h720v80H120Z');
 
 const iconMap: Record<string, ReturnType<typeof pathIcon>> = {
@@ -46,6 +52,9 @@ const iconMap: Record<string, ReturnType<typeof pathIcon>> = {
   keyboard_arrow_down: IconKeyboardArrowDown,
   toc: IconToc,
   bookmark: IconBookmark,
+  expand_more: IconExpandMore,
+  expand_less: IconExpandLess,
+  edit_note: IconEditNote,
 };
 
 /** MaterialSymbol-compatible component using inline SVGs. @public */

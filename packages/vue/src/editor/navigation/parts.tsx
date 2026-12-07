@@ -13,6 +13,7 @@ import { selectDocumentAbsent } from '../document-presence';
 import { useEditorState } from '../useEditorState';
 import { usePlatformShortcut } from '../usePlatformShortcut';
 import { useLiveNavigationContext } from './navigation-context';
+import { ReplaceSection, ReplaceToggle } from './parts-replace';
 import { findKeyShortcuts, goToKeyShortcuts, goToShortcutLabel } from './navigation-keys';
 import type { NavigationTab as NavigationTabId } from './useNavigationPane';
 
@@ -411,32 +412,36 @@ export const NavigationFind = defineComponent({
               else search.next();
             }}
           />
-          <div
-            class="docx-nav__options"
-            role="group"
-            aria-label={t('navigation.find.optionsAriaLabel')}
-          >
-            <label class="docx-nav__option">
-              <input
-                type="checkbox"
-                checked={search.matchCase.value}
-                onChange={(event) =>
-                  search.setMatchCase((event.target as HTMLInputElement).checked)
-                }
-              />
-              {t('navigation.find.matchCase')}
-            </label>
-            <label class="docx-nav__option">
-              <input
-                type="checkbox"
-                checked={search.wholeWord.value}
-                onChange={(event) =>
-                  search.setWholeWord((event.target as HTMLInputElement).checked)
-                }
-              />
-              {t('navigation.find.wholeWord')}
-            </label>
+          <div class="docx-nav__options-row">
+            <div
+              class="docx-nav__options"
+              role="group"
+              aria-label={t('navigation.find.optionsAriaLabel')}
+            >
+              <label class="docx-nav__option">
+                <input
+                  type="checkbox"
+                  checked={search.matchCase.value}
+                  onChange={(event) =>
+                    search.setMatchCase((event.target as HTMLInputElement).checked)
+                  }
+                />
+                {t('navigation.find.matchCase')}
+              </label>
+              <label class="docx-nav__option">
+                <input
+                  type="checkbox"
+                  checked={search.wholeWord.value}
+                  onChange={(event) =>
+                    search.setWholeWord((event.target as HTMLInputElement).checked)
+                  }
+                />
+                {t('navigation.find.wholeWord')}
+              </label>
+            </div>
+            <ReplaceToggle />
           </div>
+          <ReplaceSection />
           <div class="docx-nav__resultbar">
             <span class="docx-nav__count" aria-live="polite">
               {!hasQuery

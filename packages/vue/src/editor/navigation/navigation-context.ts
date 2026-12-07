@@ -1,4 +1,4 @@
-import { inject, unref, type InjectionKey } from 'vue';
+import { inject, unref, type InjectionKey, type ShallowRef } from 'vue';
 import type { NavigationTab, UseNavigationPaneResult } from './useNavigationPane';
 import type { UseDocumentOutlineResult } from './useDocumentOutline';
 import type { UseDocumentSearchResult } from './useDocumentSearch';
@@ -17,6 +17,8 @@ export interface NavigationContextValue {
   readonly findShortcut: boolean;
   /** Whether the Go To chord opens this pane on Go to, so the tab names it only then. */
   readonly goToShortcut: boolean;
+  /** Whether the Find panel shows its Replace field. The replace shortcut opens it. */
+  readonly replaceOpen: ShallowRef<boolean>;
 }
 
 /** What the packaged parts ask of the pane, beyond its plain state. */
@@ -79,6 +81,9 @@ export function useLiveNavigationContext(part: string): NavigationContextValue {
     },
     get goToShortcut() {
       return current().goToShortcut;
+    },
+    get replaceOpen() {
+      return current().replaceOpen;
     },
   };
 }

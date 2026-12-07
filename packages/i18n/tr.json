@@ -848,7 +848,19 @@
       "searching": "Aranıyor…",
       "wholeWord": "Yalnızca tam sözcükler",
       "total": "{total, plural, other {# sonuç}}",
-      "totalTruncated": "{total, plural, other {#+ sonuç}}"
+      "totalTruncated": "{total, plural, other {#+ sonuç}}",
+      "replace": {
+        "inputAriaLabel": "Şununla değiştir",
+        "placeholder": "Şununla değiştir",
+        "refused": "Bu eşleşme değiştirilemez.",
+        "refusedAll": "Eşleşmeler değiştirilemez.",
+        "replace": "Değiştir",
+        "replaceAll": "Tümünü değiştir",
+        "replaced": "{count, plural, =0 {Hiçbir eşleşme değiştirilmedi.} one {# eşleşme değiştirildi.} other {# eşleşme değiştirildi.}}",
+        "skipped": "{count, plural, one {# eşleşme değiştirilemez.} other {# eşleşme değiştirilemez.}}",
+        "toggle": "Değiştir",
+        "toggleTitle": "Değiştir ({shortcut})"
+      }
     },
     "headings": {
       "noHeadings": "Başlık bulunamadı. Burada görmek için belgenize başlık ekleyin."

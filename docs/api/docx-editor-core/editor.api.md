@@ -2297,6 +2297,8 @@ export interface DocumentSearch {
     next(options?: DocumentSearchNavigateOptions): boolean;
     // (undocumented)
     previous(options?: DocumentSearchNavigateOptions): boolean;
+    replace(text: string, options?: DocumentSearchNavigateOptions): ExecResult;
+    replaceAll(text: string): ExecResult;
     // (undocumented)
     setMatchCase(value: boolean): void;
     setQuery(query: string): void;

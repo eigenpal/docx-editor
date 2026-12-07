@@ -749,7 +749,19 @@
       "counter": "Resultado {current} de {total}",
       "counterTruncated": "Resultado {current} de {total}+",
       "total": "{total, plural, one {# resultado} other {# resultados}}",
-      "totalTruncated": "{total, plural, other {#+ resultados}}"
+      "totalTruncated": "{total, plural, other {#+ resultados}}",
+      "replace": {
+        "inputAriaLabel": "Reemplazar con",
+        "placeholder": "Reemplazar con",
+        "refused": "Esta coincidencia no se puede reemplazar.",
+        "refusedAll": "Las coincidencias no se pueden reemplazar.",
+        "replace": "Reemplazar",
+        "replaceAll": "Reemplazar todo",
+        "replaced": "{count, plural, =0 {No se reemplazó ninguna coincidencia.} one {Se reemplazó # coincidencia.} other {Se reemplazaron # coincidencias.}}",
+        "skipped": "{count, plural, one {No se puede cambiar # coincidencia.} other {No se pueden cambiar # coincidencias.}}",
+        "toggle": "Reemplazar",
+        "toggleTitle": "Reemplazar ({shortcut})"
+      }
     },
     "goTo": {
       "tabTitle": "Ir a un marcador ({shortcut})",
