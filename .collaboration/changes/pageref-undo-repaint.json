@@ -3,7 +3,7 @@
   "fields": [],
   "before": "A page reference field that matched its stored result once kept showing the computed page number, even after undo restored an older stored result. A save in a session wrote that computed number.",
   "after": "A page reference field calibrates again when its stored result changes to text other than the number it shows. After undo of an update, every editor shows and saves the restored stored result.",
-  "reason": "Only the local choice between the computed page number and the stored result changes. Shared nodes, text offsets, operations, conflict resolution, and package serialization stay unchanged. A save still writes its refresh through the existing field result operation, which released participants read with the same meaning.",
+  "reason": "Only the local choice between the computed page number and the stored result changes. Shared nodes, text offsets, operations, conflict resolution, and package serialization stay unchanged. A save still writes its refresh through the existing field result operation, which released participants read with the same meaning. In a room with editors of an earlier release, those editors still show and save the computed page number after an undo, so the two releases can save different results until the next field update.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-field-update.test.ts",
     "packages/pro/src/collaboration/__tests__/document-field-result-save-refresh.test.ts",
