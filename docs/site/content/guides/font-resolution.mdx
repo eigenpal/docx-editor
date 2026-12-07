@@ -25,7 +25,7 @@ A DOCX file can embed a font with a bold slot that holds a copy of the regular f
 | Original font   | Substitute        | License           | In `defaultFonts()` |
 | --------------- | ----------------- | ----------------- | ------------------- |
 | Calibri         | Carlito           | SIL OFL           | Yes                 |
-| Cambria         | Caladea           | SIL OFL           | Yes                 |
+| Cambria         | Caladea           | Apache-2.0        | Yes                 |
 | Times New Roman | Liberation Serif  | SIL OFL           | Yes                 |
 | Arial           | Liberation Sans   | SIL OFL           | Yes                 |
 | Courier New     | Liberation Mono   | SIL OFL           | Yes                 |
@@ -36,6 +36,7 @@ A DOCX file can embed a font with a bold slot that holds a copy of the regular f
 - To load all seven eagerly, call `defaultFonts({ families: ALL_DEFAULT_FONT_FAMILIES })`. The two extra families add about 797 KB.
 - Narrow `packagedFonts()` and `googleFonts()` with `allow`, for example `packagedFonts({ allow: ['Calibri'] })`.
 - Substitutes match advance widths, but kerning can still change line breaks. Supply licensed bytes when pixels must match.
+- The package ships Caladea 1.002, which keeps the advance widths and line height of Cambria. Later Caladea releases, including the Google Fonts build, change them.
 - Importing the package fetches nothing. Font binaries load as separate assets.
 
 ### Fallback fonts
@@ -67,7 +68,7 @@ A document can name a font that no source supplies, or use a character that its 
 | --- | --- | --- |
 | Runs | After the document is parsed | Before the document opens |
 | Covers | All seven packaged families | The five common DOCX default fonts |
-| Loads | The faces the document's text uses | All 20 faces, 7.4 MB |
+| Loads | The faces the document's text uses | All 20 faces, 7.3 MB |
 | First layout | Fallback measurement, then re-paginates | Correct on the first pass |
 | Undo history across the swap | Kept | Kept |
 
@@ -246,7 +247,7 @@ googleFonts({
 - A failure has the code `loadFailed` when no bytes arrived, with the HTTP `status` when the server answered. It has the code `hashMismatch` when the bytes are not the file, for example an HTML error page.
 - `googleFonts()` caches verified bytes in memory per fetcher, keyed by digest. The cache does not persist to disk or cross worker boundaries.
 - Packaged loaders read the requested assets on each call. Supply `fetcher` for a persistent or shared cache.
-- Century Gothic and Segoe UI come from packaged bytes, with no third-party request.
+- Cambria, Century Gothic, and Segoe UI come from packaged bytes, with no third-party request.
 - An arbitrary substitute can change pagination. Prefer a metric-compatible one.
 - Without network access, a dropped face falls back and page breaks move. Serve the files from your own server to keep catalog coverage.
 
@@ -433,7 +434,7 @@ The command checks the size and SHA-256 digest of each file before it writes the
 
 | Flag | Description |
 | --- | --- |
-| `--families <a,b>` | Downloads only these families, by serving name, for example `Carlito,Caladea`. An unknown family exits with code 2 and names the family. |
+| `--families <a,b>` | Downloads only these families, by serving name, for example `Carlito,Tinos`. An unknown family exits with code 2 and names the family. |
 | `--cjk` | Includes the Chinese, Japanese, and Korean faces |
 | `--check` | Downloads nothing. Exits with code 1 when a file is missing or invalid. |
 | `--concurrency <n>` | Sets the number of downloads at once, from 1 to 16. The default is 4. |
@@ -445,7 +446,7 @@ To mirror from a build script, call `mirrorFonts()` from `@docx-editor.dev/fonts
 ```ts
 import { mirrorFonts } from '@docx-editor.dev/fonts/server/node';
 
-const report = await mirrorFonts({ directory: 'public/fonts', families: ['Carlito', 'Caladea'] });
+const report = await mirrorFonts({ directory: 'public/fonts', families: ['Carlito', 'Tinos'] });
 if (!report.ok) throw new Error(`Font mirror is incomplete: ${report.failed.length} failed`);
 ```
 

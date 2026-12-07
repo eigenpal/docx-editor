@@ -124,11 +124,15 @@ export const planFaceFile = (plan: FamilyPlan, suffix: string): string =>
  * Families this package substitutes for that the pinned Google catalog CANNOT serve, so
  * `googleFonts()` loads their packaged bytes rather than leaving them unresolved.
  *
- * Calibri, Cambria, Times New Roman and Courier New are absent because the catalog has
- * metric-compatible answers for them (Carlito, Caladea, Tinos, Cousine). Arial's would be
- * Arimo, which google/fonts now ships variable-only.
+ * Cambria is here because the catalog's Caladea is a later build whose advance widths and
+ * line height differ from Cambria's. The packaged Caladea 1.002 keeps them.
+ *
+ * Calibri, Times New Roman and Courier New are absent because the catalog has
+ * metric-compatible answers for them (Carlito, Tinos, Cousine). Arial's would be Arimo,
+ * which google/fonts now ships variable-only.
  */
 export const PACKAGED_ONLY_FAMILIES: readonly DefaultFontFamily[] = Object.freeze([
+  'Cambria',
   'Century Gothic',
   'Segoe UI',
 ]);

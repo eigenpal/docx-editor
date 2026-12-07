@@ -15,14 +15,14 @@ Exact line and page breaks require the font files your document uses. Start with
 | Document font   | Substitute        | License           |
 | --------------- | ----------------- | ----------------- |
 | Calibri         | Carlito           | SIL OFL           |
-| Cambria         | Caladea           | SIL OFL           |
+| Cambria         | Caladea           | Apache-2.0        |
 | Times New Roman | Liberation Serif  | SIL OFL           |
 | Arial           | Liberation Sans   | SIL OFL           |
 | Courier New     | Liberation Mono   | SIL OFL           |
 | Century Gothic  | TeX Gyre Adventor | GUST Font License |
 | Segoe UI        | Selawik           | SIL OFL           |
 
-Helvetica shares Arial's advance widths, so `packagedFonts()` also serves Helvetica with Liberation Sans. The first five substitutes target matching advance widths for the glyphs they cover. TeX Gyre Adventor is slightly narrower than Century Gothic; the measured difference stays within 1% in `bun run check:font-width-fidelity`. Selawik matches Segoe UI's advance widths and takes Segoe UI's line height. Selawik has no italic faces, so italic Segoe UI text uses the upright faces, slanted. Kerning and glyph differences can still change line breaks. For the original glyphs, supply licensed font bytes through `loadFonts()` from `@docx-editor.dev/core/editor`.
+Helvetica shares Arial's advance widths, so `packagedFonts()` also serves Helvetica with Liberation Sans. The first five substitutes target matching advance widths for the glyphs they cover. The package ships Caladea 1.002, which keeps the advance widths and line height of Cambria. Later Caladea releases, including the Google Fonts build, change them. TeX Gyre Adventor is slightly narrower than Century Gothic; the measured difference stays within 1% in `bun run check:font-width-fidelity`. Selawik matches Segoe UI's advance widths and takes Segoe UI's line height. Selawik has no italic faces, so italic Segoe UI text uses the upright faces, slanted. Kerning and glyph differences can still change line breaks. For the original glyphs, supply licensed font bytes through `loadFonts()` from `@docx-editor.dev/core/editor`.
 
 ## Fallback faces
 
@@ -93,7 +93,7 @@ Set `loading` on either resolver to choose how the faces of each family load:
 | `'eager'` | The text switches to its own fonts when every face of its families arrives. |
 | `'lazy'` | Each face loads when the text first uses it. |
 
-To load all 20 faces of the five default families before opening a document, use `defaultFonts()`. This loads 7.4 MB and avoids repagination when fonts arrive:
+To load all 20 faces of the five default families before opening a document, use `defaultFonts()`. This loads 7.3 MB and avoids repagination when fonts arrive:
 
 ```ts
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
@@ -203,7 +203,7 @@ A document that uses Calibri loads Carlito, its metric-compatible substitute. Th
 Resolution checks these sources in order:
 
 1. Your `substitute` mappings, merged over the built-in substitutions.
-2. Packaged assets for Century Gothic, which needs no third-party request.
+2. Packaged assets for Cambria, Century Gothic, and Segoe UI, which need no third-party request.
 3. A direct match in the Google Fonts catalog.
 
 If no source matches, the editor keeps its fallback measurement. It does not infer width-compatible substitutes from the document's PANOSE font classification. Supply your own font bytes when you need a specific face.
@@ -226,7 +226,7 @@ To fill a directory with the catalog files, run the `docx-editor-fonts` command,
 npx -p @docx-editor.dev/fonts docx-editor-fonts mirror public/fonts
 ```
 
-The `-p` flag runs the command from this package. In a project that depends on the package, you can also run `docx-editor-fonts mirror public/fonts` from a `package.json` script. The command checks each file's digest, writes atomically, and skips valid files. Add `--families Carlito,Caladea` to mirror fewer families, `--cjk` to include the Chinese, Japanese, and Korean faces, and `--check` in CI to find a mirror that is older than the package. `mirrorFonts()` and `directoryFontStore()` from `@docx-editor.dev/fonts/server/node` do the same from code.
+The `-p` flag runs the command from this package. In a project that depends on the package, you can also run `docx-editor-fonts mirror public/fonts` from a `package.json` script. The command checks each file's digest, writes atomically, and skips valid files. Add `--families Carlito,Tinos` to mirror fewer families, `--cjk` to include the Chinese, Japanese, and Korean faces, and `--check` in CI to find a mirror that is older than the package. `mirrorFonts()` and `directoryFontStore()` from `@docx-editor.dev/fonts/server/node` do the same from code.
 
 To serve the files from a route of your own app instead, use `createFontHandler()` from `@docx-editor.dev/fonts/server`. It is a Web-standard request handler for Node.js, Bun, Deno, and edge runtimes. It downloads each file once from its pinned upstream URL, verifies it, and stores it. It does no authentication, so check the session first. This Next.js route at `app/api/fonts/[key]/route.ts` matches `googleFonts({ source: '/api/fonts' })`:
 
@@ -267,7 +267,7 @@ From the repository root, run `bun run check:google-catalog` to check the commit
 
 ## Licenses
 
-The packaged fonts include license texts in `licenses/`. Carlito, Caladea, Liberation, Selawik, and the Noto fonts use the SIL Open Font License. TeX Gyre Adventor uses the GUST Font License. Twemoji Mozilla uses the Apache License 2.0 for code and CC BY 4.0 for emoji artwork. The package code uses Apache-2.0.
+The packaged fonts include license texts in `licenses/`. Carlito, Liberation, Selawik, and the Noto fonts use the SIL Open Font License. Caladea uses the Apache License 2.0. TeX Gyre Adventor uses the GUST Font License. Twemoji Mozilla uses the Apache License 2.0 for code and CC BY 4.0 for emoji artwork. The package code uses Apache-2.0.
 
 Noto Emoji and Noto Sans Arabic are static instances generated with FontTools `instantiateVariableFont` at weight 400. The Arabic instance also uses width 100. The other fallback faces are unchanged upstream binaries. `assets/sources.json` records source URLs and SHA-256 hashes.
 
