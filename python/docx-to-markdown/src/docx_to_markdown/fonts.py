@@ -49,7 +49,7 @@ def google_font_families() -> list[str]:
 
 
 def google_font_substitutes() -> dict[str, str]:
-    """Common DOCX families that ``google_fonts=True`` serves through a metric-compatible catalog face.
+    """Common DOCX families that ``google_fonts=True`` serves through a metric-compatible face.
 
     Cambria, Century Gothic, and Segoe UI are not listed. ``google_fonts=True`` serves them from
     the packaged faces.
