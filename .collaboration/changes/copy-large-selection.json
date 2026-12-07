@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A copy or cut built the plain text, the fragment package, and the interop HTML inside the copy event or command.",
+  "after": "A copy or cut of a large selection writes plain text in the event, then builds the fragment package and the HTML in later tasks and writes both flavors through the asynchronous clipboard. The fragment package and the HTML are the same.",
+  "reason": "Only the local clipboard write changes. Copy reads the document and writes no operation, journal, presence, or shared state; a cut deletes through the same operations as before.",
+  "tests": ["packages/core/src/editor/__tests__/clipboard-deferred-copy.test.ts"],
+  "changeset": "copy-large-selection",
+  "migration": null
+}

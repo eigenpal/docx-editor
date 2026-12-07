@@ -104,6 +104,9 @@ function markDeletedIn(part: OoxmlPart, paragraphId: string): boolean {
 }
 
 export interface SurfaceClipboardDeps {
+  /** The selection grown over the prompts it holds part of, or null when it holds none. */
+  selectionOverPrompts(): SemanticSelection | null;
+  setSelection(selection: SemanticSelection): void;
   session: TreeDocxSessionView;
   textFormFieldId?(): string | null;
   /** The control that owns text inserted at the caret, as `type()` names it. */
@@ -213,8 +216,11 @@ export interface SurfaceClipboardDeps {
 export interface SurfaceClipboardOps {
   /** Insert text, turning newlines into real paragraph splits rather than literal characters. */
   insertPlainText(text: string): void;
-  /** Every clipboard flavour for the current selection — see clipboard-copy-payload.ts. */
-  copyFlavoursNow(): CopyFlavours;
+  /**
+   * Every clipboard flavour for the current selection — see clipboard-copy-payload.ts. With
+   * `deferHtml`, a large selection answers its HTML later (`CopyFlavours.pendingHtml`).
+   */
+  copyFlavoursNow(deferHtml?: () => Promise<void>): CopyFlavours;
   /** The paste router entry — fidelity order with continuous degrade to plain. */
   pasteRichNow(text: string, html: string | null): boolean;
   /** Arm Cmd+Shift+V: the next paste inside the deadline routes plain. */
@@ -417,7 +423,10 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
   }
 
   /** Every clipboard flavour for the current selection — see clipboard-copy-payload.ts. */
-  function copyFlavoursNow(): CopyFlavours {
+  function copyFlavoursNow(deferHtml?: () => Promise<void>): CopyFlavours {
+    // Copy and cut hold the whole prompt the selection holds part of.
+    const grown = deps.selectionOverPrompts();
+    if (grown) deps.setSelection(grown);
     deps.flushPendingInputAndLayout();
     // One selected chart copies whole, through the in-memory chart clipboard.
     const chartCopy = chartCopyFlavours(deps);
@@ -487,6 +496,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
         coverage,
         pkg: coverage ? session.currentPackage() : null,
         wholeRows: bodyPart !== null && selectedRowsTarget(bodyPart, rectangle) !== null,
+        ...(deferHtml ? { deferHtml } : {}),
       });
     }
     const { from, to } = deps.orderedRange();
@@ -524,6 +534,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
       cellRectangle: false,
       coverage,
       pkg: session.currentPackage(),
+      ...(deferHtml ? { deferHtml } : {}),
     });
   }
 
