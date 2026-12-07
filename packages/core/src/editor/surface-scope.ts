@@ -29,6 +29,7 @@ import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import type { OoxmlPart, StoryScope } from '@docx-editor.dev/core/store';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import { hitStoryDrawingAtPoint, type StoryDrawingLayer } from '../layout/story-drawing-hit.ts';
+import { stopsByParagraph } from '../layout/paragraph-navigation.ts';
 import {
   hitTestFragments,
   hitTestPage,
@@ -549,13 +550,7 @@ function activeStoryTableNeighbour(
   active: HeaderFooterScopeBinding | null,
   noteScopeId: string | null | undefined
 ): StoryTableNeighbour {
-  const order: string[] = [];
-  const seen = new Set<string>();
-  for (const stop of stops) {
-    if (seen.has(stop.position.paragraphId)) continue;
-    seen.add(stop.position.paragraphId);
-    order.push(stop.position.paragraphId);
-  }
+  const order = [...stopsByParagraph(stops).keys()];
   return storyTableNeighbour(activeStoryTableSources(layout, active, noteScopeId), order);
 }
 

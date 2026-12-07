@@ -65,6 +65,7 @@ const BACKWARD: ReadonlySet<NavigationCommand> = new Set([
   'lineStart',
   'pageUp',
   'documentStart',
+  'paragraphStart',
 ]);
 
 /**

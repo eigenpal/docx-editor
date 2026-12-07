@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Ctrl+Up/Down moved the caret to the document edges.",
+  "after": "Ctrl, and Alt or Option, with Up/Down move the local caret by paragraph.",
+  "reason": "Caret motion changes only local selection; it emits no document operations and no shared state.",
+  "tests": ["packages/core/src/editor/__tests__/paragraph-navigation.test.ts"],
+  "changeset": "paragraph-caret-motion",
+  "migration": null
+}

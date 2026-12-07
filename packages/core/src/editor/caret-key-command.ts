@@ -43,8 +43,15 @@ export function caretKeyCommand(event: CaretKeys): NavigationCommand | null {
   // fell through to character motion that then preventDefault'd the native one.
   // Keyed on Cmd specifically, not on `accel`: Ctrl+Arrow is word motion above.
   if (horizontal && event.metaKey) return event.key === 'ArrowLeft' ? 'lineStart' : 'lineEnd';
-  if (accel && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-    return event.key === 'ArrowUp' ? 'documentStart' : 'documentEnd';
+  const up = event.key === 'ArrowUp';
+  if (up || event.key === 'ArrowDown') {
+    // Cmd+Up/Down is the DOCUMENT gesture on macOS, as Ctrl+Home/End is elsewhere.
+    if (event.metaKey) return up ? 'documentStart' : 'documentEnd';
+    // Paragraph motion: Ctrl elsewhere, from paragraph start to paragraph start; Option on
+    // macOS, where Option+Down goes to the paragraph END. Both are accepted rather than
+    // sniffing the platform, as for word motion.
+    if (event.ctrlKey) return up ? 'paragraphStart' : 'nextParagraphStart';
+    if (event.altKey) return up ? 'paragraphStart' : 'paragraphEnd';
   }
   return command;
 }

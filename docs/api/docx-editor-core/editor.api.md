@@ -3687,7 +3687,7 @@ export interface NavigateToChangeOptions extends ScrollToAnchorOptions {
 }
 
 // @public
-export type NavigationCommand = 'left' | 'right' | 'up' | 'down' | 'wordLeft' | 'wordRight' | 'lineStart' | 'lineEnd' | 'documentStart' | 'documentEnd' | 'pageUp' | 'pageDown';
+export type NavigationCommand = 'left' | 'right' | 'up' | 'down' | 'wordLeft' | 'wordRight' | 'lineStart' | 'lineEnd' | 'documentStart' | 'documentEnd' | 'pageUp' | 'pageDown' | 'paragraphStart' | 'nextParagraphStart' | 'paragraphEnd';
 
 // @public
 export interface NewChartData {
