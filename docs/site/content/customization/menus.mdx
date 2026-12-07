@@ -147,6 +147,17 @@ The rows run the `removeSectionBreak` and `setSectionBreakType` commands, and `s
 
 When you right-click a `REF`, `NOTEREF`, or `PAGEREF` field, the context menu adds two rows. `ContextMenu.UpdateField` updates the fields that the selection touches, and `ContextMenu.UpdateAllFields` updates every supported field. Away from a field, both rows render nothing. The rows run the `updateFields` command, and `snapshot().fieldUpdate.atSelection` reports whether the selection touches a field. For the values that an update writes, see [Update cross-reference fields](/docs/2.x/guides/fields#update-cross-reference-fields).
 
+## Restart or continue numbering from the context menu
+
+When you right-click a numbered list item, the context menu adds two rows. `ContextMenu.RestartNumbering` (slot `list.restartNumbering`) restarts the list at 1 from that item. `ContextMenu.ContinueNumbering` (slot `list.continueNumbering`) joins the item's list to the numbered list before it. Away from a numbered list, the menu omits both rows.
+
+The rows run the `restartListNumbering` and `continueListNumbering` commands. Each row is disabled with the engine's reason when its command would change nothing:
+
+- Restart is disabled on the first item of a list that already starts at 1, and on a heading numbered through its style.
+- Continue is disabled on an item that is not the first of its list, and when no numbered list comes before it.
+
+To set the number of an item, run `editor.exec({ type: 'restartListNumbering', startAt: 5 })`. The value is a whole number from 0 to 9999.
+
 ## Configure file actions
 
 Set these props on `DocxEditor.Menu`.

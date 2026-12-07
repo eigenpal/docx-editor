@@ -5385,6 +5385,14 @@ export const TABLE_BORDER_STYLES: readonly ['single', 'dashed', 'dotted', 'doubl
 export type TableBorderStyle = (typeof TABLE_BORDER_STYLES)[number];
 
 // @public
+export interface TableHeaderRowFlag {
+    // (undocumented)
+    readonly flag: 'on' | 'off' | 'clear';
+    // (undocumented)
+    readonly rowId: string;
+}
+
+// @public
 export type TabStopWrite = ParagraphTabStop;
 
 // @public
@@ -5914,6 +5922,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
 } | {
     readonly columnWidthsTwips?: readonly number[];
     readonly headerRowCount?: number;
+    readonly headerRowFlags?: readonly TableHeaderRowFlag[];
     readonly op: 'setTableProperties';
     readonly styleId?: string;
     readonly tableId: string;

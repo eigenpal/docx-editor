@@ -25,6 +25,7 @@ import {
   ContextMenuMoveColumnRight,
   ContextMenuMoveRowDown,
   ContextMenuMoveRowUp,
+  ContextMenuRepeatHeaderRow,
   ContextMenuSelectCell,
   ContextMenuSelectColumn,
   ContextMenuSelectRow,
@@ -43,6 +44,7 @@ const TABLE_SUBMENU_DEFAULTS: Readonly<Record<string, () => VNode>> = {
   'table.insertRowBelow': () => h(ContextMenuInsertRowBelow),
   'table.moveRowUp': () => h(ContextMenuMoveRowUp),
   'table.moveRowDown': () => h(ContextMenuMoveRowDown),
+  'table.headerRow': () => h(ContextMenuRepeatHeaderRow),
   'table.deleteRow': () => h(ContextMenuDeleteTableRow),
   'table.insertColumnLeft': () => h(ContextMenuInsertColumnLeft),
   'table.insertColumnRight': () => h(ContextMenuInsertColumnRight),
@@ -60,9 +62,11 @@ type SubmenuGroups = readonly (readonly string[])[];
 const SELECT_GROUPS: SubmenuGroups = [
   ['table.selectCell', 'table.selectColumn', 'table.selectRow', 'table.selectTable'],
 ];
-// Delete stands in its own group at the end, apart from the insert and move rows.
+// Repeat as header row stands apart from the insert and move rows, and Delete stands in its
+// own group at the end.
 const ROWS_GROUPS: SubmenuGroups = [
   ['table.insertRowAbove', 'table.insertRowBelow', 'table.moveRowUp', 'table.moveRowDown'],
+  ['table.headerRow'],
   ['table.deleteRow'],
 ];
 const COLUMNS_GROUPS: SubmenuGroups = [
@@ -143,8 +147,8 @@ export const ContextMenuSelectSubmenu = defineTableSubmenu(
 );
 
 /**
- * The Rows submenu of a table: insert a row above or below, move the rows up or down, and
- * delete the rows. @public
+ * The Rows submenu of a table: insert a row above or below, move the rows up or down, repeat
+ * the rows as header rows, and delete the rows. @public
  */
 export const ContextMenuRowsSubmenu = defineTableSubmenu(
   'table.rows',

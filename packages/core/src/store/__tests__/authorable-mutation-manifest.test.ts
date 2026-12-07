@@ -21,6 +21,7 @@ import { IMAGE_WRAP_TARGETS } from '../package/drawing-projection.ts';
 import { isHeaderFooterLifecycleOp } from '../package/hf-lifecycle.ts';
 import { isNoteLifecycleOp } from '../package/note-lifecycle.ts';
 import { ensureListDefinition, ensureNumberingLevel } from '../package/numbering-part.ts';
+import { ensureRestartedListInstance } from '../package/numbering-restart.ts';
 import { withoutPart, withRelationshipsPartFor } from '../package/package-edit.ts';
 import {
   addComment,
@@ -197,6 +198,7 @@ describe('authorable mutation manifest freeze (task 0.5)', () => {
       removeCustomNodeWrite,
       ensureListDefinition,
       ensureNumberingLevel,
+      ensureRestartedListInstance,
     };
     for (const row of manifest.packageIntents) {
       if (row.name === 'replacePackageShell') continue;

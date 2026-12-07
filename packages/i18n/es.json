@@ -173,7 +173,18 @@
     "tocNotRefreshable": "El editor no puede actualizar esta tabla de contenido.",
     "pageNumberFormat": "Este formato de número de página no es compatible",
     "pageNumberStart": "El primer número de página debe ser un número entero de 0 a 9999",
-    "sectionUnaddressable": "Esta sección no tiene ningún párrafo que el editor pueda usar para cambiarla"
+    "sectionUnaddressable": "Esta sección no tiene ningún párrafo que el editor pueda usar para cambiarla",
+    "headerRowSuggesting": "Las filas de encabezado no pueden cambiar mientras sugiere. Deje de sugerir para cambiarlas.",
+    "headerRowsAtTop": "Las filas de encabezado empiezan en la primera fila. Marque primero las filas de arriba como filas de encabezado.",
+    "headerRowsMerged": "Una celda combinada de una fila de encabezado mantiene estas filas en las filas de encabezado",
+    "listContinueFirstItem": "Solo el primer elemento de una lista puede continuar una lista anterior",
+    "listContinueNone": "No hay ninguna lista numerada anterior que continuar",
+    "listNotNumbered": "El cursor no está en un elemento de lista numerada",
+    "listRestartHeading": "La numeración de títulos no se puede reiniciar en un solo título",
+    "listRestartNoOp": "La lista ya empieza en este número aquí",
+    "listRestartValue": "El valor inicial debe ser un número entero de 0 a 9999",
+    "listOneItem": "Selecciona un elemento de lista para cambiar su numeración",
+    "listItemLocked": "Un elemento posterior de la lista está bloqueado"
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
@@ -758,7 +769,9 @@
     "sectionBreakToNextPage": "Cambiar a salto de sección de página siguiente",
     "updateAllFields": "Actualizar todos los campos",
     "updateField": "Actualizar campo",
-    "updateFieldShortcut": "F9"
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "Continuar numeración",
+    "restartNumbering": "Reiniciar en 1"
   },
   "documentOutline": {
     "ariaLabel": "Esquema del documento",
@@ -922,7 +935,8 @@
     },
     "moreOptions": "Más opciones de tabla",
     "deleteColumns": "Eliminar columnas",
-    "deleteRows": "Eliminar filas"
+    "deleteRows": "Eliminar filas",
+    "repeatHeaderRow": "Repetir como fila de encabezado"
   },
   "tableAdvanced": {
     "verticalAlignment": "Alineación vertical",

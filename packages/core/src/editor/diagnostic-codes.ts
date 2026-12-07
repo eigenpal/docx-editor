@@ -74,6 +74,7 @@ import {
   SUGGESTING_TABLE_DELETE_REFUSAL,
   SUGGESTING_FORM_FIELD_VALUE_REFUSAL,
   SUGGESTING_TABLE_MOVE_REFUSAL,
+  SUGGESTING_HEADER_ROW_REFUSAL,
 } from './surface-suggesting-structure.ts';
 import { SUGGESTING_COLUMN_MOVE_REFUSAL, SUGGESTING_ROW_MOVE_REFUSAL } from './table-move-plan.ts';
 
@@ -124,6 +125,7 @@ const EDIT_SENTENCES: ReadonlyMap<string, EditDiagnosticCode> = new Map([
   [SUGGESTED_BREAK_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_TABLE_DELETE_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_TABLE_MOVE_REFUSAL, 'edit.tracked-structure-unsupported'],
+  [SUGGESTING_HEADER_ROW_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_COLUMN_MOVE_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_ROW_MOVE_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_FORM_FIELD_VALUE_REFUSAL, 'edit.tracked-structure-unsupported'],

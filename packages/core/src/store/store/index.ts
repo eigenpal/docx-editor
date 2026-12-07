@@ -19,6 +19,7 @@ export {
   type TabStopWrite,
   type ParagraphOffsetIndex,
   type Segment,
+  type TableHeaderRowFlag,
   type TreeDocOp,
   type TreeDocOpKind,
   type DrawingTreeDocOp,

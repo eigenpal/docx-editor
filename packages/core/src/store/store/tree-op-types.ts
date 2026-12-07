@@ -82,7 +82,6 @@ export type TableBorderTarget =
 export type TableBorderEdgeTarget = Exclude<TableBorderTarget, 'none'>;
 
 /** Complete border spec for non-`none` selected-cell border scopes. Size is in eighths of a point. */
-/** A complete border spec: style, width and colour. Ops carry all three, never a partial edit. */
 export interface TableBorderSpecInput {
   readonly style: TableBorderStyle;
   readonly size: number;
@@ -186,6 +185,16 @@ export {
   type RevisionAddress,
   type RevisionAttributionInput,
 } from './tree-op-revision-attribution.ts';
+
+/**
+ * One row's `w:tblHeader` edit in `setTableProperties`.
+ *
+ * @public
+ */
+export interface TableHeaderRowFlag {
+  readonly rowId: string;
+  readonly flag: 'on' | 'off' | 'clear';
+}
 
 /**
  * Every mutation the store accepts, as one JSON-safe discriminated union.
@@ -837,6 +846,12 @@ export type TreeDocOp =
       readonly tableId: string;
       readonly styleId?: string;
       readonly headerRowCount?: number;
+      /**
+       * Per-row `w:tblHeader` edits (CT_OnOff in CT_TrPr, ECMA-376 Part 1, 17.4.49), exclusive
+       * with `headerRowCount`. `on` writes the toggle on. `off` writes `w:val="0"`, so a table
+       * style cannot turn the row on. `clear` removes the toggle and a `w:trPr` left empty.
+       */
+      readonly headerRowFlags?: readonly TableHeaderRowFlag[];
       readonly columnWidthsTwips?: readonly number[];
     }
   | {

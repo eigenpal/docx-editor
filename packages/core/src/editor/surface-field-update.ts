@@ -25,7 +25,7 @@ import {
 import { parseRefInstruction } from '../layout/field-ref-parse.ts';
 import { fieldOnOffAttribute } from '../store/package/field-nodes.ts';
 import { storyParagraphs, storyRootsOf } from '../store/package/story-blocks.ts';
-import { locateHeaderFooterPart } from '../store/store/tree-package-gates.ts';
+import { readStoryPart } from './surface-scope.ts';
 import { resolveNotesPart } from '../store/package/note-references.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
@@ -117,19 +117,10 @@ interface FieldsInRange {
 }
 const NO_FIELDS: FieldsInRange = { fields: new Map(), locked: 0, unsupported: 0 };
 
-/** Inspecting field availability must not open an editable story store. */
-function fieldStoryPart(session: TreeDocxSessionView, scope: StoryScope): OoxmlPart | null {
-  if (scope.kind === 'body') return session.part();
-  const pkg = session.currentPackage();
-  if (scope.kind === 'notesPart') return resolveNotesPart(pkg, scope.noteKind) ?? null;
-  const located = locateHeaderFooterPart(pkg, scope.rId);
-  return located.ok ? located.part : null;
-}
-
 /** The REF-family fields of the paragraphs a selection covers. */
 function fieldsInRange(deps: FieldUpdateDeps): FieldsInRange {
   const scope = deps.storyScope();
-  const part = fieldStoryPart(deps.session, scope);
+  const part = readStoryPart(deps.session, scope);
   if (!part) return NO_FIELDS;
   // Only the body and the notes have a computed value; another story's fields are refused.
   const computable = scope.kind === 'body' || scope.kind === 'notesPart';

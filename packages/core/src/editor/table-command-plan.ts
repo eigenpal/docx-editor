@@ -59,6 +59,7 @@ import {
 import { mapStoreRejection, refusal } from './table-command-refusal.ts';
 import { isVisualRtlTable, visualBorderTarget } from './table-visual-rtl.ts';
 import { planDeleteCells } from './table-delete-cells-plan.ts';
+import { planToggleHeaderRow } from './table-header-rows.ts';
 
 export { TABLE_LOCKED_REASON } from './table-command-refusal.ts';
 
@@ -530,7 +531,6 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
     return planDeleteCells(input, resolveAnchor(input), planValidated);
 
   switch (command.type) {
-    case 'toggleHeaderRow':
     case 'setTableProperties':
       return refusal(
         'unsupported',
@@ -592,6 +592,16 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
       const tracked = asSuggested(part, planned.op, input.suggestingAuthor);
       const invalid = validateOps(part, [tracked]);
       return invalid ?? { ok: true, ops: [planned.op], selection: { kind: 'adoptCommittedCaret' } };
+    }
+    case 'toggleHeaderRow': {
+      if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
+      const planned = planToggleHeaderRow(part, input.layout, anchor);
+      if (!planned.ok) {
+        return 'rejection' in planned
+          ? mapStoreRejection(planned.rejection)
+          : refusal('unsupported', planned.reason);
+      }
+      return planValidated(part, [planned.op], { kind: 'preserveSelection' });
     }
     case 'insertRow': {
       if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
@@ -805,7 +815,6 @@ export function tableCommandCanSupport(command: EditorCommand): {
     return { supported: false, reason: `command '${command.type}' is not a table command` };
   }
   switch (command.type) {
-    case 'toggleHeaderRow':
     case 'setTableProperties':
       return {
         supported: false,

@@ -75,6 +75,7 @@ import {
   ContextMenuInsertColumnRight,
   ContextMenuMoveRowUp,
   ContextMenuMoveRowDown,
+  ContextMenuRepeatHeaderRow,
   ContextMenuMoveColumnLeft,
   ContextMenuMoveColumnRight,
   ContextMenuMergeCells,
@@ -92,9 +93,12 @@ import {
   ContextMenuSelectAll,
   ContextMenuInsertPageBreak,
   ContextMenuParagraph,
+  ContextMenuRestartNumbering,
+  ContextMenuContinueNumbering,
   ContextMenuRefreshToc,
   ContextMenuRefreshTocPageNumbers,
   ContextMenuRemoveToc,
+  useNumberedListAtSelection,
   useTableContextMenuVisible,
 } from './parts';
 import {
@@ -342,6 +346,22 @@ function fieldUpdateContextEntries(): readonly DefaultEntry[] {
   ];
 }
 
+function listContextEntries(): readonly DefaultEntry[] {
+  return [
+    { kind: 'separator', id: 'sep.list' },
+    {
+      kind: 'row',
+      id: ContextMenuRestartNumbering.docxRow,
+      render: () => <ContextMenuRestartNumbering />,
+    },
+    {
+      kind: 'row',
+      id: ContextMenuContinueNumbering.docxRow,
+      render: () => <ContextMenuContinueNumbering />,
+    },
+  ];
+}
+
 function tocContextEntries(): readonly DefaultEntry[] {
   return [
     { kind: 'separator', id: 'sep.toc' },
@@ -360,11 +380,13 @@ export function contextMenuDefaultSet(
   tableContextVisible: boolean,
   tocContextVisible = false,
   sectionBreakContextVisible = false,
-  fieldUpdateContextVisible = false
+  fieldUpdateContextVisible = false,
+  listContextVisible = false
 ): readonly DefaultEntry[] {
   return [
     ...BASE_DEFAULT_SET,
     ...(fieldUpdateContextVisible ? fieldUpdateContextEntries() : []),
+    ...(listContextVisible ? listContextEntries() : []),
     ...(sectionBreakContextVisible ? sectionBreakContextEntries() : []),
     ...(tableContextVisible ? tableContextEntries() : []),
     ...(tocContextVisible ? tocContextEntries() : []),
@@ -416,6 +438,7 @@ export const DocxEditorContextMenu = defineComponent({
     const tableContextVisible = useTableContextMenuVisible();
     const sectionBreak = useSectionBreakAtSelection();
     const fieldAtSelection = useFieldAtSelection();
+    const listContextVisible = useNumberedListAtSelection();
     const hostRef = ref<HTMLDivElement | null>(null);
     const panelRef = ref<HTMLDivElement | null>(null);
     const anchor = ref<ContextMenuAnchor | null>(null);
@@ -438,7 +461,8 @@ export const DocxEditorContextMenu = defineComponent({
         tableContextVisible.value,
         tocId.value !== null,
         sectionBreak.value !== null,
-        fieldAtSelection.value
+        fieldAtSelection.value,
+        listContextVisible.value
       )
     );
 
@@ -751,6 +775,8 @@ export interface DocxEditorContextMenuNamespace {
   readonly InsertPageBreak: typeof ContextMenuInsertPageBreak;
   /** Opens the Paragraph dialog. */
   readonly Paragraph: typeof ContextMenuParagraph;
+  readonly RestartNumbering: typeof ContextMenuRestartNumbering;
+  readonly ContinueNumbering: typeof ContextMenuContinueNumbering;
   readonly SelectTable: typeof ContextMenuSelectTable;
   readonly SelectCell: typeof ContextMenuSelectCell;
   readonly SelectColumn: typeof ContextMenuSelectColumn;
@@ -769,6 +795,7 @@ export interface DocxEditorContextMenuNamespace {
   readonly InsertColumnRight: typeof ContextMenuInsertColumnRight;
   readonly MoveRowUp: typeof ContextMenuMoveRowUp;
   readonly MoveRowDown: typeof ContextMenuMoveRowDown;
+  readonly RepeatHeaderRow: typeof ContextMenuRepeatHeaderRow;
   readonly MoveColumnLeft: typeof ContextMenuMoveColumnLeft;
   readonly MoveColumnRight: typeof ContextMenuMoveColumnRight;
   readonly MergeCells: typeof ContextMenuMergeCells;
@@ -804,6 +831,8 @@ export const ContextMenu = Object.assign(DocxEditorContextMenu, {
   SelectAll: ContextMenuSelectAll,
   InsertPageBreak: ContextMenuInsertPageBreak,
   Paragraph: ContextMenuParagraph,
+  RestartNumbering: ContextMenuRestartNumbering,
+  ContinueNumbering: ContextMenuContinueNumbering,
   SelectTable: ContextMenuSelectTable,
   SelectCell: ContextMenuSelectCell,
   SelectColumn: ContextMenuSelectColumn,
@@ -818,6 +847,7 @@ export const ContextMenu = Object.assign(DocxEditorContextMenu, {
   InsertColumnRight: ContextMenuInsertColumnRight,
   MoveRowUp: ContextMenuMoveRowUp,
   MoveRowDown: ContextMenuMoveRowDown,
+  RepeatHeaderRow: ContextMenuRepeatHeaderRow,
   MoveColumnLeft: ContextMenuMoveColumnLeft,
   MoveColumnRight: ContextMenuMoveColumnRight,
   MergeCells: ContextMenuMergeCells,

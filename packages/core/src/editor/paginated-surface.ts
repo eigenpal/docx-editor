@@ -167,6 +167,7 @@ import {
   ORIGIN_IDS,
   paragraphTextOf,
   resolveTocRowHeadings,
+  validateTreeOp,
   type OoxmlElement,
   type StoryScope,
   type TreeDocOp,
@@ -224,7 +225,7 @@ import { afterNextPaint, landingGuard } from './surface-composition-commit.ts';
 import { createTypeBuffer } from './surface-type-buffer.ts';
 import { createSurfaceHosting } from './surface-host-move.ts';
 import { reviewItemsAtSelection } from '../store/store/review-items.ts';
-import { mergedPredecessorsOf } from '../layout/line-segments.ts';
+import { markerHolding, mergedPredecessorsOf } from '../layout/line-segments.ts';
 import type { CaretGeometry } from '../layout/semantic-interaction.ts';
 import {
   paintSelectionOverlay,
@@ -358,10 +359,11 @@ import { createReviewViewState } from './surface-review-view.ts';
 import { selectionsEqual } from './dom-selection.ts';
 import { createSurfaceSelectionSync } from './surface-selection-sync.ts';
 import { createSurfaceStructure } from './surface-structure.ts';
+import { createSurfaceListRestart, LIST_ITEM_LOCKED_REFUSAL } from './surface-list-restart.ts';
 import { sectionBreakBackspace, surfaceSectionBreakOps } from './section-break-edits.ts';
 import { caretMark } from './caret-mark.ts';
 import { createCompositionPageBreak } from './surface-composition-page-break.ts';
-import { listDefinitionReads } from './list-level-geometry.ts';
+import { isOutlineStyle, listDefinitionReads } from './list-level-geometry.ts';
 // Deep import, not the store barrel: re-exporting a bound from there pulls the whole store
 // namespace into the published editor-api surface for one number.
 import { createFieldLinkRegistry } from './surface-field-links.ts';
@@ -379,6 +381,7 @@ import {
   setEditingModeChrome,
   setStoryEditingChrome,
   storyScopeOf,
+  readStoryPart,
   partOfNodeId,
   storyScopeOfNodeId,
   noteScopeIdInLayout,
@@ -397,6 +400,7 @@ import { pictureInsertHooks } from './picture-insert-caret.ts';
 import { createChartOps } from './surface-chart-ops.ts';
 import {
   createHeaderFooterScopeController,
+  sectionForPage,
   isDocumentProtectionBatch,
   isWriteAwayFromCaret,
 } from './surface-hf-editing.ts';
@@ -421,26 +425,7 @@ import { cutControlRemovalOps } from './cut-control-removal.ts';
 import { overlaySheet, sizeOverlaySheets } from './surface-overlay-sheet.ts';
 import type { SurfaceOverlayFrame, SurfaceOverlayPainter } from './surface-overlay-sheet.ts';
 
-export type {
-  ContentControlOps,
-  ContentControlSurfaceState,
-  DrawingSelectionIntent,
-  OpenPaginatedResult,
-  PaginatedSurface,
-  PaginatedSurfaceOptions,
-  PaginatedSurfacePerf,
-  PaginatedSurfaceState,
-  ParagraphFlags,
-  SurfaceParagraphFormat,
-  ParagraphPropertyEdit,
-  ParagraphTabStop,
-  RemoteCaretLabelAnchor,
-  RemoteCaretLabelHost,
-  SectionBreakInsertType,
-  SurfaceSectionBreakOps,
-  ReviewWriteIntent,
-  SurfaceFormatting,
-} from './paginated-surface-contract.ts';
+export type * from './paginated-surface-contract.ts';
 import { revisionDateNow } from '../automation/revision-date.ts';
 import { createSurfaceRefusalLog } from './surface-refusal-log.ts';
 
@@ -756,6 +741,21 @@ export function mountPaginatedSurface(
     () => (historyTable.caret() ? null : cellSelection),
     () => historyTable.caret() !== null
   );
+  function stepHistory(direction: 'undo' | 'redo'): void {
+    formatPainter.dropWaitingPaint();
+    if (editingMode === 'view' || refreshWriteBlocked(container)) {
+      lastRejection = refuse(VIEWING_REFUSAL);
+      options.onChange?.(currentState());
+      return;
+    }
+    // Batched typing becomes its own undo step BEFORE the rewind, so undo
+    // first removes what was just typed rather than skipping past it.
+    typeBuffer.flush();
+    typingHistory.end();
+    collaborationSession?.flushPendingJournals();
+    caretFormatHistory.step(direction, restoreCaretFormat, () => moveDocumentHistory(direction));
+  }
+
   function moveDocumentHistory(direction: 'undo' | 'redo'): void {
     let mark: ReturnType<TreeDocxSession['undo']> = null;
     const member = drawingIntent.kind === 'pointer' ? drawingIntent : null;
@@ -964,31 +964,7 @@ export function mountPaginatedSurface(
   const storyScope = () =>
     storyScopeOf(hfScope?.getActive() ?? null, noteOps?.activeNoteScope() ?? null);
   const noteScopeId = () => noteOps?.activeNoteScope()?.id ?? null;
-  /**
-   * The section a page belongs to, and where that section starts.
-   *
-   * A page is the only thing a pointer entry knows, and a header belongs to a SECTION: one
-   * header may be referenced by several, and their page geometry can differ. Without this the
-   * entry defaulted to section 0, so double-clicking the header on a landscape page answered
-   * with the first section's portrait width — which is the ruler's clamp and the grid width
-   * `insertTableOp` divides.
-   *
-   * A single-section document has no spans and every page belongs to section 0.
-   */
-  const sectionAtPage = (pageIndex: number): { sectionIndex: number; sectionStart: number } => {
-    const spans = layoutSession.multi?.spans;
-    let sectionIndex = 0;
-    let sectionStart = 0;
-    if (spans && spans.length > 0) {
-      for (let index = 0; index < spans.length; index += 1) {
-        const span = spans[index]!;
-        sectionIndex = index;
-        sectionStart = span.startIndex;
-        if (pageIndex < span.startIndex + span.pageCount) break;
-      }
-    }
-    return { sectionIndex, sectionStart };
-  };
+  const sectionAtPage = (pageIndex: number) => sectionForPage(layoutSession, pageIndex);
   /** The split's tail now: its own id, or the paragraph after the head once renamed. */
   const splitTailNow = (tail: string, head: string, distance = 1): string | null => {
     if (textboxEditing?.active()) {
@@ -1437,6 +1413,53 @@ export function mountPaginatedSurface(
     ),
     styleCascade,
     defaultTabStopPt,
+  });
+  // Restart and continue numbering: their own lane, over the same session and commit.
+  const listRestart = createSurfaceListRestart({
+    order: paragraphOrder,
+    // A restart or continue moves every later item, so the write lays out the whole story.
+    completeLayout: () => completeProgressiveOpen(surface),
+    // A caret, or a range inside one paragraph: a right-click on a selected word keeps it.
+    caretParagraphId: () =>
+      selection.anchor.paragraphId === selection.head.paragraphId
+        ? selection.head.paragraphId
+        : null,
+    markerOf: (paragraphId) => markerHolding(editingLayout(), paragraphId),
+    headingLevel: (numId, level) => {
+      const styleId = listDefinitionReads(
+        () => withNumberingStyleLinks(numberingIndex(), styleCascade()),
+        () => session.numberingRoot()
+      ).listLevelStyleOf(numId, level);
+      return styleId !== null && isOutlineStyle(styleCascade(), styleId);
+    },
+    ensureRestartedListInstance: (numId, level, startAt) =>
+      runWithTransactionActor(collaborationSession?.identity.actorId, () =>
+        session.ensureRestartedListInstance(numId, level, startAt)
+      ),
+    // The checks a commit makes, without writing: the mode rules, then each op's structural
+    // and content-lock validation against the open story.
+    opsRefusal: (ops) => {
+      const refusal = writeRefusal(true, ops, false);
+      if (refusal) return refusal;
+      const part = readStoryPart(session, storyScope()) ?? session.part();
+      const lockOptions = options.contentLockPolicy
+        ? { contentLockPolicy: options.contentLockPolicy }
+        : {};
+      for (const op of ops) {
+        if (validateTreeOp(part, op, lockOptions)) return LIST_ITEM_LOCKED_REFUSAL;
+      }
+      return null;
+    },
+    commitOps: (ops) => {
+      let committed = false;
+      commit(() => {
+        const result = gatedSession.applyTreeOps(ops, selectionMark(), undefined, storyScope());
+        committed = result.committed;
+        return result;
+      });
+      return committed;
+    },
+    publishRefusal,
   });
   /** The contract's `replacementLanding`; the hyperlink lane reads the same rule. */
   function replacementLanding(paragraphId: string, start: number, end: number): number | null {
@@ -4849,6 +4872,7 @@ export function mountPaginatedSurface(
     },
 
     ...structure,
+    ...listRestart,
     ...surfaceSectionBreakOps(
       () => surface,
       (id) => textOf(id).length
@@ -5441,35 +5465,11 @@ export function mountPaginatedSurface(
     setCellSelection,
     layoutSession: () => layoutSession,
 
-    undo: () => {
-      formatPainter.dropWaitingPaint();
-      // Undo is a WRITE. It reached the session directly, so a document the toolbar called
-      // read-only silently rewound under the reader's hands — the one lane that walked past
-      // `applyOps`, `applyPmDoc` and `commitReviewOps` alike.
-      if (editingMode === 'view' || refreshWriteBlocked(container)) {
-        lastRejection = refuse(VIEWING_REFUSAL);
-        options.onChange?.(currentState());
-        return;
-      }
-      // Batched typing becomes its own undo step BEFORE the rewind, so undo
-      // first removes what was just typed rather than skipping past it.
-      typeBuffer.flush();
-      typingHistory.end();
-      collaborationSession?.flushPendingJournals();
-      caretFormatHistory.step('undo', restoreCaretFormat, () => moveDocumentHistory('undo'));
-    },
-    redo: () => {
-      formatPainter.dropWaitingPaint();
-      if (editingMode === 'view' || refreshWriteBlocked(container)) {
-        lastRejection = refuse(VIEWING_REFUSAL);
-        options.onChange?.(currentState());
-        return;
-      }
-      typeBuffer.flush();
-      typingHistory.end();
-      collaborationSession?.flushPendingJournals();
-      caretFormatHistory.step('redo', restoreCaretFormat, () => moveDocumentHistory('redo'));
-    },
+    // Undo and redo are WRITES. They reached the session directly, so a document the toolbar
+    // called read-only silently rewound under the reader's hands — the one lane that walked
+    // past `applyOps`, `applyPmDoc` and `commitReviewOps` alike.
+    undo: () => stepHistory('undo'),
+    redo: () => stepHistory('redo'),
     sectionAtPage,
     activeScope: () => {
       const frame = textboxEditing?.active();

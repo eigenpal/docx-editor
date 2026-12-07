@@ -529,7 +529,9 @@
     "sectionBreakToNextPage": "Changer en saut de section page suivante",
     "updateAllFields": "Mettre à jour tous les champs",
     "updateField": "Mettre à jour le champ",
-    "updateFieldShortcut": "F9"
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "Continuer la numérotation",
+    "restartNumbering": "Recommencer à 1"
   },
   "documentOutline": {
     "ariaLabel": "Plan du document",
@@ -618,7 +620,8 @@
     },
     "clearCellFill": "Effacer le remplissage de la cellule",
     "deleteColumns": "Supprimer les colonnes",
-    "deleteRows": "Supprimer les lignes"
+    "deleteRows": "Supprimer les lignes",
+    "repeatHeaderRow": "Répéter comme ligne d'en-tête"
   },
   "tableAdvanced": {
     "verticalAlignment": "Alignement vertical",
@@ -1279,7 +1282,18 @@
     "tocNotRefreshable": "L'éditeur ne peut pas mettre à jour cette table des matières.",
     "pageNumberFormat": "Ce format de numéro de page n'est pas pris en charge",
     "pageNumberStart": "Le premier numéro de page doit être un nombre entier de 0 à 9999",
-    "sectionUnaddressable": "Cette section n'a aucun paragraphe que l'éditeur peut utiliser pour la modifier"
+    "sectionUnaddressable": "Cette section n'a aucun paragraphe que l'éditeur peut utiliser pour la modifier",
+    "headerRowSuggesting": "Les lignes d'en-tête ne peuvent pas changer pendant les suggestions. Arrêtez de suggérer pour les modifier.",
+    "headerRowsAtTop": "Les lignes d'en-tête commencent à la première ligne. Marquez d'abord les lignes au-dessus comme lignes d'en-tête.",
+    "headerRowsMerged": "Une cellule fusionnée d'une ligne d'en-tête garde ces lignes dans les lignes d'en-tête",
+    "listContinueFirstItem": "Seul le premier élément d'une liste peut continuer une liste précédente",
+    "listContinueNone": "Il n'y a aucune liste numérotée précédente à continuer",
+    "listNotNumbered": "Le curseur n'est pas dans un élément de liste numérotée",
+    "listRestartHeading": "La numérotation des titres ne peut pas recommencer à un seul titre",
+    "listRestartNoOp": "La liste commence déjà à ce numéro ici",
+    "listRestartValue": "La valeur de départ doit être un nombre entier compris entre 0 et 9999",
+    "listOneItem": "Sélectionnez un élément de liste pour modifier sa numérotation",
+    "listItemLocked": "Un élément suivant de la liste est verrouillé"
   },
   "equationPopup": {
     "apply": "Appliquer",

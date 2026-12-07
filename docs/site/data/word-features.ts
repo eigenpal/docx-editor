@@ -468,7 +468,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Lists that share a numbering definition count together. A start override restarts the shared count at its specified level. Headers and footers share a separate count from the body.',
+      "Lists that share a numbering definition count together, and a start override restarts the count. Restart or continue a list from the context menu, or set an item's number through the command API. Headers and footers count apart from the body.",
   },
   {
     id: 'lists.picture-bullets',
@@ -547,7 +547,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Tables continue across pages with repeated headers and row splitting. Row heights, merged cells, and compatibility settings affect page breaks. Some oversized rows in older compatibility modes extend beyond the page or split differently.',
+      'Tables continue across pages with row splitting and header rows that repeat, which you set from the table context menu. Row heights, merged cells, and compatibility settings affect page breaks. Some oversized rows in older compatibility modes extend beyond the page or split differently.',
   },
   {
     id: 'tables.nested',

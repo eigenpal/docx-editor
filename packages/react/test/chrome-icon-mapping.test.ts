@@ -77,6 +77,7 @@ const ICON_FOR_SLOT: Record<string, string> = {
   'table.cellFill': 'format_color_fill',
   'table.mergeCells': 'call_merge',
   'table.splitCell': 'call_split',
+  'table.headerRow': 'table_rows',
   'table.moveRowUp': 'arrow_upward',
   'table.moveRowDown': 'arrow_downward',
   'table.moveColumnLeft': 'arrow_back',

@@ -81,6 +81,18 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'the first page number must be a whole number from 0 to 9999': 'disabledReason.pageNumberStart',
   'the page number format is not supported': 'disabledReason.pageNumberFormat',
   'this section holds no paragraph to address it by': 'disabledReason.sectionUnaddressable',
+  // Keyed on the refusals in the engine's `surface-list-restart.ts`; the sentences must stay
+  // the same.
+  'the paragraph is not a numbered list item': 'disabledReason.listNotNumbered',
+  'select one list item to change its numbering': 'disabledReason.listOneItem',
+  'a later item of the list is locked': 'disabledReason.listItemLocked',
+  'the list already starts at that value here': 'disabledReason.listRestartNoOp',
+  'the numbering of a heading style cannot restart at one paragraph':
+    'disabledReason.listRestartHeading',
+  'the start value must be a whole number from 0 to 9999': 'disabledReason.listRestartValue',
+  'no earlier numbered list to continue': 'disabledReason.listContinueNone',
+  'only the first item of a list can continue an earlier list':
+    'disabledReason.listContinueFirstItem',
   // Sentences earlier releases gave; hosts that override their keys keep working.
   // Earlier releases refused paragraph formatting inside a data-bound control with this one.
   'this content is bound to data and cannot change': 'disabledReason.boundParagraphFormat',
@@ -112,6 +124,14 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   // Keyed on the row and column move refusals in the engine's `table-move-plan.ts`; the
   // sentences must stay the same.
   'nothing is above the table for the rows to move past': 'disabledReason.rowsAtTop',
+  // Keyed on `HEADER_ROW_START_REASON` and `HEADER_ROW_MERGED_REASON` in the engine's
+  // `table-header-rows.ts`, and on `SUGGESTING_HEADER_ROW_REFUSAL` in
+  // `surface-suggesting-structure.ts`; keep the sentences.
+  'header rows must start at the first row of the table': 'disabledReason.headerRowsAtTop',
+  'a merged cell from a header row keeps these rows in the header rows':
+    'disabledReason.headerRowsMerged',
+  'suggesting cannot change header rows; stop suggesting to change them':
+    'disabledReason.headerRowSuggesting',
   'nothing is below the table for the rows to move past': 'disabledReason.rowsAtBottom',
   'the columns are already at the left edge of the table': 'disabledReason.columnsAtLeft',
   'the columns are already at the right edge of the table': 'disabledReason.columnsAtRight',
