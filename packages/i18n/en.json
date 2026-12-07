@@ -9,6 +9,11 @@
   },
   "disabledReason": {
     "selectedCellsChanged": "A collaborator changed the selected cells. Select them again.",
+    "textDragOtherStory": "Drop the text in the same part of the document that it came from.",
+    "textDragStale": "The dragged text changed before the drop. Drag it again.",
+    "textDragBodyOnly": "You can drag text only in the main document text.",
+    "textDragTooLarge": "The selection is too large to drag. Cut and paste it instead.",
+    "textDragUnsupported": "This selection cannot be dragged. Cut and paste it instead.",
     "noReviewChanges": "There are no changes to review.",
     "reviewHiddenChanges": "These changes would also resolve changes the filter hides. Clear the filter to review them first.",
     "reviewOtherChanges": "These changes would also resolve changes you did not select. Decide each change on its own.",
@@ -1012,7 +1017,9 @@
     "errors": {
       "readOnly": "This document is read-only.",
       "noTarget": "Drop onto editable text.",
-      "unsupported": "Drop a PNG, JPEG, GIF, or text."
+      "unsupported": "Drop a PNG, JPEG, GIF, or text.",
+      "locked": "Text cannot be dropped in locked content.",
+      "otherStory": "Drop the text in the main document text."
     }
   },
   "imageInsert": {

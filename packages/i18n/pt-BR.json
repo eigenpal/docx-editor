@@ -1087,7 +1087,9 @@
     "errors": {
       "readOnly": "Este documento é somente leitura.",
       "noTarget": "Solte sobre um texto editável.",
-      "unsupported": "Solte uma imagem PNG, JPEG, GIF ou um texto."
+      "unsupported": "Solte uma imagem PNG, JPEG, GIF ou um texto.",
+      "locked": "Não é possível soltar texto em conteúdo bloqueado.",
+      "otherStory": "Solte o texto no texto principal do documento."
     }
   },
   "imageInsert": {
@@ -1314,7 +1316,12 @@
     "listItemLocked": "Um item posterior da lista está bloqueado",
     "listContinueValue": "O número não pode ser menor que o próximo número da lista anterior",
     "listContinueUnknown": "O próximo número da lista anterior não é conhecido aqui",
-    "listContinueNextOnly": "Acima de 9999, a lista continua apenas no próximo número da lista anterior"
+    "listContinueNextOnly": "Acima de 9999, a lista continua apenas no próximo número da lista anterior",
+    "textDragOtherStory": "Solte o texto na mesma parte do documento de onde ele veio.",
+    "textDragStale": "O texto arrastado mudou antes de ser solto. Arraste-o novamente.",
+    "textDragBodyOnly": "Você só pode arrastar texto no texto principal do documento.",
+    "textDragTooLarge": "A seleção é grande demais para arrastar. Recorte e cole.",
+    "textDragUnsupported": "Esta seleção não pode ser arrastada. Recorte e cole."
   },
   "equationPopup": {
     "apply": "Aplicar",

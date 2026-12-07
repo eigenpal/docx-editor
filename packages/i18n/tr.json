@@ -1087,7 +1087,9 @@
     "errors": {
       "readOnly": "Bu belge salt okunurdur.",
       "noTarget": "Düzenlenebilir metnin üzerine bırakın.",
-      "unsupported": "PNG, JPEG, GIF görseli veya metin bırakın."
+      "unsupported": "PNG, JPEG, GIF görseli veya metin bırakın.",
+      "locked": "Metin kilitli içeriğe bırakılamaz.",
+      "otherStory": "Metni belgenin ana metnine bırakın."
     }
   },
   "imageInsert": {
@@ -1314,7 +1316,12 @@
     "listItemLocked": "Listenin sonraki bir öğesi kilitli",
     "listContinueValue": "Numara, önceki listenin sonraki numarasından küçük olamaz",
     "listContinueUnknown": "Önceki listenin sonraki numarası burada bilinmiyor",
-    "listContinueNextOnly": "9999'un üzerinde liste yalnızca önceki listenin sonraki numarasından devam eder"
+    "listContinueNextOnly": "9999'un üzerinde liste yalnızca önceki listenin sonraki numarasından devam eder",
+    "textDragOtherStory": "Metni geldiği belge bölümüne bırakın.",
+    "textDragStale": "Sürüklenen metin bırakılmadan önce değişti. Yeniden sürükleyin.",
+    "textDragBodyOnly": "Metni yalnızca belgenin ana metninde sürükleyebilirsiniz.",
+    "textDragTooLarge": "Seçim sürüklemek için çok büyük. Kesip yapıştırın.",
+    "textDragUnsupported": "Bu seçim sürüklenemez. Kesip yapıştırın."
   },
   "equationPopup": {
     "apply": "Uygula",

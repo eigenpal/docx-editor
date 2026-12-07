@@ -1087,7 +1087,9 @@
     "errors": {
       "readOnly": "Dieses Dokument ist schreibgeschützt.",
       "noTarget": "Ziehen Sie das Element auf bearbeitbaren Text.",
-      "unsupported": "Ziehen Sie ein PNG-, JPEG- oder GIF-Bild oder Text hierher."
+      "unsupported": "Ziehen Sie ein PNG-, JPEG- oder GIF-Bild oder Text hierher.",
+      "locked": "Text kann nicht in gesperrten Inhalt gezogen werden.",
+      "otherStory": "Ziehen Sie den Text in den Haupttext des Dokuments."
     }
   },
   "imageInsert": {
@@ -1314,7 +1316,12 @@
     "listItemLocked": "Ein späteres Element der Liste ist gesperrt",
     "listContinueValue": "Die Nummer darf nicht kleiner als die nächste Nummer der vorherigen Liste sein",
     "listContinueUnknown": "Die nächste Nummer der vorherigen Liste ist hier nicht bekannt",
-    "listContinueNextOnly": "Über 9999 wird die Liste nur mit der nächsten Nummer der vorherigen Liste fortgesetzt"
+    "listContinueNextOnly": "Über 9999 wird die Liste nur mit der nächsten Nummer der vorherigen Liste fortgesetzt",
+    "textDragOtherStory": "Legen Sie den Text im selben Teil des Dokuments ab, aus dem er stammt.",
+    "textDragStale": "Der gezogene Text hat sich vor dem Ablegen geändert. Ziehen Sie ihn erneut.",
+    "textDragBodyOnly": "Sie können Text nur im Haupttext des Dokuments ziehen.",
+    "textDragTooLarge": "Die Auswahl ist zu groß zum Ziehen. Schneiden Sie sie aus und fügen Sie sie ein.",
+    "textDragUnsupported": "Diese Auswahl kann nicht gezogen werden. Schneiden Sie sie aus und fügen Sie sie ein."
   },
   "equationPopup": {
     "apply": "Übernehmen",
