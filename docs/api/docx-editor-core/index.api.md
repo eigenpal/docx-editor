@@ -2597,7 +2597,7 @@ export type EditorCommand = {
 }[keyof EditorCommands];
 
 // @public
-export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHeaderFooterCommands, EditorNoteCommands, EditorFormatPainterCommands, EditorTableMoveCommands, EditorSectionCommands, EditorBookmarkCommands, EditorChartCommands, EditorEmbeddedObjectCommands {
+export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHeaderFooterCommands, EditorNoteCommands, EditorFormatPainterCommands, EditorTableMoveCommands, EditorSectionCommands, EditorListNumberingCommands, EditorFieldCommands, EditorBookmarkCommands, EditorChartCommands, EditorEmbeddedObjectCommands {
     clearFormatting: Record<never, never>;
     commitTableColumnDividerResize: {
         layoutWidthsTwips?: readonly number[];
@@ -2612,7 +2612,6 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
         target: TableRightEdgeResizeTarget;
     };
     compareDocuments: CompareDocumentsRequest;
-    continueListNumbering: Record<never, never>;
     copy: Record<never, never>;
     cut: Record<never, never>;
     decreaseFontSize: Record<never, never>;
@@ -2659,7 +2658,6 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
         where: 'above' | 'below';
     };
     insertTextBox: Record<never, never>;
-    insertToc: Record<never, never>;
     // (undocumented)
     mergeCells: Record<never, never>;
     navigateHighlight: NavigateHighlightCommand;
@@ -2677,16 +2675,8 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
     };
     // (undocumented)
     redo: Record<never, never>;
-    // (undocumented)
-    refreshToc: {
-        mode?: 'entire' | 'pageNumbers';
-        tocId?: string;
-    };
     removeTabMark: {
         positionTwips: number;
-    };
-    removeToc: {
-        tocId?: string;
     };
     replaceAcceptedText: ReplaceAcceptedTextCommand;
     replaceAllMatches: {
@@ -2707,9 +2697,6 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
         text: string;
     };
     resolveAllReviewChanges: ResolveReviewChangesOptions;
-    restartListNumbering: {
-        startAt?: number;
-    };
     selectAll: Record<never, never>;
     selectTableRegion: {
         region: 'table' | 'row' | 'column' | 'cell';
@@ -2837,9 +2824,6 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
     };
     // (undocumented)
     undo: Record<never, never>;
-    updateFields: {
-        scope?: 'selection' | 'document';
-    };
 }
 
 // @public
@@ -2933,6 +2917,22 @@ export interface EditorExecOptions extends HistoryGroupOptions {
 }
 
 // @public
+export interface EditorFieldCommands {
+    insertToc: Record<never, never>;
+    // (undocumented)
+    refreshToc: {
+        mode?: 'entire' | 'pageNumbers';
+        tocId?: string;
+    };
+    removeToc: {
+        tocId?: string;
+    };
+    updateFields: {
+        scope?: 'selection' | 'document';
+    };
+}
+
+// @public
 export class EditorFontError extends Error {
     constructor(code: EditorFontErrorCode, message: string, details?: {
         readonly cause?: unknown;
@@ -3008,6 +3008,14 @@ export type EditorHostDragEvent = typeof globalThis extends {
         readonly prototype: infer E;
     };
 } ? E : object;
+
+// @public
+export interface EditorListNumberingCommands {
+    continueListNumbering: Record<never, never>;
+    restartListNumbering: {
+        startAt?: number;
+    };
+}
 
 // @public
 export interface EditorModule {
