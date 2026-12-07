@@ -10,7 +10,7 @@
 
 # @docx-editor.dev/fonts
 
-Load open-licensed substitutes for common document fonts. The docx-editor engine uses these fonts to measure and render text.
+Exact line and page breaks require the font files your document uses. Start with `packagedFonts()` and `googleFonts()`. Add `customFonts()` for licensed families. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
 
 | Document font   | Substitute        | License           |
 | --------------- | ----------------- | ----------------- |
@@ -70,24 +70,17 @@ npm install @docx-editor.dev/fonts @docx-editor.dev/core
 
 ## Load fonts
 
-Use `packagedFonts()` to load document fonts on demand. In React, `useFonts()` keeps the resolver identity stable so rerenders do not rebuild the editor.
+Use `packagedFonts()` with `googleFonts()` to load document fonts on demand. See the [React and Vue setup examples](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
 
 ```tsx
 import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 
 function Editor({ bytes }: { bytes: Uint8Array }) {
-  const fonts = useFonts(packagedFonts());
+  const fonts = useFonts(packagedFonts(), googleFonts());
   return <DocxEditor document={bytes} fonts={fonts} />;
 }
-```
-
-To add Google Fonts, import its resolver and pass it after `packagedFonts()`:
-
-```ts
-import { googleFonts } from '@docx-editor.dev/fonts/google';
-
-const fonts = useFonts(packagedFonts(), googleFonts());
 ```
 
 Call `useFonts()` inside a component.
