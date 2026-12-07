@@ -55,9 +55,9 @@ function coldMarkersOf(editor: Editor): (string | null)[] {
   }
 }
 
-async function pairedEditors() {
+async function pairedEditors(body = item('one') + item('two') + item('three') + item('four')) {
   const peers = await harness.pair(
-    zipDocument(item('one') + item('two') + item('three') + item('four'), {
+    zipDocument(body, {
       overrides:
         '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>',
       documentRels:
@@ -185,6 +185,32 @@ test('a continue that advances the count converges while a peer adds an item', a
 
   alice.surface!.undo();
   expect(converged().slice(0, 4)).toEqual(['1.', '2.', '1.', '2.']);
+  alice.surface!.redo();
+  expect(converged()).toEqual(merged);
+});
+
+test('a restart that moves a hidden item converges while a peer adds an item', async () => {
+  // The third item's paragraph mark and text are hidden: it draws no marker, but it counts.
+  const hidden =
+    '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>' +
+    '<w:rPr><w:vanish/></w:rPr></w:pPr><w:r><w:rPr><w:vanish/></w:rPr><w:t>h</w:t></w:r></w:p>';
+  const { alice, bob, converged, pause, resume } = await pairedEditors(
+    item('one') + item('two') + hidden + item('four')
+  );
+  expect(converged()).toEqual(['1.', '2.', '4.']);
+
+  pause();
+  caret(alice, 1, 0);
+  expect(alice.exec({ type: 'restartListNumbering', startAt: 5 }).ok).toBe(true);
+  caret(bob, 3, 4);
+  bob.surface!.splitParagraph();
+  resume();
+  // Bob's new item names the first list, which counts on after the restarted one.
+  const merged = converged();
+  expect(merged).toEqual(['1.', '5.', '7.', '8.']);
+
+  alice.surface!.undo();
+  expect(converged()).toEqual(['1.', '2.', '4.', '5.']);
   alice.surface!.redo();
   expect(converged()).toEqual(merged);
 });

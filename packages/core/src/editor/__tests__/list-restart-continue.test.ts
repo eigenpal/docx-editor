@@ -667,6 +667,22 @@ describe('a restart on a sub-level', () => {
     expect(markers(editor)).toEqual(['1.', '1.1', '1.7', '2.1', '2.2']);
   });
 
+  test('moves a hidden item inside the range with the visible ones', async () => {
+    const hidden =
+      '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>' +
+      '<w:rPr><w:vanish/></w:rPr></w:pPr><w:r><w:rPr><w:vanish/></w:rPr><w:t>h</w:t></w:r></w:p>';
+    const editor = mount(docx(item('a', '1') + item('b', '1') + hidden + item('d', '1')));
+    expect(markers(editor)).toEqual(['1.', '2.', '4.']);
+    caretIn(editor, 1);
+    expect(editor.exec({ type: 'restartListNumbering', startAt: 5 }).ok).toBe(true);
+    expect(markers(editor)).toEqual(['1.', '5.', '7.']);
+    const xml = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+    // The hidden item names the new instance too, so it keeps counting in the new list.
+    expect(xml.match(/<w:numId w:val="5"\/>/g)?.length).toBe(3);
+    editor.exec({ type: 'undo' });
+    expect(markers(editor)).toEqual(['1.', '2.', '4.']);
+  });
+
   test('an advanced continue ends at a higher item of the moved list', () => {
     // `w:num` 17 numbers in roman numerals; its items join the decimal list before it.
     const roman =

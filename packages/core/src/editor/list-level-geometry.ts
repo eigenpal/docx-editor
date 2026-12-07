@@ -211,14 +211,22 @@ function markerFormatOf(
   };
 }
 
+const countedListItemsByMap = new WeakMap<
+  ReadonlyMap<string, ResolvedListItem>,
+  readonly CountedListItem[]
+>();
+
 /**
  * The list items a body layout counted, in story order, with the counters each one drew with.
  * Null without a count: the story is not the body, or nothing is numbered.
  */
 export function countedListItemsOf(
   items: ReadonlyMap<string, ResolvedListItem> | undefined
-): CountedListItem[] | null {
+): readonly CountedListItem[] | null {
   if (!items) return null;
+  // One layout pass keeps one map, so an open dialog reads the list once per pass.
+  const cached = countedListItemsByMap.get(items);
+  if (cached) return cached;
   const counted: CountedListItem[] = [];
   for (const [paragraphId, item] of items) {
     const source = listItemNumberSource(item);
@@ -231,6 +239,7 @@ export function countedListItemsOf(
       ...(source ? { counters: source.expandCounters } : {}),
     });
   }
+  countedListItemsByMap.set(items, counted);
   return counted;
 }
 
