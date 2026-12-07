@@ -9,3 +9,10 @@ export type {
   DeleteCellsSession,
   DeleteCellsChromeHandlers,
 } from './popup-sessions.ts';
+export type {
+  TableMenuAnchor,
+  TableMenuChromeHandlers,
+  TableMenuKind,
+  TableMenuRequests,
+  TableMenuSession,
+} from './table-menu-chrome.ts';

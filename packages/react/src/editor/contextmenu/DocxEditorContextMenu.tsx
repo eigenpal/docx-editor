@@ -436,7 +436,8 @@ function splitTableSubmenuOverrides(children: readonly ReactNode[]): {
   return { rest, overrides: overrides.size ? overrides : NO_SUBMENU_OVERRIDES };
 }
 
-function rowOfChild(child: ReactNode): string | null {
+/** The packaged row a host child names, or null for its own content. @internal */
+export function rowOfChild(child: ReactNode): string | null {
   if (!isValidElement(child)) return null;
   const unwrapped = unwrapFragment(child, rowOfChild);
   if (unwrapped !== null) return unwrapped;

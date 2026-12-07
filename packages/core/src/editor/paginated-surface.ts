@@ -6062,6 +6062,7 @@ export function mountPaginatedSurface(
     handlePlan: (hit, command) => tableInteraction.handlePlan(hit, command, author),
     explainRefusal: (reason) => tableInteraction.explainRefusal(reason),
     history: (kind) => (kind === 'undo' ? surface.undo() : surface.redo()),
+    tableMenus: options.tableMenus,
   });
 
   render();

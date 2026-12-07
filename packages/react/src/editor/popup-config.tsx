@@ -27,7 +27,13 @@ import type { DocxEditorTextFormFieldDialogProps } from './DocxEditorTextFormFie
 import { DocxEditorHyperLink, type HyperLinkProps } from './DocxEditorHyperLink';
 import { DocxEditorContentControl, type ContentControlProps } from './DocxEditorContentControl';
 import { DocxEditorEquation } from './DocxEditorEquation';
-import { DocxEditorContextMenu, type DocxEditorContextMenuProps } from './contextmenu';
+import {
+  DocxEditorContextMenu,
+  DocxEditorTableMenu,
+  TableMenuFallbackContext,
+  type DocxEditorContextMenuProps,
+  type DocxEditorTableMenuProps,
+} from './contextmenu';
 
 /** Render overrides for automatically mounted editor popups. `false` disables automatic rendering. @public */
 export interface DocxEditorPopups {
@@ -79,6 +85,11 @@ export interface DocxEditorPopups {
   contentControl?: DocxEditorPopup<ContentControlProps>;
   equation?: DocxEditorPopup<Record<string, never>>;
   contextMenu?: DocxEditorPopup<DocxEditorContextMenuProps>;
+  /**
+   * The menu that a table row, column, or table grip opens. False leaves the engine's own
+   * menu for rows and columns, and a table grip press only selects the table.
+   */
+  tableMenu?: DocxEditorPopup<DocxEditorTableMenuProps>;
 }
 
 export const PopupConfigProvider = PopupConfigContext.Provider;
@@ -95,6 +106,12 @@ export function ConfiguredPopups() {
       {popups?.equation && renderPopup(popups.equation, {})}
       {popups?.contextMenu &&
         renderPopup(popups.contextMenu, { t: (key) => t(key as TranslationKey) })}
+      {popups?.tableMenu && (
+        // Below a table menu the host composes itself, whatever the mount order.
+        <TableMenuFallbackContext.Provider value={true}>
+          {renderPopup(popups.tableMenu, { t: (key) => t(key as TranslationKey) })}
+        </TableMenuFallbackContext.Provider>
+      )}
     </>
   );
 }
@@ -113,6 +130,8 @@ export function createPackagedPopups(
       (hyperlinkPopup === false ? false : (props) => <DocxEditorHyperLink {...props} />),
     contentControl: popups?.contentControl ?? ((props) => <DocxEditorContentControl {...props} />),
     equation: popups?.equation ?? (() => <DocxEditorEquation />),
+    tableMenu:
+      popups?.tableMenu ?? ((props) => <DocxEditorTableMenu {...props} t={t ?? props.t} />),
     contextMenu:
       popups?.contextMenu !== undefined
         ? popups.contextMenu === false

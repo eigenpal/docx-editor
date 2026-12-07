@@ -67,3 +67,14 @@ export {
   ContextMenuSelectSubmenu,
 } from './table-submenus';
 export { ContextMenuUpdateAllFields, ContextMenuUpdateField } from './field-update-rows';
+export {
+  DocxEditorTableMenu,
+  TableMenu,
+  TableMenuFallbackProvider,
+  useTableMenu,
+  useTableMenuSession,
+  type DocxEditorTableMenuNamespace,
+  type DocxEditorTableMenuProps,
+  type UseTableMenuOptions,
+  type UseTableMenuResult,
+} from './table-menu';

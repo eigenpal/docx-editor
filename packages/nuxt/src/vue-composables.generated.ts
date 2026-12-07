@@ -57,6 +57,8 @@ export const VUE_COMPOSABLES = [
   'useSelectedShape',
   'useSplitCellDialog',
   'useTableBorderTargetLabel',
+  'useTableMenu',
+  'useTableMenuSession',
   'useTextFormFieldDialog',
   'useToolbarContext',
   'useToolbarLabel',

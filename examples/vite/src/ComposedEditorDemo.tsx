@@ -859,6 +859,8 @@ export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
                         }
                       />
                     </DocxEditor.ContextMenu>
+                    {/* The menu that a row, column, or table grip opens, from the same parts. */}
+                    <DocxEditor.TableMenu />
                     <DrawingsE2eBridge />
                     <ReviewWritesE2eBridge />
                     {/* Custom remote-caret labels (PRO): the engine positions and colours each

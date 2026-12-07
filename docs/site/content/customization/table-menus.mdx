@@ -1,0 +1,338 @@
+---
+title: 'Table menus'
+description: 'Customize the menus that open from the row, column, and table grips of a DOCX table, or build your own table controls from hooks.'
+category: 'Customization'
+---
+
+When you point at a table, the editor shows three grips:
+
+- A row pill outside the table's left edge, with a grip and a button that inserts a row below.
+- A column pill on the column's top border, with a grip and a button that inserts a column to the right.
+- A table grip outside the table's top-right corner.
+
+Drag a grip to move its row, column, or table. Press a grip without dragging, or press Enter or Space while it has focus, to select the row, column, or table and open its menu. `DocxEditor.TableMenu` renders these menus. It uses the same parts and the same override rules as [`DocxEditor.ContextMenu`](/docs/2.x/customization/menus).
+
+## Default rows
+
+| Grip | Kind | Rows |
+| --- | --- | --- |
+| Row | `row` | `InsertRowAbove`, `InsertRowBelow`, `MoveRowUp`, `MoveRowDown`, `SelectRow`, `DeleteTableRow` |
+| Column | `column` | `InsertColumnLeft`, `InsertColumnRight`, `MoveColumnLeft`, `MoveColumnRight`, `SelectColumn`, `DeleteTableColumn` |
+| Table | `table` | `SelectTable`, `DeleteTable` |
+
+The grip selects its row, column, or table before the menu opens, so each row acts on that selection. The rows are the table rows of the context menu: `DocxEditor.TableMenu.InsertRowAbove` is `DocxEditor.ContextMenu.InsertRowAbove`. Each row is disabled with the engine's reason when its command would be refused, for example a column move in suggesting mode.
+
+The packaged editor mounts the menu through `popups.tableMenu`. Pass your own menu there, or compose `DocxEditor.TableMenu` in your own layout.
+
+## Hide a row
+
+Add the row's part with `hidden`.
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+<DocxEditor
+  popups={{
+    tableMenu: (props) => (
+      <DocxEditor.TableMenu {...props}>
+        <DocxEditor.TableMenu.DeleteTableRow hidden />
+        <DocxEditor.TableMenu.DeleteTableColumn hidden />
+      </DocxEditor.TableMenu>
+    ),
+  }}
+/>
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<script setup lang="ts">
+import { h } from 'vue';
+import { DocxEditor, type DocxEditorPopups } from '@docx-editor.dev/vue';
+
+const popups: DocxEditorPopups = {
+  tableMenu: (props) =>
+    h(DocxEditor.TableMenu, props, () => [
+      h(DocxEditor.TableMenu.DeleteTableRow, { hidden: true }),
+      h(DocxEditor.TableMenu.DeleteTableColumn, { hidden: true }),
+    ]),
+};
+</script>
+
+<template>
+  <DocxEditor :popups="popups" />
+</template>
+```
+
+</Framework>
+</FrameworkTabs>
+
+## Add your own row
+
+`TableMenu.Item` runs your handler and then closes the menu. Your rows go after the default rows. To show a row on one grip only, set `kinds` on the menu, or read `useTableMenuSession().kind` in your own component.
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+function RowMenu(props: DocxEditorTableMenuProps) {
+  return (
+    <DocxEditor.TableMenu {...props} kinds={['row']}>
+      <DocxEditor.TableMenu.Item label="Comment on row" onSelect={commentOnSelection} />
+    </DocxEditor.TableMenu>
+  );
+}
+
+// The engine paints its own menu for columns, because this menu takes only rows.
+<DocxEditor popups={{ tableMenu: (props) => <RowMenu {...props} /> }} />;
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<DocxEditor.TableMenu :kinds="['row']">
+  <DocxEditor.TableMenu.Item label="Comment on row" @select="commentOnSelection" />
+</DocxEditor.TableMenu>
+```
+
+</Framework>
+</FrameworkTabs>
+
+Your handler can read the selected row with `editor.getSelectionRange()`, or run a selection command, such as `editor.exec({ type: 'toggleHeaderRow' })`.
+
+## Change the order
+
+Set `preset={false}` to render only your rows, in the order that you write them.
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+<DocxEditor.TableMenu kinds={['row']} preset={false}>
+  <DocxEditor.TableMenu.InsertRowBelow />
+  <DocxEditor.TableMenu.InsertRowAbove />
+  <DocxEditor.TableMenu.Separator />
+  <DocxEditor.TableMenu.RepeatHeaderRow />
+  <DocxEditor.TableMenu.Separator />
+  <DocxEditor.TableMenu.DeleteTableRow />
+</DocxEditor.TableMenu>
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<DocxEditor.TableMenu :kinds="['row']" :preset="false">
+  <DocxEditor.TableMenu.InsertRowBelow />
+  <DocxEditor.TableMenu.InsertRowAbove />
+  <DocxEditor.TableMenu.Separator />
+  <DocxEditor.TableMenu.RepeatHeaderRow />
+  <DocxEditor.TableMenu.Separator />
+  <DocxEditor.TableMenu.DeleteTableRow />
+</DocxEditor.TableMenu>
+```
+
+</Framework>
+</FrameworkTabs>
+
+## Change a label or an icon
+
+A row part takes `icon`, `labelKey`, and `className`. The part keeps its place, its command, and its disabled state.
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+<DocxEditor.TableMenu>
+  <DocxEditor.TableMenu.InsertRowAbove icon={<PlusAboveIcon />} labelKey="app.addRowAbove" />
+  <DocxEditor.TableMenu.DeleteTableColumn className="my-danger-row" />
+</DocxEditor.TableMenu>
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<DocxEditor.TableMenu>
+  <DocxEditor.TableMenu.InsertRowAbove :icon="h(PlusAboveIcon)" label-key="app.addRowAbove" />
+  <DocxEditor.TableMenu.DeleteTableColumn class-name="my-danger-row" />
+</DocxEditor.TableMenu>
+```
+
+</Framework>
+</FrameworkTabs>
+
+`labelKey` goes through the menu's `t` function, so add the key to your own catalog.
+
+## Build your own menu
+
+`useTableMenu` takes the menus from the engine and gives you the open session. Render your menu below `session.anchor`, which is the grip's box in client coordinates. Call `close()` when the user is done, or `close(true)` to return the focus to the grip after Escape. One table menu is open at a time: a press on another grip aborts the open session.
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+import { useEditorCommand, useTableMenu } from '@docx-editor.dev/react';
+
+function MyRowMenu() {
+  const { session, close } = useTableMenu({ kinds: ['row'] });
+  const insert = useEditorCommand({ type: 'insertRow', where: 'below' });
+  if (!session) return null;
+  return (
+    <div
+      role="menu"
+      style={{ position: 'fixed', left: session.anchor.left, top: session.anchor.bottom + 4 }}
+    >
+      <button
+        role="menuitem"
+        disabled={!insert.isEnabled}
+        title={insert.disabledReason ?? undefined}
+        onClick={() => {
+          insert.execute();
+          close();
+        }}
+      >
+        Add a row below
+      </button>
+    </div>
+  );
+}
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<script setup lang="ts">
+import { useEditorCommand, useTableMenu } from '@docx-editor.dev/vue';
+
+const { session, close } = useTableMenu({ kinds: ['row'] });
+const insert = useEditorCommand({ type: 'insertRow', where: 'below' });
+function addRow() {
+  insert.execute();
+  close();
+}
+</script>
+
+<template>
+  <div
+    v-if="session"
+    role="menu"
+    :style="{
+      position: 'fixed',
+      left: `${session.anchor.left}px`,
+      top: `${session.anchor.bottom + 4}px`,
+    }"
+  >
+    <button role="menuitem" :disabled="!insert.isEnabled.value" @click="addRow">
+      Add a row below
+    </button>
+  </div>
+</template>
+```
+
+</Framework>
+</FrameworkTabs>
+
+In Vue, `useTableMenu` also takes its options as a ref or a getter. The menu registers again when they change.
+
+Mount the component inside `DocxEditor.Root`. A menu that you build from the hook handles its own keyboard navigation and closes on a press outside. The packaged menu does this for you.
+
+`TableMenuSession` has these members:
+
+| Member | Value |
+| --- | --- |
+| `kind` | `'row'`, `'column'`, or `'table'` |
+| `tableId` | The node id of the table |
+| `anchor` | `{ left, top, right, bottom }` of the grip, in client coordinates |
+| `trigger` | `'pointer'` or `'keyboard'` |
+| `signal` | An `AbortSignal` that aborts when the menu must close, for example when the row is deleted or the editor enters viewing mode |
+| `close(restoreFocus?)` | Closes the menu. `true` returns the focus to the grip. |
+
+Without a framework adapter, register the renderer on the editor instance: `editor.setTableMenuChrome({ kinds, onRequest(session) { … } })`. It returns a function that removes the renderer.
+
+## Build your own row controls
+
+The grips are painted by the engine. To add your own controls for the row at the caret, such as buttons in a side panel, use the same commands and the table state from the hooks. The commands act on the selection, like the menu rows.
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+import { useEditorCommand, useEditorState } from '@docx-editor.dev/react';
+
+function RowControls() {
+  const table = useEditorState((snapshot) => snapshot.table);
+  const up = useEditorCommand({ type: 'moveRow', direction: 'up' });
+  const down = useEditorCommand({ type: 'moveRow', direction: 'down' });
+  const remove = useEditorCommand({ type: 'deleteRow' });
+  if (!table) return null;
+  return (
+    <div role="group" aria-label={`Row ${table.rowIndex + 1} of ${table.rows}`}>
+      <button disabled={!up.isEnabled} onClick={() => up.execute()}>
+        Move up
+      </button>
+      <button disabled={!down.isEnabled} onClick={() => down.execute()}>
+        Move down
+      </button>
+      <button disabled={!remove.isEnabled} onClick={() => remove.execute()}>
+        Delete
+      </button>
+    </div>
+  );
+}
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<script setup lang="ts">
+import { useEditorCommand, useEditorState } from '@docx-editor.dev/vue';
+
+const table = useEditorState((snapshot) => snapshot.table);
+const up = useEditorCommand({ type: 'moveRow', direction: 'up' });
+const down = useEditorCommand({ type: 'moveRow', direction: 'down' });
+const remove = useEditorCommand({ type: 'deleteRow' });
+</script>
+
+<template>
+  <div v-if="table" role="group" :aria-label="`Row ${table.rowIndex + 1} of ${table.rows}`">
+    <button :disabled="!up.isEnabled.value" @click="up.execute()">Move up</button>
+    <button :disabled="!down.isEnabled.value" @click="down.execute()">Move down</button>
+    <button :disabled="!remove.isEnabled.value" @click="remove.execute()">Delete</button>
+  </div>
+</template>
+```
+
+</Framework>
+</FrameworkTabs>
+
+For the column, use `insertColumn`, `moveColumn` with `left` or `right`, and `deleteColumn`. For a whole row or column selection, run `{ type: 'selectTableRegion', region: 'row' }` or `region: 'column'` first.
+
+## Style the grips
+
+The grips and their pills use the editor's color tokens. Their classes are stable:
+
+| Class | Element |
+| --- | --- |
+| `docx-table-row-controls` | The row pill. `data-side` is `left` or `right`. |
+| `docx-table-column-controls` | The column pill. |
+| `docx-table-row-handle`, `docx-table-column-handle` | The grips. Each has `aria-haspopup="menu"` and `aria-expanded`. |
+| `docx-table-insert-row`, `docx-table-insert-column` | The insert buttons. |
+| `docx-table-select-handle` | The table grip. |
+| `docx-table-menu` | The packaged menu. `data-kind` is `row`, `column`, or `table`. |
+
+## Limits
+
+- The engine paints the grips. You can restyle them with CSS, but not replace them with your own components.
+- A table grip press only selects the table when no table menu is registered, for example with `popups={{ tableMenu: false }}`. The engine then paints its own menu for rows and columns.
+- A hidden row does not block its command in the context menu, the toolbar, shortcuts, or the API.
+
+## See also
+
+- [Menus](/docs/2.x/customization/menus)
+- [Chrome slot reference](/docs/2.x/guides/chrome-slots)

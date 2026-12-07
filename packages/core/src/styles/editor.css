@@ -1755,11 +1755,11 @@ a.docx-hyperlink:focus-visible {
   background-color: var(--doc-primary);
 }
 
-/* The row and column controls: one small rounded pill centered on the table's border, with a
- * grip, an options button, and a "+" as quiet icon buttons. A row's pill is vertical on the
- * table's left edge (right edge in a right-to-left table); a column's is horizontal on its
- * top border. Seen while the pointer is over the row or column, a button has focus, or its
- * menu is open. */
+/* The row and column controls: one small horizontal rounded pill with a grip and a "+" as
+ * quiet icon buttons. A press on the grip opens the row or column menu, and a drag moves the
+ * row or column. A row's pill hangs fully outside the table's left edge (right edge in a
+ * right-to-left table), centered on the row; a column's is centered on its top border. Seen
+ * while the pointer is over the row or column, a button has focus, or its menu is open. */
 .docx-table-row-controls,
 .docx-table-column-controls {
   display: flex;
@@ -1778,12 +1778,18 @@ a.docx-hyperlink:focus-visible {
   transition: opacity 0.12s ease;
 }
 
-.docx-table-row-controls {
-  flex-direction: column;
+/* The row pill hangs from its inner side: the script sets `left` a small gap outside the
+ * table edge. */
+.docx-table-row-controls[data-side='left'] {
+  transform: translate(-100%, -50%);
 }
 
-/* A hovered pill is seen. It takes the pointer only once the pointer is outside the table
-   edge, or while it is in use, so a press on the cell text under its inner half reaches it. */
+.docx-table-row-controls[data-side='right'] {
+  transform: translate(0, -50%);
+}
+
+/* A hovered pill is seen. The row pill is outside the table, so once seen it takes the
+   pointer. The column pill takes it only while it is in use or from its upper half. */
 .docx-table-row-controls[data-hover='true'],
 .docx-table-column-controls[data-hover='true'] {
   opacity: 1;
@@ -1843,9 +1849,9 @@ a.docx-hyperlink:focus-visible {
   fill: currentColor;
 }
 
-/* The column pill's grip and options icon lie on their side, along the border. */
-.docx-table-column-controls > .docx-table-column-handle svg,
-.docx-table-column-controls > .docx-table-column-options svg {
+/* Both grips show six dots laid horizontally, along the pill. */
+.docx-table-row-controls > .docx-table-row-handle svg,
+.docx-table-column-controls > .docx-table-column-handle svg {
   transform: rotate(90deg);
 }
 
@@ -1871,9 +1877,8 @@ a.docx-hyperlink:focus-visible {
   opacity: 0.5;
 }
 
-/* A button's name, and its reason when unavailable, after a short delay, out over the margin
- * for a row and above the table for a column: a native tooltip opens below the pointer and
- * covers the cells. */
+/* A button's name, and its reason when unavailable, after a short delay, above the pill: a
+ * native tooltip opens below the pointer and covers the cells. */
 .docx-table-row-controls > button::after,
 .docx-table-column-controls > button::after {
   content: attr(data-tooltip);
@@ -1895,12 +1900,17 @@ a.docx-hyperlink:focus-visible {
   transition: opacity 0.1s ease;
 }
 
+.docx-table-row-controls > button::after {
+  bottom: calc(100% + 6px);
+}
+
+/* Toward the margin, so a long name does not run over the cells. */
 .docx-table-row-controls[data-side='left'] > button::after {
-  right: calc(100% + 6px);
+  right: 0;
 }
 
 .docx-table-row-controls[data-side='right'] > button::after {
-  left: calc(100% + 6px);
+  left: 0;
 }
 
 .docx-table-column-controls > button::after {
@@ -1939,7 +1949,7 @@ a.docx-hyperlink:focus-visible {
   background-color: var(--doc-error);
 }
 
-/* The options menu of a row or column handle. */
+/* The engine's own menu of a row or column grip, for a host that renders no table menu. */
 .docx-table-handle-menu {
   z-index: 1;
   display: flex;
