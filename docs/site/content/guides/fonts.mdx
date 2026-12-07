@@ -64,7 +64,7 @@ A CSS font declaration or a font picker entry does not supply a file to the edit
 | The family is a licensed brand font | Supply its regular, bold, and italic files as needed with `customFonts()`. |
 | Breaks differ with a packaged substitute | Supply the original files. A substitute can have different kerning. |
 
-To handle the warning in your app, register an `onDiagnostic` listener when you create the editor. Listen for events with kind `font.failed` and code `font.missing`. The listener suppresses the built-in console warning. See [Capture diagnostics](/docs/2.x/guides/diagnostics#capture-diagnostics).
+To handle the warning in your app, register an `onDiagnostic` listener when you create the editor. Listen for events with kind `font.failed` and code `font.missing`. The listener suppresses the built-in console warning. See [Capture diagnostics](/docs/2.x/guides/diagnostics#capture-diagnostics) and [Log missing font families](#log-missing-font-families).
 
 ## Serve fonts from your own server
 
@@ -179,6 +179,26 @@ const editor = createDocxEditor({
   fonts: (request) => composeFontOrigins(sources, request),
 });
 ```
+
+### Log missing font families
+
+The `font.missing` diagnostic tells you that document text uses a family with no font file. The diagnostic does not name the family, so that you can send it to telemetry as is. To get the family names, read `fontSubstitutions` from the editor snapshot when the diagnostic arrives:
+
+```ts
+const off = editor.on('diagnostic', (event) => {
+  if (event.kind !== 'font.failed' || event.code !== 'font.missing') return;
+  const families = editor.snapshot().fontSubstitutions ?? [];
+  logger.warn('No font file for document families', { families });
+});
+```
+
+The list has each family that document text uses with no font file, one time each, in a stable order. Each later `font.missing` event comes with the full list again, so compare it with the families you logged before. The list works in a browser and in an environment without a canvas, such as a server DOM. Without a canvas, the editor also shows the font notice.
+
+- With a canvas, the list leaves out families installed on the reader's computer. It never holds other installed fonts.
+- The list leaves out a family name longer than 64 characters, or one with characters other than letters, digits, spaces, and `- . + _ , ;`. The diagnostic still reports such a family.
+- Family names come from the document, so treat them as document content.
+
+Call `off()` before you destroy the editor.
 
 ## Use the same fonts in the browser and on the server
 
@@ -301,7 +321,7 @@ const approximate = pdf.diagnostics.some((diagnostic) => diagnostic.code === 'fo
 
 `pdf.fontResolution.families` shows the face that measured each family. A face whose `sourceFamily` differs from the family is a substitute. Metric-compatible substitutes, such as Carlito for Calibri, keep the advance widths.
 
-In an attached browser editor, `editor.snapshot().fontSubstitutions` names the families that render in a face with different widths. It excludes metric-compatible substitutes and installed families. The list stays empty while fonts load.
+In an editor, `editor.snapshot().fontSubstitutions` names the families that render in a face with different widths, in the browser and in a headless editor. It excludes metric-compatible substitutes and installed families. The list stays empty while fonts load. See [Log missing font families](#log-missing-font-families).
 
 ### Rule for agents
 

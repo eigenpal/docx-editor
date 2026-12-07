@@ -1,13 +1,13 @@
 // The `localFonts` prop reaches the editor from `DocxEditor.Root` and the `DocxEditor` sugar,
 // and a changed value applies to the live editor through `setLocalFonts`.
-// The test DOM has no canvas, so in `'detect'` every family counts as installed and the notice
-// stays quiet; in `'off'` no family is installed, so the notice lists the rendered family.
+// A stub canvas reports Garamond as installed, so in `'detect'` the notice stays quiet; in
+// `'off'` no family is installed, so the notice lists the rendered family.
 
 import './dom-setup.ts';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { act, cleanup, render } from '@testing-library/react';
 import { zipSync, strToU8 } from 'fflate';
 import type { DocxEditorInstance, LocalFontsMode } from '@docx-editor.dev/core/editor';
@@ -36,6 +36,32 @@ const SOURCE = zipSync({
 });
 
 afterEach(cleanup);
+
+// A canvas that measures Garamond differently from the generic baselines, so the probe finds
+// it installed. Without a canvas, no family counts as installed.
+const originalGetContext = HTMLCanvasElement.prototype.getContext;
+beforeAll(() => {
+  (HTMLCanvasElement.prototype as { getContext: unknown }).getContext = function getContext(
+    kind: string
+  ) {
+    if (kind !== '2d') return null;
+    let font = '';
+    return {
+      set font(value: string) {
+        font = value;
+      },
+      get font() {
+        return font;
+      },
+      measureText: (text: string) => ({
+        width: text.length * (font.includes('"Garamond"') ? 7 : 10),
+      }),
+    };
+  };
+});
+afterAll(() => {
+  (HTMLCanvasElement.prototype as { getContext: unknown }).getContext = originalGetContext;
+});
 
 const expected = (mode: LocalFontsMode | undefined) => (mode === 'off' ? ['Garamond'] : []);
 
