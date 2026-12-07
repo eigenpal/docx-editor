@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Each selection change that reached a table of contents applied the TOC removal to a copy of the part and validated the whole part.",
+  "after": "The write-lock check asks only the TOC step of the range deletion plan and checks each TOC removal once for a part, against the part before it.",
+  "reason": "Only a local, read-only check of the selection changes. Shared nodes, operations, and package serialization remain unchanged; a deletion still applies and validates removeToc in its own transaction.",
+  "tests": [
+    "packages/core/src/editor/__tests__/toc-write-lock-cost.test.ts",
+    "packages/core/src/editor/__tests__/collaboration-toc-writes.test.ts"
+  ],
+  "changeset": "toc-selection-check-cost",
+  "migration": null
+}

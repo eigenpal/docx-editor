@@ -12,7 +12,7 @@ import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import type { DocTarget } from '../contracts/types.ts';
 import type { SemanticSelection } from '../layout/semantic-interaction.ts';
 import { resolveDocTargetSelection } from './doc-target-resolution.ts';
-import { orderedRangeOf, planRangeDeletion } from './surface-selection-ops.ts';
+import { orderedRangeOf, tocsRemovedByRangeDeletion } from './surface-selection-ops.ts';
 import { documentOrder } from '../layout/document-order.ts';
 import { selectedSpans } from './content-lock-format-refusal.ts';
 import { selectedParagraphIds } from './paragraph-format-lock-refusal.ts';
@@ -30,7 +30,6 @@ import {
   tocRefusesRunFormatting,
   tocRefusesSectionMark,
   tocRefusesTextWrite,
-  tocsRemovedBy,
 } from './surface-toc-ranges.ts';
 
 /**
@@ -260,8 +259,8 @@ function deletesRangeFirst(command: EditorCommand): boolean {
 /**
  * The TOCs that the command's range deletion removes whole, before its write. A range deletion
  * in editing mode removes a TOC that it covers (`range-toc-removal.ts`). The answer comes from
- * the deletion plan itself, so `can` and `exec` agree. Asked only for a write that the TOC
- * guard would otherwise refuse.
+ * the TOC step of the deletion plan, so `can` and `exec` agree. Asked only for a write that the
+ * TOC guard would otherwise refuse.
  */
 function tocsRemovedFirst(
   command: EditorCommand,
@@ -282,10 +281,12 @@ function tocsRemovedFirst(
     sameSemanticPosition(memo.head, head)
   )
     return memo.removed;
-  // The reading order of the layout, as the surface's own plan reads it.
+  // The reading order of the layout, as the surface's own plan reads it. Only the TOC step of
+  // the plan is asked (`tocsRemovedByRangeDeletion`): it names the same TOCs as the whole plan.
   const order = documentOrder(layout);
   const { from, to } = orderedRangeOf(layout, selection, order);
-  const removed = tocsRemovedBy(planRangeDeletion(layout, part, from, to, order).ops);
+  const ids = tocsRemovedByRangeDeletion(layout, part, from, to, order);
+  const removed = ids.length === 0 ? NO_TOCS : new Set(ids);
   lastRemoved.set(surface, { layout, part, anchor, head, removed });
   return removed;
 }
