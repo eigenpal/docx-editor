@@ -217,6 +217,7 @@ import { bindSurfaceViewport, type SurfaceViewportBinding } from './surface-view
 import { createSurfaceHostListeners } from './surface-host-listeners.ts';
 import { hostTimers, hostWindowOf } from './host-realm.ts';
 import { afterNextPaint, landingGuard } from './surface-composition-commit.ts';
+import { createTypeBuffer } from './surface-type-buffer.ts';
 import { createSurfaceHosting } from './surface-host-move.ts';
 import { reviewItemsAtSelection } from '../store/store/review-items.ts';
 import { mergedPredecessorsOf } from '../layout/line-segments.ts';
@@ -674,7 +675,7 @@ export function mountPaginatedSurface(
   const refusalLog = createSurfaceRefusalLog((raw) => options.onRejection?.(raw));
   /** Every refusal passes here once, raw, so the host's diagnostics can classify it. */
   const refuse = (reason: string, raw = reason): string => refusalLog.record(reason, raw);
-  const reportEdit = (): void => options.onEdit?.(flushingTypeBuffer);
+  const reportEdit = (): void => options.onEdit?.(typeBuffer.flushing());
   const commitHistoryGroup = new CommitHistoryGroup();
   const typingHistory = new TypingHistory(() => session.currentPackage());
   const AUTHOR_WRITE_REFUSAL = 'suggesting needs an author before it can propose a change';
@@ -1665,71 +1666,28 @@ export function mountPaginatedSurface(
     );
   }
 
-  // ---- Batched typing ----------------------------------------------------
-  //
-  // A keystroke burst used to pay one commit + one synchronous layout PER
-  // CHARACTER, so a backlog of N queued keys blocked the main thread for
-  // N × flush. The DOM input pathway now appends plain `insertText` data here
-  // and lands the whole buffer through ONE `type()` call — one transaction,
-  // one tracked `w:ins`, one undo step, one layout flush. The flush task is a
-  // plain `setTimeout(0)`: queued input events outrank timers, so every key
-  // already waiting appends before the timer fires, and an isolated keystroke
-  // still lands within the same event-loop turn.
-  //
-  // The buffer holds TEXT ONLY, no position: `type()` resolves the model
-  // selection at flush time, and every other way the selection or document can
-  // move flushes the buffer first (`commit` head-flush plus the explicit
-  // flushes on selection, undo/redo, geometry reads, composition, save and
-  // teardown), so the selection at flush time is the selection the first
-  // buffered key saw.
-  let typeBuffer = '';
+  // ---- Batched typing: `surface-type-buffer.ts` ----
   /** Lands composed text queued before the buffer, one land at a time (`landingGuard`). */
   let landComposedText = (): void => {};
-  let typeFlushTimer: number | null = null;
-  let flushingTypeBuffer = false;
   const landing = landingGuard();
-
-  function flushTypeBuffer(): void {
-    // Reentrancy first, timer second: a reentrant call (host code inside the
-    // flush's own onChange enqueuing more text) must not clear the fresh timer
-    // that new text just armed, or it would sit unflushed until an unrelated
-    // flush point.
-    if (flushingTypeBuffer || landing.active()) return;
-    landing.wrap(landComposedText)();
-    if (typeFlushTimer !== null) {
-      timers.clearTimeout(typeFlushTimer);
-      typeFlushTimer = null;
-    }
-    if (typeBuffer.length === 0) return;
-    const text = typeBuffer;
-    typeBuffer = '';
-    flushingTypeBuffer = true;
-    try {
-      // `surface` is assigned below; a flush can only run once a caller holds it. The flush
-      // binds the typing run's own group, never a grouped command's (`typing-history.ts`).
+  const typeBuffer = createTypeBuffer({
+    timers,
+    task: fieldScope.wrap,
+    landing,
+    landComposed: () => landComposedText(),
+    remoteCarryPending: () => remoteCaret.pending(),
+    inPublishedRead: () => publishedReads > 0,
+    flushLayout: () => void flushLayout(),
+    // `surface` is assigned below; a flush can only run once a caller holds it. The flush
+    // binds the typing run's own group, never a grouped command's (`typing-history.ts`).
+    land: (text) => {
       const land = () => void surface.type(text);
       runWithHistoryGroup(surface, typingHistory.groupAt(selection), () => refusals.typed(land));
       typingHistory.landed(selection);
-    } catch (error) {
-      // A throwing commit must not eat the keystrokes: put them back (ahead of
-      // anything enqueued meanwhile, preserving order) for the next flush point.
-      typeBuffer = text + typeBuffer;
-      throw error;
-    } finally {
-      flushingTypeBuffer = false;
-    }
-  }
-
-  function enqueueType(text: string): void {
-    typeBuffer += text;
-    if (typeFlushTimer !== null) return;
-    typeFlushTimer = timers.setTimeout(
-      fieldScope.wrap(() => {
-        typeFlushTimer = null;
-        flushTypeBuffer();
-      }),
-      0
-    );
+    },
+  });
+  function flushTypeBuffer(): void {
+    typeBuffer.flush();
   }
 
   function commitProposedTextChange(
@@ -1966,7 +1924,7 @@ export function mountPaginatedSurface(
     // re-arm afterwards, which happens after this fires), so this is only ever the
     // external case.
     pendingFormats = null;
-    if (!flushingTypeBuffer) typingHistory.noteForeignChange(modelChange);
+    if (!typeBuffer.flushing()) typingHistory.noteForeignChange(modelChange);
     readingAnchor.note(modelChange.origin === ORIGIN_IDS.mutationRemote);
     if (modelChange.origin === ORIGIN_IDS.mutationRemote) {
       noteRemoteChange(modelChange);
@@ -3258,7 +3216,7 @@ export function mountPaginatedSurface(
     // the document and selection the user saw. Reentrancy-guarded: the flush
     // itself commits through here with an empty buffer.
     if (!options?.composed) flushTypeBuffer();
-    if (!flushingTypeBuffer) typingHistory.end();
+    if (!typeBuffer.flushing()) typingHistory.end();
     const finishSelectionHistory = documentSelectionHistory.begin();
     // An edit invalidates the rectangle: its cells' content has changed, and the collapsed
     // DOM selection it installed still points at the PRE-edit anchor. Left standing it kept
@@ -3435,7 +3393,7 @@ export function mountPaginatedSurface(
     const fieldSelection = textFormInteraction?.beforeSelect(next);
     if (fieldSelection === null) return;
     if (moved) clearPromptBoundary();
-    if (moved && !flushingTypeBuffer) {
+    if (moved && !typeBuffer.flushing()) {
       typingHistory.end();
       caretFormatHistory.endGroup();
     }
@@ -3556,7 +3514,7 @@ export function mountPaginatedSurface(
     // mode landed untracked — the reviewer proposing a change was editing the document —
     // and forms protection and content-control locks did not apply to it either.
     applyOps: (ops, mark, scope) => applyOps(ops, mark, undefined, scope),
-    hasPendingInput: () => typeBuffer.length > 0,
+    hasPendingInput: () => typeBuffer.pending(),
     replacementOffset: (paragraphId, from, to) =>
       replacementOffset({ paragraphId, offset: from }, { paragraphId, offset: to }),
     render: () => render(),
@@ -4477,7 +4435,7 @@ export function mountPaginatedSurface(
       }
     },
 
-    enqueueType,
+    enqueueType: (text) => typeBuffer.enqueue(text),
     flushPendingInput: flushPendingInputAndLayout,
 
     type(text) {
@@ -5987,7 +5945,7 @@ export function mountPaginatedSurface(
     textOf,
     paragraphOrder,
     revision: () => session.packageRevision(),
-    paintCurrent: () => !deferredPublishRender && !commitPaintOwed && typeBuffer.length === 0,
+    paintCurrent: () => !deferredPublishRender && !commitPaintOwed && !typeBuffer.pending(),
     flushToPaint,
     render,
     timers,

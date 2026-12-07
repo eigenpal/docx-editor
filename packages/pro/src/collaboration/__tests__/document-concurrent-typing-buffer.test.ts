@@ -1,0 +1,124 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+// Typed keys wait in the surface's type buffer and land at the selection. A peer's commit
+// carries that selection only when its layout pass publishes. A snapshot read in between
+// landed the buffer at the offset the caret had before the peer's text arrived (#2673).
+// Typed text: ECMA-376 Part 1 §17.3.3.31 `t` (`CT_Text`) in §17.3.2.25 `r` (`CT_R`).
+import { afterEach, expect, test } from 'bun:test';
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import {
+  canonicalOoxmlFingerprint,
+  paragraphTextOf,
+  readOoxmlPackage,
+} from '@docx-editor.dev/core/store';
+import { collaborationModule } from '../collaboration-module.ts';
+import { createPeerHarness, zipDocument } from './document-peer-support.ts';
+
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+const harness = createPeerHarness('concurrent-typing-buffer-room', { offlineEditing: true });
+type Editor = ReturnType<typeof createDocxEditor>;
+const editors: Editor[] = [];
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.destroy();
+  harness.cleanup();
+});
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+async function pair() {
+  const peers = await harness.pair(
+    zipDocument('<w:p><w:r><w:t>Shared</w:t></w:r></w:p><w:sectPr/>')
+  );
+  const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
+    peer.detach();
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: peer.room.document,
+      modules: [collaborationModule({ session: peer.room.session })],
+    });
+    editors.push(editor);
+    return editor;
+  }) as [Editor, Editor];
+  const deliver = () => {
+    peers.alice.room.session.flushPendingJournals();
+    peers.bob.room.session.flushPendingJournals();
+  };
+  return { alice, bob, deliver, pause: peers.pause, resume: peers.resume };
+}
+
+function caretAtEnd(editor: Editor): string {
+  const match = editor.findMatches('Shared')[0]!;
+  const end = { paragraphId: match.blockId, offset: match.start + match.length };
+  editor.surface!.setSelection({ anchor: end, head: end });
+  return match.blockId;
+}
+
+function textOf(editor: Editor, paragraphId: string): string {
+  editor.surface!.layout();
+  return paragraphTextOf(editor.surface!.session.part(), paragraphId) ?? '';
+}
+
+async function savedFingerprint(editor: Editor): Promise<string> {
+  const loaded = readOoxmlPackage(new Uint8Array(await editor.save()));
+  if (!loaded.ok) throw new Error(loaded.reason);
+  return canonicalOoxmlFingerprint(loaded.package.parts.get(loaded.package.mainDocumentPart)!);
+}
+
+const count = (text: string, token: string) => text.split(token).length - 1;
+
+// Both role orders: the shared document orders two inserts at one offset by participant, so
+// only one order puts the peer's text before the typist's own first keys.
+for (const typistName of ['alice', 'bob'] as const) {
+  test(`buffered typing after a peer's commit keeps its order (${typistName} types)`, async () => {
+    const { alice, bob, deliver, pause, resume } = await pair();
+    const [typist, peer] = typistName === 'alice' ? [alice, bob] : [bob, alice];
+    const paragraphId = caretAtEnd(typist);
+    caretAtEnd(peer);
+
+    // Both type at the same place before either sees the other.
+    pause();
+    expect(typist.exec({ type: 'insertText', text: '[T' }).ok).toBe(true);
+    expect(peer.exec({ type: 'insertText', text: '[P1]' }).ok).toBe(true);
+    // The typist's next keys wait in the buffer while the peer's commit arrives.
+    typist.surface!.enqueueType('1]');
+    resume();
+    deliver();
+    // A host read the snapshot, as a framework adapter does on each change. The read must not
+    // land the buffer at the caret's offset from before the peer's text.
+    typist.snapshot();
+    await settle();
+    await settle();
+    deliver();
+
+    const typistText = textOf(typist, paragraphId);
+    expect(textOf(peer, paragraphId)).toBe(typistText);
+    expect(count(typistText, '[T1]')).toBe(1);
+    expect(count(typistText, '[P1]')).toBe(1);
+    expect(typistText.startsWith('Shared')).toBe(true);
+    expect(typistText.length).toBe('Shared[T1][P1]'.length);
+    expect(await savedFingerprint(typist)).toBe(await savedFingerprint(peer));
+
+    // Undo removes only the typist's own text, on both participants. The peer's commit ended
+    // the typing run, so the keys before it and the keys after it are two steps.
+    for (const step of [0, 1]) expect(typist.exec({ type: 'undo' }).ok, `undo ${step}`).toBe(true);
+    deliver();
+    expect(textOf(typist, paragraphId)).toBe('Shared[P1]');
+    expect(textOf(peer, paragraphId)).toBe('Shared[P1]');
+    for (const step of [0, 1]) expect(typist.exec({ type: 'redo' }).ok, `redo ${step}`).toBe(true);
+    deliver();
+    expect(textOf(peer, paragraphId)).toBe(typistText);
+
+    // A saved copy reopens with the same text.
+    const reopened = createDocxEditor({
+      container: document.createElement('div'),
+      document: new Uint8Array(await typist.save()),
+    });
+    editors.push(reopened);
+    for (let attempt = 0; attempt < 50 && !reopened.surface; attempt += 1) await settle();
+    expect(reopened.findMatches(typistText)).toHaveLength(1);
+  });
+}
