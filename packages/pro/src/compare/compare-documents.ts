@@ -59,6 +59,7 @@ import {
 } from './xml-fragments.ts';
 import { pushAll } from './arrays.ts';
 import { relatedPart } from './related-parts.ts';
+import { keepDeletedMarkers } from './deleted-markers.ts';
 
 /** Inputs larger than this many blocks (paragraphs, tables, rows, cells) are refused. */
 /**
@@ -516,7 +517,7 @@ function acceptAll(pkg: OoxmlPackage): OoxmlPackage | null {
   let parts: Map<string, OoxmlPart> | null = null;
   for (const [name, part] of pkg.parts) {
     if (!hasRevision(part.root)) continue;
-    const result = applyTreeOp(part, { op: 'acceptAllRevisions' });
+    const result = applyTreeOp(keepDeletedMarkers(part), { op: 'acceptAllRevisions' });
     if (!result.ok) {
       // A part that only names revision elements without holding one has nothing to accept.
       if (result.reason === 'unknown-revision') continue;
