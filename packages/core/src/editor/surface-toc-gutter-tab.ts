@@ -13,6 +13,7 @@
 // or when host chrome (a side panel, a ruler) covers the copy: the tab is never hidden twice.
 
 import { frameCoalescer } from './frame-coalescer.ts';
+import { hostDocumentOf, hostWindowOf } from './host-realm.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import { overlaySheet } from './surface-overlay-sheet.ts';
 
@@ -90,8 +91,7 @@ function setDisplay(element: HTMLElement, value: '' | 'none'): void {
 }
 
 export function createTocGutterTabs(deps: TocGutterTabDeps): TocGutterTabs {
-  const document = deps.pagesLayer.ownerDocument;
-  const layer = overlaySheet(document, 'docx-toc-gutter-layer', false);
+  const layer = overlaySheet(deps.pagesLayer.ownerDocument, 'docx-toc-gutter-layer', false);
   /** Each copy, by control and page, with the painted tab it stands for. */
   const copies = new Map<string, { readonly copy: HTMLElement; painted: HTMLElement }>();
   /** Tabs that host chrome covered at the last update, and so show above their region. */
@@ -112,6 +112,14 @@ export function createTocGutterTabs(deps: TocGutterTabDeps): TocGutterTabs {
   }
 
   function update(): void {
+    const paintedTabs = deps.pagesLayer.querySelectorAll<HTMLElement>(OUTSIDE_TAB);
+    // Most documents have no table of contents beside the page: no layout read for them.
+    if (paintedTabs.length === 0 && copies.size === 0) {
+      coveredCount = 0;
+      return;
+    }
+    // The document is resolved at use time: `attach()` can move the editor to another window.
+    const document = hostDocumentOf(layer);
     // The words of the interface language are properties on the pages, which this sibling
     // sheet does not inherit.
     for (const property of WORDS) {
@@ -125,7 +133,7 @@ export function createTocGutterTabs(deps: TocGutterTabDeps): TocGutterTabs {
     const origin = deps.container.getBoundingClientRect();
     const seen = new Set<string>();
     coveredCount = 0;
-    for (const painted of deps.pagesLayer.querySelectorAll<HTMLElement>(OUTSIDE_TAB)) {
+    for (const painted of paintedTabs) {
       const chrome = painted.parentElement!;
       const page = painted.closest<HTMLElement>('.docx-page');
       const controlId = chrome.getAttribute('data-docx-content-control') ?? '';
@@ -187,14 +195,14 @@ export function createTocGutterTabs(deps: TocGutterTabDeps): TocGutterTabs {
   const onPointerDown = (event: PointerEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    if (event.button !== 0 || event.ctrlKey || event.metaKey) return;
+    if (event.button !== 0 || event.ctrlKey) return;
     const target = event.target as Element | null;
     if (!target?.closest?.('.docx-toc-tab__refresh')) return;
     const copy = target.closest<HTMLElement>('.docx-toc-gutter-tab');
     const entry = [...copies.values()].find((candidate) => candidate.copy === copy);
     const button = entry?.painted.querySelector('.docx-toc-tab__refresh');
-    const view = document.defaultView;
-    if (!button || !view) return;
+    if (!button) return;
+    const view = hostWindowOf(layer);
     const Press = typeof view.PointerEvent === 'function' ? view.PointerEvent : view.MouseEvent;
     button.dispatchEvent(
       new Press('pointerdown', {

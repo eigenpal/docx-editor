@@ -413,3 +413,54 @@ test('destroy removes the sheet and stops its listeners', () => {
   copy.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }));
   expect(left()).toBe(0);
 });
+
+test('after a move out of a closed window, a press beside the page still refreshes', () => {
+  // The surface starts in a second window, `attach()` moves it here, and that window closes.
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  const away = frame.contentWindow!.document;
+  const scroller = away.createElement('div');
+  const container = away.createElement('div');
+  const pagesLayer = away.createElement('div');
+  container.append(pagesLayer);
+  scroller.append(container);
+  away.body.append(scroller);
+  const tabs = createTocGutterTabs({
+    pagesLayer,
+    container,
+    listeners: { onDocument: () => () => {}, onWindow: () => () => {}, onFonts: () => () => {} },
+    scroller: () => scroller,
+    onLeave: () => {},
+  });
+  container.append(tabs.layer);
+  document.body.append(document.adoptNode(scroller));
+  frame.remove();
+  geometry(0, viewWidth);
+  Object.defineProperty(scroller, 'clientWidth', { get: () => viewWidth });
+  scroller.className = 'docx-editor__scroll-container';
+  container.setAttribute('data-test-surface', '');
+  Object.assign(container.style, { width: '816px', height: '1056px' });
+  const page = paintedPage(pagesLayer);
+  tabs.update();
+  let presses = 0;
+  page.querySelector('.docx-toc-tab__refresh')!.addEventListener('pointerdown', () => presses++);
+  tabs
+    .tabFor('toc-1')!
+    .querySelector('.docx-toc-tab__refresh')!
+    .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+  expect(presses).toBe(1);
+  tabs.destroy();
+});
+
+test('a Command press on Refresh beside the page refreshes, as on the painted button', () => {
+  const { tabs, pagesLayer } = bareTabs();
+  const page = paintedPage(pagesLayer);
+  tabs.update();
+  let presses = 0;
+  page.querySelector('.docx-toc-tab__refresh')!.addEventListener('pointerdown', () => presses++);
+  tabs
+    .tabFor('toc-1')!
+    .querySelector('.docx-toc-tab__refresh')!
+    .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, metaKey: true }));
+  expect(presses).toBe(1);
+});
